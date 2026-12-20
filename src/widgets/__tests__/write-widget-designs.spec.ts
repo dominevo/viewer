@@ -6,30 +6,22 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import {
-  WIDGETS_PREFERENCE_NAMESPACE,
-  WIDGET_TEMPLATES,
-  WIDGET_VALUE_BATCH_MAX,
-  WidgetDesignListSchema,
-} from '@dominevo/types/client'
+import { WIDGETS_PREFERENCE_NAMESPACE, WIDGET_VALUE_BATCH_MAX } from '@dominevo/types/client'
 import { widgetDesignsJson, writeWidgetDesignsToNative } from '../write-widget-designs.js'
-import { listWithDesign } from '../designer/widget-draft.js'
+import { designFromDraft, listWithDesign, newDraft } from '../designer/widget-draft.js'
 import { WIDGET_DESIGNS_MAX, useWidgetDesignsStore, validDesigns } from '../../store/widget-designs-store.js'
 import { buildAccountSections } from '../../account/account-sections.js'
 import { createAccountSettingsSync } from '../../account/account-settings-sync.js'
 import { createMemoryAccountPort } from '../../account/memory-account-port.js'
 
 const IOS = join(__dirname, '../../../modules/push-kit/ios')
-const fixture: unknown = JSON.parse(readFileSync(join(IOS, 'Tests/Fixtures/widget-designs-v1.json'), 'utf8'))
 
-const gauge = {
-  version: 1,
-  id: 'w-1',
+const gauge = designFromDraft({
+  ...newDraft('w-1'),
   name: 'Battery',
-  families: ['small'],
   template: 'gauge',
   bindings: [{ key: 'main', deviceId: 101, path: 'value' }],
-} as const
+})
 
 /** The pre-v1 draft: template camelCase, bindings as a map, no per-design version. */
 const oldDraft = {
@@ -40,10 +32,13 @@ const oldDraft = {
   bindings: { primary: { deviceId: 101 } },
 }
 
-describe('the fixture the Swift decoder reads', () => {
-  it('is accepted by the published schema and covers every template', () => {
-    const list = WidgetDesignListSchema.parse(fixture)
-    expect(new Set(list.designs.map((d) => d.template))).toEqual(new Set(WIDGET_TEMPLATES))
+/** The v1 shape the app wrote before the engine: native refuses it, so it never goes there. */
+const v1 = { version: 1, id: 'w-v1', name: 'Old', families: ['small'], template: 'gauge', bindings: [{ key: 'main', deviceId: 1 }] }
+
+describe('every design the designer writes', () => {
+  it.each(['device-state', 'value', 'gauge', 'multi', 'camera-snapshot'] as const)('%s is a v2 list element', (template) => {
+    const design = designFromDraft({ ...newDraft('w'), name: 'N', template, bindings: [{ key: 'main', deviceId: 3 }, { key: 'main', deviceId: 4 }] })
+    expect(JSON.parse(widgetDesignsJson([design]))).toEqual({ designs: [design] })
   })
 })
 
@@ -56,10 +51,9 @@ describe('the native value batch ceiling', () => {
 })
 
 describe('writeWidgetDesignsToNative', () => {
-  it('hands native the PARSED list: a field the schema does not know is stripped', async () => {
+  it('hands native the v2 list under the hub key', async () => {
     const write = vi.fn().mockResolvedValue(undefined)
-    const designs = [{ ...gauge, stray: 'not part of v1' }]
-    expect(await writeWidgetDesignsToNative(designs, 'hub-a', write)).toBe(true)
+    expect(await writeWidgetDesignsToNative([gauge], 'hub-a', write)).toBe(true)
     expect(write).toHaveBeenCalledTimes(1)
     const [json, hubKey] = write.mock.calls[0]
     expect(hubKey).toBe('hub-a')
@@ -68,11 +62,11 @@ describe('writeWidgetDesignsToNative', () => {
 
   it('hands native only the valid designs; a design this build cannot read never reaches it', async () => {
     const write = vi.fn().mockResolvedValue(undefined)
-    for (const bad of [[oldDraft], [{ ...gauge, version: 2 }], [{ ...gauge, template: 'clock' }], 'x', null]) {
+    for (const bad of [[oldDraft], [v1], [{ ...gauge, tap: 'dance' }], 'x', null]) {
       expect(await writeWidgetDesignsToNative(bad, 'hub-a', write)).toBe(true)
       expect(JSON.parse(write.mock.calls.at(-1)?.[0])).toEqual({ designs: [] })
     }
-    expect(await writeWidgetDesignsToNative([oldDraft, gauge], 'hub-a', write)).toBe(true)
+    expect(await writeWidgetDesignsToNative([oldDraft, v1, gauge], 'hub-a', write)).toBe(true)
     expect(JSON.parse(write.mock.calls.at(-1)?.[0])).toEqual({ designs: [gauge] })
   })
 
@@ -81,16 +75,12 @@ describe('writeWidgetDesignsToNative', () => {
     expect(await writeWidgetDesignsToNative([gauge], 'hub-a', write)).toBe(false)
   })
 
-  it('serialises the fixture unchanged', () => {
-    const json = widgetDesignsJson(WidgetDesignListSchema.parse(fixture).designs)
-    expect(JSON.parse(json ?? 'null')).toEqual(fixture)
-  })
 })
 
 describe('the viewer.widgets section through the sync ENGINE', () => {
   const HUB = 'hub-a'
-  const newer = { ...gauge, id: 'w-2', version: 2 }
-  const unknownTemplate = { ...gauge, id: 'w-3', template: 'clock' }
+  const newer = { ...gauge, id: 'w-2', version: 3 }
+  const unreadable = { ...gauge, id: 'w-3', tap: 'dance' }
 
   function engine() {
     const section = buildAccountSections().find((s) => s.namespace === WIDGETS_PREFERENCE_NAMESPACE)
@@ -109,7 +99,7 @@ describe('the viewer.widgets section through the sync ENGINE', () => {
 
   it('never writes a trimmed list over a hub row this build only partly understands, and native gets the valid designs', async () => {
     const { port, sync } = engine()
-    const row = [gauge, newer, unknownTemplate]
+    const row = [gauge, newer, unreadable]
     port.writeAsAnotherDevice(WIDGETS_PREFERENCE_NAMESPACE, { designs: row })
     await sync.start(HUB)
     await sync.poll()
@@ -126,7 +116,7 @@ describe('the viewer.widgets section through the sync ENGINE', () => {
     port.writeAsAnotherDevice(WIDGETS_PREFERENCE_NAMESPACE, { designs: [gauge, newer] })
     await sync.start(HUB)
     await sync.poll()
-    const renamed = { ...gauge, name: 'Renamed', bindings: [{ ...gauge.bindings[0], label: 'Kept' }] }
+    const renamed = { ...gauge, name: 'Renamed' }
     useWidgetDesignsStore.getState().setDesigns(listWithDesign(useWidgetDesignsStore.getState().raw, renamed))
     await sync.flush()
     expect(port.calls.filter((c) => c.startsWith('put'))).toHaveLength(1)
@@ -145,7 +135,7 @@ describe('the viewer.widgets section through the sync ENGINE', () => {
 
 describe('validDesigns', () => {
   it('keeps the valid designs, counts the rest, and refuses the old draft shape', () => {
-    expect(validDesigns([gauge, oldDraft])).toEqual({ designs: [gauge], dropped: 1 })
+    expect(validDesigns([gauge, oldDraft, v1])).toEqual({ designs: [gauge], dropped: 2 })
     expect(validDesigns({ designs: [gauge] }).designs).toEqual([])
     expect(validDesigns(undefined)).toEqual({ designs: [], dropped: 0 })
   })

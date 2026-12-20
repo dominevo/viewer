@@ -1,19 +1,9 @@
 /**
- * The designer's local draft (planning#1353): what the form edits, and the two-way mapping to the published
- * `WidgetDesign` v1. Pure — no React.
- *
- * `label` (the caption of a `multi` row) is NOT in the hub's `WidgetBindingSchema` yet, so the app keeps it in its own
- * type: {@link DraftBinding} carries it, {@link WidgetDesignRecord} writes it, and {@link draftFromRaw} reads it from
- * the raw hub value, which the lossless `viewer.widgets` section keeps as received.
+ * The designer's local draft (planning#1353): what the form edits, and the two-way mapping to the `WidgetDesign` v2
+ * document (planning#1399): sources plus one tree per size class. The template is not stored in a design; it picks
+ * the preset trees on the way out ({@link treesFor}) and is read back from the trees on the way in. Pure — no React.
  */
-import {
-  WidgetDesignSchema,
-  type WidgetDesign,
-  type WidgetFamily,
-  type WidgetRangeEnd,
-  type WidgetTap,
-  type WidgetTemplate,
-} from '@dominevo/types/client'
+import { isIconKey, type WidgetFamily, type WidgetTap, type WidgetTemplate } from '@dominevo/types/client'
 import type { IconKey } from '@dominevo/types'
 import type { PickedValue } from '../../components/device-value-picker/device-value-picker-model.js'
 import {
@@ -28,6 +18,8 @@ import {
   templateHasLook,
   type WidgetColorChoice,
 } from './widget-design-rules.js'
+import { WidgetDesignV2Schema, type WidgetDesignV2, type WidgetSourceJson, type WidgetStyleJson } from '../widget-design-v2.js'
+import { hasLabelBind, kindsOf, treesFor } from './widget-preset-trees.js'
 
 /** The caption's length, so a row never wraps a widget. */
 export const LABEL_MAX = 24
@@ -37,7 +29,7 @@ export interface DraftBinding {
   readonly deviceId: number
   readonly cap?: string
   readonly path?: string
-  /** The caption of a `multi` row. Not in the published schema yet. */
+  /** The caption of a `multi` row. */
   readonly label?: string
 }
 
@@ -63,8 +55,8 @@ export interface WidgetDraft {
   readonly tap: WidgetTap
 }
 
-/** The design as it is written: the published shape, its bindings widened by the app-local caption. */
-export type WidgetDesignRecord = Omit<WidgetDesign, 'bindings'> & { readonly bindings: readonly DraftBinding[] }
+/** The design as it is written: the v2 document. */
+export type WidgetDesignRecord = WidgetDesignV2
 
 const EMPTY_FIXED: DraftRangeEnd = { kind: 'fixed', text: '' }
 
@@ -118,47 +110,69 @@ export function withTemplate(draft: WidgetDraft, template: WidgetTemplate): Widg
   return { ...draft, template, bindings, tap }
 }
 
-function draftEnd(end: WidgetRangeEnd | undefined): DraftRangeEnd {
-  if (end === undefined) return EMPTY_FIXED
-  if (end.kind === 'fixed') return { kind: 'fixed', text: String(end.value) }
-  return { kind: 'device', binding: { key: end.binding.key, deviceId: end.binding.deviceId, ...(end.binding.cap !== undefined ? { cap: end.binding.cap } : {}), ...(end.binding.path !== undefined ? { path: end.binding.path } : {}) } }
-}
+const MAIN_KEY = 'main'
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-/** The captions of a raw design's bindings, by position (the published schema strips them). */
-function rawLabels(raw: unknown): readonly (string | undefined)[] {
-  if (!isRecord(raw) || !Array.isArray(raw.bindings)) return []
-  return raw.bindings.map((entry: unknown) => (isRecord(entry) && typeof entry.label === 'string' ? entry.label : undefined))
-}
-
-export function draftFromDesign(design: WidgetDesign, raw?: unknown): WidgetDraft {
-  const labels = rawLabels(raw)
-  const bindings = design.bindings.map((binding, index) => {
-    const label = labels[index]
-    return label === undefined ? binding : { ...binding, label }
-  })
+function draftBindingOf(source: WidgetSourceJson, key: string = MAIN_KEY): DraftBinding | null {
+  const { deviceId, cap, path, label } = source
+  if (typeof deviceId !== 'number') return null
   return {
-    id: design.id,
-    name: design.name,
-    template: design.template,
-    bindings,
-    color: colorChoiceOf(design.style).id,
-    icon: design.style?.icon ?? null,
-    unit: design.format?.unit ?? null,
-    precision: design.format?.precision ?? null,
-    rangeMin: draftEnd(design.range?.min),
-    rangeMax: draftEnd(design.range?.max),
-    tap: design.tap ?? defaultTapFor(design.template),
+    key,
+    deviceId,
+    ...(typeof cap === 'string' ? { cap } : {}),
+    ...(typeof path === 'string' ? { path } : {}),
+    ...(typeof label === 'string' && label !== '' ? { label } : {}),
   }
 }
 
-/** The draft of a raw hub entry, or `null` when this build cannot read it (a `version: 2`, a template it does not know). */
+function draftEnd(end: unknown, sources: readonly WidgetSourceJson[]): DraftRangeEnd {
+  if (!isRecord(end)) return EMPTY_FIXED
+  if (end.kind === 'fixed' && typeof end.value === 'number') return { kind: 'fixed', text: String(end.value) }
+  const source = end.kind === 'source' ? sources.find((s) => s.key === end.key) : undefined
+  return source === undefined ? EMPTY_FIXED : { kind: 'device', binding: draftBindingOf(source, String(end.key)) }
+}
+
+/** The template a design's trees stand for, or `null` when they are not one this designer makes. */
+function templateOfDesign(design: WidgetDesignV2): WidgetTemplate | null {
+  if (!design.sources.every((s) => s.kind === 'device' || s.kind === 'camera')) return null
+  if (design.sources.some((s) => s.kind === 'camera')) return 'camera-snapshot'
+  const trees = Object.values(design.sizes)
+  if (trees.some((tree) => kindsOf(tree).has('gauge'))) return 'gauge'
+  if (trees.some(hasLabelBind)) return 'multi'
+  return trees.some((tree) => kindsOf(tree).has('value')) ? 'value' : 'device-state'
+}
+
+export function draftFromDesign(design: WidgetDesignV2): WidgetDraft | null {
+  const template = templateOfDesign(design)
+  if (template === null) return null
+  const first = design.sources[0]
+  const ends = first?.range
+  const range = isRecord(ends) ? ends : {}
+  const referenced = new Set([range.min, range.max].flatMap((end) => (isRecord(end) && end.kind === 'source' ? [String(end.key)] : [])))
+  const bindings = design.sources.flatMap((source) => (referenced.has(source.key) ? [] : [draftBindingOf(source)]).filter((b): b is DraftBinding => b !== null))
+  const format = isRecord(first?.format) ? first.format : {}
+  return {
+    id: design.id,
+    name: design.name,
+    template,
+    bindings,
+    color: colorChoiceOf(design.style).id,
+    icon: design.style?.icon !== undefined && isIconKey(design.style.icon) ? design.style.icon : null,
+    unit: typeof format.unit === 'string' ? format.unit : null,
+    precision: typeof format.precision === 'number' ? format.precision : null,
+    rangeMin: draftEnd(range.min, design.sources),
+    rangeMax: draftEnd(range.max, design.sources),
+    tap: design.tap,
+  }
+}
+
+/** The draft of a raw hub entry, or `null` when this build cannot read it (another version, a source or tree it did not write). */
 export function draftFromRaw(raw: unknown): WidgetDraft | null {
-  const parsed = WidgetDesignSchema.safeParse(raw)
-  return parsed.success ? draftFromDesign(parsed.data, raw) : null
+  const parsed = WidgetDesignV2Schema.safeParse(raw)
+  return parsed.success ? draftFromDesign(parsed.data) : null
 }
 
 export type DraftErrorKey = 'name' | 'value' | 'rangeMin' | 'rangeMax'
@@ -190,44 +204,82 @@ export function validateDraft(draft: WidgetDraft): DraftErrors {
   return errors
 }
 
-function wireEnd(end: DraftRangeEnd, key: 'min' | 'max'): WidgetRangeEnd | undefined {
-  if (end.kind === 'device') {
-    return end.binding === null
-      ? undefined
-      : { kind: 'device', binding: { key, deviceId: end.binding.deviceId, ...(end.binding.cap !== undefined ? { cap: end.binding.cap } : {}), ...(end.binding.path !== undefined ? { path: end.binding.path } : {}) } }
+/** The source of a value: a camera, or a device value with its cap and path. */
+function deviceSource(binding: DraftBinding, key: string): WidgetSourceJson {
+  return {
+    key,
+    kind: 'device',
+    deviceId: binding.deviceId,
+    ...(binding.cap !== undefined ? { cap: binding.cap } : {}),
+    ...(binding.path !== undefined ? { path: binding.path } : {}),
   }
-  const value = parseFixed(end.text)
-  return value === null ? undefined : { kind: 'fixed', value }
 }
 
-/** The families a saved design is offered in: every one its template fits. */
+/** The families a saved design is offered in: every one its template fits that has a v2 tree (never the corner). */
 export function familiesOfDraft(draft: WidgetDraft): readonly [WidgetFamily, ...WidgetFamily[]] {
-  const [first, ...rest] = familiesFor(draft.template)
+  const trees = treesFor(draft.template, ['a', 'b'])
+  const [first, ...rest] = familiesFor(draft.template).filter((family) => trees[family] !== undefined)
   return [first ?? 'small', ...rest]
 }
 
-/** The design a draft stands for. The caller has validated it ({@link validateDraft}). */
-export function designFromDraft(draft: WidgetDraft): WidgetDesignRecord {
-  const choice = WIDGET_COLOR_CHOICES.find((c) => c.id === draft.color) ?? colorChoiceOf(undefined)
+/** The ends of a gauge: the `range` of its source and the extra sources a device end needs. */
+function gaugeRange(draft: WidgetDraft): { readonly range?: Readonly<Record<string, unknown>>; readonly extra: readonly WidgetSourceJson[] } {
+  const range: Record<string, unknown> = {}
+  const extra: WidgetSourceJson[] = []
+  for (const [side, end] of [['min', draft.rangeMin], ['max', draft.rangeMax]] as const) {
+    if (end.kind === 'device') {
+      if (end.binding === null) continue
+      extra.push(deviceSource(end.binding, side))
+      range[side] = { kind: 'source', key: side }
+    } else {
+      const value = parseFixed(end.text)
+      if (value !== null) range[side] = { kind: 'fixed', value }
+    }
+  }
+  return { ...(Object.keys(range).length > 0 ? { range } : {}), extra }
+}
+
+function sourcesOf(draft: WidgetDraft): readonly WidgetSourceJson[] {
+  if (draft.template === 'camera-snapshot') {
+    const camera = draft.bindings[0]
+    return camera === undefined ? [] : [{ key: 'cam', kind: 'camera', deviceId: camera.deviceId }]
+  }
   const look = templateHasLook(draft.template)
-  const style = look ? { ...choice.style, ...(draft.icon !== null ? { icon: draft.icon } : {}) } : undefined
   const format =
     look && (draft.unit !== null || draft.precision !== null)
       ? { ...(draft.unit !== null ? { unit: draft.unit } : {}), ...(draft.precision !== null ? { precision: Math.min(Math.max(draft.precision, 0), MAX_DECIMALS) } : {}) }
       : undefined
-  const min = draft.template === 'gauge' ? wireEnd(draft.rangeMin, 'min') : undefined
-  const max = draft.template === 'gauge' ? wireEnd(draft.rangeMax, 'max') : undefined
-  const bindings = draft.bindings.slice(0, draft.template === 'multi' ? MULTI_MAX_ROWS : 1).map((b) => ({ ...b, key: 'main' }))
+  const withFormat = (source: WidgetSourceJson): WidgetSourceJson => (format === undefined ? source : { ...source, format })
+  if (draft.template === 'multi') {
+    return draft.bindings.slice(0, MULTI_MAX_ROWS).map((binding, index) =>
+      withFormat({ ...deviceSource(binding, MULTI_KEYS[index] ?? `r${String(index)}`), ...(binding.label !== undefined && binding.label !== '' ? { label: binding.label } : {}) }),
+    )
+  }
+  const main = draft.bindings[0]
+  if (main === undefined) return []
+  const { range, extra } = draft.template === 'gauge' ? gaugeRange(draft) : { range: undefined, extra: [] }
+  return [withFormat({ ...deviceSource(main, MAIN_KEY), ...(range !== undefined ? { range } : {}) }), ...extra]
+}
+
+const MULTI_KEYS = ['a', 'b', 'c', 'd'] as const
+
+/** The design a draft stands for. The caller has validated it ({@link validateDraft}). */
+export function designFromDraft(draft: WidgetDraft): WidgetDesignRecord {
+  const choice = WIDGET_COLOR_CHOICES.find((c) => c.id === draft.color) ?? colorChoiceOf(undefined)
+  const style: WidgetStyleJson | undefined = templateHasLook(draft.template)
+    ? { ...choice.style, ...(draft.icon !== null ? { icon: draft.icon } : {}) }
+    : undefined
+  const sources = sourcesOf(draft)
+  const trees = treesFor(draft.template, sources.map((s) => s.key))
+  const families = familiesOfDraft(draft)
   return {
-    version: 1,
+    version: 2,
     id: draft.id,
     name: draft.name.trim(),
-    families: [...familiesOfDraft(draft)],
-    template: draft.template,
-    bindings,
+    families: [...families],
+    sources: [...sources],
     ...(style !== undefined && Object.keys(style).length > 0 ? { style } : {}),
-    ...(format !== undefined ? { format } : {}),
-    ...(min !== undefined || max !== undefined ? { range: { ...(min !== undefined ? { min } : {}), ...(max !== undefined ? { max } : {}) } } : {}),
+    sizes: Object.fromEntries(families.flatMap((family) => (trees[family] === undefined ? [] : [[family, trees[family]]]))),
     tap: draft.tap,
   }
 }

@@ -1,7 +1,7 @@
 /**
  * What a designer Save does, as pure rules: whether the list may be written yet, and the list a draft makes.
  */
-import { WidgetDesignSchema } from '@dominevo/types/client'
+import { WidgetDesignV2Schema } from '../widget-design-v2.js'
 import type { AccountSyncStatus } from '../../account/account-settings-sync.js'
 import { designFromDraft, listWithDesign, type WidgetDraft } from './widget-draft.js'
 
@@ -22,13 +22,13 @@ export type SavePlan =
   | { readonly kind: 'invalid' }
 
 /**
- * The list to store for `draft`, or why not. The design is built once and checked against the published schema; the
- * built record (not the schema's copy, which drops the multi-row caption) goes in the list.
+ * The list to store for `draft`, or why not. The design is built once and checked against the v2 envelope; the
+ * built record goes in the list.
  */
 export function planSave(raw: unknown, ready: boolean, draft: WidgetDraft): SavePlan {
   if (!ready) return { kind: 'notReady' }
   const record = designFromDraft(draft)
-  if (!WidgetDesignSchema.safeParse(record).success) return { kind: 'invalid' }
+  if (!WidgetDesignV2Schema.safeParse(record).success) return { kind: 'invalid' }
   return { kind: 'ok', list: listWithDesign(raw, record) }
 }
 

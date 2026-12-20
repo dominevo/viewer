@@ -1,11 +1,11 @@
 /**
- * The designer's rules are TS twins of constants in the Swift renderer. These specs read the Swift sources and fail
- * when the two drift, so the preview never promises a layout the widget cannot draw.
+ * The designer's rules are twins of the preset trees and of constants in the Swift renderer. These specs read the
+ * trees and the Swift sources and fail when they drift, so the preview never promises a layout the widget cannot draw.
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { DeviceType, WIDGET_FAMILIES, WIDGET_TEMPLATES } from '@dominevo/types/client'
+import { DeviceType, WIDGET_FAMILIES, WIDGET_TEMPLATES, type WidgetFamily } from '@dominevo/types/client'
 
 import { PALETTE_ROLES } from '../../../theme/palette-roles.js'
 import {
@@ -19,53 +19,33 @@ import {
   familiesFor,
   tapsFor,
 } from '../widget-design-rules.js'
+import { treesFor } from '../widget-preset-trees.js'
 
 const IOS = join(__dirname, '../../../../modules/push-kit/ios')
 const read = (path: string): string => readFileSync(join(IOS, path), 'utf8')
-const content = read('Core/WidgetContent.swift')
 const design = read('Core/WidgetDesign.swift')
 const formatting = read('Core/WidgetFormatting.swift')
 const palette = read('Core/PaletteCategory.swift')
-const widget = read('Widgets/DominevoDesignWidget.swift')
 
-/** The Swift family case names, keyed by the published family word. */
-const SWIFT_FAMILY: Readonly<Record<string, string>> = {
-  small: 'small',
-  medium: 'medium',
-  accessoryCircular: 'accessoryCircular',
-  accessoryRectangular: 'accessoryRectangular',
-  accessoryInline: 'accessoryInline',
-  accessoryCorner: 'accessoryCorner',
+/** How many values (`value` nodes) a preset tree of `multi` draws in a family. */
+function drawnRows(family: WidgetFamily): number {
+  const tree = treesFor('multi', ['a', 'b', 'c', 'd'])[family]
+  return (JSON.stringify(tree).match(/"kind":"value"/g) ?? []).length
 }
 
-function swiftRowLimit(family: string): number {
-  const body = /var multiRowLimit: Int \{([\s\S]*?)\n  \}/.exec(content)?.[1] ?? ''
-  for (const line of body.split('\n')) {
-    const match = /case (.+?): return (.+)$/.exec(line.trim())
-    if (match === null) continue
-    const names = (match[1] ?? '').split(',').map((n) => n.trim().replace(/^\./, ''))
-    if (names.includes(SWIFT_FAMILY[family] ?? family)) {
-      return (match[2] ?? '').includes('WidgetMulti.maxRows') ? Number(/maxRows = (\d+)/.exec(design)?.[1]) : Number(match[2])
-    }
-  }
-  throw new Error(`no multiRowLimit case for ${family}`)
-}
-
-describe('MULTI_ROW_LIMIT (WidgetContent.multiRowLimit)', () => {
-  it('has the renderer’s capacity for every family', () => {
-    for (const family of WIDGET_FAMILIES) expect(MULTI_ROW_LIMIT[family], family).toBe(swiftRowLimit(family))
+describe('MULTI_ROW_LIMIT (the preset trees of a multi widget)', () => {
+  it('has the trees’ capacity for every family it is offered in', () => {
+    for (const family of familiesFor('multi').filter((f) => f !== 'accessoryCorner')) expect(drawnRows(family), family).toBe(MULTI_ROW_LIMIT[family])
   })
 
-  it('binds as many values as the renderer reads (WidgetMulti.maxRows)', () => {
-    expect(MULTI_MAX_ROWS).toBe(Number(/static let maxRows = (\d+)/.exec(design)?.[1]))
+  it('binds as many values as the widest tree draws', () => {
+    expect(MULTI_MAX_ROWS).toBe(drawnRows('medium'))
   })
 })
 
 describe('familiesFor', () => {
   it('offers a camera picture only in the families that draw it', () => {
-    const drawn = /isSnapshot && \(family == \.systemSmall \|\| family == \.systemMedium\)/.test(widget)
-    expect(drawn).toBe(true)
-    expect(familiesFor('camera-snapshot')).toEqual(['small', 'medium'])
+    expect(Object.keys(treesFor('camera-snapshot', ['cam']))).toEqual(familiesFor('camera-snapshot'))
   })
 
   it('offers a several-values widget only where two rows fit', () => {

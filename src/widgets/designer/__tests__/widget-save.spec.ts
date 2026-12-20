@@ -61,6 +61,6 @@ describe('the multi-row caption', () => {
     expect(plan.kind).toBe('ok')
     if (plan.kind !== 'ok') return
     const written: unknown = plan.list[0]
-    expect(written).toMatchObject({ bindings: [{ deviceId: 1, label: 'Kitchen' }, { deviceId: 2 }] })
+    expect(written).toMatchObject({ sources: [{ deviceId: 1, label: 'Kitchen' }, { deviceId: 2 }] })
   })
 })

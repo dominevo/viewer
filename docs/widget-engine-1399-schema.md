@@ -7,7 +7,7 @@ host and the dashboard's React interpreter read the same document.
 ## 1. Migration, no compatibility
 
 - Every stored v1 design is converted ONCE to v2 by the hub, at migration time. After that the hub validates and serves
-  only v2, and the native side decodes only `version: 2` (a design of another version is dropped from the list).
+  only v2, and the native side decodes only `version: 2` (a design of another version is shown as a notice design that keeps its id; the rest of the list is unaffected).
 - The conversion is a function of the v1 `template`: it keeps `id`, `name`, `tap`, `families`, and builds `sources`,
   `style` and `sizes` as below. The per-template trees are the files in
   `modules/push-kit/ios/Tests/Fixtures/presets/` (`<template>.<sizeClass>.json`); the hub copies them verbatim. A native
@@ -87,11 +87,21 @@ The ROOT of a size tree may also carry `background: 'surface' | 'accent' | 'pict
 | `sparkline` | `bind` (a series), `ink`, `size` |
 | `image` | `bind` (a picture), `fit` (`fill`) |
 | `device-tile` | `bind` (an item of device tiles): the common hero tile (icon, name, state, tone, running detail) |
+| `timeline` | `of` (a collection of items `{start, end, title, color}`), `from`, `to` (the axis, required numbers), `ticks?` (a collection `{at, label}`), `now?` (a number), `size` |
 | `button` | `action` (`calendar.previous | calendar.next | calendar.today`), `child` |
 
-An unknown `kind` is a notice node, never a failure. Bounds (enforced at decode, excess nodes are dropped): depth <= 8,
-nodes per tree <= 64, `list.limit` <= 12, `grid.cols` <= 7. Bind paths: `<sourceKey>.<field>` from the root,
+An unknown `kind` is a notice node, never a failure. Bounds, enforced DURING decode (a counter runs while the tree is
+read, so an oversized tree is cut before its nodes exist; the node past a bound becomes a notice and its children are
+never read): depth <= 8, nodes per tree <= 64, `list.limit` <= 12, `grid.cols` <= 7, `timeline` items <= 24. Bind paths: `<sourceKey>.<field>` from the root,
 `$.<field>` inside a `list` item, `design.name` and `design.icon` for the design itself.
+
+### The `timeline` leaf
+
+Platform-neutral: items with a start and an end on a numeric axis, laid on lanes, with an optional now-marker. The
+numbers are opaque to the leaf (the source decides the unit, the calendar day view uses minutes of the day). `of`, `from`
+and `to` are required; without them the node is a notice. Items that overlap share the axis on separate lanes (greedy:
+each item takes the first lane whose last end is at or before its start); items outside `from..to` are clipped; at most 24
+items are drawn. `ticks` are the gridline labels, `now` draws a marker line, `size` is the label size token.
 
 ## 3. Sources
 
@@ -106,6 +116,13 @@ nodes per tree <= 64, `list.limit` <= 12, `grid.cols` <= 7. Bind paths: `<source
 | `device-tiles` | `deviceIds` | collection `tiles` | no |
 | `running` | `deviceIds?` (absent = every running device), `limit?` | collection `tiles` (ordered by end time); each item also has `detail` (a countdown / elapsed / text), `progress` | no |
 | `calendar` | `view` (`agenda | day | week | month`), `firstWeekday` (`auto | monday | sunday | saturday`), `weekNumbers`, `hub?` ids, `phone?` ids, `palette` (`calendar | mono`) | root `title`, `offCurrent`, `banner`; collections `weekdays` (`label`), `days`, `upcoming` | no |
+
+Calendar fields the presets bind: record `title`, `offCurrent`, `banner`, `todayLabel`, `emptyText`, `dayNumber`,
+`weekdayName` (3 letters); collections `rows`, `weekdays`, `days` (`label`, `weekday`, `weekNumber`, `today`, `todayInk`,
+`inPeriod`, `events`, `count`), `weeks`, `upcoming`. The day view (`view: day`) adds `timeline` (`title`, `start`, `end`,
+`color`; minutes of the day), `allDay`, `ticks` (`at`, `label`) and the axis records `axisFrom`, `axisTo`, `axisNow` (the last
+only while the day shown is today). The day axis starts at the earlier of 08:00 and the first event hour, ends one hour past
+the last event (at least four hours long), and the empty day is 08:00 to 18:00.
 
 Tile item fields: `title`, `state`, `value`, `icon`, `tone`, `lit`, `detail`, `progress`.
 Calendar `days` item fields: `label`, `number`, `weekNumber` (empty unless `weekNumbers`), `today`, `inPeriod`, `more`
@@ -129,21 +146,33 @@ Reads use the device credential, tRPC GET `?input={"json":...}`.
 
 ## 5. Presets
 
-Calendar (`agenda`, `day`, `week`, `month`), running, device status, node / pipeline metrics and the rest are presets: ordinary
-v2 designs the hub serves with a `presetId`, duplicable and editable. `node-metric` / `pipeline` presets are offered to
-administrators only.
+Calendar, running, device status, node / pipeline metrics and the rest are presets: ordinary v2 designs the hub serves
+with a `presetId`, duplicable and editable. `node-metric` / `pipeline` presets are offered to administrators only.
+
+The calendar presets exist natively (`WidgetCalendarPresets`) and the hub copies their trees: per size class the view
+is `agenda | day` at `small`, `week | agenda | day` at `medium`, `month | week` at `large`, and the lock-screen classes
+draw the next event (`accessoryRectangular`), the date and count (`accessoryCircular`) and one line (`accessoryInline`).
+Month does NOT fit at `medium` and is not offered there; a view a size does not allow falls back to its first one.
+
+The installed iPhone calendar widget (WidgetKit kind `DominevoCalendar`) stays: it is a second widget entry hosted by the
+SAME interpreter. Its configuration intent picks the calendar preset and the source options, and it keeps reading its
+legacy offset keys. No second renderer exists.
+
+The designer of the app writes v2 (sources plus the preset trees of its templates: device state, value, gauge,
+several values, camera), never a template word.
 
 ## 6. Native status
 
-The viewer decodes only v2, interprets the tree in one host and reads every source above (branch `feat/widget-engine-1399`).
-Waiting on the hub: the v2 schema in `@dominevo/types`, the v1 -> v2 migration, `readValues` source routing and `series`,
-the admin gate, the presets. The app's designer keeps writing v1 until then.
+The viewer decodes only v2 and interprets the tree in one host (branch `feat/widget-engine-1399`). The design list is
+decoded one element at a time: an element that does not decode (a stored v1, a malformed tree) becomes a notice design
+that keeps its id, is logged, and never empties the rest of the list. Every source of section 3 is read natively and
+every calendar preset above exists.
+Waiting on the hub: the v2 schema in `@dominevo/types` (including the `timeline` leaf and the calendar fields above), the
+v1 -> v2 migration, `readValues` source routing and `series`, the admin gate, the presets served with `presetId`.
 
 ## Notes from the Swift implementation
 
 - Extra primitive: `swatch` (a colour bar of an event). Extra box props: `shape` (rect, circle, capsule), `soft` (the fill
   at a quarter strength), `fillBind`, `dimUnless`. Extra text prop: `inkBind` (the ink a bound field carries).
-- Calendar fields a tree binds: collections `rows`, `weekdays`, `days`, `weeks`, `upcoming`; record fields `title`,
-  `offCurrent`, `banner`, `todayLabel`, `emptyText`.
 - The preset fixtures in `Tests/Fixtures/presets/` are one file per template with every size class inside, not one file
   per template and size.

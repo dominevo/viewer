@@ -3,7 +3,7 @@
  * constant in the Swift sources (`WidgetContent.swift`, `WidgetDesign.swift`, `WidgetFormatting.swift`), and
  * `__tests__/widget-design-rules.spec.ts` reads those files and fails when the two drift. Pure — no React.
  */
-import { WIDGET_FAMILIES, type WidgetDesign, type WidgetFamily, type WidgetTap, type WidgetTemplate } from '@dominevo/types/client'
+import { WIDGET_FAMILIES, type WidgetFamily, type WidgetTap, type WidgetTemplate } from '@dominevo/types/client'
 import type { PaletteRoleId } from '../../theme/palette-roles.js'
 
 /** `WidgetMulti.maxRows`: the most values a `multi` widget binds. */
@@ -107,7 +107,7 @@ export const WIDGET_COLOR_CHOICES: readonly WidgetColorChoice[] = [
 ]
 
 /** The choice a stored style stands for; an unknown stored value reads as the accent (what the renderer paints it with). */
-export function colorChoiceOf(style: WidgetDesign['style']): WidgetColorChoice {
+export function colorChoiceOf(style: { readonly colorRole?: string; readonly category?: string } | undefined): WidgetColorChoice {
   const found = WIDGET_COLOR_CHOICES.find(
     (choice) => choice.style.colorRole === style?.colorRole && choice.style.category === style?.category,
   )
