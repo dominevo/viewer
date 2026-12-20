@@ -143,6 +143,7 @@ public final class PushKitModule: Module {
       let stamped = WidgetDesignList(designs: list.designs, slot: Self.slot(hubKey).id)
       guard store.save(stamped) else { throw WidgetDesignWriteError.save.exception }
       WidgetCenter.shared.reloadAllTimelines()
+      WatchProbeBridge.shared.sendWatchDesigns()
     }
 
     // The calendar widget (planning#1364). The widget cannot ask for the iPhone's calendars, so it leaves a note when it
@@ -250,7 +251,10 @@ public final class PushKitModule: Module {
         try RegistrationStore.clearAll(config: config, store: KeychainSecretStore(config: config))
         ControlIconPicks(config: config)?.clearAll()
         // Signed out of the device: the widget has no designs and no credential, it asks to pick again.
-        if WidgetDesignStore.appGroup()?.save(WidgetDesignList(designs: [])) == true { WidgetCenter.shared.reloadAllTimelines() }
+        if WidgetDesignStore.appGroup()?.save(WidgetDesignList(designs: [])) == true {
+          WidgetCenter.shared.reloadAllTimelines()
+          WatchProbeBridge.shared.sendWatchDesigns()
+        }
         // The calendar widget loses its hub with the credential: no cached events of a hub the device left.
         if CalendarStore.appGroup()?.save(CalendarCacheFile()) == true { CalendarStore.widgetKinds.forEach { WidgetCenter.shared.reloadTimelines(ofKind: $0) } }
         DecryptionFailureFlag(config: config)?.clear()
@@ -261,7 +265,10 @@ public final class PushKitModule: Module {
         // The designs written for this hub go with its credential; another hub's list is left alone.
         let slot = Self.slot(options?.hubKey)
         if let store = WidgetDesignStore.appGroup(), store.load().slot == slot.id {
-          if store.save(WidgetDesignList(designs: [])) { WidgetCenter.shared.reloadAllTimelines() }
+          if store.save(WidgetDesignList(designs: [])) {
+            WidgetCenter.shared.reloadAllTimelines()
+            WatchProbeBridge.shared.sendWatchDesigns()
+          }
         }
         if let calendars = CalendarStore.appGroup(), calendars.load().slot == slot.id, calendars.save(calendars.load().cleared()) {
           CalendarStore.widgetKinds.forEach { WidgetCenter.shared.reloadTimelines(ofKind: $0) }

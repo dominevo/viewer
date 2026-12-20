@@ -5894,7 +5894,12 @@
         "calTodayName": "Eventi di oggi",
         "calTodayDescription": "I prossimi tre eventi di oggi con i loro orari. Tocca per aprire l'app.",
         "calFreeName": "Libero o occupato",
-        "calFreeDescription": "Se sei libero o occupato, e fino a quando. Tocca per aprire l'app."
+        "calFreeDescription": "Se sei libero o occupato, e fino a quando. Tocca per aprire l'app.",
+        "designName": "Widget Dominevo",
+        "designDescription": "Un widget che hai disegnato nell'app. Scegli il disegno quando modifichi il quadrante.",
+        "designTypeName": "Disegno del widget",
+        "parameterDesign": "Disegno",
+        "designIntentDescription": "Un widget che hai disegnato nell'app."
       }
     },
     "widget": {

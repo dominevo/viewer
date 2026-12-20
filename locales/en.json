@@ -5894,7 +5894,12 @@
         "calTodayName": "Today's events",
         "calTodayDescription": "The next three events of today with their times. Tap to open the app.",
         "calFreeName": "Free or busy",
-        "calFreeDescription": "Whether you are free or busy, and until when. Tap to open the app."
+        "calFreeDescription": "Whether you are free or busy, and until when. Tap to open the app.",
+        "designName": "Dominevo widget",
+        "designDescription": "A widget you designed in the app. Pick the design when you edit the face.",
+        "designTypeName": "Widget design",
+        "parameterDesign": "Design",
+        "designIntentDescription": "A widget you designed in the app."
       }
     },
     "widget": {

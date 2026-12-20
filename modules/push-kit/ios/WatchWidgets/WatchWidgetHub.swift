@@ -28,6 +28,16 @@ enum WatchWidgetHub {
     return try? JSONDecoder().decode(WatchPairingRecord.self, from: data)
   }
 
+  /// The credential the engine's hub sources read with (planning#1410): the paired token against the first live address.
+  /// Nil when the watch is not paired or the credential expired: every value then draws its empty state.
+  static func credentials() -> ApiCredentials? {
+    guard let record = record(), !record.credential.expired(nowMs: Date().timeIntervalSince1970 * 1000),
+      let base = record.liveBases.compactMap(WatchHubWire.hubURL).first
+    else { return nil }
+    return ApiCredentials(
+      endpoint: base, token: record.credential.token, expiresAt: Date(timeIntervalSince1970: record.credential.expiresAt / 1000))
+  }
+
   /// One Bearer GET against the hub's addresses, the first that answers. Nil when there is no usable credential or no
   /// address answered; any HTTP status (a refusal included) comes back for the decoder to judge.
   private static func get(_ build: (URL, String) -> URLRequest?) async -> (status: Int, data: Data)? {

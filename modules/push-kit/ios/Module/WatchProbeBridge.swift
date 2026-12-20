@@ -147,6 +147,25 @@ public final class WatchProbeBridge: NSObject, WCSessionDelegate {
 
   private var lastSentCalendarSelection: LockCalendarSelection?
 
+  /// Queues the designs a watch face can draw (planning#1410), from the list the app wrote for the iPhone widget. Called
+  /// whenever that list is written or cleared; an empty list is sent too, so the watch forgets what it drew.
+  @discardableResult
+  func sendWatchDesigns() -> Bool {
+    let designs = WatchDesignList.forWatch(WidgetDesignStore.appGroup()?.load() ?? WidgetDesignList(designs: []))
+    guard let body = WatchDesignList.body(designs), queueLatest(body, kind: WatchDesignList.watchKind) else { return false }
+    lastSentDesigns = designs
+    return true
+  }
+
+  /// Re-sent on a link change only when the list differs from the last one queued by this process (the first call always sends).
+  private func sendWatchDesignsIfChanged() {
+    let designs = WatchDesignList.forWatch(WidgetDesignStore.appGroup()?.load() ?? WidgetDesignList(designs: []))
+    guard WatchDesignList.changed(designs, since: lastSentDesigns) else { return }
+    sendWatchDesigns()
+  }
+
+  private var lastSentDesigns: [WidgetDesign]?
+
   private func queueLatest(_ body: [String: Any], kind: String) -> Bool {
     _ = activate()
     let session = WCSession.default
@@ -208,7 +227,10 @@ public final class WatchProbeBridge: NSObject, WCSessionDelegate {
     ]
     if let lastContactAt { body["lastContactAt"] = lastContactAt }
     deliver(body)
-    if session.activationState == .activated, session.isPaired, session.isWatchAppInstalled { sendCalendarSelectionIfChanged() }
+    if session.activationState == .activated, session.isPaired, session.isWatchAppInstalled {
+      sendCalendarSelectionIfChanged()
+      sendWatchDesignsIfChanged()
+    }
   }
 
   public func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {

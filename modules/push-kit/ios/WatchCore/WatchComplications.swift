@@ -429,6 +429,7 @@ public enum WatchComplicationText {
     case runningNotRunning, runningFinished, runningEnds, runningEnergy, runningName, runningDescription
     case calNextName, calNextDescription, calCountdownName, calCountdownDescription
     case calTodayName, calTodayDescription, calFreeName, calFreeDescription
+    case designName, designDescription
   }
 
   public static func text(
@@ -450,6 +451,8 @@ public enum WatchComplicationText {
     case .calTodayDescription: return t("calTodayDescription")
     case .calFreeName: return t("calFreeName")
     case .calFreeDescription: return t("calFreeDescription")
+    case .designName: return t("designName")
+    case .designDescription: return t("designDescription")
     case .appName: return t("appName")
     case .unknown: return t("unknown")
     case .chooseDevice: return t("chooseDevice")

@@ -45,6 +45,7 @@ describe('the watch widget resources', () => {
       'TalkComplication.swift',
       'RunningComplication.swift',
       'CalendarComplication.swift',
+      'DesignComplication.swift',
     ]
       .map((file) => fs.readFileSync(path.join(ROOT, 'modules/push-kit/ios/WatchWidgets', file), 'utf8'))
       .join('\n')

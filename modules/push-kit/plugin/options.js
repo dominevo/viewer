@@ -414,6 +414,9 @@ const WIDGET_PARAMETER_KEYS = [
   "metricEndTime",
   "metricProgress",
   "metricEnergy",
+  "designTypeName",
+  "parameterDesign",
+  "designIntentDescription",
 ];
 
 /**
