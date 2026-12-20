@@ -11,6 +11,15 @@ public enum WidgetText {
     NativeText.text("widget.createInApp", [:], preferredLanguages: preferredLanguages)
   }
 
+  /// The Devices widgets' empty states: nothing picked yet, and the hub could not be read.
+  public static func devicesPick(preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    NativeText.text("widget.devices.pick", [:], preferredLanguages: preferredLanguages)
+  }
+
+  public static func devicesUnavailable(preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    NativeText.text("widget.devices.unavailable", [:], preferredLanguages: preferredLanguages)
+  }
+
   public static func unsupported(preferredLanguages: [String] = Locale.preferredLanguages) -> String {
     NativeText.text("widget.unsupported", [:], preferredLanguages: preferredLanguages)
   }

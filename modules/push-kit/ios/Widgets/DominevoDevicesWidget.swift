@@ -14,8 +14,11 @@ import WidgetKit
 /// `native.widget.intent.*` key (the push-kit plugin writes the translations; a spec checks every literal is in the table).
 
 enum DevicesWidgetKinds {
-  /// The widget kinds that draw device commands: reloaded after a command so the next entry shows the new state.
-  static let all: [String] = [DominevoDesignWidget.kind, "DominevoDevice", "DominevoDevicesGrid", "DominevoDevicesList"]
+  /// The widget kinds that draw device commands: reloaded after a command so the next entry shows the new state. The
+  /// three Devices widgets (`DominevoDevicesWidgets.swift`) exist and carry exactly these kinds.
+  static let all: [String] = [
+    DominevoDesignWidget.kind, DominevoDeviceWidget.kind, DominevoDevicesGridWidget.kind, DominevoDevicesListWidget.kind,
+  ]
 }
 
 enum DevicesCommandRunner {

@@ -7,5 +7,8 @@ struct DominevoWidgetBundle: WidgetBundle {
   var body: some Widget {
     DominevoDesignWidget()
     DominevoCalendarWidget()
+    DominevoDeviceWidget()
+    DominevoDevicesGridWidget()
+    DominevoDevicesListWidget()
   }
 }

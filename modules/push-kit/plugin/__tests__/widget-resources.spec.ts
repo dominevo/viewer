@@ -85,10 +85,22 @@ describe('the watch widget resources', () => {
 
   it('translates every literal of the devices intents, keyed by its English text', () => {
     const strings = devicesWidgetLocalizedStrings(catalogs)
-    const source = fs.readFileSync(path.join(ROOT, 'modules/push-kit/ios/Widgets/DominevoDevicesWidget.swift'), 'utf8')
-    const literalSite = /(?:@Parameter\(title: |title: |TypeDisplayRepresentation = |LocalizedStringResource = )"([A-Za-z][^"\\]*)"/g
+    // The command intents and the three widgets (their names, descriptions, parameters and enum cases) share one table.
+    const source = ['DominevoDevicesWidget.swift', 'DominevoDevicesWidgets.swift']
+      .map((file) => fs.readFileSync(path.join(ROOT, 'modules/push-kit/ios/Widgets', file), 'utf8'))
+      .join('\n')
+    const literalSite =
+      /(?:@Parameter\(title: |title: |TypeDisplayRepresentation = |LocalizedStringResource = |IntentDescription\(|configurationDisplayName\(|\.description\(|\.\w+: )"([A-Za-z0-9][^"\\]*)"/g
     const literals = new Set([...source.matchAll(literalSite)].map((m) => m[1]))
-    expect([...literals].sort()).toEqual(Object.keys(strings.en).sort())
+    // "Accent" and "Background" are the calendar's own options, translated by its table.
+    const calendarRows = Object.keys(calendarWidgetLocalizedStrings(catalogs).en)
+    expect([...literals].filter((literal) => !calendarRows.includes(literal) || literal in strings.en).sort()).toEqual(
+      Object.keys(strings.en).sort(),
+    )
+    expect([...literals].filter((literal) => !(literal in strings.en))).toEqual(['Accent', 'Background'])
+    for (const word of ['Devices grid', 'Devices list', 'Compact', 'Extended', '6 hours']) {
+      expect(strings.it[word]).not.toBe(word)
+    }
     expect(strings.it['Run a device command']).not.toBe('Run a device command')
     expect(strings.it['Run a locked device command']).not.toBe('Run a locked device command')
     expect(() => devicesWidgetLocalizedStrings({ en: {}, it: {} })).toThrow(/native\.widget\.intent/)

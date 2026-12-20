@@ -537,7 +537,33 @@ function calendarWidgetLocalizedStrings(catalogs) {
 }
 
 /** The literals the devices intents (`Widgets/DominevoDevicesWidget.swift`) spell at build time, by their `native.widget.intent.*` key. */
-const DEVICES_WIDGET_KEYS = ["runDeviceCommand", "runGuardedDeviceCommand", "parameterCommand"];
+const DEVICES_WIDGET_KEYS = [
+  "runDeviceCommand",
+  "runGuardedDeviceCommand",
+  "parameterCommand",
+  // The three widgets (planning#1399). The Device widget's name and parameter are the design widget's "Device".
+  "parameterDevice",
+  "devicesGridName",
+  "devicesListName",
+  "devicesDeviceDescription",
+  "devicesGridDescription",
+  "devicesListDescription",
+  "devicesDeviceIntentName",
+  "devicesIntentName",
+  "devicesParamTitle",
+  "devicesParamDevices",
+  "devicesParamDensity",
+  "devicesParamChart",
+  "devicesParamPeriod",
+  "devicesDensityCompact",
+  "devicesDensityExtended",
+  "devicesChartAuto",
+  "devicesChartAlways",
+  "devicesChartNever",
+  "devicesPeriod6h",
+  "devicesPeriod24h",
+  "devicesPeriod7d",
+];
 
 /** The devices intents' rows of the iOS widget extension's `Localizable.strings`, keyed by the English text of each literal. */
 function devicesWidgetLocalizedStrings(catalogs) {
