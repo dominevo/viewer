@@ -119,6 +119,20 @@ describe('rowView', () => {
     expect(view.muted).toBe(true)
   })
 
+  it('a caption or fact that is "—" in every locale draws nothing (planning#1353)', () => {
+    const dash = { en: '—', it: '—' }
+    const view = rowView(rowModel(null, { statusLine: [dash], trailing: { id: 'battery', text: dash, icon: null, tone: 'muted' } }), 'it')
+    expect(view.status).toBe('')
+    expect(view.trailing).toBeNull()
+  })
+
+  it('a real caption or fact still draws, and a partially localized dash is real text', () => {
+    const half = { en: '—', it: 'n/d' }
+    const view = rowView(rowModel(null, { statusLine: [half, { en: 'On', it: 'Acceso' }], trailing: { id: 'battery', text: half, icon: null, tone: 'muted' } }), 'it')
+    expect(view.status).toBe('n/d · Acceso')
+    expect(view.trailing?.text).toBe('n/d')
+  })
+
   it('drops empty status parts', () => {
     expect(statusLineText([{ en: '', it: '' }, { en: 'x', it: 'y' }], 'en')).toBe('x')
   })

@@ -14,6 +14,7 @@
  */
 import type { HeroAction, HeroControl, HeroFact, HeroRowModel, HeroText, HeroTone } from '@dominevo/types'
 import type { ColorTokens } from '../theme/tokens.js'
+import { isNotReportedText } from './not-reported.js'
 import { DEFAULT_APP_LOCALE, appLocaleOf, type AppLocale } from '../../shared/app-locales.js'
 
 export type HeroLocale = AppLocale
@@ -29,6 +30,7 @@ export function heroText(text: HeroText, locale: HeroLocale): string {
 /** The row's one status line: the parts joined by " · ", empty parts dropped. */
 export function statusLineText(parts: readonly HeroText[], locale: HeroLocale): string {
   return parts
+    .filter((p) => !isNotReportedText(p))
     .map((p) => heroText(p, locale).trim())
     .filter((s) => s.length > 0)
     .join(' · ')
@@ -213,7 +215,7 @@ export interface RowView {
 }
 
 function trailingView(fact: HeroFact | null, locale: HeroLocale): RowView['trailing'] {
-  return fact === null ? null : { text: heroText(fact.text, locale), icon: fact.icon, tone: fact.tone }
+  return fact === null || isNotReportedText(fact.text) ? null : { text: heroText(fact.text, locale), icon: fact.icon, tone: fact.tone }
 }
 
 /** A row model reduced to what the row draws. `offline` and `unknown` states are muted, never accented. */
