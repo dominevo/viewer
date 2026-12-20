@@ -3,5 +3,4 @@
  "sizes":{
   "medium":{"kind":"column","pad":"m","space":"xs","children":[
     {"kind":"text","bind":"design.name","size":"s","ink":"muted"},
-    {"kind":"value","bind":"cpu","size":"xl","weight":"semibold"},
-    {"kind":"sparkline","bind":"cpu","ink":"accent","size":"l"}]}}}
+    {"kind":"value","bind":"cpu","size":"xl","weight":"semibold"}]}}}

@@ -1,28 +1,21 @@
 # Widget engine 1399: `WidgetDesign` v2, a tree of primitives (supersedes the template-based proposal)
 
-For dominevo/planning#1399 and the Dashboards app (#765). v2 REPLACES v1 outright: no template words, no compatibility
+For dominevo/planning#1399 and the Dashboards app (#765). v2 is the ONLY format: no template words, no compatibility
 layer. The format is platform-neutral (no SwiftUI/React concept, abstract sizes, one tree per size class); the iPhone
 host and the dashboard's React interpreter read the same document.
 
-## 1. Migration, no compatibility
+## 1. v2 is the only format, no migration
 
-- Every stored v1 design is converted ONCE to v2 by the hub, at migration time. After that the hub validates and serves
-  only v2, and the native side decodes only `version: 2` (a design of another version is shown as a notice design that keeps its id; the rest of the list is unaffected).
-- The conversion is a function of the v1 `template`: it keeps `id`, `name`, `tap`, `families`, and builds `sources`,
-  `style` and `sizes` as below. The per-template trees are the files in
-  `modules/push-kit/ios/Tests/Fixtures/presets/` (`<template>.<sizeClass>.json`); the hub copies them verbatim. A native
-  spec decodes and interprets every file, so a tree that stops drawing fails the suite.
+- No widgets exist yet, so there is nothing to convert: there is NO v1 to v2 conversion and NO hub migration.
+- The hub refuses a non-v2 design when a preference is saved and when a design is published to the library.
+- The native side decodes only `version: 2`. A stored element of another version (or a malformed one) is shown as a
+  notice design that keeps its id; the rest of the list is unaffected.
+- The preset trees are the files in `modules/push-kit/ios/Tests/Fixtures/presets/` (`<presetId>.json`); the hub copies
+  them verbatim. A native spec decodes and interprets every file, so a tree that stops drawing fails the suite.
+- Per-source `range` ends are `{kind:'fixed', value}` or `{kind:'source', key}` (the key of another source of the design);
+  `format` (`{unit, precision}`) belongs to the SOURCE, so every node bound to it draws the same number.
 
-| v1 field | v2 |
-| --- | --- |
-| `bindings[i]` `{key, deviceId, cap, path, label}` | `sources[i]` `{key, kind: 'device', deviceId, cap, path, label}` (`camera-snapshot`: `kind: 'camera'`) |
-| `range.min/max` fixed or device-bound | `sources[0].range` (each end is `{kind:'fixed', value}` or `{kind:'source', key}`, the key of another source of the design) |
-| `style` `{category, colorRole, icon}` | `style` unchanged |
-| `format` `{unit, precision}` | the `format` of the SOURCE (`{unit, precision}`), so every node bound to it draws the same number |
-| `families` | the keys of `sizes` (below); a family the template never drew keeps no tree |
-| `template` | picks the preset trees; it is not stored |
-
-Preset trees per v1 template (size classes `small`, `medium`, `accessoryCircular`, `accessoryRectangular`, `accessoryInline`):
+Preset trees per preset id (size classes `small`, `medium`, `accessoryCircular`, `accessoryRectangular`, `accessoryInline`):
 
 - `device-state`: `small`: lit emphasis; `column[ row[icon accent, spacer, text title muted], spacer, text title, text state muted ]`.
   `medium`: `row[icon xl, column[text title, text state]]`. `accessoryCircular`: `icon`. `accessoryRectangular`:
@@ -148,6 +141,8 @@ Reads use the device credential, tRPC GET `?input={"json":...}`.
 
 Calendar, running, device status, node / pipeline metrics and the rest are presets: ordinary v2 designs the hub serves
 with a `presetId`, duplicable and editable. `node-metric` / `pipeline` presets are offered to administrators only.
+Until metric history exists (planning#1400) they draw title and value with NO sparkline (fixture `metric.json`); the
+`sparkline` node type stays in the schema and the interpreter.
 
 The calendar presets exist natively (`WidgetCalendarPresets`) and the hub copies their trees: per size class the view
 is `agenda | day` at `small`, `week | agenda | day` at `medium`, `month | week` at `large`, and the lock-screen classes
@@ -164,11 +159,11 @@ several values, camera), never a template word.
 ## 6. Native status
 
 The viewer decodes only v2 and interprets the tree in one host (branch `feat/widget-engine-1399`). The design list is
-decoded one element at a time: an element that does not decode (a stored v1, a malformed tree) becomes a notice design
+decoded one element at a time: an element that does not decode (a non-v2 document, a malformed tree) becomes a notice design
 that keeps its id, is logged, and never empties the rest of the list. Every source of section 3 is read natively and
 every calendar preset above exists.
 Waiting on the hub: the v2 schema in `@dominevo/types` (including the `timeline` leaf and the calendar fields above), the
-v1 -> v2 migration, `readValues` source routing and `series`, the admin gate, the presets served with `presetId`.
+non-v2 refusal on preference save and library publish, `readValues` source routing and `series`, the admin gate, the presets served with `presetId`.
 
 ## Notes from the Swift implementation
 

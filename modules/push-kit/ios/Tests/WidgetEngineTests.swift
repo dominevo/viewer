@@ -4,7 +4,7 @@ import Testing
 @testable import PushKitCore
 
 // The v2 widget engine (planning#1399): the document, the interpreter, the sources and the presets. The preset documents
-// under `Fixtures/presets` are the ones the hub ships for each v1 template, so a design that decodes here is a design the
+// under `Fixtures/presets` are the ones the hub ships for each preset id, so a design that decodes here is a design the
 // widget can draw.
 
 private let en = ["en"]
@@ -34,7 +34,7 @@ private func preset(_ name: String) throws -> WidgetDesign {
 
 private let presetNames = [
   "device-state", "value", "gauge", "multi", "camera-snapshot", "calendar-agenda", "calendar-month", "running", "tiles",
-  "metric-sparkline",
+  "metric",
 ]
 
 private func interpreter(_ design: WidgetDesign, _ data: WidgetData) -> WidgetInterpreter {
@@ -165,7 +165,7 @@ struct WidgetDocumentTests {
   }
 }
 
-@Suite("Widget presets of the v1 templates")
+@Suite("Widget presets")
 struct WidgetPresetDrawTests {
   @Test("device-state draws the state word, the name and the design icon")
   func deviceState() throws {
@@ -308,9 +308,26 @@ struct WidgetSourceTests {
     #expect(flatten(interpreter(tiles, WidgetData(collections: ["t.items": [tile]])).draw(.medium)).contains(.tile(tile)))
   }
 
-  @Test("a node metric draws its figure and its series; a refusal draws the dash and no line")
+  @Test("a node metric preset draws its figure and no line; a refusal draws the dash")
+  func metricPreset() throws {
+    let design = try preset("metric")
+    let value = WidgetValue(value: .number(42), quantity: nil, series: [1, 5, 3])
+    let ok = flatten(interpreter(design, WidgetData(values: ["cpu": value])).draw(.medium))
+    #expect(!ok.contains { if case .sparkline = $0 { return true } else { return false } })
+    #expect(texts(.stack(axis: .column, space: .none, align: .start, box: DrawBox(), children: ok)).contains("42%"))
+    let refused = flatten(interpreter(design, WidgetData(values: ["cpu": .missing(.notVisible)])).draw(.medium))
+    #expect(texts(.stack(axis: .column, space: .none, align: .start, box: DrawBox(), children: refused)).contains(WidgetFormatter.dash))
+  }
+
+  @Test("a sparkline node draws its series; a refusal draws an empty line and the dash")
   func sparkline() throws {
-    let design = try preset("metric-sparkline")
+    let design = try JSONDecoder().decode(WidgetDesign.self, from: Data("""
+      {"version":2,"id":"p-spark","name":"Spark","families":["medium"],
+       "sources":[{"key":"cpu","kind":"node-metric","nodeId":"hub","metric":"cpu","format":{"unit":"%","precision":0}}],
+       "sizes":{"medium":{"kind":"column","children":[
+         {"kind":"value","bind":"cpu","size":"xl"},
+         {"kind":"sparkline","bind":"cpu","ink":"accent","size":"l"}]}}}
+      """.utf8))
     let value = WidgetValue(value: .number(42), quantity: nil, series: [1, 5, 3])
     let ok = flatten(interpreter(design, WidgetData(values: ["cpu": value])).draw(.medium))
     #expect(ok.contains(.sparkline([1, 5, 3], ink: .role(.primary), size: .l)))
@@ -322,7 +339,7 @@ struct WidgetSourceTests {
 
   @Test("only value sources are asked of the hub, and a node metric names its node")
   func readItems() throws {
-    let design = try preset("metric-sparkline")
+    let design = try preset("metric")
     let asked = design.sources.filter { $0.kind.readsValue }
     #expect(asked.count == 1)
     let item = asked[0].readItem

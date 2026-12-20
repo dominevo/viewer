@@ -1,6 +1,6 @@
 /**
- * The preset trees of the designer's templates (planning#1399): the same trees as the schema doc's "v1 to tree"
- * table and `modules/push-kit/ios/Tests/Fixtures/presets/`, built for the sources a draft makes. Pure.
+ * The preset trees of the designer's templates (planning#1399): the same trees as the schema doc's "preset trees per preset id"
+ * list and `modules/push-kit/ios/Tests/Fixtures/presets/`, built for the sources a draft makes. Pure.
  */
 import type { WidgetFamily, WidgetTemplate } from '@dominevo/types/client'
 import type { WidgetNodeJson } from '../widget-design-v2.js'
