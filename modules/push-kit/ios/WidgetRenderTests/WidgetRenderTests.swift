@@ -17,7 +17,7 @@ private func fixtureJSON(_ name: String, file: StaticString = #filePath) throws 
   return try String(contentsOf: url, encoding: .utf8)
 }
 
-private func points(_ size: WidgetSizeClass) -> CGSize {
+func points(_ size: WidgetSizeClass) -> CGSize {
   switch size {
   case .small: return CGSize(width: 170, height: 170)
   case .medium: return CGSize(width: 364, height: 170)
@@ -94,7 +94,7 @@ private func items(_ count: Int) -> [WidgetItem] {
 }
 
 /// What the extension puts on the widget: the interpreter's backdrop under the padded tree, in the scheme.
-private struct Frame: View {
+struct Frame: View {
   let interpreter: WidgetInterpreter
   let draw: WidgetDraw
   let size: WidgetSizeClass
@@ -112,7 +112,7 @@ private struct Frame: View {
 }
 
 @MainActor
-private func writePNG(_ view: some View, to url: URL) throws {
+func writePNG(_ view: some View, to url: URL) throws {
   let renderer = ImageRenderer(content: view)
   renderer.scale = 2
   guard let image = renderer.cgImage else { throw RenderError.noImage(url.lastPathComponent) }
@@ -121,7 +121,7 @@ private func writePNG(_ view: some View, to url: URL) throws {
   try png.write(to: url)
 }
 
-private enum RenderError: Error { case noImage(String) }
+enum RenderError: Error { case noImage(String) }
 
 private struct Case {
   let name: String

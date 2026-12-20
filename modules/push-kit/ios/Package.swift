@@ -19,7 +19,7 @@ let package = Package(
     // The widgets' one SwiftUI host, compiled on macOS so the render harness can draw it; the widget extension compiles
     // the same folder next to `Core`.
     .target(name: "WidgetViews", dependencies: ["PushKitCore"], path: "WidgetViews"),
-    .testTarget(name: "WidgetRenderTests", dependencies: ["WidgetViews", "PushKitCore"], path: "WidgetRenderTests"),
+    .testTarget(name: "WidgetRenderTests", dependencies: ["WidgetViews", "PushKitCore", "WatchCore"], path: "WidgetRenderTests"),
     .testTarget(name: "WatchCoreTests", dependencies: ["WatchCore", "PushKitCore"], path: "WatchCoreTests"),
     .testTarget(
       name: "PushKitCoreTests",
