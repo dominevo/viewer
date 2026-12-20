@@ -183,4 +183,62 @@ final class DevicePickerCatalogTests: XCTestCase {
     _ = await read(FakeHub([]), credentials: credentials, cache: MemoryCache([DevicePickerEntry(id: 4, name: "Hall thermostat")]))
     XCTAssertFalse(lines().contains { $0.message.contains("Hall") || ($0.metadata ?? [:]).values.contains { $0.contains("Hall") } })
   }
+
+  // MARK: containers (planning#1419)
+
+  private func withContainers(devices: [Int], containers: String) -> HTTPResponse {
+    envelope(#"{"cameras":[],"devices":\#(devices),"locations":[],"containers":\#(containers)}"#)
+  }
+
+  func testAContainerListsItsChildrenNamedAfterItInSections() async {
+    let hub = FakeHub([
+      withContainers(devices: [1, 10], containers: #"[{"id":10,"primaryChildId":11,"childIds":[11,12]}]"#),
+      tiles([(1, "Desk lamp"), (10, "Garden hub"), (11, "Valve"), (12, "Rain gauge")]),
+    ])
+    let found = await read(hub, credentials: credentials, cache: MemoryCache())
+    XCTAssertEqual(found.map(\.name), ["Desk lamp", "Garden hub", "Garden hub › Valve", "Garden hub › Rain gauge"])
+    XCTAssertEqual(found.map(\.containerId), [nil, nil, 10, 10])
+    let groups = DevicePickerCatalog.groups(found)
+    XCTAssertEqual(groups.map(\.title), [nil, "Garden hub"])
+    XCTAssertEqual(groups[0].entries.map(\.id), [1])
+    XCTAssertEqual(groups[1].entries.map(\.id), [10, 11, 12], "the container is a pick because it has a tile of its own")
+  }
+
+  func testAContainerWithNoTileIsNotAPickButItsChildrenAre() async {
+    let hub = FakeHub([
+      withContainers(devices: [10], containers: #"[{"id":10,"primaryChildId":null,"childIds":[11]}]"#),
+      envelope(#"{"unchanged":false,"revision":"r","tiles":[null,\#(tile(11, "Valve"))]}"#),
+    ])
+    let found = await read(hub, credentials: credentials, cache: MemoryCache())
+    XCTAssertEqual(found.map(\.id), [11])
+    XCTAssertEqual(found.first?.name, "Valve")
+  }
+
+  func testTheSearchNameCarriesBothTheContainerAndTheChild() async {
+    let hub = FakeHub([
+      withContainers(devices: [10], containers: #"[{"id":10,"primaryChildId":null,"childIds":[11]}]"#),
+      tiles([(10, "Garden hub"), (11, "Valve")]),
+    ])
+    let child = await read(hub, credentials: credentials, cache: MemoryCache()).first { $0.id == 11 }
+    XCTAssertTrue(child?.name.localizedCaseInsensitiveContains("garden") == true)
+    XCTAssertTrue(child?.name.localizedCaseInsensitiveContains("valve") == true)
+  }
+
+  func testACacheWrittenBeforeContainersStillDecodes() throws {
+    let old = Data(#"{"slot":"hub-a","entries":[{"id":4,"name":"Kitchen"}]}"#.utf8)
+    let file = try JSONDecoder().decode(DevicePickerFile.self, from: old)
+    XCTAssertEqual(file.entries, [DevicePickerEntry(id: 4, name: "Kitchen")])
+    XCTAssertNil(file.entries[0].containerId)
+  }
+
+  func testTheContainerIsRememberedInTheCache() async {
+    let cache = MemoryCache()
+    _ = await read(
+      FakeHub([
+        withContainers(devices: [10], containers: #"[{"id":10,"primaryChildId":null,"childIds":[11]}]"#),
+        tiles([(10, "Garden hub"), (11, "Valve")]),
+      ]), credentials: credentials, cache: cache)
+    let cached = await read(FakeHub([]), credentials: nil, cache: cache)
+    XCTAssertEqual(cached.last?.containerName, "Garden hub")
+  }
 }

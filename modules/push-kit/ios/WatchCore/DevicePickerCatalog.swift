@@ -5,14 +5,55 @@ import Foundation
 #endif
 
 /// The Devices widgets' picker (planning#1399): the devices the hub shows the credential, by name. A device is offered
-/// by its id; the name only labels it.
+/// by its id; the name only labels it. A child of a container (planning#1419) is named "<container> › <child>" and
+/// carries its container's id and name; both are optional, so a list cached before containers were read still decodes.
 public struct DevicePickerEntry: Codable, Equatable, Identifiable, Sendable {
   public let id: Int
   public let name: String
+  public let containerId: Int?
+  public let containerName: String?
 
-  public init(id: Int, name: String) {
+  public init(id: Int, name: String, containerId: Int? = nil, containerName: String? = nil) {
     self.id = id
     self.name = name
+    self.containerId = containerId
+    self.containerName = containerName
+  }
+}
+
+/// One section of the picker: a container with its children, or (nil title) the devices that group nothing.
+public struct DevicePickerGroup: Equatable, Sendable {
+  public let title: String?
+  public let entries: [DevicePickerEntry]
+}
+
+extension DevicePickerCatalog {
+  public static let childSeparator = " › "
+
+  /// The entries as sections, in the hub's order: the top-level devices first, then one section per container holding its
+  /// own entry (when it has a tile, D356) and its children. A section is titled by the container's name; a container the
+  /// hub gave no tile for has children but no title.
+  public static func groups(_ entries: [DevicePickerEntry]) -> [DevicePickerGroup] {
+    let containerIds = Set(entries.compactMap(\.containerId))
+    var top: [DevicePickerEntry] = []
+    var order: [Int] = []
+    var byContainer: [Int: [DevicePickerEntry]] = [:]
+    for entry in entries {
+      let key = entry.containerId ?? (containerIds.contains(entry.id) ? entry.id : nil)
+      guard let key else {
+        top.append(entry)
+        continue
+      }
+      if byContainer[key] == nil { order.append(key) }
+      byContainer[key, default: []].append(entry)
+    }
+    var groups = top.isEmpty ? [] : [DevicePickerGroup(title: nil, entries: top)]
+    for key in order {
+      let members = byContainer[key] ?? []
+      let title = members.compactMap(\.containerName).first ?? members.first { $0.id == key }?.name
+      groups.append(DevicePickerGroup(title: title, entries: members))
+    }
+    return groups
   }
 }
 
@@ -156,13 +197,15 @@ public enum DevicePickerCatalog {
     guard let request = WatchTilesWire.sectionsRequest(hub: credentials.endpoint, token: credentials.token),
       let response = try? await http.exchange(request)
     else { return .failed("sections-unavailable") }
-    let ids: [Int]
+    let sections: WatchSections
     switch WatchTilesWire.decodeSections(status: response.status, data: response.body) {
-    case .sections(let sections): ids = sections.devices
+    case .sections(let found): sections = found
     case .unauthorized: return .failed("sections-unauthorized")
     case .unavailable: return .failed("sections-unavailable")
     }
-    var found: [DevicePickerEntry] = []
+    var ids = sections.devices
+    for container in sections.containers { for child in container.childIds where !ids.contains(child) { ids.append(child) } }
+    var tiles: [Int: WatchTile] = [:]
     for batch in WatchTilesWire.batches(ids) {
       guard
         let request = WatchTilesWire.batchRequest(
@@ -172,14 +215,31 @@ public enum DevicePickerCatalog {
       else { return .failed("tiles-unavailable") }
       switch WatchTilesWire.decodeBatch(status: response.status, data: response.body, expected: batch.count) {
       case .tiles(let answered, _):
-        found += answered.compactMap { $0 }.compactMap { tile in
-          guard case .device(let id) = tile.ref else { return nil }
-          return DevicePickerEntry(id: id, name: tile.name)
-        }
+        for tile in answered.compactMap({ $0 }) { if case .device(let id) = tile.ref { tiles[id] = tile } }
       case .unchanged, .unavailable: return .failed("tiles-unavailable")
       case .unauthorized: return .failed("tiles-unauthorized")
       }
     }
-    return .entries(found)
+    return .entries(entries(sections: sections, tiles: tiles))
+  }
+
+  /// The offered entries: each listed device by its tile, and under a container its children, named after it. A device
+  /// whose tile the hub did not answer is not offered (a container with no tile of its own is not a pick).
+  static func entries(sections: WatchSections, tiles: [Int: WatchTile]) -> [DevicePickerEntry] {
+    var found: [DevicePickerEntry] = []
+    var seen = Set<Int>()
+    for id in sections.devices {
+      guard seen.insert(id).inserted else { continue }
+      let container = WatchContainers.container(id, in: sections.containers)
+      let own = tiles[id]
+      if let own { found.append(DevicePickerEntry(id: id, name: own.name)) }
+      guard let container else { continue }
+      for child in container.childIds where child != id && seen.insert(child).inserted {
+        guard let tile = tiles[child] else { continue }
+        let name = own.map { $0.name + childSeparator + tile.name } ?? tile.name
+        found.append(DevicePickerEntry(id: child, name: name, containerId: id, containerName: own?.name))
+      }
+    }
+    return found
   }
 }

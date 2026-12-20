@@ -55,7 +55,8 @@ enum DevicePicker {
     return (access, access?.slot ?? preferred)
   }
 
-  static func suggestions() async -> [DeviceEntity] {
+  /// The offered entries as sections (a container with its children; the rest on their own), and the slot they belong to.
+  static func groups() async -> [(title: String?, devices: [DeviceEntity])] {
     let (access, slot) = context(trace: "device picker")
     guard let slot else {
       DesignHub.log.warning("device picker no slot", [:])
@@ -64,7 +65,19 @@ enum DevicePicker {
     }
     let entries = await DevicePickerCatalog.entries(
       credentials: access?.credentials, slot: slot, http: URLSessionHTTP(), cache: DevicePickerStore.appGroup(), log: DesignHub.log)
-    return entries.map { DeviceEntity(pick: DevicePick(slot: slot, deviceId: $0.id), name: $0.name) }
+    return DevicePickerCatalog.groups(entries).map { group in
+      (group.title, group.entries.map { DeviceEntity(pick: DevicePick(slot: slot, deviceId: $0.id), name: $0.name) })
+    }
+  }
+
+  static func collection(where keep: (DeviceEntity) -> Bool) async -> IntentItemCollection<DeviceEntity> {
+    let sections = await groups().compactMap { group -> IntentItemSection<DeviceEntity>? in
+      let items = group.devices.filter(keep).map { IntentItem($0) }
+      guard !items.isEmpty else { return nil }
+      guard let title = group.title else { return IntentItemSection(items: items) }
+      return IntentItemSection(LocalizedStringResource(stringLiteral: title), items: items)
+    }
+    return IntentItemCollection(sections: sections)
   }
 }
 
@@ -81,12 +94,14 @@ struct DeviceQuery: EntityQuery, EntityStringQuery {
     }
   }
 
-  func entities(matching string: String) async throws -> [DeviceEntity] {
-    await DevicePicker.suggestions().filter { $0.name.localizedCaseInsensitiveContains(string) }
+  /// The search matches the whole name, so a container's name finds its children and a child's name finds it.
+  func entities(matching string: String) async throws -> IntentItemCollection<DeviceEntity> {
+    await DevicePicker.collection { $0.name.localizedCaseInsensitiveContains(string) }
   }
 
-  func suggestedEntities() async throws -> [DeviceEntity] {
-    await DevicePicker.suggestions()
+  /// One section per container, listing its children; the devices that group nothing sit in their own section.
+  func suggestedEntities() async throws -> IntentItemCollection<DeviceEntity> {
+    await DevicePicker.collection { _ in true }
   }
 }
 
