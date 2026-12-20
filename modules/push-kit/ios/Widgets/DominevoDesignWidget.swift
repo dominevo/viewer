@@ -153,10 +153,7 @@ enum DesignCalendar {
   }
 
   static func config(_ options: WidgetCalendarOptions) -> CalendarWidgetConfig {
-    if options.nothingSelected { return CalendarWidgetConfig(view: options.view, hubCalendarIds: [], phoneCalendarIds: [], firstWeekday: options.firstWeekday) }
-    return CalendarWidgetConfig(
-      view: options.view, hubCalendarIds: (options.hub?.isEmpty ?? true) ? nil : options.hub,
-      phoneCalendarIds: (options.phone?.isEmpty ?? true) ? nil : options.phone, firstWeekday: options.firstWeekday)
+    CalendarWidgetConfig.options(options)
   }
 
   static func calendar(_ options: WidgetCalendarOptions) -> Calendar {
@@ -308,7 +305,7 @@ enum DesignTimeline {
       let kind = DesignCalendar.kind(options, sizeClass: sizeClass)
       let period = CalendarPeriods.period(kind: kind, now: now, offset: lock ? 0 : offset, calendar: calendar)
       let phoneRead = CalendarAccessAsk.readsPhone(loaded.phoneStatus)
-      let phone = phoneRead ? PhoneCalendars.events(range: period.range, calendarIds: config.phoneCalendarIds) : []
+      let phone = config.phoneEvents(phoneRead: phoneRead) { PhoneCalendars.events(range: period.range, calendarIds: $0) }
       let snapshot =
         lock
         ? CalendarSnapshot.lockScreen(config: config, now: now, calendar: calendar, locale: locale, load: load, phone: phone, phoneRead: phoneRead)

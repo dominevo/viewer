@@ -231,10 +231,39 @@ struct WidgetCalendarSelectionTests {
     #expect(CalendarText.chooseCalendars(preferredLanguages: ["it-IT"]) == "Scegli i calendari nelle impostazioni del widget")
   }
 
-  @Test("a widget that has a selection keeps its events, and an unpicked source keeps its old meaning")
+  @Test("a pick in one source leaves the other source empty, and the phone is never read (planning#1415)")
+  func hubOnlyPickReadsNoPhone() {
+    for config in [
+      CalendarWidgetConfig.picked(view: .month, hub: ["c"], phone: [], firstWeekday: .auto),
+      CalendarWidgetConfig.options(WidgetCalendarOptions(view: .month, hub: ["c"], phone: nil)),
+    ] {
+      #expect(config.phoneCalendarIds == [])
+      var reads = 0
+      let events = config.phoneEvents(phoneRead: true) { _ in reads += 1; return [event("Family", day: 20)] }
+      #expect(reads == 0 && events.isEmpty)
+    }
+    let phoneOnly = CalendarWidgetConfig.options(WidgetCalendarOptions(view: .month, hub: [], phone: ["p"]))
+    #expect(phoneOnly.hubCalendarIds == [])
+    var ids: [String]?
+    _ = phoneOnly.phoneEvents(phoneRead: true) { ids = $0; return [] }
+    #expect(ids == ["p"])
+  }
+
+  @Test("nothing picked anywhere in a design reads every calendar of both sources")
+  func nothingPickedReadsAll() {
+    let config = CalendarWidgetConfig.options(WidgetCalendarOptions(view: .month, hub: [], phone: nil))
+    #expect(config.hubCalendarIds == nil && config.phoneCalendarIds == nil)
+    var ids: [String]? = ["sentinel"]
+    var reads = 0
+    _ = config.phoneEvents(phoneRead: true) { ids = $0; reads += 1; return [] }
+    #expect(reads == 1 && ids == nil)
+    #expect(config.phoneEvents(phoneRead: false) { _ in [event("x", day: 1)] }.isEmpty)
+  }
+
+  @Test("a widget that has a selection keeps its events")
   func selectionUnaffected() {
     let hubOnly = CalendarWidgetConfig.picked(view: .month, hub: ["c"], phone: [], firstWeekday: .auto)
-    #expect(hubOnly.phoneCalendarIds == nil && !hubOnly.selectsNothing)
+    #expect(hubOnly.phoneCalendarIds == [] && !hubOnly.selectsNothing)
     let made = snapshot(hubOnly)
     #expect(made.events.map(\.title) == ["Meeting"] && made.banner == .none)
     #expect(snapshot(CalendarWidgetConfig.picked(view: .month, hub: ["other"], phone: nil, firstWeekday: .auto)).events.isEmpty)
