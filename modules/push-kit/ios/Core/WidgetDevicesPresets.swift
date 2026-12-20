@@ -174,7 +174,10 @@ public enum WidgetDevicesPresets {
         #"{"kind":"row","space":"s","align":"center","children":[\#(icon(iconSize)),{"kind":"column","grow":true,"space":"none","children":[\#(name(nameSize)),\#(state(stateSize))]}]}"#)
       return listNode(count: count, cols: 2, space: "xs", item: cell(pad: "xs", [head, #"{"kind":"spacer"}"#, controls]))
     }
-    let head = tap(#"{"kind":"column","space":"none","align":"center","children":[\#(icon("m")),\#(name("xs")),\#(state("xxs"))]}"#)
+    // One alignment for icon, name and state; a long name ends in an ellipsis on its one line, never clipped.
+    let compactName = #"{"kind":"text","bind":"$.name","size":"xs","weight":"semibold","lines":1}"#
+    let compactState = #"{"kind":"text","bind":"$.stateText","size":"xxs","ink":"muted","lines":1}"#
+    let head = tap(#"{"kind":"column","space":"none","align":"center","children":[\#(icon("m")),\#(compactName),\#(compactState)]}"#)
     return listNode(count: count, cols: 4, space: "xs", item: cell(pad: "xs", align: "center", [head]))
   }
 

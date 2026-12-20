@@ -63,7 +63,10 @@ private func items(_ count: Int) -> [WidgetItem] {
     [
       "name": .text("Front gate"), "stateText": .text("Closed"), "icon": .text("fence"), "tone": .ink(.success),
       "controls": .controls([
-        .buttons([button("close", label: "Close", command(4, "close")), button("open", label: "Open", command(4, "open", guarded: true))])
+        .buttons([
+          WidgetControlButton(id: "close", icon: nil, label: "Close", command: command(4, "close"), selected: true),
+          button("open", label: "Open", command(4, "open", guarded: true)),
+        ])
       ]),
       "primary": .command(command(4, "open", guarded: true)), "extended": .flag(true), "guarded": .flag(true), "runnable": .flag(true),
     ],
@@ -80,7 +83,10 @@ private func items(_ count: Int) -> [WidgetItem] {
     ],
     [
       "name": .text("Desk lamp"), "stateText": .text("On"), "icon": .text("plug"), "tone": .ink(.info),
-      "controls": .controls([.buttons([button("off", label: "Off", command(6, "turnOff")), button("on", label: "On", command(6, "turnOn"))])]),
+      "controls": .controls([.buttons([
+        button("off", label: "Off", command(6, "turnOff")),
+        WidgetControlButton(id: "on", icon: nil, label: "On", command: command(6, "turnOn"), selected: true),
+      ])]),
       "primary": .command(command(6, "turnOff")), "extended": .flag(true), "guarded": .flag(false), "runnable": .flag(true),
     ],
   ]

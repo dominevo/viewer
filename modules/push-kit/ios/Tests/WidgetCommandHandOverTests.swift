@@ -32,6 +32,29 @@ struct WidgetCommandHandOverTests {
     #expect(button.stamped(slot: "mine").command?.slot == "mine")
   }
 
+  @Test("a selected button survives decoding, stamping and the interpreter; an absent flag is false")
+  func selectedButton() throws {
+    let on = try JSONDecoder().decode(WidgetControlButton.self, from: Data(#"{"id":"on","label":"On","selected":true}"#.utf8))
+    let off = try JSONDecoder().decode(WidgetControlButton.self, from: Data(#"{"id":"off","label":"Off"}"#.utf8))
+    #expect(on.selected && !off.selected)
+    #expect(on.stamped(slot: "mine").selected)
+    let design = try JSONDecoder.widget().decode(
+      WidgetDesign.self,
+      from: Data(
+        #"{"version":2,"id":"t","name":"T","families":["medium"],"sources":[],"sizes":{"medium":{"kind":"list","of":"d.items","item":{"kind":"controls","bind":"$.controls","size":"s"}}}}"#.utf8))
+    let data = WidgetData(collections: ["d.items": [["controls": .controls([.buttons([off, on])])]]])
+    let drawn = WidgetInterpreter(design: design, data: data, locale: Locale(identifier: "en_US"), languages: ["en"]).draw(.medium)
+    func strips(_ node: WidgetDraw) -> [[DrawControlButton]] {
+      switch node {
+      case .controls(let controls, _, _, _): return controls.compactMap { if case .buttons(let b) = $0 { return b } else { return nil } }
+      case .stack(_, _, _, _, let children), .grid(_, _, _, let children): return children.flatMap(strips)
+      case .slot(_, let child), .button(_, _, let child): return strips(child)
+      default: return []
+      }
+    }
+    #expect(strips(drawn).first?.map(\.selected) == [false, true])
+  }
+
   @Test("a device opens its page, an action opens nothing")
   func deviceLink() {
     #expect(WidgetDeepLink.url(forDevice: 12, scheme: "dominevo")?.absoluteString == "dominevo://device/12")

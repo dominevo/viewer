@@ -12,14 +12,19 @@ public struct WidgetControlButton: Equatable, Sendable, Codable {
   /// What a tap runs; nil draws the button inert.
   public let command: WidgetCommand?
 
-  public init(id: String, icon: String?, label: String?, command: WidgetCommand?) {
+  /// The button is the device's current state (a switch's On while it is on): drawn filled with the tone, like a selected
+  /// chip. Written by the viewer from the tile it read; false when absent.
+  public let selected: Bool
+
+  public init(id: String, icon: String?, label: String?, command: WidgetCommand?, selected: Bool = false) {
     self.id = id
     self.icon = icon
     self.label = label
     self.command = command
+    self.selected = selected
   }
 
-  private enum Key: String, CodingKey { case id, icon, label, command }
+  private enum Key: String, CodingKey { case id, icon, label, command, selected }
 
   /// A command that cannot be read drops the command (an inert button), never the button.
   public init(from decoder: Decoder) throws {
@@ -30,6 +35,7 @@ public struct WidgetControlButton: Equatable, Sendable, Codable {
     // A slot in hub data is never believed: only the viewer stamps the hub a command was read from (`stamped(slot:)`).
     let decoded = (try? container.decodeIfPresent(WidgetCommand.self, forKey: .command)) ?? nil
     command = decoded?.stamped(slot: nil)
+    selected = ((try? container.decodeIfPresent(Bool.self, forKey: .selected)) ?? nil) ?? false
   }
 
   public func encode(to encoder: Encoder) throws {
@@ -38,6 +44,7 @@ public struct WidgetControlButton: Equatable, Sendable, Codable {
     try container.encodeIfPresent(icon, forKey: .icon)
     try container.encodeIfPresent(label, forKey: .label)
     try container.encodeIfPresent(command, forKey: .command)
+    if selected { try container.encode(true, forKey: .selected) }
   }
 }
 
@@ -109,6 +116,12 @@ public struct WidgetControlList: Equatable, Sendable, Codable {
   }
 }
 
+/// The opacity of a role's colour wherever the engine draws it as a soft fill: a `soft` box, a control segment, a
+/// timeline bar. One value, so the three read as the same tint.
+public enum WidgetSoft {
+  public static let fillAlpha = 0.25
+}
+
 public struct DrawControlButton: Equatable, Sendable {
   public let id: String
   /// A catalog key that exists in the generated catalog, or nil.
@@ -127,7 +140,7 @@ public enum DrawControl: Equatable, Sendable {
 extension WidgetControlButton {
   /// The same button with its command stamped for the hub it was read from.
   public func stamped(slot: String?) -> WidgetControlButton {
-    WidgetControlButton(id: id, icon: icon, label: label, command: command?.stamped(slot: slot))
+    WidgetControlButton(id: id, icon: icon, label: label, command: command?.stamped(slot: slot), selected: selected)
   }
 }
 

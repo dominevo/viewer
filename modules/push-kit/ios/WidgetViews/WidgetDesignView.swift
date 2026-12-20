@@ -174,7 +174,7 @@ struct WidgetDrawView: View {
       }
       return boxed(
         AnyView(VStack(alignment: horizontal(align), spacing: spacing) { ForEach(inner.indices, id: \.self) { inner[$0] } }),
-        box, stretched: Alignment(horizontal: .leading, vertical: align == .center ? .center : .top))
+        box, stretched: Alignment(horizontal: align == .center ? .center : .leading, vertical: align == .center ? .center : .top))
     case .grid(let cols, let space, let box, let children):
       let spacing = WidgetScale.space(space)
       let inner = children.map(node)
@@ -259,7 +259,7 @@ struct WidgetDrawView: View {
     }
     if box.pad != .none { out = AnyView(out.padding(WidgetScale.space(box.pad))) }
     if let fill = box.fill {
-      let base = color(fill).opacity(box.soft ? 0.22 : 1)
+      let base = color(fill).opacity(box.soft ? WidgetSoft.fillAlpha : 1)
       out = AnyView(out.background(shape(box.shape).fill(base)))
     }
     if let outline = box.outline {
@@ -422,7 +422,7 @@ struct WidgetDrawView: View {
     .padding(.horizontal, 7).padding(.vertical, 6)
     .frame(maxWidth: .infinity)
     // A segment is a soft tint of the tone; the selected one is the tone itself.
-    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(button.selected ? color(tone) : color(tone).opacity(0.3)))
+    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(button.selected ? color(tone) : color(tone).opacity(WidgetSoft.fillAlpha)))
     return action(.deviceRun, button.command, AnyView(face))
   }
 }
@@ -507,7 +507,7 @@ private struct TimelineLeaf: View {
             .foregroundStyle(palette.foreground.swiftUI)
             .padding(.horizontal, 3)
             .frame(width: column - 2, height: max(bottom - top, labelSize + 2), alignment: .topLeading)
-            .background(inkOf(item.ink).opacity(0.28), in: RoundedRectangle(cornerRadius: 3, style: .continuous))
+            .background(inkOf(item.ink).opacity(WidgetSoft.fillAlpha), in: RoundedRectangle(cornerRadius: 3, style: .continuous))
             .offset(x: gutter + column * CGFloat(item.lane), y: top)
         }
         if let now, now >= from, now <= to {

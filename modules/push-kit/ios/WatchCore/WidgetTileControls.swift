@@ -53,22 +53,25 @@ public enum WidgetTileControls {
   }
 
   private static func button(
-    _ id: String, icon: String? = nil, label: String? = nil, _ command: WidgetCommand?
+    _ id: String, icon: String? = nil, label: String? = nil, _ command: WidgetCommand?, selected: Bool = false
   ) -> WidgetControlButton {
-    WidgetControlButton(id: id, icon: icon, label: label, command: command)
+    WidgetControlButton(id: id, icon: icon, label: label, command: command, selected: selected)
   }
 
   /// A plain Off / On pair for a tile whose primary toggles.
   private static func toggle(_ tile: WatchTile, languages: [String]) -> WidgetControl? {
     guard tile.runnable, let primary = tile.primary, primary.id == "turnOn" || primary.id == "turnOff" else { return nil }
     let guarded = tile.guarded || primary.needsConfirm
+    // The segment of the state the device is in: the hub's state word, else the action it does not offer (a switch
+    // that offers turnOff is on). Another state (unknown, offline) marks neither.
+    let on: Bool? = tile.state.isEmpty ? primary.id == "turnOff" : (tile.state == "on" ? true : (tile.state == "off" ? false : nil))
     return .buttons([
       button(
         "switch.off", label: NativeText.text("widget.state.off", [:], preferredLanguages: languages),
-        command(tile, "turnOff", .none, guarded: guarded)),
+        command(tile, "turnOff", .none, guarded: guarded), selected: on == false),
       button(
         "switch.on", label: NativeText.text("widget.state.on", [:], preferredLanguages: languages),
-        command(tile, "turnOn", .none, guarded: guarded)),
+        command(tile, "turnOn", .none, guarded: guarded), selected: on == true),
     ])
   }
 

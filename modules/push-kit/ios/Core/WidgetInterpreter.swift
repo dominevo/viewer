@@ -432,9 +432,9 @@ public struct WidgetInterpreter {
     case .controls(let found)?:
       drawn = found.map { control in
         switch control {
-        case .buttons(let buttons): return .buttons(buttons.map { button($0) })
+        case .buttons(let buttons): return .buttons(buttons.map { button($0, selected: $0.selected) })
         case .stepper(let minus, let value, let plus): return .stepper(minus: button(minus), value: value, plus: button(plus))
-        case .chips(let chips, let selected): return .chips(chips.map { button($0, selected: $0.id == selected) })
+        case .chips(let chips, let selected): return .chips(chips.map { button($0, selected: $0.selected || $0.id == selected) })
         }
       }
     case nil: break

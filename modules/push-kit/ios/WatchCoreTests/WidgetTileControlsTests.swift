@@ -8,12 +8,26 @@ import XCTest
 final class WidgetTileControlsTests: XCTestCase {
   private func tile(
     _ kind: String = "light", id: Int = 5, primary: String? = "turnOff", confirm: WatchTileConfirm? = nil, guarded: Bool = false,
-    gated: Bool = false, secondary: [WatchTileSecondary] = []
+    gated: Bool = false, secondary: [WatchTileSecondary] = [], state: String = ""
   ) -> WatchTile {
     WatchTile(
       ref: .device(id), authority: id, kind: kind, name: "Kitchen", stateText: "On", value: nil, tone: .muted, guarded: guarded,
       primary: primary.map { WatchTileAction(id: $0, label: "Go", confirm: confirm, needsInput: false, local: false) },
-      primaryGated: gated, secondary: secondary)
+      primaryGated: gated, secondary: secondary, state: state)
+  }
+
+  func testASwitchMarksTheSegmentOfItsState() {
+    func selected(_ plug: WatchTile) -> [Bool]? {
+      guard case .buttons(let buttons)? = WidgetTileControls.controls(plug, languages: ["en"]).first else { return nil }
+      return buttons.map(\.selected)
+    }
+    XCTAssertEqual(selected(tile("switch", primary: "turnOff", state: "on")), [false, true])
+    XCTAssertEqual(selected(tile("switch", primary: "turnOn", state: "off")), [true, false])
+    // A hub that sent no state word: the action the switch does not offer says where it is.
+    XCTAssertEqual(selected(tile("switch", primary: "turnOff")), [false, true])
+    XCTAssertEqual(selected(tile("switch", primary: "turnOn")), [true, false])
+    // Neither state is claimed while the device is unreachable.
+    XCTAssertEqual(selected(tile("switch", primary: "turnOff", state: "offline")), [false, false])
   }
 
   private func command(_ action: String, _ operand: WidgetOperand = .none, guarded: Bool = false, id: Int = 5) -> WidgetCommand {
