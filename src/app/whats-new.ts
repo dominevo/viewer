@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.177',
+    date: '2026-12-20',
+    notes: {
+      en: ['Discard on an unsaved editor now leaves the screen instead of freezing it.'],
+      it: ['Scarta su un editor non salvato ora esce dalla schermata invece di bloccarla.'],
+    },
+  },
+  {
     version: '0.1.176',
     date: '2026-12-20',
     notes: {
