@@ -32,7 +32,7 @@ private func interpreter(_ options: WidgetCalendarOptions) -> WidgetInterpreter 
   let events = [coloured("Meeting", hex: "#336699"), coloured("Dentist", hex: "#993366")]
   let load = CalendarLoad(calendars: [], reads: [period.rangeKey: .answered(events, truncated: false)], cached: [:], paired: true)
   let snapshot = CalendarSnapshot.make(
-    config: CalendarWidgetConfig(view: .month), size: .large, offset: 0, now: now, calendar: calendar, locale: locale, load: load,
+    config: CalendarWidgetConfig(view: .month, hubCalendarIds: ["Meeting", "Dentist"]), size: .large, offset: 0, now: now, calendar: calendar, locale: locale, load: load,
     phone: [], phoneRead: false)
   let data = WidgetData().with(calendar: "cal", snapshot: snapshot, options: options, now: now, calendar: calendar, locale: locale, languages: en)
   return WidgetInterpreter(design: design, data: data, locale: locale, languages: en)

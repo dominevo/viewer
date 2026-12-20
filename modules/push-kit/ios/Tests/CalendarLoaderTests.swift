@@ -76,7 +76,7 @@ final class CalendarLoaderTests: XCTestCase {
     let current = periods[1]
     XCTAssertEqual(load.reads[current.rangeKey], .unanswered)
     let snapshot = CalendarSnapshot.make(
-      config: CalendarWidgetConfig(view: .week), size: .medium, offset: 0, now: later, calendar: calendar,
+      config: CalendarFixture.picking(.week), size: .medium, offset: 0, now: later, calendar: calendar,
       locale: CalendarFixture.it, load: load, phone: [], phoneRead: false)
     XCTAssertEqual(snapshot.events.map(\.id), ["e1"])
     XCTAssertEqual(snapshot.banner, .updatedAt(now))
@@ -91,12 +91,12 @@ final class CalendarLoaderTests: XCTestCase {
     XCTAssertFalse(load.paired)
     XCTAssertEqual(http.eventCalls, 0)
     let snapshot = CalendarSnapshot.make(
-      config: CalendarWidgetConfig(view: .agenda), size: .small, offset: 0, now: now, calendar: calendar,
+      config: CalendarFixture.picking(.agenda), size: .small, offset: 0, now: now, calendar: calendar,
       locale: CalendarFixture.it, load: load, phone: [], phoneRead: false)
     XCTAssertEqual(snapshot.banner, .notPaired)
-    let phone = CalendarFixture.event("p", CalendarFixture.date(2026, 12, 19, 18), CalendarFixture.date(2026, 12, 19, 19), source: .phone)
+    let phone = CalendarFixture.event("p", CalendarFixture.date(2026, 12, 19, 18), CalendarFixture.date(2026, 12, 19, 19), source: .phone, calendarId: "p1")
     let withPhone = CalendarSnapshot.make(
-      config: CalendarWidgetConfig(view: .agenda), size: .small, offset: 0, now: now, calendar: calendar,
+      config: CalendarFixture.picking(.agenda), size: .small, offset: 0, now: now, calendar: calendar,
       locale: CalendarFixture.it, load: load, phone: [phone], phoneRead: true)
     XCTAssertEqual(withPhone.banner, .none)
     XCTAssertEqual(withPhone.events.map(\.id), ["p"])
@@ -105,12 +105,12 @@ final class CalendarLoaderTests: XCTestCase {
   func testTheSnapshotLightsTodayOffTheCurrentPeriodAndFollowsTheSize() async throws {
     let load = CalendarLoad(calendars: [], reads: [:], cached: [:], paired: true)
     let moved = CalendarSnapshot.make(
-      config: CalendarWidgetConfig(view: .month), size: .small, offset: 1, now: now, calendar: calendar,
+      config: CalendarFixture.picking(.month), size: .small, offset: 1, now: now, calendar: calendar,
       locale: CalendarFixture.it, load: load, phone: [], phoneRead: false)
     XCTAssertTrue(moved.offCurrent)
     XCTAssertEqual(moved.view, .agenda, "a small widget cannot draw a month")
     let large = CalendarSnapshot.make(
-      config: CalendarWidgetConfig(view: .month), size: .large, offset: 0, now: now, calendar: calendar,
+      config: CalendarFixture.picking(.month), size: .large, offset: 0, now: now, calendar: calendar,
       locale: CalendarFixture.it, load: load, phone: [], phoneRead: false)
     XCTAssertEqual(large.view, .month)
     XCTAssertEqual(large.title, "Dicembre 2026")
@@ -137,7 +137,7 @@ final class CalendarLoaderTests: XCTestCase {
     func snapshot(_ info: CalendarInfo) -> CalendarSnapshot {
       let load = CalendarLoad(calendars: [info], reads: [key: .answered([event], truncated: false)], cached: [:], paired: true)
       return CalendarSnapshot.make(
-        config: CalendarWidgetConfig(view: .week), size: .medium, offset: 0, now: now, calendar: calendar,
+        config: CalendarFixture.picking(.week), size: .medium, offset: 0, now: now, calendar: calendar,
         locale: CalendarFixture.it, load: load, phone: [], phoneRead: false)
     }
     XCTAssertEqual(snapshot(hidden).events, [])
@@ -149,7 +149,7 @@ final class CalendarLoaderTests: XCTestCase {
     let load = CalendarLoad(calendars: [], reads: [:], cached: [:], paired: true)
     for kind in [CalendarViewKind.week, .month] {
       let snapshot = CalendarSnapshot.make(
-        config: CalendarWidgetConfig(view: kind, firstWeekday: .sunday), size: .large, offset: 0, now: now, calendar: sunday,
+        config: CalendarFixture.picking(kind, firstWeekday: .sunday), size: .large, offset: 0, now: now, calendar: sunday,
         locale: CalendarFixture.it, load: load, phone: [], phoneRead: false)
       XCTAssertEqual(sunday.component(.weekday, from: snapshot.period.days[0]), 1, "\(kind) starts on a Sunday")
     }
@@ -163,7 +163,7 @@ final class CalendarLoaderTests: XCTestCase {
     let hub = HubCalendarSource(credentials: credentials, calendar: calendar, http: http)
     let load = await CalendarLoader.load(periods: periods, hub: hub, store: store, now: now)
     let snapshot = CalendarSnapshot.make(
-      config: CalendarWidgetConfig(view: .week), size: .medium, offset: 0, now: now, calendar: calendar,
+      config: CalendarFixture.picking(.week), size: .medium, offset: 0, now: now, calendar: calendar,
       locale: CalendarFixture.it, load: load, phone: [], phoneRead: false)
     XCTAssertEqual(snapshot.events, [])
     XCTAssertEqual(snapshot.banner, .none)

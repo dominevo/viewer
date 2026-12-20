@@ -38,13 +38,12 @@ public enum PhoneCalendars {
     }
   }
 
-  /// The events of `range`, in the selected calendars (`nil` = all). Empty without full access.
-  public static func events(range: DateInterval, calendarIds: [String]?, store: EKEventStore = EKEventStore())
+  /// The events of `range`, in the picked calendars only. Empty without full access.
+  public static func events(range: DateInterval, calendarIds: [String], store: EKEventStore = EKEventStore())
     -> [CalendarEventItem]
   {
     guard PhoneCalendarAccess.granted == status(store: store) else { return [] }
-    let all = store.calendars(for: .event)
-    let chosen = calendarIds.map { ids in all.filter { ids.contains($0.calendarIdentifier) } } ?? all
+    let chosen = store.calendars(for: .event).filter { calendarIds.contains($0.calendarIdentifier) }
     guard !chosen.isEmpty else { return [] }
     let predicate = store.predicateForEvents(withStart: range.start, end: range.end, calendars: chosen)
     return store.events(matching: predicate).map { event in

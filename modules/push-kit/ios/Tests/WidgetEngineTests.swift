@@ -265,7 +265,7 @@ struct WidgetSourceTests {
     calendar.timeZone = TimeZone(identifier: "UTC")!
     calendar.firstWeekday = 2
     let now = Date(timeIntervalSince1970: 1_780_000_000)  // a Friday
-    let config = CalendarWidgetConfig(view: .month)
+    let config = CalendarFixture.picking(.month)
     let period = CalendarPeriods.period(kind: .month, now: now, offset: 0, calendar: calendar)
     let start = calendar.date(byAdding: .hour, value: 10, to: calendar.startOfDay(for: now))!
     let event = CalendarEventItem(

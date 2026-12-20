@@ -19,6 +19,16 @@ enum CalendarFixture {
     return base.date(from: DateComponents(year: y, month: m, day: d, hour: h, minute: min, second: s))!
   }
 
+  /// The hub calendar ids the fixtures draw events on, and the phone ones.
+  static let hubIds = ["c", "c1", "c2", "h1", "ha:cal.family", "ha:hidden"]
+  static let phoneIds = ["p1", "phone-family"]
+
+  /// A configuration that explicitly picks every calendar of the fixtures: the pure layout specs draw events without
+  /// exercising the selection, and there is no "all" in the model.
+  static func picking(_ view: CalendarViewKind, firstWeekday: CalendarFirstWeekday = .auto) -> CalendarWidgetConfig {
+    CalendarWidgetConfig(view: view, hubCalendarIds: hubIds, phoneCalendarIds: phoneIds, firstWeekday: firstWeekday)
+  }
+
   static func event(
     _ id: String, _ start: Date, _ end: Date, allDay: Bool = false, source: CalendarSource = .hub, title: String? = nil,
     calendarId: String = "c1"
@@ -194,14 +204,15 @@ final class CalendarPeriodTests: XCTestCase {
     let b = CalendarWidgetConfig(view: .week, hubCalendarIds: ["a", "b"])
     XCTAssertEqual(a.key, b.key)
     XCTAssertNotEqual(a.key, CalendarWidgetConfig(view: .week, hubCalendarIds: ["a"]).key)
-    XCTAssertNotEqual(a.key, CalendarWidgetConfig(view: .week, hubCalendarIds: nil).key)
+    XCTAssertNotEqual(a.key, CalendarWidgetConfig(view: .week).key)
   }
 
-  func testTheSelectionKeepsAWholeSourceWhenItIsNilAndNothingWhenItIsEmpty() {
+  func testTheSelectionKeepsOnlyThePickedCalendarsAndNothingFromAnEmptySource() {
     let hub = CalendarFixture.event("h", saturday, saturday.addingTimeInterval(60), source: .hub, calendarId: "h1")
     let phone = CalendarFixture.event("p", saturday, saturday.addingTimeInterval(60), source: .phone, calendarId: "p1")
-    XCTAssertEqual(CalendarWidgetConfig().filter([hub, phone]).count, 2)
-    XCTAssertEqual(CalendarWidgetConfig(hubCalendarIds: []).filter([hub, phone]), [phone])
-    XCTAssertEqual(CalendarWidgetConfig(phoneCalendarIds: ["other"]).filter([hub, phone]), [hub])
+    XCTAssertEqual(CalendarWidgetConfig().filter([hub, phone]), [])
+    XCTAssertEqual(CalendarWidgetConfig(phoneCalendarIds: ["p1"]).filter([hub, phone]), [phone])
+    XCTAssertEqual(CalendarWidgetConfig(hubCalendarIds: ["h1"], phoneCalendarIds: ["other"]).filter([hub, phone]), [hub])
+    XCTAssertTrue(CalendarWidgetConfig().selectsNothing)
   }
 }

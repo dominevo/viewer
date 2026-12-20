@@ -122,16 +122,15 @@ public enum CalendarFirstWeekday: String, Codable, Equatable, CaseIterable, Send
 }
 
 /// What a widget instance is configured with. Every surface builds it with `picked` / `options`, so a source with no
-/// pick is an empty list (nothing). A `nil` list means "not filtered" and exists only for the pure layout code and its
-/// specs, which draw events without a calendar choice; no widget ever produces it.
+/// pick is an empty list (nothing). Both lists are explicit: "not filtered" cannot be expressed.
 public struct CalendarWidgetConfig: Codable, Equatable, Sendable {
   public var view: CalendarViewKind
-  public var hubCalendarIds: [String]?
-  public var phoneCalendarIds: [String]?
+  public var hubCalendarIds: [String]
+  public var phoneCalendarIds: [String]
   public var firstWeekday: CalendarFirstWeekday
 
   public init(
-    view: CalendarViewKind = .agenda, hubCalendarIds: [String]? = nil, phoneCalendarIds: [String]? = nil,
+    view: CalendarViewKind = .agenda, hubCalendarIds: [String] = [], phoneCalendarIds: [String] = [],
     firstWeekday: CalendarFirstWeekday = .auto
   ) {
     self.view = view
@@ -143,7 +142,7 @@ public struct CalendarWidgetConfig: Codable, Equatable, Sendable {
   /// The identity of a configuration: the offset and the cache are kept per key. Two widgets configured alike share
   /// it, which is an iOS limit the mockup states (a button cannot tell two identical widgets apart).
   public var key: String {
-    func list(_ ids: [String]?) -> String { ids.map { $0.sorted().joined(separator: ",") } ?? "*" }
+    func list(_ ids: [String]) -> String { ids.sorted().joined(separator: ",") }
     return "\(view.rawValue)|h:\(list(hubCalendarIds))|p:\(list(phoneCalendarIds))|w:\(firstWeekday.rawValue)"
   }
 
@@ -161,19 +160,18 @@ public struct CalendarWidgetConfig: Codable, Equatable, Sendable {
 
   /// The iPhone's events of the selection. A selection that picks no phone calendar never reaches EventKit: `read` is
   /// not called, so a hub-only pick cannot add a phone calendar.
-  public func phoneEvents(phoneRead: Bool, read: ([String]?) -> [CalendarEventItem]) -> [CalendarEventItem] {
-    guard phoneRead, phoneCalendarIds?.isEmpty != true else { return [] }
+  public func phoneEvents(phoneRead: Bool, read: ([String]) -> [CalendarEventItem]) -> [CalendarEventItem] {
+    guard phoneRead, !phoneCalendarIds.isEmpty else { return [] }
     return read(phoneCalendarIds)
   }
 
-  /// Both sources carry an explicit, empty selection: nothing is chosen, so nothing is drawn.
-  public var selectsNothing: Bool { (hubCalendarIds?.isEmpty ?? false) && (phoneCalendarIds?.isEmpty ?? false) }
+  /// Both sources are empty: nothing is chosen, so nothing is drawn.
+  public var selectsNothing: Bool { hubCalendarIds.isEmpty && phoneCalendarIds.isEmpty }
 
-  /// Keeps the events of a selected calendar. `nil` keeps a whole source; an empty list keeps none of it.
+  /// Keeps the events of a selected calendar; an empty list keeps none of its source.
   public func filter(_ events: [CalendarEventItem]) -> [CalendarEventItem] {
     events.filter { event in
-      let selected = event.source == .hub ? hubCalendarIds : phoneCalendarIds
-      return selected?.contains(event.calendarId) ?? true
+      (event.source == .hub ? hubCalendarIds : phoneCalendarIds).contains(event.calendarId)
     }
   }
 }

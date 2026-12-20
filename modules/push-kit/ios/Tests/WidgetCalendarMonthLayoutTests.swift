@@ -34,7 +34,7 @@ private func month(weekNumbers: Bool = true, events: [CalendarEventItem] = []) -
   let period = CalendarPeriods.period(kind: .month, now: now, offset: 0, calendar: calendar)
   let load = CalendarLoad(calendars: [], reads: [period.rangeKey: .answered(events, truncated: false)], cached: [:], paired: true)
   let snapshot = CalendarSnapshot.make(
-    config: CalendarWidgetConfig(view: .month), size: .large, offset: 0, now: now, calendar: calendar, locale: locale, load: load,
+    config: CalendarFixture.picking(.month), size: .large, offset: 0, now: now, calendar: calendar, locale: locale, load: load,
     phone: [], phoneRead: false)
   let data = WidgetData().with(calendar: "cal", snapshot: snapshot, options: options, now: now, calendar: calendar, locale: locale, languages: en)
   return WidgetInterpreter(design: design, data: data, locale: locale, languages: en).draw(.large)

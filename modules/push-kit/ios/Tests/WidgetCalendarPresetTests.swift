@@ -55,7 +55,7 @@ private func draw(
   let kind = lock ? CalendarViewKind.agenda : size.effective(view)
   let period = CalendarPeriods.period(kind: kind, now: now, offset: 0, calendar: calendar)
   let load = CalendarLoad(calendars: [], reads: [period.rangeKey: .answered(events, truncated: false)], cached: [:], paired: true)
-  let config = CalendarWidgetConfig(view: view)
+  let config = CalendarFixture.picking(view)
   let snapshot =
     lock
     ? CalendarSnapshot.lockScreen(config: config, now: now, calendar: calendar, locale: locale, load: load, phone: [], phoneRead: false)
@@ -125,7 +125,7 @@ struct WidgetCalendarPresetTests {
     let period = CalendarPeriods.period(kind: .day, now: now, offset: 1, calendar: calendar)
     let load = CalendarLoad(calendars: [], reads: [period.rangeKey: .answered([], truncated: false)], cached: [:], paired: true)
     let snapshot = CalendarSnapshot.make(
-      config: CalendarWidgetConfig(view: .day), size: .medium, offset: 1, now: now, calendar: calendar, locale: locale, load: load,
+      config: CalendarFixture.picking(.day), size: .medium, offset: 1, now: now, calendar: calendar, locale: locale, load: load,
       phone: [], phoneRead: false)
     let data = WidgetData().with(calendar: "cal", snapshot: snapshot, options: options, now: now, calendar: calendar, locale: locale, languages: en)
     #expect(data.records["cal"]?["axisNow"] == nil)

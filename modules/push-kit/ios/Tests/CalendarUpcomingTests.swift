@@ -63,7 +63,7 @@ struct CalendarUpcomingTests {
     let events = [event(daysAhead: 1, hour: 9, title: "Dentist")]
     let snapshotUpcoming = WidgetCalendarSource.data(
       key: "cal", snapshot: CalendarSnapshot.lockScreen(
-        config: CalendarWidgetConfig(view: .agenda), now: now, calendar: calendar, locale: locale,
+        config: CalendarFixture.picking(.agenda), now: now, calendar: calendar, locale: locale,
         load: CalendarLoad(
           calendars: [],
           reads: [CalendarPeriods.period(kind: .agenda, now: now, offset: 0, calendar: calendar).rangeKey: .answered(events, truncated: false)],
