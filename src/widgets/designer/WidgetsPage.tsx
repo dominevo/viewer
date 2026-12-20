@@ -24,7 +24,8 @@ import { useResolvedDevices } from '../../components/device-value-picker/use-dev
 import { designIconKey } from './preview-content.js'
 import { LockCalendarPage } from '../lock-calendar/LockCalendarPage.js'
 import { LockCalendarSection } from '../lock-calendar/LockCalendarSection.js'
-import { WidgetEditForm } from './WidgetEditForm.js'
+import { CreateFlow } from './create/CreateFlow.js'
+import { WIDGET_PLACES, type WidgetPlace } from './create-flow.js'
 import {
   designIdsOf,
   draftFromRaw,
@@ -68,7 +69,7 @@ export function WidgetsPage(): React.JSX.Element {
 
   if (editing !== null) {
     return (
-      <WidgetEditForm
+      <CreateFlow
         key={editing.draft.id}
         initial={editing.draft}
         existing={editing.existing}
@@ -109,9 +110,9 @@ export function WidgetsPage(): React.JSX.Element {
         />
       ) : (
         <>
-          <Section>
-            <WidgetRows entries={entries} onOpen={(draft) => setEditing({ draft, existing: true })} />
-          </Section>
+          {WIDGET_PLACES.map((place) => (
+            <PlaceSection key={place} place={place} entries={entries.filter((entry) => entry.draft.place === place)} onOpen={(draft) => setEditing({ draft, existing: true })} />
+          ))}
           <View style={styles.create}>
             <Button label={t('v2.widgets.list.create')} onPress={create} disabled={full || !ready} testID="widgets-create" />
             {full ? (
@@ -127,13 +128,15 @@ export function WidgetsPage(): React.JSX.Element {
   )
 }
 
-function WidgetRows({
+function PlaceSection({
+  place,
   entries,
   onOpen,
 }: {
+  readonly place: WidgetPlace
   readonly entries: readonly Entry[]
   readonly onOpen: (draft: WidgetDraft) => void
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const { t } = useTranslation()
   const { colors } = useTheme()
   // The same fallback as the editor: a design with no icon of its own draws its first device's type icon.
@@ -142,13 +145,14 @@ function WidgetRows({
     undefined,
   )
   const { byId } = indexResolved(resolved.result)
+  if (entries.length === 0) return null
   return (
-    <>
+    <Section title={t(`v2.widgets.create.where.${place}.title`)} testID={`widgets-place-${place}`}>
       {entries.map(({ draft }, index) => (
         <Row
           key={draft.id}
           label={draft.name}
-          description={t(`v2.widgets.template.${draft.template}`)}
+          description={t(`v2.widgets.create.type.${draft.type}.title`)}
           leading={
             <CatalogIcon
               iconKey={designIconKey(draft.icon, draft.bindings[0] === undefined ? undefined : byId.get(draft.bindings[0].deviceId)?.type)}
@@ -161,7 +165,7 @@ function WidgetRows({
           testID={`widget-row-${draft.id}`}
         />
       ))}
-    </>
+    </Section>
   )
 }
 

@@ -1,0 +1,198 @@
+import React, { useMemo, useState } from 'react'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { useTranslation } from 'react-i18next'
+import type { DeviceSearchItem, DeviceValueOption } from '@dominevo/types'
+
+import { indexResolved } from '../../../components/device-value-picker/device-value-picker-model.js'
+import { useResolvedDevices } from '../../../components/device-value-picker/use-device-search.js'
+import { useConfirm } from '../../../components/ui/confirm.js'
+import { KitScreenScroll } from '../../../components/ui/KitScreenScroll.js'
+import { useRegisterUnsavedChanges } from '../../../hooks/unsaved-changes-guard.js'
+import { useLeaveGuard } from '../../../hooks/use-leave-guard.js'
+import { ChevronLeft } from '../../../lib/icons.js'
+import { useTheme } from '../../../theme/theme-provider.js'
+import { ICON, SCREEN_GUTTER, SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
+import { nextStep, previousStep, type CreateStep } from '../create-flow.js'
+import { buildPreviewContent, defaultIconKeyFor } from '../preview-content.js'
+import {
+  sameDraft,
+  validateDraft,
+  withPlace,
+  withTapFitting,
+  withType,
+  withVariant,
+  type DraftErrors,
+  type WidgetDraft,
+} from '../widget-draft.js'
+import { bindingKey, readBindingsOf, readingsOf, tapOpensDevice } from '../widget-readings.js'
+import type { SaveResult } from '../widget-save.js'
+import { FinalStep } from './FinalStep.js'
+import { StepPill } from './StepPill.js'
+import { ValueStep } from './ValueStep.js'
+import { WhatStep } from './WhatStep.js'
+import { WhereStep } from './WhereStep.js'
+
+export interface CreateFlowProps {
+  /** What the flow starts from: the stored design, or a fresh draft. */
+  readonly initial: WidgetDraft
+  /** `true` when this design is already in the list: it opens on the last step and Delete exists. */
+  readonly existing: boolean
+  /** What the Save did; the flow says so when it was not `saved`. */
+  readonly onSave: (draft: WidgetDraft) => SaveResult
+  readonly onDelete: () => void
+  readonly onClose: () => void
+}
+
+const NO_ERRORS: DraftErrors = {}
+
+/** The value the draft's first binding points at, for the quantity check of a gauge end. */
+function optionOf(draft: WidgetDraft, item: DeviceSearchItem | undefined): DeviceValueOption | undefined {
+  const binding = draft.bindings[0]
+  if (binding === undefined || item === undefined) return undefined
+  return item.values.find((v) => v.cap === binding.cap && v.path === binding.path) ?? (item.values.length === 1 ? item.values[0] : undefined)
+}
+
+/**
+ * The create flow (planning#1412): where, what, value, then the final page with the preview and every setting. Tapping
+ * an option advances; Back keeps the choices. The edits live in one local draft; the final page's Save writes the design
+ * once and Discard puts the draft back to what is stored.
+ */
+export function CreateFlow({ initial, existing, onSave, onDelete, onClose }: CreateFlowProps): React.JSX.Element {
+  const { t } = useTranslation()
+  const { colors } = useTheme()
+  const confirm = useConfirm()
+  const [step, setStep] = useState<CreateStep>(existing ? 'final' : 'where')
+  const [saved, setSaved] = useState(initial)
+  const [draft, setDraft] = useState(initial)
+  const [showErrors, setShowErrors] = useState(false)
+  const [saveProblem, setSaveProblem] = useState<Exclude<SaveResult, 'saved'> | null>(null)
+
+  const dirty = !sameDraft(draft, saved)
+  useRegisterUnsavedChanges(dirty)
+  const errors = showErrors ? validateDraft(draft) : NO_ERRORS
+
+  const resolved = useResolvedDevices(readBindingsOf(draft).map((b) => b.deviceId), undefined)
+  const { byId } = indexResolved(resolved.result)
+  const firstDevice = draft.bindings[0] === undefined ? undefined : byId.get(draft.bindings[0].deviceId)
+  const defaultIconKey = defaultIconKeyFor(firstDevice?.type)
+  const content = useMemo(() => buildPreviewContent(draft, readingsOf(draft, byId), bindingKey, defaultIconKey), [draft, byId, defaultIconKey])
+
+  const update = (patch: Partial<WidgetDraft>): void =>
+    setDraft((d) => {
+      let next: WidgetDraft = { ...d, ...patch }
+      if (patch.type !== undefined) next = withTapFitting(withType(next, patch.type))
+      if (patch.place !== undefined) next = withPlace(next, patch.place)
+      if (patch.variant !== undefined) next = withVariant({ ...next, variant: d.variant }, patch.variant)
+      return next
+    })
+
+  const save = (): void => {
+    setShowErrors(true)
+    if (Object.keys(validateDraft(draft)).length > 0) return
+    const result = onSave(draft)
+    if (result === 'saved') {
+      setSaveProblem(null)
+      setSaved(draft)
+      onClose()
+    } else {
+      setSaveProblem(result)
+    }
+  }
+
+  useLeaveGuard(dirty, () =>
+    confirm({
+      title: t('v2.widgets.discardTitle'),
+      message: t('v2.widgets.discardMessage'),
+      confirmLabel: t('v2.widgets.discardConfirm'),
+      destructive: true,
+    }),
+  )
+
+  const remove = async (): Promise<void> => {
+    const yes = await confirm({
+      title: t('v2.widgets.deleteTitle', { name: draft.name.trim() === '' ? t('v2.widgets.unnamed') : draft.name.trim() }),
+      message: t('v2.widgets.deleteMessage'),
+      confirmLabel: t('v2.widgets.delete'),
+      destructive: true,
+    })
+    if (yes) onDelete()
+  }
+
+  const back = (): void => {
+    const previous = previousStep(step)
+    if (previous === null) onClose()
+    else setStep(previous)
+  }
+
+  const header = (
+    <View style={styles.header}>
+      <Pressable onPress={back} accessibilityRole="button" accessibilityLabel={t('v2.widgets.create.back')} hitSlop={SPACING.md} testID="create-back">
+        <ChevronLeft size={ICON.lg} color={colors.foreground} />
+      </Pressable>
+      <Text style={[styles.title, { color: colors.foreground }]} numberOfLines={1}>{t(`v2.widgets.create.title.${step}`)}</Text>
+      <StepPill step={step} testID="create-step-pill" />
+    </View>
+  )
+
+  if (step === 'final') {
+    return (
+      <View style={styles.root} testID="widget-edit-form">
+        {header}
+        <FinalStep
+          draft={draft}
+          update={update}
+          errors={errors}
+          content={content}
+          mainOption={optionOf(draft, firstDevice)}
+          defaultIconKey={defaultIconKey}
+          opensDevice={tapOpensDevice(draft, byId)}
+          existing={existing}
+          dirty={dirty}
+          saveMessage={saveProblem !== null ? t(`v2.widgets.save.${saveProblem}`) : dirty ? t('v2.widgets.unsaved') : undefined}
+          onSave={save}
+          onDiscard={() => {
+            setDraft(saved)
+            setShowErrors(false)
+            setSaveProblem(null)
+          }}
+          onDelete={() => void remove()}
+        />
+      </View>
+    )
+  }
+
+  return (
+    <View style={styles.root} testID="widget-edit-form">
+      {header}
+      <KitScreenScroll keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+        {step === 'where' ? (
+          <WhereStep
+            place={draft.place}
+            onPick={(place) => {
+              update({ place })
+              setStep(nextStep('where'))
+            }}
+          />
+        ) : step === 'what' ? (
+          <WhatStep
+            place={draft.place}
+            type={draft.type}
+            onPick={(type) => {
+              update({ type })
+              setStep(nextStep('what'))
+            }}
+          />
+        ) : (
+          <ValueStep draft={draft} update={update} errors={errors} onDone={() => setStep(nextStep('value'))} />
+        )}
+      </KitScreenScroll>
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  content: { paddingHorizontal: SCREEN_GUTTER, paddingTop: SPACING.lg, paddingBottom: SPACING['3xl'] },
+  header: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, paddingHorizontal: SCREEN_GUTTER, paddingTop: SPACING.md },
+  title: { flex: 1, fontSize: TYPOGRAPHY.size.lg, fontWeight: TYPOGRAPHY.weight.medium },
+})

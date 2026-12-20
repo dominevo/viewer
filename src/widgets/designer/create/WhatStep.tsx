@@ -1,0 +1,50 @@
+import React from 'react'
+import { StyleSheet, Text, View } from 'react-native'
+import { useTranslation } from 'react-i18next'
+
+import { Row } from '../../../components/ui/Row.js'
+import { Section } from '../../../components/ui/Section.js'
+import { Camera, ChartLine, Gauge, Hash, List, Power } from '../../../lib/icons.js'
+import { useTheme } from '../../../theme/theme-provider.js'
+import { SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
+import { typesFor, type WidgetPlace, type WidgetType } from '../create-flow.js'
+
+const TYPE_ICONS = { value: Hash, gauge: Gauge, line: ChartLine, control: Power, camera: Camera, list: List } as const
+
+export interface WhatStepProps {
+  readonly place: WidgetPlace
+  readonly type: WidgetType
+  /** Tapping a type picks it and goes on. */
+  readonly onPick: (type: WidgetType) => void
+}
+
+/** Step 2: what the widget shows. A place offers only the types it can draw (a camera picture is Home Screen only). */
+export function WhatStep({ place, type, onPick }: WhatStepProps): React.JSX.Element {
+  const { t } = useTranslation()
+  const { colors } = useTheme()
+  const offered = typesFor(place)
+  return (
+    <View style={styles.root} testID="create-step-what">
+      <Text style={[styles.lead, { color: colors.foregroundMuted }]}>{t(`v2.widgets.create.what.lead.${place}`)}</Text>
+      <Section>
+        {offered.map((id, index) => (
+          <Row
+            key={id}
+            icon={TYPE_ICONS[id]}
+            label={t(`v2.widgets.create.type.${id}.title`)}
+            description={t(`v2.widgets.create.type.${id}.detail`)}
+            selected={id === type}
+            onPress={() => onPick(id)}
+            last={index === offered.length - 1}
+            testID={`create-type-${id}`}
+          />
+        ))}
+      </Section>
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  root: { gap: SPACING.lg },
+  lead: { fontSize: TYPOGRAPHY.size.md },
+})

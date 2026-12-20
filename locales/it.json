@@ -4834,6 +4834,137 @@
       "noDevice": "Nessun valore scelto"
     },
     "widgets": {
+      "create": {
+        "step": "{{index}} / {{total}}",
+        "back": "Indietro",
+        "continue": "Continua",
+        "title": {
+          "where": "Dove",
+          "what": "Cosa",
+          "value": "Valore",
+          "final": "Widget"
+        },
+        "where": {
+          "lead": "Dove vivrà questo widget?",
+          "home": {
+            "title": "Schermata Home",
+            "detail": "Widget piccoli e medi nella schermata Home"
+          },
+          "lock": {
+            "title": "Schermata di blocco",
+            "detail": "Widget circolari, rettangolari e in linea"
+          },
+          "watch": {
+            "title": "Watch",
+            "detail": "Complicazioni sul quadrante"
+          }
+        },
+        "what": {
+          "lead": {
+            "home": "Cosa deve mostrare nella schermata Home?",
+            "lock": "Cosa deve mostrare nella schermata di blocco?",
+            "watch": "Cosa deve mostrare sul quadrante?"
+          }
+        },
+        "type": {
+          "value": {
+            "title": "Valore",
+            "detail": "Un numero, grande"
+          },
+          "gauge": {
+            "title": "Indicatore",
+            "detail": "Un valore su un quadrante o una barra tra due estremi"
+          },
+          "line": {
+            "title": "Grafico",
+            "detail": "Come si è mosso un valore nel tempo"
+          },
+          "control": {
+            "title": "Controllo",
+            "detail": "Un'icona e lo stato di un dispositivo"
+          },
+          "camera": {
+            "title": "Telecamera",
+            "detail": "L'ultima immagine di una telecamera"
+          },
+          "list": {
+            "title": "Elenco",
+            "detail": "Fino a quattro valori in un widget"
+          }
+        },
+        "value": {
+          "lead": {
+            "value": "Scegli il valore da mostrare. Sono elencati solo i dispositivi con un valore leggibile.",
+            "gauge": "Scegli un numero da mettere sull'indicatore. I dispositivi senza numero sono nascosti.",
+            "line": "Scegli un numero da rappresentare nel grafico. I dispositivi senza numero sono nascosti.",
+            "control": "Scegli il dispositivo di cui mostrare lo stato.",
+            "camera": "Scegli la telecamera da mostrare.",
+            "list": "Scegli fino a quattro valori, ognuno con la sua didascalia."
+          }
+        },
+        "end": {
+          "fixed": "Fisso",
+          "device": "Da un dispositivo",
+          "noDevice": "Nessun valore scelto",
+          "done": "Fatto",
+          "unset": "Non impostato",
+          "fromDevice": "Da un dispositivo"
+        },
+        "zone": {
+          "title": "Zone",
+          "threshold": "Soglia {{count}}",
+          "add": "Aggiungi una soglia",
+          "remove": "Rimuovi l'ultima soglia"
+        },
+        "window": {
+          "title": "Finestra di tempo",
+          "label": "Guarda indietro di",
+          "15m": "15 minuti",
+          "1h": "1 ora",
+          "3h": "3 ore",
+          "24h": "24 ore"
+        },
+        "scale": {
+          "title": "Colore dell'indicatore",
+          "label": "Colore",
+          "single": "Colore unico",
+          "gradient": "Sfumatura",
+          "value": "Colore del valore",
+          "from": "Inizio",
+          "mid": "Colore intermedio",
+          "to": "Fine"
+        },
+        "role": {
+          "primary": "Principale",
+          "success": "Successo",
+          "warning": "Avviso",
+          "danger": "Pericolo",
+          "info": "Info",
+          "live": "Live"
+        },
+        "format": {
+          "label": "Formato"
+        },
+        "style": {
+          "label": "Stile"
+        },
+        "variant": {
+          "number": "Numero",
+          "trend": "Numero con tendenza",
+          "arc": "Arco",
+          "bar": "Barra",
+          "full": "Anello completo",
+          "zones": "Zone",
+          "line": "Linea",
+          "area": "Area",
+          "extremes": "Linea con estremi",
+          "bars": "Barre",
+          "state": "Stato",
+          "picture": "Immagine",
+          "rows": "Righe",
+          "grid": "Griglia"
+        }
+      },
       "example": {
         "name": "Esempio: {{name}}"
       },
@@ -4881,9 +5012,6 @@
       "discardConfirm": "Scarta",
       "section": {
         "basics": "Widget",
-        "camera": "Telecamera",
-        "value": "Valore",
-        "values": "Valori",
         "range": "Intervallo del quadrante",
         "look": "Aspetto",
         "format": "Formato del numero",
@@ -4892,7 +5020,6 @@
       "field": {
         "name": "Nome",
         "namePlaceholder": "Es. Temperatura del soggiorno",
-        "template": "Modello",
         "value": "Valore",
         "valueEmpty": "Nessun valore scelto",
         "caption": "Didascalia (facoltativa)",
@@ -4910,20 +5037,6 @@
         "unit": "Unità",
         "decimals": "Decimali",
         "tap": "Al tocco"
-      },
-      "template": {
-        "device-state": "Stato del dispositivo",
-        "value": "Valore",
-        "gauge": "Quadrante",
-        "camera-snapshot": "Immagine di una telecamera",
-        "multi": "Più valori"
-      },
-      "templateHint": {
-        "device-state": "Un'icona e lo stato del dispositivo",
-        "value": "Un numero, grande",
-        "gauge": "Un numero su un quadrante tra due estremi",
-        "camera-snapshot": "L'ultima immagine di una telecamera",
-        "multi": "Fino a quattro valori in un widget"
       },
       "family": {
         "small": "Piccolo",
@@ -4953,7 +5066,9 @@
         "cameraRequired": "Scegli la telecamera che mostra il widget.",
         "numberInvalid": "Inserisci un numero.",
         "deviceRequired": "Scegli il valore di un dispositivo.",
-        "rangeOrder": "Il massimo deve superare il minimo."
+        "rangeOrder": "Il massimo deve superare il minimo.",
+        "numberRequired": "Inserisci un numero.",
+        "zoneOrder": "Ogni soglia deve essere sopra la precedente."
       },
       "preview": {
         "snapshotTime": "Ora"

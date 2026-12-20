@@ -1,0 +1,184 @@
+import React, { useState } from 'react'
+import { StyleSheet, Text, View } from 'react-native'
+import { useTranslation } from 'react-i18next'
+import type { DeviceValueOption } from '@dominevo/types'
+
+import { Button } from '../../../components/ui/Button.js'
+import { PaletteRoleSwatches } from '../../../components/ui/PaletteRoleSwatches.js'
+import { Row } from '../../../components/ui/Row.js'
+import { Section } from '../../../components/ui/Section.js'
+import { SelectRow } from '../../../components/ui/SelectRow.js'
+import { ToggleRow } from '../../../components/ui/ToggleRow.js'
+import { PALETTE_ROLES, type PaletteRoleId } from '../../../theme/palette-roles.js'
+import { useTheme } from '../../../theme/theme-provider.js'
+import { SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
+import {
+  DEFAULT_SCALE_ROLES,
+  MAX_ZONE_THRESHOLDS,
+  SINGLE_SCALE,
+  TREND_WINDOWS,
+  type DraftErrors,
+  type DraftRangeEnd,
+  type DraftScale,
+  type TrendWindow,
+  type WidgetDraft,
+} from '../widget-draft.js'
+import { RangeEndSheet } from './RangeEndSheet.js'
+
+interface SectionProps {
+  readonly draft: WidgetDraft
+  readonly update: (patch: Partial<WidgetDraft>) => void
+  readonly errors: DraftErrors
+  readonly mainOption: DeviceValueOption | undefined
+}
+
+type OpenEnd = 'min' | 'max' | 0 | 1 | null
+
+function summaryOf(end: DraftRangeEnd, suffix: string | undefined, t: (key: string) => string): string {
+  if (end.kind === 'device') return end.binding === null ? t('v2.widgets.create.end.unset') : t('v2.widgets.create.end.fromDevice')
+  const text = end.text.trim()
+  if (text === '') return t('v2.widgets.create.end.unset')
+  return suffix === undefined ? text : `${text} ${suffix}`
+}
+
+/** The ends of a gauge and, for the zones variant, its thresholds: each a fixed number or a device value. */
+export function RangeSections({ draft, update, errors, mainOption }: SectionProps): React.JSX.Element | null {
+  const { t } = useTranslation()
+  const { colors } = useTheme()
+  const [open, setOpen] = useState<OpenEnd>(null)
+  if (draft.type !== 'gauge') return null
+  const suffix = draft.unit ?? undefined
+  const zones = draft.variant === 'zones'
+  const setZone = (index: number, end: DraftRangeEnd): void => update({ zones: draft.zones.map((z, i) => (i === index ? end : z)) })
+  const error = (key: 'rangeMin' | 'rangeMax' | 'zone0' | 'zone1'): string | undefined => (errors[key] === undefined ? undefined : t(`v2.widgets.errors.${errors[key]}`))
+  const sheet = (): React.JSX.Element | null => {
+    if (open === null) return null
+    const isZone = typeof open === 'number'
+    const end = open === 'min' ? draft.rangeMin : open === 'max' ? draft.rangeMax : (draft.zones[open] ?? draft.rangeMin)
+    const title = open === 'min' ? t('v2.widgets.field.rangeMin') : open === 'max' ? t('v2.widgets.field.rangeMax') : t('v2.widgets.create.zone.threshold', { count: open + 1 })
+    const sheetError = error(open === 'min' ? 'rangeMin' : open === 'max' ? 'rangeMax' : open === 0 ? 'zone0' : 'zone1')
+    return (
+      <RangeEndSheet
+        visible
+        title={title}
+        end={end}
+        main={mainOption}
+        {...(suffix !== undefined ? { suffix } : {})}
+        {...(sheetError !== undefined ? { error: sheetError } : {})}
+        onChange={(next) => {
+          if (open === 'min') update({ rangeMin: next })
+          else if (open === 'max') update({ rangeMax: next })
+          else if (isZone) setZone(open, next)
+        }}
+        onClose={() => setOpen(null)}
+      />
+    )
+  }
+  return (
+    <>
+      <Section title={t('v2.widgets.section.range')} testID="widget-section-range">
+        <Row label={t('v2.widgets.field.rangeMin')} value={summaryOf(draft.rangeMin, suffix, t)} onPress={() => setOpen('min')} testID="widget-range-min" />
+        <Row label={t('v2.widgets.field.rangeMax')} value={summaryOf(draft.rangeMax, suffix, t)} onPress={() => setOpen('max')} last testID="widget-range-max" />
+        {error('rangeMin') === undefined && error('rangeMax') === undefined ? null : (
+          <Text style={[styles.problem, { color: colors.danger }]}>{error('rangeMax') ?? error('rangeMin')}</Text>
+        )}
+      </Section>
+      {zones ? (
+        <Section title={t('v2.widgets.create.zone.title')} testID="widget-section-zones">
+          {draft.zones.map((end, index) => (
+            <Row
+              key={index}
+              label={t('v2.widgets.create.zone.threshold', { count: index + 1 })}
+              value={summaryOf(end, suffix, t)}
+              onPress={() => setOpen(index === 0 ? 0 : 1)}
+              last={index === draft.zones.length - 1 && draft.zones.length >= MAX_ZONE_THRESHOLDS}
+              testID={`widget-zone-${String(index)}`}
+            />
+          ))}
+          <View style={styles.actions}>
+            {draft.zones.length < MAX_ZONE_THRESHOLDS ? (
+              <Button kind="secondary" label={t('v2.widgets.create.zone.add')} onPress={() => update({ zones: [...draft.zones, { kind: 'fixed', text: '' }] })} testID="widget-zone-add" />
+            ) : null}
+            {draft.zones.length > 1 ? (
+              <Button kind="secondary" label={t('v2.widgets.create.zone.remove')} onPress={() => update({ zones: draft.zones.slice(0, -1) })} testID="widget-zone-remove" />
+            ) : null}
+            {error('zone0') === undefined && error('zone1') === undefined ? null : (
+              <Text style={[styles.problem, { color: colors.danger }]}>{error('zone0') ?? error('zone1')}</Text>
+            )}
+          </View>
+        </Section>
+      ) : null}
+      {sheet()}
+    </>
+  )
+}
+
+/** The window a trend or a chart looks back over. */
+export function TrendWindowRow({ draft, update }: Pick<SectionProps, 'draft' | 'update'>): React.JSX.Element {
+  const { t } = useTranslation()
+  return (
+    <SelectRow<TrendWindow>
+      label={t('v2.widgets.create.window.label')}
+      options={TREND_WINDOWS.map((id) => ({ value: id, label: t(`v2.widgets.create.window.${id}`) }))}
+      value={draft.trendWindow}
+      onChange={(trendWindow) => update({ trendWindow })}
+    />
+  )
+}
+
+type ScaleMode = DraftScale['mode']
+
+function roleChoices(t: (key: string) => string): readonly { readonly id: PaletteRoleId; readonly role: PaletteRoleId; readonly label: string }[] {
+  return PALETTE_ROLES.map((role) => ({ id: role, role, label: t(`v2.widgets.create.role.${role}`) }))
+}
+
+/**
+ * The colour of a ring or a bar: the single look colour, a gradient between roles, or the colour of the value on a
+ * scale. Every stop is a shared palette role, never a free colour.
+ */
+export function ScaleSection({ draft, update }: Pick<SectionProps, 'draft' | 'update'>): React.JSX.Element | null {
+  const { t } = useTranslation()
+  const { colors } = useTheme()
+  if (draft.type !== 'gauge' || draft.variant === 'zones') return null
+  const { scale } = draft
+  const choices = roleChoices(t)
+  const setMode = (mode: ScaleMode): void => {
+    if (mode === 'single') return update({ scale: SINGLE_SCALE })
+    update({ scale: scale.mode === 'single' ? { mode, ...DEFAULT_SCALE_ROLES, mid: null } : { ...scale, mode } })
+  }
+  const patch = (next: Partial<Omit<Extract<DraftScale, { readonly mode: 'gradient' | 'value' }>, 'mode'>>): void => {
+    if (scale.mode !== 'single') update({ scale: { ...scale, ...next } })
+  }
+  return (
+    <Section title={t('v2.widgets.create.scale.title')} testID="widget-section-scale">
+      <SelectRow<ScaleMode>
+        label={t('v2.widgets.create.scale.label')}
+        options={[
+          { value: 'single', label: t('v2.widgets.create.scale.single') },
+          { value: 'gradient', label: t('v2.widgets.create.scale.gradient') },
+          { value: 'value', label: t('v2.widgets.create.scale.value') },
+        ]}
+        value={scale.mode}
+        onChange={setMode}
+        last={scale.mode === 'single'}
+      />
+      {scale.mode === 'single' ? null : (
+        <View style={styles.stops}>
+          <Text style={[styles.stop, { color: colors.foregroundMuted }]}>{t('v2.widgets.create.scale.from')}</Text>
+          <PaletteRoleSwatches choices={choices} value={scale.from} onChange={(from) => patch({ from })} testID="widget-scale-from" />
+          <ToggleRow label={t('v2.widgets.create.scale.mid')} value={scale.mid !== null} onValueChange={(on) => patch({ mid: on ? 'warning' : null })} />
+          {scale.mid === null ? null : <PaletteRoleSwatches choices={choices} value={scale.mid} onChange={(mid) => patch({ mid })} testID="widget-scale-mid" />}
+          <Text style={[styles.stop, { color: colors.foregroundMuted }]}>{t('v2.widgets.create.scale.to')}</Text>
+          <PaletteRoleSwatches choices={choices} value={scale.to} onChange={(to) => patch({ to })} testID="widget-scale-to" />
+        </View>
+      )}
+    </Section>
+  )
+}
+
+const styles = StyleSheet.create({
+  problem: { fontSize: TYPOGRAPHY.size.sm, paddingHorizontal: SPACING.lg, paddingBottom: SPACING.md },
+  actions: { padding: SPACING.lg, gap: SPACING.md },
+  stops: { padding: SPACING.lg, gap: SPACING.lg },
+  stop: { fontSize: TYPOGRAPHY.size.sm },
+})

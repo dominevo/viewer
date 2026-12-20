@@ -4834,6 +4834,137 @@
       "noDevice": "No device value picked"
     },
     "widgets": {
+      "create": {
+        "step": "{{index}} / {{total}}",
+        "back": "Back",
+        "continue": "Continue",
+        "title": {
+          "where": "Where",
+          "what": "What",
+          "value": "Value",
+          "final": "Widget"
+        },
+        "where": {
+          "lead": "Where will this widget live?",
+          "home": {
+            "title": "Home Screen",
+            "detail": "Small and medium widgets on the Home Screen"
+          },
+          "lock": {
+            "title": "Lock Screen",
+            "detail": "Circular, rectangular and inline widgets"
+          },
+          "watch": {
+            "title": "Watch",
+            "detail": "Complications on the watch face"
+          }
+        },
+        "what": {
+          "lead": {
+            "home": "What should it show on the Home Screen?",
+            "lock": "What should it show on the Lock Screen?",
+            "watch": "What should it show on the watch face?"
+          }
+        },
+        "type": {
+          "value": {
+            "title": "Value",
+            "detail": "One number, big"
+          },
+          "gauge": {
+            "title": "Gauge",
+            "detail": "A value on a dial or a bar between two ends"
+          },
+          "line": {
+            "title": "Chart",
+            "detail": "How a value moved over time"
+          },
+          "control": {
+            "title": "Control",
+            "detail": "An icon and the state of a device"
+          },
+          "camera": {
+            "title": "Camera",
+            "detail": "The latest picture of a camera"
+          },
+          "list": {
+            "title": "List",
+            "detail": "Up to four values in one widget"
+          }
+        },
+        "value": {
+          "lead": {
+            "value": "Pick the value to show. Only devices with a value you can read are listed.",
+            "gauge": "Pick a number to put on the gauge. Devices with no number are hidden.",
+            "line": "Pick a number to chart. Devices with no number are hidden.",
+            "control": "Pick the device whose state to show.",
+            "camera": "Pick the camera to show.",
+            "list": "Pick up to four values, each with its own caption."
+          }
+        },
+        "end": {
+          "fixed": "Fixed",
+          "device": "From a device",
+          "noDevice": "No device value picked",
+          "done": "Done",
+          "unset": "Not set",
+          "fromDevice": "From a device"
+        },
+        "zone": {
+          "title": "Zones",
+          "threshold": "Threshold {{count}}",
+          "add": "Add a threshold",
+          "remove": "Remove the last threshold"
+        },
+        "window": {
+          "title": "Time window",
+          "label": "Looks back",
+          "15m": "15 minutes",
+          "1h": "1 hour",
+          "3h": "3 hours",
+          "24h": "24 hours"
+        },
+        "scale": {
+          "title": "Gauge colour",
+          "label": "Colour",
+          "single": "Single colour",
+          "gradient": "Gradient",
+          "value": "Colour of the value",
+          "from": "Start",
+          "mid": "Middle colour",
+          "to": "End"
+        },
+        "role": {
+          "primary": "Accent",
+          "success": "Success",
+          "warning": "Warning",
+          "danger": "Danger",
+          "info": "Info",
+          "live": "Live"
+        },
+        "format": {
+          "label": "Format"
+        },
+        "style": {
+          "label": "Style"
+        },
+        "variant": {
+          "number": "Number",
+          "trend": "Number with trend",
+          "arc": "Arc",
+          "bar": "Bar",
+          "full": "Full ring",
+          "zones": "Zones",
+          "line": "Line",
+          "area": "Area",
+          "extremes": "Line with extremes",
+          "bars": "Bars",
+          "state": "State",
+          "picture": "Picture",
+          "rows": "Rows",
+          "grid": "Grid"
+        }
+      },
       "example": {
         "name": "Example: {{name}}"
       },
@@ -4881,9 +5012,6 @@
       "discardConfirm": "Discard",
       "section": {
         "basics": "Widget",
-        "camera": "Camera",
-        "value": "Value",
-        "values": "Values",
         "range": "Gauge range",
         "look": "Look",
         "format": "Number format",
@@ -4892,7 +5020,6 @@
       "field": {
         "name": "Name",
         "namePlaceholder": "e.g. Living room temperature",
-        "template": "Template",
         "value": "Value",
         "valueEmpty": "No value picked",
         "caption": "Caption (optional)",
@@ -4910,20 +5037,6 @@
         "unit": "Unit",
         "decimals": "Decimals",
         "tap": "When tapped"
-      },
-      "template": {
-        "device-state": "Device state",
-        "value": "Value",
-        "gauge": "Gauge",
-        "camera-snapshot": "Camera picture",
-        "multi": "Several values"
-      },
-      "templateHint": {
-        "device-state": "An icon and the device's state",
-        "value": "One number, big",
-        "gauge": "A number on a dial between two ends",
-        "camera-snapshot": "The latest picture of a camera",
-        "multi": "Up to four values in one widget"
       },
       "family": {
         "small": "Small",
@@ -4953,7 +5066,9 @@
         "cameraRequired": "Pick the camera this widget shows.",
         "numberInvalid": "Enter a number.",
         "deviceRequired": "Pick a device value.",
-        "rangeOrder": "The maximum must be above the minimum."
+        "rangeOrder": "The maximum must be above the minimum.",
+        "numberRequired": "Enter a number.",
+        "zoneOrder": "Each threshold must be above the one before."
       },
       "preview": {
         "snapshotTime": "Now"
