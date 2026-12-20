@@ -59,6 +59,11 @@ public struct DeviceWidgetPicksStore: Sendable {
   /// what it already holds. True when it was written.
   @discardableResult
   public func record(kind: String, picks: [String], now: Date = Date()) -> Bool {
+    // Several timeline builds (one per widget kind) run at once: the read-modify-write holds an advisory lock, so a kind
+    // never overwrites what another recorded between this one's read and write.
+    let descriptor = open(url.appendingPathExtension("lock").path, O_CREAT | O_RDWR, 0o600)
+    if descriptor >= 0 { flock(descriptor, LOCK_EX) }
+    defer { if descriptor >= 0 { flock(descriptor, LOCK_UN); close(descriptor) } }
     var file = load()
     let stamp = now.timeIntervalSince1970
     var known = file.kinds[kind] ?? [:]

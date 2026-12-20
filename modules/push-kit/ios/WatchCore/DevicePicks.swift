@@ -25,6 +25,10 @@ public struct DevicePick: Equatable, Hashable, Sendable {
     guard let deviceId = Int(id[id.index(after: colon)...]), deviceId >= 0 else { return nil }
     self.init(slot: slot, deviceId: deviceId)
   }
+
+  /// What a pick no list knows is shown as: its device id (`#12`), or the raw string when it is not a pick at all. A
+  /// configuration is never silently emptied, so an unknown pick still names itself.
+  public static func fallbackName(id: String) -> String { DevicePick(id: id).map { "#\($0.deviceId)" } ?? id }
 }
 
 /// What a configuration's picks come to under the signed-in hub.

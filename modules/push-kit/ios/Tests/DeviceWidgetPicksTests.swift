@@ -32,6 +32,20 @@ struct DeviceWidgetPicksTests {
     #expect(store.load().deviceIds(slot: "ab", installedKinds: ["grid"]) == [1, 2])
   }
 
+  @Test("two kinds recording at once keep each other's picks")
+  func kindsRecordingTogether() {
+    for _ in 0..<20 {
+      let store = DeviceWidgetPicksStore(directory: directory())
+      let kinds = ["single", "grid", "list"]
+      DispatchQueue.concurrentPerform(iterations: 30) { index in
+        store.record(kind: kinds[index % 3], picks: ["ab:\(index)"])
+      }
+      let file = store.load()
+      let found = Set(file.deviceIds(slot: "ab", installedKinds: Set(kinds)))
+      #expect(found == Set(0..<30), "every pick of every kind survived the race")
+    }
+  }
+
   @Test("a rebuild that sees what is on file writes nothing; a new pick does; a stale one is forgotten")
   func writesOnlyOnChange() throws {
     let dir = directory()

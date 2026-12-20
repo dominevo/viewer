@@ -47,7 +47,7 @@ struct DeviceEntity: AppEntity {
   /// A pick no list knows keeps its id and shows only that, so a configuration is never silently emptied.
   init(id: String) {
     self.id = id
-    name = DevicePick(id: id).map { "#\($0.deviceId)" } ?? id
+    name = DevicePick.fallbackName(id: id)
     iconPNG = nil
   }
 }
@@ -75,7 +75,7 @@ struct ContainerEntity: AppEntity {
   /// A container no list knows keeps its id, so a configuration is never silently emptied.
   init(id: String) {
     self.id = id
-    name = DevicePick(id: id).map { "#\($0.deviceId)" } ?? id
+    name = DevicePick.fallbackName(id: id)
     iconPNG = nil
   }
 }
@@ -142,8 +142,8 @@ enum DevicePicker {
 
 struct DeviceQuery: EntityQuery, EntityStringQuery {
   /// The container the widget being configured narrows to: the Device widget's and the Devices widgets' own.
-  @IntentParameterDependency<DeviceWidgetIntent>(\.$container) private var single
-  @IntentParameterDependency<DevicesWidgetIntent>(\.$container) private var multiple
+  @IntentParameterDependency<DeviceWidgetIntent>(\.$container) var single
+  @IntentParameterDependency<DevicesWidgetIntent>(\.$container) var multiple
 
   private var container: ContainerEntity? { single?.container ?? multiple?.container }
 

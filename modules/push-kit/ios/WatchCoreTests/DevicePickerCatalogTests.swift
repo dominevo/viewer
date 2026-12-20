@@ -290,6 +290,11 @@ final class DevicePickerCatalogTests: XCTestCase {
     XCTAssertEqual(found.count, 2, "resolving a pick never goes through the container filter")
   }
 
+  func testAnUnknownPickOrContainerNamesItselfByItsDeviceId() {
+    XCTAssertEqual(DevicePick.fallbackName(id: "hub-a:12"), "#12")
+    XCTAssertEqual(DevicePick.fallbackName(id: "not-a-pick"), "not-a-pick")
+  }
+
   // MARK: icons (planning#1419)
 
   func testAKnownKeyIsRasterisedAsPNGFromTheGeneratedCatalogue() throws {
