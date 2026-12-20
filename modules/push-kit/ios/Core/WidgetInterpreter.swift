@@ -18,8 +18,18 @@ public struct DrawBox: Equatable, Sendable {
   public var outline: DrawInk?
   public var shape: WidgetShape = .rect
   public var grow = false
+  public var stretch = false
   public var dim = false
   public init() {}
+}
+
+/// The room a text is given: `width` characters of the text's own size (0 = its own width), the rest of the row when
+/// `grow`, and the text placed at `align` inside it.
+public struct DrawSlot: Equatable, Sendable {
+  public let width: Int
+  public let grow: Bool
+  public let align: WidgetAlign
+  public let size: WidgetSize
 }
 
 public struct DrawTimelineItem: Equatable, Sendable {
@@ -41,6 +51,8 @@ public indirect enum WidgetDraw: Equatable, Sendable {
   case stack(axis: WidgetAxis, space: WidgetSpace, align: WidgetAlign, box: DrawBox, children: [WidgetDraw])
   case grid(cols: Int, space: WidgetSpace, box: DrawBox, children: [WidgetDraw])
   case spacer
+  /// A leaf placed in a slot of its row: one cell of a header, a reserved column.
+  case slot(DrawSlot, WidgetDraw)
   case text(String, size: WidgetSize, weight: WidgetWeight, ink: DrawInk, lines: Int, shrink: Bool)
   /// A timer the system draws live, in the text style of the node.
   case timer(Date, countdown: Bool, size: WidgetSize, weight: WidgetWeight, ink: DrawInk)
@@ -194,8 +206,10 @@ public struct WidgetInterpreter {
     out.soft = box.soft
     out.shape = box.shape
     out.grow = box.grow
+    out.stretch = box.stretch
     if let bind = box.fillBind { out.fill = ink(.data, bind: bind, item: item) }
     else if let fill = box.fill { out.fill = ink(fill, item: item) }
+    if let gate = box.fillIf, case .flag(true)? = field(gate, item: item) {} else if box.fillIf != nil { out.fill = nil }
     out.outline = box.outline.map { ink($0, item: item) }
     if let flag = box.dimUnless, case .flag(let on)? = field(flag, item: item) { out.dim = !on }
     return out
@@ -222,7 +236,9 @@ public struct WidgetInterpreter {
         }
       }
       let shown = literal ?? bind.map { text(of: field($0, item: item)) } ?? ""
-      return .text(shown, size: style.size, weight: style.weight, ink: color, lines: style.lines, shrink: style.shrink)
+      let drawn = WidgetDraw.text(shown, size: style.size, weight: style.weight, ink: color, lines: style.lines, shrink: style.shrink)
+      guard style.grow || style.width > 0 || style.align != .start else { return drawn }
+      return .slot(DrawSlot(width: style.width, grow: style.grow, align: style.align, size: style.size), drawn)
     case .icon(let key, let bind, let size, let tint):
       let asked = key ?? bind.flatMap { field($0, item: item) }.flatMap { found -> String? in
         if case .text(let word) = found { return word }

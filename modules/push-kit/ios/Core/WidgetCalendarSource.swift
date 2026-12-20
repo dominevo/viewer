@@ -42,6 +42,14 @@ public enum WidgetCalendarSource {
     )
   }
 
+  /// The ISO 8601 week of the row starting at `index`: the week a row belongs to is the one its Thursday is in, whichever
+  /// weekday the row starts on (a Sunday-first row is not the week its Sunday is the last day of).
+  static func isoWeek(of days: [Date], from index: Int, calendar iso: Calendar) -> String {
+    let row = days[index..<min(index + 7, days.count)]
+    let anchor = row.first { iso.component(.weekday, from: $0) == 5 } ?? row[row.startIndex]
+    return String(iso.component(.weekOfYear, from: anchor))
+  }
+
   public static func data(
     key: String, snapshot: CalendarSnapshot, options: WidgetCalendarOptions, now: Date, calendar: Calendar,
     locale: Locale, languages: [String] = Locale.preferredLanguages
@@ -54,6 +62,8 @@ public enum WidgetCalendarSource {
       ]
     }
     let period = snapshot.period
+    var iso = Calendar(identifier: .iso8601)
+    iso.timeZone = calendar.timeZone
     let days: [WidgetItem] = zip(period.days, snapshot.byDay).enumerated().map { index, pair in
       let (day, events) = pair
       let number = calendar.component(.day, from: day)
@@ -61,9 +71,9 @@ public enum WidgetCalendarSource {
       return [
         "label": .text(String(number)),
         "weekday": .text(CalendarText.weekdaySymbol(day, calendar: calendar, locale: locale, short: true)),
-        "weekNumber": .text(startsRow ? String(calendar.component(.weekOfYear, from: day)) : ""),
+        "weekNumber": .text(startsRow ? isoWeek(of: period.days, from: index, calendar: iso) : ""),
         "today": .flag(calendar.isDate(day, inSameDayAs: now)),
-        "todayInk": .ink(calendar.isDate(day, inSameDayAs: now) ? .primary : .foreground),
+        "todayInk": .ink(calendar.isDate(day, inSameDayAs: now) ? .onPicture : .foreground),
         "inPeriod": .flag(day >= period.focusStart && day < period.focusEnd),
         "events": .items(events.map(event)), "count": .number(Double(events.count)),
       ]
@@ -76,6 +86,7 @@ public enum WidgetCalendarSource {
     var head: WidgetItem = [
       "title": .text(snapshot.title), "offCurrent": .flag(snapshot.offCurrent), "banner": .text(banner ?? ""),
       "todayLabel": .text(CalendarText.today(preferredLanguages: languages)),
+      "todayPillInk": .ink(snapshot.offCurrent ? .primary : .muted),
       "emptyText": .text(CalendarText.empty(preferredLanguages: languages)),
       "dayNumber": .text(String(calendar.component(.day, from: now))),
       "weekdayName": .text(CalendarText.weekdaySymbol(now, calendar: calendar, locale: locale, short: false)),

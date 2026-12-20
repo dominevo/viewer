@@ -21,6 +21,7 @@ private func utc() -> Calendar {
 private func flat(_ draw: WidgetDraw) -> [WidgetDraw] {
   switch draw {
   case .stack(_, _, _, _, let children), .grid(_, _, _, let children): return [draw] + children.flatMap(flat)
+  case .slot(_, let child): return flat(child)
   case .gauge(_, _, _, _, let center): return [draw] + (center.map(flat) ?? [])
   case .button(_, let child): return [draw] + flat(child)
   default: return [draw]
@@ -82,13 +83,15 @@ struct WidgetCalendarPresetTests {
     }
   }
 
-  @Test("the week view draws a column per day with its weekday, its events, and today in the primary ink")
+  @Test("the week view draws a column per day with its weekday, its events, and today as a primary circle")
   func week() {
     let (drawn, _) = draw(.week, .medium, events: [event("1", "Standup", hour: 9, hours: 1), event("2", "Dentist", hour: 15, hours: 1)])
     let shown = words(drawn)
     #expect(["M", "T", "W", "F", "S"].allSatisfy(shown.contains))
     #expect(shown.contains("Standup") && shown.contains("Dentist"))
-    #expect(flat(drawn).contains { if case .text(_, _, _, .role(.primary), _, _) = $0 { return true } else { return false } })
+    #expect(flat(drawn).contains { if case .text(_, _, _, .onPicture, _, _) = $0 { return true } else { return false } })
+    #expect(
+      flat(drawn).contains { if case .stack(_, _, _, let box, _) = $0 { return box.fill == .role(.primary) && box.shape == .circle } else { return false } })
   }
 
   @Test("the day view puts the timed events on the axis, side by side where they overlap, with the now marker")

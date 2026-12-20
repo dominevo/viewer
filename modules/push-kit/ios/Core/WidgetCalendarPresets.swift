@@ -23,9 +23,9 @@ public enum WidgetCalendarPresets {
        "sources":[{"key":"cal","kind":"calendar","calendar":\(encode(options))}],
        "style":{"icon":"calendar"},"tap":"open-app",
        "sizes":{
-        "small":\(tree(options.view, .small)),
-        "medium":\(tree(options.view, .medium)),
-        "large":\(tree(options.view, .large)),
+        "small":\(tree(options.view, .small, weekNumbers: options.weekNumbers)),
+        "medium":\(tree(options.view, .medium, weekNumbers: options.weekNumbers)),
+        "large":\(tree(options.view, .large, weekNumbers: options.weekNumbers)),
         "accessoryRectangular":\(rectangular),
         "accessoryCircular":\(circular),
         "accessoryInline":\(inline)}}
@@ -37,12 +37,13 @@ public enum WidgetCalendarPresets {
     return text
   }
 
-  private static func tree(_ view: CalendarViewKind, _ size: CalendarSize) -> String {
+  private static func tree(_ view: CalendarViewKind, _ size: CalendarSize, weekNumbers: Bool = true) -> String {
+    let compact = size == .small
     switch size.effective(view) {
-    case .agenda: return agenda(limit: size == .small ? 4 : (size == .medium ? 5 : 12))
-    case .week: return week(events: size == .medium ? 3 : 8)
-    case .day: return day(allDay: size == .small ? 1 : 2)
-    case .month: return month
+    case .agenda: return agenda(limit: size == .small ? 4 : (size == .medium ? 5 : 12), compact: compact)
+    case .week: return week(events: size == .medium ? 3 : 8, compact: compact)
+    case .day: return day(allDay: size == .small ? 1 : 2, compact: compact)
+    case .month: return month(weekNumbers: weekNumbers)
     }
   }
 
@@ -52,87 +53,142 @@ public enum WidgetCalendarPresets {
     #"{"kind":"text","bind":"\#(bind)","size":"\#(size)","weight":"\#(weight)","ink":"\#(ink)"\#(extra)}"#
   }
 
-  private static func chevron(_ action: String, _ key: String) -> String {
-    #"{"kind":"button","action":"\#(action)","child":{"kind":"icon","key":"\#(key)","size":"s","ink":"muted"}}"#
+  /// A text with no data behind it: it reserves its `extra` (a width) and draws nothing.
+  private static func blank(size: String, extra: String) -> String {
+    #"{"kind":"text","text":"","size":"\#(size)"\#(extra)}"#
   }
 
-  /// The title row: previous, the period, Today, next.
-  private static let header = """
-    {"kind":"row","space":"s","align":"center","children":[
-     \(chevron("calendar.previous", "chevron-left")),
-     \(text("cal.title", size: "m", weight: "semibold", extra: #","shrink":true"#)),
-     {"kind":"spacer"},
-     {"kind":"button","action":"calendar.today","child":\(text("cal.todayLabel", size: "s", ink: "primary"))},
-     \(chevron("calendar.next", "chevron-right"))]}
+  private static func chevron(_ action: String, _ key: String) -> String {
+    #"{"kind":"button","action":"\#(action)","child":{"kind":"icon","key":"\#(key)","size":"xs","ink":"muted"}}"#
+  }
+
+  /// The title row. The sizes the room has: the title with Today and both chevrons on its right (previous, Today, next),
+  /// or, in a small box, the title between the two chevrons with Today on the title itself.
+  private static func header(compact: Bool) -> String {
+    if compact {
+      return """
+        {"kind":"row","space":"s","align":"center","children":[
+         \(chevron("calendar.previous", "chevron-left")),
+         {"kind":"spacer"},
+         {"kind":"button","action":"calendar.today","child":\(text("cal.title", size: "s", weight: "semibold", extra: #","shrink":true"#))},
+         {"kind":"spacer"},
+         \(chevron("calendar.next", "chevron-right"))]}
+        """
+    }
+    return """
+      {"kind":"row","space":"s","align":"center","children":[
+       \(text("cal.title", size: "m", weight: "semibold", extra: #","shrink":true"#)),
+       {"kind":"spacer"},
+       \(chevron("calendar.previous", "chevron-left")),
+       {"kind":"button","action":"calendar.today","child":
+        {"kind":"row","pad":"xs","shape":"capsule","soft":true,"fillBind":"cal.todayPillInk","children":[
+         \(text("cal.todayLabel", size: "xs", weight: "semibold", extra: #","inkBind":"cal.todayPillInk""#))]}},
+       \(chevron("calendar.next", "chevron-right"))]}
+      """
+  }
+
+  /// The note under the content ("showing the saved copy"): small, at the bottom edge.
+  private static let banner = text("cal.banner", size: "xxs", ink: "warning")
+
+  private static let push = #"{"kind":"spacer"}"#
+
+  /// The root of a calendar tree: it takes the whole widget, from the top-left, so nothing is centred in empty bands.
+  private static func column(_ children: [String], pad: String = "none") -> String {
+    #"{"kind":"column","pad":"\#(pad)","space":"xs","grow":true,"stretch":true,"children":[\#(children.joined(separator: ","))]}"#
+  }
+
+  /// One event as a chip: the calendar's colour as a soft fill, the title cut with an ellipsis at one size.
+  private static let chip = """
+    {"kind":"row","grow":true,"fillBind":"$.color","soft":true,"shape":"rect","children":[
+     \(text("$.title", size: "xxs", weight: "medium", extra: #","grow":true"#))]}
     """
 
-  private static let banner = text("cal.banner", size: "xs", ink: "warning")
+  /// A day number; today is a filled circle in the primary ink.
+  private static let dayHead = """
+    {"kind":"row","align":"center","pad":"xs","fill":"primary","fillIf":"$.today","shape":"circle","children":[
+     \(text("$.label", size: "xs", weight: "medium", extra: #","inkBind":"$.todayInk","width":2,"align":"center""#))]}
+    """
 
-  private static func column(_ children: [String], pad: String = "m") -> String {
-    #"{"kind":"column","pad":"\#(pad)","space":"xs","children":[\#(children.joined(separator: ","))]}"#
-  }
+  private static func more(_ bind: String = "$.moreText") -> String { text(bind, size: "xxs", weight: "semibold", ink: "muted") }
 
-  private static func agenda(limit: Int) -> String {
+  private static func agenda(limit: Int, compact: Bool) -> String {
     column([
-      header, banner,
+      header(compact: compact),
       """
       {"kind":"list","of":"cal.rows","axis":"column","space":"xs","limit":\(limit),
-       "item":{"kind":"row","space":"s","align":"center","children":[
-         {"kind":"swatch","ink":"data","size":"s"},
-         \(text("$.when", ink: "muted")),
-         \(text("$.title", extra: #","shrink":true"#))]},
-       "overflow":\(text("$.moreText", size: "xs", ink: "muted")),
+       "item":{"kind":"row","space":"xs","align":"center","children":[
+         {"kind":"swatch","ink":"data","size":"xs"},
+         \(text("$.when", size: "xs", ink: "muted")),
+         \(text("$.title", size: "xs", weight: "medium"))]},
+       "overflow":\(more()),
        "empty":\(text("cal.emptyText", ink: "muted"))}
       """,
+      push, banner,
     ])
   }
 
-  /// A column per day: the weekday and the date (today in the primary ink), then the day's events as coloured lines.
-  private static func week(events: Int) -> String {
+  /// A column per day: the weekday and the date (today a filled circle), then the day's events as chips.
+  private static func week(events: Int, compact: Bool) -> String {
     column([
-      header, banner,
+      header(compact: compact),
       """
-      {"kind":"list","of":"cal.days","axis":"row","space":"xs","limit":7,
-       "item":{"kind":"column","space":"xs","grow":true,"children":[
-         \(text("$.weekday", size: "xs", ink: "muted")),
-         \(text("$.label", size: "xs", weight: "semibold", extra: #","inkBind":"$.todayInk""#)),
-         {"kind":"list","of":"$.events","axis":"column","space":"none","limit":\(events),
-          "item":\(text("$.title", size: "xs", ink: "data", extra: #","shrink":true"#)),
-          "overflow":\(text("$.moreText", size: "xs", ink: "muted"))}]}}
+      {"kind":"list","of":"cal.days","axis":"row","space":"xs","limit":7,"grow":true,"stretch":true,
+       "item":{"kind":"column","space":"xs","align":"center","grow":true,"stretch":true,"children":[
+         \(text("$.weekday", size: "xxs", weight: "semibold", ink: "muted")),
+         \(dayHead),
+         {"kind":"list","of":"$.events","axis":"column","space":"xs","limit":\(events),"grow":true,
+          "item":\(chip),"overflow":\(more())}]}}
       """,
+      banner,
     ])
   }
 
   /// The day on a time axis: the all-day events on top, the timed ones in columns where they overlap.
-  private static func day(allDay: Int) -> String {
+  private static func day(allDay: Int, compact: Bool) -> String {
     column([
-      header, banner,
+      header(compact: compact),
       """
       {"kind":"list","of":"cal.allDay","axis":"column","space":"none","limit":\(allDay),
-       "item":{"kind":"row","space":"s","align":"center","children":[
-         {"kind":"swatch","ink":"data","size":"s"},
-         \(text("$.title", extra: #","shrink":true"#))]},
-       "overflow":\(text("$.moreText", size: "xs", ink: "muted"))}
+       "item":{"kind":"row","space":"xs","align":"center","children":[
+         {"kind":"swatch","ink":"data","size":"xs"},
+         \(text("$.title", size: "xs", weight: "medium"))]},
+       "overflow":\(more())}
       """,
-      #"{"kind":"timeline","of":"cal.timeline","ticks":"cal.ticks","from":"cal.axisFrom","to":"cal.axisTo","now":"cal.axisNow","size":"xs"}"#,
-    ], pad: "s")
+      #"{"kind":"timeline","of":"cal.timeline","ticks":"cal.ticks","from":"cal.axisFrom","to":"cal.axisTo","now":"cal.axisNow","size":"xxs"}"#,
+      banner,
+    ])
   }
 
-  private static let month = """
-    {"kind":"column","pad":"s","space":"xs","children":[
-     \(text("cal.title", size: "m", weight: "semibold")),
-     {"kind":"list","of":"cal.weekdays","axis":"row","space":"xs","limit":7,
-      "item":\(text("$.label", size: "xs", ink: "muted", extra: #","grow":true"#))},
-     {"kind":"list","of":"cal.weeks","axis":"column","space":"xs","limit":6,
-      "item":{"kind":"row","space":"xs","children":[
-        \(text("$.weekNumber", size: "xs", ink: "subtle")),
-        {"kind":"list","of":"$.days","axis":"row","space":"xs","limit":7,
-         "item":{"kind":"column","space":"none","dimUnless":"$.inPeriod","grow":true,"children":[
-           \(text("$.label", size: "xs", weight: "semibold", extra: #","inkBind":"$.todayInk""#)),
-           {"kind":"list","of":"$.events","axis":"column","space":"none","limit":2,
-            "item":\(text("$.title", size: "xs", ink: "data", extra: #","shrink":true"#)),
-            "overflow":\(text("$.moreText", size: "xs", ink: "muted"))}]}}]}}]}
-    """
+  /// The month: the header, one weekday letter per column, then the weeks, which share the height that is left. The ISO
+  /// week number leads each week; its column is reserved in the header too, so the letters stay over the days.
+  private static func month(weekNumbers: Bool) -> String {
+    let weekdays = """
+      {"kind":"list","of":"cal.weekdays","axis":"row","space":"xs","limit":7,"grow":true,
+       "item":\(text("$.label", size: "xxs", weight: "semibold", ink: "muted", extra: #","grow":true,"align":"center""#))}
+      """
+    let days = """
+      {"kind":"list","of":"$.days","axis":"row","space":"xs","limit":7,"grow":true,"stretch":true,
+       "item":{"kind":"column","space":"none","align":"center","dimUnless":"$.inPeriod","grow":true,"stretch":true,"children":[
+         \(dayHead),
+         {"kind":"list","of":"$.events","axis":"column","space":"none","limit":3,"grow":true,
+          "item":\(chip),"overflow":\(more())}]}}
+      """
+    // The number sits level with the day numbers, which carry the same padding (their circle).
+    func padded(_ cell: String) -> String { #"{"kind":"row","pad":"xs","children":[\#(cell)]}"# }
+    let headerCells = (weekNumbers ? [padded(blank(size: "xxs", extra: #","width":2"#))] : []) + [weekdays]
+    let weekCells =
+      (weekNumbers
+        ? [padded(text("$.weekNumber", size: "xxs", weight: "medium", ink: "subtle", extra: #","width":2,"align":"end""#))] : []) + [days]
+    return column([
+      header(compact: false),
+      #"{"kind":"row","space":"xs","children":[\#(headerCells.joined(separator: ","))]}"#,
+      """
+      {"kind":"list","of":"cal.weeks","axis":"column","space":"xs","limit":6,"grow":true,"stretch":true,
+       "item":{"kind":"row","space":"xs","stretch":true,"children":[\(weekCells.joined(separator: ","))]}}
+      """,
+      banner,
+    ])
+  }
 
   // MARK: The lock screen
 

@@ -45,6 +45,7 @@ private func interpreter(_ design: WidgetDesign, _ data: WidgetData) -> WidgetIn
 private func flatten(_ draw: WidgetDraw) -> [WidgetDraw] {
   switch draw {
   case .stack(_, _, _, _, let children), .grid(_, _, _, let children): return [draw] + children.flatMap(flatten)
+  case .slot(_, let child): return flatten(child)
   case .gauge(_, _, _, _, let center): return [draw] + (center.map(flatten) ?? [])
   case .button(_, let child): return [draw] + flatten(child)
   default: return [draw]
@@ -293,7 +294,7 @@ struct WidgetSourceTests {
     let design = try preset("calendar-agenda")
     let rows = [WidgetItem(dictionaryLiteral: ("title", .text("A")), ("when", .text("09:00")), ("color", .color("#336699")))]
     let draw = interpreter(design, WidgetData(records: ["cal": [:]], collections: ["cal.rows": rows])).draw(.medium)
-    #expect(flatten(draw).contains(.swatch(ink: .hex("#336699"), size: .s)))
+    #expect(flatten(draw).contains(.swatch(ink: .hex("#336699"), size: .xs)))
   }
 
   @Test("a running timer item is drawn as a live timer, a tile as the common tile")

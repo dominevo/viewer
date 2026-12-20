@@ -168,6 +168,13 @@ non-v2 refusal on preference save and library publish, `readValues` source routi
 ## Notes from the Swift implementation
 
 - Extra primitive: `swatch` (a colour bar of an event). Extra box props: `shape` (rect, circle, capsule), `soft` (the fill
-  at a quarter strength), `fillBind`, `dimUnless`. Extra text prop: `inkBind` (the ink a bound field carries).
+  at a quarter strength), `fillBind`, `dimUnless`, `stretch` (takes the remaining HEIGHT of the parent as `grow` takes
+  the width, so a list of weeks fills the widget), `fillIf` (a flag field: the fill is drawn only while it is true, which
+  is today's circle). A box lays out its room first (`grow` / `stretch`), then pads, fills and outlines that room.
+  Extra text props: `inkBind` (the ink a bound field carries), `grow` (takes the rest of its row), `align` (`start |
+  center | end`, inside that room) and `width` (a reserved width in characters of the text's own size, so a header cell
+  and a column of figures share one width). Extra size: `xxs` (8 pt), the lines inside a dense grid cell.
+- The calendar's `weekNumbers` option is on by default: a leading column of ISO 8601 week numbers in the month grid (the
+  week of the row's Thursday), reserved as an empty cell in the weekday header so the letters stay over the day columns.
 - The preset fixtures in `Tests/Fixtures/presets/` are one file per template with every size class inside, not one file
   per template and size.

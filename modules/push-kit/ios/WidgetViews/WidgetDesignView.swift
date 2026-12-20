@@ -89,6 +89,7 @@ enum WidgetScale {
 
   static func text(_ size: WidgetSize) -> CGFloat {
     switch size {
+    case .xxs: return 8
     case .xs: return 10
     case .s: return 12
     case .m: return 14
@@ -101,6 +102,7 @@ enum WidgetScale {
 
   static func icon(_ size: WidgetSize) -> CGFloat {
     switch size {
+    case .xxs: return 10
     case .xs: return 14
     case .s: return 18
     case .m: return 22
@@ -168,6 +170,7 @@ struct WidgetDrawView: View {
       return boxed(
         AnyView(LazyVGrid(columns: columns, spacing: spacing) { ForEach(inner.indices, id: \.self) { inner[$0] } }), box)
     case .spacer: return AnyView(Spacer(minLength: 0))
+    case .slot(let slot, let child): return placed(node(child), in: slot)
     case .text(let value, let size, let weight, let ink, let lines, let shrink):
       return AnyView(
         Text(value).font(.system(size: WidgetScale.text(size), weight: WidgetScale.weight(weight)))
@@ -216,8 +219,28 @@ struct WidgetDrawView: View {
     }
   }
 
+  /// A text in its slot: a reserved width (a digit is about 0.66 of the size wide), or the rest of the row.
+  private func placed(_ view: AnyView, in slot: DrawSlot) -> AnyView {
+    let alignment: Alignment
+    switch slot.align {
+    case .start, .baseline: alignment = .leading
+    case .center: alignment = .center
+    case .end: alignment = .trailing
+    }
+    if slot.grow { return AnyView(view.frame(maxWidth: .infinity, alignment: alignment)) }
+    return AnyView(view.frame(width: CGFloat(slot.width) * WidgetScale.text(slot.size) * 0.66, alignment: alignment))
+  }
+
+  /// A box's room first (it takes what the parent has left), then its padding, fill and outline around that room: a
+  /// filled node that grows is filled across the room, not just behind its content.
   private func boxed(_ view: AnyView, _ box: DrawBox) -> AnyView {
     var out = view
+    if box.grow || box.stretch {
+      out = AnyView(
+        out.frame(
+          maxWidth: box.grow ? .infinity : nil, maxHeight: box.stretch ? .infinity : nil,
+          alignment: box.stretch ? .topLeading : .leading))
+    }
     if box.pad != .none { out = AnyView(out.padding(WidgetScale.space(box.pad))) }
     if let fill = box.fill {
       let base = color(fill).opacity(box.soft ? 0.22 : 1)
@@ -227,7 +250,6 @@ struct WidgetDrawView: View {
       out = AnyView(out.overlay(shape(box.shape).stroke(color(outline), lineWidth: 1)))
     }
     if box.dim { out = AnyView(out.opacity(0.4)) }
-    if box.grow { out = AnyView(out.frame(maxWidth: .infinity, alignment: .leading)) }
     return out
   }
 

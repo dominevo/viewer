@@ -18,7 +18,8 @@ public enum WidgetBounds {
 // MARK: Tokens
 
 public enum WidgetSpace: String, Codable, Sendable { case none, xs, s, m, l, xl }
-public enum WidgetSize: String, Codable, Sendable { case xs, s, m, l, xl, xxl, display }
+/// `xxs` is the smallest text: the lines inside a dense grid cell (a month day), where `xs` is a heading.
+public enum WidgetSize: String, Codable, Sendable { case xxs, xs, s, m, l, xl, xxl, display }
 public enum WidgetWeight: String, Codable, Sendable { case regular, medium, semibold }
 public enum WidgetAxis: String, Codable, Sendable { case row, column }
 public enum WidgetAlign: String, Codable, Sendable { case start, center, end, baseline }
@@ -63,10 +64,16 @@ public struct WidgetBox: Equatable, Sendable {
   public var grow = false
   /// A flag field: when it is false the node is drawn dimmed.
   public var dimUnless: String?
+  /// The node takes the space left on the PARENT's cross axis too, so a list of rows fills the height it is given.
+  public var stretch = false
+  /// A flag field: the fill is drawn only while it is true (today's circle).
+  public var fillIf: String?
 
   public init() {}
 
   init(_ container: KeyedDecodingContainer<WidgetNode.Key>) {
+    stretch = container.token(.stretch, false)
+    fillIf = container.optionalToken(.fillIf)
     pad = container.token(.pad, WidgetSpace.none)
     fill = container.optionalToken(.fill)
     fillBind = container.optionalToken(.fillBind)
@@ -85,10 +92,18 @@ public struct WidgetTextStyle: Equatable, Sendable {
   public var inkBind: String?
   public var lines = 1
   public var shrink = false
+  /// The text takes the space left in its row (a header cell per column) and sits at `align` inside it.
+  public var grow = false
+  public var align: WidgetAlign = .start
+  /// A reserved width in characters of the text's own size (a week-number column the header shares), 0 = the text's own.
+  public var width = 0
 
   public init() {}
 
   init(_ container: KeyedDecodingContainer<WidgetNode.Key>) {
+    grow = container.token(.grow, false)
+    align = container.token(.align, WidgetAlign.start)
+    width = min(max(container.token(.width, 0), 0), 12)
     size = container.token(.size, WidgetSize.m)
     weight = container.token(.weight, WidgetWeight.regular)
     ink = container.token(.ink, WidgetInk.foreground)
@@ -167,7 +182,7 @@ public indirect enum WidgetNode: Equatable, Sendable {
   enum Key: String, CodingKey {
     case kind, children, space, align, cols, of, axis, limit, item, overflow, empty, text, bind, key, size, weight, ink, inkBind
     case lines, shrink, unit, style, center, action, child, pad, fill, fillBind, soft, outline, shape, grow, dimUnless
-    case ticks, from, to, now
+    case ticks, from, to, now, stretch, fillIf, width
   }
 }
 
@@ -332,6 +347,8 @@ extension WidgetBox {
     if shape != .rect { try container.encode(shape, forKey: .shape) }
     if grow { try container.encode(grow, forKey: .grow) }
     try container.encodeIfPresent(dimUnless, forKey: .dimUnless)
+    if stretch { try container.encode(stretch, forKey: .stretch) }
+    try container.encodeIfPresent(fillIf, forKey: .fillIf)
   }
 }
 
@@ -373,6 +390,9 @@ extension WidgetNode: Encodable {
       try container.encodeIfPresent(style.inkBind, forKey: .inkBind)
       try container.encode(style.lines, forKey: .lines)
       try container.encode(style.shrink, forKey: .shrink)
+      if style.grow { try container.encode(style.grow, forKey: .grow) }
+      if style.align != .start { try container.encode(style.align, forKey: .align) }
+      if style.width > 0 { try container.encode(style.width, forKey: .width) }
     case .icon(let key, let bind, let size, let ink):
       try container.encode("icon", forKey: .kind)
       try container.encodeIfPresent(key, forKey: .key)

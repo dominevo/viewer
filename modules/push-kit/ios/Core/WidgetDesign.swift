@@ -83,6 +83,7 @@ public struct WidgetCalendarOptions: Codable, Equatable, Hashable, Sendable {
 
   public let view: CalendarViewKind
   public let firstWeekday: CalendarFirstWeekday
+  /// A leading ISO 8601 week-number column in the month grid. On unless the design says otherwise.
   public let weekNumbers: Bool
   public let palette: Palette
   /// The calendars of each source; absent or empty = all.
@@ -90,7 +91,7 @@ public struct WidgetCalendarOptions: Codable, Equatable, Hashable, Sendable {
   public let phone: [String]?
 
   public init(
-    view: CalendarViewKind = .agenda, firstWeekday: CalendarFirstWeekday = .auto, weekNumbers: Bool = false,
+    view: CalendarViewKind = .agenda, firstWeekday: CalendarFirstWeekday = .auto, weekNumbers: Bool = true,
     palette: Palette = .calendar, hub: [String]? = nil, phone: [String]? = nil
   ) {
     self.view = view
@@ -107,7 +108,7 @@ public struct WidgetCalendarOptions: Codable, Equatable, Hashable, Sendable {
     let container = try decoder.container(keyedBy: Key.self)
     view = container.token(.view, CalendarViewKind.agenda)
     firstWeekday = container.token(.firstWeekday, CalendarFirstWeekday.auto)
-    weekNumbers = container.token(.weekNumbers, false)
+    weekNumbers = container.token(.weekNumbers, true)
     palette = container.token(.palette, Palette.calendar)
     hub = container.optionalToken(.hub)
     phone = container.optionalToken(.phone)
