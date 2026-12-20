@@ -46,6 +46,21 @@ public enum CalendarText {
     NativeText.text("calendar.now", [:], preferredLanguages: preferredLanguages)
   }
 
+  /// "Free until 15:30": nothing is running and the next event starts then.
+  public static func freeUntil(_ time: String, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    NativeText.text("calendar.freeUntil", ["time": time], preferredLanguages: preferredLanguages)
+  }
+
+  /// "Busy until 16:15": an event, or events back to back, run until then.
+  public static func busyUntil(_ time: String, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    NativeText.text("calendar.busyUntil", ["time": time], preferredLanguages: preferredLanguages)
+  }
+
+  /// Nothing running and nothing timed to come.
+  public static func free(preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    NativeText.text("calendar.free", [:], preferredLanguages: preferredLanguages)
+  }
+
   /// The unit under the minutes a countdown shows.
   public static func minutes(preferredLanguages: [String] = Locale.preferredLanguages) -> String {
     NativeText.text("calendar.minutes", [:], preferredLanguages: preferredLanguages)

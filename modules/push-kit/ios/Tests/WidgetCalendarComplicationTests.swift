@@ -184,6 +184,39 @@ struct WidgetCalendarComplicationTests {
     #expect(complicationWords(drawn) == ["Today", "Nothing scheduled"])
   }
 
+  // MARK: Free until
+
+  private func tones(_ draw: WidgetDraw) -> [DrawInk] {
+    flat(draw).compactMap { if case .text(_, _, _, let ink, _, _) = $0 { return ink } else { return nil } }
+  }
+
+  @Test("free until: nothing running says free until the next start, in the success tone")
+  func freeUntilNext() {
+    let events = [complicationEvent("1", "Dentist", hour: 15.5), complicationEvent("2", "Day", hour: 0, hours: 24, allDay: true)]
+    let inline = complicationDraw(.freeUntil, .accessoryInline, events: events)
+    #expect(complicationWords(inline) == ["Free until 15:30"])
+    let rect = complicationDraw(.freeUntil, .accessoryRectangular, events: events)
+    #expect(complicationWords(rect) == ["Free until 15:30"])
+    #expect(tones(inline) == [.role(.success)])
+  }
+
+  @Test("free until: an event running, or events back to back, say busy until the end of the stretch, in the warning tone")
+  func busyUntilChain() {
+    let events = [
+      complicationEvent("1", "A", hour: 11, hours: 1), complicationEvent("2", "B", hour: 12, hours: 1.25),
+      complicationEvent("3", "After a gap", hour: 14, hours: 1),
+    ]
+    let inline = complicationDraw(.freeUntil, .accessoryInline, events: events)
+    #expect(complicationWords(inline) == ["Busy until 13:15"])
+    #expect(tones(inline) == [.role(.warning)])
+  }
+
+  @Test("free until: with nothing timed to come it just says free")
+  func freeClear() {
+    let drawn = complicationDraw(.freeUntil, .accessoryInline, events: [complicationEvent("1", "Day", hour: 0, hours: 24, allDay: true)])
+    #expect(complicationWords(drawn) == ["Free"])
+  }
+
   // MARK: Countdown
 
   private func ring(_ draw: WidgetDraw) -> Double? {

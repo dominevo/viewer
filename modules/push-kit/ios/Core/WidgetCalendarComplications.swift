@@ -6,7 +6,7 @@ import Foundation
 
 public enum WidgetCalendarComplications {
   public enum Kind: String, CaseIterable, Sendable {
-    case nextEvent, countdown, today
+    case nextEvent, countdown, today, freeUntil
 
     /// The WidgetKit kind of the complication.
     public var widgetKind: String {
@@ -14,6 +14,7 @@ public enum WidgetCalendarComplications {
       case .nextEvent: return "DominevoWatchCalendarNext"
       case .countdown: return "DominevoWatchCalendarCountdown"
       case .today: return "DominevoWatchCalendarToday"
+      case .freeUntil: return "DominevoWatchCalendarFree"
       }
     }
 
@@ -23,6 +24,7 @@ public enum WidgetCalendarComplications {
       case .nextEvent: return [.accessoryRectangular, .accessoryInline]
       case .countdown: return [.accessoryCircular, .accessoryCorner]
       case .today: return [.accessoryRectangular]
+      case .freeUntil: return [.accessoryRectangular, .accessoryInline]
       }
     }
   }
@@ -101,6 +103,7 @@ public enum WidgetCalendarComplications {
     case .nextEvent: return [.accessoryRectangular: nextRectangular, .accessoryInline: nextInline]
     case .countdown: return [.accessoryCircular: countdownCircular, .accessoryCorner: countdownCorner]
     case .today: return [.accessoryRectangular: todayRectangular]
+    case .freeUntil: return [.accessoryRectangular: freeRectangular, .accessoryInline: freeInline]
     }
   }
 
@@ -150,6 +153,21 @@ public enum WidgetCalendarComplications {
       "empty":\(empty)}]}
     """
   }
+
+  // MARK: Free until
+
+  private static let freeInk = #","inkBind":"cal.freeInk""#
+
+  /// "Free until 15:30" or "Busy until 16:15" in the success or warning tone, under the calendar mark.
+  private static var freeRectangular: String {
+    """
+    {"kind":"column","space":"xs","children":[
+     {"kind":"icon","key":"calendar","size":"xs","ink":"primary"},
+     \(text("cal.freeLabel", size: "m", weight: "semibold", extra: freeInk + shrink))]}
+    """
+  }
+
+  private static var freeInline: String { text("cal.freeLabel", extra: freeInk + shrink) }
 
   // MARK: Countdown
 

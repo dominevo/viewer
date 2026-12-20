@@ -5871,7 +5871,9 @@
         "calCountdownName": "Conto alla rovescia evento",
         "calCountdownDescription": "Un anello che si riempie nell'ora prima del prossimo evento, con i minuti rimasti. Tocca per aprire l'app.",
         "calTodayName": "Eventi di oggi",
-        "calTodayDescription": "I prossimi tre eventi di oggi con i loro orari. Tocca per aprire l'app."
+        "calTodayDescription": "I prossimi tre eventi di oggi con i loro orari. Tocca per aprire l'app.",
+        "calFreeName": "Libero o occupato",
+        "calFreeDescription": "Se sei libero o occupato, e fino a quando. Tocca per aprire l'app."
       }
     },
     "widget": {
@@ -5928,6 +5930,9 @@
       "next": "Prossimo",
       "now": "ora",
       "minutes": "min",
+      "freeUntil": "Libero fino alle {{time}}",
+      "busyUntil": "Occupato fino alle {{time}}",
+      "free": "Libero",
       "accessUsage": "Dominevo mostra i calendari dell'iPhone nel widget del calendario. Vengono letti solo su questo telefono e mai inviati all'hub."
     }
   }

@@ -5871,7 +5871,9 @@
         "calCountdownName": "Event countdown",
         "calCountdownDescription": "A ring that fills in the hour before your next event, with the minutes left. Tap to open the app.",
         "calTodayName": "Today's events",
-        "calTodayDescription": "The next three events of today with their times. Tap to open the app."
+        "calTodayDescription": "The next three events of today with their times. Tap to open the app.",
+        "calFreeName": "Free or busy",
+        "calFreeDescription": "Whether you are free or busy, and until when. Tap to open the app."
       }
     },
     "widget": {
@@ -5928,6 +5930,9 @@
       "next": "Next",
       "now": "now",
       "minutes": "min",
+      "freeUntil": "Free until {{time}}",
+      "busyUntil": "Busy until {{time}}",
+      "free": "Free",
       "accessUsage": "Dominevo shows your iPhone calendars in its calendar widget. They are read on this phone only and never sent to the hub."
     }
   }

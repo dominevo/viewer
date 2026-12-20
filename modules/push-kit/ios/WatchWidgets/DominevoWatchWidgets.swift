@@ -12,6 +12,7 @@ struct DominevoWatchWidgetBundle: WidgetBundle {
     NextEventComplicationWidget()
     CountdownComplicationWidget()
     TodayComplicationWidget()
+    FreeUntilComplicationWidget()
   }
 }
 

@@ -13,6 +13,26 @@ public struct CalendarGlance: Equatable, Sendable {
   public let countdown: CalendarEventItem?
   /// The timed events still to come or running today, in order.
   public let today: [CalendarEventItem]
+  /// Whether the user is in an event, and until when the state lasts.
+  public let availability: Availability
+
+  public enum Availability: Equatable, Sendable {
+    /// In an event, or a chain of back-to-back or overlapping ones, until `until`.
+    case busy(until: Date)
+    /// Nothing running; the next timed event starts at `until`.
+    case free(until: Date)
+    /// Nothing running and nothing timed to come.
+    case clear
+  }
+
+  /// All-day events are ignored: a birthday does not make anybody busy. Events that touch or overlap are one stretch.
+  static func availability(timed: [CalendarEventItem], now: Date) -> Availability {
+    guard let first = timed.first else { return .clear }
+    guard first.start <= now else { return .free(until: first.start) }
+    var until = first.end
+    for event in timed.dropFirst() where event.start <= until { until = max(until, event.end) }
+    return .busy(until: until)
+  }
 
   /// How long before a start the countdown ring begins to fill.
   public static let countdownWindow: TimeInterval = 3600
@@ -24,7 +44,8 @@ public struct CalendarGlance: Equatable, Sendable {
       $0.allDay && CalendarLayout.touches($0, dayStart: calendar.startOfDay(for: now), nextDay: tomorrow)
     }
     let next = timed.first { $0.start < tomorrow } ?? allDay.first ?? timed.first
-    return CalendarGlance(now: now, next: next, countdown: timed.first, today: timed.filter { $0.start < tomorrow })
+    return CalendarGlance(now: now, next: next, countdown: timed.first, today: timed.filter { $0.start < tomorrow },
+      availability: availability(timed: timed, now: now))
   }
 
   /// A countdown at one instant. While the event is upcoming the ring FILLS across the window before its start (empty
@@ -64,9 +85,17 @@ public enum WidgetCalendarGlanceSource {
       let range = event.allDay ? when : "\(time(event.start)) – \(time(event.end))"
       return ["title": .text(event.title), "when": .text(when), "range": .text(range), "line": .text("\(when) \(event.title)"), "color": .color(event.colorHex)]
     }
+    let availability: (label: String, ink: WidgetInk) = {
+      switch glance.availability {
+      case .busy(let until): return (CalendarText.busyUntil(time(until), preferredLanguages: languages), .warning)
+      case .free(let until): return (CalendarText.freeUntil(time(until), preferredLanguages: languages), .success)
+      case .clear: return (CalendarText.free(preferredLanguages: languages), .success)
+      }
+    }()
     let record: WidgetItem = [
       "nextLabel": .text(CalendarText.next(preferredLanguages: languages)),
       "todayLabel": .text(CalendarText.today(preferredLanguages: languages)),
+      "freeLabel": .text(availability.label), "freeInk": .ink(availability.ink),
     ]
     func countdown(_ event: CalendarEventItem) -> WidgetItem {
       let count = glance.reading(of: event)
