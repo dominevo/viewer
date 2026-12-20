@@ -37,7 +37,6 @@ final class WidgetTileItemsTests: XCTestCase {
     XCTAssertEqual(flag(item, "extended"), true)
     XCTAssertEqual(flag(item, "runnable"), true)
     XCTAssertEqual(flag(item, "guarded"), false)
-    XCTAssertEqual(flag(item, "hasSeries"), false)
   }
 
   func testACompactItemDrawsNoControls() {
@@ -76,6 +75,19 @@ final class WidgetTileItemsTests: XCTestCase {
     let item = WidgetTileItems.item(unlock, density: .compact, languages: ["en"])
     guard case .command(let command)? = item["primary"] else { return XCTFail("no primary command") }
     XCTAssertTrue(command.guarded, "a model that asks runs only from the unlocked-phone intent")
+  }
+
+  func testEveryCommandOfAnItemIsStampedWithTheHubItWasReadFrom() {
+    let kitchen = tile(secondary: [.level(value: 60, step: 10)])
+    let item = WidgetTileItems.item(kitchen, density: .extended, languages: ["en"], slot: "hub-a")
+    guard case .command(let primary)? = item["primary"] else { return XCTFail("no primary command") }
+    XCTAssertEqual(primary.slot, "hub-a")
+    guard case .stepper(let minus, _, let plus)? = controls(item).first else { return XCTFail("no stepper") }
+    XCTAssertEqual(minus.command?.slot, "hub-a")
+    XCTAssertEqual(plus.command?.slot, "hub-a")
+    let unstamped = WidgetTileItems.item(kitchen, density: .extended, languages: ["en"])
+    guard case .command(let bare)? = unstamped["primary"] else { return XCTFail("no primary command") }
+    XCTAssertNil(bare.slot)
   }
 
   func testATileThatNeedsACodeHasNoPrimaryAndIsNotRunnable() {

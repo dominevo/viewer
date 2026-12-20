@@ -81,12 +81,21 @@ public struct WidgetCommand: Equatable, Sendable, Codable {
   public let operand: WidgetOperand
   /// A guarded device runs only from the authenticated intent.
   public let guarded: Bool
+  /// The hub (credential slot) the command was read from. A command with a slot runs only under that same slot; nil (a
+  /// design that never named one) runs under whichever the widget reads with.
+  public let slot: String?
 
-  public init(ref: WidgetCommandRef, action: String, operand: WidgetOperand = .none, guarded: Bool = false) {
+  public init(ref: WidgetCommandRef, action: String, operand: WidgetOperand = .none, guarded: Bool = false, slot: String? = nil) {
     self.ref = ref
     self.action = action
     self.operand = operand
     self.guarded = guarded
+    self.slot = slot
+  }
+
+  /// The same command, stamped with the hub it was read from.
+  public func stamped(slot: String?) -> WidgetCommand {
+    WidgetCommand(ref: ref, action: action, operand: operand, guarded: guarded, slot: slot)
   }
 
   /// The command as one string, the only shape an App Intent parameter carries it in.
@@ -100,7 +109,7 @@ public struct WidgetCommand: Equatable, Sendable, Codable {
     self = command
   }
 
-  private enum Key: String, CodingKey { case ref, action, operand, guarded }
+  private enum Key: String, CodingKey { case ref, action, operand, guarded, slot }
 
   public init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: Key.self)
@@ -108,6 +117,7 @@ public struct WidgetCommand: Equatable, Sendable, Codable {
     action = try container.decode(String.self, forKey: .action)
     operand = try container.decodeIfPresent(WidgetOperand.self, forKey: .operand) ?? .none
     guarded = try container.decodeIfPresent(Bool.self, forKey: .guarded) ?? false
+    slot = try container.decodeIfPresent(String.self, forKey: .slot)
   }
 
   public func encode(to encoder: Encoder) throws {
@@ -116,5 +126,6 @@ public struct WidgetCommand: Equatable, Sendable, Codable {
     try container.encode(action, forKey: .action)
     try container.encode(operand, forKey: .operand)
     try container.encode(guarded, forKey: .guarded)
+    try container.encodeIfPresent(slot, forKey: .slot)
   }
 }

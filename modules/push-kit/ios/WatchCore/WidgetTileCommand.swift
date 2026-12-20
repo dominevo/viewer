@@ -12,12 +12,15 @@ import Foundation
 /// never inferred: only `RunGuardedTileCommandIntent` passes `true`). The hub re-checks the caller's rights on `run`.
 public enum WidgetTileCommand {
   public static func run(
-    command: WidgetCommand, unlocked: Bool, credentials: ApiCredentials, http: HTTPSending, log: PushKitLog? = nil
+    command: WidgetCommand, unlocked: Bool, credentials: ApiCredentials, http: HTTPSending, log: PushKitLog? = nil,
+    signedInSlot: String? = nil
   ) async -> WidgetPrimaryAction.Outcome {
     func drop(_ reason: String, _ outcome: WidgetPrimaryAction.Outcome) -> WidgetPrimaryAction.Outcome {
       log?.warning("device command not run", ["reason": reason, "action": command.action])
       return outcome
     }
+    // A command read from one hub never runs on another: its device id means nothing there. Nothing is read or sent.
+    if let slot = command.slot, slot != signedInSlot { return drop("other-hub", .unavailable) }
     if command.guarded, !unlocked { return drop("guarded-without-unlock", .needsApp) }
     guard case .device(let deviceId) = command.ref else { return drop("action-ref-unsupported", .needsApp) }
     guard let tile = await WidgetPrimaryAction.tile(deviceId: deviceId, credentials: credentials, http: http) else {

@@ -22,61 +22,71 @@ enum DevicesDensityOption: String, AppEnum {
   var value: DevicesDensity { self == .compact ? .compact : .extended }
 }
 
-/// Declared for the chart the series source will draw (phase 5); not in the parameter summary until then.
-enum DevicesChartOption: String, AppEnum {
-  case auto, always, never
-
-  static let typeDisplayRepresentation: TypeDisplayRepresentation = "Chart"
-  static let caseDisplayRepresentations: [DevicesChartOption: DisplayRepresentation] = [
-    .auto: "Auto", .always: "Always", .never: "Never",
-  ]
-}
-
-enum DevicesPeriodOption: String, AppEnum {
-  case sixHours, day, week
-
-  static let typeDisplayRepresentation: TypeDisplayRepresentation = "Period"
-  static let caseDisplayRepresentations: [DevicesPeriodOption: DisplayRepresentation] = [
-    .sixHours: "6 hours", .day: "24 hours", .week: "7 days",
-  ]
-}
-
+/// A picked device. Its id is `<slot>:<deviceId>` (`DevicePick`): the id names the hub it was picked on, so a widget
+/// configured on one hub never reads or runs that id on another.
 struct DeviceEntity: AppEntity {
   static let typeDisplayRepresentation: TypeDisplayRepresentation = "Device"
   static var defaultQuery = DeviceQuery()
 
-  let id: Int
+  let id: String
   let name: String
 
   var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
 
-  init(_ entry: DevicePickerEntry) {
-    id = entry.id
-    name = entry.name
+  init(pick: DevicePick, name: String) {
+    id = pick.id
+    self.name = name
+  }
+
+  /// A pick no list knows keeps its id and shows only that, so a configuration is never silently emptied.
+  init(id: String) {
+    self.id = id
+    name = DevicePick(id: id).map { "#\($0.deviceId)" } ?? id
   }
 }
 
-/// The devices the picker offers: the hub's (read first), else the last list it gave, else none; each way logs a reason.
+/// The devices the picker offers: the hub's (read first), else the last list it gave for THIS hub, else none; each way
+/// logs a reason.
 enum DevicePicker {
-  static func entries() async -> [DevicePickerEntry] {
-    let slot = WidgetDesignStore.appGroup()?.load().slot
-    let access = DesignHub.access(preferredSlot: slot, trace: "device picker")
-    return await DevicePickerCatalog.entries(
-      credentials: access?.credentials, http: URLSessionHTTP(), cache: DevicePickerStore.appGroup(), log: DesignHub.log)
+  /// The slot the widget reads under (the signed-in one, else the one the app stamped) and the credential for it.
+  static func context(trace: String) -> (access: DesignHub.Access?, slot: String?) {
+    let preferred = WidgetDesignStore.appGroup()?.load().slot
+    let access = DesignHub.access(preferredSlot: preferred, trace: trace)
+    return (access, access?.slot ?? preferred)
+  }
+
+  static func suggestions() async -> [DeviceEntity] {
+    let (access, slot) = context(trace: "device picker")
+    guard let slot else {
+      DesignHub.log.warning("device picker no slot", [:])
+      DesignHub.log.flush()
+      return []
+    }
+    let entries = await DevicePickerCatalog.entries(
+      credentials: access?.credentials, slot: slot, http: URLSessionHTTP(), cache: DevicePickerStore.appGroup(), log: DesignHub.log)
+    return entries.map { DeviceEntity(pick: DevicePick(slot: slot, deviceId: $0.id), name: $0.name) }
   }
 }
 
 struct DeviceQuery: EntityQuery, EntityStringQuery {
-  func entities(for identifiers: [Int]) async throws -> [DeviceEntity] {
-    await DevicePicker.entries().filter { identifiers.contains($0.id) }.map(DeviceEntity.init)
+  /// Every picked id comes back, named when a list of its hub knows it and by its id otherwise.
+  func entities(for identifiers: [String]) async throws -> [DeviceEntity] {
+    let (access, slot) = DevicePicker.context(trace: "device picker lookup")
+    let names = await DevicePickerCatalog.resolve(
+      picked: identifiers, credentials: access?.credentials, slot: slot, http: URLSessionHTTP(),
+      cache: DevicePickerStore.appGroup(), log: DesignHub.log)
+    return identifiers.map { id in
+      guard let pick = DevicePick(id: id), let name = names[pick] else { return DeviceEntity(id: id) }
+      return DeviceEntity(pick: pick, name: name)
+    }
   }
 
   func entities(matching string: String) async throws -> [DeviceEntity] {
-    await DevicePicker.entries().filter { $0.name.localizedCaseInsensitiveContains(string) }.map(DeviceEntity.init)
+    await DevicePicker.suggestions().filter { $0.name.localizedCaseInsensitiveContains(string) }
   }
 
   func suggestedEntities() async throws -> [DeviceEntity] {
-    await DevicePicker.entries().map(DeviceEntity.init)
+    await DevicePicker.suggestions()
   }
 }
 
@@ -86,8 +96,6 @@ struct DevicesWidgetIntent: WidgetConfigurationIntent {
   @Parameter(title: "Title", default: "") var name: String
   @Parameter(title: "Devices") var devices: [DeviceEntity]?
   @Parameter(title: "Density", default: .extended) var density: DevicesDensityOption
-  @Parameter(title: "Chart", default: .auto) var chart: DevicesChartOption
-  @Parameter(title: "Period", default: .day) var period: DevicesPeriodOption
   @Parameter(title: "Accent", default: .dominevo) var accent: CalendarAccentOption
   @Parameter(title: "Background", default: .system) var background: CalendarBackgroundOption
 
@@ -117,31 +125,42 @@ struct DeviceWidgetIntent: WidgetConfigurationIntent {
 // MARK: Timeline
 
 enum DevicesTimeline {
-  /// Reads the tiles the options pick and builds the one entry. An empty list is said in words: "pick devices" when
-  /// nothing is picked, "unavailable" when the hub gave none of those picked; both are logged (ids and counts only).
-  static func build(kind: DevicesWidgetKind, options: WidgetDevicesOptions, family: WidgetFamily) async -> Timeline<DesignEntry> {
+  /// Reads the tiles the picks name and builds the one entry. Only the picks of the signed-in hub are read (a pick of
+  /// another hub is refused and logged, nothing is asked of the hub for it) and every command is stamped with that hub.
+  /// An empty list is said in words: "pick devices" when nothing is picked, "unavailable" when none could be shown;
+  /// both are logged (counts only).
+  static func build(
+    kind: DevicesWidgetKind, title: String, picks: [String], density: DevicesDensity, accent: CalendarTint,
+    background: CalendarTint?, family: WidgetFamily
+  ) async -> Timeline<DesignEntry> {
     let now = Date()
-    let design = WidgetDevicesPresets.design(kind: kind, options: options)
     let sizeClass = DesignTimeline.sizeClass(family)
-    var data = WidgetData()
-    if options.deviceIds.isEmpty {
+    var shown: [Int] = []
+    var tiles: [WatchTile] = []
+    var slot: String?
+    if picks.isEmpty {
       DesignHub.log.info("devices widget nothing picked", ["kind": kind.rawValue])
-      data = data.with(devicesHint: WidgetText.devicesPick())
     } else {
       let access = DesignHub.access(preferredSlot: WidgetDesignStore.appGroup()?.load().slot)
       if access == nil { DesignHub.log.warning("devices widget no credential", ["kind": kind.rawValue]) }
-      if let source = design.sources.first {
-        let tiles = await HubWidgetTilesSource(credentials: access?.credentials).tiles(deviceIds: options.deviceIds)
-        if tiles.count < options.deviceIds.count {
-          DesignHub.log.warning(
-            "devices widget tiles missing", ["kind": kind.rawValue, "picked": options.deviceIds.count, "read": tiles.count])
-        }
-        data = data.with(tilesFor: source, tiles: tiles, now: now, density: options.density)
+      slot = access?.slot
+      let read = await DevicesTilesRead.read(
+        picks: picks, signedInSlot: slot, source: HubWidgetTilesSource(credentials: access?.credentials), log: DesignHub.log)
+      shown = read.deviceIds
+      tiles = read.tiles
+      if tiles.count < shown.count {
+        DesignHub.log.warning("devices widget tiles missing", ["kind": kind.rawValue, "picked": shown.count, "read": tiles.count])
       }
-      data = data.with(devicesHint: WidgetText.devicesUnavailable())
     }
+    let options = WidgetDevicesOptions(title: title, deviceIds: shown, density: density, accent: accent, background: background)
+    let design = WidgetDevicesPresets.design(kind: kind, options: options)
+    var data = WidgetData()
+    if let source = design.sources.first {
+      data = data.with(tilesFor: source, tiles: tiles, now: now, density: density, slot: slot)
+    }
+    data = data.with(devicesHint: picks.isEmpty ? WidgetText.devicesPick() : WidgetText.devicesUnavailable())
     DesignHub.log.flush()
-    data.backdrop = options.background?.role
+    data.backdrop = background?.role
     let entry = DesignEntry(date: now, design: design, data: data, sizeClass: sizeClass)
     return Timeline(entries: [entry], policy: .after(now.addingTimeInterval(DesignTimeline.refreshInterval)))
   }
@@ -158,10 +177,9 @@ struct DevicesGroupProvider: AppIntentTimelineProvider {
   }
 
   func timeline(for configuration: DevicesWidgetIntent, in context: Context) async -> Timeline<DesignEntry> {
-    let options = WidgetDevicesOptions(
-      title: configuration.name, deviceIds: configuration.devices?.map(\.id) ?? [], density: configuration.density.value,
-      accent: configuration.accent.tint, background: configuration.background.tint)
-    return await DevicesTimeline.build(kind: kind, options: options, family: context.family)
+    await DevicesTimeline.build(
+      kind: kind, title: configuration.name, picks: configuration.devices?.map(\.id) ?? [], density: configuration.density.value,
+      accent: configuration.accent.tint, background: configuration.background.tint, family: context.family)
   }
 }
 
@@ -173,10 +191,9 @@ struct DeviceProvider: AppIntentTimelineProvider {
   }
 
   func timeline(for configuration: DeviceWidgetIntent, in context: Context) async -> Timeline<DesignEntry> {
-    let options = WidgetDevicesOptions(
-      title: "", deviceIds: configuration.device.map { [$0.id] } ?? [], density: .extended,
-      accent: configuration.accent.tint, background: configuration.background.tint)
-    return await DevicesTimeline.build(kind: .single, options: options, family: context.family)
+    await DevicesTimeline.build(
+      kind: .single, title: "", picks: configuration.device.map { [$0.id] } ?? [], density: .extended,
+      accent: configuration.accent.tint, background: configuration.background.tint, family: context.family)
   }
 }
 

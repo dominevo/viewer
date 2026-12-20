@@ -98,9 +98,11 @@ describe('the watch widget resources', () => {
       Object.keys(strings.en).sort(),
     )
     expect([...literals].filter((literal) => !(literal in strings.en))).toEqual(['Accent', 'Background'])
-    for (const word of ['Devices grid', 'Devices list', 'Compact', 'Extended', '6 hours']) {
+    for (const word of ['Devices grid', 'Devices list', 'Compact', 'Extended']) {
       expect(strings.it[word]).not.toBe(word)
     }
+    // Chart and period come back with their data (phase 5): no row for them meanwhile.
+    for (const word of ['Chart', 'Period', '6 hours', '24 hours', '7 days']) expect(strings.en).not.toHaveProperty(word)
     expect(strings.it['Run a device command']).not.toBe('Run a device command')
     expect(strings.it['Run a locked device command']).not.toBe('Run a locked device command')
     expect(() => devicesWidgetLocalizedStrings({ en: {}, it: {} })).toThrow(/native\.widget\.intent/)

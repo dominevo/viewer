@@ -47,7 +47,6 @@ private func items(_ count: Int) -> [WidgetItem] {
       "name": .text(index == 1 ? "Kitchen" : "Device \(index)"), "stateText": .text("On"), "icon": .text("lightbulb"),
       "tone": .ink(.warning), "controls": .controls([.stepper(minus: step, value: "60%", plus: step)]),
       "primary": .command(kitchenCommand), "extended": .flag(true), "guarded": .flag(false), "runnable": .flag(true),
-      "hasSeries": .flag(false),
     ]
   }
 }

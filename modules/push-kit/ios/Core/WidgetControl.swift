@@ -121,3 +121,21 @@ public enum DrawControl: Equatable, Sendable {
   case stepper(minus: DrawControlButton, value: String, plus: DrawControlButton)
   case chips([DrawControlButton])
 }
+
+extension WidgetControlButton {
+  /// The same button with its command stamped for the hub it was read from.
+  public func stamped(slot: String?) -> WidgetControlButton {
+    WidgetControlButton(id: id, icon: icon, label: label, command: command?.stamped(slot: slot))
+  }
+}
+
+extension WidgetControl {
+  /// The same control with every command stamped for the hub it was read from (a command runs only under that slot).
+  public func stamped(slot: String?) -> WidgetControl {
+    switch self {
+    case .buttons(let buttons): return .buttons(buttons.map { $0.stamped(slot: slot) })
+    case .stepper(let minus, let value, let plus): return .stepper(minus: minus.stamped(slot: slot), value: value, plus: plus.stamped(slot: slot))
+    case .chips(let chips, let selected): return .chips(chips.map { $0.stamped(slot: slot) }, selected: selected)
+    }
+  }
+}

@@ -97,6 +97,8 @@ enum DesignHub {
   struct Access {
     let credentials: ApiCredentials
     let onRefused: CredentialRefusedHandler
+    /// The credential slot (the hub) the credentials belong to: what a stamped command or a cached list must match.
+    let slot: String
   }
 
   /// The widget's own line in the shared log ring (planning#1364): reasons and classes, never a host, a token or a name.
@@ -126,7 +128,8 @@ enum DesignHub {
         ["preferred": asked, "used": pick.slot.isLegacy ? "legacy" : "hub", "endpoint": EndpointClass.of(pick.credentials.endpoint)])
       log.flush()
     }
-    return Access(credentials: pick.credentials, onRefused: RegistrationStore(config: config, slot: pick.slot).credentialRefused())
+    return Access(
+      credentials: pick.credentials, onRefused: RegistrationStore(config: config, slot: pick.slot).credentialRefused(), slot: pick.slot.id)
   }
 }
 

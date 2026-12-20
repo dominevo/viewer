@@ -16,13 +16,14 @@ private final class FakeHub: HTTPSending, @unchecked Sendable {
 }
 
 private final class MemoryCache: DevicePickerCache, @unchecked Sendable {
-  var stored: [DevicePickerEntry]
+  var file: DevicePickerFile
   private(set) var saves = 0
-  init(_ stored: [DevicePickerEntry] = []) { self.stored = stored }
-  func load() -> [DevicePickerEntry] { stored }
-  func save(_ entries: [DevicePickerEntry]) {
+  var stored: [DevicePickerEntry] { file.entries }
+  init(_ stored: [DevicePickerEntry] = [], slot: String? = "hub-a") { file = DevicePickerFile(slot: slot, entries: stored) }
+  func load() -> DevicePickerFile { file }
+  func save(_ file: DevicePickerFile) {
     saves += 1
-    stored = entries
+    self.file = file
   }
 }
 
@@ -58,8 +59,58 @@ final class DevicePickerCatalogTests: XCTestCase {
     return store.readLogs(source: "test")
   }
 
-  private func read(_ hub: FakeHub, credentials: ApiCredentials?, cache: MemoryCache) async -> [DevicePickerEntry] {
-    await DevicePickerCatalog.entries(credentials: credentials, http: hub, cache: cache, log: log, languages: ["en"])
+  private func read(_ hub: FakeHub, credentials: ApiCredentials?, cache: MemoryCache, slot: String? = "hub-a") async -> [DevicePickerEntry] {
+    await DevicePickerCatalog.entries(credentials: credentials, slot: slot, http: hub, cache: cache, log: log, languages: ["en"])
+  }
+
+  func testAListWrittenForOneHubIsNeverOfferedForAnother() async {
+    let cache = MemoryCache()
+    _ = await read(FakeHub([sections(devices: [4]), tiles([(4, "Kitchen")])]), credentials: credentials, cache: cache, slot: "hub-a")
+    XCTAssertEqual(cache.file.slot, "hub-a", "the file is stamped with the slot it was read under")
+    let other = await read(FakeHub([]), credentials: nil, cache: cache, slot: "hub-b")
+    XCTAssertTrue(other.isEmpty, "read under B, written under A: nothing")
+    XCTAssertEqual(lines().first { $0.message == "device picker cache other hub" }?.metadata?["reason"], "slot-mismatch")
+    let same = await read(FakeHub([]), credentials: nil, cache: cache, slot: "hub-a")
+    XCTAssertEqual(same.map(\.id), [4])
+  }
+
+  func testAnUnstampedCacheAndAnUnknownSlotOfferNothing() async {
+    let cached = [DevicePickerEntry(id: 4, name: "Kitchen")]
+    let unstamped = await read(FakeHub([]), credentials: nil, cache: MemoryCache(cached, slot: nil), slot: "hub-a")
+    XCTAssertTrue(unstamped.isEmpty)
+    let unknown = await read(FakeHub([]), credentials: nil, cache: MemoryCache(cached), slot: nil)
+    XCTAssertTrue(unknown.isEmpty)
+  }
+
+  func testWhatTheHubAnswersReplacesTheCacheOfAnotherHub() async {
+    let cache = MemoryCache([DevicePickerEntry(id: 9, name: "Front gate")], slot: "hub-a")
+    _ = await read(FakeHub([sections(devices: [4]), tiles([(4, "Kitchen")])]), credentials: credentials, cache: cache, slot: "hub-b")
+    XCTAssertEqual(cache.file.slot, "hub-b")
+    XCTAssertEqual(cache.stored.map(\.id), [4])
+  }
+
+  func testPickedIdsKeepTheirNameFromTheHub() async {
+    let hub = FakeHub([sections(devices: [4, 5]), tiles([(4, "Kitchen"), (5, "Living blind")])])
+    let found = await DevicePickerCatalog.resolve(
+      picked: ["hub-a:5"], credentials: credentials, slot: "hub-a", http: hub, cache: MemoryCache(), log: log, languages: ["en"])
+    XCTAssertEqual(found, [DevicePick(slot: "hub-a", deviceId: 5): "Living blind"])
+  }
+
+  func testWithTheHubUnreadablePickedIdsResolveFromTheCacheOfTheSameHub() async {
+    let cache = MemoryCache([DevicePickerEntry(id: 4, name: "Kitchen")], slot: "hub-a")
+    let found = await DevicePickerCatalog.resolve(
+      picked: ["hub-a:4"], credentials: credentials, slot: "hub-a", http: FakeHub([]), cache: cache, log: log, languages: ["en"])
+    XCTAssertEqual(found[DevicePick(slot: "hub-a", deviceId: 4)], "Kitchen")
+    XCTAssertEqual(cache.saves, 0, "an unreadable hub never rewrites the cache")
+  }
+
+  func testAPickNothingKnowsKeepsItsIdAndIsLogged() async {
+    let found = await DevicePickerCatalog.resolve(
+      picked: ["hub-a:4", "hub-b:7"], credentials: nil, slot: "hub-a", http: FakeHub([]), cache: MemoryCache([], slot: "hub-b"),
+      log: log, languages: ["en"])
+    XCTAssertEqual(found, [:], "no name is known for either; the caller keeps the ids")
+    let line = lines().first { $0.message == "device picker picks unresolved" }
+    XCTAssertEqual(line?.metadata?["count"], "2")
   }
 
   func testTheHubsDevicesAreOfferedByNameAndKeptForTheNextOffline() async {

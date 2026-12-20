@@ -553,16 +553,8 @@ const DEVICES_WIDGET_KEYS = [
   "devicesParamTitle",
   "devicesParamDevices",
   "devicesParamDensity",
-  "devicesParamChart",
-  "devicesParamPeriod",
   "devicesDensityCompact",
   "devicesDensityExtended",
-  "devicesChartAuto",
-  "devicesChartAlways",
-  "devicesChartNever",
-  "devicesPeriod6h",
-  "devicesPeriod24h",
-  "devicesPeriod7d",
 ];
 
 /** The devices intents' rows of the iOS widget extension's `Localizable.strings`, keyed by the English text of each literal. */

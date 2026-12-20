@@ -5929,16 +5929,8 @@
         "devicesParamTitle": "Titolo",
         "devicesParamDevices": "Dispositivi",
         "devicesParamDensity": "Densità",
-        "devicesParamChart": "Grafico",
-        "devicesParamPeriod": "Periodo",
         "devicesDensityCompact": "Compatta",
-        "devicesDensityExtended": "Estesa",
-        "devicesChartAuto": "Automatico",
-        "devicesChartAlways": "Sempre",
-        "devicesChartNever": "Mai",
-        "devicesPeriod6h": "6 ore",
-        "devicesPeriod24h": "24 ore",
-        "devicesPeriod7d": "7 giorni"
+        "devicesDensityExtended": "Estesa"
       },
       "devices": {
         "pick": "Scegli i dispositivi nelle impostazioni del widget",

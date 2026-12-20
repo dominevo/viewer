@@ -23,21 +23,24 @@ public enum WidgetTileItems {
   static let maxControls = 2
 
   /// The fields a tree binds for a tile: `name`, `stateText`, `value`, `icon` (a catalog key), `tone`, `state`, `guarded`;
-  /// and for the Devices widgets `primary` (the command a tap runs), `runnable`, `extended`, `hasSeries` (false until the
-  /// series source exists) and, in Extended only, `controls`.
+  /// and for the Devices widgets `primary` (the command a tap runs), `runnable`, `extended` and, in Extended only,
+  /// `controls`. `slot` is the hub the tile was read from: every command is stamped with it, so a tap runs only while that
+  /// hub is the signed-in one.
   public static func item(
-    _ tile: WatchTile, density: DevicesDensity = .compact, languages: [String] = Locale.preferredLanguages
+    _ tile: WatchTile, density: DevicesDensity = .compact, languages: [String] = Locale.preferredLanguages, slot: String? = nil
   ) -> WidgetItem {
     var item: WidgetItem = [
       "name": .text(tile.name), "stateText": .text(tile.stateText), "icon": .text(tile.icon),
       "tone": .ink(ink(tile.tone)), "state": .text(tile.state), "guarded": .flag(tile.guarded),
-      "extended": .flag(density == .extended), "hasSeries": .flag(false),
+      "extended": .flag(density == .extended),
     ]
     if let value = tile.value { item["value"] = .text(value) }
-    let primary = WidgetTileControls.primary(tile)
+    let primary = WidgetTileControls.primary(tile)?.stamped(slot: slot)
     item["runnable"] = .flag(primary != nil)
     if let primary { item["primary"] = .command(primary) }
-    if density == .extended { item["controls"] = .controls(controls(tile, languages: languages)) }
+    if density == .extended {
+      item["controls"] = .controls(controls(tile, languages: languages).map { $0.stamped(slot: slot) })
+    }
     return item
   }
 
@@ -117,7 +120,7 @@ public struct HubWidgetTilesSource: WidgetTilesSource, @unchecked Sendable {
 extension WidgetData {
   /// The data of a `device-tiles` or `running` source: one item per tile, under `<key>.items`.
   public func with(
-    tilesFor source: WidgetSource, tiles: [WatchTile], now: Date, density: DevicesDensity = .compact,
+    tilesFor source: WidgetSource, tiles: [WatchTile], now: Date, density: DevicesDensity = .compact, slot: String? = nil,
     preferredLanguages: [String] = Locale.preferredLanguages
   ) -> WidgetData {
     var next = self
@@ -126,8 +129,9 @@ extension WidgetData {
     next.collections["\(source.key).items"] =
       source.kind == .running
       ? shown.map { WidgetTileItems.running($0, metric: .remaining, now: now, preferredLanguages: preferredLanguages) }
-      : shown.map { WidgetTileItems.item($0, density: density, languages: preferredLanguages) }
-    next.records[source.key] = shown.first.map { WidgetTileItems.item($0, density: density, languages: preferredLanguages) } ?? [:]
+      : shown.map { WidgetTileItems.item($0, density: density, languages: preferredLanguages, slot: slot) }
+    next.records[source.key] =
+      shown.first.map { WidgetTileItems.item($0, density: density, languages: preferredLanguages, slot: slot) } ?? [:]
     return next
   }
 }

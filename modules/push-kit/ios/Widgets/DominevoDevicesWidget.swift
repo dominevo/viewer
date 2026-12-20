@@ -28,7 +28,8 @@ enum DevicesCommandRunner {
     if let command = WidgetCommand(json: json) {
       if let access = DesignHub.access(preferredSlot: WidgetDesignStore.appGroup()?.load().slot) {
         outcome = await WidgetTileCommand.run(
-          command: command, unlocked: unlocked, credentials: access.credentials, http: URLSessionHTTP(), log: DesignHub.log)
+          command: command, unlocked: unlocked, credentials: access.credentials, http: URLSessionHTTP(), log: DesignHub.log,
+          signedInSlot: access.slot)
       } else {
         DesignHub.log.warning("device command not run", ["reason": "no-credential", "action": command.action])
         outcome = .unavailable

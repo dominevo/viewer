@@ -59,6 +59,27 @@ final class WidgetTileCommandTests: XCTestCase {
     XCTAssertNil(body["unlocked"])
   }
 
+  func testACommandStampedForAnotherHubIsNeverReadOrRun() async {
+    let hub = FakeHub([tiles(), okRun])
+    let stamped = WidgetCommand(ref: .device(101), action: "setSetpoint", operand: .number(22), guarded: false, slot: "hub-a")
+    let other = await WidgetTileCommand.run(
+      command: stamped, unlocked: false, credentials: credentials, http: hub, signedInSlot: "hub-b")
+    XCTAssertEqual(other, .unavailable)
+    let none = await WidgetTileCommand.run(
+      command: stamped, unlocked: false, credentials: credentials, http: hub, signedInSlot: nil)
+    XCTAssertEqual(none, .unavailable)
+    XCTAssertTrue(hub.requests.isEmpty, "not even the tile is read")
+    let same = await WidgetTileCommand.run(
+      command: stamped, unlocked: false, credentials: credentials, http: hub, signedInSlot: "hub-a")
+    XCTAssertEqual(same, .done)
+  }
+
+  func testTheSlotTravelsInTheCommandString() throws {
+    let stamped = WidgetCommand(ref: .device(101), action: "turnOn", slot: "hub-a")
+    XCTAssertEqual(WidgetCommand(json: try XCTUnwrap(stamped.json))?.slot, "hub-a")
+    XCTAssertFalse(try XCTUnwrap(WidgetCommand(ref: .device(1), action: "turnOn").json).contains("slot"))
+  }
+
   func testACommandTheTileNoLongerOffersIsStaleAndNothingIsSent() async {
     let hub = FakeHub([tiles()])
     let outcome = await WidgetTileCommand.run(
