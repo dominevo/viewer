@@ -27,16 +27,16 @@ private func reading(_ value: Double, _ unit: String) -> WidgetValue {
 /// The catalogue's values in the hub's order, with what the hub reads for each.
 private let catalogue: [Int: [(DeviceValueOption, WidgetValue)]] = [
   1: [
-    (DeviceValueOption(id: "s|t", cap: "s", path: "t", label: "Temperature"), reading(21, "°")),
-    (DeviceValueOption(id: "s|h", cap: "s", path: "h", label: "Humidity"), reading(64, "%")),
-    (DeviceValueOption(id: "s|w", cap: "s", path: "w", label: "Wind"), reading(12, "km/h")),
-    (DeviceValueOption(id: "s|r", cap: "s", path: "r", label: "Rain"), reading(2, "mm")),
-    (DeviceValueOption(id: "s|l", cap: "s", path: "l", label: "Light"), reading(430, "lx")),
+    (DeviceValueOption(id: "s|t", cap: "s", path: "t", label: "Temperature", quantity: "temperature"), reading(21, "°")),
+    (DeviceValueOption(id: "s|h", cap: "s", path: "h", label: "Humidity", quantity: "humidity"), reading(64, "%")),
+    (DeviceValueOption(id: "s|w", cap: "s", path: "w", label: "Wind", quantity: "speed"), reading(12, "km/h")),
+    (DeviceValueOption(id: "s|r", cap: "s", path: "r", label: "Rain", quantity: "precipitation"), reading(2, "mm")),
+    (DeviceValueOption(id: "s|l", cap: "s", path: "l", label: "Light", quantity: "illuminance"), reading(430, "lx")),
   ],
   5: [
-    (DeviceValueOption(id: "c|t", cap: "c", path: "t", label: "Temperature"), reading(20.8, "°C")),
-    (DeviceValueOption(id: "c|s", cap: "c", path: "s", label: "Setpoint"), reading(21.5, "°C")),
-    (DeviceValueOption(id: "c|h", cap: "c", path: "h", label: "Humidity"), reading(48, "%")),
+    (DeviceValueOption(id: "c|t", cap: "c", path: "t", label: "Temperature", quantity: "temperature"), reading(20.8, "°C")),
+    (DeviceValueOption(id: "c|s", cap: "c", path: "s", label: "Setpoint", quantity: "temperature"), reading(21.5, "°C")),
+    (DeviceValueOption(id: "c|h", cap: "c", path: "h", label: "Humidity", quantity: "humidity"), reading(48, "%")),
   ],
   4: [
     (DeviceValueOption(id: "f|p", cap: "f", path: "p", label: "Speed"), reading(40, "%")),
@@ -44,7 +44,7 @@ private let catalogue: [Int: [(DeviceValueOption, WidgetValue)]] = [
   ],
   3: [
     (DeviceValueOption(id: "v|s", cap: "v", path: "s", label: "State"), WidgetValue(value: .text("docked"))),
-    (DeviceValueOption(id: "b|l", cap: "b", path: "l", label: "Battery"), reading(87, "%")),
+    (DeviceValueOption(id: "b|l", cap: "b", path: "l", label: "Battery", quantity: "ratio"), reading(87, "%")),
   ],
 ]
 

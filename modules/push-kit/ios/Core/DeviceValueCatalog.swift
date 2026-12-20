@@ -15,8 +15,12 @@ public struct DeviceValueOption: Codable, Equatable, Hashable, Sendable, Identif
   public let label: String
   /// The unit the hub names for it, when it names one; the value's own display unit wins when the read has one.
   public let unit: String?
+  /// The measured quantity the hub declares for the field (temperature, humidity, power...); nil for a field that measures
+  /// nothing (a state, a switch, a brightness). Absent from a catalogue written before it was kept.
+  public let quantity: String?
 
-  public init(id: String, cap: String, path: String, label: String, unit: String? = nil) {
+  public init(id: String, cap: String, path: String, label: String, unit: String? = nil, quantity: String? = nil) {
+    self.quantity = quantity
     self.id = id
     self.cap = cap
     self.path = path
@@ -109,9 +113,11 @@ public enum DeviceValueRows {
   /// (offline sensor, no value yet) does not leave a gap while later ones can fill it.
   public static let candidateMax = 12
 
-  /// The values the device offers, when it is composite (two or more). nil keeps today's tile: a single value is what the
-  /// tile already shows, and a device the catalogue does not know is logged once per device with its id (the catalogue is
-  /// written by the app, so a missing one is a gap to see, not a state to draw around).
+  /// The measurements a device offers, when it is composite: at least two DIFFERENT measured quantities. A switch state, a
+  /// brightness and a mode measure nothing; a setpoint measures what the device's own reading measures, so it adds no
+  /// second quantity; a plug's power is one. All of those are what the tile already shows as its state or its controls, so
+  /// the tile stays. nil keeps today's tile. A device the catalogue does not know is logged once per device with its id (the
+  /// catalogue is written by the app, so a missing one is a gap to see, not a state to draw around).
   public static func composite(
     deviceId: Int, slot: String?, catalog: DeviceValueCatalogFile, log: PushKitLog?
   ) -> [DeviceValueOption]? {
@@ -123,7 +129,8 @@ public enum DeviceValueRows {
       }
       return nil
     }
-    return options.count >= 2 ? options : nil
+    let measured = options.filter { $0.quantity != nil }
+    return Set(measured.compactMap(\.quantity)).count >= 2 ? measured : nil
   }
 
   /// The rows to draw, in the hub's order: the first `limit` values that were read. A value the hub has no reading for is

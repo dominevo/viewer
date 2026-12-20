@@ -25,8 +25,15 @@ describe('buildDeviceValueCatalog', () => {
       item(1, [v('thermostat', 'current', 'Temperature', '°C'), v('thermostat', 'target', 'Setpoint'), v('humidity', 'value', 'Humidity')]),
     ])
     expect(catalog.devices['1']?.map((e) => e.id)).toEqual(['thermostat|current', 'thermostat|target', 'humidity|value'])
-    expect(catalog.devices['1']?.[0]).toEqual({ id: 'thermostat|current', cap: 'thermostat', path: 'current', label: 'Temperature', unit: '°C' })
+    expect(catalog.devices['1']?.[0]).toEqual({ id: 'thermostat|current', cap: 'thermostat', path: 'current', label: 'Temperature', unit: '°C', quantity: null })
     expect(catalog.devices['1']?.[1]?.unit).toBeNull()
+  })
+
+  it('keeps the measured quantity the hub declares, and null for a field that measures nothing', () => {
+    const catalog = buildDeviceValueCatalog([
+      item(1, [{ ...v('s', 't', 'Temperature'), quantity: 'temperature' }, v('s', 'on', 'On')]),
+    ])
+    expect(catalog.devices['1']?.map((e) => e.quantity)).toEqual(['temperature', null])
   })
 
   it('id is cap|path', () => {
@@ -57,7 +64,7 @@ describe('writeDeviceValueCatalogToNative', () => {
     expect(write).toHaveBeenCalledOnce()
     const [json, key] = write.mock.calls[0] as unknown as [string, string | null]
     expect(key).toBe('hub-1')
-    expect(JSON.parse(json)).toEqual({ devices: { '7': [{ id: 'c|a', cap: 'c', path: 'a', label: 'A', unit: null }] } })
+    expect(JSON.parse(json)).toEqual({ devices: { '7': [{ id: 'c|a', cap: 'c', path: 'a', label: 'A', unit: null, quantity: null }] } })
   })
 
   it('resolves false when native refuses', async () => {

@@ -4,9 +4,11 @@ import Testing
 @testable import PushKitCore
 
 // Composite devices in the three Devices widgets (planning#1418). Nothing here is keyed on a device type: a device is
-// composite when the app's catalogue lists two or more values for it, and every composite lays them out the same way. Three
-// different kinds are used on purpose: a station (five values from one capability), a climate device (temperature, setpoint
-// and humidity from two capabilities) and a vacuum (a state word and a battery level).
+// composite when the app's catalogue lists at least two DIFFERENT measured quantities for it (what the tile does not already
+// show as its state or its controls), and every composite lays them out the same way. Three kinds are used on purpose: a
+// station (five quantities from one capability), a climate device (temperature, setpoint and humidity from two
+// capabilities) and an energy meter (power and energy). A dimmable light, a plug with power, a thermostat and a vacuum
+// are NOT composite: their values are the tile's own state and controls.
 
 private let locale = Locale(identifier: "en_US")
 private let en = ["en"]
@@ -17,9 +19,13 @@ private struct Composite {
   let name: String
   let icon: String
   let values: [(cap: String, path: String, label: String, reading: WidgetValue?)]
+  /// The measured quantity the hub declares per path; a path not listed measures nothing.
+  var quantities: [String: String] = [:]
 
   var options: [DeviceValueOption] {
-    values.map { DeviceValueOption(id: "\($0.cap)|\($0.path)", cap: $0.cap, path: $0.path, label: $0.label) }
+    values.map {
+      DeviceValueOption(id: "\($0.cap)|\($0.path)", cap: $0.cap, path: $0.path, label: $0.label, quantity: quantities[$0.path])
+    }
   }
 }
 
@@ -33,21 +39,42 @@ private let station = Composite(
     ("sensor", "temperature", "Temperature", number(21, "°")), ("sensor", "humidity", "Humidity", number(64, "%")),
     ("sensor", "wind", "Wind", number(12, "km/h")), ("sensor", "rain", "Rain", number(2, "mm")),
     ("sensor", "light", "Light", number(430, "lx")),
-  ])
+  ],
+  quantities: ["temperature": "temperature", "humidity": "humidity", "wind": "speed", "rain": "precipitation", "light": "illuminance"])
 /// Values from two capabilities, in the hub's order: the order is the catalogue's, not alphabetical and not per capability.
 private let climate = Composite(
   id: 9102, name: "Living climate", icon: "thermometer",
   values: [
     ("thermostat", "current", "Temperature", number(20, "°")), ("thermostat", "target", "Setpoint", number(22, "°")),
     ("humidity-sensor", "value", "Humidity", number(48, "%")),
-  ])
+  ],
+  quantities: ["current": "temperature", "target": "temperature", "value": "humidity"])
+private let meter = Composite(
+  id: 9103, name: "Hall meter", icon: "bot",
+  values: [("meter", "power", "Power", number(120, "W")), ("meter", "energy", "Energy", number(4, "kWh"))],
+  quantities: ["power": "power", "energy": "energy"])
+/// A state word and one battery level: the tile shows the state, so there is one measurement. Never composite.
 private let vacuum = Composite(
-  id: 9103, name: "Hall vacuum", icon: "bot",
-  values: [
-    ("vacuum", "state", "State", WidgetValue(value: .text("docked"))), ("battery", "level", "Battery", number(87, "%")),
-  ])
-/// One value: what the tile already shows. Never composite.
-private let lamp = Composite(id: 9104, name: "Desk lamp", icon: "lightbulb", values: [("sensor", "lux", "Light", number(300, "lx"))])
+  id: 9107, name: "Hall vacuum", icon: "bot",
+  values: [("vacuum", "state", "State", WidgetValue(value: .text("docked"))), ("battery", "level", "Battery", number(87, "%"))],
+  quantities: ["level": "ratio"])
+/// One measurement: what the tile already shows. Never composite.
+private let lamp = Composite(
+  id: 9104, name: "Desk lamp", icon: "lightbulb", values: [("sensor", "lux", "Light", number(300, "lx"))], quantities: ["lux": "illuminance"])
+/// On/off and a brightness: the tile's state and its stepper, no measurement at all.
+private let dimmable = Composite(
+  id: 9108, name: "Desk dimmer", icon: "lightbulb",
+  values: [("switch", "on", "On", WidgetValue(value: .flag(true))), ("brightness", "level", "Brightness", number(60, "%"))])
+/// Switch state and one power reading.
+private let plug = Composite(
+  id: 9109, name: "Tv plug", icon: "lightbulb",
+  values: [("switch", "on", "On", WidgetValue(value: .flag(true))), ("power-meter", "power", "Power", number(40, "W"))],
+  quantities: ["power": "power"])
+/// Current temperature and a setpoint: two values, ONE quantity.
+private let thermostat = Composite(
+  id: 9110, name: "Hall thermostat", icon: "thermometer",
+  values: [("climate", "currentTemp", "Temperature", number(20, "°")), ("climate", "target", "Setpoint", number(22, "°"))],
+  quantities: ["currentTemp": "temperature", "target": "temperature"])
 
 private struct Fixture: WidgetValueSource {
   let devices: [Composite]
@@ -131,13 +158,21 @@ struct DeviceValueCatalogTests {
     #expect(DeviceValueCatalogFile.decode(Data("nope".utf8)) == nil)
   }
 
-  @Test("a device is composite from two values, whatever it is")
+  @Test("a device is composite from two different measured quantities, whatever it is")
   func compositeIsGeneric() {
-    let file = catalog([station, climate, vacuum, lamp])
-    for device in [station, climate, vacuum] {
+    let file = catalog([station, climate, meter, lamp])
+    for device in [station, climate, meter] {
       #expect(DeviceValueRows.composite(deviceId: device.id, slot: slot, catalog: file, log: nil)?.map(\.id) == device.options.map(\.id))
     }
     #expect(DeviceValueRows.composite(deviceId: lamp.id, slot: slot, catalog: file, log: nil) == nil)
+  }
+
+  @Test("a dimmable light, a plug with power, a thermostat and a vacuum keep their tile", arguments: [dimmable, plug, thermostat, vacuum])
+  fileprivate func notComposite(device: Composite) async throws {
+    #expect(DeviceValueRows.composite(deviceId: device.id, slot: slot, catalog: catalog([device]), log: nil) == nil)
+    let draw = try await drawn(.single, .medium, [device])
+    #expect(texts(draw).contains(device.name))
+    #expect(!texts(draw).contains { device.values.map(\.label).contains($0) }, "no value rows: the tile draws its own state and controls")
   }
 
   @Test("a missing catalogue keeps the tile and logs the device id once")
@@ -244,7 +279,7 @@ struct DeviceValueCatalogTests {
     #expect(WidgetDevicesPresets.design(kind: .single, options: options).families == [.small, .medium, .large])
   }
 
-  @Test("every composite kind lays out by the same rule", arguments: [(station, 5), (climate, 3), (vacuum, 2)])
+  @Test("every composite kind lays out by the same rule", arguments: [(station, 5), (climate, 3), (meter, 2)])
   fileprivate func deviceWidgetAnyKind(device: Composite, expected: Int) async throws {
     let draw = try await drawn(.single, .medium, [device])
     #expect(device.values.map(\.label).filter(texts(draw).contains).count == expected)
@@ -268,7 +303,7 @@ struct DeviceValueCatalogTests {
 
   @Test("a grid cell draws the other values in a second line and keeps its state")
   func gridCell() async throws {
-    let draw = try await drawn(.grid, .medium, [vacuum, lamp])
+    let draw = try await drawn(.grid, .medium, [meter, lamp])
     let shown = texts(draw)
     let line = try #require(shown.first { $0.contains(" · ") })
     #expect(line.components(separatedBy: " · ").count == 2)

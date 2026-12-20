@@ -1,6 +1,6 @@
 /**
  * The values each device offers, for the iOS Devices widgets to lay out by themselves (planning#1418): a device with two
- * or more is drawn as a composite, in this order.
+ * or more different measured quantities is drawn as a composite, in this order (native decides, by `quantity`).
  *
  * The list is the one the device-value picker draws (`DeviceSearchItem.values`, from `deviceManager.search`): the same
  * cap + path + label the design engine's `value` node reads through `deviceTiles.readValues`, so the widget asks the hub
@@ -16,6 +16,8 @@ export interface DeviceValueCatalogEntry {
   readonly path: string
   readonly label: string
   readonly unit: string | null
+  /** The measured quantity the hub declares for the field; null for a field that measures nothing. Native judges composite by it. */
+  readonly quantity: string | null
 }
 
 export interface DeviceValueCatalog {
@@ -41,7 +43,7 @@ export function buildDeviceValueCatalog(items: readonly DeviceSearchItem[]): Dev
       const id = deviceValueId(value.cap, value.path)
       if (seen.has(id) || value.label === '') continue
       seen.add(id)
-      entries.push({ id, cap: value.cap, path: value.path, label: value.label, unit: value.unit ?? null })
+      entries.push({ id, cap: value.cap, path: value.path, label: value.label, unit: value.unit ?? null, quantity: value.quantity ?? null })
     }
     if (entries.length > 0) devices[String(item.id)] = entries.slice(0, DEVICE_VALUES_MAX)
   }
