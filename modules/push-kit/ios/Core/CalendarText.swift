@@ -46,6 +46,11 @@ public enum CalendarText {
     NativeText.text("calendar.now", [:], preferredLanguages: preferredLanguages)
   }
 
+  /// The unit under the minutes a countdown shows.
+  public static func minutes(preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    NativeText.text("calendar.minutes", [:], preferredLanguages: preferredLanguages)
+  }
+
   /// "+3": the events a cell leaves out.
   public static func more(_ count: Int, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
     NativeText.text("calendar.more", ["count": String(count)], preferredLanguages: preferredLanguages)

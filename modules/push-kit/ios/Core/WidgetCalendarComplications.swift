@@ -6,12 +6,13 @@ import Foundation
 
 public enum WidgetCalendarComplications {
   public enum Kind: String, CaseIterable, Sendable {
-    case nextEvent
+    case nextEvent, countdown
 
     /// The WidgetKit kind of the complication.
     public var widgetKind: String {
       switch self {
       case .nextEvent: return "DominevoWatchCalendarNext"
+      case .countdown: return "DominevoWatchCalendarCountdown"
       }
     }
 
@@ -19,6 +20,7 @@ public enum WidgetCalendarComplications {
     public var families: [WidgetSizeClass] {
       switch self {
       case .nextEvent: return [.accessoryRectangular, .accessoryInline]
+      case .countdown: return [.accessoryCircular, .accessoryCorner]
       }
     }
   }
@@ -33,7 +35,20 @@ public enum WidgetCalendarComplications {
   public static func entryDates(_ kind: Kind, events: [CalendarEventItem], now: Date) -> [Date] {
     let limit = now.addingTimeInterval(horizon)
     let edges = events.filter { !$0.allDay }.flatMap { [$0.start, $0.end] }.filter { $0 > now && $0 <= limit }
-    return Array(([now] + Set(edges).sorted()).prefix(maxEntries))
+    let ticks = kind == .countdown ? minuteTicks(events: events, now: now, limit: limit) : []
+    return Array(([now] + Set(edges + ticks).sorted()).prefix(maxEntries))
+  }
+
+  /// A countdown shows whole minutes, so it gets an entry on every minute boundary of the event it counts toward: the
+  /// hour before its start (the ring fills) or the rest of its run (the ring empties). The grid hangs off the start or
+  /// the end, so the number on an entry is exactly the minutes to that instant.
+  private static func minuteTicks(events: [CalendarEventItem], now: Date, limit: Date) -> [Date] {
+    guard let target = CalendarLayout.ordered(events).first(where: { !$0.allDay && $0.end > now }) else { return [] }
+    let running = target.start <= now
+    let anchor = running ? target.end : target.start
+    let reach = running ? anchor.timeIntervalSince(now) : CalendarGlance.countdownWindow
+    let count = Int(reach / 60)
+    return (0...max(count, 0)).map { anchor.addingTimeInterval(-Double($0) * 60) }.filter { $0 > now && $0 <= limit }
   }
 
   /// What a complication draws at `now`, from what the sources answered: the lock-screen snapshot (the next seven days,
@@ -82,6 +97,7 @@ public enum WidgetCalendarComplications {
   private static func trees(_ kind: Kind) -> [WidgetSizeClass: String] {
     switch kind {
     case .nextEvent: return [.accessoryRectangular: nextRectangular, .accessoryInline: nextInline]
+    case .countdown: return [.accessoryCircular: countdownCircular, .accessoryCorner: countdownCorner]
     }
   }
 
@@ -111,6 +127,31 @@ public enum WidgetCalendarComplications {
           \(text("$.title", size: "s", weight: "semibold", extra: shrink)),
           \(text("$.range", size: "xs", ink: "muted", extra: shrink))]}]},
       "empty":\(empty)}]}
+    """
+  }
+
+  // MARK: Countdown
+
+  /// A ring in the calendar colour, with the minutes left (or the start time) inside it.
+  private static var countdownCircular: String {
+    """
+    {"kind":"list","of":"cal.countdown","axis":"column","space":"none","limit":1,
+     "item":{"kind":"gauge","style":"ring","size":"l","ink":"data","bind":"$.fraction","center":
+       {"kind":"column","space":"none","align":"center","children":[
+         \(text("$.value", size: "m", weight: "semibold", extra: shrink)),
+         \(text("$.unit", size: "xs", ink: "muted"))]}},
+     "empty":\(text("cal.emptyText", size: "xs", ink: "muted"))}
+    """
+  }
+
+  /// The corner has no room for a ring: the minutes and their unit.
+  private static var countdownCorner: String {
+    """
+    {"kind":"list","of":"cal.countdown","axis":"column","space":"none","limit":1,
+     "item":{"kind":"column","space":"none","align":"center","children":[
+       \(text("$.value", size: "m", weight: "semibold", ink: "data", extra: shrink)),
+       \(text("$.unit", size: "xs", ink: "muted"))]},
+     "empty":\(text("cal.emptyText", size: "xs", ink: "muted"))}
     """
   }
 

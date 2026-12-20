@@ -154,4 +154,56 @@ struct WidgetCalendarComplicationTests {
     let drawn = complicationDraw(.nextEvent, .accessoryInline, events: [complicationEvent("1", "Dentist", hour: 15)], answered: false)
     #expect(complicationWords(drawn) == ["15:00 Dentist"])
   }
+
+  // MARK: Countdown
+
+  private func ring(_ draw: WidgetDraw) -> Double? {
+    for node in flat(draw) { if case .gauge(let fraction, _, _, _, _) = node { return fraction } }
+    return nil
+  }
+
+  @Test("countdown: the ring fills across the hour before the start and the centre counts the minutes")
+  func countdownFills() {
+    // 30 minutes to go: half the hour, "30 min".
+    let half = complicationDraw(.countdown, .accessoryCircular, events: [complicationEvent("1", "Dentist", hour: 12)])
+    #expect(ring(half) == 0.5)
+    #expect(complicationWords(half) == ["30", "min"])
+    // 90 minutes to go is beyond the window: an empty ring and the start time instead of a number.
+    let far = complicationDraw(.countdown, .accessoryCircular, events: [complicationEvent("1", "Dentist", hour: 13)])
+    #expect(ring(far) == 0)
+    #expect(complicationWords(far) == ["13:00", ""])
+    // The ring takes the calendar colour of the event.
+    #expect(flat(half).contains { if case .gauge(_, _, _, let ink, _) = $0 { return ink == .hex("#336699") } else { return false } })
+  }
+
+  @Test("countdown: a running event empties the ring toward its end and counts the minutes left")
+  func countdownRunning() {
+    let drawn = complicationDraw(.countdown, .accessoryCircular, events: [complicationEvent("1", "Standup", hour: 11.25, hours: 1)])
+    // A quarter of the hour is gone: three quarters of the ring is left, and 45 minutes.
+    #expect(ring(drawn) == 0.75)
+    #expect(complicationWords(drawn) == ["45", "min"])
+  }
+
+  @Test("countdown: the corner reads the minutes, and nothing coming reads the empty text")
+  func countdownCorner() {
+    let corner = complicationDraw(.countdown, .accessoryCorner, events: [complicationEvent("1", "Dentist", hour: 12)])
+    #expect(complicationWords(corner) == ["30", "min"])
+    let none = complicationDraw(.countdown, .accessoryCircular, events: [])
+    #expect(ring(none) == nil)
+    #expect(complicationWords(none).count == 1)
+  }
+
+  @Test("countdown: the timeline ticks on every minute of the hour before the start, anchored on the start")
+  func countdownTicks() {
+    let events = [complicationEvent("1", "Dentist", hour: 12)]
+    let dates = WidgetCalendarComplications.entryDates(.countdown, events: events, now: complicationNow)
+    let hours = dates.map { $0.timeIntervalSince(utc().startOfDay(for: complicationNow)) / 3600 }
+    // now, then 11:31 ... 12:00 each minute, then the end (13:00).
+    #expect(hours.first == 11.5)
+    #expect(hours.count == 1 + 30 + 1)
+    #expect(hours[1] == 11.5 + 1.0 / 60)
+    #expect(hours.last == 13)
+    // The next-event timeline of the same events has no minute ticks.
+    #expect(WidgetCalendarComplications.entryDates(.nextEvent, events: events, now: complicationNow).count == 3)
+  }
 }

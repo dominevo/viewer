@@ -5867,7 +5867,9 @@
         "calendarIntentTitle": "Calendario",
         "calendarIntentDescription": "I calendari dell'hub che questa complicazione legge. Tocca per aprire l'app.",
         "calNextName": "Prossimo evento",
-        "calNextDescription": "Il tuo prossimo evento con orario e colore del calendario. Tocca per aprire l'app."
+        "calNextDescription": "Il tuo prossimo evento con orario e colore del calendario. Tocca per aprire l'app.",
+        "calCountdownName": "Conto alla rovescia evento",
+        "calCountdownDescription": "Un anello che si riempie nell'ora prima del prossimo evento, con i minuti rimasti. Tocca per aprire l'app."
       }
     },
     "widget": {
@@ -5923,6 +5925,7 @@
       "updatedAt": "aggiornato alle {{time}}",
       "next": "Prossimo",
       "now": "ora",
+      "minutes": "min",
       "accessUsage": "Dominevo mostra i calendari dell'iPhone nel widget del calendario. Vengono letti solo su questo telefono e mai inviati all'hub."
     }
   }

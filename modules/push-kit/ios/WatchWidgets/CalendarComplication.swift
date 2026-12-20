@@ -133,3 +133,17 @@ struct NextEventComplicationWidget: Widget {
     .supportedFamilies([.accessoryRectangular, .accessoryInline])
   }
 }
+
+struct CountdownComplicationWidget: Widget {
+  var body: some WidgetConfiguration {
+    AppIntentConfiguration(
+      kind: WidgetCalendarComplications.Kind.countdown.widgetKind, intent: CalendarComplicationIntent.self,
+      provider: CalendarComplicationProvider(kind: .countdown)
+    ) {
+      CalendarComplicationView(entry: $0)
+    }
+    .configurationDisplayName(WatchComplicationText.text(.calCountdownName))
+    .description(WatchComplicationText.text(.calCountdownDescription))
+    .supportedFamilies([.accessoryCircular, .accessoryCorner])
+  }
+}

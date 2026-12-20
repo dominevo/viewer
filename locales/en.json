@@ -5867,7 +5867,9 @@
         "calendarIntentTitle": "Calendar",
         "calendarIntentDescription": "The hub calendars this complication reads. Tap to open the app.",
         "calNextName": "Next event",
-        "calNextDescription": "Your next event with its time and calendar colour. Tap to open the app."
+        "calNextDescription": "Your next event with its time and calendar colour. Tap to open the app.",
+        "calCountdownName": "Event countdown",
+        "calCountdownDescription": "A ring that fills in the hour before your next event, with the minutes left. Tap to open the app."
       }
     },
     "widget": {
@@ -5923,6 +5925,7 @@
       "updatedAt": "updated at {{time}}",
       "next": "Next",
       "now": "now",
+      "minutes": "min",
       "accessUsage": "Dominevo shows your iPhone calendars in its calendar widget. They are read on this phone only and never sent to the hub."
     }
   }
