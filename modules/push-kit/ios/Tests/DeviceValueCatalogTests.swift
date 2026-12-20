@@ -305,17 +305,25 @@ struct DeviceValueCatalogTests {
   func gridCell() async throws {
     let draw = try await drawn(.grid, .medium, [meter, lamp])
     let shown = texts(draw)
-    let line = try #require(shown.first { $0.contains(" · ") })
-    #expect(line.components(separatedBy: " · ").count == 2)
-    #expect(shown.contains("Idle"))
+    let line = try #require(shown.first { $0.contains("kWh") })
+    #expect(!line.contains(" · "), "one other value, so one reading")
+    #expect(!line.contains("120"), "the primary value (120 W) is not repeated")
+    #expect(shown.contains("Idle"), "the cell keeps the tile's own state")
   }
 
-  @Test("at most four values ride a list row or a grid cell")
+  @Test("a grid cell with several other values joins them, still without the primary")
+  func gridLineWithoutPrimary() async throws {
+    let line = try #require(texts(try await drawn(.grid, .medium, [station])).first { $0.contains(" · ") })
+    #expect(!line.contains("21°"), "the station's first reading (temperature) is the primary, drawn large elsewhere")
+    #expect(line.hasPrefix("64%"))
+  }
+
+  @Test("at most four values ride a list row, and a grid cell carries three after its primary")
   func inlineLimit() async throws {
-    for kind in [DevicesWidgetKind.list, .grid] {
-      let line = try #require(texts(try await drawn(kind, .medium, [station])).first { $0.contains(" · ") })
-      #expect(line.components(separatedBy: " · ").count == 4)
-    }
+    let row = try #require(texts(try await drawn(.list, .medium, [station])).first { $0.contains(" · ") })
+    #expect(row.components(separatedBy: " · ").count == 4)
+    let cell = try #require(texts(try await drawn(.grid, .medium, [station])).first { $0.contains(" · ") })
+    #expect(cell.components(separatedBy: " · ").count == 3)
   }
 
   // MARK: Unchanged
