@@ -132,6 +132,15 @@ describe('the viewer.widgets section through the sync ENGINE', () => {
   })
 })
 
+describe('validDesigns keeps the place the published schema would strip', () => {
+  it('a design with a place keeps it, one without gains none', () => {
+    const { place: _place, ...placeless } = gauge
+    const out = validDesigns([gauge, placeless])
+    expect(out.designs[0]).toHaveProperty('place', 'home')
+    expect(out.designs[1]).not.toHaveProperty('place')
+  })
+})
+
 describe('validDesigns', () => {
   it('keeps the valid designs, counts the rest, and refuses the old draft shape', () => {
     expect(validDesigns([gauge, oldDraft, v1])).toEqual({ designs: [gauge], dropped: 2 })

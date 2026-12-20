@@ -12,6 +12,8 @@ import type { WidgetType } from './create-flow.js'
  * `deviceManager.search` for none of them returns devices with no values at all, which is why a composite device
  * (a weather station) used to show nothing to pick.
  */
+// Hand-listed: `@dominevo/types/client` exports no catalogue of which caps carry a number or a state. When the server
+// adds one (planning#1412), derive both lists from it and drop these; `value-fit.spec.ts` pins their shape meanwhile.
 export const NUMERIC_VALUE_CAPS: readonly string[] = [
   'air-quality-sensor',
   'ambient-light-sensor',

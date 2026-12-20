@@ -101,6 +101,12 @@ describe('example device', () => {
     expect(draft.tap).toBe('primary-action')
     expect(draft.bindings).toEqual([{ key: 'main', deviceId: 5, cap: 'switch', path: 'on' }])
   })
+
+  it('falls back to a value that opens the device when the device has no primary action', () => {
+    const draft = exampleDraft(device(6, 'sensor', { values: [{ cap: 'temperature-sensor', path: 'value', label: 'Temp', reading: '21 °C' }] }), 'Example: Device 6')
+    expect(draft).toMatchObject({ place: 'home', type: 'value', tap: 'open-device' })
+    expect(exampleDraft(device(7, 'light'), 'x').type).toBe('control')
+  })
 })
 
 describe('attemptExampleSeed', () => {

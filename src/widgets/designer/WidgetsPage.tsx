@@ -12,6 +12,7 @@ import { Button } from '../../components/ui/Button.js'
 import { EmptyState } from '../../components/ui/EmptyState.js'
 import { KitScreenScroll } from '../../components/ui/KitScreenScroll.js'
 import { Row } from '../../components/ui/Row.js'
+import { useConfirm } from '../../components/ui/confirm.js'
 import { Section } from '../../components/ui/Section.js'
 import { useAccountSyncStore } from '../../account/account-sync-store.js'
 import { LayoutGrid } from '../../lib/icons.js'
@@ -30,6 +31,8 @@ import {
   designIdsOf,
   draftFromRaw,
   listWithout,
+  refusedOf,
+  type RefusedDesign,
   newDesignId,
   newDraft,
   type WidgetDraft,
@@ -63,7 +66,10 @@ export function WidgetsPage(): React.JSX.Element {
   // The hub answered with a failure and nothing is cached: say so instead of loading forever.
   const offline = !ready && syncStatus.state === 'error'
   const entries = entriesOf(raw)
-  const full = Array.isArray(raw) && raw.length >= WIDGET_DESIGNS_MAX
+  const refused = refusedOf(raw)
+  // The limit counts what the page lists: a design it cannot draw is listed too, so it can be deleted.
+  const full = entries.length + refused.length >= WIDGET_DESIGNS_MAX
+  const listed = entries.length + refused.length
 
   if (lockCalendarOpen) return <LockCalendarPage onBack={() => setLockCalendarOpen(false)} />
 
@@ -93,14 +99,14 @@ export function WidgetsPage(): React.JSX.Element {
 
   return (
     <KitScreenScroll contentContainerStyle={styles.content} testID="widgets-page">
-      {entries.length === 0 && !ready ? (
+      {listed === 0 && !ready ? (
         <EmptyState
           icon={LayoutGrid}
           title={offline ? t('v2.widgets.list.offlineTitle') : t('v2.widgets.list.notReadyTitle')}
           body={offline ? t('v2.widgets.list.offlineBody') : t('v2.widgets.list.notReadyBody')}
           testID="widgets-not-ready"
         />
-      ) : entries.length === 0 ? (
+      ) : listed === 0 ? (
         <EmptyState
           icon={LayoutGrid}
           title={t('v2.widgets.list.emptyTitle')}
@@ -113,6 +119,7 @@ export function WidgetsPage(): React.JSX.Element {
           {WIDGET_PLACES.map((place) => (
             <PlaceSection key={place} place={place} entries={entries.filter((entry) => entry.draft.place === place)} onOpen={(draft) => setEditing({ draft, existing: true })} />
           ))}
+          <RefusedSection refused={refused} />
           <View style={styles.create}>
             <Button label={t('v2.widgets.list.create')} onPress={create} disabled={full || !ready} testID="widgets-create" />
             {full ? (
@@ -163,6 +170,31 @@ function PlaceSection({
           onPress={() => onOpen(draft)}
           last={index === entries.length - 1}
           testID={`widget-row-${draft.id}`}
+        />
+      ))}
+    </Section>
+  )
+}
+
+function RefusedSection({ refused }: { readonly refused: readonly RefusedDesign[] }): React.JSX.Element | null {
+  const { t } = useTranslation()
+  const confirm = useConfirm()
+  if (refused.length === 0) return null
+  const remove = async (design: RefusedDesign): Promise<void> => {
+    const name = design.name.trim() === '' ? t('v2.widgets.unnamed') : design.name.trim()
+    const yes = await confirm({ title: t('v2.widgets.deleteTitle', { name }), message: t('v2.widgets.deleteMessage'), confirmLabel: t('v2.widgets.delete'), destructive: true })
+    if (yes) useWidgetDesignsStore.getState().setDesigns(listWithout(useWidgetDesignsStore.getState().raw, design.id))
+  }
+  return (
+    <Section title={t('v2.widgets.create.refused.title')} testID="widgets-refused">
+      {refused.map((design, index) => (
+        <Row
+          key={design.id}
+          label={design.name.trim() === '' ? t('v2.widgets.unnamed') : design.name}
+          description={t('v2.widgets.create.refused.note')}
+          right={<Button kind="danger" label={t('v2.widgets.delete')} onPress={() => void remove(design)} testID={`widget-refused-delete-${design.id}`} />}
+          last={index === refused.length - 1}
+          testID={`widget-refused-${design.id}`}
         />
       ))}
     </Section>

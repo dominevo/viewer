@@ -39,7 +39,7 @@ const WIDGET_PLACE_NAMES: ReadonlySet<unknown> = new Set(['home', 'lock', 'watch
 
 /**
  * The published schema this build parses with does not know `place` yet and would strip it, but native drops a design
- * without one: carry it over from the raw entry (the one field read outside the schema, until the schema carries it).
+ * without one: carry it over from the raw entry (the one field read outside the schema). Remove this copy-back when the published `@dominevo/types` WidgetDesign schema carries `place` (the server's planning#1412 (e)); `write-widget-designs.spec.ts` fails without it until then.
  */
 function withPlace(design: WidgetDesign, raw: unknown): WidgetDesign {
   const place = typeof raw === 'object' && raw !== null && 'place' in raw ? raw.place : undefined

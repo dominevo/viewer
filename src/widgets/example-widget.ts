@@ -76,11 +76,19 @@ export function decideExample(input: ExampleInput): ExampleDecision {
   return device === null ? { kind: 'skip', reason: 'no-devices' } : { kind: 'seed', device }
 }
 
-/** The example's draft: a control widget on the Home Screen over the device's first value, the type's default tap. */
+/** Whether a tap can act on the device (a light, a cover…): only such a device earns a control with a primary action. */
+export function hasPrimaryAction(device: DeviceSearchItem): boolean {
+  return CONTROLLABLE_TYPES.includes(device.type)
+}
+
+/**
+ * The example's draft on the Home Screen over the device's first value: a control (tap acts) when the device has a
+ * primary action, else a value (tap opens the device), so the example never promises an action the device lacks.
+ */
 export function exampleDraft(device: DeviceSearchItem, name: string): WidgetDraft {
   const value = device.values[0]
   const binding = bindingOf(value === undefined ? { deviceId: device.id } : { deviceId: device.id, cap: value.cap, path: value.path })
-  return { ...newDraft(EXAMPLE_WIDGET_ID, 'home', 'control'), name, bindings: [binding] }
+  return { ...newDraft(EXAMPLE_WIDGET_ID, 'home', hasPrimaryAction(device) ? 'control' : 'value'), name, bindings: [binding] }
 }
 
 /** What the seeder remembers between renders: the hub it seeded and the last reason it reported. */

@@ -495,6 +495,21 @@ export function listWithDesign<T extends { readonly id: string }>(raw: unknown, 
   return at < 0 ? [...current, record] : current.map((entry, index) => (index === at ? record : entry))
 }
 
+/** A stored design this build refuses to draw because it has no place (or an unknown one): listed so it can be deleted. */
+export interface RefusedDesign {
+  readonly id: string
+  readonly name: string
+}
+
+/** The version 2 entries of `raw` with an id and no readable place: native keeps them as a refused notice, so does the page. */
+export function refusedOf(raw: unknown): readonly RefusedDesign[] {
+  return (Array.isArray(raw) ? raw : []).flatMap((entry: unknown) =>
+    isRecord(entry) && entry.version === 2 && typeof entry.id === 'string' && !isOneOf(WIDGET_PLACES, entry.place)
+      ? [{ id: entry.id, name: typeof entry.name === 'string' ? entry.name : '' }]
+      : [],
+  )
+}
+
 export function listWithout(raw: unknown, id: string): readonly unknown[] {
   const current: readonly unknown[] = Array.isArray(raw) ? raw : []
   return current.filter((entry) => !(isRecord(entry) && entry.id === id))

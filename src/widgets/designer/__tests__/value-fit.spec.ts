@@ -1,6 +1,6 @@
 import type { DeviceSearchItem, DeviceValueOption } from '@dominevo/types'
 import { describe, expect, it } from 'vitest'
-import { fittingEnds, fittingItems, fits, isNumeric, rangeEndFits, readingNumber, searchRequiresFor } from '../value-fit.js'
+import { NUMERIC_VALUE_CAPS, STATE_VALUE_CAPS, fittingEnds, fittingItems, fits, isNumeric, rangeEndFits, readingNumber, searchRequiresFor } from '../value-fit.js'
 
 const option = (reading: string | null, quantity?: string): DeviceValueOption => ({ cap: 'sensor', path: 'x', label: 'X', reading, ...(quantity === undefined ? {} : { quantity }) }) as DeviceValueOption
 const item = (id: number, values: DeviceValueOption[], compatible = true): DeviceSearchItem => ({ id, name: `d${String(id)}`, compatible, values }) as unknown as DeviceSearchItem
@@ -51,5 +51,23 @@ describe('searchRequiresFor', () => {
     expect(searchRequiresFor('gauge').caps?.length).toBeGreaterThan(0)
     expect(searchRequiresFor('value').caps?.length).toBeGreaterThan(searchRequiresFor('gauge').caps?.length ?? 0)
     expect(searchRequiresFor('camera')).not.toEqual(searchRequiresFor('gauge'))
+  })
+})
+
+describe('the hand-listed capability names', () => {
+  // The types package exports no catalogue of value-carrying caps to compare with: this pins the list's shape so an
+  // edit cannot duplicate, misspell or file one cap under both kinds.
+  it('are unique, sorted kebab-case names, and a cap is either numeric or a state, never both', () => {
+    for (const list of [NUMERIC_VALUE_CAPS, STATE_VALUE_CAPS]) {
+      expect(new Set(list).size).toBe(list.length)
+      expect([...list]).toEqual([...list].sort())
+      for (const cap of list) expect(cap).toMatch(/^[a-z]+(-[a-z]+)*$/)
+    }
+    expect(NUMERIC_VALUE_CAPS.filter((cap) => STATE_VALUE_CAPS.includes(cap))).toEqual([])
+  })
+
+  it('ask the hub for every one of them, per type', () => {
+    expect(searchRequiresFor('gauge').caps).toEqual(NUMERIC_VALUE_CAPS)
+    expect(searchRequiresFor('value').caps).toEqual([...NUMERIC_VALUE_CAPS, ...STATE_VALUE_CAPS])
   })
 })
