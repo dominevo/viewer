@@ -132,12 +132,9 @@ describe('the viewer.widgets section through the sync ENGINE', () => {
   })
 })
 
-describe('validDesigns keeps the place the published schema would strip', () => {
-  it('a design with a place keeps it, one without gains none', () => {
-    const { place: _place, ...placeless } = gauge
-    const out = validDesigns([gauge, placeless])
-    expect(out.designs[0]).toHaveProperty('place', 'home')
-    expect(out.designs[1]).not.toHaveProperty('place')
+describe('validDesigns reads the place through the published schema', () => {
+  it('a design keeps the place it was written with', () => {
+    expect(validDesigns([{ ...gauge, place: 'watch' }]).designs[0]).toHaveProperty('place', 'watch')
   })
 })
 

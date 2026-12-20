@@ -1,7 +1,6 @@
 /**
  * Every design the designer can write is accepted by the schema the hub PUBLISHES (`@dominevo/types`), and stays
  * inside the tree bounds the hub refuses a write over (planning#1399). A design that drifts from the hub fails here.
- * The default gate is closed: only the vocabulary the published schema knows is written.
  */
 import { describe, expect, it } from 'vitest'
 import { WidgetDesignSchema, widgetDesignBoundsViolation } from '@dominevo/types/client'

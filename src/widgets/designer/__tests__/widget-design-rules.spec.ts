@@ -29,7 +29,7 @@ const palette = read('Core/PaletteCategory.swift')
 
 /** How many values (`value` nodes) the rows tree of a list draws in a family of a place. */
 function drawnRows(place: WidgetPlace, family: WidgetFamily): number {
-  const tree = variantTrees(place, 'list', 'rows', { keys: ['a', 'b', 'c', 'd'], accepts: false, scale: null })[family]
+  const tree = variantTrees(place, 'list', 'rows', { keys: ['a', 'b', 'c', 'd'], scale: null })[family]
   return (JSON.stringify(tree).match(/"kind":"value"/g) ?? []).length
 }
 

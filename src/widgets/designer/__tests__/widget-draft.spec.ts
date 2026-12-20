@@ -84,32 +84,36 @@ describe('designFromDraft', () => {
     expect(JSON.stringify(design.sizes.medium).match(/"bind":"[a-d]"/g)).toHaveLength(4)
   })
 
-  it('writes the zones, the trend window and the colour scale only when the hub schema accepts them', () => {
+  it('writes the zones, the trend window and the colour scale', () => {
     const zones: WidgetDraft = {
       ...bound(newDraft('w1', 'home', 'gauge')),
       variant: 'zones',
       zones: [{ kind: 'fixed', text: '30' }, { kind: 'device', binding: { key: 'z', deviceId: 9, cap: 'sensor', path: 'cap' } }],
     }
-    const off = designFromDraft(zones, false)
-    expect(JSON.stringify(off)).not.toContain('"zones":[')
-    const on = designFromDraft(zones, true)
+    const on = designFromDraft(zones)
     expect(on.sources[0]).toMatchObject({ range: { zones: [{ kind: 'fixed', value: 30 }, { kind: 'source', key: 'z1' }] } })
     expect(on.sources.map((s) => s.key)).toEqual(['main', 'z1'])
 
     const scaled: WidgetDraft = { ...bound(newDraft('w1', 'home', 'gauge')), scale: { mode: 'gradient', from: 'success', mid: 'warning', to: 'danger' } }
-    expect(JSON.stringify(designFromDraft(scaled, false))).not.toContain('scale')
-    expect(JSON.stringify(designFromDraft(scaled, true).sizes.small)).toContain('"scale":{"mode":"gradient","from":"success","to":"danger","mid":"warning"}')
+    expect(JSON.stringify(designFromDraft(scaled).sizes.small)).toContain('"scale":{"mode":"gradient","from":"success","to":"danger","mid":"warning"}')
 
     const trend: WidgetDraft = { ...bound(newDraft('w1', 'home', 'value')), variant: 'trend', trendWindow: '1h' }
-    expect(designFromDraft(trend, true).sources[0]).toMatchObject({ trendWindow: '1h' })
-    expect(designFromDraft(trend, false).sources[0]).not.toHaveProperty('trendWindow')
+    expect(designFromDraft(trend).sources[0]).toMatchObject({ trendWindow: '1h' })
+    expect(designFromDraft({ ...trend, variant: 'number' }).sources[0]).not.toHaveProperty('trendWindow')
   })
 })
 
 describe('the variant trees match the fixtures Swift decodes', () => {
   const IOS = join(__dirname, '../../../../modules/push-kit/ios/Tests/Fixtures/presets')
   const fixture = (name: string): { sizes: Record<string, unknown> } => JSON.parse(readFileSync(join(IOS, `${name}.json`), 'utf8'))
-  const options = { keys: ['main'], accepts: false, scale: null } as const
+  const options = { keys: ['main'], scale: null } as const
+  /** The presets predate the arc marker; the designer writes it on every arc, so the fixture gains it. */
+  const withMarker = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(withMarker)
+    if (typeof node !== 'object' || node === null) return node
+    const mapped = Object.fromEntries(Object.entries(node).map(([key, child]) => [key, withMarker(child)]))
+    return 'kind' in mapped && mapped.kind === 'gauge' && mapped.style === 'ring' ? { ...mapped, marker: true } : mapped
+  }
 
   it.each([
     ['device-state', 'control', 'state', 'home', 'small'],
@@ -121,7 +125,7 @@ describe('the variant trees match the fixtures Swift decodes', () => {
     ['camera-snapshot', 'camera', 'picture', 'home', 'small'],
   ] as const)('%s / %s / %s / %s', (name, type, variant, place, family: WidgetFamily) => {
     const trees = variantTrees(place satisfies WidgetPlace, type satisfies WidgetType, variant, options)
-    expect(trees[family]).toEqual(fixture(name).sizes[family])
+    expect(trees[family]).toEqual(withMarker(fixture(name).sizes[family]))
   })
 })
 
@@ -164,14 +168,9 @@ describe('draftFromRaw', () => {
 
   it.each(shapes.flatMap(([type, variant]) => WIDGET_PLACES.filter((place) => place === 'home' || type !== 'camera').map((place) => [place, type, variant] as const)))('round trips a %s %s %s draft', (place, type, variant) => {
     const draft = draftOf(place, type, variant)
-    const back = draftFromRaw(designFromDraft(draft, true))
+    const back = draftFromRaw(designFromDraft(draft))
     expect(back).not.toBeNull()
     expect(sameDraft(back as WidgetDraft, draft)).toBe(true)
-  })
-
-  it('offers the new variants only when the gate says the hub accepts them', () => {
-    expect(variantsFor('gauge', false)).toEqual(['arc', 'bar'])
-    expect(variantsFor('gauge', true)).toEqual(['arc', 'bar', 'full', 'zones'])
   })
 
   it('drops a design without a place: there is no migration', () => {

@@ -4,9 +4,7 @@
  * the preview's pick and is not part of the design. A design always carries its `place` (a design without one is
  * dropped, there is no migration). Pure — no React.
  *
- * The installed `@dominevo/types` may not know `place`, `range.zones`, `trendWindow` or `scale` yet, so a design is read
- * back from the raw record with its own checks and written as a loose record; the schema gate (`schema-gate.ts`) keeps
- * the vocabulary the hub may refuse out of what is written.
+ * A design is read back from the raw record with its own checks and written as a loose record.
  */
 import { isIconKey, type WidgetTap } from '@dominevo/types/client'
 import type { IconKey } from '@dominevo/types'
@@ -23,7 +21,6 @@ import {
   type WidgetType,
   type WidgetVariant,
 } from './create-flow.js'
-import { HUB_SCHEMA_ACCEPTS_NEW_VARIANTS } from './schema-gate.js'
 import {
   MAX_DECIMALS,
   MULTI_MAX_ROWS,
@@ -392,7 +389,7 @@ interface EndPlan {
 }
 
 /** The ends and thresholds of a gauge: the `range` of its source and the extra sources a device end needs. */
-function rangePlan(draft: WidgetDraft, accepts: boolean): EndPlan {
+function rangePlan(draft: WidgetDraft): EndPlan {
   const range: Record<string, unknown> = {}
   const extra: PlainSource[] = []
   const place = (end: DraftRangeEnd, key: string): unknown => {
@@ -408,7 +405,7 @@ function rangePlan(draft: WidgetDraft, accepts: boolean): EndPlan {
     const planned = place(end, side)
     if (planned !== undefined) range[side] = planned
   }
-  if (accepts && draft.variant === 'zones') {
+  if (draft.variant === 'zones') {
     const zones = draft.zones.slice(0, MAX_ZONE_THRESHOLDS).flatMap((end, index) => {
       const planned = place(end, ZONE_KEYS[index] ?? `z${String(index)}`)
       return planned === undefined ? [] : [planned]
@@ -418,7 +415,7 @@ function rangePlan(draft: WidgetDraft, accepts: boolean): EndPlan {
   return { range, extra }
 }
 
-function sourcesOf(draft: WidgetDraft, accepts: boolean): readonly RecordSource[] {
+function sourcesOf(draft: WidgetDraft): readonly RecordSource[] {
   if (draft.type === 'camera') {
     const camera = draft.bindings[0]
     return camera === undefined ? [] : [{ key: 'cam', kind: 'camera', deviceId: camera.deviceId }]
@@ -436,29 +433,28 @@ function sourcesOf(draft: WidgetDraft, accepts: boolean): readonly RecordSource[
   }
   const main = draft.bindings[0]
   if (main === undefined) return []
-  const { range, extra } = hasRange(draft) ? rangePlan(draft, accepts) : { range: {}, extra: [] }
-  const trend = accepts && (draft.variant === 'trend' || draft.type === 'line') ? { trendWindow: draft.trendWindow } : {}
+  const { range, extra } = hasRange(draft) ? rangePlan(draft) : { range: {}, extra: [] }
+  const trend = (draft.variant === 'trend' || draft.type === 'line') ? { trendWindow: draft.trendWindow } : {}
   return [withFormat({ ...deviceSource(main, MAIN_KEY), ...(Object.keys(range).length > 0 ? { range } : {}), ...trend }), ...extra]
 }
 
-function treeScale(draft: WidgetDraft, accepts: boolean): { readonly mode: 'gradient' | 'value'; readonly from: PaletteRoleId; readonly mid?: PaletteRoleId; readonly to: PaletteRoleId } | null {
-  if (!accepts || draft.type !== 'gauge' || draft.variant === 'zones' || draft.scale.mode === 'single') return null
+function treeScale(draft: WidgetDraft): { readonly mode: 'gradient' | 'value'; readonly from: PaletteRoleId; readonly mid?: PaletteRoleId; readonly to: PaletteRoleId } | null {
+  if (draft.type !== 'gauge' || draft.variant === 'zones' || draft.scale.mode === 'single') return null
   const { mode, from, mid, to } = draft.scale
   return { mode, from, to, ...(mid !== null ? { mid } : {}) }
 }
 
 /**
- * The design a draft stands for, carrying its `place` and every format of it. `accepts` is the schema gate: only when
- * the hub's schema accepts the new vocabulary are the new variants' trees, zones, trend window and scale written.
+ * The design a draft stands for, carrying its `place` and every format of it.
  */
-export function designFromDraft(draft: WidgetDraft, accepts: boolean = HUB_SCHEMA_ACCEPTS_NEW_VARIANTS): WidgetDesignRecord {
+export function designFromDraft(draft: WidgetDraft): WidgetDesignRecord {
   const choice = WIDGET_COLOR_CHOICES.find((c) => c.id === draft.color) ?? colorChoiceOf(undefined)
   const style: Readonly<Record<string, unknown>> | undefined = typeHasLook(draft.type)
     ? { ...choice.style, ...(draft.icon !== null ? { icon: draft.icon } : {}) }
     : undefined
-  const sources = sourcesOf(draft, accepts)
+  const sources = sourcesOf(draft)
   const keys = sources.map((s) => s.key)
-  const trees = variantTrees(draft.place, draft.type, draft.variant, { keys: draft.type === 'list' ? keys : [MAIN_KEY], accepts, scale: treeScale(draft, accepts) })
+  const trees = variantTrees(draft.place, draft.type, draft.variant, { keys: draft.type === 'list' ? keys : [MAIN_KEY], scale: treeScale(draft) })
   const families = formatsOf(draft.place).filter((family) => trees[family] !== undefined)
   return {
     version: 2,
@@ -479,8 +475,8 @@ export function sameDraft(a: WidgetDraft, b: WidgetDraft): boolean {
 }
 
 /** The node kinds of the tree a draft would write for a format (specs). */
-export function treeOf(draft: WidgetDraft, family: WidgetFamily, accepts: boolean = HUB_SCHEMA_ACCEPTS_NEW_VARIANTS): TreeNode | undefined {
-  return designFromDraft(draft, accepts).sizes[family]
+export function treeOf(draft: WidgetDraft, family: WidgetFamily): TreeNode | undefined {
+  return designFromDraft(draft).sizes[family]
 }
 
 // ---------------------------------------------------------------- lists

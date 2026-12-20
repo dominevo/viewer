@@ -3,9 +3,6 @@
  * "preset trees" list and `modules/push-kit/ios/Tests/Fixtures/presets/` for the variants the engine already drew
  * (value number, gauge arc, control state, camera picture), plus the new ones. A round face (circular, corner) and the
  * inline line cannot draw rows, a bar or a chart: they draw the simple variant of the type. Pure.
- *
- * Trees are loose records here: the installed `@dominevo/types` may not know a new gauge style or a `scale` yet, which
- * is exactly why the new variants sit behind `schema-gate.ts`.
  */
 import { FAMILIES_OF_PLACE, isRoundFamily, type WidgetFamily, type WidgetPlace, type WidgetType, type WidgetVariant } from './create-flow.js'
 import type { PaletteRoleId } from '../../theme/palette-roles.js'
@@ -28,8 +25,6 @@ export interface TreeScale {
 export interface TreeOptions {
   /** The keys of the value sources, in order (`main`, or `a`...`d` for a list). */
   readonly keys: readonly string[]
-  /** The hub's schema accepts the new vocabulary: the arc marker and the scale are written. */
-  readonly accepts: boolean
   /** The gauge colour scale, or `null` for the single colour. */
   readonly scale: TreeScale | null
 }
@@ -52,7 +47,7 @@ const ends: TreeNode = row([text('main.min', 'xs', { ink: 'muted' }), SPACER, te
 
 function gaugeNode(style: 'ring' | 'full' | 'bar' | 'zones', size: Size, options: TreeOptions, center?: TreeNode): TreeNode {
   const arc = style === 'ring'
-  const scaled = options.accepts && options.scale !== null && style !== 'zones'
+  const scaled = options.scale !== null && style !== 'zones'
   return {
     kind: 'gauge',
     bind: 'main',
@@ -60,7 +55,7 @@ function gaugeNode(style: 'ring' | 'full' | 'bar' | 'zones', size: Size, options
     size,
     ink: 'accent',
     ...(center !== undefined ? { center } : {}),
-    ...(arc && options.accepts ? { marker: true } : {}),
+    ...(arc ? { marker: true } : {}),
     ...(scaled ? { scale: options.scale } : {}),
   }
 }

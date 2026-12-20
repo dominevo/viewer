@@ -17,7 +17,6 @@ import { Text } from 'react-native'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { SCREEN_GUTTER, SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
 import { formatsOf, variantsFor, type WidgetFamily, type WidgetVariant } from '../create-flow.js'
-import { HUB_SCHEMA_ACCEPTS_NEW_VARIANTS } from '../schema-gate.js'
 import { DEFAULT_ICON_KEY, type PreviewContent } from '../preview-content.js'
 import { MAX_DECIMALS, WIDGET_COLOR_CHOICES, WIDGET_UNITS, tapsFor, typeHasLook } from '../widget-design-rules.js'
 import type { DraftErrors, WidgetDraft } from '../widget-draft.js'
@@ -34,8 +33,6 @@ export interface FinalStepProps {
   readonly defaultIconKey?: IconKey
   /** A primary-action tap on this device only opens it. */
   readonly opensDevice: boolean
-  /** The hub's schema accepts the new vocabulary (`schema-gate.ts`): the rows that need it show only then. */
-  readonly accepts?: boolean
   readonly existing: boolean
   readonly dirty: boolean
   readonly saveMessage: string | undefined
@@ -73,7 +70,6 @@ export function FinalStep({
   mainOption,
   defaultIconKey = DEFAULT_ICON_KEY,
   opensDevice,
-  accepts = HUB_SCHEMA_ACCEPTS_NEW_VARIANTS,
   existing,
   dirty,
   saveMessage,
@@ -85,12 +81,12 @@ export function FinalStep({
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
   const formats = formatsOf(draft.place)
-  const variants = variantsFor(draft.type, accepts)
+  const variants = variantsFor(draft.type)
   const look = typeHasLook(draft.type)
   const choices = WIDGET_COLOR_CHOICES.map((c) => ({ id: c.id, role: c.role, label: t(`v2.widgets.color.${c.id}`) }))
   const units = [{ value: '', label: t('v2.widgets.field.auto') }, ...WIDGET_UNITS.map((u) => ({ value: u, label: u }))]
   const tapOptions = tapsFor(draft.type).map((id) => ({ value: id, label: t(`v2.widgets.tap.${id}`) }))
-  const hasWindow = accepts && (draft.variant === 'trend' || draft.type === 'line')
+  const hasWindow = (draft.variant === 'trend' || draft.type === 'line')
   return (
     <View style={styles.root} testID="create-step-final">
       <KitScreenScroll stickyHeaderIndices={[0]} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
@@ -132,7 +128,7 @@ export function FinalStep({
             ) : null}
           </Section>
           <RangeSections draft={draft} update={update} errors={errors} mainOption={mainOption} />
-          {accepts ? <ScaleSection draft={draft} update={update} /> : null}
+          <ScaleSection draft={draft} update={update} />
           {hasWindow ? (
             <Section title={t('v2.widgets.create.window.title')} testID="widget-section-window">
               <TrendWindowRow draft={draft} update={update} />

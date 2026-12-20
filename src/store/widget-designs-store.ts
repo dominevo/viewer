@@ -35,19 +35,6 @@ export interface ValidDesigns {
   readonly dropped: number
 }
 
-const WIDGET_PLACE_NAMES: ReadonlySet<unknown> = new Set(['home', 'lock', 'watch'])
-
-/**
- * The published schema this build parses with does not know `place` yet and would strip it, but native drops a design
- * without one: carry it over from the raw entry (the one field read outside the schema). Remove this copy-back when the published `@dominevo/types` WidgetDesign schema carries `place` (the server's planning#1412 (e)); `write-widget-designs.spec.ts` fails without it until then.
- */
-function withPlace(design: WidgetDesign, raw: unknown): WidgetDesign {
-  const place = typeof raw === 'object' && raw !== null && 'place' in raw ? raw.place : undefined
-  if (!WIDGET_PLACE_NAMES.has(place)) return design
-  const placed = { ...design, place }
-  return placed
-}
-
 /** The designs of `raw` that the v2 envelope accepts; the rest are counted, never fatal. */
 export function validDesigns(raw: unknown): ValidDesigns {
   if (raw === undefined) return { designs: NO_WIDGET_DESIGNS, dropped: 0 }
@@ -59,7 +46,7 @@ export function validDesigns(raw: unknown): ValidDesigns {
     if (!parsed.success) {
       reasons.add(parsed.error.issues[0]?.path.join('.') || 'shape')
     } else if (valid.length < WIDGET_DESIGNS_MAX) {
-      valid.push(withPlace(parsed.data, entry))
+      valid.push(parsed.data)
     } else {
       reasons.add('over the list limit')
     }

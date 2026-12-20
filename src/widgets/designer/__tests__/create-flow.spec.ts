@@ -14,7 +14,6 @@ import {
   typesFor,
   variantsFor,
 } from '../create-flow.js'
-import { HUB_SCHEMA_ACCEPTS_NEW_VARIANTS } from '../schema-gate.js'
 
 describe('the steps', () => {
   it('counts n / 4 and walks forward and back', () => {
@@ -48,21 +47,11 @@ describe('places, types and formats', () => {
   })
 })
 
-describe('variants behind the schema gate', () => {
-  it('is closed until the published schema carries the new vocabulary', () => {
-    expect(HUB_SCHEMA_ACCEPTS_NEW_VARIANTS).toBe(false)
-  })
-
-  it('offers only the vocabulary the schema knows while the gate is closed', () => {
-    expect(variantsFor('gauge')).toEqual(['arc', 'bar'])
-    expect(variantsFor('value')).toEqual(['number'])
-    expect(variantsFor('line')).toEqual(['line'])
-  })
-
-  it('offers the new ones once the schema accepts them', () => {
-    expect(variantsFor('gauge', true)).toEqual(['arc', 'bar', 'full', 'zones'])
-    expect(variantsFor('line', true)).toEqual(['line', 'area', 'extremes', 'bars'])
-    expect(variantsFor('value', true)).toContain('trend')
+describe('the variants', () => {
+  it('offers every variant of a type, the first being the default', () => {
+    expect(variantsFor('gauge')).toEqual(['arc', 'bar', 'full', 'zones'])
+    expect(variantsFor('line')).toEqual(['line', 'area', 'extremes', 'bars'])
+    expect(variantsFor('value')).toEqual(['number', 'trend'])
   })
 
   it('starts on the first variant and recognises its own', () => {

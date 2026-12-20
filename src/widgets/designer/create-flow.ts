@@ -4,7 +4,6 @@
  * `WidgetPlace` and the family lists are pinned by `widget-design-rules.spec.ts`. Pure — no React.
  */
 import type { WidgetSizeClass } from '@dominevo/types'
-import { HUB_SCHEMA_ACCEPTS_NEW_VARIANTS } from './schema-gate.js'
 
 /** The size classes the designer draws, in the order a format select lists them. */
 export const WIDGET_FAMILIES = ['small', 'medium', 'accessoryCircular', 'accessoryRectangular', 'accessoryInline', 'accessoryCorner'] as const satisfies readonly WidgetSizeClass[]
@@ -50,36 +49,34 @@ export function isRoundFamily(family: WidgetFamily): boolean {
 
 export interface VariantDef {
   readonly id: string
-  /** Offered only while the hub's schema accepts the new vocabulary (`schema-gate.ts`). */
-  readonly needsSchema: boolean
 }
 
 /** The variants of a type, the first being the one a new widget starts on. */
 export const WIDGET_VARIANTS = {
-  value: [{ id: 'number', needsSchema: false }, { id: 'trend', needsSchema: true }],
+  value: [{ id: 'number' }, { id: 'trend' }],
   gauge: [
-    { id: 'arc', needsSchema: false },
-    { id: 'bar', needsSchema: false },
-    { id: 'full', needsSchema: true },
-    { id: 'zones', needsSchema: true },
+    { id: 'arc' },
+    { id: 'bar' },
+    { id: 'full' },
+    { id: 'zones' },
   ],
   line: [
-    { id: 'line', needsSchema: false },
-    { id: 'area', needsSchema: true },
-    { id: 'extremes', needsSchema: true },
-    { id: 'bars', needsSchema: true },
+    { id: 'line' },
+    { id: 'area' },
+    { id: 'extremes' },
+    { id: 'bars' },
   ],
-  control: [{ id: 'state', needsSchema: false }],
-  camera: [{ id: 'picture', needsSchema: false }],
-  list: [{ id: 'rows', needsSchema: false }, { id: 'grid', needsSchema: false }],
+  control: [{ id: 'state' }],
+  camera: [{ id: 'picture' }],
+  list: [{ id: 'rows' }, { id: 'grid' }],
 } as const satisfies Readonly<Record<WidgetType, readonly VariantDef[]>>
 
 export type WidgetVariant = (typeof WIDGET_VARIANTS)[WidgetType][number]['id']
 
-/** The variants offered for `type`; the ones the hub schema may refuse are left out unless `accepts`. */
-export function variantsFor(type: WidgetType, accepts: boolean = HUB_SCHEMA_ACCEPTS_NEW_VARIANTS): readonly WidgetVariant[] {
+/** The variants offered for `type`, the first being the one a new widget starts on. */
+export function variantsFor(type: WidgetType): readonly WidgetVariant[] {
   const all: readonly VariantDef[] = WIDGET_VARIANTS[type]
-  return all.filter((variant) => accepts || !variant.needsSchema).map((variant) => variant.id as WidgetVariant)
+  return all.map((variant) => variant.id as WidgetVariant)
 }
 
 /** The variant a new widget of `type` starts on. */
