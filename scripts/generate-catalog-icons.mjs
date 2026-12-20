@@ -14,6 +14,7 @@
  */
 import * as fs from 'node:fs'
 import * as path from 'node:path'
+import { failOnGaps, iconGaps, readHubVocabulary } from './lib/hub-vocabulary.mjs'
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 const SOURCE = path.join(ROOT, 'src/lib/icon-nodes.generated.ts')
@@ -155,6 +156,8 @@ export function drift(source = expectedSource()) {
 
 if (process.argv[1] === new URL(import.meta.url).pathname) {
   const nodes = readIconNodes()
+  // Exhaustive against the hub (planning#1409): every gap fails the run, generate and --check alike.
+  failOnGaps('catalog icons', iconGaps(readHubVocabulary(), nodes.keys()))
   const source = expectedSource(nodes)
   if (process.argv.includes('--check')) {
     const problem = drift(source)

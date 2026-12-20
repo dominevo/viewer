@@ -9,6 +9,9 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import {
+  TONE_TOKENS, failOnGaps, paletteGaps, readHubVocabulary, tileKindsWithoutLook, toneSwitchGaps,
+} from './lib/hub-vocabulary.mjs'
 
 const ROOT = process.cwd()
 const SCANNED = ['src', 'app', 'embed/src', 'shared']
@@ -82,10 +85,30 @@ export function scanKindPalette() {
   return hits
 }
 
+const TILE_MODEL = path.join(ROOT, 'src/components/tiles/tile-model.ts')
+
+/** The tones `tonePalette` in tile-model.ts has a `case` for. */
+export function toneCases(source) {
+  const start = source.indexOf('function tonePalette')
+  if (start < 0) throw new Error('tile-model.ts: no tonePalette function')
+  const end = source.indexOf('\n}', start)
+  return [...source.slice(start, end).matchAll(/case '(\w+)':/g)].map((m) => m[1])
+}
+
+/**
+ * Every tile kind is covered (planning#1409): the tones it paints each have a case in tile-model and tokens in the
+ * native palette's tone table. A kind the hub adds with a tone the viewer cannot paint fails here, by name.
+ */
+export function tileKindGaps(vocab, source = fs.readFileSync(TILE_MODEL, 'utf8')) {
+  return [...toneSwitchGaps(vocab, toneCases(source)), ...paletteGaps(vocab, Object.values(TONE_TOKENS).flatMap((t) => Object.values(t)))]
+    .concat(tileKindsWithoutLook(vocab).map((kind) => `tile kind "${kind}" has no tile look`))
+}
+
 const isMain =
   process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 
 if (isMain) {
+  failOnGaps('kind palette', tileKindGaps(readHubVocabulary()))
   const hits = scanKindPalette()
   if (hits.length > 0) {
     console.error(`kind palette: ${hits.length} local kind-colour literal(s)`)

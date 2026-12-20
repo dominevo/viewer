@@ -13,6 +13,7 @@
  */
 import * as fs from 'node:fs'
 import * as path from 'node:path'
+import { failOnGaps, paletteGaps, readHubVocabulary } from './lib/hub-vocabulary.mjs'
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 export const TOKENS_FILE = path.join(ROOT, 'src/theme/tokens.ts')
@@ -44,6 +45,8 @@ export const TOKENS = [
   'live',
   'favourite',
   'onPicture',
+  'neutralFill',
+  'neutralOn',
 ]
 
 /** The `key: '#rrggbb'` entries of one `const <mode>: ColorTokens = { ... }` literal of tokens.ts. */
@@ -101,6 +104,8 @@ export function drift(source = expectedSource()) {
 }
 
 if (process.argv[1] === new URL(import.meta.url).pathname) {
+  // Exhaustive against the hub (planning#1409): a tone a tile kind paints with no carried token fails the run.
+  failOnGaps('native palette', paletteGaps(readHubVocabulary(), TOKENS))
   const source = expectedSource()
   if (process.argv.includes('--check')) {
     const problem = drift(source)
