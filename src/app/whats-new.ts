@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.186',
+    date: '2026-12-20',
+    notes: {
+      en: [
+        'Calendar widgets no longer show events twice.',
+        'Calendar widgets show only the calendars you picked.',
+      ],
+      it: [
+        'I widget calendario non mostrano più gli eventi due volte.',
+        'I widget calendario mostrano solo i calendari che hai scelto.',
+      ],
+    },
+  },
+  {
     version: '0.1.185',
     date: '2026-12-20',
     notes: {
