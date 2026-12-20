@@ -133,8 +133,19 @@ public final class WatchProbeBridge: NSObject, WCSessionDelegate {
   @discardableResult
   func sendCalendarSelection() -> Bool {
     guard let selection = LockCalendarStore.appGroup()?.load() else { return false }
-    return queueLatest(selection.watchBody, kind: LockCalendarSelection.watchKind)
+    guard queueLatest(selection.watchBody, kind: LockCalendarSelection.watchKind) else { return false }
+    lastSentCalendarSelection = selection
+    return true
   }
+
+  /// The watch-state announcement fires on every change of the link; the choice is re-sent only when it differs from
+  /// the last one queued by this process (the first call always sends).
+  private func sendCalendarSelectionIfChanged() {
+    guard let selection = LockCalendarStore.appGroup()?.load(), selection != lastSentCalendarSelection else { return }
+    sendCalendarSelection()
+  }
+
+  private var lastSentCalendarSelection: LockCalendarSelection?
 
   private func queueLatest(_ body: [String: Any], kind: String) -> Bool {
     _ = activate()
@@ -197,7 +208,7 @@ public final class WatchProbeBridge: NSObject, WCSessionDelegate {
     ]
     if let lastContactAt { body["lastContactAt"] = lastContactAt }
     deliver(body)
-    if session.activationState == .activated, session.isPaired, session.isWatchAppInstalled { sendCalendarSelection() }
+    if session.activationState == .activated, session.isPaired, session.isWatchAppInstalled { sendCalendarSelectionIfChanged() }
   }
 
   public func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {

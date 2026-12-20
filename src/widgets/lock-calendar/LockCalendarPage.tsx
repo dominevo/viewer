@@ -83,6 +83,12 @@ export function LockCalendarPage({ onBack }: { readonly onBack: () => void }): R
           />
         </Section>
 
+        {choice.writeFailed ? (
+          <Text style={[styles.footer, { color: colors.danger }]} testID="lock-calendar-write-failed">
+            {t('v2.widgets.lock.writeFailed')}
+          </Text>
+        ) : null}
+
         <Section title={t('v2.widgets.lock.hubSection')}>
           {hub.isError ? (
             <Row icon={Info} label={t('v2.widgets.lock.hubOffline')} last testID="lock-calendar-hub-offline" />

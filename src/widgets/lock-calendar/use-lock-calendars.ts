@@ -5,7 +5,7 @@
  * for the watch.
  */
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { useConnection } from '../../connection/ConnectionProvider.js'
 import { capQuery } from '../../data/cap-query.js'
@@ -61,11 +61,17 @@ export interface LockCalendarChoice {
   /** False until the stored choice is read: the page draws nothing a read could contradict. */
   readonly ready: boolean
   readonly selection: LockCalendarSelection
+  /** The last write failed and the pick was rolled back; cleared by the next update. */
+  readonly writeFailed: boolean
   readonly update: (next: LockCalendarSelection) => void
 }
 
 export function useLockCalendarChoice(): LockCalendarChoice {
   const [state, setState] = useState<{ ready: boolean; selection: LockCalendarSelection }>({ ready: false, selection: EVERYTHING })
+
+  const [writeFailed, setWriteFailed] = useState(false)
+  /** The last choice the native side confirmed: what a failed write returns to. */
+  const stored = useRef<LockCalendarSelection>(EVERYTHING)
 
   useEffect(() => {
     let cancelled = false
@@ -73,7 +79,10 @@ export function useLockCalendarChoice(): LockCalendarChoice {
       try {
         const kit = await import('dominevo-push-kit')
         const selection = parseSelection(await kit.readLockCalendarSelection())
-        if (!cancelled) setState({ ready: true, selection })
+        if (!cancelled) {
+          stored.current = selection
+          setState({ ready: true, selection })
+        }
       } catch (error) {
         log.warn('widgets', 'lock calendar choice read failed', { error: error instanceof Error ? error.message : String(error) })
         if (!cancelled) setState({ ready: true, selection: EVERYTHING })
@@ -84,16 +93,21 @@ export function useLockCalendarChoice(): LockCalendarChoice {
     }
   }, [])
 
+  // The pick shows at once, but it is only kept once the native write answered: a failed write puts the stored value back.
   const update = useCallback((next: LockCalendarSelection): void => {
+    setWriteFailed(false)
     setState({ ready: true, selection: next })
     void (async () => {
       try {
         await (await import('dominevo-push-kit')).writeLockCalendarSelection(serializeSelection(next))
+        stored.current = next
       } catch (error) {
         log.warn('widgets', 'lock calendar choice write failed', { error: error instanceof Error ? error.message : String(error) })
+        setState({ ready: true, selection: stored.current })
+        setWriteFailed(true)
       }
     })()
   }, [])
 
-  return { ready: state.ready, selection: state.selection, update }
+  return { ready: state.ready, selection: state.selection, writeFailed, update }
 }

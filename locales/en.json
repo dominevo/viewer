@@ -4865,7 +4865,8 @@
         "sourceImported": "Imported",
         "sourceAddon": "Calendar add-on",
         "sourcePhone": "This phone",
-        "footer": "Applies to calendar widgets on the lock screen and to Watch complications. Home Screen widgets are not affected."
+        "footer": "Applies to calendar widgets on the lock screen and to Watch complications. Home Screen widgets are not affected.",
+        "writeFailed": "The choice could not be saved on this device. Nothing changed."
       },
       "save": {
         "invalid": "This widget is not complete enough to save. Check the highlighted fields.",

@@ -4865,7 +4865,8 @@
         "sourceImported": "Importato",
         "sourceAddon": "Componente calendario",
         "sourcePhone": "Questo iPhone",
-        "footer": "Vale per i widget calendario del blocco schermo e per le complicazioni del Watch. I widget della schermata Home non sono toccati."
+        "footer": "Vale per i widget calendario del blocco schermo e per le complicazioni del Watch. I widget della schermata Home non sono toccati.",
+        "writeFailed": "Impossibile salvare la scelta su questo dispositivo. Nulla è cambiato."
       },
       "save": {
         "invalid": "Questo widget non è abbastanza completo per essere salvato. Controlla i campi evidenziati.",
