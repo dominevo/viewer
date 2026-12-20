@@ -140,6 +140,12 @@ describe('validDesigns', () => {
     expect(validDesigns(undefined)).toEqual({ designs: [], dropped: 0 })
   })
 
+  it('hands native the parsed design: a field this build does not know is left out, the design is kept', () => {
+    const out = validDesigns([{ ...gauge, futureField: 1 }])
+    expect(out).toEqual({ designs: [gauge], dropped: 0 })
+    expect(out.designs[0]).not.toHaveProperty('futureField')
+  })
+
   it('caps the list at the published maximum', () => {
     const many = Array.from({ length: WIDGET_DESIGNS_MAX + 1 }, (_, i) => ({ ...gauge, id: `w-${i}` }))
     const out = validDesigns(many)
