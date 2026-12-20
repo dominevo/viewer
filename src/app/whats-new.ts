@@ -31,6 +31,24 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.181',
+    date: '2026-12-20',
+    notes: {
+      en: [
+        'The calendar widget has accent and background colour options.',
+        'The calendar widget shows nothing until you choose calendars.',
+        'The designed widget lists the widgets you made in the app.',
+        'A first example widget is created for you.',
+      ],
+      it: [
+        'Il widget calendario ha le opzioni colore di accento e sfondo.',
+        'Il widget calendario resta vuoto finché non scegli i calendari.',
+        'Il widget personalizzato elenca i widget creati nell\'app.',
+        'Viene creato per te un primo widget di esempio.',
+      ],
+    },
+  },
+  {
     version: '0.1.180',
     date: '2026-12-20',
     notes: {
