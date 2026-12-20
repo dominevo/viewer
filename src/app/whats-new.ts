@@ -31,6 +31,24 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.187',
+    date: '2026-12-20',
+    notes: {
+      en: [
+        'Device widgets show every value of a weather station or meter.',
+        'New large Device widget with all values and controls.',
+        'Device pickers group container children and show icons.',
+        'Pick a container first to find its devices faster.',
+      ],
+      it: [
+        'I widget dispositivo mostrano tutti i valori di stazioni e contatori.',
+        'Nuovo widget Dispositivo grande con tutti i valori e i controlli.',
+        'Nei selettori i figli dei container sono raggruppati, con icone.',
+        'Scegli prima un container per trovare i suoi dispositivi.',
+      ],
+    },
+  },
+  {
     version: '0.1.186',
     date: '2026-12-20',
     notes: {
