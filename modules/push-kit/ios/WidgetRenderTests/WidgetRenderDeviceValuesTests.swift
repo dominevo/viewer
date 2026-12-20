@@ -9,14 +9,14 @@ import Testing
 // Written to `WIDGET_RENDER_OUT/device-values`: the Device widget with a weather station (small and medium), and the list
 // and the grid with the station beside a plain light and a vacuum.
 
-private func tile(_ id: Int, _ name: String, icon: String, text: String, tone: WatchTileTone, kind: String) -> WatchTile {
+private func tile(_ id: Int, _ name: String, icon: String, text: String, tone: WatchTileTone, kind: String, runnable: Bool = true) -> WatchTile {
   WatchTile(
     ref: .device(id), authority: id, kind: kind, name: name, stateText: text, value: nil, tone: tone, guarded: false,
-    primary: WatchTileAction(id: "turnOn", label: "Go", confirm: nil, needsInput: false, local: false), primaryGated: false,
-    secondary: [], icon: icon, state: "on")
+    primary: runnable ? WatchTileAction(id: "turnOn", label: "Go", confirm: nil, needsInput: false, local: false) : nil,
+    primaryGated: false, secondary: [], icon: icon, state: "on")
 }
 
-private let station = tile(1, "Weather station", icon: "cloud-sun", text: "21°", tone: .info, kind: "sensor")
+private let station = tile(1, "Weather station", icon: "cloud-sun", text: "21°", tone: .info, kind: "sensor", runnable: false)
 private let light = tile(2, "Desk light", icon: "lightbulb", text: "On · 60%", tone: .warning, kind: "light")
 private let vacuum = tile(3, "Hall vacuum", icon: "bot", text: "Docked", tone: .success, kind: "vacuum")
 
