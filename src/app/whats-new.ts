@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.185',
+    date: '2026-12-20',
+    notes: {
+      en: [
+        'Lock screen and Watch calendar show the day of upcoming events.',
+        'New Watch complication: show a widget you designed on your watch face.',
+      ],
+      it: [
+        'Calendario su blocco schermo e Watch: ora indica il giorno dei prossimi eventi.',
+        'Nuova complicazione Watch: mostra un widget che hai disegnato sul quadrante.',
+      ],
+    },
+  },
+  {
     version: '0.1.184',
     date: '2026-12-20',
     notes: {
