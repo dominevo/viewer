@@ -5869,7 +5869,9 @@
         "calNextName": "Prossimo evento",
         "calNextDescription": "Il tuo prossimo evento con orario e colore del calendario. Tocca per aprire l'app.",
         "calCountdownName": "Conto alla rovescia evento",
-        "calCountdownDescription": "Un anello che si riempie nell'ora prima del prossimo evento, con i minuti rimasti. Tocca per aprire l'app."
+        "calCountdownDescription": "Un anello che si riempie nell'ora prima del prossimo evento, con i minuti rimasti. Tocca per aprire l'app.",
+        "calTodayName": "Eventi di oggi",
+        "calTodayDescription": "I prossimi tre eventi di oggi con i loro orari. Tocca per aprire l'app."
       }
     },
     "widget": {

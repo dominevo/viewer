@@ -6,13 +6,14 @@ import Foundation
 
 public enum WidgetCalendarComplications {
   public enum Kind: String, CaseIterable, Sendable {
-    case nextEvent, countdown
+    case nextEvent, countdown, today
 
     /// The WidgetKit kind of the complication.
     public var widgetKind: String {
       switch self {
       case .nextEvent: return "DominevoWatchCalendarNext"
       case .countdown: return "DominevoWatchCalendarCountdown"
+      case .today: return "DominevoWatchCalendarToday"
       }
     }
 
@@ -21,6 +22,7 @@ public enum WidgetCalendarComplications {
       switch self {
       case .nextEvent: return [.accessoryRectangular, .accessoryInline]
       case .countdown: return [.accessoryCircular, .accessoryCorner]
+      case .today: return [.accessoryRectangular]
       }
     }
   }
@@ -98,6 +100,7 @@ public enum WidgetCalendarComplications {
     switch kind {
     case .nextEvent: return [.accessoryRectangular: nextRectangular, .accessoryInline: nextInline]
     case .countdown: return [.accessoryCircular: countdownCircular, .accessoryCorner: countdownCorner]
+    case .today: return [.accessoryRectangular: todayRectangular]
     }
   }
 
@@ -126,6 +129,24 @@ public enum WidgetCalendarComplications {
         {"kind":"column","space":"none","children":[
           \(text("$.title", size: "s", weight: "semibold", extra: shrink)),
           \(text("$.range", size: "xs", ink: "muted", extra: shrink))]}]},
+      "empty":\(empty)}]}
+    """
+  }
+
+  // MARK: Today
+
+  /// The header, then the next three events still to come today: the calendar colour, the start, the title.
+  private static var todayRectangular: String {
+    """
+    {"kind":"column","space":"xs","children":[
+     {"kind":"row","space":"xs","align":"center","children":[
+       {"kind":"icon","key":"calendar","size":"xs","ink":"primary"},
+       \(text("cal.todayLabel", size: "xs", weight: "semibold", ink: "primary"))]},
+     {"kind":"list","of":"cal.today","axis":"column","space":"none","limit":3,
+      "item":{"kind":"row","space":"xs","align":"center","children":[
+        {"kind":"swatch","ink":"data","size":"xs"},
+        \(text("$.when", size: "xs", ink: "muted")),
+        \(text("$.title", size: "xs", extra: shrink))]},
       "empty":\(empty)}]}
     """
   }

@@ -155,6 +155,35 @@ struct WidgetCalendarComplicationTests {
     #expect(complicationWords(drawn) == ["15:00 Dentist"])
   }
 
+  // MARK: Today
+
+  @Test("today: the header and the next three events still to come today, with the running one first")
+  func todayThree() {
+    let drawn = complicationDraw(.today, .accessoryRectangular, events: [
+      complicationEvent("0", "Old", hour: 8), complicationEvent("1", "Standup", hour: 11, hours: 1, color: "#111111"),
+      complicationEvent("2", "Dentist", hour: 15.5, color: "#222222"), complicationEvent("3", "Gym", hour: 18),
+      complicationEvent("4", "Dinner", hour: 20), complicationEvent("5", "Tomorrow", hour: 9, days: 1),
+      complicationEvent("6", "Holiday", hour: 0, hours: 24, allDay: true),
+    ])
+    #expect(complicationWords(drawn) == ["Today", "now", "Standup", "15:30", "Dentist", "18:00", "Gym"])
+    #expect(complicationInks(drawn) == [.hex("#111111"), .hex("#222222"), .hex("#336699")])
+  }
+
+  @Test("today: tomorrow's events and all-day events are not today's list")
+  func todayStopsAtMidnight() {
+    let drawn = complicationDraw(.today, .accessoryRectangular, events: [
+      complicationEvent("1", "Dentist", hour: 15.5), complicationEvent("5", "Tomorrow", hour: 9, days: 1),
+      complicationEvent("6", "Holiday", hour: 0, hours: 24, allDay: true),
+    ])
+    #expect(complicationWords(drawn) == ["Today", "15:30", "Dentist"])
+  }
+
+  @Test("today: with nothing left today only the header and the empty text show")
+  func todayEmpty() {
+    let drawn = complicationDraw(.today, .accessoryRectangular, events: [complicationEvent("1", "Tomorrow", hour: 9, days: 1)])
+    #expect(complicationWords(drawn) == ["Today", "Nothing scheduled"])
+  }
+
   // MARK: Countdown
 
   private func ring(_ draw: WidgetDraw) -> Double? {

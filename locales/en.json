@@ -5869,7 +5869,9 @@
         "calNextName": "Next event",
         "calNextDescription": "Your next event with its time and calendar colour. Tap to open the app.",
         "calCountdownName": "Event countdown",
-        "calCountdownDescription": "A ring that fills in the hour before your next event, with the minutes left. Tap to open the app."
+        "calCountdownDescription": "A ring that fills in the hour before your next event, with the minutes left. Tap to open the app.",
+        "calTodayName": "Today's events",
+        "calTodayDescription": "The next three events of today with their times. Tap to open the app."
       }
     },
     "widget": {

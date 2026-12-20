@@ -11,6 +11,8 @@ public struct CalendarGlance: Equatable, Sendable {
   /// What a countdown counts toward: the first timed event that has not ended, on any day (an all-day event has no
   /// clock to count). nil: nothing is coming.
   public let countdown: CalendarEventItem?
+  /// The timed events still to come or running today, in order.
+  public let today: [CalendarEventItem]
 
   /// How long before a start the countdown ring begins to fill.
   public static let countdownWindow: TimeInterval = 3600
@@ -22,7 +24,7 @@ public struct CalendarGlance: Equatable, Sendable {
       $0.allDay && CalendarLayout.touches($0, dayStart: calendar.startOfDay(for: now), nextDay: tomorrow)
     }
     let next = timed.first { $0.start < tomorrow } ?? allDay.first ?? timed.first
-    return CalendarGlance(now: now, next: next, countdown: timed.first)
+    return CalendarGlance(now: now, next: next, countdown: timed.first, today: timed.filter { $0.start < tomorrow })
   }
 
   /// A countdown at one instant. While the event is upcoming the ring FILLS across the window before its start (empty
@@ -62,7 +64,10 @@ public enum WidgetCalendarGlanceSource {
       let range = event.allDay ? when : "\(time(event.start)) – \(time(event.end))"
       return ["title": .text(event.title), "when": .text(when), "range": .text(range), "line": .text("\(when) \(event.title)"), "color": .color(event.colorHex)]
     }
-    let record: WidgetItem = ["nextLabel": .text(CalendarText.next(preferredLanguages: languages))]
+    let record: WidgetItem = [
+      "nextLabel": .text(CalendarText.next(preferredLanguages: languages)),
+      "todayLabel": .text(CalendarText.today(preferredLanguages: languages)),
+    ]
     func countdown(_ event: CalendarEventItem) -> WidgetItem {
       let count = glance.reading(of: event)
       let value = count.minutes.map { String($0) } ?? time(event.start)
@@ -75,6 +80,10 @@ public enum WidgetCalendarGlanceSource {
     return (record, [
       "next": glance.next.map { [next($0)] } ?? [],
       "countdown": glance.countdown.map { [countdown($0)] } ?? [],
+      "today": glance.today.map { event in
+        let when = glance.isRunning(event) ? CalendarText.now(preferredLanguages: languages) : time(event.start)
+        return ["title": .text(event.title), "when": .text(when), "color": .color(event.colorHex)]
+      },
     ])
   }
 }

@@ -134,6 +134,20 @@ struct NextEventComplicationWidget: Widget {
   }
 }
 
+struct TodayComplicationWidget: Widget {
+  var body: some WidgetConfiguration {
+    AppIntentConfiguration(
+      kind: WidgetCalendarComplications.Kind.today.widgetKind, intent: CalendarComplicationIntent.self,
+      provider: CalendarComplicationProvider(kind: .today)
+    ) {
+      CalendarComplicationView(entry: $0)
+    }
+    .configurationDisplayName(WatchComplicationText.text(.calTodayName))
+    .description(WatchComplicationText.text(.calTodayDescription))
+    .supportedFamilies([.accessoryRectangular])
+  }
+}
+
 struct CountdownComplicationWidget: Widget {
   var body: some WidgetConfiguration {
     AppIntentConfiguration(

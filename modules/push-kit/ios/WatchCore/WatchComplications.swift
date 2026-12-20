@@ -428,6 +428,7 @@ public enum WatchComplicationText {
     case talkName, talkDescription, talkFallbackName, chooseTarget, parameterTarget, talkTargetTypeName
     case runningNotRunning, runningFinished, runningEnds, runningEnergy, runningName, runningDescription
     case calNextName, calNextDescription, calCountdownName, calCountdownDescription
+    case calTodayName, calTodayDescription
   }
 
   public static func text(
@@ -445,6 +446,8 @@ public enum WatchComplicationText {
     case .calNextDescription: return t("calNextDescription")
     case .calCountdownName: return t("calCountdownName")
     case .calCountdownDescription: return t("calCountdownDescription")
+    case .calTodayName: return t("calTodayName")
+    case .calTodayDescription: return t("calTodayDescription")
     case .appName: return t("appName")
     case .unknown: return t("unknown")
     case .chooseDevice: return t("chooseDevice")
