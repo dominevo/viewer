@@ -17,8 +17,13 @@ public struct WidgetDesignStore {
   }
 
   /// An absent or unreadable file is an empty list: a widget then asks to pick a design, it never fails.
-  public func load() -> WidgetDesignList {
-    (try? Data(contentsOf: url)).flatMap(WidgetDesignList.decode) ?? WidgetDesignList(designs: [])
+  public func load() -> WidgetDesignList { read().list ?? WidgetDesignList(designs: []) }
+
+  /// What the file holds, with the reason when it holds nothing: the widget logs it (a reason, never a name).
+  public func read() -> WidgetDesignRead {
+    guard let data = try? Data(contentsOf: url) else { return .noFile }
+    guard let list = WidgetDesignList.decode(data) else { return .unreadable }
+    return list.designs.isEmpty ? .empty(list) : .designs(list)
   }
 
   @discardableResult

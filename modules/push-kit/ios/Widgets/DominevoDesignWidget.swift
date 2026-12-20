@@ -29,17 +29,27 @@ struct DesignEntity: AppEntity {
 
 enum DesignList {
   /// The designs the app wrote. A store that cannot be opened is an empty list, never made-up designs.
-  static func current() -> [WidgetDesign] { WidgetDesignStore.appGroup()?.load().designs ?? [] }
+  /// `trace`: the call site, logged with the reason when the list is empty (a reason only, never a design name).
+  static func current(trace: String? = nil) -> [WidgetDesign] {
+    let read = WidgetDesignStore.appGroup()?.read()
+    let designs = read?.list?.designs ?? []
+    if designs.isEmpty, let trace {
+      let pick = WidgetDesignPick.resolve(read: read, pickedId: nil)
+      DesignHub.log.warning("design widget \(trace) empty", ["reason": pick.reason])
+      DesignHub.log.flush()
+    }
+    return designs
+  }
 }
 
 struct DesignQuery: EntityQuery {
   /// A configured design keeps its pick whether or not the list still holds it (the entry then asks to pick again).
   func entities(for identifiers: [String]) async throws -> [DesignEntity] {
-    DesignList.current().filter { identifiers.contains($0.id) }.map(DesignEntity.init)
+    DesignList.current(trace: "picker lookup").filter { identifiers.contains($0.id) }.map(DesignEntity.init)
   }
 
   func suggestedEntities() async throws -> [DesignEntity] {
-    DesignList.current().map(DesignEntity.init)
+    DesignList.current(trace: "picker").map(DesignEntity.init)
   }
 }
 
@@ -64,11 +74,14 @@ struct DesignEntry: TimelineEntry {
   let tap: WidgetTapPlan
   /// The key the calendar's arrows keep their offset under.
   let offsetKey: String
+  /// With no design: there is none to pick (the empty state says to create one in the app), not "pick one".
+  let asksToCreate: Bool
 
   init(
     date: Date, design: WidgetDesign?, data: WidgetData = WidgetData(), sizeClass: WidgetSizeClass = .small,
-    tap: WidgetTapPlan = .open, offsetKey: String = ""
+    tap: WidgetTapPlan = .open, offsetKey: String = "", asksToCreate: Bool = false
   ) {
+    self.asksToCreate = asksToCreate
     self.date = date
     self.design = design
     self.data = data
@@ -170,14 +183,17 @@ struct DesignProvider: AppIntentTimelineProvider {
 
   func timeline(for configuration: DesignWidgetIntent, in context: Context) async -> Timeline<DesignEntry> {
     let sizeClass = DesignTimeline.sizeClass(context.family)
-    guard let id = configuration.design?.id,
-      let design = DesignList.current().first(where: { $0.id == id })
-    else { return DesignTimeline.empty(sizeClass) }
+    let pick = WidgetDesignPick.resolve(read: WidgetDesignStore.appGroup()?.read(), pickedId: configuration.design?.id)
+    guard case .picked(let design) = pick else {
+      DesignHub.log.warning("design widget placeholder", ["reason": pick.reason])
+      DesignHub.log.flush()
+      return DesignTimeline.empty(sizeClass, asksToCreate: pick.asksToCreate)
+    }
     return await DesignTimeline.build(design, offsetKey: DesignCalendar.offsetKey(design.id), family: context.family)
   }
 
   func recommendations() -> [AppIntentRecommendation<DesignWidgetIntent>] {
-    DesignList.current().map { design in
+    DesignList.current(trace: "recommendations").map { design in
       let intent = DesignWidgetIntent()
       intent.design = DesignEntity(design)
       return AppIntentRecommendation(intent: intent, description: Text(design.name))
@@ -191,9 +207,9 @@ enum DesignTimeline {
   /// How often the values are read again. The system decides the real cadence; this is the earliest it is asked for.
   static let refreshInterval: TimeInterval = 15 * 60
 
-  static func empty(_ sizeClass: WidgetSizeClass) -> Timeline<DesignEntry> {
+  static func empty(_ sizeClass: WidgetSizeClass, asksToCreate: Bool = false) -> Timeline<DesignEntry> {
     let now = Date()
-    return Timeline(entries: [DesignEntry(date: now, design: nil, sizeClass: sizeClass)], policy: .after(now.addingTimeInterval(refreshInterval)))
+    return Timeline(entries: [DesignEntry(date: now, design: nil, sizeClass: sizeClass, asksToCreate: asksToCreate)], policy: .after(now.addingTimeInterval(refreshInterval)))
   }
 
   /// `offsetKey`: where the calendar arrows of this widget keep their offset.
@@ -397,7 +413,7 @@ struct DesignEntryView: View {
             WidgetBackdrop.view(interpreter: interpreter, draw: draw, scheme: colorScheme, accessory: accessory, sizeClass: entry.sizeClass)
           }
       } else {
-        Text(WidgetText.pickDesign())
+        Text(entry.asksToCreate ? WidgetText.createInApp() : WidgetText.pickDesign())
           .font(.footnote)
           .containerBackground(.fill.tertiary, for: .widget)
       }

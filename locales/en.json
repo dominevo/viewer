@@ -5915,6 +5915,7 @@
         "calendarToday": "Today"
       },
       "pickDesign": "Choose a widget",
+      "createInApp": "Create a widget in the Dominevo app",
       "unsupported": "Not supported in this version",
       "state": {
         "on": "On",

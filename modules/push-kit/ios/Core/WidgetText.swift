@@ -6,6 +6,11 @@ public enum WidgetText {
     NativeText.text("widget.pickDesign", [:], preferredLanguages: preferredLanguages)
   }
 
+  /// The empty state of the design widget when the app has written no design to pick from.
+  public static func createInApp(preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    NativeText.text("widget.createInApp", [:], preferredLanguages: preferredLanguages)
+  }
+
   public static func unsupported(preferredLanguages: [String] = Locale.preferredLanguages) -> String {
     NativeText.text("widget.unsupported", [:], preferredLanguages: preferredLanguages)
   }
