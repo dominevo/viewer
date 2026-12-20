@@ -7,6 +7,7 @@ import type { WidgetFamily } from './widget-templates.js'
 import { CatalogIcon } from '../../components/CatalogIcon.js'
 import { Camera } from '../../lib/icons.js'
 import { paletteRoleColor } from '../../theme/palette-roles.js'
+import { scaleColor, type GaugeScale } from './gauge-scale.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 import { visibleRows, type PreviewContent } from './preview-content.js'
@@ -21,7 +22,10 @@ export interface WidgetFamilyPreviewProps {
 const ARC_SWEEP = 270
 const ARC_START = 90 + (360 - ARC_SWEEP) / 2
 
-function arcPath(size: number, stroke: number, fraction: number): string {
+/** The gradient is drawn as this many short arcs, each in the scale's colour at its middle. */
+const GRADIENT_SEGMENTS = 24
+
+function arcPath(size: number, stroke: number, fraction: number, from = 0): string {
   const radius = (size - stroke) / 2
   const center = size / 2
   const point = (deg: number): string => {
@@ -29,8 +33,8 @@ function arcPath(size: number, stroke: number, fraction: number): string {
     return `${String(center + radius * Math.cos(rad))} ${String(center + radius * Math.sin(rad))}`
   }
   const end = ARC_START + ARC_SWEEP * Math.min(Math.max(fraction, 0.001), 1)
-  const large = ARC_SWEEP * fraction > 180 ? 1 : 0
-  return `M ${point(ARC_START)} A ${String(radius)} ${String(radius)} 0 ${String(large)} 1 ${point(end)}`
+  const large = ARC_SWEEP * (fraction - from) > 180 ? 1 : 0
+  return `M ${point(ARC_START + ARC_SWEEP * from)} A ${String(radius)} ${String(radius)} 0 ${String(large)} 1 ${point(end)}`
 }
 
 interface GaugeProps {
@@ -39,17 +43,47 @@ interface GaugeProps {
   readonly fraction: number | null
   readonly track: string
   readonly fill: string
+  /** The colour scale (planning#1412); without one the arc is `fill`. */
+  readonly scale?: GaugeScale
   readonly children?: React.ReactNode
 }
 
-function Gauge({ size, stroke, fraction, track, fill, children }: GaugeProps): React.JSX.Element {
+function GaugeFill({ size, stroke, fraction, fill, scale }: Pick<GaugeProps, 'size' | 'stroke' | 'scale'> & { readonly fraction: number; readonly fill: string }): React.JSX.Element {
+  const { colors } = useTheme()
+  if (scale === undefined) {
+    return <Path d={arcPath(size, stroke, fraction)} stroke={fill} strokeWidth={stroke} strokeLinecap="round" fill="none" />
+  }
+  if (scale.mode === 'value') {
+    return <Path d={arcPath(size, stroke, fraction)} stroke={scaleColor(colors, scale, fraction)} strokeWidth={stroke} strokeLinecap="round" fill="none" />
+  }
+  // The shading spans the whole range; only the filled part of it shows, so the segments stop at the fraction.
+  const count = Math.max(1, Math.ceil(GRADIENT_SEGMENTS * fraction))
+  return (
+    <>
+      {Array.from({ length: count }, (_, index) => {
+        const from = (fraction * index) / count
+        const to = (fraction * (index + 1)) / count
+        return (
+          <Path
+            key={index}
+            d={arcPath(size, stroke, to, from)}
+            stroke={scaleColor(colors, scale, (from + to) / 2)}
+            strokeWidth={stroke}
+            strokeLinecap={index === 0 || index === count - 1 ? 'round' : 'butt'}
+            fill="none"
+          />
+        )
+      })}
+    </>
+  )
+}
+
+function Gauge({ size, stroke, fraction, track, fill, scale, children }: GaugeProps): React.JSX.Element {
   return (
     <View style={[styles.gauge, { width: size, height: size }]}>
       <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
         <Path d={arcPath(size, stroke, 1)} stroke={track} strokeWidth={stroke} strokeLinecap="round" fill="none" />
-        {fraction === null ? null : (
-          <Path d={arcPath(size, stroke, fraction)} stroke={fill} strokeWidth={stroke} strokeLinecap="round" fill="none" />
-        )}
+        {fraction === null ? null : <GaugeFill size={size} stroke={stroke} fraction={fraction} fill={fill} scale={scale} />}
       </Svg>
       {children}
     </View>

@@ -25,7 +25,7 @@ public enum WatchDesignList {
     switch node {
     case .stack(_, _, _, _, let children): return children.allSatisfy(roundLegible)
     case .spacer, .text, .icon, .value: return true
-    case .gauge(_, let style, _, _, let center, _):
+    case .gauge(_, let style, _, _, let center, _, _):
       return (style == .ring || style == .full) && (center.map(roundLegible) ?? true)
     case .button(let action, _, let child): return action == .deviceRun && roundLegible(child)
     default: return false

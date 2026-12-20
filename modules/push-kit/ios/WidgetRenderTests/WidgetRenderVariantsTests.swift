@@ -23,9 +23,10 @@ private func document(place: String, family: String, tree: String) -> String {
   """
 }
 
-private func gauge(_ style: String, marker: Bool = false, size: String = "xl", centre: String = "l") -> String {
-  """
-  {"kind":"gauge","bind":"main","style":"\(style)","size":"\(size)","marker":\(marker),
+private func gauge(_ style: String, marker: Bool = false, size: String = "xl", centre: String = "l", scale: String? = nil) -> String {
+  let scaled = scale.map { #""scale":\#($0),"# } ?? ""
+  return """
+  {"kind":"gauge","bind":"main","style":"\(style)","size":"\(size)","marker":\(marker),\(scaled)
    "center":{"kind":"text","bind":"main.number","size":"\(centre)","weight":"semibold","shrink":true}}
   """
 }
@@ -61,6 +62,11 @@ private func variants() -> [Variant] {
   for style in ["line", "area", "extremes", "bars"] {
     all.append(Variant(name: "spark-\(style)-medium", family: .medium, tree: sparkline(style)))
   }
+  let gradient = #"{"mode":"gradient","from":"info","mid":"warning","to":"danger"}"#
+  let solid = #"{"mode":"value","from":"success","mid":"warning","to":"danger"}"#
+  all.append(Variant(name: "gauge-ring-gradient-small", family: .small, tree: gauge("ring", marker: true, scale: gradient)))
+  all.append(Variant(name: "gauge-full-value-small", family: .small, tree: gauge("full", scale: solid)))
+  all.append(Variant(name: "gauge-bar-gradient-small", family: .small, tree: gauge("bar", scale: gradient)))
   all.append(Variant(name: "watch-ring", family: .accessoryCircular, tree: gauge("ring", marker: true, size: "l", centre: "s")))
   all.append(Variant(name: "watch-full", family: .accessoryCircular, tree: gauge("full", size: "l", centre: "s")))
   all.append(Variant(name: "watch-rectangular", family: .accessoryRectangular, tree: gauge("zones", size: "s")))

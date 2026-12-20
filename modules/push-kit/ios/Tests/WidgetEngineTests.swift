@@ -90,7 +90,7 @@ struct WidgetDocumentTests {
     case .stack(_, _, _, _, let children), .grid(_, _, _, let children): return children.contains(where: containsNotice)
     case .list(_, _, _, _, _, _, _, let item, let overflow, let empty):
       return [item, overflow, empty].compactMap { $0 }.contains(where: containsNotice)
-    case .gauge(_, _, _, _, let center, _): return center.map(containsNotice) ?? false
+    case .gauge(_, _, _, _, let center, _, _): return center.map(containsNotice) ?? false
     case .button(_, _, let child): return containsNotice(child)
     default: return false
     }

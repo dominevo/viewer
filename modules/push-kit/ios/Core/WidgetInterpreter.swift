@@ -72,6 +72,43 @@ public struct DrawGaugeLook: Equatable, Sendable {
   public let style: WidgetGaugeStyle
   public let marker: Bool
   public let zones: [DrawGaugeZone]
+  /// The colour scale of a ring, full ring or bar; nil draws the gauge's own ink.
+  public let scale: DrawGaugeScale?
+
+  public init(style: WidgetGaugeStyle, marker: Bool, zones: [DrawGaugeZone], scale: DrawGaugeScale? = nil) {
+    self.style = style
+    self.marker = marker
+    self.zones = zones
+    self.scale = scale
+  }
+}
+
+/// A gauge's colour scale with its roles resolved. The colours come from the palette at paint time, so a dark or light
+/// scheme (and a future palette) is followed.
+public struct DrawGaugeScale: Equatable, Sendable {
+  public let mode: WidgetGaugeScaleMode
+  public let from: PaletteRole
+  public let mid: PaletteRole?
+  public let to: PaletteRole
+
+  /// The scale's colour at `position` (0...1, clamped): from at 0, mid at 0.5 when there is one, to at 1.
+  public func color(at position: Double, in palette: Palette) -> PaletteColor {
+    let t = min(max(position, 0), 1)
+    let start = from.color(in: palette), end = to.color(in: palette)
+    guard let mid = mid?.color(in: palette) else { return end.mixed(over: start, amount: t) }
+    return t <= 0.5 ? mid.mixed(over: start, amount: t * 2) : end.mixed(over: mid, amount: (t - 0.5) * 2)
+  }
+
+  /// Resolves the role names through the shared palette. A name it does not know ignores the whole scale (the gauge's own
+  /// colour applies) and the reason is returned for the log.
+  public static func resolve(_ scale: WidgetGaugeScale) -> (scale: DrawGaugeScale?, reason: String?) {
+    func role(_ name: String) -> PaletteRole? { PaletteRole.named(name) }
+    let mid = scale.mid.map(role)
+    guard let from = role(scale.from) else { return (nil, "unknown role \(scale.from)") }
+    guard let to = role(scale.to) else { return (nil, "unknown role \(scale.to)") }
+    if let name = scale.mid, mid.flatMap({ $0 }) == nil { return (nil, "unknown role \(name)") }
+    return (DrawGaugeScale(mode: scale.mode, from: from, mid: mid.flatMap { $0 }, to: to), nil)
+  }
 }
 
 /// A marked extreme of a series: where it is and its value as text (in the display unit).
@@ -380,7 +417,7 @@ public struct WidgetInterpreter {
       return .icon(key: iconKey(asked), size: size, ink: ink(tint, item: item))
     case .value(let bind, let unit, let size, let weight, let tint):
       return .text(valueText(bind, unit: unit, item: item), size: size, weight: weight, ink: ink(tint, item: item), lines: 1, shrink: true)
-    case .gauge(let bind, let style, let size, let tint, let center, let marker):
+    case .gauge(let bind, let style, let size, let tint, let center, let marker, let colours):
       let key = bind.split(separator: ".").first.map(String.init) ?? bind
       // A value source gives its range; any other bind is a number field of a record or an item, already 0...1 (a
       // calendar's countdown: how far through the window the clock is).
@@ -393,8 +430,16 @@ public struct WidgetInterpreter {
       } else {
         fraction = number(bind, item: item).flatMap { WidgetGauge.fraction(value: $0, min: 0, max: 1) }
       }
+      var scale: DrawGaugeScale?
+      if let colours, style != .zones {
+        let resolved = DrawGaugeScale.resolve(colours)
+        scale = resolved.scale
+        if let reason = resolved.reason {
+          log.warning("gauge colour scale ignored: \(reason)", ["design": design.id, "bind": bind])
+        }
+      }
       return .gauge(
-        fraction: fraction, look: DrawGaugeLook(style: style, marker: marker, zones: zones), size: size,
+        fraction: fraction, look: DrawGaugeLook(style: style, marker: marker, zones: zones, scale: scale), size: size,
         ink: ink(tint, item: item), center: center.map { resolve($0, item: item) })
     case .sparkline(let bind, let tint, let size, let style):
       return sparkline(bind, style: style, ink: ink(tint, item: item), size: size, item: item)

@@ -339,9 +339,24 @@ struct WidgetDrawView: View {
 
   private func gauge(fraction: Double?, look: DrawGaugeLook, size: WidgetSize, ink: DrawInk, center: WidgetDraw?) -> AnyView {
     switch look.style {
-    case .bar: return bar(fraction: fraction, ink: ink, zones: [], knob: false)
-    case .zones: return bar(fraction: fraction, ink: ink, zones: look.zones, knob: true)
+    case .bar: return bar(fraction: fraction, ink: ink, zones: [], knob: false, scale: look.scale)
+    case .zones: return bar(fraction: fraction, ink: ink, zones: look.zones, knob: true, scale: nil)
     case .ring, .full: return dial(fraction: fraction, look: look, size: size, ink: ink, center: center)
+    }
+  }
+
+  /// What the filled part of a gauge is painted with: the gauge's ink, or its colour scale. `gradient` lays the scale along the
+  /// whole range (`gradient` is the track-long shading, so the fill ends in the colour of where the value sits); `value` is
+  /// one solid colour read at the fraction.
+  private func fillStyle(_ scale: DrawGaugeScale?, fraction: Double, ink: DrawInk, gradient: (Gradient) -> AnyShapeStyle) -> AnyShapeStyle {
+    guard let scale else { return AnyShapeStyle(color(ink)) }
+    switch scale.mode {
+    case .value: return AnyShapeStyle(scale.color(at: fraction, in: palette).swiftUI)
+    case .gradient:
+      var stops = [Gradient.Stop(color: scale.from.color(in: palette).swiftUI, location: 0)]
+      if let mid = scale.mid { stops.append(Gradient.Stop(color: mid.color(in: palette).swiftUI, location: 0.5)) }
+      stops.append(Gradient.Stop(color: scale.to.color(in: palette).swiftUI, location: 1))
+      return gradient(Gradient(stops: stops))
     }
   }
 
@@ -356,10 +371,21 @@ struct WidgetDrawView: View {
       ZStack {
         if full {
           GaugeRing(fraction: 1).stroke(palette.border.swiftUI, style: StrokeStyle(lineWidth: line))
-          if let fraction { GaugeRing(fraction: fraction).stroke(color(ink), style: StrokeStyle(lineWidth: line, lineCap: .round)) }
+          if let fraction {
+            let paint = fillStyle(look.scale, fraction: fraction, ink: ink) {
+              AnyShapeStyle(AngularGradient(gradient: $0, center: .center, startAngle: .degrees(-90), endAngle: .degrees(270)))
+            }
+            GaugeRing(fraction: fraction).stroke(paint, style: StrokeStyle(lineWidth: line, lineCap: .round))
+          }
         } else {
           GaugeArc(fraction: 1).stroke(palette.border.swiftUI, style: StrokeStyle(lineWidth: line, lineCap: .round))
-          if let fraction { GaugeArc(fraction: fraction).stroke(color(ink), style: StrokeStyle(lineWidth: line, lineCap: .round)) }
+          if let fraction {
+            let paint = fillStyle(look.scale, fraction: fraction, ink: ink) {
+              AnyShapeStyle(
+                AngularGradient(gradient: $0, center: .center, startAngle: .degrees(GaugeArc.start), endAngle: .degrees(GaugeArc.start + GaugeArc.sweep)))
+            }
+            GaugeArc(fraction: fraction).stroke(paint, style: StrokeStyle(lineWidth: line, lineCap: .round))
+          }
         }
         if look.marker, let fraction, !full {
           let end = GaugeArc.end(of: fraction, in: drawn)
@@ -373,7 +399,7 @@ struct WidgetDrawView: View {
   }
 
   /// A capsule track filled to the fraction; a zones bar paints its bands in their roles and sits a knob on the value.
-  private func bar(fraction: Double?, ink: DrawInk, zones: [DrawGaugeZone], knob: Bool) -> AnyView {
+  private func bar(fraction: Double?, ink: DrawInk, zones: [DrawGaugeZone], knob: Bool, scale: DrawGaugeScale?) -> AnyView {
     let height = WidgetScale.barHeight
     return AnyView(
       GeometryReader { proxy in
@@ -381,7 +407,14 @@ struct WidgetDrawView: View {
         ZStack(alignment: .leading) {
           if zones.isEmpty {
             Capsule().fill(palette.border.swiftUI)
-            if let fraction { Capsule().fill(color(ink)).frame(width: width * CGFloat(min(max(fraction, 0), 1))) }
+            if let fraction {
+              let paint = fillStyle(scale, fraction: fraction, ink: ink) {
+                AnyShapeStyle(LinearGradient(gradient: $0, startPoint: .leading, endPoint: .trailing))
+              }
+              // The shading spans the whole track; only the filled part of it shows.
+              Capsule().fill(paint).frame(width: width, height: height)
+                .mask(alignment: .leading) { Capsule().frame(width: width * CGFloat(min(max(fraction, 0), 1)), height: height) }
+            }
           } else {
             HStack(spacing: 0) {
               ForEach(Array(zones.enumerated()), id: \.offset) { _, zone in
