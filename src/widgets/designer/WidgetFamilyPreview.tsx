@@ -48,11 +48,15 @@ interface GaugeProps {
   readonly children?: React.ReactNode
 }
 
-function GaugeFill({ size, stroke, fraction, fill, scale }: Pick<GaugeProps, 'size' | 'stroke' | 'scale'> & { readonly fraction: number; readonly fill: string }): React.JSX.Element {
+type GaugeFillProps = Pick<GaugeProps, 'size' | 'stroke'> & { readonly fraction: number; readonly fill: string }
+
+/** The filled arc in the gauge's own ink, the path every gauge without a scale takes. */
+function InkFill({ size, stroke, fraction, fill }: GaugeFillProps): React.JSX.Element {
+  return <Path d={arcPath(size, stroke, fraction)} stroke={fill} strokeWidth={stroke} strokeLinecap="round" fill="none" />
+}
+
+function ScaledFill({ size, stroke, fraction, scale }: Omit<GaugeFillProps, 'fill'> & { readonly scale: GaugeScale }): React.JSX.Element {
   const { colors } = useTheme()
-  if (scale === undefined) {
-    return <Path d={arcPath(size, stroke, fraction)} stroke={fill} strokeWidth={stroke} strokeLinecap="round" fill="none" />
-  }
   if (scale.mode === 'value') {
     return <Path d={arcPath(size, stroke, fraction)} stroke={scaleColor(colors, scale, fraction)} strokeWidth={stroke} strokeLinecap="round" fill="none" />
   }
@@ -83,7 +87,11 @@ function Gauge({ size, stroke, fraction, track, fill, scale, children }: GaugePr
     <View style={[styles.gauge, { width: size, height: size }]}>
       <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
         <Path d={arcPath(size, stroke, 1)} stroke={track} strokeWidth={stroke} strokeLinecap="round" fill="none" />
-        {fraction === null ? null : <GaugeFill size={size} stroke={stroke} fraction={fraction} fill={fill} scale={scale} />}
+        {fraction === null ? null : scale === undefined ? (
+          <InkFill size={size} stroke={stroke} fraction={fraction} fill={fill} />
+        ) : (
+          <ScaledFill size={size} stroke={stroke} fraction={fraction} scale={scale} />
+        )}
       </Svg>
       {children}
     </View>
@@ -133,7 +141,7 @@ export function WidgetFamilyPreview({ family, content, testID }: WidgetFamilyPre
         ))}
       </View>
     ) : content.isGauge ? (
-      <Gauge size={110} stroke={10} fraction={content.fraction} track={colors.border} fill={accent}>
+      <Gauge size={110} stroke={10} fraction={content.fraction} track={colors.border} fill={accent} scale={content.scale}>
         <Text style={[styles.gaugeNumber, { color: text }]} numberOfLines={1}>{content.number}</Text>
         {content.unit === null ? null : <Text style={[styles.tiny, { color: muted }]}>{content.unit}</Text>}
       </Gauge>
@@ -169,7 +177,7 @@ export function WidgetFamilyPreview({ family, content, testID }: WidgetFamilyPre
     ) : (
       <View style={styles.rowCenter}>
         {content.isGauge ? (
-          <Gauge size={96} stroke={9} fraction={content.fraction} track={colors.border} fill={accent}>
+          <Gauge size={96} stroke={9} fraction={content.fraction} track={colors.border} fill={accent} scale={content.scale}>
             <Text style={[styles.gaugeNumber, { color: text }]} numberOfLines={1}>{content.number}</Text>
           </Gauge>
         ) : icon(40, accent)}
@@ -181,7 +189,7 @@ export function WidgetFamilyPreview({ family, content, testID }: WidgetFamilyPre
     )
   } else if (family === 'accessoryCircular') {
     body = content.isGauge ? (
-      <Gauge size={64} stroke={5} fraction={content.fraction} track={colors.border} fill={colors.onPicture}>
+      <Gauge size={64} stroke={5} fraction={content.fraction} track={colors.border} fill={colors.onPicture} scale={content.scale}>
         <Text style={[styles.gaugeNumber, { color: text }]} numberOfLines={1}>{content.number}</Text>
       </Gauge>
     ) : content.template === 'device-state' || content.isSnapshot ? (

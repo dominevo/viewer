@@ -5,6 +5,7 @@
  * unit. It applies the decimals; it does NOT convert units (the renderer does, from the raw reading), so a unit
  * override shows the hub's own unit here. The nothing-picked state shows a dash.
  */
+import type { GaugeScale } from './gauge-scale.js'
 import { MULTI_ROW_LIMIT, colorChoiceOf, WIDGET_COLOR_CHOICES } from './widget-design-rules.js'
 import { iconKeyForDeviceType } from '../../accessories/accessory-icon-keys.js'
 import type { PaletteRoleId } from '../../theme/palette-roles.js'
@@ -50,6 +51,8 @@ export interface PreviewContent {
   readonly rows: readonly PreviewRow[]
   readonly iconKey: string
   readonly role: PaletteRoleId
+  /** The gauge's colour scale (planning#1412); the draft does not carry one yet, so only a design that does sets it. */
+  readonly scale?: GaugeScale
 }
 
 interface SplitReading {
