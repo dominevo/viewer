@@ -90,11 +90,24 @@ struct WidgetVariantModelTests {
     #expect(try JSONDecoder.widget().decode(WidgetDesign.self, from: JSONEncoder().encode(design)) == design)
   }
 
-  @Test("a design without a place, or with a place this build does not know, is dropped from the list, not kept as a notice")
-  func noPlaceIsDropped() throws {
-    let json = #"{"designs":[\#(document(place: nil)),\#(document(place: "garage")),\#(document(place: "lock"))]}"#
+  @Test("a design without a place, or with a place this build does not know, stays in the list as a refused notice")
+  func noPlaceIsRefused() throws {
+    let json = #"{"designs":[\#(document(place: nil)),\#(document(place: "tv")),\#(document(place: "lock"))]}"#
     let list = try #require(WidgetDesignList.decode(Data(json.utf8)))
-    #expect(list.designs.map(\.place) == [.lock])
+    #expect(list.designs.count == 3)
+    #expect(list.designs.map(\.sizes.isEmpty) == [true, true, false])
+    #expect(list.designs.map(\.id) == ["v", "v", "v"])
+  }
+
+  @Test("a missing place and an unknown place are told apart")
+  func placeRefusalReasons() throws {
+    func refusal(_ place: String?) throws -> WidgetDesignRefusal? {
+      do { _ = try JSONDecoder.widget().decode(WidgetDesign.self, from: Data(document(place: place).utf8)) } catch let error as WidgetDesignRefusal { return error }
+      return nil
+    }
+    #expect(try refusal(nil) == .noPlace)
+    #expect(try refusal("tv") == .unknownPlace("tv"))
+    #expect(WidgetDesignRefusal.noPlace.reason != WidgetDesignRefusal.unknownPlace("tv").reason)
   }
 
   @Test("zone thresholds keep the order they were written in, ends fixed or from another source")

@@ -530,8 +530,13 @@ extension WidgetDesign: Codable {
         forKey: .version, in: container, debugDescription: "unsupported design version \(version)")
     }
     self.version = version
-    guard let placed: WidgetPlace = container.optionalToken(.place) else { throw WidgetDesignRefusal.noPlace }
-    place = placed
+    if let placed: WidgetPlace = container.optionalToken(.place) {
+      place = placed
+    } else if let raw = try? container.decodeIfPresent(String.self, forKey: .place) {
+      throw WidgetDesignRefusal.unknownPlace(raw)
+    } else {
+      throw WidgetDesignRefusal.noPlace
+    }
     id = try container.decode(String.self, forKey: .id)
     name = try container.decode(String.self, forKey: .name)
     families = (try container.decode([Lenient<WidgetSizeClass>].self, forKey: .families)).compactMap(\.value)
@@ -565,7 +570,20 @@ extension WidgetDesign: Codable {
 }
 
 /// Why a design is refused outright (the list drops it) rather than kept as a notice.
-enum WidgetDesignRefusal: Error { case noPlace }
+enum WidgetDesignRefusal: Error, Equatable {
+  /// The document has no place (a design made before places existed).
+  case noPlace
+  /// The place is a token this build does not know (a newer app wrote it).
+  case unknownPlace(String)
+
+  /// What the log says; the two are told apart so an old document and a newer app are not mistaken for each other.
+  var reason: String {
+    switch self {
+    case .noPlace: return "no place"
+    case .unknownPlace(let raw): return "unknown place \(raw)"
+    }
+  }
+}
 
 /// The designs the operator made, as the hub keeps them (`viewer.widgets`, `WidgetDesignList`): the list a widget picks
 /// from. `slot` is the only addition, stamped by the app when it writes the file.
@@ -596,18 +614,18 @@ public struct WidgetDesignList: Codable, Equatable, Sendable {
     }
 
     private static func read(_ decoder: Decoder) -> WidgetDesign? {
+      var reason = "unreadable"
       do {
         return try WidgetDesign(from: decoder)
-      } catch WidgetDesignRefusal.noPlace {
-        // No migration: a design made before places existed is not shown, and not kept as a notice either.
-        log.warning("widget design dropped: no place")
-        return nil
+      } catch let refusal as WidgetDesignRefusal {
+        // No migration: the design is not drawn, but it stays in the list as a notice so the picker shows it as unusable.
+        reason = refusal.reason
       } catch {}
       guard let head = try? Head(from: decoder) else {
         log.warning("widget design dropped: no id")
         return nil
       }
-      log.warning("widget design refused, kept as a notice: id=\(head.id, privacy: .public)")
+      log.warning("widget design refused, kept as a notice: id=\(head.id, privacy: .public) reason=\(reason, privacy: .public)")
       return WidgetDesign(id: head.id, name: head.name ?? head.id, families: [.small, .medium, .large], sources: [], sizes: [:])
     }
 
