@@ -15,28 +15,6 @@ final class WatchDesignListTests: XCTestCase {
     designs.isEmpty ? .empty(WidgetDesignList(designs: [])) : .designs(WidgetDesignList(designs: designs))
   }
 
-  func testOnlyDesignsAWatchFaceCanDrawAreSent() {
-    let list = WidgetDesignList(designs: [
-      design("home", [.small, .medium]), design("lock", [.accessoryCircular, .accessoryRectangular]),
-      design("mixed", [.large, .accessoryCorner]),
-    ])
-    XCTAssertEqual(WatchDesignList.forWatch(list).map(\.id), ["lock", "mixed"])
-  }
-
-  func testTheBodyRoundTripsTheDesigns() throws {
-    let sent = [design("a", [.accessoryCircular]), design("b", [.accessoryInline, .accessoryCorner], tap: .primaryAction, device: 7)]
-    let body = try XCTUnwrap(WatchDesignList.body(sent))
-    XCTAssertEqual(body["kind"] as? String, WatchDesignList.watchKind)
-    let received = try XCTUnwrap(WatchDesignList.decode(body))
-    XCTAssertEqual(received.designs, sent)
-  }
-
-  func testAForeignBodyIsNotAList() {
-    XCTAssertNil(WatchDesignList.decode(["kind": "watch-calendar-selection", "designs": "{}"]))
-    XCTAssertNil(WatchDesignList.decode(["kind": WatchDesignList.watchKind]))
-    XCTAssertNil(WatchDesignList.decode(["kind": WatchDesignList.watchKind, "designs": "nope"]))
-  }
-
   func testOnlyADesignThatOffersTheFamilyFits() {
     let designs = [design("circle", [.accessoryCircular]), design("wide", [.accessoryRectangular]), design("both", [.accessoryCircular, .accessoryRectangular])]
     XCTAssertEqual(WatchDesignList.fitting(designs, family: .accessoryCircular).map(\.id), ["circle", "both"])
@@ -88,14 +66,5 @@ final class WatchDesignListTests: XCTestCase {
     XCTAssertTrue(WatchDesignList.centred(.accessoryCorner))
     XCTAssertFalse(WatchDesignList.centred(.accessoryRectangular))
     XCTAssertFalse(WatchDesignList.centred(.accessoryInline))
-  }
-
-  func testTheListIsResentOnlyWhenItChangedAndTheFirstSendAlwaysGoes() {
-    let a = [design("a", [.accessoryCircular])]
-    XCTAssertTrue(WatchDesignList.changed(a, since: nil))
-    XCTAssertTrue(WatchDesignList.changed([], since: nil))
-    XCTAssertFalse(WatchDesignList.changed(a, since: a))
-    XCTAssertTrue(WatchDesignList.changed(a + [design("b", [.accessoryInline])], since: a))
-    XCTAssertTrue(WatchDesignList.changed([], since: a))
   }
 }

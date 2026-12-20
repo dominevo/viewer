@@ -96,7 +96,7 @@ final class ProbeLink: NSObject, WCSessionDelegate, ObservableObject {
       }
       return
     }
-    if let list = WatchDesignList.decode(body) {
+    if let list = WatchDesignSync.decode(body) {
       // The designs the design complication draws (planning#1410): stored where its provider reads them, then redrawn.
       if WidgetDesignStore.appGroup()?.save(list) == true { WidgetCenter.shared.reloadTimelines(ofKind: WatchDesignList.widgetKind) }
       return

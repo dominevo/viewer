@@ -151,16 +151,16 @@ public final class WatchProbeBridge: NSObject, WCSessionDelegate {
   /// whenever that list is written or cleared; an empty list is sent too, so the watch forgets what it drew.
   @discardableResult
   func sendWatchDesigns() -> Bool {
-    let designs = WatchDesignList.forWatch(WidgetDesignStore.appGroup()?.load() ?? WidgetDesignList(designs: []))
-    guard let body = WatchDesignList.body(designs), queueLatest(body, kind: WatchDesignList.watchKind) else { return false }
+    let designs = WatchDesignSync.forWatch(WidgetDesignStore.appGroup()?.load() ?? WidgetDesignList(designs: []))
+    guard let body = WatchDesignSync.body(designs), queueLatest(body, kind: WatchDesignSync.watchKind) else { return false }
     lastSentDesigns = designs
     return true
   }
 
   /// Re-sent on a link change only when the list differs from the last one queued by this process (the first call always sends).
   private func sendWatchDesignsIfChanged() {
-    let designs = WatchDesignList.forWatch(WidgetDesignStore.appGroup()?.load() ?? WidgetDesignList(designs: []))
-    guard WatchDesignList.changed(designs, since: lastSentDesigns) else { return }
+    let designs = WatchDesignSync.forWatch(WidgetDesignStore.appGroup()?.load() ?? WidgetDesignList(designs: []))
+    guard WatchDesignSync.changed(designs, since: lastSentDesigns) else { return }
     sendWatchDesigns()
   }
 
