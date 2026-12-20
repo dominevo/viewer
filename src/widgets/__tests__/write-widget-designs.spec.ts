@@ -17,9 +17,8 @@ import { createMemoryAccountPort } from '../../account/memory-account-port.js'
 const IOS = join(__dirname, '../../../modules/push-kit/ios')
 
 const gauge = designFromDraft({
-  ...newDraft('w-1'),
+  ...newDraft('w-1', 'home', 'gauge'),
   name: 'Battery',
-  template: 'gauge',
   bindings: [{ key: 'main', deviceId: 101, path: 'value' }],
 })
 
@@ -36,8 +35,8 @@ const oldDraft = {
 const v1 = { version: 1, id: 'w-v1', name: 'Old', families: ['small'], template: 'gauge', bindings: [{ key: 'main', deviceId: 1 }] }
 
 describe('every design the designer writes', () => {
-  it.each(['device-state', 'value', 'gauge', 'multi', 'camera-snapshot'] as const)('%s is a v2 list element', (template) => {
-    const design = designFromDraft({ ...newDraft('w'), name: 'N', template, bindings: [{ key: 'main', deviceId: 3 }, { key: 'main', deviceId: 4 }] })
+  it.each(['control', 'value', 'gauge', 'list', 'camera'] as const)('%s is a v2 list element', (type) => {
+    const design = designFromDraft({ ...newDraft('w', 'home', type), name: 'N', bindings: [{ key: 'main', deviceId: 3 }, { key: 'main', deviceId: 4 }] })
     expect(JSON.parse(widgetDesignsJson([design]))).toEqual({ designs: [design] })
   })
 })

@@ -17,8 +17,8 @@ export function bindingKey(binding: DraftBinding): string {
 
 /** Every binding a draft reads: its values and a gauge's device ends. */
 export function readBindingsOf(draft: WidgetDraft): readonly DraftBinding[] {
-  const ends = [draft.rangeMin, draft.rangeMax].flatMap((end) => (end.kind === 'device' && end.binding !== null ? [end.binding] : []))
-  return [...draft.bindings, ...(draft.template === 'gauge' ? ends : [])]
+  const ends = [draft.rangeMin, draft.rangeMax, ...draft.zones].flatMap((end) => (end.kind === 'device' && end.binding !== null ? [end.binding] : []))
+  return [...draft.bindings, ...(draft.type === 'gauge' ? ends : [])]
 }
 
 function readingOfPick(picked: PickedValue, item: DeviceSearchItem | undefined): string | null {

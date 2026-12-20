@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { DeviceType } from '@dominevo/types/client'
-import { WIDGET_FAMILIES, WIDGET_TEMPLATES, type WidgetFamily } from '../widget-templates.js'
+import { FAMILIES_OF_PLACE, typesFor, WIDGET_TYPES, type WidgetFamily, type WidgetPlace } from '../create-flow.js'
 
 import { PALETTE_ROLES } from '../../../theme/palette-roles.js'
 import {
@@ -17,10 +17,9 @@ import {
   OPENS_FAMILY_BY_DEVICE_TYPE,
   WIDGET_COLOR_CHOICES,
   WIDGET_UNITS,
-  familiesFor,
   tapsFor,
 } from '../widget-design-rules.js'
-import { treesFor } from '../widget-preset-trees.js'
+import { variantTrees } from '../widget-variant-trees.js'
 
 const IOS = join(__dirname, '../../../../modules/push-kit/ios')
 const read = (path: string): string => readFileSync(join(IOS, path), 'utf8')
@@ -28,42 +27,41 @@ const design = read('Core/WidgetDesign.swift')
 const formatting = read('Core/WidgetFormatting.swift')
 const palette = read('Core/PaletteCategory.swift')
 
-/** How many values (`value` nodes) a preset tree of `multi` draws in a family. */
-function drawnRows(family: WidgetFamily): number {
-  const tree = treesFor('multi', ['a', 'b', 'c', 'd'])[family]
+/** How many values (`value` nodes) the rows tree of a list draws in a family of a place. */
+function drawnRows(place: WidgetPlace, family: WidgetFamily): number {
+  const tree = variantTrees(place, 'list', 'rows', { keys: ['a', 'b', 'c', 'd'], accepts: false, scale: null })[family]
   return (JSON.stringify(tree).match(/"kind":"value"/g) ?? []).length
 }
 
-describe('MULTI_ROW_LIMIT (the preset trees of a multi widget)', () => {
-  it('has the trees’ capacity for every family it is offered in', () => {
-    for (const family of familiesFor('multi').filter((f) => f !== 'accessoryCorner')) expect(drawnRows(family), family).toBe(MULTI_ROW_LIMIT[family])
+describe('MULTI_ROW_LIMIT (the rows trees of a list widget)', () => {
+  it('has the trees’ capacity for the families that draw every row', () => {
+    expect(drawnRows('home', 'small')).toBe(MULTI_ROW_LIMIT.small)
+    expect(drawnRows('home', 'medium')).toBe(MULTI_ROW_LIMIT.medium)
   })
 
   it('binds as many values as the widest tree draws', () => {
-    expect(MULTI_MAX_ROWS).toBe(drawnRows('medium'))
+    expect(MULTI_MAX_ROWS).toBe(drawnRows('home', 'medium'))
   })
 })
 
-describe('familiesFor', () => {
-  it('offers a camera picture only in the families that draw it', () => {
-    expect(Object.keys(treesFor('camera-snapshot', ['cam']))).toEqual(familiesFor('camera-snapshot'))
+describe('typesFor', () => {
+  it('offers a camera picture only on the home screen', () => {
+    expect(typesFor('home')).toContain('camera')
+    expect(typesFor('lock')).not.toContain('camera')
+    expect(typesFor('watch')).not.toContain('camera')
   })
 
-  it('offers a several-values widget only where two rows fit', () => {
-    expect(familiesFor('multi')).toEqual(['small', 'medium', 'accessoryRectangular', 'accessoryInline', 'accessoryCorner'])
-    expect(familiesFor('multi')).not.toContain('accessoryCircular')
-  })
-
-  it('offers every other template everywhere', () => {
-    for (const template of WIDGET_TEMPLATES.filter((t) => t !== 'camera-snapshot' && t !== 'multi')) {
-      expect(familiesFor(template), template).toEqual(WIDGET_FAMILIES)
+  it('offers every other type in every place, and every place has formats', () => {
+    for (const place of ['home', 'lock', 'watch'] as const) {
+      expect(typesFor(place).filter((t) => t !== 'camera'), place).toEqual(WIDGET_TYPES.filter((t) => t !== 'camera'))
+      expect(FAMILIES_OF_PLACE[place].length).toBeGreaterThan(0)
     }
   })
 })
 
 describe('tapsFor', () => {
   it('keeps a camera picture to the camera or the app', () => {
-    expect(tapsFor('camera-snapshot')).toEqual(['open-camera-live', 'open-app'])
+    expect(tapsFor('camera')).toEqual(['open-camera-live', 'open-app'])
     expect(tapsFor('value')).toContain('primary-action')
   })
 })

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { WidgetDesignSchema } from '@dominevo/types/client'
-import { kindsOf, treesFor } from '../widget-preset-trees.js'
+import { variantsFor, WIDGET_PLACES, WIDGET_TYPES, type WidgetFamily, type WidgetPlace, type WidgetType } from '../create-flow.js'
+import { kindsOf, variantTrees } from '../widget-variant-trees.js'
 
 import {
   designFromDraft,
@@ -12,8 +13,11 @@ import {
   listWithout,
   newDesignId,
   newDraft,
-    validateDraft,
-  withTemplate,
+  sameDraft,
+  validateDraft,
+  withPlace,
+  withType,
+  withVariant,
   type WidgetDraft,
 } from '../widget-draft.js'
 
@@ -24,10 +28,11 @@ const bound = (draft: WidgetDraft, label?: string): WidgetDraft => ({
 })
 
 describe('designFromDraft', () => {
-  it('writes a v2 design: sources, style and one tree per family', () => {
-    const design = designFromDraft({ ...bound(newDraft('w1')), template: 'value', unit: 'kWh', precision: 1, color: 'live', icon: 'gauge' as never })
+  it('writes a v2 design with its place: sources, style and one tree per format of the place', () => {
+    const design = designFromDraft({ ...bound(newDraft('w1')), unit: 'kWh', precision: 1, color: 'live', icon: 'gauge' as never })
     expect(WidgetDesignSchema.safeParse(design).success).toBe(true)
     expect(design.version).toBe(2)
+    expect(design.place).toBe('home')
     expect(design.sources).toEqual([{ key: 'main', kind: 'device', deviceId: 7, cap: 'sensor', path: 'level', format: { unit: 'kWh', precision: 1 } }])
     expect(design.style).toEqual({ colorRole: 'live', icon: 'gauge' })
     expect(Object.keys(design.sizes).sort()).toEqual([...design.families].sort())
@@ -35,24 +40,33 @@ describe('designFromDraft', () => {
     expect(design).not.toHaveProperty('bindings')
   })
 
-  it('offers a design in every family its template fits, a tree each, never the corner', () => {
-    expect(designFromDraft({ ...bound(newDraft('w1')), template: 'camera-snapshot' }).families).toEqual(['small', 'medium'])
-    const families = designFromDraft({ ...bound(newDraft('w1')), template: 'gauge' }).families
-    expect(families).not.toContain('accessoryCorner')
-    expect(families).toContain('accessoryCircular')
+  it.each(WIDGET_PLACES.flatMap((place) => WIDGET_TYPES.map((type) => [place, type] as const)))('every %s %s design is written with its place and a tree for each of its formats', (place, type) => {
+    if (place !== 'home' && type === 'camera') return
+    const design = designFromDraft({ ...bound(newDraft('w1', place, type)), bindings: [{ key: 'main', deviceId: 7, cap: 'sensor', path: 'level' }] })
+    expect(design.place).toBe(place)
+    expect(design.families.length).toBeGreaterThan(0)
+    expect(Object.keys(design.sizes)).toHaveLength(design.families.length)
   })
 
-  it('writes a camera as a camera source with no look and no format', () => {
-    const design = designFromDraft({ ...bound(newDraft('w1')), template: 'camera-snapshot', color: 'live', unit: 'W' })
+  it('carries every format of the place: the format the preview shows does not change the design', () => {
+    const a = designFromDraft({ ...bound(newDraft('w1', 'lock')), format: 'accessoryCircular' })
+    const b = designFromDraft({ ...bound(newDraft('w1', 'lock')), format: 'accessoryInline' })
+    expect(a).toEqual(b)
+    expect(a.families).toEqual(['accessoryCircular', 'accessoryRectangular', 'accessoryInline'])
+    expect(designFromDraft({ ...bound(newDraft('w1', 'watch')) }).families).toContain('accessoryCorner')
+  })
+
+  it('writes a camera as a camera source with no look and no format, on the Home Screen', () => {
+    const design = designFromDraft({ ...bound(newDraft('w1', 'home', 'camera')), color: 'live', unit: 'W' })
     expect(design.sources).toEqual([{ key: 'cam', kind: 'camera', deviceId: 7 }])
     expect(design.style).toBeUndefined()
+    expect(design.families).toEqual(['small', 'medium'])
     expect(design.sizes.small).toEqual({ kind: 'column', children: [{ kind: 'image', bind: 'cam' }] })
   })
 
   it('writes the gauge ends: a fixed number and a device value as a second source', () => {
     const draft: WidgetDraft = {
-      ...bound(newDraft('w1')),
-      template: 'gauge',
+      ...bound(newDraft('w1', 'home', 'gauge')),
       rangeMin: { kind: 'fixed', text: '0,5' },
       rangeMax: { kind: 'device', binding: { key: 'x', deviceId: 9, cap: 'sensor', path: 'cap' } },
     }
@@ -63,46 +77,107 @@ describe('designFromDraft', () => {
 
   it('keeps the caption of a row, at most four rows, one value per row in the medium tree', () => {
     const rows = [1, 2, 3, 4, 5].map((deviceId) => ({ key: 'main', deviceId, label: `r${String(deviceId)}` }))
-    const design = designFromDraft({ ...newDraft('w1'), name: 'M', template: 'multi', bindings: rows })
-    expect(design.sources.map((s) => ('label' in s ? s.label : undefined))).toEqual(['r1', 'r2', 'r3', 'r4'])
+    const design = designFromDraft({ ...newDraft('w1', 'home', 'list'), name: 'M', bindings: rows })
+    expect(design.sources.map((s) => s.label)).toEqual(['r1', 'r2', 'r3', 'r4'])
     expect(design.sources.map((s) => s.key)).toEqual(['a', 'b', 'c', 'd'])
     expect([...kindsOf(design.sizes.medium)]).toContain('value')
     expect(JSON.stringify(design.sizes.medium).match(/"bind":"[a-d]"/g)).toHaveLength(4)
   })
+
+  it('writes the zones, the trend window and the colour scale only when the hub schema accepts them', () => {
+    const zones: WidgetDraft = {
+      ...bound(newDraft('w1', 'home', 'gauge')),
+      variant: 'zones',
+      zones: [{ kind: 'fixed', text: '30' }, { kind: 'device', binding: { key: 'z', deviceId: 9, cap: 'sensor', path: 'cap' } }],
+    }
+    const off = designFromDraft(zones, false)
+    expect(JSON.stringify(off)).not.toContain('"zones":[')
+    const on = designFromDraft(zones, true)
+    expect(on.sources[0]).toMatchObject({ range: { zones: [{ kind: 'fixed', value: 30 }, { kind: 'source', key: 'z1' }] } })
+    expect(on.sources.map((s) => s.key)).toEqual(['main', 'z1'])
+
+    const scaled: WidgetDraft = { ...bound(newDraft('w1', 'home', 'gauge')), scale: { mode: 'gradient', from: 'success', mid: 'warning', to: 'danger' } }
+    expect(JSON.stringify(designFromDraft(scaled, false))).not.toContain('scale')
+    expect(JSON.stringify(designFromDraft(scaled, true).sizes.small)).toContain('"scale":{"mode":"gradient","from":"success","to":"danger","mid":"warning"}')
+
+    const trend: WidgetDraft = { ...bound(newDraft('w1', 'home', 'value')), variant: 'trend', trendWindow: '1h' }
+    expect(designFromDraft(trend, true).sources[0]).toMatchObject({ trendWindow: '1h' })
+    expect(designFromDraft(trend, false).sources[0]).not.toHaveProperty('trendWindow')
+  })
 })
 
-describe('the preset trees match the fixtures Swift decodes', () => {
+describe('the variant trees match the fixtures Swift decodes', () => {
   const IOS = join(__dirname, '../../../../modules/push-kit/ios/Tests/Fixtures/presets')
   const fixture = (name: string): { sizes: Record<string, unknown> } => JSON.parse(readFileSync(join(IOS, `${name}.json`), 'utf8'))
+  const options = { keys: ['main'], accepts: false, scale: null } as const
 
   it.each([
-    ['device-state', 'small'],
-    ['device-state', 'accessoryRectangular'],
-    ['value', 'small'],
-    ['value', 'accessoryCircular'],
-    ['gauge', 'small'],
-    ['gauge', 'accessoryCircular'],
-    ['camera-snapshot', 'small'],
-  ] as const)('%s / %s', (template, family) => {
-    expect(treesFor(template, ['main'])[family]).toEqual(fixture(template).sizes[family])
+    ['device-state', 'control', 'state', 'home', 'small'],
+    ['device-state', 'control', 'state', 'lock', 'accessoryRectangular'],
+    ['value', 'value', 'number', 'home', 'small'],
+    ['value', 'value', 'number', 'lock', 'accessoryCircular'],
+    ['gauge', 'gauge', 'arc', 'home', 'small'],
+    ['gauge', 'gauge', 'arc', 'lock', 'accessoryCircular'],
+    ['camera-snapshot', 'camera', 'picture', 'home', 'small'],
+  ] as const)('%s / %s / %s / %s', (name, type, variant, place, family: WidgetFamily) => {
+    const trees = variantTrees(place satisfies WidgetPlace, type satisfies WidgetType, variant, options)
+    expect(trees[family]).toEqual(fixture(name).sizes[family])
   })
 })
 
 describe('draftFromRaw', () => {
-  const templates = ['device-state', 'value', 'gauge', 'multi', 'camera-snapshot'] as const
+  const shapes = [
+    ['value', 'number'],
+    ['value', 'trend'],
+    ['gauge', 'arc'],
+    ['gauge', 'bar'],
+    ['gauge', 'full'],
+    ['gauge', 'zones'],
+    ['line', 'line'],
+    ['line', 'area'],
+    ['line', 'extremes'],
+    ['line', 'bars'],
+    ['control', 'state'],
+    ['camera', 'picture'],
+    ['list', 'rows'],
+    ['list', 'grid'],
+  ] as const
 
-  it.each(templates)('round trips a %s draft', (template) => {
-    const rows = [{ key: 'main', deviceId: 7, cap: 'sensor', path: 'level', ...(template === 'multi' ? { label: 'Tank' } : {}) }]
-    const base: WidgetDraft = { ...newDraft('w1'), name: 'Tank', template, bindings: template === 'multi' ? [...rows, { key: 'main', deviceId: 8 }] : rows, tap: 'open-app' }
-    const draft: WidgetDraft =
-      template === 'gauge'
-        ? { ...base, unit: '%', precision: 0, rangeMin: { kind: 'fixed', text: '0' }, rangeMax: { kind: 'device', binding: { key: 'max', deviceId: 9, cap: 'sensor', path: 'cap' } } }
-        : template === 'camera-snapshot'
-          ? { ...base, bindings: [{ key: 'main', deviceId: 7 }] }
-          : { ...base, color: 'live' }
-    const back = draftFromRaw(designFromDraft(draft))
+  const draftOf = (place: WidgetPlace, type: WidgetType, variant: string): WidgetDraft => {
+    const base: WidgetDraft = { ...newDraft('w1', place, type), variant: variant as WidgetDraft['variant'], name: 'Tank', tap: 'open-app' }
+    const rows = [{ key: 'main', deviceId: 7, cap: 'sensor', path: 'level' }]
+    if (type === 'list') return { ...base, bindings: [{ ...rows[0]!, label: 'Tank' }, { key: 'main', deviceId: 8 }] }
+    if (type === 'camera') return { ...base, bindings: [{ key: 'main', deviceId: 7 }] }
+    if (type === 'gauge')
+      return {
+        ...base,
+        bindings: rows,
+        unit: '%',
+        precision: 0,
+        rangeMin: { kind: 'fixed', text: '0' },
+        rangeMax: { kind: 'device', binding: { key: 'max', deviceId: 9, cap: 'sensor', path: 'cap' } },
+        zones: variant === 'zones' ? [{ kind: 'fixed', text: '30' }, { kind: 'fixed', text: '70' }] : [],
+        scale: variant === 'zones' ? { mode: 'single' } : { mode: 'value', from: 'success', mid: null, to: 'danger' },
+      }
+    return { ...base, bindings: rows, trendWindow: variant === 'trend' || type === 'line' ? '1h' : base.trendWindow, color: 'live' }
+  }
+
+  it.each(shapes.flatMap(([type, variant]) => WIDGET_PLACES.filter((place) => place === 'home' || type !== 'camera').map((place) => [place, type, variant] as const)))('round trips a %s %s %s draft', (place, type, variant) => {
+    const draft = draftOf(place, type, variant)
+    const back = draftFromRaw(designFromDraft(draft, true))
     expect(back).not.toBeNull()
-    expect(back).toEqual(draft)
+    expect(sameDraft(back as WidgetDraft, draft)).toBe(true)
+  })
+
+  it('offers the new variants only when the gate says the hub accepts them', () => {
+    expect(variantsFor('gauge', false)).toEqual(['arc', 'bar'])
+    expect(variantsFor('gauge', true)).toEqual(['arc', 'bar', 'full', 'zones'])
+  })
+
+  it('drops a design without a place: there is no migration', () => {
+    const { place: _place, ...legacy } = designFromDraft(bound(newDraft('w1')))
+    expect(draftFromRaw(legacy)).toBeNull()
+    expect(draftFromRaw({ ...legacy, place: 'garage' })).toBeNull()
   })
 
   it('cannot read what this build does not know: another version, a source kind it did not write', () => {
@@ -118,24 +193,46 @@ describe('validateDraft', () => {
   })
 
   it('asks a camera picture for a camera', () => {
-    expect(validateDraft({ ...newDraft('w1'), name: 'C', template: 'camera-snapshot' }).value).toBe('cameraRequired')
+    expect(validateDraft({ ...newDraft('w1', 'home', 'camera'), name: 'C' }).value).toBe('cameraRequired')
   })
 
   it('judges a gauge range: a number, a picked device, an order', () => {
-    const base: WidgetDraft = { ...bound(newDraft('w1')), template: 'gauge' }
+    const base: WidgetDraft = bound(newDraft('w1', 'home', 'gauge'))
     expect(validateDraft({ ...base, rangeMin: { kind: 'fixed', text: 'abc' } }).rangeMin).toBe('numberInvalid')
     expect(validateDraft({ ...base, rangeMax: { kind: 'device', binding: null } }).rangeMax).toBe('deviceRequired')
     expect(validateDraft({ ...base, rangeMin: { kind: 'fixed', text: '10' }, rangeMax: { kind: 'fixed', text: '10' } }).rangeMax).toBe('rangeOrder')
     expect(validateDraft({ ...base, rangeMin: { kind: 'fixed', text: '' }, rangeMax: { kind: 'fixed', text: '' } })).toEqual({})
   })
+
+  it('judges the zone thresholds: each needs a number or a device, in rising order', () => {
+    const base: WidgetDraft = withVariant(bound(newDraft('w1', 'home', 'gauge')), 'zones')
+    expect(validateDraft(base).zone0).toBe('numberRequired')
+    expect(validateDraft({ ...base, zones: [{ kind: 'fixed', text: '50' }] })).toEqual({})
+    expect(validateDraft({ ...base, zones: [{ kind: 'fixed', text: '50' }, { kind: 'fixed', text: '20' }] }).zone1).toBe('zoneOrder')
+    expect(validateDraft({ ...base, zones: [{ kind: 'fixed', text: '50' }, { kind: 'device', binding: null }] }).zone1).toBe('deviceRequired')
+  })
 })
 
-describe('withTemplate', () => {
-  it('keeps what still fits and drops the rest', () => {
-    const multi = { ...bound(newDraft('w1')), template: 'multi' as const, bindings: [{ key: 'main', deviceId: 1 }, { key: 'main', deviceId: 2 }] }
-    expect(withTemplate(multi, 'value').bindings).toHaveLength(1)
-    expect(withTemplate({ ...multi, tap: 'primary-action' }, 'camera-snapshot').tap).toBe('open-camera-live')
-    expect(withTemplate({ ...multi, tap: 'open-app' }, 'gauge').tap).toBe('open-app')
+describe('changing the draft', () => {
+  it('a new type resets what belonged to the old one; the same type keeps everything', () => {
+    const list = { ...bound(newDraft('w1', 'home', 'list')), bindings: [{ key: 'main', deviceId: 1 }, { key: 'main', deviceId: 2 }], tap: 'primary-action' as const }
+    expect(withType(list, 'list')).toBe(list)
+    const value = withType(list, 'value')
+    expect(value.bindings).toHaveLength(0)
+    expect(value.name).toBe('Tank')
+    expect(value.tap).toBe('open-device')
+  })
+
+  it('a new place keeps the format when the place has it and falls back when not', () => {
+    const rect = { ...newDraft('w1', 'lock'), format: 'accessoryRectangular' as const }
+    expect(withPlace(rect, 'watch').format).toBe('accessoryRectangular')
+    expect(withPlace(rect, 'home').format).toBe('small')
+  })
+
+  it('the preview format is not an edit', () => {
+    const draft = newDraft('w1', 'watch')
+    expect(sameDraft(draft, { ...draft, format: 'accessoryCorner' })).toBe(true)
+    expect(sameDraft(draft, { ...draft, name: 'x' })).toBe(false)
   })
 })
 

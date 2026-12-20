@@ -4,11 +4,11 @@
  * `__tests__/widget-design-rules.spec.ts` reads those files and fails when the two drift. Pure — no React.
  */
 import type { WidgetTap } from '@dominevo/types/client'
-import { WIDGET_FAMILIES, type WidgetFamily, type WidgetTemplate } from './widget-templates.js'
+import { LIST_MAX_ROWS, type WidgetFamily, type WidgetType } from './create-flow.js'
 import type { PaletteRoleId } from '../../theme/palette-roles.js'
 
 /** `WidgetMulti.maxRows`: the most values a `multi` widget binds. */
-export const MULTI_MAX_ROWS = 4
+export const MULTI_MAX_ROWS = LIST_MAX_ROWS
 
 /** `WidgetFamilyName.multiRowLimit`: how many rows of a `multi` widget each family has room for. */
 export const MULTI_ROW_LIMIT: Readonly<Record<WidgetFamily, number>> = {
@@ -20,39 +20,24 @@ export const MULTI_ROW_LIMIT: Readonly<Record<WidgetFamily, number>> = {
   accessoryCircular: 1,
 }
 
-/**
- * The families a template can be drawn in, in the switcher's order. A family that does not fit is not offered:
- * a camera picture has no room in an accessory, and a `multi` widget needs at least two rows.
- */
-export function familiesFor(template: WidgetTemplate): readonly WidgetFamily[] {
-  switch (template) {
-    case 'camera-snapshot':
-      return ['small', 'medium']
-    case 'multi':
-      return WIDGET_FAMILIES.filter((family) => MULTI_ROW_LIMIT[family] >= 2)
-    default:
-      return WIDGET_FAMILIES
-  }
+/** What a tap may do, per type: a camera picture opens the camera or the app; every value widget opens the device, acts, or opens the app. */
+export function tapsFor(type: WidgetType): readonly WidgetTap[] {
+  return type === 'camera' ? ['open-camera-live', 'open-app'] : ['open-device', 'primary-action', 'open-app']
 }
 
-/** What a tap may do, per template: a camera picture opens the camera or the app; every value widget opens the device, acts, or opens the app. */
-export function tapsFor(template: WidgetTemplate): readonly WidgetTap[] {
-  return template === 'camera-snapshot' ? ['open-camera-live', 'open-app'] : ['open-device', 'primary-action', 'open-app']
+/** The tap a type starts on: a control acts, a picture opens the camera, the rest open the device. */
+export function defaultTapFor(type: WidgetType): WidgetTap {
+  return type === 'camera' ? 'open-camera-live' : type === 'control' ? 'primary-action' : 'open-device'
 }
 
-/** The tap a template starts on. */
-export function defaultTapFor(template: WidgetTemplate): WidgetTap {
-  return template === 'camera-snapshot' ? 'open-camera-live' : 'open-device'
+/** A type that draws no colour or icon of its own choosing (the picture is the content). */
+export function typeHasLook(type: WidgetType): boolean {
+  return type !== 'camera'
 }
 
-/** A template that draws no colour or icon of its own choosing (the picture is the content). */
-export function templateHasLook(template: WidgetTemplate): boolean {
-  return template !== 'camera-snapshot'
-}
-
-/** How many values a template binds: one, up to `MULTI_MAX_ROWS`, or the camera. */
-export function maxBindingsFor(template: WidgetTemplate): number {
-  return template === 'multi' ? MULTI_MAX_ROWS : 1
+/** How many values a type binds: one, up to `MULTI_MAX_ROWS` for a list, or the camera. */
+export function maxBindingsFor(type: WidgetType): number {
+  return type === 'list' ? MULTI_MAX_ROWS : 1
 }
 
 /**

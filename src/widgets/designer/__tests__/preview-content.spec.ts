@@ -42,7 +42,7 @@ describe('splitReading', () => {
 describe('buildPreviewContent', () => {
   it('fills a gauge by where the reading sits between the ends', () => {
     const content = buildPreviewContent(
-      draft({ template: 'gauge', rangeMin: { kind: 'fixed', text: '0' }, rangeMax: { kind: 'fixed', text: '200' } }),
+      draft({ type: 'gauge', variant: 'arc', rangeMin: { kind: 'fixed', text: '0' }, rangeMax: { kind: 'fixed', text: '200' } }),
       readings('50 %'),
       bindingKey,
     )
@@ -51,13 +51,13 @@ describe('buildPreviewContent', () => {
   })
 
   it('draws no arc without a range or a reading', () => {
-    expect(buildPreviewContent(draft({ template: 'gauge' }), readings('50 %'), bindingKey).fraction).toBeNull()
-    expect(buildPreviewContent(draft({ template: 'gauge', rangeMin: { kind: 'fixed', text: '0' }, rangeMax: { kind: 'fixed', text: '9' } }), readings(null), bindingKey).fraction).toBeNull()
+    expect(buildPreviewContent(draft({ type: 'gauge', variant: 'arc' }), readings('50 %'), bindingKey).fraction).toBeNull()
+    expect(buildPreviewContent(draft({ type: 'gauge', variant: 'arc', rangeMin: { kind: 'fixed', text: '0' }, rangeMax: { kind: 'fixed', text: '9' } }), readings(null), bindingKey).fraction).toBeNull()
   })
 
   it('gives each row of a several-values widget its caption and only what the family has room for', () => {
     const rows = [1, 2, 3, 4].map((deviceId) => ({ key: 'main', deviceId, label: `r${String(deviceId)}` }))
-    const content = buildPreviewContent(draft({ template: 'multi', bindings: rows }), new Map(), bindingKey)
+    const content = buildPreviewContent(draft({ type: 'list', variant: 'rows', bindings: rows }), new Map(), bindingKey)
     expect(content.rows.map((r) => r.caption)).toEqual(['r1', 'r2', 'r3', 'r4'])
     expect(visibleRows(content, 'small')).toHaveLength(3)
     expect(visibleRows(content, 'accessoryInline')).toHaveLength(2)
@@ -68,6 +68,6 @@ describe('buildPreviewContent', () => {
     const plain = buildPreviewContent(draft({}), readings('1'), bindingKey)
     expect(plain).toMatchObject({ title: 'Tank', iconKey: 'circle', role: 'primary' })
     expect(buildPreviewContent(draft({ color: 'warning', icon: 'sun' as never }), readings('1'), bindingKey)).toMatchObject({ role: 'warning', iconKey: 'sun' })
-    expect(buildPreviewContent(draft({ template: 'camera-snapshot' }), readings('1'), bindingKey)).toMatchObject({ isSnapshot: true, headline: NO_READING })
+    expect(buildPreviewContent(draft({ type: 'camera', variant: 'picture' }), readings('1'), bindingKey)).toMatchObject({ isSnapshot: true, headline: NO_READING })
   })
 })

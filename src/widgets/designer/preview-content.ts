@@ -10,7 +10,7 @@ import { MULTI_ROW_LIMIT, colorChoiceOf, WIDGET_COLOR_CHOICES } from './widget-d
 import { iconKeyForDeviceType } from '../../accessories/accessory-icon-keys.js'
 import type { PaletteRoleId } from '../../theme/palette-roles.js'
 import { parseFixed, type DraftBinding, type WidgetDraft } from './widget-draft.js'
-import type { WidgetFamily, WidgetTemplate } from './widget-templates.js'
+import type { WidgetFamily, WidgetType, WidgetVariant } from './create-flow.js'
 import type { IconKey } from '@dominevo/types'
 
 /** Shown where there is no reading. */
@@ -38,14 +38,19 @@ export interface PreviewRow {
 }
 
 export interface PreviewContent {
-  readonly template: WidgetTemplate
+  readonly type: WidgetType
+  readonly variant: WidgetVariant
   readonly title: string
   readonly headline: string
   readonly number: string
   readonly unit: string | null
   /** 0...1, or `null` when the gauge cannot be computed (no range, no reading). */
   readonly fraction: number | null
+  /** The zones variant's thresholds as 0...1 positions on the range, in order; empty for any other variant. */
+  readonly thresholds: readonly number[]
   readonly isGauge: boolean
+  /** A line / area / extremes / bars chart. */
+  readonly isChart: boolean
   readonly isSnapshot: boolean
   readonly isMulti: boolean
   readonly rows: readonly PreviewRow[]
@@ -53,6 +58,7 @@ export interface PreviewContent {
   readonly role: PaletteRoleId
   /** The gauge's colour scale (planning#1412); the draft does not carry one yet, so only a design that does sets it. */
   readonly scale?: GaugeScale
+  readonly trendWindow: WidgetDraft['trendWindow']
 }
 
 interface SplitReading {
@@ -99,9 +105,10 @@ export function buildPreviewContent(
   defaultIconKey: string = DEFAULT_ICON_KEY,
 ): PreviewContent {
   const title = draft.name.trim() === '' ? NO_READING : draft.name.trim()
-  const isSnapshot = draft.template === 'camera-snapshot'
-  const isMulti = draft.template === 'multi'
-  const isGauge = draft.template === 'gauge'
+  const isSnapshot = draft.type === 'camera'
+  const isMulti = draft.type === 'list'
+  const isGauge = draft.type === 'gauge'
+  const isChart = draft.type === 'line'
   const first = splitReading(readingOf(draft.bindings[0], readings, key), draft.precision)
   const unit = first.unit
   const rows: PreviewRow[] = isMulti
@@ -114,11 +121,24 @@ export function buildPreviewContent(
       })
     : []
   const headline = isSnapshot ? NO_READING : unit === null ? first.number : `${first.number} ${unit}`
+  const low = isGauge ? endOf(draft.rangeMin, readings, key) : null
+  const high = isGauge ? endOf(draft.rangeMax, readings, key) : null
   const fraction = isGauge
-    ? fractionOf(first.value, endOf(draft.rangeMin, readings, key), endOf(draft.rangeMax, readings, key))
+    ? fractionOf(first.value, low, high)
     : null
+  const thresholds =
+    isGauge && draft.variant === 'zones'
+      ? draft.zones.flatMap((end) => {
+          const at = fractionOf(endOf(end, readings, key), low, high)
+          return at === null ? [] : [at]
+        })
+      : []
   return {
-    template: draft.template,
+    type: draft.type,
+    variant: draft.variant,
+    thresholds,
+    isChart,
+    trendWindow: draft.trendWindow,
     title,
     headline,
     number: isSnapshot ? NO_READING : first.number,

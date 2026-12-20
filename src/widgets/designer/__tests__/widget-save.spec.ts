@@ -55,9 +55,8 @@ describe('planSave', () => {
 describe('the multi-row caption', () => {
   it('survives planSave: the record written to the list still carries each row label', () => {
     const multi: WidgetDraft = {
-      ...newDraft('w1'),
+      ...newDraft('w1', 'home', 'list'),
       name: 'Rooms',
-      template: 'multi',
       bindings: [
         { key: 'main', deviceId: 1, label: 'Kitchen' },
         { key: 'main', deviceId: 2 },
