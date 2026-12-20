@@ -301,29 +301,41 @@ struct DeviceValueCatalogTests {
 
   // MARK: The grid
 
-  @Test("a grid cell draws the other values in a second line and keeps its state")
+  @Test("a grid cell draws every reading in a second line, under the state the tile draws")
   func gridCell() async throws {
     let draw = try await drawn(.grid, .medium, [meter, lamp])
     let shown = texts(draw)
     let line = try #require(shown.first { $0.contains("kWh") })
-    #expect(!line.contains(" · "), "one other value, so one reading")
-    #expect(!line.contains("120"), "the primary value (120 W) is not repeated")
+    #expect(line.hasPrefix("120"), "the first reading is not the tile's state, so it is not dropped")
     #expect(shown.contains("Idle"), "the cell keeps the tile's own state")
   }
 
-  @Test("a grid cell with several other values joins them, still without the primary")
-  func gridLineWithoutPrimary() async throws {
-    let line = try #require(texts(try await drawn(.grid, .medium, [station])).first { $0.contains(" · ") })
-    #expect(!line.contains("21°"), "the station's first reading (temperature) is the primary, drawn large elsewhere")
-    #expect(line.hasPrefix("64%"))
+  @Test("a reading is left out of the cell's line only when the tile already shows it")
+  func gridLineDropsWhatTheTileShows() {
+    let rows = [DeviceValueRow(label: "Power", reading: "120 W"), DeviceValueRow(label: "Energy", reading: "4 kWh")]
+    func line(_ item: WidgetItem) -> String? {
+      if case .text(let text)? = DeviceValueRows.apply(rows, to: item)["valueLine"] { return text }
+      return nil
+    }
+    #expect(line(["stateText": .text("Idle")]) == "120 W · 4 kWh")
+    #expect(line(["stateText": .text("120 W")]) == "4 kWh", "the shown reading goes, wherever it sits")
+    #expect(line(["stateText": .text("4 kWh")]) == "120 W", "a state that is not the first reading drops the right one")
+    #expect(line(["stateText": .text("Idle"), "value": .text("4 kWh")]) == "120 W")
   }
 
-  @Test("at most four values ride a list row, and a grid cell carries three after its primary")
+  @Test("a grid cell with several values joins them")
+  func gridLineJoins() async throws {
+    let line = try #require(texts(try await drawn(.grid, .medium, [station])).first { $0.contains(" · ") })
+    #expect(line.hasPrefix("21°"))
+    #expect(line.contains("64%"))
+  }
+
+  @Test("at most four values ride a list row and a grid cell")
   func inlineLimit() async throws {
     let row = try #require(texts(try await drawn(.list, .medium, [station])).first { $0.contains(" · ") })
     #expect(row.components(separatedBy: " · ").count == 4)
     let cell = try #require(texts(try await drawn(.grid, .medium, [station])).first { $0.contains(" · ") })
-    #expect(cell.components(separatedBy: " · ").count == 3)
+    #expect(cell.components(separatedBy: " · ").count == 4)
   }
 
   // MARK: Unchanged

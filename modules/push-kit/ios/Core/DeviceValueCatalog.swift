@@ -187,14 +187,19 @@ public enum DeviceValueRows {
   }
 
   /// The tile's item with the rows added: `values` (label and reading rows, the Device widget), `valueLine` (the readings
-  /// after the first, joined: the grid cell's second line, under the primary value it already draws large) and `line` (all
+  /// the cell does not already show, joined: the grid cell's second line; a reading is left out only when it IS the tile's
+  /// state text or value, never by its position) and `line` (all
   /// the readings joined, the list row's text after the name). The icon, tone, name,
   /// state and commands stay the tile's own.
   public static func apply(_ rows: [DeviceValueRow], to item: WidgetItem) -> WidgetItem {
     var next = item
     let line = rows.map(\.reading).joined(separator: lineSeparator)
     next["values"] = .items(rows.map { ["label": .text($0.label), "reading": .text($0.reading)] })
-    next["valueLine"] = .text(rows.dropFirst().map(\.reading).joined(separator: lineSeparator))
+    let shown = ["stateText", "value"].compactMap { key -> String? in
+      if case .text(let text)? = item[key] { return text }
+      return nil
+    }
+    next["valueLine"] = .text(rows.map(\.reading).filter { !shown.contains($0) }.joined(separator: lineSeparator))
     next["line"] = .text(line)
     return next
   }
