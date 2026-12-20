@@ -1,3 +1,5 @@
+import CoreGraphics
+import ImageIO
 import XCTest
 
 @testable import PushKitCore
@@ -117,7 +119,10 @@ final class DevicePickerCatalogTests: XCTestCase {
     let hub = FakeHub([sections(devices: [4, 5]), tiles([(4, "Kitchen"), (5, "Living blind")])])
     let cache = MemoryCache()
     let entries = await read(hub, credentials: credentials, cache: cache)
-    XCTAssertEqual(entries, [DevicePickerEntry(id: 4, name: "Kitchen"), DevicePickerEntry(id: 5, name: "Living blind")])
+    XCTAssertEqual(
+      entries,
+      [DevicePickerEntry(id: 4, name: "Kitchen", icon: "circle"), DevicePickerEntry(id: 5, name: "Living blind", icon: "circle")],
+      "a tile with no icon key draws the neutral circle")
     XCTAssertEqual(cache.stored, entries)
   }
 
@@ -240,5 +245,41 @@ final class DevicePickerCatalogTests: XCTestCase {
       ]), credentials: credentials, cache: cache)
     let cached = await read(FakeHub([]), credentials: nil, cache: cache)
     XCTAssertEqual(cached.last?.containerName, "Garden hub")
+  }
+
+  // MARK: icons (planning#1419)
+
+  func testAKnownKeyIsRasterisedAsPNGFromTheGeneratedCatalogue() throws {
+    let data = try XCTUnwrap(DevicePickerIcon.png(key: "lightbulb", log: log))
+    XCTAssertEqual(Array(data.prefix(4)), [0x89, 0x50, 0x4E, 0x47], "a PNG")
+    let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil)), 0, nil))
+    XCTAssertEqual(image.width, DevicePickerIcon.side)
+    XCTAssertEqual(image.height, DevicePickerIcon.side)
+    let pixels = try XCTUnwrap(image.dataProvider?.data as Data?)
+    XCTAssertTrue(pixels.contains { $0 != 0 }, "the glyph is drawn, not an empty canvas")
+  }
+
+  func testAnUnknownKeyHasNoImageAndIsLogged() {
+    XCTAssertNil(DevicePickerIcon.png(key: "no-such-icon", log: log))
+    XCTAssertEqual(lines().first { $0.message == "device picker icon unknown" }?.metadata?["key"], "no-such-icon")
+  }
+
+  func testNoKeyHasNoImageAndStaysQuiet() {
+    XCTAssertNil(DevicePickerIcon.png(key: nil, log: log))
+    XCTAssertTrue(lines().isEmpty)
+  }
+
+  func testTheIconKeyComesFromTheTileAndIsCached() async {
+    let cache = MemoryCache()
+    let withIcon = envelope(#"{"unchanged":false,"revision":"r","tiles":[\#(tile(4, "Kitchen").replacingOccurrences(of: #""name":"#, with: #""icon":"lightbulb","name":"#))]}"#)
+    let found = await read(FakeHub([sections(devices: [4]), withIcon]), credentials: credentials, cache: cache)
+    XCTAssertEqual(found.first?.icon, "lightbulb", "the tile's catalogue key is on the entry")
+    XCTAssertEqual(cache.stored.first?.icon, found.first?.icon)
+  }
+
+  func testACacheWithoutIconsDecodesWithNone() throws {
+    let old = Data(#"{"slot":"hub-a","entries":[{"id":4,"name":"Kitchen","containerId":10}]}"#.utf8)
+    let file = try JSONDecoder().decode(DevicePickerFile.self, from: old)
+    XCTAssertNil(file.entries[0].icon)
   }
 }

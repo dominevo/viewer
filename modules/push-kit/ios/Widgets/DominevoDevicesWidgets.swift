@@ -30,18 +30,25 @@ struct DeviceEntity: AppEntity {
 
   let id: String
   let name: String
+  /// The catalogue icon as PNG, from the picker's list; a pick looked up by id alone has none.
+  let iconPNG: Data?
 
-  var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
+  var displayRepresentation: DisplayRepresentation {
+    guard let iconPNG else { return DisplayRepresentation(title: "\(name)") }
+    return DisplayRepresentation(title: "\(name)", image: .init(data: iconPNG, isTemplate: true))
+  }
 
-  init(pick: DevicePick, name: String) {
+  init(pick: DevicePick, name: String, iconPNG: Data? = nil) {
     id = pick.id
     self.name = name
+    self.iconPNG = iconPNG
   }
 
   /// A pick no list knows keeps its id and shows only that, so a configuration is never silently emptied.
   init(id: String) {
     self.id = id
     name = DevicePick(id: id).map { "#\($0.deviceId)" } ?? id
+    iconPNG = nil
   }
 }
 
@@ -66,7 +73,7 @@ enum DevicePicker {
     let entries = await DevicePickerCatalog.entries(
       credentials: access?.credentials, slot: slot, http: URLSessionHTTP(), cache: DevicePickerStore.appGroup(), log: DesignHub.log)
     return DevicePickerCatalog.groups(entries).map { group in
-      (group.title, group.entries.map { DeviceEntity(pick: DevicePick(slot: slot, deviceId: $0.id), name: $0.name) })
+      (group.title, group.entries.map { DeviceEntity(pick: DevicePick(slot: slot, deviceId: $0.id), name: $0.name, iconPNG: DevicePickerIcon.png(key: $0.icon, log: DesignHub.log)) })
     }
   }
 

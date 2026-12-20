@@ -12,8 +12,11 @@ public struct DevicePickerEntry: Codable, Equatable, Identifiable, Sendable {
   public let name: String
   public let containerId: Int?
   public let containerName: String?
+  /// The hub's icon-catalog key for the device (`DeviceTile.icon`); absent from a list cached before icons were read.
+  public let icon: String?
 
-  public init(id: Int, name: String, containerId: Int? = nil, containerName: String? = nil) {
+  public init(id: Int, name: String, containerId: Int? = nil, containerName: String? = nil, icon: String? = nil) {
+    self.icon = icon
     self.id = id
     self.name = name
     self.containerId = containerId
@@ -232,12 +235,12 @@ public enum DevicePickerCatalog {
       guard seen.insert(id).inserted else { continue }
       let container = WatchContainers.container(id, in: sections.containers)
       let own = tiles[id]
-      if let own { found.append(DevicePickerEntry(id: id, name: own.name)) }
+      if let own { found.append(DevicePickerEntry(id: id, name: own.name, icon: own.icon)) }
       guard let container else { continue }
       for child in container.childIds where child != id && seen.insert(child).inserted {
         guard let tile = tiles[child] else { continue }
         let name = own.map { $0.name + childSeparator + tile.name } ?? tile.name
-        found.append(DevicePickerEntry(id: child, name: name, containerId: id, containerName: own?.name))
+        found.append(DevicePickerEntry(id: child, name: name, containerId: id, containerName: own?.name, icon: tile.icon))
       }
     }
     return found
