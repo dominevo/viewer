@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.182',
+    date: '2026-12-20',
+    notes: {
+      en: [
+        'New Device, Devices grid and Devices list widgets for the home screen.',
+        'Widgets control lights, blinds, climate, fans, gates and the alarm.',
+        'Locks and alarms ask you to unlock the phone before they run.',
+      ],
+      it: [
+        'Nuovi widget Dispositivo, Griglia e Lista dispositivi per la Home.',
+        'I widget comandano luci, tapparelle, clima, ventole, cancelli e allarme.',
+        'Serrature e allarmi chiedono di sbloccare il telefono prima di agire.',
+      ],
+    },
+  },
+  {
     version: '0.1.181',
     date: '2026-12-20',
     notes: {
