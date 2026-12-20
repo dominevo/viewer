@@ -67,6 +67,13 @@ public struct WidgetData: Equatable, Sendable {
     return WidgetData(values: values)
   }
 
+  /// The same data with every command of its values stamped with the hub they were read from.
+  public func stamped(slot: String?) -> WidgetData {
+    var next = self
+    next.values = values.mapValues { $0.stamped(slot: slot) }
+    return next
+  }
+
   /// The data plus the picture of every camera source (cache only: a widget refresh never wakes a camera).
   public static func read(
     _ design: WidgetDesign, values source: WidgetValueSource, snapshots: WidgetSnapshotSource, width: Int

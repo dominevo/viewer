@@ -102,7 +102,14 @@ public struct WidgetValue: Codable, Equatable, Sendable {
     display = try container.decodeIfPresent(WidgetValueDisplay.self, forKey: .display)
     reason = try container.decodeIfPresent(WidgetValueReason.self, forKey: .reason)
     series = try container.decodeIfPresent([Double].self, forKey: .series)
-    command = container.optionalToken(.command)
+    // A slot in hub data is never believed: only the viewer stamps the hub a command was read from (`stamped(slot:)`).
+    let decoded: WidgetCommand? = container.optionalToken(.command)
+    command = decoded?.stamped(slot: nil)
+  }
+
+  /// The same value, its command stamped with the hub it was read from.
+  public func stamped(slot: String?) -> WidgetValue {
+    WidgetValue(value: value, quantity: quantity, display: display, reason: reason, series: series, command: command?.stamped(slot: slot))
   }
 
   /// A read that produced nothing: drawn as "—", never as a zero.

@@ -256,10 +256,12 @@ enum DesignTimeline {
     // A camera snapshot reads its picture with the same credential, at the width the size needs (cache-only).
     let snapshots = HubWidgetSnapshotSource(credentials: access?.credentials, onCredentialRefused: access?.onRefused)
     var data = await WidgetData.read(design, values: source, snapshots: snapshots, width: WidgetSnapshotWire.width(for: sizeClass))
+    // Every command this read produces names the hub it came from, so a tap under another hub is refused.
+    data = data.stamped(slot: access?.slot)
     let tileSource = HubWidgetTilesSource(credentials: access?.credentials)
     for entry in design.sources where entry.kind == .deviceTiles || entry.kind == .running {
       let tiles = await tileSource.tiles(deviceIds: entry.deviceIds ?? [])
-      data = data.with(tilesFor: entry, tiles: tiles, now: now)
+      data = data.with(tilesFor: entry, tiles: tiles, now: now, slot: access?.slot)
     }
     return DesignLoaded(data: data)
   }

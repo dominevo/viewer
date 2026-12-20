@@ -38,7 +38,36 @@ final class WidgetTileCommandTests: XCTestCase {
   private func command(
     _ action: String, _ operand: WidgetOperand = .none, guarded: Bool = false, ref: WidgetCommandRef = .device(101)
   ) -> WidgetCommand {
-    WidgetCommand(ref: ref, action: action, operand: operand, guarded: guarded)
+    WidgetCommand(ref: ref, action: action, operand: operand, guarded: guarded, slot: Self.hub)
+  }
+
+  /// The hub the commands of these specs were read from, and the one the phone is signed in to.
+  fileprivate static let hub = "hub-a"
+
+  func testAnUnstampedCommandIsNeverReadOrRun() async {
+    let hub = FakeHub([tiles(), okRun])
+    let bare = WidgetCommand(ref: .device(101), action: "turnOff")
+    let outcome = await WidgetTileCommand.run(
+      command: bare, unlocked: false, credentials: credentials, http: hub, signedInSlot: Self.hub)
+    XCTAssertEqual(outcome, .unavailable)
+    XCTAssertTrue(hub.requests.isEmpty, "no tile read, no run")
+  }
+
+  func testADesignedWidgetReadStampsEveryValueCommandWithItsHub() {
+    let bare = WidgetCommand(ref: .device(101), action: "turnOff")
+    let data = WidgetData(values: ["main": WidgetValue(value: nil, command: bare), "none": WidgetValue(value: nil)])
+    let stamped = data.stamped(slot: Self.hub)
+    XCTAssertEqual(stamped.values["main"]?.command?.slot, Self.hub)
+    XCTAssertNil(stamped.values["none"]?.command)
+  }
+
+  func testAHubPayloadCannotNameItsOwnSlot() throws {
+    let json = #"{"ref":{"kind":"device","deviceId":101},"action":"turnOff","slot":"hub-a"}"#
+    let value = try JSONDecoder().decode(
+      WidgetValue.self, from: Data(#"{"value":null,"command":\#(json)}"#.utf8))
+    XCTAssertNotNil(value.command)
+    XCTAssertNil(value.command?.slot)
+    XCTAssertEqual(value.stamped(slot: "hub-b").command?.slot, "hub-b")
   }
 
   private func sent(_ request: URLRequest) throws -> [String: Any] {
@@ -175,5 +204,16 @@ final class WidgetTileCommandTests: XCTestCase {
       command: command("armAway", ref: .action("house-alarm")), unlocked: true, credentials: credentials, http: hub)
     XCTAssertEqual(outcome, .needsApp)
     XCTAssertTrue(hub.requests.isEmpty)
+  }
+}
+
+extension WidgetTileCommand {
+  /// The specs' own phone: signed in to the hub their commands were stamped with.
+  fileprivate static func run(
+    command: WidgetCommand, unlocked: Bool, credentials: ApiCredentials, http: HTTPSending, log: PushKitLog? = nil
+  ) async -> WidgetPrimaryAction.Outcome {
+    await run(
+      command: command, unlocked: unlocked, credentials: credentials, http: http, log: log,
+      signedInSlot: WidgetTileCommandTests.hub)
   }
 }

@@ -19,8 +19,10 @@ public enum WidgetTileCommand {
       log?.warning("device command not run", ["reason": reason, "action": command.action])
       return outcome
     }
-    // A command read from one hub never runs on another: its device id means nothing there. Nothing is read or sent.
-    if let slot = command.slot, slot != signedInSlot { return drop("other-hub", .unavailable) }
+    // A command read from one hub never runs on another: its device id means nothing there. A command no viewer read
+    // stamped (a stale entry, a hand-made string) is refused the same way. Nothing is read or sent.
+    guard let slot = command.slot else { return drop("unstamped", .unavailable) }
+    if slot != signedInSlot { return drop("other-hub", .unavailable) }
     if command.guarded, !unlocked { return drop("guarded-without-unlock", .needsApp) }
     guard case .device(let deviceId) = command.ref else { return drop("action-ref-unsupported", .needsApp) }
     guard let tile = await WidgetPrimaryAction.tile(deviceId: deviceId, credentials: credentials, http: http) else {
