@@ -22,6 +22,8 @@ import { useWidgetDesignsStore, WIDGET_DESIGNS_MAX } from '../../store/widget-de
 import { indexResolved } from '../../components/device-value-picker/device-value-picker-model.js'
 import { useResolvedDevices } from '../../components/device-value-picker/use-device-search.js'
 import { designIconKey } from './preview-content.js'
+import { LockCalendarPage } from '../lock-calendar/LockCalendarPage.js'
+import { LockCalendarSection } from '../lock-calendar/LockCalendarSection.js'
 import { WidgetEditForm } from './WidgetEditForm.js'
 import {
   designIdsOf,
@@ -54,12 +56,15 @@ export function WidgetsPage(): React.JSX.Element {
   const syncStatus = useAccountSyncStore((s) => s.status)
   const { colors } = useTheme()
   const [editing, setEditing] = useState<Editing | null>(null)
+  const [lockCalendarOpen, setLockCalendarOpen] = useState(false)
   const hubKey = useServerScopeStore((s) => s.serverId)
   const ready = listReadyToWrite(raw, syncStatus, hubKey)
   // The hub answered with a failure and nothing is cached: say so instead of loading forever.
   const offline = !ready && syncStatus.state === 'error'
   const entries = entriesOf(raw)
   const full = Array.isArray(raw) && raw.length >= WIDGET_DESIGNS_MAX
+
+  if (lockCalendarOpen) return <LockCalendarPage onBack={() => setLockCalendarOpen(false)} />
 
   if (editing !== null) {
     return (
@@ -117,6 +122,7 @@ export function WidgetsPage(): React.JSX.Element {
           </View>
         </>
       )}
+      <LockCalendarSection onOpen={() => setLockCalendarOpen(true)} />
     </KitScreenScroll>
   )
 }

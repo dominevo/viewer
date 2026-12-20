@@ -107,6 +107,10 @@ interface PushKitNative {
   requestCalendarAccess?(): Promise<PhoneCalendarStatus>
   chooseCalendarHubOnly?(): Promise<void>
   writeCalendarHub?(hubKey: string | null): Promise<void>
+  /** Absent on a binary built before the lock-screen calendar choice existed. */
+  readLockCalendarSelection?(): Promise<string>
+  writeLockCalendarSelection?(json: string): Promise<void>
+  listPhoneCalendars?(): Promise<PhoneCalendarListed[]>
   /** Absent on a binary built before bucket images existed. */
   writeBucketImage?(hash: string, base64: string): Promise<void>
   listBucketImages?(): Promise<string[]>
@@ -435,6 +439,34 @@ export async function chooseCalendarHubOnly(): Promise<void> {
 export async function writeCalendarHub(hubKey: string | null): Promise<void> {
   if (native === null || typeof native.writeCalendarHub !== 'function') return
   await native.writeCalendarHub(hubKey)
+}
+
+/** One calendar of the iPhone, as the picker lists it. */
+export interface PhoneCalendarListed {
+  readonly id: string
+  readonly name: string
+  readonly color: string
+}
+
+/**
+ * The calendars the lock-screen calendar widgets and the watch complications read (planning#1408), as the JSON of the
+ * native `LockCalendarSelection`; null on a binary without it.
+ */
+export async function readLockCalendarSelection(): Promise<string | null> {
+  if (native === null || typeof native.readLockCalendarSelection !== 'function') return null
+  return native.readLockCalendarSelection()
+}
+
+/** Stores the choice, reloads the lock-screen widget and queues it for the watch. A binary without it does nothing. */
+export async function writeLockCalendarSelection(json: string): Promise<void> {
+  if (native === null || typeof native.writeLockCalendarSelection !== 'function') return
+  await native.writeLockCalendarSelection(json)
+}
+
+/** The iPhone's calendars (empty without full access to them, or on a binary without the call). */
+export async function listPhoneCalendars(): Promise<readonly PhoneCalendarListed[]> {
+  if (native === null || typeof native.listPhoneCalendars !== 'function') return []
+  return native.listPhoneCalendars()
 }
 
 /** The bucket images on the device (content hashes); empty on a binary without them. */

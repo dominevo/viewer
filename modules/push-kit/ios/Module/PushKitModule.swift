@@ -164,6 +164,29 @@ public final class PushKitModule: Module {
       CalendarStore.widgetKinds.forEach { WidgetCenter.shared.reloadTimelines(ofKind: $0) }
     }
 
+    // The calendars the lock-screen widgets and the watch complications read (planning#1408): one global choice, the JSON of
+    // `LockCalendarSelection`. A write stores it, reloads the lock widget and queues it for the watch.
+    AsyncFunction("readLockCalendarSelection") { () throws -> String in
+      guard let store = LockCalendarStore.appGroup() else { throw WidgetDesignWriteError.noAppGroup.exception }
+      let data = try JSONEncoder().encode(store.load())
+      return String(decoding: data, as: UTF8.self)
+    }
+
+    AsyncFunction("writeLockCalendarSelection") { (json: String) throws in
+      guard let store = LockCalendarStore.appGroup() else { throw WidgetDesignWriteError.noAppGroup.exception }
+      guard let selection = try? JSONDecoder().decode(LockCalendarSelection.self, from: Data(json.utf8)) else {
+        throw WidgetDesignWriteError.decode.exception
+      }
+      guard store.save(selection) else { throw WidgetDesignWriteError.save.exception }
+      WidgetCenter.shared.reloadTimelines(ofKind: LockCalendarSelection.widgetKind)
+      WatchProbeBridge.shared.sendCalendarSelection()
+    }
+
+    // The iPhone's own calendars for the picker: empty without full access to them.
+    AsyncFunction("listPhoneCalendars") { () -> [[String: String]] in
+      PhoneCalendars.calendars().map { ["id": $0.id, "name": $0.name, "color": $0.colorHex] }
+    }
+
     // The hub the calendar widget reads with: its slot, stamped like the design list. Another hub's cache is dropped.
     AsyncFunction("writeCalendarHub") { (hubKey: String?) throws in
       guard let store = CalendarStore.appGroup() else { throw WidgetDesignWriteError.noAppGroup.exception }

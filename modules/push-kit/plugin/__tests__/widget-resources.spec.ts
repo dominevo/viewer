@@ -56,7 +56,11 @@ describe('the watch widget resources', () => {
     expect(strings.it.Target).toBe('Destinatario')
     expect(strings.it['When tapped']).not.toBe('When tapped')
     expect(strings.it['Open the app']).not.toBe('Open the app')
-    expect(strings.it['Hub calendars']).not.toBe('Hub calendars')
+    // The complications have no intent: the calendars they read are the app's global choice (planning#1408).
+    expect(strings.en).not.toHaveProperty('Hub calendars')
+    expect(
+      fs.readFileSync(path.join(ROOT, 'modules/push-kit/ios/WatchWidgets/CalendarComplication.swift'), 'utf8'),
+    ).not.toContain('WidgetConfigurationIntent')
   })
 
   it('translates every literal of the design widget, keyed by its English text', () => {
@@ -72,7 +76,10 @@ describe('the watch widget resources', () => {
 
   it('translates every literal of the calendar widget, keyed by its English text', () => {
     const strings = calendarWidgetLocalizedStrings(catalogs)
-    const source = fs.readFileSync(path.join(ROOT, 'modules/push-kit/ios/Widgets/DominevoCalendarWidget.swift'), 'utf8')
+    // The lock-screen calendar widget (no parameters) is hosted by the same extension and shares the table.
+    const source = ['DominevoCalendarWidget.swift', 'DominevoCalendarLockWidget.swift']
+      .map((file) => fs.readFileSync(path.join(ROOT, 'modules/push-kit/ios/Widgets', file), 'utf8'))
+      .join('\n')
     const literalSite =
       /(?:@Parameter\(title: |TypeDisplayRepresentation = |LocalizedStringResource = |configurationDisplayName\(|\.description\(|\.\w+: )"([A-Za-z][^"\\]*)"/g
     const literals = new Set([...source.matchAll(literalSite)].map((m) => m[1]))

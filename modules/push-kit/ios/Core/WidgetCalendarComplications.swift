@@ -62,10 +62,15 @@ public enum WidgetCalendarComplications {
     options: WidgetCalendarOptions, load: CalendarLoad, now: Date, calendar: Calendar, locale: Locale,
     languages: [String] = Locale.preferredLanguages
   ) -> WidgetData {
-    let snapshot = CalendarSnapshot.lockScreen(
-      config: CalendarWidgetConfig(
+    // An empty pick (the person chose no calendar) draws no event and says where to choose, never "all".
+    let config =
+      options.nothingSelected
+      ? CalendarWidgetConfig(view: .agenda, hubCalendarIds: [], phoneCalendarIds: [], firstWeekday: options.firstWeekday)
+      : CalendarWidgetConfig(
         view: .agenda, hubCalendarIds: (options.hub?.isEmpty ?? true) ? nil : options.hub, phoneCalendarIds: nil,
-        firstWeekday: options.firstWeekday),
+        firstWeekday: options.firstWeekday)
+    let snapshot = CalendarSnapshot.lockScreen(
+      config: config,
       now: now, calendar: calendar, locale: locale, load: load, phone: [], phoneRead: false)
     return WidgetData().with(calendar: "cal", snapshot: snapshot, options: options, now: now, calendar: calendar, locale: locale, languages: languages)
   }

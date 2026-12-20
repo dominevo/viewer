@@ -125,11 +125,22 @@ public final class WatchProbeBridge: NSObject, WCSessionDelegate {
   /// Queues the favourites list for the watch (`transferUserInfo`, guaranteed and ordered). The application context is
   /// not used: it holds one value and the probe config lives there. Only the newest list matters, so an older queued
   /// one is cancelled.
-  func sendFavourites(_ body: [String: Any]) -> Bool {
+  func sendFavourites(_ body: [String: Any]) -> Bool { queueLatest(body, kind: "watch-favourites") }
+
+  /// Queues the calendars the lock-screen widgets and the watch complications read (planning#1408), the same way: only
+  /// the newest choice matters. The stored choice is what is sent, so a watch paired later is told again when it becomes
+  /// usable (`announceState`).
+  @discardableResult
+  func sendCalendarSelection() -> Bool {
+    guard let selection = LockCalendarStore.appGroup()?.load() else { return false }
+    return queueLatest(selection.watchBody, kind: LockCalendarSelection.watchKind)
+  }
+
+  private func queueLatest(_ body: [String: Any], kind: String) -> Bool {
     _ = activate()
     let session = WCSession.default
     guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return false }
-    for transfer in session.outstandingUserInfoTransfers where transfer.userInfo["kind"] as? String == "watch-favourites" {
+    for transfer in session.outstandingUserInfoTransfers where transfer.userInfo["kind"] as? String == kind {
       transfer.cancel()
     }
     _ = session.transferUserInfo(body)
@@ -186,6 +197,7 @@ public final class WatchProbeBridge: NSObject, WCSessionDelegate {
     ]
     if let lastContactAt { body["lastContactAt"] = lastContactAt }
     deliver(body)
+    if session.activationState == .activated, session.isPaired, session.isWatchAppInstalled { sendCalendarSelection() }
   }
 
   public func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {

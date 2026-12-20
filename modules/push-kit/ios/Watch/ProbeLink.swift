@@ -1,5 +1,6 @@
 import Foundation
 import WatchConnectivity
+import WidgetKit
 import os
 
 /// The watch end of the phone link: receives the probe config and the one-time pairing grant, sends results back.
@@ -86,6 +87,13 @@ final class ProbeLink: NSObject, WCSessionDelegate, ObservableObject {
     }
     if body["kind"] as? String == "walkie-resend" {
       Task { @MainActor in WalkieWatch.shared.shareRegistration() }
+      return
+    }
+    if let selection = LockCalendarSelection(watchBody: body) {
+      // The calendars the complications read (planning#1408): stored where the provider reads them, then redrawn.
+      if LockCalendarStore.appGroup()?.save(selection) == true {
+        WidgetCalendarComplications.Kind.allCases.forEach { WidgetCenter.shared.reloadTimelines(ofKind: $0.widgetKind) }
+      }
       return
     }
     if let favourites = WatchFavourites.decode(body) {

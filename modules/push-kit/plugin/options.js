@@ -414,9 +414,6 @@ const WIDGET_PARAMETER_KEYS = [
   "metricEndTime",
   "metricProgress",
   "metricEnergy",
-  "parameterHubCalendars",
-  "calendarIntentTitle",
-  "calendarIntentDescription",
 ];
 
 /**
@@ -483,6 +480,7 @@ function designWidgetLocalizedStrings(catalogs) {
 const CALENDAR_WIDGET_KEYS = [
   "calendarName",
   "calendarDescription",
+  "calendarLockDescription",
   "calendarIntentName",
   "calendarViewType",
   "calendarWeekdayType",

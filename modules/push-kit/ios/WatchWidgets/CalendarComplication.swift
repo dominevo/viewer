@@ -1,54 +1,11 @@
-import AppIntents
 import SwiftUI
 import WidgetKit
 
 /// The watch calendar complications (planning#1386). They have no renderer: each one is a preset of the widget engine
 /// (`WidgetCalendarComplications`), the same calendar source the phone widget reads, drawn by the same host
-/// (`WidgetDrawView`). This file holds only what is the watch's: the calendar pick, the timeline and the family frame.
-/// Intent titles are build-time literals, translated through the widget's Localizable.strings (a spec checks them).
-
-// MARK: Configuration
-
-struct HubCalendarEntity: AppEntity {
-  static let typeDisplayRepresentation: TypeDisplayRepresentation = "Hub calendars"
-  static var defaultQuery = HubCalendarQuery()
-
-  let id: String
-  let name: String
-
-  var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
-
-  init(_ info: CalendarInfo) {
-    id = info.id
-    name = info.name
-  }
-}
-
-struct HubCalendarQuery: EntityQuery {
-  func entities(for identifiers: [String]) async throws -> [HubCalendarEntity] {
-    await WatchCalendarHub.catalog().filter { identifiers.contains($0.id) }.map(HubCalendarEntity.init)
-  }
-
-  func suggestedEntities() async throws -> [HubCalendarEntity] {
-    await WatchCalendarHub.catalog().map(HubCalendarEntity.init)
-  }
-}
-
-/// One intent for the four complications: each placed complication keeps its own pick.
-struct CalendarComplicationIntent: WidgetConfigurationIntent {
-  static let title: LocalizedStringResource = "Calendar"
-  static let description = IntentDescription("The hub calendars this complication reads. Tap to open the app.")
-
-  /// Empty or unset: every calendar of the hub.
-  @Parameter(title: "Hub calendars") var hubCalendars: [HubCalendarEntity]?
-
-  init() {}
-
-  var options: WidgetCalendarOptions {
-    let ids = hubCalendars?.map(\.id)
-    return WidgetCalendarOptions(view: .agenda, hub: (ids?.isEmpty ?? true) ? nil : ids)
-  }
-}
+/// (`WidgetDrawView`). This file holds only what is the watch's: the timeline and the family frame. They have no
+/// parameters of their own: the calendars they read are the app's global choice (`LockCalendarSelection`, planning#1408),
+/// which the phone sends and the watch app stores in its container.
 
 // MARK: Timeline
 
@@ -58,7 +15,7 @@ struct CalendarComplicationEntry: TimelineEntry {
   let data: WidgetData
 }
 
-struct CalendarComplicationProvider: AppIntentTimelineProvider {
+struct CalendarComplicationProvider: TimelineProvider {
   let kind: WidgetCalendarComplications.Kind
 
   /// How often the hub is read again; entries inside the window need no read.
@@ -69,16 +26,18 @@ struct CalendarComplicationProvider: AppIntentTimelineProvider {
       date: Date(), design: WidgetCalendarComplications.design(kind, options: WidgetCalendarOptions()), data: WidgetData())
   }
 
-  /// No suggested pick: the default reads every hub calendar.
-  func recommendations() -> [AppIntentRecommendation<CalendarComplicationIntent>] { [] }
-
-  func snapshot(for configuration: CalendarComplicationIntent, in context: Context) async -> CalendarComplicationEntry {
-    await timeline(for: configuration, in: context).entries[0]
+  func getSnapshot(in context: Context, completion: @escaping (CalendarComplicationEntry) -> Void) {
+    Task { completion(await timeline().entries[0]) }
   }
 
-  func timeline(for configuration: CalendarComplicationIntent, in context: Context) async -> Timeline<CalendarComplicationEntry> {
+  func getTimeline(in context: Context, completion: @escaping (Timeline<CalendarComplicationEntry>) -> Void) {
+    Task { completion(await timeline()) }
+  }
+
+  private func timeline() async -> Timeline<CalendarComplicationEntry> {
     let now = Date()
-    let options = configuration.options
+    let selection = LockCalendarStore.appGroup()?.load() ?? .everything
+    let options = selection.options(readsPhone: false)
     let design = WidgetCalendarComplications.design(kind, options: options)
     let calendar = CalendarPeriods.calendar(base: .current, firstWeekday: options.firstWeekday, locale: .current)
     let period = CalendarPeriods.period(kind: .agenda, now: now, offset: 0, calendar: calendar)
@@ -122,9 +81,8 @@ struct CalendarComplicationView: View {
 
 struct NextEventComplicationWidget: Widget {
   var body: some WidgetConfiguration {
-    AppIntentConfiguration(
-      kind: WidgetCalendarComplications.Kind.nextEvent.widgetKind, intent: CalendarComplicationIntent.self,
-      provider: CalendarComplicationProvider(kind: .nextEvent)
+    StaticConfiguration(
+      kind: WidgetCalendarComplications.Kind.nextEvent.widgetKind, provider: CalendarComplicationProvider(kind: .nextEvent)
     ) {
       CalendarComplicationView(entry: $0)
     }
@@ -136,9 +94,8 @@ struct NextEventComplicationWidget: Widget {
 
 struct FreeUntilComplicationWidget: Widget {
   var body: some WidgetConfiguration {
-    AppIntentConfiguration(
-      kind: WidgetCalendarComplications.Kind.freeUntil.widgetKind, intent: CalendarComplicationIntent.self,
-      provider: CalendarComplicationProvider(kind: .freeUntil)
+    StaticConfiguration(
+      kind: WidgetCalendarComplications.Kind.freeUntil.widgetKind, provider: CalendarComplicationProvider(kind: .freeUntil)
     ) {
       CalendarComplicationView(entry: $0)
     }
@@ -150,9 +107,8 @@ struct FreeUntilComplicationWidget: Widget {
 
 struct TodayComplicationWidget: Widget {
   var body: some WidgetConfiguration {
-    AppIntentConfiguration(
-      kind: WidgetCalendarComplications.Kind.today.widgetKind, intent: CalendarComplicationIntent.self,
-      provider: CalendarComplicationProvider(kind: .today)
+    StaticConfiguration(
+      kind: WidgetCalendarComplications.Kind.today.widgetKind, provider: CalendarComplicationProvider(kind: .today)
     ) {
       CalendarComplicationView(entry: $0)
     }
@@ -164,9 +120,8 @@ struct TodayComplicationWidget: Widget {
 
 struct CountdownComplicationWidget: Widget {
   var body: some WidgetConfiguration {
-    AppIntentConfiguration(
-      kind: WidgetCalendarComplications.Kind.countdown.widgetKind, intent: CalendarComplicationIntent.self,
-      provider: CalendarComplicationProvider(kind: .countdown)
+    StaticConfiguration(
+      kind: WidgetCalendarComplications.Kind.countdown.widgetKind, provider: CalendarComplicationProvider(kind: .countdown)
     ) {
       CalendarComplicationView(entry: $0)
     }

@@ -213,6 +213,6 @@ struct DominevoCalendarWidget: Widget {
     }
     .configurationDisplayName("Calendar")
     .description("Your next events, from the hub and the iPhone.")
-    .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular, .accessoryCircular, .accessoryInline])
+    .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
   }
 }
