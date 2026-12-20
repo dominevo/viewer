@@ -118,3 +118,12 @@ describe('palette roles', () => {
     expect(palette.includes('case .light: return .warning')).toBe(true)
   })
 })
+
+describe('the gauge arc (GaugeArc.sweep)', () => {
+  it('sweeps the same angle in the preview as the Swift host draws', () => {
+    const swift = /static let sweep: Double = (\d+)/.exec(read('WidgetViews/WidgetDesignView.swift'))?.[1]
+    const preview = /const ARC_SWEEP = (\d+)/.exec(readFileSync(join(__dirname, '../WidgetFamilyPreview.tsx'), 'utf8'))?.[1]
+    expect(swift).toBeDefined()
+    expect(preview).toBe(swift)
+  })
+})

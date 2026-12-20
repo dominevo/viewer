@@ -17,8 +17,8 @@ export interface WidgetFamilyPreviewProps {
   readonly testID?: string
 }
 
-/** The swept angle of the gauge arc, in degrees (the renderer's `GaugeArc` is an open arc too). */
-const ARC_SWEEP = 240
+/** The swept angle of the gauge arc, in degrees: `GaugeArc.sweep` in the Swift host (a spec compares them). */
+const ARC_SWEEP = 270
 const ARC_START = 90 + (360 - ARC_SWEEP) / 2
 
 function arcPath(size: number, stroke: number, fraction: number): string {

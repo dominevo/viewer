@@ -47,8 +47,11 @@ struct CatalogIconView: View {
   }
 }
 
-/// A 270 degree arc, open at the bottom; the value arc is drawn only when the gauge has a fraction.
+/// The open gauge arc. `sweep` is the one angle the Swift host and the RN preview share (a spec compares them).
 struct GaugeArc: Shape {
+  static let sweep: Double = 270
+  static let start: Double = 90 + (360 - sweep) / 2
+
   /// 0...1 of the sweep.
   let fraction: Double
 
@@ -56,23 +59,79 @@ struct GaugeArc: Shape {
     let radius = min(rect.width, rect.height) / 2
     var path = Path()
     path.addArc(
-      center: CGPoint(x: rect.midX, y: rect.midY), radius: radius, startAngle: .degrees(135),
-      endAngle: .degrees(135 + 270 * min(max(fraction, 0), 1)), clockwise: false)
+      center: CGPoint(x: rect.midX, y: rect.midY), radius: radius, startAngle: .degrees(Self.start),
+      endAngle: .degrees(Self.start + Self.sweep * min(max(fraction, 0), 1)), clockwise: false)
     return path
+  }
+
+  /// Where the arc ends for a fraction: the centre of the marker dot.
+  static func end(of fraction: Double, in side: CGFloat) -> CGPoint {
+    let angle = (start + sweep * min(max(fraction, 0), 1)) * .pi / 180
+    let radius = side / 2
+    return CGPoint(x: radius + radius * CGFloat(cos(angle)), y: radius + radius * CGFloat(sin(angle)))
+  }
+}
+
+/// The full 360 degree ring, starting at the top.
+struct GaugeRing: Shape {
+  let fraction: Double
+
+  func path(in rect: CGRect) -> Path {
+    var path = Path()
+    path.addArc(
+      center: CGPoint(x: rect.midX, y: rect.midY), radius: min(rect.width, rect.height) / 2, startAngle: .degrees(-90),
+      endAngle: .degrees(-90 + 360 * min(max(fraction, 0), 1)), clockwise: false)
+    return path
+  }
+}
+
+/// The points of a series laid on a rect, low at the bottom. A flat series sits on the middle line.
+private func sparkPoints(_ points: [Double], in rect: CGRect) -> [CGPoint] {
+  guard points.count > 1, let low = points.min(), let high = points.max() else { return [] }
+  let span = high - low
+  return points.enumerated().map { index, point in
+    let y = span > 0 ? rect.maxY - rect.height * CGFloat((point - low) / span) : rect.midY
+    return CGPoint(x: rect.minX + rect.width * CGFloat(index) / CGFloat(points.count - 1), y: y)
   }
 }
 
 private struct SparklineShape: Shape {
   let points: [Double]
+  /// Closes the line down to the baseline: the area style's fill.
+  var filled = false
 
   func path(in rect: CGRect) -> Path {
-    guard points.count > 1, let low = points.min(), let high = points.max() else { return Path() }
-    let span = max(high - low, .leastNonzeroMagnitude)
+    let laid = sparkPoints(points, in: rect)
+    guard let first = laid.first, let last = laid.last else { return Path() }
     var path = Path()
-    for (index, point) in points.enumerated() {
-      let x = rect.minX + rect.width * CGFloat(index) / CGFloat(points.count - 1)
-      let y = rect.maxY - rect.height * CGFloat((point - low) / span)
-      if index == 0 { path.move(to: CGPoint(x: x, y: y)) } else { path.addLine(to: CGPoint(x: x, y: y)) }
+    path.move(to: first)
+    for point in laid.dropFirst() { path.addLine(to: point) }
+    if filled {
+      path.addLine(to: CGPoint(x: last.x, y: rect.maxY))
+      path.addLine(to: CGPoint(x: first.x, y: rect.maxY))
+      path.closeSubpath()
+    }
+    return path
+  }
+}
+
+/// One bar per point; the latest is drawn by the host in full ink, the others dimmed.
+private struct BarsShape: Shape {
+  let points: [Double]
+  /// Draws only the last bar (true) or all the others (false).
+  let latest: Bool
+
+  func path(in rect: CGRect) -> Path {
+    guard !points.isEmpty, let low = points.min(), let high = points.max() else { return Path() }
+    let slot = rect.width / CGFloat(points.count)
+    let width = slot * 0.6
+    let span = high - low
+    var path = Path()
+    for (index, point) in points.enumerated() where (index == points.count - 1) == latest {
+      let share = span > 0 ? 0.15 + 0.85 * (point - low) / span : 0.5
+      let height = rect.height * CGFloat(share)
+      let bar = CGRect(x: rect.minX + slot * CGFloat(index) + (slot - width) / 2, y: rect.maxY - height, width: width, height: height)
+      path.addRoundedRect(in: bar, cornerSize: CGSize(width: min(width / 2, 2), height: min(width / 2, 2)))
     }
     return path
   }
@@ -118,6 +177,9 @@ enum WidgetScale {
   }
 
   static func gauge(_ size: WidgetSize) -> CGFloat { icon(size) * 2 }
+
+  /// The track of a bar or zones gauge.
+  static let barHeight: CGFloat = 6
 
   static func weight(_ weight: WidgetWeight) -> Font.Weight {
     switch weight {
@@ -194,12 +256,10 @@ struct WidgetDrawView: View {
           .foregroundStyle(color(ink)).lineLimit(1).multilineTextAlignment(.trailing))
     case .icon(let key, let size, let ink):
       return AnyView(CatalogIconView(key: key, side: WidgetScale.icon(size)).foregroundStyle(color(ink)))
-    case .gauge(let fraction, let style, let size, let ink, let center):
-      return gauge(fraction: fraction, style: style, size: size, ink: ink, center: center)
-    case .sparkline(let points, let ink, let size):
-      return AnyView(
-        SparklineShape(points: points).stroke(color(ink), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-          .frame(height: WidgetScale.icon(size)))
+    case .gauge(let fraction, let look, let size, let ink, let center):
+      return gauge(fraction: fraction, look: look, size: size, ink: ink, center: center)
+    case .sparkline(let spark, let ink, let size):
+      return sparkline(spark, ink: ink, size: size)
     case .image(let data): return picture(data)
     case .tile(let item): return tile(item)
     case .button(let action, let command, let child): return button(action, command, child)
@@ -277,23 +337,114 @@ struct WidgetDrawView: View {
     }
   }
 
-  private func gauge(fraction: Double?, style: WidgetGaugeStyle, size: WidgetSize, ink: DrawInk, center: WidgetDraw?) -> AnyView {
+  private func gauge(fraction: Double?, look: DrawGaugeLook, size: WidgetSize, ink: DrawInk, center: WidgetDraw?) -> AnyView {
+    switch look.style {
+    case .bar: return bar(fraction: fraction, ink: ink, zones: [], knob: false)
+    case .zones: return bar(fraction: fraction, ink: ink, zones: look.zones, knob: true)
+    case .ring, .full: return dial(fraction: fraction, look: look, size: size, ink: ink, center: center)
+    }
+  }
+
+  /// The ring (open 270 degree arc) or the full 360 degree ring, with an optional marker dot where the value ends.
+  private func dial(fraction: Double?, look: DrawGaugeLook, size: WidgetSize, ink: DrawInk, center: WidgetDraw?) -> AnyView {
     let side = WidgetScale.gauge(size)
     let line = max(side * 0.1, 3)
     let inner = center.map(node)
-    if style == .bar {
-      return AnyView(ProgressView(value: fraction ?? 0).progressViewStyle(.linear).tint(color(ink)))
-    }
+    let full = look.style == .full
+    let drawn = side - line
     return AnyView(
       ZStack {
-        GaugeArc(fraction: 1).stroke(palette.border.swiftUI, style: StrokeStyle(lineWidth: line, lineCap: .round))
-        if let fraction {
-          GaugeArc(fraction: fraction).stroke(color(ink), style: StrokeStyle(lineWidth: line, lineCap: .round))
+        if full {
+          GaugeRing(fraction: 1).stroke(palette.border.swiftUI, style: StrokeStyle(lineWidth: line))
+          if let fraction { GaugeRing(fraction: fraction).stroke(color(ink), style: StrokeStyle(lineWidth: line, lineCap: .round)) }
+        } else {
+          GaugeArc(fraction: 1).stroke(palette.border.swiftUI, style: StrokeStyle(lineWidth: line, lineCap: .round))
+          if let fraction { GaugeArc(fraction: fraction).stroke(color(ink), style: StrokeStyle(lineWidth: line, lineCap: .round)) }
+        }
+        if look.marker, let fraction, !full {
+          let end = GaugeArc.end(of: fraction, in: drawn)
+          Circle().fill(palette.foreground.swiftUI).frame(width: line * 1.1, height: line * 1.1)
+            .position(x: end.x, y: end.y)
         }
         if let inner { inner.padding(.horizontal, line * 1.5) }
       }
       .padding(line / 2)
       .frame(width: side, height: side))
+  }
+
+  /// A capsule track filled to the fraction; a zones bar paints its bands in their roles and sits a knob on the value.
+  private func bar(fraction: Double?, ink: DrawInk, zones: [DrawGaugeZone], knob: Bool) -> AnyView {
+    let height = WidgetScale.barHeight
+    return AnyView(
+      GeometryReader { proxy in
+        let width = proxy.size.width
+        ZStack(alignment: .leading) {
+          if zones.isEmpty {
+            Capsule().fill(palette.border.swiftUI)
+            if let fraction { Capsule().fill(color(ink)).frame(width: width * CGFloat(min(max(fraction, 0), 1))) }
+          } else {
+            HStack(spacing: 0) {
+              ForEach(Array(zones.enumerated()), id: \.offset) { _, zone in
+                Rectangle().fill(zone.role.color(in: palette).swiftUI).frame(width: width * CGFloat(zone.to - zone.from))
+              }
+            }
+            .frame(width: width, height: height, alignment: .leading)
+            .clipShape(Capsule())
+          }
+          if knob, let fraction {
+            Circle().fill(palette.foreground.swiftUI).overlay(Circle().stroke(palette.surface.swiftUI, lineWidth: 2))
+              .frame(width: height * 2, height: height * 2)
+              .offset(x: width * CGFloat(min(max(fraction, 0), 1)) - height)
+          }
+        }
+        .frame(height: height).frame(maxHeight: .infinity, alignment: .center)
+      }
+      .frame(height: height * 2))
+  }
+
+  private func sparkline(_ spark: DrawSparkline, ink: DrawInk, size: WidgetSize) -> AnyView {
+    let tint = color(ink)
+    let line = StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round)
+    let height = WidgetScale.icon(size)
+    switch spark.style {
+    case .line:
+      return AnyView(SparklineShape(points: spark.points).stroke(tint, style: line).frame(height: height))
+    case .area:
+      return AnyView(
+        ZStack {
+          SparklineShape(points: spark.points, filled: true).fill(tint.opacity(0.18))
+          SparklineShape(points: spark.points).stroke(tint, style: line)
+        }
+        .frame(height: height))
+    case .bars:
+      return AnyView(
+        ZStack {
+          BarsShape(points: spark.points, latest: false).fill(tint.opacity(0.4))
+          BarsShape(points: spark.points, latest: true).fill(tint)
+        }
+        .frame(height: height))
+    case .extremes:
+      return AnyView(
+        SparklineShape(points: spark.points).stroke(tint, style: line)
+          .overlay { extremeMarks(spark, tint: tint) }
+          .frame(height: height))
+    }
+  }
+
+  /// A dot and a label on the first lowest and the last highest point.
+  private func extremeMarks(_ spark: DrawSparkline, tint: Color) -> some View {
+    GeometryReader { proxy in
+      let laid = sparkPoints(spark.points, in: CGRect(origin: .zero, size: proxy.size))
+      ForEach([spark.low, spark.high].compactMap { $0 }, id: \.index) { extreme in
+        if laid.indices.contains(extreme.index) {
+          let point = laid[extreme.index]
+          Circle().fill(tint).frame(width: 6, height: 6).position(point)
+          Text(extreme.text).font(.system(size: WidgetScale.text(.xxs), weight: .medium).monospacedDigit())
+            .foregroundStyle(palette.foregroundMuted.swiftUI).fixedSize()
+            .position(x: min(max(point.x, 12), proxy.size.width - 12), y: point.y > proxy.size.height / 2 ? point.y - 9 : point.y + 9)
+        }
+      }
+    }
   }
 
   private func picture(_ data: Data?) -> AnyView {

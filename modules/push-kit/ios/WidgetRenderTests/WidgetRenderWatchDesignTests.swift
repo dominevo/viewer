@@ -11,7 +11,7 @@ import Testing
 // `WIDGET_RENDER_OUT` names a directory. The data is neutral.
 
 private let sample = """
-  {"version":2,"id":"watch-sample","name":"Living room","families":["accessoryCircular","accessoryRectangular","accessoryInline","accessoryCorner"],
+  {"version":2,"place":"watch","id":"watch-sample","name":"Living room","families":["accessoryCircular","accessoryRectangular","accessoryInline","accessoryCorner"],
    "sources":[{"key":"main","kind":"device","deviceId":102,"path":"temperature","format":{"unit":"°C","precision":1}}],
    "style":{"category":"climate","icon":"thermometer"},"tap":"open-app",
    "sizes":{
