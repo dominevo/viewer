@@ -40,6 +40,8 @@ export interface DeviceValueBrowseOptions {
   readonly excludeTypes?: readonly string[]
   /** Ids this field offered last, most recent first. */
   readonly recentIds: readonly number[]
+  /** Narrows what the list offers (a device left with no fitting value is hidden); absent = everything. */
+  readonly fitItems?: (items: readonly DeviceSearchItem[]) => readonly DeviceSearchItem[]
   /** False while the list is not on screen: nothing is asked. */
   readonly enabled: boolean
 }
@@ -89,22 +91,23 @@ export function useDeviceValueBrowse(options: DeviceValueBrowseOptions): DeviceV
   const recent = useResolvedDevices(options.enabled ? options.recentIds : [], options.requires)
 
   const narrowed = query !== '' || hasFacets(facets)
-  const { excludeIds, excludeTypes } = options
-  const items = useMemo(
-    () => excludeItems(search.items, { ids: excludeIds, types: excludeTypes }),
-    [search.items, excludeIds, excludeTypes],
-  )
+  const { excludeIds, excludeTypes, fitItems } = options
+  const items = useMemo(() => {
+    const kept = excludeItems(search.items, { ids: excludeIds, types: excludeTypes })
+    return fitItems === undefined ? kept : fitItems(kept)
+  }, [search.items, excludeIds, excludeTypes, fitItems])
   const suggestedRaw = search.first?.suggested
   const recentRaw = recent.result?.items
   const sections = useMemo(() => {
     const exclude = { ids: excludeIds, types: excludeTypes }
+    const fit = (list: readonly DeviceSearchItem[]): readonly DeviceSearchItem[] => (fitItems === undefined ? list : fitItems(list))
     return buildSections({
       items,
-      suggested: excludeItems(suggestedRaw ?? [], exclude),
-      recent: excludeItems((recentRaw ?? []).filter((i) => i.compatible), exclude),
+      suggested: fit(excludeItems(suggestedRaw ?? [], exclude)),
+      recent: fit(excludeItems((recentRaw ?? []).filter((i) => i.compatible), exclude)),
       shortlist: !narrowed,
     })
-  }, [items, suggestedRaw, recentRaw, narrowed, excludeIds, excludeTypes])
+  }, [items, suggestedRaw, recentRaw, narrowed, excludeIds, excludeTypes, fitItems])
 
   const state = derivePickerState({
     isPending: search.isPending,

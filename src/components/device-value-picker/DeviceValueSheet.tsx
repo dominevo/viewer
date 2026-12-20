@@ -37,6 +37,8 @@ export interface DeviceValueAsk {
   readonly fixedTypes?: readonly string[]
   readonly excludeIds?: readonly number[]
   readonly excludeTypes?: readonly string[]
+  /** Narrows the devices and values offered (a device with no fitting value is hidden). */
+  readonly fitItems?: (items: readonly DeviceSearchItem[]) => readonly DeviceSearchItem[]
   /** The recents' key; absent = this field remembers nothing. */
   readonly recentKey?: string
   /** A caller's extra fact for a row's second line. */
@@ -82,6 +84,7 @@ export function DeviceValueSheet({
     ...(ask.fixedTypes !== undefined ? { fixedTypes: ask.fixedTypes } : {}),
     ...(ask.excludeIds !== undefined ? { excludeIds: ask.excludeIds } : {}),
     ...(ask.excludeTypes !== undefined ? { excludeTypes: ask.excludeTypes } : {}),
+    ...(ask.fitItems !== undefined ? { fitItems: ask.fitItems } : {}),
     recentIds: recents.ids,
     enabled: true,
   })
