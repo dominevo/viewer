@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.183',
+    date: '2026-12-20',
+    notes: {
+      en: [
+        'Choose the calendars for lock screen widgets and Watch in Settings → Widgets.',
+        'New lock screen calendar widget: add it again if you had one.',
+      ],
+      it: [
+        'Scegli i calendari dei widget del blocco schermo e del Watch in Impostazioni → Widget.',
+        'Nuovo widget calendario per il blocco schermo: aggiungilo di nuovo se lo avevi.',
+      ],
+    },
+  },
+  {
     version: '0.1.182',
     date: '2026-12-20',
     notes: {
