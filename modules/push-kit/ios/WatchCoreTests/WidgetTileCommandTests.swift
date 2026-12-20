@@ -1,0 +1,133 @@
+import XCTest
+
+@testable import PushKitCore
+@testable import WatchCore
+
+private final class FakeHub: HTTPSending, @unchecked Sendable {
+  private(set) var requests: [URLRequest] = []
+  private var answers: [HTTPResponse]
+  init(_ answers: [HTTPResponse]) { self.answers = answers }
+  func send(_ request: URLRequest) async throws -> Int { try await exchange(request).status }
+  func exchange(_ request: URLRequest) async throws -> HTTPResponse {
+    requests.append(request)
+    guard !answers.isEmpty else { throw URLError(.notConnectedToInternet) }
+    return answers.removeFirst()
+  }
+  var runs: [URLRequest] { requests.filter { $0.url?.path.hasSuffix("deviceTiles.run") == true } }
+}
+
+final class WidgetTileCommandTests: XCTestCase {
+  private let credentials = ApiCredentials(endpoint: URL(string: "https://hub.example.com")!, token: "tok")
+
+  private func tiles(
+    kind: String = "climate", guarded: Bool = false, setpoint: String = "21", primary: String = "turnOff", confirm: String = "null"
+  ) -> HTTPResponse {
+    let tile = """
+      {"v":1,"ref":{"kind":"device","deviceId":101},"authority":101,"kind":"\(kind)","name":"Hall thermostat","tone":"muted",
+       "stateText":{"key":"s","params":{},"text":"Heating"},"value":null,"guarded":\(guarded),
+       "primary":{"id":"\(primary)","label":{"key":"k","params":{},"text":"Off"},"confirm":\(confirm),"needsInput":false,"local":false},
+       "primaryGated":false,
+       "secondary":[{"type":"setpoint","value":\(setpoint),"unit":"°C","min":10,"max":30,"step":0.5}]}
+      """
+    return HTTPResponse(
+      status: 200, body: Data(#"{"result":{"data":{"json":{"unchanged":false,"tiles":[\#(tile)],"revision":"r"}}}}"#.utf8))
+  }
+
+  private let okRun = HTTPResponse(status: 200, body: Data(#"{"result":{"data":{"json":{"status":"ok","pending":false}}}}"#.utf8))
+
+  private func command(
+    _ action: String, _ operand: WidgetOperand = .none, guarded: Bool = false, ref: WidgetCommandRef = .device(101)
+  ) -> WidgetCommand {
+    WidgetCommand(ref: ref, action: action, operand: operand, guarded: guarded)
+  }
+
+  private func sent(_ request: URLRequest) throws -> [String: Any] {
+    let body = try XCTUnwrap(request.httpBody)
+    return try XCTUnwrap((try JSONSerialization.jsonObject(with: body) as? [String: [String: Any]])?["json"])
+  }
+
+  func testRereadsTheTileThenRunsTheCommand() async throws {
+    let hub = FakeHub([tiles(), okRun])
+    let outcome = await WidgetTileCommand.run(
+      command: command("setSetpoint", .number(22)), unlocked: false, credentials: credentials, http: hub)
+    XCTAssertEqual(outcome, .done)
+    XCTAssertEqual(hub.requests.count, 2)
+    XCTAssertTrue(hub.requests[0].url?.path.hasSuffix("deviceTiles.getTiles") == true)
+    let body = try sent(try XCTUnwrap(hub.runs.first))
+    XCTAssertEqual(body["action"] as? String, "setSetpoint")
+    XCTAssertEqual(body["value"] as? Double, 22)
+    XCTAssertNil(body["unlocked"])
+  }
+
+  func testACommandTheTileNoLongerOffersIsStaleAndNothingIsSent() async {
+    let hub = FakeHub([tiles()])
+    let outcome = await WidgetTileCommand.run(
+      command: command("setMode", .text("away")), unlocked: false, credentials: credentials, http: hub)
+    XCTAssertEqual(outcome, .refused(.stale))
+    XCTAssertTrue(hub.runs.isEmpty)
+  }
+
+  func testAStepIsResolvedAgainstTheTileReadAtTapTime() async throws {
+    let hub = FakeHub([tiles(setpoint: "21"), okRun])
+    let outcome = await WidgetTileCommand.run(
+      command: command("setSetpoint", .step(1)), unlocked: false, credentials: credentials, http: hub)
+    XCTAssertEqual(outcome, .done)
+    XCTAssertEqual(try sent(try XCTUnwrap(hub.runs.first))["value"] as? Double, 21.5)
+
+    // The widget drew 21, the thermostat is at 24 now: the step starts from 24.
+    let moved = FakeHub([tiles(setpoint: "24"), okRun])
+    _ = await WidgetTileCommand.run(command: command("setSetpoint", .step(-2)), unlocked: false, credentials: credentials, http: moved)
+    XCTAssertEqual(try sent(try XCTUnwrap(moved.runs.first))["value"] as? Double, 23)
+  }
+
+  func testAStepClampsAtTheEndOfTheRange() async throws {
+    let hub = FakeHub([tiles(setpoint: "30"), okRun])
+    _ = await WidgetTileCommand.run(command: command("setSetpoint", .step(1)), unlocked: false, credentials: credentials, http: hub)
+    XCTAssertEqual(try sent(try XCTUnwrap(hub.runs.first))["value"] as? Double, 30)
+  }
+
+  func testAGuardedCommandWithoutUnlockNeedsTheAppAndSendsNothing() async {
+    let hub = FakeHub([tiles(kind: "lock", guarded: true), okRun])
+    let outcome = await WidgetTileCommand.run(
+      command: command("turnOff", guarded: true), unlocked: false, credentials: credentials, http: hub)
+    XCTAssertEqual(outcome, .needsApp)
+    XCTAssertTrue(hub.runs.isEmpty)
+  }
+
+  func testAGuardedCommandWithUnlockStatesItToTheHub() async throws {
+    let hub = FakeHub([tiles(kind: "lock", guarded: true), okRun])
+    let outcome = await WidgetTileCommand.run(
+      command: command("turnOff", guarded: true), unlocked: true, credentials: credentials, http: hub)
+    XCTAssertEqual(outcome, .done)
+    XCTAssertEqual(try sent(try XCTUnwrap(hub.runs.first))["unlocked"] as? Bool, true)
+  }
+
+  func testAPlainCommandOnATileThatBecameGuardedIsStale() async {
+    let hub = FakeHub([tiles(guarded: true), okRun])
+    let outcome = await WidgetTileCommand.run(
+      command: command("setSetpoint", .number(20)), unlocked: true, credentials: credentials, http: hub)
+    XCTAssertEqual(outcome, .refused(.stale))
+    XCTAssertTrue(hub.runs.isEmpty)
+  }
+
+  func testAnUnreadableTileIsUnavailable() async {
+    let hub = FakeHub([])
+    let outcome = await WidgetTileCommand.run(command: command("turnOff"), unlocked: false, credentials: credentials, http: hub)
+    XCTAssertEqual(outcome, .unavailable)
+  }
+
+  func testTheHubsRefusalIsPassedThrough() async {
+    let refused = HTTPResponse(status: 200, body: Data(#"{"result":{"data":{"json":{"status":"refused","reason":"no-access"}}}}"#.utf8))
+    let hub = FakeHub([tiles(), refused])
+    let outcome = await WidgetTileCommand.run(command: command("turnOff"), unlocked: false, credentials: credentials, http: hub)
+    XCTAssertEqual(outcome, .refused(.noAccess))
+  }
+
+  func testAnActionRefIsHandedToTheApp() async {
+    let hub = FakeHub([tiles(), okRun])
+    let outcome = await WidgetTileCommand.run(
+      command: command("armAway", ref: .action("house-alarm")), unlocked: true, credentials: credentials, http: hub)
+    XCTAssertEqual(outcome, .needsApp)
+    XCTAssertTrue(hub.requests.isEmpty)
+  }
+}

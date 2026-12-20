@@ -89,6 +89,17 @@ public struct WidgetCommand: Equatable, Sendable, Codable {
     self.guarded = guarded
   }
 
+  /// The command as one string, the only shape an App Intent parameter carries it in.
+  public var json: String? {
+    (try? JSONEncoder().encode(self)).flatMap { String(data: $0, encoding: .utf8) }
+  }
+
+  /// nil for a string that is not a whole command.
+  public init?(json: String) {
+    guard let command = try? JSONDecoder().decode(WidgetCommand.self, from: Data(json.utf8)) else { return nil }
+    self = command
+  }
+
   private enum Key: String, CodingKey { case ref, action, operand, guarded }
 
   public init(from decoder: Decoder) throws {

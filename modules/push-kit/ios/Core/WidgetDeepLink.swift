@@ -8,6 +8,21 @@ public enum WidgetDeepLink {
   public static let schemeKey = "WidgetTargetScheme"
   public static let fallbackScheme = "dominevo"
 
+  /// The device page a `device.open` button opens: a device ref only (an action ref names no page).
+  public static func url(for command: WidgetCommand, scheme: String) -> URL? {
+    guard case .device(let id) = command.ref else { return nil }
+    return url(forDevice: id, scheme: scheme)
+  }
+
+  public static func url(forDevice id: Int, scheme: String) -> URL? {
+    guard id > 0 else { return nil }
+    var components = URLComponents()
+    components.scheme = scheme.isEmpty ? fallbackScheme : scheme
+    components.host = "device"
+    components.path = "/\(id)"
+    return components.url
+  }
+
   public static func url(for design: WidgetDesign, scheme: String) -> URL? {
     var components = URLComponents()
     components.scheme = scheme.isEmpty ? fallbackScheme : scheme

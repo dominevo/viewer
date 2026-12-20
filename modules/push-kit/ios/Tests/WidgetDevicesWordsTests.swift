@@ -300,13 +300,13 @@ struct WidgetDevicesWordsTests {
     #expect(texts(.stack(axis: .column, space: .none, align: .start, box: DrawBox(), children: shown)) == ["hello"])
   }
 
-  @Test("the inert device button notice is written once per design id")
-  func inertButtonNoticeOnce() {
+  @Test("a device button with no command is noted once per design id and action")
+  func unboundButtonNoticeOnce() {
     let store = fixtureStore()
     let log = PushKitLog(subsystem: "test", source: "test", store: store)
-    let id = "inert-\(UUID().uuidString)"
-    for _ in 0..<5 { WidgetNotices.deviceButtonInert(designId: id, action: .deviceRun, hasCommand: true, log: log) }
-    WidgetNotices.deviceButtonInert(designId: "other-\(id)", action: .deviceRun, hasCommand: true, log: log)
+    let id = "unbound-\(UUID().uuidString)"
+    for _ in 0..<5 { WidgetNotices.deviceButtonUnbound(designId: id, action: .deviceRun, log: log) }
+    WidgetNotices.deviceButtonUnbound(designId: id, action: .deviceOpen, log: log)
     store.flush()
     #expect(store.readLogs(source: "test").count == 2)
   }

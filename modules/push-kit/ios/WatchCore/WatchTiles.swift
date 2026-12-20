@@ -244,6 +244,19 @@ public struct WatchTile: Equatable, Identifiable {
   }
 }
 
+/// The value of a `run` that carries one, as the hub types it: `set*` actions take a number, a mode a string.
+public enum WatchRunValue: Equatable {
+  case number(Double)
+  case text(String)
+
+  var json: Any {
+    switch self {
+    case .number(let value): return value
+    case .text(let value): return value
+    }
+  }
+}
+
 // MARK: Answers
 
 /// Why a `run` did not run the action: the hub's `TileRunRefusal`. An unknown reason reads as `unavailable`.
@@ -443,14 +456,36 @@ public enum WatchTilesWire {
       guard tile.runnable, let action = tile.primary else { return nil }
       actionId = action.id
     }
+    // The watch asked on its own sheet before it got here: a guarded tile is stated unlocked.
+    return runRequest(
+      hub: hub, token: token, tile: tile, actionId: actionId, value: extra?.value.map(WatchRunValue.text),
+      unlocked: tile.guarded, locale: locale, timeout: timeout)
+  }
+
+  /// The widget's `run` (planning#1399): any action the tile offers, with a typed value (`set*` take a number), and `unlocked`
+  /// stated ONLY as the caller passes it. A widget passes `true` from the authenticated intent alone. nil for a gated tile or
+  /// a camera, and for the tile's own primary when the watch could not run it.
+  public static func runRequest(
+    hub: URL, token: String, tile: WatchTile, action: String, value: WatchRunValue?, unlocked: Bool, locale: String,
+    timeout: TimeInterval = 10
+  ) -> URLRequest? {
+    guard action == tile.primary?.id ? tile.runnable : tile.extrasRunnable else { return nil }
+    return runRequest(
+      hub: hub, token: token, tile: tile, actionId: action, value: value, unlocked: unlocked, locale: locale, timeout: timeout)
+  }
+
+  private static func runRequest(
+    hub: URL, token: String, tile: WatchTile, actionId: String, value: WatchRunValue?, unlocked: Bool, locale: String,
+    timeout: TimeInterval
+  ) -> URLRequest? {
     let ref: [String: Any]
     switch tile.ref {
     case .device(let id): ref = ["kind": "device", "deviceId": id]
     case .action(let id): ref = ["kind": "action", "actionId": id]
     }
     var input: [String: Any] = ["deviceId": tile.authority, "ref": ref, "action": actionId, "locale": locale]
-    if let value = extra?.value { input["value"] = value }
-    if tile.guarded { input["unlocked"] = true }
+    if let value { input["value"] = value.json }
+    if unlocked { input["unlocked"] = true }
     guard let data = envelope(input),
       var request = WatchHubWire.json(
         WatchHubWire.request(hub, path: procedurePrefix + "run", method: "POST"), body: nil, bearer: token)

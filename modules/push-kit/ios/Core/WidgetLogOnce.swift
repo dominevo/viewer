@@ -17,11 +17,10 @@ public enum WidgetLogOnce {
 }
 
 public enum WidgetNotices {
-  /// A device button is drawn but runs nothing until the devices intents land (Phase 2): said once per design.
-  public static func deviceButtonInert(designId: String, action: WidgetAction, hasCommand: Bool, log: PushKitLog) {
-    guard WidgetLogOnce.first("inert|\(designId)") else { return }
-    log.warning(
-      "device button unsupported until the devices intents land",
-      ["design": designId, "action": action.rawValue, "hasCommand": hasCommand])
+  /// A device button whose bound path held no command (the hub sent none, or an open on an action ref): it stays inert, said
+  /// once per design and action.
+  public static func deviceButtonUnbound(designId: String, action: WidgetAction, log: PushKitLog) {
+    guard WidgetLogOnce.first("unbound|\(designId)|\(action.rawValue)") else { return }
+    log.warning("device button has no command and stays inert", ["design": designId, "action": action.rawValue])
   }
 }

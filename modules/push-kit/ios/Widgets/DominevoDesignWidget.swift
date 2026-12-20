@@ -427,13 +427,24 @@ struct DesignEntryView: View {
     case .calendarPrevious: intent = MoveCalendarIntent(configKey: entry.offsetKey, delta: -1, today: false)
     case .calendarNext: intent = MoveCalendarIntent(configKey: entry.offsetKey, delta: 1, today: false)
     case .calendarToday: intent = MoveCalendarIntent(configKey: entry.offsetKey, delta: 0, today: true)
-    case .deviceRun, .deviceOpen:
-      // The intents that run a device command land with the devices widgets (phase 2): until then the child is inert.
-      WidgetNotices.deviceButtonInert(
-        designId: entry.design?.id ?? "none", action: action, hasCommand: command != nil, log: DesignHub.log)
-      return child
+    case .deviceRun:
+      guard let command else { return inert(action, child) }
+      // A guarded command is the other TYPE: its static policy makes iOS ask for an unlocked phone.
+      if command.guarded { return AnyView(Button(intent: RunGuardedTileCommandIntent(command: command)) { child }.buttonStyle(.plain)) }
+      return AnyView(Button(intent: RunTileCommandIntent(command: command)) { child }.buttonStyle(.plain))
+    case .deviceOpen:
+      guard let command else { return inert(action, child) }
+      let scheme = Bundle.main.object(forInfoDictionaryKey: WidgetDeepLink.schemeKey) as? String ?? ""
+      guard let url = WidgetDeepLink.url(for: command, scheme: scheme) else { return inert(action, child) }
+      return AnyView(Link(destination: url) { child })
     }
     return AnyView(Button(intent: intent) { child }.buttonStyle(.plain))
+  }
+
+  /// A device button with no command to run or open: drawn, never tappable, said once per design.
+  private func inert(_ action: WidgetAction, _ child: AnyView) -> AnyView {
+    WidgetNotices.deviceButtonUnbound(designId: entry.design?.id ?? "none", action: action, log: DesignHub.log)
+    return child
   }
 
   /// The tap: an App Intent button for a primary action a widget may run, the widget URL otherwise (which opens the

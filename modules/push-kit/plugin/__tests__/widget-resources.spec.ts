@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
-import { calendarUsageInfoPlist, calendarWidgetLocalizedStrings, designWidgetLocalizedStrings, iosWidgetLocalizedStrings, resolveOptions, widgetAssetContents, widgetLocalizedStrings, widgetSpecs } from '../options'
+import { calendarUsageInfoPlist, calendarWidgetLocalizedStrings, designWidgetLocalizedStrings, devicesWidgetLocalizedStrings, iosWidgetLocalizedStrings, resolveOptions, widgetAssetContents, widgetLocalizedStrings, widgetSpecs } from '../options'
 
 const { writeWidgetAssets, writeWidgetStrings } = createRequire(import.meta.url)('../index')
 
@@ -81,6 +81,22 @@ describe('the watch widget resources', () => {
     for (const row of Object.keys(strings.en)) expect(source).toContain(`"${row}"`)
     expect(strings.it.Month).toBe('Mese')
     expect(() => calendarWidgetLocalizedStrings({ en: {}, it: {} })).toThrow(/native\.widget\.intent/)
+  })
+
+  it('translates every literal of the devices intents, keyed by its English text', () => {
+    const strings = devicesWidgetLocalizedStrings(catalogs)
+    const source = fs.readFileSync(path.join(ROOT, 'modules/push-kit/ios/Widgets/DominevoDevicesWidget.swift'), 'utf8')
+    const literalSite = /(?:@Parameter\(title: |title: |TypeDisplayRepresentation = |LocalizedStringResource = )"([A-Za-z][^"\\]*)"/g
+    const literals = new Set([...source.matchAll(literalSite)].map((m) => m[1]))
+    expect([...literals].sort()).toEqual(Object.keys(strings.en).sort())
+    expect(strings.it['Run a device command']).not.toBe('Run a device command')
+    expect(strings.it['Run a locked device command']).not.toBe('Run a locked device command')
+    expect(() => devicesWidgetLocalizedStrings({ en: {}, it: {} })).toThrow(/native\.widget\.intent/)
+  })
+
+  it('merges the devices rows into the iOS extension table', () => {
+    const merged = iosWidgetLocalizedStrings(catalogs)
+    expect(merged.it['Run a device command']).toBe(devicesWidgetLocalizedStrings(catalogs).it['Run a device command'])
   })
 
   it('merges the calendar rows into the iOS extension table without losing the design rows', () => {

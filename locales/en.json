@@ -5915,7 +5915,10 @@
         "calendarWeekdayMonday": "Monday",
         "calendarWeekdaySunday": "Sunday",
         "calendarWeekdaySaturday": "Saturday",
-        "calendarToday": "Today"
+        "calendarToday": "Today",
+        "runDeviceCommand": "Run a device command",
+        "runGuardedDeviceCommand": "Run a locked device command",
+        "parameterCommand": "Command"
       },
       "pickDesign": "Choose a widget",
       "createInApp": "Create a widget in the Dominevo app",
