@@ -139,6 +139,10 @@ public struct WidgetInterpreter {
   public var accentRole: PaletteRole { design.style.paletteRole(state: primaryState) }
   public var lit: Bool { design.style.isLit(state: primaryState) }
 
+  /// Whether the container takes the lit tint: only a design that reads a state. A design with none (the Devices
+  /// widgets) uses its accent as an ink and stays on the system background.
+  public var tintsContainer: Bool { primaryState != nil && lit }
+
   static func stateWord(_ value: WidgetValue) -> String? {
     switch value.value {
     case .text(let text): return text

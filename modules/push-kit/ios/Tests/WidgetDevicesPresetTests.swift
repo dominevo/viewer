@@ -117,6 +117,36 @@ struct WidgetDevicesPresetTests {
     }
   }
 
+  @Test("the accent inks the title but never tints the widget: the default background is the system one")
+  func neutralBackground() throws {
+    for kind in DevicesWidgetKind.allCases {
+      let (design, _) = try decode(WidgetDevicesPresets.document(kind: kind, options: fixtureOptions(.extended)))
+      let data = WidgetData(records: [:], collections: ["d.items": items(4)])
+      let interpreter = WidgetInterpreter(design: design, data: data, locale: locale, languages: en)
+      #expect(!interpreter.tintsContainer, "\(kind) tints its container")
+      #expect(interpreter.backdropFill(in: PaletteScheme.light.palette, size: sizes(kind)[0]) == nil)
+    }
+  }
+
+  @Test("an extended grid cell pins its controls to the bottom: head, spacer, controls")
+  func controlsPinned() throws {
+    let (grid, _) = try decode(WidgetDevicesPresets.document(kind: .grid, options: fixtureOptions(.extended)))
+    let cell = flat(draw(grid, .medium, devices: 4)).compactMap { node -> [WidgetDraw]? in
+      if case .stack(.column, _, _, let box, let children) = node, box.stretch, children.contains(where: {
+        if case .controls = $0 { return true } else { return false }
+      }) { return children }
+      return nil
+    }.first
+    let kinds = try #require(cell).map { node -> String in
+      switch node {
+      case .spacer: return "spacer"
+      case .controls: return "controls"
+      default: return "head"
+      }
+    }
+    #expect(kinds == ["head", "spacer", "controls"])
+  }
+
   @Test("Extended draws the controls strip, Compact never does")
   func controlsOnlyWhenExtended() throws {
     for kind in DevicesWidgetKind.allCases {

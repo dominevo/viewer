@@ -174,6 +174,14 @@ Three widgets, each a preset of the engine over the `device-tiles` source (sourc
 - **Options** a person picks, and nothing else: `title` (empty draws no header), `deviceIds`, `density`, `accent`
   (the role the title is inked with) and `background` (the role whose fill tints the widget; none is the system
   background). The source `limit` is the most any of the kind's sizes shows; the list cap is `WIDGET_MAX_LIST_LIMIT` (16).
+- **Layout.** An Extended grid cell is `head, spacer, controls`: the head at the top, the controls pinned to the bottom
+  edge (the `spacer` leaf is the only word needed). Up to 6 devices the large grid is roomy (large head: `xl` icon, `m`
+  name, `s` state); more draws the packed 8 with the small head. The `controls` leaf fills the width it is given: buttons
+  and a stepper's ends are equal-width rounded segments filled with a soft tint of the tone, the selected chip with the
+  tone itself, the others sharing the width. A stretched, centred row or column centres its content in the room (a list
+  row's content is vertically centred).
+- **Background.** `style.colorRole` (the accent) inks the title and never tints the container: a design that reads no
+  state value (`WidgetInterpreter.tintsContainer`) stays on the system background unless `background` is set.
 - **Actions.** A cell is a `device.run` button bound to `$.primary`; a control button's own `command` runs through the
   `controls` leaf. A `device.*` action requires `bind`; a `calendar.*` action refuses it. Guarded commands run only from the
   authenticated intent (the phone unlocked), never from a plain button.

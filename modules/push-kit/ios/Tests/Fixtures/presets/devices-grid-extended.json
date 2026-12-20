@@ -70,6 +70,9 @@
                 "kind" : "button"
               },
               {
+                "kind" : "spacer"
+              },
+              {
                 "bind" : "$.controls",
                 "kind" : "controls",
                 "size" : "s"
@@ -130,7 +133,7 @@
                       "bind" : "$.icon",
                       "ink" : "tone",
                       "kind" : "icon",
-                      "size" : "l"
+                      "size" : "xl"
                     },
                     {
                       "children" : [
@@ -138,7 +141,7 @@
                           "bind" : "$.name",
                           "kind" : "text",
                           "shrink" : true,
-                          "size" : "s",
+                          "size" : "m",
                           "weight" : "semibold"
                         },
                         {
@@ -146,7 +149,7 @@
                           "ink" : "muted",
                           "kind" : "text",
                           "shrink" : true,
-                          "size" : "xs"
+                          "size" : "s"
                         }
                       ],
                       "grow" : true,
@@ -158,6 +161,9 @@
                   "space" : "s"
                 },
                 "kind" : "button"
+              },
+              {
+                "kind" : "spacer"
               },
               {
                 "bind" : "$.controls",

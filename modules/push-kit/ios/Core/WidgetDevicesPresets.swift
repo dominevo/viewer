@@ -166,8 +166,13 @@ public enum WidgetDevicesPresets {
 
   private static func grid(count: Int, extended: Bool, large: Bool) -> String {
     if extended {
-      let head = tap(#"{"kind":"row","space":"s","align":"center","children":[\#(icon("l")),{"kind":"column","grow":true,"space":"none","children":[\#(name("s")),\#(state("xs"))]}]}"#)
-      return listNode(count: count, cols: 2, space: "xs", item: cell(pad: "xs", [head, controls]))
+      // Roomy cells draw the large head; the packed eight keep the small one so the controls still fit under it. The
+      // spacer pins the controls to the bottom edge, the head to the top: no dead space between them.
+      let packed = count > WidgetDevicesPresets.roomyLargeCells
+      let (iconSize, nameSize, stateSize) = packed ? ("l", "s", "xs") : ("xl", "m", "s")
+      let head = tap(
+        #"{"kind":"row","space":"s","align":"center","children":[\#(icon(iconSize)),{"kind":"column","grow":true,"space":"none","children":[\#(name(nameSize)),\#(state(stateSize))]}]}"#)
+      return listNode(count: count, cols: 2, space: "xs", item: cell(pad: "xs", [head, #"{"kind":"spacer"}"#, controls]))
     }
     let head = tap(#"{"kind":"column","space":"none","align":"center","children":[\#(icon("m")),\#(name("xs")),\#(state("xxs"))]}"#)
     return listNode(count: count, cols: 4, space: "xs", item: cell(pad: "xs", align: "center", [head]))
@@ -179,7 +184,8 @@ public enum WidgetDevicesPresets {
   private static func rows(count: Int, extended: Bool) -> String {
     let head = tap(
       #"{"kind":"row","space":"s","align":"center","children":[\#(icon("l")),{"kind":"column","space":"none","children":[\#(name("s")),\#(state("xs"))]}]}"#)
-    let children = [head, #"{"kind":"spacer"}"#] + (extended ? [controls] : [])
+    // No spacer: the controls take the rest of the row, so the segments are as wide as the room allows.
+    let children = [head] + (extended ? [controls] : [])
     let row = """
       {"kind":"row","space":"s","align":"center","pad":"xs","fill":"tone","soft":true,"shape":"rect","grow":true,"stretch":true,
        "children":[\(children.joined(separator: ","))]}

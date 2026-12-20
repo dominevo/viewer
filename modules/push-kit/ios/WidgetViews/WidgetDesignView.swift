@@ -166,14 +166,15 @@ struct WidgetDrawView: View {
           ? AnyView(node(child).frame(maxWidth: .infinity, alignment: .leading))
           : AnyView(node(child).frame(maxHeight: .infinity, alignment: .leading))
       }
+      // A stretched box that is centred centres its content in the room it is given, never leaves it at the top.
       if axis == .row {
         return boxed(
           AnyView(HStack(alignment: vertical(align), spacing: spacing) { ForEach(inner.indices, id: \.self) { inner[$0] } }),
-          box)
+          box, stretched: Alignment(horizontal: .leading, vertical: align == .center ? .center : .top))
       }
       return boxed(
         AnyView(VStack(alignment: horizontal(align), spacing: spacing) { ForEach(inner.indices, id: \.self) { inner[$0] } }),
-        box)
+        box, stretched: Alignment(horizontal: .leading, vertical: align == .center ? .center : .top))
     case .grid(let cols, let space, let box, let children):
       let spacing = WidgetScale.space(space)
       let inner = children.map(node)
@@ -248,13 +249,13 @@ struct WidgetDrawView: View {
 
   /// A box's room first (it takes what the parent has left), then its padding, fill and outline around that room: a
   /// filled node that grows is filled across the room, not just behind its content.
-  private func boxed(_ view: AnyView, _ box: DrawBox) -> AnyView {
+  private func boxed(_ view: AnyView, _ box: DrawBox, stretched: Alignment = .topLeading) -> AnyView {
     var out = view
     if box.grow || box.stretch {
       out = AnyView(
         out.frame(
           maxWidth: box.grow ? .infinity : nil, maxHeight: box.stretch ? .infinity : nil,
-          alignment: box.stretch ? .topLeading : .leading))
+          alignment: box.stretch ? stretched : .leading))
     }
     if box.pad != .none { out = AnyView(out.padding(WidgetScale.space(box.pad))) }
     if let fill = box.fill {
@@ -374,18 +375,19 @@ struct WidgetDrawView: View {
   private func controlStrip(_ controls: [DrawControl], size: WidgetSize, tone: DrawInk, toneOn: DrawInk) -> some View {
     let side = WidgetScale.icon(size)
     let label = WidgetScale.text(size)
-    return VStack(alignment: .trailing, spacing: 4) {
+    // The strip takes the width it is given: its segments share it equally (a stepper's value sits between two equal ends).
+    return VStack(spacing: 4) {
       ForEach(controls.indices, id: \.self) { index in
         switch controls[index] {
         case .buttons(let buttons):
-          HStack(spacing: 1) {
+          HStack(spacing: 4) {
             ForEach(buttons.indices, id: \.self) { control(buttons[$0], side: side, label: label, tone: tone, toneOn: toneOn) }
           }
         case .stepper(let minus, let value, let plus):
-          HStack(spacing: 6) {
+          HStack(spacing: 4) {
             control(minus, side: side, label: label, tone: tone, toneOn: toneOn)
             Text(value).font(.system(size: label, weight: .semibold).monospacedDigit()).foregroundStyle(palette.foreground.swiftUI)
-              .lineLimit(1).minimumScaleFactor(0.7)
+              .lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 4)
             control(plus, side: side, label: label, tone: tone, toneOn: toneOn)
           }
         case .chips(let chips):
@@ -393,13 +395,14 @@ struct WidgetDrawView: View {
         }
       }
     }
+    .frame(maxWidth: .infinity)
   }
 
   /// Chips wrap to at most two lines: the first half on the first, the rest below, so a row never grows past two.
   private func chipRows(_ chips: [DrawControlButton], label: CGFloat, tone: DrawInk, toneOn: DrawInk) -> some View {
     let split = chips.count > 3 ? (chips.count + 1) / 2 : chips.count
     let lines = [Array(chips[0..<split]), Array(chips[split...])].filter { !$0.isEmpty }
-    return VStack(alignment: .trailing, spacing: 3) {
+    return VStack(spacing: 4) {
       ForEach(lines.indices, id: \.self) { line in
         HStack(spacing: 4) {
           ForEach(lines[line].indices, id: \.self) { control(lines[line][$0], side: label + 4, label: label, tone: tone, toneOn: toneOn) }
@@ -416,8 +419,10 @@ struct WidgetDrawView: View {
         Text(text).font(.system(size: label, weight: .medium)).foregroundStyle(ink).lineLimit(1)
       }
     }
-    .padding(.horizontal, 7).padding(.vertical, 4)
-    .background(Capsule().fill(button.selected ? color(tone) : palette.border.swiftUI.opacity(0.55)))
+    .padding(.horizontal, 7).padding(.vertical, 6)
+    .frame(maxWidth: .infinity)
+    // A segment is a soft tint of the tone; the selected one is the tone itself.
+    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(button.selected ? color(tone) : color(tone).opacity(0.3)))
     return action(.deviceRun, button.command, AnyView(face))
   }
 }
@@ -437,7 +442,7 @@ enum WidgetBackdrop {
       image
     } else if let tint = interpreter.backdropFill(in: palette, size: sizeClass) {
       tint.swiftUI
-    } else if interpreter.lit {
+    } else if interpreter.tintsContainer {
       interpreter.accentRole.color(in: palette).mixed(over: palette.surface, amount: litFill).swiftUI
     } else {
       palette.surface.swiftUI

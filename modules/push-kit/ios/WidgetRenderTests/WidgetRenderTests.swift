@@ -33,11 +33,11 @@ private func button(_ id: String, icon: String? = nil, label: String? = nil, _ c
   WidgetControlButton(id: id, icon: icon, label: label, command: command)
 }
 
-/// The five neutral devices, cycled to `count` items, shaped as `WidgetTileItems` writes them.
+/// The six neutral devices, cycled to `count` items, shaped as `WidgetTileItems` writes them.
 private func items(_ count: Int) -> [WidgetItem] {
   let base: [WidgetItem] = [
     [
-      "name": .text("Kitchen"), "stateText": .text("On, 60%"), "icon": .text("lightbulb"), "tone": .ink(.warning),
+      "name": .text("Kitchen"), "stateText": .text("On · 60%"), "icon": .text("lightbulb"), "tone": .ink(.warning),
       "controls": .controls([
         .stepper(minus: button("minus", icon: "minus", command(1, "setLevel", .step(-1))), value: "60%", plus: button("plus", icon: "plus", command(1, "setLevel", .step(1))))
       ]),
@@ -54,9 +54,9 @@ private func items(_ count: Int) -> [WidgetItem] {
       "primary": .command(command(2, "close")), "extended": .flag(true), "guarded": .flag(false), "runnable": .flag(true),
     ],
     [
-      "name": .text("Hall thermostat"), "stateText": .text("21.5 degrees"), "icon": .text("thermometer"), "tone": .ink(.danger),
+      "name": .text("Hall thermostat"), "stateText": .text("20.8 °C"), "icon": .text("thermometer"), "tone": .ink(.danger),
       "controls": .controls([
-        .stepper(minus: button("minus", icon: "minus", command(3, "setSetpoint", .step(-1))), value: "22", plus: button("plus", icon: "plus", command(3, "setSetpoint", .step(1))))
+        .stepper(minus: button("minus", icon: "minus", command(3, "setSetpoint", .step(-1))), value: "21.5 °C", plus: button("plus", icon: "plus", command(3, "setSetpoint", .step(1))))
       ]),
       "primary": .command(command(3, "turnOff")), "extended": .flag(true), "guarded": .flag(false), "runnable": .flag(true),
     ],
@@ -77,6 +77,11 @@ private func items(_ count: Int) -> [WidgetItem] {
           ], selected: "away")
       ]),
       "primary": .command(command(5, "disarm", guarded: true)), "extended": .flag(true), "guarded": .flag(true), "runnable": .flag(true),
+    ],
+    [
+      "name": .text("Desk lamp"), "stateText": .text("On"), "icon": .text("plug"), "tone": .ink(.info),
+      "controls": .controls([.buttons([button("off", label: "Off", command(6, "turnOff")), button("on", label: "On", command(6, "turnOn"))])]),
+      "primary": .command(command(6, "turnOff")), "extended": .flag(true), "guarded": .flag(false), "runnable": .flag(true),
     ],
   ]
   return (0..<count).map { base[$0 % base.count] }
@@ -128,9 +133,12 @@ private func cases() throws -> [Case] {
     out.append(Case(name: "grid-\(density)", json: try fixtureJSON("devices-grid-\(density)"), sizes: multi, devices: 16))
     out.append(Case(name: "list-\(density)", json: try fixtureJSON("devices-list-\(density)"), sizes: multi, devices: 16))
   }
-  // The tight large grid: more than the roomy cap, so the document is the generated one with 8 devices.
-  let tight = WidgetDevicesOptions(title: "Home", deviceIds: Array(1...8), density: .extended)
-  out.append(Case(name: "grid-extended-tight8", json: WidgetDevicesPresets.document(kind: .grid, options: tight), sizes: [.large], devices: 8))
+  // The large extended grid in both packings: up to six devices is roomy (2x3), more is tight (2x4); the documents are the
+  // generated ones, the fixtures above carry sixteen ids and so are tight.
+  for (name, picked) in [("grid-extended-tight8", 8), ("grid-extended-roomy6", 6)] {
+    let options = WidgetDevicesOptions(title: "Home", deviceIds: Array(1...picked), density: .extended)
+    out.append(Case(name: name, json: WidgetDevicesPresets.document(kind: .grid, options: options), sizes: [.large], devices: picked))
+  }
   return out
 }
 
