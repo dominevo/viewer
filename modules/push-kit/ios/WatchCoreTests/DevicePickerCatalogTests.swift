@@ -282,4 +282,15 @@ final class DevicePickerCatalogTests: XCTestCase {
     let file = try JSONDecoder().decode(DevicePickerFile.self, from: old)
     XCTAssertNil(file.entries[0].icon)
   }
+
+  /// The catalogue is stroke-only by contract (its generated header says so; Lucide draws closed shapes as stroked paths), so
+  /// the picker icon strokes and never fills. A fill-based entry would draw as an outline here: this fails first.
+  func testTheCatalogueIsStrokeOnlyByContract() throws {
+    let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+      .appendingPathComponent("Core/CatalogIcons.generated.swift")
+    let source = try String(contentsOf: url, encoding: .utf8)
+    XCTAssertTrue(source.contains("stroked 2 wide with round caps and joins"), "the stated contract")
+    XCTAssertFalse(source.lowercased().contains("fill"), "no entry is meant to be filled")
+    XCTAssertFalse(CatalogIcons.paths.isEmpty)
+  }
 }
