@@ -13,7 +13,8 @@ public struct WidgetControlButton: Equatable, Sendable, Codable {
   public let command: WidgetCommand?
 
   /// The button is the device's current state (a switch's On while it is on): drawn filled with the tone, like a selected
-  /// chip. Written by the viewer from the tile it read; false when absent.
+  /// chip. Display only: it never changes which command runs or under which slot. The viewer sets it from the tile it
+  /// read; a control decoded from JSON may carry it too. False when absent.
   public let selected: Bool
 
   public init(id: String, icon: String?, label: String?, command: WidgetCommand?, selected: Bool = false) {
