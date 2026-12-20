@@ -9,6 +9,8 @@ import Foundation
 public enum WidgetBounds {
   public static let maxDepth = 8
   public static let maxNodes = 64
+  /// The items a `timeline` lays out.
+  public static let maxTimelineItems = 24
   public static let maxListLimit = 12
   public static let maxGridCols = 7
 }
@@ -96,6 +98,51 @@ public struct WidgetTextStyle: Equatable, Sendable {
   }
 }
 
+/// The bounds enforced WHILE a tree is decoded (planning#1399): a decoder carrying one of these in its `userInfo`
+/// (`JSONDecoder.widget()`) refuses a node past the depth or the node budget before reading its children, so a hostile
+/// document never builds the tree it then has to cut. `reset()` starts the budget of the next size class.
+public final class WidgetDecodeGuard: @unchecked Sendable {
+  private var depth = 0
+  private var nodes = 0
+  /// Nodes the decoder was asked for, and the ones it refused (diagnostics and specs).
+  public private(set) var visited = 0
+  public private(set) var refused = 0
+
+  public init() {}
+
+  func reset() {
+    depth = 0
+    nodes = 0
+  }
+
+  /// True when the node may be read; the caller then owes a `leave()`.
+  func enter() -> Bool {
+    visited += 1
+    guard depth < WidgetBounds.maxDepth, nodes < WidgetBounds.maxNodes else {
+      refused += 1
+      return false
+    }
+    depth += 1
+    nodes += 1
+    return true
+  }
+
+  func leave() { depth -= 1 }
+}
+
+extension CodingUserInfoKey {
+  public static let widgetGuard = CodingUserInfoKey(rawValue: "dominevo.widget.decode.guard")!
+}
+
+extension JSONDecoder {
+  /// The decoder the widget documents are read with: the tree bounds are enforced as it goes.
+  public static func widget() -> JSONDecoder {
+    let decoder = JSONDecoder()
+    decoder.userInfo[.widgetGuard] = WidgetDecodeGuard()
+    return decoder
+  }
+}
+
 public indirect enum WidgetNode: Equatable, Sendable {
   case stack(axis: WidgetAxis, space: WidgetSpace, align: WidgetAlign, box: WidgetBox, children: [WidgetNode])
   case grid(cols: Int, space: WidgetSpace, box: WidgetBox, children: [WidgetNode])
@@ -110,17 +157,30 @@ public indirect enum WidgetNode: Equatable, Sendable {
   case deviceTile(bind: String)
   case button(action: WidgetAction, child: WidgetNode)
   case swatch(ink: WidgetInk, size: WidgetSize)
+  /// Items with a `start` and an `end` on one numeric axis (`from`...`to`, in the unit the source chose: minutes of a day,
+  /// seconds of a run), laid out in lanes where they overlap, with gridline `ticks` (`at`, `label`) and a `now` marker.
+  /// Every name is a bind path; nothing in it knows what the axis measures.
+  case timeline(of: String, ticks: String?, from: String, to: String, now: String?, size: WidgetSize)
   /// A kind this build does not know: drawn as the notice.
   case unsupported(String)
 
   enum Key: String, CodingKey {
     case kind, children, space, align, cols, of, axis, limit, item, overflow, empty, text, bind, key, size, weight, ink, inkBind
     case lines, shrink, unit, style, center, action, child, pad, fill, fillBind, soft, outline, shape, grow, dimUnless
+    case ticks, from, to, now
   }
 }
 
 extension WidgetNode: Decodable {
   public init(from decoder: Decoder) throws {
+    // Without a guard (a plain decoder) the coding path still stops a runaway descent; `bounded()` does the rest.
+    let state = decoder.userInfo[.widgetGuard] as? WidgetDecodeGuard
+    let admitted = state?.enter() ?? (decoder.codingPath.count <= 6 * WidgetBounds.maxDepth)
+    guard admitted else {
+      self = .unsupported("limit")
+      return
+    }
+    defer { if state != nil { state?.leave() } }
     let container = try decoder.container(keyedBy: Key.self)
     let kind = try container.decode(String.self, forKey: .kind)
     func children() -> [WidgetNode] { (try? container.decode([WidgetNode].self, forKey: .children)) ?? [] }
@@ -193,6 +253,16 @@ extension WidgetNode: Decodable {
       self = .button(action: action, child: child)
     case "swatch":
       self = .swatch(ink: container.token(.ink, WidgetInk.data), size: container.token(.size, WidgetSize.m))
+    case "timeline":
+      guard let of: String = container.optionalToken(.of), let from: String = container.optionalToken(.from),
+        let to: String = container.optionalToken(.to)
+      else {
+        self = .unsupported(kind)
+        return
+      }
+      self = .timeline(
+        of: of, ticks: container.optionalToken(.ticks), from: from, to: to, now: container.optionalToken(.now),
+        size: container.token(.size, WidgetSize.xs))
     default: self = .unsupported(kind)
     }
   }
@@ -341,6 +411,14 @@ extension WidgetNode: Encodable {
     case .swatch(let ink, let size):
       try container.encode("swatch", forKey: .kind)
       try container.encode(ink, forKey: .ink)
+      try container.encode(size, forKey: .size)
+    case .timeline(let of, let ticks, let from, let to, let now, let size):
+      try container.encode("timeline", forKey: .kind)
+      try container.encode(of, forKey: .of)
+      try container.encodeIfPresent(ticks, forKey: .ticks)
+      try container.encode(from, forKey: .from)
+      try container.encode(to, forKey: .to)
+      try container.encodeIfPresent(now, forKey: .now)
       try container.encode(size, forKey: .size)
     case .unsupported(let kind): try container.encode(kind, forKey: .kind)
     }

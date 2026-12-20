@@ -125,8 +125,8 @@ enum WidgetScale {
 
 struct WidgetDrawView: View {
   let draw: WidgetDraw
-  /// The design the tree belongs to: the key the calendar's offset is kept under.
-  let designId: String
+  /// The key the calendar's arrows keep their offset under.
+  let offsetKey: String
   @Environment(\.colorScheme) private var colorScheme
 
   private var palette: Palette { (colorScheme == .light ? PaletteScheme.light : PaletteScheme.dark).palette }
@@ -189,6 +189,11 @@ struct WidgetDrawView: View {
     case .button(let action, let child): return button(action, child)
     case .swatch(let ink, let size):
       return AnyView(Capsule().fill(color(ink)).frame(width: 3, height: WidgetScale.text(size) + 2))
+    case .timeline(let items, let ticks, let from, let to, let now, let size):
+      return AnyView(
+        TimelineLeaf(
+          items: items, ticks: ticks, from: from, to: to, now: now, labelSize: WidgetScale.text(size), palette: palette,
+          inkOf: { color($0) }))
     case .notice(let text):
       return AnyView(Text(text).font(.footnote).foregroundStyle(palette.foregroundMuted.swiftUI))
     }
@@ -304,9 +309,9 @@ struct WidgetDrawView: View {
   private func button(_ action: WidgetAction, _ child: WidgetDraw) -> AnyView {
     let intent: MoveCalendarIntent
     switch action {
-    case .calendarPrevious: intent = MoveCalendarIntent(configKey: DesignCalendar.offsetKey(designId), delta: -1, today: false)
-    case .calendarNext: intent = MoveCalendarIntent(configKey: DesignCalendar.offsetKey(designId), delta: 1, today: false)
-    case .calendarToday: intent = MoveCalendarIntent(configKey: DesignCalendar.offsetKey(designId), delta: 0, today: true)
+    case .calendarPrevious: intent = MoveCalendarIntent(configKey: offsetKey, delta: -1, today: false)
+    case .calendarNext: intent = MoveCalendarIntent(configKey: offsetKey, delta: 1, today: false)
+    case .calendarToday: intent = MoveCalendarIntent(configKey: offsetKey, delta: 0, today: true)
     }
     return AnyView(Button(intent: intent) { node(child) }.buttonStyle(.plain))
   }
@@ -347,5 +352,62 @@ enum WidgetBackdrop {
     #else
     return nil
     #endif
+  }
+}
+
+
+/// The `timeline` leaf: gridlines with their labels, the items as rounded bars in their lane, a line at `now`. The axis
+/// is whatever the source measures; the leaf only maps `from...to` onto its height.
+private struct TimelineLeaf: View {
+  let items: [DrawTimelineItem]
+  let ticks: [DrawTick]
+  let from: Double
+  let to: Double
+  let now: Double?
+  let labelSize: CGFloat
+  let palette: Palette
+  let inkOf: (DrawInk) -> Color
+
+  private let gutter: CGFloat = 20
+
+  var body: some View {
+    GeometryReader { proxy in
+      let span = max(to - from, 1)
+      let height = proxy.size.height
+      let width = max(proxy.size.width - gutter, 1)
+      ZStack(alignment: .topLeading) {
+        ForEach(ticks.indices, id: \.self) { index in
+          let y = CGFloat((ticks[index].at - from) / span) * height
+          Path { path in
+            path.move(to: CGPoint(x: gutter, y: y))
+            path.addLine(to: CGPoint(x: proxy.size.width, y: y))
+          }
+          .stroke(palette.border.swiftUI, lineWidth: 0.5)
+          Text(ticks[index].label).font(.system(size: labelSize)).foregroundStyle(palette.foregroundSubtle.swiftUI)
+            .frame(width: gutter - 4, alignment: .trailing).offset(y: y - labelSize / 2)
+        }
+        ForEach(items.indices, id: \.self) { index in
+          let item = items[index]
+          let top = CGFloat((max(item.start, from) - from) / span) * height
+          let bottom = CGFloat((min(item.end, to) - from) / span) * height
+          let column = width / CGFloat(item.lanes)
+          Text(item.title).font(.system(size: labelSize, weight: .medium)).lineLimit(1)
+            .foregroundStyle(palette.foreground.swiftUI)
+            .padding(.horizontal, 3)
+            .frame(width: column - 2, height: max(bottom - top, labelSize + 2), alignment: .topLeading)
+            .background(inkOf(item.ink).opacity(0.28), in: RoundedRectangle(cornerRadius: 3, style: .continuous))
+            .offset(x: gutter + column * CGFloat(item.lane), y: top)
+        }
+        if let now, now >= from, now <= to {
+          let y = CGFloat((now - from) / span) * height
+          Path { path in
+            path.move(to: CGPoint(x: gutter, y: y))
+            path.addLine(to: CGPoint(x: proxy.size.width, y: y))
+          }
+          .stroke(PaletteRole.danger.color(in: palette).swiftUI, lineWidth: 1)
+        }
+      }
+    }
+    .frame(maxWidth: .infinity, minHeight: 40, maxHeight: .infinity)
   }
 }

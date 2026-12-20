@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
-import { calendarUsageInfoPlist, designWidgetLocalizedStrings, resolveOptions, widgetAssetContents, widgetLocalizedStrings, widgetSpecs } from '../options'
+import { calendarUsageInfoPlist, calendarWidgetLocalizedStrings, designWidgetLocalizedStrings, iosWidgetLocalizedStrings, resolveOptions, widgetAssetContents, widgetLocalizedStrings, widgetSpecs } from '../options'
 
 const { writeWidgetAssets, writeWidgetStrings } = createRequire(import.meta.url)('../index')
 
@@ -64,10 +64,23 @@ describe('the watch widget resources', () => {
     expect(() => designWidgetLocalizedStrings({ en: {}, it: {} })).toThrow(/native\.widget\.intent/)
   })
 
-  it('carries the calendar arrows rows in the design widget table', () => {
-    const strings = designWidgetLocalizedStrings(catalogs)
-    expect(strings.it.Today).toBe('Oggi')
-    expect(strings.en['Move the calendar']).toBe('Move the calendar')
+  it('translates every literal of the calendar widget, keyed by its English text', () => {
+    const strings = calendarWidgetLocalizedStrings(catalogs)
+    const source = fs.readFileSync(path.join(ROOT, 'modules/push-kit/ios/Widgets/DominevoCalendarWidget.swift'), 'utf8')
+    const literalSite =
+      /(?:@Parameter\(title: |TypeDisplayRepresentation = |LocalizedStringResource = |configurationDisplayName\(|\.description\(|\.\w+: )"([A-Za-z][^"\\]*)"/g
+    const literals = new Set([...source.matchAll(literalSite)].map((m) => m[1]))
+    // Every literal the source spells is a row; the rows the source does not spell are none.
+    for (const literal of literals) expect(Object.keys(strings.en)).toContain(literal)
+    for (const row of Object.keys(strings.en)) expect(source).toContain(`"${row}"`)
+    expect(strings.it.Month).toBe('Mese')
+    expect(() => calendarWidgetLocalizedStrings({ en: {}, it: {} })).toThrow(/native\.widget\.intent/)
+  })
+
+  it('merges the calendar rows into the iOS extension table without losing the design rows', () => {
+    const merged = iosWidgetLocalizedStrings(catalogs)
+    expect(merged.it['Dominevo widget']).toBe(designWidgetLocalizedStrings(catalogs).it['Dominevo widget'])
+    expect(merged.it.Today).toBe('Oggi')
   })
 
   it('carries the calendar permission text, and refuses a catalog without it', () => {

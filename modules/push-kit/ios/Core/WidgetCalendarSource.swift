@@ -5,13 +5,43 @@ import Foundation
 // the fields this builds. A preset (`agenda`, `week`, `month`, `day`, lock screen) is therefore a layout, not a template.
 //
 // Fields, for a calendar source keyed `cal`:
-//   record  `cal.title`, `cal.offCurrent` (flag), `cal.banner` (text, empty when none), `cal.todayLabel`, `cal.emptyText`
+//   record  `cal.title`, `cal.offCurrent` (flag), `cal.banner` (text, empty when none), `cal.todayLabel`, `cal.emptyText`,
+//           `cal.dayNumber`, `cal.weekdayName` (today, for the lock screen's circular face)
 //   items   `cal.rows`      one per event of the period: title, when, day, color, allDay
 //           `cal.weekdays`  the weekday header: label
-//           `cal.days`      one per day of the period: label, weekday, weekNumber, today, inPeriod, events (items), count
+//           `cal.days`      one per day of the period: label, weekday, weekNumber, today, todayInk, inPeriod, events (items), count
 //           `cal.weeks`     the days grouped by seven: days (items), weekNumber; the month grid
 //           `cal.upcoming`  the next events from now: title, when, color (the lock screen)
+//   day view only (a `timeline` node reads them; the axis is minutes of the day):
+//           `cal.timeline`  the timed events: title, start, end, color
+//           `cal.allDay`    the all-day events: title, color, when
+//           `cal.ticks`     the gridlines: at, label
+//   record  `cal.axisFrom`, `cal.axisTo` (numbers), `cal.axisNow` (number, only while the day shown is today)
 public enum WidgetCalendarSource {
+  /// The day view's axis: the hours the events span (at least four, from 8 to 18 when the day is empty), in minutes.
+  static func daySource(snapshot: CalendarSnapshot, now: Date, calendar: Calendar) -> (
+    timeline: [WidgetItem], allDay: [WidgetItem], ticks: [WidgetItem], axis: WidgetItem
+  ) {
+    guard snapshot.view == .day, let day = snapshot.period.days.first else { return ([], [], [], [:]) }
+    let events = snapshot.byDay.first ?? []
+    let origin = calendar.startOfDay(for: day)
+    func minutes(_ date: Date) -> Double { min(max(date.timeIntervalSince(origin) / 60, 0), 1440) }
+    let timed = events.filter { !$0.allDay }
+    let first = max(0, min(timed.map { Int(minutes($0.start) / 60) }.min() ?? 8, 8))
+    let last = min(24, max(timed.map { Int(minutes($0.end) / 60) + 1 }.max() ?? 18, first + 4))
+    let step = last - first > 10 ? 3 : (last - first > 6 ? 2 : 1)
+    var axis: WidgetItem = ["axisFrom": .number(Double(first * 60)), "axisTo": .number(Double(last * 60))]
+    if calendar.isDate(day, inSameDayAs: now), minutes(now) >= Double(first * 60), minutes(now) <= Double(last * 60) {
+      axis["axisNow"] = .number(minutes(now))
+    }
+    return (
+      timed.map { ["title": .text($0.title), "start": .number(minutes($0.start)), "end": .number(minutes($0.end)), "color": .color($0.colorHex)] },
+      events.filter(\.allDay).map { ["title": .text($0.title), "color": .color($0.colorHex), "allDay": .flag(true)] },
+      stride(from: first, to: last + 1, by: step).map { ["at": .number(Double($0 * 60)), "label": .text(String($0))] },
+      axis
+    )
+  }
+
   public static func data(
     key: String, snapshot: CalendarSnapshot, options: WidgetCalendarOptions, now: Date, calendar: Calendar,
     locale: Locale, languages: [String] = Locale.preferredLanguages
@@ -33,6 +63,7 @@ public enum WidgetCalendarSource {
         "weekday": .text(CalendarText.weekdaySymbol(day, calendar: calendar, locale: locale, short: true)),
         "weekNumber": .text(startsRow ? String(calendar.component(.weekOfYear, from: day)) : ""),
         "today": .flag(calendar.isDate(day, inSameDayAs: now)),
+        "todayInk": .ink(calendar.isDate(day, inSameDayAs: now) ? .primary : .foreground),
         "inPeriod": .flag(day >= period.focusStart && day < period.focusEnd),
         "events": .items(events.map(event)), "count": .number(Double(events.count)),
       ]
@@ -40,15 +71,20 @@ public enum WidgetCalendarSource {
     let weeks: [WidgetItem] = stride(from: 0, to: days.count, by: 7).map { start in
       ["days": .items(Array(days[start..<min(start + 7, days.count)])), "weekNumber": days[start]["weekNumber"] ?? .text("")]
     }
+    let day = daySource(snapshot: snapshot, now: now, calendar: calendar)
     let banner = CalendarText.banner(snapshot.banner, calendar: calendar, locale: locale, preferredLanguages: languages)
-    let head: WidgetItem = [
+    var head: WidgetItem = [
       "title": .text(snapshot.title), "offCurrent": .flag(snapshot.offCurrent), "banner": .text(banner ?? ""),
       "todayLabel": .text(CalendarText.today(preferredLanguages: languages)),
       "emptyText": .text(CalendarText.empty(preferredLanguages: languages)),
+      "dayNumber": .text(String(calendar.component(.day, from: now))),
+      "weekdayName": .text(CalendarText.weekdaySymbol(now, calendar: calendar, locale: locale, short: false)),
     ]
+    head.merge(day.axis) { _, new in new }
     return (
       [key: head],
       [
+        "\(key).timeline": day.timeline, "\(key).allDay": day.allDay, "\(key).ticks": day.ticks,
         "\(key).rows": snapshot.events.map(event),
         "\(key).weekdays": days.prefix(7).compactMap { $0["weekday"] }.map { ["label": $0] },
         "\(key).days": days, "\(key).weeks": weeks, "\(key).upcoming": snapshot.upcoming.map(event),

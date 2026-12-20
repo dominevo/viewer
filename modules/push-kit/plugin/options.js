@@ -445,7 +445,7 @@ function widgetLocalizedStrings(catalogs) {
 }
 
 /** The literals the design widget (iOS) spells at build time, by their `native.widget.intent.*` key. */
-// The last three are the calendar arrows' intent (a calendar is a design: planning#1399).
+// The last three are the calendar arrows' intent, which the design widget hosts (a calendar is a design: planning#1399).
 const DESIGN_WIDGET_KEYS = [
   "designName",
   "parameterDesign",
@@ -474,6 +474,60 @@ function designWidgetLocalizedStrings(catalogs) {
     out[language] = Object.fromEntries(DESIGN_WIDGET_KEYS.map((key) => [text("en", key), text(language, key)]));
   }
   return out;
+}
+
+/** The literals the calendar widget spells at build time, by their `native.widget.intent.*` key. */
+const CALENDAR_WIDGET_KEYS = [
+  "calendarName",
+  "calendarDescription",
+  "calendarIntentName",
+  "calendarViewType",
+  "calendarWeekdayType",
+  "calendarParamHub",
+  "calendarParamPhone",
+  "calendarParamWeekday",
+  "calendarViewAgenda",
+  "calendarViewWeek",
+  "calendarViewMonth",
+  "calendarViewDay",
+  "calendarWeekdayAuto",
+  "calendarWeekdayMonday",
+  "calendarWeekdaySunday",
+  "calendarWeekdaySaturday",
+];
+
+/**
+ * The calendar widget's rows of the iOS widget extension's `Localizable.strings`, keyed by the English text of each
+ * literal like the design widget's table. The extension hosts both widgets, so the two tables are merged.
+ */
+function calendarWidgetLocalizedStrings(catalogs) {
+  const text = (language, key) => {
+    const value = catalogs[language]?.native?.widget?.intent?.[key];
+    if (typeof value !== "string" || value === "") throw new Error(`push-kit: locales/${language}.json has no native.widget.intent.${key}`);
+    return value;
+  };
+  if (!catalogs.en) throw new Error("push-kit: locales/en.json is required");
+  const out = {};
+  for (const language of Object.keys(catalogs)) {
+    const table = {};
+    for (const key of CALENDAR_WIDGET_KEYS) {
+      const english = text("en", key);
+      const translated = text(language, key);
+      if (english in table && table[english] !== translated) {
+        throw new Error(`push-kit: locales/${language}.json translates "${english}" two ways (native.widget.intent.${key})`);
+      }
+      table[english] = translated;
+    }
+    out[language] = table;
+  }
+  return out;
+}
+
+/** Both widgets of the iOS extension, one table per language. */
+function iosWidgetLocalizedStrings(catalogs) {
+  const design = designWidgetLocalizedStrings(catalogs);
+  const calendar = calendarWidgetLocalizedStrings(catalogs);
+  return Object.fromEntries(Object.keys(design).map((language) => [language, { ...design[language], ...calendar[language] }]));
 }
 
 /**
@@ -588,6 +642,8 @@ module.exports = {
   watchLocalizedInfoPlist,
   widgetLocalizedStrings,
   designWidgetLocalizedStrings,
+  calendarWidgetLocalizedStrings,
+  iosWidgetLocalizedStrings,
   calendarUsageInfoPlist,
   infoPlistStringsFile,
   watchAssetContents,

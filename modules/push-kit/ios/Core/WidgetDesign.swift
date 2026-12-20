@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 // The widget design, v2 (planning#1399): what the operator composes (or a preset provides) and the hub keeps in the
 // account settings (`viewer.widgets`). A design is DATA SOURCES plus one TREE of primitives per size class (see
@@ -393,6 +394,15 @@ extension WidgetDesign: Codable {
     init(from decoder: Decoder) throws { value = try? T(from: decoder) }
   }
 
+  /// A size class's tree, read on a fresh budget of nodes and depth.
+  private struct LenientTree: Decodable {
+    let value: WidgetNode?
+    init(from decoder: Decoder) throws {
+      (decoder.userInfo[.widgetGuard] as? WidgetDecodeGuard)?.reset()
+      value = try? WidgetNode(from: decoder)
+    }
+  }
+
   public init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: Key.self)
     let version = try container.decode(Int.self, forKey: .version)
@@ -406,7 +416,7 @@ extension WidgetDesign: Codable {
     families = (try container.decode([Lenient<WidgetSizeClass>].self, forKey: .families)).compactMap(\.value)
     sources = (try container.decode([Lenient<WidgetSource>].self, forKey: .sources)).compactMap(\.value)
     style = container.token(.style, WidgetStyle())
-    let trees = try container.decode([String: Lenient<WidgetNode>].self, forKey: .sizes)
+    let trees = try container.decode([String: LenientTree].self, forKey: .sizes)
     sizes = trees.reduce(into: [:]) { result, entry in
       if let size = WidgetSizeClass(rawValue: entry.key), let node = entry.value.value { result[size] = node.bounded() }
     }
@@ -440,8 +450,42 @@ public struct WidgetDesignList: Codable, Equatable, Sendable {
     self.slot = slot
   }
 
+  private enum Key: String, CodingKey { case designs, slot }
+
+  /// One element that cannot be read never takes the list down: it becomes a design with no tree (the widget draws the
+  /// notice, the app writes it back as it is) and is logged; an element with no id at all is dropped.
+  private struct Element: Decodable {
+    let design: WidgetDesign?
+    private struct Head: Decodable {
+      let id: String
+      let name: String?
+    }
+
+    init(from decoder: Decoder) throws {
+      if let read = try? WidgetDesign(from: decoder) {
+        design = read
+        return
+      }
+      guard let head = try? Head(from: decoder) else {
+        Self.log.warning("widget design dropped: no id")
+        design = nil
+        return
+      }
+      Self.log.warning("widget design refused, kept as a notice: id=\(head.id, privacy: .public)")
+      design = WidgetDesign(id: head.id, name: head.name ?? head.id, families: [.small, .medium, .large], sources: [], sizes: [:])
+    }
+
+    private static let log = Logger(subsystem: "push-kit", category: "widget-design")
+  }
+
+  public init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: Key.self)
+    designs = try container.decode([Element].self, forKey: .designs).compactMap(\.design)
+    slot = try container.decodeIfPresent(String.self, forKey: .slot)
+  }
+
   public static func decode(_ data: Data) -> WidgetDesignList? {
-    try? JSONDecoder().decode(WidgetDesignList.self, from: data)
+    try? JSONDecoder.widget().decode(WidgetDesignList.self, from: data)
   }
 
   /// The list is the hub's document: the app stamps the slot on it and the widget reads it back.

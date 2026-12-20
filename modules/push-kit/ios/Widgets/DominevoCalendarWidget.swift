@@ -1,0 +1,161 @@
+import AppIntents
+import SwiftUI
+import WidgetKit
+
+/// The calendar widget a person already placed (planning#1364), kept under its own WidgetKit kind so it never goes blank
+/// (planning#1399). It has no renderer: its configuration (view, calendars, first weekday) picks the calendar preset and
+/// the source options, and the same interpreter that draws every design draws it. Intent titles are build-time
+/// literals, translated through this widget's Localizable.strings (the push-kit plugin writes them from the locale
+/// catalogs, keyed by the English text; a spec checks every literal is in the table).
+
+// MARK: Configuration
+
+enum CalendarViewOption: String, AppEnum {
+  case agenda, week, month, day
+
+  static let typeDisplayRepresentation: TypeDisplayRepresentation = "Calendar view"
+  static let caseDisplayRepresentations: [CalendarViewOption: DisplayRepresentation] = [
+    .agenda: "Agenda", .week: "Week", .month: "Month", .day: "Day",
+  ]
+
+  var kind: CalendarViewKind { CalendarViewKind(rawValue: rawValue) ?? .agenda }
+}
+
+enum FirstWeekdayOption: String, AppEnum {
+  case auto, monday, sunday, saturday
+
+  static let typeDisplayRepresentation: TypeDisplayRepresentation = "First weekday"
+  static let caseDisplayRepresentations: [FirstWeekdayOption: DisplayRepresentation] = [
+    .auto: "Automatic", .monday: "Monday", .sunday: "Sunday", .saturday: "Saturday",
+  ]
+
+  var value: CalendarFirstWeekday { CalendarFirstWeekday(rawValue: rawValue) ?? .auto }
+}
+
+struct HubCalendarEntity: AppEntity {
+  static let typeDisplayRepresentation: TypeDisplayRepresentation = "Hub calendars"
+  static var defaultQuery = HubCalendarQuery()
+
+  let id: String
+  let name: String
+
+  var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
+
+  init(_ info: CalendarInfo) {
+    id = info.id
+    name = info.name
+  }
+}
+
+struct PhoneCalendarEntity: AppEntity {
+  static let typeDisplayRepresentation: TypeDisplayRepresentation = "iPhone calendars"
+  static var defaultQuery = PhoneCalendarQuery()
+
+  let id: String
+  let name: String
+
+  var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
+
+  init(_ info: CalendarInfo) {
+    id = info.id
+    name = info.name
+  }
+}
+
+/// The calendars the configuration offers. The hub's come from its last answer (a read of the hub is tried first when a
+/// credential is held), the phone's from EventKit; neither is ever made up.
+enum CalendarCatalog {
+  /// The calendars the picker offers: a hidden or disabled one is not.
+  static func hub() async -> [CalendarInfo] { await allHub().filter(\.visible) }
+
+  private static func allHub() async -> [CalendarInfo] {
+    let store = CalendarStore.appGroup()
+    let file = store?.load()
+    if let access = DesignHub.access(preferredSlot: file?.slot) {
+      let source = HubCalendarSource(credentials: access.credentials, calendar: .current, onCredentialRefused: access.onRefused)
+      if let fresh = await source.calendars() {
+        store?.update { var next = $0; next.calendars = fresh; next.calendarsUpdatedAt = Date(); return next }
+        return fresh
+      }
+    }
+    return file?.calendars ?? []
+  }
+
+  static func phone() -> [CalendarInfo] { PhoneCalendars.calendars() }
+}
+
+struct HubCalendarQuery: EntityQuery {
+  func entities(for identifiers: [String]) async throws -> [HubCalendarEntity] {
+    await CalendarCatalog.hub().filter { identifiers.contains($0.id) }.map(HubCalendarEntity.init)
+  }
+
+  func suggestedEntities() async throws -> [HubCalendarEntity] {
+    await CalendarCatalog.hub().map(HubCalendarEntity.init)
+  }
+}
+
+struct PhoneCalendarQuery: EntityQuery {
+  func entities(for identifiers: [String]) async throws -> [PhoneCalendarEntity] {
+    CalendarCatalog.phone().filter { identifiers.contains($0.id) }.map(PhoneCalendarEntity.init)
+  }
+
+  func suggestedEntities() async throws -> [PhoneCalendarEntity] {
+    CalendarCatalog.phone().map(PhoneCalendarEntity.init)
+  }
+}
+
+struct CalendarWidgetIntent: WidgetConfigurationIntent {
+  static let title: LocalizedStringResource = "Calendar widget"
+  static let description = IntentDescription("Your next events, from the hub and the iPhone.")
+
+  @Parameter(title: "Calendar view", default: .agenda) var view: CalendarViewOption
+  /// Empty or unset: every calendar of the hub.
+  @Parameter(title: "Hub calendars") var hubCalendars: [HubCalendarEntity]?
+  /// Empty or unset: every calendar of the phone.
+  @Parameter(title: "iPhone calendars") var phoneCalendars: [PhoneCalendarEntity]?
+  @Parameter(title: "First weekday", default: .auto) var firstWeekday: FirstWeekdayOption
+
+  init() {}
+
+  var config: CalendarWidgetConfig {
+    CalendarWidgetConfig(
+      view: view.kind, hubCalendarIds: Self.ids(hubCalendars?.map(\.id)), phoneCalendarIds: Self.ids(phoneCalendars?.map(\.id)),
+      firstWeekday: firstWeekday.value)
+  }
+
+  private static func ids(_ ids: [String]?) -> [String]? { (ids?.isEmpty ?? true) ? nil : ids }
+}
+
+// MARK: Timeline
+
+struct CalendarProvider: AppIntentTimelineProvider {
+  func placeholder(in context: Context) -> DesignEntry {
+    DesignEntry(date: Date(), design: nil)
+  }
+
+  func snapshot(for configuration: CalendarWidgetIntent, in context: Context) async -> DesignEntry {
+    await timeline(for: configuration, in: context).entries[0]
+  }
+
+  func timeline(for configuration: CalendarWidgetIntent, in context: Context) async -> Timeline<DesignEntry> {
+    let config = configuration.config
+    let options = WidgetCalendarOptions(
+      view: config.view, firstWeekday: config.firstWeekday, palette: .calendar, hub: config.hubCalendarIds, phone: config.phoneCalendarIds)
+    let design = WidgetCalendarPresets.design(id: "calendar", options: options)
+    // The offset a placed widget already holds is kept under the configuration's own key, as before.
+    return await DesignTimeline.build(design, offsetKey: config.key, family: context.family)
+  }
+}
+
+struct DominevoCalendarWidget: Widget {
+  nonisolated static let kind = "DominevoCalendar"
+
+  var body: some WidgetConfiguration {
+    AppIntentConfiguration(kind: Self.kind, intent: CalendarWidgetIntent.self, provider: CalendarProvider()) {
+      DesignEntryView(entry: $0)
+    }
+    .configurationDisplayName("Calendar")
+    .description("Your next events, from the hub and the iPhone.")
+    .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular, .accessoryCircular, .accessoryInline])
+  }
+}

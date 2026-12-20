@@ -14,8 +14,22 @@ private func presetURL(_ name: String, file: StaticString = #filePath) -> URL {
   URL(fileURLWithPath: "\(file)").deletingLastPathComponent().appendingPathComponent("Fixtures/presets/\(name).json")
 }
 
+/// The calendar presets live in Core (the widget needs them); the others are the hub's, kept as fixtures.
+private func calendarOptions(_ name: String) -> WidgetCalendarOptions? {
+  switch name {
+  case "calendar-agenda": return WidgetCalendarOptions(view: .agenda)
+  case "calendar-month": return WidgetCalendarOptions(view: .month, weekNumbers: true, palette: .mono)
+  default: return nil
+  }
+}
+
+private func presetData(_ name: String) throws -> Data {
+  if let options = calendarOptions(name) { return Data(WidgetCalendarPresets.document(id: "p-\(name)", options: options).utf8) }
+  return try Data(contentsOf: presetURL(name))
+}
+
 private func preset(_ name: String) throws -> WidgetDesign {
-  try JSONDecoder().decode(WidgetDesign.self, from: Data(contentsOf: presetURL(name)))
+  try JSONDecoder().decode(WidgetDesign.self, from: presetData(name))
 }
 
 private let presetNames = [
@@ -63,7 +77,7 @@ struct WidgetDocumentTests {
   }
 
   private func writtenTree(_ name: String, _ family: WidgetSizeClass) throws -> WidgetNode? {
-    let root = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: presetURL(name))) as? [String: Any])
+    let root = try #require(JSONSerialization.jsonObject(with: presetData(name)) as? [String: Any])
     let sizes = try #require(root["sizes"] as? [String: Any])
     guard let raw = sizes[family.rawValue] else { return nil }
     return try JSONDecoder().decode(WidgetNode.self, from: JSONSerialization.data(withJSONObject: raw))

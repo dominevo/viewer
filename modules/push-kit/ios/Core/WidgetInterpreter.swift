@@ -22,6 +22,21 @@ public struct DrawBox: Equatable, Sendable {
   public init() {}
 }
 
+public struct DrawTimelineItem: Equatable, Sendable {
+  public let title: String
+  public let start: Double
+  public let end: Double
+  /// The column of the item inside its overlap group, and how many columns the group has.
+  public let lane: Int
+  public let lanes: Int
+  public let ink: DrawInk
+}
+
+public struct DrawTick: Equatable, Sendable {
+  public let at: Double
+  public let label: String
+}
+
 public indirect enum WidgetDraw: Equatable, Sendable {
   case stack(axis: WidgetAxis, space: WidgetSpace, align: WidgetAlign, box: DrawBox, children: [WidgetDraw])
   case grid(cols: Int, space: WidgetSpace, box: DrawBox, children: [WidgetDraw])
@@ -37,6 +52,8 @@ public indirect enum WidgetDraw: Equatable, Sendable {
   case tile(WidgetItem)
   case button(WidgetAction, WidgetDraw)
   case swatch(ink: DrawInk, size: WidgetSize)
+  /// Items on an axis, already laid out: see `WidgetNode.timeline`.
+  case timeline(items: [DrawTimelineItem], ticks: [DrawTick], from: Double, to: Double, now: Double?, size: WidgetSize)
   /// A node kind this build does not know, or a tree beyond the bounds.
   case notice(String)
 }
@@ -229,8 +246,67 @@ public struct WidgetInterpreter {
       return data.records[bind].map(WidgetDraw.tile) ?? .notice(WidgetFormatter.dash)
     case .button(let action, let child): return .button(action, resolve(child, item: item))
     case .swatch(let tint, let size): return .swatch(ink: ink(tint, item: item), size: size)
+    case .timeline(let of, let ticks, let from, let to, let now, let size):
+      return timeline(of, ticks, from, to, now, size, item: item)
     case .unsupported: return .notice(WidgetText.unsupported(preferredLanguages: languages))
     }
+  }
+
+  private func number(_ path: String?, item: WidgetItem?) -> Double? {
+    guard let path, case .number(let found)? = field(path, item: item) else { return nil }
+    return found
+  }
+
+  /// Items on an axis: the lanes are decided here, so a host only places rectangles. Overlapping items (a chain whose
+  /// next start is before the group's end) share their group's columns, each taking the first free one.
+  private func timeline(
+    _ of: String, _ ticks: String?, _ from: String, _ to: String, _ now: String?, _ size: WidgetSize, item: WidgetItem?
+  ) -> WidgetDraw {
+    let start = number(from, item: item) ?? 0
+    let end = max(number(to, item: item) ?? start + 1, start + 1)
+    var rows: [WidgetItem] = []
+    if case .items(let found)? = field(of, item: item) { rows = found } else if let found = data.collections[of] { rows = found }
+    struct Span {
+      let row: WidgetItem
+      let start: Double
+      let end: Double
+    }
+    let spans = rows.prefix(WidgetBounds.maxTimelineItems).compactMap { row -> Span? in
+      guard case .number(let a)? = row["start"], case .number(let b)? = row["end"] else { return nil }
+      return Span(row: row, start: a, end: max(b, a))
+    }.sorted { $0.start < $1.start }
+    var placed: [DrawTimelineItem] = []
+    var group: [(span: Span, lane: Int)] = []
+    var laneEnds: [Double] = []
+    var groupEnd = -Double.infinity
+    func flush() {
+      let lanes = max(1, laneEnds.count)
+      placed += group.map {
+        DrawTimelineItem(
+          title: text(of: $0.span.row["title"]), start: $0.span.start, end: $0.span.end, lane: $0.lane, lanes: lanes,
+          ink: ink(.data, item: $0.span.row))
+      }
+      group = []
+      laneEnds = []
+    }
+    for span in spans {
+      if !group.isEmpty && span.start >= groupEnd { flush() }
+      let lane = laneEnds.firstIndex { $0 <= span.start } ?? laneEnds.count
+      if lane == laneEnds.count { laneEnds.append(span.end) } else { laneEnds[lane] = span.end }
+      group.append((span, lane))
+      groupEnd = group.count == 1 ? span.end : max(groupEnd, span.end)
+    }
+    flush()
+    var marks: [DrawTick] = []
+    if let ticks {
+      var found: [WidgetItem] = []
+      if case .items(let list)? = field(ticks, item: item) { found = list } else if let list = data.collections[ticks] { found = list }
+      marks = found.compactMap { row in
+        guard case .number(let at)? = row["at"] else { return nil }
+        return DrawTick(at: at, label: text(of: row["label"]))
+      }
+    }
+    return .timeline(items: placed, ticks: marks, from: start, to: end, now: number(now, item: item), size: size)
   }
 
   private func valueText(_ bind: String, unit: String?, item: WidgetItem?) -> String {

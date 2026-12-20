@@ -62,13 +62,19 @@ struct DesignEntry: TimelineEntry {
   let sizeClass: WidgetSizeClass
   /// What a tap does: run the primary action here, or open the app.
   let tap: WidgetTapPlan
+  /// The key the calendar's arrows keep their offset under.
+  let offsetKey: String
 
-  init(date: Date, design: WidgetDesign?, data: WidgetData = WidgetData(), sizeClass: WidgetSizeClass = .small, tap: WidgetTapPlan = .open) {
+  init(
+    date: Date, design: WidgetDesign?, data: WidgetData = WidgetData(), sizeClass: WidgetSizeClass = .small,
+    tap: WidgetTapPlan = .open, offsetKey: String = ""
+  ) {
     self.date = date
     self.design = design
     self.data = data
     self.sizeClass = sizeClass
     self.tap = tap
+    self.offsetKey = offsetKey
   }
 }
 
@@ -134,9 +140,6 @@ struct DesignLoaded {
 }
 
 struct DesignProvider: AppIntentTimelineProvider {
-  /// How often the values are read again. The system decides the real cadence; this is the earliest it is asked for.
-  static let refreshInterval: TimeInterval = 15 * 60
-
   func placeholder(in context: Context) -> DesignEntry {
     DesignEntry(date: Date(), design: nil)
   }
@@ -146,40 +149,11 @@ struct DesignProvider: AppIntentTimelineProvider {
   }
 
   func timeline(for configuration: DesignWidgetIntent, in context: Context) async -> Timeline<DesignEntry> {
-    let now = Date()
-    let sizeClass = Self.sizeClass(context.family)
-    let fallback = Timeline(entries: [DesignEntry(date: now, design: nil, sizeClass: sizeClass)], policy: .after(now.addingTimeInterval(Self.refreshInterval)))
-    guard let id = configuration.design?.id else { return fallback }
-    let list = WidgetDesignStore.appGroup()?.load()
-    guard let design = list?.designs.first(where: { $0.id == id }) else { return fallback }
-    // No credential is every value missing (the renderer's own empty state), never a made-up number.
-    let access = DesignHub.access(preferredSlot: list?.slot)
-    let tap = await tapPlan(design, access: access)
-
-    var loaded = await Self.read(design, access: access, sizeClass: sizeClass, now: now)
-    let calendars = design.sources.filter { $0.kind == .calendar }
-    var entries: [DesignEntry] = []
-    var expiry: Date?
-    var offset = 0
-    if let options = calendars.first?.calendar {
-      let calendar = DesignCalendar.calendar(options)
-      let lock = DesignCalendar.isLockScreen(sizeClass)
-      let state = lock ? nil : Self.offsets()?.effective(for: DesignCalendar.offsetKey(design.id), now: now, calendar: calendar)
-      offset = state?.offset ?? 0
-      if offset != 0, let state, state.expiry(calendar: calendar) > now { expiry = state.expiry(calendar: calendar) }
-      loaded = await Self.readCalendars(design, loaded: loaded, sizeClass: sizeClass, offset: offset, now: now)
-    }
-    entries.append(Self.entry(design, loaded: loaded, sizeClass: sizeClass, offset: offset, now: now, tap: tap))
-    // The widget snaps back to the current period by itself when the offset lapses.
-    if let expiry {
-      entries.append(Self.entry(design, loaded: loaded, sizeClass: sizeClass, offset: 0, now: expiry, tap: tap))
-    }
-    var next = now.addingTimeInterval(Self.refreshInterval)
-    if !calendars.isEmpty, let options = calendars.first?.calendar {
-      let calendar = DesignCalendar.calendar(options)
-      if let midnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) { next = min(next, midnight) }
-    }
-    return Timeline(entries: entries, policy: .after(next))
+    let sizeClass = DesignTimeline.sizeClass(context.family)
+    guard let id = configuration.design?.id,
+      let design = DesignList.current().first(where: { $0.id == id })
+    else { return DesignTimeline.empty(sizeClass) }
+    return await DesignTimeline.build(design, offsetKey: DesignCalendar.offsetKey(design.id), family: context.family)
   }
 
   func recommendations() -> [AppIntentRecommendation<DesignWidgetIntent>] {
@@ -188,6 +162,51 @@ struct DesignProvider: AppIntentTimelineProvider {
       intent.design = DesignEntity(design)
       return AppIntentRecommendation(intent: intent, description: Text(design.name))
     }
+  }
+}
+
+/// What both widgets that draw a design (the design widget and the calendar widget) read and how they build their
+/// entries: one pipeline, so a calendar is drawn by the same interpreter whichever widget hosts it.
+enum DesignTimeline {
+  /// How often the values are read again. The system decides the real cadence; this is the earliest it is asked for.
+  static let refreshInterval: TimeInterval = 15 * 60
+
+  static func empty(_ sizeClass: WidgetSizeClass) -> Timeline<DesignEntry> {
+    let now = Date()
+    return Timeline(entries: [DesignEntry(date: now, design: nil, sizeClass: sizeClass)], policy: .after(now.addingTimeInterval(refreshInterval)))
+  }
+
+  /// `offsetKey`: where the calendar arrows of this widget keep their offset.
+  static func build(_ design: WidgetDesign, offsetKey: String, family: WidgetFamily) async -> Timeline<DesignEntry> {
+    let now = Date()
+    let sizeClass = Self.sizeClass(family)
+    // No credential is every value missing (the renderer's own empty state), never a made-up number.
+    let access = DesignHub.access(preferredSlot: WidgetDesignStore.appGroup()?.load().slot)
+    let tap = await tapPlan(design, access: access)
+
+    var loaded = await read(design, access: access, sizeClass: sizeClass, now: now)
+    let calendars = design.sources.filter { $0.kind == .calendar }
+    var expiry: Date?
+    var offset = 0
+    if let options = calendars.first?.calendar {
+      let calendar = DesignCalendar.calendar(options)
+      let lock = DesignCalendar.isLockScreen(sizeClass)
+      let state = lock ? nil : offsets()?.effective(for: offsetKey, now: now, calendar: calendar)
+      offset = state?.offset ?? 0
+      if offset != 0, let state, state.expiry(calendar: calendar) > now { expiry = state.expiry(calendar: calendar) }
+      loaded = await readCalendars(design, loaded: loaded, sizeClass: sizeClass, offset: offset, now: now)
+    }
+    var entries = [entry(design, loaded: loaded, sizeClass: sizeClass, offset: offset, now: now, tap: tap, offsetKey: offsetKey)]
+    // The widget snaps back to the current period by itself when the offset lapses.
+    if let expiry {
+      entries.append(entry(design, loaded: loaded, sizeClass: sizeClass, offset: 0, now: expiry, tap: tap, offsetKey: offsetKey))
+    }
+    var next = now.addingTimeInterval(refreshInterval)
+    if let options = calendars.first?.calendar {
+      let calendar = DesignCalendar.calendar(options)
+      if let midnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) { next = min(next, midnight) }
+    }
+    return Timeline(entries: entries, policy: .after(next))
   }
 
   // MARK: Reading
@@ -234,7 +253,8 @@ struct DesignProvider: AppIntentTimelineProvider {
   // MARK: Entry
 
   static func entry(
-    _ design: WidgetDesign, loaded: DesignLoaded, sizeClass: WidgetSizeClass, offset: Int, now: Date, tap: WidgetTapPlan
+    _ design: WidgetDesign, loaded: DesignLoaded, sizeClass: WidgetSizeClass, offset: Int, now: Date, tap: WidgetTapPlan,
+    offsetKey: String
   ) -> DesignEntry {
     var data = loaded.data
     let locale = Locale.current
@@ -254,7 +274,7 @@ struct DesignProvider: AppIntentTimelineProvider {
         : CalendarSnapshot.make(config: config, size: size, offset: offset, now: now, calendar: calendar, locale: locale, load: load, phone: phone, phoneRead: phoneRead)
       data = data.with(calendar: source.key, snapshot: snapshot, options: options, now: now, calendar: calendar, locale: locale)
     }
-    return DesignEntry(date: now, design: design, data: data, sizeClass: sizeClass, tap: tap)
+    return DesignEntry(date: now, design: design, data: data, sizeClass: sizeClass, tap: tap, offsetKey: offsetKey)
   }
 
   static func sizeClass(_ family: WidgetFamily) -> WidgetSizeClass {
@@ -274,7 +294,7 @@ struct DesignProvider: AppIntentTimelineProvider {
 
   /// Only a primary-action design looks at the device's tile: a plain device runs from the widget, a lock, gate, garage
   /// or alarm (a tile the hub guards) and a tile that cannot be read open the app.
-  private func tapPlan(_ design: WidgetDesign, access: DesignHub.Access?) async -> WidgetTapPlan {
+  private static func tapPlan(_ design: WidgetDesign, access: DesignHub.Access?) async -> WidgetTapPlan {
     guard design.tap == .primaryAction, let access, let id = design.primaryDeviceId, id > 0 else { return .open }
     let tile = await WidgetPrimaryAction.tile(deviceId: id, credentials: access.credentials, http: URLSessionHTTP())
     return WidgetTapPlan.resolve(design: design, tile: tile)
@@ -304,7 +324,7 @@ struct MoveCalendarIntent: AppIntent {
     if let config = try? PushKitConfig.load(), let store = CalendarOffsetStore(config: config) {
       store.apply(key: configKey, delta: today ? nil : delta, now: Date(), calendar: .current)
     }
-    WidgetCenter.shared.reloadTimelines(ofKind: DominevoDesignWidget.kind)
+    CalendarStore.widgetKinds.forEach { WidgetCenter.shared.reloadTimelines(ofKind: $0) }
     return .result()
   }
 }
@@ -352,7 +372,7 @@ struct DesignEntryView: View {
         let interpreter = WidgetInterpreter(design: design, data: entry.data)
         let draw = interpreter.draw(entry.sizeClass)
         let accessory = DesignCalendar.isLockScreen(entry.sizeClass)
-        tapTarget(design, content: WidgetDrawView(draw: draw, designId: design.id).padding(accessory ? 0 : 2))
+        tapTarget(design, content: WidgetDrawView(draw: draw, offsetKey: entry.offsetKey).padding(accessory ? 0 : 2))
           .containerBackground(for: .widget) {
             WidgetBackdrop.view(interpreter: interpreter, draw: draw, scheme: colorScheme, accessory: accessory)
           }
@@ -382,7 +402,7 @@ struct DesignEntryView: View {
 }
 
 struct DominevoDesignWidget: Widget {
-  nonisolated static let kind = CalendarStore.widgetKind
+  nonisolated static let kind = "DominevoDesign"
 
   var body: some WidgetConfiguration {
     AppIntentConfiguration(kind: Self.kind, intent: DesignWidgetIntent.self, provider: DesignProvider()) {

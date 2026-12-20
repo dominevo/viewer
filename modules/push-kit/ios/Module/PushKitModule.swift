@@ -155,13 +155,13 @@ public final class PushKitModule: Module {
 
     AsyncFunction("requestCalendarAccess") { () async throws -> String in
       let status = await PhoneCalendars.requestAccess()
-      WidgetCenter.shared.reloadTimelines(ofKind: CalendarStore.widgetKind)
+      CalendarStore.widgetKinds.forEach { WidgetCenter.shared.reloadTimelines(ofKind: $0) }
       return status.rawValue
     }
 
     AsyncFunction("chooseCalendarHubOnly") { () throws in
       CalendarAccessAsk(config: try Self.config())?.chooseHubOnly()
-      WidgetCenter.shared.reloadTimelines(ofKind: CalendarStore.widgetKind)
+      CalendarStore.widgetKinds.forEach { WidgetCenter.shared.reloadTimelines(ofKind: $0) }
     }
 
     // The hub the calendar widget reads with: its slot, stamped like the design list. Another hub's cache is dropped.
@@ -169,7 +169,7 @@ public final class PushKitModule: Module {
       guard let store = CalendarStore.appGroup() else { throw WidgetDesignWriteError.noAppGroup.exception }
       let slot = Self.slot(hubKey).id
       store.update { $0.slot == slot ? $0 : CalendarCacheFile(slot: slot) }
-      WidgetCenter.shared.reloadTimelines(ofKind: CalendarStore.widgetKind)
+      CalendarStore.widgetKinds.forEach { WidgetCenter.shared.reloadTimelines(ofKind: $0) }
     }
 
     AsyncFunction("writeRegistration") { (record: RegistrationRecord) throws in
@@ -229,7 +229,7 @@ public final class PushKitModule: Module {
         // Signed out of the device: the widget has no designs and no credential, it asks to pick again.
         if WidgetDesignStore.appGroup()?.save(WidgetDesignList(designs: [])) == true { WidgetCenter.shared.reloadAllTimelines() }
         // The calendar widget loses its hub with the credential: no cached events of a hub the device left.
-        if CalendarStore.appGroup()?.save(CalendarCacheFile()) == true { WidgetCenter.shared.reloadTimelines(ofKind: CalendarStore.widgetKind) }
+        if CalendarStore.appGroup()?.save(CalendarCacheFile()) == true { CalendarStore.widgetKinds.forEach { WidgetCenter.shared.reloadTimelines(ofKind: $0) } }
         DecryptionFailureFlag(config: config)?.clear()
       } else {
         // One server's slot: the others keep decrypting.
@@ -241,7 +241,7 @@ public final class PushKitModule: Module {
           if store.save(WidgetDesignList(designs: [])) { WidgetCenter.shared.reloadAllTimelines() }
         }
         if let calendars = CalendarStore.appGroup(), calendars.load().slot == slot.id, calendars.save(calendars.load().cleared()) {
-          WidgetCenter.shared.reloadTimelines(ofKind: CalendarStore.widgetKind)
+          CalendarStore.widgetKinds.forEach { WidgetCenter.shared.reloadTimelines(ofKind: $0) }
         }
       }
     }
