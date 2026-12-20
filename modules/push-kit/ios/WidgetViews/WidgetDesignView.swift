@@ -387,7 +387,7 @@ struct WidgetDrawView: View {
           HStack(spacing: 4) {
             control(minus, side: side, label: label, tone: tone, toneOn: toneOn)
             Text(value).font(.system(size: label, weight: .semibold).monospacedDigit()).foregroundStyle(palette.foreground.swiftUI)
-              .lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 4)
+              .lineLimit(1).minimumScaleFactor(Self.labelShrink).padding(.horizontal, 4)
             control(plus, side: side, label: label, tone: tone, toneOn: toneOn)
           }
         case .chips(let chips):
@@ -411,15 +411,18 @@ struct WidgetDrawView: View {
     }
   }
 
+  private static let labelShrink: CGFloat = 0.75
+
   private func control(_ button: DrawControlButton, side: CGFloat, label: CGFloat, tone: DrawInk, toneOn: DrawInk) -> AnyView {
     let ink = button.selected ? color(toneOn) : palette.foreground.swiftUI
     let face = HStack(spacing: 3) {
       if let icon = button.icon { CatalogIconView(key: icon, side: side).foregroundStyle(ink) }
       if let text = button.label {
-        Text(text).font(.system(size: label, weight: .medium)).foregroundStyle(ink).lineLimit(1)
+        // A label shrinks before it truncates; the tail ellipsis is the last resort.
+        Text(text).font(.system(size: label, weight: .medium)).foregroundStyle(ink).lineLimit(1).minimumScaleFactor(Self.labelShrink)
       }
     }
-    .padding(.horizontal, 7).padding(.vertical, 6)
+    .padding(.horizontal, 4).padding(.vertical, 6)
     .frame(maxWidth: .infinity)
     // A segment is a soft tint of the tone; the selected one is the tone itself.
     .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(button.selected ? color(tone) : color(tone).opacity(WidgetSoft.fillAlpha)))
