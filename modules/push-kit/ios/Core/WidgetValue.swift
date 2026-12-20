@@ -77,16 +77,32 @@ public struct WidgetValue: Codable, Equatable, Sendable {
   public let reason: WidgetValueReason?
   /// A short history of the reading, oldest first, in the same base unit (a sparkline draws it). Absent when the source keeps none.
   public let series: [Double]?
+  /// What a `device.run` button bound to this value runs. The hub produces it; a command this build cannot read is absent.
+  public let command: WidgetCommand?
 
   public init(
     value: WidgetScalar?, quantity: String? = nil, display: WidgetValueDisplay? = nil, reason: WidgetValueReason? = nil,
-    series: [Double]? = nil
+    series: [Double]? = nil, command: WidgetCommand? = nil
   ) {
+    self.command = command
     self.series = series
     self.value = value
     self.quantity = quantity
     self.display = display
     self.reason = reason
+  }
+
+  private enum Key: String, CodingKey { case value, quantity, display, reason, series, command }
+
+  /// Read as the synthesized decoder did, except `command`: one this build cannot read is dropped, never the reading.
+  public init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: Key.self)
+    value = try container.decodeIfPresent(WidgetScalar.self, forKey: .value)
+    quantity = try container.decodeIfPresent(String.self, forKey: .quantity)
+    display = try container.decodeIfPresent(WidgetValueDisplay.self, forKey: .display)
+    reason = try container.decodeIfPresent(WidgetValueReason.self, forKey: .reason)
+    series = try container.decodeIfPresent([Double].self, forKey: .series)
+    command = container.optionalToken(.command)
   }
 
   /// A read that produced nothing: drawn as "—", never as a zero.

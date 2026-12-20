@@ -128,7 +128,7 @@ struct WidgetDrawView: View {
   let draw: WidgetDraw
   /// What a `button` node does: the host wraps the drawn child in its own control. The default draws the child alone
   /// (a surface with no interaction, like the watch complications).
-  var action: (WidgetAction, AnyView) -> AnyView = { _, child in child }
+  var action: (WidgetAction, WidgetCommand?, AnyView) -> AnyView = { _, _, child in child }
   @Environment(\.colorScheme) private var colorScheme
 
   private var palette: Palette { (colorScheme == .light ? PaletteScheme.light : PaletteScheme.dark).palette }
@@ -155,7 +155,13 @@ struct WidgetDrawView: View {
     switch draw {
     case .stack(let axis, let space, let align, let box, let children):
       let spacing = WidgetScale.space(space)
-      let inner = children.map(node)
+      // `even`: every child takes an equal share of the main axis the box is given.
+      let inner = children.map { child -> AnyView in
+        guard box.even else { return node(child) }
+        return axis == .row
+          ? AnyView(node(child).frame(maxWidth: .infinity, alignment: .leading))
+          : AnyView(node(child).frame(maxHeight: .infinity, alignment: .leading))
+      }
       if axis == .row {
         return boxed(
           AnyView(HStack(alignment: vertical(align), spacing: spacing) { ForEach(inner.indices, id: \.self) { inner[$0] } }),
@@ -167,6 +173,7 @@ struct WidgetDrawView: View {
     case .grid(let cols, let space, let box, let children):
       let spacing = WidgetScale.space(space)
       let inner = children.map(node)
+      if box.even { return boxed(evenGrid(inner, cols: max(cols, 1), spacing: spacing), box) }
       let columns = Array(repeating: GridItem(.flexible(), spacing: spacing), count: max(cols, 1))
       return boxed(
         AnyView(LazyVGrid(columns: columns, spacing: spacing) { ForEach(inner.indices, id: \.self) { inner[$0] } }), box)
@@ -190,7 +197,9 @@ struct WidgetDrawView: View {
           .frame(height: WidgetScale.icon(size)))
     case .image(let data): return picture(data)
     case .tile(let item): return tile(item)
-    case .button(let action, let child): return button(action, child)
+    case .button(let action, let command, let child): return button(action, command, child)
+    case .controls(let controls, let size, let tone, let toneOn):
+      return AnyView(controlStrip(controls, size: size, tone: tone, toneOn: toneOn))
     case .swatch(let ink, let size):
       return AnyView(Capsule().fill(color(ink)).frame(width: 3, height: WidgetScale.text(size) + 2))
     case .timeline(let items, let ticks, let from, let to, let now, let size):
@@ -326,11 +335,87 @@ struct WidgetDrawView: View {
     case .live: return .role(.live)
     case .favourite: return .role(.favourite)
     case .subtle: return .subtle
-    case .muted, .accent, .tone, .data, .onAccent: return .muted
+    case .muted, .accent, .tone, .data, .onAccent, .toneOn, .accentOn: return .muted
     }
   }
 
-  private func button(_ kind: WidgetAction, _ child: WidgetDraw) -> AnyView { action(kind, node(child)) }
+  private func button(_ kind: WidgetAction, _ command: WidgetCommand?, _ child: WidgetDraw) -> AnyView {
+    action(kind, command, node(child))
+  }
+
+  // MARK: Controls
+
+  /// Rows of `cols` cells that share the height evenly: a cell fills its row, a short last row keeps the cell width.
+  private func evenGrid(_ cells: [AnyView], cols: Int, spacing: CGFloat) -> AnyView {
+    let rows = stride(from: 0, to: cells.count, by: cols).map { Array(cells[$0..<min($0 + cols, cells.count)]) }
+    return AnyView(
+      VStack(spacing: spacing) {
+        ForEach(rows.indices, id: \.self) { row in
+          HStack(spacing: spacing) {
+            ForEach(0..<cols, id: \.self) { column in
+              if column < rows[row].count {
+                rows[row][column].frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+              } else {
+                Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
+              }
+            }
+          }
+          .frame(maxHeight: .infinity)
+        }
+      })
+  }
+
+  /// The strip of a device row: each control on its own line (a row has at most two secondaries), buttons as one segmented
+  /// row, chips content-sized and wrapping to two lines. A button with a command is wrapped in the host's `action`.
+  private func controlStrip(_ controls: [DrawControl], size: WidgetSize, tone: DrawInk, toneOn: DrawInk) -> some View {
+    let side = WidgetScale.icon(size)
+    let label = WidgetScale.text(size)
+    return VStack(alignment: .trailing, spacing: 4) {
+      ForEach(controls.indices, id: \.self) { index in
+        switch controls[index] {
+        case .buttons(let buttons):
+          HStack(spacing: 1) {
+            ForEach(buttons.indices, id: \.self) { control(buttons[$0], side: side, label: label, tone: tone, toneOn: toneOn) }
+          }
+        case .stepper(let minus, let value, let plus):
+          HStack(spacing: 6) {
+            control(minus, side: side, label: label, tone: tone, toneOn: toneOn)
+            Text(value).font(.system(size: label, weight: .semibold).monospacedDigit()).foregroundStyle(palette.foreground.swiftUI)
+              .lineLimit(1).minimumScaleFactor(0.7)
+            control(plus, side: side, label: label, tone: tone, toneOn: toneOn)
+          }
+        case .chips(let chips):
+          chipRows(chips, label: label, tone: tone, toneOn: toneOn)
+        }
+      }
+    }
+  }
+
+  /// Chips wrap to at most two lines: the first half on the first, the rest below, so a row never grows past two.
+  private func chipRows(_ chips: [DrawControlButton], label: CGFloat, tone: DrawInk, toneOn: DrawInk) -> some View {
+    let split = chips.count > 3 ? (chips.count + 1) / 2 : chips.count
+    let lines = [Array(chips[0..<split]), Array(chips[split...])].filter { !$0.isEmpty }
+    return VStack(alignment: .trailing, spacing: 3) {
+      ForEach(lines.indices, id: \.self) { line in
+        HStack(spacing: 4) {
+          ForEach(lines[line].indices, id: \.self) { control(lines[line][$0], side: label + 4, label: label, tone: tone, toneOn: toneOn) }
+        }
+      }
+    }
+  }
+
+  private func control(_ button: DrawControlButton, side: CGFloat, label: CGFloat, tone: DrawInk, toneOn: DrawInk) -> AnyView {
+    let ink = button.selected ? color(toneOn) : palette.foreground.swiftUI
+    let face = HStack(spacing: 3) {
+      if let icon = button.icon { CatalogIconView(key: icon, side: side).foregroundStyle(ink) }
+      if let text = button.label {
+        Text(text).font(.system(size: label, weight: .medium)).foregroundStyle(ink).lineLimit(1)
+      }
+    }
+    .padding(.horizontal, 7).padding(.vertical, 4)
+    .background(Capsule().fill(button.selected ? color(tone) : palette.border.swiftUI.opacity(0.55)))
+    return action(.deviceRun, button.command, AnyView(face))
+  }
 }
 
 /// What a widget's container is filled with: the camera's picture, the surface, or the accent tinted over it for a lit

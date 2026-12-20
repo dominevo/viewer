@@ -23,7 +23,7 @@ private func flat(_ draw: WidgetDraw) -> [WidgetDraw] {
   case .stack(_, _, _, _, let children), .grid(_, _, _, let children): return [draw] + children.flatMap(flat)
   case .slot(_, let child): return flat(child)
   case .gauge(_, _, _, _, let center): return [draw] + (center.map(flat) ?? [])
-  case .button(_, let child): return [draw] + flat(child)
+  case .button(_, _, let child): return [draw] + flat(child)
   default: return [draw]
   }
 }

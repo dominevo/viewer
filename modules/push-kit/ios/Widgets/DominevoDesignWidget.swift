@@ -421,12 +421,16 @@ struct DesignEntryView: View {
   }
 
   /// The calendar's chevrons and "Today": each moves the offset this entry keeps.
-  private func arrow(_ action: WidgetAction, _ child: AnyView) -> AnyView {
+  private func arrow(_ action: WidgetAction, _ command: WidgetCommand?, _ child: AnyView) -> AnyView {
     let intent: MoveCalendarIntent
     switch action {
     case .calendarPrevious: intent = MoveCalendarIntent(configKey: entry.offsetKey, delta: -1, today: false)
     case .calendarNext: intent = MoveCalendarIntent(configKey: entry.offsetKey, delta: 1, today: false)
     case .calendarToday: intent = MoveCalendarIntent(configKey: entry.offsetKey, delta: 0, today: true)
+    case .deviceRun, .deviceOpen:
+      // The intents that run a device command land with the devices widgets (phase 2): until then the child is inert.
+      DesignHub.log.warning("device button unsupported until the devices intents land", ["action": action.rawValue, "hasCommand": command != nil])
+      return child
     }
     return AnyView(Button(intent: intent) { child }.buttonStyle(.plain))
   }

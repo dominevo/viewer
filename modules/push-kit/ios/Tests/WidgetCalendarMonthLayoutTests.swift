@@ -44,7 +44,7 @@ private func month(weekNumbers: Bool = true, events: [CalendarEventItem] = []) -
 private func nodes(_ draw: WidgetDraw) -> [WidgetDraw] {
   switch draw {
   case .stack(_, _, _, _, let children), .grid(_, _, _, let children): return [draw] + children.flatMap(nodes)
-  case .slot(_, let child), .button(_, let child): return [draw] + nodes(child)
+  case .slot(_, let child), .button(_, _, let child): return [draw] + nodes(child)
   default: return [draw]
   }
 }
@@ -184,7 +184,7 @@ struct WidgetCalendarMonthLayoutTests {
   func chevronsAreBig() throws {
     let header = try #require(children(month()).first)
     let buttons = nodes(header).compactMap { node -> (WidgetDraw)? in
-      if case .button(_, let child) = node, case .stack = child { return child }
+      if case .button(_, _, let child) = node, case .stack = child { return child }
       return nil
     }
     var icons: [(String, WidgetSize)] = []

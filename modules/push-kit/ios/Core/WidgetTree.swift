@@ -11,8 +11,20 @@ public enum WidgetBounds {
   public static let maxNodes = 64
   /// The items a `timeline` lays out.
   public static let maxTimelineItems = 24
-  public static let maxListLimit = 12
+  /// Mirrors `WIDGET_MAX_LIST_LIMIT` in @dominevo/types (16: a compact large grid shows sixteen cells).
+  public static let maxListLimit = 16
   public static let maxGridCols = 7
+}
+
+/// What `bounded(report:)` cut: nodes past the depth bound and nodes past the node budget (a dropped subtree counts
+/// every node in it). A drop nobody can see reads as "never happened", so a design logs this once per size class.
+public struct WidgetBoundsReport: Equatable, Sendable {
+  public var droppedForDepth = 0
+  public var droppedForBudget = 0
+
+  public init() {}
+
+  public var isEmpty: Bool { droppedForDepth == 0 && droppedForBudget == 0 }
 }
 
 // MARK: Tokens
@@ -34,6 +46,8 @@ public enum WidgetInk: String, Codable, Sendable {
   case accent, tone, data
   /// The ink on the calendar's accent circle: white on the primary accent, the role's `on` ink on any other.
   case onAccent
+  /// The ink the palette pairs with the bound item's tone fill (a selected chip's label), and with the design's accent.
+  case toneOn, accentOn
 }
 
 /// What a tap on a button does; the host maps it to an App Intent.
@@ -41,6 +55,29 @@ public enum WidgetAction: String, Codable, Sendable {
   case calendarPrevious = "calendar.previous"
   case calendarNext = "calendar.next"
   case calendarToday = "calendar.today"
+  /// Runs the command the button's `bind` names (a device command, from data).
+  case deviceRun = "device.run"
+  /// Opens the device the bound command addresses.
+  case deviceOpen = "device.open"
+
+  /// A device action acts on a command, so it needs a `bind`; a calendar action takes none.
+  public var needsBind: Bool { self == .deviceRun || self == .deviceOpen }
+}
+
+extension WidgetInk {
+  /// The palette role an ink names; nil for the inks that are not a role (foreground, muted, the data inks...).
+  var paletteRole: PaletteRole? {
+    switch self {
+    case .primary: return .primary
+    case .success: return .success
+    case .warning: return .warning
+    case .danger: return .danger
+    case .info: return .info
+    case .live: return .live
+    case .favourite: return .favourite
+    default: return nil
+    }
+  }
 }
 
 extension KeyedDecodingContainer {
@@ -70,10 +107,14 @@ public struct WidgetBox: Equatable, Sendable {
   public var stretch = false
   /// A flag field: the fill is drawn only while it is true (today's circle).
   public var fillIf: String?
+  /// A flag field: the node is drawn only while it is true. False (or absent) drops it from the draw, so a conditional part
+  /// costs no depth and no node in the bound.
+  public var showIf: String?
 
   public init() {}
 
   init(_ container: KeyedDecodingContainer<WidgetNode.Key>) {
+    showIf = container.optionalToken(.showIf)
     stretch = container.token(.stretch, false)
     fillIf = container.optionalToken(.fillIf)
     pad = container.token(.pad, WidgetSpace.none)
@@ -149,13 +190,17 @@ public final class WidgetDecodeGuard: @unchecked Sendable {
 
 extension CodingUserInfoKey {
   public static let widgetGuard = CodingUserInfoKey(rawValue: "dominevo.widget.decode.guard")!
+  /// The `PushKitLog` a design writes its dropped-node warning to (the default log when absent).
+  public static let widgetLog = CodingUserInfoKey(rawValue: "dominevo.widget.decode.log")!
 }
 
 extension JSONDecoder {
-  /// The decoder the widget documents are read with: the tree bounds are enforced as it goes.
-  public static func widget() -> JSONDecoder {
+  /// The decoder the widget documents are read with: the tree bounds are enforced as it goes. `log` is where a design
+  /// that had nodes cut says so (specs pass a fixture store).
+  public static func widget(log: PushKitLog? = nil) -> JSONDecoder {
     let decoder = JSONDecoder()
     decoder.userInfo[.widgetGuard] = WidgetDecodeGuard()
+    if let log { decoder.userInfo[.widgetLog] = log }
     return decoder
   }
 }
@@ -163,7 +208,11 @@ extension JSONDecoder {
 public indirect enum WidgetNode: Equatable, Sendable {
   case stack(axis: WidgetAxis, space: WidgetSpace, align: WidgetAlign, box: WidgetBox, children: [WidgetNode])
   case grid(cols: Int, space: WidgetSpace, box: WidgetBox, children: [WidgetNode])
-  case list(of: String, axis: WidgetAxis, space: WidgetSpace, limit: Int, box: WidgetBox, item: WidgetNode, overflow: WidgetNode?, empty: WidgetNode?)
+  /// `cols` > 1 lays the items out in that many columns (a grid of cells); `even` makes the rows (or cells) share the height
+  /// the list is given.
+  case list(
+    of: String, axis: WidgetAxis, space: WidgetSpace, limit: Int, cols: Int, even: Bool, box: WidgetBox, item: WidgetNode,
+    overflow: WidgetNode?, empty: WidgetNode?)
   case spacer
   case text(text: String?, bind: String?, style: WidgetTextStyle)
   case icon(key: String?, bind: String?, size: WidgetSize, ink: WidgetInk)
@@ -172,7 +221,10 @@ public indirect enum WidgetNode: Equatable, Sendable {
   case sparkline(bind: String, ink: WidgetInk, size: WidgetSize)
   case image(bind: String)
   case deviceTile(bind: String)
-  case button(action: WidgetAction, child: WidgetNode)
+  /// `bind` is an item path to a `.command` field; a device action requires it, a calendar action has none.
+  case button(action: WidgetAction, bind: String?, child: WidgetNode)
+  /// The item's control strip (`bind` to a `.controls` field), drawn in `size`.
+  case controls(bind: String, size: WidgetSize)
   case swatch(ink: WidgetInk, size: WidgetSize)
   /// Items with a `start` and an `end` on one numeric axis (`from`...`to`, in the unit the source chose: minutes of a day,
   /// seconds of a run), laid out in lanes where they overlap, with gridline `ticks` (`at`, `label`) and a `now` marker.
@@ -184,7 +236,7 @@ public indirect enum WidgetNode: Equatable, Sendable {
   enum Key: String, CodingKey {
     case kind, children, space, align, cols, of, axis, limit, item, overflow, empty, text, bind, key, size, weight, ink, inkBind
     case lines, shrink, unit, style, center, action, child, pad, fill, fillBind, soft, outline, shape, grow, dimUnless
-    case ticks, from, to, now, stretch, fillIf, width
+    case ticks, from, to, now, stretch, fillIf, width, even, showIf
   }
 }
 
@@ -219,8 +271,9 @@ extension WidgetNode: Decodable {
       }
       self = .list(
         of: of, axis: container.token(.axis, WidgetAxis.column), space: space,
-        limit: min(max(container.token(.limit, 1), 1), WidgetBounds.maxListLimit), box: WidgetBox(container), item: item,
-        overflow: node(.overflow), empty: node(.empty))
+        limit: min(max(container.token(.limit, 1), 1), WidgetBounds.maxListLimit),
+        cols: min(max(container.token(.cols, 1), 1), WidgetBounds.maxGridCols), even: container.token(.even, false),
+        box: WidgetBox(container), item: item, overflow: node(.overflow), empty: node(.empty))
     case "spacer": self = .spacer
     case "text":
       self = .text(text: container.optionalToken(.text), bind: container.optionalToken(.bind), style: WidgetTextStyle(container))
@@ -267,7 +320,19 @@ extension WidgetNode: Decodable {
         self = .unsupported(kind)
         return
       }
-      self = .button(action: action, child: child)
+      let bind: String? = container.optionalToken(.bind)
+      // A device action with nothing to act on never runs: the button is a notice, not an inert half-button.
+      if action.needsBind && bind == nil {
+        self = .unsupported(kind)
+        return
+      }
+      self = .button(action: action, bind: action.needsBind ? bind : nil, child: child)
+    case "controls":
+      guard let bind: String = container.optionalToken(.bind) else {
+        self = .unsupported(kind)
+        return
+      }
+      self = .controls(bind: bind, size: container.token(.size, WidgetSize.s))
     case "swatch":
       self = .swatch(ink: container.token(.ink, WidgetInk.data), size: container.token(.size, WidgetSize.m))
     case "timeline":
@@ -291,36 +356,63 @@ extension WidgetNode {
   /// The tree cut to `WidgetBounds`: a node past the depth or the node budget is dropped (the root itself becomes the
   /// notice when it cannot be kept).
   public func bounded() -> WidgetNode {
-    var budget = WidgetBounds.maxNodes
-    return clamp(depth: 1, budget: &budget) ?? .unsupported("limit")
+    var report = WidgetBoundsReport()
+    return bounded(report: &report)
   }
 
-  private func clamp(depth: Int, budget: inout Int) -> WidgetNode? {
-    guard depth <= WidgetBounds.maxDepth, budget > 0 else { return nil }
+  /// `bounded()` that also says how many nodes it cut and why (a dropped subtree counts every node in it).
+  public func bounded(report: inout WidgetBoundsReport) -> WidgetNode {
+    var budget = WidgetBounds.maxNodes
+    return clamp(depth: 1, budget: &budget, report: &report) ?? .unsupported("limit")
+  }
+
+  /// Counts `dropped` nodes against the bound that cut them: past the depth first, else the node budget.
+  private static func record(_ dropped: Int, depth: Int, _ report: inout WidgetBoundsReport) {
+    if depth > WidgetBounds.maxDepth { report.droppedForDepth += dropped } else { report.droppedForBudget += dropped }
+  }
+
+  private func clamp(depth: Int, budget: inout Int, report: inout WidgetBoundsReport) -> WidgetNode? {
+    guard depth <= WidgetBounds.maxDepth, budget > 0 else {
+      Self.record(count, depth: depth, &report)
+      return nil
+    }
     budget -= 1
-    func many(_ nodes: [WidgetNode], _ budget: inout Int) -> [WidgetNode] {
+    func many(_ nodes: [WidgetNode], _ budget: inout Int, _ report: inout WidgetBoundsReport) -> [WidgetNode] {
       var kept: [WidgetNode] = []
-      for node in nodes {
-        guard let clamped = node.clamp(depth: depth + 1, budget: &budget) else { break }
+      for (index, node) in nodes.enumerated() {
+        guard let clamped = node.clamp(depth: depth + 1, budget: &budget, report: &report) else {
+          // The first refusal already counted its own subtree; the siblings after it are cut for the same reason.
+          for rest in nodes.dropFirst(index + 1) { Self.record(rest.count, depth: depth + 1, &report) }
+          break
+        }
         kept.append(clamped)
       }
       return kept
     }
     switch self {
     case .stack(let axis, let space, let align, let box, let children):
-      return .stack(axis: axis, space: space, align: align, box: box, children: many(children, &budget))
+      return .stack(axis: axis, space: space, align: align, box: box, children: many(children, &budget, &report))
     case .grid(let cols, let space, let box, let children):
-      return .grid(cols: cols, space: space, box: box, children: many(children, &budget))
-    case .list(let of, let axis, let space, let limit, let box, let item, let overflow, let empty):
-      guard let item = item.clamp(depth: depth + 1, budget: &budget) else { return nil }
+      return .grid(cols: cols, space: space, box: box, children: many(children, &budget, &report))
+    case .list(let of, let axis, let space, let limit, let cols, let even, let box, let item, let overflow, let empty):
+      guard let item = item.clamp(depth: depth + 1, budget: &budget, report: &report) else {
+        // The template is gone, so the list, its overflow mark and its empty state go with it.
+        Self.record(1 + (overflow?.count ?? 0) + (empty?.count ?? 0), depth: depth + 1, &report)
+        return nil
+      }
       return .list(
-        of: of, axis: axis, space: space, limit: limit, box: box, item: item,
-        overflow: overflow?.clamp(depth: depth + 1, budget: &budget), empty: empty?.clamp(depth: depth + 1, budget: &budget))
+        of: of, axis: axis, space: space, limit: limit, cols: cols, even: even, box: box, item: item,
+        overflow: overflow?.clamp(depth: depth + 1, budget: &budget, report: &report),
+        empty: empty?.clamp(depth: depth + 1, budget: &budget, report: &report))
     case .gauge(let bind, let style, let size, let ink, let center):
-      return .gauge(bind: bind, style: style, size: size, ink: ink, center: center?.clamp(depth: depth + 1, budget: &budget))
-    case .button(let action, let child):
-      guard let child = child.clamp(depth: depth + 1, budget: &budget) else { return nil }
-      return .button(action: action, child: child)
+      return .gauge(
+        bind: bind, style: style, size: size, ink: ink, center: center?.clamp(depth: depth + 1, budget: &budget, report: &report))
+    case .button(let action, let bind, let child):
+      guard let child = child.clamp(depth: depth + 1, budget: &budget, report: &report) else {
+        Self.record(1, depth: depth + 1, &report)
+        return nil
+      }
+      return .button(action: action, bind: bind, child: child)
     default: return self
     }
   }
@@ -329,9 +421,10 @@ extension WidgetNode {
   public var count: Int {
     switch self {
     case .stack(_, _, _, _, let children), .grid(_, _, _, let children): return 1 + children.reduce(0) { $0 + $1.count }
-    case .list(_, _, _, _, _, let item, let overflow, let empty): return 1 + item.count + (overflow?.count ?? 0) + (empty?.count ?? 0)
+    case .list(_, _, _, _, _, _, _, let item, let overflow, let empty):
+      return 1 + item.count + (overflow?.count ?? 0) + (empty?.count ?? 0)
     case .gauge(_, _, _, _, let center): return 1 + (center?.count ?? 0)
-    case .button(_, let child): return 1 + child.count
+    case .button(_, _, let child): return 1 + child.count
     default: return 1
     }
   }
@@ -351,6 +444,7 @@ extension WidgetBox {
     try container.encodeIfPresent(dimUnless, forKey: .dimUnless)
     if stretch { try container.encode(stretch, forKey: .stretch) }
     try container.encodeIfPresent(fillIf, forKey: .fillIf)
+    try container.encodeIfPresent(showIf, forKey: .showIf)
   }
 }
 
@@ -371,12 +465,14 @@ extension WidgetNode: Encodable {
       try container.encode(space, forKey: .space)
       try box.encode(to: &container)
       try container.encode(children, forKey: .children)
-    case .list(let of, let axis, let space, let limit, let box, let item, let overflow, let empty):
+    case .list(let of, let axis, let space, let limit, let cols, let even, let box, let item, let overflow, let empty):
       try container.encode("list", forKey: .kind)
       try container.encode(of, forKey: .of)
       try container.encode(axis, forKey: .axis)
       try container.encode(space, forKey: .space)
       try container.encode(limit, forKey: .limit)
+      if cols > 1 { try container.encode(cols, forKey: .cols) }
+      if even { try container.encode(even, forKey: .even) }
       try box.encode(to: &container)
       try container.encode(item, forKey: .item)
       try container.encodeIfPresent(overflow, forKey: .overflow)
@@ -426,10 +522,15 @@ extension WidgetNode: Encodable {
     case .deviceTile(let bind):
       try container.encode("device-tile", forKey: .kind)
       try container.encode(bind, forKey: .bind)
-    case .button(let action, let child):
+    case .button(let action, let bind, let child):
       try container.encode("button", forKey: .kind)
       try container.encode(action, forKey: .action)
+      try container.encodeIfPresent(bind, forKey: .bind)
       try container.encode(child, forKey: .child)
+    case .controls(let bind, let size):
+      try container.encode("controls", forKey: .kind)
+      try container.encode(bind, forKey: .bind)
+      try container.encode(size, forKey: .size)
     case .swatch(let ink, let size):
       try container.encode("swatch", forKey: .kind)
       try container.encode(ink, forKey: .ink)

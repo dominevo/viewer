@@ -47,7 +47,7 @@ private func flatten(_ draw: WidgetDraw) -> [WidgetDraw] {
   case .stack(_, _, _, _, let children), .grid(_, _, _, let children): return [draw] + children.flatMap(flatten)
   case .slot(_, let child): return flatten(child)
   case .gauge(_, _, _, _, let center): return [draw] + (center.map(flatten) ?? [])
-  case .button(_, let child): return [draw] + flatten(child)
+  case .button(_, _, let child): return [draw] + flatten(child)
   default: return [draw]
   }
 }
@@ -88,10 +88,10 @@ struct WidgetDocumentTests {
     switch node {
     case .unsupported: return true
     case .stack(_, _, _, _, let children), .grid(_, _, _, let children): return children.contains(where: containsNotice)
-    case .list(_, _, _, _, _, let item, let overflow, let empty):
+    case .list(_, _, _, _, _, _, _, let item, let overflow, let empty):
       return [item, overflow, empty].compactMap { $0 }.contains(where: containsNotice)
     case .gauge(_, _, _, _, let center): return center.map(containsNotice) ?? false
-    case .button(_, let child): return containsNotice(child)
+    case .button(_, _, let child): return containsNotice(child)
     default: return false
     }
   }
@@ -137,7 +137,7 @@ struct WidgetDocumentTests {
     #expect(medium.count <= WidgetBounds.maxNodes)
     let list = try JSONDecoder().decode(
       WidgetNode.self, from: Data(#"{"kind":"list","of":"a.b","limit":99,"item":{"kind":"spacer"}}"#.utf8))
-    guard case .list(_, _, _, let limit, _, _, _, _) = list else {
+    guard case .list(_, _, _, let limit, _, _, _, _, _, _) = list else {
       Issue.record("not a list")
       return
     }

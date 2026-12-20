@@ -22,6 +22,8 @@ public struct DrawBox: Equatable, Sendable {
   public var grow = false
   public var stretch = false
   public var dim = false
+  /// The children share the height this box is given evenly (a list's rows, a grid's cell rows).
+  public var even = false
   public init() {}
 }
 
@@ -72,7 +74,11 @@ public indirect enum WidgetDraw: Equatable, Sendable {
   /// A camera picture; nil draws the camera's placeholder, never a stale one.
   case image(Data?)
   case tile(WidgetItem)
-  case button(WidgetAction, WidgetDraw)
+  /// A button; a device action carries the command of the bound item (nil when the item has none: the host draws the child
+  /// inert), a calendar action carries none.
+  case button(WidgetAction, WidgetCommand?, WidgetDraw)
+  /// A device row's control strip, resolved: `tone` fills the selected chip, `toneOn` is the ink on it.
+  case controls([DrawControl], size: WidgetSize, tone: DrawInk, toneOn: DrawInk)
   case swatch(ink: DrawInk, size: WidgetSize)
   /// Items on an axis, already laid out: see `WidgetNode.timeline`.
   case timeline(items: [DrawTimelineItem], ticks: [DrawTick], from: Double, to: Double, now: Double?, size: WidgetSize)
@@ -85,14 +91,18 @@ public struct WidgetInterpreter {
   public let data: WidgetData
   public let locale: Locale
   public let languages: [String]
+  /// Where a part the interpreter cannot draw says so (a control bound to something that is not controls).
+  private let log: PushKitLog
 
   public init(
-    design: WidgetDesign, data: WidgetData, locale: Locale = .current, languages: [String] = Locale.preferredLanguages
+    design: WidgetDesign, data: WidgetData, locale: Locale = .current, languages: [String] = Locale.preferredLanguages,
+    log: PushKitLog? = nil
   ) {
     self.design = design
     self.data = data
     self.locale = locale
     self.languages = languages
+    self.log = log ?? PushKitLog(subsystem: "push-kit", category: "widget-design", source: "nce")
   }
 
   /// The tree of a size class, resolved. A design with no tree for the class (nor its twin) draws the notice.
@@ -102,7 +112,7 @@ public struct WidgetInterpreter {
     if size.isAccessory, data.backdrop != nil {
       var plain = data
       plain.backdrop = nil
-      return WidgetInterpreter(design: design, data: plain, locale: locale, languages: languages).draw(size)
+      return WidgetInterpreter(design: design, data: plain, locale: locale, languages: languages, log: log).draw(size)
     }
     return resolve(tree.bounded(), item: nil)
   }
@@ -168,6 +178,7 @@ public struct WidgetInterpreter {
     case "state": return Self.stateWord(value).map(WidgetField.text)
     case "fraction": return WidgetGauge.fraction(source: source, values: data.values).map(WidgetField.number)
     case "series": return value.series.map(WidgetField.series)
+    case "command": return value.command.map(WidgetField.command)
     default: return nil
     }
   }
@@ -198,6 +209,11 @@ public struct WidgetInterpreter {
     case .subtle: return data.backdrop.map { .onFill($0, muted: true) } ?? .subtle
     case .onPicture: return .onPicture
     case .onAccent: return data.accent.map { .onFill($0, muted: false) } ?? .onPicture
+    // The ink the palette pairs with the fill of the tone / the accent: a selected chip's label, never a guessed white.
+    case .toneOn:
+      if case .ink(let tone)? = item?["tone"], let role = tone.paletteRole { return .onFill(role, muted: false) }
+      return .onFill(accentRole, muted: false)
+    case .accentOn: return .onFill(accentRole, muted: false)
     case .primary: return .role(.primary)
     case .success: return .role(.success)
     case .warning: return .role(.warning)
@@ -241,14 +257,30 @@ public struct WidgetInterpreter {
 
   // MARK: Resolve
 
+  /// Whether a node is drawn: a container with a `showIf` flag that is not true (or not there) is dropped entirely.
+  private func shown(_ node: WidgetNode, item: WidgetItem?) -> Bool {
+    let box: WidgetBox
+    switch node {
+    case .stack(_, _, _, let boxed, _), .grid(_, _, let boxed, _), .list(_, _, _, _, _, _, let boxed, _, _, _): box = boxed
+    default: return true
+    }
+    guard let gate = box.showIf else { return true }
+    if case .flag(true)? = field(gate, item: item) { return true }
+    return false
+  }
+
+  private func resolved(_ nodes: [WidgetNode], item: WidgetItem?) -> [WidgetDraw] {
+    nodes.filter { shown($0, item: item) }.map { resolve($0, item: item) }
+  }
+
   func resolve(_ node: WidgetNode, item: WidgetItem?) -> WidgetDraw {
     switch node {
     case .stack(let axis, let space, let align, let boxed, let children):
-      return .stack(axis: axis, space: space, align: align, box: box(boxed, item: item), children: children.map { resolve($0, item: item) })
+      return .stack(axis: axis, space: space, align: align, box: box(boxed, item: item), children: resolved(children, item: item))
     case .grid(let cols, let space, let boxed, let children):
-      return .grid(cols: cols, space: space, box: box(boxed, item: item), children: children.map { resolve($0, item: item) })
-    case .list(let of, let axis, let space, let limit, let boxed, let template, let overflow, let empty):
-      return list(of, axis, space, limit, boxed, template, overflow, empty, item: item)
+      return .grid(cols: cols, space: space, box: box(boxed, item: item), children: resolved(children, item: item))
+    case .list(let of, let axis, let space, let limit, let cols, let even, let boxed, let template, let overflow, let empty):
+      return list(of, axis, space, limit, cols, even, boxed, template, overflow, empty, item: item)
     case .spacer: return .spacer
     case .text(let literal, let bind, let style):
       let color = ink(style.ink, bind: style.inkBind, item: item)
@@ -292,7 +324,11 @@ public struct WidgetInterpreter {
     case .deviceTile(let bind):
       if bind == "$" { return item.map(WidgetDraw.tile) ?? .notice(WidgetFormatter.dash) }
       return data.records[bind].map(WidgetDraw.tile) ?? .notice(WidgetFormatter.dash)
-    case .button(let action, let child): return .button(action, resolve(child, item: item))
+    case .button(let action, let bind, let child):
+      var command: WidgetCommand?
+      if action.needsBind, let bind, case .command(let found)? = field(bind, item: item) { command = found }
+      return .button(action, command, resolve(child, item: item))
+    case .controls(let bind, let size): return controls(bind, size, item: item)
     case .swatch(let tint, let size): return .swatch(ink: ink(tint, item: item), size: size)
     case .timeline(let of, let ticks, let from, let to, let now, let size):
       return timeline(of, ticks, from, to, now, size, item: item)
@@ -365,14 +401,41 @@ public struct WidgetInterpreter {
     return WidgetFormatter.measurement(value, format: format, locale: locale)
   }
 
+  /// The control strip of an item. A field that is not there is a row with no controls (a compact row): nothing is drawn.
+  /// A field of another type, or a button with neither a known icon nor a label, cannot be drawn: it is logged.
+  private func controls(_ bind: String, _ size: WidgetSize, item: WidgetItem?) -> WidgetDraw {
+    func button(_ source: WidgetControlButton, selected: Bool = false) -> DrawControlButton {
+      let known = source.icon.flatMap { CatalogIcons.paths[$0] != nil ? $0 : nil }
+      if known == nil && source.label == nil {
+        log.warning("widget control without an icon or a label is drawn empty", ["bind": bind, "id": source.id])
+      }
+      return DrawControlButton(id: source.id, icon: known, label: source.label, command: source.command, selected: selected)
+    }
+    var drawn: [DrawControl] = []
+    switch field(bind, item: item) {
+    case .controls(let found)?:
+      drawn = found.map { control in
+        switch control {
+        case .buttons(let buttons): return .buttons(buttons.map { button($0) })
+        case .stepper(let minus, let value, let plus): return .stepper(minus: button(minus), value: value, plus: button(plus))
+        case .chips(let chips, let selected): return .chips(chips.map { button($0, selected: $0.id == selected) })
+        }
+      }
+    case nil: break
+    case .some: log.warning("widget controls leaf is bound to a field that is not controls", ["bind": bind])
+    }
+    return .controls(drawn, size: size, tone: ink(.tone, item: item), toneOn: ink(.toneOn, item: item))
+  }
+
   private func list(
-    _ of: String, _ axis: WidgetAxis, _ space: WidgetSpace, _ limit: Int, _ boxed: WidgetBox, _ template: WidgetNode,
-    _ overflow: WidgetNode?, _ empty: WidgetNode?, item: WidgetItem?
+    _ of: String, _ axis: WidgetAxis, _ space: WidgetSpace, _ limit: Int, _ cols: Int, _ even: Bool, _ boxed: WidgetBox,
+    _ template: WidgetNode, _ overflow: WidgetNode?, _ empty: WidgetNode?, item: WidgetItem?
   ) -> WidgetDraw {
     var rows: [WidgetItem] = []
     if case .items(let found)? = field(of, item: item) { rows = found }
     else if let found = data.collections[of] { rows = found }
-    let framed = box(boxed, item: item)
+    var framed = box(boxed, item: item)
+    framed.even = even
     if rows.isEmpty {
       guard let empty else { return .stack(axis: axis, space: space, align: .start, box: framed, children: []) }
       return resolve(empty, item: item)
@@ -388,7 +451,8 @@ public struct WidgetInterpreter {
     } else {
       shown = Array(rows.prefix(limit))
     }
-    let children = shown.map { resolve(template, item: $0) } + (tail.map { [$0] } ?? [])
+    let children = shown.filter { self.shown(template, item: $0) }.map { resolve(template, item: $0) } + (tail.map { [$0] } ?? [])
+    if cols > 1 { return .grid(cols: cols, space: space, box: framed, children: children) }
     return .stack(axis: axis, space: space, align: .start, box: framed, children: children)
   }
 }

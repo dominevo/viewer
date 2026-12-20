@@ -41,7 +41,7 @@ private func interpreter(_ options: WidgetCalendarOptions) -> WidgetInterpreter 
 private func all(_ draw: WidgetDraw) -> [WidgetDraw] {
   switch draw {
   case .stack(_, _, _, _, let children), .grid(_, _, _, let children): return [draw] + children.flatMap(all)
-  case .slot(_, let child), .button(_, let child): return [draw] + all(child)
+  case .slot(_, let child), .button(_, _, let child): return [draw] + all(child)
   default: return [draw]
   }
 }

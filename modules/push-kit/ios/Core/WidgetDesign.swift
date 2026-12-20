@@ -444,7 +444,7 @@ public struct WidgetDesign: Equatable, Sendable, Identifiable {
 
   public init(
     id: String, name: String, families: [WidgetSizeClass], sources: [WidgetSource], sizes: [WidgetSizeClass: WidgetNode],
-    style: WidgetStyle = WidgetStyle(), tap: WidgetTap = .openApp
+    style: WidgetStyle = WidgetStyle(), tap: WidgetTap = .openApp, log: PushKitLog? = nil
   ) {
     self.version = Self.supportedVersion
     self.id = id
@@ -452,8 +452,30 @@ public struct WidgetDesign: Equatable, Sendable, Identifiable {
     self.families = families
     self.sources = sources
     self.style = style
-    self.sizes = sizes.mapValues { $0.bounded() }
+    self.sizes = Self.bound(sizes, refused: [:], designId: id, log: log)
     self.tap = tap
+  }
+
+  /// The trees cut to the bounds. A size class that lost nodes writes ONE warning (design id, size class, counts, never a
+  /// name): a cut that nobody sees reads as a widget that is simply wrong. `refused` is what the decoder cut on the way in.
+  static func bound(
+    _ trees: [WidgetSizeClass: WidgetNode], refused: [WidgetSizeClass: Int], designId: String, log: PushKitLog?
+  ) -> [WidgetSizeClass: WidgetNode] {
+    let log = log ?? PushKitLog(subsystem: "push-kit", category: "widget-design", source: "nce")
+    var kept: [WidgetSizeClass: WidgetNode] = [:]
+    for (size, tree) in trees {
+      var report = WidgetBoundsReport()
+      kept[size] = tree.bounded(report: &report)
+      let refusedHere = refused[size] ?? 0
+      guard !report.isEmpty || refusedHere > 0 else { continue }
+      log.warning(
+        "widget design tree cut to the bounds",
+        [
+          "design": designId, "size": size.rawValue, "droppedForDepth": report.droppedForDepth,
+          "droppedForBudget": report.droppedForBudget, "refused": refusedHere,
+        ])
+    }
+    return kept
   }
 
   /// The tree this size class draws: its own, then its generic twin. nil draws the notice.
@@ -479,9 +501,14 @@ extension WidgetDesign: Codable {
   /// A size class's tree, read on a fresh budget of nodes and depth.
   private struct LenientTree: Decodable {
     let value: WidgetNode?
+    /// Nodes the decoder refused while reading this tree (past the depth or the node budget).
+    let refused: Int
     init(from decoder: Decoder) throws {
-      (decoder.userInfo[.widgetGuard] as? WidgetDecodeGuard)?.reset()
+      let state = decoder.userInfo[.widgetGuard] as? WidgetDecodeGuard
+      state?.reset()
+      let before = state?.refused ?? 0
       value = try? WidgetNode(from: decoder)
+      refused = (state?.refused ?? 0) - before
     }
   }
 
@@ -499,9 +526,14 @@ extension WidgetDesign: Codable {
     sources = (try container.decode([Lenient<WidgetSource>].self, forKey: .sources)).compactMap(\.value)
     style = container.token(.style, WidgetStyle())
     let trees = try container.decode([String: LenientTree].self, forKey: .sizes)
-    sizes = trees.reduce(into: [:]) { result, entry in
-      if let size = WidgetSizeClass(rawValue: entry.key), let node = entry.value.value { result[size] = node.bounded() }
+    var read: [WidgetSizeClass: WidgetNode] = [:]
+    var refused: [WidgetSizeClass: Int] = [:]
+    for (word, entry) in trees {
+      guard let size = WidgetSizeClass(rawValue: word), let node = entry.value else { continue }
+      read[size] = node
+      refused[size] = entry.refused
     }
+    sizes = Self.bound(read, refused: refused, designId: id, log: decoder.userInfo[.widgetLog] as? PushKitLog)
     tap = container.token(.tap, WidgetTap.openApp)
   }
 

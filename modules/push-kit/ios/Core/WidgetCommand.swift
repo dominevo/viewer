@@ -1,0 +1,113 @@
+import Foundation
+
+// A command a widget button carries (planning#1399, devices widgets). It comes only from DATA (the hub's readValues answer
+// or a tile the app mapped), never from the design document: a design names the item path of the command (`button.bind`),
+// not the device, so a design cannot address a device by itself. The hub re-checks the caller's rights on every run.
+
+/// What a tile is addressed by: a device, or a named action (an alarm mode set), as the hub's tile `ref` says.
+public enum WidgetCommandRef: Equatable, Sendable, Codable {
+  case device(Int)
+  case action(String)
+
+  private enum Key: String, CodingKey { case kind, deviceId, actionId }
+
+  public init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: Key.self)
+    switch try container.decode(String.self, forKey: .kind) {
+    case "device": self = .device(try container.decode(Int.self, forKey: .deviceId))
+    case "action": self = .action(try container.decode(String.self, forKey: .actionId))
+    case let other:
+      throw DecodingError.dataCorruptedError(forKey: .kind, in: container, debugDescription: "unknown ref kind \(other)")
+    }
+  }
+
+  public func encode(to encoder: Encoder) throws {
+    var container = encoder.container(keyedBy: Key.self)
+    switch self {
+    case .device(let id):
+      try container.encode("device", forKey: .kind)
+      try container.encode(id, forKey: .deviceId)
+    case .action(let id):
+      try container.encode("action", forKey: .kind)
+      try container.encode(id, forKey: .actionId)
+    }
+  }
+}
+
+/// The value a command carries. `step` is RELATIVE (a thermostat's +1 step): it is resolved against the tile re-read at
+/// tap time, never against the value the widget drew.
+public enum WidgetOperand: Equatable, Sendable, Codable {
+  case none
+  case number(Double)
+  case text(String)
+  case step(Int)
+
+  private enum Key: String, CodingKey { case kind, value }
+
+  public init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: Key.self)
+    switch try container.decode(String.self, forKey: .kind) {
+    case "none": self = .none
+    case "number": self = .number(try container.decode(Double.self, forKey: .value))
+    case "text": self = .text(try container.decode(String.self, forKey: .value))
+    case "step": self = .step(try container.decode(Int.self, forKey: .value))
+    case let other:
+      throw DecodingError.dataCorruptedError(forKey: .kind, in: container, debugDescription: "unknown operand kind \(other)")
+    }
+  }
+
+  public func encode(to encoder: Encoder) throws {
+    var container = encoder.container(keyedBy: Key.self)
+    switch self {
+    case .none: try container.encode("none", forKey: .kind)
+    case .number(let value):
+      try container.encode("number", forKey: .kind)
+      try container.encode(value, forKey: .value)
+    case .text(let value):
+      try container.encode("text", forKey: .kind)
+      try container.encode(value, forKey: .value)
+    case .step(let value):
+      try container.encode("step", forKey: .kind)
+      try container.encode(value, forKey: .value)
+    }
+  }
+}
+
+public struct WidgetCommand: Equatable, Sendable, Codable {
+  /// The authority the hub checks the caller against (a tile's `authority`).
+  public let deviceId: Int
+  public let ref: WidgetCommandRef
+  /// A tile action word (`TileActionId` / `TileValueActionId`); the hub validates it.
+  public let action: String
+  public let operand: WidgetOperand
+  /// A guarded device runs only from the authenticated intent.
+  public let guarded: Bool
+
+  public init(deviceId: Int, ref: WidgetCommandRef, action: String, operand: WidgetOperand = .none, guarded: Bool = false) {
+    self.deviceId = deviceId
+    self.ref = ref
+    self.action = action
+    self.operand = operand
+    self.guarded = guarded
+  }
+
+  private enum Key: String, CodingKey { case deviceId, ref, action, operand, guarded }
+
+  public init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: Key.self)
+    deviceId = try container.decode(Int.self, forKey: .deviceId)
+    ref = try container.decode(WidgetCommandRef.self, forKey: .ref)
+    action = try container.decode(String.self, forKey: .action)
+    operand = try container.decodeIfPresent(WidgetOperand.self, forKey: .operand) ?? .none
+    guarded = try container.decodeIfPresent(Bool.self, forKey: .guarded) ?? false
+  }
+
+  public func encode(to encoder: Encoder) throws {
+    var container = encoder.container(keyedBy: Key.self)
+    try container.encode(deviceId, forKey: .deviceId)
+    try container.encode(ref, forKey: .ref)
+    try container.encode(action, forKey: .action)
+    try container.encode(operand, forKey: .operand)
+    try container.encode(guarded, forKey: .guarded)
+  }
+}

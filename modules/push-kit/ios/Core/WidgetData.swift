@@ -17,6 +17,10 @@ public indirect enum WidgetField: Equatable, Sendable {
   case countdown(Date)
   case elapsed(Date)
   case items([WidgetItem])
+  /// What a `device.run` button runs: data only, never from the design document.
+  case command(WidgetCommand)
+  /// The control strip of a device row (`controls` leaf).
+  case controls([WidgetControl])
 }
 
 public typealias WidgetItem = [String: WidgetField]
