@@ -569,7 +569,7 @@ extension WidgetDesign: Codable {
   }
 }
 
-/// Why a design is refused outright (the list drops it) rather than kept as a notice.
+/// Why a design is not drawn: the list keeps it only as a notice entry, with this reason in the log.
 enum WidgetDesignRefusal: Error, Equatable {
   /// The document has no place (a design made before places existed).
   case noPlace
