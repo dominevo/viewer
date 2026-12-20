@@ -36,7 +36,7 @@ private struct FaceFrame: View {
 
   var body: some View {
     WidgetDrawView(draw: draw)
-      .frame(maxWidth: .infinity, alignment: .leading)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: WatchDesignList.centred(size) ? .center : .leading)
       .padding(size == .accessoryInline ? 0 : 4)
       .frame(width: face(size).width, height: face(size).height)
       .background(Color.black.opacity(0.85))

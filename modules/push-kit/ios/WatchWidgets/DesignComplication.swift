@@ -138,7 +138,9 @@ struct DesignComplicationView: View {
     Group {
       if let design = entry.design {
         WidgetDrawView(draw: WidgetInterpreter(design: design, data: entry.data).draw(entry.sizeClass))
-          .frame(maxWidth: .infinity, alignment: .leading)
+          .frame(
+            maxWidth: .infinity, maxHeight: .infinity, alignment: WatchDesignList.centred(entry.sizeClass) ? .center : .leading
+          )
           .widgetURL(WatchDeepLink.url(for: WatchDesignList.tapTarget(design)))
       } else {
         Text(entry.asksToCreate ? WidgetText.createInApp() : WidgetText.pickDesign())

@@ -78,6 +78,16 @@ final class WatchDesignListTests: XCTestCase {
     XCTAssertEqual(WatchDesignList.tapTarget(design("p", [.accessoryCircular], tap: .primaryAction, device: 42)), .device(42))
     XCTAssertEqual(WatchDesignList.tapTarget(design("n", [.accessoryCircular], tap: .primaryAction)), .home)
     XCTAssertEqual(WatchDesignList.tapTarget(design("o", [.accessoryCircular], tap: .openApp, device: 42)), .home)
+    XCTAssertEqual(WatchDesignList.tapTarget(design("d", [.accessoryCircular], tap: .openDevice, device: 42)), .device(42))
+    XCTAssertEqual(WatchDesignList.tapTarget(design("c", [.accessoryCircular], tap: .openCameraLive, device: 42)), .device(42))
+    XCTAssertEqual(WatchDesignList.tapTarget(design("dn", [.accessoryCircular], tap: .openDevice)), .home)
+  }
+
+  func testOnlyTheRoundFamiliesAreCentred() {
+    XCTAssertTrue(WatchDesignList.centred(.accessoryCircular))
+    XCTAssertTrue(WatchDesignList.centred(.accessoryCorner))
+    XCTAssertFalse(WatchDesignList.centred(.accessoryRectangular))
+    XCTAssertFalse(WatchDesignList.centred(.accessoryInline))
   }
 
   func testTheListIsResentOnlyWhenItChangedAndTheFirstSendAlwaysGoes() {

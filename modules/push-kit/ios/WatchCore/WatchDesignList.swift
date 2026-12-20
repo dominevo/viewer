@@ -54,12 +54,19 @@ public enum WatchDesignList {
     return pick
   }
 
-  /// The tap of a design on a face: a complication carries one URL and cannot run anything, so a primary-action design
-  /// opens its device in the watch app (where the confirm of a guarded one lives) and every other design opens the home.
+  /// The tap of a design on a face, mirroring the phone's `WidgetDeepLink.url(for:)`: a complication carries one URL and
+  /// cannot run anything, so open-device, open-camera-live (the watch has no camera route, only the device page) and
+  /// primary-action (where the confirm of a guarded one lives) open the device in the watch app; open-app opens the home.
   public static func tapTarget(_ design: WidgetDesign) -> WatchDeepLink.Target {
-    guard design.tap == .primaryAction, let id = design.primaryDeviceId, id > 0 else { return .home }
-    return .device(id)
+    guard let id = design.primaryDeviceId, id > 0 else { return .home }
+    switch design.tap {
+    case .openDevice, .openCameraLive, .primaryAction: return .device(id)
+    case .openApp: return .home
+    }
   }
+
+  /// The round families draw their content centred in the canvas; the wide ones start at the leading edge.
+  public static func centred(_ family: WidgetSizeClass) -> Bool { family == .accessoryCircular || family == .accessoryCorner }
 
   /// Whether the list to send differs from the last one queued by this process (nil: nothing sent yet, so the first
   /// call always sends, an empty list included: it clears what a previous list left on the watch).
