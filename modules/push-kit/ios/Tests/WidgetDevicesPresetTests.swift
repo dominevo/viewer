@@ -1,0 +1,190 @@
+import Foundation
+import Testing
+
+@testable import PushKitCore
+
+// The three Devices widgets as presets of the widget engine (planning#1399, phase 3): one document per kind and density,
+// every size class a tree, nothing refused while decoding and nothing dropped by the bounds. What is asserted about the
+// layout is what the interpreter draws from items shaped like the ones `WidgetTileItems` writes.
+
+private let locale = Locale(identifier: "en_US")
+private let en = ["en"]
+
+private func presetURL(_ name: String, file: StaticString = #filePath) -> URL {
+  URL(fileURLWithPath: "\(file)").deletingLastPathComponent().appendingPathComponent("Fixtures/presets/\(name).json")
+}
+
+private func fixtureOptions(_ density: DevicesDensity, title: String = "Home", devices: Int = 16) -> WidgetDevicesOptions {
+  WidgetDevicesOptions(title: title, deviceIds: Array(1...devices), density: density)
+}
+
+private func decode(_ json: String) throws -> (WidgetDesign, WidgetDecodeGuard) {
+  let state = WidgetDecodeGuard()
+  let decoder = JSONDecoder()
+  decoder.userInfo[.widgetGuard] = state
+  return (try decoder.decode(WidgetDesign.self, from: Data(json.utf8)), state)
+}
+
+private func flat(_ draw: WidgetDraw) -> [WidgetDraw] {
+  switch draw {
+  case .stack(_, _, _, _, let children), .grid(_, _, _, let children): return [draw] + children.flatMap(flat)
+  case .slot(_, let child): return flat(child)
+  case .gauge(_, _, _, _, let center): return [draw] + (center.map(flat) ?? [])
+  case .button(_, _, let child): return [draw] + flat(child)
+  default: return [draw]
+  }
+}
+
+private func isNotice(_ draw: WidgetDraw) -> Bool { if case .notice = draw { return true } else { return false } }
+
+private let kitchenCommand = WidgetCommand(ref: .device(1), action: "turnOff", operand: .none, guarded: false)
+
+/// `count` items shaped as `WidgetTileItems` writes them: the Kitchen light with a stepper, one name per index.
+private func items(_ count: Int) -> [WidgetItem] {
+  (1...count).map { index in
+    let step = WidgetControlButton(id: "level.plus", icon: "plus", label: nil, command: kitchenCommand)
+    return [
+      "name": .text(index == 1 ? "Kitchen" : "Device \(index)"), "stateText": .text("On"), "icon": .text("lightbulb"),
+      "tone": .ink(.warning), "controls": .controls([.stepper(minus: step, value: "60%", plus: step)]),
+      "primary": .command(kitchenCommand), "extended": .flag(true), "guarded": .flag(false), "runnable": .flag(true),
+      "hasSeries": .flag(false),
+    ]
+  }
+}
+
+private func draw(_ design: WidgetDesign, _ size: WidgetSizeClass, devices: Int) -> WidgetDraw {
+  let data = WidgetData(records: ["hint": ["empty": .text("Choose devices")]], collections: ["d.items": items(devices)])
+  return WidgetInterpreter(design: design, data: data, locale: locale, languages: en).draw(size)
+}
+
+/// The cells a preset drew: one icon is drawn per device.
+private func cells(_ draw: WidgetDraw) -> Int { flat(draw).filter { if case .icon = $0 { return true } else { return false } }.count }
+
+private func sizes(_ kind: DevicesWidgetKind) -> [WidgetSizeClass] {
+  kind == .single ? [.small, .medium] : [.medium, .large]
+}
+
+@Suite("Devices presets")
+struct WidgetDevicesPresetTests {
+  @Test("every kind and density decodes with 0 refused and 0 dropped, and draws no notice at any size", arguments: DevicesWidgetKind.allCases)
+  func everyKindEverySize(kind: DevicesWidgetKind) throws {
+    for density in [DevicesDensity.compact, .extended] {
+      let (design, state) = try decode(WidgetDevicesPresets.document(kind: kind, options: fixtureOptions(density)))
+      #expect(state.refused == 0, "\(kind) \(density) is past the bounds while decoding")
+      #expect(design.families == sizes(kind), "\(kind) \(density) offers the wrong families")
+      for size in sizes(kind) {
+        let tree = try #require(design.tree(for: size), "\(kind) \(density) has no tree for \(size)")
+        var report = WidgetBoundsReport()
+        _ = tree.bounded(report: &report)
+        #expect(report.isEmpty, "\(kind) \(density) \(size) drops nodes: \(report)")
+        #expect(tree.count <= WidgetBounds.maxNodes)
+        #expect(!flat(draw(design, size, devices: 16)).contains(where: isNotice), "\(kind) \(density) \(size) draws a notice")
+      }
+    }
+  }
+
+  @Test("how many devices each size shows", arguments: [
+    (DevicesWidgetKind.single, WidgetSizeClass.small, DevicesDensity.extended, 8, 1),
+    (.single, .medium, .extended, 8, 1),
+    (.single, .small, .compact, 8, 1),
+    (.grid, .medium, .extended, 8, 2),
+    (.grid, .large, .extended, 6, 6),
+    (.grid, .large, .extended, 8, 8),
+    (.grid, .medium, .compact, 16, 8),
+    (.grid, .large, .compact, 16, 16),
+    (.list, .medium, .extended, 8, 2),
+    (.list, .large, .extended, 8, 6),
+    (.list, .medium, .compact, 8, 2),
+    (.list, .large, .compact, 8, 6),
+  ])
+  func shown(kind: DevicesWidgetKind, size: WidgetSizeClass, density: DevicesDensity, picked: Int, expected: Int) throws {
+    let options = fixtureOptions(density, devices: picked)
+    let (design, _) = try decode(WidgetDevicesPresets.document(kind: kind, options: options))
+    #expect(cells(draw(design, size, devices: 16)) == expected)
+  }
+
+  @Test("the grid is two columns when it carries controls and four when it is compact")
+  func gridColumns() throws {
+    for (density, size, columns) in [(DevicesDensity.extended, WidgetSizeClass.large, 2), (.compact, .large, 4), (.compact, .medium, 4)] {
+      let (design, _) = try decode(WidgetDevicesPresets.document(kind: .grid, options: fixtureOptions(density)))
+      let drawn = draw(design, size, devices: 16)
+      let grid = flat(drawn).first { if case .grid = $0 { return true } else { return false } }
+      guard case .grid(let cols, _, let box, _)? = grid else {
+        Issue.record("the grid draws no grid")
+        return
+      }
+      #expect(cols == columns)
+      #expect(box.even)
+    }
+  }
+
+  @Test("Extended draws the controls strip, Compact never does")
+  func controlsOnlyWhenExtended() throws {
+    for kind in DevicesWidgetKind.allCases {
+      for (density, has) in [(DevicesDensity.extended, true), (.compact, false)] {
+        let (design, _) = try decode(WidgetDevicesPresets.document(kind: kind, options: fixtureOptions(density)))
+        let drawn = flat(draw(design, sizes(kind)[0], devices: 8))
+        #expect(drawn.contains { if case .controls = $0 { return true } else { return false } } == has, "\(kind) \(density)")
+      }
+    }
+  }
+
+  @Test("a cell runs the device's primary action when tapped")
+  func tapRunsThePrimary() throws {
+    for kind in DevicesWidgetKind.allCases {
+      let (design, _) = try decode(WidgetDevicesPresets.document(kind: kind, options: fixtureOptions(.compact)))
+      let buttons = flat(draw(design, sizes(kind)[0], devices: 4)).compactMap { node -> WidgetCommand? in
+        if case .button(.deviceRun, let command, _) = node { return command } else { return nil }
+      }
+      #expect(!buttons.isEmpty && buttons.allSatisfy { $0 == kitchenCommand }, "\(kind)")
+    }
+  }
+
+  @Test("an empty title leaves out the header; a title is drawn")
+  func titleHeader() throws {
+    for kind in DevicesWidgetKind.allCases {
+      let titled = try decode(WidgetDevicesPresets.document(kind: kind, options: fixtureOptions(.extended, title: "Home"))).0
+      let untitled = try decode(WidgetDevicesPresets.document(kind: kind, options: fixtureOptions(.extended, title: ""))).0
+      #expect(WidgetDevicesPresets.document(kind: kind, options: fixtureOptions(.extended, title: "")).contains("design.name") == false)
+      let size = sizes(kind)[1]
+      func headers(_ design: WidgetDesign) -> Int {
+        flat(draw(design, size, devices: 4)).filter { if case .text("Home", _, _, _, _, _) = $0 { return true } else { return false } }.count
+      }
+      #expect(headers(titled) == 1, "\(kind)")
+      #expect(headers(untitled) == 0, "\(kind)")
+    }
+  }
+
+  @Test("no devices picked draws the hint, with nothing else")
+  func noDevices() throws {
+    for kind in DevicesWidgetKind.allCases {
+      let (design, _) = try decode(WidgetDevicesPresets.document(kind: kind, options: fixtureOptions(.extended, devices: 1)))
+      let data = WidgetData(records: ["hint": ["empty": .text("Choose devices")]], collections: ["d.items": []])
+      let drawn = WidgetInterpreter(design: design, data: data, locale: locale, languages: en).draw(sizes(kind)[0])
+      let words = flat(drawn).compactMap { if case .text(let value, _, _, _, _, _) = $0 { return value } else { return nil } }
+      #expect(words.contains("Choose devices"), "\(kind)")
+      #expect(cells(drawn) == 0)
+    }
+  }
+
+  @Test("the accent is the design's accent role, and the source reads exactly the picked devices")
+  func accentAndSource() throws {
+    let options = WidgetDevicesOptions(title: "Home", deviceIds: [4, 9], density: .extended, accent: .success)
+    let design = WidgetDevicesPresets.design(kind: .grid, options: options)
+    #expect(design.style.colorRole == "success")
+    #expect(design.name == "Home")
+    let source = try #require(design.sources.first)
+    #expect(source.kind == .deviceTiles)
+    #expect(source.deviceIds == [4, 9])
+  }
+
+  @Test("the fixture files are the documents the presets write", arguments: DevicesWidgetKind.allCases)
+  func fixturesMatch(kind: DevicesWidgetKind) throws {
+    for density in [DevicesDensity.compact, .extended] {
+      let name = "devices-\(kind.rawValue)-\(density.rawValue)"
+      let written = try JSONSerialization.jsonObject(with: Data(WidgetDevicesPresets.document(kind: kind, options: fixtureOptions(density)).utf8))
+      let stored = try JSONSerialization.jsonObject(with: Data(contentsOf: presetURL(name)))
+      #expect(NSDictionary(dictionary: written as? [String: Any] ?? [:]).isEqual(to: stored as? [String: Any] ?? [:]), "\(name) drifted from the preset")
+    }
+  }
+}

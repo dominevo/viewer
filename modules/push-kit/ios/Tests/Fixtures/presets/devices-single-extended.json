@@ -1,0 +1,212 @@
+{
+  "families" : [
+    "small",
+    "medium"
+  ],
+  "id" : "devices-single",
+  "name" : "Home",
+  "sizes" : {
+    "medium" : {
+      "children" : [
+        {
+          "bind" : "design.name",
+          "ink" : "accent",
+          "kind" : "text",
+          "size" : "m",
+          "weight" : "semibold"
+        },
+        {
+          "axis" : "column",
+          "cols" : 1,
+          "empty" : {
+            "bind" : "hint.empty",
+            "ink" : "muted",
+            "kind" : "text",
+            "lines" : 2,
+            "size" : "s"
+          },
+          "even" : true,
+          "grow" : true,
+          "item" : {
+            "align" : "center",
+            "children" : [
+              {
+                "children" : [
+                  {
+                    "action" : "device.run",
+                    "bind" : "$.primary",
+                    "child" : {
+                      "children" : [
+                        {
+                          "bind" : "$.icon",
+                          "ink" : "tone",
+                          "kind" : "icon",
+                          "size" : "xl"
+                        },
+                        {
+                          "bind" : "$.name",
+                          "kind" : "text",
+                          "shrink" : true,
+                          "size" : "l",
+                          "weight" : "semibold"
+                        },
+                        {
+                          "bind" : "$.stateText",
+                          "ink" : "muted",
+                          "kind" : "text",
+                          "shrink" : true,
+                          "size" : "s"
+                        }
+                      ],
+                      "kind" : "column",
+                      "space" : "xs"
+                    },
+                    "kind" : "button"
+                  }
+                ],
+                "grow" : true,
+                "kind" : "column"
+              },
+              {
+                "bind" : "$.controls",
+                "kind" : "controls",
+                "size" : "s"
+              }
+            ],
+            "grow" : true,
+            "kind" : "row",
+            "space" : "m",
+            "stretch" : true
+          },
+          "kind" : "list",
+          "limit" : 1,
+          "of" : "d.items",
+          "space" : "none",
+          "stretch" : true
+        }
+      ],
+      "grow" : true,
+      "kind" : "column",
+      "space" : "xs",
+      "stretch" : true
+    },
+    "small" : {
+      "children" : [
+        {
+          "bind" : "design.name",
+          "ink" : "accent",
+          "kind" : "text",
+          "size" : "m",
+          "weight" : "semibold"
+        },
+        {
+          "axis" : "column",
+          "cols" : 1,
+          "empty" : {
+            "bind" : "hint.empty",
+            "ink" : "muted",
+            "kind" : "text",
+            "lines" : 2,
+            "size" : "s"
+          },
+          "even" : true,
+          "grow" : true,
+          "item" : {
+            "children" : [
+              {
+                "children" : [
+                  {
+                    "bind" : "$.icon",
+                    "ink" : "tone",
+                    "kind" : "icon",
+                    "size" : "xl"
+                  },
+                  {
+                    "kind" : "spacer"
+                  }
+                ],
+                "kind" : "row"
+              },
+              {
+                "kind" : "spacer"
+              },
+              {
+                "action" : "device.run",
+                "bind" : "$.primary",
+                "child" : {
+                  "children" : [
+                    {
+                      "bind" : "$.name",
+                      "kind" : "text",
+                      "shrink" : true,
+                      "size" : "m",
+                      "weight" : "semibold"
+                    },
+                    {
+                      "bind" : "$.stateText",
+                      "ink" : "muted",
+                      "kind" : "text",
+                      "shrink" : true,
+                      "size" : "s"
+                    }
+                  ],
+                  "kind" : "column",
+                  "space" : "none"
+                },
+                "kind" : "button"
+              },
+              {
+                "bind" : "$.controls",
+                "kind" : "controls",
+                "size" : "s"
+              }
+            ],
+            "grow" : true,
+            "kind" : "column",
+            "space" : "xs",
+            "stretch" : true
+          },
+          "kind" : "list",
+          "limit" : 1,
+          "of" : "d.items",
+          "space" : "none",
+          "stretch" : true
+        }
+      ],
+      "grow" : true,
+      "kind" : "column",
+      "space" : "xs",
+      "stretch" : true
+    }
+  },
+  "sources" : [
+    {
+      "deviceIds" : [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16
+      ],
+      "key" : "d",
+      "kind" : "device-tiles",
+      "limit" : 1
+    }
+  ],
+  "style" : {
+    "colorRole" : "primary"
+  },
+  "tap" : "open-app",
+  "version" : 2
+}
