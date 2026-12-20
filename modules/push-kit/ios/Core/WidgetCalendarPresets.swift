@@ -216,7 +216,7 @@ public enum WidgetCalendarPresets {
     {"kind":"list","of":"cal.upcoming","axis":"column","space":"none","limit":2,
      "item":{"kind":"column","space":"none","children":[
        \(text("$.title", size: "s", weight: "semibold", extra: #","shrink":true"#)),
-       \(text("$.when", size: "xs", ink: "muted"))]},
+       \(text("$.whenNext", size: "xs", ink: "muted"))]},
      "empty":\(text("cal.emptyText", size: "xs", ink: "muted"))}
     """
 
@@ -229,7 +229,7 @@ public enum WidgetCalendarPresets {
 
   private static let inline = """
     {"kind":"list","of":"cal.upcoming","axis":"row","space":"s","limit":1,
-     "item":{"kind":"row","space":"s","children":[\(text("$.when")),\(text("$.title", extra: #","shrink":true"#))]},
+     "item":{"kind":"row","space":"s","children":[\(text("$.whenNext")),\(text("$.title", extra: #","shrink":true"#))]},
      "empty":\(text("cal.emptyText"))}
     """
 }

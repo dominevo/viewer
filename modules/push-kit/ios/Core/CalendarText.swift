@@ -105,6 +105,41 @@ public enum CalendarText {
     event.allDay ? allDay() : time(event.start, calendar: calendar, locale: locale)
   }
 
+  public static func tomorrow(preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    NativeText.text("calendar.tomorrow", [:], preferredLanguages: preferredLanguages)
+  }
+
+  /// When an event of a list that spans days starts, relative to `now`, so next Tuesday does not read like today:
+  /// running -> "now"; today -> "14:30"; tomorrow -> "Tomorrow 14:30"; within six days -> "Tue 14:30"; later -> "12 Jan 14:30".
+  /// An all-day event says the same day word without the time (today: "All day").
+  public static func upcoming(
+    _ event: CalendarEventItem, now: Date, calendar: Calendar, locale: Locale,
+    preferredLanguages: [String] = Locale.preferredLanguages
+  ) -> String {
+    if !event.allDay && event.start <= now && event.end > now { return Self.now(preferredLanguages: preferredLanguages) }
+    let today = calendar.startOfDay(for: now)
+    let eventDay = calendar.startOfDay(for: event.start)
+    let days = calendar.dateComponents([.day], from: today, to: eventDay).day ?? 0
+    let clock = event.allDay ? nil : time(event.start, calendar: calendar, locale: locale)
+    func join(_ day: String) -> String { clock.map { "\(day) \($0)" } ?? day }
+    switch days {
+    case ..<1: return clock ?? allDay(preferredLanguages: preferredLanguages)
+    case 1: return join(tomorrow(preferredLanguages: preferredLanguages))
+    case 2...6: return join(weekdaySymbol(event.start, calendar: calendar, locale: locale, short: false))
+    default: return join(shortDate(event.start, calendar: calendar, locale: locale))
+    }
+  }
+
+  /// "12 Jan" / "12 gen": the day and the abbreviated month in the locale's own order.
+  public static func shortDate(_ date: Date, calendar: Calendar, locale: Locale) -> String {
+    let formatter = DateFormatter()
+    formatter.locale = locale
+    formatter.calendar = calendar
+    formatter.timeZone = calendar.timeZone
+    formatter.setLocalizedDateFormatFromTemplate("dMMM")
+    return formatter.string(from: date)
+  }
+
   public static func time(_ date: Date, calendar: Calendar, locale: Locale) -> String {
     let formatter = DateFormatter()
     formatter.locale = locale

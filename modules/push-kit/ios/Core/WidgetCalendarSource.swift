@@ -11,7 +11,7 @@ import Foundation
 //           `cal.weekdays`  the weekday header: label
 //           `cal.days`      one per day of the period: label, weekday, weekNumber, today, todayInk, inPeriod, events (items), count
 //           `cal.weeks`     the days grouped by seven: days (items), weekNumber; the month grid
-//           `cal.upcoming`  the next events from now: title, when, color (the lock screen)
+//           `cal.upcoming`  the next events from now: title, when, whenNext (the start relative to now: carries the day), color (the lock screen)
 //   day view only (a `timeline` node reads them; the axis is minutes of the day):
 //           `cal.timeline`  the timed events: title, start, end, color
 //           `cal.allDay`    the all-day events: title, color, when
@@ -58,6 +58,7 @@ public enum WidgetCalendarSource {
       [
         "title": .text(item.title), "when": .text(CalendarText.when(item, calendar: calendar, locale: locale)),
         "color": .color(item.colorHex), "allDay": .flag(item.allDay),
+        "whenNext": .text(CalendarText.upcoming(item, now: now, calendar: calendar, locale: locale, preferredLanguages: languages)),
         "day": .text(CalendarText.weekdaySymbol(item.start, calendar: calendar, locale: locale, short: false)),
       ]
     }

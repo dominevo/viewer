@@ -5982,6 +5982,7 @@
       "chooseCalendars": "Choose calendars in the widget settings",
       "today": "Today",
       "allDay": "All day",
+      "tomorrow": "Tomorrow",
       "then": "then",
       "more": "+{{count}}",
       "updatedAt": "updated at {{time}}",

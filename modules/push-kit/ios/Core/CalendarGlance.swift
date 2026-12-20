@@ -79,10 +79,13 @@ public enum WidgetCalendarGlanceSource {
     glance: CalendarGlance, calendar: Calendar, locale: Locale, languages: [String]
   ) -> (record: WidgetItem, collections: [String: [WidgetItem]]) {
     func time(_ date: Date) -> String { CalendarText.time(date, calendar: calendar, locale: locale) }
+    func upcoming(_ event: CalendarEventItem) -> String {
+      CalendarText.upcoming(event, now: glance.now, calendar: calendar, locale: locale, preferredLanguages: languages)
+    }
     func next(_ event: CalendarEventItem) -> WidgetItem {
-      let when = event.allDay ? CalendarText.allDay(preferredLanguages: languages)
-        : (glance.isRunning(event) ? CalendarText.now(preferredLanguages: languages) : time(event.start))
-      let range = event.allDay ? when : "\(time(event.start)) – \(time(event.end))"
+      let when = upcoming(event)
+      let startsToday = calendar.isDate(event.start, inSameDayAs: glance.now)
+      let range = event.allDay ? when : "\(startsToday || glance.isRunning(event) ? time(event.start) : when) – \(time(event.end))"
       return ["title": .text(event.title), "when": .text(when), "range": .text(range), "line": .text("\(when) \(event.title)"), "color": .color(event.colorHex)]
     }
     let availability: (label: String, ink: WidgetInk) = {
@@ -99,7 +102,7 @@ public enum WidgetCalendarGlanceSource {
     ]
     func countdown(_ event: CalendarEventItem) -> WidgetItem {
       let count = glance.reading(of: event)
-      let value = count.minutes.map { String($0) } ?? time(event.start)
+      let value = count.minutes.map { String($0) } ?? upcoming(event)
       let unit = count.minutes == nil ? "" : CalendarText.minutes(preferredLanguages: languages)
       return [
         "title": .text(event.title), "fraction": .number(count.fraction), "value": .text(value), "unit": .text(unit),

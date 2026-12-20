@@ -126,7 +126,7 @@ struct WidgetCalendarComplicationTests {
   @Test("next event: with nothing today the first event of a later day is next, and with nothing at all the empty text shows")
   func nextLaterAndEmpty() {
     let tomorrow = complicationDraw(.nextEvent, .accessoryInline, events: [complicationEvent("1", "Dentist", hour: 9, days: 1)])
-    #expect(complicationWords(tomorrow) == ["09:00 Dentist"])
+    #expect(complicationWords(tomorrow) == ["Tomorrow 09:00 Dentist"])
     #expect(complicationWords(complicationDraw(.nextEvent, .accessoryInline, events: [])) == ["Nothing scheduled"])
     #expect(complicationWords(complicationDraw(.nextEvent, .accessoryRectangular, events: [])).contains("Nothing scheduled"))
   }
