@@ -195,6 +195,17 @@ public struct WatchTile: Equatable, Identifiable {
   /// An additional action is sent from the wrist: the model does not gate the tile, and it is not a camera.
   public var extrasRunnable: Bool { !primaryGated && !isCamera }
 
+  private static let primaryPairs: [String: String] = [
+    "turnOn": "turnOff", "turnOff": "turnOn", "lock": "unlock", "unlock": "lock", "open": "close", "close": "open",
+  ]
+
+  /// The tile's primary action, or its opposite for the three pairs the hub accepts as a tile action (the opposite of a
+  /// device already in that state is answered ok and runs nothing).
+  public func isPrimaryPair(_ action: String) -> Bool {
+    guard let primary = primary?.id else { return false }
+    return action == primary || Self.primaryPairs[primary] == action
+  }
+
   public var id: String {
     switch ref {
     case .device(let id): return "device:\(id)"
@@ -469,7 +480,9 @@ public enum WatchTilesWire {
     hub: URL, token: String, tile: WatchTile, action: String, value: WatchRunValue?, unlocked: Bool, locale: String,
     timeout: TimeInterval = 10
   ) -> URLRequest? {
-    guard action == tile.primary?.id ? tile.runnable : tile.extrasRunnable else { return nil }
+    // The primary and its opposite (turnOn/turnOff, lock/unlock, open/close) are TILE actions the hub accepts on a runnable
+    // tile; every other action is an extra and needs the extras gate.
+    guard tile.isPrimaryPair(action) ? tile.runnable : tile.extrasRunnable else { return nil }
     return runRequest(
       hub: hub, token: token, tile: tile, actionId: action, value: value, unlocked: unlocked, locale: locale, timeout: timeout)
   }

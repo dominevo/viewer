@@ -60,6 +60,29 @@ final class WatchRunRequestTests: XCTestCase {
     XCTAssertNil(WatchTilesWire.runRequest(hub: hub, token: "t", tile: tile(kind: "camera"), action: "setLevel", value: .number(1), unlocked: false, locale: "en"))
   }
 
+  /// The hub takes the opposite of the primary as a TILE action. The request is built on the tile's own `runnable`, never on
+  /// the extras gate: a tile whose extras are off (a camera) still sends the opposite of a runnable primary.
+  func testTheOppositeOfThePrimaryIsSentAsATileActionNotThroughTheExtras() throws {
+    for (primary, opposite) in [("turnOff", "turnOn"), ("lock", "unlock"), ("unlock", "lock"), ("open", "close"), ("close", "open")] {
+      let tile = WatchTile(
+        ref: .device(5), authority: 5, kind: "camera", name: "Front gate", stateText: "", value: nil, tone: .muted, guarded: false,
+        primary: WatchTileAction(id: primary, label: "Go", confirm: nil, needsInput: false, local: false), primaryGated: false,
+        secondary: [])
+      XCTAssertFalse(tile.extrasRunnable)
+      let sent = try input(WatchTilesWire.runRequest(hub: hub, token: "t", tile: tile, action: opposite, value: nil, unlocked: false, locale: "en"))
+      XCTAssertEqual(sent["action"] as? String, opposite, "\(primary) -> \(opposite)")
+      // Anything that is neither the primary nor its opposite still needs the extras gate.
+      XCTAssertNil(WatchTilesWire.runRequest(hub: hub, token: "t", tile: tile, action: "setLevel", value: .number(1), unlocked: false, locale: "en"))
+    }
+  }
+
+  func testTheOppositeOfAGatedPrimaryIsNotSent() {
+    let gated = WatchTile(
+      ref: .device(5), authority: 5, kind: "lock", name: "Front gate", stateText: "", value: nil, tone: .muted, guarded: false,
+      primary: WatchTileAction(id: "lock", label: "Go", confirm: nil, needsInput: false, local: false), primaryGated: true, secondary: [])
+    XCTAssertNil(WatchTilesWire.runRequest(hub: hub, token: "t", tile: gated, action: "unlock", value: nil, unlocked: false, locale: "en"))
+  }
+
   func testTheWatchOverloadStillStatesUnlockedFromTheTile() throws {
     let guarded = try input(WatchTilesWire.runRequest(hub: hub, token: "t", tile: tile(guarded: true), locale: "en"))
     XCTAssertEqual(guarded["unlocked"] as? Bool, true)

@@ -123,6 +123,31 @@ final class WidgetTileCommandTests: XCTestCase {
     XCTAssertEqual(outcome, .refused(.noAccess))
   }
 
+  func testTheOppositeOfALockOrACoverPrimaryIsOfferedAsATileAction() async throws {
+    for (primary, opposite) in [("lock", "unlock"), ("open", "close"), ("turnOn", "turnOff")] {
+      let hub = FakeHub([tiles(kind: "cover", primary: primary), okRun])
+      let outcome = await WidgetTileCommand.run(command: command(opposite), unlocked: false, credentials: credentials, http: hub)
+      XCTAssertEqual(outcome, .done, "\(primary) -> \(opposite)")
+      XCTAssertEqual(try sent(try XCTUnwrap(hub.runs.first))["action"] as? String, opposite)
+    }
+  }
+
+  func testAStaleAnswerIsAnInfoLineNotAWarning() async throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("stale-\(UUID().uuidString)", isDirectory: true)
+    let store = PushKitLogStore(directory: dir, maxEntries: 50, flushInterval: 60)
+    let log = PushKitLog(subsystem: "test", source: "test", store: store)
+    let stale = HTTPResponse(status: 200, body: Data(#"{"result":{"data":{"json":{"status":"refused","reason":"stale"}}}}"#.utf8))
+    let hub = FakeHub([tiles(), stale])
+    let outcome = await WidgetTileCommand.run(command: command("turnOff"), unlocked: false, credentials: credentials, http: hub, log: log)
+    XCTAssertEqual(outcome, .refused(.stale))
+    // A command the freshly read tile no longer offers is the same case: re-read and redraw.
+    _ = await WidgetTileCommand.run(command: command("setMode", .text("away")), unlocked: false, credentials: credentials, http: FakeHub([tiles()]), log: log)
+    store.flush()
+    let lines = store.readLogs(source: "test")
+    XCTAssertEqual(lines.count, 2)
+    XCTAssertTrue(lines.allSatisfy { $0.level == "info" }, "\(lines.map(\.level))")
+  }
+
   func testAnActionRefIsHandedToTheApp() async {
     let hub = FakeHub([tiles(), okRun])
     let outcome = await WidgetTileCommand.run(

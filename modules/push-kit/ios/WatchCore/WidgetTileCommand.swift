@@ -23,7 +23,11 @@ public enum WidgetTileCommand {
     guard let tile = await WidgetPrimaryAction.tile(deviceId: deviceId, credentials: credentials, http: http) else {
       return drop("tile-unreadable", .unavailable)
     }
-    guard let offer = WidgetTileControls.offer(tile: tile, command: command) else { return drop("stale", .refused(.stale)) }
+    // A stale command (here or at the hub) is "re-read and redraw", not a fault: an info line, and the caller reloads.
+    guard let offer = WidgetTileControls.offer(tile: tile, command: command) else {
+      log?.info("device command stale", ["reason": "stale", "action": command.action])
+      return .refused(.stale)
+    }
     guard
       let send = WatchTilesWire.runRequest(
         hub: credentials.endpoint, token: credentials.token, tile: tile, action: command.action, value: offer.value,
@@ -32,6 +36,9 @@ public enum WidgetTileCommand {
     else { return drop("request-failed", .unavailable) }
     switch WatchTilesWire.decodeRun(status: result.status, data: result.body) {
     case .done: return .done
+    case .refused(.stale):
+      log?.info("device command stale", ["reason": "hub-refused-stale", "action": command.action])
+      return .refused(.stale)
     case .refused(let reason): return drop("hub-refused-\(reason.rawValue)", .refused(reason))
     case .unavailable, .unpaired: return drop("hub-unavailable", .unavailable)
     }

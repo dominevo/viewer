@@ -105,8 +105,7 @@ public enum WidgetTileControls {
     guard command.ref == ref(tile) else { return nil }
     if let primary = tile.primary, tile.runnable, command.operand == .none {
       let guarded = tile.guarded || primary.needsConfirm
-      let toggles = ["turnOn", "turnOff"].contains(primary.id) && ["turnOn", "turnOff"].contains(command.action)
-      if command.action == primary.id || toggles { return command.guarded == guarded ? Offer(value: nil) : nil }
+      if tile.isPrimaryPair(command.action) { return command.guarded == guarded ? Offer(value: nil) : nil }
     }
     guard tile.extrasRunnable, command.guarded == tile.guarded else { return nil }
     switch command.action {
