@@ -17,8 +17,8 @@ export function widgetDesignsJson(raw: unknown): string {
   return JSON.stringify({ designs: validDesigns(raw).designs })
 }
 
-/** Write the valid designs for `hubKey`; resolves false when native refused. */
-export async function writeWidgetDesignsToNative(raw: unknown, hubKey: string, write: NativeDesignWriter): Promise<boolean> {
+/** Write the valid designs for `hubKey` (`null`: the legacy slot); resolves false when native refused. */
+export async function writeWidgetDesignsToNative(raw: unknown, hubKey: string | null, write: NativeDesignWriter): Promise<boolean> {
   try {
     await write(widgetDesignsJson(raw), hubKey)
     return true

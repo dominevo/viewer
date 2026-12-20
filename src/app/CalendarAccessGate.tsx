@@ -14,7 +14,7 @@ import { useTranslation } from 'react-i18next'
 import { AppState, Platform } from 'react-native'
 import { useConfirm } from '../components/ui/confirm.js'
 import { log } from '../lib/logger.js'
-import { registeredSlotHubKey } from '../notifications/registration/runtime.js'
+import { useRegisteredSlotHubKey } from '../notifications/registration/use-registered-slot.js'
 import { useActiveServerId } from '../store/server-scope.js'
 
 /** Let the first screen paint before a dialog asks for attention. */
@@ -26,18 +26,21 @@ export function CalendarAccessGate() {
   const hubKey = useActiveServerId()
   const askingRef = useRef(false)
 
+  // The slot the credential was registered in, not the one the server key would name (planning#1364); it is read
+  // again when a registration lands.
+  const slotHubKey = useRegisteredSlotHubKey(hubKey)
+
   // The hub the widget belongs to.
   useEffect(() => {
-    if (Platform.OS !== 'ios' || hubKey === null) return
+    if (Platform.OS !== 'ios' || slotHubKey === undefined) return
     void (async () => {
       try {
-        // The slot the credential was registered in, not the one the server key would name (planning#1364).
-        await (await import('dominevo-push-kit')).writeCalendarHub(await registeredSlotHubKey(hubKey))
+        await (await import('dominevo-push-kit')).writeCalendarHub(slotHubKey)
       } catch (err) {
         log.debug('app', 'calendar widget hub stamp failed', { error: err instanceof Error ? err.message : String(err) })
       }
     })()
-  }, [hubKey])
+  }, [slotHubKey])
 
   // The one ask, whenever the app comes to the front with a calendar widget placed.
   useEffect(() => {

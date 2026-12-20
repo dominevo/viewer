@@ -6,7 +6,7 @@
  */
 import { useEffect } from 'react'
 import { Platform } from 'react-native'
-import { registeredSlotHubKey } from '../notifications/registration/runtime.js'
+import { useRegisteredSlotHubKey } from '../notifications/registration/use-registered-slot.js'
 import { useActiveServerId } from '../store/server-scope.js'
 import { useWidgetDesignsStore } from '../store/widget-designs-store.js'
 import { writeWidgetDesignsToNative } from './write-widget-designs.js'
@@ -16,15 +16,17 @@ export function WidgetDesignsBridge(): null {
   const raw = useWidgetDesignsStore((s) => s.raw)
   const scopedTo = useWidgetDesignsStore((s) => (s.hydrated ? s.serverId : null))
 
+  // The slot the credential was registered in (planning#1364): a hub on the legacy slot is stamped `null`.
+  const slotHubKey = useRegisteredSlotHubKey(hubKey)
+
   useEffect(() => {
     // Only a value that belongs to the bound hub: another hub's cache is never stamped with this hub's slot.
-    if (Platform.OS !== 'ios' || hubKey === null || scopedTo !== hubKey) return
+    if (Platform.OS !== 'ios' || hubKey === null || scopedTo !== hubKey || slotHubKey === undefined) return
     void (async () => {
       const kit = await import('dominevo-push-kit')
-      // The slot the credential was registered in (planning#1364): a hub on the legacy slot is stamped `null`.
-      await writeWidgetDesignsToNative(raw, await registeredSlotHubKey(hubKey), kit.writeWidgetDesigns)
+      await writeWidgetDesignsToNative(raw, slotHubKey, kit.writeWidgetDesigns)
     })()
-  }, [raw, hubKey, scopedTo])
+  }, [raw, hubKey, scopedTo, slotHubKey])
 
   return null
 }

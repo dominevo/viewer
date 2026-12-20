@@ -137,15 +137,11 @@ final class WidgetValueWireTests: XCTestCase {
     XCTAssertNil(WidgetCredentialPick.pick(preferred: nil, slots: [mine], read: { _ in dead }, now: now))
   }
 
-  func testAnEmptyHubSlotFallsBackToTheLegacySlotAndNeverToAnotherHub() {
-    let mine = PushSlot(id: "aaaa"), other = PushSlot(id: "bbbb")
-    let onlyLegacy: (PushSlot) -> ApiCredentials? = { $0.isLegacy ? self.credentials : nil }
-    XCTAssertEqual(WidgetCredentialPick.pick(preferred: mine, slots: [mine, .legacy], read: onlyLegacy, now: now)?.slot, .legacy)
-    // A list stamped legacy reads legacy only.
-    let onlyMine: (PushSlot) -> ApiCredentials? = { $0 == mine ? self.credentials : nil }
-    XCTAssertNil(WidgetCredentialPick.pick(preferred: .legacy, slots: [mine, .legacy], read: onlyMine, now: now))
-    XCTAssertNil(WidgetCredentialPick.pick(preferred: mine, slots: [other], read: { $0 == other ? self.credentials : nil }, now: now))
+  func testTheMissReasonTellsAnEmptySlotFromAnExpiredCredential() {
+    let mine = PushSlot(id: "aaaa")
     XCTAssertEqual(WidgetCredentialPick.missReason(preferred: mine, slots: [mine], read: { _ in nil }, now: now), "no-credential")
+    let dead = ApiCredentials(endpoint: credentials.endpoint, token: "t", expiresAt: now.addingTimeInterval(-1))
+    XCTAssertEqual(WidgetCredentialPick.missReason(preferred: mine, slots: [mine], read: { _ in dead }, now: now), "expired")
   }
 
   func testTheEndpointClassNamesSchemeAndReachNeverTheHost() {
@@ -159,8 +155,10 @@ final class WidgetValueWireTests: XCTestCase {
     let mine = PushSlot(id: "aaaa"), other = PushSlot(id: "bbbb")
     let onlyOther: (PushSlot) -> ApiCredentials? = { $0 == other ? self.credentials : nil }
     XCTAssertNil(WidgetCredentialPick.pick(preferred: mine, slots: [mine, other, .legacy], read: onlyOther, now: now))
+    let onlyLegacy: (PushSlot) -> ApiCredentials? = { $0.isLegacy ? self.credentials : nil }
+    XCTAssertNil(WidgetCredentialPick.pick(preferred: mine, slots: [mine, .legacy], read: onlyLegacy, now: now))
     let dead = ApiCredentials(endpoint: credentials.endpoint, token: "t", expiresAt: now.addingTimeInterval(-1))
-    let expiredMine: (PushSlot) -> ApiCredentials? = { $0 == mine ? dead : ($0 == other ? self.credentials : nil) }
+    let expiredMine: (PushSlot) -> ApiCredentials? = { $0 == mine ? dead : self.credentials }
     XCTAssertNil(WidgetCredentialPick.pick(preferred: mine, slots: [mine, other], read: expiredMine, now: now))
   }
 

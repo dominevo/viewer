@@ -102,19 +102,14 @@ public struct HubWidgetValueSource: WidgetValueSource, @unchecked Sendable {
 
 /// Which stored credential a widget reads with. A list stamped with a slot belongs to ONE hub: only that slot's
 /// credential is ever used, and without a usable one the answer is nil (never another hub's credential, which would
-/// show or run another site's devices under this design). The one exception is the legacy slot: a hub registered by an
-/// earlier build keeps its credential there, so an empty hub slot falls back to it (and to no other hub's slot).
-/// Only an unstamped list takes the first slot holding a credential that has not expired (hub slots before the legacy one).
+/// show or run another site's devices under this design). Only an unstamped list takes the first slot holding a
+/// credential that has not expired (hub slots before the legacy one). A hub registered by an earlier build is stamped
+/// with the legacy slot by the app (`registeredSlotHubKey`), so no fallback between slots exists here.
 public enum WidgetCredentialPick {
   public static func pick(
     preferred: PushSlot?, slots: [PushSlot], read: (PushSlot) -> ApiCredentials?, now: Date
   ) -> (slot: PushSlot, credentials: ApiCredentials)? {
-    let order: [PushSlot]
-    if let preferred {
-      order = preferred.isLegacy ? [preferred] : [preferred, .legacy]
-    } else {
-      order = slots.filter { !$0.isLegacy } + slots.filter(\.isLegacy)
-    }
+    let order = preferred.map { [$0] } ?? (slots.filter { !$0.isLegacy } + slots.filter(\.isLegacy))
     for slot in order {
       if let credentials = read(slot), !credentials.isExpired(at: now) { return (slot, credentials) }
     }
@@ -125,7 +120,7 @@ public enum WidgetCredentialPick {
   public static func missReason(
     preferred: PushSlot?, slots: [PushSlot], read: (PushSlot) -> ApiCredentials?, now: Date
   ) -> String {
-    let order = preferred.map { $0.isLegacy ? [$0] : [$0, .legacy] } ?? slots
+    let order = preferred.map { [$0] } ?? slots
     let held = order.compactMap(read)
     return held.isEmpty ? "no-credential" : "expired"
   }
