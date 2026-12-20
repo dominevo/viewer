@@ -10,6 +10,6 @@ export const WIDGET_FAMILIES = ['small', 'medium', 'accessoryCircular', 'accesso
 export type WidgetFamily = (typeof WIDGET_FAMILIES)[number]
 
 /** The starting points of the form, each one a set of preset trees (`widget-preset-trees.ts`). */
-export const WIDGET_TEMPLATES = ['device-state', 'value', 'gauge', 'multi', 'camera-snapshot'] as const
+export const WIDGET_TEMPLATES = ['device-state', 'value', 'gauge', 'camera-snapshot', 'multi'] as const
 
 export type WidgetTemplate = (typeof WIDGET_TEMPLATES)[number]
