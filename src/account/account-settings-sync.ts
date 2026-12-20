@@ -85,6 +85,12 @@ export interface AccountSyncStatus {
    * (`credential`). Absent while there is no port at all.
    */
   readonly unavailable?: AccountUnavailableReason
+  /**
+   * The hub a `synced` state describes. A status is one value for the whole engine, so after a switch the previous
+   * hub's `synced` would read as the new hub's: a consumer that acts only on an ANSWERED hub compares this with the hub
+   * it is bound to.
+   */
+  readonly syncedFor?: string
 }
 
 export interface AccountSyncDeps {
@@ -224,7 +230,7 @@ export function createAccountSettingsSync(deps: AccountSyncDeps): AccountSync {
 
   const markSynced = (): void => {
     if (ACCOUNT_NAMESPACES.some((ns) => ready(ns) && dirty(ns))) return
-    setStatus({ state: 'synced', lastSyncedAt: now(), error: null })
+    setStatus({ state: 'synced', lastSyncedAt: now(), error: null, ...(serverId !== null ? { syncedFor: serverId } : {}) })
   }
 
   const fail = (what: string, e: unknown): void => {
@@ -348,6 +354,8 @@ export function createAccountSettingsSync(deps: AccountSyncDeps): AccountSync {
       teardown()
       serverId = id
       meta = emptyMeta()
+      // The previous hub's `synced` does not describe this one, not even for the instant before the first read.
+      if (port !== null) setStatus({ state: 'syncing', lastSyncedAt: status.lastSyncedAt, error: null })
       if (port !== null) {
         try {
           meta = parseAccountSyncMeta(await deps.storage.getItem(`${ACCOUNT_SYNC_META_KEY}@${id}`))

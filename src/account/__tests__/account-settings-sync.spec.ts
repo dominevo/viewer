@@ -245,6 +245,20 @@ describe('conflict: last writer wins, per touched field, one retry', () => {
   })
 })
 
+describe('status of a hub switch', () => {
+  it('a synced status names its hub, and a switch drops the previous hub’s synced at once', async () => {
+    const r = rig()
+    await r.sync.start(HUB)
+    expect(r.sync.status()).toMatchObject({ state: 'synced', syncedFor: HUB })
+    const switching = r.sync.start('hub-b')
+    // Before the new hub's bookkeeping was even read: the old hub's answer is not the new hub's.
+    expect(r.sync.status().state).toBe('syncing')
+    expect(r.sync.status().syncedFor).toBeUndefined()
+    await switching
+    expect(r.sync.status()).toMatchObject({ state: 'synced', syncedFor: 'hub-b' })
+  })
+})
+
 describe('offline: the local cache keeps working', () => {
   it('a change made offline is kept, survives a restart, and goes out on the next poll', async () => {
     const r = rig()

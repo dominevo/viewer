@@ -87,20 +87,21 @@ export interface DeviceValueSearch {
   readonly refetch: () => void
 }
 
-export function deviceSearchKey(query: DeviceSearchQuery): readonly unknown[] {
-  return ['v2', 'device-search', JSON.stringify(query)]
+/** `hubKey`: the hub the answer belongs to (`null` for a caller that does not care): another hub's answer is never reused. */
+export function deviceSearchKey(query: DeviceSearchQuery, hubKey: string | null = null): readonly unknown[] {
+  return ['v2', 'device-search', hubKey, JSON.stringify(query)]
 }
 
 /** The picker's list. `enabled` keeps a closed picker from asking. */
-export function useDeviceValueSearch(query: DeviceSearchQuery, enabled: boolean): DeviceValueSearch {
+export function useDeviceValueSearch(query: DeviceSearchQuery, enabled: boolean, hubKey: string | null = null): DeviceValueSearch {
   const { state } = useConnection()
   const call = useSearchCall()
   const q = useInfiniteQuery<DeviceSearchResult, Error>({
-    queryKey: deviceSearchKey(query),
+    queryKey: deviceSearchKey(query, hubKey),
     enabled: enabled && state === 'connected',
     staleTime: SEARCH_STALE_MS,
-    // The previous answer stays on screen while a keystroke's answer loads.
-    placeholderData: (previous) => previous,
+    // The previous answer stays on screen while a keystroke's answer loads, but never across a hub switch.
+    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[2] === hubKey ? previous : undefined),
     initialPageParam: null,
     queryFn: ({ pageParam }) =>
       call({ ...query, cursor: typeof pageParam === 'string' ? pageParam : null }),
