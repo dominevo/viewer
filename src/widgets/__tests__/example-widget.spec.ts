@@ -94,11 +94,11 @@ describe('example device', () => {
     expect(exampleDeviceOf([device(9, 'sensor'), device(3, 'sensor'), device(1, 'sensor', { values: [] })])?.id).toBe(3)
   })
 
-  it('binds its first value with the template default tap', () => {
+  it('binds its first value with the control default tap', () => {
     const draft = exampleDraft(device(5, 'switch'), 'Example: Device 5')
     expect(draft.id).toBe(EXAMPLE_WIDGET_ID)
-    expect(draft.template).toBe('device-state')
-    expect(draft.tap).toBe('open-device')
+    expect(draft).toMatchObject({ place: 'home', type: 'control', variant: 'state' })
+    expect(draft.tap).toBe('primary-action')
     expect(draft.bindings).toEqual([{ key: 'main', deviceId: 5, cap: 'switch', path: 'on' }])
   })
 })

@@ -76,11 +76,11 @@ export function decideExample(input: ExampleInput): ExampleDecision {
   return device === null ? { kind: 'skip', reason: 'no-devices' } : { kind: 'seed', device }
 }
 
-/** The example's draft: the device-state template on the device's first value, the template's default tap. */
+/** The example's draft: a control widget on the Home Screen over the device's first value, the type's default tap. */
 export function exampleDraft(device: DeviceSearchItem, name: string): WidgetDraft {
   const value = device.values[0]
   const binding = bindingOf(value === undefined ? { deviceId: device.id } : { deviceId: device.id, cap: value.cap, path: value.path })
-  return { ...newDraft(EXAMPLE_WIDGET_ID), name, bindings: [binding] }
+  return { ...newDraft(EXAMPLE_WIDGET_ID, 'home', 'control'), name, bindings: [binding] }
 }
 
 /** What the seeder remembers between renders: the hub it seeded and the last reason it reported. */
