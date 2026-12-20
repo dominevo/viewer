@@ -71,7 +71,7 @@ The ROOT of a size tree may also carry `background: 'surface' | 'accent' | 'pict
 | --- | --- |
 | `row` / `column` | `children`, `space`, `align` (`start | center | end | baseline`) |
 | `grid` | `cols`, `children` (cells fill row by row), `space` |
-| `list` | `of` (a collection), `axis` (`row | column`), `space`, `limit` (required, <= 12), `item` (a node), `overflow?` (a node, bound to `{count}`), `empty?` |
+| `list` | `of` (a collection), `axis` (`row | column`), `space`, `limit` (required, <= 16), `cols?` (1..7; > 1 lays the items out in that many columns, row by row), `even?` (the rows, or the cell rows, share the height the list is given evenly), `item` (a node), `overflow?` (a node, bound to `{count}`), `empty?` |
 | `spacer` | none |
 | `text` | `text` (literal, punctuation only) or `bind`, `format?`, `size`, `weight`, `ink`, `lines`, `shrink` |
 | `icon` | `key` or `bind`, `size`, `ink` |
@@ -81,11 +81,12 @@ The ROOT of a size tree may also carry `background: 'surface' | 'accent' | 'pict
 | `image` | `bind` (a picture), `fit` (`fill`) |
 | `device-tile` | `bind` (an item of device tiles): the common hero tile (icon, name, state, tone, running detail) |
 | `timeline` | `of` (a collection of items `{start, end, title, color}`), `from`, `to` (the axis, required numbers), `ticks?` (a collection `{at, label}`), `now?` (a number), `size` |
-| `button` | `action` (`calendar.previous | calendar.next | calendar.today`), `child` |
+| `button` | `action` (`calendar.previous | calendar.next | calendar.today | device.run | device.open`), `bind?`, `child`. A `device.*` action REQUIRES `bind` (an item path to a command field, e.g. `$.primary`; without it the node is a notice); a `calendar.*` action takes none (ignored). |
+| `controls` | `bind` (an item path to a controls field), `size?` (`s` default): the item's control strip (buttons, stepper, chips) |
 
 An unknown `kind` is a notice node, never a failure. Bounds, enforced DURING decode (a counter runs while the tree is
 read, so an oversized tree is cut before its nodes exist; the node past a bound becomes a notice and its children are
-never read): depth <= 8, nodes per tree <= 64, `list.limit` <= 12, `grid.cols` <= 7, `timeline` items <= 24. Bind paths: `<sourceKey>.<field>` from the root,
+never read): depth <= 8, nodes per tree <= 64, `list.limit` <= 16, `grid.cols` <= 7, `timeline` items <= 24. Bind paths: `<sourceKey>.<field>` from the root,
 `$.<field>` inside a `list` item, `design.name` and `design.icon` for the design itself.
 
 ### The `timeline` leaf
@@ -174,6 +175,17 @@ non-v2 refusal on preference save and library publish, `readValues` source routi
   Extra text props: `inkBind` (the ink a bound field carries), `grow` (takes the rest of its row), `align` (`start |
   center | end`, inside that room) and `width` (a reserved width in characters of the text's own size, so a header cell
   and a column of figures share one width). Extra size: `xxs` (8 pt), the lines inside a dense grid cell.
+- Devices widgets words (planning#1399, phase 1). `showIf` on a container (`row | column | grid | list`): a flag field;
+  false or absent drops the node from the draw (no depth, no node in the bound). Inks `toneOn` (the ink the palette pairs
+  with the bound item's tone fill, else the accent's) and `accentOn` (the accent's); a role without a pair of its own
+  reads as its neighbour's (`live` as `info`, `favourite` as `danger`). A cut tree is logged once per design and size
+  class (design id, size class, counts of nodes dropped for depth / budget / refused while decoding).
+- A COMMAND comes only from data, never from the design document. Shape (also the value of a `device.run` bind, and the
+  optional `command` of a `readValues` answer): `{ deviceId, ref: { kind: 'device', deviceId } | { kind: 'action', actionId },
+  action, operand?: { kind: 'none' } | { kind: 'number', value } | { kind: 'text', value } | { kind: 'step', value },
+  guarded?: boolean }`. `step` is relative and resolved against the tile read at tap time. A command this build cannot read
+  is absent, and its button draws inert. Controls (`controls` leaf, a data field, not a document word): `buttons`, `stepper`
+  (minus, value text, plus) and `chips` (+ the id of the selected one), each button `{ id, icon?, label?, command? }`.
 - The calendar's `weekNumbers` option is on by default: a leading column of ISO 8601 week numbers in the month grid (the
   week of the row's Thursday), reserved as an empty cell in the weekday header so the letters stay over the day columns.
 - The preset fixtures in `Tests/Fixtures/presets/` are one file per template with every size class inside, not one file
