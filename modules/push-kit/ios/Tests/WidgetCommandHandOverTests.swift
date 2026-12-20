@@ -23,6 +23,15 @@ struct WidgetCommandHandOverTests {
     #expect(WidgetCommand(json: "not json") == nil)
   }
 
+  @Test("a control button read from hub data never keeps a slot; stamping puts the viewer's own back")
+  func controlButtonSlotIsNeverBelieved() throws {
+    let json = #"{"id":"on","label":"On","command":{"ref":{"kind":"device","deviceId":4},"action":"turnOn","slot":"other-hub"}}"#
+    let button = try JSONDecoder().decode(WidgetControlButton.self, from: Data(json.utf8))
+    #expect(button.command?.action == "turnOn")
+    #expect(button.command?.slot == nil)
+    #expect(button.stamped(slot: "mine").command?.slot == "mine")
+  }
+
   @Test("a device opens its page, an action opens nothing")
   func deviceLink() {
     #expect(WidgetDeepLink.url(forDevice: 12, scheme: "dominevo")?.absoluteString == "dominevo://device/12")

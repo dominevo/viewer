@@ -27,7 +27,9 @@ public struct WidgetControlButton: Equatable, Sendable, Codable {
     id = try container.decode(String.self, forKey: .id)
     icon = try? container.decodeIfPresent(String.self, forKey: .icon)
     label = try? container.decodeIfPresent(String.self, forKey: .label)
-    command = (try? container.decodeIfPresent(WidgetCommand.self, forKey: .command)) ?? nil
+    // A slot in hub data is never believed: only the viewer stamps the hub a command was read from (`stamped(slot:)`).
+    let decoded = (try? container.decodeIfPresent(WidgetCommand.self, forKey: .command)) ?? nil
+    command = decoded?.stamped(slot: nil)
   }
 
   public func encode(to encoder: Encoder) throws {
