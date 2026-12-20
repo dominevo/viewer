@@ -553,6 +553,7 @@ const DEVICES_WIDGET_KEYS = [
   "devicesIntentName",
   "devicesParamTitle",
   "devicesParamDevices",
+  "devicesParamContainer",
   "devicesParamDensity",
   "devicesDensityCompact",
   "devicesDensityExtended",

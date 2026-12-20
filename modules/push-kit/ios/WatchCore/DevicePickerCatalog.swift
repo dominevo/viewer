@@ -60,6 +60,34 @@ extension DevicePickerCatalog {
   }
 }
 
+/// A container the picker can narrow to (planning#1419c): one that has children, with its own name and icon.
+public struct DevicePickerContainer: Equatable, Identifiable, Sendable {
+  public let id: Int
+  public let name: String
+  public let icon: String?
+}
+
+extension DevicePickerCatalog {
+  /// The containers that have children, in the hub's order. A container with no tile of its own is named by its
+  /// children's `containerName` when they carry one, and is otherwise not offered (it has no name to show).
+  public static func containers(_ entries: [DevicePickerEntry]) -> [DevicePickerContainer] {
+    var seen = Set<Int>()
+    return entries.compactMap { entry in
+      guard let id = entry.containerId, seen.insert(id).inserted else { return nil }
+      let own = entries.first { $0.id == id }
+      guard let name = own?.name ?? entry.containerName else { return nil }
+      return DevicePickerContainer(id: id, name: name, icon: own?.icon)
+    }
+  }
+
+  /// The entries a search aid shows: all of them without a container, else that container's own entry and its children.
+  /// It only narrows what is OFFERED; a device already picked is resolved by id (`resolve`) and never dropped by it.
+  public static func entries(_ entries: [DevicePickerEntry], in containerId: Int?) -> [DevicePickerEntry] {
+    guard let containerId else { return entries }
+    return entries.filter { $0.id == containerId || $0.containerId == containerId }
+  }
+}
+
 /// The last list a hub gave, stamped with the credential slot it was read under. A list is offered only under that same
 /// slot: a device id means nothing on another hub. nil slot: unstamped, offered under none.
 public struct DevicePickerFile: Codable, Equatable, Sendable {

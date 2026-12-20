@@ -5951,6 +5951,7 @@
         "devicesIntentName": "Widget dispositivi",
         "devicesParamTitle": "Titolo",
         "devicesParamDevices": "Dispositivi",
+        "devicesParamContainer": "Contenitore",
         "devicesParamDensity": "Densità",
         "devicesDensityCompact": "Compatta",
         "devicesDensityExtended": "Estesa"

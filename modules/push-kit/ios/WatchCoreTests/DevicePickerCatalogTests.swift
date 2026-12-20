@@ -247,6 +247,49 @@ final class DevicePickerCatalogTests: XCTestCase {
     XCTAssertEqual(cached.last?.containerName, "Garden hub")
   }
 
+  // MARK: container filter (planning#1419c)
+
+  private var gardenAndDesk: [DevicePickerEntry] {
+    [
+      DevicePickerEntry(id: 1, name: "Desk lamp", icon: "lamp"),
+      DevicePickerEntry(id: 10, name: "Garden hub", icon: "sprout"),
+      DevicePickerEntry(id: 11, name: "Garden hub › Valve", containerId: 10, containerName: "Garden hub", icon: "valve"),
+      DevicePickerEntry(id: 21, name: "Rain gauge", containerId: 20, containerName: "Weather"),
+    ]
+  }
+
+  func testOnlyContainersWithChildrenAreOfferedWithTheirIcon() {
+    let containers = DevicePickerCatalog.containers(gardenAndDesk)
+    XCTAssertEqual(containers.map(\.id), [10, 20])
+    XCTAssertEqual(containers.map(\.name), ["Garden hub", "Weather"])
+    XCTAssertEqual(containers.map(\.icon), ["sprout", nil], "a container with no tile of its own has no icon")
+    XCTAssertFalse(containers.contains { $0.id == 1 }, "a device with no children is not a container")
+  }
+
+  func testAContainerFilterOffersItsOwnEntryAndItsChildrenOnly() {
+    let found = DevicePickerCatalog.entries(gardenAndDesk, in: 10)
+    XCTAssertEqual(found.map(\.id), [10, 11])
+  }
+
+  func testAnEmptyFilterKeepsTheSectionedList() {
+    let all = DevicePickerCatalog.entries(gardenAndDesk, in: nil)
+    XCTAssertEqual(all, gardenAndDesk)
+    XCTAssertEqual(DevicePickerCatalog.groups(all).map(\.title), [nil, "Garden hub", "Weather"])
+  }
+
+  func testAFilteredListIsOneSectionOfThatContainer() {
+    let groups = DevicePickerCatalog.groups(DevicePickerCatalog.entries(gardenAndDesk, in: 10))
+    XCTAssertEqual(groups.map(\.title), ["Garden hub"])
+  }
+
+  func testPicksOutsideTheFilterStillResolveByTheirName() async {
+    let hub = FakeHub([sections(devices: [1, 4]), tiles([(1, "Desk lamp"), (4, "Kitchen")])])
+    let found = await DevicePickerCatalog.resolve(
+      picked: ["hub-a:1", "hub-a:4"], credentials: credentials, slot: "hub-a", http: hub, cache: MemoryCache(), log: log,
+      languages: ["en"])
+    XCTAssertEqual(found.count, 2, "resolving a pick never goes through the container filter")
+  }
+
   // MARK: icons (planning#1419)
 
   func testAKnownKeyIsRasterisedAsPNGFromTheGeneratedCatalogue() throws {

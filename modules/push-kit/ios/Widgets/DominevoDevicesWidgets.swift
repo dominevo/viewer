@@ -52,6 +52,45 @@ struct DeviceEntity: AppEntity {
   }
 }
 
+/// A container the picker can narrow to (planning#1419c); its id is a `DevicePick` of the container's device id.
+struct ContainerEntity: AppEntity {
+  static let typeDisplayRepresentation: TypeDisplayRepresentation = "Container"
+  static var defaultQuery = ContainerQuery()
+
+  let id: String
+  let name: String
+  let iconPNG: Data?
+
+  var displayRepresentation: DisplayRepresentation {
+    guard let iconPNG else { return DisplayRepresentation(title: "\(name)") }
+    return DisplayRepresentation(title: "\(name)", image: .init(data: iconPNG, isTemplate: true))
+  }
+
+  init(pick: DevicePick, name: String, iconPNG: Data? = nil) {
+    id = pick.id
+    self.name = name
+    self.iconPNG = iconPNG
+  }
+
+  /// A container no list knows keeps its id, so a configuration is never silently emptied.
+  init(id: String) {
+    self.id = id
+    name = DevicePick(id: id).map { "#\($0.deviceId)" } ?? id
+    iconPNG = nil
+  }
+}
+
+struct ContainerQuery: EntityQuery {
+  func entities(for identifiers: [String]) async throws -> [ContainerEntity] {
+    let known = await DevicePicker.containers()
+    return identifiers.map { id in known.first { $0.id == id } ?? ContainerEntity(id: id) }
+  }
+
+  func suggestedEntities() async throws -> [ContainerEntity] {
+    await DevicePicker.containers()
+  }
+}
+
 /// The devices the picker offers: the hub's (read first), else the last list it gave for THIS hub, else none; each way
 /// logs a reason.
 enum DevicePicker {
@@ -63,7 +102,7 @@ enum DevicePicker {
   }
 
   /// The offered entries as sections (a container with its children; the rest on their own), and the slot they belong to.
-  static func groups() async -> [(title: String?, devices: [DeviceEntity])] {
+  static func groups(in container: ContainerEntity? = nil) async -> [(title: String?, devices: [DeviceEntity])] {
     let (access, slot) = context(trace: "device picker")
     guard let slot else {
       DesignHub.log.warning("device picker no slot", [:])
@@ -72,13 +111,26 @@ enum DevicePicker {
     }
     let entries = await DevicePickerCatalog.entries(
       credentials: access?.credentials, slot: slot, http: URLSessionHTTP(), cache: DevicePickerStore.appGroup(), log: DesignHub.log)
-    return DevicePickerCatalog.groups(entries).map { group in
+    let containerId = container.flatMap { DevicePick(id: $0.id) }.flatMap { $0.slot == slot ? $0.deviceId : nil }
+    return DevicePickerCatalog.groups(DevicePickerCatalog.entries(entries, in: containerId)).map { group in
       (group.title, group.entries.map { DeviceEntity(pick: DevicePick(slot: slot, deviceId: $0.id), name: $0.name, iconPNG: DevicePickerIcon.png(key: $0.icon, log: DesignHub.log)) })
     }
   }
 
-  static func collection(where keep: (DeviceEntity) -> Bool) async -> IntentItemCollection<DeviceEntity> {
-    let sections = await groups().compactMap { group -> IntentItemSection<DeviceEntity>? in
+  /// The containers that have children, with their catalogue icon, under the slot the widget reads under.
+  static func containers() async -> [ContainerEntity] {
+    let (access, slot) = context(trace: "container picker")
+    guard let slot else { return [] }
+    let entries = await DevicePickerCatalog.entries(
+      credentials: access?.credentials, slot: slot, http: URLSessionHTTP(), cache: DevicePickerStore.appGroup(), log: DesignHub.log)
+    return DevicePickerCatalog.containers(entries).map {
+      ContainerEntity(pick: DevicePick(slot: slot, deviceId: $0.id), name: $0.name, iconPNG: DevicePickerIcon.png(key: $0.icon, log: DesignHub.log))
+    }
+  }
+
+  /// `container` only narrows what is offered: a pick already made is resolved by id and stays whatever the filter says.
+  static func collection(in container: ContainerEntity?, where keep: (DeviceEntity) -> Bool) async -> IntentItemCollection<DeviceEntity> {
+    let sections = await groups(in: container).compactMap { group -> IntentItemSection<DeviceEntity>? in
       let items = group.devices.filter(keep).map { IntentItem($0) }
       guard !items.isEmpty else { return nil }
       guard let title = group.title else { return IntentItemSection(items: items) }
@@ -89,6 +141,12 @@ enum DevicePicker {
 }
 
 struct DeviceQuery: EntityQuery, EntityStringQuery {
+  /// The container the widget being configured narrows to: the Device widget's and the Devices widgets' own.
+  @IntentParameterDependency<DeviceWidgetIntent>(\.$container) private var single
+  @IntentParameterDependency<DevicesWidgetIntent>(\.$container) private var multiple
+
+  private var container: ContainerEntity? { single?.container ?? multiple?.container }
+
   /// Every picked id comes back, named when a list of its hub knows it and by its id otherwise.
   func entities(for identifiers: [String]) async throws -> [DeviceEntity] {
     let (access, slot) = DevicePicker.context(trace: "device picker lookup")
@@ -103,12 +161,12 @@ struct DeviceQuery: EntityQuery, EntityStringQuery {
 
   /// The search matches the whole name, so a container's name finds its children and a child's name finds it.
   func entities(matching string: String) async throws -> IntentItemCollection<DeviceEntity> {
-    await DevicePicker.collection { $0.name.localizedCaseInsensitiveContains(string) }
+    await DevicePicker.collection(in: container) { $0.name.localizedCaseInsensitiveContains(string) }
   }
 
   /// One section per container, listing its children; the devices that group nothing sit in their own section.
   func suggestedEntities() async throws -> IntentItemCollection<DeviceEntity> {
-    await DevicePicker.collection { _ in true }
+    await DevicePicker.collection(in: container) { _ in true }
   }
 }
 
@@ -116,6 +174,7 @@ struct DevicesWidgetIntent: WidgetConfigurationIntent {
   static let title: LocalizedStringResource = "Devices widget"
 
   @Parameter(title: "Title", default: "") var name: String
+  @Parameter(title: "Container") var container: ContainerEntity?
   @Parameter(title: "Devices") var devices: [DeviceEntity]?
   @Parameter(title: "Density", default: .extended) var density: DevicesDensityOption
   @Parameter(title: "Accent", default: .dominevo) var accent: CalendarAccentOption
@@ -124,6 +183,7 @@ struct DevicesWidgetIntent: WidgetConfigurationIntent {
   static var parameterSummary: some ParameterSummary {
     Summary {
       \.$name
+      \.$container
       \.$devices
       \.$density
       \.$accent
@@ -137,6 +197,7 @@ struct DevicesWidgetIntent: WidgetConfigurationIntent {
 struct DeviceWidgetIntent: WidgetConfigurationIntent {
   static let title: LocalizedStringResource = "Device widget"
 
+  @Parameter(title: "Container") var container: ContainerEntity?
   @Parameter(title: "Device") var device: DeviceEntity?
   @Parameter(title: "Accent", default: .dominevo) var accent: CalendarAccentOption
   @Parameter(title: "Background", default: .system) var background: CalendarBackgroundOption
