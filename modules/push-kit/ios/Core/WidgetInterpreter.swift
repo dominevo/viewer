@@ -233,7 +233,15 @@ public struct WidgetInterpreter {
       return .text(valueText(bind, unit: unit, item: item), size: size, weight: weight, ink: ink(tint, item: item), lines: 1, shrink: true)
     case .gauge(let bind, let style, let size, let tint, let center):
       let key = bind.split(separator: ".").first.map(String.init) ?? bind
-      let fraction = design.source(key).flatMap { WidgetGauge.fraction(source: $0, values: data.values) }
+      // A value source gives its range; any other bind is a number field of a record or an item, already 0...1 (a
+      // calendar's countdown: how far through the window the clock is).
+      let source = design.source(key)
+      let fraction: Double?
+      if let source, source.kind.readsValue {
+        fraction = WidgetGauge.fraction(source: source, values: data.values)
+      } else {
+        fraction = number(bind, item: item).flatMap { WidgetGauge.fraction(value: $0, min: 0, max: 1) }
+      }
       return .gauge(
         fraction: fraction, style: style, size: size, ink: ink(tint, item: item), center: center.map { resolve($0, item: item) })
     case .sparkline(let bind, let tint, let size):

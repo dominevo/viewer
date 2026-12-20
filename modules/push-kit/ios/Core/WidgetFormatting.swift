@@ -113,6 +113,11 @@ public enum WidgetGauge {
     return Swift.min(Swift.max(fraction, 0), 1)
   }
 
+  /// How far through a time window the clock is: 0 at `from`, 1 at `to`, clamped. nil for a window with no length.
+  public static func fraction(now: Date, from: Date, to: Date) -> Double? {
+    fraction(value: now.timeIntervalSince(from), min: 0, max: to.timeIntervalSince(from))
+  }
+
   /// An end in the BASE unit. A fixed end is typed in the display unit (the one the format names, else the hub's), so it
   /// is converted back to base; a source-bound end is the number read, already base. A fixed end with no known unit
   /// conversion is taken as it is.
