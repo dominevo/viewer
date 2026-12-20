@@ -392,7 +392,11 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
       held !== undefined &&
       held !== SLOT_REVOKED &&
       (held === null || held <= (deps.now ?? Date.now)() || (previous !== null && extensionBaseStale(previous)))
-    if (askForCredential) deps.onInfo?.('registration: asking the hub for an extension credential', held === null ? 'slot empty' : 'slot expired')
+    if (askForCredential) {
+      const why =
+        held === null ? 'slot empty' : held !== undefined && held <= (deps.now ?? Date.now)() ? 'slot expired' : 'no https base recorded'
+      deps.onInfo?.('registration: asking the hub for an extension credential', why)
+    }
     const result = await provider.register({
       ...(askForCredential ? { extensionCredential: 'missing' as const } : {}),
       apnsToken: token,

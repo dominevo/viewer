@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next'
 import { AppState, Platform } from 'react-native'
 import { useConfirm } from '../components/ui/confirm.js'
 import { log } from '../lib/logger.js'
+import { registeredSlotHubKey } from '../notifications/registration/runtime.js'
 import { useActiveServerId } from '../store/server-scope.js'
 
 /** Let the first screen paint before a dialog asks for attention. */
@@ -30,7 +31,8 @@ export function CalendarAccessGate() {
     if (Platform.OS !== 'ios' || hubKey === null) return
     void (async () => {
       try {
-        await (await import('dominevo-push-kit')).writeCalendarHub(hubKey)
+        // The slot the credential was registered in, not the one the server key would name (planning#1364).
+        await (await import('dominevo-push-kit')).writeCalendarHub(await registeredSlotHubKey(hubKey))
       } catch (err) {
         log.debug('app', 'calendar widget hub stamp failed', { error: err instanceof Error ? err.message : String(err) })
       }

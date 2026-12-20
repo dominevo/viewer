@@ -87,8 +87,23 @@ function parseMeta(parsed: unknown): LegacyRegistrationMeta | null {
     watchVoipToken: optionalString(parsed, 'watchVoipToken'),
     watchKeyFingerprint: optionalString(parsed, 'watchKeyFingerprint'),
     hubId: optionalString(parsed, 'hubId'),
+    // What the coordinator wrote and reads back: dropped here, a stored credential looked stale on every open (no
+    // recorded https base) and the hub was asked for a new one each time (planning#1364).
+    appVersion: optionalString(parsed, 'appVersion'),
+    credentialAskedAt: optionalNumber(parsed, 'credentialAskedAt'),
+    extensionBase: optionalString(parsed, 'extensionBase'),
+    ...(Reflect.get(parsed, 'extensionBaseUnavailable') === true ? { extensionBaseUnavailable: true as const } : {}),
     refusedBy: stringList(Reflect.get(parsed, 'refusedBy')),
   }
+}
+
+/**
+ * The hub name the native widgets stamp their App Group files with: the slot the credential was REGISTERED in. A hub
+ * that kept the one key of an earlier build lives in the legacy slot (`null`), whatever its server key says.
+ */
+export async function registeredSlotHubKey(hubKey: string): Promise<string | null> {
+  if (!(await lazyPushKitSink().keySlots())) return null
+  return (await metaStore.load(hubKey))?.keySlot === 'legacy' ? null : hubKey
 }
 
 function parseRefs(parsed: unknown): RevokeEntry[] {

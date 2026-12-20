@@ -102,17 +102,48 @@ public struct HubWidgetValueSource: WidgetValueSource, @unchecked Sendable {
 
 /// Which stored credential a widget reads with. A list stamped with a slot belongs to ONE hub: only that slot's
 /// credential is ever used, and without a usable one the answer is nil (never another hub's credential, which would
-/// show or run another site's devices under this design). Only an unstamped list takes the first slot holding a
-/// credential that has not expired (hub slots before the legacy one).
+/// show or run another site's devices under this design). The one exception is the legacy slot: a hub registered by an
+/// earlier build keeps its credential there, so an empty hub slot falls back to it (and to no other hub's slot).
+/// Only an unstamped list takes the first slot holding a credential that has not expired (hub slots before the legacy one).
 public enum WidgetCredentialPick {
   public static func pick(
     preferred: PushSlot?, slots: [PushSlot], read: (PushSlot) -> ApiCredentials?, now: Date
   ) -> (slot: PushSlot, credentials: ApiCredentials)? {
-    let order = preferred.map { [$0] } ?? (slots.filter { !$0.isLegacy } + slots.filter(\.isLegacy))
+    let order: [PushSlot]
+    if let preferred {
+      order = preferred.isLegacy ? [preferred] : [preferred, .legacy]
+    } else {
+      order = slots.filter { !$0.isLegacy } + slots.filter(\.isLegacy)
+    }
     for slot in order {
       if let credentials = read(slot), !credentials.isExpired(at: now) { return (slot, credentials) }
     }
     return nil
+  }
+
+  /// Why `pick` found nothing, for the log: `no-credential` (every candidate slot is empty) or `expired`.
+  public static func missReason(
+    preferred: PushSlot?, slots: [PushSlot], read: (PushSlot) -> ApiCredentials?, now: Date
+  ) -> String {
+    let order = preferred.map { $0.isLegacy ? [$0] : [$0, .legacy] } ?? slots
+    let held = order.compactMap(read)
+    return held.isEmpty ? "no-credential" : "expired"
+  }
+}
+
+/// Where a credential's endpoint points, as a class and never a host: `https-public`, `https-lan`, `http-public`, `http-lan`.
+public enum EndpointClass {
+  public static func of(_ url: URL) -> String {
+    let scheme = url.scheme?.lowercased() == "https" ? "https" : "http"
+    return "\(scheme)-\(isLAN(url.host?.lowercased() ?? "") ? "lan" : "public")"
+  }
+
+  private static func isLAN(_ host: String) -> Bool {
+    if host.hasSuffix(".local") || host.hasSuffix(".lan") || (!host.contains(".") && !host.contains(":")) { return true }
+    let parts = host.split(separator: ".").compactMap { Int($0) }
+    guard parts.count == 4 else { return host.hasPrefix("fd") || host.hasPrefix("fe80") }
+    return parts[0] == 10 || parts[0] == 127 || (parts[0] == 192 && parts[1] == 168) || (parts[0] == 169 && parts[1] == 254)
+      || (parts[0] == 172 && (16...31).contains(parts[1]))
   }
 }
 

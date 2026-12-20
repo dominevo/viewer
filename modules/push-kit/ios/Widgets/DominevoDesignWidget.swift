@@ -86,14 +86,33 @@ enum DesignHub {
     let onRefused: CredentialRefusedHandler
   }
 
-  static func access(preferredSlot: String?) -> Access? {
-    guard let config = try? PushKitConfig.load() else { return nil }
+  /// The widget's own line in the shared log ring (planning#1364): reasons and classes, never a host, a token or a name.
+  static let log = PushKitLog(subsystem: Bundle.main.bundleIdentifier ?? "push-kit", category: "widget", source: "nce")
+
+  /// `trace`: a label that makes this call log how it resolved (the slot kind asked for, the slot found, why none).
+  static func access(preferredSlot: String?, trace: String? = nil) -> Access? {
+    let asked = preferredSlot.map { $0 == PushSlot.legacy.id ? "legacy" : "hub" } ?? "unstamped"
+    guard let config = try? PushKitConfig.load() else {
+      if let trace { log.warning("\(trace) access", ["preferred": asked, "result": "no-config"]); log.flush() }
+      return nil
+    }
     let slots = PushKeyIndex(config: config, store: KeychainSecretStore(config: config)).slots()
-    guard
-      let pick = WidgetCredentialPick.pick(
-        preferred: preferredSlot.map { PushSlot(id: $0) }, slots: slots,
-        read: { ApiCredentials.stored(config: config, slot: $0) }, now: Date())
-    else { return nil }
+    let preferred = preferredSlot.map { PushSlot(id: $0) }
+    let read: (PushSlot) -> ApiCredentials? = { ApiCredentials.stored(config: config, slot: $0) }
+    guard let pick = WidgetCredentialPick.pick(preferred: preferred, slots: slots, read: read, now: Date()) else {
+      if let trace {
+        let reason = WidgetCredentialPick.missReason(preferred: preferred, slots: slots, read: read, now: Date())
+        log.warning("\(trace) access", ["preferred": asked, "result": "nil", "reason": reason, "slots": slots.count])
+        log.flush()
+      }
+      return nil
+    }
+    if let trace {
+      log.info(
+        "\(trace) access",
+        ["preferred": asked, "used": pick.slot.isLegacy ? "legacy" : "hub", "endpoint": EndpointClass.of(pick.credentials.endpoint)])
+      log.flush()
+    }
     return Access(credentials: pick.credentials, onRefused: RegistrationStore(config: config, slot: pick.slot).credentialRefused())
   }
 }

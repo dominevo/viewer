@@ -178,12 +178,30 @@ public struct HubCalendarSource: @unchecked Sendable {
     return CalendarWire.decodeEvents(status: response.status, body: response.body, calendars: calendars, calendar: calendar)
   }
 
+  /// The calendars with WHY there are none: `ok`, `no-credential`, `expired`, `not-https`, `transport`, `http-<status>` or
+  /// `decode`. A reason only, never a host, a token or a name (planning#1364).
+  public func calendarsProbe(now: Date = Date()) async -> (calendars: [CalendarInfo]?, outcome: String) {
+    let (response, outcome) = await exchangeWithOutcome(now: now, { CalendarWire.calendarsRequest(credentials: $0) })
+    guard let response else { return (nil, outcome) }
+    guard let list = CalendarWire.decodeCalendars(status: response.status, body: response.body) else {
+      return (nil, response.status == 200 ? "decode" : "http-\(response.status)")
+    }
+    return (list, "ok")
+  }
+
   private func exchange(now: Date, _ build: (ApiCredentials) -> URLRequest?) async -> HTTPResponse? {
-    guard let credentials, !credentials.isExpired(at: now), let request = build(credentials),
-      let response = try? await http.exchange(request)
-    else { return nil }
+    await exchangeWithOutcome(now: now, build).response
+  }
+
+  private func exchangeWithOutcome(now: Date, _ build: (ApiCredentials) -> URLRequest?) async
+    -> (response: HTTPResponse?, outcome: String)
+  {
+    guard let credentials else { return (nil, "no-credential") }
+    guard !credentials.isExpired(at: now) else { return (nil, "expired") }
+    guard let request = build(credentials) else { return (nil, "not-https") }
+    guard let response = try? await http.exchange(request) else { return (nil, "transport") }
     HubRefusal.of(status: response.status, body: response.body).reportRefusal(
       token: credentials.token, to: onCredentialRefused)
-    return response
+    return (response, "exchanged")
   }
 }

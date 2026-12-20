@@ -71,9 +71,12 @@ enum CalendarCatalog {
   private static func allHub() async -> [CalendarInfo] {
     let store = CalendarStore.appGroup()
     let file = store?.load()
-    if let access = DesignHub.access(preferredSlot: file?.slot) {
+    if let access = DesignHub.access(preferredSlot: file?.slot, trace: "calendar picker") {
       let source = HubCalendarSource(credentials: access.credentials, calendar: .current, onCredentialRefused: access.onRefused)
-      if let fresh = await source.calendars() {
+      let probe = await source.calendarsProbe()
+      DesignHub.log.info("calendar picker hub read", ["outcome": probe.outcome, "count": probe.calendars?.count ?? -1])
+      DesignHub.log.flush()
+      if let fresh = probe.calendars {
         store?.update { var next = $0; next.calendars = fresh; next.calendarsUpdatedAt = Date(); return next }
         return fresh
       }

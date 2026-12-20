@@ -6,6 +6,7 @@
  */
 import { useEffect } from 'react'
 import { Platform } from 'react-native'
+import { registeredSlotHubKey } from '../notifications/registration/runtime.js'
 import { useActiveServerId } from '../store/server-scope.js'
 import { useWidgetDesignsStore } from '../store/widget-designs-store.js'
 import { writeWidgetDesignsToNative } from './write-widget-designs.js'
@@ -20,7 +21,8 @@ export function WidgetDesignsBridge(): null {
     if (Platform.OS !== 'ios' || hubKey === null || scopedTo !== hubKey) return
     void (async () => {
       const kit = await import('dominevo-push-kit')
-      await writeWidgetDesignsToNative(raw, hubKey, kit.writeWidgetDesigns)
+      // The slot the credential was registered in (planning#1364): a hub on the legacy slot is stamped `null`.
+      await writeWidgetDesignsToNative(raw, await registeredSlotHubKey(hubKey), kit.writeWidgetDesigns)
     })()
   }, [raw, hubKey, scopedTo])
 
