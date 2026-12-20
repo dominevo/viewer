@@ -19,14 +19,37 @@ public enum WidgetTileItems {
     }
   }
 
-  /// The fields a tree binds for a tile: `name`, `stateText`, `value`, `icon` (a catalog key), `tone`, `state`, `guarded`.
-  public static func item(_ tile: WatchTile) -> WidgetItem {
+  /// The most controls a device draws next to its name.
+  static let maxControls = 2
+
+  /// The fields a tree binds for a tile: `name`, `stateText`, `value`, `icon` (a catalog key), `tone`, `state`, `guarded`;
+  /// and for the Devices widgets `primary` (the command a tap runs), `runnable`, `extended`, `hasSeries` (false until the
+  /// series source exists) and, in Extended only, `controls`.
+  public static func item(
+    _ tile: WatchTile, density: DevicesDensity = .compact, languages: [String] = Locale.preferredLanguages
+  ) -> WidgetItem {
     var item: WidgetItem = [
       "name": .text(tile.name), "stateText": .text(tile.stateText), "icon": .text(tile.icon),
       "tone": .ink(ink(tile.tone)), "state": .text(tile.state), "guarded": .flag(tile.guarded),
+      "extended": .flag(density == .extended), "hasSeries": .flag(false),
     ]
     if let value = tile.value { item["value"] = .text(value) }
+    let primary = WidgetTileControls.primary(tile)
+    item["runnable"] = .flag(primary != nil)
+    if let primary { item["primary"] = .command(primary) }
+    if density == .extended { item["controls"] = .controls(controls(tile, languages: languages)) }
     return item
+  }
+
+  /// At most two controls. A level / speed / setpoint stepper is worth more than the Off / On pair (the cell's tap already
+  /// switches the device), so the pair is dropped when a stepper is there.
+  static func controls(_ tile: WatchTile, languages: [String]) -> [WidgetControl] {
+    var all = WidgetTileControls.controls(tile, languages: languages)
+    let hasStepper = all.contains { if case .stepper = $0 { return true } else { return false } }
+    if hasStepper, tile.primary.map({ ["turnOn", "turnOff"].contains($0.id) }) == true {
+      all.removeAll { if case .buttons(let buttons) = $0 { return buttons.first?.id.hasPrefix("switch.") == true } else { return false } }
+    }
+    return Array(all.prefix(maxControls))
   }
 
   /// The running look of a tile as items fields: a title and icon, the tone, the phase, the timer (counts down to the end
@@ -94,7 +117,8 @@ public struct HubWidgetTilesSource: WidgetTilesSource, @unchecked Sendable {
 extension WidgetData {
   /// The data of a `device-tiles` or `running` source: one item per tile, under `<key>.items`.
   public func with(
-    tilesFor source: WidgetSource, tiles: [WatchTile], now: Date, preferredLanguages: [String] = Locale.preferredLanguages
+    tilesFor source: WidgetSource, tiles: [WatchTile], now: Date, density: DevicesDensity = .compact,
+    preferredLanguages: [String] = Locale.preferredLanguages
   ) -> WidgetData {
     var next = self
     let limit = min(source.limit ?? WidgetBounds.maxListLimit, WidgetBounds.maxListLimit + 1)
@@ -102,8 +126,8 @@ extension WidgetData {
     next.collections["\(source.key).items"] =
       source.kind == .running
       ? shown.map { WidgetTileItems.running($0, metric: .remaining, now: now, preferredLanguages: preferredLanguages) }
-      : shown.map(WidgetTileItems.item)
-    next.records[source.key] = shown.first.map(WidgetTileItems.item) ?? [:]
+      : shown.map { WidgetTileItems.item($0, density: density, languages: preferredLanguages) }
+    next.records[source.key] = shown.first.map { WidgetTileItems.item($0, density: density, languages: preferredLanguages) } ?? [:]
     return next
   }
 }
