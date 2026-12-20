@@ -121,17 +121,24 @@ extension WidgetData {
   /// The data of a `device-tiles` or `running` source: one item per tile, under `<key>.items`.
   public func with(
     tilesFor source: WidgetSource, tiles: [WatchTile], now: Date, density: DevicesDensity = .compact, slot: String? = nil,
-    preferredLanguages: [String] = Locale.preferredLanguages
+    preferredLanguages: [String] = Locale.preferredLanguages, valueRows: [Int: [DeviceValueRow]] = [:]
   ) -> WidgetData {
     var next = self
     let limit = min(source.limit ?? WidgetBounds.maxListLimit, WidgetBounds.maxListLimit + 1)
     let shown = Array(tiles.prefix(limit))
+    /// A composite device carries its values (planning#1418); beside one, every other device carries the fields its row or
+    /// cell binds. With no composite device nothing is added, and the items are the tile's own.
+    func device(_ tile: WatchTile) -> WidgetItem {
+      let item = WidgetTileItems.item(tile, density: density, languages: preferredLanguages, slot: slot)
+      guard !valueRows.isEmpty else { return item }
+      guard case .device(let id) = tile.ref, let rows = valueRows[id] else { return DeviceValueRows.plain(item) }
+      return DeviceValueRows.apply(rows, to: item)
+    }
     next.collections["\(source.key).items"] =
       source.kind == .running
       ? shown.map { WidgetTileItems.running($0, metric: .remaining, now: now, preferredLanguages: preferredLanguages) }
-      : shown.map { WidgetTileItems.item($0, density: density, languages: preferredLanguages, slot: slot) }
-    next.records[source.key] =
-      shown.first.map { WidgetTileItems.item($0, density: density, languages: preferredLanguages, slot: slot) } ?? [:]
+      : shown.map(device)
+    next.records[source.key] = shown.first.map(device) ?? [:]
     return next
   }
 }

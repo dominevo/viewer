@@ -13,6 +13,7 @@ import { AppUpdateActivityBridge } from './AppUpdateActivityBridge.js'
 import { HubUpdatesBridge } from './HubUpdatesBridge.js'
 import { CalendarAccessGate } from './CalendarAccessGate.js'
 import { WidgetDesignsBridge } from '../widgets/WidgetDesignsBridge.js'
+import { DeviceValueCatalogBridge } from '../widgets/DeviceValueCatalogBridge.js'
 import { WhatsNewGate } from './WhatsNewGate.js'
 import { SplashOverlay } from '../components/splash/SplashOverlay.js'
 import { HighlightTonePlayer } from '../live/HighlightTonePlayer.js'
@@ -90,6 +91,7 @@ export function RootProviders({ children }: { children: React.ReactNode }) {
                     <WhatsNewGate />
                     <CalendarAccessGate />
                     <WidgetDesignsBridge />
+                    <DeviceValueCatalogBridge />
                     <EmbedWarmup />
                     <HighlightTonePlayer />
                     <ServerScopeBinder />

@@ -146,6 +146,17 @@ public final class PushKitModule: Module {
       WatchProbeBridge.shared.sendWatchDesigns()
     }
 
+    // The values each device offers the Devices widgets' "Value" parameter (planning#1418): `json` is the catalogue
+    // (`{devices: {<id>: [{id, cap, path, label, unit}]}}`) of the hub `hubKey`; it replaces the App Group file and the
+    // Devices widgets reload. A body this build cannot decode is refused (the file keeps the last good one).
+    AsyncFunction("writeDeviceValueCatalog") { (json: String, hubKey: String?) throws in
+      guard let store = DeviceValueCatalogStore.appGroup() else { throw WidgetDesignWriteError.noAppGroup.exception }
+      guard let file = DeviceValueCatalogFile.decode(Data(json.utf8)) else { throw WidgetDesignWriteError.decode.exception }
+      let stamped = DeviceValueCatalogFile(slot: Self.slot(hubKey).id, devices: file.devices)
+      guard store.save(stamped) else { throw WidgetDesignWriteError.save.exception }
+      WidgetCenter.shared.reloadAllTimelines()
+    }
+
     // The calendar widget (planning#1364). The widget cannot ask for the iPhone's calendars, so it leaves a note when it
     // runs; the app reads the state here and asks once ("Consenti" / "Solo hub").
     AsyncFunction("calendarAccessState") { () throws -> [String: Any] in

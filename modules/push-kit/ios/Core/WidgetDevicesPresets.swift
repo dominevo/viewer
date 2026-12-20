@@ -31,11 +31,16 @@ public struct WidgetDevicesOptions: Equatable, Sendable {
   public let accent: CalendarTint
   /// The role whose fill tints the whole widget; nil is the system background.
   public let background: CalendarTint?
+  /// At least one shown device is composite and its item carries its values (`DeviceValueRows.apply`): the Device widget
+  /// lays them out as rows, a list row draws them as a line after the name, a grid cell as a second line. False draws
+  /// exactly the layouts that existed before.
+  public let compositeValues: Bool
 
   public init(
     title: String = "", deviceIds: [Int] = [], density: DevicesDensity = .extended, accent: CalendarTint = .primary,
-    background: CalendarTint? = nil
+    background: CalendarTint? = nil, compositeValues: Bool = false
   ) {
+    self.compositeValues = compositeValues
     self.title = title
     self.deviceIds = deviceIds
     self.density = density
@@ -79,7 +84,7 @@ public enum WidgetDevicesPresets {
 
   // MARK: How many
 
-  private static func shown(_ kind: DevicesWidgetKind, _ size: WidgetSizeClass, _ options: WidgetDevicesOptions) -> Int {
+  static func shown(_ kind: DevicesWidgetKind, _ size: WidgetSizeClass, _ options: WidgetDevicesOptions) -> Int {
     let compact = options.density == .compact
     switch (kind, size) {
     case (.single, _): return 1
@@ -102,9 +107,9 @@ public enum WidgetDevicesPresets {
     let extended = options.density == .extended
     let list: String
     switch kind {
-    case .single: list = single(size, extended: extended)
-    case .grid: list = grid(count: count, extended: extended, large: size == .large)
-    case .list: list = rows(count: count, extended: extended)
+    case .single: list = options.compositeValues ? composite(size) : single(size, extended: extended)
+    case .grid: list = grid(count: count, extended: extended, values: options.compositeValues)
+    case .list: list = rows(count: count, extended: extended, values: options.compositeValues)
     }
     guard !options.title.isEmpty else { return list }
     return """
@@ -162,9 +167,40 @@ public enum WidgetDevicesPresets {
     return listNode(count: 1, space: "none", item: #"{"kind":"row","space":"m","align":"center","grow":true,"stretch":true,"children":[\#(body.joined(separator: ","))]}"#)
   }
 
+  // MARK: Composite device
+
+  /// One `label ... reading` line of a composite device.
+  private static let valueRow =
+    #"{"kind":"row","space":"s","align":"center","children":[{"kind":"text","bind":"$.label","size":"xs","ink":"muted","shrink":true},{"kind":"spacer"},{"kind":"text","bind":"$.reading","size":"xs","weight":"semibold","shrink":true}]}"#
+
+  private static func valueList(count: Int, cols: Int) -> String {
+    """
+    {"kind":"list","of":"$.values","axis":"column","space":"\(cols > 1 ? "m" : "xs")","limit":\(count),"cols":\(cols),"grow":true,
+     "item":\(valueRow)}
+    """
+  }
+
+  /// A device that offers several values (a weather station): its icon and name, then as many of its values as the size
+  /// holds, in the hub's order. Small stacks them under the name; medium puts them in two columns beside it.
+  private static func composite(_ size: WidgetSizeClass) -> String {
+    let count = DeviceValueRows.capacity(size)
+    if size == .small {
+      let head = tap(#"{"kind":"row","space":"s","align":"center","children":[\#(icon("m")),\#(name("s"))]}"#)
+      return listNode(count: 1, space: "none", item: #"{"kind":"column","space":"xs","grow":true,"stretch":true,"children":[\#(head),\#(valueList(count: count, cols: 1))]}"#)
+    }
+    let head = tap(#"{"kind":"column","space":"xs","children":[\#(icon("xl")),\#(name("l"))]}"#)
+    let body = [#"{"kind":"column","grow":true,"children":[\#(head)]}"#, #"{"kind":"column","grow":true,"children":[\#(valueList(count: count, cols: 2))]}"#]
+    return listNode(count: 1, space: "none", item: #"{"kind":"row","space":"m","align":"center","grow":true,"stretch":true,"children":[\#(body.joined(separator: ","))]}"#)
+  }
+
   // MARK: Grid
 
-  private static func grid(count: Int, extended: Bool, large: Bool) -> String {
+  /// The second line of a cell whose widget has composite devices: the device's values after the primary one, compact.
+  private static func valueLine(_ size: String) -> String {
+    #"{"kind":"text","bind":"$.valueLine","size":"\#(size)","ink":"muted","lines":1,"shrink":true}"#
+  }
+
+  private static func grid(count: Int, extended: Bool, values: Bool) -> String {
     if extended {
       // Roomy cells draw the large head; the packed eight keep the small one so the controls still fit under it. The
       // spacer pins the controls to the bottom edge, the head to the top: no dead space between them.
@@ -172,21 +208,24 @@ public enum WidgetDevicesPresets {
       let (iconSize, nameSize, stateSize) = packed ? ("l", "s", "xs") : ("xl", "m", "s")
       let head = tap(
         #"{"kind":"row","space":"s","align":"center","children":[\#(icon(iconSize)),{"kind":"column","grow":true,"space":"none","children":[\#(name(nameSize)),\#(state(stateSize))]}]}"#)
-      return listNode(count: count, cols: 2, space: "xs", item: cell(pad: "xs", [head, #"{"kind":"spacer"}"#, controls]))
+      let second = values ? [valueLine(packed ? "xxs" : "xs")] : []
+      return listNode(count: count, cols: 2, space: "xs", item: cell(pad: "xs", [head] + second + [#"{"kind":"spacer"}"#, controls]))
     }
     // One alignment for icon, name and state; a long name ends in an ellipsis on its one line, never clipped.
     let compactName = #"{"kind":"text","bind":"$.name","size":"xs","weight":"semibold","lines":1}"#
     let compactState = #"{"kind":"text","bind":"$.stateText","size":"xxs","ink":"muted","lines":1}"#
     let head = tap(#"{"kind":"column","space":"none","align":"center","children":[\#(icon("m")),\#(compactName),\#(compactState)]}"#)
-    return listNode(count: count, cols: 4, space: "xs", item: cell(pad: "xs", align: "center", [head]))
+    return listNode(count: count, cols: 4, space: "xs", item: cell(pad: "xs", align: "center", [head] + (values ? [valueLine("xxs")] : [])))
   }
 
   // MARK: List
 
   /// A wide row: `row[icon, column[name, state], spacer, controls]`; the head is the tap target, the controls sit apart.
-  private static func rows(count: Int, extended: Bool) -> String {
+  private static func rows(count: Int, extended: Bool, values: Bool) -> String {
+    // A widget with composite devices draws `line` after the name: their values joined, or a plain device's state.
+    let second = values ? state("xs").replacingOccurrences(of: "$.stateText", with: "$.line") : state("xs")
     let head = tap(
-      #"{"kind":"row","space":"s","align":"center","children":[\#(icon("l")),{"kind":"column","space":"none","children":[\#(name("s")),\#(state("xs"))]}]}"#)
+      #"{"kind":"row","space":"s","align":"center","children":[\#(icon("l")),{"kind":"column","space":"none","children":[\#(name("s")),\#(second)]}]}"#)
     // No spacer: the controls take the rest of the row, so the segments are as wide as the room allows.
     let children = [head] + (extended ? [controls] : [])
     let row = """

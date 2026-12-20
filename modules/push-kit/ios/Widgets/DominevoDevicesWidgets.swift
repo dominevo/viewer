@@ -138,12 +138,14 @@ enum DevicesTimeline {
     var shown: [Int] = []
     var tiles: [WatchTile] = []
     var slot: String?
+    var valueSource = HubWidgetValueSource(credentials: nil)
     if picks.isEmpty {
       DesignHub.log.info("devices widget nothing picked", ["kind": kind.rawValue])
     } else {
       let access = DesignHub.access(preferredSlot: WidgetDesignStore.appGroup()?.load().slot)
       if access == nil { DesignHub.log.warning("devices widget no credential", ["kind": kind.rawValue]) }
       slot = access?.slot
+      valueSource = HubWidgetValueSource(credentials: access?.credentials)
       let read = await DevicesTilesRead.read(
         picks: picks, signedInSlot: slot, source: HubWidgetTilesSource(credentials: access?.credentials), log: DesignHub.log)
       shown = read.deviceIds
@@ -152,11 +154,22 @@ enum DevicesTimeline {
         DesignHub.log.warning("devices widget tiles missing", ["kind": kind.rawValue, "picked": shown.count, "read": tiles.count])
       }
     }
-    let options = WidgetDevicesOptions(title: title, deviceIds: shown, density: density, accent: accent, background: background)
+    // Every composite device carries its values (planning#1418), read like the engine's `value` node reads one. A device
+    // with one value, or no catalogue, keeps the tile; none composite draws the layouts as they were.
+    let plain = WidgetDevicesOptions(title: title, deviceIds: shown, density: density, accent: accent, background: background)
+    var valueRows: [Int: [DeviceValueRow]] = [:]
+    if !tiles.isEmpty {
+      valueRows = await DeviceValueRows.collect(
+        deviceIds: shown, kind: kind, size: sizeClass, options: plain, slot: slot,
+        catalog: DeviceValueCatalogStore.appGroup()?.load() ?? DeviceValueCatalogFile(),
+        source: valueSource, log: DesignHub.log)
+    }
+    let options = WidgetDevicesOptions(
+      title: title, deviceIds: shown, density: density, accent: accent, background: background, compositeValues: !valueRows.isEmpty)
     let design = WidgetDevicesPresets.design(kind: kind, options: options)
     var data = WidgetData()
     if let source = design.sources.first {
-      data = data.with(tilesFor: source, tiles: tiles, now: now, density: density, slot: slot)
+      data = data.with(tilesFor: source, tiles: tiles, now: now, density: density, slot: slot, valueRows: valueRows)
     }
     data = data.with(devicesHint: picks.isEmpty ? WidgetText.devicesPick() : WidgetText.devicesUnavailable())
     DesignHub.log.flush()
