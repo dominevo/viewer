@@ -10,7 +10,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useConnection } from '../../connection/ConnectionProvider.js'
 import { capQuery } from '../../data/cap-query.js'
 import { log } from '../../lib/logger.js'
-import { EVERYTHING, parseSelection, serializeSelection, type LockCalendarSelection } from './lock-calendar-model.js'
+import { NOTHING, parseSelection, serializeSelection, type LockCalendarSelection } from './lock-calendar-model.js'
 
 /** One calendar of either source, as the picker lists it. `source` is a word to translate, never shown raw. */
 export interface ListedCalendar {
@@ -67,11 +67,11 @@ export interface LockCalendarChoice {
 }
 
 export function useLockCalendarChoice(): LockCalendarChoice {
-  const [state, setState] = useState<{ ready: boolean; selection: LockCalendarSelection }>({ ready: false, selection: EVERYTHING })
+  const [state, setState] = useState<{ ready: boolean; selection: LockCalendarSelection }>({ ready: false, selection: NOTHING })
 
   const [writeFailed, setWriteFailed] = useState(false)
   /** The last choice the native side confirmed: what a failed write returns to. */
-  const stored = useRef<LockCalendarSelection>(EVERYTHING)
+  const stored = useRef<LockCalendarSelection>(NOTHING)
 
   useEffect(() => {
     let cancelled = false
@@ -85,7 +85,7 @@ export function useLockCalendarChoice(): LockCalendarChoice {
         }
       } catch (error) {
         log.warn('widgets', 'lock calendar choice read failed', { error: error instanceof Error ? error.message : String(error) })
-        if (!cancelled) setState({ ready: true, selection: EVERYTHING })
+        if (!cancelled) setState({ ready: true, selection: NOTHING })
       }
     })()
     return () => {

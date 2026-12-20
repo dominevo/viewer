@@ -50,7 +50,7 @@ func complicationInks(_ draw: WidgetDraw) -> [DrawInk] {
 /// What the complication draws for `kind` in `family`, from the hub's answer (or, with `answered` nil, from the cache).
 func complicationDraw(
   _ kind: WidgetCalendarComplications.Kind, _ family: WidgetSizeClass, events: [CalendarEventItem], now: Date = complicationNow,
-  answered: Bool = true, hub: [String]? = nil
+  answered: Bool = true, hub: [String]? = ["c"]
 ) -> WidgetDraw {
   let calendar = utc()
   let options = WidgetCalendarOptions(view: .agenda, hub: hub)

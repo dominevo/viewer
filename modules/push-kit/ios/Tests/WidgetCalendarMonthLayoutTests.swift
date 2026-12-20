@@ -278,23 +278,29 @@ struct WidgetCalendarSelectionTests {
     #expect(drawn(config: both, hub: [hubEvent], phone: [copy], hidden: ["c"]).map(\.source) == [.phone])
   }
 
-  @Test("the complication reads the hub pick through the one selection rule")
-  func complicationUsesTheRule() {
-    let picked = CalendarWidgetConfig.scoped(hub: ["c"], phone: nil, whenNothingPicked: nil)
-    #expect(picked.hub == ["c"] && picked.phone == [])
-    let none = CalendarWidgetConfig.scoped(hub: [], phone: nil, whenNothingPicked: nil)
-    #expect(none.hub == nil && none.phone == nil)
+  @Test("a design with nothing picked reads no hub and no phone calendar and asks to choose, never all")
+  func designNothingPickedReadsNothing() {
+    for options in [
+      WidgetCalendarOptions(view: .month), WidgetCalendarOptions(view: .month, hub: [], phone: []),
+      WidgetCalendarOptions(view: .month, hub: nil, phone: []),
+    ] {
+      let config = CalendarWidgetConfig.options(options)
+      #expect(config.selectsNothing)
+      var reads = 0
+      #expect(config.phoneEvents(phoneRead: true) { _ in reads += 1; return [event("Family", day: 20)] }.isEmpty && reads == 0)
+      let made = snapshot(config)
+      #expect(made.events.isEmpty && made.banner == .chooseCalendars)
+    }
+    // The same through the preset document a placed widget decodes: no pick in the document is no pick.
+    let design = WidgetCalendarPresets.design(id: "cal", options: WidgetCalendarOptions(view: .month))
+    #expect(design.sources.first?.calendar.map(CalendarWidgetConfig.options)?.selectsNothing == true)
   }
 
-  @Test("nothing picked anywhere in a design reads every calendar of both sources")
-  func nothingPickedReadsAll() {
-    let config = CalendarWidgetConfig.options(WidgetCalendarOptions(view: .month, hub: [], phone: nil))
-    #expect(config.hubCalendarIds == nil && config.phoneCalendarIds == nil)
-    var ids: [String]? = ["sentinel"]
-    var reads = 0
-    _ = config.phoneEvents(phoneRead: true) { ids = $0; reads += 1; return [] }
-    #expect(reads == 1 && ids == nil)
-    #expect(config.phoneEvents(phoneRead: false) { _ in [event("x", day: 1)] }.isEmpty)
+  @Test("a design with a hub pick reads that calendar only and never the phone")
+  func designHubPickReadsOnlyIt() {
+    let design = WidgetCalendarPresets.design(id: "cal", options: WidgetCalendarOptions(view: .month, hub: ["c"]))
+    let config = design.sources.first?.calendar.map(CalendarWidgetConfig.options)
+    #expect(config?.hubCalendarIds == ["c"] && config?.phoneCalendarIds == [])
   }
 
   @Test("a widget that has a selection keeps its events")
@@ -304,15 +310,5 @@ struct WidgetCalendarSelectionTests {
     let made = snapshot(hubOnly)
     #expect(made.events.map(\.title) == ["Meeting"] && made.banner == .none)
     #expect(snapshot(CalendarWidgetConfig.picked(view: .month, hub: ["other"], phone: nil, firstWeekday: .auto)).events.isEmpty)
-  }
-
-  @Test("the empty pick is local to the widget: never in the document, put back on the decoded design")
-  func emptyPickIsLocal() throws {
-    let options = WidgetCalendarOptions(view: .month, hub: [], phone: [], nothingSelected: true)
-    let data = try JSONEncoder().encode(options)
-    #expect(try JSONDecoder().decode(WidgetCalendarOptions.self, from: data).nothingSelected == false, "a hub document cannot set it")
-    #expect(!String(decoding: data, as: UTF8.self).contains("nothingSelected"))
-    #expect(WidgetCalendarPresets.design(id: "cal", options: options).sources.first?.calendar?.nothingSelected == true)
-    #expect(WidgetCalendarPresets.design(id: "cal", options: WidgetCalendarOptions(view: .month)).sources.first?.calendar?.nothingSelected == false)
   }
 }

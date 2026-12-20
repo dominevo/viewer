@@ -16,8 +16,8 @@ import { useHubCalendars, useLockCalendarChoice, usePhoneCalendars } from './use
 
 function summaryText(summary: SelectionSummary, t: (key: string, options?: Record<string, unknown>) => string): string {
   switch (summary.kind) {
-    case 'all':
-      return t('v2.widgets.lock.valueAll')
+    case 'none':
+      return t('v2.widgets.lock.valueNone')
     case 'some':
       return t('v2.widgets.lock.valueSome', { selected: summary.selected, total: summary.total })
     case 'count':

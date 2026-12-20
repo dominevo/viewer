@@ -4850,12 +4850,11 @@
       "lock": {
         "section": "Lock screen and Watch",
         "calendarRow": "Calendar",
-        "valueAll": "All calendars",
+        "valueNone": "No calendars chosen",
         "valueSome": "{{selected}} of {{total}} calendars",
         "valueCount": "{{selected}} calendars",
         "note": "Calendar widgets on the lock screen and Watch complications read the calendars you choose here. Home Screen widgets keep their own choice.",
         "pageTitle": "Calendar",
-        "all": "All calendars",
         "hubSection": "Hub calendars",
         "phoneSection": "This phone",
         "hubOffline": "The hub can't be reached. Your choice is kept and applies as soon as it is back.",

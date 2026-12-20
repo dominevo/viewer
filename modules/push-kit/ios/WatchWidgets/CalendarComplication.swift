@@ -36,7 +36,7 @@ struct CalendarComplicationProvider: TimelineProvider {
 
   private func timeline() async -> Timeline<CalendarComplicationEntry> {
     let now = Date()
-    let selection = LockCalendarStore.appGroup()?.load() ?? .everything
+    let selection = LockCalendarStore.appGroup()?.load() ?? .nothing
     let options = selection.options(readsPhone: false)
     let design = WidgetCalendarComplications.design(kind, options: options)
     let calendar = CalendarPeriods.calendar(base: .current, firstWeekday: options.firstWeekday, locale: .current)

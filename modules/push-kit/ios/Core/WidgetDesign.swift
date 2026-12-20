@@ -86,24 +86,20 @@ public struct WidgetCalendarOptions: Codable, Equatable, Hashable, Sendable {
   /// A leading ISO 8601 week-number column in the month grid. On unless the design says otherwise.
   public let weekNumbers: Bool
   public let palette: Palette
-  /// The calendars of each source; absent or empty = all.
+  /// The calendars picked in each source; absent or empty = none of that source (nothing picked anywhere draws nothing
+  /// and asks to choose calendars).
   public let hub: [String]?
   public let phone: [String]?
   /// The colour role the today marker, the chevrons and the month title take. `primary` is the look the widget always had.
   public let accent: CalendarTint
   /// The role whose fill tints the whole widget (the text on it takes the role's `on` ink); nil is the system background.
   public let background: CalendarTint?
-  /// A widget whose pick chose no calendar at all (a person's own configuration, not a hub design): it shows no event
-  /// and says where to choose, instead of falling back to "all". Local to the widget that reads its own intent: it is
-  /// not part of the document a hub design carries (`WidgetCalendarPresets.design` puts it back after decoding).
-  public var nothingSelected: Bool
 
   public init(
     view: CalendarViewKind = .agenda, firstWeekday: CalendarFirstWeekday = .auto, weekNumbers: Bool = true,
-    palette: Palette = .calendar, hub: [String]? = nil, phone: [String]? = nil, nothingSelected: Bool = false,
+    palette: Palette = .calendar, hub: [String]? = nil, phone: [String]? = nil,
     accent: CalendarTint = .primary, background: CalendarTint? = nil
   ) {
-    self.nothingSelected = nothingSelected
     self.view = view
     self.firstWeekday = firstWeekday
     self.weekNumbers = weekNumbers
@@ -126,7 +122,6 @@ public struct WidgetCalendarOptions: Codable, Equatable, Hashable, Sendable {
     phone = container.optionalToken(.phone)
     accent = container.token(.accent, CalendarTint.primary)
     background = container.optionalToken(.background)
-    nothingSelected = false
   }
 
   public func encode(to encoder: Encoder) throws {
@@ -175,24 +170,6 @@ extension WidgetSizeClass {
     case .accessoryCircular, .accessoryRectangular, .accessoryInline, .accessoryCorner: return true
     default: return false
     }
-  }
-}
-
-extension WidgetSource {
-  /// The same source with other calendar options.
-  public func with(calendar options: WidgetCalendarOptions?) -> WidgetSource {
-    WidgetSource(
-      key: key, kind: kind, deviceId: deviceId, deviceIds: deviceIds, cap: cap, path: path, label: label, nodeId: nodeId,
-      metric: metric, limit: limit, format: format, range: range, calendar: options)
-  }
-}
-
-extension WidgetDesign {
-  /// The design with the calendar options of every calendar source passed through `change`.
-  public func mapCalendar(_ change: (WidgetCalendarOptions) -> WidgetCalendarOptions) -> WidgetDesign {
-    WidgetDesign(
-      id: id, name: name, families: families, sources: sources.map { source in source.calendar.map { source.with(calendar: change($0)) } ?? source },
-      sizes: sizes, style: style, tap: tap)
   }
 }
 

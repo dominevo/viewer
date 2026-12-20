@@ -121,8 +121,9 @@ public enum CalendarFirstWeekday: String, Codable, Equatable, CaseIterable, Send
   }
 }
 
-/// What a widget instance is configured with. A `nil` selection keeps a whole source and is only the state of a widget
-/// with nothing picked anywhere; once a calendar is picked in any source, the other source is an empty list (nothing).
+/// What a widget instance is configured with. Every surface builds it with `picked` / `options`, so a source with no
+/// pick is an empty list (nothing). A `nil` list means "not filtered" and exists only for the pure layout code and its
+/// specs, which draw events without a calendar choice; no widget ever produces it.
 public struct CalendarWidgetConfig: Codable, Equatable, Sendable {
   public var view: CalendarViewKind
   public var hubCalendarIds: [String]?
@@ -146,31 +147,16 @@ public struct CalendarWidgetConfig: Codable, Equatable, Sendable {
     return "\(view.rawValue)|h:\(list(hubCalendarIds))|p:\(list(phoneCalendarIds))|w:\(firstWeekday.rawValue)"
   }
 
-  /// The one selection rule (planning#1415): when ANY calendar is picked in ANY source, only the picked calendars are
-  /// shown, so a source with no pick contributes nothing (an empty list). Only when nothing is picked anywhere does the
-  /// caller's `whenNothingPicked` apply (both `nil` = every calendar, or both empty = nothing).
-  static func scoped(hub: [String]?, phone: [String]?, whenNothingPicked: [String]?) -> (hub: [String]?, phone: [String]?) {
-    let hubIds = (hub?.isEmpty ?? true) ? nil : hub
-    let phoneIds = (phone?.isEmpty ?? true) ? nil : phone
-    if hubIds == nil && phoneIds == nil { return (whenNothingPicked, whenNothingPicked) }
-    return (hubIds ?? [], phoneIds ?? [])
-  }
-
-  /// The configuration of a person's own picks. With none picked in either source nothing is chosen (both lists empty)
-  /// and no event is drawn; otherwise only the picked calendars are shown, and a source with no pick reads nothing.
+  /// The one selection rule (planning#1415), for every calendar surface (home widget, intent widget, lock screen, Watch):
+  /// only the calendars explicitly picked are shown. A source with no pick contributes nothing, and with nothing picked
+  /// anywhere nothing is drawn and the widget says where to choose. There is no "all".
   public static func picked(view: CalendarViewKind, hub: [String]?, phone: [String]?, firstWeekday: CalendarFirstWeekday) -> CalendarWidgetConfig {
-    let ids = scoped(hub: hub, phone: phone, whenNothingPicked: [])
-    return CalendarWidgetConfig(view: view, hubCalendarIds: ids.hub, phoneCalendarIds: ids.phone, firstWeekday: firstWeekday)
+    CalendarWidgetConfig(view: view, hubCalendarIds: hub ?? [], phoneCalendarIds: phone ?? [], firstWeekday: firstWeekday)
   }
 
-  /// The configuration a design's calendar options carry: the same rule, but nothing picked anywhere means every
-  /// calendar (the empty pick of a person's own widget is flagged separately, by `nothingSelected`).
+  /// The configuration a design's calendar options carry, by the same rule.
   public static func options(_ options: WidgetCalendarOptions) -> CalendarWidgetConfig {
-    if options.nothingSelected {
-      return CalendarWidgetConfig(view: options.view, hubCalendarIds: [], phoneCalendarIds: [], firstWeekday: options.firstWeekday)
-    }
-    let ids = scoped(hub: options.hub, phone: options.phone, whenNothingPicked: nil)
-    return CalendarWidgetConfig(view: options.view, hubCalendarIds: ids.hub, phoneCalendarIds: ids.phone, firstWeekday: options.firstWeekday)
+    picked(view: options.view, hub: options.hub, phone: options.phone, firstWeekday: options.firstWeekday)
   }
 
   /// The iPhone's events of the selection. A selection that picks no phone calendar never reaches EventKit: `read` is

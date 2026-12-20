@@ -62,13 +62,9 @@ public enum WidgetCalendarComplications {
     options: WidgetCalendarOptions, load: CalendarLoad, now: Date, calendar: Calendar, locale: Locale,
     languages: [String] = Locale.preferredLanguages
   ) -> WidgetData {
-    // An empty pick (the person chose no calendar) draws no event and says where to choose, never "all".
-    // The phone is never read here, so only the hub's pick matters; the one selection rule still decides what it means.
-    let ids = CalendarWidgetConfig.scoped(hub: options.hub, phone: nil, whenNothingPicked: nil)
-    let config =
-      options.nothingSelected
-      ? CalendarWidgetConfig(view: .agenda, hubCalendarIds: [], phoneCalendarIds: [], firstWeekday: options.firstWeekday)
-      : CalendarWidgetConfig(view: .agenda, hubCalendarIds: ids.hub, phoneCalendarIds: ids.phone, firstWeekday: options.firstWeekday)
+    // The one selection rule: only the picked calendars; none picked draws no event and says where to choose, never
+    // "all". The phone is never read here (`phone: []` below), so its picks do not count either.
+    let config = CalendarWidgetConfig.picked(view: .agenda, hub: options.hub, phone: nil, firstWeekday: options.firstWeekday)
     let snapshot = CalendarSnapshot.lockScreen(
       config: config,
       now: now, calendar: calendar, locale: locale, load: load, phone: [], phoneRead: false)

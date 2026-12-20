@@ -4850,12 +4850,11 @@
       "lock": {
         "section": "Blocco schermo e Watch",
         "calendarRow": "Calendario",
-        "valueAll": "Tutti i calendari",
+        "valueNone": "Nessun calendario scelto",
         "valueSome": "{{selected}} di {{total}} calendari",
         "valueCount": "{{selected}} calendari",
         "note": "I widget calendario del blocco schermo e le complicazioni del Watch leggono i calendari scelti qui. I widget della schermata Home mantengono la propria scelta.",
         "pageTitle": "Calendario",
-        "all": "Tutti i calendari",
         "hubSection": "Calendari dell'hub",
         "phoneSection": "Questo iPhone",
         "hubOffline": "L'hub non è raggiungibile. La tua scelta resta salvata e vale appena torna disponibile.",

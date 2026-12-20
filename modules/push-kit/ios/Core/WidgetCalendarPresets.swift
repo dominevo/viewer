@@ -12,8 +12,7 @@ public enum WidgetCalendarPresets {
     // The preset is data this file wrote: a failure here is a bug the specs catch, never a runtime state.
     guard let design = try? JSONDecoder.widget().decode(WidgetDesign.self, from: Data(document(id: id, name: name, options: options).utf8))
     else { return WidgetDesign(id: id, name: name, families: [.small], sources: [], sizes: [:]) }
-    // The empty pick is this widget's own state, never part of the document: it is put back on the decoded design.
-    return options.nothingSelected ? design.mapCalendar { var next = $0; next.nothingSelected = true; return next } : design
+    return design
   }
 
   /// The preset as the JSON document the hub stores.

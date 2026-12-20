@@ -3,7 +3,8 @@ import Testing
 
 @testable import PushKitCore
 
-// The global choice of the calendars the lock-screen widgets and the watch complications read (planning#1408).
+// The global choice of the calendars the lock-screen widgets and the watch complications read (planning#1408). Only the
+// calendars explicitly picked are read: there is no "all" (planning#1415).
 
 private func event(_ id: String, _ title: String, calendar: String, hour: Double) -> CalendarEventItem {
   let start = complicationNow.addingTimeInterval((hour - 11.5) * 3600)
@@ -12,8 +13,11 @@ private func event(_ id: String, _ title: String, calendar: String, hour: Double
     colorHex: "#336699")
 }
 
-/// What the next-event complication draws inline for a hub that answered `events`, read with `selection`.
-private func inline(_ selection: LockCalendarSelection, events: [CalendarEventItem]) -> [String] {
+private let chooseNotice = "Choose calendars in the widget settings"
+
+/// What the next-event complication draws for a hub that answered `events`, read with `selection`: the inline words and
+/// the notice the widget carries.
+private func inline(_ selection: LockCalendarSelection, events: [CalendarEventItem]) -> (words: [String], notice: String?) {
   var calendar = Calendar(identifier: .gregorian)
   calendar.timeZone = TimeZone(identifier: "UTC")!
   calendar.firstWeekday = 2
@@ -24,83 +28,79 @@ private func inline(_ selection: LockCalendarSelection, events: [CalendarEventIt
   let data = WidgetCalendarComplications.data(
     options: options, load: load, now: complicationNow, calendar: calendar, locale: locale, languages: ["en"])
   let design = WidgetCalendarComplications.design(.nextEvent, options: options)
-  return complicationWords(WidgetInterpreter(design: design, data: data, locale: locale, languages: ["en"]).draw(.accessoryInline))
+  let words = complicationWords(WidgetInterpreter(design: design, data: data, locale: locale, languages: ["en"]).draw(.accessoryInline))
+  guard case .text(let banner)? = data.records["cal"]?["banner"] else { return (words, nil) }
+  return (words, banner.isEmpty ? nil : banner)
 }
 
 @Suite("Lock screen calendar selection")
 struct LockCalendarSelectionTests {
-  @Test("an absent or unreadable value reads everything")
-  func defaultsToEverything() {
-    #expect(LockCalendarSelection.decode(nil) == .everything)
-    #expect(LockCalendarSelection.decode(Data("nope".utf8)) == .everything)
-    #expect(LockCalendarSelection.everything.all)
+  @Test("an absent or unreadable value is the empty choice, not everything")
+  func defaultsToNothing() {
+    #expect(LockCalendarSelection.decode(nil) == .nothing)
+    #expect(LockCalendarSelection.decode(Data("nope".utf8)) == .nothing)
+    #expect(LockCalendarSelection.nothing.hubIds.isEmpty && LockCalendarSelection.nothing.phoneIds.isEmpty)
   }
 
-  @Test("the value survives a round trip, and the lists are kept while it is on")
+  @Test("the value survives a round trip")
   func roundTrip() throws {
-    let selection = LockCalendarSelection(all: true, hubIds: ["family"], phoneIds: ["p1"])
+    let selection = LockCalendarSelection(hubIds: ["family"], phoneIds: ["p1"])
     let data = try JSONEncoder().encode(selection)
     #expect(LockCalendarSelection.decode(data) == selection)
   }
 
-  @Test("the store writes and reads the same value, and an empty directory reads everything")
+  @Test("the store writes and reads the same value, and an empty directory reads nothing")
   func store() throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent("lock-calendar-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     let store = LockCalendarStore(directory: directory)
-    #expect(store.load() == .everything)
-    let picked = LockCalendarSelection(all: false, hubIds: ["family", "home"], phoneIds: [])
+    #expect(store.load() == .nothing)
+    let picked = LockCalendarSelection(hubIds: ["family", "home"], phoneIds: [])
     #expect(store.save(picked))
     #expect(store.load() == picked)
   }
 
-  @Test("all calendars: no pick on either source")
-  func allCalendars() {
-    let options = LockCalendarSelection(all: true, hubIds: ["family"], phoneIds: ["p1"]).options(readsPhone: true)
-    #expect(options.hub == nil && options.phone == nil && !options.nothingSelected)
-  }
-
   @Test("picks of both sources are passed as they are")
   func picks() {
-    let options = LockCalendarSelection(all: false, hubIds: ["family"], phoneIds: ["p1"]).options(readsPhone: true)
+    let options = LockCalendarSelection(hubIds: ["family"], phoneIds: ["p1"]).options(readsPhone: true)
     #expect(options.hub == ["family"] && options.phone == ["p1"])
   }
 
-  @Test("a source with no pick reads nothing while the other has some: an empty list would mean all")
+  @Test("a source with no pick reads nothing")
   func emptySourceReadsNothing() {
-    let hubOnly = LockCalendarSelection(all: false, hubIds: ["family"], phoneIds: []).options(readsPhone: true)
-    #expect(hubOnly.phone == [LockCalendarSelection.noCalendar])
-    let phoneOnly = LockCalendarSelection(all: false, hubIds: [], phoneIds: ["p1"]).options(readsPhone: true)
-    #expect(phoneOnly.hub == [LockCalendarSelection.noCalendar])
+    let hubOnly = CalendarWidgetConfig.options(LockCalendarSelection(hubIds: ["family"]).options(readsPhone: true))
+    #expect(hubOnly.phoneCalendarIds == [] && hubOnly.hubCalendarIds == ["family"])
+    let phoneOnly = CalendarWidgetConfig.options(LockCalendarSelection(phoneIds: ["p1"]).options(readsPhone: true))
+    #expect(phoneOnly.hubCalendarIds == [] && phoneOnly.phoneCalendarIds == ["p1"])
   }
 
-  @Test("no pick at all is the empty state, not all")
+  @Test("no pick at all selects nothing")
   func nothingPicked() {
-    #expect(LockCalendarSelection(all: false).options(readsPhone: true).nothingSelected)
+    #expect(CalendarWidgetConfig.options(LockCalendarSelection.nothing.options(readsPhone: true)).selectsNothing)
   }
 
-  @Test("on the watch the phone's picks do not apply: a phone-only choice is the empty state there")
+  @Test("on the watch the phone's picks do not apply: a phone-only choice selects nothing there")
   func watchIgnoresPhone() {
-    let selection = LockCalendarSelection(all: false, hubIds: [], phoneIds: ["p1"])
-    #expect(selection.options(readsPhone: false).nothingSelected)
-    #expect(!selection.options(readsPhone: true).nothingSelected)
-    #expect(LockCalendarSelection(all: false, hubIds: ["family"], phoneIds: ["p1"]).options(readsPhone: false).phone == nil)
+    let selection = LockCalendarSelection(phoneIds: ["p1"])
+    #expect(CalendarWidgetConfig.options(selection.options(readsPhone: false)).selectsNothing)
+    #expect(!CalendarWidgetConfig.options(selection.options(readsPhone: true)).selectsNothing)
+    #expect(LockCalendarSelection(hubIds: ["family"], phoneIds: ["p1"]).options(readsPhone: false).phone == [])
   }
 
   @Test("the look of the base options is kept")
   func keepsLook() {
     let base = WidgetCalendarOptions(view: .week, firstWeekday: .sunday, accent: .success, background: .info)
-    let options = LockCalendarSelection(all: false, hubIds: ["family"]).options(base: base, readsPhone: true)
+    let options = LockCalendarSelection(hubIds: ["family"]).options(base: base, readsPhone: true)
     #expect(options.view == .week && options.firstWeekday == .sunday && options.accent == .success && options.background == .info)
   }
 
   @Test("the watch body carries the hub picks only and decodes back")
   func watchBody() {
-    let selection = LockCalendarSelection(all: false, hubIds: ["family"], phoneIds: ["p1"])
+    let selection = LockCalendarSelection(hubIds: ["family"], phoneIds: ["p1"])
     #expect(selection.watchBody["phoneIds"] == nil)
-    #expect(LockCalendarSelection(watchBody: selection.watchBody) == LockCalendarSelection(all: false, hubIds: ["family"], phoneIds: []))
+    #expect(LockCalendarSelection(watchBody: selection.watchBody) == LockCalendarSelection(hubIds: ["family"], phoneIds: []))
     #expect(LockCalendarSelection(watchBody: ["kind": "watch-favourites"]) == nil)
-    #expect(LockCalendarSelection(watchBody: ["kind": LockCalendarSelection.watchKind, "all": "yes"]) == nil)
+    #expect(LockCalendarSelection(watchBody: ["kind": LockCalendarSelection.watchKind, "hubIds": "family"]) == nil)
   }
 
   @Test("a complication draws only the events of the calendars the choice names")
@@ -108,14 +108,15 @@ struct LockCalendarSelectionTests {
     let events = [
       event("1", "Family dinner", calendar: "family", hour: 12), event("2", "Standup", calendar: "work", hour: 13),
     ]
-    #expect(inline(.everything, events: events) == ["12:00 Family dinner"])
-    #expect(inline(LockCalendarSelection(all: false, hubIds: ["work"]), events: events) == ["13:00 Standup"])
-    #expect(inline(LockCalendarSelection(all: false, hubIds: ["family", "work"]), events: events) == ["12:00 Family dinner"])
+    #expect(inline(LockCalendarSelection(hubIds: ["work"]), events: events).words == ["13:00 Standup"])
+    #expect(inline(LockCalendarSelection(hubIds: ["family", "work"]), events: events).words == ["12:00 Family dinner"])
   }
 
-  @Test("an empty choice draws no event on a complication")
+  @Test("an empty choice draws no event on a complication and says where to choose")
   func complicationEmptyChoice() {
     let events = [event("1", "Family dinner", calendar: "family", hour: 12)]
-    #expect(!inline(LockCalendarSelection(all: false), events: events).contains("12:00 Family dinner"))
+    let drawn = inline(.nothing, events: events)
+    #expect(!drawn.words.contains("12:00 Family dinner"))
+    #expect(drawn.notice == chooseNotice)
   }
 }
