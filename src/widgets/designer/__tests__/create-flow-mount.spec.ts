@@ -49,6 +49,13 @@ describe('CreateFlow steps', () => {
     expect(screen.getByTestId('create-step-where')).toBeTruthy()
   })
 
+  it('shows the step pill as a kit Badge with its label', () => {
+    mount(newDraft('w1'), false)
+    const pill = screen.getByTestId('create-step-pill')
+    expect(pill.textContent).toContain('1')
+    expect(pill.textContent).toContain('4')
+  })
+
   it('closes from the first step', () => {
     const onClose = vi.fn()
     mount(newDraft('w1'), false, vi.fn(), vi.fn(), onClose)
