@@ -60,7 +60,7 @@ private func draw(_ design: WidgetDesign, _ size: WidgetSizeClass, devices: Int)
 private func cells(_ draw: WidgetDraw) -> Int { flat(draw).filter { if case .icon = $0 { return true } else { return false } }.count }
 
 private func sizes(_ kind: DevicesWidgetKind) -> [WidgetSizeClass] {
-  kind == .single ? [.small, .medium] : [.medium, .large]
+  kind == .single ? [.small, .medium, .large] : [.medium, .large]
 }
 
 @Suite("Devices presets")

@@ -33,11 +33,40 @@ private let catalogue: [Int: [(DeviceValueOption, WidgetValue)]] = [
     (DeviceValueOption(id: "s|r", cap: "s", path: "r", label: "Rain"), reading(2, "mm")),
     (DeviceValueOption(id: "s|l", cap: "s", path: "l", label: "Light"), reading(430, "lx")),
   ],
+  5: [
+    (DeviceValueOption(id: "c|t", cap: "c", path: "t", label: "Temperature"), reading(20.8, "°C")),
+    (DeviceValueOption(id: "c|s", cap: "c", path: "s", label: "Setpoint"), reading(21.5, "°C")),
+    (DeviceValueOption(id: "c|h", cap: "c", path: "h", label: "Humidity"), reading(48, "%")),
+  ],
+  4: [
+    (DeviceValueOption(id: "f|p", cap: "f", path: "p", label: "Speed"), reading(40, "%")),
+    (DeviceValueOption(id: "f|m", cap: "f", path: "m", label: "Mode"), WidgetValue(value: .text("auto"))),
+  ],
   3: [
     (DeviceValueOption(id: "v|s", cap: "v", path: "s", label: "State"), WidgetValue(value: .text("docked"))),
     (DeviceValueOption(id: "b|l", cap: "b", path: "l", label: "Battery"), reading(87, "%")),
   ],
 ]
+
+private func rich(_ id: Int, _ name: String, kind: String, icon: String, text: String, secondary: [WatchTileSecondary]) -> WatchTile {
+  WatchTile(
+    ref: .device(id), authority: id, kind: kind, name: name, stateText: text, value: nil, tone: .success, guarded: false,
+    primary: WatchTileAction(id: "turnOff", label: "Go", confirm: nil, needsInput: false, local: false), primaryGated: false,
+    secondary: secondary, icon: icon, state: "on")
+}
+
+private let fan = rich(
+  4, "Bedroom fan", kind: "fan", icon: "fan", text: "On · 40%",
+  secondary: [
+    .speed(value: 40, steps: 5),
+    .modes(current: "auto", options: [WatchTileModeOption(value: "auto", label: "Auto"), WatchTileModeOption(value: "low", label: "Low"), WatchTileModeOption(value: "high", label: "High")]),
+  ])
+private let climate = rich(
+  5, "Living climate", kind: "climate", icon: "thermometer", text: "20.8 °C",
+  secondary: [
+    .setpoint(value: 21.5, unit: "°C", min: 15, max: 28, step: 0.5),
+    .modes(current: "heat", options: [WatchTileModeOption(value: "heat", label: "Heat"), WatchTileModeOption(value: "manual", label: "Manual"), WatchTileModeOption(value: "off", label: "Off")]),
+  ])
 
 private struct Source: WidgetValueSource {
   func values(for sources: [WidgetSource]) async -> [WidgetValue] {
@@ -58,6 +87,8 @@ struct WidgetRenderDeviceValuesTests {
     let file = DeviceValueCatalogFile(slot: "ab", devices: Dictionary(uniqueKeysWithValues: catalogue.map { (String($0.key), $0.value.map(\.0)) }))
     let cases: [(String, DevicesWidgetKind, WidgetSizeClass, [WatchTile])] = [
       ("device-small", .single, .small, [station]), ("device-medium", .single, .medium, [station]),
+      ("device-large-station", .single, .large, [station]), ("device-large-fan", .single, .large, [fan]),
+      ("device-large-climate", .single, .large, [climate]),
       ("list-medium", .list, .medium, [station, light]), ("list-large", .list, .large, [station, light, vacuum]),
       ("grid-medium", .grid, .medium, [station, light]), ("grid-large", .grid, .large, [station, light, vacuum]),
     ]
@@ -70,7 +101,7 @@ struct WidgetRenderDeviceValuesTests {
       let data = WidgetData(records: ["hint": ["empty": .text("Choose devices")]])
         .with(
           tilesFor: WidgetSource(key: "d", kind: .deviceTiles, deviceIds: ids, limit: ids.count), tiles: tiles, now: Date(), density: .extended,
-          slot: "ab", preferredLanguages: ["en"], valueRows: rows)
+          slot: "ab", preferredLanguages: ["en"], valueRows: rows, allControls: kind == .single && size == .large)
       let design = WidgetDevicesPresets.design(kind: kind, options: options)
       let interpreter = WidgetInterpreter(design: design, data: data, locale: Locale(identifier: "en_US"), languages: ["en"])
       let draw = interpreter.draw(size)

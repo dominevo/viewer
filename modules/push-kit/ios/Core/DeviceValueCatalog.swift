@@ -92,7 +92,11 @@ public enum DeviceValueRows {
   /// A list row and a grid cell carry them as one line that truncates to the width, so four is what that line can use.
   public static func capacity(kind: DevicesWidgetKind, size: WidgetSizeClass) -> Int {
     guard kind == .single else { return 4 }
-    return size == .small ? 3 : 6
+    switch size {
+    case .small: return 3
+    case .medium: return 6
+    default: return candidateMax
+    }
   }
 
   /// The Device widget's rows for a size.

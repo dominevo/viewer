@@ -169,7 +169,8 @@ enum DevicesTimeline {
     let design = WidgetDevicesPresets.design(kind: kind, options: options)
     var data = WidgetData()
     if let source = design.sources.first {
-      data = data.with(tilesFor: source, tiles: tiles, now: now, density: density, slot: slot, valueRows: valueRows)
+      data = data.with(tilesFor: source, tiles: tiles, now: now, density: density, slot: slot, valueRows: valueRows,
+        allControls: kind == .single && sizeClass == .large)
     }
     data = data.with(devicesHint: picks.isEmpty ? WidgetText.devicesPick() : WidgetText.devicesUnavailable())
     DesignHub.log.flush()
@@ -221,7 +222,7 @@ struct DominevoDeviceWidget: Widget {
     }
     .configurationDisplayName("Device")
     .description("One device, with its controls.")
-    .supportedFamilies([.systemSmall, .systemMedium])
+    .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
   }
 }
 

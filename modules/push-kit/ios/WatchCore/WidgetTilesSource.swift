@@ -27,7 +27,8 @@ public enum WidgetTileItems {
   /// `controls`. `slot` is the hub the tile was read from: every command is stamped with it, so a tap runs only while that
   /// hub is the signed-in one.
   public static func item(
-    _ tile: WatchTile, density: DevicesDensity = .compact, languages: [String] = Locale.preferredLanguages, slot: String? = nil
+    _ tile: WatchTile, density: DevicesDensity = .compact, languages: [String] = Locale.preferredLanguages, slot: String? = nil,
+    allControls: Bool = false
   ) -> WidgetItem {
     var item: WidgetItem = [
       "name": .text(tile.name), "stateText": .text(tile.stateText), "icon": .text(tile.icon),
@@ -39,20 +40,20 @@ public enum WidgetTileItems {
     item["runnable"] = .flag(primary != nil)
     if let primary { item["primary"] = .command(primary) }
     if density == .extended {
-      item["controls"] = .controls(controls(tile, languages: languages).map { $0.stamped(slot: slot) })
+      item["controls"] = .controls(controls(tile, languages: languages, all: allControls).map { $0.stamped(slot: slot) })
     }
     return item
   }
 
   /// At most two controls. A level / speed / setpoint stepper is worth more than the Off / On pair (the cell's tap already
   /// switches the device), so the pair is dropped when a stepper is there.
-  static func controls(_ tile: WatchTile, languages: [String]) -> [WidgetControl] {
+  static func controls(_ tile: WatchTile, languages: [String], all keepAll: Bool = false) -> [WidgetControl] {
     var all = WidgetTileControls.controls(tile, languages: languages)
     let hasStepper = all.contains { if case .stepper = $0 { return true } else { return false } }
-    if hasStepper, tile.primary.map({ ["turnOn", "turnOff"].contains($0.id) }) == true {
+    if !keepAll, hasStepper, tile.primary.map({ ["turnOn", "turnOff"].contains($0.id) }) == true {
       all.removeAll { if case .buttons(let buttons) = $0 { return buttons.first?.id.hasPrefix("switch.") == true } else { return false } }
     }
-    return Array(all.prefix(maxControls))
+    return keepAll ? all : Array(all.prefix(maxControls))
   }
 
   /// The running look of a tile as items fields: a title and icon, the tone, the phase, the timer (counts down to the end
@@ -121,7 +122,7 @@ extension WidgetData {
   /// The data of a `device-tiles` or `running` source: one item per tile, under `<key>.items`.
   public func with(
     tilesFor source: WidgetSource, tiles: [WatchTile], now: Date, density: DevicesDensity = .compact, slot: String? = nil,
-    preferredLanguages: [String] = Locale.preferredLanguages, valueRows: [Int: [DeviceValueRow]] = [:]
+    preferredLanguages: [String] = Locale.preferredLanguages, valueRows: [Int: [DeviceValueRow]] = [:], allControls: Bool = false
   ) -> WidgetData {
     var next = self
     let limit = min(source.limit ?? WidgetBounds.maxListLimit, WidgetBounds.maxListLimit + 1)
@@ -129,7 +130,7 @@ extension WidgetData {
     /// A composite device carries its values (planning#1418); beside one, every other device carries the fields its row or
     /// cell binds. With no composite device nothing is added, and the items are the tile's own.
     func device(_ tile: WatchTile) -> WidgetItem {
-      let item = WidgetTileItems.item(tile, density: density, languages: preferredLanguages, slot: slot)
+      let item = WidgetTileItems.item(tile, density: density, languages: preferredLanguages, slot: slot, allControls: allControls)
       guard !valueRows.isEmpty else { return item }
       guard case .device(let id) = tile.ref, let rows = valueRows[id] else { return DeviceValueRows.plain(item) }
       return DeviceValueRows.apply(rows, to: item)

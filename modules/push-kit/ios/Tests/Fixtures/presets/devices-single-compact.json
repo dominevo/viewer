@@ -1,11 +1,95 @@
 {
   "families" : [
     "small",
-    "medium"
+    "medium",
+    "large"
   ],
   "id" : "devices-single",
   "name" : "Home",
   "sizes" : {
+    "large" : {
+      "children" : [
+        {
+          "bind" : "design.name",
+          "ink" : "accent",
+          "kind" : "text",
+          "size" : "m",
+          "weight" : "semibold"
+        },
+        {
+          "axis" : "column",
+          "cols" : 1,
+          "empty" : {
+            "bind" : "hint.empty",
+            "ink" : "muted",
+            "kind" : "text",
+            "lines" : 2,
+            "size" : "s"
+          },
+          "even" : true,
+          "grow" : true,
+          "item" : {
+            "children" : [
+              {
+                "action" : "device.run",
+                "bind" : "$.primary",
+                "child" : {
+                  "align" : "center",
+                  "children" : [
+                    {
+                      "bind" : "$.icon",
+                      "ink" : "tone",
+                      "kind" : "icon",
+                      "size" : "xl"
+                    },
+                    {
+                      "children" : [
+                        {
+                          "bind" : "$.name",
+                          "kind" : "text",
+                          "shrink" : true,
+                          "size" : "l",
+                          "weight" : "semibold"
+                        },
+                        {
+                          "bind" : "$.stateText",
+                          "ink" : "muted",
+                          "kind" : "text",
+                          "shrink" : true,
+                          "size" : "s"
+                        }
+                      ],
+                      "grow" : true,
+                      "kind" : "column",
+                      "space" : "none"
+                    }
+                  ],
+                  "kind" : "row",
+                  "space" : "m"
+                },
+                "kind" : "button"
+              },
+              {
+                "kind" : "spacer"
+              }
+            ],
+            "grow" : true,
+            "kind" : "column",
+            "space" : "m",
+            "stretch" : true
+          },
+          "kind" : "list",
+          "limit" : 1,
+          "of" : "d.items",
+          "space" : "none",
+          "stretch" : true
+        }
+      ],
+      "grow" : true,
+      "kind" : "column",
+      "space" : "xs",
+      "stretch" : true
+    },
     "medium" : {
       "children" : [
         {

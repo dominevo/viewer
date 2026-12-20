@@ -4,7 +4,7 @@ import Foundation
 // same document a hub preset is, drawn by the one interpreter. There is no Devices renderer. A device is one item of the
 // `device-tiles` source (`WidgetTileItems` fills its fields); the tree only decides where each field goes.
 //
-//   Device         one device, small and medium
+//   Device         one device, small, medium and large (large: every value and every control)
 //   Devices grid   cells: medium 2, large 6 (8 when tight); Compact 8 on medium, 16 on large
 //   Devices list   wide rows `row[icon, column[name, state], spacer, controls]`: medium 2, large 6
 //
@@ -15,7 +15,7 @@ public enum DevicesWidgetKind: String, CaseIterable, Sendable {
   case single, grid, list
 
   /// The size classes the kind offers.
-  public var families: [WidgetSizeClass] { self == .single ? [.small, .medium] : [.medium, .large] }
+  public var families: [WidgetSizeClass] { self == .single ? [.small, .medium, .large] : [.medium, .large] }
 }
 
 public enum DevicesDensity: String, Codable, CaseIterable, Sendable {
@@ -107,7 +107,8 @@ public enum WidgetDevicesPresets {
     let extended = options.density == .extended
     let list: String
     switch kind {
-    case .single: list = options.compositeValues ? composite(size) : single(size, extended: extended)
+    case .single:
+      list = options.compositeValues && size != .large ? composite(size) : single(size, extended: extended, values: options.compositeValues)
     case .grid: list = grid(count: count, extended: extended, values: options.compositeValues)
     case .list: list = rows(count: count, extended: extended, values: options.compositeValues)
     }
@@ -155,7 +156,19 @@ public enum WidgetDevicesPresets {
 
   // MARK: Device
 
-  private static func single(_ size: WidgetSizeClass, extended: Bool) -> String {
+  /// The large Device: the head (glyph, name, state), then every value of a composite in two columns, then every control
+  /// the tile carries (`WidgetTileItems.item(allControls:)`). A device with many actions (a fan) and a composite with many
+  /// values both have the room; a device with neither draws the head and the controls at the bottom.
+  private static func large(extended: Bool, values: Bool) -> String {
+    let head = tap(
+      #"{"kind":"row","space":"m","align":"center","children":[\#(icon("xl")),{"kind":"column","grow":true,"space":"none","children":[\#(name("l")),\#(state("s"))]}]}"#)
+    let body =
+      [head] + (values ? [valueList(count: DeviceValueRows.capacity(.large), cols: 2)] : [#"{"kind":"spacer"}"#]) + (extended ? [controls] : [])
+    return listNode(count: 1, space: "none", item: #"{"kind":"column","space":"m","grow":true,"stretch":true,"children":[\#(body.joined(separator: ","))]}"#)
+  }
+
+  private static func single(_ size: WidgetSizeClass, extended: Bool, values: Bool = false) -> String {
+    if size == .large { return large(extended: extended, values: values) }
     let controlled = extended ? [controls] : []
     if size == .small {
       let head = tap(#"{"kind":"column","space":"none","children":[\#(name("m")),\#(state("s"))]}"#)

@@ -213,6 +213,37 @@ struct DeviceValueCatalogTests {
     #expect(icons(draw) == ["cloud-sun"], "the device's own catalogue icon key, never a chosen symbol")
   }
 
+  @Test("the large Device draws every value of a composite, in the hub's order")
+  func largeShowsEveryValue() async throws {
+    let draw = try await drawn(.single, .large, [station])
+    #expect(station.values.map(\.label).filter(texts(draw).contains) == station.values.map(\.label))
+    #expect(icons(draw) == ["cloud-sun"])
+  }
+
+  @Test("the large Device draws every control the tile carries, not two")
+  func largeShowsEveryControl() throws {
+    func buttons(_ id: String) -> WidgetControl {
+      .buttons([WidgetControlButton(id: id, icon: nil, label: id, command: nil)])
+    }
+    var item = tileItem(vacuum)
+    item["controls"] = .controls([buttons("a"), buttons("b"), buttons("c"), buttons("d")])
+    let options = WidgetDevicesOptions(deviceIds: [vacuum.id], density: .extended)
+    let design = try JSONDecoder.widget().decode(
+      WidgetDesign.self, from: Data(WidgetDevicesPresets.document(kind: .single, options: options).utf8))
+    let data = WidgetData(records: [:], collections: ["d.items": [item]])
+    let draw = WidgetInterpreter(design: design, data: data, locale: locale, languages: en).draw(.large)
+    func controlCount(_ draw: WidgetDraw) -> Int {
+      switch draw {
+      case .stack(_, _, _, _, let children), .grid(_, _, _, let children): return children.map(controlCount).reduce(0, +)
+      case .slot(_, let child), .button(_, _, let child): return controlCount(child)
+      case .controls(let controls, _, _, _): return controls.count
+      default: return 0
+      }
+    }
+    #expect(controlCount(draw) == 4)
+    #expect(WidgetDevicesPresets.design(kind: .single, options: options).families == [.small, .medium, .large])
+  }
+
   @Test("every composite kind lays out by the same rule", arguments: [(station, 5), (climate, 3), (vacuum, 2)])
   fileprivate func deviceWidgetAnyKind(device: Composite, expected: Int) async throws {
     let draw = try await drawn(.single, .medium, [device])
