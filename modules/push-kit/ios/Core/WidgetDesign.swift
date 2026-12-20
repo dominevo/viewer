@@ -468,6 +468,8 @@ public struct WidgetDesign: Equatable, Sendable, Identifiable {
       kept[size] = tree.bounded(report: &report)
       let refusedHere = refused[size] ?? 0
       guard !report.isEmpty || refusedHere > 0 else { continue }
+      // Stores re-decode a design on every read: one line per design and size class for the life of the process.
+      guard WidgetLogOnce.first("cut|\(designId)|\(size.rawValue)") else { continue }
       log.warning(
         "widget design tree cut to the bounds",
         [

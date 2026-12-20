@@ -114,7 +114,12 @@ public struct WidgetInterpreter {
       plain.backdrop = nil
       return WidgetInterpreter(design: design, data: plain, locale: locale, languages: languages, log: log).draw(size)
     }
-    return resolve(tree.bounded(), item: nil)
+    let bounded = tree.bounded()
+    // A root hidden by its own showIf draws nothing (the same as a hidden child).
+    guard shown(bounded, item: nil) else {
+      return .stack(axis: .column, space: .none, align: .start, box: DrawBox(), children: [])
+    }
+    return resolve(bounded, item: nil)
   }
 
   /// The fill the container takes (the backdrop role's fill token), nil for the system background.
@@ -327,6 +332,13 @@ public struct WidgetInterpreter {
     case .button(let action, let bind, let child):
       var command: WidgetCommand?
       if action.needsBind, let bind, case .command(let found)? = field(bind, item: item) { command = found }
+      // Opening a device needs a device target: an action ref (an alarm mode set) has none, so the button stays inert.
+      if action == .deviceOpen, case .action? = command?.ref {
+        if WidgetLogOnce.first("openRef|\(design.id)|\(bind ?? "")") {
+          log.warning("device.open bound to an action ref is refused, the button stays inert", ["design": design.id, "bind": bind ?? ""])
+        }
+        command = nil
+      }
       return .button(action, command, resolve(child, item: item))
     case .controls(let bind, let size): return controls(bind, size, item: item)
     case .swatch(let tint, let size): return .swatch(ink: ink(tint, item: item), size: size)
@@ -406,7 +418,7 @@ public struct WidgetInterpreter {
   private func controls(_ bind: String, _ size: WidgetSize, item: WidgetItem?) -> WidgetDraw {
     func button(_ source: WidgetControlButton, selected: Bool = false) -> DrawControlButton {
       let known = source.icon.flatMap { CatalogIcons.paths[$0] != nil ? $0 : nil }
-      if known == nil && source.label == nil {
+      if known == nil && source.label == nil && WidgetLogOnce.first("emptyControl|\(design.id)|\(bind)|\(source.id)") {
         log.warning("widget control without an icon or a label is drawn empty", ["bind": bind, "id": source.id])
       }
       return DrawControlButton(id: source.id, icon: known, label: source.label, command: source.command, selected: selected)
@@ -422,7 +434,10 @@ public struct WidgetInterpreter {
         }
       }
     case nil: break
-    case .some: log.warning("widget controls leaf is bound to a field that is not controls", ["bind": bind])
+    case .some:
+      if WidgetLogOnce.first("notControls|\(design.id)|\(bind)") {
+        log.warning("widget controls leaf is bound to a field that is not controls", ["bind": bind, "design": design.id])
+      }
     }
     return .controls(drawn, size: size, tone: ink(.tone, item: item), toneOn: ink(.toneOn, item: item))
   }

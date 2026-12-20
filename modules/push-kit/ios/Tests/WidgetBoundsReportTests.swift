@@ -57,7 +57,7 @@ struct WidgetBoundsReportTests {
     let store = fixtureStore()
     let log = PushKitLog(subsystem: "test", source: "test", store: store)
     _ = WidgetDesign(
-      id: "d1", name: "Kitchen", families: [.small, .medium], sources: [],
+      id: "d1-\(UUID().uuidString)", name: "Kitchen", families: [.small, .medium], sources: [],
       sizes: [.small: nested(depth: 10), .medium: wide(children: 3)], log: log)
     store.flush()
     let lines = logLines(store)
@@ -72,7 +72,7 @@ struct WidgetBoundsReportTests {
   func decodeLogsRefusals() throws {
     var deep = #"{"kind":"text","text":"leaf"}"#
     for _ in 0..<12 { deep = #"{"kind":"column","children":["# + deep + "]}" }
-    let json = #"{"version":2,"id":"x","name":"X","families":["small"],"sources":[],"sizes":{"small":\#(deep)}}"#
+    let json = #"{"version":2,"id":"x-\#(UUID().uuidString)","name":"X","families":["small"],"sources":[],"sizes":{"small":\#(deep)}}"#
     let store = fixtureStore()
     let log = PushKitLog(subsystem: "test", source: "test", store: store)
     _ = try JSONDecoder.widget(log: log).decode(WidgetDesign.self, from: Data(json.utf8))

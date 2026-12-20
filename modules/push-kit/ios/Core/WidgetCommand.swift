@@ -74,8 +74,7 @@ public enum WidgetOperand: Equatable, Sendable, Codable {
 }
 
 public struct WidgetCommand: Equatable, Sendable, Codable {
-  /// The authority the hub checks the caller against (a tile's `authority`).
-  public let deviceId: Int
+  /// The one target: a device, or a named action. The hub derives the authority it checks the caller against from it.
   public let ref: WidgetCommandRef
   /// A tile action word (`TileActionId` / `TileValueActionId`); the hub validates it.
   public let action: String
@@ -83,19 +82,17 @@ public struct WidgetCommand: Equatable, Sendable, Codable {
   /// A guarded device runs only from the authenticated intent.
   public let guarded: Bool
 
-  public init(deviceId: Int, ref: WidgetCommandRef, action: String, operand: WidgetOperand = .none, guarded: Bool = false) {
-    self.deviceId = deviceId
+  public init(ref: WidgetCommandRef, action: String, operand: WidgetOperand = .none, guarded: Bool = false) {
     self.ref = ref
     self.action = action
     self.operand = operand
     self.guarded = guarded
   }
 
-  private enum Key: String, CodingKey { case deviceId, ref, action, operand, guarded }
+  private enum Key: String, CodingKey { case ref, action, operand, guarded }
 
   public init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: Key.self)
-    deviceId = try container.decode(Int.self, forKey: .deviceId)
     ref = try container.decode(WidgetCommandRef.self, forKey: .ref)
     action = try container.decode(String.self, forKey: .action)
     operand = try container.decodeIfPresent(WidgetOperand.self, forKey: .operand) ?? .none
@@ -104,7 +101,6 @@ public struct WidgetCommand: Equatable, Sendable, Codable {
 
   public func encode(to encoder: Encoder) throws {
     var container = encoder.container(keyedBy: Key.self)
-    try container.encode(deviceId, forKey: .deviceId)
     try container.encode(ref, forKey: .ref)
     try container.encode(action, forKey: .action)
     try container.encode(operand, forKey: .operand)

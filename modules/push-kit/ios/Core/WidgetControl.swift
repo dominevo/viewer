@@ -5,7 +5,7 @@ import Foundation
 // selected chip marked, so the one SwiftUI host only paints.
 
 /// One button of a strip, a stepper side or a chip. `icon` is a catalog key, `label` the text; a chip has a label.
-public struct WidgetControlButton: Equatable, Sendable {
+public struct WidgetControlButton: Equatable, Sendable, Codable {
   public let id: String
   public let icon: String?
   public let label: String?
@@ -18,15 +18,93 @@ public struct WidgetControlButton: Equatable, Sendable {
     self.label = label
     self.command = command
   }
+
+  private enum Key: String, CodingKey { case id, icon, label, command }
+
+  /// A command that cannot be read drops the command (an inert button), never the button.
+  public init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: Key.self)
+    id = try container.decode(String.self, forKey: .id)
+    icon = try? container.decodeIfPresent(String.self, forKey: .icon)
+    label = try? container.decodeIfPresent(String.self, forKey: .label)
+    command = (try? container.decodeIfPresent(WidgetCommand.self, forKey: .command)) ?? nil
+  }
+
+  public func encode(to encoder: Encoder) throws {
+    var container = encoder.container(keyedBy: Key.self)
+    try container.encode(id, forKey: .id)
+    try container.encodeIfPresent(icon, forKey: .icon)
+    try container.encodeIfPresent(label, forKey: .label)
+    try container.encodeIfPresent(command, forKey: .command)
+  }
 }
 
-public enum WidgetControl: Equatable, Sendable {
+public enum WidgetControl: Equatable, Sendable, Codable {
   /// One segmented row of buttons (a cover's up / stop / down, a switch's Off / On).
   case buttons([WidgetControlButton])
   /// `minus`, the value as the hub formats it, `plus`.
   case stepper(minus: WidgetControlButton, value: String, plus: WidgetControlButton)
   /// Content-sized chips; the one whose id is `selected` is filled with the tone.
   case chips([WidgetControlButton], selected: String?)
+
+  private enum Key: String, CodingKey { case kind, buttons, minus, value, plus, chips, selected }
+
+  /// An unknown kind or an unreadable item throws: `WidgetControlList` drops that one control and keeps the rest.
+  public init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: Key.self)
+    switch try container.decode(String.self, forKey: .kind) {
+    case "buttons": self = .buttons(try container.decode([WidgetControlButton].self, forKey: .buttons))
+    case "stepper":
+      self = .stepper(
+        minus: try container.decode(WidgetControlButton.self, forKey: .minus), value: try container.decode(String.self, forKey: .value),
+        plus: try container.decode(WidgetControlButton.self, forKey: .plus))
+    case "chips":
+      self = .chips(
+        try container.decode([WidgetControlButton].self, forKey: .chips), selected: try container.decodeIfPresent(String.self, forKey: .selected))
+    case let other:
+      throw DecodingError.dataCorruptedError(forKey: .kind, in: container, debugDescription: "unknown control kind \(other)")
+    }
+  }
+
+  public func encode(to encoder: Encoder) throws {
+    var container = encoder.container(keyedBy: Key.self)
+    switch self {
+    case .buttons(let buttons):
+      try container.encode("buttons", forKey: .kind)
+      try container.encode(buttons, forKey: .buttons)
+    case .stepper(let minus, let value, let plus):
+      try container.encode("stepper", forKey: .kind)
+      try container.encode(minus, forKey: .minus)
+      try container.encode(value, forKey: .value)
+      try container.encode(plus, forKey: .plus)
+    case .chips(let chips, let selected):
+      try container.encode("chips", forKey: .kind)
+      try container.encode(chips, forKey: .chips)
+      try container.encodeIfPresent(selected, forKey: .selected)
+    }
+  }
+}
+
+/// The controls field as the wire carries it: a bare array in which a control that cannot be read is dropped, never the
+/// whole field.
+public struct WidgetControlList: Equatable, Sendable, Codable {
+  public let controls: [WidgetControl]
+
+  public init(controls: [WidgetControl]) { self.controls = controls }
+
+  private struct Lenient: Decodable {
+    let value: WidgetControl?
+    init(from decoder: Decoder) throws { value = try? WidgetControl(from: decoder) }
+  }
+
+  public init(from decoder: Decoder) throws {
+    controls = try decoder.singleValueContainer().decode([Lenient].self).compactMap(\.value)
+  }
+
+  public func encode(to encoder: Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(controls)
+  }
 }
 
 public struct DrawControlButton: Equatable, Sendable {

@@ -429,7 +429,8 @@ struct DesignEntryView: View {
     case .calendarToday: intent = MoveCalendarIntent(configKey: entry.offsetKey, delta: 0, today: true)
     case .deviceRun, .deviceOpen:
       // The intents that run a device command land with the devices widgets (phase 2): until then the child is inert.
-      DesignHub.log.warning("device button unsupported until the devices intents land", ["action": action.rawValue, "hasCommand": command != nil])
+      WidgetNotices.deviceButtonInert(
+        designId: entry.design?.id ?? "none", action: action, hasCommand: command != nil, log: DesignHub.log)
       return child
     }
     return AnyView(Button(intent: intent) { child }.buttonStyle(.plain))

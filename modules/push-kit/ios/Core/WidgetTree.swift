@@ -107,8 +107,8 @@ public struct WidgetBox: Equatable, Sendable {
   public var stretch = false
   /// A flag field: the fill is drawn only while it is true (today's circle).
   public var fillIf: String?
-  /// A flag field: the node is drawn only while it is true. False (or absent) drops it from the draw, so a conditional part
-  /// costs no depth and no node in the bound.
+  /// A flag field: the node is drawn only while it is true. False (or absent) leaves it out of the draw. A hidden node is
+  /// not drawn but is still counted in the bound (the bound runs on the static tree).
   public var showIf: String?
 
   public init() {}

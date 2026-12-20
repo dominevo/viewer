@@ -34,8 +34,12 @@ private func texts(_ draw: WidgetDraw) -> [String] {
   }
 }
 
-private let kitchen = WidgetCommand(
-  deviceId: 7, ref: .device(7), action: "turnOn", operand: .none, guarded: false)
+private let kitchen = WidgetCommand(ref: .device(7), action: "turnOn", operand: .none, guarded: false)
+
+private func fixtureStore() -> PushKitLogStore {
+  let dir = FileManager.default.temporaryDirectory.appendingPathComponent("words-\(UUID().uuidString)", isDirectory: true)
+  return PushKitLogStore(directory: dir, maxEntries: 50, flushInterval: 60)
+}
 
 @Suite("Devices widget words")
 struct WidgetDevicesWordsTests {
@@ -210,10 +214,10 @@ struct WidgetDevicesWordsTests {
   @Test("a command reads from the hub's JSON: every operand, a device ref and an action ref")
   func commandWire() throws {
     let json = """
-      [{"deviceId":7,"ref":{"kind":"device","deviceId":7},"action":"setSetpoint","operand":{"kind":"step","value":1},"guarded":false},
-       {"deviceId":9,"ref":{"kind":"action","actionId":"alarm-away"},"action":"setMode","operand":{"kind":"text","value":"away"},"guarded":true},
-       {"deviceId":7,"ref":{"kind":"device","deviceId":7},"action":"setLevel","operand":{"kind":"number","value":40.5}},
-       {"deviceId":7,"ref":{"kind":"device","deviceId":7},"action":"stop"}]
+      [{"ref":{"kind":"device","deviceId":7},"action":"setSetpoint","operand":{"kind":"step","value":1},"guarded":false},
+       {"ref":{"kind":"action","actionId":"alarm-away"},"action":"setMode","operand":{"kind":"text","value":"away"},"guarded":true},
+       {"ref":{"kind":"device","deviceId":7},"action":"setLevel","operand":{"kind":"number","value":40.5}},
+       {"ref":{"kind":"device","deviceId":7},"action":"stop"}]
       """
     let commands = try JSONDecoder().decode([WidgetCommand].self, from: Data(json.utf8))
     #expect(commands.map(\.operand) == [.step(1), .text("away"), .number(40.5), .none])
@@ -226,7 +230,7 @@ struct WidgetDevicesWordsTests {
   @Test("a value the hub answers can carry a command, read through the bind path")
   func valueCarriesCommand() throws {
     let wire = """
-      {"value":"on","command":{"deviceId":7,"ref":{"kind":"device","deviceId":7},"action":"turnOff","operand":{"kind":"none"},"guarded":false}}
+      {"value":"on","command":{"ref":{"kind":"device","deviceId":7},"action":"turnOff","operand":{"kind":"none"},"guarded":false}}
       """
     let value = try JSONDecoder().decode(WidgetValue.self, from: Data(wire.utf8))
     #expect(value.command?.action == "turnOff")
@@ -239,7 +243,126 @@ struct WidgetDevicesWordsTests {
       Issue.record("no button")
       return
     }
-    #expect(command?.deviceId == 7)
+    #expect(command?.ref == .device(7))
+  }
+
+  @Test("a value with a malformed command (unknown ref kind) keeps its reading and drops the command")
+  func malformedCommandKeepsReading() throws {
+    let wire = """
+      {"value":"on","command":{"ref":{"kind":"bogus","deviceId":7},"action":"turnOff"}}
+      """
+    let value = try JSONDecoder().decode(WidgetValue.self, from: Data(wire.utf8))
+    #expect(value.value == .text("on"))
+    #expect(value.command == nil)
+  }
+
+  @Test("a device.open bound to an action ref is refused: inert, logged once however often it is drawn")
+  func openWithActionRefIsRefused() throws {
+    let store = fixtureStore()
+    let log = PushKitLog(subsystem: "test", source: "test", store: store)
+    let alarm = WidgetCommand(ref: .action("alarm-away"), action: "setMode", operand: .text("away"), guarded: true)
+    let tree = try node(
+      #"{"kind":"list","of":"main.items","item":{"kind":"button","action":"device.open","bind":"$.primary","child":{"kind":"spacer"}}}"#)
+    let data = WidgetData(collections: ["main.items": [["primary": .command(alarm)]]])
+    let id = "open-\(UUID().uuidString)"
+    let design = WidgetDesign(id: id, name: "T", families: [.medium], sources: [], sizes: [.medium: tree])
+    for _ in 0..<3 {
+      let drawn = WidgetInterpreter(design: design, data: data, locale: locale, languages: ["en"], log: log).draw(.medium)
+      guard case .stack(_, _, _, _, let children) = drawn, case .button(_, let command, _)? = children.first else {
+        Issue.record("no button")
+        return
+      }
+      #expect(command == nil)
+    }
+    store.flush()
+    #expect(store.readLogs(source: "test").count == 1)
+  }
+
+  // MARK: showIf on the root, once-only notices
+
+  @Test("a root whose showIf flag is not true draws nothing")
+  func rootShowIf() throws {
+    let tree = try node(#"{"kind":"column","showIf":"design.lit","children":[{"kind":"text","text":"hello"}]}"#)
+    guard case .stack(_, _, _, _, let children) = draw(tree, WidgetData()) else {
+      Issue.record("not a stack")
+      return
+    }
+    #expect(children.isEmpty)
+    // The same root with the flag true (a lit design) draws its children.
+    let lit = WidgetDesign(
+      id: "t", name: "T", families: [.medium], sources: [], sizes: [.medium: tree], style: WidgetStyle(colorRole: "warning"))
+    guard case .stack(_, _, _, _, let shown) = WidgetInterpreter(design: lit, data: WidgetData(), locale: locale, languages: ["en"])
+      .draw(.medium)
+    else {
+      Issue.record("not a stack")
+      return
+    }
+    #expect(texts(.stack(axis: .column, space: .none, align: .start, box: DrawBox(), children: shown)) == ["hello"])
+  }
+
+  @Test("the inert device button notice is written once per design id")
+  func inertButtonNoticeOnce() {
+    let store = fixtureStore()
+    let log = PushKitLog(subsystem: "test", source: "test", store: store)
+    let id = "inert-\(UUID().uuidString)"
+    for _ in 0..<5 { WidgetNotices.deviceButtonInert(designId: id, action: .deviceRun, hasCommand: true, log: log) }
+    WidgetNotices.deviceButtonInert(designId: "other-\(id)", action: .deviceRun, hasCommand: true, log: log)
+    store.flush()
+    #expect(store.readLogs(source: "test").count == 2)
+  }
+
+  @Test("a design cut to the bounds warns once per design id and size class, however often it is read")
+  func boundsWarningOncePerDesign() {
+    let store = fixtureStore()
+    let log = PushKitLog(subsystem: "test", source: "test", store: store)
+    var node = WidgetNode.text(text: "leaf", bind: nil, style: WidgetTextStyle())
+    for _ in 1..<10 { node = .stack(axis: .column, space: .none, align: .start, box: WidgetBox(), children: [node]) }
+    let id = "cut-\(UUID().uuidString)"
+    for _ in 0..<3 { _ = WidgetDesign(id: id, name: "T", families: [.small], sources: [], sizes: [.small: node], log: log) }
+    store.flush()
+    #expect(store.readLogs(source: "test").count == 1)
+  }
+
+  // MARK: controls Codable
+
+  @Test("controls survive a round trip, each shape")
+  func controlsRoundTrip() throws {
+    let a = WidgetControlButton(id: "up", icon: "chevron-up", label: nil, command: kitchen)
+    let b = WidgetControlButton(id: "home", icon: nil, label: "Home", command: nil)
+    let controls: [WidgetControl] = [
+      .buttons([a]), .stepper(minus: a, value: "21.5", plus: a), .chips([b], selected: "home"), .chips([b], selected: nil),
+    ]
+    let list = WidgetControlList(controls: controls)
+    let back = try JSONDecoder().decode(WidgetControlList.self, from: JSONEncoder().encode(list))
+    #expect(back.controls == controls)
+  }
+
+  @Test("the hub's controls JSON reads: buttons, stepper and chips, with their commands")
+  func controlsWire() throws {
+    let json = """
+      [{"kind":"buttons","buttons":[{"id":"up","icon":"chevron-up","command":{"ref":{"kind":"device","deviceId":3},"action":"setPosition","operand":{"kind":"number","value":100}}}]},
+       {"kind":"stepper","minus":{"id":"m","icon":"minus"},"value":"21.5","plus":{"id":"p","icon":"plus"}},
+       {"kind":"chips","chips":[{"id":"home","label":"Home"}],"selected":"home"}]
+      """
+    let list = try JSONDecoder().decode(WidgetControlList.self, from: Data(json.utf8))
+    #expect(list.controls.count == 3)
+    guard case .buttons(let buttons) = list.controls[0] else {
+      Issue.record("not buttons")
+      return
+    }
+    #expect(buttons.first?.command?.operand == .number(100))
+  }
+
+  @Test("an unknown control kind, or an unreadable item, drops that control and keeps the others")
+  func controlsAreLenient() throws {
+    let json = """
+      [{"kind":"slider","value":3},
+       {"kind":"buttons","buttons":[{"label":"no id"}]},
+       {"kind":"stepper","minus":{"id":"m"},"plus":{"id":"p"}},
+       {"kind":"chips","chips":[{"id":"home","label":"Home"}],"selected":"home"}]
+      """
+    let list = try JSONDecoder().decode(WidgetControlList.self, from: Data(json.utf8))
+    #expect(list.controls == [.chips([WidgetControlButton(id: "home", icon: nil, label: "Home", command: nil)], selected: "home")])
   }
 
   // MARK: controls leaf
@@ -247,7 +370,7 @@ struct WidgetDevicesWordsTests {
   private func chip(_ id: String, _ label: String) -> WidgetControlButton {
     WidgetControlButton(
       id: id, icon: nil, label: label,
-      command: WidgetCommand(deviceId: 9, ref: .device(9), action: "setMode", operand: .text(id), guarded: false))
+      command: WidgetCommand(ref: .device(9), action: "setMode", operand: .text(id), guarded: false))
   }
 
   @Test("a modes control with current 'home' draws three chips, one selected")
@@ -291,12 +414,15 @@ struct WidgetDevicesWordsTests {
 
   @Test("a controls leaf bound to something that is not controls draws nothing and says so")
   func controlsItCannotDraw() throws {
-    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("controls-\(UUID().uuidString)", isDirectory: true)
-    let store = PushKitLogStore(directory: dir, maxEntries: 50, flushInterval: 60)
+    let store = fixtureStore()
     let log = PushKitLog(subsystem: "test", source: "test", store: store)
     let list = try node(#"{"kind":"list","of":"main.items","item":{"kind":"controls","bind":"$.controls"}}"#)
     let data = WidgetData(collections: ["main.items": [["controls": .text("not controls")]]])
-    let drawn = WidgetInterpreter(design: design(list), data: data, locale: locale, languages: ["en"], log: log).draw(.medium)
+    let unique = WidgetDesign(
+      id: "controls-\(UUID().uuidString)", name: "T", families: [.medium], sources: [], sizes: [.medium: list])
+    var drawn = WidgetInterpreter(design: unique, data: data, locale: locale, languages: ["en"], log: log).draw(.medium)
+    // Drawn again (every widget refresh resolves the tree again), the same refusal is not written twice.
+    drawn = WidgetInterpreter(design: unique, data: data, locale: locale, languages: ["en"], log: log).draw(.medium)
     guard case .stack(_, _, _, _, let children) = drawn, case .controls(let controls, _, _, _)? = children.first else {
       Issue.record("no controls leaf")
       return

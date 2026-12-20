@@ -175,17 +175,26 @@ non-v2 refusal on preference save and library publish, `readValues` source routi
   Extra text props: `inkBind` (the ink a bound field carries), `grow` (takes the rest of its row), `align` (`start |
   center | end`, inside that room) and `width` (a reserved width in characters of the text's own size, so a header cell
   and a column of figures share one width). Extra size: `xxs` (8 pt), the lines inside a dense grid cell.
-- Devices widgets words (planning#1399, phase 1). `showIf` on a container (`row | column | grid | list`): a flag field;
-  false or absent drops the node from the draw (no depth, no node in the bound). Inks `toneOn` (the ink the palette pairs
-  with the bound item's tone fill, else the accent's) and `accentOn` (the accent's); a role without a pair of its own
-  reads as its neighbour's (`live` as `info`, `favourite` as `danger`). A cut tree is logged once per design and size
-  class (design id, size class, counts of nodes dropped for depth / budget / refused while decoding).
-- A COMMAND comes only from data, never from the design document. Shape (also the value of a `device.run` bind, and the
-  optional `command` of a `readValues` answer): `{ deviceId, ref: { kind: 'device', deviceId } | { kind: 'action', actionId },
-  action, operand?: { kind: 'none' } | { kind: 'number', value } | { kind: 'text', value } | { kind: 'step', value },
+- Devices widgets words (planning#1399, phase 1). `showIf` on a container (`row | column | grid | list`) or on a size
+  tree's root: a flag field; false or absent leaves the node out of the draw (a hidden root draws nothing). A hidden node
+  is not drawn but is still counted in the bound (the bound runs on the static tree). Inks `toneOn` (the ink the palette
+  pairs with the bound item's tone fill, else the accent's) and `accentOn` (the accent's); a role without a pair of its own
+  reads as its neighbour's (`live` as `info`, `favourite` as `danger`). A cut tree is logged once per design id and size
+  class per process (design id, size class, counts of nodes dropped for depth / budget / refused while decoding).
+  Notices about a design (an unreadable controls field, a control with neither icon nor label, an inert device button) are
+  likewise written once per design, never once per render.
+- A COMMAND comes only from data, never from the design document. `ref` is the ONLY target (the hub derives the authority
+  from it). Shape (also the value of a `device.run` / `device.open` bind, and the optional `command` of a `readValues`
+  answer): `{ ref: { kind: 'device', deviceId } | { kind: 'action', actionId }, action,
+  operand?: { kind: 'none' } | { kind: 'number', value } | { kind: 'text', value } | { kind: 'step', value },
   guarded?: boolean }`. `step` is relative and resolved against the tile read at tap time. A command this build cannot read
-  is absent, and its button draws inert. Controls (`controls` leaf, a data field, not a document word): `buttons`, `stepper`
-  (minus, value text, plus) and `chips` (+ the id of the selected one), each button `{ id, icon?, label?, command? }`.
+  (an unknown `ref.kind`) is dropped and the reading kept; its button draws inert. `device.open` with an action ref is
+  refused (logged once, button inert). Device buttons (`device.run`, `device.open`) stay inert in the widget until Phase 2
+  lands the intents.
+- Controls (`controls` leaf, a data field, not a document word), wire `[Control]` with `Control` =
+  `{ kind: 'buttons', buttons: [Button] }` | `{ kind: 'stepper', minus: Button, value: string, plus: Button }` |
+  `{ kind: 'chips', chips: [Button], selected?: string }` and `Button` = `{ id, icon?, label?, command? }`. An unknown kind
+  or an unreadable item drops that control only, never the whole field; a button's unreadable `command` drops the command.
 - The calendar's `weekNumbers` option is on by default: a leading column of ISO 8601 week numbers in the month grid (the
   week of the row's Thursday), reserved as an empty cell in the weekday header so the letters stay over the day columns.
 - The preset fixtures in `Tests/Fixtures/presets/` are one file per template with every size class inside, not one file
