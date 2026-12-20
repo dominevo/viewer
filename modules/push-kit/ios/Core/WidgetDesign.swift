@@ -89,11 +89,15 @@ public struct WidgetCalendarOptions: Codable, Equatable, Hashable, Sendable {
   /// The calendars of each source; absent or empty = all.
   public let hub: [String]?
   public let phone: [String]?
+  /// A widget whose pick chose no calendar at all (a person's own configuration, not a hub design): it shows no event
+  /// and says where to choose, instead of falling back to "all".
+  public let nothingSelected: Bool
 
   public init(
     view: CalendarViewKind = .agenda, firstWeekday: CalendarFirstWeekday = .auto, weekNumbers: Bool = true,
-    palette: Palette = .calendar, hub: [String]? = nil, phone: [String]? = nil
+    palette: Palette = .calendar, hub: [String]? = nil, phone: [String]? = nil, nothingSelected: Bool = false
   ) {
+    self.nothingSelected = nothingSelected
     self.view = view
     self.firstWeekday = firstWeekday
     self.weekNumbers = weekNumbers
@@ -102,7 +106,7 @@ public struct WidgetCalendarOptions: Codable, Equatable, Hashable, Sendable {
     self.phone = phone
   }
 
-  private enum Key: String, CodingKey { case view, firstWeekday, weekNumbers, palette, hub, phone }
+  private enum Key: String, CodingKey { case view, firstWeekday, weekNumbers, palette, hub, phone, nothingSelected }
 
   public init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: Key.self)
@@ -112,6 +116,7 @@ public struct WidgetCalendarOptions: Codable, Equatable, Hashable, Sendable {
     palette = container.token(.palette, Palette.calendar)
     hub = container.optionalToken(.hub)
     phone = container.optionalToken(.phone)
+    nothingSelected = container.token(.nothingSelected, false)
   }
 }
 

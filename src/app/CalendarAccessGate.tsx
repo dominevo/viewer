@@ -37,7 +37,7 @@ export function CalendarAccessGate() {
       try {
         await (await import('dominevo-push-kit')).writeCalendarHub(slotHubKey)
       } catch (err) {
-        log.debug('app', 'calendar widget hub stamp failed', { error: err instanceof Error ? err.message : String(err) })
+        log.warn('app', 'calendar widget hub stamp failed', { error: err instanceof Error ? err.message : String(err) })
       }
     })()
   }, [slotHubKey])

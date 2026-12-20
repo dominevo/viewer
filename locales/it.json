@@ -5894,6 +5894,10 @@
         "calendarParamWeekday": "Primo giorno",
         "calendarViewType": "Vista del calendario",
         "calendarWeekdayType": "Primo giorno",
+        "calendarParamColours": "Colori",
+        "calendarColoursType": "Colori",
+        "calendarColoursCalendar": "Colori dei calendari",
+        "calendarColoursMono": "Colore unico",
         "calendarViewAgenda": "Agenda",
         "calendarViewWeek": "Settimana",
         "calendarViewMonth": "Mese",
@@ -5922,6 +5926,7 @@
     "calendar": {
       "empty": "Niente in programma",
       "notPaired": "Apri Dominevo per collegare l'hub",
+      "chooseCalendars": "Scegli i calendari nelle impostazioni del widget",
       "today": "Oggi",
       "allDay": "Tutto il giorno",
       "then": "poi",

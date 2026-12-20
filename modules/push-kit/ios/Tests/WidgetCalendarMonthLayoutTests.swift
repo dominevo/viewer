@@ -170,6 +170,33 @@ struct WidgetCalendarMonthLayoutTests {
     #expect(box(first[0])?.dim == true && box(first[4])?.dim == false)
   }
 
+  @Test("a two-digit week number always fits its reserved width: at least the widest digit twice, plus slack")
+  func weekNumberWidthFits() {
+    // 8 pt is the xxs size; the widest digit of the system font is about 0.62 of its size, medium weight a little more.
+    let reserved = DrawSlot.reservedPoints(characters: 2, textPoints: 8)
+    #expect(reserved >= 2 * 8 * 0.62 + 4, "two digits must not be cut to an ellipsis")
+    #expect(DrawSlot.reservedPoints(characters: 3, textPoints: 8) > reserved)
+    #expect(DrawSlot.reservedPoints(characters: 0, textPoints: 8) == 0)
+  }
+
+  @Test("the month header's previous and next arrows are a size up from the old ones, in a padded tap target")
+  func chevronsAreBig() throws {
+    let header = try #require(children(month()).first)
+    let buttons = nodes(header).compactMap { node -> (WidgetDraw)? in
+      if case .button(_, let child) = node, case .stack = child { return child }
+      return nil
+    }
+    var icons: [(String, WidgetSize)] = []
+    for child in buttons {
+      for inner in nodes(child) { if case .icon(let key, let size, _) = inner { icons.append((key, size)) } }
+      if case .stack(_, _, _, let box, _) = child, nodes(child).contains(where: { if case .icon = $0 { return true } else { return false } }) {
+        #expect(box.pad != .none, "an arrow without padding is a tap target the size of its glyph")
+      }
+    }
+    #expect(icons.map(\.0).sorted() == ["chevron-left", "chevron-right"])
+    #expect(icons.allSatisfy { $0.1 == .m }, "xs (14 pt) read as too small next to the Today pill")
+  }
+
   @Test("text slots survive being written back")
   func slotsRoundTrip() throws {
     let json = WidgetCalendarPresets.document(id: "cal", options: WidgetCalendarOptions(view: .month))
@@ -177,5 +204,88 @@ struct WidgetCalendarMonthLayoutTests {
     let data = try JSONEncoder().encode(design)
     let again = try JSONDecoder.widget().decode(WidgetDesign.self, from: data)
     #expect(again == design)
+  }
+}
+
+@Suite("Calendar widget selection")
+struct WidgetCalendarSelectionTests {
+  private func snapshot(_ config: CalendarWidgetConfig) -> CalendarSnapshot {
+    let calendar = utc()
+    let period = CalendarPeriods.period(kind: .month, now: now, offset: 0, calendar: calendar)
+    let events = [event("Meeting", day: 20)]
+    let load = CalendarLoad(calendars: [], reads: [period.rangeKey: .answered(events, truncated: false)], cached: [:], paired: true)
+    return CalendarSnapshot.make(
+      config: config, size: .large, offset: 0, now: now, calendar: calendar, locale: locale, load: load, phone: [], phoneRead: false)
+  }
+
+  @Test("no calendar picked anywhere shows no event and asks to choose, in both languages")
+  func nothingPickedShowsNothing() {
+    for (hub, phone) in [(nil, nil), ([], []), (nil, []), ([], nil)] as [([String]?, [String]?)] {
+      let config = CalendarWidgetConfig.picked(view: .month, hub: hub, phone: phone, firstWeekday: .auto)
+      let made = snapshot(config)
+      #expect(made.events.isEmpty)
+      #expect(made.banner == .chooseCalendars)
+    }
+    #expect(CalendarText.chooseCalendars(preferredLanguages: ["en"]) == "Choose calendars in the widget settings")
+    #expect(CalendarText.chooseCalendars(preferredLanguages: ["it-IT"]) == "Scegli i calendari nelle impostazioni del widget")
+  }
+
+  @Test("a widget that has a selection keeps its events, and an unpicked source keeps its old meaning")
+  func selectionUnaffected() {
+    let hubOnly = CalendarWidgetConfig.picked(view: .month, hub: ["c"], phone: [], firstWeekday: .auto)
+    #expect(hubOnly.phoneCalendarIds == nil && !hubOnly.selectsNothing)
+    let made = snapshot(hubOnly)
+    #expect(made.events.map(\.title) == ["Meeting"] && made.banner == .none)
+    #expect(snapshot(CalendarWidgetConfig.picked(view: .month, hub: ["other"], phone: nil, firstWeekday: .auto)).events.isEmpty)
+  }
+
+  @Test("the options carry the empty pick through the preset document, a hub design never sets it")
+  func optionsCarryTheFlag() throws {
+    let options = WidgetCalendarOptions(view: .month, hub: [], phone: [], nothingSelected: true)
+    let data = try JSONEncoder().encode(options)
+    #expect(try JSONDecoder().decode(WidgetCalendarOptions.self, from: data).nothingSelected)
+    #expect(!WidgetCalendarOptions().nothingSelected)
+  }
+}
+
+@Suite("Calendar widget colours")
+struct WidgetCalendarColoursTests {
+  private func chipFills(_ palette: WidgetCalendarOptions.Palette) -> [DrawInk] {
+    let calendar = utc()
+    func coloured(_ title: String, hex: String) -> CalendarEventItem {
+      let start = calendar.date(from: DateComponents(year: 2026, month: 5, day: 20, hour: 9))!
+      return CalendarEventItem(
+        id: title, calendarId: title, source: .hub, title: title, start: start, end: start.addingTimeInterval(3600), allDay: false, colorHex: hex)
+    }
+    let events = [coloured("Meeting", hex: "#336699"), coloured("Dentist", hex: "#993366")]
+    let options = WidgetCalendarOptions(view: .month, palette: palette)
+    let design = WidgetCalendarPresets.design(id: "cal", options: options)
+    let period = CalendarPeriods.period(kind: .month, now: now, offset: 0, calendar: calendar)
+    let load = CalendarLoad(calendars: [], reads: [period.rangeKey: .answered(events, truncated: false)], cached: [:], paired: true)
+    let snapshot = CalendarSnapshot.make(
+      config: CalendarWidgetConfig(view: .month), size: .large, offset: 0, now: now, calendar: calendar, locale: locale, load: load,
+      phone: [], phoneRead: false)
+    let data = WidgetData().with(calendar: "cal", snapshot: snapshot, options: options, now: now, calendar: calendar, locale: locale, languages: en)
+    let draw = WidgetInterpreter(design: design, data: data, locale: locale, languages: en).draw(.large)
+    // A chip is the soft rectangle that carries an event title.
+    return nodes(draw).compactMap { node -> DrawInk? in
+      guard case .stack(_, _, _, let box, let kids) = node, box.soft, box.shape == .rect, let fill = box.fill else { return nil }
+      return kids.contains { nodes($0).contains { slot($0)?.1 == "Meeting" || slot($0)?.1 == "Dentist" } } ? fill : nil
+    }
+  }
+
+  @Test("the calendars' own colours keep one ink per calendar")
+  func calendarColours() {
+    let fills = chipFills(.calendar)
+    #expect(Set(fills.map { "\($0)" }).count == 2)
+    #expect(fills.contains(.hex("#336699")) && fills.contains(.hex("#993366")))
+  }
+
+  @Test("the single colour inks every chip alike, from the palette and not from an event")
+  func singleColour() {
+    let fills = chipFills(.mono)
+    #expect(fills.count == 2)
+    #expect(Set(fills.map { "\($0)" }).count == 1)
+    #expect(!fills.contains { if case .hex = $0 { return true } else { return false } })
   }
 }

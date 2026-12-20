@@ -5,10 +5,15 @@ public enum CalendarBanner: Equatable, Sendable {
   case none
   /// No hub credential and no phone calendar: there is nothing to draw until the app pairs.
   case notPaired
+  /// The configuration selects no calendar at all, so no event is drawn: the line says where to choose them.
+  case chooseCalendars
   /// The hub did not answer: the events are the ones of the last answer, at this time.
   case updatedAt(Date)
 
-  public static func resolve(paired: Bool, phoneRead: Bool, hub: CalendarHubFreshness) -> CalendarBanner {
+  public static func resolve(
+    paired: Bool, phoneRead: Bool, hub: CalendarHubFreshness, nothingSelected: Bool = false
+  ) -> CalendarBanner {
+    if nothingSelected { return .chooseCalendars }
     if !paired && !phoneRead { return .notPaired }
     if case .stale(let at) = hub { return .updatedAt(at) }
     return .none
@@ -22,6 +27,10 @@ public enum CalendarText {
 
   public static func notPaired(preferredLanguages: [String] = Locale.preferredLanguages) -> String {
     NativeText.text("calendar.notPaired", [:], preferredLanguages: preferredLanguages)
+  }
+
+  public static func chooseCalendars(preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    NativeText.text("calendar.chooseCalendars", [:], preferredLanguages: preferredLanguages)
   }
 
   public static func today(preferredLanguages: [String] = Locale.preferredLanguages) -> String {
@@ -85,6 +94,7 @@ public enum CalendarText {
     switch banner {
     case .none: return nil
     case .notPaired: return notPaired(preferredLanguages: preferredLanguages)
+    case .chooseCalendars: return chooseCalendars(preferredLanguages: preferredLanguages)
     case .updatedAt(let at):
       return updatedAt(at, calendar: calendar, locale: locale, preferredLanguages: preferredLanguages)
     }

@@ -219,7 +219,7 @@ struct WidgetDrawView: View {
     }
   }
 
-  /// A text in its slot: a reserved width (a digit is about 0.66 of the size wide), or the rest of the row.
+  /// A text in its slot: a reserved width (`DrawSlot.reservedPoints`), or the rest of the row.
   private func placed(_ view: AnyView, in slot: DrawSlot) -> AnyView {
     let alignment: Alignment
     switch slot.align {
@@ -228,7 +228,8 @@ struct WidgetDrawView: View {
     case .end: alignment = .trailing
     }
     if slot.grow { return AnyView(view.frame(maxWidth: .infinity, alignment: alignment)) }
-    return AnyView(view.frame(width: CGFloat(slot.width) * WidgetScale.text(slot.size) * 0.66, alignment: alignment))
+    let points = DrawSlot.reservedPoints(characters: slot.width, textPoints: Double(WidgetScale.text(slot.size)))
+    return AnyView(view.frame(width: CGFloat(points), alignment: alignment))
   }
 
   /// A box's room first (it takes what the parent has left), then its padding, fill and outline around that room: a

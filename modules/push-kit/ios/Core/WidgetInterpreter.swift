@@ -30,6 +30,15 @@ public struct DrawSlot: Equatable, Sendable {
   public let grow: Bool
   public let align: WidgetAlign
   public let size: WidgetSize
+
+  /// The width, in points, a `width`-character slot reserves at a text of `textPoints`. The widest digit of the system
+  /// font is about 0.62 of its size and a medium weight is wider still, so a character is given 0.7 and the slot half a
+  /// size of slack: a two-digit week number is always drawn in full, never cut to an ellipsis (planning#1399). The
+  /// header's blank cell uses the same rule, so the letters stay over the days.
+  public static func reservedPoints(characters: Int, textPoints: Double) -> Double {
+    guard characters > 0 else { return 0 }
+    return Double(characters) * textPoints * 0.7 + textPoints * 0.5
+  }
 }
 
 public struct DrawTimelineItem: Equatable, Sendable {

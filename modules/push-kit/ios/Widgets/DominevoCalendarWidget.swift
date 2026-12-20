@@ -32,6 +32,18 @@ enum FirstWeekdayOption: String, AppEnum {
   var value: CalendarFirstWeekday { CalendarFirstWeekday(rawValue: rawValue) ?? .auto }
 }
 
+/// Each event in its calendar's own colour, or every event in the one accent of the generated palette.
+enum CalendarColoursOption: String, AppEnum {
+  case calendar, single
+
+  static let typeDisplayRepresentation: TypeDisplayRepresentation = "Colours"
+  static let caseDisplayRepresentations: [CalendarColoursOption: DisplayRepresentation] = [
+    .calendar: "Calendar colours", .single: "Single colour",
+  ]
+
+  var palette: WidgetCalendarOptions.Palette { self == .single ? .mono : .calendar }
+}
+
 struct HubCalendarEntity: AppEntity {
   static let typeDisplayRepresentation: TypeDisplayRepresentation = "Hub calendars"
   static var defaultQuery = HubCalendarQuery()
@@ -70,7 +82,10 @@ enum CalendarCatalog {
 
   private static func allHub() async -> [CalendarInfo] {
     let store = CalendarStore.appGroup()
+    // Each silent way to an empty list says why (a reason only, never a name): no shared container, no stamped file.
+    if store == nil { logPicker("calendar picker no app group") }
     let file = store?.load()
+    if let file, file.slot == nil, file.calendars.isEmpty { logPicker("calendar picker file empty or unreadable") }
     if let access = DesignHub.access(preferredSlot: file?.slot, trace: "calendar picker") {
       let source = HubCalendarSource(credentials: access.credentials, calendar: .current, onCredentialRefused: access.onRefused)
       let probe = await source.calendarsProbe()
@@ -81,7 +96,15 @@ enum CalendarCatalog {
         return fresh
       }
     }
-    return file?.calendars ?? []
+    let cached = file?.calendars ?? []
+    DesignHub.log.info("calendar picker cached fallback", ["count": cached.count, "hidden": cached.filter { !$0.visible }.count])
+    DesignHub.log.flush()
+    return cached
+  }
+
+  private static func logPicker(_ line: String) {
+    DesignHub.log.warning(line, [:])
+    DesignHub.log.flush()
   }
 
   static func phone() -> [CalendarInfo] { PhoneCalendars.calendars() }
@@ -112,21 +135,19 @@ struct CalendarWidgetIntent: WidgetConfigurationIntent {
   static let description = IntentDescription("Your next events, from the hub and the iPhone.")
 
   @Parameter(title: "Calendar view", default: .agenda) var view: CalendarViewOption
-  /// Empty or unset: every calendar of the hub.
+  /// Empty or unset: no calendar of the hub.
   @Parameter(title: "Hub calendars") var hubCalendars: [HubCalendarEntity]?
-  /// Empty or unset: every calendar of the phone.
+  /// Empty or unset: no calendar of the phone.
   @Parameter(title: "iPhone calendars") var phoneCalendars: [PhoneCalendarEntity]?
   @Parameter(title: "First weekday", default: .auto) var firstWeekday: FirstWeekdayOption
+  @Parameter(title: "Colours", default: .calendar) var colours: CalendarColoursOption
 
   init() {}
 
   var config: CalendarWidgetConfig {
-    CalendarWidgetConfig(
-      view: view.kind, hubCalendarIds: Self.ids(hubCalendars?.map(\.id)), phoneCalendarIds: Self.ids(phoneCalendars?.map(\.id)),
-      firstWeekday: firstWeekday.value)
+    CalendarWidgetConfig.picked(
+      view: view.kind, hub: hubCalendars?.map(\.id), phone: phoneCalendars?.map(\.id), firstWeekday: firstWeekday.value)
   }
-
-  private static func ids(_ ids: [String]?) -> [String]? { (ids?.isEmpty ?? true) ? nil : ids }
 }
 
 // MARK: Timeline
@@ -143,7 +164,8 @@ struct CalendarProvider: AppIntentTimelineProvider {
   func timeline(for configuration: CalendarWidgetIntent, in context: Context) async -> Timeline<DesignEntry> {
     let config = configuration.config
     let options = WidgetCalendarOptions(
-      view: config.view, firstWeekday: config.firstWeekday, palette: .calendar, hub: config.hubCalendarIds, phone: config.phoneCalendarIds)
+      view: config.view, firstWeekday: config.firstWeekday, palette: configuration.colours.palette, hub: config.hubCalendarIds, phone: config.phoneCalendarIds,
+      nothingSelected: config.selectsNothing)
     let design = WidgetCalendarPresets.design(id: "calendar", options: options)
     // The offset a placed widget already holds is kept under the configuration's own key, as before.
     return await DesignTimeline.build(design, offsetKey: config.key, family: context.family)

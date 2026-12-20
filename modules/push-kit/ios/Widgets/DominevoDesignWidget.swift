@@ -137,7 +137,8 @@ enum DesignCalendar {
   }
 
   static func config(_ options: WidgetCalendarOptions) -> CalendarWidgetConfig {
-    CalendarWidgetConfig(
+    if options.nothingSelected { return CalendarWidgetConfig(view: options.view, hubCalendarIds: [], phoneCalendarIds: [], firstWeekday: options.firstWeekday) }
+    return CalendarWidgetConfig(
       view: options.view, hubCalendarIds: (options.hub?.isEmpty ?? true) ? nil : options.hub,
       phoneCalendarIds: (options.phone?.isEmpty ?? true) ? nil : options.phone, firstWeekday: options.firstWeekday)
   }

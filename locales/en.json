@@ -5894,6 +5894,10 @@
         "calendarParamWeekday": "First weekday",
         "calendarViewType": "Calendar view",
         "calendarWeekdayType": "First weekday",
+        "calendarParamColours": "Colours",
+        "calendarColoursType": "Colours",
+        "calendarColoursCalendar": "Calendar colours",
+        "calendarColoursMono": "Single colour",
         "calendarViewAgenda": "Agenda",
         "calendarViewWeek": "Week",
         "calendarViewMonth": "Month",
@@ -5922,6 +5926,7 @@
     "calendar": {
       "empty": "Nothing scheduled",
       "notPaired": "Open Dominevo to connect the hub",
+      "chooseCalendars": "Choose calendars in the widget settings",
       "today": "Today",
       "allDay": "All day",
       "then": "then",

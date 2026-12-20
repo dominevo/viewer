@@ -58,8 +58,13 @@ public enum WidgetCalendarPresets {
     #"{"kind":"text","text":"","size":"\#(size)"\#(extra)}"#
   }
 
-  private static func chevron(_ action: String, _ key: String) -> String {
-    #"{"kind":"button","action":"\#(action)","child":{"kind":"icon","key":"\#(key)","size":"xs","ink":"muted"}}"#
+  /// A previous / next arrow: an icon a size up from the title's pill text, in a box that pads it to a comfortable tap
+  /// target (the icon size plus the padding on each side).
+  private static func chevron(_ action: String, _ key: String, size: String = "m", pad: String = "s") -> String {
+    """
+    {"kind":"button","action":"\(action)","child":{"kind":"row","pad":"\(pad)","children":[
+     {"kind":"icon","key":"\(key)","size":"\(size)","ink":"muted"}]}}
+    """
   }
 
   /// The title row. The sizes the room has: the title with Today and both chevrons on its right (previous, Today, next),
@@ -68,11 +73,11 @@ public enum WidgetCalendarPresets {
     if compact {
       return """
         {"kind":"row","space":"s","align":"center","children":[
-         \(chevron("calendar.previous", "chevron-left")),
+         \(chevron("calendar.previous", "chevron-left", size: "s", pad: "xs")),
          {"kind":"spacer"},
          {"kind":"button","action":"calendar.today","child":\(text("cal.title", size: "s", weight: "semibold", extra: #","shrink":true"#))},
          {"kind":"spacer"},
-         \(chevron("calendar.next", "chevron-right"))]}
+         \(chevron("calendar.next", "chevron-right", size: "s", pad: "xs"))]}
         """
     }
     return """

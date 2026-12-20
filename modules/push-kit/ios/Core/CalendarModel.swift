@@ -145,7 +145,21 @@ public struct CalendarWidgetConfig: Codable, Equatable, Sendable {
     return "\(view.rawValue)|h:\(list(hubCalendarIds))|p:\(list(phoneCalendarIds))|w:\(firstWeekday.rawValue)"
   }
 
-  /// Keeps the events of a selected calendar. `nil` keeps a whole source.
+  /// The configuration of a person's own picks. A source with none picked keeps every calendar of it while the other
+  /// has picks; with none picked in either, nothing is chosen (both lists empty) and no event is drawn.
+  public static func picked(view: CalendarViewKind, hub: [String]?, phone: [String]?, firstWeekday: CalendarFirstWeekday) -> CalendarWidgetConfig {
+    let hubIds = (hub?.isEmpty ?? true) ? nil : hub
+    let phoneIds = (phone?.isEmpty ?? true) ? nil : phone
+    if hubIds == nil && phoneIds == nil {
+      return CalendarWidgetConfig(view: view, hubCalendarIds: [], phoneCalendarIds: [], firstWeekday: firstWeekday)
+    }
+    return CalendarWidgetConfig(view: view, hubCalendarIds: hubIds, phoneCalendarIds: phoneIds, firstWeekday: firstWeekday)
+  }
+
+  /// Both sources carry an explicit, empty selection: nothing is chosen, so nothing is drawn.
+  public var selectsNothing: Bool { (hubCalendarIds?.isEmpty ?? false) && (phoneCalendarIds?.isEmpty ?? false) }
+
+  /// Keeps the events of a selected calendar. `nil` keeps a whole source; an empty list keeps none of it.
   public func filter(_ events: [CalendarEventItem]) -> [CalendarEventItem] {
     events.filter { event in
       let selected = event.source == .hub ? hubCalendarIds : phoneCalendarIds
