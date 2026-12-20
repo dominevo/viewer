@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { WidgetDesignV2Schema } from '../../widget-design-v2.js'
+import { WidgetDesignSchema } from '@dominevo/types/client'
 import { kindsOf, treesFor } from '../widget-preset-trees.js'
 
 import {
@@ -26,7 +26,7 @@ const bound = (draft: WidgetDraft, label?: string): WidgetDraft => ({
 describe('designFromDraft', () => {
   it('writes a v2 design: sources, style and one tree per family', () => {
     const design = designFromDraft({ ...bound(newDraft('w1')), template: 'value', unit: 'kWh', precision: 1, color: 'live', icon: 'gauge' as never })
-    expect(WidgetDesignV2Schema.safeParse(design).success).toBe(true)
+    expect(WidgetDesignSchema.safeParse(design).success).toBe(true)
     expect(design.version).toBe(2)
     expect(design.sources).toEqual([{ key: 'main', kind: 'device', deviceId: 7, cap: 'sensor', path: 'level', format: { unit: 'kWh', precision: 1 } }])
     expect(design.style).toEqual({ colorRole: 'live', icon: 'gauge' })
@@ -64,7 +64,7 @@ describe('designFromDraft', () => {
   it('keeps the caption of a row, at most four rows, one value per row in the medium tree', () => {
     const rows = [1, 2, 3, 4, 5].map((deviceId) => ({ key: 'main', deviceId, label: `r${String(deviceId)}` }))
     const design = designFromDraft({ ...newDraft('w1'), name: 'M', template: 'multi', bindings: rows })
-    expect(design.sources.map((s) => s.label)).toEqual(['r1', 'r2', 'r3', 'r4'])
+    expect(design.sources.map((s) => ('label' in s ? s.label : undefined))).toEqual(['r1', 'r2', 'r3', 'r4'])
     expect(design.sources.map((s) => s.key)).toEqual(['a', 'b', 'c', 'd'])
     expect([...kindsOf(design.sizes.medium)]).toContain('value')
     expect(JSON.stringify(design.sizes.medium).match(/"bind":"[a-d]"/g)).toHaveLength(4)

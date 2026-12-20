@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import type { WidgetFamily } from '@dominevo/types/client'
+import type { WidgetFamily } from './widget-templates.js'
 
 import { indexResolved } from '../../components/device-value-picker/device-value-picker-model.js'
 import { useResolvedDevices } from '../../components/device-value-picker/use-device-search.js'

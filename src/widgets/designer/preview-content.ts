@@ -9,7 +9,7 @@ import { MULTI_ROW_LIMIT, colorChoiceOf, WIDGET_COLOR_CHOICES } from './widget-d
 import { iconKeyForDeviceType } from '../../accessories/accessory-icon-keys.js'
 import type { PaletteRoleId } from '../../theme/palette-roles.js'
 import { parseFixed, type DraftBinding, type WidgetDraft } from './widget-draft.js'
-import type { WidgetFamily, WidgetTemplate } from '@dominevo/types/client'
+import type { WidgetFamily, WidgetTemplate } from './widget-templates.js'
 import type { IconKey } from '@dominevo/types'
 
 /** Shown where there is no reading. */

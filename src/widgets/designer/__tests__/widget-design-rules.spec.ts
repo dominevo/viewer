@@ -5,7 +5,8 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { DeviceType, WIDGET_FAMILIES, WIDGET_TEMPLATES, type WidgetFamily } from '@dominevo/types/client'
+import { DeviceType } from '@dominevo/types/client'
+import { WIDGET_FAMILIES, WIDGET_TEMPLATES, type WidgetFamily } from '../widget-templates.js'
 
 import { PALETTE_ROLES } from '../../../theme/palette-roles.js'
 import {

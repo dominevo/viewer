@@ -2,7 +2,7 @@ import React from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import Svg, { Path } from 'react-native-svg'
 import { useTranslation } from 'react-i18next'
-import type { WidgetFamily } from '@dominevo/types/client'
+import type { WidgetFamily } from './widget-templates.js'
 
 import { CatalogIcon } from '../../components/CatalogIcon.js'
 import { Camera } from '../../lib/icons.js'

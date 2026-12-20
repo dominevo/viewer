@@ -1,7 +1,7 @@
 /**
  * What a designer Save does, as pure rules: whether the list may be written yet, and the list a draft makes.
  */
-import { WidgetDesignV2Schema } from '../widget-design-v2.js'
+import { WidgetDesignSchema, widgetDesignBoundsViolation } from '@dominevo/types/client'
 import type { AccountSyncStatus } from '../../account/account-settings-sync.js'
 import { designFromDraft, listWithDesign, type WidgetDraft } from './widget-draft.js'
 
@@ -28,7 +28,8 @@ export type SavePlan =
 export function planSave(raw: unknown, ready: boolean, draft: WidgetDraft): SavePlan {
   if (!ready) return { kind: 'notReady' }
   const record = designFromDraft(draft)
-  if (!WidgetDesignV2Schema.safeParse(record).success) return { kind: 'invalid' }
+  const parsed = WidgetDesignSchema.safeParse(record)
+  if (!parsed.success || widgetDesignBoundsViolation(parsed.data) !== null) return { kind: 'invalid' }
   return { kind: 'ok', list: listWithDesign(raw, record) }
 }
 

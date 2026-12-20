@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
-import { WIDGET_TEMPLATES, type WidgetTemplate } from '@dominevo/types/client'
+import { WIDGET_TEMPLATES, type WidgetTemplate } from './widget-templates.js'
 import type { IconKey } from '@dominevo/types'
 
 import { CAMERA_REQUIRES } from '../../components/device-value-picker/picked-devices.js'

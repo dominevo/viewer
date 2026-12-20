@@ -15,7 +15,8 @@
  */
 import { create } from 'zustand'
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { WIDGET_DESIGNS_LIST_MAX, WidgetDesignV2Schema, type WidgetDesignV2 } from '../widgets/widget-design-v2.js'
+import { WidgetDesignSchema } from '@dominevo/types/client'
+import type { WidgetDesign } from '@dominevo/types'
 import { log } from '../lib/logger.js'
 import { onServerScopeChange, scopedStorageKey, whenServerScoped } from './server-scope.js'
 
@@ -23,12 +24,13 @@ import { onServerScopeChange, scopedStorageKey, whenServerScoped } from './serve
 export const WIDGET_DESIGNS_STORAGE_KEY = 'dominevo.v2.widget-designs'
 
 /** The most designs one list holds. */
-export const WIDGET_DESIGNS_MAX = WIDGET_DESIGNS_LIST_MAX
+// The hub publishes this bound only inside WidgetDesignListSchema (`.max(64)`), not as a constant.
+export const WIDGET_DESIGNS_MAX = 64
 
-export const NO_WIDGET_DESIGNS: readonly WidgetDesignV2[] = Object.freeze([])
+export const NO_WIDGET_DESIGNS: readonly WidgetDesign[] = Object.freeze([])
 
 export interface ValidDesigns {
-  readonly designs: readonly WidgetDesignV2[]
+  readonly designs: readonly WidgetDesign[]
   /** How many entries of the raw value this build cannot draw. */
   readonly dropped: number
 }
@@ -37,10 +39,10 @@ export interface ValidDesigns {
 export function validDesigns(raw: unknown): ValidDesigns {
   if (raw === undefined) return { designs: NO_WIDGET_DESIGNS, dropped: 0 }
   if (!Array.isArray(raw)) return { designs: NO_WIDGET_DESIGNS, dropped: 1 }
-  const valid: WidgetDesignV2[] = []
+  const valid: WidgetDesign[] = []
   const reasons = new Set<string>()
   for (const entry of raw) {
-    const parsed = WidgetDesignV2Schema.safeParse(entry)
+    const parsed = WidgetDesignSchema.safeParse(entry)
     if (!parsed.success) {
       reasons.add(parsed.error.issues[0]?.path.join('.') || 'shape')
     } else if (valid.length < WIDGET_DESIGNS_MAX) {

@@ -2,19 +2,25 @@
  * The preset trees of the designer's templates (planning#1399): the same trees as the schema doc's "preset trees per preset id"
  * list and `modules/push-kit/ios/Tests/Fixtures/presets/`, built for the sources a draft makes. Pure.
  */
-import type { WidgetFamily, WidgetTemplate } from '@dominevo/types/client'
-import type { WidgetNodeJson } from '../widget-design-v2.js'
+import type { WidgetFamily, WidgetTemplate } from './widget-templates.js'
+import type { WidgetNode } from '@dominevo/types'
 
-type Trees = Partial<Record<WidgetFamily, WidgetNodeJson>>
+type Trees = Partial<Record<WidgetFamily, WidgetNode>>
 
-const text = (bind: string, size: string, extra: Readonly<Record<string, unknown>> = {}): WidgetNodeJson => ({ kind: 'text', bind, size, ...extra })
-const icon = (size: string, extra: Readonly<Record<string, unknown>> = {}): WidgetNodeJson => ({ kind: 'icon', bind: 'design.icon', size, ...extra })
-const value = (bind: string, size: string): WidgetNodeJson => ({ kind: 'value', bind, size, weight: 'semibold' })
-const name = (size = 's'): WidgetNodeJson => text('design.name', size, { ink: 'muted' })
-const column = (children: readonly WidgetNodeJson[], extra: Readonly<Record<string, unknown>> = {}): WidgetNodeJson => ({ kind: 'column', children, ...extra })
-const row = (children: readonly WidgetNodeJson[], extra: Readonly<Record<string, unknown>> = {}): WidgetNodeJson => ({ kind: 'row', children, ...extra })
-const SPACER: WidgetNodeJson = { kind: 'spacer' }
-const card = { pad: 'm', space: 'xs' }
+type NodeOf<K extends WidgetNode['kind']> = Extract<WidgetNode, { readonly kind: K }>
+type TextNode = NodeOf<'text'>
+type Size = NonNullable<TextNode['size']>
+/** The optional props of a node kind, minus the ones the helper below fills itself. */
+type Extra<K extends WidgetNode['kind'], Own extends string> = Partial<Omit<NodeOf<K>, 'kind' | Own>>
+
+const text = (bind: string, size: Size, extra: Extra<'text', 'bind' | 'size'> = {}): WidgetNode => ({ kind: 'text', bind, size, ...extra })
+const icon = (size: Size, extra: Extra<'icon', 'bind' | 'size'> = {}): WidgetNode => ({ kind: 'icon', bind: 'design.icon', size, ...extra })
+const value = (bind: string, size: Size): WidgetNode => ({ kind: 'value', bind, size, weight: 'semibold' })
+const name = (size: Size = 's'): WidgetNode => text('design.name', size, { ink: 'muted' })
+const column = (children: WidgetNode[], extra: Extra<'column', 'children'> = {}): WidgetNode => ({ kind: 'column', children, ...extra })
+const row = (children: WidgetNode[], extra: Extra<'row', 'children'> = {}): WidgetNode => ({ kind: 'row', children, ...extra })
+const SPACER: WidgetNode = { kind: 'spacer' }
+const card: Extra<'column', 'children'> = { pad: 'm', space: 'xs' }
 
 function deviceState(): Trees {
   const state = text('main.text', 'l', { weight: 'semibold', lines: 2, shrink: true })
@@ -38,7 +44,7 @@ function valueTemplate(): Trees {
 }
 
 function gauge(): Trees {
-  const ring = (size: string, centerSize: string, extra: Readonly<Record<string, unknown>> = {}): WidgetNodeJson => ({
+  const ring = (size: Size, centerSize: Size, extra: Extra<'text', 'bind' | 'size'> = {}): WidgetNode => ({
     kind: 'gauge', bind: 'main', style: 'ring', size, ink: 'accent', center: text('main.number', centerSize, extra),
   })
   return {
@@ -55,7 +61,7 @@ function camera(): Trees {
   return { small: picture, medium: picture }
 }
 
-const labelled = (key: string, size: string): WidgetNodeJson =>
+const labelled = (key: string, size: Size): WidgetNode =>
   row([text(`${key}.label`, size, { ink: 'muted' }), SPACER, value(key, size)], { space: 's' })
 
 function multi(keys: readonly string[]): Trees {
