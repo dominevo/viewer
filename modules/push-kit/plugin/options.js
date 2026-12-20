@@ -414,6 +414,9 @@ const WIDGET_PARAMETER_KEYS = [
   "metricEndTime",
   "metricProgress",
   "metricEnergy",
+  "parameterHubCalendars",
+  "calendarIntentTitle",
+  "calendarIntentDescription",
 ];
 
 /**
@@ -607,7 +610,8 @@ function widgetSpecs(options) {
       name: options.watchWidgetsName,
       bundleSuffix: options.watchWidgetsBundleSuffix,
       // The complication reads the same hub client pieces as the watch app (request builders, decoders, strings).
-      folders: ["Core", "WatchCore", "WatchUI", "WatchWidgets"],
+      // `WidgetViews` is the engine's SwiftUI host: the calendar complications are presets drawn by it.
+      folders: ["Core", "WatchCore", "WatchUI", "WidgetViews", "WatchWidgets"],
       // The launcher's mark, an image set the plugin writes from the watch icon. Its own file name: the project
       // refuses a second reference to the watch app's `Assets.xcassets`.
       assetCatalog: WIDGET_ASSET_CATALOG,

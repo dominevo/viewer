@@ -372,7 +372,7 @@ struct DesignEntryView: View {
         let interpreter = WidgetInterpreter(design: design, data: entry.data)
         let draw = interpreter.draw(entry.sizeClass)
         let accessory = DesignCalendar.isLockScreen(entry.sizeClass)
-        tapTarget(design, content: WidgetDrawView(draw: draw, offsetKey: entry.offsetKey).padding(accessory ? 0 : 2))
+        tapTarget(design, content: WidgetDrawView(draw: draw, action: arrow).padding(accessory ? 0 : 2))
           .containerBackground(for: .widget) {
             WidgetBackdrop.view(interpreter: interpreter, draw: draw, scheme: colorScheme, accessory: accessory)
           }
@@ -382,6 +382,17 @@ struct DesignEntryView: View {
           .containerBackground(.fill.tertiary, for: .widget)
       }
     }
+  }
+
+  /// The calendar's chevrons and "Today": each moves the offset this entry keeps.
+  private func arrow(_ action: WidgetAction, _ child: AnyView) -> AnyView {
+    let intent: MoveCalendarIntent
+    switch action {
+    case .calendarPrevious: intent = MoveCalendarIntent(configKey: entry.offsetKey, delta: -1, today: false)
+    case .calendarNext: intent = MoveCalendarIntent(configKey: entry.offsetKey, delta: 1, today: false)
+    case .calendarToday: intent = MoveCalendarIntent(configKey: entry.offsetKey, delta: 0, today: true)
+    }
+    return AnyView(Button(intent: intent) { child }.buttonStyle(.plain))
   }
 
   /// The tap: an App Intent button for a primary action a widget may run, the widget URL otherwise (which opens the

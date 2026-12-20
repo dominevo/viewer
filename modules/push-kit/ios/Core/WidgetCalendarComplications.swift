@@ -1,0 +1,127 @@
+import Foundation
+
+// The watch calendar complications as PRESETS of the widget engine (planning#1386): the same calendar source the phone
+// widget runs on, a different layout per watch family. There is no complication renderer; a family without a tree here
+// is a family the complication does not offer.
+
+public enum WidgetCalendarComplications {
+  public enum Kind: String, CaseIterable, Sendable {
+    case nextEvent
+
+    /// The WidgetKit kind of the complication.
+    public var widgetKind: String {
+      switch self {
+      case .nextEvent: return "DominevoWatchCalendarNext"
+      }
+    }
+
+    /// The families this complication draws.
+    public var families: [WidgetSizeClass] {
+      switch self {
+      case .nextEvent: return [.accessoryRectangular, .accessoryInline]
+      }
+    }
+  }
+
+  /// How far ahead a timeline draws entries; the system reloads it by then anyway.
+  public static let horizon: TimeInterval = 12 * 3600
+  /// The most entries one timeline carries.
+  public static let maxEntries = 72
+
+  /// When the face changes by itself: now, and every moment an event starts or ends inside the horizon (the "next" event
+  /// moves on at those instants, so each gets its own entry and nothing waits for a reload).
+  public static func entryDates(_ kind: Kind, events: [CalendarEventItem], now: Date) -> [Date] {
+    let limit = now.addingTimeInterval(horizon)
+    let edges = events.filter { !$0.allDay }.flatMap { [$0.start, $0.end] }.filter { $0 > now && $0 <= limit }
+    return Array(([now] + Set(edges).sorted()).prefix(maxEntries))
+  }
+
+  /// What a complication draws at `now`, from what the sources answered: the lock-screen snapshot (the next seven days,
+  /// the calendars the pick selected) run through the calendar source of the engine. A hub that did not answer leaves
+  /// the cached events in the load, so an offline watch keeps drawing the last ones it knew.
+  public static func data(
+    options: WidgetCalendarOptions, load: CalendarLoad, now: Date, calendar: Calendar, locale: Locale,
+    languages: [String] = Locale.preferredLanguages
+  ) -> WidgetData {
+    let snapshot = CalendarSnapshot.lockScreen(
+      config: CalendarWidgetConfig(
+        view: .agenda, hubCalendarIds: (options.hub?.isEmpty ?? true) ? nil : options.hub, phoneCalendarIds: nil,
+        firstWeekday: options.firstWeekday),
+      now: now, calendar: calendar, locale: locale, load: load, phone: [], phoneRead: false)
+    return WidgetData().with(calendar: "cal", snapshot: snapshot, options: options, now: now, calendar: calendar, locale: locale, languages: languages)
+  }
+
+  /// The events a load holds for the agenda period at `now`: what the entry dates are worked out from.
+  public static func events(load: CalendarLoad, now: Date, calendar: Calendar) -> [CalendarEventItem] {
+    let period = CalendarPeriods.period(kind: .agenda, now: now, offset: 0, calendar: calendar)
+    return CalendarLayout.merge(hub: load.reads[period.rangeKey] ?? .unanswered, cached: load.cached[period.rangeKey], phone: []).events
+  }
+
+  public static func design(_ kind: Kind, options: WidgetCalendarOptions) -> WidgetDesign {
+    // The preset is data this file wrote: a failure here is a bug the specs catch, never a runtime state.
+    guard let design = try? JSONDecoder.widget().decode(WidgetDesign.self, from: Data(document(kind, options: options).utf8))
+    else { return WidgetDesign(id: kind.rawValue, name: kind.rawValue, families: [], sources: [], sizes: [:]) }
+    return design
+  }
+
+  public static func document(_ kind: Kind, options: WidgetCalendarOptions) -> String {
+    let trees = trees(kind).map { "\"\($0.key.rawValue)\":\($0.value)" }.sorted().joined(separator: ",")
+    return """
+      {"version":2,"id":"watch-calendar-\(kind.rawValue)","name":"\(kind.rawValue)",
+       "families":[\(kind.families.map { "\"\($0.rawValue)\"" }.joined(separator: ","))],
+       "sources":[{"key":"cal","kind":"calendar","calendar":\(encode(options))}],
+       "style":{"icon":"calendar"},"tap":"open-app","sizes":{\(trees)}}
+      """
+  }
+
+  private static func encode(_ options: WidgetCalendarOptions) -> String {
+    guard let data = try? JSONEncoder().encode(options), let text = String(data: data, encoding: .utf8) else { return "{}" }
+    return text
+  }
+
+  private static func trees(_ kind: Kind) -> [WidgetSizeClass: String] {
+    switch kind {
+    case .nextEvent: return [.accessoryRectangular: nextRectangular, .accessoryInline: nextInline]
+    }
+  }
+
+  // MARK: Pieces
+
+  private static func text(_ bind: String, size: String = "s", weight: String = "regular", ink: String = "foreground", extra: String = "") -> String {
+    #"{"kind":"text","bind":"\#(bind)","size":"\#(size)","weight":"\#(weight)","ink":"\#(ink)"\#(extra)}"#
+  }
+
+  private static let shrink = #","shrink":true"#
+
+  private static var empty: String { text("cal.emptyText", size: "xs", ink: "muted") }
+
+  // MARK: Next event
+
+  /// The header, then the next event: its calendar colour as a bar, the title, and the time range.
+  private static var nextRectangular: String {
+    """
+    {"kind":"column","space":"xs","children":[
+     {"kind":"row","space":"xs","align":"center","children":[
+       {"kind":"icon","key":"calendar","size":"xs","ink":"primary"},
+       \(text("cal.nextLabel", size: "xs", weight: "semibold", ink: "primary"))]},
+     {"kind":"list","of":"cal.next","axis":"column","space":"none","limit":1,
+      "item":{"kind":"row","space":"s","align":"center","children":[
+        {"kind":"swatch","ink":"data","size":"l"},
+        {"kind":"column","space":"none","children":[
+          \(text("$.title", size: "s", weight: "semibold", extra: shrink)),
+          \(text("$.range", size: "xs", ink: "muted", extra: shrink))]}]},
+      "empty":\(empty)}]}
+    """
+  }
+
+  /// "15:30 Dentist", with the calendar colour in front.
+  private static var nextInline: String {
+    """
+    {"kind":"list","of":"cal.next","axis":"row","space":"s","limit":1,
+     "item":{"kind":"row","space":"xs","align":"center","children":[
+       {"kind":"swatch","ink":"data","size":"xs"},
+       \(text("$.line", extra: shrink))]},
+     "empty":\(text("cal.emptyText"))}
+    """
+  }
+}

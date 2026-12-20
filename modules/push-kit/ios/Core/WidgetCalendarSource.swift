@@ -81,15 +81,18 @@ public enum WidgetCalendarSource {
       "weekdayName": .text(CalendarText.weekdaySymbol(now, calendar: calendar, locale: locale, short: false)),
     ]
     head.merge(day.axis) { _, new in new }
-    return (
-      [key: head],
-      [
-        "\(key).timeline": day.timeline, "\(key).allDay": day.allDay, "\(key).ticks": day.ticks,
-        "\(key).rows": snapshot.events.map(event),
-        "\(key).weekdays": days.prefix(7).compactMap { $0["weekday"] }.map { ["label": $0] },
-        "\(key).days": days, "\(key).weeks": weeks, "\(key).upcoming": snapshot.upcoming.map(event),
-      ]
-    )
+    let glance = WidgetCalendarGlanceSource.fields(
+      glance: CalendarGlance.make(events: snapshot.events, now: now, calendar: calendar), calendar: calendar, locale: locale,
+      languages: languages)
+    head.merge(glance.record) { _, new in new }
+    var collections: [String: [WidgetItem]] = [
+      "\(key).timeline": day.timeline, "\(key).allDay": day.allDay, "\(key).ticks": day.ticks,
+      "\(key).rows": snapshot.events.map(event),
+      "\(key).weekdays": days.prefix(7).compactMap { $0["weekday"] }.map { ["label": $0] },
+      "\(key).days": days, "\(key).weeks": weeks, "\(key).upcoming": snapshot.upcoming.map(event),
+    ]
+    for (name, items) in glance.collections { collections["\(key).\(name)"] = items }
+    return ([key: head], collections)
   }
 }
 

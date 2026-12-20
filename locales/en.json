@@ -5862,7 +5862,12 @@
         "runningNotRunning": "Not running",
         "runningFinished": "Finished {{time}}",
         "runningEnds": "Ends {{time}}",
-        "runningEnergy": "{{value}} kWh"
+        "runningEnergy": "{{value}} kWh",
+        "parameterHubCalendars": "Hub calendars",
+        "calendarIntentTitle": "Calendar",
+        "calendarIntentDescription": "The hub calendars this complication reads. Tap to open the app.",
+        "calNextName": "Next event",
+        "calNextDescription": "Your next event with its time and calendar colour. Tap to open the app."
       }
     },
     "widget": {
@@ -5916,6 +5921,8 @@
       "then": "then",
       "more": "+{{count}}",
       "updatedAt": "updated at {{time}}",
+      "next": "Next",
+      "now": "now",
       "accessUsage": "Dominevo shows your iPhone calendars in its calendar widget. They are read on this phone only and never sent to the hub."
     }
   }

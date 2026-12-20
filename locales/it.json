@@ -5862,7 +5862,12 @@
         "runningNotRunning": "Non in funzione",
         "runningFinished": "Terminato alle {{time}}",
         "runningEnds": "Termina alle {{time}}",
-        "runningEnergy": "{{value}} kWh"
+        "runningEnergy": "{{value}} kWh",
+        "parameterHubCalendars": "Calendari dell'hub",
+        "calendarIntentTitle": "Calendario",
+        "calendarIntentDescription": "I calendari dell'hub che questa complicazione legge. Tocca per aprire l'app.",
+        "calNextName": "Prossimo evento",
+        "calNextDescription": "Il tuo prossimo evento con orario e colore del calendario. Tocca per aprire l'app."
       }
     },
     "widget": {
@@ -5916,6 +5921,8 @@
       "then": "poi",
       "more": "+{{count}}",
       "updatedAt": "aggiornato alle {{time}}",
+      "next": "Prossimo",
+      "now": "ora",
       "accessUsage": "Dominevo mostra i calendari dell'iPhone nel widget del calendario. Vengono letti solo su questo telefono e mai inviati all'hub."
     }
   }

@@ -9,6 +9,7 @@ struct DominevoWatchWidgetBundle: WidgetBundle {
     DeviceComplicationWidget()
     TalkComplicationWidget()
     RunningComplicationWidget()
+    NextEventComplicationWidget()
   }
 }
 

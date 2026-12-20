@@ -1,4 +1,3 @@
-import AppIntents
 import SwiftUI
 import WidgetKit
 
@@ -125,8 +124,9 @@ enum WidgetScale {
 
 struct WidgetDrawView: View {
   let draw: WidgetDraw
-  /// The key the calendar's arrows keep their offset under.
-  let offsetKey: String
+  /// What a `button` node does: the host wraps the drawn child in its own control. The default draws the child alone
+  /// (a surface with no interaction, like the watch complications).
+  var action: (WidgetAction, AnyView) -> AnyView = { _, child in child }
   @Environment(\.colorScheme) private var colorScheme
 
   private var palette: Palette { (colorScheme == .light ? PaletteScheme.light : PaletteScheme.dark).palette }
@@ -306,15 +306,7 @@ struct WidgetDrawView: View {
     }
   }
 
-  private func button(_ action: WidgetAction, _ child: WidgetDraw) -> AnyView {
-    let intent: MoveCalendarIntent
-    switch action {
-    case .calendarPrevious: intent = MoveCalendarIntent(configKey: offsetKey, delta: -1, today: false)
-    case .calendarNext: intent = MoveCalendarIntent(configKey: offsetKey, delta: 1, today: false)
-    case .calendarToday: intent = MoveCalendarIntent(configKey: offsetKey, delta: 0, today: true)
-    }
-    return AnyView(Button(intent: intent) { node(child) }.buttonStyle(.plain))
-  }
+  private func button(_ kind: WidgetAction, _ child: WidgetDraw) -> AnyView { action(kind, node(child)) }
 }
 
 /// What a widget's container is filled with: the camera's picture, the surface, or the accent tinted over it for a lit

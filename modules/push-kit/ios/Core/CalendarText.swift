@@ -36,6 +36,16 @@ public enum CalendarText {
     NativeText.text("calendar.then", [:], preferredLanguages: preferredLanguages)
   }
 
+  /// The complication's header over the next event.
+  public static func next(preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    NativeText.text("calendar.next", [:], preferredLanguages: preferredLanguages)
+  }
+
+  /// What the start time reads while the event runs.
+  public static func now(preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    NativeText.text("calendar.now", [:], preferredLanguages: preferredLanguages)
+  }
+
   /// "+3": the events a cell leaves out.
   public static func more(_ count: Int, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
     NativeText.text("calendar.more", ["count": String(count)], preferredLanguages: preferredLanguages)

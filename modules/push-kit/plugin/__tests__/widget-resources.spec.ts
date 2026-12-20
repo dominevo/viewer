@@ -40,7 +40,12 @@ describe('the watch widget resources', () => {
     expect(Object.keys(strings)).toEqual(['en', 'it'])
     // The App Intents metadata processor accepts only literals here (a computed title fails the archive), so the
     // literals the source spells are exactly the table's keys: none untranslated, none missing from the source.
-    const source = ['DeviceComplication.swift', 'TalkComplication.swift', 'RunningComplication.swift']
+    const source = [
+      'DeviceComplication.swift',
+      'TalkComplication.swift',
+      'RunningComplication.swift',
+      'CalendarComplication.swift',
+    ]
       .map((file) => fs.readFileSync(path.join(ROOT, 'modules/push-kit/ios/WatchWidgets', file), 'utf8'))
       .join('\n')
     const literalSite =
@@ -51,6 +56,7 @@ describe('the watch widget resources', () => {
     expect(strings.it.Target).toBe('Destinatario')
     expect(strings.it['When tapped']).not.toBe('When tapped')
     expect(strings.it['Open the app']).not.toBe('Open the app')
+    expect(strings.it['Hub calendars']).not.toBe('Hub calendars')
   })
 
   it('translates every literal of the design widget, keyed by its English text', () => {
