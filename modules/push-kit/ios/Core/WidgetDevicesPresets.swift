@@ -163,7 +163,7 @@ public enum WidgetDevicesPresets {
     let head = tap(
       #"{"kind":"row","space":"m","align":"center","children":[\#(icon("xl")),{"kind":"column","grow":true,"space":"none","children":[\#(name("l")),\#(state("s"))]}]}"#)
     let body =
-      [head] + (values ? [valueList(count: DeviceValueRows.capacity(.large), cols: 2)] : [#"{"kind":"spacer"}"#]) + (extended ? [controls] : [])
+      [head] + (values ? [valueList(count: DeviceValueRows.capacity(.large), cols: 2, roomy: true)] : [#"{"kind":"spacer"}"#]) + (extended ? [controls] : [])
     return listNode(count: 1, space: "none", item: #"{"kind":"column","space":"m","grow":true,"stretch":true,"children":[\#(body.joined(separator: ","))]}"#)
   }
 
@@ -183,13 +183,15 @@ public enum WidgetDevicesPresets {
   // MARK: Composite device
 
   /// One `label ... reading` line of a composite device.
-  private static let valueRow =
-    #"{"kind":"row","space":"s","align":"center","children":[{"kind":"text","bind":"$.label","size":"xs","ink":"muted","shrink":true},{"kind":"spacer"},{"kind":"text","bind":"$.reading","size":"xs","weight":"semibold","shrink":true}]}"#
+  private static func valueRow(_ size: String) -> String {
+    #"{"kind":"row","space":"s","align":"center","children":[{"kind":"text","bind":"$.label","size":"\#(size)","ink":"muted","shrink":true},{"kind":"spacer"},{"kind":"text","bind":"$.reading","size":"\#(size)","weight":"semibold","shrink":true}]}"#
+  }
 
-  private static func valueList(count: Int, cols: Int) -> String {
+  /// `roomy`: the large Device, whose values share the height left above the controls (`even`) in the larger type.
+  private static func valueList(count: Int, cols: Int, roomy: Bool = false) -> String {
     """
-    {"kind":"list","of":"$.values","axis":"column","space":"\(cols > 1 ? "m" : "xs")","limit":\(count),"cols":\(cols),"grow":true,
-     "item":\(valueRow)}
+    {"kind":"list","of":"$.values","axis":"column","space":"\(cols > 1 ? "m" : "xs")","limit":\(count),"cols":\(cols),"grow":true\(roomy ? ",\"even\":true" : ""),
+     "item":\(valueRow(roomy ? "m" : "xs"))}
     """
   }
 
