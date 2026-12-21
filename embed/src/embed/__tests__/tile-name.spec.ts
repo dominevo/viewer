@@ -88,3 +88,14 @@ describe('withoutTileName (chrome=watch)', () => {
     expect(withoutTileName(undefined)).toEqual({})
   })
 })
+
+describe('withoutViewers (chrome=watch)', () => {
+  it('drops the viewers pill and its fade flag, so nothing asks the hub for the counts', async () => {
+    const { withoutViewers } = await import('../tile-name')
+    const o = withoutViewers({ viewers: 'top-left', fade: ['viewers', 'doorbell'], doorbell: 'top-right' } as TileOverlayConfig)
+    expect(o).not.toHaveProperty('viewers')
+    expect(o.fade).toEqual(['doorbell'])
+    expect(o.doorbell).toBe('top-right')
+    expect(buildTileStacks(o, undefined, { controlsVisible: true }).flatMap((s) => s.ids)).not.toContain('viewers')
+  })
+})

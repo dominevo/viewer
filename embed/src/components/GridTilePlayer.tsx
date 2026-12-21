@@ -29,7 +29,7 @@ import { useTileHighlight } from '../embed/use-tile-highlight'
 import { THEME } from '../../../src/theme/tokens'
 import { TileBoxLayers } from './TileBoxLayers'
 import { TileHighlightBorder } from './TileHighlightBorder'
-import { withTileName, withoutTileName } from '../embed/tile-name'
+import { withTileName, withoutTileName, withoutViewers } from '../embed/tile-name'
 import { useVideoAspect } from '../embed/use-video-aspect'
 import { ZoomPan } from './ZoomPan'
 import { posterUrlFromLinkRows, type SnapshotLinkRow } from './grid-tile-poster'
@@ -402,7 +402,7 @@ export function GridTilePlayer({
   // decides whether the shared name row is always there or follows the controls.
   const watching = chrome === 'watch'
   const stackOverlay = useMemo(
-    () => (watching ? withoutTileName(overlay) : withTileName(overlay, { showName, name })),
+    () => (watching ? withoutViewers(withoutTileName(overlay)) : withTileName(overlay, { showName, name })),
     [overlay, showName, name, watching],
   )
   const stackScale = overlayScale(measured ? picture.width : (cellW ?? 0), overlay?.size ?? DEFAULT_OVERLAY_SIZE)

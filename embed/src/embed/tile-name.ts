@@ -44,3 +44,14 @@ export function withoutTileName(overlay: TileOverlayConfig | undefined): TileOve
   const others = (fade ?? []).filter((id) => id !== 'cameraName')
   return others.length > 0 ? { ...rest, fade: others } : rest
 }
+
+/**
+ * The `chrome=watch` tile asks the hub nothing but its own camera: the live token is pinned to that camera and its
+ * methods (planning#1439), and the viewers pill reads `streamBroker.getLiveViewerCounts`, a call it refuses. The
+ * indicator is dropped from the placement, so nothing polls (the poller starts with its first subscriber).
+ */
+export function withoutViewers(overlay: TileOverlayConfig): TileOverlayConfig {
+  const { viewers: _anchor, fade, ...rest } = overlay
+  const others = (fade ?? []).filter((id) => id !== 'viewers')
+  return others.length > 0 ? { ...rest, fade: others } : rest
+}
