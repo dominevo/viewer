@@ -4,19 +4,19 @@ import Foundation
 /// on the hub origin, the share-view token as the bearer. The input rides in superjson's `{"json": …}`
 /// envelope, a query as GET `?input=`, a mutation as a POST body.
 public enum CameraControls {
-  public struct ActionEntry: Equatable {
+  public struct ActionEntry: Codable, Equatable {
     public let actionID: String
     public let name: String
     public let needsInput: Bool
   }
 
-  public struct Control: Equatable {
+  public struct Control: Codable, Equatable {
     public let kind: String
     public let actionID: String
     public let label: String
   }
 
-  public struct DeviceEntry: Equatable {
+  public struct DeviceEntry: Codable, Equatable {
     public let deviceID: Int
     public let name: String
     public let family: String
@@ -28,7 +28,7 @@ public enum CameraControls {
     public let confirm: Bool
   }
 
-  public enum Entry: Equatable {
+  public enum Entry: Codable, Equatable {
     case action(ActionEntry)
     case device(DeviceEntry)
   }
@@ -123,6 +123,27 @@ public enum CameraControls {
     guard let payload = try? JSONDecoder().decode(Envelope<ListPayload>.self, from: body).result.data.json
     else { return nil }
     return payload.entries.compactMap { $0.value?.entry }
+  }
+
+  /// The read-only `GET controls/<dlv>` answer: the camera, the chips as a list answer shapes them, and when the hub
+  /// read them. Plain JSON (no tRPC envelope); `listedAt` is epoch milliseconds.
+  public struct Preview: Equatable {
+    public let deviceID: Int
+    public let entries: [Entry]
+    public let listedAt: Date
+  }
+
+  private struct PreviewPayload: Decodable {
+    let deviceId: Int
+    let items: [Lossy<WireEntry>]
+    let listedAt: Double
+  }
+
+  public static func parsePreview(_ body: Data) -> Preview? {
+    guard let payload = try? JSONDecoder().decode(PreviewPayload.self, from: body) else { return nil }
+    return Preview(
+      deviceID: payload.deviceId, entries: payload.items.compactMap { $0.value?.entry },
+      listedAt: Date(timeIntervalSince1970: payload.listedAt / 1000))
   }
 
   /// nil when the body is not a run answer. An unknown refusal reason reads as `unavailable`.

@@ -58,6 +58,7 @@ final class NotificationService: UNNotificationServiceExtension {
   private func process(request: UNNotificationRequest, content: UNMutableNotificationContent) async
     -> UNNotificationContent
   {
+    let started = Date()
     let config: PushKitConfig
     do { config = try PushKitConfig.load() } catch {
       log.error("configuration is incomplete; delivering the payload as it came", ["error": "\(error)"])
@@ -124,7 +125,10 @@ final class NotificationService: UNNotificationServiceExtension {
         http: URLSessionHTTP(session: URLSessionHTTP.makeSession(request: BucketImageFetch.timeout, resource: BucketImageFetch.timeout)),
         log: log)
     }
+    // The chips' read runs beside the still, so it adds nothing to the banner's wait beyond a short grace.
+    let preview = startControlsPreview(payload, config: config, credentials: hubCredentials, started: started)
     await attachFirstMedia(payload, credentials: hubCredentials, onCredentialRefused: onCredentialRefused, to: content)
+    await preview?.join(extensionElapsed: Date().timeIntervalSince(started), log: log)
     dropCategoryIfEmpty(content)
 
     if payload.bucketId != nil, bucket == nil {
@@ -244,6 +248,40 @@ final class NotificationService: UNNotificationServiceExtension {
     }
   }
 
+  // MARK: controls preview
+
+  /// The linked-device chips of the delivery (`GET controls/<dlv>`, read-only: nothing is minted, nothing is kept in the
+  /// keychain), stored for the expanded notification to draw at once. Started beside the still rather than after it: the
+  /// call is small and bounded by `ControlsPreview.timeout`, and running it first in line would add to the banner's wait.
+  /// The delivery then waits at most `joinGrace` for it. A branch that does not run says why.
+  private func startControlsPreview(
+    _ payload: PushPayload, config: PushKitConfig, credentials: ApiCredentials?, started: Date
+  ) -> ControlsPreviewRead? {
+    let decision = ControlsPreview.Budget.decide(
+      controlsPath: payload.controlsGrantPath, hasCredentials: credentials != nil,
+      elapsed: Date().timeIntervalSince(started))
+    guard case .run = decision, let path = payload.controlsGrantPath, let credentials else {
+      if case .skip(let reason) = decision, reason != "no-controls-reference" {
+        log.info("controls preview skipped", ["reason": reason])
+      }
+      return nil
+    }
+    guard let cache = ControlsPreviewCache(appGroup: config.appGroup) else {
+      log.info("controls preview skipped", ["reason": "no-app-group"])
+      return nil
+    }
+    let read = ControlsPreviewRead()
+    let log = self.log
+    ControlsPreview.fetch(path: path, credentials: credentials, transport: URLSessionControlsTransport(), cache: cache) { result in
+      switch result {
+      case .stored(let entries): log.info("controls preview stored", ["entries": entries])
+      case .skipped(let reason): log.info("controls preview skipped", ["reason": reason])
+      }
+      read.finish()
+    }
+    return read
+  }
+
   // MARK: media
 
   /// A LIVE attachment is a page, not bytes: nothing is downloaded. The URL
@@ -349,6 +387,46 @@ final class NotificationService: UNNotificationServiceExtension {
         attachment: try UNNotificationAttachment(identifier: "media", url: named, options: nil),
         fileExtension: fileExtension)
     } catch { throw AttachmentFailure.attachmentInit("\(error)") }
+  }
+}
+
+/// A controls read in flight: the delivery joins it for a bounded moment and goes on without it.
+private final class ControlsPreviewRead {
+  private let lock = NSLock()
+  private let startedAt = Date()
+  private var done = false
+  private var waiter: CheckedContinuation<Void, Never>?
+
+  func finish() {
+    lock.lock()
+    done = true
+    let pending = waiter
+    waiter = nil
+    lock.unlock()
+    pending?.resume()
+  }
+
+  func join(extensionElapsed: TimeInterval, log: PushKitLog) async {
+    let wait = ControlsPreview.Budget.joinWait(
+      readElapsed: Date().timeIntervalSince(startedAt), extensionElapsed: extensionElapsed)
+    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+      lock.lock()
+      if done || wait <= 0 {
+        lock.unlock()
+        if !done { log.info("controls preview not awaited", ["waitMs": Int(wait * 1000)]) }
+        return continuation.resume()
+      }
+      waiter = continuation
+      lock.unlock()
+      DispatchQueue.global().asyncAfter(deadline: .now() + wait) { [self] in
+        lock.lock()
+        let pending = waiter
+        waiter = nil
+        lock.unlock()
+        if pending != nil { log.info("controls preview not awaited", ["waitMs": Int(wait * 1000)]) }
+        pending?.resume()
+      }
+    }
   }
 }
 

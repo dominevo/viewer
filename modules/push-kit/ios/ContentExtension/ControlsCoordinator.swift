@@ -21,6 +21,10 @@ final class ControlsCoordinator {
   private var arm = ConfirmArm()
   private var running: Set<String> = []
   private var degraded = false
+  /// The chips are a stored picture until the first list of this open answers; a tap waits for it.
+  private var freshListAnswered = true
+  /// The camera of a stored picture, for the icon pick before any pass exists.
+  private var previewDeviceID: Int?
   private var armTimer: DispatchWorkItem?
   private var messageTimer: DispatchWorkItem?
   /// A generation per notification: an answer for the one before is dropped.
@@ -70,6 +74,8 @@ final class ControlsCoordinator {
     arm.reset()
     running = []
     degraded = false
+    freshListAnswered = true
+    previewDeviceID = nil
     armTimer?.cancel()
     messageTimer?.cancel()
     row.setMessage(nil)
@@ -77,6 +83,15 @@ final class ControlsCoordinator {
     row.render([], openAppTitle: nil)
     isAwaitingFirstAnswer = hasGrant
     if hasGrant { onChange?() }
+  }
+
+  /// The chips the service extension stored are drawn at once, at their real height, and greyed as "refreshing" until
+  /// the first list of this open answers (`passArrived` starts it). No pass is held yet: the exchange still runs.
+  func drawStored(_ preview: CameraControls.Preview) {
+    previewDeviceID = preview.deviceID
+    chips = ControlChips.chips(from: preview.entries)
+    freshListAnswered = false
+    present()
   }
 
   /// The exchange gave a token: list what the camera links.
@@ -90,6 +105,7 @@ final class ControlsCoordinator {
   func passUnavailable() {
     stopPolling()
     degraded = true
+    freshListAnswered = true
     present()
   }
 
@@ -160,6 +176,7 @@ final class ControlsCoordinator {
           }
           self.degraded = true
         }
+        self.freshListAnswered = true
         self.log.flush()
         let settling = self.plan.settlingKey
         self.plan.listed(
@@ -173,7 +190,7 @@ final class ControlsCoordinator {
 
   private func tapped(_ key: String) {
     guard let chip = chips.first(where: { $0.key == key }), let target = chip.target, !degraded,
-      !running.contains(key)
+      ControlsTapGate.allows(freshListAnswered: freshListAnswered), !running.contains(key)
     else { return }
     // A guarded control on a locked device is the app's to run: it opens the app, whose unlock is the check.
     if ControlTap.decide(guarded: chip.isGuarded, locked: isLocked()) == .openApp {
@@ -246,7 +263,7 @@ final class ControlsCoordinator {
       else if armed { line = ControlChips.text(.confirm) }
       else if chip.isGuarded && locked && chip.isEnabled { line = ControlChips.text(.unlockToUse) }
       else { line = chip.actionLine }
-      let busy = running.contains(chip.key) || plan.settlingKey == chip.key
+      let busy = running.contains(chip.key) || plan.settlingKey == chip.key || !freshListAnswered
       let enabled = chip.isEnabled && !degraded
       return RenderedChip(
         key: chip.key, title: chip.title, actionLine: line,
@@ -262,7 +279,7 @@ final class ControlsCoordinator {
 
   /// The catalog icon a chip draws: the phone's own pick, then the hub's `ik`, else the one neutral icon (logged once).
   private func iconName(for chip: ControlChip) -> String {
-    let local = chip.deviceID.flatMap { device in pass.flatMap { localPick($0.deviceID, device) } }
+    let local = chip.deviceID.flatMap { device in (pass?.deviceID ?? previewDeviceID).flatMap { localPick($0, device) } }
     switch ControlIcon.resolve(local: local, hub: chip.iconKey, exists: hasIcon) {
     case .icon(let name): return name
     case .neutral(let missing):

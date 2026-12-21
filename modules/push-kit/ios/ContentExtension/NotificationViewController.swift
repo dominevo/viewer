@@ -298,6 +298,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
       { [weak self] refused in self?.acquireControlsPass(path, id: id, renew: refused) }
     }
     controlsFedID = nil
+    drawStoredControls()
 
     // Drops are logged once, by the service extension; this list is what it already accepted.
     let items = MediaHandOver.items(fromUserInfo: content.userInfo)
@@ -337,6 +338,28 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     case .live(let path): if exchangeNow { acquirePass(path, id: id, announceFailure: false) }
     case nil: break
     }
+  }
+
+  /// The chips the service extension stored for this delivery, drawn before the exchange so the row opens at its real
+  /// height. A missing or old entry leaves today's path (placeholder, then the list) untouched.
+  private func drawStoredControls() {
+    guard let path = controlsPath, let ref = ControlsGrant.segments(of: path)?[1] else { return }
+    guard let cache = ControlsPreviewCache(appGroup: (try? PushKitConfig.load())?.appGroup) else {
+      return log.info("controls cache miss", ["reason": "no-app-group"])
+    }
+    let read = cache.read(ref: ref)
+    guard let preview = read.preview else {
+      return log.info("controls cache miss", ["reason": missReason(read.decision)])
+    }
+    log.info(
+      "controls cache hit",
+      ["entries": preview.entries.count, "ageMs": Int(Date().timeIntervalSince(preview.listedAt) * 1000)])
+    controls?.drawStored(preview)
+  }
+
+  private func missReason(_ decision: ControlsCacheDecision) -> String {
+    if case .miss(let reason) = decision { return reason }
+    return "none"
   }
 
   /// The controls pass: from the keychain while valid, else exchanged from the 24-hour reference. `renew` is set when
