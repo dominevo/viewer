@@ -12,6 +12,9 @@ import Foundation
 //           `cal.days`      one per day of the period: label, weekday, weekNumber, today, todayInk, inPeriod, events (items), count
 //           `cal.weeks`     the days grouped by seven: days (items), weekNumber; the month grid
 //           `cal.upcoming`  the next events from now: title, when, whenNext (the start relative to now: carries the day), color (the lock screen)
+//           `cal.first`, `cal.second`  the first and the second of those, one item each, so a tree can style them apart;
+//                           every event item also carries range ("10:00–11:00"), detail ("10:00–11:00 · Tomorrow 10:00") and compact ("15:30 Dentist")
+//   record  `cal.moreToday` (flag: events of today are left out of the two shown), `cal.moreTodayText` ("+3 more today")
 //   day view only (a `timeline` node reads them; the axis is minutes of the day):
 //           `cal.timeline`  the timed events: title, start, end, color
 //           `cal.allDay`    the all-day events: title, color, when
@@ -50,6 +53,12 @@ public enum WidgetCalendarSource {
     return String(iso.component(.weekOfYear, from: anchor))
   }
 
+  /// How many events are still to come today: running now, or starting before tomorrow. The lock screen draws two of them.
+  static func remainingToday(_ events: [CalendarEventItem], now: Date, calendar: Calendar) -> Int {
+    let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now
+    return CalendarLayout.upcoming(events, now: now, limit: .max).filter { $0.start < tomorrow }.count
+  }
+
   public static func data(
     key: String, snapshot: CalendarSnapshot, options: WidgetCalendarOptions, now: Date, calendar: Calendar,
     locale: Locale, languages: [String] = Locale.preferredLanguages
@@ -59,6 +68,9 @@ public enum WidgetCalendarSource {
         "title": .text(item.title), "when": .text(CalendarText.when(item, calendar: calendar, locale: locale)),
         "color": .color(item.colorHex), "allDay": .flag(item.allDay),
         "whenNext": .text(CalendarText.upcoming(item, now: now, calendar: calendar, locale: locale, preferredLanguages: languages)),
+        "range": .text(CalendarText.range(item, calendar: calendar, locale: locale, preferredLanguages: languages)),
+        "detail": .text(CalendarText.detail(item, now: now, calendar: calendar, locale: locale, preferredLanguages: languages)),
+        "compact": .text(CalendarText.compact(item, now: now, calendar: calendar, locale: locale, preferredLanguages: languages)),
         "day": .text(CalendarText.weekdaySymbol(item.start, calendar: calendar, locale: locale, short: false)),
       ]
     }
@@ -93,6 +105,9 @@ public enum WidgetCalendarSource {
       "weekdayName": .text(CalendarText.weekdaySymbol(now, calendar: calendar, locale: locale, short: false)),
     ]
     head.merge(day.axis) { _, new in new }
+    let left = remainingToday(snapshot.events, now: now, calendar: calendar) - 2
+    head["moreToday"] = .flag(left > 0)
+    head["moreTodayText"] = .text(left > 0 ? CalendarText.moreToday(left, preferredLanguages: languages) : "")
     let glance = WidgetCalendarGlanceSource.fields(
       glance: CalendarGlance.make(events: snapshot.events, now: now, calendar: calendar), calendar: calendar, locale: locale,
       languages: languages)
@@ -102,6 +117,7 @@ public enum WidgetCalendarSource {
       "\(key).rows": snapshot.events.map(event),
       "\(key).weekdays": days.prefix(7).compactMap { $0["weekday"] }.map { ["label": $0] },
       "\(key).days": days, "\(key).weeks": weeks, "\(key).upcoming": snapshot.upcoming.map(event),
+      "\(key).first": snapshot.upcoming.prefix(1).map(event), "\(key).second": snapshot.upcoming.dropFirst().prefix(1).map(event),
     ]
     for (name, items) in glance.collections { collections["\(key).\(name)"] = items }
     return ([key: head], collections)

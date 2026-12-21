@@ -214,13 +214,18 @@ public enum WidgetCalendarPresets {
 
   // MARK: The lock screen
 
-  /// The next event, and the one after it.
+  /// The next event big (its title, then its span and when it starts), the one after it on a single line, and how many of
+  /// today's events are left out. `cal.first` and `cal.second` hold one item each so the two can be styled apart.
   private static let rectangular = """
-    {"kind":"list","of":"cal.upcoming","axis":"column","space":"none","limit":2,
-     "item":{"kind":"column","space":"none","children":[
-       \(text("$.title", size: "s", weight: "semibold", extra: #","shrink":true"#)),
-       \(text("$.whenNext", size: "xs", ink: "muted"))]},
-     "empty":\(text("cal.emptyText", size: "xs", ink: "muted"))}
+    {"kind":"column","space":"none","grow":true,"stretch":true,"children":[
+     {"kind":"list","of":"cal.first","axis":"column","space":"none","limit":1,
+      "item":{"kind":"column","space":"none","children":[
+        \(text("$.title", size: "m", weight: "semibold", extra: #","shrink":true"#)),
+        \(text("$.detail", size: "s", ink: "muted", extra: #","shrink":true"#))]},
+      "empty":\(text("cal.emptyText", size: "xs", ink: "muted"))},
+     {"kind":"list","of":"cal.second","axis":"column","space":"none","limit":1,
+      "item":\(text("$.compact", size: "s", extra: #","shrink":true"#))},
+     {"kind":"column","space":"none","showIf":"cal.moreToday","children":[\(text("cal.moreTodayText", size: "xs", ink: "muted"))]}]}
     """
 
   /// The day of the month under its weekday.

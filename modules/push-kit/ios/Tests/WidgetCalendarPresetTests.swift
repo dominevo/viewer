@@ -136,7 +136,7 @@ struct WidgetCalendarPresetTests {
   func lockScreen() {
     let events = [event("1", "Standup", hour: 12, hours: 1), event("2", "Dentist", hour: 15, hours: 1)]
     let rectangular = words(draw(.agenda, .accessoryRectangular, events: events).0)
-    #expect(rectangular.contains("Standup") && rectangular.contains("Dentist"))
+    #expect(rectangular.contains("Standup") && rectangular.contains { $0.hasSuffix("Dentist") })
     let circular = words(draw(.agenda, .accessoryCircular, events: events).0)
     #expect(circular.contains("Thu") && circular.contains(String(utc().component(.day, from: now))))
     let inline = words(draw(.agenda, .accessoryInline, events: events).0)

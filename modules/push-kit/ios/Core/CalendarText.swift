@@ -80,6 +80,48 @@ public enum CalendarText {
     NativeText.text("calendar.more", ["count": String(count)], preferredLanguages: preferredLanguages)
   }
 
+  /// "+3 more today": the events of the rest of today a lock-screen list leaves out.
+  public static func moreToday(_ count: Int, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    NativeText.text("calendar.moreToday", ["count": String(count)], preferredLanguages: preferredLanguages)
+  }
+
+  /// The span of an event: "10:00–11:00" (an en dash, the locale's time format), or "All day".
+  public static func range(
+    _ event: CalendarEventItem, calendar: Calendar, locale: Locale, preferredLanguages: [String] = Locale.preferredLanguages
+  ) -> String {
+    if event.allDay { return allDay(preferredLanguages: preferredLanguages) }
+    return "\(time(event.start, calendar: calendar, locale: locale))\u{2013}\(time(event.end, calendar: calendar, locale: locale))"
+  }
+
+  /// The second line of the lock screen's next event: its span, then when it starts relative to now ("Tomorrow 09:30",
+  /// "now"; nothing when that is only the clock the span already starts with).
+  public static func detail(
+    _ event: CalendarEventItem, now: Date, calendar: Calendar, locale: Locale,
+    preferredLanguages: [String] = Locale.preferredLanguages
+  ) -> String {
+    let span = range(event, calendar: calendar, locale: locale, preferredLanguages: preferredLanguages)
+    let when = upcoming(event, now: now, calendar: calendar, locale: locale, preferredLanguages: preferredLanguages)
+    // Today's start reads as the bare clock (or "All day"), which the span already says: say it once.
+    if when == span || when == time(event.start, calendar: calendar, locale: locale) { return span }
+    return "\(span) \u{00B7} \(when)"
+  }
+
+  /// An event on one line, its start first: "15:30 Dentist". An all-day event leads with the all-day word and one on
+  /// another day with the abbreviated weekday, so the line stays short.
+  public static func compact(
+    _ event: CalendarEventItem, now: Date, calendar: Calendar, locale: Locale,
+    preferredLanguages: [String] = Locale.preferredLanguages
+  ) -> String {
+    let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: event.start)).day ?? 0
+    let lead: String
+    if days >= 1 {
+      lead = weekdaySymbol(event.start, calendar: calendar, locale: locale, short: false)
+    } else {
+      lead = event.allDay ? allDay(preferredLanguages: preferredLanguages) : time(event.start, calendar: calendar, locale: locale)
+    }
+    return "\(lead) \(event.title)"
+  }
+
   /// "aggiornato alle 18:30".
   public static func updatedAt(
     _ date: Date, calendar: Calendar, locale: Locale, preferredLanguages: [String] = Locale.preferredLanguages
