@@ -10,6 +10,7 @@ import { cleanup, fireEvent, waitFor } from '@testing-library/react'
 import React from 'react'
 
 import { resetStubConnection } from '../../testing/connection-stub.js'
+import { routerCalls, setTestSearchParams } from '../../testing/native-stubs/expo-router.js'
 import { mountScreen } from '../../testing/mount.js'
 import type { HubResponses } from '../../testing/hub-stub.js'
 import { CalendarScreen } from '../CalendarScreen.js'
@@ -94,5 +95,27 @@ describe('CalendarScreen', () => {
     const view = mountScreen(React.createElement(CalendarScreen), { hub: hub({}), params: { target: 'event:999' } })
     await view.findByLabelText(/^Meeting,/)
     await waitFor(() => expect(view.queryByTestId('calendar-detail-header')).toBeNull())
+  })
+
+  it('a day: target jumps to that day and consumes the param', async () => {
+    const dayA = new Date(NOW.getFullYear(), NOW.getMonth() - 2, 10)
+    const view = mountScreen(React.createElement(CalendarScreen), { hub: hub({}), params: { target: `day:${dayA.getFullYear()}-${String(dayA.getMonth() + 1).padStart(2, '0')}-10` } })
+    await waitFor(() => expect(view.getByTestId('calendar-title').textContent).toContain(dayA.toLocaleString('en', { month: 'long' })))
+    expect(routerCalls().some((c) => c.kind === 'setParams')).toBe(true)
+  })
+
+  it('landing on the SAME day again after browsing away applies it again', async () => {
+    const dayA = new Date(NOW.getFullYear(), NOW.getMonth() - 2, 10)
+    const target = `day:${dayA.getFullYear()}-${String(dayA.getMonth() + 1).padStart(2, '0')}-10`
+    const view = mountScreen(React.createElement(CalendarScreen), { hub: hub({}), params: { target } })
+    await waitFor(() => expect(view.getByTestId('calendar-title').textContent).toContain(dayA.toLocaleString('en', { month: 'long' })))
+    const landed = view.getByTestId('calendar-title').textContent
+    fireEvent.click(view.getByTestId('calendar-next'))
+    await waitFor(() => expect(view.getByTestId('calendar-title').textContent).not.toBe(landed))
+    setTestSearchParams({})
+    fireEvent.click(view.getByTestId('calendar-next'))
+    setTestSearchParams({ target })
+    fireEvent.click(view.getByTestId('calendar-next'))
+    await waitFor(() => expect(view.getByTestId('calendar-title').textContent).toBe(landed))
   })
 })

@@ -97,14 +97,21 @@ export function CalendarScreen(): React.JSX.Element {
   // A landing target (`day:` / `event:`, planning#1440) is applied once per value; an unreadable one is logged and ignored.
   const appliedTarget = useRef<string | null>(null)
   useEffect(() => {
-    if (rawTarget === undefined || appliedTarget.current === rawTarget) return
+    // Consumed (below) or never there: the next landing, even with the same value, is a new navigation.
+    if (rawTarget === undefined) {
+      appliedTarget.current = null
+      return
+    }
+    if (appliedTarget.current === rawTarget) return
     const target = parseCalendarTarget(rawTarget)
     if (target === null) {
       appliedTarget.current = rawTarget
       log.warn('calendar', 'landing target ignored: unreadable', { target: rawTarget })
+      router.setParams({ target: undefined })
     } else if (target.kind === 'day') {
       appliedTarget.current = rawTarget
       goTo(target.dayMs)
+      router.setParams({ target: undefined })
     } else if (eventsQuery.data !== undefined) {
       appliedTarget.current = rawTarget
       const event = findTargetEvent(eventsQuery.data, target.eventId)
@@ -114,8 +121,9 @@ export function CalendarScreen(): React.JSX.Element {
         goTo(startOfDay(eventLocalSpan(event).startMs))
         showEvent(event)
       }
+      router.setParams({ target: undefined })
     }
-  }, [rawTarget, eventsQuery.data, goTo, showEvent])
+  }, [rawTarget, eventsQuery.data, goTo, showEvent, router])
   const step = (direction: -1 | 1): void => goTo(stepAnchor(view, anchorMs, direction))
   const viewOptions = useMemo<readonly SegmentOption<CalendarView>[]>(
     () => CALENDAR_VIEWS.map((value) => ({ value, label: VIEW_LABELS(t)[value] })),
