@@ -80,23 +80,60 @@ struct ContainerEntity: AppEntity {
   }
 }
 
+/// A server a widget reads (planning#1391): its id is the credential slot. A slot that no longer has a credential keeps
+/// its id (`init(id:)`), so a configuration is never silently moved to another server.
+struct ServerEntity: AppEntity {
+  static let typeDisplayRepresentation: TypeDisplayRepresentation = "Server"
+  static var defaultQuery = ServerQuery()
+
+  let id: String
+  let name: String
+
+  var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
+
+  init(_ option: WidgetServerOption) {
+    id = option.slot
+    name = option.name
+  }
+
+  init(id: String) {
+    self.id = id
+    name = "Server"
+  }
+}
+
+struct ServerQuery: EntityQuery {
+  func entities(for identifiers: [String]) async throws -> [ServerEntity] {
+    let known = DesignHub.servers()
+    return identifiers.map { id in known.first { $0.slot == id }.map(ServerEntity.init) ?? ServerEntity(id: id) }
+  }
+
+  func suggestedEntities() async throws -> [ServerEntity] {
+    DesignHub.servers().map(ServerEntity.init)
+  }
+}
+
 struct ContainerQuery: EntityQuery {
+  /// The server of the widget being configured: the container list is the one of that server.
+  @IntentParameterDependency<DeviceWidgetIntent>(\.$server) var single
+  @IntentParameterDependency<DevicesWidgetIntent>(\.$server) var multiple
+
   func entities(for identifiers: [String]) async throws -> [ContainerEntity] {
-    let known = await DevicePicker.containers()
+    let known = await DevicePicker.containers(server: single?.server.id ?? multiple?.server.id)
     return identifiers.map { id in known.first { $0.id == id } ?? ContainerEntity(id: id) }
   }
 
   func suggestedEntities() async throws -> [ContainerEntity] {
-    await DevicePicker.containers()
+    await DevicePicker.containers(server: single?.server.id ?? multiple?.server.id)
   }
 }
 
 /// The devices the picker offers: the hub's (read first), else the last list it gave for THIS hub, else none; each way
 /// logs a reason.
 enum DevicePicker {
-  /// The slot the widget reads under (the signed-in one, else the one the app stamped) and the credential for it.
-  static func context(trace: String) -> (access: DesignHub.Access?, slot: String?) {
-    let preferred = WidgetDesignStore.appGroup()?.load().slot
+  /// The slot the widget reads under (the server picked on it, else the one the app stamped) and the credential for it.
+  static func context(server: String?, trace: String) -> (access: DesignHub.Access?, slot: String?) {
+    let preferred = WidgetServer.preferredSlot(picked: server, active: WidgetDesignStore.appGroup()?.load().slot)
     let access = DesignHub.access(preferredSlot: preferred, trace: trace)
     return (access, access?.slot ?? preferred)
   }
@@ -105,8 +142,10 @@ enum DevicePicker {
   /// What this extension process last listed: a keystroke in the search filters it and never reads the hub.
   static let memo = DevicePickerMemo()
 
-  static func groups(in container: ContainerEntity? = nil, policy: DevicePickerPolicy = .refresh) async -> [(title: String?, devices: [DeviceEntity])] {
-    let (access, slot) = context(trace: "device picker")
+  static func groups(
+    in container: ContainerEntity? = nil, server: String?, policy: DevicePickerPolicy = .refresh
+  ) async -> [(title: String?, devices: [DeviceEntity])] {
+    let (access, slot) = context(server: server, trace: "device picker")
     guard let slot else {
       DesignHub.log.warning("device picker no slot", [:])
       DesignHub.log.flush()
@@ -122,8 +161,8 @@ enum DevicePicker {
   }
 
   /// The containers that have children, with their catalogue icon, under the slot the widget reads under.
-  static func containers() async -> [ContainerEntity] {
-    let (access, slot) = context(trace: "container picker")
+  static func containers(server: String?) async -> [ContainerEntity] {
+    let (access, slot) = context(server: server, trace: "container picker")
     guard let slot else { return [] }
     let entries = await DevicePickerCatalog.entries(
       credentials: access?.credentials, slot: slot, http: URLSessionHTTP(), cache: DevicePickerStore.appGroup(), log: DesignHub.log,
@@ -135,9 +174,9 @@ enum DevicePicker {
 
   /// `container` only narrows what is offered: a pick already made is resolved by id and stays whatever the filter says.
   static func collection(
-    in container: ContainerEntity?, policy: DevicePickerPolicy, where keep: (DeviceEntity) -> Bool
+    in container: ContainerEntity?, server: String?, policy: DevicePickerPolicy, where keep: (DeviceEntity) -> Bool
   ) async -> IntentItemCollection<DeviceEntity> {
-    let sections = await groups(in: container, policy: policy).compactMap { group -> IntentItemSection<DeviceEntity>? in
+    let sections = await groups(in: container, server: server, policy: policy).compactMap { group -> IntentItemSection<DeviceEntity>? in
       let items = group.devices.filter(keep).map { IntentItem($0) }
       guard !items.isEmpty else { return nil }
       guard let title = group.title else { return IntentItemSection(items: items) }
@@ -152,14 +191,24 @@ struct DeviceQuery: EntityQuery, EntityStringQuery {
   @IntentParameterDependency<DeviceWidgetIntent>(\.$container) var single
   @IntentParameterDependency<DevicesWidgetIntent>(\.$container) var multiple
 
-  private var container: ContainerEntity? { single?.container ?? multiple?.container }
+  @IntentParameterDependency<DeviceWidgetIntent>(\.$server) var singleServer
+  @IntentParameterDependency<DevicesWidgetIntent>(\.$server) var multipleServer
 
-  /// Every picked id comes back, named when a list of its hub knows it and by its id otherwise.
+  private var container: ContainerEntity? { single?.container ?? multiple?.container }
+  private var server: String? { singleServer?.server.id ?? multipleServer?.server.id }
+
+  /// Every picked id comes back, named when a list of the hub it was picked on knows it and by its id otherwise. Each pick
+  /// names its own hub (`<slot>:<id>`), so widgets of two servers resolve against their own lists.
   func entities(for identifiers: [String]) async throws -> [DeviceEntity] {
-    let (access, slot) = DevicePicker.context(trace: "device picker lookup")
-    let names = await DevicePickerCatalog.resolve(
-      picked: identifiers, credentials: access?.credentials, slot: slot, http: URLSessionHTTP(),
-      cache: DevicePickerStore.appGroup(), log: DesignHub.log, memo: DevicePicker.memo)
+    var names: [DevicePick: String] = [:]
+    for slot in Set(identifiers.compactMap { DevicePick(id: $0)?.slot }) {
+      let (access, _) = DevicePicker.context(server: slot, trace: "device picker lookup")
+      names.merge(
+        await DevicePickerCatalog.resolve(
+          picked: identifiers.filter { DevicePick(id: $0)?.slot == slot }, credentials: access?.credentials, slot: access?.slot, http: URLSessionHTTP(),
+          cache: DevicePickerStore.appGroup(), log: DesignHub.log, memo: DevicePicker.memo)
+      ) { first, _ in first }
+    }
     return identifiers.map { id in
       guard let pick = DevicePick(id: id), let name = names[pick] else { return DeviceEntity(id: id) }
       return DeviceEntity(pick: pick, name: name)
@@ -169,12 +218,12 @@ struct DeviceQuery: EntityQuery, EntityStringQuery {
   /// The search matches the whole name, so a container's name finds its children and a child's name finds it. It filters
   /// the list already at hand and never reads the hub: it runs on every keystroke.
   func entities(matching string: String) async throws -> IntentItemCollection<DeviceEntity> {
-    await DevicePicker.collection(in: container, policy: .search) { $0.name.localizedCaseInsensitiveContains(string) }
+    await DevicePicker.collection(in: container, server: server, policy: .search) { $0.name.localizedCaseInsensitiveContains(string) }
   }
 
   /// One section per container, listing its children; the devices that group nothing sit in their own section.
   func suggestedEntities() async throws -> IntentItemCollection<DeviceEntity> {
-    await DevicePicker.collection(in: container, policy: .refresh) { _ in true }
+    await DevicePicker.collection(in: container, server: server, policy: .refresh) { _ in true }
   }
 }
 
@@ -182,6 +231,8 @@ struct DevicesWidgetIntent: WidgetConfigurationIntent {
   static let title: LocalizedStringResource = "Devices widget"
 
   @Parameter(title: "Title", default: "") var name: String
+  @Parameter(title: "Server", description: "Which server the widget reads. Unset: the one the app uses.")
+  var server: ServerEntity?
   @Parameter(title: "Filter by container", description: "Only narrows the device list offered below; it does not change what the widget shows.")
   var container: ContainerEntity?
   @Parameter(title: "Devices") var devices: [DeviceEntity]?
@@ -192,6 +243,7 @@ struct DevicesWidgetIntent: WidgetConfigurationIntent {
   static var parameterSummary: some ParameterSummary {
     Summary {
       \.$name
+      \.$server
       \.$container
       \.$devices
       \.$density
@@ -206,6 +258,8 @@ struct DevicesWidgetIntent: WidgetConfigurationIntent {
 struct DeviceWidgetIntent: WidgetConfigurationIntent {
   static let title: LocalizedStringResource = "Device widget"
 
+  @Parameter(title: "Server", description: "Which server the widget reads. Unset: the one the app uses.")
+  var server: ServerEntity?
   @Parameter(title: "Filter by container", description: "Only narrows the device list offered below; it does not change what the widget shows.")
   var container: ContainerEntity?
   @Parameter(title: "Device") var device: DeviceEntity?
@@ -229,12 +283,12 @@ extension DevicesWidgetKind {
 }
 
 enum DevicesTimeline {
-  /// Reads the tiles the picks name and builds the one entry. Only the picks of the signed-in hub are read (a pick of
+  /// Reads the tiles the picks name and builds the one entry. Only the picks of the widget's own server are read (a pick of
   /// another hub is refused and logged, nothing is asked of the hub for it) and every command is stamped with that hub.
   /// An empty list is said in words: "pick devices" when nothing is picked, "unavailable" when none could be shown;
   /// both are logged (counts only).
   static func build(
-    kind: DevicesWidgetKind, title: String, picks: [String], density: DevicesDensity, accent: CalendarTint,
+    kind: DevicesWidgetKind, server: String? = nil, title: String, picks: [String], density: DevicesDensity, accent: CalendarTint,
     background: CalendarTint?, family: WidgetFamily
   ) async -> Timeline<DesignEntry> {
     let now = Date()
@@ -248,8 +302,10 @@ enum DevicesTimeline {
     if picks.isEmpty {
       DesignHub.log.info("devices widget nothing picked", ["kind": kind.rawValue])
     } else {
-      let access = DesignHub.access(preferredSlot: WidgetDesignStore.appGroup()?.load().slot)
-      if access == nil { DesignHub.log.warning("devices widget no credential", ["kind": kind.rawValue]) }
+      let access = DesignHub.access(server: server, trace: "devices widget")
+      if access == nil {
+        DesignHub.log.warning("devices widget no credential", ["kind": kind.rawValue, "server": server == nil ? "active" : "picked"])
+      }
       slot = access?.slot
       valueSource = HubWidgetValueSource(credentials: access?.credentials)
       let read = await DevicesTilesRead.read(
@@ -298,7 +354,7 @@ struct DevicesGroupProvider: AppIntentTimelineProvider {
 
   func timeline(for configuration: DevicesWidgetIntent, in context: Context) async -> Timeline<DesignEntry> {
     await DevicesTimeline.build(
-      kind: kind, title: configuration.name, picks: configuration.devices?.map(\.id) ?? [], density: configuration.density.value,
+      kind: kind, server: configuration.server?.id, title: configuration.name, picks: configuration.devices?.map(\.id) ?? [], density: configuration.density.value,
       accent: configuration.accent.tint, background: configuration.background.tint, family: context.family)
   }
 }
@@ -312,7 +368,7 @@ struct DeviceProvider: AppIntentTimelineProvider {
 
   func timeline(for configuration: DeviceWidgetIntent, in context: Context) async -> Timeline<DesignEntry> {
     await DevicesTimeline.build(
-      kind: .single, title: "", picks: configuration.device.map { [$0.id] } ?? [], density: .extended,
+      kind: .single, server: configuration.server?.id, title: "", picks: configuration.device.map { [$0.id] } ?? [], density: .extended,
       accent: configuration.accent.tint, background: configuration.background.tint, family: context.family)
   }
 }

@@ -104,6 +104,21 @@ enum DesignHub {
   /// The widget's own line in the shared log ring (planning#1364): reasons and classes, never a host, a token or a name.
   static let log = PushKitLog(subsystem: Bundle.main.bundleIdentifier ?? "push-kit", category: "widget", source: "nce")
 
+  /// The credential of one widget's own server (planning#1391): the slot it was configured with, else the one the app is on.
+  /// A server that has no usable credential any more reads nothing, never the active server.
+  static func access(server: String?, trace: String? = nil) -> Access? {
+    access(preferredSlot: WidgetServer.preferredSlot(picked: server, active: WidgetDesignStore.appGroup()?.load().slot), trace: trace)
+  }
+
+  /// The servers a widget can be bound to: the ones with a usable credential, the active one first.
+  static func servers() -> [WidgetServerOption] {
+    guard let config = try? PushKitConfig.load() else { return [] }
+    let slots = PushKeyIndex(config: config, store: KeychainSecretStore(config: config)).slots()
+    return WidgetServer.options(
+      slots: slots, active: WidgetDesignStore.appGroup()?.load().slot,
+      read: { ApiCredentials.stored(config: config, slot: $0) }, now: Date())
+  }
+
   /// `trace`: a label that makes this call log how it resolved (the slot kind asked for, the slot found, why none).
   static func access(preferredSlot: String?, trace: String? = nil) -> Access? {
     let asked = preferredSlot.map { $0 == PushSlot.legacy.id ? "legacy" : "hub" } ?? "unstamped"

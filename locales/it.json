@@ -6203,7 +6203,9 @@
         "devicesContainerType": "Contenitore",
         "devicesParamDensity": "Densità",
         "devicesDensityCompact": "Compatta",
-        "devicesDensityExtended": "Estesa"
+        "devicesDensityExtended": "Estesa",
+        "devicesParamServer": "Server",
+        "devicesParamServerDescription": "Il server da cui legge il widget. Non impostato: quello usato dall'app."
       },
       "devices": {
         "pick": "Scegli i dispositivi nelle impostazioni del widget",

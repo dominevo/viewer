@@ -6203,7 +6203,9 @@
         "devicesContainerType": "Container",
         "devicesParamDensity": "Density",
         "devicesDensityCompact": "Compact",
-        "devicesDensityExtended": "Extended"
+        "devicesDensityExtended": "Extended",
+        "devicesParamServer": "Server",
+        "devicesParamServerDescription": "Which server the widget reads. Unset: the one the app uses."
       },
       "devices": {
         "pick": "Choose devices in the widget settings",

@@ -26,7 +26,8 @@ enum DevicesCommandRunner {
   static func perform(json: String, unlocked: Bool) async {
     let outcome: WidgetPrimaryAction.Outcome
     if let command = WidgetCommand(json: json) {
-      if let access = DesignHub.access(preferredSlot: WidgetDesignStore.appGroup()?.load().slot) {
+      // The command names the server its tile was read from: a widget on another server runs its taps there.
+      if let access = DesignHub.access(server: command.slot) {
         outcome = await WidgetTileCommand.run(
           command: command, unlocked: unlocked, credentials: access.credentials, http: URLSessionHTTP(), log: DesignHub.log,
           signedInSlot: access.slot)
