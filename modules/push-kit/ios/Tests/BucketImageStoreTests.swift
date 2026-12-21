@@ -11,60 +11,50 @@ final class BucketImageStoreTests: XCTestCase {
       directory: FileManager.default.temporaryDirectory.appendingPathComponent("bucket-images-\(UUID().uuidString)"))
   }
 
-  func testHashShapeIsTwelveLowercaseHex() {
-    XCTAssertTrue(BucketImageStore.isValidHash("0123456789ab"))
-    for bad in ["", "0123456789A", "0123456789abc", "0123456789AB", "../../etc/pw", "0123456789ag"] {
-      XCTAssertFalse(BucketImageStore.isValidHash(bad), bad)
+  func testIdShapeIsAFileSafeArtifactId() {
+    XCTAssertTrue(BucketImageStore.isValidId("art_0123-AB"))
+    for bad in ["", ".", "..", "../../etc/pw", "a/b", "a.b", "a b", "a?w=1", String(repeating: "a", count: 129)] {
+      XCTAssertFalse(BucketImageStore.isValidId(bad), bad)
     }
   }
 
   func testWriteThenReadBack() throws {
     let images = store()
-    XCTAssertNil(images.url(for: "0123456789ab"))
-    try images.write(png, hash: "0123456789ab")
-    let file = try XCTUnwrap(images.url(for: "0123456789ab"))
-    XCTAssertEqual(try Data(contentsOf: file), png)
-    XCTAssertEqual(images.hashes(), ["0123456789ab"])
+    XCTAssertNil(images.url(for: "art1"))
+    try images.write(png, id: "art1")
+    XCTAssertEqual(try Data(contentsOf: try XCTUnwrap(images.url(for: "art1"))), png)
+    try images.write(Data([0xFF, 0xD8, 0xFF, 0xE0]), id: "art2")
+    XCTAssertNotNil(images.url(for: "art2"))
   }
 
   func testRefusesWhatIsNotOurs() {
     let images = store()
-    XCTAssertThrowsError(try images.write(png, hash: "../x")) { XCTAssertEqual($0 as? BucketImageError, .invalidHash) }
-    XCTAssertThrowsError(try images.write(Data("GIF89a".utf8), hash: "0123456789ab")) {
-      XCTAssertEqual($0 as? BucketImageError, .notPNG)
+    XCTAssertThrowsError(try images.write(png, id: "../x")) { XCTAssertEqual($0 as? BucketImageError, .invalidId) }
+    XCTAssertThrowsError(try images.write(Data("<html>".utf8), id: "art1")) {
+      XCTAssertEqual($0 as? BucketImageError, .notAnImage)
     }
-    let huge = png + Data(count: BucketImageStore.maxBytes)
-    XCTAssertThrowsError(try images.write(huge, hash: "0123456789ab")) {
+    XCTAssertThrowsError(try images.write(png + Data(count: BucketImageStore.maxBytes), id: "art1")) {
       XCTAssertEqual($0 as? BucketImageError, .tooLarge)
     }
-    XCTAssertEqual(images.hashes(), [])
+    XCTAssertNil(images.url(for: "art1"))
+    XCTAssertNil(images.url(for: "../x"))
   }
 
-  func testPruneKeepsOnlyTheNamedHashes() throws {
-    let images = store()
-    for hash in ["aaaaaaaaaaaa", "bbbbbbbbbbbb", "cccccccccccc"] { try images.write(png, hash: hash) }
-    XCTAssertEqual(images.prune(keeping: ["bbbbbbbbbbbb"]), 2)
-    XCTAssertEqual(images.hashes(), ["bbbbbbbbbbbb"])
-  }
-
-  func testAssetIconResolvesFromThePushAndFromTheCache() throws {
-    XCTAssertEqual(BucketAssetIcon.hash(icon: "asset:0123456789ab"), "0123456789ab")
-    XCTAssertNil(BucketAssetIcon.hash(icon: "asset:nothex"))
-    XCTAssertNil(BucketAssetIcon.hash(icon: "glyph:home"))
-    let fromPush = SealedBucket(id: bid, name: "CI", icon: "asset:0123456789ab", color: "#24292f")
-    let identity = try XCTUnwrap(fromPush.resolve(cache: nil))
-    XCTAssertEqual(identity.assetHash, "0123456789ab")
+  func testArtifactIconParsing() throws {
+    XCTAssertEqual(BucketArtifactIcon.id(icon: "artifact:art_01"), "art_01")
+    for junk in ["asset:0123456789ab", "glyph:home", "artifact:", "artifact:../x", "artifact:a/b", "https://h.example.test/i.png", nil] {
+      XCTAssertNil(BucketArtifactIcon.id(icon: junk), junk ?? "nil")
+    }
+    let fromPush = SealedBucket(id: bid, name: "CI", icon: "artifact:art_01", color: "#24292f")
+    let identity = try XCTUnwrap(fromPush.resolve())
+    XCTAssertEqual(identity.imageId, "art_01")
     XCTAssertNil(identity.glyph)
-    XCTAssertEqual(BucketIdentity(userInfo: ["pushKitBucket": identity.userInfoValue])?.assetHash, "0123456789ab")
-  }
-
-  func testAShrunkPushTakesTheAssetFromTheCache() throws {
-    let suite = "bucket-cache-\(UUID().uuidString)"
-    let defaults = UserDefaults(suiteName: suite)!
-    defaults.removePersistentDomain(forName: suite)
-    let cache = BucketCache(defaults: defaults, servicePrefix: "t")
-    cache.replace(with: [BucketCacheEntry(id: bid, name: "CI", icon: "asset:0123456789ab", color: nil)])
-    let identity = try XCTUnwrap(SealedBucket(id: bid, name: nil, icon: nil, color: nil).resolve(cache: cache))
-    XCTAssertEqual(identity.assetHash, "0123456789ab")
+    XCTAssertEqual(BucketIdentity(userInfo: ["pushKitBucket": identity.userInfoValue])?.imageId, "art_01")
+    let glyph = try XCTUnwrap(SealedBucket(id: bid, name: "CI", icon: "glyph:home", color: nil).resolve())
+    XCTAssertEqual(glyph.glyph, .home)
+    XCTAssertNil(glyph.imageId)
+    let old = try XCTUnwrap(SealedBucket(id: bid, name: "CI", icon: "asset:0123456789ab", color: nil).resolve())
+    XCTAssertNil(old.imageId)
+    XCTAssertNil(old.glyph)
   }
 }

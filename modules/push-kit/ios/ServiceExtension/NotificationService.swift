@@ -114,12 +114,12 @@ final class NotificationService: UNNotificationServiceExtension {
     handOverMedia(payload, to: content)
     if let delivery = DeliveryHandOver.userInfoValue(for: payload) { content.userInfo[PushKitUserInfo.delivery] = delivery }
 
-    let bucket = payload.bucketIdentity(cache: BucketCache(config: config))
-    // Small, so it goes before the media budget: a cache miss fetches the image the app has not synced yet.
+    let bucket = payload.bucketIdentity()
+    // Small, so it goes before the media budget: a missing image is fetched here and cached for the content extension.
     let imageStore = BucketImageStore(config: config)
-    if let hash = bucket?.assetHash, let imageStore = imageStore {
+    if let id = bucket?.imageId, let imageStore = imageStore {
       await BucketImageFetch.ensure(
-        hash: hash, store: imageStore, credentials: hubCredentials,
+        id: id, store: imageStore, credentials: hubCredentials,
         onCredentialRefused: onCredentialRefused,
         http: URLSessionHTTP(session: URLSessionHTTP.makeSession(request: BucketImageFetch.timeout, resource: BucketImageFetch.timeout)),
         log: log)
@@ -128,7 +128,7 @@ final class NotificationService: UNNotificationServiceExtension {
     dropCategoryIfEmpty(content)
 
     if payload.bucketId != nil, bucket == nil {
-      log.info("bucket not resolved: no name in the push and none cached")
+      log.info("bucket not resolved: no name in the push and no full payload")
     }
     if let bucket = bucket { content.userInfo[PushKitUserInfo.bucket] = bucket.userInfoValue }
     guard let sender = payload.communicationSender(bucket: bucket) else {

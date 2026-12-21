@@ -77,16 +77,6 @@ export interface NativeLogEntry {
   readonly source: NativeLogSource
 }
 
-/** One bucket as the service extension shows it when a push dropped its look to fit the size limit. */
-export interface BucketCacheEntry {
-  readonly id: string
-  readonly name: string
-  /** `glyph:<name>`, as on the wire. */
-  readonly icon?: string
-  /** `#RRGGBB`. */
-  readonly color?: string
-}
-
 interface PushKitNative {
   /** Present (>= 1) only on a binary that keeps one key and registration per server. */
   readonly keySlotsVersion?: number
@@ -94,8 +84,6 @@ interface PushKitNative {
   readLogs?(source: NativeLogSource, afterSeq: number, limit: number | null): Promise<NativeLogEntry[]>
   /** Absent on a binary built before the intent store existed. */
   consumePendingIntent?(): Promise<PendingIntent | null>
-  /** Absent on a binary built before the bucket cache existed. */
-  writeBucketCache?(entries: BucketCacheEntry[]): Promise<void>
   /** Absent on a binary built before the control icon picks existed. */
   writeControlIcons?(record: { hubKey: string; picks: ControlIconPicks }): Promise<void>
   /** Absent on a binary built before the design widget existed. */
@@ -114,10 +102,6 @@ interface PushKitNative {
   readLockCalendarSelection?(): Promise<string>
   writeLockCalendarSelection?(json: string): Promise<void>
   listPhoneCalendars?(): Promise<PhoneCalendarListed[]>
-  /** Absent on a binary built before bucket images existed. */
-  writeBucketImage?(hash: string, base64: string): Promise<void>
-  listBucketImages?(): Promise<string[]>
-  pruneBucketImages?(keep: string[]): Promise<number>
   writeRegistration(registration: PushRegistration & { hubKey?: string }): Promise<void>
   /** Absent on a binary built before the hub extension credential existed. */
   readCredentialExpiry?(options?: { hubKey?: string }): Promise<number | null>
@@ -350,15 +334,6 @@ export async function stopRingTalkService(): Promise<void> {
   await ringNative.stopTalkService()
 }
 
-/**
- * Replaces the bucket snapshot the service extension reads for a push that carries only the bucket id. A binary
- * without the cache does nothing. The app fills it after each registered sync (src/notifications/registration/bucket-cache.ts).
- */
-export async function writeBucketCache(entries: readonly BucketCacheEntry[]): Promise<void> {
-  if (native === null || typeof native.writeBucketCache !== 'function') return
-  await native.writeBucketCache([...entries])
-}
-
 /** The phone's own icon picks for one hub's camera devices: camera id -> device id -> icon-catalog key. */
 export type ControlIconPicks = Readonly<Record<string, Readonly<Record<string, string>>>>
 
@@ -489,24 +464,6 @@ export async function writeLockCalendarSelection(json: string): Promise<void> {
 export async function listPhoneCalendars(): Promise<readonly PhoneCalendarListed[]> {
   if (native === null || typeof native.listPhoneCalendars !== 'function') return []
   return native.listPhoneCalendars()
-}
-
-/** The bucket images on the device (content hashes); empty on a binary without them. */
-export async function listBucketImages(): Promise<string[]> {
-  if (native === null || typeof native.listBucketImages !== 'function') return []
-  return native.listBucketImages()
-}
-
-/** Stores one bucket image (a base64 PNG) under its 12-hex content hash; the extensions draw it. */
-export async function writeBucketImage(hash: string, base64: string): Promise<void> {
-  if (native === null || typeof native.writeBucketImage !== 'function') return
-  await native.writeBucketImage(hash, base64)
-}
-
-/** Deletes every stored bucket image whose hash is not in `keep`. */
-export async function pruneBucketImages(keep: readonly string[]): Promise<void> {
-  if (native === null || typeof native.pruneBucketImages !== 'function') return
-  await native.pruneBucketImages([...keep])
 }
 
 // ── The watch diagnostics probe (planning#1242) ──────────────────────

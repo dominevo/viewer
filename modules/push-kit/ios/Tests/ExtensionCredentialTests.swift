@@ -19,7 +19,7 @@ final class ExtensionCredentialTests: XCTestCase {
   private let config = PushKitConfig(
     appGroup: "group.test", keychainGroup: "test.pushkit", servicePrefix: "pk-test", databasePath: "x/y.db",
     darwinNotificationName: "test.saved", categoryId: "DYNAMIC", teamId: "TEAM123456")
-  private let assetHash = "0123456789ab"
+  private let imageId = "art_0123456789ab"
   private let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00])
   private let now = Date(timeIntervalSince1970: 1_800_000_000)
 
@@ -43,7 +43,7 @@ final class ExtensionCredentialTests: XCTestCase {
     let registration = registration(store)
     let hub = FakeHub(HTTPResponse(status: status, body: reason.map(body) ?? png))
     let outcome = await BucketImageFetch.ensure(
-      hash: assetHash, store: images(), credentials: ApiCredentials.stored(from: registration),
+      id: imageId, store: images(), credentials: ApiCredentials.stored(from: registration),
       onCredentialRefused: { refusal, token in
         switch refusal {
         case .revoked: try? registration.markCredentialRevoked(ifToken: token)
@@ -67,7 +67,7 @@ final class ExtensionCredentialTests: XCTestCase {
     let registration = registration(store, expiresAt: 1_800_000_000_000 - 1)
     let hub = FakeHub(HTTPResponse(status: 200, body: png))
     let outcome = await BucketImageFetch.ensure(
-      hash: assetHash, store: images(), credentials: ApiCredentials.stored(from: registration), now: now, http: hub)
+      id: imageId, store: images(), credentials: ApiCredentials.stored(from: registration), now: now, http: hub)
     XCTAssertEqual(outcome, .failed("credential-expired-local"))
     XCTAssertEqual(hub.requests, 0)
   }
@@ -116,7 +116,7 @@ final class ExtensionCredentialTests: XCTestCase {
     try registration.write(Registration(apiEndpoint: "https://hub.example", accessToken: "fresh", expiresAt: 1_900_000_000_000))
     let hub = FakeHub(HTTPResponse(status: 401, body: body("revoked")))
     _ = await BucketImageFetch.ensure(
-      hash: assetHash, store: images(), credentials: stale,
+      id: imageId, store: images(), credentials: stale,
       onCredentialRefused: { _, token in try? registration.clearCredential(ifToken: token) }, now: now, http: hub)
     XCTAssertEqual(try registration.accessToken(), "fresh")
   }

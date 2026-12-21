@@ -1,6 +1,6 @@
 import Foundation
 
-/// The closed glyph list a bucket may carry (`bi` = `glyph:<name>`). `asset:<hash>` is an image (`BucketAssetIcon`) and an unknown
+/// The closed glyph list a bucket may carry (`bi` = `glyph:<name>`). `artifact:<id>` is an image (`BucketArtifactIcon`) and an unknown
 /// name is not guessed at: neither resolves to a glyph.
 public enum BucketGlyph: String, CaseIterable, Equatable {
   case bell, shield, alarm, home, camera, door, package, car, flame, droplet, thermometer, users, star, megaphone, gear
@@ -32,16 +32,17 @@ public enum BucketGlyph: String, CaseIterable, Equatable {
   }
 }
 
-/// `asset:<hash>` of a bucket icon: the image the app downloaded for the hub's 12-hex content hash.
-public enum BucketAssetIcon {
-  public static func hash(icon: String?) -> String? {
-    guard let icon = icon, icon.hasPrefix("asset:") else { return nil }
-    let hash = String(icon.dropFirst("asset:".count))
-    return BucketImageStore.isValidHash(hash) ? hash : nil
+/// `artifact:<id>` of a group icon: the hub artifact the service extension fetches and caches. Any other shape,
+/// the retired `asset:<hash>` included, is no image.
+public enum BucketArtifactIcon {
+  public static func id(icon: String?) -> String? {
+    guard let icon = icon, icon.hasPrefix(HubRoute.artifactPrefix) else { return nil }
+    let id = String(icon.dropFirst(HubRoute.artifactPrefix.count))
+    return BucketImageStore.isValidId(id) ? id : nil
   }
 }
 
-/// A bucket as the notification shows it: a name, an optional glyph or downloaded image and a fill colour.
+/// A bucket as the notification shows it: a name, an optional glyph or fetched image and a fill colour.
 public struct BucketIdentity: Equatable {
   public static let defaultColor = "#3B82F6"
 
@@ -50,15 +51,15 @@ public struct BucketIdentity: Equatable {
   public let glyph: BucketGlyph?
   /// `#RRGGBB`.
   public let colorHex: String
-  /// Content hash of the bucket's own image (`asset:<hash>`); drawn when the app has that file, else the glyph.
-  public let assetHash: String?
+  /// Artifact id of the group's own image (`artifact:<id>`); drawn when the app has that file, else the glyph.
+  public let imageId: String?
 
-  public init(id: String, name: String, glyph: BucketGlyph?, colorHex: String, assetHash: String? = nil) {
+  public init(id: String, name: String, glyph: BucketGlyph?, colorHex: String, imageId: String? = nil) {
     self.id = id
     self.name = name
     self.glyph = glyph
     self.colorHex = colorHex
-    self.assetHash = assetHash
+    self.imageId = imageId
   }
 
   /// `#RRGGBB` or nil: a malformed colour is never drawn.
@@ -82,7 +83,7 @@ extension BucketIdentity {
   public var userInfoValue: [String: String] {
     var value = ["n": name, "c": colorHex]
     if let glyph = glyph { value["g"] = glyph.rawValue }
-    if let assetHash = assetHash { value["a"] = assetHash }
+    if let imageId = imageId { value["a"] = imageId }
     return value
   }
 
@@ -93,12 +94,12 @@ extension BucketIdentity {
     self.init(
       id: "", name: name, glyph: value["g"].flatMap { BucketGlyph(rawValue: $0) },
       colorHex: BucketIdentity.validColor(value["c"]) ?? BucketIdentity.defaultColor,
-      assetHash: value["a"].flatMap { BucketImageStore.isValidHash($0) ? $0 : nil })
+      imageId: value["a"].flatMap { BucketImageStore.isValidId($0) ? $0 : nil })
   }
 }
 
-/// What the sealed part of a push says about its bucket. The size shrink drops `bn`, `bi` and `bc` together; the id
-/// survives last, so every field but the id may be missing.
+/// What the sealed part of a push says about its bucket. The size shrink drops `bn`, `bi` and `bc` together (step `no-bucket-look`); the id
+/// survives every step, so every field but the id may be missing.
 public struct SealedBucket: Equatable {
   public let id: String
   public let name: String?
@@ -112,70 +113,17 @@ public struct SealedBucket: Equatable {
     self.color = color
   }
 
-  /// A field the push dropped comes from the cache; a field it carried is never second-guessed by the cache. No name
-  /// anywhere means nothing to show as the sender: nil, and the notification stays as it was.
-  public func resolve(cache: BucketCache?) -> BucketIdentity? {
-    let cached = cache?.entry(for: id)
-    guard let name = nonEmpty(name) ?? nonEmpty(cached?.name) else { return nil }
-    let wireIcon = icon ?? cached?.icon
-    let glyph = BucketGlyph.parse(icon: wireIcon)
-    let color = BucketIdentity.validColor(color) ?? BucketIdentity.validColor(cached?.color) ?? BucketIdentity.defaultColor
+  /// The look the push itself carries. No name means nothing to show as the sender: nil, and the notification stays
+  /// plain. A push trimmed past `no-bucket-look` reaches here already swapped for the full payload (`PushMore`).
+  public func resolve() -> BucketIdentity? {
+    guard let name = nonEmpty(name) else { return nil }
     return BucketIdentity(
-      id: id, name: name, glyph: glyph, colorHex: color, assetHash: BucketAssetIcon.hash(icon: wireIcon))
+      id: id, name: name, glyph: BucketGlyph.parse(icon: icon),
+      colorHex: BucketIdentity.validColor(color) ?? BucketIdentity.defaultColor, imageId: BucketArtifactIcon.id(icon: icon))
   }
 
   private func nonEmpty(_ value: String?) -> String? {
     guard let value = value, !value.isEmpty else { return nil }
     return value
-  }
-}
-
-public struct BucketCacheEntry: Equatable {
-  public let id: String
-  public let name: String
-  /// `glyph:<name>` or `asset:<hash>`, as on the wire.
-  public let icon: String?
-  public let color: String?
-
-  public init(id: String, name: String, icon: String?, color: String?) {
-    self.id = id
-    self.name = name
-    self.icon = icon
-    self.color = color
-  }
-}
-
-/// id -> name, glyph and colour, in the app group. The app writes it from the hub's bucket list; the service extension
-/// reads it for a push whose look was shrunk away. A snapshot, replaced whole.
-public struct BucketCache {
-  private let defaults: UserDefaults
-  private let key: String
-
-  public init(defaults: UserDefaults, servicePrefix: String) {
-    self.defaults = defaults
-    self.key = "\(servicePrefix).bucketCache"
-  }
-
-  public init?(config: PushKitConfig) {
-    guard let defaults = UserDefaults(suiteName: config.appGroup) else { return nil }
-    self.init(defaults: defaults, servicePrefix: config.servicePrefix)
-  }
-
-  public func replace(with entries: [BucketCacheEntry]) {
-    var stored: [String: [String: String]] = [:]
-    for entry in entries {
-      var item = ["n": entry.name]
-      if let icon = entry.icon { item["i"] = icon }
-      if let color = entry.color { item["c"] = color }
-      stored[entry.id] = item
-    }
-    defaults.set(stored, forKey: key)
-  }
-
-  public func entry(for id: String) -> BucketCacheEntry? {
-    guard let all = defaults.dictionary(forKey: key) as? [String: [String: String]], let item = all[id],
-      let name = item["n"]
-    else { return nil }
-    return BucketCacheEntry(id: id, name: name, icon: item["i"], color: item["c"])
   }
 }

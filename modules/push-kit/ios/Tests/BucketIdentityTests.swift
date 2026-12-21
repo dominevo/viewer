@@ -13,42 +13,21 @@ final class BucketIdentityTests: XCTestCase {
     }
   }
 
-  private func cache(_ entries: [BucketCacheEntry]) -> BucketCache {
-    let suite = "bucket-cache-\(UUID().uuidString)"
-    let defaults = UserDefaults(suiteName: suite)!
-    defaults.removePersistentDomain(forName: suite)
-    let cache = BucketCache(defaults: defaults, servicePrefix: "t")
-    cache.replace(with: entries)
-    return cache
-  }
-
   func testSealedIdentityIsReadWhole() throws {
     let payload = try sealed(["bid": bid, "bn": "Family", "bi": "glyph:home", "bc": "#10b981"])
-    let identity = try XCTUnwrap(payload.bucketIdentity(cache: nil))
+    let identity = try XCTUnwrap(payload.bucketIdentity())
     XCTAssertEqual(identity, BucketIdentity(id: bid, name: "Family", glyph: .home, colorHex: "#10B981"))
     XCTAssertEqual(identity.glyph?.symbolName, "house.fill")
   }
 
-  func testShrunkPushTakesItsLookFromTheCache() throws {
-    let payload = try sealed(["bid": bid])
-    let stored = cache([BucketCacheEntry(id: bid, name: "Admin", icon: "glyph:shield", color: "#EF4444")])
-    let identity = try XCTUnwrap(payload.bucketIdentity(cache: stored))
-    XCTAssertEqual(identity.name, "Admin")
-    XCTAssertEqual(identity.glyph, .shield)
-    XCTAssertEqual(identity.colorHex, "#EF4444")
-  }
-
   func testNameAloneKeepsTheDefaultColourAndNoGlyph() throws {
-    let identity = try XCTUnwrap(try sealed(["bid": bid, "bn": "Front"]).bucketIdentity(cache: nil))
+    let identity = try XCTUnwrap(try sealed(["bid": bid, "bn": "Front"]).bucketIdentity())
     XCTAssertNil(identity.glyph)
     XCTAssertEqual(identity.colorHex, BucketIdentity.defaultColor)
   }
 
-  func testIdOnlyWithNoCacheResolvesNothing() throws {
-    let payload = try sealed(["bid": bid])
-    XCTAssertNil(payload.bucketIdentity(cache: nil))
-    XCTAssertNil(payload.bucketIdentity(cache: cache([])))
-    XCTAssertNil(payload.bucketIdentity(cache: cache([BucketCacheEntry(id: "other", name: "X", icon: nil, color: nil)])))
+  func testIdOnlyResolvesNothing() throws {
+    XCTAssertNil(try sealed(["bid": bid]).bucketIdentity())
   }
 
   func testClearRootIdentityIsIgnored() throws {
@@ -56,7 +35,7 @@ final class BucketIdentityTests: XCTestCase {
       ["tit": "T"], clear: ["bid": bid, "b": bid, "bn": "Spoof", "bi": "https://h.example.test/i.png"])
     XCTAssertNil(payload.bucket)
     XCTAssertNil(payload.bucketId)
-    XCTAssertNil(payload.bucketIdentity(cache: cache([BucketCacheEntry(id: bid, name: "Admin", icon: nil, color: nil)])))
+    XCTAssertNil(payload.bucketIdentity())
   }
 
   func testUnknownGlyphAndAssetReferenceHaveNoSymbol() throws {
@@ -64,7 +43,7 @@ final class BucketIdentityTests: XCTestCase {
     XCTAssertNil(BucketGlyph.parse(icon: "asset:abc"))
     XCTAssertNil(BucketGlyph.parse(icon: "https://h.example.test/i.png"))
     XCTAssertNil(BucketGlyph.parse(icon: nil))
-    let identity = try XCTUnwrap(try sealed(["bid": bid, "bn": "N", "bi": "asset:abc"]).bucketIdentity(cache: nil))
+    let identity = try XCTUnwrap(try sealed(["bid": bid, "bn": "N", "bi": "asset:abc"]).bucketIdentity())
     XCTAssertNil(identity.glyph)
   }
 
@@ -88,13 +67,13 @@ final class BucketIdentityTests: XCTestCase {
   }
 
   func testMalformedColourFallsBackToTheDefault() throws {
-    let identity = try XCTUnwrap(try sealed(["bid": bid, "bn": "N", "bc": "red"]).bucketIdentity(cache: nil))
+    let identity = try XCTUnwrap(try sealed(["bid": bid, "bn": "N", "bc": "red"]).bucketIdentity())
     XCTAssertEqual(identity.colorHex, BucketIdentity.defaultColor)
   }
 
   func testTheTitleNamesTheSenderAndTheBucketOnlyLendsItsIcon() throws {
     let payload = try sealed(["bid": bid, "bn": "Family", "tit": "Front door", "stl": "Camera 1", "bdy": "Person"])
-    let sender = try XCTUnwrap(payload.senderDescriptor(bucket: payload.bucketIdentity(cache: nil)))
+    let sender = try XCTUnwrap(payload.senderDescriptor(bucket: payload.bucketIdentity()))
     XCTAssertEqual(sender.displayName, "Front door")
     XCTAssertEqual(sender.bucket?.name, "Family")
     XCTAssertEqual(sender.senderId, bid)
@@ -105,7 +84,7 @@ final class BucketIdentityTests: XCTestCase {
 
   func testWithoutATitleTheBucketNamesTheSender() throws {
     let payload = try sealed(["bid": bid, "bn": "Family", "bdy": "Person"])
-    let sender = try XCTUnwrap(payload.senderDescriptor(bucket: payload.bucketIdentity(cache: nil)))
+    let sender = try XCTUnwrap(payload.senderDescriptor(bucket: payload.bucketIdentity()))
     XCTAssertEqual(sender.displayName, "Family")
     XCTAssertEqual(sender.messageText, "Person")
   }
@@ -113,12 +92,12 @@ final class BucketIdentityTests: XCTestCase {
   func testNoBucketFaceIsAPlainNotification() throws {
     // A group with no face: the hub sends no bid / bn / bi / bc, only a title.
     let faceless = try sealed(["tit": "Front door", "bdy": "Person"])
-    XCTAssertNil(faceless.communicationSender(bucket: faceless.bucketIdentity(cache: nil)))
-    // A bid the phone cannot name (no bn, nothing cached): still plain, no nameless avatar.
+    XCTAssertNil(faceless.communicationSender(bucket: faceless.bucketIdentity()))
+    // A bid the phone cannot name (no bn, no full payload): still plain, no nameless avatar.
     let unnamed = try sealed(["bid": bid, "tit": "Front door", "bdy": "Person"])
-    XCTAssertNil(unnamed.communicationSender(bucket: unnamed.bucketIdentity(cache: cache([]))))
+    XCTAssertNil(unnamed.communicationSender(bucket: unnamed.bucketIdentity()))
     // With a face the style stays.
     let faced = try sealed(["bid": bid, "bn": "Family", "tit": "Front door", "bdy": "Person"])
-    XCTAssertNotNil(faced.communicationSender(bucket: faced.bucketIdentity(cache: nil)))
+    XCTAssertNotNil(faced.communicationSender(bucket: faced.bucketIdentity()))
   }
 }

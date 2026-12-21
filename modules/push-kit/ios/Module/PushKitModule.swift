@@ -88,37 +88,9 @@ public final class PushKitModule: Module {
       return result
     }
 
-    // The id -> name, glyph, colour snapshot the service extension falls back on for a push whose look was shrunk away.
-    AsyncFunction("writeBucketCache") { (entries: [[String: Any]]) throws in
-      let config = try Self.config()
-      let parsed = entries.compactMap { raw -> BucketCacheEntry? in
-        guard let id = raw["id"] as? String, !id.isEmpty, let name = raw["name"] as? String, !name.isEmpty else {
-          return nil
-        }
-        return BucketCacheEntry(id: id, name: name, icon: raw["icon"] as? String, color: raw["color"] as? String)
-      }
-      BucketCache(config: config)?.replace(with: parsed)
-    }
-
     // The phone's own icon picks for the notification's control chips (planning#1297): camera -> device -> key.
     AsyncFunction("writeControlIcons") { (record: ControlIconsRecord) throws in
       ControlIconPicks(config: try Self.config())?.replace(slot: Self.slot(record.hubKey), with: record.picks)
-    }
-
-    // The bucket images the extensions draw (planning#1233): the app writes one PNG per content hash.
-    AsyncFunction("writeBucketImage") { (hash: String, base64: String) throws in
-      guard let data = Data(base64Encoded: base64), let store = BucketImageStore(config: try Self.config()) else {
-        throw BucketImageError.notPNG
-      }
-      try store.write(data, hash: hash)
-    }
-
-    AsyncFunction("listBucketImages") { () throws -> [String] in
-      BucketImageStore(config: try Self.config())?.hashes() ?? []
-    }
-
-    AsyncFunction("pruneBucketImages") { (keep: [String]) throws -> Int in
-      BucketImageStore(config: try Self.config())?.prune(keeping: Set(keep)) ?? 0
     }
 
     // What one source (app, nse or nce) logged after `afterSeq`, in seq order.

@@ -24,7 +24,6 @@ import {
 } from './coordinator.js'
 import { chosenDeviceName } from '../../personal-device/settings-store.js'
 import { createPersonalDeviceIdentity } from './device-identity.js'
-import { capQuery } from '../../data/cap-query.js'
 import { createHubPushApi } from './hub-push-calls.js'
 import { createHubRelayProvider } from './hub-relay-provider.js'
 import type { PushRegistrationProvider, PushWalkieTokens, WalkieTokenKind } from './provider.js'
@@ -32,8 +31,6 @@ import { forgetWatchWalkie, readWalkieTokens } from './walkie-tokens.js'
 import { retryRemovedHubRevokes, revokeOnRemove, type RemovedHubDeps } from './removed-hub-revoke.js'
 import { createRemovedHubSession } from './removed-hub-wire.js'
 import { selectRegistrationProvider } from './provider-selection.js'
-import { createBucketCacheRefresher } from './bucket-cache.js'
-import { createBucketImageDownloader, type HubHttpSession } from './bucket-image-download.js'
 import type { RelayAttestPort, RelayFetch } from './relay-client.js'
 
 /** The legacy record from before registrations were per hub: kept readable only to be claimed by a hub. */
@@ -263,13 +260,6 @@ export function boundHubKey(): string | null {
   return hubServerId
 }
 
-let hubHttpGetter: (() => HubHttpSession | null) | null = null
-
-/** The connected hub's address and live session token for plain HTTP (bucket images); `null` unbinds it. */
-export function bindPushHubHttp(getter: (() => HubHttpSession | null) | null): void {
-  hubHttpGetter = getter
-}
-
 /** The saved server the bound client talks to, or null when nothing is bound. */
 export function getBoundHubServerId(): string | null {
   return hubServerId
@@ -378,46 +368,11 @@ export function personalInstallationId(): Promise<string> {
   return createPersonalDeviceIdentity().installationId()
 }
 
-/**
- * The service extension's bucket snapshot (planning#1042), refreshed from the connected hub on every registered
- * sync. The viewer is connected to one hub at a time and the snapshot is replaced whole, so the last hub synced wins
- * (system bucket ids are the same on every hub).
- */
-const bucketCacheRefresher = createBucketCacheRefresher({
-  list: async () => {
-    const client = hubClientGetter?.() ?? null
-    return client === null ? null : capQuery(client, 'notificationBuckets', 'list', {})
-  },
-  images: {
-    local: async () => (await import('dominevo-push-kit')).listBucketImages(),
-    download: createBucketImageDownloader({
-      session: () => hubHttpGetter?.() ?? null,
-      fetch: (url, init) => fetch(url, init),
-      onWarn: (message) => log.warn('notifications', message),
-    }),
-    write: async (hash, base64) => (await import('dominevo-push-kit')).writeBucketImage(hash, base64),
-    prune: async (keep) => (await import('dominevo-push-kit')).pruneBucketImages(keep),
-  },
-  write: async (entries) => {
-    try {
-      await (await import('dominevo-push-kit')).writeBucketCache(entries)
-    } catch {
-      // web or a binary without the module: nothing to cache for
-    }
-  },
-  onWarn: (message) => log.warn('notifications', message),
-})
-
-function refreshBucketCacheFromHub(): Promise<void> {
-  return bucketCacheRefresher.refresh()
-}
-
-/** The registration is kept: refresh the bucket cache, and hand the walkie channel the device it calls the hub as. */
+/** The registration is kept: hand the walkie channel the device it calls the hub as. */
 async function afterRegistered(hubKey: string): Promise<void> {
   await configureWalkieIdentity(hubKey).catch((e: unknown) => {
     log.warn('notifications', 'walkie identity could not be handed over', { error: e instanceof Error ? e.message : String(e) })
   })
-  await refreshBucketCacheFromHub()
 }
 
 async function configureWalkieIdentity(hubKey: string): Promise<void> {

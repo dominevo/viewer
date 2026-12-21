@@ -225,6 +225,30 @@ final class PushActionTests: XCTestCase {
     XCTAssertFalse(request.url?.absoluteString.contains("DEVICE-TOKEN") ?? true)
   }
 
+  func testTheLookComesFromTheFullPayloadWhenThePushDroppedIt() async throws {
+    let bid = "5a7b0c1e-0000-4000-8000-000000000001"
+    let info: [AnyHashable: Any] = ["e": "trimmed", "n": n]
+    let blob = try JSONSerialization.data(withJSONObject: ["tit": "short", "bid": bid, "more": moreURL])
+    let payload = try PushPayload.parse(userInfo: info) { _ in blob }
+    XCTAssertNil(payload.bucketIdentity())
+    let http = BodyHTTP()
+    http.body = Data(#"{"e":"full-sealed"}"#.utf8)
+    let result = await PushMore.resolve(payload, userInfo: info, http: http, credentials: creds, open: { _ in
+      try JSONSerialization.data(withJSONObject: ["tit": "T", "bid": bid, "bn": "Family", "bi": "glyph:home", "bc": "#10b981"])
+    })
+    let identity = try XCTUnwrap(result.bucketIdentity())
+    XCTAssertEqual(identity, BucketIdentity(id: bid, name: "Family", glyph: .home, colorHex: "#10B981"))
+  }
+
+  func testNoNameAndNoMoreIsThePlainNotification() throws {
+    let bid = "5a7b0c1e-0000-4000-8000-000000000001"
+    let blob = try JSONSerialization.data(withJSONObject: ["tit": "short", "bid": bid])
+    let payload = try PushPayload.parse(userInfo: ["e": "trimmed", "n": n]) { _ in blob }
+    XCTAssertNil(payload.more)
+    XCTAssertNil(payload.bucketIdentity())
+    XCTAssertNil(payload.communicationSender(bucket: payload.bucketIdentity()))
+  }
+
   func testMoreFailuresKeepTheTrimmedPayload() async throws {
     let (payload, info) = try trimmed()
     let notFound = BodyHTTP(); notFound.status = 404
