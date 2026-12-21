@@ -460,9 +460,10 @@ struct DesignEntryView: View {
     case .calendarToday: intent = MoveCalendarIntent(configKey: entry.offsetKey, delta: 0, today: true)
     case .deviceRun:
       guard let command else { return inert(action, child) }
-      // A guarded command is the other TYPE: its static policy makes iOS ask for an unlocked phone.
-      if command.guarded { return AnyView(Button(intent: RunGuardedTileCommandIntent(command: command)) { child }.buttonStyle(.plain)) }
-      return AnyView(Button(intent: RunTileCommandIntent(command: command)) { child }.buttonStyle(.plain))
+      // `invalidatableContent` is iOS's own pending look (a dimmed pulse) until the next timeline; the hub holds the
+      // optimistic state (D1061), the widget invents none. A guarded command is the other TYPE: its static policy makes iOS ask for an unlocked phone.
+      if command.guarded { return AnyView(Button(intent: RunGuardedTileCommandIntent(command: command)) { child }.buttonStyle(.plain).invalidatableContent()) }
+      return AnyView(Button(intent: RunTileCommandIntent(command: command)) { child }.buttonStyle(.plain).invalidatableContent())
     case .deviceOpen:
       guard let command else { return inert(action, child) }
       let scheme = Bundle.main.object(forInfoDictionaryKey: WidgetDeepLink.schemeKey) as? String ?? ""
@@ -488,7 +489,7 @@ struct DesignEntryView: View {
   @ViewBuilder
   private func tapTarget(_ design: WidgetDesign, content: some View) -> some View {
     if case .run(let deviceId) = entry.tap {
-      Button(intent: RunPrimaryActionIntent(deviceId: deviceId)) { content }.buttonStyle(.plain)
+      Button(intent: RunPrimaryActionIntent(deviceId: deviceId)) { content }.buttonStyle(.plain).invalidatableContent()
     } else {
       content.widgetURL(Self.link(design, calendarTarget: entry.calendarTarget))
     }
