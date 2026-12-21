@@ -82,10 +82,10 @@ public enum ControlsPreview {
   /// exactly once, with `timeout` when `bound` passes first (a request still in flight then ends on its own and may
   /// still store).
   public static func fetch(
-    path: String, version: String? = nil, credentials: ApiCredentials, transport: CameraControls.Transport,
+    path: String, version: String? = nil, deviceID: Int? = nil, credentials: ApiCredentials, transport: CameraControls.Transport,
     cache: ControlsPreviewCache?, bound: TimeInterval = ControlsPreview.timeout, completion: @escaping (Result) -> Void
   ) {
-    if let version, cache?.touch(version: version) == true { return completion(.cached) }
+    if let version, let deviceID, cache?.touch(deviceID: deviceID, version: version) == true { return completion(.cached) }
     guard let request = request(path: path, credentials: credentials) else { return completion(.skipped(reason: "bad-request")) }
     let once = Once(completion)
     DispatchQueue.global().asyncAfter(deadline: .now() + bound) { once.fire(.skipped(reason: "timeout")) }
@@ -155,8 +155,16 @@ public struct ControlsDrawnRecord: Equatable {
   public var clearsChipsOnFailedList: Bool { !anythingDrawn }
 }
 
-/// The state-free lists of the App Group media-cache folder, one small JSON file per list VERSION: a version names
-/// one content, so there is no expiry; the set is bounded by least recently used (modification time, touched on read).
+/// What a chip may do before the hub's own state for it has arrived. A cached list is state-free, so a device chip
+/// (its run depends on the current state: toggle, slider, picker) waits for the GET; a plain action does not.
+public enum ControlsTapPolicy {
+  public static func isTappable(chip: ControlChip, stateKnown: Bool) -> Bool {
+    chip.family == "action" || stateKnown
+  }
+}
+
+/// The state-free lists of the App Group media-cache folder, one small JSON file per (camera, list version): a version
+/// names one content for one camera, so there is no expiry; the set is bounded by least recently used (modification time, touched on read).
 public struct ControlsPreviewCache {
   /// More lists than this and the least recently used go.
   public static let maxLists = 64
@@ -177,10 +185,14 @@ public struct ControlsPreviewCache {
     let entries: [CameraControls.Entry]
   }
 
-  /// `controls-<hash of the version>.json`: a name the media prune treats like any cached file.
-  public static func fileName(version: String) -> String { "\(prefix)\(MediaCache.key(for: version)).json" }
+  /// `controls-<hash of camera and version>.json`: a name the media prune treats like any cached file.
+  public static func fileName(deviceID: Int, version: String) -> String {
+    "\(prefix)\(MediaCache.key(for: "\(deviceID):\(version)")).json"
+  }
 
-  private func url(version: String) -> URL { directory.appendingPathComponent(Self.fileName(version: version)) }
+  private func url(deviceID: Int, version: String) -> URL {
+    directory.appendingPathComponent(Self.fileName(deviceID: deviceID, version: version))
+  }
 
   /// Stores the list under its own version, state-free. A list without a version is not stored.
   public func write(_ preview: CameraControls.Preview) {
@@ -193,25 +205,30 @@ public struct ControlsPreviewCache {
     try? FileManager.default.createDirectory(
       at: directory, withIntermediateDirectories: true,
       attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
-    try? data.write(to: url(version: version), options: .atomic)
+    try? data.write(to: url(deviceID: list.deviceID, version: version), options: .atomic)
     evict()
   }
 
-  /// The cached list of a version, marked as just used; nil when absent, unreadable or empty.
-  public func read(version: String) -> CameraControls.Preview? {
-    guard ControlsGrant.isVersion(version), let data = try? Data(contentsOf: url(version: version)) else { return nil }
+  /// The cached list of a camera's version, marked as just used; nil when absent, unreadable, empty or stored for
+  /// another camera.
+  public func read(deviceID: Int, version: String) -> CameraControls.Preview? {
+    guard ControlsGrant.isVersion(version),
+      let data = try? Data(contentsOf: url(deviceID: deviceID, version: version))
+    else { return nil }
     let decoder = JSONDecoder()
     decoder.dateDecodingStrategy = .secondsSince1970
-    guard let stored = try? decoder.decode(Stored.self, from: data), !stored.entries.isEmpty else { return nil }
-    markUsed(version: version)
+    guard let stored = try? decoder.decode(Stored.self, from: data), !stored.entries.isEmpty, stored.deviceID == deviceID
+    else { return nil }
+    markUsed(deviceID: deviceID, version: version)
     return CameraControls.Preview(deviceID: stored.deviceID, entries: stored.entries, listedAt: stored.listedAt, version: version)
   }
 
   /// Whether the version is cached (and so needs no GET); marks it used.
-  public func touch(version: String) -> Bool { read(version: version) != nil }
+  public func touch(deviceID: Int, version: String) -> Bool { read(deviceID: deviceID, version: version) != nil }
 
-  private func markUsed(version: String) {
-    try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url(version: version).path)
+  private func markUsed(deviceID: Int, version: String) {
+    try? FileManager.default.setAttributes(
+      [.modificationDate: Date()], ofItemAtPath: url(deviceID: deviceID, version: version).path)
   }
 
   private func evict() {

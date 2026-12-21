@@ -273,7 +273,7 @@ final class NotificationService: UNNotificationServiceExtension {
     let read = ControlsPreviewRead()
     let log = self.log
     ControlsPreview.fetch(
-      path: path, version: payload.controlsGrantVersion, credentials: credentials, transport: URLSessionControlsTransport(),
+      path: path, version: payload.controlsGrantVersion, deviceID: payload.deviceId, credentials: credentials, transport: URLSessionControlsTransport(),
       cache: cache
     ) { result in
       switch result {

@@ -30,6 +30,8 @@ final class ControlsCoordinator {
   /// The list version the chips were drawn from (cache or hub), and whether anything was drawn yet in this open.
   private var cachedVersion: String?
   private var drawn = ControlsDrawnRecord()
+  /// The hub's own state has arrived in this open (a successful GET); until then a device chip is drawn, not tappable.
+  private var stateAnswered = false
   /// Where a list the hub answered with a new version is kept; nil without an App Group.
   var cache: ControlsPreviewCache?
   private var armTimer: DispatchWorkItem?
@@ -79,6 +81,7 @@ final class ControlsCoordinator {
     degraded = false
     cachedVersion = nil
     drawn = ControlsDrawnRecord()
+    stateAnswered = false
     armTimer?.cancel()
     messageTimer?.cancel()
     row.setMessage(nil)
@@ -165,6 +168,7 @@ final class ControlsCoordinator {
         case .success(let preview):
           answered = true
           self.drawn.drew()
+          self.stateAnswered = true
           self.deviceID = preview.deviceID
           self.chips = ControlChips.chips(from: preview.entries)
           self.degraded = false
@@ -192,7 +196,7 @@ final class ControlsCoordinator {
 
   private func tapped(_ key: String) {
     guard let chip = chips.first(where: { $0.key == key }), let target = chip.target, !degraded,
-      !running.contains(key)
+      ControlsTapPolicy.isTappable(chip: chip, stateKnown: stateAnswered), !running.contains(key)
     else { return }
     // A guarded control on a locked device is the app's to run: it opens the app, whose unlock is the check.
     if ControlTap.decide(guarded: chip.isGuarded, locked: isLocked()) == .openApp {
@@ -272,7 +276,7 @@ final class ControlsCoordinator {
       else if chip.isGuarded && locked && chip.isEnabled { line = ControlChips.text(.unlockToUse) }
       else { line = chip.actionLine }
       let busy = running.contains(chip.key) || plan.settlingKey == chip.key
-      let enabled = chip.isEnabled && !degraded
+      let enabled = chip.isEnabled && !degraded && ControlsTapPolicy.isTappable(chip: chip, stateKnown: stateAnswered)
       return RenderedChip(
         key: chip.key, title: chip.title, actionLine: line,
         paint: ControlChipPaint.paint(of: chip, icon: iconName(for: chip), busy: busy, enabled: enabled, armed: armed),

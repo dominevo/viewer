@@ -83,13 +83,13 @@ final class ControlsPreviewTests: XCTestCase {
 
   func testTheCacheRoundTripsByVersionWithNoExpiry() {
     let cache = ControlsPreviewCache(directory: tempDirectory())
-    XCTAssertNil(cache.read(version: "AbCd-_1234x"))
+    XCTAssertNil(cache.read(deviceID: 101, version: "AbCd-_1234x"))
     cache.write(preview())
-    let hit = cache.read(version: "AbCd-_1234x")
+    let hit = cache.read(deviceID: 101, version: "AbCd-_1234x")
     XCTAssertEqual(hit?.deviceID, 101)
     XCTAssertEqual(hit?.entries.count, 2)
     XCTAssertEqual(hit?.version, "AbCd-_1234x")
-    XCTAssertNil(cache.read(version: "OtherVersion1"))
+    XCTAssertNil(cache.read(deviceID: 101, version: "OtherVersion1"))
   }
 
   func testNoStateIsEverWritten() throws {
@@ -105,7 +105,7 @@ final class ControlsPreviewTests: XCTestCase {
     XCTAssertFalse(text.contains("\"state\""))
     XCTAssertFalse(text.contains("\"on\""))
     XCTAssertFalse(text.contains("DEVICE-TOKEN"))
-    guard case .device(let device)? = cache.read(version: "AbCd-_1234x")?.entries.first else { return XCTFail() }
+    guard case .device(let device)? = cache.read(deviceID: 101, version: "AbCd-_1234x")?.entries.first else { return XCTFail() }
     XCTAssertNil(device.state)
   }
 
@@ -124,14 +124,14 @@ final class ControlsPreviewTests: XCTestCase {
       let when = Date(timeIntervalSince1970: 1_000_000 + Double(index))
       try FileManager.default.setAttributes(
         [.modificationDate: when],
-        ofItemAtPath: directory.appendingPathComponent(ControlsPreviewCache.fileName(version: "v\(index)")).path)
+        ofItemAtPath: directory.appendingPathComponent(ControlsPreviewCache.fileName(deviceID: 101, version: "v\(index)")).path)
     }
-    XCTAssertNotNil(cache.read(version: "v0"), "a read marks the list as just used")
+    XCTAssertNotNil(cache.read(deviceID: 101, version: "v0"), "a read marks the list as just used")
     cache.write(preview(version: "v\(max)"))
     XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path).count, max)
-    XCTAssertNotNil(cache.read(version: "v0"))
-    XCTAssertNil(cache.read(version: "v1"), "the least recently used one went")
-    XCTAssertNotNil(cache.read(version: "v\(max)"))
+    XCTAssertNotNil(cache.read(deviceID: 101, version: "v0"))
+    XCTAssertNil(cache.read(deviceID: 101, version: "v1"), "the least recently used one went")
+    XCTAssertNotNil(cache.read(deviceID: 101, version: "v\(max)"))
   }
 
   func testAFailedListKeepsChipsOnceAnythingWasDrawn() {
@@ -139,6 +139,43 @@ final class ControlsPreviewTests: XCTestCase {
     XCTAssertTrue(record.clearsChipsOnFailedList, "nothing drawn: clear")
     record.drew()  // GET ok
     XCTAssertFalse(record.clearsChipsOnFailedList, "a re-list fails: chips kept")
+  }
+
+  func testTheSameVersionForTwoCamerasIsTwoEntriesAndAMismatchedStoredCameraIsAMiss() throws {
+    let directory = tempDirectory()
+    let cache = ControlsPreviewCache(directory: directory)
+    let other = CameraControls.Preview(
+      deviceID: 202, entries: preview().entries, listedAt: now, version: "AbCd-_1234x")
+    cache.write(preview())
+    cache.write(other)
+    XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path).count, 2)
+    XCTAssertEqual(cache.read(deviceID: 101, version: "AbCd-_1234x")?.deviceID, 101)
+    XCTAssertEqual(cache.read(deviceID: 202, version: "AbCd-_1234x")?.deviceID, 202)
+    XCTAssertNil(cache.read(deviceID: 303, version: "AbCd-_1234x"))
+    // A file under camera 303's name that holds camera 101's list is rejected on read.
+    try FileManager.default.copyItem(
+      at: directory.appendingPathComponent(ControlsPreviewCache.fileName(deviceID: 101, version: "AbCd-_1234x")),
+      to: directory.appendingPathComponent(ControlsPreviewCache.fileName(deviceID: 303, version: "AbCd-_1234x")))
+    XCTAssertNil(cache.read(deviceID: 303, version: "AbCd-_1234x"))
+  }
+
+  func testAPushWithNoCameraCountsAsUncached() {
+    let cache = ControlsPreviewCache(directory: tempDirectory())
+    cache.write(preview())
+    let stub = Stub(response(200, okBody))
+    var result: ControlsPreview.Result?
+    ControlsPreview.fetch(path: path, version: "AbCd-_1234x", credentials: credentials, transport: stub, cache: cache) { result = $0 }
+    XCTAssertEqual(stub.requests.count, 1)
+    XCTAssertEqual(result, .stored(entries: 2))
+  }
+
+  func testOnlyAPlainActionIsTappableBeforeTheStateArrives() {
+    let chips = ControlChips.chips(from: preview().entries)
+    let device = chips.first { $0.family != "action" }!
+    let action = chips.first { $0.family == "action" }!
+    XCTAssertTrue(ControlsTapPolicy.isTappable(chip: action, stateKnown: false))
+    XCTAssertFalse(ControlsTapPolicy.isTappable(chip: device, stateKnown: false))
+    XCTAssertTrue(ControlsTapPolicy.isTappable(chip: device, stateKnown: true))
   }
 
   // MARK: budget
@@ -177,7 +214,7 @@ final class ControlsPreviewTests: XCTestCase {
     cache.write(preview())
     let stub = Stub(response(200, okBody))
     var result: ControlsPreview.Result?
-    ControlsPreview.fetch(path: path, version: "AbCd-_1234x", credentials: credentials, transport: stub, cache: cache) { result = $0 }
+    ControlsPreview.fetch(path: path, version: "AbCd-_1234x", deviceID: 101, credentials: credentials, transport: stub, cache: cache) { result = $0 }
     XCTAssertEqual(result, .cached)
     XCTAssertTrue(stub.requests.isEmpty)
   }
@@ -186,11 +223,11 @@ final class ControlsPreviewTests: XCTestCase {
     let cache = ControlsPreviewCache(directory: tempDirectory())
     let stub = Stub(response(200, okBody))
     var result: ControlsPreview.Result?
-    ControlsPreview.fetch(path: path, version: "PushVersion1", credentials: credentials, transport: stub, cache: cache) { result = $0 }
+    ControlsPreview.fetch(path: path, version: "PushVersion1", deviceID: 101, credentials: credentials, transport: stub, cache: cache) { result = $0 }
     XCTAssertEqual(result, .stored(entries: 2))
     XCTAssertEqual(stub.requests.map(\.httpMethod), ["GET"])
-    XCTAssertNotNil(cache.read(version: "AbCd-_1234x"), "the GET's version wins")
-    XCTAssertNil(cache.read(version: "PushVersion1"))
+    XCTAssertNotNil(cache.read(deviceID: 101, version: "AbCd-_1234x"), "the GET's version wins")
+    XCTAssertNil(cache.read(deviceID: 101, version: "PushVersion1"))
     let again = Stub(response(200, okBody))
     ControlsPreview.fetch(path: path, credentials: credentials, transport: again, cache: cache) { result = $0 }
     XCTAssertEqual(again.requests.count, 1, "no push version: a GET is made even though the list is cached")
