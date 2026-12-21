@@ -43,6 +43,8 @@ import { noteClipStill } from '../../../clips/clip-telemetry.js'
 import { hubImageSource } from './hub-image-source.js'
 import { useClipStill } from '../../../clips/use-clip-still.js'
 import type { ObjectEvent } from './event-cluster.js'
+import { thumbFallbackLayout } from './thumb-text.js'
+import { useTheme } from '../../../theme/theme-provider.js'
 import { THEME, withAlpha } from '../../../theme/tokens.js'
 
 /** Placeholder behind a thumb while media loads — same darkness as the old `rgba(0,0,0,0.3)`. */
@@ -104,6 +106,7 @@ export const EventThumb = memo(function EventThumb({
 }: EventThumbProps) {
   const { token } = useServer()
   const paint = useKindPaint()
+  const { colors } = useTheme()
   const { t } = useTranslation()
   const { controller, state } = useConnection()
   const serverUrl = state === 'connected' ? (controller.getSystem()?.serverUrl ?? null) : null
@@ -286,6 +289,39 @@ export const EventThumb = memo(function EventThumb({
 
   // Show icon when all image sources are exhausted or no media exists.
   if (failed || uri === null) {
+    const layout = thumbFallbackLayout(event, height)
+    if (layout.mode === 'text') {
+      return (
+        <View
+          style={[
+            styles.container,
+            sizeStyle,
+            THUMB_BACKDROP,
+            styles.textContainer,
+            { backgroundColor: accentColor + '1A' },
+          ]}
+        >
+          <View style={styles.textCorner}>
+            <Icon size={Math.min(width, height) * 0.2} color={accentColor} />
+          </View>
+          {layout.title !== null ? (
+            <Text numberOfLines={1} style={[styles.textTitle, { color: colors.foreground }]}>
+              {layout.title}
+            </Text>
+          ) : null}
+          {layout.subtitle !== null ? (
+            <Text numberOfLines={1} style={[styles.textSubtitle, { color: colors.foregroundMuted }]}>
+              {layout.subtitle}
+            </Text>
+          ) : null}
+          {layout.body !== null ? (
+            <Text numberOfLines={layout.bodyLines} style={[styles.textBody, { color: colors.foreground }]}>
+              {layout.body}
+            </Text>
+          ) : null}
+        </View>
+      )
+    }
     const iconSize = Math.min(width, height) * 0.45
     return (
       <View
@@ -327,6 +363,31 @@ const styles = StyleSheet.create({
   iconContainer: {
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  textContainer: {
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+  },
+  textCorner: {
+    position: 'absolute',
+    top: 3,
+    right: 3,
+  },
+  textTitle: {
+    fontSize: 11,
+    lineHeight: 14,
+    fontWeight: '600',
+    paddingRight: 16,
+  },
+  textSubtitle: {
+    fontSize: 10,
+    lineHeight: 13,
+    fontStyle: 'italic',
+  },
+  textBody: {
+    fontSize: 10,
+    lineHeight: 13,
   },
   caption: {
     fontSize: 9,

@@ -35,6 +35,7 @@ import {
 } from '../components/camera/theater/timeline-scope-read.js'
 import { RECONCILE_MS } from './reconcile.js'
 import { toTrackSummary, type TrackSummary } from './track-events.js'
+import { notificationTextFields } from '../components/camera/theater/thumb-text.js'
 import type { ObjectEvent } from '../components/camera/theater/event-cluster.js'
 import {
   parseNormalizedEnvelope,
@@ -201,6 +202,11 @@ export function trackToTimelineEvent(
     ...(track.subLabel !== undefined ? { subLabel: track.subLabel } : {}),
     importance: track.importance,
     trackId: track.trackId,
+    ...notificationTextFields({
+      notificationTitle: track.notificationTitle,
+      notificationSubtitle: track.notificationSubtitle,
+      notificationBody: track.notificationBody,
+    }),
     ...(track.audioLabels.length > 0 ? { audioLabels: track.audioLabels } : {}),
     ...(boxes.length > 0 ? { positionBoxes: boxes } : {}),
     ...(envelope !== null ? { normalizedEnvelope: envelope } : {}),

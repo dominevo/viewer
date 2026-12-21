@@ -13,6 +13,7 @@
  * the semantic-search thumbnail-resolution rule. Unit-tested in
  * `__tests__/track-events.spec.ts`.
  */
+import { notificationTextFields, type NotificationText } from '../components/camera/theater/thumb-text.js'
 import { parseTrackPlacement, type TrackPlacement } from './track-placement.js'
 
 // ─── Normalised track summary (feeds all 3 surfaces) ────────────────────────
@@ -22,7 +23,7 @@ import { parseTrackPlacement, type TrackPlacement } from './track-placement.js'
  * media against (the track's representative ObjectEvent, else the trackId so the
  * event-media endpoint falls back to the track's own cadence media).
  */
-export interface TrackSummary {
+export interface TrackSummary extends NotificationText {
   readonly trackId: string
   readonly deviceId: number
   readonly cameraName: string
@@ -253,6 +254,7 @@ export function toTrackSummary(row: unknown, cameraName: string): TrackSummary |
     // the summary's `hasFace` absent and every consumer's `=== true` false.
     ...(typeof row.hasFace === 'boolean' ? { hasFace: row.hasFace } : {}),
     ...placementFields(row.openedPlacement, row.closedPlacement),
+    ...notificationTextFields(row),
   }
 }
 

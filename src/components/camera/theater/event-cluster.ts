@@ -6,10 +6,11 @@
 
 import { epochToOffset } from './timeline-geometry.js'
 import type { PixelRect, ZoneRect } from './zone-filter.js'
+import type { NotificationText } from './thumb-text.js'
 
 // ─── Types ────────────────────────────────────────────────────────────
 
-export interface ObjectEvent {
+export interface ObjectEvent extends NotificationText {
   readonly id: string
   /** Owning camera — the authorization subject of every media fetch for this
    *  event. */
