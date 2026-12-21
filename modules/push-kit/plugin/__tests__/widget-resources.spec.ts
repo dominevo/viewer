@@ -98,7 +98,7 @@ describe('the watch widget resources', () => {
       .map((file) => fs.readFileSync(path.join(ROOT, 'modules/push-kit/ios/Widgets', file), 'utf8'))
       .join('\n')
     const literalSite =
-      /(?:@Parameter\(title: |title: |TypeDisplayRepresentation = |LocalizedStringResource = |IntentDescription\(|configurationDisplayName\(|\.description\(|\.\w+: )"([A-Za-z0-9][^"\\]*)"/g
+      /(?:@Parameter\(title: |title: |description: |TypeDisplayRepresentation = |LocalizedStringResource = |IntentDescription\(|configurationDisplayName\(|\.description\(|\.\w+: )"([A-Za-z0-9][^"\\]*)"/g
     const literals = new Set([...source.matchAll(literalSite)].map((m) => m[1]))
     // "Accent" and "Background" are the calendar's own options, translated by its table.
     const calendarRows = Object.keys(calendarWidgetLocalizedStrings(catalogs).en)
