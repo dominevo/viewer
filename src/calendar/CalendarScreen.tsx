@@ -3,7 +3,7 @@
  * (with `calendars.edit`) a form to create, change and delete events. What the hub has not answered is never drawn as
  * an empty calendar: a failed read is an error with Retry, a pending one a skeleton.
  */
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
@@ -79,7 +79,10 @@ export function CalendarScreen(): React.JSX.Element {
   const colorOf = useCalendarColors(calendars, prefs)
   const writable = useMemo(() => (canEditFeature ? writableCalendars(calendars) : []), [canEditFeature, calendars])
 
+  // The event the detail sheet shows now: a delete answered after the person moved on must not touch another event.
+  const openedIdRef = useRef<string | null>(null)
   const showEvent = useCallback((event: CalendarEvent | null) => {
+    openedIdRef.current = event?.id ?? null
     setDeleteError(null)
     setOpened(event)
   }, [])
@@ -128,10 +131,11 @@ export function CalendarScreen(): React.JSX.Element {
     setDeleteError(null)
     try {
       const result = await writers.remove.mutateAsync({ calendarId: event.calendarId, eventId: event.id })
-      if (result.ok) setOpened(null)
+      if (openedIdRef.current !== event.id) return
+      if (result.ok) showEvent(null)
       else setDeleteError(t(REFUSAL_KEYS[result.reason]))
     } catch {
-      setDeleteError(t('v2.calendarApp.refusal.failed'))
+      if (openedIdRef.current === event.id) setDeleteError(t('v2.calendarApp.refusal.failed'))
     }
   }
 
