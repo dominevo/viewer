@@ -39,6 +39,7 @@ import { ShareIntakeBridge } from "../../src/share/ShareIntakeBridge";
 import { useActivityHost } from '../../src/activity/use-activity-host';
 import { useWatchFavouritesSync } from '../../src/watch-probe/use-watch-favourites-sync';
 import { useWatchAutoPair } from '../../src/watch-probe/use-watch-auto-pair';
+import { DeviceValueCatalogBridge } from '../../src/widgets/DeviceValueCatalogBridge';
 
 /**
  * Renders nothing; it exists so the hub's device events drive the query cache
@@ -233,6 +234,8 @@ export default function AppLayout() {
           <HubConnectionOverlay />
           <FirstConnectOverlay />
           <PaletteUnknownNote />
+          {/* Reads the hub connection, so it lives inside ConnectionProvider (planning#1418 put it at the root and every screen crashed). */}
+          <DeviceValueCatalogBridge />
             </>
           }
         >
