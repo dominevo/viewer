@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.195',
+    date: '2026-12-21',
+    notes: {
+      en: [
+        'Notifications: only the picture downloads on arrival; a GIF loads when you pick it.',
+        'Notifications: buttons, live view and details use the new server links.',
+        'Watch: the live view of a notification finds its camera more reliably.',
+      ],
+      it: [
+        "Notifiche: all'arrivo si scarica solo l'immagine; la GIF quando la scegli.",
+        'Notifiche: pulsanti, live e dettagli usano i nuovi collegamenti del server.',
+        'Watch: il live di una notifica trova la sua telecamera in modo più affidabile.',
+      ],
+    },
+  },
+  {
     version: '0.1.194',
     date: '2026-12-21',
     notes: {

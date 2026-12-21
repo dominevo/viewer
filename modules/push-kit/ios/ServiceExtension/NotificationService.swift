@@ -287,14 +287,17 @@ final class NotificationService: UNNotificationServiceExtension {
     log.info("media list handed over", ["count": value.count, "kinds": value.compactMap { $0["kind"] }.joined(separator: ",")])
   }
 
-  /// The collapsed picture: the images first, then a GIF, then another capped item (never audio), each tried
-  /// in turn until one attaches, within `AttachmentPlan.budget`.
+  /// The collapsed picture: the stills only, each tried in turn until one attaches, within `AttachmentPlan.budget`.
+  /// A GIF, a clip or audio is never fetched here; the expanded view loads it when it is selected.
   private func attachFirstMedia(
     _ payload: PushPayload, credentials: ApiCredentials?, onCredentialRefused: @escaping CredentialRefusedHandler,
     to content: UNMutableNotificationContent
   ) async {
     let candidates = AttachmentPlan.candidates(from: payload.attachments)
-    guard !candidates.isEmpty else { return }
+    guard !candidates.isEmpty else {
+      log.info("no still to attach", ["deferred": payload.attachments.count])
+      return
+    }
     let outcome = await AttachmentPlan.firstAttachment(
       of: candidates,
       attempt: { candidate, timeout in
