@@ -222,11 +222,15 @@ struct WidgetDrawView: View {
     case .stack(let axis, let space, let align, let box, let children):
       let spacing = WidgetScale.space(space)
       // `even`: every child takes an equal share of the main axis the box is given.
-      let inner = children.map { child -> AnyView in
+      var inner = children.map { child -> AnyView in
         guard box.even else { return node(child) }
         return axis == .row
           ? AnyView(node(child).frame(maxWidth: .infinity, alignment: .leading))
           : AnyView(node(child).frame(maxHeight: .infinity, alignment: .leading))
+      }
+      // An even list is a fixed set of slots: a slot with no device stays blank and the rows keep their height.
+      if box.even, let slots = box.slots, inner.count < slots {
+        inner += (inner.count..<slots).map { _ in AnyView(Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)) }
       }
       // A stretched box that is centred centres its content in the room it is given, never leaves it at the top.
       if axis == .row {
@@ -240,7 +244,7 @@ struct WidgetDrawView: View {
     case .grid(let cols, let space, let box, let children):
       let spacing = WidgetScale.space(space)
       let inner = children.map(node)
-      if box.even { return boxed(evenGrid(inner, cols: max(cols, 1), spacing: spacing), box) }
+      if box.even { return boxed(evenGrid(inner, cols: max(cols, 1), slots: box.slots, spacing: spacing), box) }
       let columns = Array(repeating: GridItem(.flexible(), spacing: spacing), count: max(cols, 1))
       return boxed(
         AnyView(LazyVGrid(columns: columns, spacing: spacing) { ForEach(inner.indices, id: \.self) { inner[$0] } }), box)
@@ -534,15 +538,18 @@ struct WidgetDrawView: View {
 
   // MARK: Controls
 
-  /// Rows of `cols` cells that share the height evenly: a cell fills its row, a short last row keeps the cell width.
-  private func evenGrid(_ cells: [AnyView], cols: Int, spacing: CGFloat) -> AnyView {
+  /// Rows of `cols` cells that share the height evenly: a cell fills its slot, a short last row keeps the cell width. With
+  /// `slots` (the list's capacity) the height is shared by the rows the capacity needs, whatever the number of cells, so a
+  /// cell never grows when there are fewer devices: the unused slots stay blank, below the cells.
+  private func evenGrid(_ cells: [AnyView], cols: Int, slots: Int?, spacing: CGFloat) -> AnyView {
     let rows = stride(from: 0, to: cells.count, by: cols).map { Array(cells[$0..<min($0 + cols, cells.count)]) }
+    let rowCount = max(rows.count, slots.map { DrawBox.slotRows(slots: $0, cols: cols) } ?? 0)
     return AnyView(
       VStack(spacing: spacing) {
-        ForEach(rows.indices, id: \.self) { row in
+        ForEach(0..<rowCount, id: \.self) { row in
           HStack(spacing: spacing) {
             ForEach(0..<cols, id: \.self) { column in
-              if column < rows[row].count {
+              if row < rows.count, column < rows[row].count {
                 rows[row][column].frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
               } else {
                 Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)

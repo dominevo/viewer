@@ -231,14 +231,14 @@ public enum WidgetDevicesPresets {
 
   private static func grid(count: Int, extended: Bool, values: Bool) -> String {
     if extended {
-      // Roomy cells draw the large head; the packed eight keep the small one so the controls still fit under it. The
-      // spacer pins the controls to the bottom edge, the head to the top: no dead space between them.
+      // Roomy cells draw the large head; the packed eight keep the small one so the controls still fit under it. A cell is
+      // a fixed slot and nothing in it grows: head and controls sit together at the top, spare height stays empty.
       let packed = count > WidgetDevicesPresets.roomyLargeCells
       let (iconSize, nameSize, stateSize) = packed ? ("l", "s", "xs") : ("xl", "m", "s")
       let head = tap(
         #"{"kind":"row","space":"s","align":"center","children":[\#(icon(iconSize)),{"kind":"column","grow":true,"space":"none","children":[\#(name(nameSize)),\#(state(stateSize))]}]}"#)
       let second = values ? [valueLine(packed ? "xxs" : "xs")] : []
-      return listNode(count: count, cols: 2, space: "xs", item: cell(pad: "xs", [head, remote()] + second + [#"{"kind":"spacer"}"#, controls]))
+      return listNode(count: count, cols: 2, space: "xs", item: cell(pad: "xs", [head, remote()] + second + [controls]))
     }
     // One alignment for icon, name and state; a long name ends in an ellipsis on its one line, never clipped.
     let compactName = #"{"kind":"text","bind":"$.name","size":"xs","weight":"semibold","lines":1}"#

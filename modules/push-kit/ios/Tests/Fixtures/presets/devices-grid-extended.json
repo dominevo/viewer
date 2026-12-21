@@ -88,9 +88,6 @@
                 "showIf" : "$.remote"
               },
               {
-                "kind" : "spacer"
-              },
-              {
                 "bind" : "$.controls",
                 "kind" : "controls",
                 "size" : "s"
@@ -196,9 +193,6 @@
                 ],
                 "kind" : "column",
                 "showIf" : "$.remote"
-              },
-              {
-                "kind" : "spacer"
               },
               {
                 "bind" : "$.controls",

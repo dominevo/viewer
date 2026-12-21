@@ -403,6 +403,8 @@ struct DesignEntryView: View {
   @Environment(\.widgetFamily) private var family
   @Environment(\.colorScheme) private var colorScheme
   let entry: DesignEntry
+  /// What the design is inset by. The Devices widgets disable the system content margin and draw a smaller one of their own.
+  var inset: CGFloat = 2
 
   var body: some View {
     Group {
@@ -410,7 +412,7 @@ struct DesignEntryView: View {
         let interpreter = WidgetInterpreter(design: design, data: entry.data)
         let draw = interpreter.draw(entry.sizeClass)
         let accessory = DesignCalendar.isLockScreen(entry.sizeClass)
-        tapTarget(design, content: WidgetDrawView(draw: draw, action: arrow).padding(accessory ? 0 : 2))
+        tapTarget(design, content: WidgetDrawView(draw: draw, action: arrow).padding(accessory ? 0 : inset))
           .containerBackground(for: .widget) {
             WidgetBackdrop.view(interpreter: interpreter, draw: draw, scheme: colorScheme, accessory: accessory, sizeClass: entry.sizeClass)
           }

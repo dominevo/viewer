@@ -130,23 +130,61 @@ struct WidgetDevicesPresetTests {
     }
   }
 
-  @Test("an extended grid cell pins its controls to the bottom: head, spacer, controls")
-  func controlsPinned() throws {
+  @Test("an extended grid cell keeps its head and controls together: nothing in it stretches")
+  func controlsTogether() throws {
     let (grid, _) = try decode(WidgetDevicesPresets.document(kind: .grid, options: fixtureOptions(.extended)))
-    let cell = flat(draw(grid, .medium, devices: 4)).compactMap { node -> [WidgetDraw]? in
-      if case .stack(.column, _, _, let box, let children) = node, box.stretch, children.contains(where: {
-        if case .controls = $0 { return true } else { return false }
-      }) { return children }
-      return nil
-    }.first
-    let kinds = try #require(cell).map { node -> String in
-      switch node {
-      case .spacer: return "spacer"
-      case .controls: return "controls"
-      default: return "head"
+    for size in [WidgetSizeClass.medium, .large] {
+      let cell = flat(draw(grid, size, devices: 4)).compactMap { node -> [WidgetDraw]? in
+        if case .stack(.column, _, _, let box, let children) = node, box.stretch, children.contains(where: {
+          if case .controls = $0 { return true } else { return false }
+        }) { return children }
+        return nil
+      }.first
+      let kinds = try #require(cell).map { node -> String in
+        switch node {
+        case .spacer: return "spacer"
+        case .controls: return "controls"
+        default: return "head"
+        }
       }
+      #expect(kinds == ["head", "controls"], "\(size)")
     }
-    #expect(kinds == ["head", "spacer", "controls"])
+  }
+
+  @Test("an even list is sized by its slot capacity, not by the devices it holds", arguments: [1, 4, 6])
+  func slotCapacity(devices: Int) throws {
+    let (grid, _) = try decode(WidgetDevicesPresets.document(kind: .grid, options: fixtureOptions(.extended, devices: 8)))
+    let drawn = draw(grid, .large, devices: devices)
+    guard case .grid(let cols, _, let box, let children)? = flat(drawn).first(where: { if case .grid = $0 { return true } else { return false } })
+    else {
+      Issue.record("the grid draws no grid")
+      return
+    }
+    #expect(children.count == devices)
+    #expect(box.slots == 8)
+    #expect(DrawBox.slotRows(slots: try #require(box.slots), cols: cols) == 4)
+  }
+
+  @Test("the list rows are slots too: 3 devices in a large list still divide the height by 6")
+  func listSlots() throws {
+    let (list, _) = try decode(WidgetDevicesPresets.document(kind: .list, options: fixtureOptions(.extended)))
+    let drawn = draw(list, .large, devices: 3)
+    guard case .stack(_, _, _, let box, let children)? = flat(drawn).first(where: {
+      if case .stack(_, _, _, let box, _) = $0 { return box.even } else { return false }
+    }) else {
+      Issue.record("the list draws no even stack")
+      return
+    }
+    #expect(children.count == 3)
+    #expect(box.slots == 6)
+  }
+
+  @Test("slot rows round up: 6 slots in 2 columns are 3 rows, 5 are 3 too, 1 column is one row per slot")
+  func slotRows() {
+    #expect(DrawBox.slotRows(slots: 6, cols: 2) == 3)
+    #expect(DrawBox.slotRows(slots: 5, cols: 2) == 3)
+    #expect(DrawBox.slotRows(slots: 6, cols: 1) == 6)
+    #expect(DrawBox.slotRows(slots: 16, cols: 4) == 4)
   }
 
   @Test("Extended draws the controls strip, Compact never does")

@@ -24,7 +24,13 @@ public struct DrawBox: Equatable, Sendable {
   public var dim = false
   /// The children share the height this box is given evenly (a list's rows, a grid's cell rows).
   public var even = false
+  /// The slot capacity of an `even` list: its `limit`. The rows are sized as if every slot were filled, the items that exist
+  /// take slots from the top-left, and the unused slots stay blank. nil: the rows that exist share the height.
+  public var slots: Int?
   public init() {}
+
+  /// The rows a list of `slots` slots takes in `cols` columns.
+  public static func slotRows(slots: Int, cols: Int) -> Int { (max(slots, 1) + max(cols, 1) - 1) / max(cols, 1) }
 }
 
 /// The room a text is given: `width` characters of the text's own size (0 = its own width), the rest of the row when
@@ -593,6 +599,7 @@ public struct WidgetInterpreter {
     else if let found = data.collections[of] { rows = found }
     var framed = box(boxed, item: item)
     framed.even = even
+    framed.slots = even ? limit : nil
     if rows.isEmpty {
       guard let empty else { return .stack(axis: axis, space: space, align: .start, box: framed, children: []) }
       return resolve(empty, item: item)

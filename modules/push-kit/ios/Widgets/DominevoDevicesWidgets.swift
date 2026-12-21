@@ -319,13 +319,21 @@ struct DeviceProvider: AppIntentTimelineProvider {
 
 // MARK: Widgets
 
+/// The margin the Devices widgets draw themselves, from the token scale, after turning the system content margin off: less
+/// than the system's, still clear of the rounded corners.
+enum DevicesWidgetInset {
+  static let points = WidgetScale.space(.l)
+}
+
 struct DominevoDeviceWidget: Widget {
   nonisolated static let kind = "DominevoDevice"
+  nonisolated static let inset = DevicesWidgetInset.points
 
   var body: some WidgetConfiguration {
     AppIntentConfiguration(kind: Self.kind, intent: DeviceWidgetIntent.self, provider: DeviceProvider()) {
-      DesignEntryView(entry: $0)
+      DesignEntryView(entry: $0, inset: Self.inset)
     }
+    .contentMarginsDisabled()
     .configurationDisplayName("Device")
     .description("One device, with its controls.")
     .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
@@ -334,11 +342,13 @@ struct DominevoDeviceWidget: Widget {
 
 struct DominevoDevicesGridWidget: Widget {
   nonisolated static let kind = "DominevoDevicesGrid"
+  nonisolated static let inset = DevicesWidgetInset.points
 
   var body: some WidgetConfiguration {
     AppIntentConfiguration(kind: Self.kind, intent: DevicesWidgetIntent.self, provider: DevicesGroupProvider(kind: .grid)) {
-      DesignEntryView(entry: $0)
+      DesignEntryView(entry: $0, inset: Self.inset)
     }
+    .contentMarginsDisabled()
     .configurationDisplayName("Devices grid")
     .description("Several devices in a grid.")
     .supportedFamilies([.systemMedium, .systemLarge])
@@ -347,11 +357,13 @@ struct DominevoDevicesGridWidget: Widget {
 
 struct DominevoDevicesListWidget: Widget {
   nonisolated static let kind = "DominevoDevicesList"
+  nonisolated static let inset = DevicesWidgetInset.points
 
   var body: some WidgetConfiguration {
     AppIntentConfiguration(kind: Self.kind, intent: DevicesWidgetIntent.self, provider: DevicesGroupProvider(kind: .list)) {
-      DesignEntryView(entry: $0)
+      DesignEntryView(entry: $0, inset: Self.inset)
     }
+    .contentMarginsDisabled()
     .configurationDisplayName("Devices list")
     .description("Several devices in a list.")
     .supportedFamilies([.systemMedium, .systemLarge])
