@@ -215,6 +215,11 @@ export { useKitFileUpload, type KitFileUpload, type KitPickKind, type KitPickOpt
 // Host API 15: the files a person sent to an app from the system share sheet (planning#1264).
 export { useKitSharedFiles, type KitSharedFiles, type KitSharedFilesStatus } from './kit-shared-files.js'
 export { KitDropZone, type KitDropZoneProps } from './KitDropZone.js'
+// Host API 19: the media gallery of one notification, with the tile and the action button it is built from (planning#1289).
+export { MediaGallery, type MediaGalleryProps, type GalleryItem, type GalleryKind, type GalleryLoad, type GalleryCropOf, type GalleryMissing } from '../components/media/MediaGallery.js'
+export { orderGalleryItems, defaultSelectionId, galleryActions, type GalleryActionId, type GalleryActionState } from '../components/media/media-gallery-model.js'
+export { ActionButton, type ActionButtonProps } from '../components/ui/ActionButton.js'
+export { FileTile, type FileTileProps } from '../components/ui/FileTile.js'
 
 /** The viewer's language setting: the stored preference (`system` | `en` | `it`) and what it resolves to now. Re-renders on change. */
 export function useKitLanguage(): { preference: string; resolved: string } {

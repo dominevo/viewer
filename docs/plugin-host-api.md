@@ -1,8 +1,8 @@
-# Plugin host API (version 18)
+# Plugin host API (version 19)
 
 The contract between the viewer shell and an addon that ships a React Native app (planning#908).
 A change here that is not backwards compatible raises `HOST_API` (`src/plugins/host-registry.ts`).
-Versions 2 to 18 are additive over 1: the host accepts bundles declaring `hostApi` 1 to 18 and refuses 19 with
+Versions 2 to 19 are additive over 1: the host accepts bundles declaring `hostApi` 1 to 19 and refuses 20 with
 the "update the app" screen; a bundle declaring 10 on a host that only knows 9 is refused the same way. An app
 built for 4 keeps loading on a host at 5. API 4 adds kit exports only (below), no module id; API 5 adds the module id `react-native-webview`.
 
@@ -518,3 +518,21 @@ useKitSendTestCall().send(input: { ...; serverId?: string })
 - `useKitTestTargets`: the saved servers this phone holds a push registration on, with the hub's own name (else the label this phone saved it under) and whether it is the server the app is connected to. A server with no registration of this phone is not listed.
 - `serverId` (on the test push and the test call): which saved server to test. Absent: the active server, exactly as before. Present: that hub is called with its own stored session, not the active one's. A `serverId` that is not a saved server, a server where this phone is not registered, or one this phone is signed out of, answers `{ ok: false, error }` (push) or `{ status: 'failed', error }` (call) with a localized `error` and calls no hub; it never falls back to the active server.
 - `useKitSendTestPush().available` still describes the active server only.
+
+## Host API 19
+
+API 19 adds no module id: it adds the media gallery of one notification (planning#1289). An app that uses it declares `hostApi: 19`; an older viewer lacks the exports (detect them by presence).
+
+```
+MediaGallery({ items, load, canDelete, onShare, onSave, onDelete, onRetry, onStartLive }): JSX.Element
+ActionButton({ label, icon, onPress, disabled?, danger? }): JSX.Element
+FileTile({ kind, uri?, headers?, missing?, selected?, duration?, label, onPress? }): JSX.Element
+MediaViewer media: { kind: 'audio', url, headers? }   // new arm, played with controls
+```
+
+- `MediaGallery` shows a 16:9 pane, a strip of tiles (only with more than one file), one detail line and an action row. Items are `{ id, kind: 'live' | 'still' | 'gif' | 'clip' | 'audio' | 'crop', label?, time?, size?, source?, durationLabel?, cropOf?: 'person' | 'face', url?, thumbUrl?, headers?, missing?: { reason, date? } }`. The component orders them live, still, gif, clip, audio, crop (stable inside a kind).
+- Selection: the first still, else the first file that is not live, else the first. A live view is never selected, and never starts, by itself: `onStartLive(item)` runs only on a tap (the kit has no live player; the caller decides what starting means).
+- `load` is `'loading'` (skeletons, actions disabled), `'ready'` or `'unknown'` (the read failed: "could not be read" with Try again, which calls `onRetry`). `ready` with no items shows "This notification has no files".
+- Actions: Share, Save, Full screen, Delete. Share, Save and Full screen are disabled for a live view and a missing file. Delete is not drawn for a live view, a missing file or when `canDelete` is false; it asks through the confirmation dialog, calls `onDelete`, then raises a notice and moves the selection to the neighbouring file. Save raises a "saved to this device" notice after `onSave` resolves. Share and Save callbacks do the transfer themselves.
+- Full screen is the kit `MediaViewer`, paged through the recorded files (the live view is skipped).
+- `ActionButton` and `FileTile` are the tile and the button the gallery is made of, exported so an app draws the same ones.

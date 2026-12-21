@@ -5445,6 +5445,41 @@
       "tabs": {
         "close": "Chiudi {{label}}",
         "add": "Aggiungi scheda"
+      },
+      "gallery": {
+        "kind": {
+          "live": "Dal vivo",
+          "still": "Istantanea",
+          "gif": "GIF",
+          "clip": "Clip",
+          "audio": "Audio",
+          "crop": "Ritaglio",
+          "personCrop": "Ritaglio persona",
+          "faceCrop": "Ritaglio volto"
+        },
+        "share": "Condividi",
+        "save": "Salva",
+        "fullscreen": "Schermo intero",
+        "delete": "Elimina",
+        "previous": "Precedente",
+        "next": "Successivo",
+        "play": "Riproduci",
+        "pause": "Pausa",
+        "files": "File",
+        "counter": "{{n}} / {{total}}",
+        "missing": "mancante",
+        "notRecorded": "non registrato",
+        "liveHint": "Tocca per avviare la visione dal vivo",
+        "missingTitle": "Questo file non è più sull'hub",
+        "missingBody": "{{kind}} rimosso dalla conservazione il {{date}}.",
+        "missingBodyNoDate": "{{kind}} rimosso dalla conservazione.",
+        "empty": "Questa notifica non ha file",
+        "readFailedTitle": "Non è stato possibile leggere i file di questa notifica",
+        "readFailedBody": "L'hub non ha risposto. Non è stato eliminato nulla.",
+        "deleteTitle": "Eliminare questo elemento ({{kind}})?",
+        "deleteBody": "Il file viene rimosso dall'hub per tutti gli utenti di questa notifica. Gli altri file restano.",
+        "saved": "{{kind}} salvato su questo dispositivo",
+        "deleted": "{{kind}} eliminato"
       }
     },
     "wall": {

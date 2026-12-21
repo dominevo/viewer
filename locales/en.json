@@ -5445,6 +5445,41 @@
       "tabs": {
         "close": "Close {{label}}",
         "add": "Add tab"
+      },
+      "gallery": {
+        "kind": {
+          "live": "Live",
+          "still": "Snapshot",
+          "gif": "GIF",
+          "clip": "Clip",
+          "audio": "Audio",
+          "crop": "Crop",
+          "personCrop": "Person crop",
+          "faceCrop": "Face crop"
+        },
+        "share": "Share",
+        "save": "Save",
+        "fullscreen": "Full screen",
+        "delete": "Delete",
+        "previous": "Previous",
+        "next": "Next",
+        "play": "Play",
+        "pause": "Pause",
+        "files": "Files",
+        "counter": "{{n}} / {{total}}",
+        "missing": "missing",
+        "notRecorded": "not recorded",
+        "liveHint": "Tap to start the live view",
+        "missingTitle": "This file is no longer on the hub",
+        "missingBody": "{{kind}} removed by retention on {{date}}.",
+        "missingBodyNoDate": "{{kind}} removed by retention.",
+        "empty": "This notification has no files",
+        "readFailedTitle": "The files of this notification could not be read",
+        "readFailedBody": "The hub did not answer. Nothing was deleted.",
+        "deleteTitle": "Delete this {{kind}}?",
+        "deleteBody": "The file is removed from the hub for every user of this notification. The other files stay.",
+        "saved": "{{kind}} saved to this device",
+        "deleted": "{{kind}} deleted"
       }
     },
     "wall": {

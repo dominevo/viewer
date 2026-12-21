@@ -33,6 +33,8 @@ import { DialogWindow } from '../ui/DialogHost.js'
 export type ViewerMedia =
   | { readonly kind: 'video'; readonly url: string; readonly headers?: Record<string, string> }
   | { readonly kind: 'image'; readonly url: string; readonly headers?: Record<string, string> }
+  /** A sound: played through the same player with its controls, on a plain stage (host API 19). */
+  | { readonly kind: 'audio'; readonly url: string; readonly headers?: Record<string, string> }
   /** No bytes to show, and the REASON, in the caller's words. */
   | { readonly kind: 'unavailable'; readonly message: string; readonly severity: 'muted' | 'danger' }
 
@@ -134,7 +136,7 @@ function MediaViewerBody({
                 {media.message}
               </Text>
             </View>
-          ) : media.kind === 'video' ? (
+          ) : media.kind === 'video' || media.kind === 'audio' ? (
             <Video
               source={media.headers === undefined ? { uri: media.url } : { uri: media.url, headers: media.headers }}
               style={StyleSheet.absoluteFill}
