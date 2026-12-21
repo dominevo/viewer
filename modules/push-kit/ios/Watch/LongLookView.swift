@@ -50,7 +50,7 @@ struct LongLookView: View {
         .frame(height: Self.paneHeight)
         .clipped()
         .modifier(PaneSizeLog())
-        .gesture(swipe(over: tiles))
+        .simultaneousGesture(swipe(over: tiles))
         .onChange(of: model.selected) { _, id in
           WKInterfaceDevice.current().play(.click)
           model.selectionChanged(to: id)
