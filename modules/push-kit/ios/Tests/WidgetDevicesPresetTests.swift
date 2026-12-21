@@ -151,40 +151,33 @@ struct WidgetDevicesPresetTests {
     }
   }
 
-  @Test("an even list is sized by its slot capacity, not by the devices it holds", arguments: [1, 4, 6])
-  func slotCapacity(devices: Int) throws {
+  @Test("an even list draws only the devices it holds: no blank capacity slots", arguments: [1, 4, 6])
+  func noBlankSlots(devices: Int) throws {
     let (grid, _) = try decode(WidgetDevicesPresets.document(kind: .grid, options: fixtureOptions(.extended, devices: 8)))
     let drawn = draw(grid, .large, devices: devices)
-    guard case .grid(let cols, _, let box, let children)? = flat(drawn).first(where: { if case .grid = $0 { return true } else { return false } })
+    guard case .grid(_, _, let box, let children)? = flat(drawn).first(where: { if case .grid = $0 { return true } else { return false } })
     else {
       Issue.record("the grid draws no grid")
       return
     }
+    #expect(box.even)
     #expect(children.count == devices)
-    #expect(box.slots == 8)
-    #expect(DrawBox.slotRows(slots: try #require(box.slots), cols: cols) == 4)
   }
 
-  @Test("the list rows are slots too: 3 devices in a large list still divide the height by 6")
-  func listSlots() throws {
-    let (list, _) = try decode(WidgetDevicesPresets.document(kind: .list, options: fixtureOptions(.extended)))
-    let drawn = draw(list, .large, devices: 3)
-    guard case .stack(_, _, _, let box, let children)? = flat(drawn).first(where: {
-      if case .stack(_, _, _, let box, _) = $0 { return box.even } else { return false }
-    }) else {
-      Issue.record("the list draws no even stack")
-      return
-    }
-    #expect(children.count == 3)
-    #expect(box.slots == 6)
+  @Test("4 devices in a 6-slot grid are 2 rows of their natural height, the spare room stays below")
+  func rowsKeepNaturalHeight() {
+    // The old rule shared the height by the 3 rows the capacity needs: 3 rows of 60 here. The new one keeps 2 rows of 40.
+    let rows = DrawBox.rowHeights(natural: [40, 40], available: 190, spacing: 5)
+    #expect(rows == [40, 40])
+    #expect(rows.reduce(0, +) + 5 < 190 - 60, "room is left below the last row")
   }
 
-  @Test("slot rows round up: 6 slots in 2 columns are 3 rows, 5 are 3 too, 1 column is one row per slot")
-  func slotRows() {
-    #expect(DrawBox.slotRows(slots: 6, cols: 2) == 3)
-    #expect(DrawBox.slotRows(slots: 5, cols: 2) == 3)
-    #expect(DrawBox.slotRows(slots: 6, cols: 1) == 6)
-    #expect(DrawBox.slotRows(slots: 16, cols: 4) == 4)
+  @Test("a row is as tall as the tallest cell; rows that do not fit share the height equally")
+  func fallbackShares() {
+    #expect(DrawBox.rowHeights(natural: [30, 50, 40], available: 400, spacing: 4) == [30, 50, 40])
+    #expect(DrawBox.rowHeights(natural: [60, 60, 60, 60], available: 212, spacing: 4) == [50, 50, 50, 50])
+    #expect(DrawBox.rowHeights(natural: [], available: 100, spacing: 4).isEmpty)
+    #expect(DrawBox.rowHeights(natural: [10], available: 5, spacing: 4) == [5])
   }
 
   @Test("Extended draws the controls strip, Compact never does")

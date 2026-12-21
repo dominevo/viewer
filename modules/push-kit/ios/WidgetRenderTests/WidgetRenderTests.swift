@@ -141,7 +141,7 @@ private func cases() throws -> [Case] {
   }
   // The large extended grid in both packings: up to six devices is roomy (2x3), more is tight (2x4); the documents are the
   // generated ones, the fixtures above carry sixteen ids and so are tight.
-  for (name, picked) in [("grid-extended-tight8", 8), ("grid-extended-roomy6", 6)] {
+  for (name, picked) in [("grid-extended-tight8", 8), ("grid-extended-roomy6", 6), ("grid-extended-four", 4)] {
     let options = WidgetDevicesOptions(title: "Home", deviceIds: Array(1...picked), density: .extended)
     out.append(Case(name: name, json: WidgetDevicesPresets.document(kind: .grid, options: options), sizes: [.large], devices: picked))
   }

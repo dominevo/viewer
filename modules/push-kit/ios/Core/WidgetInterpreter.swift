@@ -22,15 +22,20 @@ public struct DrawBox: Equatable, Sendable {
   public var grow = false
   public var stretch = false
   public var dim = false
-  /// The children share the height this box is given evenly (a list's rows, a grid's cell rows).
+  /// The children are an even list's rows or cells: each row is as tall as its tallest cell's content, rows are packed from
+  /// the top, and the spare height stays empty below the last row. Only rows that do not fit share the height equally.
   public var even = false
-  /// The slot capacity of an `even` list: its `limit`. The rows are sized as if every slot were filled, the items that exist
-  /// take slots from the top-left, and the unused slots stay blank. nil: the rows that exist share the height.
-  public var slots: Int?
   public init() {}
 
-  /// The rows a list of `slots` slots takes in `cols` columns.
-  public static func slotRows(slots: Int, cols: Int) -> Int { (max(slots, 1) + max(cols, 1) - 1) / max(cols, 1) }
+  /// The height of each row of an even list. `natural` is each row's content height. When the rows and the gaps between
+  /// them fit in `available` every row keeps its natural height (the spare room is left to the caller, below the last
+  /// row); when they do not, the rows share `available` equally so the whole list still fits (planning#1430).
+  public static func rowHeights(natural: [Double], available: Double, spacing: Double) -> [Double] {
+    guard !natural.isEmpty else { return [] }
+    let gaps = spacing * Double(natural.count - 1)
+    if natural.reduce(0, +) + gaps <= available { return natural }
+    return Array(repeating: max(0, (available - gaps) / Double(natural.count)), count: natural.count)
+  }
 }
 
 /// The room a text is given: `width` characters of the text's own size (0 = its own width), the rest of the row when
@@ -599,7 +604,6 @@ public struct WidgetInterpreter {
     else if let found = data.collections[of] { rows = found }
     var framed = box(boxed, item: item)
     framed.even = even
-    framed.slots = even ? limit : nil
     if rows.isEmpty {
       guard let empty else { return .stack(axis: axis, space: space, align: .start, box: framed, children: []) }
       return resolve(empty, item: item)

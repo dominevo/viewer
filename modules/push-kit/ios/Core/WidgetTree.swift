@@ -233,9 +233,9 @@ extension JSONDecoder {
 public indirect enum WidgetNode: Equatable, Sendable {
   case stack(axis: WidgetAxis, space: WidgetSpace, align: WidgetAlign, box: WidgetBox, children: [WidgetNode])
   case grid(cols: Int, space: WidgetSpace, box: WidgetBox, children: [WidgetNode])
-  /// `cols` > 1 lays the items out in that many columns (a grid of cells); `even` makes the list a grid of `limit` fixed
-  /// slots: the height is shared by ceil(limit / cols) rows whether or not every slot is filled, so a cell never stretches
-  /// and the unused slots stay blank below the cells (planning#1430).
+  /// `cols` > 1 lays the items out in that many columns (a grid of cells); `even` keeps every row at the height of its
+  /// tallest cell's content, so a cell never stretches: the rows are packed from the top and the spare height stays empty
+  /// below them. Only rows that do not fit in the room share it equally (planning#1430).
   case list(
     of: String, axis: WidgetAxis, space: WidgetSpace, limit: Int, cols: Int, even: Bool, box: WidgetBox, item: WidgetNode,
     overflow: WidgetNode?, empty: WidgetNode?)

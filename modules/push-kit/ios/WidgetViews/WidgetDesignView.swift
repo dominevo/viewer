@@ -190,6 +190,46 @@ enum WidgetScale {
   }
 }
 
+/// The rows of an even list (planning#1430): `cols` cells per row, every row as tall as its tallest cell's natural height and
+/// every cell of a row that tall and one column wide, packed from the top with `spacing`. The spare height stays empty below
+/// the last row; rows that do not fit share the height equally (`DrawBox.rowHeights`).
+struct EvenRows: Layout {
+  let cols: Int
+  let spacing: CGFloat
+
+  private func heights(_ subviews: Subviews, width: CGFloat, available: CGFloat?) -> [CGFloat] {
+    let cell = cellWidth(width)
+    let natural = stride(from: 0, to: subviews.count, by: cols).map { first -> Double in
+      subviews[first..<min(first + cols, subviews.count)]
+        .map { Double($0.sizeThatFits(ProposedViewSize(width: cell, height: nil)).height) }.max() ?? 0
+    }
+    guard let available else { return natural.map { CGFloat($0) } }
+    return DrawBox.rowHeights(natural: natural, available: Double(available), spacing: Double(spacing)).map { CGFloat($0) }
+  }
+
+  private func cellWidth(_ width: CGFloat) -> CGFloat { max(0, (width - spacing * CGFloat(cols - 1)) / CGFloat(cols)) }
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let width = proposal.width ?? 0
+    let rows = heights(subviews, width: width, available: proposal.height)
+    return CGSize(width: width, height: rows.reduce(0, +) + spacing * CGFloat(max(rows.count - 1, 0)))
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    let rows = heights(subviews, width: bounds.width, available: bounds.height)
+    let cell = cellWidth(bounds.width)
+    var y = bounds.minY
+    for (row, height) in rows.enumerated() {
+      for column in 0..<cols where row * cols + column < subviews.count {
+        subviews[row * cols + column].place(
+          at: CGPoint(x: bounds.minX + CGFloat(column) * (cell + spacing), y: y), anchor: .topLeading,
+          proposal: ProposedViewSize(width: cell, height: height))
+      }
+      y += height + spacing
+    }
+  }
+}
+
 struct WidgetDrawView: View {
   let draw: WidgetDraw
   /// What a `button` node does: the host wraps the drawn child in its own control. The default draws the child alone
@@ -221,16 +261,13 @@ struct WidgetDrawView: View {
     switch draw {
     case .stack(let axis, let space, let align, let box, let children):
       let spacing = WidgetScale.space(space)
-      // `even`: every child takes an equal share of the main axis the box is given.
-      var inner = children.map { child -> AnyView in
-        guard box.even else { return node(child) }
-        return axis == .row
-          ? AnyView(node(child).frame(maxWidth: .infinity, alignment: .leading))
-          : AnyView(node(child).frame(maxHeight: .infinity, alignment: .leading))
+      // An even column is a list of rows that keep their content height (`EvenRows`); an even row shares its width.
+      if box.even, axis == .column {
+        return boxed(AnyView(EvenRows(cols: 1, spacing: spacing) { ForEach(children.indices, id: \.self) { node(children[$0]) } }), box)
       }
-      // An even list is a fixed set of slots: a slot with no device stays blank and the rows keep their height.
-      if box.even, let slots = box.slots, inner.count < slots {
-        inner += (inner.count..<slots).map { _ in AnyView(Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)) }
+      let inner = children.map { child -> AnyView in
+        guard box.even else { return node(child) }
+        return AnyView(node(child).frame(maxWidth: .infinity, alignment: .leading))
       }
       // A stretched box that is centred centres its content in the room it is given, never leaves it at the top.
       if axis == .row {
@@ -244,7 +281,7 @@ struct WidgetDrawView: View {
     case .grid(let cols, let space, let box, let children):
       let spacing = WidgetScale.space(space)
       let inner = children.map(node)
-      if box.even { return boxed(evenGrid(inner, cols: max(cols, 1), slots: box.slots, spacing: spacing), box) }
+      if box.even { return boxed(AnyView(EvenRows(cols: max(cols, 1), spacing: spacing) { ForEach(inner.indices, id: \.self) { inner[$0] } }), box) }
       let columns = Array(repeating: GridItem(.flexible(), spacing: spacing), count: max(cols, 1))
       return boxed(
         AnyView(LazyVGrid(columns: columns, spacing: spacing) { ForEach(inner.indices, id: \.self) { inner[$0] } }), box)
@@ -537,29 +574,6 @@ struct WidgetDrawView: View {
   }
 
   // MARK: Controls
-
-  /// Rows of `cols` cells that share the height evenly: a cell fills its slot, a short last row keeps the cell width. With
-  /// `slots` (the list's capacity) the height is shared by the rows the capacity needs, whatever the number of cells, so a
-  /// cell never grows when there are fewer devices: the unused slots stay blank, below the cells.
-  private func evenGrid(_ cells: [AnyView], cols: Int, slots: Int?, spacing: CGFloat) -> AnyView {
-    let rows = stride(from: 0, to: cells.count, by: cols).map { Array(cells[$0..<min($0 + cols, cells.count)]) }
-    let rowCount = max(rows.count, slots.map { DrawBox.slotRows(slots: $0, cols: cols) } ?? 0)
-    return AnyView(
-      VStack(spacing: spacing) {
-        ForEach(0..<rowCount, id: \.self) { row in
-          HStack(spacing: spacing) {
-            ForEach(0..<cols, id: \.self) { column in
-              if row < rows.count, column < rows[row].count {
-                rows[row][column].frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-              } else {
-                Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
-              }
-            }
-          }
-          .frame(maxHeight: .infinity)
-        }
-      })
-  }
 
   /// The strip of a device row: each control on its own line (a row has at most two secondaries), buttons as one segmented
   /// row, chips content-sized and wrapping to two lines. A button with a command is wrapped in the host's `action`.

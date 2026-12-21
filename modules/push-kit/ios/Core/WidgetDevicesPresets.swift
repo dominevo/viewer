@@ -231,8 +231,9 @@ public enum WidgetDevicesPresets {
 
   private static func grid(count: Int, extended: Bool, values: Bool) -> String {
     if extended {
-      // Roomy cells draw the large head; the packed eight keep the small one so the controls still fit under it. A cell is
-      // a fixed slot and nothing in it grows: head and controls sit together at the top, spare height stays empty.
+      // Roomy cells draw the large head; the packed eight keep the small one so the controls still fit under it. A cell
+      // keeps its content height (the list lays its rows out at natural height) and nothing in it grows: head and controls
+      // sit together at the top, the spare height of the widget stays empty below the rows.
       let packed = count > WidgetDevicesPresets.roomyLargeCells
       let (iconSize, nameSize, stateSize) = packed ? ("l", "s", "xs") : ("xl", "m", "s")
       let head = tap(
