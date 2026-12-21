@@ -103,7 +103,7 @@ final class LongLookModel: ObservableObject {
     let keys = snapshot.userInfo.keys.compactMap { $0 as? String }.sorted().joined(separator: ",")
     log.notice("long look attachments=\(snapshot.attachmentURLs.count, privacy: .public) tiles=\(model.tiles.count, privacy: .public) keys=\(keys, privacy: .public)")
     task = Task { await open(model, attachments: snapshot.attachmentURLs) }
-    // A GIF that is selected from the start gets no pager change (a lone tile has no pager): start it here.
+    // A GIF that is selected from the start gets no selection change: start it here.
     if let id = WatchTilePolicy.selectedAtOpenFetch(model) { upgradePane(id) }
   }
 

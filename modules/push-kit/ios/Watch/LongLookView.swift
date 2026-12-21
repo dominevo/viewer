@@ -2,8 +2,8 @@ import SwiftUI
 import WatchKit
 import os
 
-/// The long look: header, the pane (a pager over the tiles), the strip. Both select the same tile; the Digital Crown
-/// stays the system's and only scrolls.
+/// The long look: header, the pane (the selected tile), the strip. The strip and a swipe on the pane select the tile; the Digital
+/// Crown stays the system's and only scrolls.
 struct LongLookView: View {
   @ObservedObject var model: LongLookModel
 
@@ -38,33 +38,41 @@ struct LongLookView: View {
     Text(text).font(.footnote).foregroundStyle(WatchPalette.warning)
   }
 
-  /// One tile is drawn directly, with no pager; several are paged. The pager is keyed by its tile ids, so it lays out
-  /// afresh when the tiles land in the same update that inserts it (a page measured before then stayed half height).
+  /// The pane draws ONLY the selected tile (the first when nothing is selected) in a fixed, clipped box, so no layout
+  /// can be taller than the box and push the picture down. The strip taps and a horizontal swipe on the pane both
+  /// move `model.selected`; the side effects of a selection change run once, from the `onChange` below.
   @ViewBuilder private var pane: some View {
-    if model.tiles.tiles.count == 1, let only = model.tiles.tiles.first {
-      LongLookPane(model: model, tile: only).frame(height: Self.paneHeight).modifier(PaneSizeLog())
-    } else {
-      pager
+    let tiles = model.tiles.tiles
+    if let tile = tiles.first(where: { $0.id == model.selected }) ?? tiles.first {
+      LongLookPane(model: model, tile: tile)
+        .id(tile.id)
+        .frame(maxWidth: .infinity)
+        .frame(height: Self.paneHeight)
+        .clipped()
+        .modifier(PaneSizeLog())
+        .gesture(swipe(over: tiles))
+        .onChange(of: model.selected) { _, id in
+          WKInterfaceDevice.current().play(.click)
+          model.selectionChanged(to: id)
+          if let id { model.upgradePane(id) }
+        }
     }
   }
 
   private static let paneHeight: CGFloat = 104
+  private static let swipeThreshold: CGFloat = 30
 
-  private var pager: some View {
-    TabView(selection: $model.selected) {
-      ForEach(model.tiles.tiles, id: \.id) { tile in
-        LongLookPane(model: model, tile: tile).tag(Optional(tile.id))
+  /// A horizontal swipe selects the next (left) or previous (right) tile, clamped at the ends. Mostly vertical drags
+  /// are left to the scroll view.
+  private func swipe(over tiles: [MediaTile]) -> some Gesture {
+    DragGesture(minimumDistance: Self.swipeThreshold)
+      .onEnded { value in
+        let dx = value.translation.width
+        guard abs(dx) > Self.swipeThreshold, abs(dx) > abs(value.translation.height) else { return }
+        let current = tiles.firstIndex { $0.id == model.selected } ?? 0
+        let target = min(max(current + (dx < 0 ? 1 : -1), 0), tiles.count - 1)
+        if target != current { model.selected = tiles[target].id }
       }
-    }
-    .id(model.tiles.tiles.map(\.id))
-    .tabViewStyle(.page(indexDisplayMode: .never))
-    .frame(height: Self.paneHeight)
-    .modifier(PaneSizeLog())
-    .onChange(of: model.selected) { _, id in
-      WKInterfaceDevice.current().play(.click)
-      model.selectionChanged(to: id)
-      if let id { model.upgradePane(id) }
-    }
   }
 }
 
@@ -91,11 +99,11 @@ private struct LongLookPane: View {
   let tile: MediaTile
 
   var body: some View {
-    // An explicit box, so a page never takes the size of its first (still empty) content.
-    pageContent.frame(maxWidth: .infinity, maxHeight: .infinity)
+    // An explicit box, so the pane never takes the size of its first (still empty) content.
+    paneContent.frame(maxWidth: .infinity, maxHeight: .infinity)
   }
 
-  @ViewBuilder private var pageContent: some View {
+  @ViewBuilder private var paneContent: some View {
     if tile.kind == .live, let live = model.live, let talk = model.talk, let listen = model.listen {
       LivePaneView(live: live, talk: talk, listen: listen, poster: model.picture(of: tile))
     } else {
@@ -108,7 +116,7 @@ private struct LongLookPane: View {
     return ZStack {
       WatchPalette.background
       if let frames = model.gifFrames[tile.id], frames.count > 1 {
-        GifFramesView(frames: frames, isSelected: model.selected == tile.id)
+        GifFramesView(frames: frames, isSelected: true)
       } else if let picture = model.picture(of: tile) {
         Image(decorative: picture, scale: 1).resizable().scaledToFit()
           .opacity(state == .ready ? 1 : 0.35)
@@ -125,8 +133,8 @@ private struct LongLookPane: View {
   }
 }
 
-/// The frames of a GIF at 8 fps. The ticking task exists only while its page is the selected one, and it ends with the
-/// view (the scene ending clears the frames, which removes it): nothing runs off-page.
+/// The frames of a GIF at 8 fps. The ticking task exists only while the pane shows this tile, and it ends with the
+/// view (the scene ending clears the frames, which removes it): nothing runs for an unselected tile.
 private struct GifFramesView: View {
   let frames: [CGImage]
   let isSelected: Bool
