@@ -5366,7 +5366,7 @@
       "notificationsUnsupported": "Le notifiche sono disponibili nell'app del telefono."
     },
     "testPush": {
-      "bucketNotFound": "Il gruppo di notifiche non è disponibile per te.",
+      "groupNotFound": "Il gruppo di notifiche non è disponibile per te.",
       "needsCamera": "Scegli una telecamera per i media selezionati.",
       "notConnected": "Questo server non è connesso.",
       "notRegistered": "Questo telefono non è ancora registrato su questo server.",

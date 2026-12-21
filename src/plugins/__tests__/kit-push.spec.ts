@@ -90,17 +90,17 @@ describe('useKitSendTestPush', () => {
   })
 })
 
-describe('useKitSendTestPush bucketId (host API 17)', () => {
+describe('useKitSendTestPush groupId (host API 20)', () => {
   it('forwards the bucket to the hub, with or without media', async () => {
     const { result } = renderHook(() => useKitSendTestPush())
     await act(async () => {
-      await result.current.send({ media: [], cameraId: null, bucketId: 'bucket-9' })
-      await result.current.send({ media: ['image'], cameraId: 3, bucketId: 'bucket-9' })
+      await result.current.send({ media: [], cameraId: null, groupId: 'group-9' })
+      await result.current.send({ media: ['image'], cameraId: 3, groupId: 'group-9' })
       await result.current.send({ media: [], cameraId: null })
     })
     expect(sent).toEqual([
-      { deviceId: 7, installationId: 'inst-secret', bucketId: 'bucket-9' },
-      { deviceId: 7, installationId: 'inst-secret', bucketId: 'bucket-9', mediaKinds: ['image'], cameraDeviceId: 3 },
+      { deviceId: 7, installationId: 'inst-secret', groupId: 'group-9' },
+      { deviceId: 7, installationId: 'inst-secret', groupId: 'group-9', mediaKinds: ['image'], cameraDeviceId: 3 },
       { deviceId: 7, installationId: 'inst-secret' },
     ])
   })
@@ -109,15 +109,15 @@ describe('useKitSendTestPush bucketId (host API 17)', () => {
     hub.answer = () => {
       // The shape the tRPC client really throws: the domain code travels at `data.i18n.code` (HTTP 500).
       throw new TRPCClientError('refused', {
-        result: { error: { message: 'refused', code: -32603, data: { code: 'INTERNAL_SERVER_ERROR', httpStatus: 500, i18n: { code: 'personal-device.bucket-not-found' } } } },
+        result: { error: { message: 'refused', code: -32603, data: { code: 'INTERNAL_SERVER_ERROR', httpStatus: 500, i18n: { code: 'personal-device.group-not-found' } } } },
       })
     }
     const { result } = renderHook(() => useKitSendTestPush())
     let answer: unknown
     await act(async () => {
-      answer = await result.current.send({ media: [], cameraId: null, bucketId: 'gone' })
+      answer = await result.current.send({ media: [], cameraId: null, groupId: 'gone' })
     })
-    expect(answer).toMatchObject({ ok: false, reason: 'bucket-not-found' })
+    expect(answer).toMatchObject({ ok: false, reason: 'group-not-found' })
   })
 
   it('any other failure has no reason', async () => {
@@ -127,7 +127,7 @@ describe('useKitSendTestPush bucketId (host API 17)', () => {
     const { result } = renderHook(() => useKitSendTestPush())
     let answer: unknown
     await act(async () => {
-      answer = await result.current.send({ media: [], cameraId: null, bucketId: 'b' })
+      answer = await result.current.send({ media: [], cameraId: null, groupId: 'b' })
     })
     expect(answer).toMatchObject({ ok: false })
     expect(answer).not.toHaveProperty('reason')

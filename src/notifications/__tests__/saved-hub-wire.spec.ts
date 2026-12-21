@@ -112,10 +112,10 @@ describe('openSavedHub', () => {
   })
 })
 
-describe('saved path bucket-not-found', () => {
-  it('a hub refusal with the bucket-not-found domain code is the same typed reason as on the active path', async () => {
-    script.answers = [{ status: 'forbidden', message: 'no', domainCode: 'personal-device.bucket-not-found' }]
-    const outcome = await sendSelfTestPush({ kinds: [], cameraDeviceId: null, bucketId: 'b' }, liveSelfTestPushDeps('hub-2'))
-    expect(outcome).toEqual({ kind: 'error', key: 'v2.testPush.bucketNotFound', reason: 'bucket-not-found' })
+describe('saved path group-not-found', () => {
+  it('a hub refusal with the group-not-found domain code is the same typed reason as on the active path', async () => {
+    script.answers = [{ status: 'forbidden', message: 'no', domainCode: 'personal-device.group-not-found' }]
+    const outcome = await sendSelfTestPush({ kinds: [], cameraDeviceId: null, groupId: 'g' }, liveSelfTestPushDeps('hub-2'))
+    expect(outcome).toEqual({ kind: 'error', key: 'v2.testPush.groupNotFound', reason: 'group-not-found' })
   })
 })

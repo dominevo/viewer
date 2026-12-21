@@ -5366,7 +5366,7 @@
       "notificationsUnsupported": "Notifications are available in the phone app."
     },
     "testPush": {
-      "bucketNotFound": "The notification group is not available to you.",
+      "groupNotFound": "The notification group is not available to you.",
       "needsCamera": "Pick a camera for the media you chose.",
       "notConnected": "This server is not connected.",
       "notRegistered": "This phone is not registered with this server yet.",

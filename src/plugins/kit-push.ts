@@ -117,8 +117,8 @@ export interface KitTestPushInput {
   readonly media: readonly KitTestPushMedia[]
   /** The camera device the media is rendered from. */
   readonly cameraId: number | null
-  /** The notification group to simulate (host API 17): the phone shows the group's identity. Absent: the plain test. */
-  readonly bucketId?: string
+  /** The notification group to simulate (host API 20): the phone shows the group's identity. Absent: the plain test. */
+  readonly groupId?: string
   /**
    * The saved server to test against (host API 18; `useKitTestTargets` lists them). Absent: the active server. A
    * server that is not saved, or where this phone has no registration, is an `{ ok: false }` answer — never the active one.
@@ -132,7 +132,7 @@ export type KitTestPushResult =
       readonly ok: false
       readonly error: string
       /** Set when the cause is one the app can act on: the group does not exist for this person. */
-      readonly reason?: 'bucket-not-found'
+      readonly reason?: 'group-not-found'
     }
 
 export interface KitSendTestPush {
@@ -146,7 +146,7 @@ export function useKitSendTestPush(): KitSendTestPush {
   const available = usePushState() === 'registered'
   const send = useCallback(
     async (input: KitTestPushInput): Promise<KitTestPushResult> => {
-      const draft = { kinds: sendableKinds(input.media), cameraDeviceId: input.cameraId, ...(input.bucketId === undefined ? {} : { bucketId: input.bucketId }) }
+      const draft = { kinds: sendableKinds(input.media), cameraDeviceId: input.cameraId, ...(input.groupId === undefined ? {} : { groupId: input.groupId }) }
       if (!testPushReady(draft)) return { ok: false, error: t('v2.testPush.needsCamera') }
       const outcome = await sendSelfTestPush(draft, liveSelfTestPushDeps(input.serverId))
       if (outcome.kind === 'error') return outcome.reason === undefined ? { ok: false, error: t(outcome.key) } : { ok: false, error: t(outcome.key), reason: outcome.reason }

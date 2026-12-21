@@ -18,15 +18,15 @@ import { getBoundHubClient, getBoundHubServerId, personalDeviceIdAtHub, personal
 import { openSavedHub, type SavedHubCaller } from './saved-hub-wire.js'
 import { TEST_PUSH_TIMEOUT_MS, testPushInput, type TestPushDraft, type TestPushInput, type TestPushResult } from './test-push.js'
 
-/** The hub's refusal of a `bucketId` the caller cannot see. */
-const BUCKET_NOT_FOUND_CODE = 'personal-device.bucket-not-found'
+/** The hub's refusal of a `groupId` that does not exist or that the caller may not test. */
+const GROUP_NOT_FOUND_CODE = 'personal-device.group-not-found'
 
 /** What a send reports of the hub's answer: the status is all the kit hands on. */
 export type SelfTestPushAnswer = Pick<TestPushResult, 'status'>
 
 export type SelfTestPushOutcome =
   | { readonly kind: 'done'; readonly result: SelfTestPushAnswer }
-  | { readonly kind: 'error'; readonly key: string; readonly reason?: 'bucket-not-found' }
+  | { readonly kind: 'error'; readonly key: string; readonly reason?: 'group-not-found' }
 
 /** Where `own` found nothing to send from. */
 export type OwnRecordMiss = 'no-hub' | 'not-registered' | 'unknown-server'
@@ -110,7 +110,7 @@ export async function sendSelfTestPush(draft: TestPushDraft, deps: SelfTestPushD
     return { kind: 'done', result: await deps.call(testPushInput(own.deviceId, own.installationId, draft)) }
   } catch (error: unknown) {
     log.warn('settings', 'test push failed', { error: error instanceof Error ? error.message : String(error) }) // i18n-ok: log detail
-    if (domainCodeOf(error) === BUCKET_NOT_FOUND_CODE) return { kind: 'error', key: 'v2.testPush.bucketNotFound', reason: 'bucket-not-found' }
+    if (domainCodeOf(error) === GROUP_NOT_FOUND_CODE) return { kind: 'error', key: 'v2.testPush.groupNotFound', reason: 'group-not-found' }
     return { kind: 'error', key: isQueryDeadlineError(error) ? 'v2.testPush.timeout' : 'v2.testPush.status.failed' }
   }
 }
