@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.191',
+    date: '2026-12-21',
+    notes: {
+      en: [
+        'Device widgets: searching for a device no longer stalls the list.',
+        'Device widgets: the container filter says it only narrows the picker.',
+        'Timeline: an event with no image shows its notification text.',
+      ],
+      it: [
+        'Widget dispositivi: la ricerca di un dispositivo non blocca più la lista.',
+        'Widget dispositivi: il filtro contenitore spiega che restringe solo la scelta.',
+        "Timeline: un evento senza immagine mostra il testo della notifica.",
+      ],
+    },
+  },
+  {
     version: '0.1.190',
     date: '2026-12-21',
     notes: {

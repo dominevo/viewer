@@ -38,6 +38,13 @@ vi.mock('react-i18next', () => ({
 }))
 
 const { EventThumb } = await import('../EventThumb.js')
+const { ThemeProvider } = await import('../../../../theme/theme-provider.js')
+
+type ThumbProps = React.ComponentProps<typeof EventThumb>
+
+function renderThumb(props: ThumbProps): ReturnType<typeof render> {
+  return render(React.createElement(ThemeProvider, null, React.createElement(EventThumb, props)))
+}
 
 const MINT = '/addon/provider-reolink/clip-thumb/592/687d6b38'
 
@@ -100,7 +107,7 @@ describe('a clip tile whose still was queued', () => {
       'fetch',
       vi.fn(async () => deferredResponse()),
     )
-    render(React.createElement(EventThumb, { event: CLIP_EVENT, width: 96, height: 96 }))
+    renderThumb({ event: CLIP_EVENT, width: 96, height: 96 })
     await act(async () => {})
     expect(screen.getByLabelText('v2.clips.still.queueFull')).toBeTruthy()
   })
@@ -110,7 +117,7 @@ describe('a clip tile whose still was queued', () => {
       deferredResponse(),
     )
     vi.stubGlobal('fetch', fetcher)
-    render(React.createElement(EventThumb, { event: CLIP_EVENT, width: 96, height: 96 }))
+    renderThumb({ event: CLIP_EVENT, width: 96, height: 96 })
     await act(async () => {})
     expect(fetcher).toHaveBeenCalledTimes(1)
     expect(fetcher.mock.calls[0]?.[0]).toBe(`https://hub${MINT}`)
@@ -130,7 +137,7 @@ describe('a clip tile whose still was queued', () => {
       .mockResolvedValueOnce(deferredResponse())
       .mockResolvedValue(jpeg)
     vi.stubGlobal('fetch', fetcher)
-    render(React.createElement(EventThumb, { event: CLIP_EVENT, width: 96, height: 96 }))
+    renderThumb({ event: CLIP_EVENT, width: 96, height: 96 })
     await act(async () => {})
     expect(screen.getByLabelText('v2.clips.still.queueFull')).toBeTruthy()
     await act(async () => {
@@ -153,7 +160,7 @@ describe('a clip tile whose still was queued', () => {
   it('latches a FINAL refusal and names it — one request, no ladder', async () => {
     const fetcher = vi.fn(async () => finalResponse())
     vi.stubGlobal('fetch', fetcher)
-    render(React.createElement(EventThumb, { event: CLIP_EVENT, width: 96, height: 96 }))
+    renderThumb({ event: CLIP_EVENT, width: 96, height: 96 })
     await act(async () => {
       await vi.advanceTimersByTimeAsync(5 * 60_000)
     })
@@ -166,7 +173,7 @@ describe('a clip tile whose still was queued', () => {
       deferredResponse(),
     )
     vi.stubGlobal('fetch', fetcher)
-    render(React.createElement(EventThumb, { event: CLIP_EVENT, width: 96, height: 96 }))
+    renderThumb({ event: CLIP_EVENT, width: 96, height: 96 })
     await act(async () => {
       await vi.advanceTimersByTimeAsync(5 * 60_000)
     })
@@ -208,12 +215,12 @@ describe('EventThumb — a served still', () => {
   }
 
   it('renders it through expo-image at the absolute hub address', () => {
-    render(React.createElement(EventThumb, { event: SERVED_EVENT, width: 120, height: 76 }))
+    renderThumb({ event: SERVED_EVENT, width: 120, height: 76 })
     expect(screen.getByTestId(`${EXPO_IMAGE_TESTID_PREFIX}https://hub${SERVED}`)).toBeTruthy()
   })
 
   it('carries the session token — without it the hub answers 401 and the tile is black', () => {
-    render(React.createElement(EventThumb, { event: SERVED_EVENT, width: 120, height: 76 }))
+    renderThumb({ event: SERVED_EVENT, width: 120, height: 76 })
     const tile = screen.getByTestId(`${EXPO_IMAGE_TESTID_PREFIX}https://hub${SERVED}`)
     expect(tile.getAttribute('aria-label')).toBe(EXPO_IMAGE_AUTHORIZED)
   })
@@ -222,7 +229,7 @@ describe('EventThumb — a served still', () => {
     // The whole point of preferring the served one (D580): a fetch here would
     // cost a request and the disk cache both.
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
-    render(React.createElement(EventThumb, { event: SERVED_EVENT, width: 120, height: 76 }))
+    renderThumb({ event: SERVED_EVENT, width: 120, height: 76 })
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 })
