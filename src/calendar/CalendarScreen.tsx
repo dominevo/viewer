@@ -4,10 +4,11 @@
  * an empty calendar: a failed read is an error with Retry, a pending one a skeleton.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { ScreenHeader, type HeaderAction } from '../components/ScreenHeader.js'
+import { Button } from '../components/ui/Button.js'
 import { useConfirm } from '../components/ui/confirm.js'
 import { EmptyState, ErrorState } from '../components/ui/EmptyState.js'
 import { FilterChip } from '../components/ui/FilterChip.js'
@@ -16,6 +17,7 @@ import { SheetIconButton } from '../components/ui/SheetHeader.js'
 import { SkeletonBox } from '../components/ui/SkeletonBox.js'
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, List, Plus } from '../lib/icons.js'
 import { useDateLocale } from '../lib/date-locale.js'
+import { useWideDetailLayout } from '../hooks/use-responsive.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { SCREEN_GUTTER, SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 import { AgendaView } from './AgendaView.js'
@@ -28,12 +30,16 @@ import { fetchWindow, stepAnchor, visibleRange } from './calendar-nav.js'
 import { useCalendarPrefsStore } from './calendar-prefs-store.js'
 import { EventDetailSheet, type ReadOnlyReason } from './EventDetailSheet.js'
 import { EventFormSheet } from './EventFormSheet.js'
+import { CalendarsList } from './CalendarsList.js'
+import { MonthGridWide } from './MonthGridWide.js'
 import { MonthView } from './MonthView.js'
 import { TimeGridView } from './TimeGridView.js'
 import { useCalendarColors } from './use-calendar-colors.js'
 import { useCalendarEvents, useCalendarPrefs, useCalendars, useCanEditCalendars, useEventWriters, useShownEvents } from './use-calendar-data.js'
 
 const NOW_TICK_MS = 60_000
+const PANEL_WIDTH = 272
+const VIEWS_WIDTH = 320
 
 interface FormTarget {
   readonly initial: EventFormState
@@ -45,6 +51,7 @@ export function CalendarScreen(): React.JSX.Element {
   const { colors } = useTheme()
   const router = useRouter()
   const locale = useDateLocale()
+  const wide = useWideDetailLayout()
   const confirm = useConfirm()
   const prefs = useCalendarPrefs()
   const setView = useCalendarPrefsStore((s) => s.setView)
@@ -122,23 +129,57 @@ export function CalendarScreen(): React.JSX.Element {
   }
 
   const actions: readonly HeaderAction[] = [
-    { id: 'calendars', icon: List, label: t('v2.calendarApp.calendars'), onPress: () => router.push('/calendar/calendars'), testID: 'calendar-calendars' },
-    ...(writable.length > 0 ? [{ id: 'new', icon: Plus, label: t('v2.calendarApp.newEvent'), onPress: openNew, testID: 'calendar-new' }] : []),
+    ...(wide ? [] : [{ id: 'calendars', icon: List, label: t('v2.calendarApp.calendars'), onPress: () => router.push('/calendar/calendars'), testID: 'calendar-calendars' }]),
+    ...(writable.length > 0 && !wide ? [{ id: 'new', icon: Plus, label: t('v2.calendarApp.newEvent'), onPress: openNew, testID: 'calendar-new' }] : []),
   ]
 
   return (
     <View style={[styles.page, { backgroundColor: colors.background }]}>
       <ScreenHeader title={t('v2.calendarApp.title')} actions={actions} />
-      <View style={styles.nav}>
-        <SheetIconButton icon={ChevronLeft} label={t('v2.calendarApp.previous')} onPress={() => step(-1)} testID="calendar-prev" />
-        <Text style={[styles.navTitle, { color: colors.foreground }]} numberOfLines={1} testID="calendar-title">
-          {viewTitle(view, anchorMs, locale)}
-        </Text>
-        <SheetIconButton icon={ChevronRight} label={t('v2.calendarApp.next')} onPress={() => step(1)} testID="calendar-next" />
-        <FilterChip label={t('v2.calendarApp.today')} active={false} onPress={() => goTo(todayMs)} />
-      </View>
-      <View style={styles.views}>
-        <SegmentedControl options={viewOptions} value={view} onChange={setView} />
+      <View style={styles.split}>
+        {wide && calendarsQuery.data !== undefined && calendarsQuery.data.length > 0 ? (
+          <View style={[styles.panel, { borderRightColor: colors.border }]} testID="calendar-panel">
+            <ScrollView contentContainerStyle={styles.panelContent}>
+              <Text style={[styles.panelLabel, { color: colors.foregroundSubtle }]}>{t('v2.calendarApp.hubCalendars')}</Text>
+              <CalendarsList calendars={calendarsQuery.data} />
+            </ScrollView>
+          </View>
+        ) : null}
+        <View style={styles.main}>
+      <View style={[styles.nav, wide ? styles.navWide : null]}>
+        {wide ? (
+          <>
+            <View style={styles.stepper}>
+              <SheetIconButton icon={ChevronLeft} label={t('v2.calendarApp.previous')} onPress={() => step(-1)} testID="calendar-prev" />
+              <SheetIconButton icon={ChevronRight} label={t('v2.calendarApp.next')} onPress={() => step(1)} testID="calendar-next" />
+            </View>
+            <Text style={[styles.navTitle, { color: colors.foreground }]} numberOfLines={1} testID="calendar-title">
+              {viewTitle(view, anchorMs, locale)}
+            </Text>
+            <FilterChip label={t('v2.calendarApp.today')} active={false} onPress={() => goTo(todayMs)} />
+            <View style={styles.spacer} />
+            <View style={styles.viewsWide}>
+              <SegmentedControl options={viewOptions} value={view} onChange={setView} />
+            </View>
+            {writable.length > 0 ? <Button label={t('v2.calendarApp.newEvent')} onPress={openNew} testID="calendar-new" /> : null}
+          </>
+        ) : (
+          <>
+            <View style={styles.titleRow}>
+              <SheetIconButton icon={ChevronLeft} label={t('v2.calendarApp.previous')} onPress={() => step(-1)} testID="calendar-prev" />
+              <Text style={[styles.navTitle, styles.navTitleCentered, { color: colors.foreground }]} numberOfLines={1} testID="calendar-title">
+                {viewTitle(view, anchorMs, locale)}
+              </Text>
+              <SheetIconButton icon={ChevronRight} label={t('v2.calendarApp.next')} onPress={() => step(1)} testID="calendar-next" />
+            </View>
+            <View style={styles.titleRow}>
+              <View style={styles.spacer}>
+                <SegmentedControl options={viewOptions} value={view} onChange={setView} />
+              </View>
+              <FilterChip label={t('v2.calendarApp.today')} active={false} onPress={() => goTo(todayMs)} />
+            </View>
+          </>
+        )}
       </View>
       <View style={styles.body}>
         {calendarsQuery.isError || (eventsQuery.isError && eventsQuery.data === undefined) ? (
@@ -156,6 +197,10 @@ export function CalendarScreen(): React.JSX.Element {
           </View>
         ) : calendars.length === 0 ? (
           <EmptyState icon={CalendarIcon} title={t('v2.calendarApp.noCalendars.title')} body={t('v2.calendarApp.noCalendars.body')} />
+        ) : view === 'month' && wide ? (
+          <View style={styles.gridWide}>
+            <MonthGridWide anchorMs={anchorMs} selectedMs={selectedMs} todayMs={todayMs} events={events} locale={locale} colorOf={colorOf} onSelectDay={setSelectedMs} onOpenEvent={setOpened} />
+          </View>
         ) : view === 'month' ? (
           <MonthView anchorMs={anchorMs} selectedMs={selectedMs} todayMs={todayMs} events={events} locale={locale} colorOf={colorOf} onSelectDay={setSelectedMs} onOpenEvent={setOpened} />
         ) : view === 'agenda' ? (
@@ -171,6 +216,8 @@ export function CalendarScreen(): React.JSX.Element {
             onOpenEvent={setOpened}
           />
         )}
+      </View>
+        </View>
       </View>
       <EventDetailSheet
         event={opened}
@@ -218,9 +265,20 @@ function readOnlyReasonOf(canEditFeature: boolean, calendar: { readonly writesBl
 
 const styles = StyleSheet.create({
   page: { flex: 1 },
-  nav: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, paddingHorizontal: SCREEN_GUTTER, paddingVertical: SPACING.md },
-  navTitle: { flex: 1, fontSize: TYPOGRAPHY.size.lg, fontWeight: TYPOGRAPHY.weight.bold },
-  views: { paddingHorizontal: SCREEN_GUTTER, paddingBottom: SPACING.md },
+  split: { flex: 1, flexDirection: 'row' },
+  main: { flex: 1 },
+  panel: { width: PANEL_WIDTH, borderRightWidth: StyleSheet.hairlineWidth },
+  panelContent: { padding: SPACING.xl, gap: SPACING.lg },
+  panelLabel: { fontSize: TYPOGRAPHY.size.xs, fontWeight: TYPOGRAPHY.weight.bold, textTransform: 'uppercase' },
+  nav: { gap: SPACING.md, paddingHorizontal: SCREEN_GUTTER, paddingVertical: SPACING.md },
+  navWide: { flexDirection: 'row', alignItems: 'center' },
+  stepper: { flexDirection: 'row', gap: SPACING.md },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md },
+  navTitle: { fontSize: TYPOGRAPHY.size.lg, fontWeight: TYPOGRAPHY.weight.bold },
+  navTitleCentered: { flex: 1, textAlign: 'center' },
+  spacer: { flex: 1 },
+  viewsWide: { width: VIEWS_WIDTH },
+  gridWide: { flex: 1, paddingHorizontal: SCREEN_GUTTER, paddingBottom: SCREEN_GUTTER },
   body: { flex: 1 },
   skeleton: { paddingHorizontal: SCREEN_GUTTER },
   skeletonBlock: { height: 240 },

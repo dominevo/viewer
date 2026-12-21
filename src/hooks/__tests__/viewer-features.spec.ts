@@ -47,8 +47,8 @@ describe('grantedFeatures', () => {
 })
 
 describe('the catalog', () => {
-  it('knows the five seeded features in catalog order', () => {
-    expect(ALL_VIEWER_FEATURES).toEqual(['analytics.faces', 'analytics.plates', 'analytics.retrain', 'analytics.scenes', 'device.remote', 'media.library'])
+  it('knows the seeded features in catalog order', () => {
+    expect(ALL_VIEWER_FEATURES).toEqual(['analytics.faces', 'analytics.plates', 'analytics.retrain', 'analytics.scenes', 'calendars.edit', 'calendars.view', 'device.remote', 'media.library'])
   })
 
   it('refuses ids it does not know, and anything that is not a string', () => {

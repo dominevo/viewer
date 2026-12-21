@@ -5688,7 +5688,9 @@
         "danger": "Red",
         "live": "Violet",
         "stationary": "Grey"
-      }
+      },
+      "hubCalendars": "Hub calendars",
+      "more": "+{{count}} more"
     }
   },
   "prototype": {

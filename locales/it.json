@@ -5688,7 +5688,9 @@
         "danger": "Rosso",
         "live": "Viola",
         "stationary": "Grigio"
-      }
+      },
+      "hubCalendars": "Calendari dell'hub",
+      "more": "+{{count}} altri"
     }
   },
   "prototype": {

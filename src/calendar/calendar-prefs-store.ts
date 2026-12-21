@@ -3,6 +3,10 @@
  * (`calendar-prefs.ts` says what is in it). In memory first, so a remount in the same session opens on it
  * with no storage round trip; storage carries it across a restart; a hub switch loads that hub's copy.
  * Unreadable storage is "nothing remembered", never a throw.
+ *
+ * DEVICE level on purpose, for now: which calendars are hidden and which colour each wears is NOT written to the hub,
+ * because the hub's per-calendar preference call (`setCalendarPreference`) exists only on the administrators' `calendars`
+ * cap, not on the `calendarsRead` cap a viewer holds. A per-user hub preference would replace this store.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { create } from 'zustand'
