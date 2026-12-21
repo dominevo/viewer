@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.192',
+    date: '2026-12-21',
+    notes: {
+      en: [
+        'Device widgets: every device keeps the same cell size; spare room stays empty.',
+        'Device widgets: less space above the title.',
+      ],
+      it: [
+        'Widget dispositivi: ogni dispositivo ha sempre la stessa cella; lo spazio extra resta vuoto.',
+        'Widget dispositivi: meno spazio sopra il titolo.',
+      ],
+    },
+  },
+  {
     version: '0.1.191',
     date: '2026-12-21',
     notes: {
