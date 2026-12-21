@@ -9,16 +9,28 @@ import { MediaGallery, type GalleryItem, type GalleryLoad } from '../../componen
 import type { GalleryEntry } from '../gallery-types.js'
 
 const noop = (): void => undefined
-const PICTURE = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 9"><rect x="2" y="1" width="12" height="7" fill-opacity="0.35"/></svg>')}`
+/**
+ * Neutral generated pictures: a full-bleed gradient with a soft horizon and a few circles, so a stage and a
+ * tile can be judged edge to edge in both themes. No camera imagery. The hues sit in the SVG string, which is
+ * fixture data and not a style.
+ */
+function picture(top: string, bottom: string, seed: number): string {
+  const dots = [0, 1, 2].map((i) => `<circle cx="${3 + ((seed + i * 5) % 11)}" cy="${2 + ((seed * 3 + i * 2) % 5)}" r="${0.8 + i * 0.4}" fill="lightgray" fill-opacity="0.25"/>`).join('')
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 9" preserveAspectRatio="none"><defs><linearGradient id="g" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stop-color="${top}"/><stop offset="1" stop-color="${bottom}"/></linearGradient></defs><rect width="16" height="9" fill="url(#g)"/><rect y="6" width="16" height="3" fill="darkslategray" fill-opacity="0.3"/>${dots}</svg>` // ui-check-ok: fixture picture
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`
+}
+const PICTURE = picture('steelblue', 'slategray', 1)
+const PICTURE_WARM = picture('darkkhaki', 'dimgray', 4)
+const PICTURE_COOL = picture('cadetblue', 'darkslategray', 7)
 const MEDIA_URL = 'https://example.invalid/sample'
 const WIDTH = 480
 
 const STILL: GalleryItem = { id: 'still', kind: 'still', label: 'Front door', time: '10:02', size: '240 KB', source: 'Porch', url: PICTURE, thumbUrl: PICTURE }
 const LIVE: GalleryItem = { id: 'live', kind: 'live', source: 'Porch' }
-const GIF: GalleryItem = { id: 'gif', kind: 'gif', time: '10:02', size: '1.1 MB', source: 'Porch', url: PICTURE, durationLabel: '0:03' }
-const CLIP: GalleryItem = { id: 'clip', kind: 'clip', time: '10:02', size: '4.8 MB', source: 'Porch', url: MEDIA_URL, durationLabel: '0:12' }
+const GIF: GalleryItem = { id: 'gif', kind: 'gif', time: '10:02', size: '1.1 MB', source: 'Porch', url: PICTURE_WARM, durationLabel: '0:03' }
+const CLIP: GalleryItem = { id: 'clip', kind: 'clip', time: '10:02', size: '4.8 MB', source: 'Porch', url: MEDIA_URL, thumbUrl: PICTURE_COOL, durationLabel: '0:12' }
 const AUDIO: GalleryItem = { id: 'audio', kind: 'audio', time: '10:02', size: '180 KB', source: 'Porch', url: MEDIA_URL, durationLabel: '0:08' }
-const CROP: GalleryItem = { id: 'crop', kind: 'crop', cropOf: 'person', time: '10:02', size: '40 KB', url: PICTURE, thumbUrl: PICTURE }
+const CROP: GalleryItem = { id: 'crop', kind: 'crop', cropOf: 'person', time: '10:02', size: '40 KB', url: PICTURE_WARM, thumbUrl: PICTURE_WARM }
 const GONE: GalleryItem = { id: 'gone', kind: 'clip', time: '10:02', missing: { reason: 'retention', date: '12 Dec 2026' } }
 const FULL: readonly GalleryItem[] = [LIVE, STILL, GIF, CLIP, AUDIO, CROP]
 const ELEVEN: readonly GalleryItem[] = [

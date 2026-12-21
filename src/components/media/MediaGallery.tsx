@@ -30,7 +30,7 @@ import { CONTROL, RADIUS, SPACING, TABULAR, TYPOGRAPHY, mediaScrim } from '../..
 import { ActionButton } from '../ui/ActionButton.js'
 import { useConfirm, useNotice } from '../ui/confirm.js'
 import { EmptyState, ErrorState } from '../ui/EmptyState.js'
-import { FILE_KIND_ICON, FILE_TILE_WIDTH, FileTile } from '../ui/FileTile.js'
+import { FILE_KIND_ICON, FILE_TILE_HEIGHT, FILE_TILE_WIDTH, FileTile } from '../ui/FileTile.js'
 import { MediaBadge } from '../ui/MediaBadge.js'
 import { ProgressStrip } from '../ui/ProgressStrip.js'
 import { SkeletonBox } from '../ui/SkeletonBox.js'
@@ -231,11 +231,18 @@ function LoadingBody(): React.JSX.Element {
   const [width, setWidth] = useState(0)
   return (
     <View style={styles.block} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-      <SkeletonBox style={styles.pane} />
-      <View style={styles.stripRow}>
+      <View style={styles.pane}>
+        <SkeletonBox />
+      </View>
+      <View style={[styles.stripRow, styles.stripClip]}>
         {SKELETON_TILES.map((i) => (
-          <SkeletonBox key={i} style={styles.skeletonTile} />
+          <View key={i} style={styles.skeletonTile}>
+            <SkeletonBox />
+          </View>
         ))}
+      </View>
+      <View style={styles.skeletonDetail}>
+        <SkeletonBox />
       </View>
       {width > 0 ? <ProgressStrip progress={{ kind: 'unknown' }} width={width} color={colors.primary} trackColor={colors.border} height={SCRUB_HEIGHT} /> : null}
     </View>
@@ -580,9 +587,11 @@ const styles = StyleSheet.create({
   bar: { flex: 1, borderRadius: RADIUS.pill },
   hiddenPlayer: { width: 1, height: 1, opacity: 0 },
   stripRow: { flexDirection: 'row', gap: SPACING.md },
-  skeletonTile: { width: FILE_TILE_WIDTH, height: FILE_TILE_WIDTH * (2 / 3), borderRadius: RADIUS.md },
+  skeletonTile: { width: FILE_TILE_WIDTH, height: FILE_TILE_HEIGHT, borderRadius: RADIUS.md, overflow: 'hidden' },
+  stripClip: { overflow: 'hidden' },
+  skeletonDetail: { height: TYPOGRAPHY.size.sm * 2, width: '60%', borderRadius: RADIUS.sm, overflow: 'hidden' },
   detail: { fontSize: TYPOGRAPHY.size.sm },
   detailTitle: { fontWeight: TYPOGRAPHY.weight.bold },
-  actions: { flexDirection: 'row', gap: SPACING.md },
+  actions: { flexDirection: 'row', gap: SPACING.sm },
   pagerActions: { flexDirection: 'row', gap: SPACING.lg },
 })

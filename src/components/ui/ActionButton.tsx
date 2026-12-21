@@ -37,7 +37,7 @@ export function ActionButton({ label, icon: Icon, onPress, disabled = false, dan
     >
       <View style={styles.inner}>
         <Icon size={ICON_SIZE} color={ink} />
-        <Text style={[styles.label, { color: ink }]} numberOfLines={1}>
+        <Text style={[styles.label, { color: ink }]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.85}>
           {label}
         </Text>
       </View>
@@ -46,7 +46,8 @@ export function ActionButton({ label, icon: Icon, onPress, disabled = false, dan
 }
 
 const styles = StyleSheet.create({
-  tile: { flex: 1, minHeight: CONTROL.lg, borderWidth: 1, borderRadius: RADIUS.md, justifyContent: 'center' },
-  inner: { alignItems: 'center', gap: SPACING.sm, paddingVertical: SPACING.md, paddingHorizontal: SPACING.sm },
-  label: { fontSize: TYPOGRAPHY.size.sm, fontWeight: TYPOGRAPHY.weight.medium },
+  tile: { flex: 1, minWidth: 0, minHeight: CONTROL.lg, borderWidth: 1, borderRadius: RADIUS.md, justifyContent: 'center' },
+  inner: { alignItems: 'center', gap: SPACING.sm, paddingVertical: SPACING.md, paddingHorizontal: SPACING.xs },
+  // A label is never cut: it wraps to two lines (a word never breaks) and, on a device, steps down a little.
+  label: { fontSize: TYPOGRAPHY.size.xs, fontWeight: TYPOGRAPHY.weight.medium, textAlign: 'center' },
 })
