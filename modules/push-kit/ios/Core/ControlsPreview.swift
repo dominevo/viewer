@@ -223,6 +223,18 @@ public struct ControlsPreviewCache {
     return CameraControls.Preview(deviceID: stored.deviceID, entries: stored.entries, listedAt: stored.listedAt, version: version)
   }
 
+  /// How many chips the cache holds for a camera's version (0 = known empty), nil when not cached or unreadable.
+  /// Does not mark the file used.
+  public func entryCount(deviceID: Int, version: String) -> Int? {
+    guard ControlsGrant.isVersion(version),
+      let data = try? Data(contentsOf: url(deviceID: deviceID, version: version))
+    else { return nil }
+    let decoder = JSONDecoder()
+    decoder.dateDecodingStrategy = .secondsSince1970
+    guard let stored = try? decoder.decode(Stored.self, from: data), stored.deviceID == deviceID else { return nil }
+    return stored.entries.count
+  }
+
   /// Whether the version is cached (and so needs no GET); marks it used.
   public func touch(deviceID: Int, version: String) -> Bool { read(deviceID: deviceID, version: version) != nil }
 

@@ -67,8 +67,9 @@ final class ControlsCoordinator {
     row.onTap = { [weak self] key in self?.tapped(key) }
   }
 
-  /// A new notification: no grant means no row, and nothing was asked of the hub.
-  func reset(hasGrant: Bool) {
+  /// A new notification: no grant means no row, and nothing was asked of the hub. `reserve` holds the placeholder
+  /// until the first answer (`ControlsReservation`).
+  func reset(reserve: Bool) {
     stop()
     missingLogged = []
     path = nil
@@ -87,8 +88,8 @@ final class ControlsCoordinator {
     row.setMessage(nil)
     row.isHidden = true
     row.render([], openAppTitle: nil)
-    isAwaitingFirstAnswer = hasGrant
-    if hasGrant { onChange?() }
+    isAwaitingFirstAnswer = reserve
+    if reserve { onChange?() }
   }
 
   /// The cached list of the push's version is trusted: drawn at once, at full opacity and tappable, at its real height.

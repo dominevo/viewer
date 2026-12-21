@@ -294,7 +294,9 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     hubCredentials = config.flatMap { ApiCredentials.stored(config: $0, slot: slot) }
     onCredentialRefused = config.map { RegistrationStore(config: $0, slot: slot).credentialRefused() }
     let exchangeNow = grantGate.show(id: id, hasLiveURL: liveURL != nil, hasGrant: grantPath != nil)
-    controls?.reset(hasGrant: controlsPath != nil)
+    let reservation = controlsReservation(hasGrant: controlsPath != nil)
+    controls?.reset(reserve: reservation == .reserve)
+    if case .skip(let reason) = reservation, controlsPath != nil { log.info("controls placeholder skipped", ["reason": reason]) }
     drawStoredControls()
 
     // Drops are logged once, by the service extension; this list is what it already accepted.
@@ -334,6 +336,15 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     } else if let grant = grantPath, exchangeNow {
       acquirePass(grant, id: id, announceFailure: false)
     }
+  }
+
+  private func controlsReservation(hasGrant: Bool) -> ControlsReservation.Decision {
+    var count: Int?
+    if hasGrant, let version = controlsVersion, let device = deliveryDeviceId,
+      let cache = ControlsPreviewCache(appGroup: (try? PushKitConfig.load())?.appGroup) {
+      count = cache.entryCount(deviceID: device, version: version)
+    }
+    return ControlsReservation.decide(hasGrant: hasGrant, deviceID: deliveryDeviceId, cachedEntryCount: count)
   }
 
   /// The cached list of the push's version, drawn before the exchange so the row opens at its real height. No version,
