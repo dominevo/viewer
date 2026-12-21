@@ -19,7 +19,7 @@ final class ExtensionCredentialTests: XCTestCase {
   private let config = PushKitConfig(
     appGroup: "group.test", keychainGroup: "test.pushkit", servicePrefix: "pk-test", databasePath: "x/y.db",
     darwinNotificationName: "test.saved", categoryId: "DYNAMIC", teamId: "TEAM123456")
-  private let imageId = "art_0123456789ab"
+  private let imageId = "art_Zy-_0123456789abcdefgh"
   private let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00])
   private let now = Date(timeIntervalSince1970: 1_800_000_000)
 
