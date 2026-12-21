@@ -10,9 +10,9 @@ public enum PushKitUserInfo {
   /// The https page of a LIVE attachment. The payload is sealed, so only the
   /// service extension can read it; the content extension gets it from here.
   public static let liveURL = "pushKitLiveURL"
-  /// The hub path (`live/<cameraId>/<deliveryId>`) of a LIVE_GRANT attachment; the content extension POSTs it.
+  /// The hub path (`live/<dlv>`) of a LIVE_GRANT attachment; the content extension POSTs it.
   public static let liveGrantPath = "pushKitLiveGrantPath"
-  /// The hub path (`controls/<cameraId>/<deliveryId>`) of a CONTROLS_GRANT reference: the linked-device list and run.
+  /// The hub path (`controls/<dlv>`) of a CONTROLS_GRANT reference: the linked-device list and run.
   public static let controlsGrantPath = "pushKitControlsGrantPath"
   /// `[[String: String]]`, the ordered media of the push: `{"kind": "IMAGE|GIF|VIDEO|AUDIO", "path": "<hub path>"}` (see
   /// `MediaHandOver`). The first still is also the notification attachment.

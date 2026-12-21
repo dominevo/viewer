@@ -18,7 +18,7 @@ final class BodyHTTP: HTTPSending {
 }
 
 final class PushActionTests: XCTestCase {
-  private let n = "11111111-2222-3333-4444-555555555555"
+  private let n = "dlv_AbCdEfGhIjKlMnOpQrStUv"
 
   private func parse(_ plaintext: [String: Any], language: String = "en") throws -> PushPayload {
     let blob = try JSONSerialization.data(withJSONObject: plaintext)
@@ -115,6 +115,17 @@ final class PushActionTests: XCTestCase {
     XCTAssertEqual(body["v"] as? Int, 30)
   }
 
+  func testATypedActionNamesTheDeliveryByItsReferenceOnly() async throws {
+    // The hub looks `n` up in its delivery index and answers an old name 404, so the phone never sends one.
+    for old in ["7", "rule-1:trk-1:tgt-1", "11111111-2222-3333-4444-555555555555"] {
+      let http = BodyHTTP()
+      var info = try tapInfo(["t": "SNOOZE", "v": 30])
+      info["n"] = old
+      _ = await executor(http).outcome(actionIdentifier: "pk.0", userInfo: info)
+      XCTAssertTrue(http.requests.isEmpty, old)
+    }
+  }
+
   func testMarkAsReadCarriesNoMinutes() async throws {
     let http = BodyHTTP()
     http.body = Data(#"{"ok":true}"#.utf8)
@@ -183,7 +194,7 @@ final class PushActionTests: XCTestCase {
 
   // MARK: more
 
-  private let moreURL = "push/delivery/rule-1:trk-1:tgt-1"
+  private lazy var moreURL = "push/delivery/\(n)"
   private let creds = ApiCredentials(endpoint: URL(string: "https://hub.example.test")!, token: "DEVICE-TOKEN")
 
   private func trimmed() throws -> (PushPayload, [AnyHashable: Any]) {
@@ -208,7 +219,7 @@ final class PushActionTests: XCTestCase {
     XCTAssertEqual(result.notificationId, payload.notificationId)
     let request = try XCTUnwrap(http.requests.first)
     XCTAssertEqual(request.httpMethod, "GET")
-    XCTAssertEqual(request.url?.absoluteString, "https://hub.example.test/addon/provider-personal-devices/push/delivery/rule-1%3Atrk-1%3Atgt-1")
+    XCTAssertEqual(request.url?.absoluteString, "https://hub.example.test/addon/provider-personal-devices/push/delivery/dlv_AbCdEfGhIjKlMnOpQrStUv")
     XCTAssertEqual(request.timeoutInterval, 4)
     XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer DEVICE-TOKEN")
     XCTAssertFalse(request.url?.absoluteString.contains("DEVICE-TOKEN") ?? true)
@@ -233,7 +244,8 @@ final class PushActionTests: XCTestCase {
   }
 
   func testMoreIsNeverFetchedForAnythingButARelativeHubPath() async throws {
-    for more in ["http://hub.example.test/m", "https://hub.example.test/m?sig=S", "/push/delivery/x", "push/../x", "push/delivery/x?a=1"] {
+    for more in ["http://hub.example.test/m", "https://hub.example.test/m?sig=S", "/push/delivery/x", "push/../x", "push/delivery/\(n)?a=1",
+      "push/delivery/rule-1:trk-1:tgt-1", "push/delivery/11111111-2222-3333-4444-555555555555", "push/delivery/d1"] {
       let (payload, info) = try payloadWithMore(more)
       let http = BodyHTTP()
       let result = await PushMore.resolve(payload, userInfo: info, http: http, credentials: creds, open: { try self.full($0) })
@@ -243,7 +255,7 @@ final class PushActionTests: XCTestCase {
   }
 
   func testMoreIsNeverFetchedOverAClearEndpointOrWithoutCredentials() async throws {
-    let (payload, info) = try payloadWithMore("push/delivery/d1")
+    let (payload, info) = try payloadWithMore("push/delivery/\(n)")
     let http = BodyHTTP()
     let clear = ApiCredentials(endpoint: URL(string: "http://hub.example.test")!, token: "T")
     let r1 = await PushMore.resolve(payload, userInfo: info, http: http, credentials: clear, open: { try self.full($0) })
@@ -254,7 +266,7 @@ final class PushActionTests: XCTestCase {
   }
 
   func testMoreRefusalsAreLoggedByReasonWithoutTheTokenOrThePath() async throws {
-    let (payload, info) = try payloadWithMore("push/delivery/SECRETDELIVERY")
+    let (payload, info) = try payloadWithMore("push/delivery/dlv_SECRETSECRETSECRETSECR")
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent("more-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: dir) }
     let store = PushKitLogStore(directory: dir, maxEntries: 50, flushInterval: 60)
@@ -271,7 +283,7 @@ final class PushActionTests: XCTestCase {
     XCTAssertEqual(lines.first?.metadata?["reason"], "credential-revoked")
     let raw = String(describing: lines)
     XCTAssertFalse(raw.contains("DEVICE-TOKEN"))
-    XCTAssertFalse(raw.contains("SECRETDELIVERY"))
+    XCTAssertFalse(raw.contains("SECRETSECRETSECRETSECR"))
   }
 
   // MARK: review follow-ups

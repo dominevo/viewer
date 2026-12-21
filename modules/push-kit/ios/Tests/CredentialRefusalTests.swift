@@ -44,9 +44,9 @@ final class CredentialRefusalTests: XCTestCase {
   }
 
   private func moreFetch(_ reason: String) async throws -> [(CredentialRefusal, String)] {
-    let info: [AnyHashable: Any] = ["e": "trimmed", "n": "11111111-2222-3333-4444-555555555555"]
+    let info: [AnyHashable: Any] = ["e": "trimmed", "n": "dlv_AbCdEfGhIjKlMnOpQrStUv"]
     let blob = try JSONSerialization.data(
-      withJSONObject: ["tit": "short", "more": "push/delivery/11111111-2222-3333-4444-555555555555"])
+      withJSONObject: ["tit": "short", "more": "push/delivery/dlv_AbCdEfGhIjKlMnOpQrStUv"])
     let payload = try PushPayload.parse(userInfo: info) { _ in blob }
     let http = BodyHTTP()
     http.status = 401
@@ -76,7 +76,7 @@ final class CredentialRefusalTests: XCTestCase {
         intents: nil, http: http, credentials: nil, hubCredentialsForSlot: { [creds] _ in creds },
         onCredentialRefused: { seen.append(($0, $1, $2)) }, removeDelivered: { _ in })
       let action = ActionModel(type: .rule, value: nil, title: "Close", ruleCode: "close-gate")
-      _ = await executor.execute(action, notificationId: "rule-1:trk-1:tgt-1", tapURL: nil, slot: .hub(key: "a"))
+      _ = await executor.execute(action, notificationId: "dlv_AbCdEfGhIjKlMnOpQrStUv", tapURL: nil, slot: .hub(key: "a"))
       XCTAssertEqual(seen.map(\.1), expected.map { [$0] } ?? [], "rule \(reason)")
       XCTAssertTrue(seen.allSatisfy { $0.0 == .hub(key: "a") && $0.2 == "DEVICE-TOKEN" })
     }
@@ -87,7 +87,7 @@ final class CredentialRefusalTests: XCTestCase {
       var seen: [CredentialRefusal] = []
       let broker = LivePassBroker(cache: nil, transport: GrantTransport(.init(status: 401, body: body(reason))))
       broker.pass(
-        id: "n1", path: "live/7/rule-1:trk-1:tgt-1", credentials: creds, onCredentialRefused: { refusal, token in
+        id: "n1", path: "live/dlv_AbCdEfGhIjKlMnOpQrStUv", credentials: creds, onCredentialRefused: { refusal, token in
           XCTAssertEqual(token, "DEVICE-TOKEN")
           seen.append(refusal)
         }

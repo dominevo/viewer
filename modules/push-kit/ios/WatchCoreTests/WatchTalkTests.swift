@@ -488,13 +488,6 @@ final class WatchLiveMachineTests: XCTestCase {
     XCTAssertEqual(WatchLiveWire.clampZoom(9), 3)
     XCTAssertEqual(WatchLiveWire.clampZoom(0.2), 1)
   }
-
-  func testCameraIdComesFromTheLiveGrant() {
-    XCTAssertEqual(WatchLongLook.liveCameraId(userInfo: [PushKitUserInfo.liveGrantPath: "live/7/d1"]), 7)
-    XCTAssertNil(WatchLongLook.liveCameraId(userInfo: [PushKitUserInfo.liveGrantPath: "media/7/d1"]))
-    XCTAssertNil(WatchLongLook.liveCameraId(userInfo: [PushKitUserInfo.liveGrantPath: "live/x/d1"]))
-    XCTAssertNil(WatchLongLook.liveCameraId(userInfo: [:]))
-  }
 }
 
 final class NativeTextTests: XCTestCase {

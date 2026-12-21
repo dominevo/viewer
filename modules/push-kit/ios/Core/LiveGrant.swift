@@ -1,6 +1,6 @@
 import Foundation
 
-/// A LIVE_GRANT attachment: the hub path `live/<cameraId>/<deliveryId>` the phone POSTs, with its device credential,
+/// A LIVE_GRANT attachment: the hub path `live/<dlv>` the phone POSTs, with its device credential,
 /// to be given a view-only live page. The grant is minted per request and can be asked for again within its window,
 /// so nothing here is single-use; the token it returns is never logged.
 public enum LiveGrant {
@@ -95,9 +95,10 @@ public enum LiveGrant {
     }
   }
 
-  /// `live/<cameraId>/<deliveryId>`: the only shape a grant path has.
+  /// `live/<dlv>`: the only shape a grant path has. The camera is the hub's to resolve, never spelled in the path.
   public static func segments(of path: String) -> [String]? {
-    guard let parts = HubRoute.segments(of: path), parts.count == 3, parts[0] == "live" else { return nil }
+    guard let parts = HubRoute.segments(of: path), parts.count == 2, parts[0] == "live", HubRoute.isDeliveryRef(parts[1])
+    else { return nil }
     return parts
   }
 

@@ -3,7 +3,8 @@ import XCTest
 @testable import PushKitCore
 
 final class LiveGrantTests: XCTestCase {
-  private let path = "live/7/delivery-1"
+  private let ref = "dlv_AbCdEfGhIjKlMnOpQrStUv"
+  private lazy var path = "live/\(ref)"
   private let credentials = ApiCredentials(
     endpoint: URL(string: "https://hub.example.com/")!, token: "DEVICE-TOKEN", expiresAt: Date(timeIntervalSince1970: 2_000_000_000))
 
@@ -24,8 +25,9 @@ final class LiveGrantTests: XCTestCase {
 
   func testOnlyALiveCameraDeliveryPathIsAGrant() throws {
     for bad in [
-      "https://hub.example.com/addon/pipeline-analytics/nc-action/g1?exp=1&sig=S", "live/7", "live/7/d/extra", "media/7/d",
-      "/live/7/d", "live/../d", "live/7/d?x=1", "live//d",
+      "https://hub.example.com/addon/pipeline-analytics/nc-action/g1?exp=1&sig=S", "live", "live/7", "live/7/\(ref)",
+      "live/rule-1:trk-1:tgt-1", "live/\(ref)/extra", "media/\(ref)", "/live/\(ref)", "live/../\(ref)", "live/\(ref)?x=1",
+      "live//\(ref)", "live/dlv_short", "live/DLV_AbCdEfGhIjKlMnOpQrStUv",
     ] {
       XCTAssertNil(try parse(["LIVE_GRANT:\(bad)"]).liveGrantPath, bad)
     }
@@ -45,7 +47,7 @@ final class LiveGrantTests: XCTestCase {
   func testRequestIsAPostWithTheBearerAndNothingSecretInTheURL() throws {
     let request = try XCTUnwrap(LiveGrant.request(path: path, credentials: credentials))
     XCTAssertEqual(request.httpMethod, "POST")
-    XCTAssertEqual(request.url?.absoluteString, "https://hub.example.com/addon/pipeline-analytics/live/7/delivery-1")
+    XCTAssertEqual(request.url?.absoluteString, "https://hub.example.com/addon/pipeline-analytics/live/\(ref)")
     XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer DEVICE-TOKEN")
     XCTAssertFalse(request.url?.absoluteString.contains("DEVICE-TOKEN") ?? true)
     XCTAssertNil(request.url?.query)
@@ -54,7 +56,7 @@ final class LiveGrantTests: XCTestCase {
   func testRequestRefusesAClearEndpointAndABadPath() {
     let clear = ApiCredentials(endpoint: URL(string: "http://hub.example.com")!, token: "T")
     XCTAssertNil(LiveGrant.request(path: path, credentials: clear))
-    XCTAssertNil(LiveGrant.request(path: "live/7", credentials: credentials))
+    XCTAssertNil(LiveGrant.request(path: "live/7/\(ref)", credentials: credentials))
   }
 
   // MARK: answers

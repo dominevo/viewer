@@ -16,21 +16,29 @@ final class HubRouteTests: XCTestCase {
     }
   }
 
-  func testTheHubsOutboxEntryIdIsOneSegmentOnEveryRoute() throws {
-    // `<ruleId>:<dedupRef>:<targetId>`; a rowid dedupRef also carries `@` (`<recordId>@<deviceId>:<recordAt>`).
-    for id in ["rule-1:trk-1:tgt-1", "rule-1:292786@7:1797070200000:tgt-1"] {
-      for path in ["media/\(id)/still", "media/\(id)/image/2", "live/7/\(id)", "push/delivery/\(id)"] {
-        XCTAssertEqual(HubRoute.segments(of: path)?.contains(id), true, path)
-        let namespace: HubRoute.Namespace = path.hasPrefix("push") ? .personalDevices : .pipelineAnalytics
-        let request = try XCTUnwrap(HubRoute.request(namespace, path: path, method: "GET", credentials: creds, timeout: 5), path)
-        let encoded = id.replacingOccurrences(of: ":", with: "%3A").replacingOccurrences(of: "@", with: "%40")
-        XCTAssertTrue(request.url?.absoluteString.contains("/" + encoded) ?? false, request.url?.absoluteString ?? "")
-        XCTAssertNil(request.url?.query)
-      }
-      let action = try XCTUnwrap(
-        HubRoute.request(.pipelineAnalytics, segments: ["action", id, "c1"], method: "POST", credentials: creds, timeout: 5))
-      XCTAssertEqual(action.url?.lastPathComponent, "c1")
-      XCTAssertEqual(action.url?.pathComponents.dropLast().last, id, "the hub decodes each segment")
+  func testADeliveryIsNamedByItsOpaqueReferenceOnEveryRoute() throws {
+    let ref = "dlv_AbCdEfGhIjKlMnOpQrStUv"
+    for path in ["live/\(ref)", "controls/\(ref)", "push/delivery/\(ref)"] {
+      let namespace: HubRoute.Namespace = path.hasPrefix("push") ? .personalDevices : .pipelineAnalytics
+      let request = try XCTUnwrap(HubRoute.request(namespace, path: path, method: "GET", credentials: creds, timeout: 5), path)
+      XCTAssertTrue(request.url?.absoluteString.hasSuffix("/" + path) ?? false, request.url?.absoluteString ?? "")
+      XCTAssertNil(request.url?.query)
+    }
+    let action = try XCTUnwrap(
+      HubRoute.request(.pipelineAnalytics, segments: ["action", ref, "c1"], method: "POST", credentials: creds, timeout: 5))
+    XCTAssertTrue(action.url?.absoluteString.hasSuffix("/action/\(ref)/c1") ?? false)
+  }
+
+  func testOnlyTheOpaqueReferenceShapeIsADeliveryRef() {
+    XCTAssertTrue(HubRoute.isDeliveryRef("dlv_AbCdEfGhIjKlMnOpQrStUv"))
+    XCTAssertTrue(HubRoute.isDeliveryRef("dlv_" + String(repeating: "-_", count: 11)))
+    // The old names: a camera id, the internal outbox id, a UUID, a wrong length or prefix, a character outside base64url.
+    for bad in [
+      "", "7", "rule-1:trk-1:tgt-1", "rule-1:292786@7:1797070200000:tgt-1", "11111111-2222-3333-4444-555555555555",
+      "dlv_short", "dlv_AbCdEfGhIjKlMnOpQrStUvX", "DLV_AbCdEfGhIjKlMnOpQrStUv", "xxx_AbCdEfGhIjKlMnOpQrStUv",
+      "dlv_AbCdEfGhIjKlMnOpQr.tUv", "dlv_AbCdEfGhIjKlMnOpQr:tUv",
+    ] {
+      XCTAssertFalse(HubRoute.isDeliveryRef(bad), bad)
     }
   }
 
@@ -100,8 +108,8 @@ final class HubRouteTests: XCTestCase {
     XCTAssertNil(request.url?.query)
     XCTAssertFalse(request.url?.absoluteString.contains("DEVICE-TOKEN") ?? true)
     let more = try XCTUnwrap(
-      HubRoute.request(.personalDevices, path: "push/delivery/d1", method: "GET", credentials: creds, timeout: 4))
-    XCTAssertEqual(more.url?.path, "/base/addon/provider-personal-devices/push/delivery/d1")
+      HubRoute.request(.personalDevices, path: "push/delivery/dlv_AbCdEfGhIjKlMnOpQrStUv", method: "GET", credentials: creds, timeout: 4))
+    XCTAssertEqual(more.url?.path, "/base/addon/provider-personal-devices/push/delivery/dlv_AbCdEfGhIjKlMnOpQrStUv")
   }
 
   func testNoRequestOverClearTextOrForABadPath() {
@@ -112,8 +120,8 @@ final class HubRouteTests: XCTestCase {
 
   func testACodeIsPercentEncodedIntoItsSegment() throws {
     let request = try XCTUnwrap(
-      HubRoute.request(.pipelineAnalytics, segments: ["action", "d1", "a b/c?"], method: "POST", credentials: creds, timeout: 5))
-    XCTAssertEqual(request.url?.absoluteString, "https://hub.example.com/base/addon/pipeline-analytics/action/d1/a%20b%2Fc%3F")
+      HubRoute.request(.pipelineAnalytics, segments: ["action", "dlv_AbCdEfGhIjKlMnOpQrStUv", "a b/c?"], method: "POST", credentials: creds, timeout: 5))
+    XCTAssertEqual(request.url?.absoluteString, "https://hub.example.com/base/addon/pipeline-analytics/action/dlv_AbCdEfGhIjKlMnOpQrStUv/a%20b%2Fc%3F")
     XCTAssertFalse(HubRoute.isUsableCode(""))
     XCTAssertFalse(HubRoute.isUsableCode("a\nb"))
   }

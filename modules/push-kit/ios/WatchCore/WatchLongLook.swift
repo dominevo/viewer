@@ -185,21 +185,13 @@ public enum WatchLongLook {
       items: MediaHandOver.items(fromUserInfo: userInfo), hasLive: userInfo[PushKitUserInfo.liveGrantPath] != nil)
   }
 
-  /// The camera the notification's live grant names (`live/<cameraId>/<deliveryId>`); nil without a usable grant. The
-  /// watch opens its own live session on this camera with its own credential, never with the phone's grant.
-  public static func liveCameraId(userInfo: [AnyHashable: Any]) -> Int? {
-    guard let path = userInfo[PushKitUserInfo.liveGrantPath] as? String, let parts = LiveGrant.segments(of: path),
-      let id = Int(parts[1]), id > 0
-    else { return nil }
+  /// The camera the linked-device rows and the live session are built for: the sealed `deviceId`, only when the device
+  /// list says it is a camera. A lock, a sensor or an id the list does not know is never taken for one. The live grant
+  /// names the delivery (`live/<dlv>`), never a camera, so it has nothing to add. The watch opens its own live session
+  /// on this camera with its own credential, never with the phone's grant.
+  public static func rowsCameraId(delivery: DeliveryFacts, kindOf: (Int) -> String?) -> Int? {
+    guard let id = delivery.deviceId, kindOf(id) == "camera" else { return nil }
     return id
-  }
-
-  /// The camera the linked-device rows and the live session are built for. The sealed `deviceId` wins when the device
-  /// list says it is a camera; a lock, a sensor or an id the list does not know is never taken for one, and the live
-  /// grant's camera answers as before.
-  public static func rowsCameraId(userInfo: [AnyHashable: Any], delivery: DeliveryFacts, kindOf: (Int) -> String?) -> Int? {
-    if let id = delivery.deviceId, kindOf(id) == "camera" { return id }
-    return liveCameraId(userInfo: userInfo)
   }
 
   /// The send time and lifetime the payload carried, as `isMissed` takes them: absent keys leave both nil.

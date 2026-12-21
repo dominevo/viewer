@@ -108,12 +108,6 @@ final class LiveTimelineTests: XCTestCase {
     XCTAssertNil(LiveTimeline.parse("x"))
   }
 
-  func testDeviceIdFromGrantPath() {
-    XCTAssertEqual(LiveTimeline.deviceId(fromGrantPath: "live/42/abc"), 42)
-    XCTAssertNil(LiveTimeline.deviceId(fromGrantPath: "media/42/still"))
-    XCTAssertNil(LiveTimeline.deviceId(fromGrantPath: "live/x/abc"))
-  }
-
   // The open before the tap (planning#1314): expand is the origin, the pass fetched at expand is on the summary.
 
   func testExpandIsTheOriginWhenLiveStartsWithoutATap() {

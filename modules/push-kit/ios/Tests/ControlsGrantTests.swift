@@ -3,7 +3,8 @@ import XCTest
 @testable import PushKitCore
 
 final class ControlsGrantTests: XCTestCase {
-  private let path = "controls/7/delivery-1"
+  private let ref = "dlv_AbCdEfGhIjKlMnOpQrStUv"
+  private lazy var path = "controls/\(ref)"
   private let endpoint = URL(string: "https://hub.example.com")!
   private lazy var credentials = ApiCredentials(
     endpoint: endpoint, token: "DEVICE-TOKEN", expiresAt: Date(timeIntervalSince1970: 2_000_000_000))
@@ -19,9 +20,9 @@ final class ControlsGrantTests: XCTestCase {
   // MARK: parse
 
   func testParsesTheReferenceNextToTheLiveOneAndTakesNoMediaSlot() throws {
-    let payload = try parse(["IMAGE:artifact:art_still", "LIVE_GRANT:live/7/delivery-1", "CONTROLS_GRANT:\(path)"])
+    let payload = try parse(["IMAGE:artifact:art_still", "LIVE_GRANT:live/dlv_AbCdEfGhIjKlMnOpQrStUv", "CONTROLS_GRANT:\(path)"])
     XCTAssertEqual(payload.controlsGrantPath, path)
-    XCTAssertEqual(payload.liveGrantPath, "live/7/delivery-1")
+    XCTAssertEqual(payload.liveGrantPath, "live/dlv_AbCdEfGhIjKlMnOpQrStUv")
     XCTAssertNil(AttachmentPolicy.byteCap(mediaType: "CONTROLS_GRANT"))
     let parsed = MediaHandOver.parse(for: payload)
     XCTAssertEqual(parsed.items.count, 1)
@@ -30,30 +31,32 @@ final class ControlsGrantTests: XCTestCase {
   }
 
   func testOnlyAControlsCameraDeliveryPathIsAReference() throws {
-    for bad in ["live/7/d", "controls/7", "controls/7/d/extra", "/controls/7/d", "controls/../d", "controls/7/d?x=1", "https://h/x"] {
+    for bad in [
+      "live/\(ref)", "controls", "controls/7", "controls/7/\(ref)", "controls/rule-1:trk-1:tgt-1", "controls/\(ref)/extra",
+      "/controls/\(ref)", "controls/../\(ref)", "controls/\(ref)?x=1", "controls/dlv_short", "https://h/x",
+    ] {
       XCTAssertNil(try parse(["CONTROLS_GRANT:\(bad)"]).controlsGrantPath, bad)
     }
   }
 
   func testAControlsReferenceAloneKeepsTheExtensionCategory() throws {
     XCTAssertTrue(ExtensionCategory.neededByPayload(try parse(["CONTROLS_GRANT:\(path)"]), hasButtons: false))
-    XCTAssertFalse(ExtensionCategory.neededByPayload(try parse(["CONTROLS_GRANT:controls/7"]), hasButtons: false))
+    XCTAssertFalse(ExtensionCategory.neededByPayload(try parse(["CONTROLS_GRANT:controls/7/\(ref)"]), hasButtons: false))
   }
 
   func testHandOverRoundTrip() throws {
     XCTAssertEqual(ControlsHandOver.userInfoValue(for: try parse(["CONTROLS_GRANT:\(path)"])), path)
     XCTAssertEqual(ControlsHandOver.path(fromUserInfo: [PushKitUserInfo.controlsGrantPath: path]), path)
-    XCTAssertNil(ControlsHandOver.path(fromUserInfo: [PushKitUserInfo.controlsGrantPath: "live/7/d"]))
+    XCTAssertNil(ControlsHandOver.path(fromUserInfo: [PushKitUserInfo.controlsGrantPath: "live/dlv_AbCdEfGhIjKlMnOpQrStUv"]))
     XCTAssertNil(ControlsHandOver.path(fromUserInfo: [:]))
-    XCTAssertEqual(ControlsGrant.deviceId(fromPath: path), 7)
   }
 
   // MARK: which pass the controls use
 
   func testControlsReferenceWinsAndLiveIsTheFallback() {
-    XCTAssertEqual(ControlsGrant.source(controlsPath: path, livePath: "live/7/d"), .controls(path: path))
+    XCTAssertEqual(ControlsGrant.source(controlsPath: path, livePath: "live/dlv_AbCdEfGhIjKlMnOpQrStUv"), .controls(path: path))
     XCTAssertEqual(ControlsGrant.source(controlsPath: path, livePath: nil), .controls(path: path))
-    XCTAssertEqual(ControlsGrant.source(controlsPath: nil, livePath: "live/7/d"), .live(path: "live/7/d"))
+    XCTAssertEqual(ControlsGrant.source(controlsPath: nil, livePath: "live/dlv_AbCdEfGhIjKlMnOpQrStUv"), .live(path: "live/dlv_AbCdEfGhIjKlMnOpQrStUv"))
     XCTAssertNil(ControlsGrant.source(controlsPath: nil, livePath: nil))
   }
 
@@ -62,10 +65,10 @@ final class ControlsGrantTests: XCTestCase {
   func testRequestIsAPostOnTheSameDataPlaneWithTheDeviceBearer() throws {
     let request = try XCTUnwrap(ControlsGrant.request(path: path, credentials: credentials))
     XCTAssertEqual(request.httpMethod, "POST")
-    XCTAssertEqual(request.url?.absoluteString, "https://hub.example.com/addon/pipeline-analytics/controls/7/delivery-1")
+    XCTAssertEqual(request.url?.absoluteString, "https://hub.example.com/addon/pipeline-analytics/controls/\(ref)")
     XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer DEVICE-TOKEN")
     XCTAssertNil(request.url?.query)
-    XCTAssertNil(ControlsGrant.request(path: "live/7/d", credentials: credentials))
+    XCTAssertNil(ControlsGrant.request(path: "live/dlv_AbCdEfGhIjKlMnOpQrStUv", credentials: credentials))
     XCTAssertNil(
       ControlsGrant.request(path: path, credentials: ApiCredentials(endpoint: URL(string: "http://hub.example.com")!, token: "T")))
   }
@@ -175,7 +178,7 @@ final class ControlsGrantTests: XCTestCase {
     XCTAssertEqual(failures, [.gone, .gone])
     XCTAssertEqual(stub.requests.count, 1)
     // The live pass of the same notification is its own exchange, not poisoned by the controls one.
-    broker.pass(id: "n1", path: "live/7/delivery-1", credentials: credentials) { _ in }
+    broker.pass(id: "n1", path: "live/dlv_AbCdEfGhIjKlMnOpQrStUv", credentials: credentials) { _ in }
     XCTAssertEqual(stub.requests.count, 2)
     XCTAssertTrue(stub.requests[1].url?.path.contains("/live/") == true)
   }

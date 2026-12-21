@@ -1,6 +1,6 @@
 import Foundation
 
-/// A trimmed push carries `more`: the hub path (`push/delivery/<deliveryId>`) of the full sealed payload. The fetch
+/// A trimmed push carries `more`: the hub path (`push/delivery/<dlv>`) of the full sealed payload. The fetch
 /// is a GET with the device credential in `Authorization: Bearer`, the answer is opened with the key slot that opened
 /// the push, and any failure keeps the trimmed one. A 4xx is final: it is logged with its reason and never retried.
 public enum PushMore {
@@ -9,7 +9,8 @@ public enum PushMore {
   public static let maxBodyBytes = 256 * 1024
 
   public static func request(path: String, credentials: ApiCredentials) -> URLRequest? {
-    guard HubRoute.segments(of: path, leading: ["push", "delivery"], count: 3...3) != nil else { return nil }
+    guard let parts = HubRoute.segments(of: path, leading: ["push", "delivery"], count: 3...3), HubRoute.isDeliveryRef(parts[2])
+    else { return nil }
     return HubRoute.request(.personalDevices, path: path, method: "GET", credentials: credentials, timeout: timeout)
   }
 

@@ -85,10 +85,10 @@ final class LongLookModel: ObservableObject {
     detail = [snapshot.subtitle, age].filter { !$0.isEmpty }.joined(separator: " · ")
     bodyText = model.tiles.isEmpty ? snapshot.body : ""
     // The sealed device id names the camera when the watch's own device list (the snapshot the home keeps) says it is
-    // one; without it the live grant does, as before.
+    // one; the live grant names only the delivery.
     let known = WatchComplicationStore.appGroup()?.load()
     let camera = WatchLongLook.rowsCameraId(
-      userInfo: snapshot.userInfo, delivery: delivery, kindOf: { known?.device($0)?.kind })
+      delivery: delivery, kindOf: { known?.device($0)?.kind })
     if let camera {
       let tilesModel = WatchTilesModel(cameraId: camera)
       rows = tilesModel

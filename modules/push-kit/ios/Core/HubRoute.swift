@@ -1,7 +1,7 @@
 import Foundation
 
 /// The hub routes an extension calls with the device credential (planning#1285 S3). A push names them by a
-/// RELATIVE path (`live/<cameraId>/<deliveryId>`, `push/delivery/<deliveryId>`; media is `artifact:<id>`); the
+/// RELATIVE path (`live/<dlv>`, `push/delivery/<dlv>`; media is `artifact:<id>`); the
 /// base is the endpoint the app registered, the credential rides in `Authorization: Bearer`, and nothing secret is
 /// ever in the URL. A path that does not parse here is never requested.
 public enum HubRoute {
@@ -20,13 +20,12 @@ public enum HubRoute {
 
   private static let unreserved = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.~"
 
-  /// What a segment of a push path may contain. The hub's delivery id is the outbox entry id
-  /// `<ruleId>:<dedupRef>:<targetId>`, and a dedupRef may carry `@` (`<recordId>@<deviceId>:<recordAt>`), so
-  /// `:` and `@` are ids, not separators. Nothing that could end a segment or start a query is accepted.
-  private static let segmentCharacters = CharacterSet(charactersIn: unreserved + ":@")
+  /// What a segment of a push path may contain: unreserved characters only (a delivery reference is base64url, so it
+  /// never needs escaping). Nothing that could end a segment or start a query is accepted.
+  private static let segmentCharacters = CharacterSet(charactersIn: unreserved)
 
-  /// What goes into a request path as is; everything else, `:` and `@` included, is percent-encoded and the hub
-  /// decodes each segment (`decodeURIComponent`).
+  /// What goes into a request path as is; everything else is percent-encoded and the hub decodes each segment
+  /// (`decodeURIComponent`).
   private static let encodedCharacters = CharacterSet(charactersIn: unreserved)
 
   /// The segments of a relative path from a push, or nil when it is not one: empty, absolute, a scheme, a query or
@@ -49,6 +48,16 @@ public enum HubRoute {
     guard let parts = segments(of: path), count.contains(parts.count), Array(parts.prefix(leading.count)) == leading
     else { return nil }
     return parts
+  }
+
+  /// The opaque reference of ONE delivery (`dlv_` + 22 base64url characters): the only name the hub's live, controls,
+  /// action and full-payload paths take, and the push's `n`. Another shape (a camera id, an internal id) is never sent.
+  private static let deliveryRefCharacters = CharacterSet(
+    charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
+
+  public static func isDeliveryRef(_ value: String) -> Bool {
+    guard value.count == 26, value.hasPrefix("dlv_") else { return false }
+    return value.dropFirst(4).unicodeScalars.allSatisfy(deliveryRefCharacters.contains)
   }
 
   /// The prefix of a media attachment value: `IMAGE:artifact:<id>` carries `artifact:<id>` after the first colon.

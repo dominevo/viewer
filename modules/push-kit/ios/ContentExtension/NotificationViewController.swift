@@ -38,10 +38,10 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private var grantGate = LiveGrantGate()
   private var session: MediaSession?
   private var liveURL: URL?
-  /// `live/<cameraId>/<deliveryId>`: POSTed with the device credential when the live pane is shown.
+  /// `live/<dlv>`: POSTed with the device credential when the live pane is shown.
   private var grantPath: String?
-  /// `controls/<cameraId>/<deliveryId>`: the reference the linked-device chips take their pass from, when the push
-  /// carries one. Without it (an older hub) the chips use the live pass, as before.
+  /// `controls/<dlv>`: the reference the linked-device chips take their pass from, when the push
+  /// carries one. Without it the chips use the live pass.
   private var controlsPath: String?
   /// When the viewer tapped the live tile; nil while the live view starts on its own (then the expand is the zero).
   private var liveTapAt: Date?
@@ -473,8 +473,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   /// The open timeline of this notification: kept while unfinished, else a new one from the same expand.
   private func liveOpen() -> LiveTimeline {
     if let open = openTimeline, !open.isFinished { return open }
-    let open = LiveTimeline(
-      expandAt: expandAt, deviceId: grantPath.flatMap(LiveTimeline.deviceId(fromGrantPath:)))
+    let open = LiveTimeline(expandAt: expandAt)
     open.network = networkLabel
     if let tap = liveTapAt { open.tapped(at: tap) }
     openTimeline = open

@@ -40,7 +40,7 @@ final class RuleActionTests: XCTestCase {
 
   private func run(_ http: BodyHTTP, credentials: ApiCredentials? = nil) async -> ActionOutcome {
     let action = ActionModel(type: .rule, value: nil, title: "Close", ruleCode: "close-gate")
-    return await executor(http, credentials: credentials ?? creds).execute(action, notificationId: "rule-1:trk-1:tgt-1", tapURL: nil)
+    return await executor(http, credentials: credentials ?? creds).execute(action, notificationId: "dlv_AbCdEfGhIjKlMnOpQrStUv", tapURL: nil)
   }
 
   func testRuleButtonPostsWithTheBearerHeaderOnly() async throws {
@@ -50,10 +50,21 @@ final class RuleActionTests: XCTestCase {
     XCTAssertEqual(outcome, .completed)
     let request = try XCTUnwrap(http.requests.first)
     XCTAssertEqual(request.httpMethod, "POST")
-    XCTAssertEqual(request.url?.absoluteString, "https://hub.example.com/addon/pipeline-analytics/action/rule-1%3Atrk-1%3Atgt-1/close-gate")
+    XCTAssertEqual(request.url?.absoluteString, "https://hub.example.com/addon/pipeline-analytics/action/dlv_AbCdEfGhIjKlMnOpQrStUv/close-gate")
     XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer DEVICE-TOKEN")
     XCTAssertFalse(request.url?.absoluteString.contains("DEVICE-TOKEN") ?? true)
     XCTAssertNil(request.httpBody)
+  }
+
+  func testAnOldDeliveryNameNeverReachesTheHub() async {
+    // A camera id, the internal outbox id and a UUID were the old names; the hub refuses them, so none is sent.
+    for old in ["7", "rule-1:trk-1:tgt-1", "11111111-2222-3333-4444-555555555555"] {
+      let http = BodyHTTP()
+      let action = ActionModel(type: .rule, value: nil, title: "Close", ruleCode: "close-gate")
+      let outcome = await executor(http, credentials: creds).execute(action, notificationId: old, tapURL: nil)
+      XCTAssertEqual(outcome, .failed("no-credentials"), old)
+      XCTAssertTrue(http.requests.isEmpty, old)
+    }
   }
 
   func testEveryRefusalIsAVisibleFailureAndNothingIsRetried() async {

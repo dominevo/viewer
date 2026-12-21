@@ -147,7 +147,7 @@ final class CameraControlsTests: XCTestCase {
   // MARK: the pass
 
   private let creds = ApiCredentials(endpoint: URL(string: "https://hub.example.com")!, token: "DEVICE-TOKEN")
-  private let path = "live/7/rule-1:trk-1:tgt-1"
+  private let path = "live/dlv_AbCdEfGhIjKlMnOpQrStUv"
 
   private func broker(
     _ transport: StubGrantTransport, store: InMemorySecretStore? = nil, now: Date = t0
@@ -162,7 +162,7 @@ final class CameraControlsTests: XCTestCase {
     broker(transport).pass(id: "n1", path: path, credentials: creds) { _ in }
     let request = try XCTUnwrap(transport.requests.first)
     XCTAssertEqual(request.httpMethod, "POST")
-    XCTAssertEqual(request.url?.absoluteString, "https://hub.example.com/addon/pipeline-analytics/live/7/rule-1%3Atrk-1%3Atgt-1")
+    XCTAssertEqual(request.url?.absoluteString, "https://hub.example.com/addon/pipeline-analytics/live/dlv_AbCdEfGhIjKlMnOpQrStUv")
     XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer DEVICE-TOKEN")
   }
 
@@ -191,7 +191,7 @@ final class CameraControlsTests: XCTestCase {
     let transport = StubGrantTransport()
     var seen: [LiveGrant.Outcome] = []
     broker(transport).pass(id: "n1", path: path, credentials: nil) { seen.append($0) }
-    broker(transport).pass(id: "n2", path: "live/7/d1?x=1", credentials: creds) { seen.append($0) }
+    broker(transport).pass(id: "n2", path: "live/dlv_AbCdEfGhIjKlMnOpQrStUv?x=1", credentials: creds) { seen.append($0) }
     XCTAssertEqual(transport.posts, 0)
     XCTAssertEqual(seen.map(\.failure), [.unavailable, .unavailable])
   }

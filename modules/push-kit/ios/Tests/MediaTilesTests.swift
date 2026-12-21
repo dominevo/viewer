@@ -20,7 +20,7 @@ final class MediaHandOverTests: XCTestCase {
 
   func testLiveIconAndNonWebURLsAreNotMedia() throws {
     let payload = try parse([
-      "LIVE:https://h.example.com/embed", "LIVE_GRANT:live/7/d1",
+      "LIVE:https://h.example.com/embed", "LIVE_GRANT:live/dlv_AbCdEfGhIjKlMnOpQrStUv",
       "ICON:https://h.example.com/i.png", "IMAGE:file:///etc/passwd", "IMAGE:javascript:1", "GIF:data:image/gif;base64,AA",
       "IMAGE:https://h.example.com/signed.jpg?sig=S", "IMAGE:artifact:", "IMAGE:artifact:a/b", "IMAGE:media/d1/still", "IMAGE:artifact:../x", "IMAGE:artifact:a?w=1",
       "VIDEO:artifact:art_clip",
@@ -63,7 +63,7 @@ final class MediaHandOverTests: XCTestCase {
 
   func testAudioIsAcceptedAndOrderIsPreserved() throws {
     let payload = try parse([
-      "LIVE_GRANT:live/7/d1", "IMAGE:artifact:art_still", "GIF:artifact:art_gif",
+      "LIVE_GRANT:live/dlv_AbCdEfGhIjKlMnOpQrStUv", "IMAGE:artifact:art_still", "GIF:artifact:art_gif",
       "VIDEO:artifact:art_clip", "AUDIO:artifact:art_audio", "IMAGE:artifact:art_still1",
     ])
     let items = MediaHandOver.items(for: payload)

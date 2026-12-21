@@ -6,7 +6,7 @@ import XCTest
 final class WatchLongLookTests: XCTestCase {
   private func info(_ kinds: [(String, String)], grant: Bool = false) -> [AnyHashable: Any] {
     var value: [AnyHashable: Any] = [PushKitUserInfo.media: kinds.map { ["kind": $0.0, "path": $0.1] }]
-    if grant { value[PushKitUserInfo.liveGrantPath] = "live/7/d1" }
+    if grant { value[PushKitUserInfo.liveGrantPath] = "live/dlv_AbCdEfGhIjKlMnOpQrStUv" }
     return value
   }
 
@@ -121,7 +121,7 @@ final class WatchLongLookTests: XCTestCase {
     XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer tok")
     XCTAssertEqual(request.httpMethod, "GET")
     XCTAssertNil(request.url?.query)
-    XCTAssertNil(WatchHubWire.mediaRequest(hub: hub, token: "t", path: "live/7/d1", mediaType: "IMAGE"))
+    XCTAssertNil(WatchHubWire.mediaRequest(hub: hub, token: "t", path: "live/dlv_AbCdEfGhIjKlMnOpQrStUv", mediaType: "IMAGE"))
     XCTAssertNil(WatchHubWire.mediaRequest(hub: hub, token: "t", path: "artifact:../x", mediaType: "IMAGE"))
     XCTAssertNil(WatchHubWire.mediaRequest(hub: hub, token: "t", path: "media/d1/IMAGE", mediaType: "IMAGE"))
   }
@@ -308,24 +308,16 @@ final class WatchLongLookTests: XCTestCase {
 
   func testASealedDeviceIdThatIsACameraNamesTheRowsWithoutAGrant() {
     let facts = DeliveryFacts(deviceId: 11)
-    XCTAssertEqual(WatchLongLook.rowsCameraId(userInfo: [:], delivery: facts, kindOf: kindOf), 11)
+    XCTAssertEqual(WatchLongLook.rowsCameraId(delivery: facts, kindOf: kindOf), 11)
   }
 
   func testALockOrAnUnknownDeviceIsNeverTakenForACamera() {
-    XCTAssertNil(WatchLongLook.rowsCameraId(userInfo: [:], delivery: DeliveryFacts(deviceId: 12), kindOf: kindOf))
-    XCTAssertNil(WatchLongLook.rowsCameraId(userInfo: [:], delivery: DeliveryFacts(deviceId: 99), kindOf: kindOf))
-    // With a grant the grant's camera still answers: the device id adds, it never removes.
-    XCTAssertEqual(
-      WatchLongLook.rowsCameraId(userInfo: info([], grant: true), delivery: DeliveryFacts(deviceId: 12), kindOf: kindOf), 7)
+    XCTAssertNil(WatchLongLook.rowsCameraId(delivery: DeliveryFacts(deviceId: 12), kindOf: kindOf))
+    XCTAssertNil(WatchLongLook.rowsCameraId(delivery: DeliveryFacts(deviceId: 99), kindOf: kindOf))
   }
 
-  func testWithoutADeviceIdTheGrantAloneDecidesAsBefore() {
-    XCTAssertEqual(WatchLongLook.rowsCameraId(userInfo: info([], grant: true), delivery: .unknown, kindOf: kindOf), 7)
-    XCTAssertNil(WatchLongLook.rowsCameraId(userInfo: [:], delivery: .unknown, kindOf: kindOf))
-  }
-
-  func testACameraDeviceIdWinsOverTheGrant() {
-    XCTAssertEqual(
-      WatchLongLook.rowsCameraId(userInfo: info([], grant: true), delivery: DeliveryFacts(deviceId: 11), kindOf: kindOf), 11)
+  func testTheLiveGrantNamesNoCameraSoWithoutADeviceIdThereAreNoRows() {
+    // `live/<dlv>` carries the delivery only: the camera is the hub's to resolve, never read from the path.
+    XCTAssertNil(WatchLongLook.rowsCameraId(delivery: .unknown, kindOf: kindOf))
   }
 }

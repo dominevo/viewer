@@ -183,12 +183,6 @@ public final class LiveTimeline {
     return PageStep(step: step, at: Date(timeIntervalSince1970: at.doubleValue / 1000), deviceId: deviceId, detail: detail)
   }
 
-  /// The camera of a grant path `live/<cameraId>/<deliveryId>`, so lines before the page speaks are still tagged.
-  public static func deviceId(fromGrantPath path: String) -> Int? {
-    let parts = path.split(separator: "/")
-    guard parts.count == 3, parts[0] == "live", let id = Int(parts[1]), id >= 0 else { return nil }
-    return id
-  }
 }
 
 extension Dictionary {

@@ -1,6 +1,6 @@
 import Foundation
 
-/// A CONTROLS_GRANT attachment: the hub path `controls/<cameraId>/<deliveryId>` the phone POSTs, with its device
+/// A CONTROLS_GRANT attachment: the hub path `controls/<dlv>` the phone POSTs, with its device
 /// credential, to be given a share token for the camera's linked-device controls only (`cameraControls.list` and
 /// `.run`). It is a reference, never media: it takes no attachment slot and downloads nothing. The reference lives
 /// 24 hours, the token it returns 10 minutes, so an expired pass is simply asked for again. Unlike the live grant it
@@ -28,9 +28,10 @@ public enum ControlsGrant {
     }
   }
 
-  /// `controls/<cameraId>/<deliveryId>`: the only shape a controls reference has.
+  /// `controls/<dlv>`: the only shape a controls reference has.
   public static func segments(of path: String) -> [String]? {
-    guard let parts = HubRoute.segments(of: path), parts.count == 3, parts[0] == "controls" else { return nil }
+    guard let parts = HubRoute.segments(of: path), parts.count == 2, parts[0] == "controls", HubRoute.isDeliveryRef(parts[1])
+    else { return nil }
     return parts
   }
 
@@ -38,12 +39,6 @@ public enum ControlsGrant {
     segments(of: path).flatMap {
       HubRoute.request(.pipelineAnalytics, segments: $0, method: "POST", credentials: credentials, timeout: timeout)
     }
-  }
-
-  /// The camera a reference names, so lines before the answer are tagged.
-  public static func deviceId(fromPath path: String) -> Int? {
-    guard let parts = segments(of: path), let id = Int(parts[1]), id >= 0 else { return nil }
-    return id
   }
 
   /// A 200 gives a pass whose hub base is the endpoint the exchange went to; a refusal gives no pass. 404 (unknown,

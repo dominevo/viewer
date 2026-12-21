@@ -222,11 +222,12 @@ public final class ActionExecutor {
     }
   }
 
-  /// A rule button: `POST action/<deliveryId>/<code>` with the device credential. 200 is done; a 404/410 (gone), a
+  /// A rule button: `POST action/<dlv>/<code>` with the device credential. 200 is done; a 404/410 (gone), a
   /// 409 (already used, or refused with the action's own reason), a 401 and the rest are a visible failure, never
   /// retried here.
   private func runRule(_ code: String, notificationId: String?, slot: PushSlot?) async -> ActionOutcome {
-    guard let notificationId = notificationId, let credentials = hubCredentialsForSlot?(slot),
+    guard let notificationId = notificationId, HubRoute.isDeliveryRef(notificationId),
+      let credentials = hubCredentialsForSlot?(slot),
       let request = HubRoute.request(
         .pipelineAnalytics, segments: ["action", notificationId, code], method: "POST", credentials: credentials,
         timeout: 15)
@@ -263,7 +264,7 @@ public final class ActionExecutor {
   private func sendTyped(_ action: ActionModel, notificationId: String?, access: PushActionAccess?) async
     -> ActionOutcome
   {
-    guard let access = access, let notificationId = notificationId,
+    guard let access = access, let notificationId = notificationId, HubRoute.isDeliveryRef(notificationId),
       case .hubAction(let type, let minutes) = action.resolve(hasToken: false, hasHubAccess: true),
       let url = URL(string: access.hub + PushActionRoute.path)
     else {

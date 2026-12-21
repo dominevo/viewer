@@ -254,14 +254,14 @@ final class NotificationService: UNNotificationServiceExtension {
       content.userInfo[PushKitUserInfo.liveGrantPath] = grant
       log.info("live grant handed over, not requested")
     } else if payload.attachments.contains(where: { $0.mediaType == LiveGrant.mediaType }) {
-      log.warning("live grant refused: not a live/<camera>/<delivery> path")
+      log.warning("live grant refused: not a live/<dlv> path")
     }
     // The controls reference travels the same way: handed over, never requested here, never a media download.
     if let controls = ControlsHandOver.userInfoValue(for: payload) {
       content.userInfo[PushKitUserInfo.controlsGrantPath] = controls
       log.info("controls grant handed over, not requested")
     } else if payload.attachments.contains(where: { $0.mediaType == ControlsGrant.mediaType }) {
-      log.warning("controls grant refused: not a controls/<camera>/<delivery> path")
+      log.warning("controls grant refused: not a controls/<dlv> path")
     }
     let live = payload.attachments.filter { $0.mediaType == AttachmentPolicy.liveMediaType }
     guard !live.isEmpty else { return }

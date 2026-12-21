@@ -2,7 +2,7 @@ import Foundation
 
 public struct PushAttachment: Equatable {
   public let mediaType: String
-  /// `artifact:<id>` for a media kind, a relative hub path (`live/<cameraId>/<deliveryId>`) for a grant, a web page
+  /// `artifact:<id>` for a media kind, a relative hub path (`live/<dlv>`) for a grant, a web page
   /// URL for `LIVE`.
   public let value: String
 }
@@ -55,7 +55,7 @@ public struct PushPayload: Equatable {
   public let hub: String?
   /// The per-notification capability (base64url) a typed action presents.
   public let capability: String?
-  /// Present when the push was trimmed: the hub path (`push/delivery/<deliveryId>`) of the full payload.
+  /// Present when the push was trimmed: the hub path (`push/delivery/<dlv>`) of the full payload.
   public let more: String?
   /// What the hub says about each media attachment (`media`), in `att` order, live left out. Empty when absent, which
   /// is also what a trimmed push or an older hub sends.
