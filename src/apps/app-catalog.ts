@@ -246,7 +246,7 @@ export function orderApps(apps: readonly AppInfo[]): readonly AppInfo[] {
  * family listed here when the session lacks that feature — the same check
  * `FeatureRouteGate` makes when the route itself is opened.
  */
-export const FEATURE_GATED_ROUTE_FAMILIES: Readonly<Record<string, ViewerFeatureId>> = { '/media': 'media.library' }
+export const FEATURE_GATED_ROUTE_FAMILIES: Readonly<Record<string, ViewerFeatureId>> = { '/media': 'media.library', '/calendar': 'calendars.view' }
 
 function gatingFeature(entry: ShellAppEntry): ViewerFeatureId | null {
   if (entry.kind !== 'native') return null

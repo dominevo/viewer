@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CALENDAR_PALETTE, nearestSlot, slotFor } from '../calendar-palette.js'
 import { THEME } from '../../theme/tokens.js'
-import { CALENDAR_PREFS_DEFAULTS, isHidden, parseCalendarPrefs, withHidden, withSlot } from '../calendar-prefs.js'
+import { CALENDAR_PREFS_DEFAULTS, isHidden, parseCalendarPrefs, withHidden, withSlot, withView } from '../calendar-prefs.js'
 
 describe('nearestSlot', () => {
   it('maps each slot exact dark colour to itself', () => {
@@ -27,7 +27,12 @@ describe('calendar prefs', () => {
   })
   it('reads anything that is not a document as the defaults', () => {
     expect(parseCalendarPrefs(null)).toBe(CALENDAR_PREFS_DEFAULTS)
-    expect(parseCalendarPrefs({ calendars: 3 })).toBe(CALENDAR_PREFS_DEFAULTS)
+    expect(parseCalendarPrefs({ calendars: 3 })).toEqual(CALENDAR_PREFS_DEFAULTS)
+  })
+  it('keeps a known view, falls back from an unknown one, and keeps the view when a calendar changes', () => {
+    expect(parseCalendarPrefs({ calendars: {}, view: 'week' }).view).toBe('week')
+    expect(parseCalendarPrefs({ calendars: {}, view: 'year' }).view).toBe('month')
+    expect(withHidden(withView(CALENDAR_PREFS_DEFAULTS, 'agenda'), 'a', true).view).toBe('agenda')
   })
   it('hides and shows without leaving an empty entry behind, and keeps the colour', () => {
     const hidden = withHidden(withSlot(CALENDAR_PREFS_DEFAULTS, 'a', 'info'), 'a', true)

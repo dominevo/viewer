@@ -5,7 +5,7 @@
  * each. Blocks are tinted from their colour token over the page, with an accent edge on the left.
  */
 import React, { useEffect, useRef } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from 'react-native'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING, TABULAR, TYPOGRAPHY, withAlpha } from '../../theme/tokens.js'
 import { blockBox, initialScrollMinutes, laneBox, MINUTES_PER_HOUR } from './time-grid-model.js'
@@ -74,7 +74,7 @@ export function TimeGrid({
   testID,
 }: TimeGridProps): React.JSX.Element {
   const { colors } = useTheme()
-  const scrollRef = useRef<ScrollView>(null)
+  const scrollRef = useRef<ScrollViewInstance>(null)
   const starts = columns.flatMap((c) => c.blocks.map((b) => b.startMin))
   const openAt = initialScrollMinutes(starts, now !== undefined ? now.minutes : fallbackMinutes)
   const hasStrip = columns.some((c) => c.strip.length > 0)

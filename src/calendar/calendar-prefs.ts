@@ -7,6 +7,7 @@
  * slot or a malformed entry is dropped, a malformed document is the defaults.
  */
 import { isPaletteSlot, type CalendarPaletteSlot } from './calendar-palette.js'
+import { CALENDAR_VIEWS, type CalendarView } from './calendar-types.js'
 
 export interface CalendarPref {
   readonly hidden?: boolean
@@ -15,14 +16,24 @@ export interface CalendarPref {
 
 export interface CalendarPrefs {
   readonly calendars: Readonly<Record<string, CalendarPref>>
+  /** The view the app opens on. */
+  readonly view: CalendarView
 }
 
-export const CALENDAR_PREFS_DEFAULTS: CalendarPrefs = Object.freeze({ calendars: {} })
+export const DEFAULT_CALENDAR_VIEW: CalendarView = 'month'
+
+function isView(value: unknown): value is CalendarView {
+  return CALENDAR_VIEWS.some((view) => view === value)
+}
+
+export const CALENDAR_PREFS_DEFAULTS: CalendarPrefs = Object.freeze({ calendars: {}, view: DEFAULT_CALENDAR_VIEW })
 
 export function parseCalendarPrefs(raw: unknown): CalendarPrefs {
   if (typeof raw !== 'object' || raw === null) return CALENDAR_PREFS_DEFAULTS
+  const rawView = Reflect.get(raw, 'view')
+  const view = isView(rawView) ? rawView : DEFAULT_CALENDAR_VIEW
   const calendars = Reflect.get(raw, 'calendars')
-  if (typeof calendars !== 'object' || calendars === null) return CALENDAR_PREFS_DEFAULTS
+  if (typeof calendars !== 'object' || calendars === null) return { calendars: {}, view }
   const out: Record<string, CalendarPref> = {}
   for (const [id, entry] of Object.entries(calendars)) {
     if (typeof entry !== 'object' || entry === null) continue
@@ -34,7 +45,7 @@ export function parseCalendarPrefs(raw: unknown): CalendarPrefs {
     }
     if (pref.hidden === true || pref.slot !== undefined) out[id] = pref
   }
-  return { calendars: out }
+  return { calendars: out, view }
 }
 
 /** `prefs` with one calendar's visibility changed; a calendar back at the defaults is not stored. */
@@ -55,7 +66,11 @@ function withPref(prefs: CalendarPrefs, id: string, next: { readonly hidden?: bo
   }
   if (pref.hidden === true || pref.slot !== undefined) calendars[id] = pref
   else delete calendars[id]
-  return { calendars }
+  return { ...prefs, calendars }
+}
+
+export function withView(prefs: CalendarPrefs, view: CalendarView): CalendarPrefs {
+  return { ...prefs, view }
 }
 
 export function isHidden(prefs: CalendarPrefs, id: string): boolean {
