@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.188',
+    date: '2026-12-21',
+    notes: {
+      en: [
+        'New widget looks: full and zoned gauges, colour scales, chart styles and windows.',
+        'Create a widget step by step, with a live preview.',
+        'Device widgets show a Remote button for devices with a remote.',
+      ],
+      it: [
+        'Nuovi stili widget: indicatori pieni e a zone, scale di colori, grafici con finestra.',
+        'Crea un widget passo per passo, con anteprima dal vivo.',
+        'I widget dispositivo mostrano il pulsante Telecomando quando disponibile.',
+      ],
+    },
+  },
+  {
     version: '0.1.187',
     date: '2026-12-20',
     notes: {
