@@ -39,16 +39,9 @@ export function landingPath(appId: string, target?: string): string {
   return target === undefined ? base : `${base}?${LANDING_TARGET_PARAM}=${encodeURIComponent(target)}`
 }
 
-/**
- * The target kinds a NATIVE route's screen reads, by route family: the viewer owns these screens, so this table is the
- * declared handler for a native app whose declaration lists no `acceptsTargets`.
- */
-export const NATIVE_TARGET_HANDLERS: Readonly<Record<string, readonly string[]>> = { '/calendar': ['day', 'event'] }
-
+/** The kinds the app declares (`entry.acceptsTargets`); no declaration accepts none, for every app kind. */
 function acceptedKinds(info: AppInfo): readonly string[] {
-  if (info.app.acceptsTargets !== undefined) return info.app.acceptsTargets
-  const route = nativeRouteOf(info.app.entry)
-  return route === null ? [] : (NATIVE_TARGET_HANDLERS[route.split(/[?#]/, 1)[0] ?? route] ?? [])
+  return info.app.acceptsTargets ?? []
 }
 
 export type LandingRefusal = 'app-not-found' | 'catalog-unreadable' | 'bad-target' | 'kind-not-accepted' | 'no-targets-declared' | 'not-landable'

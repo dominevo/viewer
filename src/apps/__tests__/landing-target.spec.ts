@@ -29,11 +29,15 @@ describe('landing target syntax', () => {
 })
 
 describe('landingDecision', () => {
-  const cal = wire('calendar', { kind: 'native', route: '/calendar' })
-  it('hands a native app its target as the route param (built-in handler when none is declared)', () => {
+  const cal = wire('calendar', { kind: 'native', route: '/calendar', acceptsTargets: ['day', 'event'] })
+  it('hands a native app that declares the kind its target as the route param', () => {
     expect(landingDecision(catalog(cal), 'calendar', 'day:2026-12-21', up)).toEqual({ kind: 'native', route: '/calendar?target=day%3A2026-12-21' })
   })
-  it('a declared list overrides the built-in handler', () => {
+  it('a native /calendar entry with no acceptsTargets lands with NO target (no built-in per-app table)', () => {
+    const bare = wire('calendar', { kind: 'native', route: '/calendar' })
+    expect(landingDecision(catalog(bare), 'calendar', 'day:2026-12-21', up)).toEqual({ kind: 'native', route: '/calendar', refusal: 'no-targets-declared' })
+  })
+  it('a declared list is the whole truth', () => {
     const only = wire('calendar', { kind: 'native', route: '/calendar', acceptsTargets: ['event'] })
     expect(landingDecision(catalog(only), 'calendar', 'day:2026-12-21', up)).toEqual({ kind: 'native', route: '/calendar', refusal: 'kind-not-accepted' })
     expect(landingDecision(catalog(only), 'calendar', 'event:101', up)).toEqual({ kind: 'native', route: '/calendar?target=event%3A101' })
