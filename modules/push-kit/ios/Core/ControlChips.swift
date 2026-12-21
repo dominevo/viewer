@@ -144,6 +144,7 @@ public enum ControlChips {
     switch refusal {
     case .notLinked: return it ? "Non più collegato a questa camera" : "No longer linked to this camera"
     case .noAccess: return it ? "Non hai accesso" : "You do not have access"
+    case .phoneLocked: return text(.unlockToUse, preferredLanguages: preferredLanguages)
     case .unavailable: return it ? "Non disponibile ora" : "Not available now"
     }
   }

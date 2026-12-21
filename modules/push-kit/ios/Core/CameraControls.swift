@@ -41,6 +41,8 @@ public enum CameraControls {
   public enum Refusal: String, Equatable {
     case notLinked = "not-linked"
     case noAccess = "no-access"
+    /// The phone was locked when the tap ran, and the hub holds this control to an unlocked phone.
+    case phoneLocked = "phone-locked"
     case unavailable
   }
 
@@ -161,44 +163,37 @@ public enum CameraControls {
 
   public static let timeout: TimeInterval = 8
 
-  private static func procedureURL(_ pass: LivePass, _ name: String) -> String {
-    var base = pass.hubBase.absoluteString
+  /// `<hub>/trpc/cameraControls.run`, on the endpoint the credential belongs to; https only (the bearer never travels
+  /// in the clear). The reads go to `GET controls/<dlv>` (`ControlsPreview`); there is no pass.
+  private static func runURL(_ credentials: ApiCredentials) -> URL? {
+    guard credentials.endpoint.scheme?.lowercased() == "https" else { return nil }
+    var base = credentials.endpoint.absoluteString
     while base.hasSuffix("/") { base.removeLast() }
-    return "\(base)/trpc/cameraControls.\(name)"
+    return URL(string: "\(base)/trpc/cameraControls.run")
   }
 
   private static func envelope(_ input: [String: Any]) -> Data {
     (try? JSONSerialization.data(withJSONObject: ["json": input], options: [.sortedKeys])) ?? Data()
   }
 
-  public static func listRequest(_ pass: LivePass) -> URLRequest? {
-    let input = String(decoding: envelope(["deviceId": pass.deviceID]), as: UTF8.self)
-    guard let query = input.addingPercentEncoding(withAllowedCharacters: queryAllowed),
-      let url = URL(string: procedureURL(pass, "list") + "?input=" + query)
-    else { return nil }
-    var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
-    request.httpMethod = "GET"
-    request.setValue("Bearer \(pass.shareToken)", forHTTPHeaderField: "Authorization")
-    return request
-  }
-
-  public static func runRequest(_ pass: LivePass, target: Target) -> URLRequest? {
+  /// A run: the device credential as the bearer, the camera the list answered with, the target, and the phone's real
+  /// lock state (`unlocked`), sent on every tap so the hub can refuse a guarded control on a locked phone.
+  public static func runRequest(
+    credentials: ApiCredentials, deviceID: Int, target: Target, unlocked: Bool
+  ) -> URLRequest? {
     let wire: [String: Any]
     switch target {
     case .action(let id): wire = ["kind": "action", "actionId": id]
     case .device(let id, let control): wire = ["kind": "device", "deviceId": id, "control": control]
     }
-    guard let url = URL(string: procedureURL(pass, "run")) else { return nil }
+    guard let url = runURL(credentials) else { return nil }
     var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
     request.httpMethod = "POST"
-    request.setValue("Bearer \(pass.shareToken)", forHTTPHeaderField: "Authorization")
+    request.setValue("Bearer \(credentials.token)", forHTTPHeaderField: "Authorization")
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-    request.httpBody = envelope(["deviceId": pass.deviceID, "target": wire])
+    request.httpBody = envelope(["deviceId": deviceID, "target": wire, "unlocked": unlocked])
     return request
   }
-
-  private static let queryAllowed = CharacterSet(
-    charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()")
 
   // MARK: transport
 
@@ -213,23 +208,20 @@ public enum CameraControls {
     return status == 401 || status == 403 ? .unauthorized : .unavailable
   }
 
-  public static func list(
-    _ pass: LivePass, transport: Transport, completion: @escaping (Result<[Entry], Failure>) -> Void
-  ) {
-    guard let request = listRequest(pass) else { return completion(.failure(.unavailable)) }
-    transport.send(request) { response in
-      if let failure = failure(for: response) { return completion(.failure(failure)) }
-      if let entries = parseList(response.body) { completion(.success(entries)) } else { completion(.failure(.unavailable)) }
-    }
-  }
-
+  /// A run. 401 and 403 are the credential (reported to `onCredentialRefused`); a refusal of the hub's own is a 200.
   public static func run(
-    _ pass: LivePass, target: Target, transport: Transport,
-    completion: @escaping (Result<RunResult, Failure>) -> Void
+    credentials: ApiCredentials, deviceID: Int, target: Target, unlocked: Bool, transport: Transport,
+    onCredentialRefused: CredentialRefusedHandler? = nil, completion: @escaping (Result<RunResult, Failure>) -> Void
   ) {
-    guard let request = runRequest(pass, target: target) else { return completion(.failure(.unavailable)) }
+    guard let request = runRequest(credentials: credentials, deviceID: deviceID, target: target, unlocked: unlocked)
+    else { return completion(.failure(.unavailable)) }
     transport.send(request) { response in
-      if let failure = failure(for: response) { return completion(.failure(failure)) }
+      if let failure = failure(for: response) {
+        if failure == .unauthorized, let status = response.status {
+          HubRefusal.of(status: status, body: response.body).reportRefusal(token: credentials.token, to: onCredentialRefused)
+        }
+        return completion(.failure(failure))
+      }
       if let result = parseRun(response.body) { completion(.success(result)) } else { completion(.failure(.unavailable)) }
     }
   }

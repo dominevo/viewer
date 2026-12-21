@@ -3,7 +3,8 @@ import UIKit
 
 /// The control chips of the notification on screen: lists what the camera links, runs a tap, lists again. All
 /// rules (the confirm window, the refusal texts, what the hub offers) are in `Core`; this class only wires
-/// them to the row and the hub. A pass is never logged: a line carries a status or a count.
+/// them to the row and the hub. The reads are `GET controls/<dlv>` and a tap is `cameraControls.run`, both with the
+/// device credential: there is no pass. A credential is never logged: a line carries a status or a count.
 @MainActor
 final class ControlsCoordinator {
   private let row: ControlGridView
@@ -16,15 +17,18 @@ final class ControlsCoordinator {
   /// Whether the extension's bundle carries the catalog icon of a key.
   private let hasIcon: (String) -> Bool
   private var missingLogged: Set<String> = []
-  private var pass: LivePass?
+  /// The controls reference and the credential the reads and runs go with; nil until `start`.
+  private var path: String?
+  private var credentials: ApiCredentials?
+  private var onCredentialRefused: CredentialRefusedHandler?
+  /// The camera the last list (or the stored picture) answered for: a run names it.
+  private var deviceID: Int?
   private var chips: [ControlChip] = []
   private var arm = ConfirmArm()
   private var running: Set<String> = []
   private var degraded = false
   /// The chips are a stored picture until the first list of this open answers; a tap waits for it.
   private var freshListAnswered = true
-  /// The camera of a stored picture, for the icon pick before any pass exists.
-  private var previewDeviceID: Int?
   private var armTimer: DispatchWorkItem?
   private var messageTimer: DispatchWorkItem?
   /// A generation per notification: an answer for the one before is dropped.
@@ -40,12 +44,6 @@ final class ControlsCoordinator {
 
   /// A grant was given and the first list (or its failure) has not been drawn yet: the row's space is held.
   private(set) var isAwaitingFirstAnswer = false
-
-  /// Asks for a fresh pass (the argument: the hub refused the current one). Set only when the notification carries a
-  /// controls reference, which stays valid long after one pass; nil keeps the old behaviour (expired means grey).
-  var renewPass: ((_ refused: Bool) -> Void)?
-  /// The one-renewal bound (`ControlsPassRenewal`): a hub that keeps refusing cannot loop.
-  private var renewal = ControlsPassRenewal()
 
   init(
     row: ControlGridView, transport: CameraControls.Transport = URLSessionControlsTransport(), log: PushKitLog,
@@ -68,14 +66,15 @@ final class ControlsCoordinator {
   func reset(hasGrant: Bool) {
     stop()
     missingLogged = []
-    pass = nil
-    renewal.reset()
+    path = nil
+    credentials = nil
+    onCredentialRefused = nil
+    deviceID = nil
     chips = []
     arm.reset()
     running = []
     degraded = false
     freshListAnswered = true
-    previewDeviceID = nil
     armTimer?.cancel()
     messageTimer?.cancel()
     row.setMessage(nil)
@@ -85,24 +84,27 @@ final class ControlsCoordinator {
     if hasGrant { onChange?() }
   }
 
-  /// The chips the service extension stored are drawn at once, at their real height, and greyed as "refreshing" until
-  /// the first list of this open answers (`passArrived` starts it). No pass is held yet: the exchange still runs.
+  /// The chips the service extension stored are drawn at once, at their real height, dimmed and spoken as refreshing
+  /// until the first list of this open answers (`start` begins it); a tap waits for that list.
   func drawStored(_ preview: CameraControls.Preview) {
-    previewDeviceID = preview.deviceID
+    deviceID = preview.deviceID
     chips = ControlChips.chips(from: preview.entries)
     freshListAnswered = false
     present()
   }
 
-  /// The exchange gave a token: list what the camera links.
-  func passArrived(_ pass: LivePass) {
-    self.pass = pass
+  /// The notification's controls reference and the credential of the slot: list now and keep listing. No credential
+  /// means no read can be made: chips grey, the app is the way on.
+  func start(path: String, credentials: ApiCredentials?, onCredentialRefused: CredentialRefusedHandler?) {
+    guard let credentials else { return passUnavailable() }
+    self.path = path
+    self.credentials = credentials
+    self.onCredentialRefused = onCredentialRefused
     plan.startVisible(now: now())
     refresh()
   }
 
-  /// No usable token (refused, expired, never sent): chips grey, the app is the way on.
-  func passUnavailable() {
+  private func passUnavailable() {
     stopPolling()
     degraded = true
     freshListAnswered = true
@@ -120,7 +122,7 @@ final class ControlsCoordinator {
 
   /// The same notification is on screen again: read now and carry on.
   func resume() {
-    guard pass != nil else { return }
+    guard path != nil else { return }
     plan.startVisible(now: now())
     refresh()
   }
@@ -140,41 +142,32 @@ final class ControlsCoordinator {
     DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: timer)
   }
 
-  /// The pass is gone (expired, or refused by the hub): ask for another once, else grey the chips.
-  private func renewOrGiveUp(refused: Bool) {
-    guard renewal.onPassLost(canRenew: renewPass != nil) == .renew, let renewPass else { return passUnavailable() }
-    stopPolling()
-    log.info("controls pass renew", ["reason": refused ? "refused" : "expired"])
-    renewPass(refused)
-  }
-
   func refresh() {
-    guard let pass, pass.isValid(now: now()) else { return renewOrGiveUp(refused: false) }
+    guard let path, let credentials else { return }
     guard !listing else {
-      log.info("controls list skipped", ["reason": "in-flight", "deviceId": pass.deviceID])
+      log.info("controls list skipped", ["reason": "in-flight"])
       return
     }
     listing = true
     let current = generation
-    CameraControls.list(pass, transport: transport) { [weak self] result in
+    ControlsPreview.list(
+      path: path, credentials: credentials, transport: transport, onCredentialRefused: onCredentialRefused
+    ) { [weak self] result in
       DispatchQueue.main.async {
         guard let self, self.generation == current else { return }
         self.listing = false
         var answered = false
         switch result {
-        case .success(let entries):
+        case .success(let preview):
           answered = true
-          self.renewal.onListed()
-          self.chips = ControlChips.chips(from: entries)
+          self.deviceID = preview.deviceID
+          self.chips = ControlChips.chips(from: preview.entries)
           self.degraded = false
-          self.log.info("controls listed", ["count": entries.count, "chips": self.chips.count])
+          self.log.info("controls listed", ["count": preview.entries.count, "chips": self.chips.count])
         case .failure(let failure):
           self.log.info("controls list failed", ["reason": "\(failure)"])
-          if failure == .unauthorized, self.renewPass != nil, !self.renewal.hasRenewed {
-            self.log.flush()
-            return self.renewOrGiveUp(refused: true)
-          }
           self.degraded = true
+          if failure == .unauthorized { self.stopPolling() }
         }
         self.freshListAnswered = true
         self.log.flush()
@@ -211,12 +204,16 @@ final class ControlsCoordinator {
   }
 
   private func run(_ chip: ControlChip, target: CameraControls.Target) {
-    guard let pass, pass.isValid(now: now()) else { return renewOrGiveUp(refused: false) }
+    guard let credentials, let deviceID else { return }
     running.insert(chip.key)
     let before = chip.rawState
     present()
     let current = generation
-    CameraControls.run(pass, target: target, transport: transport) { [weak self] result in
+    // The phone's real lock state rides on every tap; the hub refuses a guarded control while it is locked.
+    CameraControls.run(
+      credentials: credentials, deviceID: deviceID, target: target, unlocked: !isLocked(), transport: transport,
+      onCredentialRefused: onCredentialRefused
+    ) { [weak self] result in
       DispatchQueue.main.async {
         guard let self, self.generation == current else { return }
         self.running.remove(chip.key)
@@ -228,8 +225,10 @@ final class ControlsCoordinator {
           self.flash(ControlChips.text(for: refusal))
         case .failure(.unauthorized):
           self.log.info("control run refused", ["status": "unauthorized"])
+          self.degraded = true
+          self.stopPolling()
           self.log.flush()
-          return self.renewOrGiveUp(refused: true)
+          return self.present()
         case .failure(.unavailable):
           self.log.info("control run failed", ["status": "unavailable"])
           self.flash(ControlChips.text(for: .unavailable))
@@ -279,7 +278,7 @@ final class ControlsCoordinator {
 
   /// The catalog icon a chip draws: the phone's own pick, then the hub's `ik`, else the one neutral icon (logged once).
   private func iconName(for chip: ControlChip) -> String {
-    let local = chip.deviceID.flatMap { device in (pass?.deviceID ?? previewDeviceID).flatMap { localPick($0, device) } }
+    let local = chip.deviceID.flatMap { device in deviceID.flatMap { localPick($0, device) } }
     switch ControlIcon.resolve(local: local, hub: chip.iconKey, exists: hasIcon) {
     case .icon(let name): return name
     case .neutral(let missing):

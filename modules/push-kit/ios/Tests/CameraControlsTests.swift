@@ -67,22 +67,86 @@ final class CameraControlsTests: XCTestCase {
     XCTAssertNil(CameraControls.parseRun(wrap(#"{"status":"maybe"}"#)))
   }
 
-  func testRequestsCarryTheBearerAndTheSuperjsonEnvelope() throws {
-    let outcome = LiveGrant.outcome(for: .init(status: 200, body: Data(passBody.utf8)), now: t0)
-    let pass = try XCTUnwrap(outcome.pass)
-    let list = try XCTUnwrap(CameraControls.listRequest(pass))
-    XCTAssertEqual(list.httpMethod, "GET")
-    XCTAssertEqual(list.value(forHTTPHeaderField: "Authorization"), "Bearer TOKEN-1")
-    let comps = URLComponents(url: list.url!, resolvingAgainstBaseURL: false)!
-    XCTAssertEqual(comps.path, "/trpc/cameraControls.list")
-    XCTAssertEqual(comps.queryItems?.first?.value, #"{"json":{"deviceId":7}}"#)
-    let run = try XCTUnwrap(CameraControls.runRequest(pass, target: .device(id: 4, control: "lock.unlock")))
-    XCTAssertEqual(run.httpMethod, "POST")
-    XCTAssertEqual(run.url?.path, "/trpc/cameraControls.run")
-    let sent = try JSONSerialization.jsonObject(with: run.httpBody!) as! [String: Any]
-    let input = sent["json"] as! [String: Any]
-    XCTAssertEqual(input["deviceId"] as? Int, 7)
-    XCTAssertEqual((input["target"] as! [String: Any])["control"] as? String, "lock.unlock")
+  private let credentials = ApiCredentials(
+    endpoint: URL(string: "https://hub.example.com/prefix/")!, token: "DEVICE-TOKEN", expiresAt: nil)
+
+  func testARunCarriesTheDeviceBearerTheCameraAndTheRealLockState() throws {
+    for unlocked in [true, false] {
+      let run = try XCTUnwrap(
+        CameraControls.runRequest(
+          credentials: credentials, deviceID: 101, target: .device(id: 4, control: "lock.unlock"), unlocked: unlocked))
+      XCTAssertEqual(run.httpMethod, "POST")
+      XCTAssertEqual(run.url?.absoluteString, "https://hub.example.com/prefix/trpc/cameraControls.run")
+      XCTAssertEqual(run.value(forHTTPHeaderField: "Authorization"), "Bearer DEVICE-TOKEN")
+      let sent = try JSONSerialization.jsonObject(with: run.httpBody!) as! [String: Any]
+      let input = sent["json"] as! [String: Any]
+      XCTAssertEqual(input["deviceId"] as? Int, 101)
+      XCTAssertEqual(input["unlocked"] as? Bool, unlocked)
+      let target = input["target"] as! [String: Any]
+      XCTAssertEqual(target["kind"] as? String, "device")
+      XCTAssertEqual(target["deviceId"] as? Int, 4)
+      XCTAssertEqual(target["control"] as? String, "lock.unlock")
+      XCTAssertFalse(String(decoding: run.httpBody!, as: UTF8.self).contains("shareToken"))
+    }
+    let action = try XCTUnwrap(
+      CameraControls.runRequest(credentials: credentials, deviceID: 101, target: .action(id: "a1"), unlocked: true))
+    let target = ((try JSONSerialization.jsonObject(with: action.httpBody!) as! [String: Any])["json"] as! [String: Any])["target"]
+    XCTAssertEqual(target as? [String: String], ["kind": "action", "actionId": "a1"])
+  }
+
+  func testARunNeverGoesToAClearTextHub() {
+    let insecure = ApiCredentials(endpoint: URL(string: "http://hub.example.com")!, token: "T", expiresAt: nil)
+    XCTAssertNil(CameraControls.runRequest(credentials: insecure, deviceID: 1, target: .action(id: "a"), unlocked: true))
+  }
+
+  func testPhoneLockedIsARefusalWithTheUnlockText() {
+    XCTAssertEqual(CameraControls.parseRun(wrap(#"{"status":"refused","reason":"phone-locked"}"#)), .refused(.phoneLocked))
+    XCTAssertEqual(ControlChips.text(for: .phoneLocked, preferredLanguages: ["en"]), ControlChips.text(.unlockToUse, preferredLanguages: ["en"]))
+    XCTAssertEqual(ControlChips.text(for: .phoneLocked, preferredLanguages: ["it"]), "Sblocca per usare")
+  }
+
+  private final class Recorder: CameraControls.Transport {
+    var requests: [URLRequest] = []
+    var answers: [LiveGrant.Response]
+    init(_ answers: [LiveGrant.Response]) { self.answers = answers }
+    func send(_ request: URLRequest, completion: @escaping (LiveGrant.Response) -> Void) {
+      requests.append(request)
+      completion(answers.removeFirst())
+    }
+  }
+
+  func testTheListAfterARunIsAGetOnTheControlsReferenceAndNoControlsPostIsEverBuilt() throws {
+    let list = LiveGrant.Response(
+      status: 200, body: Data(#"{"deviceId":101,"listedAt":1,"items":[]}"#.utf8))
+    let transport = Recorder([LiveGrant.Response(status: 200, body: wrap(#"{"status":"ok"}"#)), list])
+    CameraControls.run(
+      credentials: credentials, deviceID: 101, target: .action(id: "a1"), unlocked: true, transport: transport
+    ) { _ in }
+    ControlsPreview.list(path: "controls/dlv_AbCdEfGhIjKlMnOpQrStUv", credentials: credentials, transport: transport) { _ in }
+    XCTAssertEqual(transport.requests.map(\.httpMethod), ["POST", "GET"])
+    XCTAssertTrue(transport.requests[1].url!.path.hasSuffix("/controls/dlv_AbCdEfGhIjKlMnOpQrStUv"))
+    XCTAssertFalse(transport.requests.contains { $0.httpMethod == "POST" && $0.url!.path.contains("/controls/") })
+  }
+
+  func testACredentialRefusalOnAListOrARunIsReportedOnceWithNoRetry() throws {
+    var refusals = 0
+    let transport = Recorder([
+      LiveGrant.Response(status: 401, body: Data(#"{"reason":"revoked"}"#.utf8)),
+      LiveGrant.Response(status: 403, body: Data()),
+    ])
+    var listed: Result<CameraControls.Preview, CameraControls.Failure>?
+    ControlsPreview.list(
+      path: "controls/dlv_AbCdEfGhIjKlMnOpQrStUv", credentials: credentials, transport: transport,
+      onCredentialRefused: { _, _ in refusals += 1 }
+    ) { listed = $0 }
+    XCTAssertEqual(listed, .failure(.unauthorized))
+    var ran: Result<CameraControls.RunResult, CameraControls.Failure>?
+    CameraControls.run(
+      credentials: credentials, deviceID: 101, target: .action(id: "a"), unlocked: true, transport: transport
+    ) { ran = $0 }
+    XCTAssertEqual(ran, .failure(.unauthorized))
+    XCTAssertEqual(refusals, 1, "the revoked 401 acts on the slot; a bare 403 does not")
+    XCTAssertEqual(transport.requests.count, 2)
   }
 
   func testStatusMapping() {
@@ -325,7 +389,6 @@ final class CameraControlsTests: XCTestCase {
     let body = #"{"embedUrl":"https://hub.example.com/e","shareToken":"T","expiresAt":1797070200000,"hubBase":"https://hub.example.com/prefix?a=1#f","deviceId":7}"#
     let pass = try XCTUnwrap(LiveGrant.outcome(for: .init(status: 200, body: Data(body.utf8)), now: t0).pass)
     XCTAssertEqual(pass.hubBase.absoluteString, "https://hub.example.com/prefix")
-    XCTAssertEqual(CameraControls.listRequest(pass)?.url?.path, "/prefix/trpc/cameraControls.list")
   }
 
   func testTheTokenLivesOnlyInTheSecretStore() throws {

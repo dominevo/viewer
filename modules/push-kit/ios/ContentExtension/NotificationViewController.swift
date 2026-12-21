@@ -28,8 +28,6 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   /// Fires once when an unresolved reservation times out, so the space of a hub that never answers is given back.
   private var reservationTimer: DispatchWorkItem?
   private var controls: ControlsCoordinator?
-  /// The notification whose pass already reached the chips: a second answer for it (expand, then LIVE) is not fed again.
-  private var controlsFedID: String?
   private lazy var passBroker = LivePassBroker(
     cache: (try? PushKitConfig.load()).map(LivePassCache.init(config:)), transport: URLSessionLiveGrantTransport())
   private var mediaHeight: NSLayoutConstraint?
@@ -293,11 +291,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     hubCredentials = config.flatMap { ApiCredentials.stored(config: $0, slot: slot) }
     onCredentialRefused = config.map { RegistrationStore(config: $0, slot: slot).credentialRefused() }
     let exchangeNow = grantGate.show(id: id, hasLiveURL: liveURL != nil, hasGrant: grantPath != nil)
-    controls?.reset(hasGrant: ControlsGrant.source(controlsPath: controlsPath, livePath: grantPath) != nil)
-    controls?.renewPass = controlsPath.map { path in
-      { [weak self] refused in self?.acquireControlsPass(path, id: id, renew: refused) }
-    }
-    controlsFedID = nil
+    controls?.reset(hasGrant: controlsPath != nil)
     drawStoredControls()
 
     // Drops are logged once, by the service extension; this list is what it already accepted.
@@ -330,13 +324,12 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     } else if let legacy = legacyStill {
       mediaView.show(fileURL: legacy.url, kind: legacy.kind)
     }
-    // The chips' pass is asked for here, at expand. A push without a controls reference uses the live pass for both.
-    // With a controls reference the chips never wait on the live exchange (which the hub refuses after 30 minutes):
-    // that one is asked for when the live pane is shown.
-    switch ControlsGrant.source(controlsPath: controlsPath, livePath: grantPath) {
-    case .controls(let path): acquireControlsPass(path, id: id, renew: false)
-    case .live(let path): if exchangeNow { acquirePass(path, id: id, announceFailure: false) }
-    case nil: break
+    // The chips are listed here, at expand, with the device credential (no pass). The live exchange of a push without
+    // a controls reference still starts here; with one, it waits for the live pane.
+    if let path = controlsPath {
+      controls?.start(path: path, credentials: hubCredentials, onCredentialRefused: onCredentialRefused)
+    } else if let grant = grantPath, exchangeNow {
+      acquirePass(grant, id: id, announceFailure: false)
     }
   }
 
@@ -360,22 +353,6 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private func missReason(_ decision: ControlsCacheDecision) -> String {
     if case .miss(let reason) = decision { return reason }
     return "none"
-  }
-
-  /// The controls pass: from the keychain while valid, else exchanged from the 24-hour reference. `renew` is set when
-  /// the hub refused the cached one. It feeds the chips and nothing else.
-  private func acquireControlsPass(_ path: String, id: String, renew: Bool) {
-    passBroker.controlsPass(
-      id: id, path: path, credentials: hubCredentials, renew: renew, onCredentialRefused: onCredentialRefused
-    ) { [weak self] outcome in
-      DispatchQueue.main.async {
-        guard let self = self else { return }
-        self.log.info(outcome.logLine)
-        self.log.flush()
-        guard self.grantGate.isCurrent(id) else { return }
-        if let pass = outcome.pass { self.controls?.passArrived(pass) } else { self.controls?.passUnavailable() }
-      }
-    }
   }
 
   /// The tile the notification attachment stands for: the still, else the first item of its kind.
@@ -544,7 +521,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     }
   }
 
-  /// The pass is asked for at expand (the chips need it) and again whenever the live pane is shown after it
+  /// The live pass is asked for when the live pane is shown, and again whenever the live pane is shown after it
   /// expired; the broker reuses a valid one. Never in the service extension.
   private func acquirePass(_ grant: String, id: String, announceFailure: Bool) {
     markOpen("pass-start")
@@ -560,11 +537,6 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         self.markOpen("pass-end", detail: ["source": source])
         if outcome.liveURL == nil, outcome.failure != nil, announceFailure {
           self.markOpen("failure", detail: ["step": "pass"])
-        }
-        // With a controls reference the chips are fed by it; the live pass drives the live view only.
-        if self.controlsPath == nil, self.controlsFedID != id {
-          self.controlsFedID = id
-          if let pass = outcome.pass { self.controls?.passArrived(pass) } else { self.controls?.passUnavailable() }
         }
         if let live = outcome.liveURL {
           // The viewer chose another tile while the exchange ran: the live view waits for the next tap.

@@ -101,6 +101,26 @@ public enum ControlsPreview {
     }
   }
 
+  /// The fresh list the expanded notification takes (and every re-list): the same GET, the device credential as the
+  /// bearer. 401 and 403 are the credential (a 401 is reported to `onCredentialRefused`, once, no retry); any other
+  /// refusal, an old hub or a network failure is "not now".
+  public static func list(
+    path: String, credentials: ApiCredentials, transport: CameraControls.Transport,
+    onCredentialRefused: CredentialRefusedHandler? = nil,
+    completion: @escaping (Swift.Result<CameraControls.Preview, CameraControls.Failure>) -> Void
+  ) {
+    guard let request = request(path: path, credentials: credentials) else { return completion(.failure(.unavailable)) }
+    transport.send(request) { response in
+      switch outcome(for: response) {
+      case .preview(let preview): completion(.success(preview))
+      case .refused(let status, _) where status == 401 || status == 403:
+        HubRefusal.of(status: status, body: response.body).reportRefusal(token: credentials.token, to: onCredentialRefused)
+        completion(.failure(.unauthorized))
+      default: completion(.failure(.unavailable))
+      }
+    }
+  }
+
   public enum Result: Equatable {
     case stored(entries: Int)
     case skipped(reason: String)
