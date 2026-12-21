@@ -55,6 +55,7 @@ const pills: readonly GalleryEntry[] = [
   },
   { file: `${F}StatusPill.tsx`, component: 'StatusPill', variant: 'small', state: 'custom-label', render: () => <Hug><StatusPill status="online" size="sm" label="3 nodes up" /></Hug> },
   { file: `${F}MediaBadge.tsx`, component: 'MediaBadge', variant: 'static', state: 'default', render: () => <Hug><MediaBadge label="00:42" /></Hug> },
+  { file: `${F}MediaBadge.tsx`, component: 'MediaBadge', variant: 'static', state: 'live', render: () => <Hug><MediaBadge label="Live" tone="live" /></Hug> },
   { file: `${F}MediaBadge.tsx`, component: 'MediaBadge', variant: 'button', state: 'default', render: () => <Hug><MediaBadge label="Save" icon={Download} onPress={noop} /></Hug> },
   { file: `${F}MediaBadge.tsx`, component: 'MediaBadge', variant: 'button', state: 'active', render: () => <Hug><MediaBadge label="Starred" icon={Star} active onPress={noop} /></Hug> },
 ]

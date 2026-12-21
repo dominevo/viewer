@@ -5479,7 +5479,9 @@
         "deleteTitle": "Eliminare questo elemento ({{kind}})?",
         "deleteBody": "Il file viene rimosso dall'hub per tutti gli utenti di questa notifica. Gli altri file restano.",
         "saved": "{{kind}} salvato su questo dispositivo",
-        "deleted": "{{kind}} eliminato"
+        "deleted": "{{kind}} eliminato",
+        "saveFailed": "Impossibile salvare questo elemento ({{kind}})",
+        "deleteFailed": "Impossibile eliminare questo elemento ({{kind}})"
       }
     },
     "wall": {

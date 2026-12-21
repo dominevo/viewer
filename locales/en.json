@@ -5479,7 +5479,9 @@
         "deleteTitle": "Delete this {{kind}}?",
         "deleteBody": "The file is removed from the hub for every user of this notification. The other files stay.",
         "saved": "{{kind}} saved to this device",
-        "deleted": "{{kind}} deleted"
+        "deleted": "{{kind}} deleted",
+        "saveFailed": "Could not save this {{kind}}",
+        "deleteFailed": "Could not delete this {{kind}}"
       }
     },
     "wall": {

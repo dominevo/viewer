@@ -8,7 +8,7 @@
  * `MediaViewer`, paged through the recorded files.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from 'react-native'
 import { Image } from 'expo-image'
 import Video, { type VideoRef } from 'react-native-video'
 import { useTranslation } from 'react-i18next'
@@ -63,7 +63,7 @@ export interface MediaGalleryProps {
   readonly canDelete: boolean
   readonly onShare: (item: GalleryItem) => void | Promise<void>
   readonly onSave: (item: GalleryItem) => void | Promise<void>
-  /** Remove the file from the hub. A rejection is logged and no "deleted" notice is raised. */
+  /** Remove the file from the hub. A rejection is logged, raises a "could not delete" notice and keeps the file in place. */
   readonly onDelete: (item: GalleryItem) => void | Promise<void>
   readonly onRetry: () => void
   /** The live view was tapped. */
@@ -119,6 +119,7 @@ export function MediaGallery(props: MediaGalleryProps): React.JSX.Element {
         await onDelete(item)
       } catch (error) {
         log.warn('media-gallery', 'delete failed', { itemId: item.id, error: String(error) })
+        notice({ title: t('v2.kit.gallery.deleteFailed', { kind: name }) })
         return
       }
       setPickedId(next)
@@ -133,6 +134,7 @@ export function MediaGallery(props: MediaGalleryProps): React.JSX.Element {
         await onSave(item)
       } catch (error) {
         log.warn('media-gallery', 'save failed', { itemId: item.id, error: String(error) })
+        notice({ title: t('v2.kit.gallery.saveFailed', { kind: kindName(item) }) })
         return
       }
       notice({ title: t('v2.kit.gallery.saved', { kind: kindName(item) }) })
@@ -269,6 +271,8 @@ function GalleryPane({ item, posterUrl, posterHeaders, index, total, kindName, o
               style={StyleSheet.absoluteFill}
               contentFit={item.kind === 'crop' ? 'contain' : 'cover'}
               cachePolicy="memory-disk"
+              // A GIF plays by itself, looping (expo-image's animated-image default, stated so it cannot regress); it has no sound.
+              autoplay={item.kind === 'gif'}
             />
           ) : null}
           {item.kind === 'clip' ? <ClipPlayer item={item} /> : null}
@@ -288,7 +292,7 @@ function GalleryPane({ item, posterUrl, posterHeaders, index, total, kindName, o
           ) : null}
         </>
       )}
-      <MediaBadge label={kindName} icon={KindIcon} style={styles.badgeLeft} />
+      <MediaBadge label={kindName} icon={KindIcon} tone={item.kind === 'live' ? 'live' : 'default'} style={styles.badgeLeft} />
       {total > 1 ? <MediaBadge label={t('v2.kit.gallery.counter', { n: index + 1, total })} style={styles.badgeRight} /> : null}
       {canStepCarousel(index, -1, total) ? <Arrow side="left" label={t('v2.kit.gallery.previous')} onPress={() => onStep(-1)} /> : null}
       {canStepCarousel(index, 1, total) ? <Arrow side="right" label={t('v2.kit.gallery.next')} onPress={() => onStep(1)} /> : null}
@@ -448,7 +452,7 @@ interface GalleryStripProps {
 }
 
 function GalleryStrip({ ordered, selectedId, index, onSelect, kindName }: GalleryStripProps): React.JSX.Element {
-  const scroller = useRef<ScrollView | null>(null)
+  const scroller = useRef<ScrollViewInstance>(null)
   useEffect(() => {
     scroller.current?.scrollTo({ x: Math.max(0, index * (FILE_TILE_WIDTH + SPACING.md) - FILE_TILE_WIDTH), animated: true })
   }, [index])

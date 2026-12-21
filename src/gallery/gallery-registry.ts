@@ -1,5 +1,6 @@
 import { ACTION_ENTRIES } from './entries/actions.js'
 import { DATA_ENTRIES } from './entries/data.js'
+import { MEDIA_ENTRIES } from './entries/media.js'
 import { PLAYER_ENTRIES } from './entries/player.js'
 import { ROW_ENTRIES } from './entries/rows.js'
 import { SHEET_ENTRIES } from './entries/sheets.js'
@@ -12,7 +13,7 @@ export const GALLERY_SECTIONS: readonly GallerySection[] = [
   { id: 'rows', entries: ROW_ENTRIES },
   { id: 'data', entries: DATA_ENTRIES },
   { id: 'sheets', entries: SHEET_ENTRIES },
-  { id: 'player', entries: PLAYER_ENTRIES },
+  { id: 'player', entries: [...PLAYER_ENTRIES, ...MEDIA_ENTRIES] },
   { id: 'tiles', entries: TILE_ENTRIES },
 ]
 

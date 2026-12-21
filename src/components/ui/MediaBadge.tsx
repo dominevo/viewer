@@ -20,6 +20,8 @@ export interface MediaBadgeProps {
   readonly onPress?: () => void
   /** A switch that is on: accent fill. */
   readonly active?: boolean
+  /** `live` tints the icon and text with the live colour (a live view); `default` is the foreground. */
+  readonly tone?: 'default' | 'live'
   readonly accessibilityLabel?: string
   /** Layout only. */
   readonly style?: StyleProp<ViewStyle>
@@ -34,13 +36,14 @@ export function MediaBadge({
   icon: Icon,
   onPress,
   active = false,
+  tone = 'default',
   accessibilityLabel,
   style,
   testID,
 }: MediaBadgeProps): React.JSX.Element {
   const { colors } = useTheme()
   const fill = active ? colors.primary : mediaScrim(colors)
-  const ink = active ? colors.primaryForeground : colors.foreground
+  const ink = active ? colors.primaryForeground : tone === 'live' ? colors.live : colors.foreground
   const body = (
     <>
       {Icon !== undefined ? <Icon size={ICON_SIZE} color={ink} /> : null}
