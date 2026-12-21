@@ -13,6 +13,7 @@
 
 export { default as Activity } from 'lucide-react-native/icons/activity'
 export { default as AirVent } from 'lucide-react-native/icons/air-vent'
+export { default as AlignLeft } from 'lucide-react-native/icons/align-left'
 export { default as AlarmSmoke } from 'lucide-react-native/icons/alarm-smoke'
 export { default as Aperture } from 'lucide-react-native/icons/aperture'
 export { default as ArrowDown } from 'lucide-react-native/icons/arrow-down'
