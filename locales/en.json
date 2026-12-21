@@ -5481,7 +5481,8 @@
         "saved": "{{kind}} saved to this device",
         "deleted": "{{kind}} deleted",
         "saveFailed": "Could not save this {{kind}}",
-        "deleteFailed": "Could not delete this {{kind}}"
+        "deleteFailed": "Could not delete this {{kind}}",
+        "shareFailed": "Could not share this {{kind}}"
       }
     },
     "wall": {

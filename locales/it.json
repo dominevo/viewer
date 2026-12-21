@@ -5481,7 +5481,8 @@
         "saved": "{{kind}} salvato su questo dispositivo",
         "deleted": "{{kind}} eliminato",
         "saveFailed": "Impossibile salvare questo elemento ({{kind}})",
-        "deleteFailed": "Impossibile eliminare questo elemento ({{kind}})"
+        "deleteFailed": "Impossibile eliminare questo elemento ({{kind}})",
+        "shareFailed": "Impossibile condividere questo elemento ({{kind}})"
       }
     },
     "wall": {

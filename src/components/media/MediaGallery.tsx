@@ -61,6 +61,7 @@ export interface MediaGalleryProps {
   readonly load: GalleryLoad
   /** The signed-in person may delete files. Without it Delete is not drawn. */
   readonly canDelete: boolean
+  /** A rejection is logged and raises a "could not share" notice. */
   readonly onShare: (item: GalleryItem) => void | Promise<void>
   readonly onSave: (item: GalleryItem) => void | Promise<void>
   /** Remove the file from the hub. A rejection is logged, raises a "could not delete" notice and keeps the file in place. */
@@ -142,9 +143,21 @@ export function MediaGallery(props: MediaGalleryProps): React.JSX.Element {
     [kindName, notice, onSave, t],
   )
 
+  const share = useCallback(
+    async (item: GalleryItem): Promise<void> => {
+      try {
+        await onShare(item)
+      } catch (error) {
+        log.warn('media-gallery', 'share failed', { itemId: item.id, error: String(error) })
+        notice({ title: t('v2.kit.gallery.shareFailed', { kind: kindName(item) }) })
+      }
+    },
+    [kindName, notice, onShare, t],
+  )
+
   const perform = (id: GalleryActionId): void => {
     if (selected === null) return
-    if (id === 'share') void onShare(selected)
+    if (id === 'share') void share(selected)
     else if (id === 'save') void save(selected)
     else if (id === 'delete') void remove(selected)
     else {

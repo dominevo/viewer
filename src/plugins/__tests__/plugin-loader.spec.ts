@@ -60,6 +60,11 @@ describe('evaluatePlugin', () => {
     }
   })
 
+  it('accepts a bundle built for the previous host API (18) on host 19', () => {
+    const r = evaluatePlugin('module.exports.default = function R() {}; module.exports.hostApi = 18', deps().require)
+    expect(r.status).toBe('ok')
+  })
+
   it('refuses a bundle built for a newer host API', () => {
     const r = evaluatePlugin('module.exports.default = function R() {}; module.exports.hostApi = 20', deps().require)
     expect(r).toEqual({ status: 'host-mismatch', required: 20, host: 19 })
