@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.190',
+    date: '2026-12-21',
+    notes: {
+      en: [
+        'New Calendar app: month, week, day and agenda for the hub calendars.',
+        'Create, edit and delete calendar events from the phone.',
+        'Plugins can show a notification gallery: snapshots, clips and audio.',
+      ],
+      it: [
+        'Nuova app Calendario: mese, settimana, giorno e agenda dei calendari dell\'hub.',
+        'Crea, modifica ed elimina eventi del calendario dal telefono.',
+        'I plugin possono mostrare una galleria della notifica: foto, clip e audio.',
+      ],
+    },
+  },
+  {
     version: '0.1.189',
     date: '2026-12-21',
     notes: {
