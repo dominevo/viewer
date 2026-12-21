@@ -59,6 +59,8 @@ export interface TimeGridProps {
 export const TIME_GRID_GUTTER = 48
 export const TIME_GRID_HOUR_HEIGHT = 40
 const NOW_DOT = 8
+/** Room above midnight's line so the label centred on a line (and the first one after a scroll) is never cut. */
+const TOP_INSET = SPACING.md
 /** A block shorter than this draws its title only. */
 const DETAIL_MIN_HEIGHT = 44
 
@@ -109,8 +111,8 @@ export function TimeGrid({
           ))}
         </View>
       ) : null}
-      <ScrollView ref={scrollRef} style={styles.scroll} contentContainerStyle={{ height: bodyHeight }} showsVerticalScrollIndicator={false}>
-        <View style={styles.body}>
+      <ScrollView ref={scrollRef} style={styles.scroll} contentContainerStyle={{ height: bodyHeight + TOP_INSET }} showsVerticalScrollIndicator={false}>
+        <View style={[styles.body, { paddingTop: TOP_INSET }]}>
           <View style={{ width: TIME_GRID_GUTTER, height: bodyHeight }}>
             {Array.from({ length: 24 }, (_, hour) => (
               <Text key={hour} style={[styles.hour, TABULAR, { top: hour * hourHeight - 6, color: colors.foregroundSubtle }]}>
@@ -179,5 +181,5 @@ const styles = StyleSheet.create({
   blockDetail: { fontSize: TYPOGRAPHY.size.xs },
   now: { position: 'absolute', left: 0, right: 0, height: 1 },
   nowDot: { position: 'absolute', left: -NOW_DOT / 2, top: -NOW_DOT / 2 + 0.5, width: NOW_DOT, height: NOW_DOT, borderRadius: NOW_DOT / 2 },
-  empty: { position: 'absolute', left: TIME_GRID_GUTTER, right: 0, top: 0 },
+  empty: { position: 'absolute', left: TIME_GRID_GUTTER, right: 0, top: TOP_INSET },
 })

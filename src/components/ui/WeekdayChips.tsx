@@ -9,7 +9,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { hapticTap } from '../../lib/haptics.js'
 import { useDateLocale, weekdayInitials } from '../../lib/date-locale.js'
 import { useTheme } from '../../theme/theme-provider.js'
-import { CONTROL, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
+import { CONTROL, controlHitSlop, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 import { toggleMember } from './chip-selection-model.js'
 
 /** 0 = Monday .. 6 = Sunday. */
@@ -44,6 +44,7 @@ export function WeekdayChips({ selected, onChange, min = 0, testID }: WeekdayChi
             accessibilityRole="button"
             accessibilityLabel={names[day]}
             accessibilityState={{ selected: on }}
+            hitSlop={controlHitSlop(CONTROL.md)}
             onPress={() => {
               hapticTap()
               onChange(toggleMember(selected, day, WEEKDAY_INDEXES, min))
@@ -59,7 +60,8 @@ export function WeekdayChips({ selected, onChange, min = 0, testID }: WeekdayChi
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', justifyContent: 'space-between', gap: SPACING.md },
-  chip: { width: CONTROL.lg, height: CONTROL.lg, borderRadius: CONTROL.lg / 2, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  row: { flexDirection: 'row', justifyContent: 'space-between', gap: SPACING.sm },
+  // Sized from the row: seven equal slots, round (square by aspectRatio), never wider than the touch floor.
+  chip: { flex: 1, maxWidth: CONTROL.lg, aspectRatio: 1, borderRadius: CONTROL.lg / 2, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   letter: { fontSize: TYPOGRAPHY.size.md, fontWeight: TYPOGRAPHY.weight.bold },
 })
