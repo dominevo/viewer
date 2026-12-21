@@ -554,6 +554,8 @@ const DEVICES_WIDGET_KEYS = [
   "devicesParamTitle",
   "devicesParamDevices",
   "devicesParamContainer",
+  "devicesParamContainerDescription",
+  "devicesContainerType",
   "devicesParamDensity",
   "devicesDensityCompact",
   "devicesDensityExtended",

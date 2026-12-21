@@ -13,9 +13,37 @@ public enum DevicePickerIcon {
   /// Pixels per side; the catalogue's 24-unit box is scaled to it.
   public static let side = 96
 
+  /// The PNG per key, drawn once per extension process: a picker with a hundred rows would rasterise a hundred icons
+  /// on every opening otherwise. A key that cannot be drawn is remembered too, so it is logged once.
+  private final class Memo: @unchecked Sendable {
+    private let lock = NSLock()
+    private var drawn: [String: Data?] = [:]
+
+    func lookup(_ key: String) -> Data?? {
+      lock.lock()
+      defer { lock.unlock() }
+      return drawn[key]
+    }
+
+    func remember(_ key: String, _ data: Data?) {
+      lock.lock()
+      drawn[key] = .some(data)
+      lock.unlock()
+    }
+  }
+
+  private static let memo = Memo()
+
   /// The PNG for a key, or nil: silently for no key (a list cached before icons were read), logged for a key the catalogue does not have.
   public static func png(key: String?, log: PushKitLog?) -> Data? {
     guard let key else { return nil }
+    if let known = memo.lookup(key) { return known }
+    let data = draw(key: key, log: log)
+    memo.remember(key, data)
+    return data
+  }
+
+  private static func draw(key: String, log: PushKitLog?) -> Data? {
     guard let path = CatalogIcons.paths[key] else {
       log?.warning("device picker icon unknown", ["key": key])
       return nil

@@ -102,7 +102,10 @@ enum DevicePicker {
   }
 
   /// The offered entries as sections (a container with its children; the rest on their own), and the slot they belong to.
-  static func groups(in container: ContainerEntity? = nil) async -> [(title: String?, devices: [DeviceEntity])] {
+  /// What this extension process last listed: a keystroke in the search filters it and never reads the hub.
+  static let memo = DevicePickerMemo()
+
+  static func groups(in container: ContainerEntity? = nil, policy: DevicePickerPolicy = .refresh) async -> [(title: String?, devices: [DeviceEntity])] {
     let (access, slot) = context(trace: "device picker")
     guard let slot else {
       DesignHub.log.warning("device picker no slot", [:])
@@ -110,7 +113,8 @@ enum DevicePicker {
       return []
     }
     let entries = await DevicePickerCatalog.entries(
-      credentials: access?.credentials, slot: slot, http: URLSessionHTTP(), cache: DevicePickerStore.appGroup(), log: DesignHub.log)
+      credentials: access?.credentials, slot: slot, http: URLSessionHTTP(), cache: DevicePickerStore.appGroup(), log: DesignHub.log,
+      policy: policy, memo: memo)
     let containerId = container.flatMap { DevicePick(id: $0.id) }.flatMap { $0.slot == slot ? $0.deviceId : nil }
     return DevicePickerCatalog.groups(DevicePickerCatalog.entries(entries, in: containerId)).map { group in
       (group.title, group.entries.map { DeviceEntity(pick: DevicePick(slot: slot, deviceId: $0.id), name: $0.name, iconPNG: DevicePickerIcon.png(key: $0.icon, log: DesignHub.log)) })
@@ -122,15 +126,18 @@ enum DevicePicker {
     let (access, slot) = context(trace: "container picker")
     guard let slot else { return [] }
     let entries = await DevicePickerCatalog.entries(
-      credentials: access?.credentials, slot: slot, http: URLSessionHTTP(), cache: DevicePickerStore.appGroup(), log: DesignHub.log)
+      credentials: access?.credentials, slot: slot, http: URLSessionHTTP(), cache: DevicePickerStore.appGroup(), log: DesignHub.log,
+      memo: memo)
     return DevicePickerCatalog.containers(entries).map {
       ContainerEntity(pick: DevicePick(slot: slot, deviceId: $0.id), name: $0.name, iconPNG: DevicePickerIcon.png(key: $0.icon, log: DesignHub.log))
     }
   }
 
   /// `container` only narrows what is offered: a pick already made is resolved by id and stays whatever the filter says.
-  static func collection(in container: ContainerEntity?, where keep: (DeviceEntity) -> Bool) async -> IntentItemCollection<DeviceEntity> {
-    let sections = await groups(in: container).compactMap { group -> IntentItemSection<DeviceEntity>? in
+  static func collection(
+    in container: ContainerEntity?, policy: DevicePickerPolicy, where keep: (DeviceEntity) -> Bool
+  ) async -> IntentItemCollection<DeviceEntity> {
+    let sections = await groups(in: container, policy: policy).compactMap { group -> IntentItemSection<DeviceEntity>? in
       let items = group.devices.filter(keep).map { IntentItem($0) }
       guard !items.isEmpty else { return nil }
       guard let title = group.title else { return IntentItemSection(items: items) }
@@ -152,21 +159,22 @@ struct DeviceQuery: EntityQuery, EntityStringQuery {
     let (access, slot) = DevicePicker.context(trace: "device picker lookup")
     let names = await DevicePickerCatalog.resolve(
       picked: identifiers, credentials: access?.credentials, slot: slot, http: URLSessionHTTP(),
-      cache: DevicePickerStore.appGroup(), log: DesignHub.log)
+      cache: DevicePickerStore.appGroup(), log: DesignHub.log, memo: DevicePicker.memo)
     return identifiers.map { id in
       guard let pick = DevicePick(id: id), let name = names[pick] else { return DeviceEntity(id: id) }
       return DeviceEntity(pick: pick, name: name)
     }
   }
 
-  /// The search matches the whole name, so a container's name finds its children and a child's name finds it.
+  /// The search matches the whole name, so a container's name finds its children and a child's name finds it. It filters
+  /// the list already at hand and never reads the hub: it runs on every keystroke.
   func entities(matching string: String) async throws -> IntentItemCollection<DeviceEntity> {
-    await DevicePicker.collection(in: container) { $0.name.localizedCaseInsensitiveContains(string) }
+    await DevicePicker.collection(in: container, policy: .search) { $0.name.localizedCaseInsensitiveContains(string) }
   }
 
   /// One section per container, listing its children; the devices that group nothing sit in their own section.
   func suggestedEntities() async throws -> IntentItemCollection<DeviceEntity> {
-    await DevicePicker.collection(in: container) { _ in true }
+    await DevicePicker.collection(in: container, policy: .refresh) { _ in true }
   }
 }
 
@@ -174,7 +182,8 @@ struct DevicesWidgetIntent: WidgetConfigurationIntent {
   static let title: LocalizedStringResource = "Devices widget"
 
   @Parameter(title: "Title", default: "") var name: String
-  @Parameter(title: "Container") var container: ContainerEntity?
+  @Parameter(title: "Filter by container", description: "Only narrows the device list offered below; it does not change what the widget shows.")
+  var container: ContainerEntity?
   @Parameter(title: "Devices") var devices: [DeviceEntity]?
   @Parameter(title: "Density", default: .extended) var density: DevicesDensityOption
   @Parameter(title: "Accent", default: .dominevo) var accent: CalendarAccentOption
@@ -197,7 +206,8 @@ struct DevicesWidgetIntent: WidgetConfigurationIntent {
 struct DeviceWidgetIntent: WidgetConfigurationIntent {
   static let title: LocalizedStringResource = "Device widget"
 
-  @Parameter(title: "Container") var container: ContainerEntity?
+  @Parameter(title: "Filter by container", description: "Only narrows the device list offered below; it does not change what the widget shows.")
+  var container: ContainerEntity?
   @Parameter(title: "Device") var device: DeviceEntity?
   @Parameter(title: "Accent", default: .dominevo) var accent: CalendarAccentOption
   @Parameter(title: "Background", default: .system) var background: CalendarBackgroundOption

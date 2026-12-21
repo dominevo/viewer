@@ -6198,7 +6198,9 @@
         "devicesIntentName": "Widget dispositivi",
         "devicesParamTitle": "Titolo",
         "devicesParamDevices": "Dispositivi",
-        "devicesParamContainer": "Contenitore",
+        "devicesParamContainer": "Filtra per contenitore",
+        "devicesParamContainerDescription": "Restringe solo l'elenco di dispositivi proposto sotto; non cambia ciò che mostra il widget.",
+        "devicesContainerType": "Contenitore",
         "devicesParamDensity": "Densità",
         "devicesDensityCompact": "Compatta",
         "devicesDensityExtended": "Estesa"

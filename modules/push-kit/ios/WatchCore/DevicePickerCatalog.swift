@@ -93,10 +93,34 @@ extension DevicePickerCatalog {
 public struct DevicePickerFile: Codable, Equatable, Sendable {
   public var slot: String?
   public var entries: [DevicePickerEntry]
+  /// When the hub gave this list. Optional so a file written before it was kept still decodes; such a file is stale.
+  public var fetchedAt: Date?
 
-  public init(slot: String? = nil, entries: [DevicePickerEntry] = []) {
+  public init(slot: String? = nil, entries: [DevicePickerEntry] = [], fetchedAt: Date? = nil) {
     self.slot = slot
     self.entries = entries
+    self.fetchedAt = fetchedAt
+  }
+}
+
+/// The list this extension process last used, per slot, so a keystroke in the search never reads the file or the hub.
+public final class DevicePickerMemo: @unchecked Sendable {
+  private let lock = NSLock()
+  private var files: [String: DevicePickerFile] = [:]
+
+  public init() {}
+
+  func file(slot: String) -> DevicePickerFile? {
+    lock.lock()
+    defer { lock.unlock() }
+    return files[slot]
+  }
+
+  func remember(_ file: DevicePickerFile) {
+    guard let slot = file.slot else { return }
+    lock.lock()
+    files[slot] = file
+    lock.unlock()
   }
 }
 
@@ -134,7 +158,17 @@ public struct DevicePickerStore: DevicePickerCache {
 
 /// Where the offered devices came from.
 public enum DevicePickerOrigin: String, Sendable {
-  case hub, cache, none
+  /// `fresh`: the cache was written within the freshness window, so the hub was not asked.
+  case hub, cache, fresh, none
+}
+
+/// How a read may use what it already has.
+public enum DevicePickerPolicy: Sendable {
+  /// Opening the picker or resolving picks: a list younger than the freshness window is served; otherwise the hub is
+  /// read, and the last list is the fallback when it fails.
+  case refresh
+  /// Typing in the search: the list already in memory or in the cache, whatever its age; the hub only when there is none.
+  case search
 }
 
 public struct DevicePickerResult: Equatable, Sendable {
@@ -143,6 +177,9 @@ public struct DevicePickerResult: Equatable, Sendable {
 }
 
 public enum DevicePickerCatalog {
+  /// How long a cached list is served without asking the hub again.
+  public static let freshWindow: TimeInterval = 60
+
   /// The devices to offer. The hub is read first (`listSections`, then the names through `getTiles`); when it cannot be
   /// read, the last list it gave. A hub that answers "no devices" is believed: the list is empty, not the stale one.
   /// Cameras are not offered (a camera tile has no command to run). Every way to a smaller or empty list is logged with a
@@ -150,21 +187,38 @@ public enum DevicePickerCatalog {
   /// `slot` is the credential slot the widget reads under: the cache is written and offered only under it.
   public static func entries(
     credentials: ApiCredentials?, slot: String?, http: HTTPSending, cache: DevicePickerCache?, log: PushKitLog?,
-    languages: [String] = Locale.preferredLanguages
+    languages: [String] = Locale.preferredLanguages, policy: DevicePickerPolicy = .refresh, memo: DevicePickerMemo? = nil,
+    now: Date = Date()
   ) async -> [DevicePickerEntry] {
-    await read(credentials: credentials, slot: slot, http: http, cache: cache, log: log, languages: languages).entries
+    await read(
+      credentials: credentials, slot: slot, http: http, cache: cache, log: log, languages: languages, policy: policy,
+      memo: memo, now: now
+    ).entries
   }
 
   public static func read(
     credentials: ApiCredentials?, slot: String?, http: HTTPSending, cache: DevicePickerCache?, log: PushKitLog?,
-    languages: [String] = Locale.preferredLanguages
+    languages: [String] = Locale.preferredLanguages, policy: DevicePickerPolicy = .refresh, memo: DevicePickerMemo? = nil,
+    now: Date = Date()
   ) async -> DevicePickerResult {
+    if let held = held(slot: slot, cache: cache, memo: memo) {
+      switch policy {
+      case .search where !held.entries.isEmpty:
+        return DevicePickerResult(entries: held.entries, origin: .cache)
+      case .refresh, .search:
+        if let at = held.fetchedAt, (0..<freshWindow).contains(now.timeIntervalSince(at)) {
+          return DevicePickerResult(entries: held.entries, origin: .fresh)
+        }
+      }
+    }
     let read = await readHub(credentials: credentials, http: http, languages: languages)
     switch read {
     case .entries(let entries):
       if entries.isEmpty { log?.info("device picker hub has no devices", [:]) }
       if let slot {
-        cache?.save(DevicePickerFile(slot: slot, entries: entries))
+        let file = DevicePickerFile(slot: slot, entries: entries, fetchedAt: now)
+        cache?.save(file)
+        memo?.remember(file)
       } else {
         log?.warning("device picker not cached", ["reason": "no-slot"])
       }
@@ -184,9 +238,10 @@ public enum DevicePickerCatalog {
   /// configuration is never emptied. The cache is not rewritten by an unreadable hub.
   public static func resolve(
     picked: [String], credentials: ApiCredentials?, slot: String?, http: HTTPSending, cache: DevicePickerCache?,
-    log: PushKitLog?, languages: [String] = Locale.preferredLanguages
+    log: PushKitLog?, languages: [String] = Locale.preferredLanguages, memo: DevicePickerMemo? = nil, now: Date = Date()
   ) async -> [DevicePick: String] {
-    let result = await read(credentials: credentials, slot: slot, http: http, cache: cache, log: log, languages: languages)
+    let result = await read(
+      credentials: credentials, slot: slot, http: http, cache: cache, log: log, languages: languages, memo: memo, now: now)
     var names: [DevicePick: String] = [:]
     if let slot { for entry in result.entries { names[DevicePick(slot: slot, deviceId: entry.id)] = entry.name } }
     var found: [DevicePick: String] = [:]
@@ -203,6 +258,16 @@ public enum DevicePickerCatalog {
       log?.flush()
     }
     return found
+  }
+
+  /// The list already at hand under this slot, the process memo before the file; the file is remembered when it is read.
+  /// Quiet: a list of another hub is the hub read's business to log.
+  private static func held(slot: String?, cache: DevicePickerCache?, memo: DevicePickerMemo?) -> DevicePickerFile? {
+    guard let slot else { return nil }
+    if let remembered = memo?.file(slot: slot) { return remembered }
+    guard let file = cache?.load(), file.slot == slot else { return nil }
+    memo?.remember(file)
+    return file
   }
 
   /// The cached list, only when it was written under this slot; otherwise nothing, with the reason.

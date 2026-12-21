@@ -341,4 +341,78 @@ final class DevicePickerCatalogTests: XCTestCase {
     XCTAssertFalse(source.lowercased().contains("fill"), "no entry is meant to be filled")
     XCTAssertFalse(CatalogIcons.paths.isEmpty)
   }
+
+  // MARK: Freshness and search (planning#1429)
+
+  private let t0 = Date(timeIntervalSince1970: 1_000_000)
+
+  private func cached(at: Date?, _ entries: [DevicePickerEntry] = [DevicePickerEntry(id: 4, name: "Kitchen")]) -> MemoryCache {
+    let cache = MemoryCache(entries)
+    cache.file.fetchedAt = at
+    return cache
+  }
+
+  private func read(
+    _ hub: FakeHub, cache: MemoryCache, policy: DevicePickerPolicy, memo: DevicePickerMemo? = nil, now: Date
+  ) async -> DevicePickerResult {
+    await DevicePickerCatalog.read(
+      credentials: credentials, slot: "hub-a", http: hub, cache: cache, log: log, languages: ["en"], policy: policy, memo: memo, now: now)
+  }
+
+  func testAFreshCacheIsServedWithoutAskingTheHub() async {
+    let hub = FakeHub([])
+    let result = await read(hub, cache: cached(at: t0), policy: .refresh, now: t0.addingTimeInterval(30))
+    XCTAssertEqual(result.entries.map(\.id), [4])
+    XCTAssertEqual(result.origin, .fresh)
+    XCTAssertTrue(hub.requests.isEmpty)
+  }
+
+  func testAStaleOrOldFormatCacheReadsTheHub() async {
+    for written in [t0, nil] {
+      let hub = FakeHub([sections(devices: [5]), tiles([(5, "Hall")])])
+      let cache = cached(at: written)
+      let result = await read(hub, cache: cache, policy: .refresh, now: t0.addingTimeInterval(61))
+      XCTAssertEqual(result.entries.map(\.id), [5], "stamped past the window, or not stamped at all")
+      XCTAssertEqual(result.origin, .hub)
+      XCTAssertEqual(hub.requests.count, 2)
+      XCTAssertEqual(cache.file.fetchedAt, t0.addingTimeInterval(61), "the hub's list is stamped")
+    }
+  }
+
+  func testAStaleCacheIsStillTheFallbackWhenTheHubFails() async {
+    let result = await read(FakeHub([]), cache: cached(at: t0), policy: .refresh, now: t0.addingTimeInterval(600))
+    XCTAssertEqual(result.entries.map(\.id), [4])
+    XCTAssertEqual(result.origin, .cache)
+  }
+
+  func testASearchWithAMemoNeverReadsTheHub() async {
+    let memo = DevicePickerMemo()
+    let hub = FakeHub([sections(devices: [5]), tiles([(5, "Hall")])])
+    let opened = await read(hub, cache: cached(at: nil), policy: .refresh, memo: memo, now: t0)
+    XCTAssertEqual(opened.origin, .hub)
+    let requests = hub.requests.count
+    for _ in 0..<3 {
+      let typed = await read(hub, cache: cached(at: nil, []), policy: .search, memo: memo, now: t0.addingTimeInterval(3_600))
+      XCTAssertEqual(typed.entries.map(\.id), [5], "the memo answers, however old, even over an empty file")
+      XCTAssertEqual(typed.origin, .cache)
+    }
+    XCTAssertEqual(hub.requests.count, requests)
+  }
+
+  func testASearchWithoutAMemoUsesTheCacheFileAndOnlyThenTheHub() async {
+    let memo = DevicePickerMemo()
+    let hub = FakeHub([sections(devices: [5]), tiles([(5, "Hall")])])
+    let fromFile = await read(hub, cache: cached(at: nil), policy: .search, memo: memo, now: t0)
+    XCTAssertEqual(fromFile.entries.map(\.id), [4])
+    XCTAssertTrue(hub.requests.isEmpty, "an old-format file still serves a search")
+    let nothing = await read(hub, cache: cached(at: nil, []), policy: .search, memo: DevicePickerMemo(), now: t0)
+    XCTAssertEqual(nothing.entries.map(\.id), [5], "no list anywhere: the hub is read")
+    XCTAssertEqual(nothing.origin, .hub)
+  }
+
+  func testAnOldFileWithoutATimestampDecodes() throws {
+    let file = try JSONDecoder().decode(DevicePickerFile.self, from: Data(#"{"slot":"hub-a","entries":[{"id":4,"name":"Kitchen"}]}"#.utf8))
+    XCTAssertNil(file.fetchedAt)
+    XCTAssertEqual(file.entries.map(\.id), [4])
+  }
 }
