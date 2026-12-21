@@ -272,8 +272,12 @@ final class NotificationService: UNNotificationServiceExtension {
     }
     let read = ControlsPreviewRead()
     let log = self.log
-    ControlsPreview.fetch(path: path, credentials: credentials, transport: URLSessionControlsTransport(), cache: cache) { result in
+    ControlsPreview.fetch(
+      path: path, version: payload.controlsGrantVersion, credentials: credentials, transport: URLSessionControlsTransport(),
+      cache: cache
+    ) { result in
       switch result {
+      case .cached: log.info("controls preview cached", ["version": "known"])
       case .stored(let entries): log.info("controls preview stored", ["entries": entries])
       case .skipped(let reason): log.info("controls preview skipped", ["reason": reason])
       }

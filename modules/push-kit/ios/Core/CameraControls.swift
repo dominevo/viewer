@@ -133,19 +133,44 @@ public enum CameraControls {
     public let deviceID: Int
     public let entries: [Entry]
     public let listedAt: Date
+    /// The hub's hash of the state-free list; nil when the answer carried none (never cached then).
+    public let version: String?
+
+    public init(deviceID: Int, entries: [Entry], listedAt: Date, version: String? = nil) {
+      self.deviceID = deviceID
+      self.entries = entries
+      self.listedAt = listedAt
+      self.version = version
+    }
+
+    /// The same list with every `state` dropped: what the cache stores.
+    public var stateFree: Preview {
+      Preview(
+        deviceID: deviceID,
+        entries: entries.map { entry in
+          guard case .device(let device) = entry else { return entry }
+          return .device(
+            DeviceEntry(
+              deviceID: device.deviceID, name: device.name, family: device.family, iconKey: device.iconKey, state: nil,
+              control: device.control, confirm: device.confirm))
+        },
+        listedAt: listedAt, version: version)
+    }
   }
 
   private struct PreviewPayload: Decodable {
     let deviceId: Int
     let items: [Lossy<WireEntry>]
     let listedAt: Double
+    let version: String?
   }
 
   public static func parsePreview(_ body: Data) -> Preview? {
     guard let payload = try? JSONDecoder().decode(PreviewPayload.self, from: body) else { return nil }
     return Preview(
       deviceID: payload.deviceId, entries: payload.items.compactMap { $0.value?.entry },
-      listedAt: Date(timeIntervalSince1970: payload.listedAt / 1000))
+      listedAt: Date(timeIntervalSince1970: payload.listedAt / 1000),
+      version: payload.version.flatMap { ControlsGrant.isVersion($0) ? $0 : nil })
   }
 
   /// nil when the body is not a run answer. An unknown refusal reason reads as `unavailable`.

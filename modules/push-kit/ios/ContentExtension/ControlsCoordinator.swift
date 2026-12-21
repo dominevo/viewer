@@ -27,8 +27,11 @@ final class ControlsCoordinator {
   private var arm = ConfirmArm()
   private var running: Set<String> = []
   private var degraded = false
-  /// The chips are a stored picture until the first list of this open answers; a tap waits for it.
-  private var freshListAnswered = true
+  /// The list version the chips were drawn from (cache or hub), and whether the cache supplied them.
+  private var cachedVersion: String?
+  private var drawnFromCache = false
+  /// Where a list the hub answered with a new version is kept; nil without an App Group.
+  var cache: ControlsPreviewCache?
   private var armTimer: DispatchWorkItem?
   private var messageTimer: DispatchWorkItem?
   /// A generation per notification: an answer for the one before is dropped.
@@ -74,7 +77,8 @@ final class ControlsCoordinator {
     arm.reset()
     running = []
     degraded = false
-    freshListAnswered = true
+    cachedVersion = nil
+    drawnFromCache = false
     armTimer?.cancel()
     messageTimer?.cancel()
     row.setMessage(nil)
@@ -84,19 +88,20 @@ final class ControlsCoordinator {
     if hasGrant { onChange?() }
   }
 
-  /// The chips the service extension stored are drawn at once, at their real height, dimmed and spoken as refreshing
-  /// until the first list of this open answers (`start` begins it); a tap waits for that list.
+  /// The cached list of the push's version is trusted: drawn at once, at full opacity and tappable, at its real height.
+  /// The first list of this open (`start` begins it) refreshes the state and replaces the chips if the version moved.
   func drawStored(_ preview: CameraControls.Preview) {
     deviceID = preview.deviceID
     chips = ControlChips.chips(from: preview.entries)
-    freshListAnswered = false
+    cachedVersion = preview.version
+    drawnFromCache = true
     present()
   }
 
   /// The notification's controls reference and the credential of the slot: list now and keep listing. No credential
   /// means no read can be made: chips grey, the app is the way on.
   func start(path: String, credentials: ApiCredentials?, onCredentialRefused: CredentialRefusedHandler?) {
-    guard let credentials else { return passUnavailable() }
+    guard let credentials else { return degrade() }
     self.path = path
     self.credentials = credentials
     self.onCredentialRefused = onCredentialRefused
@@ -104,10 +109,9 @@ final class ControlsCoordinator {
     refresh()
   }
 
-  private func passUnavailable() {
+  private func degrade() {
     stopPolling()
     degraded = true
-    freshListAnswered = true
     present()
   }
 
@@ -163,13 +167,17 @@ final class ControlsCoordinator {
           self.deviceID = preview.deviceID
           self.chips = ControlChips.chips(from: preview.entries)
           self.degraded = false
+          if let version = preview.version, version != self.cachedVersion {
+            self.cache?.write(preview)
+            self.cachedVersion = version
+          }
           self.log.info("controls listed", ["count": preview.entries.count, "chips": self.chips.count])
         case .failure(let failure):
           self.log.info("controls list failed", ["reason": "\(failure)"])
           self.degraded = true
+          if !self.drawnFromCache { self.chips = [] }
           if failure == .unauthorized { self.stopPolling() }
         }
-        self.freshListAnswered = true
         self.log.flush()
         let settling = self.plan.settlingKey
         self.plan.listed(
@@ -183,7 +191,7 @@ final class ControlsCoordinator {
 
   private func tapped(_ key: String) {
     guard let chip = chips.first(where: { $0.key == key }), let target = chip.target, !degraded,
-      ControlsTapGate.allows(freshListAnswered: freshListAnswered), !running.contains(key)
+      !running.contains(key)
     else { return }
     // A guarded control on a locked device is the app's to run: it opens the app, whose unlock is the check.
     if ControlTap.decide(guarded: chip.isGuarded, locked: isLocked()) == .openApp {
@@ -262,7 +270,7 @@ final class ControlsCoordinator {
       else if armed { line = ControlChips.text(.confirm) }
       else if chip.isGuarded && locked && chip.isEnabled { line = ControlChips.text(.unlockToUse) }
       else { line = chip.actionLine }
-      let busy = running.contains(chip.key) || plan.settlingKey == chip.key || !freshListAnswered
+      let busy = running.contains(chip.key) || plan.settlingKey == chip.key
       let enabled = chip.isEnabled && !degraded
       return RenderedChip(
         key: chip.key, title: chip.title, actionLine: line,

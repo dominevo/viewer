@@ -2,7 +2,7 @@ import Foundation
 
 /// The linked-device chips of a delivery, read by the service extension (`GET controls/<dlv>`, read-only: no pass
 /// is minted) so the expanded notification opens with them drawn at their real height (planning#1438). The answer is
-/// kept as a small JSON file in the App Group media-cache folder, so the media prune clears it. Nothing here is a
+/// kept, state-free, as a small JSON file per list version in the App Group media-cache folder. Nothing here is a
 /// credential: the extension's own device credential makes the GET, and no token is stored or logged.
 public enum ControlsPreview {
   /// What a GET answered, as the extension acts on it.
@@ -77,20 +77,23 @@ public enum ControlsPreview {
     }
   }
 
-  /// One GET, stored on a 200. `completion` runs exactly once, with `timeout` when `bound` passes first (a request
-  /// still in flight then ends on its own and may still store).
+  /// The list of a delivery, once per version: a version already cached means no GET at all; otherwise one GET, stored
+  /// under the version the ANSWER names (it wins over the push's), never when the answer names none. `completion` runs
+  /// exactly once, with `timeout` when `bound` passes first (a request still in flight then ends on its own and may
+  /// still store).
   public static func fetch(
-    path: String, credentials: ApiCredentials, transport: CameraControls.Transport, cache: ControlsPreviewCache?,
-    bound: TimeInterval = ControlsPreview.timeout, completion: @escaping (Result) -> Void
+    path: String, version: String? = nil, credentials: ApiCredentials, transport: CameraControls.Transport,
+    cache: ControlsPreviewCache?, bound: TimeInterval = ControlsPreview.timeout, completion: @escaping (Result) -> Void
   ) {
-    guard let ref = ControlsGrant.segments(of: path)?[1], let request = request(path: path, credentials: credentials)
-    else { return completion(.skipped(reason: "bad-request")) }
+    if let version, cache?.touch(version: version) == true { return completion(.cached) }
+    guard let request = request(path: path, credentials: credentials) else { return completion(.skipped(reason: "bad-request")) }
     let once = Once(completion)
     DispatchQueue.global().asyncAfter(deadline: .now() + bound) { once.fire(.skipped(reason: "timeout")) }
     transport.send(request) { response in
       switch outcome(for: response) {
       case .preview(let preview):
-        cache?.write(preview, ref: ref)
+        guard preview.version != nil else { return once.fire(.skipped(reason: "unversioned")) }
+        cache?.write(preview)
         once.fire(.stored(entries: preview.entries.count))
       case .gone: once.fire(.skipped(reason: "gone"))
       case .unsupported: once.fire(.skipped(reason: "unsupported-hub"))
@@ -123,6 +126,8 @@ public enum ControlsPreview {
 
   public enum Result: Equatable {
     case stored(entries: Int)
+    /// The push's version was already in the cache: nothing was asked of the hub.
+    case cached
     case skipped(reason: String)
   }
 
@@ -140,31 +145,12 @@ public enum ControlsPreview {
   }
 }
 
-/// What the expanded notification may draw at open.
-public enum ControlsCacheDecision: Equatable {
-  case draw
-  case miss(reason: String)
-
-  /// A stored list older than this is not worth showing even as a stand-in.
-  public static let maxListAge: TimeInterval = 600
-
-  public static func evaluate(listedAt: Date?, entries: Int?, now: Date) -> ControlsCacheDecision {
-    guard let listedAt, let entries else { return .miss(reason: "no-list") }
-    guard entries > 0 else { return .miss(reason: "empty-list") }
-    guard now.timeIntervalSince(listedAt) <= maxListAge, listedAt <= now.addingTimeInterval(60) else {
-      return .miss(reason: "list-too-old")
-    }
-    return .draw
-  }
-}
-
-/// A chip drawn from the cache is a picture of the past: no tap until a fresh list has answered.
-public enum ControlsTapGate {
-  public static func allows(freshListAnswered: Bool) -> Bool { freshListAnswered }
-}
-
-/// The preview of one delivery, a small JSON file in the App Group media-cache folder.
+/// The state-free lists of the App Group media-cache folder, one small JSON file per list VERSION: a version names
+/// one content, so there is no expiry; the set is bounded by least recently used (modification time, touched on read).
 public struct ControlsPreviewCache {
+  /// More lists than this and the least recently used go.
+  public static let maxLists = 64
+  private static let prefix = "controls-"
   private let directory: URL
 
   public init(directory: URL) { self.directory = directory }
@@ -181,28 +167,51 @@ public struct ControlsPreviewCache {
     let entries: [CameraControls.Entry]
   }
 
-  /// `controls-<hash of the reference>.json`: a name the media prune treats like any cached file.
-  public static func fileName(ref: String) -> String { "controls-\(MediaCache.key(for: ref)).json" }
+  /// `controls-<hash of the version>.json`: a name the media prune treats like any cached file.
+  public static func fileName(version: String) -> String { "\(prefix)\(MediaCache.key(for: version)).json" }
 
-  public func write(_ preview: CameraControls.Preview, ref: String) {
+  private func url(version: String) -> URL { directory.appendingPathComponent(Self.fileName(version: version)) }
+
+  /// Stores the list under its own version, state-free. A list without a version is not stored.
+  public func write(_ preview: CameraControls.Preview) {
+    guard let version = preview.version, ControlsGrant.isVersion(version) else { return }
+    let list = preview.stateFree
     let encoder = JSONEncoder()
     encoder.dateEncodingStrategy = .secondsSince1970
-    guard let data = try? encoder.encode(Stored(deviceID: preview.deviceID, listedAt: preview.listedAt, entries: preview.entries))
+    guard let data = try? encoder.encode(Stored(deviceID: list.deviceID, listedAt: list.listedAt, entries: list.entries))
     else { return }
     try? FileManager.default.createDirectory(
       at: directory, withIntermediateDirectories: true,
       attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
-    try? data.write(to: directory.appendingPathComponent(Self.fileName(ref: ref)), options: .atomic)
+    try? data.write(to: url(version: version), options: .atomic)
+    evict()
   }
 
-  /// The stored preview when it is still worth drawing, else why not.
-  public func read(ref: String, now: Date = Date()) -> (preview: CameraControls.Preview?, decision: ControlsCacheDecision) {
+  /// The cached list of a version, marked as just used; nil when absent, unreadable or empty.
+  public func read(version: String) -> CameraControls.Preview? {
+    guard ControlsGrant.isVersion(version), let data = try? Data(contentsOf: url(version: version)) else { return nil }
     let decoder = JSONDecoder()
     decoder.dateDecodingStrategy = .secondsSince1970
-    let stored = (try? Data(contentsOf: directory.appendingPathComponent(Self.fileName(ref: ref))))
-      .flatMap { try? decoder.decode(Stored.self, from: $0) }
-    let decision = ControlsCacheDecision.evaluate(listedAt: stored?.listedAt, entries: stored?.entries.count, now: now)
-    guard decision == .draw, let stored else { return (nil, decision) }
-    return (CameraControls.Preview(deviceID: stored.deviceID, entries: stored.entries, listedAt: stored.listedAt), decision)
+    guard let stored = try? decoder.decode(Stored.self, from: data), !stored.entries.isEmpty else { return nil }
+    markUsed(version: version)
+    return CameraControls.Preview(deviceID: stored.deviceID, entries: stored.entries, listedAt: stored.listedAt, version: version)
+  }
+
+  /// Whether the version is cached (and so needs no GET); marks it used.
+  public func touch(version: String) -> Bool { read(version: version) != nil }
+
+  private func markUsed(version: String) {
+    try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url(version: version).path)
+  }
+
+  private func evict() {
+    let keys: [URLResourceKey] = [.contentModificationDateKey]
+    guard let files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: keys) else { return }
+    let lists = files.filter { $0.lastPathComponent.hasPrefix(Self.prefix) && $0.pathExtension == "json" }
+    guard lists.count > Self.maxLists else { return }
+    let oldestFirst = lists.map { file in
+      (file, (try? file.resourceValues(forKeys: Set(keys)).contentModificationDate) ?? .distantPast)
+    }.sorted { $0.1 < $1.1 }
+    for (file, _) in oldestFirst.prefix(lists.count - Self.maxLists) { try? FileManager.default.removeItem(at: file) }
   }
 }

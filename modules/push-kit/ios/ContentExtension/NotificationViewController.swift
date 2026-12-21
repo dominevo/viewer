@@ -41,6 +41,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   /// `controls/<dlv>`: the reference the linked-device chips take their pass from, when the push
   /// carries one. Without it the chips use the live pass.
   private var controlsPath: String?
+  /// The list version the push named for it, when it did.
+  private var controlsVersion: String?
   /// The camera the hub said the notification is about; seeds the open timeline so its first lines carry the tag.
   private var deliveryDeviceId: Int?
   /// When the viewer tapped the live tile; nil while the live view starts on its own (then the expand is the zero).
@@ -282,6 +284,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     liveURL = LiveHandOver.url(fromUserInfo: content.userInfo)
     grantPath = LiveHandOver.grantPath(fromUserInfo: content.userInfo)
     controlsPath = ControlsHandOver.path(fromUserInfo: content.userInfo)
+    controlsVersion = ControlsHandOver.version(fromUserInfo: content.userInfo)
     deliveryDeviceId = DeliveryHandOver.facts(fromUserInfo: content.userInfo).deviceId
     // The open is timed from this expand, so the pass fetched below is on it before anyone taps.
     if liveURL != nil || grantPath != nil { _ = liveOpen() }
@@ -333,26 +336,17 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     }
   }
 
-  /// The chips the service extension stored for this delivery, drawn before the exchange so the row opens at its real
-  /// height. A missing or old entry leaves today's path (placeholder, then the list) untouched.
+  /// The cached list of the push's version, drawn before the exchange so the row opens at its real height. No version,
+  /// or one not cached, leaves the path (placeholder, then the list) untouched.
   private func drawStoredControls() {
-    guard let path = controlsPath, let ref = ControlsGrant.segments(of: path)?[1] else { return }
-    guard let cache = ControlsPreviewCache(appGroup: (try? PushKitConfig.load())?.appGroup) else {
-      return log.info("controls cache miss", ["reason": "no-app-group"])
-    }
-    let read = cache.read(ref: ref)
-    guard let preview = read.preview else {
-      return log.info("controls cache miss", ["reason": missReason(read.decision)])
-    }
-    log.info(
-      "controls cache hit",
-      ["entries": preview.entries.count, "ageMs": Int(Date().timeIntervalSince(preview.listedAt) * 1000)])
+    guard controlsPath != nil else { return }
+    let cache = ControlsPreviewCache(appGroup: (try? PushKitConfig.load())?.appGroup)
+    controls?.cache = cache
+    guard let version = controlsVersion else { return log.info("controls cache miss", ["reason": "no-version"]) }
+    guard let cache else { return log.info("controls cache miss", ["reason": "no-app-group"]) }
+    guard let preview = cache.read(version: version) else { return log.info("controls cache miss", ["reason": "not-cached"]) }
+    log.info("controls cache hit", ["entries": preview.entries.count])
     controls?.drawStored(preview)
-  }
-
-  private func missReason(_ decision: ControlsCacheDecision) -> String {
-    if case .miss(let reason) = decision { return reason }
-    return "none"
   }
 
   /// The tile the notification attachment stands for: the still, else the first item of its kind.

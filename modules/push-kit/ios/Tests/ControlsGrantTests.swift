@@ -23,6 +23,20 @@ final class ControlsGrantTests: XCTestCase {
     XCTAssertTrue(AttachmentPlan.candidates(from: payload.attachments).allSatisfy { $0.mediaType == "IMAGE" })
   }
 
+  func testTheVersionRidesAfterTheFirstHashAndAnythingOddIsUnknown() throws {
+    let valid = try parse(["CONTROLS_GRANT:\(path)#AbCd-_1234x"])
+    XCTAssertEqual(valid.controlsGrantPath, path)
+    XCTAssertEqual(valid.controlsGrantVersion, "AbCd-_1234x")
+    for odd in ["", "a b", "a#b", "ab/cd", "é1", String(repeating: "a", count: 33)] {
+      let payload = try parse(["CONTROLS_GRANT:\(path)#\(odd)"])
+      XCTAssertEqual(payload.controlsGrantPath, path, odd)
+      XCTAssertNil(payload.controlsGrantVersion, odd)
+    }
+    XCTAssertNil(try parse(["CONTROLS_GRANT:\(path)"]).controlsGrantVersion)
+    XCTAssertNil(try parse(["CONTROLS_GRANT:controls/7#AbCd"]).controlsGrantPath)
+    XCTAssertEqual(try parse(["CONTROLS_GRANT:\(path)#\(String(repeating: "a", count: 32))"]).controlsGrantVersion?.count, 32)
+  }
+
   func testOnlyAControlsCameraDeliveryPathIsAReference() throws {
     for bad in [
       "live/\(ref)", "controls", "controls/7", "controls/7/\(ref)", "controls/rule-1:trk-1:tgt-1", "controls/\(ref)/extra",
@@ -42,5 +56,11 @@ final class ControlsGrantTests: XCTestCase {
     XCTAssertEqual(ControlsHandOver.path(fromUserInfo: [PushKitUserInfo.controlsGrantPath: path]), path)
     XCTAssertNil(ControlsHandOver.path(fromUserInfo: [PushKitUserInfo.controlsGrantPath: "live/dlv_AbCdEfGhIjKlMnOpQrStUv"]))
     XCTAssertNil(ControlsHandOver.path(fromUserInfo: [:]))
+    let versioned = try parse(["CONTROLS_GRANT:\(path)#AbCd-_1234x"])
+    let value = ControlsHandOver.userInfoValue(for: versioned)
+    XCTAssertEqual(value, "\(path)#AbCd-_1234x")
+    XCTAssertEqual(ControlsHandOver.path(fromUserInfo: [PushKitUserInfo.controlsGrantPath: value as Any]), path)
+    XCTAssertEqual(ControlsHandOver.version(fromUserInfo: [PushKitUserInfo.controlsGrantPath: value as Any]), "AbCd-_1234x")
+    XCTAssertNil(ControlsHandOver.version(fromUserInfo: [PushKitUserInfo.controlsGrantPath: path]))
   }
 }

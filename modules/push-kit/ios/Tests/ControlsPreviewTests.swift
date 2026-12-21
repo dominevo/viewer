@@ -14,7 +14,7 @@ final class ControlsPreviewTests: XCTestCase {
   }
 
   private let okBody = #"""
-    {"deviceId":101,"listedAt":1999900000,"items":[
+    {"deviceId":101,"listedAt":1999900000,"version":"AbCd-_1234x","items":[
       {"kind":"device","deviceId":7,"name":"Kitchen","family":"light","state":{"known":true,"value":"on"},
        "control":{"kind":"toggle","actionId":"a1","label":"Off"},"confirm":false},
       {"kind":"future-kind"},
@@ -69,56 +69,69 @@ final class ControlsPreviewTests: XCTestCase {
 
   // MARK: cache
 
-  private func preview(listedAt: Date) -> CameraControls.Preview {
+  private func preview(version: String? = "AbCd-_1234x") -> CameraControls.Preview {
     guard case .preview(let value) = ControlsPreview.outcome(for: response(200, okBody)) else { fatalError() }
-    return CameraControls.Preview(deviceID: value.deviceID, entries: value.entries, listedAt: listedAt)
+    return CameraControls.Preview(deviceID: value.deviceID, entries: value.entries, listedAt: value.listedAt, version: version)
   }
 
-  func testTheCacheRoundTripsAndExpires() {
+  func testTheAnswerCarriesItsVersionAndAMissingOneIsUnversioned() {
+    XCTAssertEqual(preview().version, "AbCd-_1234x")
+    let bare = okBody.replacingOccurrences(of: #""version":"AbCd-_1234x","#, with: "")
+    guard case .preview(let value) = ControlsPreview.outcome(for: response(200, bare)) else { return XCTFail() }
+    XCTAssertNil(value.version)
+  }
+
+  func testTheCacheRoundTripsByVersionWithNoExpiry() {
     let cache = ControlsPreviewCache(directory: tempDirectory())
-    XCTAssertEqual(cache.read(ref: ref, now: now).decision, .miss(reason: "no-list"))
-    let stored = preview(listedAt: now.addingTimeInterval(-30))
-    cache.write(stored, ref: ref)
-    let hit = cache.read(ref: ref, now: now)
-    XCTAssertEqual(hit.decision, .draw)
-    XCTAssertEqual(hit.preview?.deviceID, 101)
-    XCTAssertEqual(hit.preview?.entries, stored.entries)
-    XCTAssertEqual(
-      cache.read(ref: ref, now: now.addingTimeInterval(ControlsCacheDecision.maxListAge + 31)).decision,
-      .miss(reason: "list-too-old"))
-    XCTAssertEqual(cache.read(ref: "dlv_OtherOtherOtherOther1", now: now).decision, .miss(reason: "no-list"))
+    XCTAssertNil(cache.read(version: "AbCd-_1234x"))
+    cache.write(preview())
+    let hit = cache.read(version: "AbCd-_1234x")
+    XCTAssertEqual(hit?.deviceID, 101)
+    XCTAssertEqual(hit?.entries.count, 2)
+    XCTAssertEqual(hit?.version, "AbCd-_1234x")
+    XCTAssertNil(cache.read(version: "OtherVersion1"))
   }
 
-  func testAnEmptyListIsNotDrawnFromCache() {
-    XCTAssertEqual(ControlsCacheDecision.evaluate(listedAt: now, entries: 0, now: now), .miss(reason: "empty-list"))
-  }
-
-  func testTheStoredFileIsPrunedWithTheMediaCache() throws {
+  func testNoStateIsEverWritten() throws {
     let directory = tempDirectory()
     let cache = ControlsPreviewCache(directory: directory)
-    cache.write(preview(listedAt: now), ref: ref)
-    let name = ControlsPreviewCache.fileName(ref: ref)
-    let entry = MediaCache.Entry(name: name, bytes: 100, modified: now)
-    XCTAssertEqual(MediaCache.evictions(entries: [entry], now: now.addingTimeInterval(MediaCache.maxAge + 1)), [name])
-    XCTAssertTrue(MediaCache.evictions(entries: [entry], now: now).isEmpty)
-    XCTAssertTrue(FileManager.default.fileExists(atPath: directory.appendingPathComponent(name).path))
-  }
-
-  func testNothingOfThePassIsStored() throws {
-    let directory = tempDirectory()
-    let cache = ControlsPreviewCache(directory: directory)
-    cache.write(preview(listedAt: now), ref: ref)
+    XCTAssertEqual(preview().entries.compactMap { entry -> String? in
+      if case .device(let d) = entry { return d.state }
+      return nil
+    }, ["on"], "the fixture carries a state")
+    cache.write(preview())
     let files = try FileManager.default.contentsOfDirectory(atPath: directory.path)
     let text = try String(contentsOf: directory.appendingPathComponent(files[0]), encoding: .utf8)
-    XCTAssertFalse(text.contains("shareToken"))
+    XCTAssertFalse(text.contains("\"state\""))
+    XCTAssertFalse(text.contains("\"on\""))
     XCTAssertFalse(text.contains("DEVICE-TOKEN"))
+    guard case .device(let device)? = cache.read(version: "AbCd-_1234x")?.entries.first else { return XCTFail() }
+    XCTAssertNil(device.state)
   }
 
-  // MARK: taps
+  func testAListWithoutAVersionIsNotWritten() throws {
+    let directory = tempDirectory()
+    ControlsPreviewCache(directory: directory).write(preview(version: nil))
+    XCTAssertTrue(((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []).isEmpty)
+  }
 
-  func testATapWaitsForTheFreshList() {
-    XCTAssertFalse(ControlsTapGate.allows(freshListAnswered: false))
-    XCTAssertTrue(ControlsTapGate.allows(freshListAnswered: true))
+  func testTheCacheKeepsAtMost64ListsAndDropsTheLeastRecentlyUsed() throws {
+    let directory = tempDirectory()
+    let cache = ControlsPreviewCache(directory: directory)
+    let max = ControlsPreviewCache.maxLists
+    for index in 0..<max {
+      cache.write(preview(version: "v\(index)"))
+      let when = Date(timeIntervalSince1970: 1_000_000 + Double(index))
+      try FileManager.default.setAttributes(
+        [.modificationDate: when],
+        ofItemAtPath: directory.appendingPathComponent(ControlsPreviewCache.fileName(version: "v\(index)")).path)
+    }
+    XCTAssertNotNil(cache.read(version: "v0"), "a read marks the list as just used")
+    cache.write(preview(version: "v\(max)"))
+    XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path).count, max)
+    XCTAssertNotNil(cache.read(version: "v0"))
+    XCTAssertNil(cache.read(version: "v1"), "the least recently used one went")
+    XCTAssertNotNil(cache.read(version: "v\(max)"))
   }
 
   // MARK: budget
@@ -152,20 +165,40 @@ final class ControlsPreviewTests: XCTestCase {
     }
   }
 
-  func testFetchStoresOnA200AndOnlyThenAndNeverMakesAPost() {
+  func testAVersionAlreadyCachedMakesNoRequest() {
+    let cache = ControlsPreviewCache(directory: tempDirectory())
+    cache.write(preview())
+    let stub = Stub(response(200, okBody))
+    var result: ControlsPreview.Result?
+    ControlsPreview.fetch(path: path, version: "AbCd-_1234x", credentials: credentials, transport: stub, cache: cache) { result = $0 }
+    XCTAssertEqual(result, .cached)
+    XCTAssertTrue(stub.requests.isEmpty)
+  }
+
+  func testAMissFetchesOnceAndStoresUnderTheAnswersVersion() {
     let cache = ControlsPreviewCache(directory: tempDirectory())
     let stub = Stub(response(200, okBody))
     var result: ControlsPreview.Result?
-    ControlsPreview.fetch(path: path, credentials: credentials, transport: stub, cache: cache) { result = $0 }
+    ControlsPreview.fetch(path: path, version: "PushVersion1", credentials: credentials, transport: stub, cache: cache) { result = $0 }
     XCTAssertEqual(result, .stored(entries: 2))
     XCTAssertEqual(stub.requests.map(\.httpMethod), ["GET"])
-    XCTAssertNotNil(cache.read(ref: ref, now: Date(timeIntervalSince1970: 1_999_950)).preview)
+    XCTAssertNotNil(cache.read(version: "AbCd-_1234x"), "the GET's version wins")
+    XCTAssertNil(cache.read(version: "PushVersion1"))
+    let again = Stub(response(200, okBody))
+    ControlsPreview.fetch(path: path, credentials: credentials, transport: again, cache: cache) { result = $0 }
+    XCTAssertEqual(again.requests.count, 1, "no push version: a GET is made even though the list is cached")
+  }
 
-    let none = ControlsPreviewCache(directory: tempDirectory())
-    var refused: ControlsPreview.Result?
-    ControlsPreview.fetch(path: path, credentials: credentials, transport: Stub(response(405)), cache: none) { refused = $0 }
-    XCTAssertEqual(refused, .skipped(reason: "unsupported-hub"))
-    XCTAssertEqual(none.read(ref: ref, now: now).decision, .miss(reason: "no-list"))
+  func testAnUnversionedAnswerIsNotCachedAndARefusalStoresNothing() throws {
+    let directory = tempDirectory()
+    let cache = ControlsPreviewCache(directory: directory)
+    let bare = okBody.replacingOccurrences(of: #""version":"AbCd-_1234x","#, with: "")
+    var result: ControlsPreview.Result?
+    ControlsPreview.fetch(path: path, credentials: credentials, transport: Stub(response(200, bare)), cache: cache) { result = $0 }
+    XCTAssertEqual(result, .skipped(reason: "unversioned"))
+    ControlsPreview.fetch(path: path, credentials: credentials, transport: Stub(response(405)), cache: cache) { result = $0 }
+    XCTAssertEqual(result, .skipped(reason: "unsupported-hub"))
+    XCTAssertTrue(((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []).isEmpty)
   }
 
   func testFetchGivesUpAtTheBound() {
