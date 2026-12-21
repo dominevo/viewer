@@ -207,11 +207,14 @@ struct CalendarProvider: AppIntentTimelineProvider {
 
 struct DominevoCalendarWidget: Widget {
   nonisolated static let kind = "DominevoCalendar"
+  /// The same self-drawn margin as the Devices widgets: the system content margin is off, so the calendar grows into it.
+  nonisolated static let inset = DevicesWidgetInset.points
 
   var body: some WidgetConfiguration {
     AppIntentConfiguration(kind: Self.kind, intent: CalendarWidgetIntent.self, provider: CalendarProvider()) {
-      DesignEntryView(entry: $0)
+      DesignEntryView(entry: $0, inset: Self.inset)
     }
+    .contentMarginsDisabled()
     .configurationDisplayName("Calendar")
     .description("Your next events, from the hub and the iPhone.")
     .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])

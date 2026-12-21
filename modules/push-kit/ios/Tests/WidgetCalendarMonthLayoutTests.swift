@@ -116,6 +116,25 @@ struct WidgetCalendarMonthLayoutTests {
     #expect(spacer.0.width == 3 && spacer.1.isEmpty, "the header must leave the week column empty so the letters stay over the days")
   }
 
+  @Test("the week number is centred vertically in its week row; the header's blank cell keeps the same width")
+  func weekNumberCentred() throws {
+    let (head, _, rows) = parts(month())
+    for row in rows {
+      let cell = try #require(children(row).first)
+      guard case .stack(_, _, let align, let box, _) = cell else {
+        Issue.record("the week number cell is not a box")
+        return
+      }
+      #expect(box.stretch && align == .center, "the box fills the week's height and centres the number in it")
+    }
+    let blank = try #require(children(head).first)
+    guard case .stack(_, _, _, let box, _) = blank else {
+      Issue.record("the header's blank cell is not a box")
+      return
+    }
+    #expect(!box.stretch, "the header row keeps its natural height")
+  }
+
   @Test("a Sunday-first row belongs to the ISO week of its Thursday")
   func sundayRowIsoWeek() {
     var iso = Calendar(identifier: .iso8601)

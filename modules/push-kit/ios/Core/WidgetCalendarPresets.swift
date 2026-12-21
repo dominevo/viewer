@@ -191,12 +191,16 @@ public enum WidgetCalendarPresets {
          {"kind":"list","of":"$.events","axis":"column","space":"none","limit":3,"grow":true,
           "item":\(chip),"overflow":\(more())}]}}
       """
-    // The number sits level with the day numbers, which carry the same padding (their circle).
-    func padded(_ cell: String) -> String { #"{"kind":"row","pad":"xs","children":[\#(cell)]}"# }
+    // The number is centred vertically in its week: its box stretches to the row's height and centres what it holds. The
+    // header's blank cell has the same padding and width, so the letters stay over the days.
+    func padded(_ cell: String, centred: Bool = false) -> String {
+      #"{"kind":"row","pad":"xs"\#(centred ? #","stretch":true,"align":"center""# : ""),"children":[\#(cell)]}"#
+    }
     let headerCells = (weekNumbers ? [padded(blank(size: "xxs", extra: #","width":3"#))] : []) + [weekdays]
     let weekCells =
       (weekNumbers
-        ? [padded(text("$.weekNumber", size: "xxs", weight: "medium", ink: "subtle", extra: #","width":3,"align":"end""#))] : []) + [days]
+        ? [padded(text("$.weekNumber", size: "xxs", weight: "medium", ink: "subtle", extra: #","width":3,"align":"end""#), centred: true)]
+        : []) + [days]
     return column([
       header(compact: false, look),
       #"{"kind":"row","space":"xs","children":[\#(headerCells.joined(separator: ","))]}"#,
