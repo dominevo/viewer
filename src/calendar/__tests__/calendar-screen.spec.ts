@@ -82,4 +82,17 @@ describe('CalendarScreen', () => {
     expect(error.textContent).toBe('The calendar source is not reachable right now.')
     expect(view.getByTestId('calendar-detail-header')).toBeTruthy()
   })
+
+  it('an event: landing target opens that event (the Dentist is neutral, the id 101)', async () => {
+    const dentist = { id: '101', calendarId: 'hub:family', title: 'Dentist', startMs: at(14), endMs: at(15) }
+    const view = mountScreen(React.createElement(CalendarScreen), { hub: { ...hub({}), 'calendarsRead.listEvents': [meeting, dentist] }, params: { target: 'event:101' } })
+    const header = await view.findByTestId('calendar-detail-header')
+    expect(header.textContent).toContain('Dentist')
+  })
+
+  it('an unreadable or unknown target opens nothing', async () => {
+    const view = mountScreen(React.createElement(CalendarScreen), { hub: hub({}), params: { target: 'event:999' } })
+    await view.findByLabelText(/^Meeting,/)
+    await waitFor(() => expect(view.queryByTestId('calendar-detail-header')).toBeNull())
+  })
 })

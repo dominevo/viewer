@@ -12,6 +12,7 @@ import type { AppDeclaration as WireAppDeclaration, AppEntry, AppLabel, AppNavIt
 import type { ViewerFeatureId } from '../hooks/viewer-features.js'
 
 import { isRecord } from '../data/cap-query.js'
+import { parseAcceptsTargets } from './accepts-targets.js'
 import { parseAcceptsFiles, type AcceptsFiles } from '../share/accepts-files.js'
 
 /**
@@ -46,7 +47,12 @@ export interface RnPluginEntry {
 /** What an app's entry can be: the published kinds, and the plugin. */
 export type ShellAppEntry = AppEntry | RnPluginEntry
 
-export type AppDeclaration = Omit<WireAppDeclaration, 'icon' | 'takesSharedSearch' | 'entry'> & { readonly icon: AppIcon; readonly entry: ShellAppEntry }
+export type AppDeclaration = Omit<WireAppDeclaration, 'icon' | 'takesSharedSearch' | 'entry'> & {
+  readonly icon: AppIcon
+  readonly entry: ShellAppEntry
+  /** The landing target kinds the app parses (`entry.acceptsTargets`, planning#1441). Absent: none declared. */
+  readonly acceptsTargets?: readonly string[]
+}
 export interface AppInfo {
   readonly addonId: string
   /** The version of the addon that ships the app; absent when the hub predates the field. */
@@ -174,10 +180,12 @@ function parseDeclaration(raw: unknown): AppDeclaration | null {
   const settingsRaw = raw.settings
   const settingsPath = isRecord(settingsRaw) ? str(settingsRaw.path) : null
   const settingsLabel = isRecord(settingsRaw) ? parseLabel(settingsRaw.label) : null
+  const acceptsTargets = parseAcceptsTargets(raw.entry)
   return {
     id,
     label,
     icon: parseIcon(raw.icon),
+    ...(acceptsTargets !== null ? { acceptsTargets } : {}),
     ...(typeof raw.order === 'number' ? { order: raw.order } : {}),
     entry,
     reach: parseReach(raw.reach),

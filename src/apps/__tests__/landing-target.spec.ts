@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest'
+
+import { parseAcceptsTargets } from '../accepts-targets.js'
+import { catalogOf, type AppCatalog } from '../app-catalog.js'
+import { landingDecision, landingPath, parseLandingTarget } from '../landing-target.js'
+
+const wire = (id: string, entry: object): object => ({ addonId: `addon-${id}`, app: { id, label: { key: `apps.${id}`, fallback: id }, entry } })
+const plugin = { kind: 'rn-plugin', native: 'n.js', web: 'w.js', hostApi: 10, version: '1' }
+const catalog = (...apps: object[]): AppCatalog => catalogOf({ status: 'success', data: apps })
+const up = { connection: 'connected', waitedOut: false } as const
+
+describe('landing target syntax', () => {
+  it('splits <kind>:<value> and refuses a bad kind or an empty value', () => {
+    expect(parseLandingTarget('event:evt:1')).toEqual({ kind: 'event', value: 'evt:1' })
+    expect(parseLandingTarget('Day:2026-12-21')).toBeNull()
+    expect(parseLandingTarget('1day:x')).toBeNull()
+    expect(parseLandingTarget('day:')).toBeNull()
+    expect(parseLandingTarget('day')).toBeNull()
+  })
+  it('builds the link and encodes the target', () => {
+    expect(landingPath('calendar', 'day:2026-12-21')).toBe('/landing/calendar?t=day%3A2026-12-21')
+    expect(landingPath('calendar')).toBe('/landing/calendar')
+  })
+  it('acceptsTargets keeps only well-formed kinds, and null when no list is declared', () => {
+    expect(parseAcceptsTargets({ acceptsTargets: ['day', 'Bad', 3, 'event'] })).toEqual(['day', 'event'])
+    expect(parseAcceptsTargets({ kind: 'native' })).toBeNull()
+    expect(parseAcceptsTargets({ acceptsTargets: 'day' })).toBeNull()
+  })
+})
+
+describe('landingDecision', () => {
+  const cal = wire('calendar', { kind: 'native', route: '/calendar' })
+  it('hands a native app its target as the route param (built-in handler when none is declared)', () => {
+    expect(landingDecision(catalog(cal), 'calendar', 'day:2026-12-21', up)).toEqual({ kind: 'native', route: '/calendar?target=day%3A2026-12-21' })
+  })
+  it('a declared list overrides the built-in handler', () => {
+    const only = wire('calendar', { kind: 'native', route: '/calendar', acceptsTargets: ['event'] })
+    expect(landingDecision(catalog(only), 'calendar', 'day:2026-12-21', up)).toEqual({ kind: 'native', route: '/calendar', refusal: 'kind-not-accepted' })
+    expect(landingDecision(catalog(only), 'calendar', 'event:101', up)).toEqual({ kind: 'native', route: '/calendar?target=event%3A101' })
+  })
+  it('opens the app WITHOUT a target when the kind is refused, malformed, or the app declares none', () => {
+    expect(landingDecision(catalog(cal), 'calendar', 'week:3', up)).toEqual({ kind: 'native', route: '/calendar', refusal: 'kind-not-accepted' })
+    expect(landingDecision(catalog(cal), 'calendar', 'nonsense', up)).toEqual({ kind: 'native', route: '/calendar', refusal: 'bad-target' })
+    expect(landingDecision(catalog(wire('p', plugin)), 'p', 'day:2026-12-21', up)).toEqual({ kind: 'plugin', entryPath: '/', refusal: 'no-targets-declared' })
+  })
+  it('a plugin that accepts the kind gets it as the launch param', () => {
+    const p = wire('p', { ...plugin, acceptsTargets: ['note'] })
+    expect(landingDecision(catalog(p), 'p', 'note:7', up)).toEqual({ kind: 'plugin', entryPath: '/?target=note%3A7' })
+    expect(landingDecision(catalog(p), 'p', null, up)).toEqual({ kind: 'plugin', entryPath: '/' })
+  })
+  it('waits for a pending catalog, then falls home; an absent app or an unreadable catalog is home with a reason', () => {
+    expect(landingDecision({ status: 'pending' }, 'calendar', null, up)).toEqual({ kind: 'wait' })
+    expect(landingDecision({ status: 'pending' }, 'calendar', null, { connection: 'connected', waitedOut: true })).toEqual({ kind: 'home', refusal: 'catalog-unreadable' })
+    expect(landingDecision({ status: 'unknown' }, 'calendar', null, up)).toEqual({ kind: 'home', refusal: 'catalog-unreadable' })
+    expect(landingDecision(catalog(cal), 'ghost', 'day:2026-12-21', up)).toEqual({ kind: 'home', refusal: 'app-not-found' })
+    expect(landingDecision(catalog(wire('w', { kind: 'web', path: '/x' })), 'w', null, up)).toEqual({ kind: 'home', refusal: 'not-landable' })
+  })
+})

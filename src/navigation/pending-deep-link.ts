@@ -59,6 +59,7 @@ const DESTINATION_FAMILIES = [
   '/calendar',
   '/intercom',
   '/apps',
+  '/landing',
   '/share',
 ] as const
 

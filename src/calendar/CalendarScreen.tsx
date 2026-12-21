@@ -5,7 +5,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ScrollView, StyleSheet, Text, View } from 'react-native'
-import { useRouter } from 'expo-router'
+import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { ScreenHeader, type HeaderAction } from '../components/ScreenHeader.js'
 import { Button } from '../components/ui/Button.js'
@@ -16,6 +16,7 @@ import { SegmentedControl, type SegmentOption } from '../components/ui/Segmented
 import { SheetIconButton } from '../components/ui/SheetHeader.js'
 import { SkeletonBox } from '../components/ui/SkeletonBox.js'
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, List, Plus } from '../lib/icons.js'
+import { log } from '../lib/logger.js'
 import { useDateLocale } from '../lib/date-locale.js'
 import { useWideDetailLayout } from '../hooks/use-responsive.js'
 import { useTheme } from '../theme/theme-provider.js'
@@ -23,6 +24,8 @@ import { SCREEN_GUTTER, SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 import { AgendaView } from './AgendaView.js'
 import { CALENDAR_VIEWS, type CalendarEvent, type CalendarView } from './calendar-types.js'
 import { startOfDay, weekDays } from './calendar-dates.js'
+import { eventLocalSpan } from './calendar-layout.js'
+import { findTargetEvent, parseCalendarTarget } from './calendar-target.js'
 import { viewTitle } from './calendar-format.js'
 import { canWrite, newEventState, stateFromEvent, toDraft, writableCalendars, type EventFormState } from './calendar-form-model.js'
 import { REFUSAL_KEYS } from './calendar-messages.js'
@@ -50,6 +53,7 @@ export function CalendarScreen(): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const router = useRouter()
+  const { target: rawTarget } = useLocalSearchParams<{ target?: string }>()
   const locale = useDateLocale()
   const wide = useWideDetailLayout()
   const confirm = useConfirm()
@@ -90,6 +94,28 @@ export function CalendarScreen(): React.JSX.Element {
     setAnchorMs(dayMs)
     setSelectedMs(dayMs)
   }, [])
+  // A landing target (`day:` / `event:`, planning#1440) is applied once per value; an unreadable one is logged and ignored.
+  const appliedTarget = useRef<string | null>(null)
+  useEffect(() => {
+    if (rawTarget === undefined || appliedTarget.current === rawTarget) return
+    const target = parseCalendarTarget(rawTarget)
+    if (target === null) {
+      appliedTarget.current = rawTarget
+      log.warn('calendar', 'landing target ignored: unreadable', { target: rawTarget })
+    } else if (target.kind === 'day') {
+      appliedTarget.current = rawTarget
+      goTo(target.dayMs)
+    } else if (eventsQuery.data !== undefined) {
+      appliedTarget.current = rawTarget
+      const event = findTargetEvent(eventsQuery.data, target.eventId)
+      if (event === undefined) {
+        log.warn('calendar', 'landing target ignored: event not in the loaded window', { target: rawTarget })
+      } else {
+        goTo(startOfDay(eventLocalSpan(event).startMs))
+        showEvent(event)
+      }
+    }
+  }, [rawTarget, eventsQuery.data, goTo, showEvent])
   const step = (direction: -1 | 1): void => goTo(stepAnchor(view, anchorMs, direction))
   const viewOptions = useMemo<readonly SegmentOption<CalendarView>[]>(
     () => CALENDAR_VIEWS.map((value) => ({ value, label: VIEW_LABELS(t)[value] })),
