@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.194',
+    date: '2026-12-21',
+    notes: {
+      en: ['Watch: the notification picture fills its box, with no black band above it.'],
+      it: ["Watch: l'immagine della notifica riempie il riquadro, senza banda nera sopra."],
+    },
+  },
+  {
     version: '0.1.193',
     date: '2026-12-21',
     notes: {
