@@ -254,6 +254,21 @@ final class PushActionTests: XCTestCase {
     }
   }
 
+  func testAMalformedReferenceInMoreIsLoggedAsABadPath() async throws {
+    let (payload, info) = try payloadWithMore("push/delivery/dlv_short")
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("more-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let store = PushKitLogStore(directory: dir, maxEntries: 50, flushInterval: 60)
+    let http = BodyHTTP()
+    let result = await PushMore.resolve(
+      payload, userInfo: info, http: http, credentials: creds, open: { try self.full($0) },
+      log: PushKitLog(subsystem: "test", source: "nse", store: store))
+    XCTAssertEqual(result, payload)
+    XCTAssertTrue(http.requests.isEmpty)
+    store.flush()
+    XCTAssertEqual(store.readLogs(source: "nse").first?.metadata?["reason"], "bad-path")
+  }
+
   func testMoreIsNeverFetchedOverAClearEndpointOrWithoutCredentials() async throws {
     let (payload, info) = try payloadWithMore("push/delivery/\(n)")
     let http = BodyHTTP()

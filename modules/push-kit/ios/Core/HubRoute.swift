@@ -122,7 +122,7 @@ public enum HubRoute {
     segment.addingPercentEncoding(withAllowedCharacters: encodedCharacters)
   }
 
-  /// The absolute request path of `segments` under a namespace (`/addon/pipeline-analytics/media/<id>/IMAGE`), each
+  /// The absolute request path of `segments` under a namespace (`/addon/artifacts/a/<id>`), each
   /// segment percent-encoded; nil when there is none or one cannot be written. The watch builds its own Bearer
   /// request from it; like `request`, that request is https only.
   public static func encodedPath(_ namespace: Namespace, segments: [String]) -> String? {
@@ -151,7 +151,14 @@ public enum HubRoute {
   /// Why `request` answered nil, as a log word: a clear-text endpoint is named, never silently dropped.
   public static func unavailableReason(path: String, credentials: ApiCredentials) -> String {
     if credentials.endpoint.scheme?.lowercased() != "https" { return "insecure-endpoint" }
-    return segments(of: path) == nil ? "bad-path" : "bad-request"
+    guard let parts = segments(of: path) else { return "bad-path" }
+    // A delivery route whose reference is not a `dlv_` one is a bad path, not a request the hub refused.
+    switch parts[0] {
+    case "push" where parts.count == 3 && !isDeliveryRef(parts[2]): return "bad-path"
+    case "live", "controls": if parts.count != 2 || !isDeliveryRef(parts[1]) { return "bad-path" }
+    default: break
+    }
+    return "bad-request"
   }
 
   /// `request` for a path as a push carries it.

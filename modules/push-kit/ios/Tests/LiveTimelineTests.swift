@@ -108,6 +108,15 @@ final class LiveTimelineTests: XCTestCase {
     XCTAssertNil(LiveTimeline.parse("x"))
   }
 
+  func testATimelineSeededFromTheDeliveryFactsTagsEveryLineWithTheCamera() {
+    let facts = DeliveryHandOver.facts(fromUserInfo: [PushKitUserInfo.delivery: ["deviceId": 101]])
+    XCTAssertEqual(facts.deviceId, 101)
+    let timeline = LiveTimeline(expandAt: tap, deviceId: facts.deviceId)
+    let lines = timeline.mark("pass-start", at: at(10)) + timeline.mark("first-frame", at: at(900))
+    XCTAssertFalse(lines.isEmpty)
+    XCTAssertTrue(lines.allSatisfy { $0.metadata["deviceId"] == "101" })
+  }
+
   // The open before the tap (planning#1314): expand is the origin, the pass fetched at expand is on the summary.
 
   func testExpandIsTheOriginWhenLiveStartsWithoutATap() {

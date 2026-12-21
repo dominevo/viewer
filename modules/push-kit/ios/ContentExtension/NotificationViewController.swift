@@ -43,6 +43,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   /// `controls/<dlv>`: the reference the linked-device chips take their pass from, when the push
   /// carries one. Without it the chips use the live pass.
   private var controlsPath: String?
+  /// The camera the hub said the notification is about; seeds the open timeline so its first lines carry the tag.
+  private var deliveryDeviceId: Int?
   /// When the viewer tapped the live tile; nil while the live view starts on its own (then the expand is the zero).
   private var liveTapAt: Date?
   /// When this notification was expanded: the origin of the open timeline until the tap (planning#1314).
@@ -282,6 +284,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     liveURL = LiveHandOver.url(fromUserInfo: content.userInfo)
     grantPath = LiveHandOver.grantPath(fromUserInfo: content.userInfo)
     controlsPath = ControlsHandOver.path(fromUserInfo: content.userInfo)
+    deliveryDeviceId = DeliveryHandOver.facts(fromUserInfo: content.userInfo).deviceId
     // The open is timed from this expand, so the pass fetched below is on it before anyone taps.
     if liveURL != nil || grantPath != nil { _ = liveOpen() }
     let config = try? PushKitConfig.load()
@@ -326,8 +329,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     } else if let legacy = legacyStill {
       mediaView.show(fileURL: legacy.url, kind: legacy.kind)
     }
-    // The chips' pass is asked for here, at expand. A push without a controls reference (an older hub) uses the live
-    // pass for both.
+    // The chips' pass is asked for here, at expand. A push without a controls reference uses the live pass for both.
     // With a controls reference the chips never wait on the live exchange (which the hub refuses after 30 minutes):
     // that one is asked for when the live pane is shown.
     switch ControlsGrant.source(controlsPath: controlsPath, livePath: grantPath) {
@@ -475,7 +477,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   /// The open timeline of this notification: kept while unfinished, else a new one from the same expand.
   private func liveOpen() -> LiveTimeline {
     if let open = openTimeline, !open.isFinished { return open }
-    let open = LiveTimeline(expandAt: expandAt)
+    let open = LiveTimeline(expandAt: expandAt, deviceId: deliveryDeviceId)
     open.network = networkLabel
     if let tap = liveTapAt { open.tapped(at: tap) }
     openTimeline = open

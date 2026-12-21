@@ -92,10 +92,17 @@ final class HubRouteTests: XCTestCase {
     XCTAssertEqual(HubRoute.artifactUnavailableReason(value: "media/d1/still", credentials: creds), "bad-path")
   }
 
+  private let ref = "dlv_AbCdEfGhIjKlMnOpQrStUv"
+
   func testTheReasonAnUnusableRequestGivesIsNamed() {
     let clear = ApiCredentials(endpoint: URL(string: "http://hub.example.com")!, token: "T")
     XCTAssertEqual(HubRoute.unavailableReason(path: "media/d1/still", credentials: clear), "insecure-endpoint")
     XCTAssertEqual(HubRoute.unavailableReason(path: "media/../x", credentials: creds), "bad-path")
+    // A delivery route with a malformed `dlv_` reference is a bad path, not a refusal by the hub.
+    for path in ["push/delivery/dlv_short", "live/dlv_short", "controls/rule-1:trk-1:tgt-1", "live/7/\(ref)"] {
+      XCTAssertEqual(HubRoute.unavailableReason(path: path, credentials: creds), "bad-path", path)
+    }
+    XCTAssertEqual(HubRoute.unavailableReason(path: "live/\(ref)", credentials: creds), "bad-request")
   }
 
   func testRequestCarriesTheCredentialInTheHeaderNeverInTheURL() throws {

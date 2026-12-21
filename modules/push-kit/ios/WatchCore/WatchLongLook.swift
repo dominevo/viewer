@@ -180,18 +180,36 @@ public enum WatchLongLook {
 
   /// The tile model of a forwarded notification: the same list the phone's strip is built from, and live only when the
   /// payload carried a live grant.
-  public static func model(userInfo: [AnyHashable: Any]) -> MediaTileModel {
+  /// `live: false` is the same list once no camera could be found: the Live tile is dropped, not left dead.
+  public static func model(userInfo: [AnyHashable: Any], live: Bool = true) -> MediaTileModel {
     MediaTileModel.build(
-      items: MediaHandOver.items(fromUserInfo: userInfo), hasLive: userInfo[PushKitUserInfo.liveGrantPath] != nil)
+      items: MediaHandOver.items(fromUserInfo: userInfo),
+      hasLive: live && userInfo[PushKitUserInfo.liveGrantPath] != nil)
   }
 
-  /// The camera the linked-device rows and the live session are built for: the sealed `deviceId`, only when the device
-  /// list says it is a camera. A lock, a sensor or an id the list does not know is never taken for one. The live grant
-  /// names the delivery (`live/<dlv>`), never a camera, so it has nothing to add. The watch opens its own live session
-  /// on this camera with its own credential, never with the phone's grant.
-  public static func rowsCameraId(delivery: DeliveryFacts, kindOf: (Int) -> String?) -> Int? {
-    guard let id = delivery.deviceId, kindOf(id) == "camera" else { return nil }
-    return id
+  /// Where the camera of a long look comes from.
+  public enum CameraSource: Equatable {
+    /// The sealed `deviceId`: trusted as a camera unless the device list positively says it is something else.
+    case sealed(Int)
+    /// No usable sealed id, but a live grant: the exchange answer (`live/<dlv>`) names the camera (`deviceId`).
+    case exchange(path: String)
+    /// Neither: there is no camera, and a Live tile would do nothing.
+    case none
+  }
+
+  /// The camera the linked-device rows and the live session are built for. The sealed `deviceId` is used when present;
+  /// the device list (`kindOf`, nil for an id it does not know or an empty or stale list) can only veto it, by saying
+  /// the id is a lock, a sensor or anything but a camera. A trimmed push carries no `deviceId`, so the live grant's
+  /// exchange answer is asked instead. The watch opens its own live session on this camera with its own credential,
+  /// never with the phone's grant.
+  public static func cameraSource(userInfo: [AnyHashable: Any], delivery: DeliveryFacts, kindOf: (Int) -> String?)
+    -> CameraSource
+  {
+    if let id = delivery.deviceId, id > 0, kindOf(id) ?? "camera" == "camera" { return .sealed(id) }
+    if let path = userInfo[PushKitUserInfo.liveGrantPath] as? String, LiveGrant.segments(of: path) != nil {
+      return .exchange(path: path)
+    }
+    return .none
   }
 
   /// The send time and lifetime the payload carried, as `isMissed` takes them: absent keys leave both nil.

@@ -306,18 +306,48 @@ final class WatchLongLookTests: XCTestCase {
   private let kinds: [Int: String] = [11: "camera", 12: "lock"]
   private func kindOf(_ id: Int) -> String? { kinds[id] }
 
-  func testASealedDeviceIdThatIsACameraNamesTheRowsWithoutAGrant() {
-    let facts = DeliveryFacts(deviceId: 11)
-    XCTAssertEqual(WatchLongLook.rowsCameraId(delivery: facts, kindOf: kindOf), 11)
+  func testASealedDeviceIdNamesTheCameraWithoutAGrant() {
+    XCTAssertEqual(
+      WatchLongLook.cameraSource(userInfo: [:], delivery: DeliveryFacts(deviceId: 11), kindOf: kindOf), .sealed(11))
   }
 
-  func testALockOrAnUnknownDeviceIsNeverTakenForACamera() {
-    XCTAssertNil(WatchLongLook.rowsCameraId(delivery: DeliveryFacts(deviceId: 12), kindOf: kindOf))
-    XCTAssertNil(WatchLongLook.rowsCameraId(delivery: DeliveryFacts(deviceId: 99), kindOf: kindOf))
+  func testAnEmptyOrStaleDeviceListStillTrustsTheSealedId() {
+    // The list does not know the id (never synced, or the device is new): only a positive "not a camera" vetoes it.
+    XCTAssertEqual(
+      WatchLongLook.cameraSource(userInfo: [:], delivery: DeliveryFacts(deviceId: 99), kindOf: { _ in nil }), .sealed(99))
   }
 
-  func testTheLiveGrantNamesNoCameraSoWithoutADeviceIdThereAreNoRows() {
-    // `live/<dlv>` carries the delivery only: the camera is the hub's to resolve, never read from the path.
-    XCTAssertNil(WatchLongLook.rowsCameraId(delivery: .unknown, kindOf: kindOf))
+  func testALockTheListNamesIsNotACameraAndTheGrantIsAskedInstead() {
+    let grant = info([], grant: true)
+    XCTAssertEqual(
+      WatchLongLook.cameraSource(userInfo: grant, delivery: DeliveryFacts(deviceId: 12), kindOf: kindOf),
+      .exchange(path: "live/dlv_AbCdEfGhIjKlMnOpQrStUv"))
+    XCTAssertEqual(WatchLongLook.cameraSource(userInfo: [:], delivery: DeliveryFacts(deviceId: 12), kindOf: kindOf), .none)
+  }
+
+  func testATrimmedPushWithoutADeviceIdTakesTheCameraFromTheExchange() {
+    XCTAssertEqual(
+      WatchLongLook.cameraSource(userInfo: info([], grant: true), delivery: .unknown, kindOf: kindOf),
+      .exchange(path: "live/dlv_AbCdEfGhIjKlMnOpQrStUv"))
+  }
+
+  func testNoDeviceIdAndNoGrantMeansNoCameraAndNoLiveTile() {
+    XCTAssertEqual(WatchLongLook.cameraSource(userInfo: [:], delivery: .unknown, kindOf: kindOf), .none)
+    let withGrant = info([("IMAGE", "artifact:art_s")], grant: true)
+    XCTAssertTrue(WatchLongLook.model(userInfo: withGrant).tiles.contains { $0.kind == .live })
+    XCTAssertFalse(WatchLongLook.model(userInfo: withGrant, live: false).tiles.contains { $0.kind == .live })
+  }
+
+  func testTheExchangeRequestAndAnswerOfTheCameraLookup() throws {
+    let hub = URL(string: "https://hub.example.com/base/")!
+    let request = try XCTUnwrap(WatchHubWire.liveGrantRequest(hub: hub, token: "T", path: "live/dlv_AbCdEfGhIjKlMnOpQrStUv"))
+    XCTAssertEqual(request.httpMethod, "POST")
+    XCTAssertEqual(request.url?.absoluteString, "https://hub.example.com/base/addon/pipeline-analytics/live/dlv_AbCdEfGhIjKlMnOpQrStUv")
+    XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer T")
+    XCTAssertNil(WatchHubWire.liveGrantRequest(hub: hub, token: "T", path: "live/7/dlv_AbCdEfGhIjKlMnOpQrStUv"))
+    XCTAssertEqual(WatchHubWire.decodeLiveGrantCamera(Data(#"{"embedUrl":"https://h/x","shareToken":"S","deviceId":101}"#.utf8)), 101)
+    for bad in [#"{"deviceId":0}"#, #"{"deviceId":"7"}"#, #"{"deviceId":1.5}"#, #"{}"#, "nope"] {
+      XCTAssertNil(WatchHubWire.decodeLiveGrantCamera(Data(bad.utf8)), bad)
+    }
   }
 }

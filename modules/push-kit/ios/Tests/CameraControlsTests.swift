@@ -196,6 +196,16 @@ final class CameraControlsTests: XCTestCase {
     XCTAssertEqual(seen.map(\.failure), [.unavailable, .unavailable])
   }
 
+  func testAMalformedDeliveryReferenceIsNamedBadPath() {
+    let transport = StubGrantTransport()
+    var seen: [LiveGrant.Outcome] = []
+    for bad in ["live/dlv_short", "live/7/dlv_AbCdEfGhIjKlMnOpQrStUv", "live/rule-1:trk-1:tgt-1"] {
+      broker(transport).pass(id: "n1", path: bad, credentials: creds) { seen.append($0) }
+    }
+    XCTAssertEqual(transport.posts, 0)
+    XCTAssertTrue(seen.allSatisfy { $0.logLine.hasSuffix("not requested: bad-path") }, "\(seen.map(\.logLine))")
+  }
+
   func testLiveTapDuringTheExchangeWaitsForTheSameAnswer() {
     let transport = StubGrantTransport()
     let broker = broker(transport)
