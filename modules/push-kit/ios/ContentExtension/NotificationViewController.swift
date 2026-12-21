@@ -39,7 +39,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   /// `live/<dlv>`: GET with the device credential when the live pane is shown.
   private var grantPath: String?
   /// `controls/<dlv>`: the reference the linked-device chips take their pass from, when the push
-  /// carries one. Without it the chips use the live pass.
+  /// carries one. Without it there are no chips.
   private var controlsPath: String?
   /// The list version the push named for it, when it did.
   private var controlsVersion: String?

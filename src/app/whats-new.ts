@@ -31,6 +31,30 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.196',
+    date: '2026-12-21',
+    notes: {
+      en: [
+        'Notifications: device buttons show at once when you expand a notification.',
+        'Notifications: no empty space when a notification has no buttons.',
+        'Notifications and Watch: live view opens faster.',
+        'Notifications: group pictures appear as the sender.',
+        'Lock screen calendar: the next event is bigger, with times and "+N more today".',
+        'Calendar widgets: a tap opens the Calendar on that day or event.',
+        'Widgets: a tapped control dims until the command is done.',
+      ],
+      it: [
+        'Notifiche: i pulsanti dei dispositivi compaiono subito quando espandi la notifica.',
+        'Notifiche: niente spazio vuoto quando una notifica non ha pulsanti.',
+        'Notifiche e Watch: il live si apre più in fretta.',
+        "Notifiche: l'immagine del gruppo compare come mittente.",
+        'Calendario in lock screen: prossimo evento più grande, con orari e "+N altri oggi".',
+        'Widget calendario: un tocco apre il Calendario su quel giorno o evento.',
+        'Widget: il controllo toccato si attenua finché il comando non è finito.',
+      ],
+    },
+  },
+  {
     version: '0.1.195',
     date: '2026-12-21',
     notes: {

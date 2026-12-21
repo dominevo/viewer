@@ -301,7 +301,7 @@ final class NotificationService: UNNotificationServiceExtension {
     // The controls reference travels the same way: handed over, never requested here, never a media download.
     if let controls = ControlsHandOver.userInfoValue(for: payload) {
       content.userInfo[PushKitUserInfo.controlsGrantPath] = controls
-      log.info("controls grant handed over, not requested")
+      log.info("controls grant handed over; the preview read is logged separately")
     } else if payload.attachments.contains(where: { $0.mediaType == ControlsGrant.mediaType }) {
       log.warning("controls grant refused: not a controls/<dlv> path")
     }
