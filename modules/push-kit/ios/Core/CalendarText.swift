@@ -93,21 +93,34 @@ public enum CalendarText {
     return "\(time(event.start, calendar: calendar, locale: locale))\u{2013}\(time(event.end, calendar: calendar, locale: locale))"
   }
 
-  /// The second line of the lock screen's next event: its span, then when it starts relative to now ("Tomorrow 09:30",
-  /// "now"; nothing when that is only the clock the span already starts with).
+  /// "in 20 min": the countdown of an event that starts within the hour.
+  public static func inMinutes(_ count: Int, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    NativeText.text("calendar.inMinutes", ["count": String(count)], preferredLanguages: preferredLanguages)
+  }
+
+  /// The second line of the lock screen's next event. Today: its span, plus "now" while it runs or "in 20 min" when it
+  /// starts within the hour. Another day: the day word first ("Tomorrow 10:00–11:00", "Tue · All day"); the day and the
+  /// clock are never said twice.
   public static func detail(
     _ event: CalendarEventItem, now: Date, calendar: Calendar, locale: Locale,
     preferredLanguages: [String] = Locale.preferredLanguages
   ) -> String {
     let span = range(event, calendar: calendar, locale: locale, preferredLanguages: preferredLanguages)
-    let when = upcoming(event, now: now, calendar: calendar, locale: locale, preferredLanguages: preferredLanguages)
-    // Today's start reads as the bare clock (or "All day"), which the span already says: say it once.
-    if when == span || when == time(event.start, calendar: calendar, locale: locale) { return span }
-    return "\(span) \u{00B7} \(when)"
+    let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: event.start)).day ?? 0
+    if days >= 1 {
+      let day = days == 1
+        ? tomorrow(preferredLanguages: preferredLanguages) : weekdaySymbol(event.start, calendar: calendar, locale: locale, short: false)
+      return event.allDay ? "\(day) \u{00B7} \(span)" : "\(day) \(span)"
+    }
+    if event.allDay { return span }
+    if event.start <= now && event.end > now { return "\(span) \u{00B7} \(Self.now(preferredLanguages: preferredLanguages))" }
+    let minutes = Int((event.start.timeIntervalSince(now) / 60).rounded(.up))
+    if minutes >= 1 && minutes < 60 { return "\(span) \u{00B7} \(inMinutes(minutes, preferredLanguages: preferredLanguages))" }
+    return span
   }
 
-  /// An event on one line, its start first: "15:30 Dentist". An all-day event leads with the all-day word and one on
-  /// another day with the abbreviated weekday, so the line stays short.
+  /// An event on one line, its start first: "15:30 Dentist". An all-day event leads with the all-day word; one on
+  /// another day with the abbreviated weekday ("Tue 15:30 Dentist", all-day "Tue Dentist").
   public static func compact(
     _ event: CalendarEventItem, now: Date, calendar: Calendar, locale: Locale,
     preferredLanguages: [String] = Locale.preferredLanguages
@@ -115,7 +128,8 @@ public enum CalendarText {
     let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: event.start)).day ?? 0
     let lead: String
     if days >= 1 {
-      lead = weekdaySymbol(event.start, calendar: calendar, locale: locale, short: false)
+      let day = weekdaySymbol(event.start, calendar: calendar, locale: locale, short: false)
+      lead = event.allDay ? day : "\(day) \(time(event.start, calendar: calendar, locale: locale))"
     } else {
       lead = event.allDay ? allDay(preferredLanguages: preferredLanguages) : time(event.start, calendar: calendar, locale: locale)
     }

@@ -6245,6 +6245,7 @@
       "tomorrow": "Domani",
       "then": "poi",
       "more": "+{{count}}",
+      "inMinutes": "tra {{count}} min",
       "moreToday": "+{{count}} altri oggi",
       "updatedAt": "aggiornato alle {{time}}",
       "next": "Prossimo",

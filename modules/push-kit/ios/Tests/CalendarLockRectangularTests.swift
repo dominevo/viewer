@@ -60,26 +60,38 @@ struct CalendarLockRectangularTests {
     #expect(CalendarText.range(event("Room 2", hour: 0, allDay: true), calendar: utc(), locale: locale, preferredLanguages: ["it"]) == "Tutto il giorno")
   }
 
-  @Test("the compact line leads with the time, the all-day word, or the weekday of another day")
+  @Test("the compact line leads with the time, the all-day word, or the weekday (and time) of another day")
   func compact() {
-    func line(_ item: CalendarEventItem) -> String {
-      CalendarText.compact(item, now: now, calendar: utc(), locale: Locale(identifier: "it_IT"), preferredLanguages: ["it"])
+    func line(_ item: CalendarEventItem, _ identifier: String, _ language: String) -> String {
+      CalendarText.compact(item, now: now, calendar: utc(), locale: Locale(identifier: identifier), preferredLanguages: [language])
     }
-    #expect(line(event("Dentist", hour: 15.5)) == "15:30 Dentist")
-    #expect(line(event("Dentist", hour: 0, allDay: true)) == "Tutto il giorno Dentist")
-    #expect(line(event("Dentist", day: 1, hour: 15.5)).hasSuffix(" Dentist"))
-    #expect(!line(event("Dentist", day: 1, hour: 15.5)).contains("15:30"))
+    #expect(line(event("Dentist", hour: 15.5), "it_IT", "it") == "15:30 Dentist")
+    #expect(line(event("Dentist", hour: 0, allDay: true), "it_IT", "it") == "Tutto il giorno Dentist")
+    #expect(line(event("Dentist", hour: 0, allDay: true), "en_GB", "en") == "All day Dentist")
+    let tuesday = CalendarText.weekdaySymbol(event("x", day: 3, hour: 0).start, calendar: utc(), locale: Locale(identifier: "en_GB"), short: false)
+    #expect(line(event("Dentist", day: 3, hour: 15.5), "en_GB", "en") == "\(tuesday) 15:30 Dentist")
+    #expect(line(event("Dentist", day: 3, hour: 0, allDay: true), "en_GB", "en") == "\(tuesday) Dentist")
+    let giorno = CalendarText.weekdaySymbol(event("x", day: 3, hour: 0).start, calendar: utc(), locale: Locale(identifier: "it_IT"), short: false)
+    #expect(line(event("Dentist", day: 3, hour: 15.5), "it_IT", "it") == "\(giorno) 15:30 Dentist")
   }
 
-  @Test("the second line adds when the start is not today's clock")
+  @Test("the second line: the span, a countdown or now only when it helps, the day word first on another day")
   func detail() {
-    func line(_ item: CalendarEventItem) -> String {
-      CalendarText.detail(item, now: now, calendar: utc(), locale: locale, preferredLanguages: ["en"])
+    func line(_ item: CalendarEventItem, _ identifier: String = "en_GB", _ language: String = "en") -> String {
+      CalendarText.detail(item, now: now, calendar: utc(), locale: Locale(identifier: identifier), preferredLanguages: [language])
     }
-    #expect(line(event("Meeting", hour: 8.5, hours: 1)) == "08:30\u{2013}09:30 \u{00B7} now")
-    #expect(line(event("Meeting", day: 1, hour: 9)) == "09:00\u{2013}10:00 \u{00B7} Tomorrow 09:00")
+    let dash = "\u{2013}"
+    let dot = "\u{00B7}"
+    #expect(line(event("Meeting", hour: 8.5)) == "08:30\(dash)09:30 \(dot) now")
+    #expect(line(event("Meeting", hour: 9.5)) == "09:30\(dash)10:30 \(dot) in 30 min")
+    #expect(line(event("Meeting", hour: 9.5), "it_IT", "it") == "09:30\(dash)10:30 \(dot) tra 30 min")
+    #expect(line(event("Meeting", hour: 10)) == "10:00\(dash)11:00")
     #expect(line(event("Room 2", hour: 0, allDay: true)) == "All day")
-    #expect(line(event("Meeting", hour: 10)) == "10:00\u{2013}11:00")
+    #expect(line(event("Meeting", day: 1, hour: 10)) == "Tomorrow 10:00\(dash)11:00")
+    #expect(line(event("Meeting", day: 1, hour: 10), "it_IT", "it") == "Domani 10:00\(dash)11:00")
+    #expect(line(event("Room 2", day: 1, hour: 0, allDay: true), "it_IT", "it") == "Domani \(dot) Tutto il giorno")
+    let weekday = CalendarText.weekdaySymbol(event("x", day: 3, hour: 0).start, calendar: utc(), locale: Locale(identifier: "en_GB"), short: false)
+    #expect(line(event("Meeting", day: 3, hour: 10)) == "\(weekday) 10:00\(dash)11:00")
   }
 
   @Test("+N more today: nothing left out hides it, three left out say +3")

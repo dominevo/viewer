@@ -31,14 +31,17 @@ struct WidgetRenderCalendarLockTests {
     let directory = URL(fileURLWithPath: path, isDirectory: true)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     let design = WidgetCalendarPresets.design(id: "cal", options: WidgetCalendarOptions(view: .agenda))
-    let first: WidgetItem = [
-      "title": .text("Meeting"), "detail": .text("10:00\u{2013}11:00 \u{00B7} Tomorrow 10:00"), "color": .color("#336699"),
-    ]
-    let second: WidgetItem = ["compact": .text("15:30 Dentist"), "color": .color("#336699")]
+    func data(_ detail: String, _ compact: String, empty: String, more: String) -> WidgetData {
+      let first: WidgetItem = ["title": .text("Meeting"), "detail": .text(detail), "color": .color("#336699")]
+      let second: WidgetItem = ["compact": .text(compact), "color": .color("#336699")]
+      return WidgetData(
+        records: ["cal": ["moreToday": .flag(!more.isEmpty), "moreTodayText": .text(more), "emptyText": .text(empty)]],
+        collections: ["cal.first": [first], "cal.second": [second]])
+    }
     let cases: [(String, WidgetData)] = [
-      ("full", WidgetData(records: ["cal": ["moreToday": .flag(true), "moreTodayText": .text("+3 more today"), "emptyText": .text("Nothing scheduled")]], collections: ["cal.first": [first], "cal.second": [second]])),
-      ("nomore", WidgetData(records: ["cal": ["moreToday": .flag(false), "moreTodayText": .text(""), "emptyText": .text("Nothing scheduled")]], collections: ["cal.first": [first], "cal.second": [second]])),
-      ("empty", WidgetData(records: ["cal": ["moreToday": .flag(false), "emptyText": .text("Nothing scheduled")]], collections: [:])),
+      ("full", data("10:00\u{2013}11:00 \u{00B7} in 20 min", "15:30 Dentist", empty: "Nothing scheduled", more: "+3 more today")),
+      ("tomorrow", data("Tomorrow 10:00\u{2013}11:00", "Tue 15:30 Dentist", empty: "Nothing scheduled", more: "")),
+      ("it", data("10:00\u{2013}11:00 \u{00B7} tra 20 min", "15:30 Dentista", empty: "Niente in programma", more: "+3 altri oggi")),
     ]
     for (name, data) in cases {
       let interpreter = WidgetInterpreter(design: design, data: data, locale: Locale(identifier: "en_GB"), languages: ["en"])
