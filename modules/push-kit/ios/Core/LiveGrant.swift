@@ -1,8 +1,9 @@
 import Foundation
 
-/// A LIVE_GRANT attachment: the hub path `live/<dlv>` the phone POSTs, with its device credential,
-/// to be given a view-only live page. The grant is minted per request and can be asked for again within its window,
-/// so nothing here is single-use; the token it returns is never logged.
+/// A LIVE_GRANT attachment: the hub path `live/<dlv>` the phone GETs, with its device credential,
+/// to be given a view-only live page (planning#1439). The hub answers a stateless token of ONE camera (600 s,
+/// `{deviceId, talk, token, expiresAt, embedUrl, hubBase}`), so a repeat within the window is harmless and nothing
+/// here is single-use; the token is never logged.
 public enum LiveGrant {
   /// The media type of the attachment; its value is the relative hub path.
   public static let mediaType = "LIVE_GRANT"
@@ -34,7 +35,7 @@ public enum LiveGrant {
 
   /// The HTTP layer, stubbed in tests.
   public protocol Transport {
-    func post(_ request: URLRequest, completion: @escaping (Response) -> Void)
+    func get(_ request: URLRequest, completion: @escaping (Response) -> Void)
   }
 
   public struct Outcome: Equatable {
@@ -77,18 +78,18 @@ public enum LiveGrant {
 
   private struct Body: Decodable {
     let embedUrl: String?
-    let shareToken: String?
+    let token: String?
     /// Epoch milliseconds (a JSON number); a value of another shape is "absent", never a failed body.
     let expiresAt: Double?
     let hubBase: String?
     let deviceId: Int?
 
-    enum CodingKeys: String, CodingKey { case embedUrl, shareToken, expiresAt, hubBase, deviceId }
+    enum CodingKeys: String, CodingKey { case embedUrl, token, expiresAt, hubBase, deviceId }
 
     init(from decoder: Decoder) throws {
       let c = try decoder.container(keyedBy: CodingKeys.self)
       embedUrl = try? c.decode(String.self, forKey: .embedUrl)
-      shareToken = try? c.decode(String.self, forKey: .shareToken)
+      token = try? c.decode(String.self, forKey: .token)
       expiresAt = try? c.decode(Double.self, forKey: .expiresAt)
       hubBase = try? c.decode(String.self, forKey: .hubBase)
       deviceId = try? c.decode(Int.self, forKey: .deviceId)
@@ -104,7 +105,7 @@ public enum LiveGrant {
 
   public static func request(path: String, credentials: ApiCredentials) -> URLRequest? {
     segments(of: path).flatMap {
-      HubRoute.request(.pipelineAnalytics, segments: $0, method: "POST", credentials: credentials, timeout: timeout)
+      HubRoute.request(.pipelineAnalytics, segments: $0, method: "GET", credentials: credentials, timeout: timeout)
     }
   }
 
@@ -144,7 +145,7 @@ public enum LiveGrant {
     }
     let body = try? JSONDecoder().decode(Body.self, from: response.body)
     if status == 200 {
-      if let embed = body?.embedUrl, let token = body?.shareToken, !token.isEmpty,
+      if let embed = body?.embedUrl, let token = body?.token, !token.isEmpty,
         let url = liveURL(for: Session(embedURL: embed, shareToken: token))
       {
         let hub = trustedHubBase(body?.hubBase, embed: url)
@@ -172,11 +173,11 @@ public enum LiveGrant {
       refusal: refusal)
   }
 
-  /// Runs one POST; `completion` gets the outcome. The request's own URL is the origin the hub base is checked against.
+  /// Runs one GET; `completion` gets the outcome. The request's own URL is the origin the hub base is checked against.
   public static func exchange(
     _ request: URLRequest, transport: Transport, now: Date = Date(), completion: @escaping (Outcome) -> Void
   ) {
-    transport.post(request) { completion(outcome(for: $0, now: now)) }
+    transport.get(request) { completion(outcome(for: $0, now: now)) }
   }
 
   /// Short text over the still. Two languages, like `FallbackText`.
@@ -197,7 +198,7 @@ public enum LiveGrant {
 public struct URLSessionLiveGrantTransport: LiveGrant.Transport {
   public init() {}
 
-  public func post(_ request: URLRequest, completion: @escaping (LiveGrant.Response) -> Void) {
+  public func get(_ request: URLRequest, completion: @escaping (LiveGrant.Response) -> Void) {
     let configuration = URLSessionConfiguration.ephemeral
     configuration.timeoutIntervalForRequest = LiveGrant.timeout
     configuration.timeoutIntervalForResource = LiveGrant.timeout

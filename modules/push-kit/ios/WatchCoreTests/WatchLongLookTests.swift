@@ -341,11 +341,11 @@ final class WatchLongLookTests: XCTestCase {
   func testTheExchangeRequestAndAnswerOfTheCameraLookup() throws {
     let hub = URL(string: "https://hub.example.com/base/")!
     let request = try XCTUnwrap(WatchHubWire.liveGrantRequest(hub: hub, token: "T", path: "live/dlv_AbCdEfGhIjKlMnOpQrStUv"))
-    XCTAssertEqual(request.httpMethod, "POST")
+    XCTAssertEqual(request.httpMethod, "GET")
     XCTAssertEqual(request.url?.absoluteString, "https://hub.example.com/base/addon/pipeline-analytics/live/dlv_AbCdEfGhIjKlMnOpQrStUv")
     XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer T")
     XCTAssertNil(WatchHubWire.liveGrantRequest(hub: hub, token: "T", path: "live/7/dlv_AbCdEfGhIjKlMnOpQrStUv"))
-    XCTAssertEqual(WatchHubWire.decodeLiveGrantCamera(Data(#"{"embedUrl":"https://h/x","shareToken":"S","deviceId":101}"#.utf8)), 101)
+    XCTAssertEqual(WatchHubWire.decodeLiveGrantCamera(Data(#"{"embedUrl":"https://h/x","token":"S","talk":false,"deviceId":101}"#.utf8)), 101)
     for bad in [#"{"deviceId":0}"#, #"{"deviceId":"7"}"#, #"{"deviceId":1.5}"#, #"{}"#, "nope"] {
       XCTAssertNil(WatchHubWire.decodeLiveGrantCamera(Data(bad.utf8)), bad)
     }

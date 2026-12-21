@@ -36,7 +36,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private var grantGate = LiveGrantGate()
   private var session: MediaSession?
   private var liveURL: URL?
-  /// `live/<dlv>`: POSTed with the device credential when the live pane is shown.
+  /// `live/<dlv>`: GET with the device credential when the live pane is shown.
   private var grantPath: String?
   /// `controls/<dlv>`: the reference the linked-device chips take their pass from, when the push
   /// carries one. Without it the chips use the live pass.
@@ -522,7 +522,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     } else if let grant = grantPath {
       mediaView.showLoading(posterFileURL: poster)
       // The broker answers from a valid pass or the request already in flight, and asks the hub again only when
-      // the pass has expired (the hub mints a fresh grant per POST).
+      // the pass has expired (the hub mints a fresh token per GET).
       acquirePass(grant, id: notificationID, announceFailure: true)
     } else {
       mediaView.showLoading(posterFileURL: poster)

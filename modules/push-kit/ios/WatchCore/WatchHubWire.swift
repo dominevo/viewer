@@ -301,12 +301,12 @@ public enum WatchHubWire {
     return request
   }
 
-  /// `POST live/<dlv>` with the watch's own credential: the exchange answer names the camera (`deviceId`) of a delivery
+  /// `GET live/<dlv>` with the watch's own credential: the exchange answer names the camera (`deviceId`) of a delivery
   /// whose push carried no sealed one. Only the reference is sent; nothing of the answer but the id is kept.
   public static func liveGrantRequest(hub: URL, token: String, path: String) -> URLRequest? {
     guard let segments = LiveGrant.segments(of: path), let route = HubRoute.encodedPath(.pipelineAnalytics, segments: segments)
     else { return nil }
-    return json(request(hub, path: route, method: "POST"), body: nil, bearer: token)
+    return json(request(hub, path: route, method: "GET"), body: nil, bearer: token)
   }
 
   /// The camera of a 200 exchange answer, decoded as the phone decodes it; nil for anything that is not a positive id.

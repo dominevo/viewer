@@ -11,7 +11,7 @@ private final class StubGrantTransport: LiveGrant.Transport {
 
   private(set) var requests: [URLRequest] = []
 
-  func post(_ request: URLRequest, completion: @escaping (LiveGrant.Response) -> Void) {
+  func get(_ request: URLRequest, completion: @escaping (LiveGrant.Response) -> Void) {
     requests.append(request)
     posts += 1
     if let answer { completion(answer) } else { pending = completion }
@@ -19,7 +19,7 @@ private final class StubGrantTransport: LiveGrant.Transport {
 }
 
 private let passBody = """
-  {"embedUrl":"https://hub.example.com/embed/live?cam=7","shareToken":"TOKEN-1","expiresAt":1797070200000,\
+  {"embedUrl":"https://hub.example.com/embed/live?cam=7","token":"TOKEN-1","expiresAt":1797070200000,\
   "hubBase":"https://hub.example.com","deviceId":7}
   """
 
@@ -220,12 +220,12 @@ final class CameraControlsTests: XCTestCase {
     return LivePassBroker(cache: cache, transport: transport, now: { now })
   }
 
-  func testTheGrantIsAPostWithTheBearerHeaderAndNoCredentialInTheURL() throws {
+  func testTheGrantIsAGetWithTheBearerHeaderAndNoCredentialInTheURL() throws {
     let transport = StubGrantTransport()
     transport.answer = .init(status: 200, body: Data(passBody.utf8))
     broker(transport).pass(id: "n1", path: path, credentials: creds) { _ in }
     let request = try XCTUnwrap(transport.requests.first)
-    XCTAssertEqual(request.httpMethod, "POST")
+    XCTAssertEqual(request.httpMethod, "GET")
     XCTAssertEqual(request.url?.absoluteString, "https://hub.example.com/addon/pipeline-analytics/live/dlv_AbCdEfGhIjKlMnOpQrStUv")
     XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer DEVICE-TOKEN")
   }
@@ -356,7 +356,7 @@ final class CameraControlsTests: XCTestCase {
   // MARK: the wire, as the hub sends it
 
   func testTheExactHubBodyDecodesWithAnEpochMillisecondNumber() throws {
-    let hub = #"{"embedUrl":"https://hub.example.com/embed/live?cam=7","shareToken":"TOKEN-1","expiresAt":1797070200000,"hubBase":"https://hub.example.com","deviceId":7}"#
+    let hub = #"{"embedUrl":"https://hub.example.com/embed/live?cam=7","token":"TOKEN-1","expiresAt":1797070200000,"hubBase":"https://hub.example.com","deviceId":7}"#
     let outcome = LiveGrant.outcome(for: .init(status: 200, body: Data(hub.utf8)), now: t0)
     XCTAssertNotNil(outcome.liveURL, "LIVE must survive the real answer")
     XCTAssertNil(outcome.failure)
@@ -366,7 +366,7 @@ final class CameraControlsTests: XCTestCase {
   }
 
   func testAnExpiryOfAnotherShapeIsAbsentNotAFailedBody() throws {
-    let odd = #"{"embedUrl":"https://hub.example.com/e","shareToken":"T","expiresAt":"soon","hubBase":"https://hub.example.com","deviceId":7}"#
+    let odd = #"{"embedUrl":"https://hub.example.com/e","token":"T","expiresAt":"soon","hubBase":"https://hub.example.com","deviceId":7}"#
     let outcome = LiveGrant.outcome(for: .init(status: 200, body: Data(odd.utf8)), now: t0)
     XCTAssertNotNil(outcome.liveURL)
     XCTAssertEqual(outcome.pass?.expiresAt, t0.addingTimeInterval(LiveGrant.defaultLifetime))
@@ -376,7 +376,7 @@ final class CameraControlsTests: XCTestCase {
 
   func testAHubBaseOnAnotherOriginNeverGetsATokenButLiveStillWorks() {
     for evil in ["https://evil.example.net", "https://hub.example.com.evil.net", "https://hub.example.com:8443", "http://hub.example.com"] {
-      let body = #"{"embedUrl":"https://hub.example.com/e","shareToken":"T","expiresAt":1797070200000,"hubBase":"\#(evil)","deviceId":7}"#
+      let body = #"{"embedUrl":"https://hub.example.com/e","token":"T","expiresAt":1797070200000,"hubBase":"\#(evil)","deviceId":7}"#
       let outcome = LiveGrant.outcome(for: .init(status: 200, body: Data(body.utf8)), now: t0)
       XCTAssertNil(outcome.pass, evil)
       XCTAssertNotNil(outcome.liveURL, evil)
@@ -386,7 +386,7 @@ final class CameraControlsTests: XCTestCase {
   }
 
   func testTheHubBaseKeepsItsPathPrefixAndLosesQueryAndFragment() throws {
-    let body = #"{"embedUrl":"https://hub.example.com/e","shareToken":"T","expiresAt":1797070200000,"hubBase":"https://hub.example.com/prefix?a=1#f","deviceId":7}"#
+    let body = #"{"embedUrl":"https://hub.example.com/e","token":"T","expiresAt":1797070200000,"hubBase":"https://hub.example.com/prefix?a=1#f","deviceId":7}"#
     let pass = try XCTUnwrap(LiveGrant.outcome(for: .init(status: 200, body: Data(body.utf8)), now: t0).pass)
     XCTAssertEqual(pass.hubBase.absoluteString, "https://hub.example.com/prefix")
   }
@@ -401,18 +401,18 @@ final class CameraControlsTests: XCTestCase {
   }
 
   func testExchangeBodyWithoutAHubOriginGivesLiveButNoPass() {
-    let body = #"{"embedUrl":"https://hub.example.com/e","shareToken":"T"}"#
+    let body = #"{"embedUrl":"https://hub.example.com/e","token":"T"}"#
     let outcome = LiveGrant.outcome(for: .init(status: 200, body: Data(body.utf8)), now: t0)
     XCTAssertNotNil(outcome.liveURL)
     XCTAssertNil(outcome.pass)
-    let clear = #"{"embedUrl":"https://hub.example.com/e","shareToken":"T","hubBase":"http://hub.example.com","deviceId":1}"#
+    let clear = #"{"embedUrl":"https://hub.example.com/e","token":"T","hubBase":"http://hub.example.com","deviceId":1}"#
     XCTAssertNil(LiveGrant.outcome(for: .init(status: 200, body: Data(clear.utf8)), now: t0).pass, "https only")
   }
 
   // MARK: redaction
 
   func testTheShareTokenNeverReachesALogLine() {
-    let line = PushKitLog.format("controls", ["shareToken": "TOKEN-9", "count": 2])
+    let line = PushKitLog.format("controls", ["token": "TOKEN-9", "count": 2])
     XCTAssertFalse(line.contains("TOKEN-9"))
     XCTAssertTrue(line.contains("count=2"))
     XCTAssertFalse(LogRedaction.redact(text: "list failed shareToken=TOKEN-9").contains("TOKEN-9"))

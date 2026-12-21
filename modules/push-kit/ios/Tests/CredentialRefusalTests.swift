@@ -5,7 +5,7 @@ import XCTest
 private final class GrantTransport: LiveGrant.Transport {
   let answer: LiveGrant.Response
   init(_ answer: LiveGrant.Response) { self.answer = answer }
-  func post(_ request: URLRequest, completion: @escaping (LiveGrant.Response) -> Void) { completion(answer) }
+  func get(_ request: URLRequest, completion: @escaping (LiveGrant.Response) -> Void) { completion(answer) }
 }
 
 /// Every hub 401 acts on the device credential slot like the bucket image fetch does (planning#1285): `revoked`,

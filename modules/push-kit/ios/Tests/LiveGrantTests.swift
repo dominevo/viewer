@@ -44,9 +44,9 @@ final class LiveGrantTests: XCTestCase {
 
   // MARK: request
 
-  func testRequestIsAPostWithTheBearerAndNothingSecretInTheURL() throws {
+  func testRequestIsAGetWithTheBearerAndNothingSecretInTheURL() throws {
     let request = try XCTUnwrap(LiveGrant.request(path: path, credentials: credentials))
-    XCTAssertEqual(request.httpMethod, "POST")
+    XCTAssertEqual(request.httpMethod, "GET")
     XCTAssertEqual(request.url?.absoluteString, "https://hub.example.com/addon/pipeline-analytics/live/\(ref)")
     XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer DEVICE-TOKEN")
     XCTAssertFalse(request.url?.absoluteString.contains("DEVICE-TOKEN") ?? true)
@@ -65,9 +65,20 @@ final class LiveGrantTests: XCTestCase {
     LiveGrant.Response(status: status, body: Data(json.utf8))
   }
 
+  func testTheHubsLiveAnswerShapeIsDecodedAndTheOldShareTokenFieldIsNot() {
+    let hub = #"{"deviceId":101,"talk":true,"token":"LIVE-TOKEN","expiresAt":1797069600000,"embedUrl":"https://hub.example.com/viewer/dominevo/embed/index.html?mode=grid&v=1&devices=101&chrome=watch","hubBase":"https://hub.example.com","liveTransport":"hls","hls":{"sessionPath":"x","profile":"auto"}}"#
+    let out = LiveGrant.outcome(for: response(200, hub))
+    XCTAssertEqual(out.liveURL?.fragment, "t=LIVE-TOKEN")
+    XCTAssertEqual(out.pass?.deviceID, 101)
+    XCTAssertEqual(out.pass?.hubBase.absoluteString, "https://hub.example.com")
+    XCTAssertEqual(out.pass?.expiresAt, Date(timeIntervalSince1970: 1_797_069_600))
+    let old = #"{"embedUrl":"https://hub.example.com/e","shareToken":"T","hubBase":"https://hub.example.com","deviceId":101}"#
+    XCTAssertEqual(LiveGrant.outcome(for: response(200, old)).failure, .unavailable)
+  }
+
   func test200BuildsFragmentUrl() {
     let out = LiveGrant.outcome(
-      for: response(200, #"{"embedUrl":"https://hub.example.com/embed/live?cam=1","shareToken":"a b/c+d","expiresAt":1797069600000}"#))
+      for: response(200, #"{"embedUrl":"https://hub.example.com/embed/live?cam=1","token":"a b/c+d","expiresAt":1797069600000}"#))
     XCTAssertEqual(out.liveURL?.absoluteString, "https://hub.example.com/embed/live?cam=1#t=a%20b%2Fc%2Bd")
     XCTAssertNil(out.failure)
     XCTAssertNil(out.liveURL?.query?.range(of: "a%20b"))
@@ -77,7 +88,7 @@ final class LiveGrantTests: XCTestCase {
     XCTAssertEqual(LiveGrant.outcome(for: response(200, "{}")).failure, .unavailable)
     XCTAssertEqual(LiveGrant.outcome(for: response(200, "nope")).failure, .unavailable)
     XCTAssertEqual(
-      LiveGrant.outcome(for: response(200, #"{"embedUrl":"http://hub.example.com/e","shareToken":"t"}"#)).failure,
+      LiveGrant.outcome(for: response(200, #"{"embedUrl":"http://hub.example.com/e","token":"t"}"#)).failure,
       .unavailable)
   }
 
@@ -118,7 +129,7 @@ final class LiveGrantTests: XCTestCase {
     let result: LiveGrant.Response
     var requests: [URLRequest] = []
     init(_ result: LiveGrant.Response) { self.result = result }
-    func post(_ request: URLRequest, completion: @escaping (LiveGrant.Response) -> Void) {
+    func get(_ request: URLRequest, completion: @escaping (LiveGrant.Response) -> Void) {
       requests.append(request)
       completion(result)
     }
@@ -136,7 +147,7 @@ final class LiveGrantTests: XCTestCase {
   func testTokenNeverInLogLines() {
     let token = "TOPSECRETTOKEN"
     let outcomes = [
-      LiveGrant.outcome(for: response(200, #"{"embedUrl":"https://hub.example.com/e","shareToken":"\#(token)"}"#)),
+      LiveGrant.outcome(for: response(200, #"{"embedUrl":"https://hub.example.com/e","token":"\#(token)"}"#)),
       LiveGrant.outcome(for: response(410, #"{"reason":"expired"}"#)),
       LiveGrant.outcome(for: response(nil)),
       LiveGrant.outcome(for: response(500, #"{"reason":"\#(token)"}"#)),

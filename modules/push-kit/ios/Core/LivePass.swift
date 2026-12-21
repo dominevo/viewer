@@ -18,7 +18,7 @@ public struct LivePass: Codable, Equatable {
 }
 
 /// The pass of each notification, in the shared keychain, so a second look at the same notification (collapse,
-/// expand again) does not ask the hub again while the pass is valid. The hub mints a grant per POST and answers a
+/// expand again) does not ask the hub again while the pass is valid. The hub mints a token per GET and answers a
 /// repeat within its window, so nothing here is single-use: an expired or missing pass is simply asked for again.
 ///
 /// Pruning: records older than a day are dropped with their pass. The keychain items of this kit cannot be
@@ -103,7 +103,7 @@ public struct LivePassCache {
   }()
 }
 
-/// One POST per notification id at a time, however many callers ask: the expand asks first, the LIVE tap later. A
+/// One GET per notification id at a time, however many callers ask: the expand asks first, the LIVE tap later. A
 /// later asker gets the cached pass while it is valid, or waits for the request in flight; once the pass has
 /// expired it is asked for again (the hub allows a repeat within the grant's window). An answer that says the
 /// delivery is gone is final for this process: asking again would only draw the same 404, so it is never retried.
