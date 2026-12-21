@@ -28,6 +28,20 @@ final class PushPayloadTests: XCTestCase {
     XCTAssertEqual(payload.actions[1].value, payload.notificationId)
   }
 
+  func testArtifactAttachmentSplitsAtTheFirstColonAndALivePageKeepsItsOwn() throws {
+    let payload = try PushPayload.parse(
+      userInfo: ["tit": "T", "att": ["IMAGE:artifact:art_01HX", "LIVE:https://hub.example.com:8443/embed?x=1"]]
+    ) { _ in Data() }
+    XCTAssertEqual(
+      payload.attachments,
+      [
+        PushAttachment(mediaType: "IMAGE", value: "artifact:art_01HX"),
+        PushAttachment(mediaType: "LIVE", value: "https://hub.example.com:8443/embed?x=1"),
+      ])
+    XCTAssertEqual(HubRoute.artifactId(of: payload.attachments[0].value), "art_01HX")
+    XCTAssertEqual(payload.liveURL?.absoluteString, "https://hub.example.com:8443/embed?x=1")
+  }
+
   func testIPv6BackgroundCallComesThroughTheWholePath() throws {
     let payload = try parse("ipv6-background-call")
     guard case .backgroundCall(let call) = payload.actions[0].resolve(hasToken: false) else {

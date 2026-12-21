@@ -19,7 +19,7 @@ final class ControlsGrantTests: XCTestCase {
   // MARK: parse
 
   func testParsesTheReferenceNextToTheLiveOneAndTakesNoMediaSlot() throws {
-    let payload = try parse(["IMAGE:media/d1/still", "LIVE_GRANT:live/7/delivery-1", "CONTROLS_GRANT:\(path)"])
+    let payload = try parse(["IMAGE:artifact:art_still", "LIVE_GRANT:live/7/delivery-1", "CONTROLS_GRANT:\(path)"])
     XCTAssertEqual(payload.controlsGrantPath, path)
     XCTAssertEqual(payload.liveGrantPath, "live/7/delivery-1")
     XCTAssertNil(AttachmentPolicy.byteCap(mediaType: "CONTROLS_GRANT"))

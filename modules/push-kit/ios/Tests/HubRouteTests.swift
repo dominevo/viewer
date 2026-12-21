@@ -34,6 +34,56 @@ final class HubRouteTests: XCTestCase {
     }
   }
 
+  func testArtifactRequestIsOneGetOfTheArtifactWithTheBearerAndAnOptionalWidth() throws {
+    let plain = try XCTUnwrap(HubRoute.artifactRequest(value: "artifact:art_01HX-9", mediaType: "IMAGE", credentials: creds, timeout: 7))
+    XCTAssertEqual(plain.url?.absoluteString, "https://hub.example.com/base/addon/artifacts/a/art_01HX-9")
+    XCTAssertEqual(plain.httpMethod, "GET")
+    XCTAssertEqual(plain.timeoutInterval, 7)
+    XCTAssertEqual(plain.value(forHTTPHeaderField: "Authorization"), "Bearer DEVICE-TOKEN")
+    XCTAssertFalse(plain.url?.absoluteString.contains("DEVICE-TOKEN") ?? true)
+    let sized = try XCTUnwrap(HubRoute.artifactRequest(value: "artifact:art_1", mediaType: "IMAGE", width: 480, credentials: creds, timeout: 7))
+    XCTAssertEqual(sized.url?.absoluteString, "https://hub.example.com/base/addon/artifacts/a/art_1?w=480")
+    XCTAssertEqual(sized.url?.query, "w=480")
+    XCTAssertEqual(HubRoute.artifactQuery(width: nil, mediaType: "IMAGE"), [])
+    XCTAssertEqual(HubRoute.artifactQuery(width: 0, mediaType: "IMAGE"), [])
+  }
+
+  func testWidthRoundsUpTheLadderAndAClipOrAudioAsksNone() throws {
+    func asked(_ width: Int?, _ type: String) -> String? {
+      HubRoute.artifactQuery(width: width, mediaType: type).first?.value
+    }
+    XCTAssertEqual(asked(200, "IMAGE"), "256")
+    XCTAssertEqual(asked(2000, "IMAGE"), "1280")
+    XCTAssertEqual(asked(1, "GIF"), "64")
+    XCTAssertEqual(asked(480, "IMAGE"), "480")
+    XCTAssertEqual(asked(481, "IMAGE"), "640")
+    XCTAssertEqual(asked(1280, "IMAGE"), "1280")
+    XCTAssertNil(asked(200, "VIDEO"))
+    XCTAssertNil(asked(200, "AUDIO"))
+    XCTAssertNil(asked(-5, "IMAGE"))
+    let clip = try XCTUnwrap(
+      HubRoute.artifactRequest(value: "artifact:art_1", mediaType: "VIDEO", width: 200, credentials: creds, timeout: 5))
+    XCTAssertNil(clip.url?.query)
+    let still = try XCTUnwrap(
+      HubRoute.artifactRequest(value: "artifact:art_1", mediaType: "IMAGE", width: 200, credentials: creds, timeout: 5))
+    XCTAssertEqual(still.url?.query, "w=256")
+  }
+
+  func testOnlyAnArtifactValueIsARequestableAttachment() {
+    let clear = ApiCredentials(endpoint: URL(string: "http://hub.example.com")!, token: "T")
+    XCTAssertEqual(HubRoute.artifactId(of: "artifact:art_1"), "art_1")
+    for bad in [
+      "", "artifact:", "media/d1/still", "artifact:a/b", "artifact:a:b", "artifact:a?w=1", "artifact:..%2f", "artifact:a b",
+      "ARTIFACT:a", "https://h.example.com/a", String(repeating: "a", count: 129).prefix(0) + "artifact:" + String(repeating: "a", count: 129),
+    ] {
+      XCTAssertNil(HubRoute.artifactId(of: String(bad)), String(bad))
+      XCTAssertNil(HubRoute.artifactRequest(value: String(bad), mediaType: "IMAGE", credentials: creds, timeout: 5), String(bad))
+    }
+    XCTAssertNil(HubRoute.artifactRequest(value: "artifact:art_1", mediaType: "IMAGE", credentials: clear, timeout: 5))
+    XCTAssertEqual(HubRoute.artifactUnavailableReason(value: "artifact:art_1", credentials: clear), "insecure-endpoint")
+    XCTAssertEqual(HubRoute.artifactUnavailableReason(value: "media/d1/still", credentials: creds), "bad-path")
+  }
+
   func testTheReasonAnUnusableRequestGivesIsNamed() {
     let clear = ApiCredentials(endpoint: URL(string: "http://hub.example.com")!, token: "T")
     XCTAssertEqual(HubRoute.unavailableReason(path: "media/d1/still", credentials: clear), "insecure-endpoint")

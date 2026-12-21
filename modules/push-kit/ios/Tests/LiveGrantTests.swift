@@ -14,7 +14,7 @@ final class LiveGrantTests: XCTestCase {
   // MARK: parse
 
   func testParsesGrantPathKeepsImageFirstAndLive() throws {
-    let payload = try parse(["IMAGE:media/d1/still", "LIVE_GRANT:\(path)", "LIVE:https://hub.example.com/l"])
+    let payload = try parse(["IMAGE:artifact:art_still", "LIVE_GRANT:\(path)", "LIVE:https://hub.example.com/l"])
     XCTAssertEqual(payload.attachments.map(\.mediaType), ["IMAGE", "LIVE_GRANT", "LIVE"])
     XCTAssertEqual(payload.liveGrantPath, path)
     XCTAssertEqual(payload.liveURL?.absoluteString, "https://hub.example.com/l")
@@ -29,7 +29,7 @@ final class LiveGrantTests: XCTestCase {
     ] {
       XCTAssertNil(try parse(["LIVE_GRANT:\(bad)"]).liveGrantPath, bad)
     }
-    XCTAssertNil(try parse(["IMAGE:media/d1/still"]).liveGrantPath)
+    XCTAssertNil(try parse(["IMAGE:artifact:art_still"]).liveGrantPath)
   }
 
   func testHandOverRoundTrip() throws {

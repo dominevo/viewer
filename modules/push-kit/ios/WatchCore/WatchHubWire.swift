@@ -285,16 +285,16 @@ public enum WatchHubWire {
     public static let thumbnail = 96
   }
 
-  /// A GET of one push media item (`media/<deliveryId>/<kind>[/<n>]`, the hand-over path) with the watch's own token.
-  /// nil for a path the hand-over would not have accepted.
-  /// `width` (`?w=`) asks the hub to resize a still or a GIF; clips and audio ignore it. nil asks for the original.
+  /// A GET of one push media item (`artifact:<id>`, the hand-over value) with the watch's own token.
+  /// nil for a value the hand-over would not have accepted.
+  /// `width` (`?w=`, snapped up to a ladder rung, see `HubRoute.artifactQuery`) resizes a still or a GIF only; nil asks for the original.
   public static func mediaRequest(
-    hub: URL, token: String, path: String, width: Int? = nil, timeout: TimeInterval = 20
+    hub: URL, token: String, path: String, mediaType: String, width: Int? = nil, timeout: TimeInterval = 20
   ) -> URLRequest? {
-    guard let segments = HubRoute.segments(of: path, leading: ["media"], count: 3...4),
-      let route = HubRoute.encodedPath(.pipelineAnalytics, segments: segments),
+    guard let id = HubRoute.artifactId(of: path),
+      let route = HubRoute.encodedPath(.artifacts, segments: ["a", id]),
       var request = json(
-        request(hub, path: route, query: width.map { [URLQueryItem(name: "w", value: String($0))] } ?? [], method: "GET"),
+        request(hub, path: route, query: HubRoute.artifactQuery(width: width, mediaType: mediaType), method: "GET"),
         body: nil, bearer: token)
     else { return nil }
     request.timeoutInterval = timeout

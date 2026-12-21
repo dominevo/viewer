@@ -2,8 +2,8 @@ import Foundation
 
 public struct PushAttachment: Equatable {
   public let mediaType: String
-  /// A relative hub path (`media/<deliveryId>/still`, `live/<cameraId>/<deliveryId>`) for every kind but `LIVE`,
-  /// whose value is a web page.
+  /// `artifact:<id>` for a media kind, a relative hub path (`live/<cameraId>/<deliveryId>`) for a grant, a web page
+  /// URL for `LIVE`.
   public let value: String
 }
 
@@ -166,7 +166,7 @@ public struct PushPayload: Equatable {
     (dictionary["act"] as? [[String: Any]]) ?? (dictionary["a"] as? [[String: Any]]) ?? []
   }
 
-  /// `"IMAGE:media/<id>/still"`: split at the FIRST colon only; a LIVE page URL has more.
+  /// `"IMAGE:artifact:<id>"`: split at the FIRST colon only; a LIVE page URL has more.
   private static func attachments(_ raw: Any?) -> [PushAttachment] {
     guard let items = raw as? [String] else { return [] }
     return items.compactMap { item in

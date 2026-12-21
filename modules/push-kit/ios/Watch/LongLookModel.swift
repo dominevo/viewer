@@ -191,7 +191,7 @@ final class LongLookModel: ObservableObject {
     let width = width ?? WatchTilePolicy.openWidth(for: tile.kind)
     let thumbnailOnly = claimed && width == WatchHubWire.StillWidth.thumbnail
     let result = await WatchHub.shared.authorized(maxBody: item.byteCap) { base, token in
-      WatchHubWire.mediaRequest(hub: base, token: token, path: path, width: width)
+      WatchHubWire.mediaRequest(hub: base, token: token, path: path, mediaType: item.kind.rawValue, width: width)
     }
     if Task.isCancelled { return }
     guard claimed else {
@@ -227,7 +227,7 @@ final class LongLookModel: ObservableObject {
     let path = item.path
     let width = WatchTilePolicy.openWidth(for: tile.kind)
     let result = await WatchHub.shared.authorized(maxBody: item.byteCap) { base, token in
-      WatchHubWire.mediaRequest(hub: base, token: token, path: path, width: width)
+      WatchHubWire.mediaRequest(hub: base, token: token, path: path, mediaType: item.kind.rawValue, width: width)
     }
     if Task.isCancelled { return }
     switch result {

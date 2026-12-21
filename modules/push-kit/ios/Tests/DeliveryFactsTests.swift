@@ -16,7 +16,7 @@ final class DeliveryFactsTests: XCTestCase {
       [
         "media": [["t": "IMAGE", "bytes": 120_000], ["t": "VIDEO", "bytes": NSNull()]], "sentAt": 1_700_000_000_000.0,
         "ttl": 90, "kind": "person", "asleep": true,
-      ], att: ["LIVE:https://h.example.com/e", "IMAGE:media/d1/IMAGE", "VIDEO:media/d1/VIDEO"])
+      ], att: ["LIVE:https://h.example.com/e", "IMAGE:artifact:art_IMAGE", "VIDEO:artifact:art_VIDEO"])
     XCTAssertEqual(payload.mediaHints, [PushMediaHint(kind: "IMAGE", bytes: 120_000), PushMediaHint(kind: "VIDEO", bytes: nil)])
     XCTAssertEqual(payload.sentAtMs, 1_700_000_000_000)
     XCTAssertEqual(payload.ttlSeconds, 90)
@@ -27,7 +27,7 @@ final class DeliveryFactsTests: XCTestCase {
   }
 
   func testAbsentKeysLeaveEverythingUnknown() throws {
-    let payload = try parse([:], att: ["IMAGE:media/d1/IMAGE"])
+    let payload = try parse([:], att: ["IMAGE:artifact:art_IMAGE"])
     XCTAssertTrue(payload.mediaHints.isEmpty)
     XCTAssertNil(payload.sentAtMs)
     XCTAssertNil(payload.ttlSeconds)
@@ -40,7 +40,7 @@ final class DeliveryFactsTests: XCTestCase {
 
   func testATrimmedPayloadMayKeepOnlySomeKeys() throws {
     // Over 4 KB the media list goes first, then the rest, so any subset can arrive.
-    let payload = try parse(["sentAt": 5_000.0, "ttl": 30], att: ["IMAGE:media/d1/IMAGE", "GIF:media/d1/GIF"])
+    let payload = try parse(["sentAt": 5_000.0, "ttl": 30], att: ["IMAGE:artifact:art_IMAGE", "GIF:artifact:art_GIF"])
     XCTAssertTrue(payload.mediaHints.isEmpty)
     XCTAssertEqual(MediaHandOver.items(for: payload).map(\.bytes), [nil, nil])
     XCTAssertEqual(payload.sentAtMs, 5_000)
@@ -52,14 +52,14 @@ final class DeliveryFactsTests: XCTestCase {
     let payload = try parse(
       ["media": [["t": "IMAGE", "bytes": 0], ["t": "GIF", "bytes": -4], ["t": "VIDEO", "bytes": "9"], "junk", ["t": "AUDIO"],
         ["t": "IMAGE", "bytes": 1e30], ["t": "IMAGE", "bytes": 1.5]]],
-      att: ["IMAGE:media/d1/IMAGE", "GIF:media/d1/GIF", "VIDEO:media/d1/VIDEO", "AUDIO:media/d1/AUDIO"])
+      att: ["IMAGE:artifact:art_IMAGE", "GIF:artifact:art_GIF", "VIDEO:artifact:art_VIDEO", "AUDIO:artifact:art_AUDIO"])
     XCTAssertEqual(payload.mediaHints.map(\.bytes), [nil, nil, nil, nil, nil, nil, nil])
     XCTAssertEqual(MediaHandOver.items(for: payload).map(\.bytes), [nil, nil, nil, nil])
   }
 
   func testAHintForAnotherKindIsIgnoredAndTimesNeedToBePositive() throws {
     let payload = try parse(
-      ["media": [["t": "GIF", "bytes": 777]], "sentAt": 0, "ttl": true, "asleep": "yes"], att: ["IMAGE:media/d1/IMAGE"])
+      ["media": [["t": "GIF", "bytes": 777]], "sentAt": 0, "ttl": true, "asleep": "yes"], att: ["IMAGE:artifact:art_IMAGE"])
     XCTAssertEqual(MediaHandOver.items(for: payload).map(\.bytes), [nil])
     XCTAssertNil(payload.sentAtMs)
     XCTAssertNil(payload.ttlSeconds)
@@ -99,7 +99,7 @@ final class DeliveryFactsTests: XCTestCase {
   func testTheHandOverRoundTripsThroughUserInfo() throws {
     let payload = try parse(
       ["media": [["t": "IMAGE", "bytes": 4_321], ["t": "GIF", "bytes": NSNull()]], "sentAt": 1_700_000_000_000.0, "ttl": 90, "kind": "person", "asleep": false],
-      att: ["IMAGE:media/d1/IMAGE", "GIF:media/d1/GIF"])
+      att: ["IMAGE:artifact:art_IMAGE", "GIF:artifact:art_GIF"])
     let info: [AnyHashable: Any] = [
       PushKitUserInfo.media: try XCTUnwrap(MediaHandOver.userInfoValue(for: payload)),
       PushKitUserInfo.delivery: try XCTUnwrap(DeliveryHandOver.userInfoValue(for: payload)),

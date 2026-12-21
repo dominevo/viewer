@@ -4,11 +4,11 @@ import XCTest
 
 final class MediaAttachmentPlanTests: XCTestCase {
   private func att(_ type: String, _ name: String) -> PushAttachment {
-    PushAttachment(mediaType: type, value: "media/d1/\(name)")
+    PushAttachment(mediaType: type, value: "artifact:art_\(name)")
   }
 
   private func order(_ attachments: [PushAttachment]) -> [String] {
-    AttachmentPlan.candidates(from: attachments).map { $0.path.replacingOccurrences(of: "media/d1/", with: "") }
+    AttachmentPlan.candidates(from: attachments).map { $0.path.replacingOccurrences(of: "artifact:art_", with: "") }
   }
 
   func testImageComesBeforeGifWhateverThePayloadOrder() {

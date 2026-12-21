@@ -1,7 +1,7 @@
 import Foundation
 
 /// The hub routes an extension calls with the device credential (planning#1285 S3). A push names them by a
-/// RELATIVE path (`media/<deliveryId>/still`, `live/<cameraId>/<deliveryId>`, `push/delivery/<deliveryId>`); the
+/// RELATIVE path (`live/<cameraId>/<deliveryId>`, `push/delivery/<deliveryId>`; media is `artifact:<id>`); the
 /// base is the endpoint the app registered, the credential rides in `Authorization: Bearer`, and nothing secret is
 /// ever in the URL. A path that does not parse here is never requested.
 public enum HubRoute {
@@ -11,6 +11,8 @@ public enum HubRoute {
     case pipelineAnalytics = "/addon/pipeline-analytics/"
     /// The per-device snapshot route (`media/<deviceId>.jpg`); the watch reads only its cache-only form.
     case snapshot = "/addon/snapshot/"
+    /// The hub's artifacts service: every notification attachment is `artifact/a/<id>` (planning#1404).
+    case artifacts = "/addon/artifacts/"
   }
 
   public static let maxPathLength = 256
@@ -47,6 +49,59 @@ public enum HubRoute {
     guard let parts = segments(of: path), count.contains(parts.count), Array(parts.prefix(leading.count)) == leading
     else { return nil }
     return parts
+  }
+
+  /// The prefix of a media attachment value: `IMAGE:artifact:<id>` carries `artifact:<id>` after the first colon.
+  public static let artifactPrefix = "artifact:"
+
+  /// The id of an attachment value `artifact:<id>`, or nil: another shape, an empty or over-long id, any character
+  /// that is not unreserved (an id never holds a separator, a query or a colon).
+  public static func artifactId(of value: String) -> String? {
+    guard value.hasPrefix(artifactPrefix) else { return nil }
+    let id = String(value.dropFirst(artifactPrefix.count))
+    guard !id.isEmpty, id.count <= 128, id.unicodeScalars.allSatisfy(encodedCharacters.contains) else { return nil }
+    return id
+  }
+
+  /// The widths the hub serves a still or a GIF at, each cached per (id, width). It snaps a width UP to the next
+  /// rung and serves anything above the last at the last; the phone asks for a rung itself.
+  public static let artifactWidthLadder = [64, 96, 128, 160, 192, 256, 320, 480, 640, 960, 1280]
+
+  /// The rung a desired pixel width is asked at: rounded UP, capped at 1280. nil for a width that is not positive.
+  public static func artifactRung(for width: Int) -> Int? {
+    guard width > 0 else { return nil }
+    return artifactWidthLadder.first { $0 >= width } ?? artifactWidthLadder[artifactWidthLadder.count - 1]
+  }
+
+  /// The ONE place that says what `w` is: the target width in pixels (`?w=256`), ONE per URL, asked only of a
+  /// still or a GIF. A clip or audio (byte ranges), and a width that is not positive, send none: the original.
+  public static func artifactQuery(width: Int?, mediaType: String) -> [URLQueryItem] {
+    guard let width = width, let rung = artifactRung(for: width), ["IMAGE", "GIF"].contains(mediaType.uppercased())
+    else { return [] }
+    return [URLQueryItem(name: "w", value: String(rung))]
+  }
+
+  /// The GET of one attachment `artifact:<id>`: `<hub>/addon/artifacts/a/<id>[?w=]`, the device credential in the
+  /// Bearer header and nowhere else. nil for another value shape or a clear-text endpoint.
+  public static func artifactRequest(
+    value: String, mediaType: String, width: Int? = nil, credentials: ApiCredentials, timeout: TimeInterval
+  ) -> URLRequest? {
+    guard let id = artifactId(of: value),
+      var built = request(.artifacts, segments: ["a", id], method: "GET", credentials: credentials, timeout: timeout)
+    else { return nil }
+    let query = artifactQuery(width: width, mediaType: mediaType)
+    guard !query.isEmpty, let url = built.url, var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+    else { return built }
+    components.queryItems = query
+    guard let withQuery = components.url else { return nil }
+    built.url = withQuery
+    return built
+  }
+
+  /// Why `artifactRequest` answered nil, as a log word.
+  public static func artifactUnavailableReason(value: String, credentials: ApiCredentials) -> String {
+    if credentials.endpoint.scheme?.lowercased() != "https" { return "insecure-endpoint" }
+    return artifactId(of: value) == nil ? "bad-path" : "bad-request"
   }
 
   /// A code from a button: opaque to the phone, so any short printable text; it is percent-encoded into the path.

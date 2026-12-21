@@ -11,8 +11,8 @@ final class WatchLongLookTests: XCTestCase {
   }
 
   private let mixed: [(String, String)] = [
-    ("IMAGE", "media/d1/IMAGE"), ("VIDEO", "media/d1/VIDEO"), ("IMAGE", "media/d1/IMAGE/1"), ("GIF", "media/d1/GIF"),
-    ("AUDIO", "media/d1/AUDIO"),
+    ("IMAGE", "artifact:art_IMAGE"), ("VIDEO", "artifact:art_VIDEO"), ("IMAGE", "artifact:art_IMAGE1"), ("GIF", "artifact:art_GIF"),
+    ("AUDIO", "artifact:art_AUDIO"),
   ]
 
   func testOrderAndDefaultAreThePhonesOwn() {
@@ -26,7 +26,7 @@ final class WatchLongLookTests: XCTestCase {
   }
 
   func testNoGrantNoLiveTileAndOneTileNoStrip() {
-    let one = WatchLongLook.model(userInfo: info([("IMAGE", "media/d1/IMAGE")]))
+    let one = WatchLongLook.model(userInfo: info([("IMAGE", "artifact:art_IMAGE")]))
     XCTAssertEqual(one.tiles.map(\.kind), [.still])
     XCTAssertFalse(one.showsStrip)
     XCTAssertTrue(WatchLongLook.model(userInfo: [:]).tiles.isEmpty)
@@ -111,25 +111,26 @@ final class WatchLongLookTests: XCTestCase {
     XCTAssertNil(WatchTilePolicy.badge(for: .still))
   }
 
-  func testMediaRequestCarriesTheBearerAndEncodesTheDeliveryId() throws {
+  func testMediaRequestCarriesTheBearerAndNamesTheArtifact() throws {
     let hub = URL(string: "https://hub.example.com:8080/base/")!
     let request = try XCTUnwrap(
-      WatchHubWire.mediaRequest(hub: hub, token: "tok", path: "media/rule1:ref@7:99/IMAGE"))
+      WatchHubWire.mediaRequest(hub: hub, token: "tok", path: "artifact:art_rule1.x7", mediaType: "IMAGE"))
     XCTAssertEqual(
       request.url?.absoluteString,
-      "https://hub.example.com:8080/base/addon/pipeline-analytics/media/rule1%3Aref%407%3A99/IMAGE")
+      "https://hub.example.com:8080/base/addon/artifacts/a/art_rule1.x7")
     XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer tok")
     XCTAssertEqual(request.httpMethod, "GET")
     XCTAssertNil(request.url?.query)
-    XCTAssertNil(WatchHubWire.mediaRequest(hub: hub, token: "t", path: "live/7/d1"))
-    XCTAssertNil(WatchHubWire.mediaRequest(hub: hub, token: "t", path: "media/../x/IMAGE"))
+    XCTAssertNil(WatchHubWire.mediaRequest(hub: hub, token: "t", path: "live/7/d1", mediaType: "IMAGE"))
+    XCTAssertNil(WatchHubWire.mediaRequest(hub: hub, token: "t", path: "artifact:../x", mediaType: "IMAGE"))
+    XCTAssertNil(WatchHubWire.mediaRequest(hub: hub, token: "t", path: "media/d1/IMAGE", mediaType: "IMAGE"))
   }
 
   func testNoBearerCallTravelsInTheClear() throws {
     let plain = URL(string: "http://hub.example.com/")!
     XCTAssertNil(WatchHubWire.hubURL("http://hub.example.com"))
     XCTAssertNotNil(WatchHubWire.hubURL("https://hub.example.com"))
-    XCTAssertNil(WatchHubWire.mediaRequest(hub: plain, token: "t", path: "media/d1/IMAGE"))
+    XCTAssertNil(WatchHubWire.mediaRequest(hub: plain, token: "t", path: "artifact:art_IMAGE", mediaType: "IMAGE"))
     XCTAssertNil(WatchHubWire.credentialRequest(hub: plain, token: "t"))
     XCTAssertNil(WatchHubWire.liveSessionRequest(hub: plain, token: "t", cameraId: 1, width: 320, fps: 2))
     XCTAssertNil(WatchHubWire.liveFrameRequest(hub: plain, token: "t", cameraId: 1, sid: "s", after: nil))
@@ -224,7 +225,7 @@ final class WatchLongLookTests: XCTestCase {
   }
 
   func testAGifThatIsTheDefaultOrTheOnlyTileIsFetchedAtOpen() {
-    let only = WatchLongLook.model(userInfo: info([("GIF", "media/d1/GIF")]))
+    let only = WatchLongLook.model(userInfo: info([("GIF", "artifact:art_GIF")]))
     XCTAssertEqual(WatchTilePolicy.selectedAtOpenFetch(only), "m0")
     let withStill = WatchLongLook.model(userInfo: info(mixed))
     XCTAssertNil(WatchTilePolicy.selectedAtOpenFetch(withStill), "a still default is fetched by the open itself")
@@ -251,15 +252,15 @@ final class WatchLongLookTests: XCTestCase {
     XCTAssertEqual(WatchTilePolicy.openWidth(for: .otherStill), 96)
     XCTAssertNil(WatchTilePolicy.openWidth(for: .clip))
     let hub = URL(string: "https://hub.example.com/")!
-    let request = try XCTUnwrap(WatchHubWire.mediaRequest(hub: hub, token: "t", path: "media/d1/IMAGE", width: 480))
-    XCTAssertEqual(request.url?.absoluteString, "https://hub.example.com/addon/pipeline-analytics/media/d1/IMAGE?w=480")
+    let request = try XCTUnwrap(WatchHubWire.mediaRequest(hub: hub, token: "t", path: "artifact:art_IMAGE", mediaType: "IMAGE", width: 480))
+    XCTAssertEqual(request.url?.absoluteString, "https://hub.example.com/addon/artifacts/a/art_IMAGE?w=480")
     XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer t")
-    XCTAssertNil(try XCTUnwrap(WatchHubWire.mediaRequest(hub: hub, token: "t", path: "media/d1/IMAGE")).url?.query)
+    XCTAssertNil(try XCTUnwrap(WatchHubWire.mediaRequest(hub: hub, token: "t", path: "artifact:art_IMAGE", mediaType: "IMAGE")).url?.query)
   }
 
   func testInvalidWidthIsFailedAndNeverAnAutomaticRetry() {
     XCTAssertEqual(WatchTilePolicy.state(forStatus: 400), .failed)
-    var board = WatchTileBoard(tiles: WatchLongLook.model(userInfo: info([("IMAGE", "media/d1/IMAGE")])).tiles)
+    var board = WatchTileBoard(tiles: WatchLongLook.model(userInfo: info([("IMAGE", "artifact:art_IMAGE")])).tiles)
     XCTAssertTrue(board.begin("m0"))
     board.finish("m0", .body(status: 400, decodable: false))
     XCTAssertEqual(board.state(of: "m0"), .failed)
@@ -267,7 +268,7 @@ final class WatchLongLookTests: XCTestCase {
 
   func testAByteHintOverTheCapDisablesAClipWithoutAFetchButNeverAResizedStill() {
     func tile(_ kind: MediaItem.Kind, bytes: Int?) -> MediaTile {
-      let model = MediaTileModel.build(items: [MediaItem(kind: kind, path: "media/d1/\(kind.rawValue)", bytes: bytes)], hasLive: false)
+      let model = MediaTileModel.build(items: [MediaItem(kind: kind, path: "artifact:art_\(kind.rawValue)", bytes: bytes)], hasLive: false)
       return model.tiles[0]
     }
     let over = AttachmentPolicy.videoCap + 1

@@ -11,7 +11,7 @@ public struct MediaItem: Equatable {
   }
 
   public let kind: Kind
-  /// The hub path (`media/<deliveryId>/<kind>[/<n>]`), fetched with the device credential. Never a URL.
+  /// The attachment value `artifact:<id>`, fetched with the device credential. Never a URL.
   public let path: String
   /// The size of the original, when the hub said (never 0). A hint only: nothing is refused on it unless the bytes
   /// would come back unresized.
@@ -23,9 +23,9 @@ public struct MediaItem: Equatable {
     self.bytes = bytes
   }
 
-  /// The request for the bytes: a GET under the pipeline-analytics plane with the Bearer header.
+  /// The request for the bytes: a GET of the artifact with the Bearer header, at the original size.
   public func request(credentials: ApiCredentials, timeout: TimeInterval) -> URLRequest? {
-    HubRoute.request(.pipelineAnalytics, path: path, method: "GET", credentials: credentials, timeout: timeout)
+    HubRoute.artifactRequest(value: path, mediaType: kind.rawValue, credentials: credentials, timeout: timeout)
   }
 
   /// The most the extension downloads for this item (the same caps as the notification attachment).
@@ -34,7 +34,7 @@ public struct MediaItem: Equatable {
 
 /// The hand-over of the ordered media list between the two extensions. The payload is sealed, so the service
 /// extension decides what goes into the clear `userInfo` and the content extension reads it back through the
-/// same checks (hub paths only, known kinds only, a short list).
+/// same checks (artifact references only, known kinds only, a short list).
 public enum MediaHandOver {
   /// The hub sends up to eight media entries (four to an older app); anything past that is dropped and logged.
   public static let maxItems = 8
@@ -127,7 +127,7 @@ public enum MediaHandOver {
         drops.append(Drop(kind: "other", reason: .unknownKind))
         continue
       }
-      guard HubRoute.segments(of: raw, leading: ["media"], count: 3...4) != nil else {
+      guard HubRoute.artifactId(of: raw) != nil else {
         drops.append(Drop(kind: kind.rawValue, reason: .badPath))
         continue
       }

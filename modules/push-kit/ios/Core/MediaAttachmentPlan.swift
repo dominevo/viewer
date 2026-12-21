@@ -3,7 +3,7 @@ import Foundation
 /// One media item the service extension may download as the collapsed picture.
 struct AttachmentCandidate: Equatable {
   let mediaType: String
-  /// The hub path of the media.
+  /// The attachment value `artifact:<id>`.
   let path: String
   let byteCap: Int
 }
