@@ -72,3 +72,31 @@ struct WidgetCommandHandOverTests {
     #expect(WidgetDeepLink.url(forRemoteOf: WidgetCommand(ref: .device(0), action: "x"), scheme: "app") == nil)
   }
 }
+
+@Suite("Landing links")
+struct WidgetLandingLinkTests {
+  @Test func buildsTheLandingLinkWithTheTargetEncoded() {
+    #expect(WidgetDeepLink.url(forLanding: "calendar", target: "day:2026-12-21", scheme: "app")?.absoluteString == "app://landing/calendar?t=day%3A2026-12-21")
+    #expect(WidgetDeepLink.url(forLanding: "calendar", target: "event:101", scheme: "")?.absoluteString == "dominevo://landing/calendar?t=event%3A101")
+    #expect(WidgetDeepLink.url(forLanding: "calendar", scheme: "app")?.absoluteString == "app://landing/calendar")
+  }
+
+  @Test func refusesAMalformedAppIdOrTarget() {
+    #expect(WidgetDeepLink.url(forLanding: "", target: nil, scheme: "app") == nil)
+    #expect(WidgetDeepLink.url(forLanding: "a/b", target: nil, scheme: "app") == nil)
+    #expect(WidgetDeepLink.url(forLanding: "calendar", target: "Day:2026-12-21", scheme: "app") == nil)
+    #expect(WidgetDeepLink.url(forLanding: "calendar", target: "day:", scheme: "app") == nil)
+    #expect(WidgetDeepLink.url(forLanding: "calendar", target: "nonsense", scheme: "app") == nil)
+  }
+
+  @Test func targetsCarryTheDayAndOnlyAHubEventId() {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "UTC")!
+    #expect(WidgetDeepLink.dayTarget(Date(timeIntervalSince1970: 1_766_275_200), calendar: calendar) == "day:2025-12-21")
+    let start = Date(timeIntervalSince1970: 0)
+    let hub = CalendarEventItem(id: "101", calendarId: "c", source: .hub, title: "Dentist", start: start, end: start, allDay: false, colorHex: "#336699")
+    let phone = CalendarEventItem(id: "101", calendarId: "c", source: .phone, title: "Meeting", start: start, end: start, allDay: false, colorHex: "#336699")
+    #expect(WidgetDeepLink.eventTarget(hub) == "event:101")
+    #expect(WidgetDeepLink.eventTarget(phone) == nil)
+  }
+}

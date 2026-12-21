@@ -76,11 +76,14 @@ struct DesignEntry: TimelineEntry {
   let offsetKey: String
   /// With no design: there is none to pick (the empty state says to create one in the app), not "pick one".
   let asksToCreate: Bool
+  /// Where a calendar widget's tap lands in the Calendar app (`day:` / `event:`); nil for every other design.
+  let calendarTarget: String?
 
   init(
     date: Date, design: WidgetDesign?, data: WidgetData = WidgetData(), sizeClass: WidgetSizeClass = .small,
-    tap: WidgetTapPlan = .open, offsetKey: String = "", asksToCreate: Bool = false
+    tap: WidgetTapPlan = .open, offsetKey: String = "", asksToCreate: Bool = false, calendarTarget: String? = nil
   ) {
+    self.calendarTarget = calendarTarget
     self.asksToCreate = asksToCreate
     self.date = date
     self.design = design
@@ -310,6 +313,7 @@ enum DesignTimeline {
     offsetKey: String
   ) -> DesignEntry {
     var data = loaded.data
+    var calendarTarget: String?
     let locale = Locale.current
     let lock = DesignCalendar.isLockScreen(sizeClass)
     for source in design.sources where source.kind == .calendar {
@@ -326,8 +330,16 @@ enum DesignTimeline {
         ? CalendarSnapshot.lockScreen(config: config, now: now, calendar: calendar, locale: locale, load: load, phone: phone, phoneRead: phoneRead)
         : CalendarSnapshot.make(config: config, size: size, offset: offset, now: now, calendar: calendar, locale: locale, load: load, phone: phone, phoneRead: phoneRead)
       data = data.with(calendar: source.key, snapshot: snapshot, options: options, now: now, calendar: calendar, locale: locale)
+      if calendarTarget == nil { calendarTarget = landingTarget(snapshot, lock: lock, now: now, calendar: calendar) }
     }
-    return DesignEntry(date: now, design: design, data: data, sizeClass: sizeClass, tap: tap, offsetKey: offsetKey)
+    return DesignEntry(date: now, design: design, data: data, sizeClass: sizeClass, tap: tap, offsetKey: offsetKey, calendarTarget: calendarTarget)
+  }
+
+  /// What a calendar tap opens: on the lock screen the next event of the hub (the one the widget lists first), else the
+  /// day shown (today, or the first day of the period the arrows moved to).
+  private static func landingTarget(_ snapshot: CalendarSnapshot, lock: Bool, now: Date, calendar: Calendar) -> String {
+    if lock, let first = snapshot.upcoming.first, let target = WidgetDeepLink.eventTarget(first) { return target }
+    return WidgetDeepLink.dayTarget(snapshot.offCurrent ? snapshot.period.focusStart : now, calendar: calendar)
   }
 
   static func sizeClass(_ family: WidgetFamily) -> WidgetSizeClass {
@@ -478,12 +490,15 @@ struct DesignEntryView: View {
     if case .run(let deviceId) = entry.tap {
       Button(intent: RunPrimaryActionIntent(deviceId: deviceId)) { content }.buttonStyle(.plain)
     } else {
-      content.widgetURL(Self.link(design))
+      content.widgetURL(Self.link(design, calendarTarget: entry.calendarTarget))
     }
   }
 
-  static func link(_ design: WidgetDesign) -> URL? {
+  static func link(_ design: WidgetDesign, calendarTarget: String? = nil) -> URL? {
     let scheme = Bundle.main.object(forInfoDictionaryKey: WidgetDeepLink.schemeKey) as? String ?? ""
+    if design.tap == .openApp, let calendarTarget {
+      return WidgetDeepLink.url(forLanding: WidgetDeepLink.calendarAppId, target: calendarTarget, scheme: scheme)
+    }
     return WidgetDeepLink.url(for: design, scheme: scheme)
   }
 }
