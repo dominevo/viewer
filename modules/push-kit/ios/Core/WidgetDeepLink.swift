@@ -1,6 +1,6 @@
 import Foundation
 
-/// The URL a design widget opens the app with: `<scheme>://device/<id>`, `camera/<id>` or `home`, routed by the app
+/// The URL a design widget opens the app with: `<scheme>://device/<id>`, `camera/<id>`, `remote/<id>` or `home`, routed by the app
 /// (`systemLinkRoute` in `src/apps/incoming-link.ts`). Opening runs nothing; a primary action a widget may run is an App Intent
 /// (`RunPrimaryActionIntent`), and a lock or alarm opens the device through this URL.
 public enum WidgetDeepLink {
@@ -14,11 +14,19 @@ public enum WidgetDeepLink {
     return url(forDevice: id, scheme: scheme)
   }
 
-  public static func url(forDevice id: Int, scheme: String) -> URL? {
+  /// The remote a `device.remote` button opens (`remote/<id>`, the app's full-screen remote route).
+  public static func url(forRemoteOf command: WidgetCommand, scheme: String) -> URL? {
+    guard case .device(let id) = command.ref else { return nil }
+    return url(host: "remote", id: id, scheme: scheme)
+  }
+
+  public static func url(forDevice id: Int, scheme: String) -> URL? { url(host: "device", id: id, scheme: scheme) }
+
+  private static func url(host: String, id: Int, scheme: String) -> URL? {
     guard id > 0 else { return nil }
     var components = URLComponents()
     components.scheme = scheme.isEmpty ? fallbackScheme : scheme
-    components.host = "device"
+    components.host = host
     components.path = "/\(id)"
     return components.url
   }

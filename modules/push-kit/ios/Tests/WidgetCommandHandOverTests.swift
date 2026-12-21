@@ -63,4 +63,12 @@ struct WidgetCommandHandOverTests {
     #expect(WidgetDeepLink.url(for: WidgetCommand(ref: .action("house-alarm"), action: "x"), scheme: "app") == nil)
     #expect(WidgetDeepLink.url(forDevice: 0, scheme: "app") == nil)
   }
+
+  @Test("a device's remote opens remote/<id>, an action opens nothing")
+  func remoteLink() {
+    #expect(WidgetDeepLink.url(forRemoteOf: WidgetCommand(ref: .device(12), action: "remote.open"), scheme: "")?.absoluteString == "dominevo://remote/12")
+    #expect(WidgetDeepLink.url(forRemoteOf: WidgetCommand(ref: .device(3), action: "x"), scheme: "app")?.absoluteString == "app://remote/3")
+    #expect(WidgetDeepLink.url(forRemoteOf: WidgetCommand(ref: .action("house-alarm"), action: "x"), scheme: "app") == nil)
+    #expect(WidgetDeepLink.url(forRemoteOf: WidgetCommand(ref: .device(0), action: "x"), scheme: "app") == nil)
+  }
 }

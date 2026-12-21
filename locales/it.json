@@ -6081,6 +6081,9 @@
       },
       "pickDesign": "Scegli un widget",
       "createInApp": "Crea un widget nell'app Dominevo",
+      "remote": {
+        "open": "Telecomando"
+      },
       "trend": {
         "m15": "{{delta}} rispetto a 15 min fa",
         "h1": "{{delta}} rispetto a 1 h fa",

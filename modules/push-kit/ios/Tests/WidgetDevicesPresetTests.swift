@@ -40,19 +40,21 @@ private func isNotice(_ draw: WidgetDraw) -> Bool { if case .notice = draw { ret
 private let kitchenCommand = WidgetCommand(ref: .device(1), action: "turnOff", operand: .none, guarded: false)
 
 /// `count` items shaped as `WidgetTileItems` writes them: the Kitchen light with a stepper, one name per index.
-private func items(_ count: Int) -> [WidgetItem] {
+private func items(_ count: Int, remote: Bool = false) -> [WidgetItem] {
   (1...count).map { index in
     let step = WidgetControlButton(id: "level.plus", icon: "plus", label: nil, command: kitchenCommand)
     return [
       "name": .text(index == 1 ? "Kitchen" : "Device \(index)"), "stateText": .text("On"), "icon": .text("lightbulb"),
       "tone": .ink(.warning), "controls": .controls([.stepper(minus: step, value: "60%", plus: step)]),
       "primary": .command(kitchenCommand), "extended": .flag(true), "guarded": .flag(false), "runnable": .flag(true),
+      "remote": .flag(remote), "remoteTarget": .command(WidgetCommand(ref: .device(index), action: "remote.open")),
+      "remoteLabel": .text("Remote"),
     ]
   }
 }
 
-private func draw(_ design: WidgetDesign, _ size: WidgetSizeClass, devices: Int) -> WidgetDraw {
-  let data = WidgetData(records: ["hint": ["empty": .text("Choose devices")]], collections: ["d.items": items(devices)])
+private func draw(_ design: WidgetDesign, _ size: WidgetSizeClass, devices: Int, remote: Bool = false) -> WidgetDraw {
+  let data = WidgetData(records: ["hint": ["empty": .text("Choose devices")]], collections: ["d.items": items(devices, remote: remote)])
   return WidgetInterpreter(design: design, data: data, locale: locale, languages: en).draw(size)
 }
 
@@ -167,6 +169,31 @@ struct WidgetDevicesPresetTests {
       }
       #expect(!buttons.isEmpty && buttons.allSatisfy { $0 == kitchenCommand }, "\(kind)")
     }
+  }
+
+  @Test("a device whose tile offers a remote draws a Remote button that opens its remote; one without draws none")
+  func remoteButton() throws {
+    for kind in DevicesWidgetKind.allCases {
+      for density in DevicesDensity.allCases {
+        let (design, _) = try decode(WidgetDevicesPresets.document(kind: kind, options: fixtureOptions(density)))
+        for size in sizes(kind) {
+          func remotes(_ remote: Bool) -> [WidgetCommand] {
+            flat(draw(design, size, devices: 4, remote: remote)).compactMap { node -> WidgetCommand? in
+              if case .button(.deviceRemote, let command, _) = node { return command } else { return nil }
+            }
+          }
+          let drawn = remotes(true)
+          #expect(!drawn.isEmpty, "\(kind) \(density) \(size) draws no Remote button")
+          #expect(drawn.allSatisfy { if case .device = $0.ref { return true } else { return false } }, "\(kind) \(density) \(size)")
+          #expect(remotes(false).isEmpty, "\(kind) \(density) \(size) draws a Remote button for a device with no remote")
+        }
+      }
+    }
+  }
+
+  @Test("the Remote button's glyph is in the native catalogue")
+  func remoteGlyphExists() {
+    #expect(CatalogIcons.paths[WidgetDevicesPresets.remoteGlyph] != nil)
   }
 
   @Test("an empty title leaves out the header; a title is drawn")

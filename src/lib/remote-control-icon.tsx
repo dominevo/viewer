@@ -9,18 +9,9 @@ import Svg from 'react-native-svg'
 import type { LucideIcon } from './icons.js'
 
 import { drawNode } from '../components/CatalogIcon.js'
-import type { IconNode } from './icon-nodes.generated.js'
+import { REMOTE_CONTROL_NODE } from './remote-control-node.js'
 
 type LucideProps = React.ComponentPropsWithoutRef<LucideIcon>
-
-export const REMOTE_CONTROL_NODE: IconNode = [
-  ['rect', { x: '7', y: '2', width: '10', height: '20', rx: '3' }],
-  ['circle', { cx: '12', cy: '8', r: '2.5' }],
-  ['path', { d: 'M10 14h.01' }],
-  ['path', { d: 'M14 14h.01' }],
-  ['path', { d: 'M10 18h.01' }],
-  ['path', { d: 'M14 18h.01' }],
-]
 
 export const RemoteControl = forwardRef<SVGSVGElement, LucideProps>(function RemoteControl(
   { size = 24, color = 'currentColor', strokeWidth = 2 },

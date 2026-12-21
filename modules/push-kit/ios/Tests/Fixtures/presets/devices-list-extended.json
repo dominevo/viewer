@@ -5,6 +5,7 @@
   ],
   "id" : "devices-list",
   "name" : "Home",
+  "place" : "home",
   "sizes" : {
     "large" : {
       "children" : [
@@ -67,6 +68,23 @@
                   "space" : "s"
                 },
                 "kind" : "button"
+              },
+              {
+                "children" : [
+                  {
+                    "action" : "device.remote",
+                    "bind" : "$.remoteTarget",
+                    "child" : {
+                      "ink" : "tone",
+                      "key" : "remote-control",
+                      "kind" : "icon",
+                      "size" : "m"
+                    },
+                    "kind" : "button"
+                  }
+                ],
+                "kind" : "column",
+                "showIf" : "$.remote"
               },
               {
                 "bind" : "$.controls",
@@ -158,6 +176,23 @@
                 "kind" : "button"
               },
               {
+                "children" : [
+                  {
+                    "action" : "device.remote",
+                    "bind" : "$.remoteTarget",
+                    "child" : {
+                      "ink" : "tone",
+                      "key" : "remote-control",
+                      "kind" : "icon",
+                      "size" : "m"
+                    },
+                    "kind" : "button"
+                  }
+                ],
+                "kind" : "column",
+                "showIf" : "$.remote"
+              },
+              {
                 "bind" : "$.controls",
                 "kind" : "controls",
                 "size" : "s"
@@ -213,7 +248,6 @@
   "style" : {
     "colorRole" : "primary"
   },
-  "place" : "home",
   "tap" : "open-app",
   "version" : 2
 }

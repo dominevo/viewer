@@ -439,6 +439,11 @@ struct DesignEntryView: View {
       let scheme = Bundle.main.object(forInfoDictionaryKey: WidgetDeepLink.schemeKey) as? String ?? ""
       guard let url = WidgetDeepLink.url(for: command, scheme: scheme) else { return inert(action, child) }
       return AnyView(Link(destination: url) { child })
+    case .deviceRemote:
+      guard let command else { return inert(action, child) }
+      let scheme = Bundle.main.object(forInfoDictionaryKey: WidgetDeepLink.schemeKey) as? String ?? ""
+      guard let url = WidgetDeepLink.url(forRemoteOf: command, scheme: scheme) else { return inert(action, child) }
+      return AnyView(Link(destination: url) { child })
     }
     return AnyView(Button(intent: intent) { child }.buttonStyle(.plain))
   }

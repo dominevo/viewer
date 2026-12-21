@@ -82,9 +82,11 @@ public enum WidgetAction: String, Codable, Sendable {
   case deviceRun = "device.run"
   /// Opens the device the bound command addresses.
   case deviceOpen = "device.open"
+  /// Opens the remote of the device the bound command addresses (planning#1416).
+  case deviceRemote = "device.remote"
 
   /// A device action acts on a command, so it needs a `bind`; a calendar action takes none.
-  public var needsBind: Bool { self == .deviceRun || self == .deviceOpen }
+  public var needsBind: Bool { self == .deviceRun || self == .deviceOpen || self == .deviceRemote }
 }
 
 extension WidgetInk {

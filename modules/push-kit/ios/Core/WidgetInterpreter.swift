@@ -450,10 +450,10 @@ public struct WidgetInterpreter {
     case .button(let action, let bind, let child):
       var command: WidgetCommand?
       if action.needsBind, let bind, case .command(let found)? = field(bind, item: item) { command = found }
-      // Opening a device needs a device target: an action ref (an alarm mode set) has none, so the button stays inert.
-      if action == .deviceOpen, case .action? = command?.ref {
+      // Opening a device or its remote needs a device target: an action ref (an alarm mode set) has none, so the button stays inert.
+      if action == .deviceOpen || action == .deviceRemote, case .action? = command?.ref {
         if WidgetLogOnce.first("openRef|\(design.id)|\(bind ?? "")") {
-          log.warning("device.open bound to an action ref is refused, the button stays inert", ["design": design.id, "bind": bind ?? ""])
+          log.warning("\(action.rawValue) bound to an action ref is refused, the button stays inert", ["design": design.id, "bind": bind ?? ""])
         }
         command = nil
       }

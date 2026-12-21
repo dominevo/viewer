@@ -1687,6 +1687,7 @@ public enum CatalogIcons {
     "zodiac-virgo": "M11 5.5a1 1 0 0 1 5 0V16a5 5 0 0 0 5 5M16 11.5a1 1 0 0 1 5 0V16a5 5 0 0 1-5 5M6 19V6a3 3 0 0 0-3-3h0M6 5.5a1 1 0 0 1 5 0V19",
     "zoom-in": "M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0zM21 21L16.65 16.65M11 8L11 14M8 11L14 11",
     "zoom-out": "M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0zM21 21L16.65 16.65M8 11L14 11",
+    "remote-control": "M10 2h4a3 3 0 0 1 3 3v14a3 3 0 0 1 -3 3h-4a3 3 0 0 1 -3 -3v-14a3 3 0 0 1 3 -3zM9.5 8a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0zM10 14h.01M14 14h.01M10 18h.01M14 18h.01",
   ]
 
   /// A key -> its `<key>-off` sibling, where the catalog has one (planning#1382).

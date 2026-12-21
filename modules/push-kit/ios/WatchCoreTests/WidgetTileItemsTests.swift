@@ -8,12 +8,12 @@ import XCTest
 final class WidgetTileItemsTests: XCTestCase {
   private func tile(
     _ kind: String = "light", primary: String? = "turnOff", confirm: WatchTileConfirm? = nil, guarded: Bool = false,
-    gated: Bool = false, secondary: [WatchTileSecondary] = []
+    gated: Bool = false, secondary: [WatchTileSecondary] = [], remote: Bool = false
   ) -> WatchTile {
     WatchTile(
       ref: .device(5), authority: 5, kind: kind, name: "Kitchen", stateText: "On", value: nil, tone: .warning, guarded: guarded,
       primary: primary.map { WatchTileAction(id: $0, label: "Go", confirm: confirm, needsInput: false, local: false) },
-      primaryGated: gated, secondary: secondary)
+      primaryGated: gated, secondary: secondary, remote: remote)
   }
 
   private func controls(_ item: WidgetItem) -> [WidgetControl] {
@@ -37,6 +37,33 @@ final class WidgetTileItemsTests: XCTestCase {
     XCTAssertEqual(flag(item, "extended"), true)
     XCTAssertEqual(flag(item, "runnable"), true)
     XCTAssertEqual(flag(item, "guarded"), false)
+  }
+
+  func testATileWithARemoteCarriesTheRemoteFields() {
+    let item = WidgetTileItems.item(tile(remote: true), languages: ["en"], slot: "hub-a")
+    XCTAssertEqual(flag(item, "remote"), true)
+    guard case .command(let target)? = item["remoteTarget"] else { return XCTFail("no remote target") }
+    XCTAssertEqual(target.ref, .device(5))
+    XCTAssertEqual(target.slot, "hub-a")
+    guard case .text(let label)? = item["remoteLabel"] else { return XCTFail("no remote label") }
+    XCTAssertEqual(label, "Remote")
+    guard case .text(let word)? = WidgetTileItems.item(tile(remote: true), languages: ["it"])["remoteLabel"] else { return XCTFail("no label") }
+    XCTAssertEqual(word, "Telecomando")
+  }
+
+  func testATileWithoutARemoteDrawsNoRemote() {
+    let item = WidgetTileItems.item(tile(), languages: ["en"])
+    XCTAssertEqual(flag(item, "remote"), false)
+    XCTAssertNil(item["remoteTarget"])
+  }
+
+  func testTheWireDecodesTheRemoteFlagAndAbsentIsFalse() {
+    func decoded(_ extra: String) -> WatchTile? {
+      let json = "{\"ref\":{\"kind\":\"device\",\"deviceId\":3},\"authority\":3,\"name\":\"TV\",\"stateText\":{\"text\":\"On\"}\(extra)}"
+      return WatchTilesWire.decodeTile(try? JSONSerialization.jsonObject(with: Data(json.utf8)))
+    }
+    XCTAssertEqual(decoded(",\"remote\":true")?.remote, true)
+    XCTAssertEqual(decoded("")?.remote, false)
   }
 
   func testACompactItemDrawsNoControls() {

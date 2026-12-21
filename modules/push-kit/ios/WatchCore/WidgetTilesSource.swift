@@ -36,6 +36,15 @@ public enum WidgetTileItems {
       "extended": .flag(density == .extended),
     ]
     if let value = tile.value { item["value"] = .text(value) }
+    // The Remote button (planning#1416): drawn only for a device whose hero offers a remote, and it opens the app, so the
+    // command carries no action the hub runs.
+    if tile.remote, case .device(let id) = tile.ref {
+      item["remoteTarget"] = .command(WidgetCommand(ref: .device(id), action: "remote.open").stamped(slot: slot))
+      item["remoteLabel"] = .text(NativeText.text("widget.remote.open", [:], preferredLanguages: languages))
+      item["remote"] = .flag(true)
+    } else {
+      item["remote"] = .flag(false)
+    }
     let primary = WidgetTileControls.primary(tile)?.stamped(slot: slot)
     item["runnable"] = .flag(primary != nil)
     if let primary { item["primary"] = .command(primary) }

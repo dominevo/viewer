@@ -60,6 +60,9 @@ public enum WidgetDevicesPresets {
 
   static let roomyLargeCells = 6
 
+  /// The catalogue key of the Remote button's glyph (`REMOTE_CONTROL_KEY`, written into `CatalogIcons` by the generator).
+  static let remoteGlyph = "remote-control"
+
   public static func design(kind: DevicesWidgetKind, options: WidgetDevicesOptions) -> WidgetDesign {
     // The preset is data this file wrote: a failure here is a bug the specs catch, never a runtime state.
     guard let design = try? JSONDecoder.widget().decode(WidgetDesign.self, from: Data(document(kind: kind, options: options).utf8))
@@ -146,6 +149,15 @@ public enum WidgetDevicesPresets {
 
   private static let controls = #"{"kind":"controls","bind":"$.controls","size":"s"}"#
 
+  /// The Remote button of a device whose hero offers a remote (planning#1416): drawn only when the tile says `remote`, it
+  /// opens the app's remote for that device. The glyph is the catalogue's `remote-control`; `labelled` adds the word.
+  private static func remote(labelled: Bool = false) -> String {
+    let glyph = #"{"kind":"icon","key":"\#(remoteGlyph)","size":"m","ink":"tone"}"#
+    let word = #"{"kind":"text","bind":"$.remoteLabel","size":"xs","ink":"muted","lines":1}"#
+    let face = labelled ? #"{"kind":"row","space":"xs","align":"center","children":[\#(glyph),\#(word)]}"# : glyph
+    return #"{"kind":"column","showIf":"$.remote","children":[{"kind":"button","action":"device.remote","bind":"$.remoteTarget","child":\#(face)}]}"#
+  }
+
   /// The soft tone-filled box every device sits in.
   private static func cell(pad: String, align: String = "start", _ children: [String]) -> String {
     """
@@ -164,7 +176,7 @@ public enum WidgetDevicesPresets {
       #"{"kind":"row","space":"m","align":"center","children":[\#(icon("xxl")),{"kind":"column","grow":true,"space":"none","children":[\#(name("xl")),\#(state("m"))]}]}"#)
     // The values sit top-aligned under the head at a fixed spacing; the spacer takes the rest, so the controls stay at the bottom.
     let body =
-      [head] + (values ? [valueList(count: DeviceValueRows.capacity(.large), cols: 2, roomy: true)] : []) + [#"{"kind":"spacer"}"#]
+      [head, remote(labelled: true)] + (values ? [valueList(count: DeviceValueRows.capacity(.large), cols: 2, roomy: true)] : []) + [#"{"kind":"spacer"}"#]
       + (extended ? [controls] : [])
     return listNode(count: 1, space: "none", item: #"{"kind":"column","space":"m","grow":true,"stretch":true,"children":[\#(body.joined(separator: ","))]}"#)
   }
@@ -174,11 +186,11 @@ public enum WidgetDevicesPresets {
     let controlled = extended ? [controls] : []
     if size == .small {
       let head = tap(#"{"kind":"column","space":"none","children":[\#(name("m")),\#(state("s"))]}"#)
-      let body = [#"{"kind":"row","children":[\#(icon("xl")),{"kind":"spacer"}]}"#, #"{"kind":"spacer"}"#, head] + controlled
+      let body = [#"{"kind":"row","children":[\#(icon("xl")),{"kind":"spacer"},\#(remote())]}"#, #"{"kind":"spacer"}"#, head] + controlled
       return listNode(count: 1, space: "none", item: #"{"kind":"column","space":"xs","grow":true,"stretch":true,"children":[\#(body.joined(separator: ","))]}"#)
     }
     let head = tap(#"{"kind":"column","space":"xs","children":[\#(icon("xl")),\#(name("l")),\#(state("s"))]}"#)
-    let body = [#"{"kind":"column","grow":true,"children":[\#(head)]}"#] + controlled
+    let body = [#"{"kind":"column","grow":true,"children":[\#(head),\#(remote(labelled: true))]}"#] + controlled
     return listNode(count: 1, space: "none", item: #"{"kind":"row","space":"m","align":"center","grow":true,"stretch":true,"children":[\#(body.joined(separator: ","))]}"#)
   }
 
@@ -203,10 +215,10 @@ public enum WidgetDevicesPresets {
     let count = DeviceValueRows.capacity(size)
     if size == .small {
       let head = tap(#"{"kind":"row","space":"s","align":"center","children":[\#(icon("m")),\#(name("s"))]}"#)
-      return listNode(count: 1, space: "none", item: #"{"kind":"column","space":"xs","grow":true,"stretch":true,"children":[\#(head),\#(valueList(count: count, cols: 1))]}"#)
+      return listNode(count: 1, space: "none", item: #"{"kind":"column","space":"xs","grow":true,"stretch":true,"children":[\#(head),\#(remote()),\#(valueList(count: count, cols: 1))]}"#)
     }
     let head = tap(#"{"kind":"column","space":"xs","children":[\#(icon("xl")),\#(name("l"))]}"#)
-    let body = [#"{"kind":"column","grow":true,"children":[\#(head)]}"#, #"{"kind":"column","grow":true,"children":[\#(valueList(count: count, cols: 2))]}"#]
+    let body = [#"{"kind":"column","grow":true,"children":[\#(head),\#(remote(labelled: true))]}"#, #"{"kind":"column","grow":true,"children":[\#(valueList(count: count, cols: 2))]}"#]
     return listNode(count: 1, space: "none", item: #"{"kind":"row","space":"m","align":"center","grow":true,"stretch":true,"children":[\#(body.joined(separator: ","))]}"#)
   }
 
@@ -226,13 +238,13 @@ public enum WidgetDevicesPresets {
       let head = tap(
         #"{"kind":"row","space":"s","align":"center","children":[\#(icon(iconSize)),{"kind":"column","grow":true,"space":"none","children":[\#(name(nameSize)),\#(state(stateSize))]}]}"#)
       let second = values ? [valueLine(packed ? "xxs" : "xs")] : []
-      return listNode(count: count, cols: 2, space: "xs", item: cell(pad: "xs", [head] + second + [#"{"kind":"spacer"}"#, controls]))
+      return listNode(count: count, cols: 2, space: "xs", item: cell(pad: "xs", [head, remote()] + second + [#"{"kind":"spacer"}"#, controls]))
     }
     // One alignment for icon, name and state; a long name ends in an ellipsis on its one line, never clipped.
     let compactName = #"{"kind":"text","bind":"$.name","size":"xs","weight":"semibold","lines":1}"#
     let compactState = #"{"kind":"text","bind":"$.stateText","size":"xxs","ink":"muted","lines":1}"#
     let head = tap(#"{"kind":"column","space":"none","align":"center","children":[\#(icon("m")),\#(compactName),\#(compactState)]}"#)
-    return listNode(count: count, cols: 4, space: "xs", item: cell(pad: "xs", align: "center", [head] + (values ? [valueLine("xxs")] : [])))
+    return listNode(count: count, cols: 4, space: "xs", item: cell(pad: "xs", align: "center", [head, remote()] + (values ? [valueLine("xxs")] : [])))
   }
 
   // MARK: List
@@ -244,7 +256,7 @@ public enum WidgetDevicesPresets {
     let head = tap(
       #"{"kind":"row","space":"s","align":"center","children":[\#(icon("l")),{"kind":"column","space":"none","children":[\#(name("s")),\#(second)]}]}"#)
     // No spacer: the controls take the rest of the row, so the segments are as wide as the room allows.
-    let children = [head] + (extended ? [controls] : [])
+    let children = [head, remote()] + (extended ? [controls] : [])
     let row = """
       {"kind":"row","space":"s","align":"center","pad":"xs","fill":"tone","soft":true,"shape":"rect","grow":true,"stretch":true,
        "children":[\(children.joined(separator: ","))]}

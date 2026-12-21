@@ -156,6 +156,9 @@ public struct WatchTile: Equatable, Identifiable {
   public let secondary: [WatchTileSecondary]
   /// The device can be talked to (an intercom binding): a surface draws a mic only when true. Absent is false.
   public let talk: Bool
+  /// The device has a remote the app opens (`remote.open` on its hero, planning#1416): a surface draws a Remote button only
+  /// when true. Absent is false.
+  public let remote: Bool
   /// The running-appliance block (planning#1369); nil when the hub sent none.
   public let activity: WatchTileActivity?
   /// The hub's state of the tile (`on`, `off`, `unknown`, `offline`, `moving`...; `TILE_ROLE_STATES`). Empty from a hub
@@ -233,7 +236,7 @@ public struct WatchTile: Equatable, Identifiable {
 
   public init(
     ref: Ref, authority: Int, kind: String, name: String, stateText: String, value: String?, tone: WatchTileTone,
-    guarded: Bool, primary: WatchTileAction?, primaryGated: Bool, secondary: [WatchTileSecondary] = [], talk: Bool = false,
+    guarded: Bool, primary: WatchTileAction?, primaryGated: Bool, secondary: [WatchTileSecondary] = [], talk: Bool = false, remote: Bool = false,
     icon: String? = nil, activity: WatchTileActivity? = nil, state: String = "", animation: WatchTileAnimation = .none
   ) {
     self.activity = activity
@@ -242,6 +245,7 @@ public struct WatchTile: Equatable, Identifiable {
     self.icon = WatchTileIcon.key(icon)
     self.secondary = secondary
     self.talk = talk
+    self.remote = remote
     self.ref = ref
     self.authority = authority
     self.kind = kind
@@ -593,7 +597,7 @@ public enum WatchTilesWire {
       // A guard the hub forgot is the safe reading.
       guarded: raw["guarded"] as? Bool ?? true, primary: action(raw["primary"]),
       primaryGated: raw["primaryGated"] as? Bool ?? false,
-      secondary: (raw["secondary"] as? [Any] ?? []).compactMap(decodeSecondary), talk: raw["talk"] as? Bool ?? false,
+      secondary: (raw["secondary"] as? [Any] ?? []).compactMap(decodeSecondary), talk: raw["talk"] as? Bool ?? false, remote: raw["remote"] as? Bool ?? false,
       icon: raw["icon"] as? String, activity: WatchTileActivity.decode(raw["activity"]), state: raw["state"] as? String ?? "",
       animation: WatchTileAnimation.decode(raw["animation"]))
   }

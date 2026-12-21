@@ -6,6 +6,7 @@
   ],
   "id" : "devices-single",
   "name" : "Home",
+  "place" : "home",
   "sizes" : {
     "large" : {
       "children" : [
@@ -68,6 +69,37 @@
                   "space" : "m"
                 },
                 "kind" : "button"
+              },
+              {
+                "children" : [
+                  {
+                    "action" : "device.remote",
+                    "bind" : "$.remoteTarget",
+                    "child" : {
+                      "align" : "center",
+                      "children" : [
+                        {
+                          "ink" : "tone",
+                          "key" : "remote-control",
+                          "kind" : "icon",
+                          "size" : "m"
+                        },
+                        {
+                          "bind" : "$.remoteLabel",
+                          "ink" : "muted",
+                          "kind" : "text",
+                          "lines" : 1,
+                          "size" : "xs"
+                        }
+                      ],
+                      "kind" : "row",
+                      "space" : "xs"
+                    },
+                    "kind" : "button"
+                  }
+                ],
+                "kind" : "column",
+                "showIf" : "$.remote"
               },
               {
                 "kind" : "spacer"
@@ -151,6 +183,37 @@
                       "space" : "xs"
                     },
                     "kind" : "button"
+                  },
+                  {
+                    "children" : [
+                      {
+                        "action" : "device.remote",
+                        "bind" : "$.remoteTarget",
+                        "child" : {
+                          "align" : "center",
+                          "children" : [
+                            {
+                              "ink" : "tone",
+                              "key" : "remote-control",
+                              "kind" : "icon",
+                              "size" : "m"
+                            },
+                            {
+                              "bind" : "$.remoteLabel",
+                              "ink" : "muted",
+                              "kind" : "text",
+                              "lines" : 1,
+                              "size" : "xs"
+                            }
+                          ],
+                          "kind" : "row",
+                          "space" : "xs"
+                        },
+                        "kind" : "button"
+                      }
+                    ],
+                    "kind" : "column",
+                    "showIf" : "$.remote"
                   }
                 ],
                 "grow" : true,
@@ -212,6 +275,23 @@
                   },
                   {
                     "kind" : "spacer"
+                  },
+                  {
+                    "children" : [
+                      {
+                        "action" : "device.remote",
+                        "bind" : "$.remoteTarget",
+                        "child" : {
+                          "ink" : "tone",
+                          "key" : "remote-control",
+                          "kind" : "icon",
+                          "size" : "m"
+                        },
+                        "kind" : "button"
+                      }
+                    ],
+                    "kind" : "column",
+                    "showIf" : "$.remote"
                   }
                 ],
                 "kind" : "row"
@@ -296,7 +376,6 @@
   "style" : {
     "colorRole" : "primary"
   },
-  "place" : "home",
   "tap" : "open-app",
   "version" : 2
 }

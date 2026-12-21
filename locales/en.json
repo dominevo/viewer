@@ -6081,6 +6081,9 @@
       },
       "pickDesign": "Choose a widget",
       "createInApp": "Create a widget in the Dominevo app",
+      "remote": {
+        "open": "Remote"
+      },
       "trend": {
         "m15": "{{delta}} vs 15 min ago",
         "h1": "{{delta}} vs 1 h ago",

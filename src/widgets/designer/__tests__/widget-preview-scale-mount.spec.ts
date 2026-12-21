@@ -31,7 +31,7 @@ vi.mock('react-native-svg', async (importOriginal) => {
 
 afterEach(cleanup)
 
-const base = buildPreviewContent({ ...newDraft('w1'), template: 'gauge', name: 'Tank' }, new Map(), () => 'main')
+const base = buildPreviewContent({ ...newDraft('w1', 'home', 'gauge'), name: 'Tank' }, new Map(), () => 'main')
 const content = (scale?: GaugeScale) => ({ ...base, isGauge: true, fraction: 0.8, ...(scale === undefined ? {} : { scale }) })
 
 const strokes = (scale?: GaugeScale): string[] => {

@@ -15,6 +15,7 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { failOnGaps, iconGaps, readHubVocabulary } from './lib/hub-vocabulary.mjs'
+import { REMOTE_CONTROL_KEY, REMOTE_CONTROL_NODE } from '../src/lib/remote-control-node.ts'
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 const SOURCE = path.join(ROOT, 'src/lib/icon-nodes.generated.ts')
@@ -30,6 +31,12 @@ export function readIconNodes(source = fs.readFileSync(SOURCE, 'utf8')) {
   if (nodes.size === 0) throw new Error(`no icon nodes found in ${SOURCE}`)
   return nodes
 }
+
+/**
+ * The glyphs the viewer owns because the hub's catalogue has none (lucide has no remote control): key -> node data, drawn
+ * by the app from the same node and written after the catalogue's keys, so a native surface wears the same glyph.
+ */
+export const VIEWER_ICON_NODES = new Map([[REMOTE_CONTROL_KEY, REMOTE_CONTROL_NODE]])
 
 /** A coordinate with at most 4 decimals and no trailing zeros. */
 function num(value) {
@@ -127,7 +134,7 @@ export function offVariantsOf(keys) {
 }
 
 /** The whole Swift file. */
-export function expectedSource(nodes = readIconNodes()) {
+export function expectedSource(nodes = new Map([...readIconNodes(), ...VIEWER_ICON_NODES])) {
   const lines = [...nodes].map(([key, node]) => `    ${swiftString(key)}: ${swiftString(dOf(node))},`)
   const pairs = offVariantsOf(nodes.keys()).map(([key, off]) => `    ${swiftString(key)}: ${swiftString(off)},`)
   return [
@@ -158,7 +165,7 @@ if (process.argv[1] === new URL(import.meta.url).pathname) {
   const nodes = readIconNodes()
   // Exhaustive against the hub (planning#1409): every gap fails the run, generate and --check alike.
   failOnGaps('catalog icons', iconGaps(readHubVocabulary(), nodes.keys()))
-  const source = expectedSource(nodes)
+  const source = expectedSource(new Map([...nodes, ...VIEWER_ICON_NODES]))
   if (process.argv.includes('--check')) {
     const problem = drift(source)
     if (problem !== null) {
