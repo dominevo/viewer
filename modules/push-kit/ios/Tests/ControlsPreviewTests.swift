@@ -134,6 +134,13 @@ final class ControlsPreviewTests: XCTestCase {
     XCTAssertNotNil(cache.read(version: "v\(max)"))
   }
 
+  func testAFailedListKeepsChipsOnceAnythingWasDrawn() {
+    var record = ControlsDrawnRecord()
+    XCTAssertTrue(record.clearsChipsOnFailedList, "nothing drawn: clear")
+    record.drew()  // GET ok
+    XCTAssertFalse(record.clearsChipsOnFailedList, "a re-list fails: chips kept")
+  }
+
   // MARK: budget
 
   func testTheBudgetRunsOnlyWithAReferenceCredentialsAndTime() {

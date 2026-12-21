@@ -344,6 +344,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     controls?.cache = cache
     guard let version = controlsVersion else { return log.info("controls cache miss", ["reason": "no-version"]) }
     guard let cache else { return log.info("controls cache miss", ["reason": "no-app-group"]) }
+    // A push version that misses (the list changed in flight) is rare and just waits for the GET.
     guard let preview = cache.read(version: version) else { return log.info("controls cache miss", ["reason": "not-cached"]) }
     log.info("controls cache hit", ["entries": preview.entries.count])
     controls?.drawStored(preview)

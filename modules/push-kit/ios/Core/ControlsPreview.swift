@@ -145,6 +145,16 @@ public enum ControlsPreview {
   }
 }
 
+/// Whether the row ever showed chips in this open (from the cache or from a successful GET): a failed list keeps them
+/// if so, and clears them only when nothing was ever drawn.
+public struct ControlsDrawnRecord: Equatable {
+  public private(set) var anythingDrawn = false
+  public init() {}
+  public mutating func drew() { anythingDrawn = true }
+  /// True when the chips must be cleared because this list failed.
+  public var clearsChipsOnFailedList: Bool { !anythingDrawn }
+}
+
 /// The state-free lists of the App Group media-cache folder, one small JSON file per list VERSION: a version names
 /// one content, so there is no expiry; the set is bounded by least recently used (modification time, touched on read).
 public struct ControlsPreviewCache {

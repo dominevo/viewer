@@ -27,9 +27,9 @@ final class ControlsCoordinator {
   private var arm = ConfirmArm()
   private var running: Set<String> = []
   private var degraded = false
-  /// The list version the chips were drawn from (cache or hub), and whether the cache supplied them.
+  /// The list version the chips were drawn from (cache or hub), and whether anything was drawn yet in this open.
   private var cachedVersion: String?
-  private var drawnFromCache = false
+  private var drawn = ControlsDrawnRecord()
   /// Where a list the hub answered with a new version is kept; nil without an App Group.
   var cache: ControlsPreviewCache?
   private var armTimer: DispatchWorkItem?
@@ -78,7 +78,7 @@ final class ControlsCoordinator {
     running = []
     degraded = false
     cachedVersion = nil
-    drawnFromCache = false
+    drawn = ControlsDrawnRecord()
     armTimer?.cancel()
     messageTimer?.cancel()
     row.setMessage(nil)
@@ -94,7 +94,7 @@ final class ControlsCoordinator {
     deviceID = preview.deviceID
     chips = ControlChips.chips(from: preview.entries)
     cachedVersion = preview.version
-    drawnFromCache = true
+    drawn.drew()
     present()
   }
 
@@ -164,6 +164,7 @@ final class ControlsCoordinator {
         switch result {
         case .success(let preview):
           answered = true
+          self.drawn.drew()
           self.deviceID = preview.deviceID
           self.chips = ControlChips.chips(from: preview.entries)
           self.degraded = false
@@ -175,7 +176,7 @@ final class ControlsCoordinator {
         case .failure(let failure):
           self.log.info("controls list failed", ["reason": "\(failure)"])
           self.degraded = true
-          if !self.drawnFromCache { self.chips = [] }
+          if self.drawn.clearsChipsOnFailedList { self.chips = [] }
           if failure == .unauthorized { self.stopPolling() }
         }
         self.log.flush()
