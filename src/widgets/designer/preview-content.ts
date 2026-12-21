@@ -56,7 +56,7 @@ export interface PreviewContent {
   readonly rows: readonly PreviewRow[]
   readonly iconKey: string
   readonly role: PaletteRoleId
-  /** The gauge's colour scale (planning#1412); the draft does not carry one yet, so only a design that does sets it. */
+  /** The gauge's colour scale (planning#1412), from the draft's `scale`; absent for the single look colour and for zones. */
   readonly scale?: GaugeScale
   readonly trendWindow: WidgetDraft['trendWindow']
 }
@@ -139,6 +139,7 @@ export function buildPreviewContent(
     thresholds,
     isChart,
     trendWindow: draft.trendWindow,
+    ...(isGauge ? scaleOf(draft) : {}),
     title,
     headline,
     number: isSnapshot ? NO_READING : first.number,
@@ -151,6 +152,13 @@ export function buildPreviewContent(
     iconKey: draft.icon ?? defaultIconKey,
     role: (WIDGET_COLOR_CHOICES.find((c) => c.id === draft.color) ?? colorChoiceOf(undefined)).role,
   }
+}
+
+/** The draft's gauge scale as the preview draws it: none for the single look colour and for zones (their own bands). */
+function scaleOf(draft: WidgetDraft): { readonly scale?: GaugeScale } {
+  if (draft.variant === 'zones' || draft.scale.mode === 'single') return {}
+  const { mode, from, mid, to } = draft.scale
+  return { scale: { mode, from, to, ...(mid !== null ? { mid } : {}) } }
 }
 
 /** `WidgetContent.visibleRows(for:)`: the rows a family has room for. */

@@ -10,6 +10,11 @@ describe('systemLinkRoute (a design widget tap)', () => {
     expect(framedAppAfterIncomingLink({ storeAppId: 'admin', path: incomingLinkPath('dominevo://device/101') })).toBe(null)
     expect(framedAppAfterIncomingLink({ storeAppId: 'admin', path: incomingLinkPath('dominevo://camera/101') })).toBe(null)
   })
+  it('a widget Remote button link is the remote route', () => {
+    expect(incomingLinkPath('dominevo://remote/9')).toBe('/remote/9')
+    expect(incomingLinkPath('dominevo.dev://remote/9')).toBe('/remote/9')
+    expect(systemLinkRoute('dominevo://remote/9')).toBe('dominevo://remote/9')
+  })
   it('home opens the cameras instead of a route that does not exist', () => {
     expect(systemLinkRoute('dominevo://home')).toBe('/cameras')
     expect(systemLinkRoute('dominevo.dev://home')).toBe('/cameras')

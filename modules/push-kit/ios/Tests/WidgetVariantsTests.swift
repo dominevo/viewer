@@ -90,24 +90,24 @@ struct WidgetVariantModelTests {
     #expect(try JSONDecoder.widget().decode(WidgetDesign.self, from: JSONEncoder().encode(design)) == design)
   }
 
-  @Test("a design without a place, or with a place this build does not know, stays in the list as a refused notice")
-  func noPlaceIsRefused() throws {
+  @Test("a design without a place is a Home design; a place this build does not know stays in the list as a refused notice")
+  func absentPlaceIsHome() throws {
     let json = #"{"designs":[\#(document(place: nil)),\#(document(place: "tv")),\#(document(place: "lock"))]}"#
     let list = try #require(WidgetDesignList.decode(Data(json.utf8)))
     #expect(list.designs.count == 3)
-    #expect(list.designs.map(\.sizes.isEmpty) == [true, true, false])
-    #expect(list.designs.map(\.id) == ["v", "v", "v"])
+    #expect(list.designs.map(\.sizes.isEmpty) == [false, true, false])
+    #expect(list.designs.map(\.place) == [.home, .home, .lock])
   }
 
-  @Test("a missing place and an unknown place are told apart")
+  @Test("an unknown place is refused with its own reason; an absent one decodes as home")
   func placeRefusalReasons() throws {
-    func refusal(_ place: String?) throws -> WidgetDesignRefusal? {
-      do { _ = try JSONDecoder.widget().decode(WidgetDesign.self, from: Data(document(place: place).utf8)) } catch let error as WidgetDesignRefusal { return error }
-      return nil
+    func decoded(_ place: String?) throws -> WidgetDesign {
+      try JSONDecoder.widget().decode(WidgetDesign.self, from: Data(document(place: place).utf8))
     }
-    #expect(try refusal(nil) == .noPlace)
-    #expect(try refusal("tv") == .unknownPlace("tv"))
-    #expect(WidgetDesignRefusal.noPlace.reason != WidgetDesignRefusal.unknownPlace("tv").reason)
+    #expect(try decoded(nil).place == .home)
+    do { _ = try decoded("tv"); Issue.record("an unknown place must be refused") } catch let error as WidgetDesignRefusal {
+      #expect(error == .unknownPlace("tv"))
+    }
   }
 
   @Test("zone thresholds keep the order they were written in, ends fixed or from another source")

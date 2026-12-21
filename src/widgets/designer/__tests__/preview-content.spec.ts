@@ -71,3 +71,16 @@ describe('buildPreviewContent', () => {
     expect(buildPreviewContent(draft({ type: 'camera', variant: 'picture' }), readings('1'), bindingKey)).toMatchObject({ isSnapshot: true, headline: NO_READING })
   })
 })
+
+describe('buildPreviewContent carries the draft gauge scale', () => {
+  const scale = { mode: 'gradient', from: 'success', mid: null, to: 'danger' } as const
+  it('a gauge with a scale hands it to the preview, without a mid role when it has none', () => {
+    expect(buildPreviewContent(draft({ type: 'gauge', variant: 'arc', scale }), readings('50'), () => 'main').scale).toEqual({ mode: 'gradient', from: 'success', to: 'danger' })
+    expect(buildPreviewContent(draft({ type: 'gauge', variant: 'arc', scale: { ...scale, mid: 'warning' } }), readings('50'), () => 'main').scale).toEqual({ mode: 'gradient', from: 'success', mid: 'warning', to: 'danger' })
+  })
+  it('the single look colour, zones and non-gauges carry none', () => {
+    expect(buildPreviewContent(draft({ type: 'gauge', variant: 'arc' }), readings('50'), () => 'main').scale).toBeUndefined()
+    expect(buildPreviewContent(draft({ type: 'gauge', variant: 'zones', scale }), readings('50'), () => 'main').scale).toBeUndefined()
+    expect(buildPreviewContent(draft({ type: 'value', variant: 'number', scale }), readings('50'), () => 'main').scale).toBeUndefined()
+  })
+})

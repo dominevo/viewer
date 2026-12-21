@@ -136,6 +136,11 @@ describe('validDesigns reads the place through the published schema', () => {
   it('a design keeps the place it was written with', () => {
     expect(validDesigns([{ ...gauge, place: 'watch' }]).designs[0]).toHaveProperty('place', 'watch')
   })
+  it('a saved design without a place is a Home design, an unknown place is dropped', () => {
+    const { place: _place, ...unplaced } = gauge
+    expect(validDesigns([unplaced]).designs[0]).toHaveProperty('place', 'home')
+    expect(validDesigns([{ ...gauge, place: 'tv' }]).designs).toHaveLength(0)
+  })
 })
 
 describe('validDesigns', () => {

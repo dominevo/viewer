@@ -443,7 +443,7 @@ public struct WidgetDesign: Equatable, Sendable, Identifiable {
   public let style: WidgetStyle
   public let sizes: [WidgetSizeClass: WidgetNode]
   public let tap: WidgetTap
-  /// Where the design is shown. A document without one is not a design this build reads (`WidgetDesignRefusal.noPlace`).
+  /// Where the design is shown. A document without one is a Home design (the hub's schema defaults it); an unknown value is refused (`WidgetDesignRefusal.unknownPlace`).
   public let place: WidgetPlace
 
   /// A design the app shows on the phone (the Home Screen and the Lock Screen); the watch has its own list.
@@ -535,7 +535,7 @@ extension WidgetDesign: Codable {
     } else if let raw = try? container.decodeIfPresent(String.self, forKey: .place) {
       throw WidgetDesignRefusal.unknownPlace(raw)
     } else {
-      throw WidgetDesignRefusal.noPlace
+      place = .home
     }
     id = try container.decode(String.self, forKey: .id)
     name = try container.decode(String.self, forKey: .name)
@@ -571,15 +571,12 @@ extension WidgetDesign: Codable {
 
 /// Why a design is not drawn: the list keeps it only as a notice entry, with this reason in the log.
 enum WidgetDesignRefusal: Error, Equatable {
-  /// The document has no place (a design made before places existed).
-  case noPlace
   /// The place is a token this build does not know (a newer app wrote it).
   case unknownPlace(String)
 
-  /// What the log says; the two are told apart so an old document and a newer app are not mistaken for each other.
+  /// What the log says.
   var reason: String {
     switch self {
-    case .noPlace: return "no place"
     case .unknownPlace(let raw): return "unknown place \(raw)"
     }
   }

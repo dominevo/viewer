@@ -29,7 +29,7 @@ const bound = (draft: WidgetDraft, label?: string): WidgetDraft => ({
 
 describe('designFromDraft', () => {
   it('writes a v2 design with its place: sources, style and one tree per format of the place', () => {
-    const design = designFromDraft({ ...bound(newDraft('w1')), unit: 'kWh', precision: 1, color: 'live', icon: 'gauge' as never })
+    const design = designFromDraft({ ...bound(newDraft('w1')), unit: 'kWh', precision: 1, color: 'live', icon: 'gauge' })
     expect(WidgetDesignSchema.safeParse(design).success).toBe(true)
     expect(design.version).toBe(2)
     expect(design.place).toBe('home')
