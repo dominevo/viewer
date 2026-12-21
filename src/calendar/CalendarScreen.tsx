@@ -64,6 +64,8 @@ export function CalendarScreen(): React.JSX.Element {
   const [opened, setOpened] = useState<CalendarEvent | null>(null)
   const [form, setForm] = useState<FormTarget | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
+  // A refused or failed delete: shown in the detail sheet, which stays open; the form's own error stays the form's.
+  const [deleteError, setDeleteError] = useState<string | null>(null)
   useEffect(() => {
     const timer = setInterval(() => setNowMs(Date.now()), NOW_TICK_MS)
     return () => clearInterval(timer)
@@ -77,6 +79,10 @@ export function CalendarScreen(): React.JSX.Element {
   const colorOf = useCalendarColors(calendars, prefs)
   const writable = useMemo(() => (canEditFeature ? writableCalendars(calendars) : []), [canEditFeature, calendars])
 
+  const showEvent = useCallback((event: CalendarEvent | null) => {
+    setDeleteError(null)
+    setOpened(event)
+  }, [])
   const goTo = useCallback((dayMs: number) => {
     setAnchorMs(dayMs)
     setSelectedMs(dayMs)
@@ -107,7 +113,7 @@ export function CalendarScreen(): React.JSX.Element {
           : await writers.create.mutateAsync({ calendarId: state.calendarId, event })
       if (result.ok) {
         setForm(null)
-        setOpened(null)
+        showEvent(null)
       } else {
         setFormError(t(REFUSAL_KEYS[result.reason]))
       }
@@ -119,12 +125,13 @@ export function CalendarScreen(): React.JSX.Element {
   const remove = async (event: CalendarEvent): Promise<void> => {
     const accepted = await confirm({ title: t('v2.calendarApp.deleteConfirm.title'), message: t('v2.calendarApp.deleteConfirm.body', { title: event.title }), confirmLabel: t('v2.common.delete'), destructive: true })
     if (!accepted) return
+    setDeleteError(null)
     try {
       const result = await writers.remove.mutateAsync({ calendarId: event.calendarId, eventId: event.id })
       if (result.ok) setOpened(null)
-      else setFormError(t(REFUSAL_KEYS[result.reason]))
+      else setDeleteError(t(REFUSAL_KEYS[result.reason]))
     } catch {
-      setFormError(t('v2.calendarApp.refusal.failed'))
+      setDeleteError(t('v2.calendarApp.refusal.failed'))
     }
   }
 
@@ -199,12 +206,12 @@ export function CalendarScreen(): React.JSX.Element {
           <EmptyState icon={CalendarIcon} title={t('v2.calendarApp.noCalendars.title')} body={t('v2.calendarApp.noCalendars.body')} />
         ) : view === 'month' && wide ? (
           <View style={styles.gridWide}>
-            <MonthGridWide anchorMs={anchorMs} selectedMs={selectedMs} todayMs={todayMs} events={events} locale={locale} colorOf={colorOf} onSelectDay={setSelectedMs} onOpenEvent={setOpened} />
+            <MonthGridWide anchorMs={anchorMs} selectedMs={selectedMs} todayMs={todayMs} events={events} locale={locale} colorOf={colorOf} onSelectDay={setSelectedMs} onOpenEvent={showEvent} />
           </View>
         ) : view === 'month' ? (
-          <MonthView anchorMs={anchorMs} selectedMs={selectedMs} todayMs={todayMs} events={events} locale={locale} colorOf={colorOf} onSelectDay={setSelectedMs} onOpenEvent={setOpened} />
+          <MonthView anchorMs={anchorMs} selectedMs={selectedMs} todayMs={todayMs} events={events} locale={locale} colorOf={colorOf} onSelectDay={setSelectedMs} onOpenEvent={showEvent} />
         ) : view === 'agenda' ? (
-          <AgendaView fromDayMs={range.firstDayMs} toDayMs={range.endDayMs} todayMs={todayMs} events={events} locale={locale} colorOf={colorOf} onOpenEvent={setOpened} />
+          <AgendaView fromDayMs={range.firstDayMs} toDayMs={range.endDayMs} todayMs={todayMs} events={events} locale={locale} colorOf={colorOf} onOpenEvent={showEvent} />
         ) : (
           <TimeGridView
             days={view === 'week' ? weekDays(anchorMs) : [startOfDay(anchorMs)]}
@@ -213,7 +220,7 @@ export function CalendarScreen(): React.JSX.Element {
             events={events}
             locale={locale}
             colorOf={colorOf}
-            onOpenEvent={setOpened}
+            onOpenEvent={showEvent}
           />
         )}
       </View>
@@ -235,7 +242,8 @@ export function CalendarScreen(): React.JSX.Element {
         onDelete={() => {
           if (opened !== null) void remove(opened)
         }}
-        onClose={() => setOpened(null)}
+        onClose={() => showEvent(null)}
+        error={deleteError}
       />
       <EventFormSheet
         visible={form !== null}

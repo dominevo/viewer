@@ -1,0 +1,85 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * The Calendar screen, mounted over a stub hub: a failed read is an error with Retry (never an empty day), the write
+ * controls exist only for a session that holds `calendars.edit` on a calendar that lists the write, and a delete the hub
+ * refuses is told to the person inside the detail sheet, which stays open.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, waitFor } from '@testing-library/react'
+import React from 'react'
+
+import { resetStubConnection } from '../../testing/connection-stub.js'
+import { mountScreen } from '../../testing/mount.js'
+import type { HubResponses } from '../../testing/hub-stub.js'
+import { CalendarScreen } from '../CalendarScreen.js'
+
+const env = vi.hoisted(() => ({ edit: true }))
+
+vi.mock('../../connection/ConnectionProvider.js', async () => (await import('../../testing/connection-stub.js')).connectionStubModule())
+vi.mock('../../data/use-me.js', async (original) => ({ ...(await original<typeof import('../../data/use-me.js')>()), useHasFeature: () => env.edit }))
+vi.mock('../../components/ui/confirm.js', async (original) => ({ ...(await original<typeof import('../../components/ui/confirm.js')>()), useConfirm: () => async () => true }))
+
+const NOW = new Date()
+const at = (hour: number): number => new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate(), hour).getTime()
+
+const calendar = (writes: readonly string[]): unknown => ({
+  id: 'hub:family', name: 'Family', source: 'addon', enabled: true, writes, color: '#336699', visible: true,
+})
+const meeting = { id: 'e1', calendarId: 'hub:family', title: 'Meeting', startMs: at(10), endMs: at(11) }
+
+function hub(over: { readonly writes?: readonly string[]; readonly deleteEvent?: unknown; readonly listCalendars?: unknown }): HubResponses {
+  return {
+    'calendarsRead.listCalendars': over.listCalendars ?? [calendar(over.writes ?? ['create', 'update', 'delete'])],
+    'calendarsRead.listEvents': [meeting],
+    'calendarsEdit.deleteEvent': over.deleteEvent ?? { ok: true },
+  }
+}
+
+beforeEach(() => {
+  resetStubConnection()
+  env.edit = true
+})
+afterEach(cleanup)
+
+describe('CalendarScreen', () => {
+  it('a failed read shows the error with Retry, not an empty day', async () => {
+    const view = mountScreen(React.createElement(CalendarScreen), {
+      hub: hub({
+        listCalendars: () => {
+          throw new Error('hub unreachable')
+        },
+      }),
+    })
+    expect(await view.findByText('Calendar not available')).toBeTruthy()
+    expect(view.getByText('Retry')).toBeTruthy()
+    expect(view.queryByTestId('calendar-empty-day')).toBeNull()
+  })
+
+  it('without calendars.edit there is no New event and no Edit or Delete', async () => {
+    env.edit = false
+    const view = mountScreen(React.createElement(CalendarScreen), { hub: hub({}) })
+    fireEvent.click(await view.findByLabelText(/^Meeting,/))
+    expect(await view.findByTestId('calendar-detail-header')).toBeTruthy()
+    expect(view.queryByTestId('calendar-new')).toBeNull()
+    expect(view.queryByTestId('calendar-detail-edit')).toBeNull()
+    expect(view.queryByTestId('calendar-detail-delete')).toBeNull()
+  })
+
+  it('a calendar that does not list the write offers no Edit or Delete either', async () => {
+    const view = mountScreen(React.createElement(CalendarScreen), { hub: hub({ writes: [] }) })
+    fireEvent.click(await view.findByLabelText(/^Meeting,/))
+    expect(await view.findByTestId('calendar-detail-header')).toBeTruthy()
+    expect(view.queryByTestId('calendar-detail-edit')).toBeNull()
+    expect(view.queryByTestId('calendar-detail-delete')).toBeNull()
+  })
+
+  it('a delete the hub refuses is shown in the detail sheet, which stays open', async () => {
+    const view = mountScreen(React.createElement(CalendarScreen), { hub: hub({ deleteEvent: { ok: false, reason: 'source-unavailable' } }) })
+    fireEvent.click(await view.findByLabelText(/^Meeting,/))
+    fireEvent.click(await view.findByTestId('calendar-detail-delete'))
+    const error = await waitFor(() => view.getByTestId('calendar-detail-error'))
+    expect(error.textContent).toBe('The calendar source is not reachable right now.')
+    expect(view.getByTestId('calendar-detail-header')).toBeTruthy()
+  })
+})

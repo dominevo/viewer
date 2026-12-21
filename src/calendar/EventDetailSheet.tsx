@@ -37,9 +37,11 @@ export interface EventDetailSheetProps {
   readonly onEdit: () => void
   readonly onDelete: () => void
   readonly onClose: () => void
+  /** A refused or failed delete, already translated; the sheet stays open. */
+  readonly error?: string | null
 }
 
-export function EventDetailSheet({ event, calendar, color, locale, canEdit, canDelete, readOnlyReason, onEdit, onDelete, onClose }: EventDetailSheetProps): React.JSX.Element {
+export function EventDetailSheet({ event, calendar, color, locale, canEdit, canDelete, readOnlyReason, onEdit, onDelete, onClose, error = null }: EventDetailSheetProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
@@ -60,6 +62,11 @@ export function EventDetailSheet({ event, calendar, color, locale, canEdit, canD
             {event.description !== undefined && event.description !== '' ? <Fact icon={AlignLeft} text={event.description} /> : null}
             {readOnlyReason !== null ? <Fact icon={Lock} text={t(READ_ONLY_KEYS[readOnlyReason])} muted /> : null}
           </ScrollView>
+          {error !== null ? (
+            <Text style={[styles.error, { color: colors.danger }]} testID="calendar-detail-error">
+              {error}
+            </Text>
+          ) : null}
           {canEdit || canDelete ? (
             <View style={styles.actions}>
               {canDelete ? <Button label={t('v2.common.delete')} kind="danger" grow onPress={onDelete} testID="calendar-detail-delete" /> : null}
@@ -99,5 +106,6 @@ const styles = StyleSheet.create({
   fact: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACING.lg },
   swatch: { width: SWATCH, height: SWATCH, borderRadius: RADIUS.pill, marginTop: SPACING.md },
   factText: { flex: 1, fontSize: TYPOGRAPHY.size.lg, fontWeight: TYPOGRAPHY.weight.regular },
+  error: { fontSize: TYPOGRAPHY.size.sm, fontWeight: TYPOGRAPHY.weight.regular },
   actions: { flexDirection: 'row', gap: SPACING.lg },
 })
