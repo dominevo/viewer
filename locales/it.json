@@ -5601,6 +5601,94 @@
       "loading": "Lettura dei file condivisi…",
       "gone": "Questi file non sono più disponibili.",
       "noCatalog": "Collegati al tuo hub per scegliere dove inviarli."
+    },
+    "calendarApp": {
+      "title": "Calendario",
+      "today": "Oggi",
+      "previous": "Precedente",
+      "next": "Successivo",
+      "allDay": "Tutto il giorno",
+      "calendars": "Calendari",
+      "newEvent": "Nuovo evento",
+      "edit": "Modifica",
+      "hour": "Ora",
+      "minute": "Minuti",
+      "colour": "Colore",
+      "colourOf": "Colore di {{name}}",
+      "unknownCalendar": "Calendario",
+      "onThisDevice": "Quali calendari mostrare e i loro colori restano solo su questo dispositivo.",
+      "view": {
+        "month": "Mese",
+        "week": "Settimana",
+        "agenda": "Agenda",
+        "day": "Giorno"
+      },
+      "emptyDay": {
+        "title": "Nessun impegno",
+        "body": "Nessun evento in questo giorno."
+      },
+      "emptyAgenda": {
+        "title": "Niente in programma",
+        "body": "Nessun evento nei prossimi due mesi."
+      },
+      "noCalendars": {
+        "title": "Nessun calendario",
+        "body": "L'hub non ha ancora un calendario da mostrare."
+      },
+      "error": {
+        "title": "Calendario non disponibile",
+        "body": "L'hub non ha risposto. Controlla la connessione e riprova."
+      },
+      "deleteConfirm": {
+        "title": "Eliminare questo evento?",
+        "body": "\"{{title}}\" verrà rimosso dal suo calendario."
+      },
+      "form": {
+        "newTitle": "Nuovo evento",
+        "editTitle": "Modifica evento",
+        "title": "Titolo",
+        "titlePlaceholder": "Titolo",
+        "allDay": "Tutto il giorno",
+        "starts": "Inizio",
+        "ends": "Fine",
+        "calendar": "Calendario",
+        "chooseCalendar": "Scegli",
+        "location": "Luogo",
+        "notes": "Note",
+        "noWritable": "Nessun calendario accetta nuovi eventi.",
+        "endsBeforeStart": "L'evento finisce prima di iniziare."
+      },
+      "readOnly": {
+        "badge": "Sola lettura",
+        "permission": "Questo evento è in sola lettura: il tuo account non può modificare i calendari.",
+        "source-read-only": "Questo evento è in sola lettura: il suo calendario non si può modificare da qui.",
+        "reconnect-required": "Ricollega il calendario sull'hub per modificarne gli eventi.",
+        "not-listed": "Questo evento è in sola lettura: il suo calendario non è disponibile."
+      },
+      "source": {
+        "ha": "Home Assistant",
+        "addon": "Hub",
+        "imported": "Importato"
+      },
+      "refusal": {
+        "failed": "L'hub non ha risposto. Non è stato modificato nulla.",
+        "read-only": "Questo calendario è in sola lettura.",
+        "not-found": "L'evento non esiste più.",
+        "unsupported": "Questo calendario non supporta questa modifica.",
+        "invalid": "L'hub ha rifiutato l'evento: controlla titolo e orari.",
+        "source-unavailable": "La sorgente del calendario non è raggiungibile in questo momento.",
+        "source-failed": "La sorgente del calendario ha rifiutato la modifica."
+      },
+      "palette": {
+        "primary": "Ambra",
+        "info": "Blu",
+        "success": "Verde",
+        "warning": "Giallo",
+        "favourite": "Rosa",
+        "danger": "Rosso",
+        "live": "Viola",
+        "stationary": "Grigio"
+      }
     }
   },
   "prototype": {

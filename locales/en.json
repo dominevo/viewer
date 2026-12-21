@@ -5601,6 +5601,94 @@
       "loading": "Reading the shared files…",
       "gone": "These files are no longer available.",
       "noCatalog": "Connect to your hub to choose where to send them."
+    },
+    "calendarApp": {
+      "title": "Calendar",
+      "today": "Today",
+      "previous": "Previous",
+      "next": "Next",
+      "allDay": "All day",
+      "calendars": "Calendars",
+      "newEvent": "New event",
+      "edit": "Edit",
+      "hour": "Hour",
+      "minute": "Minute",
+      "colour": "Colour",
+      "colourOf": "Colour of {{name}}",
+      "unknownCalendar": "Calendar",
+      "onThisDevice": "Which calendars show, and their colours, are kept on this device only.",
+      "view": {
+        "month": "Month",
+        "week": "Week",
+        "agenda": "Agenda",
+        "day": "Day"
+      },
+      "emptyDay": {
+        "title": "Nothing planned",
+        "body": "No events on this day."
+      },
+      "emptyAgenda": {
+        "title": "Nothing coming up",
+        "body": "No events in the next two months."
+      },
+      "noCalendars": {
+        "title": "No calendars",
+        "body": "The hub has no calendar to show yet."
+      },
+      "error": {
+        "title": "Calendar not available",
+        "body": "The hub did not answer. Check the connection and try again."
+      },
+      "deleteConfirm": {
+        "title": "Delete this event?",
+        "body": "\"{{title}}\" will be removed from its calendar."
+      },
+      "form": {
+        "newTitle": "New event",
+        "editTitle": "Edit event",
+        "title": "Title",
+        "titlePlaceholder": "Title",
+        "allDay": "All day",
+        "starts": "Starts",
+        "ends": "Ends",
+        "calendar": "Calendar",
+        "chooseCalendar": "Choose",
+        "location": "Location",
+        "notes": "Notes",
+        "noWritable": "No calendar accepts new events.",
+        "endsBeforeStart": "The event ends before it starts."
+      },
+      "readOnly": {
+        "badge": "Read-only",
+        "permission": "This event is read-only: your account cannot change calendars.",
+        "source-read-only": "This event is read-only: its calendar cannot be changed from here.",
+        "reconnect-required": "Reconnect the calendar on the hub to edit its events.",
+        "not-listed": "This event is read-only: its calendar is not available."
+      },
+      "source": {
+        "ha": "Home Assistant",
+        "addon": "Hub",
+        "imported": "Imported"
+      },
+      "refusal": {
+        "failed": "The hub did not answer. Nothing was changed.",
+        "read-only": "This calendar is read-only.",
+        "not-found": "The event no longer exists.",
+        "unsupported": "This calendar does not support that change.",
+        "invalid": "The hub refused the event: check the title and the times.",
+        "source-unavailable": "The calendar source is not reachable right now.",
+        "source-failed": "The calendar source rejected the change."
+      },
+      "palette": {
+        "primary": "Amber",
+        "info": "Blue",
+        "success": "Green",
+        "warning": "Yellow",
+        "favourite": "Pink",
+        "danger": "Red",
+        "live": "Violet",
+        "stationary": "Grey"
+      }
     }
   },
   "prototype": {
