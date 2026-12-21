@@ -34,8 +34,16 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     version: '0.1.194',
     date: '2026-12-21',
     notes: {
-      en: ['Watch: the notification picture fills its box, with no black band above it.'],
-      it: ["Watch: l'immagine della notifica riempie il riquadro, senza banda nera sopra."],
+      en: [
+        'Watch: the notification picture fills its box, with no black band above it.',
+        'Device widgets: a cell is as tall as its content; spare room stays at the bottom.',
+        'Calendar widget: wider cells and week numbers centred in their row.',
+      ],
+      it: [
+        "Watch: l'immagine della notifica riempie il riquadro, senza banda nera sopra.",
+        'Widget dispositivi: ogni cella è alta quanto il contenuto; lo spazio resta in fondo.',
+        'Widget calendario: celle più larghe e numeri della settimana centrati.',
+      ],
     },
   },
   {
