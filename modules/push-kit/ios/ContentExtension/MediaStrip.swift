@@ -5,7 +5,8 @@ import UIKit
 /// and a retry action instead.
 final class MediaStrip: UIScrollView {
   enum TileState: Equatable {
-    case loading, ready, failed
+    /// Not fetched yet: a GIF, a clip or audio waits for its tile to be selected. The tile shows its poster, no spinner.
+    case idle, loading, ready, failed
     /// The hub says the media is gone (404/410): the tile says so and a tap does not retry.
     case gone
   }

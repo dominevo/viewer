@@ -316,7 +316,9 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
 
     strip.configure(model)
     strip.isHidden = !model.showsStrip
-    for tile in model.tiles where tile.item != nil { strip.setState(.loading, for: tile.id) }
+    // Only the stills are fetched at open: the other tiles wait for their selection, showing their poster.
+    let atOpen = Set(model.fetchedAtOpen.map(\.id))
+    for tile in model.tiles where tile.item != nil { strip.setState(atOpen.contains(tile.id) ? .loading : .idle, for: tile.id) }
     for id in preloaded.keys { stateChanged(id) }
     session.start()
     if let first = model.defaultID {

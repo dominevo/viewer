@@ -177,6 +177,12 @@ public struct MediaTileModel: Equatable {
     tiles.first { $0.kind == .still }?.id ?? tiles.first { $0.kind != .live }?.id ?? tiles.first?.id
   }
 
+  /// The tiles fetched when the notification opens: the stills only. A GIF, a clip or audio is fetched when its tile is
+  /// selected (planning#1432), so opening a notification never costs more than the pictures.
+  public var fetchedAtOpen: [MediaTile] {
+    tiles.filter { $0.item?.kind == .image }
+  }
+
   /// One item is the pane itself: a strip of one tile would only repeat it.
   public var showsStrip: Bool { tiles.count > 1 }
 

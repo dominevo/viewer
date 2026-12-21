@@ -1,8 +1,9 @@
 import Foundation
 
 /// What the content extension knows about the media of the notification on screen: which tile is selected,
-/// which files are ready, loading or failed. It opens by fetching every item that is not on disk yet, all in
-/// parallel, and a failed one is fetched again only when the viewer asks (`retry`). No polling, no timers.
+/// which files are ready, loading or failed. It opens by fetching the stills that are not on disk yet, in
+/// parallel; a GIF, a clip or audio is fetched when its tile is selected (`select`), and a failed one is fetched again
+/// only when the viewer asks (`retry`). No polling, no timers.
 @MainActor
 final class MediaSession {
   enum State: Equatable {
@@ -35,11 +36,19 @@ final class MediaSession {
   func select(_ id: String) {
     guard model.tile(id: id) != nil else { return }
     selectedID = id
+    ensureLoaded(id)
   }
 
-  /// Every item not on disk yet, fetched in parallel.
+  /// A tile that is selected and not on disk yet is fetched now; a tile already loading, ready or failed is left to its
+  /// own state (a failed one waits for `retry`).
+  func ensureLoaded(_ id: String) {
+    guard let item = model.tile(id: id)?.item, states[id] == nil else { return }
+    fetch(id, item)
+  }
+
+  /// The stills not on disk yet, fetched in parallel.
   func start() {
-    let pending = model.tiles.filter { $0.item != nil && states[$0.id] == nil }
+    let pending = model.fetchedAtOpen.filter { states[$0.id] == nil }
     for tile in pending { set(tile.id, .loading) }
     let prefetcher = self.prefetcher
     let batch = pending.compactMap { tile in tile.item.map { (tile.id, $0) } }
@@ -57,6 +66,10 @@ final class MediaSession {
 
   func retry(_ id: String) {
     guard let item = model.tile(id: id)?.item, states[id] == .failed else { return }
+    fetch(id, item)
+  }
+
+  private func fetch(_ id: String, _ item: MediaItem) {
     set(id, .loading)
     let prefetcher = self.prefetcher
     tasks[id] = Task { [weak self] in

@@ -46,25 +46,16 @@ enum AttachmentPlan {
   /// Below this much time left a new download cannot finish: stop trying.
   static let minimumUsefulTime: TimeInterval = 2
 
-  /// Every image first, then every GIF, then the other capped items in payload order. Audio
-  /// never: it reaches the strip through the hand-over only. An item with no byte cap is not a file.
+  /// Only stills, in payload order: the notification arrives with its picture and nothing else. A GIF or a clip is never
+  /// downloaded here, not even as a fallback; the content extension fetches it when the viewer selects its tile
+  /// (planning#1432). Audio and live never: they reach the strip through the hand-over only.
   static func candidates(from attachments: [PushAttachment]) -> [AttachmentCandidate] {
-    func rank(_ mediaType: String) -> Int {
-      switch mediaType.uppercased() {
-      case MediaItem.Kind.image.rawValue.uppercased(): return 0
-      case "GIF": return 1
-      default: return 2
-      }
-    }
-    let usable: [(rank: Int, candidate: AttachmentCandidate)] = attachments.compactMap {
-      let type = $0.mediaType.uppercased()
-      guard type != MediaItem.Kind.audio.rawValue.uppercased(), let cap = AttachmentPolicy.byteCap(mediaType: type)
+    attachments.compactMap {
+      guard $0.mediaType.uppercased() == MediaItem.Kind.image.rawValue.uppercased(),
+        let cap = AttachmentPolicy.byteCap(mediaType: "IMAGE")
       else { return nil }
-      return (rank(type), AttachmentCandidate(mediaType: $0.mediaType, path: $0.value, byteCap: cap))
+      return AttachmentCandidate(mediaType: $0.mediaType, path: $0.value, byteCap: cap)
     }
-    // Stable by construction: the rank breaks ties by the original position.
-    return usable.enumerated().sorted { ($0.element.rank, $0.offset) < ($1.element.rank, $1.offset) }
-      .map { $0.element.candidate }
   }
 
   struct Outcome<Value> {

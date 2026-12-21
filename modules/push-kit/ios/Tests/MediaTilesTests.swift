@@ -139,6 +139,15 @@ final class MediaTileModelTests: XCTestCase {
     XCTAssertEqual(model.tiles.map(\.id), ["m2", "m1", "m0", "m3"])
   }
 
+  func testOnlyStillsAreFetchedWhenTheNotificationOpens() {
+    let model = MediaTileModel.build(
+      items: [item(.image, "s"), item(.gif, "g"), item(.video, "v"), item(.audio, "a"), item(.image, "o")], hasLive: true)
+    XCTAssertEqual(model.fetchedAtOpen.map(\.kind), [.still, .otherStill])
+    let gifOnly = MediaTileModel.build(items: [item(.gif, "g"), item(.video, "v")], hasLive: false)
+    XCTAssertTrue(gifOnly.fetchedAtOpen.isEmpty)
+    XCTAssertEqual(gifOnly.defaultID, "m0", "a GIF selected by default is fetched by the selection, not by the open")
+  }
+
   func testStillGifClipExtraStillsOrderAndPosters() {
     let model = MediaTileModel.build(
       items: [item(.image, "s"), item(.gif, "g"), item(.video, "v"), item(.image, "o")], hasLive: true)
