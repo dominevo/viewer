@@ -50,7 +50,8 @@ struct LongLookView: View {
         .frame(height: Self.paneHeight)
         .clipped()
         .modifier(PaneSizeLog())
-        .simultaneousGesture(swipe(over: tiles))
+        // The live pane pans a zoomed picture with its own drag, so there the strip alone changes the tile.
+        .simultaneousGesture(swipe(over: tiles), including: tile.kind == .live ? .subviews : .all)
         .onChange(of: model.selected) { _, id in
           WKInterfaceDevice.current().play(.click)
           model.selectionChanged(to: id)
@@ -116,7 +117,7 @@ private struct LongLookPane: View {
     return ZStack {
       WatchPalette.background
       if let frames = model.gifFrames[tile.id], frames.count > 1 {
-        GifFramesView(frames: frames, isSelected: true)
+        GifFramesView(frames: frames)
       } else if let picture = model.picture(of: tile) {
         Image(decorative: picture, scale: 1).resizable().scaledToFit()
           .opacity(state == .ready ? 1 : 0.35)
@@ -137,13 +138,11 @@ private struct LongLookPane: View {
 /// view (the scene ending clears the frames, which removes it): nothing runs for an unselected tile.
 private struct GifFramesView: View {
   let frames: [CGImage]
-  let isSelected: Bool
   @State private var frame = 0
 
   var body: some View {
     Image(decorative: frames[frame % frames.count], scale: 1).resizable().scaledToFit()
-      .task(id: isSelected) {
-        guard isSelected else { return }
+      .task {
         while !Task.isCancelled {
           try? await Task.sleep(nanoseconds: 125_000_000)
           if Task.isCancelled { break }
