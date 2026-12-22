@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.203',
+    date: '2026-12-22',
+    notes: {
+      en: [
+        'Progress bars stay still when Reduce Motion is on.',
+        'Apps in the drawer can keep their content on the device, for use offline.',
+      ],
+      it: [
+        'Le barre di avanzamento restano ferme quando Riduci movimento è attivo.',
+        "Le app nel menu possono salvare i contenuti sul dispositivo, per l'uso offline.",
+      ],
+    },
+  },
+  {
     version: '0.1.202',
     date: '2026-12-22',
     notes: {
