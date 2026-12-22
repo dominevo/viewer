@@ -24,7 +24,7 @@ import {
 describe('viewer system-event families (D637)', () => {
   it('offers only the family’s kinds, in group order — each reachable through exactly one chip', () => {
     expect(systemEventOptionsForFamily('system', undefined).flatMap((o) => o.clears)).toEqual([
-      'node-offline', 'node-online', 'node-restarting', 'node-inference-unavailable',
+      'node-offline', 'node-online', 'node-restarting', 'node-inference-unavailable', 'node-decode-failed',
       'addon-crash-loop', 'addon-event', 'addon-update-available', 'addon-updated',
       'server-update-available', 'node-updating', 'server-updated', 'wrapper-update-available',
       'backup-completed', 'export-completed',

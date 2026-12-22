@@ -2211,6 +2211,7 @@
         "readOnly": "Created by an administrator. You can see it here but not change it."
       },
       "templateVars": {
+        "backend": "Decode backend",
         "sensor": "Sensor",
         "heldFor": "Time in state",
         "since": "Since",

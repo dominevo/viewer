@@ -2211,6 +2211,7 @@
         "readOnly": "Creato da un amministratore. Qui puoi vederlo ma non modificarlo."
       },
       "templateVars": {
+        "backend": "Decoder del nodo",
         "sensor": "Sensore",
         "heldFor": "Tempo nello stato",
         "since": "Dal",
