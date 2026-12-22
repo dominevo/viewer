@@ -522,5 +522,6 @@ struct DominevoDesignWidget: Widget {
     .configurationDisplayName("Dominevo widget")
     .description("A widget you designed in the app.")
     .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular, .accessoryInline])
+    .reloadedByPush()
   }
 }

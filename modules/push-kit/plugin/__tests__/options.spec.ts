@@ -342,11 +342,18 @@ describe('push kit plugin options', () => {
       const options = resolveOptions({ ios }, { watch: true, widgets: true, watchWidgets: true })
       const [phone, watch] = widgetSpecs(options)
       for (const spec of [phone, watch]) {
-        expect(widgetEntitlements(options, spec)).toEqual({
+        expect(widgetEntitlements(options, spec)).toMatchObject({
           'com.apple.security.application-groups': ['group.app.example.viewer'],
           'keychain-access-groups': watchEntitlements(options)['keychain-access-groups'],
         })
       }
+    })
+
+    it('give the phone widgets, and only them, the push entitlement their widget push needs (planning#1443)', () => {
+      const options = resolveOptions({ ios }, { watch: true, widgets: true, watchWidgets: true })
+      const [phone, watch] = widgetSpecs(options)
+      expect(widgetEntitlements(options, phone)['aps-environment']).toBe('development')
+      expect(widgetEntitlements(options, watch)).not.toHaveProperty('aps-environment')
     })
 
     it('carry the keychain group key where they carry the keychain entitlement', () => {

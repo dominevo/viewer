@@ -81,6 +81,8 @@ interface PushKitNative {
   /** Present (>= 1) only on a binary that keeps one key and registration per server. */
   readonly keySlotsVersion?: number
   /** Absent on a binary built before the native log store existed. */
+  /** Absent on a binary built before the widget push existed. */
+  readWidgetPushToken?(): Promise<string | null>
   readLogs?(source: NativeLogSource, afterSeq: number, limit: number | null): Promise<NativeLogEntry[]>
   /** Absent on a binary built before the intent store existed. */
   consumePendingIntent?(): Promise<PendingIntent | null>
@@ -368,6 +370,15 @@ const WIDGET_DESIGN_FAILURES: Readonly<Record<string, WidgetDesignWriteFailure>>
 export function widgetDesignWriteFailure(error: unknown): WidgetDesignWriteFailure | null {
   const code = typeof error === 'object' && error !== null && 'code' in error ? (error as { code?: unknown }).code : null
   return typeof code === 'string' ? (WIDGET_DESIGN_FAILURES[code] ?? null) : null
+}
+
+/**
+ * The widget push token (hex, iOS 26): WidgetKit hands it to the widget extension, which leaves it in the App Group. Null: an
+ * older system or binary, no push-enabled widget installed, or none handed out yet.
+ */
+export async function readWidgetPushToken(): Promise<string | null> {
+  if (native === null || typeof native.readWidgetPushToken !== 'function') return null
+  return (await native.readWidgetPushToken()) ?? null
 }
 
 /** What the last primary action a widget ran came to; null when none ran or the binary has no widget. */

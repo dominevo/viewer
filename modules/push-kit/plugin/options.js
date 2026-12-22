@@ -618,6 +618,10 @@ function watchEntitlements(options) {
 function widgetEntitlements(options, spec = {}) {
   const entitlements = { "com.apple.security.application-groups": [options.appGroup] };
   if (spec.keychain) entitlements["keychain-access-groups"] = watchEntitlements(options)["keychain-access-groups"];
+  // The phone widgets take the hub's widget push (planning#1443): WidgetKit hands the token to the extension only when it holds
+  // the push entitlement. The same value expo-notifications writes for the app; the distribution profile turns it into
+  // `production` at export, as it does for the app. The watch widgets have no widget push.
+  if (spec.platform === "ios") entitlements["aps-environment"] = "development";
   return entitlements;
 }
 

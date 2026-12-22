@@ -118,6 +118,10 @@ public final class PushKitModule: Module {
       WatchProbeBridge.shared.sendWatchDesigns()
     }
 
+    // The widget push token (planning#1443): the widget extension stores it when WidgetKit hands it over, the app reads it here
+    // and gives it to the relay. Nil: none (iOS before 26, no push-enabled widget installed, or none handed out yet).
+    AsyncFunction("readWidgetPushToken") { () -> String? in WidgetPushTokenStore.appGroup()?.load() }
+
     // The calendar widget (planning#1364). The widget cannot ask for the iPhone's calendars, so it leaves a note when it
     // runs; the app reads the state here and asks once ("Consenti" / "Solo hub").
     AsyncFunction("calendarAccessState") { () throws -> [String: Any] in

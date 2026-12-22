@@ -457,6 +457,7 @@ struct DominevoDeviceWidget: Widget {
     .configurationDisplayName("Device")
     .description("One device, with its controls.")
     .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+    .reloadedByPush()
   }
 }
 
@@ -471,6 +472,7 @@ struct DominevoDevicesGridWidget: Widget {
     .configurationDisplayName("Devices grid")
     .description("Several devices in a grid.")
     .supportedFamilies([.systemMedium, .systemLarge])
+    .reloadedByPush()
   }
 }
 
@@ -485,5 +487,6 @@ struct DominevoDevicesListWidget: Widget {
     .configurationDisplayName("Devices list")
     .description("Several devices in a list.")
     .supportedFamilies([.systemMedium, .systemLarge])
+    .reloadedByPush()
   }
 }
