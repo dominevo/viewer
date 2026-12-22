@@ -7,7 +7,7 @@
  * Importing this file loads no speech package: they are read on first use and a binary without them answers
  * `not-supported`. Browsers speak through their own voice and never recognise.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { Linking, Platform } from 'react-native'
 
 import { configureForPlayback } from '../live/audio-session.js'
@@ -22,19 +22,20 @@ import {
   type RecognizeResult,
   type SpeakInput,
   type SpeechEngine,
+  type SpeechOwner,
 } from './kit-speech-engine.js'
 import { browserSynthesis, createWebSpeechOutput, type WebSpeechOutput } from './kit-speech-web.js'
-import type { SpeakStatus, SpeechAvailability, SpeechVoice } from './kit-speech-output-model.js'
+import type { SpeakStatus, SpeechAvailability, SpeechOutputAvailability, SpeechVoice } from './kit-speech-output-model.js'
 import type { SpeechInputAvailability } from './kit-speech-input-model.js'
 import { useKitFrameActive } from './kit-frame.js'
 
 export type { SpeakInput, RecognizeInput, RecognizeResult }
-export type { SpeakStatus, SpeechAvailability, SpeechVoice, SpeechInputAvailability }
+export type { SpeakStatus, SpeechAvailability, SpeechOutputAvailability, SpeechVoice, SpeechInputAvailability }
 
 export interface KitSpeechOutput {
   /** Goes up each time the frame comes back to the screen; ask `availability` again then. */
   readonly revision: number
-  availability(language: string): Promise<SpeechAvailability>
+  availability(language: string): Promise<SpeechOutputAvailability>
   voices(language: string): Promise<readonly SpeechVoice[]>
   speak(input: SpeakInput): Promise<SpeakStatus>
   stop(): void
@@ -79,7 +80,7 @@ let webOutput: WebSpeechOutput | null = null
 
 function output(): WebSpeechOutput {
   if (Platform.OS === 'web') {
-    webOutput ??= createWebSpeechOutput(browserSynthesis(), audioOwners)
+    webOutput ??= createWebSpeechOutput(browserSynthesis(), audioOwners, clock)
     return webOutput
   }
   const native = nativeEngine()
@@ -97,82 +98,82 @@ function useRevision(active: boolean): number {
   return revision
 }
 
+/** Stop and cancel never create an engine: without one nothing can be running. */
+function stopOutput(owner: SpeechOwner): void {
+  if (Platform.OS === 'web') webOutput?.stop(owner)
+  else engine?.stop(owner)
+}
+
+function cancelRecognition(owner: SpeechOwner): void {
+  engine?.cancel(owner)
+}
+
+/**
+ * The frame's activity as the callbacks see it NOW. A callback a timer or listener kept from an older render must not
+ * speak for a hidden frame, nor stay refused after the frame came back, so it asks this cell and not its closure. It is
+ * written in a layout effect: that runs before every passive effect of the same commit, so a call made from one of them
+ * already sees the new value.
+ */
+function useActivityCell(active: boolean): { readonly isActive: () => boolean } {
+  const [cell] = useState(() => {
+    let current = active
+    return {
+      isActive: () => current,
+      set: (value: boolean): void => {
+        current = value
+      },
+    }
+  })
+  useLayoutEffect(() => cell.set(active), [active, cell])
+  return cell
+}
+
 export function useSpeechOutput(): KitSpeechOutput {
   const active = useKitFrameActive()
   const revision = useRevision(active)
-  const inFlight = useRef(0)
+  const cell = useActivityCell(active)
+  // This hook instance: its stop() and the cleanups below touch only what it started.
+  const [owner] = useState<SpeechOwner>(() => ({}))
 
   useEffect(() => {
-    if (!active && inFlight.current > 0) output().stop()
-  }, [active])
-  useEffect(
-    () => () => {
-      if (inFlight.current > 0) output().stop()
-    },
-    [],
-  )
-
-  const speak = useCallback(
-    async (input: SpeakInput): Promise<SpeakStatus> => {
-      // A hidden app makes no sound.
-      if (!active) return 'stopped'
-      inFlight.current++
-      try {
-        return await output().speak(input)
-      } finally {
-        inFlight.current--
-      }
-    },
-    [active],
-  )
+    if (!active) stopOutput(owner)
+  }, [active, owner])
+  useEffect(() => () => stopOutput(owner), [owner])
 
   return useMemo(
     () => ({
       revision,
       availability: (language) => output().availability(language),
       voices: (language) => output().voices(language),
-      speak,
-      stop: () => output().stop(),
+      // A hidden app makes no sound.
+      speak: async (input) => (cell.isActive() ? output().speak(input, owner) : 'stopped'),
+      stop: () => stopOutput(owner),
     }),
-    [revision, speak],
+    [revision, cell, owner],
   )
 }
 
 export function useSpeechInput(): KitSpeechInput {
   const active = useKitFrameActive()
   const revision = useRevision(active)
-  const inFlight = useRef(0)
-  const cancelMine = (): void => {
-    if (inFlight.current > 0 && Platform.OS !== 'web') nativeEngine().cancel()
-  }
+  const cell = useActivityCell(active)
+  const [owner] = useState<SpeechOwner>(() => ({}))
 
   useEffect(() => {
-    if (!active) cancelMine()
-  }, [active])
-  useEffect(() => cancelMine, [])
-
-  const recognizeOnce = useCallback(
-    async (input: RecognizeInput): Promise<RecognizeResult> => {
-      if (Platform.OS === 'web') return { status: 'not-supported' }
-      if (!active) return { status: 'cancelled' }
-      inFlight.current++
-      try {
-        return await nativeEngine().recognizeOnce(input)
-      } finally {
-        inFlight.current--
-      }
-    },
-    [active],
-  )
+    if (!active) cancelRecognition(owner)
+  }, [active, owner])
+  useEffect(() => () => cancelRecognition(owner), [owner])
 
   return useMemo(
     () => ({
       revision,
       availability: async (language) => (Platform.OS === 'web' ? 'not-supported' : nativeEngine().inputAvailability(language)),
-      recognizeOnce,
-      cancel: () => {
-        if (Platform.OS !== 'web') nativeEngine().cancel()
+      recognizeOnce: async (input) => {
+        if (Platform.OS === 'web') return { status: 'not-supported' }
+        if (!cell.isActive()) return { status: 'cancelled' }
+        return nativeEngine().recognizeOnce(input, owner)
       },
+      cancel: () => cancelRecognition(owner),
       openPermissionSettings: async () => {
         if (Platform.OS === 'web' || typeof Linking.openSettings !== 'function') return
         try {
@@ -182,6 +183,6 @@ export function useSpeechInput(): KitSpeechInput {
         }
       },
     }),
-    [revision, recognizeOnce],
+    [revision, cell, owner],
   )
 }

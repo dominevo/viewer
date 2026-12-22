@@ -6,15 +6,16 @@
 import type { AudioOwners } from '../live/audio-owners.js'
 import {
   normalizeSpeechRate,
+  speakWatchdogMs,
   outputAvailability,
   pickVoice,
   toSpeechVoice,
   type PackageVoice,
   type SpeakStatus,
-  type SpeechAvailability,
+  type SpeechOutputAvailability,
   type SpeechVoice,
 } from './kit-speech-output-model.js'
-import type { SpeakInput } from './kit-speech-engine.js'
+import type { SpeakInput, SpeechClock, SpeechOwner } from './kit-speech-engine.js'
 
 export interface WebVoice {
   readonly voiceURI: string
@@ -38,10 +39,11 @@ export interface WebSynthesis {
 }
 
 export interface WebSpeechOutput {
-  availability(language: string): Promise<SpeechAvailability>
+  availability(language: string): Promise<SpeechOutputAvailability>
   voices(language: string): Promise<readonly SpeechVoice[]>
-  speak(input: SpeakInput): Promise<SpeakStatus>
-  stop(): void
+  speak(input: SpeakInput, owner?: SpeechOwner): Promise<SpeakStatus>
+  /** With an owner, only an utterance that owner started is stopped. */
+  stop(owner?: SpeechOwner): void
 }
 
 const toPackageVoice = (v: WebVoice): PackageVoice => ({ identifier: v.voiceURI, name: v.name, quality: 'Default', language: v.lang })
@@ -54,11 +56,16 @@ export interface BrowserSpeech {
   readonly makeUtterance: (text: string) => WebUtterance
 }
 
-export function createWebSpeechOutput(browser: BrowserSpeech | null, owners: Pick<AudioOwners, 'isBusy'>): WebSpeechOutput {
+export function createWebSpeechOutput(
+  browser: BrowserSpeech | null,
+  owners: Pick<AudioOwners, 'isBusy' | 'subscribe'>,
+  clock: SpeechClock,
+): WebSpeechOutput {
   const synth = browser?.synth ?? null
-  let current: { settle(status: SpeakStatus): void } | null = null
+  let current: { readonly owner: SpeechOwner | undefined; settle(status: SpeakStatus): void } | null = null
 
-  function stop(): void {
+  function stop(owner?: SpeechOwner): void {
+    if (owner !== undefined && current?.owner !== owner) return
     current?.settle('stopped')
     synth?.cancel()
   }
@@ -79,7 +86,7 @@ export function createWebSpeechOutput(browser: BrowserSpeech | null, owners: Pic
         .filter((v) => (v.language.split(/[-_]/)[0] ?? '').toLowerCase() === wanted)
         .map(toSpeechVoice)
     },
-    speak(input) {
+    speak(input, owner) {
       const text = input.text.trim()
       if (browser === null || text === '' || input.language.trim() === '') return Promise.resolve('error')
       if (owners.isBusy()) return Promise.resolve('busy')
@@ -93,15 +100,31 @@ export function createWebSpeechOutput(browser: BrowserSpeech | null, owners: Pic
       if (input.voiceId !== undefined && voice === null) return Promise.resolve('error')
       return new Promise<SpeakStatus>((resolve) => {
         let done = false
+        let cancelWatchdog: () => void = () => undefined
+        let unsubscribe: () => void = () => undefined
         const run = {
+          owner,
           settle(status: SpeakStatus) {
             if (done) return
             done = true
+            cancelWatchdog()
+            unsubscribe()
             if (current === run) current = null
             resolve(status)
           },
         }
         current = run
+        unsubscribe = owners.subscribe(() => {
+          if (!owners.isBusy()) return
+          // A new owner holds the audio: stop at once.
+          run.settle('busy')
+          browser.synth.cancel()
+        })
+        // A browser that never fires onend or onerror must not leave the call pending.
+        cancelWatchdog = clock.after(() => {
+          run.settle('error')
+          browser.synth.cancel()
+        }, speakWatchdogMs(text, input.rate))
         const utterance = browser.makeUtterance(text)
         utterance.lang = input.language
         utterance.rate = normalizeSpeechRate(input.rate)

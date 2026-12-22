@@ -6,8 +6,11 @@
 
 export type SpeechPlatform = 'ios' | 'android'
 
-/** Whether a language can be used right now. Output never answers `permission-denied`. */
-export type SpeechAvailability = 'available' | 'language-missing' | 'not-supported' | 'permission-denied'
+/** Whether a language can be spoken right now. Speaking needs no permission, so this never says `permission-denied`. */
+export type SpeechOutputAvailability = 'available' | 'language-missing' | 'not-supported'
+
+/** Whether a language can be used right now, for the input side (adds the microphone and recognition permission). */
+export type SpeechAvailability = SpeechOutputAvailability | 'permission-denied'
 
 export type SpeakStatus = 'done' | 'stopped' | 'busy' | 'error'
 
@@ -82,7 +85,7 @@ export function pickVoice(voices: readonly PackageVoice[], tag: string): Package
 }
 
 /** What the engine answers internally: an empty voice list is "not known yet" until it was read once more. */
-export type OutputAvailability = SpeechAvailability | 'voices-unknown'
+export type OutputAvailability = SpeechOutputAvailability | 'voices-unknown'
 
 /**
  * An engine that is still starting reports no voices, which is not "nothing to say with": the first empty read

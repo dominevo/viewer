@@ -603,7 +603,7 @@ API 23 adds no module id: it adds a voice and ears for an app, `useSpeechOutput`
 ```
 useSpeechOutput(): {
   revision: number                                              // goes up when the app comes back to the screen: ask availability again
-  availability(language): Promise<'available' | 'language-missing' | 'not-supported' | 'permission-denied'>
+  availability(language): Promise<'available' | 'language-missing' | 'not-supported'>      // speaking needs no permission
   voices(language): Promise<{ id, name, language, quality: 'default' | 'enhanced' }[]>
   speak({ text, language, voiceId?, rate? }): Promise<'done' | 'stopped' | 'busy' | 'error'>
   stop(): void
@@ -638,4 +638,4 @@ useSpeechInput(): {
 
 **Other apps' music**: keeps playing under speech. Recognition does interrupt it on both systems; afterwards iOS gets its session back (others are notified) and music resumes. With the silent switch on, speech is still heard on iOS.
 
-**Lifetime**: both hooks stop what they started when the app's frame is no longer the visible app, when the application goes to the background, and on unmount. Web: output uses the browser's voice (and `busy` still applies); input is always `not-supported`.
+**Lifetime**: both hooks stop what they started when the app's frame is no longer the visible app, when the application goes to the background, and on unmount. `stop()` and `cancel()` act only on what the same hook instance started: another hook's speech or recognition keeps going. A function kept from an earlier render follows the frame's state at the moment it is called: it makes no sound for a hidden frame and works again when the frame is back. Web: output uses the browser's voice (and `busy` still applies); input is always `not-supported`.

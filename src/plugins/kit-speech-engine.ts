@@ -27,7 +27,7 @@ import {
   toSpeechVoice,
   type PackageVoice,
   type SpeakStatus,
-  type SpeechAvailability,
+  type SpeechOutputAvailability,
   type SpeechPlatform,
   type SpeechVoice,
 } from './kit-speech-output-model.js'
@@ -80,6 +80,9 @@ export interface RecognitionPackage {
   addListener(event: 'end', listener: (event: null) => void): RecognitionSubscription
 }
 
+/** Whoever started a speech or recognition (a hook instance); `stop` and `cancel` with an owner touch only its own. */
+export type SpeechOwner = object
+
 /** A timer that can be cancelled; the engine never touches the global clock. */
 export interface SpeechClock {
   /** Runs `run` after `ms`; the returned function cancels it. */
@@ -118,13 +121,15 @@ export interface RecognizeInput {
 export type RecognizeResult = Heard | RecognizeFailure
 
 export interface SpeechEngine {
-  outputAvailability(language: string): Promise<SpeechAvailability>
+  outputAvailability(language: string): Promise<SpeechOutputAvailability>
   voices(language: string): Promise<readonly SpeechVoice[]>
-  speak(input: SpeakInput): Promise<SpeakStatus>
-  stop(): void
+  speak(input: SpeakInput, owner?: SpeechOwner): Promise<SpeakStatus>
+  /** With an owner, only speech that owner started is stopped; without one, any. */
+  stop(owner?: SpeechOwner): void
   inputAvailability(language: string): Promise<SpeechInputAvailability>
-  recognizeOnce(input: RecognizeInput): Promise<RecognizeResult>
-  cancel(): void
+  recognizeOnce(input: RecognizeInput, owner?: SpeechOwner): Promise<RecognizeResult>
+  /** With an owner, only a recognition that owner started is cancelled; without one, any. */
+  cancel(owner?: SpeechOwner): void
   /** Stops speech and recognition: the frame left or the app went away. */
   stopAll(): void
 }
@@ -136,6 +141,11 @@ export const DEFAULT_RECOGNIZE_MS = 10_000
 export const MAX_RECOGNIZE_MS = 60_000
 export const DEFAULT_ALTERNATIVES = 3
 export const MAX_ALTERNATIVES = 5
+/**
+ * Package events are global, and an aborted or finished run still gets its `end` (and, after an abort, an
+ * `aborted` error) a moment later. A new run waits for that `end`, at most this long, before it starts.
+ */
+export const END_DRAIN_MS = 1500
 
 const NOT_SUPPORTED: RecognizeFailure = { status: 'not-supported' }
 
@@ -160,6 +170,7 @@ interface SpeakRun {
 
 /** One recognition run; `settle` restores the session unless `interrupted` (a new owner holds it). */
 interface RecognizeRun {
+  readonly owner: SpeechOwner | undefined
   settle(result: RecognizeResult, restoreSession: boolean): void
   abortNow(): void
 }
@@ -169,6 +180,9 @@ export function createSpeechEngine(deps: SpeechEngineDeps): SpeechEngine {
   let recognizing: RecognizeRun | null = null
   /** Counts `speak` calls: an older call that finds a newer number gives up with `stopped`. */
   let speakGeneration = 0
+  let speakOwner: SpeechOwner | undefined
+  /** Runs that settled before the package said `end`: that event is still on its way. */
+  const draining = new Set<Promise<void>>()
 
   const sleep = (ms: number): Promise<void> => new Promise((resolve) => deps.clock.after(resolve, ms))
 
@@ -182,7 +196,7 @@ export function createSpeechEngine(deps: SpeechEngineDeps): SpeechEngine {
     return { voices: await pkg.getAvailableVoicesAsync(), retried: true }
   }
 
-  async function outputState(language: string): Promise<SpeechAvailability> {
+  async function outputState(language: string): Promise<SpeechOutputAvailability> {
     const pkg = deps.speechPackage()
     if (pkg === null) return 'not-supported'
     try {
@@ -218,7 +232,7 @@ export function createSpeechEngine(deps: SpeechEngineDeps): SpeechEngine {
     return pkg.stop().catch((error: unknown) => deps.warn('[speech] stop failed', error))
   }
 
-  async function speak(input: SpeakInput): Promise<SpeakStatus> {
+  async function speak(input: SpeakInput, owner?: SpeechOwner): Promise<SpeakStatus> {
     const pkg = deps.speechPackage()
     if (pkg === null) return 'error'
     const text = input.text.trim()
@@ -227,6 +241,7 @@ export function createSpeechEngine(deps: SpeechEngineDeps): SpeechEngine {
     if (recognizing !== null || deps.owners.isBusy()) return 'busy'
 
     const generation = ++speakGeneration
+    speakOwner = owner
     // A second speak stops the first, which resolves `stopped` exactly once.
     speaking?.settle('stopped')
     await stopPackageSpeech(pkg)
@@ -296,7 +311,8 @@ export function createSpeechEngine(deps: SpeechEngineDeps): SpeechEngine {
     })
   }
 
-  function stop(): void {
+  function stop(owner?: SpeechOwner): void {
+    if (owner !== undefined && speakOwner !== owner) return
     speakGeneration++
     speaking?.settle('stopped')
     const pkg = deps.speechPackage()
@@ -336,19 +352,54 @@ export function createSpeechEngine(deps: SpeechEngineDeps): SpeechEngine {
     }
   }
 
-  /** Back to the app's normal audio: deactivate for others, then the playback category. Skipped for a newer run. */
+  /** Nothing of ours runs and nobody holds the audio: the session is ours to put back. */
+  const canRestore = (): boolean => isIdle() && !deps.owners.isBusy()
+
+  /**
+   * Back to the app's normal audio: deactivate for others, then the playback category. Skipped for a newer run and
+   * for a new owner of the audio, checked again after the deactivation (it yields to the package's own queue).
+   * A failed deactivation is logged and the category is still put back.
+   */
   async function restoreSession(pkg: RecognitionPackage): Promise<void> {
-    if (deps.platform !== 'ios' || !isIdle()) return
+    if (deps.platform !== 'ios' || !canRestore()) return
     try {
       pkg.setAudioSessionActiveIOS(false, { notifyOthersOnDeactivation: true })
-      if (!isIdle()) return
+    } catch (error) {
+      deps.warn('[speech] session deactivation failed', error)
+    }
+    if (!canRestore()) return
+    try {
       await deps.configureForPlayback()
     } catch (error) {
       deps.warn('[speech] session restore failed', error)
     }
   }
 
-  async function recognizeOnce(input: RecognizeInput): Promise<RecognizeResult> {
+  /** Keeps a settled run's `end` from reaching the next run: the next start waits for it (bounded). */
+  function drainEnd(pkg: RecognitionPackage): void {
+    let finish: () => void = () => undefined
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    draining.add(pending)
+    let finished = false
+    let cancelTimer: () => void = () => undefined
+    const subscription = pkg.addListener('end', () => release())
+    function release(): void {
+      if (finished) return
+      finished = true
+      subscription.remove()
+      cancelTimer()
+      draining.delete(pending)
+      finish()
+    }
+    cancelTimer = deps.clock.after(() => {
+      deps.warn('[speech] the end of a finished recognition never came')
+      release()
+    }, END_DRAIN_MS)
+  }
+
+  async function recognizeOnce(input: RecognizeInput, owner?: SpeechOwner): Promise<RecognizeResult> {
     const pkg = deps.recognitionPackage()
     if (pkg === null) return NOT_SUPPORTED
     if (recognizing !== null) return { status: 'busy' }
@@ -358,6 +409,7 @@ export function createSpeechEngine(deps: SpeechEngineDeps): SpeechEngine {
 
     let cancelledEarly = false
     const earlyRun: RecognizeRun = {
+      owner,
       settle: () => {
         cancelledEarly = true
       },
@@ -385,20 +437,25 @@ export function createSpeechEngine(deps: SpeechEngineDeps): SpeechEngine {
       deps.warn('[speech] recognition setup failed', error)
       return leaveEarly({ status: 'error' })
     }
+    // The previous run's `end` goes first, so it cannot settle this one.
+    if (draining.size > 0) await Promise.all([...draining])
     if (cancelledEarly) return leaveEarly({ status: 'cancelled' })
     if (deps.owners.isBusy()) return leaveEarly({ status: 'busy' })
     if (recognizing !== earlyRun) return leaveEarly({ status: 'error' })
 
     return new Promise<RecognizeResult>((resolve) => {
       let done = false
+      let sawEnd = false
       let last: ExpoSpeechRecognitionResultEvent['results'] = []
       const subscriptions: RecognitionSubscription[] = []
       let cancelTimer: () => void = () => undefined
       let unsubscribe: () => void = () => undefined
       const run: RecognizeRun = {
+        owner,
         settle(result, restore) {
           if (done) return
           done = true
+          if (!sawEnd) drainEnd(pkg)
           cancelTimer()
           unsubscribe()
           for (const subscription of subscriptions) subscription.remove()
@@ -423,7 +480,8 @@ export function createSpeechEngine(deps: SpeechEngineDeps): SpeechEngine {
           if (event.isFinal) run.settle(heard(), true)
         }),
         pkg.addListener('error', (event) => {
-          if (done) return
+          // Only our own abort says `aborted`, and every run it can matter to has settled already.
+          if (done || event.error === 'aborted') return
           run.settle(
             recognitionFailure({
               platform: deps.platform,
@@ -435,6 +493,7 @@ export function createSpeechEngine(deps: SpeechEngineDeps): SpeechEngine {
           )
         }),
         pkg.addListener('end', () => {
+          sawEnd = true
           if (!done) run.settle(heard(), true)
         }),
       )
@@ -466,9 +525,9 @@ export function createSpeechEngine(deps: SpeechEngineDeps): SpeechEngine {
     })
   }
 
-  function cancel(): void {
+  function cancel(owner?: SpeechOwner): void {
     const run = recognizing
-    if (run === null) return
+    if (run === null || (owner !== undefined && run.owner !== owner)) return
     run.abortNow()
     run.settle({ status: 'cancelled' }, true)
   }

@@ -4,6 +4,7 @@ import { createAudioOwners } from '../../live/audio-owners.js'
 import type { SpeechSupport } from '../../speech/speech-support.js'
 import {
   createSpeechEngine,
+  END_DRAIN_MS,
   VOICE_RETRY_MS,
   type RecognitionPackage,
   type SpeechEngine,
@@ -11,41 +12,12 @@ import {
   type SpeechPackageOptions,
 } from '../kit-speech-engine.js'
 import type { PackageVoice, SpeechPlatform } from '../kit-speech-output-model.js'
+import { fakeClock, flush } from './kit-speech-fakes.js'
 
 const VOICES: readonly PackageVoice[] = [
   { identifier: 'de-voice', name: 'Anna', quality: 'Enhanced', language: 'de-DE' },
   { identifier: 'it-voice', name: 'Elsa', quality: 'Default', language: 'it-IT' },
 ]
-
-/** A clock the spec drives by hand. */
-function fakeClock() {
-  let now = 0
-  let timers: { at: number; run: () => void; live: boolean }[] = []
-  return {
-    after(run: () => void, ms: number) {
-      const timer = { at: now + ms, run, live: true }
-      timers = [...timers, timer]
-      return () => {
-        timer.live = false
-      }
-    },
-    advance(ms: number) {
-      const end = now + ms
-      for (;;) {
-        const due = timers.filter((t) => t.live && t.at <= end).sort((a, b) => a.at - b.at)[0]
-        if (due === undefined) break
-        due.live = false
-        now = due.at
-        due.run()
-      }
-      now = end
-    },
-  }
-}
-
-async function flush(): Promise<void> {
-  for (let i = 0; i < 30; i++) await Promise.resolve()
-}
 
 interface Harness {
   readonly engine: SpeechEngine
@@ -61,7 +33,11 @@ type Listener = (event: never) => void
 interface RecPackage extends RecognitionPackage {
   readonly started: Parameters<RecognitionPackage['start']>[0][]
   readonly aborted: { count: number }
-  readonly session: { active: [boolean, { notifyOthersOnDeactivation: boolean } | undefined][] }
+  readonly session: {
+    active: [boolean, { notifyOthersOnDeactivation: boolean } | undefined][]
+    /** Runs inside the deactivation: a claim that appears during the restore, or a throw. */
+    onDeactivate: (() => void) | null
+  }
   readonly requested: { count: number }
   emit(event: 'result' | 'error' | 'end', body: unknown): void
   /** Calls the listeners that were already removed: a late event of an old run. */
@@ -74,7 +50,7 @@ function makeRec(permission: { status: string }, requestStatus: string, order: s
   const started: RecPackage['started'] = []
   const aborted = { count: 0 }
   const requested = { count: 0 }
-  const session: RecPackage['session'] = { active: [] }
+  const session: RecPackage['session'] = { active: [], onDeactivate: null }
   const pkg: RecPackage = {
     started,
     aborted,
@@ -96,6 +72,7 @@ function makeRec(permission: { status: string }, requestStatus: string, order: s
     setAudioSessionActiveIOS: (value, options) => {
       session.active.push([value, options])
       order.push(`deactivate:${String(value)}`)
+      session.onDeactivate?.()
     },
     addListener: (event: string, listener: Listener) => {
       const set = live.get(event) ?? new Set<Listener>()
@@ -461,5 +438,114 @@ describe('speech engine: input', () => {
     expect(h.owners.isBusy()).toBe(false)
     h.rec.emit('end', null)
     await pending
+  })
+
+  it('a claim that appears during the restore skips the playback category', async () => {
+    const h = harness({ platform: 'ios' })
+    const pending = h.engine.recognizeOnce(hear)
+    await flush()
+    h.rec.session.onDeactivate = () => {
+      h.owners.claim('walkie')
+    }
+    h.rec.emit('end', null)
+    await pending
+    expect(h.rec.session.active).toHaveLength(1)
+    expect(h.playback).not.toHaveBeenCalled()
+  })
+
+  it('a failed deactivation is logged and the playback category is still put back', async () => {
+    const h = harness({ platform: 'ios' })
+    const pending = h.engine.recognizeOnce(hear)
+    await flush()
+    h.rec.session.onDeactivate = () => {
+      throw new Error('session busy')
+    }
+    h.rec.emit('end', null)
+    await pending
+    expect(h.log).toContain('[speech] session deactivation failed')
+    expect(h.playback).toHaveBeenCalledTimes(1)
+  })
+
+  it('the next run waits for the previous end, so a late aborted error and end cannot settle it', async () => {
+    const h = harness({ platform: 'android' })
+    const first = h.engine.recognizeOnce(hear)
+    await flush()
+    h.engine.cancel()
+    expect(await first).toEqual({ status: 'cancelled' })
+    const second = h.engine.recognizeOnce(hear)
+    await flush()
+    expect(h.rec.started).toHaveLength(1)
+    // The package answers the abort late: it reaches every live listener.
+    h.rec.emit('error', { error: 'aborted', message: 'Speech recognition aborted.' })
+    h.rec.emit('end', null)
+    await flush()
+    expect(h.rec.started).toHaveLength(2)
+    h.rec.emit('result', result('ja', true))
+    expect(await second).toMatchObject({ status: 'heard', transcript: 'ja' })
+  })
+
+  it('an end that never comes is waited for only a bounded time, and a late aborted error is ignored then', async () => {
+    const h = harness({ platform: 'android' })
+    const first = h.engine.recognizeOnce(hear)
+    await flush()
+    h.engine.cancel()
+    await first
+    const second = h.engine.recognizeOnce(hear)
+    await flush()
+    h.clock.advance(END_DRAIN_MS)
+    await flush()
+    expect(h.rec.started).toHaveLength(2)
+    h.rec.emit('error', { error: 'aborted', message: 'late' })
+    await flush()
+    h.rec.emit('result', result('nein', true))
+    expect(await second).toMatchObject({ status: 'heard', transcript: 'nein' })
+  })
+
+  it('an error that arrives before any start event still settles the run', async () => {
+    const h = harness({ platform: 'android' })
+    const pending = h.engine.recognizeOnce(hear)
+    await flush()
+    h.rec.emit('error', { error: 'language-not-supported', message: 'x', code: 13 })
+    expect(await pending).toEqual({ status: 'language-missing' })
+  })
+
+  it("stop(owner) and cancel(owner) leave another owner's speech and recognition alone", async () => {
+    const h = harness()
+    const a = {}
+    const b = {}
+    const speaking = h.engine.speak(say, b)
+    await flush()
+    h.engine.stop(a)
+    h.clock.advance(1)
+    const stopsBefore = h.speech.stop.mock.calls.length
+    h.engine.stop(a)
+    expect(h.speech.stop.mock.calls.length).toBe(stopsBefore)
+    h.engine.stop(b)
+    expect(await speaking).toBe('stopped')
+
+    const hearing = h.engine.recognizeOnce(hear, b)
+    await flush()
+    h.engine.cancel(a)
+    expect(h.rec.aborted.count).toBe(0)
+    h.engine.cancel(b)
+    expect(await hearing).toEqual({ status: 'cancelled' })
+  })
+
+  it('stop(owner) also ends a speak of that owner that is still preparing', async () => {
+    const h = harness()
+    const owner = {}
+    const pending = h.engine.speak(say, owner)
+    h.engine.stop(owner)
+    expect(await pending).toBe('stopped')
+    expect(h.speech.calls).toHaveLength(0)
+  })
+
+  it('cancel(owner) ends a recognition of that owner that is still preparing', async () => {
+    const h = harness()
+    const owner = {}
+    const pending = h.engine.recognizeOnce(hear, owner)
+    h.engine.cancel(owner)
+    expect(await pending).toEqual({ status: 'cancelled' })
+    expect(h.rec.started).toHaveLength(0)
   })
 })
