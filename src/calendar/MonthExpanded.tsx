@@ -44,8 +44,8 @@ export function MonthExpanded({ anchorMs, selectedMs, todayMs, events, locale, c
         ))}
       </View>
       <View style={styles.grid} onLayout={(event: LayoutChangeEvent) => setGridHeight(event.nativeEvent.layout.height)}>
-        {weeks.map((week, row) => (
-          <View key={week.days[0]?.dayMs} style={[styles.week, row > 0 ? { borderTopColor: colors.border, borderTopWidth: StyleSheet.hairlineWidth } : null]}>
+        {weeks.map((week) => (
+          <View key={week.days[0]?.dayMs} style={[styles.week, { borderTopColor: colors.border }]}>
             {week.days.map((cell) => {
               const selected = isSameDay(cell.dayMs, selectedMs)
               const today = isSameDay(cell.dayMs, todayMs)
@@ -105,7 +105,7 @@ const styles = StyleSheet.create({
   weekdays: { flexDirection: 'row', paddingVertical: SPACING.sm },
   weekday: { flex: 1, textAlign: 'center', fontSize: TYPOGRAPHY.size.sm, fontWeight: TYPOGRAPHY.weight.medium },
   grid: { flex: 1 },
-  week: { flex: 1, flexDirection: 'row' },
+  week: { flex: 1, flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth },
   cell: { flex: 1, minWidth: 0, paddingVertical: CELL_PAD, paddingHorizontal: SPACING.xs, gap: CELL_GAP, overflow: 'hidden' },
   number: { alignSelf: 'center', minWidth: DAY_NUMBER_SIZE, height: DAY_NUMBER_SIZE, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center' },
   numberText: { fontSize: TYPOGRAPHY.size.sm, fontWeight: TYPOGRAPHY.weight.medium },
