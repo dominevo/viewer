@@ -73,6 +73,15 @@ struct WidgetLevelDecodeTests {
     #expect(children[1].untagged == .text(text: "b", bind: nil, style: WidgetTextStyle()))
   }
 
+  @Test("a null priority or slot says nothing: the node is read, not the notice")
+  func nullMetaIsAbsent() throws {
+    let tree = #"{"kind":"row","children":[{"kind":"text","text":"a","priority":null},{"kind":"text","text":"b","slot":null,"priority":2}]}"#
+    guard case .stack(_, _, _, _, let children)? = try design(tree).tree(for: .row) else { throw Failure.shape }
+    #expect(children[0].meta == WidgetNodeMeta(priority: nil, keep: false, slot: nil))
+    #expect(children[1].meta == WidgetNodeMeta(priority: 2, keep: false, slot: nil))
+    #expect(children[0].untagged == .text(text: "a", bind: nil, style: WidgetTextStyle()))
+  }
+
   @Test("a node with both priority and keep, a priority out of 0...255 or an unknown slot is the notice")
   func strictMeta() throws {
     for bad in [

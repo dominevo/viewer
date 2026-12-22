@@ -131,8 +131,7 @@ extension LevelParts {
   private static func group(_ node: WidgetNode, _ device: LevelDevice, _ interpreter: WidgetInterpreter) -> LevelGroup? {
     guard node.meta.priority != nil else { return nil }
     func reading(_ leaf: WidgetNode, label: String?) -> LevelReading? {
-      guard case .value(let bind, _, _, _, _) = leaf.untagged, let text = plain(interpreter.resolve(leaf, item: nil)) else { return nil }
-      _ = bind
+      guard case .value = leaf.untagged, let text = plain(interpreter.resolve(leaf, item: nil)) else { return nil }
       return LevelReading(label: label, text: text, isKnown: text != WidgetFormatter.dash)
     }
     switch node.untagged {

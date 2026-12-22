@@ -13,35 +13,55 @@
  */
 import * as fs from 'node:fs'
 import * as path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const IOS = path.join(ROOT, 'modules/push-kit/ios')
 
-const swift = fs.readFileSync(path.join(IOS, 'WatchCore/LevelData.swift'), 'utf8')
-const block = /private static let keys: \[String: String\] = \[([\s\S]*?)\n  \]/.exec(swift)
-if (!block) throw new Error('LevelActionIcons.keys not found in LevelData.swift')
-const table = new Map([...block[1].matchAll(/"([A-Za-z]+)": "([a-z0-9-]+)"/g)].map((m) => [m[1], m[2]]))
-if (table.size === 0) throw new Error('LevelActionIcons.keys is empty')
-
-const failures = []
-const catalog = fs.readFileSync(path.join(IOS, 'Core/CatalogIcons.generated.swift'), 'utf8')
-for (const [action, glyph] of table) {
-  if (!catalog.includes(`"${glyph}":`)) failures.push(`${action}: glyph "${glyph}" is not in CatalogIcons.generated.swift`)
+/** The Swift `LevelActionIcons.keys` table, as action -> glyph. */
+export function readSwiftTable(swift) {
+  const block = /private static let keys: \[String: String\] = \[([\s\S]*?)\n  \]/.exec(swift)
+  if (!block) throw new Error('LevelActionIcons.keys not found in LevelData.swift')
+  const table = new Map([...block[1].matchAll(/"([A-Za-z]+)": "([a-z0-9-]+)"/g)].map((m) => [m[1], m[2]]))
+  if (table.size === 0) throw new Error('LevelActionIcons.keys is empty')
+  return table
 }
 
-const types = await import('@dominevo/types')
-if (types.LEVEL_ACTION_ICONS) {
-  const hub = new Map(Object.entries(types.LEVEL_ACTION_ICONS))
-  for (const [action, glyph] of hub) {
-    if (table.get(action) !== glyph) failures.push(`${action}: hub says "${glyph}", Swift has "${table.get(action) ?? 'nothing'}"`)
+/** The glyph keys of the generated native catalog. */
+export function readCatalogKeys(catalog) {
+  return new Set([...catalog.matchAll(/"([a-z0-9-]+)":/g)].map((m) => m[1]))
+}
+
+/**
+ * The failures of the table against the catalog and, when given, the hub's `LEVEL_ACTION_ICONS` (an object, or null when the
+ * installed types do not export it yet).
+ */
+export function checkLevelActionIcons(table, catalogKeys, hubTable) {
+  const failures = []
+  for (const [action, glyph] of table) {
+    if (!catalogKeys.has(glyph)) failures.push(`${action}: glyph "${glyph}" is not in CatalogIcons.generated.swift`)
   }
-  for (const action of table.keys()) if (!hub.has(action)) failures.push(`${action}: in Swift, not in the hub's table`)
-} else {
-  console.warn('check-level-action-icons: the installed @dominevo/types has no LEVEL_ACTION_ICONS; hub comparison skipped')
+  if (hubTable) {
+    const hub = new Map(Object.entries(hubTable))
+    for (const [action, glyph] of hub) {
+      if (table.get(action) !== glyph) failures.push(`${action}: hub says "${glyph}", Swift has "${table.get(action) ?? 'nothing'}"`)
+    }
+    for (const action of table.keys()) if (!hub.has(action)) failures.push(`${action}: in Swift, not in the hub's table`)
+  }
+  return failures
 }
 
-if (failures.length > 0) {
-  console.error(failures.map((line) => `check-level-action-icons: ${line}`).join('\n'))
-  process.exit(1)
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const table = readSwiftTable(fs.readFileSync(path.join(IOS, 'WatchCore/LevelData.swift'), 'utf8'))
+  const catalog = readCatalogKeys(fs.readFileSync(path.join(IOS, 'Core/CatalogIcons.generated.swift'), 'utf8'))
+  const types = await import('@dominevo/types')
+  if (!types.LEVEL_ACTION_ICONS) {
+    console.warn('check-level-action-icons: the installed @dominevo/types has no LEVEL_ACTION_ICONS; hub comparison skipped')
+  }
+  const failures = checkLevelActionIcons(table, catalog, types.LEVEL_ACTION_ICONS ?? null)
+  if (failures.length > 0) {
+    console.error(failures.map((line) => `check-level-action-icons: ${line}`).join('\n'))
+    process.exit(1)
+  }
+  console.log(`check-level-action-icons: ${table.size} actions ok`)
 }
-console.log(`check-level-action-icons: ${table.size} actions ok`)

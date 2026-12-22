@@ -44,50 +44,6 @@ public enum LevelInterpreter {
 
 }
 
-/// The point sizes the fit measures with: the same tokens the host paints (`WidgetScale`), restated for the pure half.
-enum WidgetScaleMetrics {
-  static func space(_ space: WidgetSpace) -> Double {
-    switch space {
-    case .none: return 0
-    case .xs: return 2
-    case .s: return 4
-    case .m: return 8
-    case .l: return 12
-    case .xl: return 16
-    }
-  }
-
-  static func text(_ size: WidgetSize) -> Double {
-    switch size {
-    case .xxs: return 8
-    case .xs: return 10
-    case .s: return 12
-    case .m: return 14
-    case .l: return 18
-    case .xl: return 22
-    case .xxl: return 28
-    case .display: return 34
-    case .title: return 13
-    case .label: return 11
-    }
-  }
-
-  static func icon(_ size: WidgetSize) -> Double {
-    switch size {
-    case .xxs: return 10
-    case .xs: return 14
-    case .s: return 18
-    case .m: return 22
-    case .l: return 26
-    case .xl: return 40
-    case .xxl: return 56
-    case .display: return 72
-    case .title: return 20
-    case .label: return 16
-    }
-  }
-}
-
 /// What a short slot changes (planning#1417): a tight cell gives up padding and button height, never a text level.
 struct LevelMetrics {
   let tight: Bool

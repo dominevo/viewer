@@ -6,7 +6,7 @@ import XCTest
 /// The level interpreter (planning#1417), run on the hub projector's own output (`Tests/Fixtures/levels`): the primary is one
 /// button, a cover shows every action it has, a label-less fit goes icon only before an action drops, and nothing is invented.
 final class LevelInterpreterTests: XCTestCase {
-  static func device(_ name: String, values: [String: WidgetValue] = [:], label: String? = nil, slot: String? = nil, gated: Bool = false, file: StaticString = #filePath)
+  static func device(_ name: String, values: [String: WidgetValue] = [:], label: String? = nil, slot: String? = nil, gated: Bool = false, primary: [String: Any] = [:], file: StaticString = #filePath)
     throws -> LevelDevice
   {
     let url = URL(fileURLWithPath: "\(file)").deletingLastPathComponent().deletingLastPathComponent()
@@ -14,6 +14,11 @@ final class LevelInterpreterTests: XCTestCase {
     var root = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
     if gated, var tile = root["tile"] as? [String: Any] {
       tile["primaryGated"] = true
+      root["tile"] = tile
+    }
+    if !primary.isEmpty, var tile = root["tile"] as? [String: Any], var own = tile["primary"] as? [String: Any] {
+      own.merge(primary) { _, new in new }
+      tile["primary"] = own
       root["tile"] = tile
     }
     func part(_ key: String) throws -> Data { try JSONSerialization.data(withJSONObject: try XCTUnwrap(root[key])) }
@@ -58,6 +63,18 @@ final class LevelInterpreterTests: XCTestCase {
     XCTAssertEqual(found[0].1?.slot, "slot-1")
     XCTAssertTrue(iconKeys(found[0].2).contains(LevelActionIcons.key("turnOff")))
     XCTAssertEqual(LevelActionIcons.key("turnOff"), "power")
+  }
+
+  func testAPrimaryThatNeedsInputOrRunsOnTheClientOpensTheDeviceAndNeverRuns() throws {
+    for flag in ["needsInput", "local"] {
+      let light = try Self.device("light", slot: "slot-1", primary: [flag: true])
+      for cell in [LevelCell.row, .small, .tap] {
+        let found = buttons(draw(light, cell))
+        XCTAssertEqual(found.count, 1, "\(flag) \(cell)")
+        XCTAssertEqual(found[0].0, .deviceOpen, "\(flag) \(cell)")
+        XCTAssertEqual(found[0].1?.action, LevelData.openAction, "\(flag) \(cell)")
+      }
+    }
   }
 
   func testNoPrimaryMeansNoButton() throws {

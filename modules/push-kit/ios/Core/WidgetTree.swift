@@ -269,13 +269,13 @@ public struct WidgetNodeMeta: Equatable, Sendable {
   /// slot this build does not know): such a node is the notice, never half-read.
   static func read(_ container: KeyedDecodingContainer<WidgetNode.Key>) -> WidgetNodeMeta? {
     var priority: Int?
-    if container.contains(.priority) {
+    if container.contains(.priority), !((try? container.decodeNil(forKey: .priority)) ?? false) {
       guard let value = try? container.decode(Int.self, forKey: .priority), (0...maxPriority).contains(value) else { return nil }
       priority = value
     }
     let keep = container.token(.keep, false)
     var slot: WidgetSlot?
-    if container.contains(.slot) {
+    if container.contains(.slot), !((try? container.decodeNil(forKey: .slot)) ?? false) {
       guard let word = try? container.decode(WidgetSlot.self, forKey: .slot) else { return nil }
       slot = word
     }

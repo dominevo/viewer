@@ -491,6 +491,25 @@ public enum WatchTilesWire {
       hub: hub, token: token, tile: tile, actionId: action, value: value, unlocked: unlocked, locale: locale, timeout: timeout)
   }
 
+  /// `deviceTiles.runControl` (planning#1417): one control of a level design, by its id, with an optional typed value. The
+  /// hub checks the caller and the guard itself; `unlocked` is stated ONLY as the caller passes it, as for `run`.
+  public static func runControlRequest(
+    hub: URL, token: String, deviceId: Int, controlId: String, value: WatchRunValue?, unlocked: Bool, locale: String,
+    timeout: TimeInterval = 10
+  ) -> URLRequest? {
+    var input: [String: Any] = ["deviceId": deviceId, "controlId": controlId, "locale": locale]
+    if let value { input["value"] = value.json }
+    if unlocked { input["unlocked"] = true }
+    guard let data = envelope(input),
+      var request = WatchHubWire.json(
+        WatchHubWire.request(hub, path: procedurePrefix + "runControl", method: "POST"), body: nil, bearer: token)
+    else { return nil }
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.httpBody = data
+    request.timeoutInterval = timeout
+    return request
+  }
+
   private static func runRequest(
     hub: URL, token: String, tile: WatchTile, actionId: String, value: WatchRunValue?, unlocked: Bool, locale: String,
     timeout: TimeInterval

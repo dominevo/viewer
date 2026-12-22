@@ -25,6 +25,10 @@ public enum WidgetTileCommand {
     if slot != signedInSlot { return drop("other-hub", .unavailable) }
     if command.guarded, !unlocked { return drop("guarded-without-unlock", .needsApp) }
     guard case .device(let deviceId) = command.ref else { return drop("action-ref-unsupported", .needsApp) }
+    if let controlId = controlId(command.action) {
+      return await runControl(
+        controlId, deviceId: deviceId, command: command, unlocked: unlocked, credentials: credentials, http: http, log: log)
+    }
     guard let tile = await WidgetPrimaryAction.tile(deviceId: deviceId, credentials: credentials, http: http) else {
       return drop("tile-unreadable", .unavailable)
     }
@@ -43,6 +47,47 @@ public enum WidgetTileCommand {
     case .done: return .done
     case .refused(.stale):
       log?.info("device command stale", ["reason": "hub-refused-stale", "action": command.action])
+      return .refused(.stale)
+    case .refused(let reason): return drop("hub-refused-\(reason.rawValue)", .refused(reason))
+    case .unavailable, .unpaired: return drop("hub-unavailable", .unavailable)
+    }
+  }
+
+  /// The prefix a level design puts on the id of a control it runs (`control:cover.open`): such an action is not a tile
+  /// action, so it never goes through `run`.
+  static let controlPrefix = "control:"
+
+  static func controlId(_ action: String) -> String? {
+    action.hasPrefix(controlPrefix) && action.count > controlPrefix.count ? String(action.dropFirst(controlPrefix.count)) : nil
+  }
+
+  /// A control of a level design, run by its id through `runControl`. No tile is read: the hub resolves the control and applies
+  /// the same guards and refusals as `run`. A relative step has nothing to start from here, so it is left to the app.
+  private static func runControl(
+    _ controlId: String, deviceId: Int, command: WidgetCommand, unlocked: Bool, credentials: ApiCredentials, http: HTTPSending,
+    log: PushKitLog?
+  ) async -> WidgetPrimaryAction.Outcome {
+    func drop(_ reason: String, _ outcome: WidgetPrimaryAction.Outcome) -> WidgetPrimaryAction.Outcome {
+      log?.warning("device control not run", ["reason": reason, "control": controlId])
+      return outcome
+    }
+    let value: WatchRunValue?
+    switch command.operand {
+    case .none: value = nil
+    case .number(let number): value = .number(number)
+    case .text(let text): value = .text(text)
+    case .step: return drop("step-without-value", .needsApp)
+    }
+    guard
+      let send = WatchTilesWire.runControlRequest(
+        hub: credentials.endpoint, token: credentials.token, deviceId: deviceId, controlId: controlId, value: value,
+        unlocked: unlocked, locale: WatchTilesWire.locale()),
+      let result = try? await http.exchange(send)
+    else { return drop("request-failed", .unavailable) }
+    switch WatchTilesWire.decodeRun(status: result.status, data: result.body) {
+    case .done: return .done
+    case .refused(.stale):
+      log?.info("device control stale", ["reason": "hub-refused-stale", "control": controlId])
       return .refused(.stale)
     case .refused(let reason): return drop("hub-refused-\(reason.rawValue)", .refused(reason))
     case .unavailable, .unpaired: return drop("hub-unavailable", .unavailable)
