@@ -67,12 +67,21 @@ public enum WatchDetailControl: Equatable, Identifiable {
     return false
   }
 
-  /// Where a slider or a number editor starts: the value the hub reported. Nil when none was (the control is then a plain
-  /// row, never an editor opened from an invented `min` / zero) and for a control that has no editor.
+  /// The value the hub reported for a slider or a number; nil when none was (and for a control with no editor).
   public var editorStart: Double? {
     switch self {
     case .slider(_, _, let value, _, _, _, _), .number(_, _, let value, _, _): return value
     case .action, .toggle, .picker, .text: return nil
+    }
+  }
+
+  /// Whether the row opens an editor. A slider always does (it has a range: with no value reported the editor starts with
+  /// none chosen); a number has no range to pick from, so with no value it stays a plain row.
+  public var opensEditor: Bool {
+    switch self {
+    case .slider: return true
+    case .number(_, _, let value, _, _): return value != nil
+    case .action, .toggle, .picker, .text: return false
     }
   }
 }
@@ -185,6 +194,12 @@ public enum WatchControlMath {
     let rounded = (value * 100).rounded() / 100
     let number = rounded == rounded.rounded() ? String(Int(rounded)) : String(rounded)
     return unit.isEmpty ? number : "\(number) \(unit)"
+  }
+
+  /// The value a first press picks when none is chosen: the range's minimum for "+", its maximum for "-", on the step grid.
+  /// Nothing is invented: the person's press chooses the end they moved towards. Afterwards the editor steps as usual.
+  public static func firstValue(increase: Bool, min lower: Double, max upper: Double, step: Double) -> Double {
+    snap(increase ? lower : upper, min: lower, max: upper, step: step)
   }
 
   /// `value` clamped to `min...max`, then on the nearest step counted from `min`; float noise is rounded away.

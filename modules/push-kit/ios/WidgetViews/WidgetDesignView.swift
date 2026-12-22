@@ -571,7 +571,7 @@ struct WidgetDrawView: View {
         case .stepper(let minus, let value, let plus):
           HStack(spacing: 4) {
             control(minus, side: side, label: label, tone: tone, toneOn: toneOn)
-            Text(value).font(.system(size: label, weight: .semibold).monospacedDigit()).foregroundStyle(palette.foreground.swiftUI)
+            Text(value ?? WidgetFormatter.dash).font(.system(size: label, weight: .semibold).monospacedDigit()).foregroundStyle(palette.foreground.swiftUI)
               .lineLimit(1).minimumScaleFactor(Self.labelShrink).padding(.horizontal, 4)
             control(plus, side: side, label: label, tone: tone, toneOn: toneOn)
           }

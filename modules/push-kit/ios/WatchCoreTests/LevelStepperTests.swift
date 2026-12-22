@@ -160,6 +160,11 @@ final class LevelStepperTests: XCTestCase {
     let rows = stepperRows(draw(device, .mediumFull, width: 314))
     XCTAssertTrue(rows.isEmpty, "no stepper row: \(rows)")
     XCTAssertTrue(stepper(draw(device, .mediumFull, width: 314)).isEmpty)
+    // The generic `.controls` leaf is where an inert pair used to come back from: no stepper may be left in it.
+    let leaves = nodes(draw(device, .mediumFull, width: 314)).compactMap { node -> [DrawControl]? in
+      if case .controls(let drawn, _, _, _) = node { return drawn } else { return nil }
+    }
+    XCTAssertTrue(leaves.flatMap { $0 }.allSatisfy { if case .stepper = $0 { return false } else { return true } }, "an unread stepper leaks as a controls leaf: \(leaves)")
   }
 
   func testTwoSteppersOfAMediumCellEachKeepTheirValueWhole() throws {

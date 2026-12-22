@@ -173,7 +173,8 @@ public struct DrawControlButton: Equatable, Sendable {
 
 public enum DrawControl: Equatable, Sendable {
   case buttons([DrawControlButton])
-  case stepper(minus: DrawControlButton, value: String, plus: DrawControlButton)
+  /// `value` is nil when nothing was read: a typed absence, never a placeholder string a consumer would have to recognise.
+  case stepper(minus: DrawControlButton, value: String?, plus: DrawControlButton)
   case chips([DrawControlButton])
 }
 

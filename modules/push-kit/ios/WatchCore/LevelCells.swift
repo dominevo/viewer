@@ -84,7 +84,8 @@ enum LevelMediumCell {
   static func draw(_ device: LevelDevice, _ parts: LevelParts, cell: LevelCell, room: Double, tone: DrawInk, _ metrics: LevelMetrics) -> WidgetDraw {
     var children = [header(device, parts, room: room, tone: tone, metrics)]
     if cell == .mediumFull { for extra in parts.extras {
-      // A slider with no value read is left out, never replaced by the interpreter's inert buttons.
+      // A slider with no value read is left out, never replaced by the interpreter's inert buttons; chips and buttons stay.
+      if extra.unreadStepper { continue }
       guard let stepper = extra.stepper else { children.append(extra.draw); continue }
       if let drawn = LevelActions.stepper(stepper, value: extra.stepperValue, metrics) { children.append(drawn) }
     } }

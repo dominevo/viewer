@@ -80,13 +80,13 @@ public enum ControlCategory: Equatable {
   static let securedStates: Set<String> = ["locked", "closed", "armed"]
 
   /// The colour role: lights warn, locks are success while secured and danger when unlocked or open, sensors and plugs are
-  /// info, climate is the accent, cameras are live. A lock-like device whose state is unknown (none, or "unknown") reads as
+  /// info, climate is the accent, cameras are live. A lock-like device whose state is unknown (none, "unknown" or "offline") reads as
   /// neither secured nor exposed: it takes the neutral info role.
   public func role(state: String?) -> PaletteRole {
     switch self {
     case .light: return .warning
     case .lock:
-      guard let state, state != GlyphRule.unknownState else { return .info }
+      guard let state, state != GlyphRule.unknownState, state != GlyphRule.offlineState else { return .info }
       return ControlCategory.securedStates.contains(state) ? .success : .danger
     case .sensor, .plug, .cover: return .info
     case .climate, .other: return .primary

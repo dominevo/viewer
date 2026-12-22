@@ -44,7 +44,8 @@ struct LevelParts {
   let valueSlot: String?
   let actions: [LevelAction]
   /// `stepper` is set for a slider: the cell draws it as the compact `-` / `+` strip, never as the generic wide control.
-  let extras: [(draw: WidgetDraw, meta: WidgetNodeMeta, stepper: LevelAction?, stepperValue: String?)]
+  /// `unreadStepper` marks a slider whose value nobody read: the cell leaves it out (its `-` / `+` have nothing to step from).
+  let extras: [(draw: WidgetDraw, meta: WidgetNodeMeta, stepper: LevelAction?, stepperValue: String?, unreadStepper: Bool)]
   let groups: [LevelGroup]
 }
 
@@ -92,7 +93,7 @@ extension LevelParts {
       extras: (tree?.childNodes ?? []).compactMap { node in
         guard isExtra(node) else { return nil }
         let draw = interpreter.resolve(node, item: nil)
-        return (draw, node.meta, stepperAction(draw, node.meta), stepperValue(draw))
+        return (draw, node.meta, stepperAction(draw, node.meta), stepperValue(draw), isUnreadStepper(draw))
       },
       groups: (tree?.childNodes ?? []).compactMap { group($0, device, interpreter) }.sorted { ($0.meta.priority ?? 0) < ($1.meta.priority ?? 0) })
   }
@@ -140,11 +141,18 @@ extension LevelParts {
     }
   }
 
-  /// The value a slider's controls node reads, with its unit; nil when nothing was read (the dash).
+  /// The value a slider's controls node reads, with its unit; nil when nothing was read.
   private static func stepperValue(_ draw: WidgetDraw) -> String? {
     guard case .controls(let drawn, _, _, _) = draw else { return nil }
-    for case .stepper(_, let value, _) in drawn { return value == WidgetFormatter.dash ? nil : value }
+    for case .stepper(_, let value, _) in drawn { return value }
     return nil
+  }
+
+  /// A controls node that holds a stepper which read no value (as opposed to chips or buttons, which are not steppers).
+  private static func isUnreadStepper(_ draw: WidgetDraw) -> Bool {
+    guard case .controls(let drawn, _, _, _) = draw else { return false }
+    for case .stepper(_, nil, _) in drawn { return true }
+    return false
   }
 
   /// The `-` and `+` of a slider (the controls node of an S or Row tree), as one action. Any other control kind has no place in a
@@ -153,7 +161,7 @@ extension LevelParts {
     guard case .controls(let drawn, _, _, _) = draw else { return nil }
     for case .stepper(let minus, let value, let plus) in drawn {
       // A slider whose value nobody read has no command to run: it is not a button of the row.
-      guard value != WidgetFormatter.dash else { return nil }
+      guard value != nil else { return nil }
       func action(_ button: DrawControlButton) -> LevelAction {
         LevelAction(
           meta: meta, action: .deviceRun, command: button.command, icon: button.icon.map { .icon(key: $0, size: .xs, ink: .foreground) },

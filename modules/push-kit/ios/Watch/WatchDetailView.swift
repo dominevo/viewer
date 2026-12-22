@@ -193,9 +193,9 @@ private struct ControlView: View {
         Toggle(label, isOn: Binding(get: { on ?? false }, set: { model.submit(.toggle(control, on: $0)) })).disabled(busy)
       }
     case .slider(_, let label, let value, let min, let max, let step, let unit):
-      if let start = control.editorStart {
+      if control.opensEditor {
         NavigationLink {
-          ValueEditor(model: model, control: control, start: start, range: min...max, step: step, unit: unit)
+          ValueEditor(model: model, control: control, start: control.editorStart, range: min...max, step: step, unit: unit)
         } label: {
           valueLabel(label, WatchControlMath.format(value, unit: unit))
         }
@@ -204,9 +204,9 @@ private struct ControlView: View {
         valueLabel(label, WatchControlMath.format(nil))
       }
     case .number(_, let label, let value, let step, let unit):
-      if let start = control.editorStart {
+      if control.opensEditor {
         NavigationLink {
-          ValueEditor(model: model, control: control, start: start, range: nil, step: step ?? 1, unit: unit)
+          ValueEditor(model: model, control: control, start: control.editorStart, range: nil, step: step ?? 1, unit: unit)
         } label: {
           valueLabel(label, WatchControlMath.format(value, unit: unit))
         }
@@ -255,11 +255,12 @@ private struct ValueEditor: View {
   let range: ClosedRange<Double>?
   let step: Double
   let unit: String
-  @State private var value: Double
+  /// Nil until the person picks one: a value the hub did not report is never made up.
+  @State private var value: Double?
   @Environment(\.dismiss) private var dismiss
 
   init(
-    model: WatchDetailModel, control: WatchDetailControl, start: Double, range: ClosedRange<Double>?, step: Double, unit: String
+    model: WatchDetailModel, control: WatchDetailControl, start: Double?, range: ClosedRange<Double>?, step: Double, unit: String
   ) {
     self.model = model
     self.control = control
@@ -273,18 +274,33 @@ private struct ValueEditor: View {
     VStack(spacing: 8) {
       Text(control.label).font(.footnote).foregroundStyle(WatchPalette.muted).lineLimit(2)
       Text(WatchControlMath.format(value, unit: unit)).font(.title3.weight(.semibold))
-      if let range {
-        Stepper("", value: $value, in: range, step: step).labelsHidden()
-      } else {
-        Stepper("", value: $value, step: step).labelsHidden()
-      }
+      stepper
       Button(WatchDetailText.text(.set)) {
-        model.submit(.number(control, value))
+        if let value { model.submit(.number(control, value)) }
         dismiss()
       }
       .buttonStyle(.borderedProminent)
+      .disabled(value == nil)
     }
     .navigationTitle(control.label)
+  }
+
+  @ViewBuilder private var stepper: some View {
+    if let current = value {
+      let bound = Binding(get: { current }, set: { value = $0 })
+      if let range {
+        Stepper("", value: bound, in: range, step: step).labelsHidden()
+      } else {
+        Stepper("", value: bound, step: step).labelsHidden()
+      }
+    } else if let range {
+      // Nothing chosen yet: the first "+" picks the minimum and the first "-" the maximum, then it steps as usual.
+      Stepper(
+        "",
+        onIncrement: { value = WatchControlMath.firstValue(increase: true, min: range.lowerBound, max: range.upperBound, step: step) },
+        onDecrement: { value = WatchControlMath.firstValue(increase: false, min: range.lowerBound, max: range.upperBound, step: step) }
+      ).labelsHidden()
+    }
   }
 }
 

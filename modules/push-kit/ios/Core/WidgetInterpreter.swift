@@ -649,7 +649,7 @@ public struct WidgetInterpreter {
       return DrawControlButton(id: id, icon: icon, label: nil, command: run, selected: false)
     }
     let shown = current.map { WidgetFormatter.number($0, precision: nil, locale: locale) }.map { unit.isEmpty ? $0 : "\($0) \(unit)" }
-    return .stepper(minus: move("minus", StepperIcons.minus, -step), value: shown ?? WidgetFormatter.dash, plus: move("plus", StepperIcons.plus, step))
+    return .stepper(minus: move("minus", StepperIcons.minus, -step), value: shown, plus: move("plus", StepperIcons.plus, step))
   }
 
   private func list(
