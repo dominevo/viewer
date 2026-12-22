@@ -39,6 +39,19 @@ describe('kitCatalogText', () => {
   })
 })
 
+describe('kitCatalogText options', () => {
+  it('vars fill slots only: lng, ns and defaultValue cannot change the lookup', () => {
+    const t = kitCatalogText(ALPHA, 'it')
+    expect(t('alpha.title', { lng: 'en' })).toBe('Agenda')
+    expect(t('alpha.title', { ns: 'other' })).toBe('Agenda')
+    expect(t('alpha.nobody', { defaultValue: 'Injected' })).toBe('alpha.nobody')
+  })
+
+  it('an empty language reads English', () => {
+    expect(kitCatalogText(ALPHA, '')('alpha.title')).toBe('Planner')
+  })
+})
+
 describe('useKitCatalog', () => {
   const viewer = i18next.createInstance()
   beforeAll(async () => {
@@ -57,5 +70,13 @@ describe('useKitCatalog', () => {
       await viewer.changeLanguage('it')
     })
     expect(view.result.current('alpha.title')).toBe('Agenda')
+  })
+
+  it('an undefined viewer language reads English', async () => {
+    const bare = i18next.createInstance()
+    await bare.use(initReactI18next).init({ resources: { en: { translation: {} } }, initAsync: false, showSupportNotice: false })
+    Object.defineProperty(bare, 'language', { value: undefined })
+    const view = renderHook(() => useKitCatalog(ALPHA), { wrapper: ({ children }: { children: React.ReactNode }) => React.createElement(I18nextProvider, { i18n: bare }, children) })
+    expect(view.result.current('alpha.title')).toBe('Planner')
   })
 })

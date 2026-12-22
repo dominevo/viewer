@@ -18,12 +18,15 @@ export function useKitFeature(feature: string): KitFeatureState {
 }
 
 /**
- * Asks the hub again who this session is, after `useKitFeature` said `unavailable`. A no-op while the answer is
- * already being read; the state goes back to `pending` only if the read has nothing cached, as it does on any refetch.
+ * Asks the hub again who this session is, after `useKitFeature` said `unavailable`. It joins a read already in flight
+ * (never cancels it) and does nothing while the hub is not connected: the read would only fail again and park the
+ * query in error. The reconnect itself re-reads.
  */
 export function useKitFeatureRetry(): () => void {
   const { refetch } = useMe()
+  const { state } = useConnection()
   return useCallback(() => {
-    void refetch()
-  }, [refetch])
+    if (state !== 'connected') return
+    void refetch({ cancelRefetch: false })
+  }, [refetch, state])
 }

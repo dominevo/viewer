@@ -46,13 +46,14 @@ function instanceFor(catalogs: KitCatalogs): I18n {
 
 /** The text lookup of `catalogs` in `language` (a bare or regional tag, `it` / `it-IT`). */
 export function kitCatalogText(catalogs: KitCatalogs, language: string): KitCatalogText {
-  const t = instanceFor(catalogs).getFixedT(language)
-  return (key, vars) => t(key, { ...vars })
+  const t = instanceFor(catalogs).getFixedT(language.length > 0 ? language : 'en')
+  // `vars` fill slots only: the lookup's own options come last so a var cannot override them.
+  return (key, vars) => t(key, { ...vars, lng: undefined, ns: undefined, defaultValue: undefined })
 }
 
 /** The app's own text lookup, in the language the viewer speaks; it changes with the language. */
 export function useKitCatalog(catalogs: KitCatalogs): KitCatalogText {
   const { i18n } = useTranslation()
-  const language = i18n.language
+  const language = i18n.language ?? 'en'
   return useMemo(() => kitCatalogText(catalogs, language), [catalogs, language])
 }

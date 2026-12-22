@@ -94,6 +94,11 @@ describe('useKitFeatureRetry', () => {
     view.rerender()
     expect(view.result.current).toBe(first)
     first()
-    expect(ctl.refetch).toHaveBeenCalledTimes(1)
+    expect(ctl.refetch).toHaveBeenCalledWith({ cancelRefetch: false })
+    ctl.refetch.mockClear()
+    ctl.state = 'disconnected'
+    view.rerender()
+    view.result.current()
+    expect(ctl.refetch).not.toHaveBeenCalled()
   })
 })
