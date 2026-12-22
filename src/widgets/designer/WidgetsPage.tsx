@@ -23,6 +23,8 @@ import { useWidgetDesignsStore, WIDGET_DESIGNS_MAX } from '../../store/widget-de
 import { indexResolved } from '../../components/device-value-picker/device-value-picker-model.js'
 import { useResolvedDevices } from '../../components/device-value-picker/use-device-search.js'
 import { designIconKey } from './preview-content.js'
+import { GridPresetsPage } from '../grid-presets/GridPresetsPage.js'
+import { GridPresetsSection } from '../grid-presets/GridPresetsSection.js'
 import { LockCalendarPage } from '../lock-calendar/LockCalendarPage.js'
 import { LockCalendarSection } from '../lock-calendar/LockCalendarSection.js'
 import { CreateFlow } from './create/CreateFlow.js'
@@ -61,6 +63,7 @@ export function WidgetsPage(): React.JSX.Element {
   const { colors } = useTheme()
   const [editing, setEditing] = useState<Editing | null>(null)
   const [lockCalendarOpen, setLockCalendarOpen] = useState(false)
+  const [gridPresetsOpen, setGridPresetsOpen] = useState(false)
   const hubKey = useServerScopeStore((s) => s.serverId)
   const ready = listReadyToWrite(raw, syncStatus, hubKey)
   // The hub answered with a failure and nothing is cached: say so instead of loading forever.
@@ -72,6 +75,8 @@ export function WidgetsPage(): React.JSX.Element {
   const listed = entries.length + refused.length
 
   if (lockCalendarOpen) return <LockCalendarPage onBack={() => setLockCalendarOpen(false)} />
+
+  if (gridPresetsOpen) return <GridPresetsPage onBack={() => setGridPresetsOpen(false)} />
 
   if (editing !== null) {
     return (
@@ -130,6 +135,7 @@ export function WidgetsPage(): React.JSX.Element {
           </View>
         </>
       )}
+      <GridPresetsSection onOpen={() => setGridPresetsOpen(true)} />
       <LockCalendarSection onOpen={() => setLockCalendarOpen(true)} />
     </KitScreenScroll>
   )

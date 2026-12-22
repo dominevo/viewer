@@ -5693,6 +5693,78 @@
       },
       "hubCalendars": "Hub calendars",
       "more": "+{{count}} more"
+    },
+    "gridPresets": {
+      "section": "Devices grids",
+      "family": {
+        "medium": "Medium",
+        "large": "Large"
+      },
+      "density": {
+        "compact": "Compact",
+        "extended": "Extended"
+      },
+      "list": {
+        "title": "Devices grids",
+        "new": "New",
+        "summary_one": "{{family}} · {{density}} · {{count}} device",
+        "summary_other": "{{family}} · {{density}} · {{count}} devices",
+        "emptyTitle": "No devices grids yet",
+        "emptyBody": "A devices grid arranges devices on a widget: pick the size, the density and which device goes where.",
+        "errorTitle": "The hub can't be reached",
+        "errorBody": "Your devices grids could not be loaded. Nothing was changed.",
+        "retry": "Try again",
+        "full": "You have {{max}} devices grids, the most the hub keeps."
+      },
+      "editor": {
+        "title": "Devices grid",
+        "save": "Save",
+        "name": "Name",
+        "nameRequired": "Give the grid a name to save it.",
+        "selected": "Selected cell",
+        "device": "Device",
+        "label": "Label",
+        "width": "Width",
+        "slots_one": "{{count}} slot",
+        "slots_other": "{{count}} slots",
+        "widthHint": "A 2-slot cell starts on an even column and needs the next slot free.",
+        "remove": "Remove from grid",
+        "addDevice": "Add a device",
+        "unknownDevice": "Unavailable device",
+        "stateUnknown": "No state",
+        "pickTitle": "Pick a device",
+        "discardTitle": "Discard your changes?",
+        "discardMessage": "The changes to this grid have not been saved.",
+        "discardConfirm": "Discard",
+        "reload": "Reload",
+        "reloadTitle": "Reload the saved grid?",
+        "reloadMessage": "Your unsaved changes are replaced by the version on the hub.",
+        "reloadConfirm": "Reload",
+        "dropTitle_one": "One cell does not fit",
+        "dropTitle_other": "{{count}} cells do not fit",
+        "dropMessage_one": "This grid has no place for {{names}}. Changing it removes that cell.",
+        "dropMessage_other": "This grid has no place for {{names}}. Changing it removes those cells.",
+        "dropConfirm": "Remove and change"
+      },
+      "refusal": {
+        "stale": "This grid was changed somewhere else since you opened it. Reload it to continue.",
+        "limit": "The hub keeps at most {{max}} devices grids. Delete one to save this.",
+        "notFound": "This grid no longer exists on the hub.",
+        "slotOutOfRange": "A device sits outside the grid.",
+        "spanMisaligned": "A 2-slot cell has to start on an even column.",
+        "overlap": "Two cells share a slot.",
+        "duplicateDevice": "A device can appear only once in a grid.",
+        "deviceNotVisible": "You cannot see the device in row {{row}}, column {{column}}. Pick another device.",
+        "deviceNotVisibleUnplaced": "You cannot see one of the devices you added. Pick another device."
+      },
+      "error": {
+        "save": "The hub could not save this grid. Nothing was changed. Try again."
+      },
+      "delete": {
+        "title": "Delete \"{{name}}\"?",
+        "message": "The grid is removed from your account. Widgets that use it fall back to their default layout.",
+        "confirm": "Delete"
+      }
     }
   },
   "prototype": {

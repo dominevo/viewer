@@ -5693,6 +5693,78 @@
       },
       "hubCalendars": "Calendari dell'hub",
       "more": "+{{count}} altri"
+    },
+    "gridPresets": {
+      "section": "Griglie di dispositivi",
+      "family": {
+        "medium": "Media",
+        "large": "Grande"
+      },
+      "density": {
+        "compact": "Compatta",
+        "extended": "Estesa"
+      },
+      "list": {
+        "title": "Griglie di dispositivi",
+        "new": "Nuova",
+        "summary_one": "{{family}} · {{density}} · {{count}} dispositivo",
+        "summary_other": "{{family}} · {{density}} · {{count}} dispositivi",
+        "emptyTitle": "Nessuna griglia di dispositivi",
+        "emptyBody": "Una griglia dispone i dispositivi su un widget: scegli la dimensione, la densità e quale dispositivo va dove.",
+        "errorTitle": "L'hub non è raggiungibile",
+        "errorBody": "Non è stato possibile caricare le tue griglie. Nulla è stato modificato.",
+        "retry": "Riprova",
+        "full": "Hai {{max}} griglie, il massimo che l'hub conserva."
+      },
+      "editor": {
+        "title": "Griglia di dispositivi",
+        "save": "Salva",
+        "name": "Nome",
+        "nameRequired": "Dai un nome alla griglia per salvarla.",
+        "selected": "Cella selezionata",
+        "device": "Dispositivo",
+        "label": "Etichetta",
+        "width": "Larghezza",
+        "slots_one": "{{count}} posto",
+        "slots_other": "{{count}} posti",
+        "widthHint": "Una cella da 2 posti parte da una colonna pari e richiede libero il posto successivo.",
+        "remove": "Rimuovi dalla griglia",
+        "addDevice": "Aggiungi un dispositivo",
+        "unknownDevice": "Dispositivo non disponibile",
+        "stateUnknown": "Nessuno stato",
+        "pickTitle": "Scegli un dispositivo",
+        "discardTitle": "Scartare le modifiche?",
+        "discardMessage": "Le modifiche a questa griglia non sono state salvate.",
+        "discardConfirm": "Scarta",
+        "reload": "Ricarica",
+        "reloadTitle": "Ricaricare la griglia salvata?",
+        "reloadMessage": "Le modifiche non salvate vengono sostituite dalla versione sull'hub.",
+        "reloadConfirm": "Ricarica",
+        "dropTitle_one": "Una cella non entra",
+        "dropTitle_other": "{{count}} celle non entrano",
+        "dropMessage_one": "Questa griglia non ha posto per {{names}}. Cambiandola la cella viene rimossa.",
+        "dropMessage_other": "Questa griglia non ha posto per {{names}}. Cambiandola le celle vengono rimosse.",
+        "dropConfirm": "Rimuovi e cambia"
+      },
+      "refusal": {
+        "stale": "Questa griglia è stata modificata altrove da quando l'hai aperta. Ricaricala per continuare.",
+        "limit": "L'hub conserva al massimo {{max}} griglie. Eliminane una per salvare questa.",
+        "notFound": "Questa griglia non esiste più sull'hub.",
+        "slotOutOfRange": "Un dispositivo è fuori dalla griglia.",
+        "spanMisaligned": "Una cella da 2 posti deve partire da una colonna pari.",
+        "overlap": "Due celle occupano lo stesso posto.",
+        "duplicateDevice": "Un dispositivo può comparire una sola volta in una griglia.",
+        "deviceNotVisible": "Non puoi vedere il dispositivo alla riga {{row}}, colonna {{column}}. Scegline un altro.",
+        "deviceNotVisibleUnplaced": "Non puoi vedere uno dei dispositivi aggiunti. Scegline un altro."
+      },
+      "error": {
+        "save": "L'hub non è riuscito a salvare questa griglia. Nulla è stato modificato. Riprova."
+      },
+      "delete": {
+        "title": "Eliminare \"{{name}}\"?",
+        "message": "La griglia viene rimossa dal tuo account. I widget che la usano tornano al layout predefinito.",
+        "confirm": "Elimina"
+      }
     }
   },
   "prototype": {

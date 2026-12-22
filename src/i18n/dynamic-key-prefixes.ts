@@ -153,6 +153,8 @@ export const DYNAMIC_KEY_FAMILIES: readonly DynamicKeyFamily[] = [
   { pattern: "v2.widgets.family.*", values: ["small","medium","accessoryCircular","accessoryRectangular","accessoryInline","accessoryCorner"] },
   { pattern: "v2.widgets.save.*", values: ["invalid","notReady"] },
   { pattern: "v2.widgets.tap.*", values: ["open-device","open-camera-live","open-app","primary-action"] },
+  { pattern: "v2.gridPresets.family.*", values: ["medium","large"] },
+  { pattern: "v2.gridPresets.density.*", values: ["compact","extended"] },
   { pattern: "v2.widgets.create.title.*", values: ["where","what","value","final"] },
   { pattern: "v2.widgets.create.where.*.title", values: ["home","lock","watch"] },
   { pattern: "v2.widgets.create.where.*.detail", values: ["home","lock","watch"] },

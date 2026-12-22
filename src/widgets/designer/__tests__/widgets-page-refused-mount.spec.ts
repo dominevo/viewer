@@ -23,6 +23,8 @@ vi.mock('../../../components/ui/confirm.js', () => ({ useConfirm: () => confirm 
 vi.mock('../../../components/device-value-picker/use-device-search.js', () => ({
   useResolvedDevices: () => ({ result: undefined, isError: false }),
 }))
+vi.mock('../../grid-presets/GridPresetsSection.js', () => ({ GridPresetsSection: () => null }))
+vi.mock('../../grid-presets/GridPresetsPage.js', () => ({ GridPresetsPage: () => null }))
 vi.mock('../../lock-calendar/LockCalendarSection.js', () => ({ LockCalendarSection: () => null }))
 vi.mock('../../lock-calendar/LockCalendarPage.js', () => ({ LockCalendarPage: () => null }))
 
