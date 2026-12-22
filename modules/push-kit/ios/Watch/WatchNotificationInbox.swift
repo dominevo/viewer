@@ -46,7 +46,7 @@ final class WatchNotificationInbox: ObservableObject {
   /// The home landed it (or gave up and logged): true once.
   func claim(_ link: WatchNotificationLink) -> Bool {
     let claimed = shelf.claim(link)
-    if claimed { pending = nil }
+    if claimed { pending = nil } else { log.notice("notification open not landed: replaced or already claimed") }
     return claimed
   }
 

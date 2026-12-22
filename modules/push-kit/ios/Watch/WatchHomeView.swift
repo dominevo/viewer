@@ -17,6 +17,8 @@ struct WatchHomeView: View {
   @ObservedObject private var inbox = WatchNotificationInbox.shared
   /// The notification whose device kind is being asked of the hub.
   @State private var lookingUp: String?
+  /// The lookup in flight, cancelled when the hub is about to change.
+  @State private var lookup: Task<Void, Never>?
 
   /// Opens the linked device's row once its tile is there; a device the hub did not answer, or a failed read, lands on
   /// the home. A loaded home whose tile is still on the way waits a bounded while (re-checked when the grace ends).
@@ -69,8 +71,10 @@ struct WatchHomeView: View {
     if case .lookup(let device, let hub, _) = opening {
       guard lookingUp != link.notificationId else { return }
       lookingUp = link.notificationId
-      Task {
+      lookup = Task {
         let kind = await WatchDeviceKindLookup.kind(of: device, hub: hub)
+        // Cancelled by a hub switch: this home is going away, the one that replaces it reads the link and asks again.
+        guard !Task.isCancelled else { return }
         if lookingUp == link.notificationId { lookingUp = nil }
         land(WatchNotificationOpen.afterLookup(link, kind: kind), link: link)
       }
@@ -144,8 +148,9 @@ struct WatchHomeView: View {
     .onDisappear { model.sceneEnded() }
     // The hub is about to change: a live view or a walkie on the old hub ends before the models are rebuilt.
     .onReceive(NotificationCenter.default.publisher(for: .watchHubWillSwitch)) { _ in
-      liveSession?.end()
-      liveSession = nil
+      endLive()
+      lookup?.cancel()
+      lookingUp = nil
       model.sceneEnded()
       Task { @MainActor in WalkieWatch.shared.release() }
     }
