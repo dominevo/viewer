@@ -38,15 +38,17 @@ final class ControlGridTests: XCTestCase {
     XCTAssertFalse(ControlGlyph.isActive(state: nil))
   }
 
-  func testGuardedFamiliesAndTheHubFlag() {
-    XCTAssertTrue(ControlGlyph.isGuarded(family: "lock", needsConfirm: false))
-    XCTAssertTrue(ControlGlyph.isGuarded(family: "gate", needsConfirm: false))
-    XCTAssertTrue(ControlGlyph.isGuarded(family: "garage", needsConfirm: false))
-    XCTAssertTrue(ControlGlyph.isGuarded(family: "alarm", needsConfirm: false))
-    XCTAssertFalse(ControlGlyph.isGuarded(family: "cover", needsConfirm: false), "a plain blind is not guarded")
-    XCTAssertTrue(ControlGlyph.isGuarded(family: "cover", needsConfirm: true), "unless the hub asks for a confirm")
-    XCTAssertTrue(ControlGlyph.isGuarded(family: "light", needsConfirm: true))
-    XCTAssertFalse(ControlGlyph.isGuarded(family: "light", needsConfirm: false))
+  /// What the cell guards comes from the hub's `guarded` flag on the entry, never from the family word.
+  func testAChipIsGuardedByTheHubFlagOrAConfirmNeverByItsFamily() {
+    func chip(family: String, needsConfirm: Bool, guarded: Bool) -> ControlChip {
+      ControlChip(
+        key: "device:1", title: "Kitchen", state: nil, verb: nil, needsConfirm: needsConfirm, guarded: guarded, target: nil,
+        family: family, deviceID: 1, iconKey: nil, rawState: nil)
+    }
+    XCTAssertTrue(chip(family: "light", needsConfirm: false, guarded: true).isGuarded, "the hub's flag decides, whatever the family")
+    XCTAssertFalse(chip(family: "lock", needsConfirm: false, guarded: false).isGuarded, "a family word guards nothing by itself")
+    XCTAssertTrue(chip(family: "cover", needsConfirm: true, guarded: false).isGuarded, "a confirm still guards")
+    XCTAssertFalse(chip(family: "cover", needsConfirm: false, guarded: false).isGuarded, "a plain blind is not guarded")
   }
 
   func testOnlyInteractionNotAllowedMeansLocked() {

@@ -66,15 +66,6 @@ public enum ControlGlyph {
   public static let activeStates: Set<String> = ["on", "open", "unlocked", "active"]
 
   public static func isActive(state: String?) -> Bool { state.map(activeStates.contains) ?? false }
-
-  /// Families that ask for care whatever the hub's `confirm` flag says: a padlock badge, and no run while locked.
-  /// A plain cover (blind, shutter) is not among them; the wire entry has no field that tells a gate or a garage
-  /// door from a generic cover except `family` itself, so only those family values are guarded.
-  public static let guardedFamilies: Set<String> = ["lock", "gate", "garage", "alarm"]
-
-  public static func isGuarded(family: String, needsConfirm: Bool) -> Bool {
-    needsConfirm || guardedFamilies.contains(family)
-  }
 }
 
 /// Whether the device is locked, from what the keychain answered for an item that is readable only while it is

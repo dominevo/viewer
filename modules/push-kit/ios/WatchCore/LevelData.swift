@@ -52,16 +52,7 @@ enum LevelData {
 
   /// The words the hub names a confirmation by (`TileConfirm`), as a command carries them. A kind this build does not know has no
   /// word: the device's page opens without a prompt, and nothing runs.
-  static func confirmWord(_ confirm: WatchTileConfirm) -> String? {
-    switch confirm {
-    case .unlock: return "unlock"
-    case .disarm: return "disarm"
-    case .garageOpen: return "garage-open"
-    case .garageClose: return "garage-close"
-    case .siren: return "siren"
-    case .other: return nil
-    }
-  }
+  static func confirmWord(_ confirm: WatchTileConfirm) -> String? { confirm.word }
 
   /// What a tap on the tile's primary does: run it through the existing intent, or open the device when it asks first, wants
   /// an input the widget cannot carry, or runs on the client. nil when the tile has no primary or the model gates it (a

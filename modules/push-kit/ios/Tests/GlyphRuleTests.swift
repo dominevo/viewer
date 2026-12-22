@@ -103,7 +103,7 @@ final class GlyphRuleTests: XCTestCase {
 final class ControlChipPaintTests: XCTestCase {
   private func chip(family: String = "light", state: String?, verb: String? = "Toggle", icon: String = "lightbulb") -> ControlChip {
     ControlChip(
-      key: "device:1", title: "Lamp", state: state, verb: verb, needsConfirm: false,
+      key: "device:1", title: "Lamp", state: state, verb: verb, needsConfirm: false, guarded: family == "lock",
       target: verb == nil ? nil : .device(id: 1, control: "switch.toggle"), family: family, deviceID: 1, iconKey: icon,
       rawState: state)
   }

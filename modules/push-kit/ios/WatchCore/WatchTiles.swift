@@ -22,19 +22,17 @@ public typealias WatchTileAnimation = GlyphAnimation
 
 /// What the hub's tile says an action asks before it runs (`TileConfirm`: unlock | disarm | garage-open | garage-close | siren). A kind this
 /// build does not know still asks, and reads with the generic consequence.
-public enum WatchTileConfirm: Equatable {
-  case unlock, disarm, garageOpen, garageClose, siren, other
+public enum WatchTileConfirm: String, Equatable, CaseIterable {
+  case unlock, disarm, garageOpen = "garage-open", garageClose = "garage-close", siren
+  /// A word this build does not know: it still asks.
+  case other = ""
+
+  /// The word the hub names this confirmation by (`TileVocabulary.confirms`); nil for `other`, which has none.
+  public var word: String? { self == .other ? nil : rawValue }
 
   static func decode(_ raw: Any?) -> WatchTileConfirm? {
     guard let raw = raw as? String else { return nil }
-    switch raw {
-    case "unlock": return .unlock
-    case "disarm": return .disarm
-    case "garage-open": return .garageOpen
-    case "garage-close": return .garageClose
-    case "siren": return .siren
-    default: return .other
-    }
+    return WatchTileConfirm(rawValue: raw) ?? .other
   }
 }
 

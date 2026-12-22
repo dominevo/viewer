@@ -77,7 +77,7 @@ public enum WidgetTileControls {
 
   private static func position(_ tile: WatchTile, canStop: Bool) -> WidgetControl {
     var buttons = [button("position.up", icon: "chevron-up", command(tile, "setPosition", .number(100)))]
-    if canStop { buttons.append(button("position.stop", icon: "square", command(tile, "stop", .none))) }
+    if canStop { buttons.append(button("position.stop", icon: LevelActionIcons.key("stop"), command(tile, "stop", .none))) }
     buttons.append(button("position.down", icon: "chevron-down", command(tile, "setPosition", .number(0))))
     return .buttons(buttons)
   }

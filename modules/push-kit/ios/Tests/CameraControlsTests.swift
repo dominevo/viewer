@@ -35,8 +35,8 @@ final class CameraControlsTests: XCTestCase {
         {"kind":"action","actionId":"a1","name":"Gate","needsInput":false},
         {"kind":"scene","sceneId":"s1","name":"Future"},
         {"kind":"device","deviceId":4,"name":"Door","family":"lock","ik":"door-closed","state":{"known":true,"value":"locked"},\
-      "control":{"kind":"lock","actionId":"lock.unlock","label":"Unlock"},"confirm":true},
-        {"kind":"device","deviceId":5,"name":"Lamp","family":"switch","state":{"known":false},"control":null,"confirm":false},
+      "control":{"kind":"lock","actionId":"lock.unlock","label":"Unlock"},"confirm":true,"guarded":true},
+        {"kind":"device","deviceId":5,"name":"Lamp","family":"switch","state":{"known":false},"control":null,"confirm":false,"guarded":false},
         {"kind":"device","name":"Broken"},
         {"kind":"device","deviceId":"not-a-number","name":"Typed wrong","family":"switch"}
       ]}
@@ -52,6 +52,22 @@ final class CameraControlsTests: XCTestCase {
     XCTAssertNil(lamp.iconKey, "a hub that sends none leaves it nil")
     XCTAssertNil(lamp.state, "an unknown state is nil, never off")
     XCTAssertNil(lamp.control)
+    XCTAssertTrue(door.guarded)
+    XCTAssertFalse(lamp.guarded, "the hub's own verdict is taken as sent")
+  }
+
+  /// A hub that sends no `guarded`, and a cached list written before the field existed, read as guarded: never less careful.
+  func testAGuardFlagTheHubDidNotSendReadsAsGuarded() throws {
+    let body = wrap(
+      """
+      {"entries":[{"kind":"device","deviceId":5,"name":"Lamp","family":"switch","state":{"known":false},"control":null,"confirm":false}]}
+      """)
+    guard case .device(let lamp) = try XCTUnwrap(CameraControls.parseList(body)).first else { return XCTFail("device") }
+    XCTAssertTrue(lamp.guarded)
+    let old = Data(
+      #"{"deviceID":5,"name":"Lamp","family":"switch","confirm":false}"#.utf8)
+    XCTAssertTrue(try JSONDecoder().decode(CameraControls.DeviceEntry.self, from: old).guarded)
+    XCTAssertTrue(ControlChips.chips(from: [.device(lamp)]).first?.isGuarded ?? false)
   }
 
   func testListRejectsAnotherShape() {

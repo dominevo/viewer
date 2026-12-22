@@ -28,7 +28,7 @@ public enum WidgetDeepLink {
   }
 
   /// The hub's `TILE_CONFIRMS`.
-  public static let confirmWords: Set<String> = ["unlock", "disarm", "garage-open", "garage-close", "siren"]
+  public static let confirmWords = Set(TileVocabulary.confirms)
 
   /// The remote a `device.remote` button opens (`remote/<id>`, the app's full-screen remote route).
   public static func url(forRemoteOf command: WidgetCommand, scheme: String) -> URL? {

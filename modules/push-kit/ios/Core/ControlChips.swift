@@ -46,6 +46,8 @@ public struct ControlChip: Equatable {
   /// What a tap does ("Unlock"); nil for a state-only chip.
   public let verb: String?
   public let needsConfirm: Bool
+  /// The hub says a locked phone may not drive this device (`guarded` on the entry): a padlock badge, and no run while locked.
+  public let guarded: Bool
   public let target: CameraControls.Target?
   /// The device family ("lock", "light"…), "action" for an action: the guard rule reads it, never the glyph.
   public let family: String
@@ -58,7 +60,7 @@ public struct ControlChip: Equatable {
 
   public var isEnabled: Bool { target != nil }
   public var isActive: Bool { ControlGlyph.isActive(state: rawState) }
-  public var isGuarded: Bool { ControlGlyph.isGuarded(family: family, needsConfirm: needsConfirm) }
+  public var isGuarded: Bool { needsConfirm || guarded }
   /// What the cell's second line says at rest: the verb, else the state.
   public var actionLine: String? { verb ?? state }
 }
@@ -76,7 +78,7 @@ public enum ControlChips {
       case .action(let action):
         guard !action.needsInput else { return nil }
         return ControlChip(
-          key: "action:\(action.actionID)", title: action.name, state: nil, verb: nil, needsConfirm: false,
+          key: "action:\(action.actionID)", title: action.name, state: nil, verb: nil, needsConfirm: false, guarded: false,
           target: .action(id: action.actionID), family: "action", deviceID: nil, iconKey: ControlIcon.actionKey,
           rawState: nil)
       case .device(let device):
@@ -84,7 +86,7 @@ public enum ControlChips {
           key: "device:\(device.deviceID)", title: device.name,
           state: device.state.map { stateText($0, preferredLanguages) },
           verb: device.control.map { verbText($0, preferredLanguages) },
-          needsConfirm: device.confirm,
+          needsConfirm: device.confirm, guarded: device.guarded,
           target: device.control.map { .device(id: device.deviceID, control: $0.actionID) },
           family: device.family, deviceID: device.deviceID, iconKey: device.iconKey, rawState: device.state)
       }

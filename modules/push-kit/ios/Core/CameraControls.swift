@@ -26,6 +26,33 @@ public enum CameraControls {
     public let state: String?
     public let control: Control?
     public let confirm: Bool
+    /// The hub's verdict that a locked phone may not drive this device (`guarded` on the wire). A hub or a cached list that
+    /// sends none reads as guarded: never less careful than the device is.
+    public let guarded: Bool
+
+    public init(
+      deviceID: Int, name: String, family: String, iconKey: String?, state: String?, control: Control?, confirm: Bool,
+      guarded: Bool = true
+    ) {
+      self.deviceID = deviceID
+      self.name = name
+      self.family = family
+      self.iconKey = iconKey
+      self.state = state
+      self.control = control
+      self.confirm = confirm
+      self.guarded = guarded
+    }
+
+    public init(from decoder: Decoder) throws {
+      let container = try decoder.container(keyedBy: CodingKeys.self)
+      self.init(
+        deviceID: try container.decode(Int.self, forKey: .deviceID), name: try container.decode(String.self, forKey: .name),
+        family: try container.decode(String.self, forKey: .family), iconKey: try container.decodeIfPresent(String.self, forKey: .iconKey),
+        state: try container.decodeIfPresent(String.self, forKey: .state),
+        control: try container.decodeIfPresent(Control.self, forKey: .control), confirm: try container.decode(Bool.self, forKey: .confirm),
+        guarded: try container.decodeIfPresent(Bool.self, forKey: .guarded) ?? true)
+    }
   }
 
   public enum Entry: Codable, Equatable {
@@ -93,6 +120,7 @@ public enum CameraControls {
     let state: State?
     let control: WireControl?
     let confirm: Bool?
+    let guarded: Bool?
 
     var entry: Entry? {
       switch kind {
@@ -107,7 +135,9 @@ public enum CameraControls {
             deviceID: deviceId, name: name, family: family, iconKey: ik, state: value,
             control: control.map { Control(kind: $0.kind, actionID: $0.actionId, label: $0.label) },
             // A confirm flag the hub forgot is the safe reading.
-            confirm: confirm ?? true))
+            confirm: confirm ?? true,
+            // A guard flag the hub forgot is the safe reading too.
+            guarded: guarded ?? true))
       default:
         return nil
       }
@@ -152,7 +182,7 @@ public enum CameraControls {
           return .device(
             DeviceEntry(
               deviceID: device.deviceID, name: device.name, family: device.family, iconKey: device.iconKey, state: nil,
-              control: device.control, confirm: device.confirm))
+              control: device.control, confirm: device.confirm, guarded: device.guarded))
         },
         listedAt: listedAt, version: version)
     }
