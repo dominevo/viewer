@@ -5,7 +5,7 @@
  * ## Two sources, one list
  *
  * The hub's linked devices (`useLinkedDevices`, resolved server-side: picks ∪
- * children) come first, in the name order they always had; the operator's
+ * children) come first, in the order the hub answers with; the operator's
  * local additions follow. A device the hub links AND the operator added is
  * ONE row, of server origin — the addition is redundant but harmless, and it
  * is what keeps the row when an admin later unlinks it, which is the point of
@@ -100,7 +100,7 @@ export function resolveAccessoryIconKey(input: ResolveIconInput): AccessoryIconK
 }
 
 export interface ComposeAccessoryRowsInput {
-  /** The hub's linked devices, already name-sorted by `useLinkedDevices`. */
+  /** The hub's linked devices, in the order `useLinkedDevices` gives them (the hub's). */
   readonly server: readonly AccessoryPanelDevice[]
   /** The operator's local additions, resolved to devices. */
   readonly local: readonly AccessoryPanelDevice[]

@@ -31,6 +31,24 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.199',
+    date: '2026-12-22',
+    notes: {
+      en: [
+        'Device widgets: refresh sooner when a device changes (iOS 26).',
+        'Notifications: the open-app button is now round, in the header.',
+        'Notifications: the padlock follows what the hub marks as protected.',
+        "Camera: linked devices follow the hub's order, no longer by name.",
+      ],
+      it: [
+        'Widget dei dispositivi: si aggiornano prima quando un dispositivo cambia (iOS 26).',
+        "Notifiche: il pulsante per aprire l'app ora è tondo, nella testata.",
+        "Notifiche: il lucchetto segue ciò che l'hub segna come protetto.",
+        "Telecamera: i dispositivi collegati seguono l'ordine dell'hub, non più per nome.",
+      ],
+    },
+  },
+  {
     version: '0.1.198',
     date: '2026-12-22',
     notes: {
