@@ -124,17 +124,33 @@ describe('hub push api', () => {
 })
 
 describe('hub push api: the widget flag (planning#1443)', () => {
-  it('waits for the hub types: it says unsupported and makes no call, so no flag is believed that was never sent', async () => {
-    let called = false
+  const input = { deviceId: 42, installationId: 'install-1', widgetPush: true }
+
+  it('sends the flag alone through updatePush', async () => {
+    const sent: unknown[] = []
     const api = createHubPushApi(
       client({
-        updatePush: async () => {
-          called = true
+        updatePush: async (value: unknown) => {
+          sent.push(value)
           return { ok: true }
         },
       }),
     )
-    expect(await api.setWidgetPush({ deviceId: 42, installationId: 'install-1', widgetPush: true })).toEqual({ ok: false, reason: 'unsupported' })
-    expect(called).toBe(false)
+    expect(await api.setWidgetPush(input)).toEqual({ ok: true, value: true })
+    expect(await api.setWidgetPush({ ...input, widgetPush: false })).toEqual({ ok: true, value: true })
+    expect(sent).toEqual([input, { ...input, widgetPush: false }])
+  })
+
+  it('reports a refusal and a hub that gave no answer, so the flag is sent again later', async () => {
+    const refused = createHubPushApi(client({ updatePush: async () => ({ ok: false }) }))
+    expect(await refused.setWidgetPush(input)).toEqual({ ok: false, reason: 'rejected' })
+    const down = createHubPushApi(
+      client({
+        updatePush: async () => {
+          throw new TypeError('Network request failed')
+        },
+      }),
+    )
+    expect(await down.setWidgetPush(input)).toEqual({ ok: false, reason: 'unreachable' })
   })
 })

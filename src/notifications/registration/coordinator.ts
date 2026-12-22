@@ -554,7 +554,9 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
       return
     }
     const relayHolds = widgetToken === (meta.widgetToken ?? null)
-    const hubKnows = (meta.widgetPush === true) === (widgetToken !== null)
+    // The hub clears its flag by itself when APNs declares the old token dead, and the app is never told: a new token
+    // always repeats the flag, or the widgets would stay silent for good.
+    const hubKnows = widgetToken === null ? meta.widgetPush !== true : relayHolds && meta.widgetPush === true
     if (relayHolds && hubKnows) return
     let current = meta
     if (!relayHolds) {
@@ -565,8 +567,9 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
         return
       }
       if (!(await stillSaved(hubKey))) return
-      const { widgetToken: _held, ...rest } = meta
-      current = { ...rest, ...(widgetToken === null ? {} : { widgetToken }) }
+      const { widgetToken: _held, widgetPush: flag, ...rest } = meta
+      // Withdrawn: the flag stays remembered until the hub has cleared it. Rotated: forgotten, so a failed repeat is retried.
+      current = widgetToken === null ? { ...rest, ...(flag === undefined ? {} : { widgetPush: flag }) } : { ...rest, widgetToken }
       await deps.meta.save(hubKey, current)
     }
     if (hubKnows) return

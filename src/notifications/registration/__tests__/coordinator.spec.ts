@@ -1188,7 +1188,7 @@ describe('registration coordinator: the widget push token (planning#1443)', () =
     expect(t.getMeta()?.widgetPush).toBeUndefined()
   })
 
-  it('an unchanged token is not sent again; a rotated one reaches the relay without a new flag', async () => {
+  it('an unchanged token is not sent again; a rotated one reaches the relay and repeats the flag the hub may have cleared', async () => {
     let widget: string | null = 'wt-1'
     const t = setup({ readWidgetToken: async () => widget })
     await t.coordinator.sync()
@@ -1197,8 +1197,23 @@ describe('registration coordinator: the widget push token (planning#1443)', () =
     widget = 'wt-2'
     await t.coordinator.sync()
     expect(t.provider.widgetTokens.map((c) => c.widgetToken)).toEqual(['wt-1', 'wt-2'])
-    expect(t.provider.widgetFlags).toHaveLength(1)
+    expect(t.provider.widgetFlags).toEqual([{ ref: REF, enabled: true }, { ref: REF, enabled: true }])
     expect(t.getMeta()?.widgetToken).toBe('wt-2')
+    expect(t.getMeta()?.widgetPush).toBe(true)
+  })
+
+  it('a rotated token whose flag the hub did not take is told again on the next sync', async () => {
+    let widget: string | null = 'wt-1'
+    const t = setup({ readWidgetToken: async () => widget })
+    await t.coordinator.sync()
+    widget = 'wt-2'
+    t.provider.failNextWith({ ok: false, reason: 'unreachable' }, ['setWidgetPush'])
+    await t.coordinator.sync()
+    expect(t.getMeta()?.widgetPush).toBeUndefined()
+    t.provider.failNextWith(null)
+    await t.coordinator.sync()
+    expect(t.provider.widgetTokens).toHaveLength(2)
+    expect(t.getMeta()?.widgetPush).toBe(true)
   })
 
   it('withdraws at the relay, then clears the flag at the hub, when no widget is left', async () => {

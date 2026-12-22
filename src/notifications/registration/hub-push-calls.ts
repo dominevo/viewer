@@ -68,7 +68,7 @@ export interface HubPushApi {
    */
   confirmDevice(input: HubUpdatePushInput): Promise<HubPushResult<true>>
   /**
-   * `widgetPush` on `updatePush` (planning#1443). Waits for the hub half to be published: see the implementation.
+   * `widgetPush` on `updatePush` (planning#1443): the flag alone, so nothing else of the registration is touched.
    */
   setWidgetPush(input: HubWidgetPushInput): Promise<HubPushResult<true>>
   /** A phone with no push registration (or no device) is already unregistered: `ok`. */
@@ -185,11 +185,8 @@ export function createHubPushApi(client: Client): HubPushApi {
       }),
     updatePush: (input) =>
       mutation(async () => ((await capMutateOrThrow(client, 'personalDeviceApp', 'updatePush', input)).ok === true ? true : null)),
-    // WAITING FOR THE HUB TYPES (planning#1443): the installed `@dominevo/types` has no `widgetPush` on `updatePush` yet. Until it
-    // does, this says `unsupported` and sends nothing, so the app never believes in a flag the hub did not receive. When the types
-    // carry it, this becomes `mutation(() => capMutateOrThrow(client, 'personalDeviceApp', 'updatePush', { deviceId, installationId, widgetPush }))`
-    // and nothing else changes: the coordinator, the provider and the fake already speak this call.
-    setWidgetPush: async () => ({ ok: false, reason: 'unsupported' }),
+    setWidgetPush: (input) =>
+      mutation(async () => ((await capMutateOrThrow(client, 'personalDeviceApp', 'updatePush', input)).ok === true ? true : null)),
     async confirmDevice(input) {
       try {
         const answer = await capMutateOrThrow(client, 'personalDeviceApp', 'updatePush', input)
