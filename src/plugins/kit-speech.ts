@@ -13,6 +13,7 @@ import { Linking, Platform } from 'react-native'
 import { configureForPlayback } from '../live/audio-session.js'
 import { audioOwners } from '../live/audio-owners.js'
 import { log } from '../lib/logger.js'
+import { walkieHoldsAudioNow } from '../intercom/walkie-phase-probe.js'
 import { loadSpeechSupport } from '../speech/speech-support.js'
 import {
   createSpeechEngine,
@@ -62,6 +63,8 @@ const clock = {
 let engine: SpeechEngine | null = null
 
 function nativeEngine(): SpeechEngine {
+  // Starts loading the walkie port, so its phase can be read by the time the first session restore asks.
+  walkieHoldsAudioNow()
   engine ??= createSpeechEngine({
     platform: Platform.OS === 'ios' ? 'ios' : 'android',
     apiLevel: typeof Platform.Version === 'number' ? Platform.Version : 0,
@@ -69,6 +72,7 @@ function nativeEngine(): SpeechEngine {
     recognitionPackage: loadRecognitionPackage,
     support: loadSpeechSupport(),
     owners: audioOwners,
+    walkieHoldsAudio: walkieHoldsAudioNow,
     configureForPlayback,
     clock,
     warn: (message, detail) => log.warn('speech', message, { detail }),

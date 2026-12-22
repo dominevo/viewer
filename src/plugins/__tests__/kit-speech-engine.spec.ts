@@ -27,6 +27,8 @@ interface Harness {
   readonly rec: RecPackage
   readonly playback: ReturnType<typeof vi.fn>
   readonly log: string[]
+  /** The walkie's native phase: holds the audio with an empty registry. */
+  readonly walkie: { holding: boolean }
 }
 
 type Listener = (event: never) => void
@@ -110,6 +112,7 @@ function harness(options: Options = {}): Harness {
   const owners = createAudioOwners()
   const clock = fakeClock()
   const log: string[] = []
+  const walkie = { holding: false }
   const speech = { calls: [] as { text: string; options: SpeechPackageOptions }[], stop: vi.fn(() => Promise.resolve()), voiceReads: 0 }
   const speechPkg: SpeechPackage = {
     speak: (text, o) => {
@@ -137,11 +140,12 @@ function harness(options: Options = {}): Harness {
     recognitionPackage: () => (options.noRecognitionPackage === true ? null : rec),
     support,
     owners,
+    walkieHoldsAudio: () => walkie.holding,
     configureForPlayback: playback,
     clock,
     warn: (m) => log.push(m),
   })
-  return { engine, owners, clock, speech, rec, playback, log }
+  return { engine, owners, clock, speech, rec, playback, log, walkie }
 }
 
 const say = { text: 'Guten Tag', language: 'de-DE' }
@@ -547,5 +551,49 @@ describe('speech engine: input', () => {
     h.engine.cancel(owner)
     expect(await pending).toEqual({ status: 'cancelled' })
     expect(h.rec.started).toHaveLength(0)
+  })
+
+  it('speak and recognizeOnce are busy while the walkie phase holds the audio, with an empty registry', async () => {
+    const h = harness()
+    h.walkie.holding = true
+    expect(h.owners.isBusy()).toBe(false)
+    expect(await h.engine.speak(say)).toBe('busy')
+    expect(await h.engine.recognizeOnce(hear)).toEqual({ status: 'busy' })
+    expect(h.speech.calls).toHaveLength(0)
+    expect(h.rec.started).toHaveLength(0)
+  })
+
+  it('a walkie phase already holding when the run ends skips the whole restore', async () => {
+    const h = harness({ platform: 'ios' })
+    const pending = h.engine.recognizeOnce(hear)
+    await flush()
+    h.walkie.holding = true
+    h.rec.emit('end', null)
+    await pending
+    expect(h.rec.session.active).toHaveLength(0)
+    expect(h.playback).not.toHaveBeenCalled()
+  })
+
+  it('a walkie phase that appears between the deactivate and the playback category skips the latter', async () => {
+    const h = harness({ platform: 'ios' })
+    const pending = h.engine.recognizeOnce(hear)
+    await flush()
+    h.rec.session.onDeactivate = () => {
+      h.walkie.holding = true
+    }
+    h.rec.emit('end', null)
+    await pending
+    expect(h.rec.session.active).toHaveLength(1)
+    expect(h.playback).not.toHaveBeenCalled()
+  })
+
+  it('without a walkie phase the restore runs as before', async () => {
+    const h = harness({ platform: 'ios' })
+    const pending = h.engine.recognizeOnce(hear)
+    await flush()
+    h.rec.emit('end', null)
+    await pending
+    expect(h.rec.session.active).toHaveLength(1)
+    expect(h.playback).toHaveBeenCalledTimes(1)
   })
 })

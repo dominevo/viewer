@@ -98,6 +98,11 @@ export interface SpeechEngineDeps {
   readonly recognitionPackage: () => RecognitionPackage | null
   readonly support: SpeechSupport
   readonly owners: Pick<AudioOwners, 'isBusy' | 'subscribe'>
+  /**
+   * Whether the walkie holds the audio right now, read from its native phase: the walkie configures its session
+   * before its phase event (and so its registry claim) reaches JS. Never throws and never waits; false when it cannot say.
+   */
+  readonly walkieHoldsAudio: () => boolean
   /** The app's playback session (src/live/audio-session.ts). iOS only: on Android it forces the speakerphone. */
   readonly configureForPlayback: () => Promise<void>
   readonly clock: SpeechClock
@@ -186,6 +191,9 @@ export function createSpeechEngine(deps: SpeechEngineDeps): SpeechEngine {
 
   const sleep = (ms: number): Promise<void> => new Promise((resolve) => deps.clock.after(resolve, ms))
 
+  /** The registry, or a walkie that already took the session and whose claim has not reached JS yet. */
+  const audioHeld = (): boolean => deps.owners.isBusy() || deps.walkieHoldsAudio()
+
   const isIdle = (): boolean => speaking === null && recognizing === null
 
   /** The voices, read once more after a short wait when the first read is empty. */
@@ -238,7 +246,7 @@ export function createSpeechEngine(deps: SpeechEngineDeps): SpeechEngine {
     const text = input.text.trim()
     const limit = Math.min(MAX_SPEAK_CHARS, pkg.maxSpeechInputLength ?? MAX_SPEAK_CHARS)
     if (text === '' || text.length > limit || input.language.trim() === '') return 'error'
-    if (recognizing !== null || deps.owners.isBusy()) return 'busy'
+    if (recognizing !== null || audioHeld()) return 'busy'
 
     const generation = ++speakGeneration
     speakOwner = owner
@@ -267,7 +275,7 @@ export function createSpeechEngine(deps: SpeechEngineDeps): SpeechEngine {
       if (generation !== speakGeneration) return 'stopped'
     }
     // The registry may have changed while the awaits above ran.
-    if (recognizing !== null || deps.owners.isBusy()) return 'busy'
+    if (recognizing !== null || audioHeld()) return 'busy'
 
     const options = speakOptions(deps.platform, input.language, input.rate, voices)
     return new Promise<SpeakStatus>((resolve) => {
@@ -353,7 +361,7 @@ export function createSpeechEngine(deps: SpeechEngineDeps): SpeechEngine {
   }
 
   /** Nothing of ours runs and nobody holds the audio: the session is ours to put back. */
-  const canRestore = (): boolean => isIdle() && !deps.owners.isBusy()
+  const canRestore = (): boolean => isIdle() && !audioHeld()
 
   /**
    * Back to the app's normal audio: deactivate for others, then the playback category. Skipped for a newer run and
@@ -405,7 +413,7 @@ export function createSpeechEngine(deps: SpeechEngineDeps): SpeechEngine {
     if (recognizing !== null) return { status: 'busy' }
     // Our own speech goes first; `busy` stays for what the app plays or captures.
     stop()
-    if (deps.owners.isBusy()) return { status: 'busy' }
+    if (audioHeld()) return { status: 'busy' }
 
     let cancelledEarly = false
     const earlyRun: RecognizeRun = {
@@ -440,7 +448,7 @@ export function createSpeechEngine(deps: SpeechEngineDeps): SpeechEngine {
     // The previous run's `end` goes first, so it cannot settle this one.
     if (draining.size > 0) await Promise.all([...draining])
     if (cancelledEarly) return leaveEarly({ status: 'cancelled' })
-    if (deps.owners.isBusy()) return leaveEarly({ status: 'busy' })
+    if (audioHeld()) return leaveEarly({ status: 'busy' })
     if (recognizing !== earlyRun) return leaveEarly({ status: 'error' })
 
     return new Promise<RecognizeResult>((resolve) => {
