@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.206',
+    date: '2026-12-22',
+    notes: {
+      en: ['The app is ready to get Calendar and Intercom from the hub.'],
+      it: ["L'app è pronta a ricevere Calendario e Interfono dall'hub."],
+    },
+  },
+  {
     version: '0.1.205',
     date: '2026-12-22',
     notes: {
