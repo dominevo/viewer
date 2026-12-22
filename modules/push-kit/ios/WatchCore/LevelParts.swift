@@ -28,6 +28,8 @@ struct LevelAction {
   let command: WidgetCommand?
   let icon: WidgetDraw?
   let label: String?
+  /// The `+` of a stepper whose `-` this is (empty for every other action): the two draw as one unit and drop together.
+  var companion: [LevelAction] = []
 }
 
 struct LevelParts {
@@ -77,7 +79,6 @@ extension WidgetNode {
 extension LevelParts {
   static func read(_ device: LevelDevice, cell: LevelCell, interpreter: WidgetInterpreter) -> LevelParts {
     let tree = device.design.tree(for: cell.tree)
-    let strong = device.design.tree(for: .l) ?? tree
     let hasValue = tree?.contains(bind: "tile.value") ?? false
     let tile = device.tile
     return LevelParts(
@@ -86,19 +87,29 @@ extension LevelParts {
       },
       headline: hasValue ? (tile.value ?? tile.stateText) : tile.stateText, stateText: tile.stateText, hasValueHeadline: hasValue,
       segments: segments(tree, interpreter), valueSlot: valueSlot(tree, tile),
-      actions: tree.map { actions($0, device, interpreter) } ?? [],
-      extras: (strong?.childNodes ?? []).compactMap { node in
-        guard case .controls = node.untagged else { return nil }
+      actions: tree.map { actions($0, device, interpreter, stepper: cell == .small || cell == .row) } ?? [],
+      extras: (tree?.childNodes ?? []).compactMap { node in
+        guard isExtra(node) else { return nil }
         return (interpreter.resolve(node, item: nil), node.meta)
       },
-      // planning#1417: the groups are read from the L tree because the hub's M tree carries only the first one.
-      groups: (strong?.childNodes ?? []).compactMap { group($0, device, interpreter) }.sorted { ($0.meta.priority ?? 0) < ($1.meta.priority ?? 0) })
+      groups: (tree?.childNodes ?? []).compactMap { group($0, device, interpreter) }.sorted { ($0.meta.priority ?? 0) < ($1.meta.priority ?? 0) })
+  }
+
+  /// A root child of an M tree that is neither the header nor a group: a controls node, or a detail row's toggle (the control's
+  /// name, a spacer and its on / off pair).
+  private static func isExtra(_ node: WidgetNode) -> Bool {
+    switch node.untagged {
+    case .controls: return true
+    case .stack(.row, _, _, _, _): return node.walk.contains { if case .controls = $0 { return true } else { return false } }
+    default: return false
+    }
   }
 
   /// The readings after the state on the Row's state line: the `value` leaves of the node that fills the `state` slot.
   private static func segments(_ tree: WidgetNode?, _ interpreter: WidgetInterpreter) -> [(text: String, meta: WidgetNodeMeta)] {
-    guard let line = tree?.childNodes.lazy.flatMap({ [$0] + $0.childNodes }).first(where: { $0.meta.slot == .state }) else { return [] }
-    return line.childNodes.compactMap { node in
+    // The Row keeps its readings in the node of the `state` slot; a Small tree has them as root children.
+    let line = tree?.childNodes.lazy.flatMap({ [$0] + $0.childNodes }).first(where: { $0.meta.slot == .state }) ?? tree
+    return (line?.childNodes ?? []).compactMap { node in
       guard case .value = node.untagged, let text = plain(interpreter.resolve(node, item: nil)), text != WidgetFormatter.dash else { return nil }
       return (text, node.meta)
     }
@@ -112,8 +123,9 @@ extension LevelParts {
   /// The buttons of a tree, in order. The tile's primary is one button bound to `tile.primary`: it runs through the existing
   /// intent, or opens the device (`LevelData.primaryCommand`); a tile with none draws no button. Any other button reads its
   /// command from `commands.<id>`; one the data has no command for stays inert.
-  private static func actions(_ tree: WidgetNode, _ device: LevelDevice, _ interpreter: WidgetInterpreter) -> [LevelAction] {
+  private static func actions(_ tree: WidgetNode, _ device: LevelDevice, _ interpreter: WidgetInterpreter, stepper: Bool) -> [LevelAction] {
     tree.tagged.compactMap { node, meta in
+      if stepper, case .controls = node { return stepperAction(interpreter.resolve(node, item: nil), meta) }
       guard case .button(_, let bind, let child) = node else { return nil }
       let face = interpreter.resolve(child, item: nil)
       let parts = face.faceParts
@@ -124,6 +136,23 @@ extension LevelParts {
       guard case .button(let action, let command, _) = interpreter.resolve(node, item: nil) else { return nil }
       return LevelAction(meta: meta, action: action, command: command, icon: parts.icon, label: parts.label)
     }
+  }
+
+  /// The `-` and `+` of a slider (the controls node of an S or Row tree), as one action. Any other control kind has no place in a
+  /// cell of one line of buttons.
+  private static func stepperAction(_ draw: WidgetDraw, _ meta: WidgetNodeMeta) -> LevelAction? {
+    guard case .controls(let drawn, _, _, _) = draw else { return nil }
+    for case .stepper(let minus, _, let plus) in drawn {
+      func action(_ button: DrawControlButton) -> LevelAction {
+        LevelAction(
+          meta: meta, action: .deviceRun, command: button.command, icon: button.icon.map { .icon(key: $0, size: .xs, ink: .foreground) },
+          label: nil)
+      }
+      var first = action(minus)
+      first.companion = [action(plus)]
+      return first
+    }
+    return nil
   }
 
   /// A root child that carries readings is a group: a single `value`, or a column with a literal header over rows of

@@ -29,7 +29,7 @@ struct LevelFrame {
   var mediumExtended: LevelGrid { LevelGrid(width: medium.width, height: medium.height, columns: 2, rows: 1) }
 }
 
-func levelDevice(_ name: String, values: [String: WidgetValue] = [:]) throws -> LevelDevice {
+func levelDevice(_ name: String, values: [String: WidgetValue] = [:], label: String? = nil) throws -> LevelDevice {
   let url = URL(fileURLWithPath: "\(#filePath)").deletingLastPathComponent().deletingLastPathComponent()
     .appendingPathComponent("Tests/Fixtures/levels/\(name).json")
   let root = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
@@ -38,7 +38,7 @@ func levelDevice(_ name: String, values: [String: WidgetValue] = [:]) throws -> 
     design: try JSONDecoder.widget().decode(WidgetDesign.self, from: part("design")),
     tile: try #require(WatchTilesWire.decodeTile(root["tile"])), values: values,
     commands: try JSONDecoder().decode([String: WidgetCommand].self, from: part("commands")),
-    controls: try JSONDecoder().decode([String: WidgetControl].self, from: part("controls")))
+    controls: try JSONDecoder().decode([String: WidgetControl].self, from: part("controls")), label: label)
 }
 
 private func number(_ value: Double, _ unit: String, _ precision: Int = 0) -> WidgetValue {
@@ -92,42 +92,25 @@ func naturalHeight(_ draw: WidgetDraw, width: Double) -> Double {
   return Double(NSHostingView(rootView: view).fittingSize.height)
 }
 
+/// The neutral devices the Devices widget renders, by the name the widget shows.
 @MainActor
-private func cell(_ device: LevelDevice, _ kind: LevelCell, width: Double, height: Double) -> some View {
-  WidgetDrawView(draw: draw(device, kind, width: width, height: height)).frame(width: width, height: height, alignment: .top)
+func widgetDevices() throws -> [LevelDevice] {
+  [("light", "Kitchen"), ("plug", "Room 2"), ("cover", "Living room blind"), ("lock", "Garage"), ("sensor", "Hall"), ("climate", "Bedroom"),
+    ("light", "Office"), ("plug", "Room 3")]
+    .map { try? levelDevice($0.0, label: $0.1) }.compactMap { $0 }
 }
 
+/// What the Devices widget shows at one size and density, as the widget builds it: the plan, the interpreter's draw per slot,
+/// then the production grid view.
 @MainActor
-private func canvas<Content: View>(size: CGSize, scheme: ColorScheme, @ViewBuilder _ content: () -> Content) -> some View {
-  let palette = (scheme == .light ? PaletteScheme.light : PaletteScheme.dark).palette
-  return content().padding(.top, LevelGrid.marginTop).padding(.horizontal, LevelGrid.marginSide)
-    .frame(width: size.width, height: size.height, alignment: .topLeading)
-    .background(palette.surface.swiftUI).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-    .environment(\.colorScheme, scheme)
-}
-
-/// The slots of a grid in reading order, rows packed across the columns.
-@MainActor
-private func gridView(_ grid: LevelGrid, _ items: [LevelPlacement], devices: [String: LevelDevice], scheme: ColorScheme) -> some View {
-  var lines: [[LevelPlacement]] = []
-  var used = 0
-  for item in items {
-    if lines.isEmpty || used + item.span > grid.columns { lines.append([]); used = 0 }
-    lines[lines.count - 1].append(item)
-    used += item.span
+func devicesWidget(_ kind: LevelWidgetKind, _ density: LevelWidgetDensity, _ size: LevelWidgetSize, frame: CGSize, devices: [LevelDevice]) -> LevelGridView {
+  let plan = LevelWidgetPlan.make(kind: kind, density: density, size: size, frame: frame, devices: devices.count)
+  let cells = zip(plan.slots, devices).map { cell, device in
+    LevelGridCell(
+      cell: cell, span: 1,
+      draw: LevelInterpreter.draw(device, cell: cell, width: plan.grid.cellWidth(), height: plan.grid.cellHeight(cell), locale: en, languages: ["en"]))
   }
-  return canvas(size: CGSize(width: grid.width, height: grid.height), scheme: scheme) {
-    VStack(alignment: .leading, spacing: LevelGrid.spacing) {
-      ForEach(0..<min(lines.count, grid.rows), id: \.self) { row in
-        HStack(alignment: .top, spacing: LevelGrid.spacing) {
-          ForEach(0..<lines[row].count, id: \.self) { column in
-            let item = lines[row][column]
-            cell(devices[item.device]!, item.cell, width: grid.cellWidth(span: item.span), height: grid.cellHeight(item.cell))
-          }
-        }
-      }
-    }
-  }
+  return LevelGridView(grid: plan.grid, cells: cells)
 }
 
 @Suite("Widget render levels")
@@ -192,19 +175,21 @@ struct WidgetRenderLevelTests {
     let directory = URL(fileURLWithPath: path, isDirectory: true).appendingPathComponent("levels", isDirectory: true)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil).forEach { try FileManager.default.removeItem(at: $0) }
-    let devices = try levelDevices()
+    let devices = try widgetDevices()
+    let frames: [(String, LevelWidgetSize, CGSize)] = [("medium", .medium, LevelFrame.phone390.medium), ("large", .large, LevelFrame.phone390.large)]
     for (scheme, tag) in [(ColorScheme.dark, "dark"), (.light, "light")] {
-      for frame in LevelFrame.all {
-        let grids: [(String, LevelGrid, Bool)] = [
-          ("large-extended", frame.largeExtended, false), ("large-compact", frame.largeCompact, true),
-          ("medium-compact", frame.mediumCompact, true), ("medium-extended", frame.mediumExtended, false),
-        ]
-        for (name, grid, compact) in grids {
-          let view = gridView(grid, placements(grid, compact: compact), devices: devices, scheme: scheme)
-          try writePNG(view, to: directory.appendingPathComponent("\(name)-\(frame.name)-\(tag).png"))
+      let palette = (scheme == .light ? PaletteScheme.light : PaletteScheme.dark).palette
+      for (sizeName, size, frame) in frames {
+        for density in [LevelWidgetDensity.extended, .compact] {
+          let view = devicesWidget(.grid, density, size, frame: frame, devices: devices)
+            .background(palette.surface.swiftUI).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .environment(\.colorScheme, scheme)
+          try writePNG(view, to: directory.appendingPathComponent("devices-\(sizeName)-\(density.rawValue)-\(tag).png"))
         }
-        let pair = gridView(frame.mediumExtended, smallPair(), devices: devices, scheme: scheme)
-        try writePNG(pair, to: directory.appendingPathComponent("medium-small-\(frame.name)-\(tag).png"))
+        let device = devicesWidget(.device, .extended, size, frame: frame, devices: Array(devices.prefix(1)))
+          .background(palette.surface.swiftUI).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+          .environment(\.colorScheme, scheme)
+        try writePNG(device, to: directory.appendingPathComponent("device-\(sizeName)-\(tag).png"))
       }
     }
   }

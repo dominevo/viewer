@@ -9,10 +9,20 @@ public enum WidgetDeepLink {
   public static let fallbackScheme = "dominevo"
 
   /// The device page a `device.open` button opens: a device ref only (an action ref names no page).
+  /// A command that asks first (`confirm`) carries its word as `?confirm=<word>`, so the page opens on the prompt. A word this
+  /// build does not list is left out: the page opens plain and runs nothing.
   public static func url(for command: WidgetCommand, scheme: String) -> URL? {
-    guard case .device(let id) = command.ref else { return nil }
-    return url(forDevice: id, scheme: scheme)
+    guard case .device(let id) = command.ref, var url = url(forDevice: id, scheme: scheme) else { return nil }
+    guard let word = command.confirm, confirmWords.contains(word), var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+      return url
+    }
+    parts.queryItems = [URLQueryItem(name: "confirm", value: word)]
+    url = parts.url ?? url
+    return url
   }
+
+  /// The hub's `TILE_CONFIRMS`.
+  public static let confirmWords: Set<String> = ["unlock", "disarm", "garage-open", "garage-close", "siren"]
 
   /// The remote a `device.remote` button opens (`remote/<id>`, the app's full-screen remote route).
   public static func url(forRemoteOf command: WidgetCommand, scheme: String) -> URL? {

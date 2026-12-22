@@ -110,9 +110,10 @@ struct WidgetLevelDecodeTests {
   @Test("a slider reads its value bind, chips and buttons their selected bind")
   func controlBinds() throws {
     let climate = try LevelFixture.load("climate")
-    guard case .slider(let bind, let min, let max, let step, let unit, let command)? = climate.controls["extra.setpoint"] else { throw Failure.shape }
+    guard case .slider(let bind, let min, let max, let step, let buttonStep, let unit, let command)? = climate.controls["extra.setpoint"] else { throw Failure.shape }
     #expect(bind == "tile.secondary.setpoint.value")
     #expect([min, max, step] == [10, 30, 0.5])
+    #expect(buttonStep == nil)
     #expect(unit == "°C")
     #expect(command.action == "setSetpoint")
     guard case .chips(let chips, _, let selectedBind)? = climate.controls["extra.modes"] else { throw Failure.shape }
@@ -123,8 +124,16 @@ struct WidgetLevelDecodeTests {
   @Test("a slider with no value bind decodes, and the strip reads it as a placeholder")
   func sliderWithoutBind() throws {
     let json = #"{"kind":"slider","min":0,"max":100,"step":1,"unit":"%","command":{"ref":{"kind":"device","deviceId":101},"action":"setLevel"}}"#
-    guard case .slider(let bind, _, _, _, _, _) = try JSONDecoder().decode(WidgetControl.self, from: Data(json.utf8)) else { throw Failure.shape }
+    guard case .slider(let bind, _, _, _, _, _, _) = try JSONDecoder().decode(WidgetControl.self, from: Data(json.utf8)) else { throw Failure.shape }
     #expect(bind == nil)
+  }
+
+  @Test("a slider's button step is its own number, absent when the hub sends none")
+  func sliderButtonStep() throws {
+    let json = #"{"kind":"slider","valueBind":"tile.secondary.level.value","min":0,"max":100,"step":1,"buttonStep":10,"unit":"%","command":{"ref":{"kind":"device","deviceId":101},"action":"setLevel"}}"#
+    guard case .slider(_, _, _, let step, let buttonStep, _, _) = try JSONDecoder().decode(WidgetControl.self, from: Data(json.utf8)) else { throw Failure.shape }
+    #expect(step == 1)
+    #expect(buttonStep == 10)
   }
 
   @Test("a command keeps the confirmation the hub names, a word this build does not know included")

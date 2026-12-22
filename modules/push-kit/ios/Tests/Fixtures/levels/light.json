@@ -158,12 +158,26 @@
             "keep": true
           },
           {
+            "kind": "value",
+            "bind": "tile.secondary.level.value",
+            "unit": "%",
+            "size": "s",
+            "ink": "muted",
+            "priority": 1
+          },
+          {
             "kind": "text",
             "bind": "design.name",
             "size": "s",
             "weight": "medium",
             "lines": 1,
             "shrink": true
+          },
+          {
+            "kind": "controls",
+            "bind": "controls.extra.level",
+            "size": "s",
+            "priority": 10
           }
         ]
       },
@@ -239,11 +253,24 @@
             "keep": true
           },
           {
+            "kind": "controls",
+            "bind": "controls.extra.level",
+            "size": "s",
+            "priority": 1
+          },
+          {
             "kind": "value",
             "bind": "power",
             "size": "s",
             "weight": "semibold",
-            "priority": 1
+            "priority": 2
+          },
+          {
+            "kind": "value",
+            "bind": "signal",
+            "size": "s",
+            "weight": "semibold",
+            "priority": 3
           }
         ]
       },
@@ -328,7 +355,7 @@
           {
             "kind": "controls",
             "bind": "controls.extra.level",
-            "size": "m",
+            "size": "s",
             "priority": 1
           },
           {
@@ -390,11 +417,19 @@
                   },
                   {
                     "kind": "value",
+                    "bind": "tile.secondary.level.value",
+                    "unit": "%",
+                    "size": "s",
+                    "ink": "muted",
+                    "priority": 1
+                  },
+                  {
+                    "kind": "value",
                     "bind": "power",
                     "size": "s",
                     "weight": "semibold",
                     "ink": "muted",
-                    "priority": 1
+                    "priority": 2
                   },
                   {
                     "kind": "value",
@@ -402,7 +437,7 @@
                     "size": "s",
                     "weight": "semibold",
                     "ink": "muted",
-                    "priority": 2
+                    "priority": 3
                   }
                 ]
               }
@@ -436,6 +471,13 @@
             },
             "slot": "action",
             "keep": true
+          },
+          {
+            "kind": "controls",
+            "bind": "controls.extra.level",
+            "size": "s",
+            "priority": 10,
+            "slot": "action"
           }
         ]
       }
@@ -458,7 +500,8 @@
           "deviceId": 101
         },
         "action": "setLevel"
-      }
+      },
+      "buttonStep": 10
     }
   }
 }

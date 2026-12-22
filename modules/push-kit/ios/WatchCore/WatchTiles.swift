@@ -20,10 +20,10 @@ public typealias WatchTileTone = GlyphTone
 /// The hub's `TileAnimation`: what a tile's glyph does while the device runs. An unknown value is none.
 public typealias WatchTileAnimation = GlyphAnimation
 
-/// What the hub's tile says an action asks before it runs (`TileConfirm`: unlock | disarm | garage-open). A kind this
+/// What the hub's tile says an action asks before it runs (`TileConfirm`: unlock | disarm | garage-open | garage-close | siren). A kind this
 /// build does not know still asks, and reads with the generic consequence.
 public enum WatchTileConfirm: Equatable {
-  case unlock, disarm, garageOpen, other
+  case unlock, disarm, garageOpen, garageClose, siren, other
 
   static func decode(_ raw: Any?) -> WatchTileConfirm? {
     guard let raw = raw as? String else { return nil }
@@ -31,6 +31,8 @@ public enum WatchTileConfirm: Equatable {
     case "unlock": return .unlock
     case "disarm": return .disarm
     case "garage-open": return .garageOpen
+    case "garage-close": return .garageClose
+    case "siren": return .siren
     default: return .other
     }
   }
@@ -897,7 +899,7 @@ public enum WatchRowText {
       case .unlock?: return t("watch.tiles.consequenceUnlock")
       case .disarm?: return t("watch.tiles.consequenceDisarm")
       case .garageOpen?: return t("watch.tiles.consequenceGarageOpen")
-      case .other?, nil: return t("watch.tiles.consequenceGeneric")
+      case .garageClose?, .siren?, .other?, nil: return t("watch.tiles.consequenceGeneric")
       }
     }
   }

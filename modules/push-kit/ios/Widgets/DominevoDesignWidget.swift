@@ -426,6 +426,34 @@ struct RunPrimaryActionIntent: AppIntent {
 
 // MARK: View
 
+/// What a device button does in a widget: run its command through the existing intent, or open the device's page (with the word of
+/// the confirmation it asks first). A button with no command is drawn, never tappable, and said once per `owner`.
+enum DeviceButton {
+  static func wrap(_ action: WidgetAction, _ command: WidgetCommand?, _ child: AnyView, owner: String) -> AnyView {
+    guard let command else { return inert(action, child, owner: owner) }
+    let scheme = Bundle.main.object(forInfoDictionaryKey: WidgetDeepLink.schemeKey) as? String ?? ""
+    switch action {
+    case .deviceRun:
+      // `invalidatableContent` is iOS's own pending look (a dimmed pulse) until the next timeline; the hub holds the
+      // optimistic state (D1061), the widget invents none. A guarded command is the other TYPE: its static policy makes iOS ask for an unlocked phone.
+      if command.guarded { return AnyView(Button(intent: RunGuardedTileCommandIntent(command: command)) { child }.buttonStyle(.plain).invalidatableContent()) }
+      return AnyView(Button(intent: RunTileCommandIntent(command: command)) { child }.buttonStyle(.plain).invalidatableContent())
+    case .deviceOpen:
+      guard let url = WidgetDeepLink.url(for: command, scheme: scheme) else { return inert(action, child, owner: owner) }
+      return AnyView(Link(destination: url) { child })
+    case .deviceRemote:
+      guard let url = WidgetDeepLink.url(forRemoteOf: command, scheme: scheme) else { return inert(action, child, owner: owner) }
+      return AnyView(Link(destination: url) { child })
+    default: return child
+    }
+  }
+
+  private static func inert(_ action: WidgetAction, _ child: AnyView, owner: String) -> AnyView {
+    WidgetNotices.deviceButtonUnbound(designId: owner, action: action, log: DesignHub.log)
+    return child
+  }
+}
+
 struct DesignEntryView: View {
   @Environment(\.widgetFamily) private var family
   @Environment(\.colorScheme) private var colorScheme
@@ -458,30 +486,9 @@ struct DesignEntryView: View {
     case .calendarPrevious: intent = MoveCalendarIntent(configKey: entry.offsetKey, delta: -1, today: false)
     case .calendarNext: intent = MoveCalendarIntent(configKey: entry.offsetKey, delta: 1, today: false)
     case .calendarToday: intent = MoveCalendarIntent(configKey: entry.offsetKey, delta: 0, today: true)
-    case .deviceRun:
-      guard let command else { return inert(action, child) }
-      // `invalidatableContent` is iOS's own pending look (a dimmed pulse) until the next timeline; the hub holds the
-      // optimistic state (D1061), the widget invents none. A guarded command is the other TYPE: its static policy makes iOS ask for an unlocked phone.
-      if command.guarded { return AnyView(Button(intent: RunGuardedTileCommandIntent(command: command)) { child }.buttonStyle(.plain).invalidatableContent()) }
-      return AnyView(Button(intent: RunTileCommandIntent(command: command)) { child }.buttonStyle(.plain).invalidatableContent())
-    case .deviceOpen:
-      guard let command else { return inert(action, child) }
-      let scheme = Bundle.main.object(forInfoDictionaryKey: WidgetDeepLink.schemeKey) as? String ?? ""
-      guard let url = WidgetDeepLink.url(for: command, scheme: scheme) else { return inert(action, child) }
-      return AnyView(Link(destination: url) { child })
-    case .deviceRemote:
-      guard let command else { return inert(action, child) }
-      let scheme = Bundle.main.object(forInfoDictionaryKey: WidgetDeepLink.schemeKey) as? String ?? ""
-      guard let url = WidgetDeepLink.url(forRemoteOf: command, scheme: scheme) else { return inert(action, child) }
-      return AnyView(Link(destination: url) { child })
+    case .deviceRun, .deviceOpen, .deviceRemote: return DeviceButton.wrap(action, command, child, owner: entry.design?.id ?? "none")
     }
     return AnyView(Button(intent: intent) { child }.buttonStyle(.plain))
-  }
-
-  /// A device button with no command to run or open: drawn, never tappable, said once per design.
-  private func inert(_ action: WidgetAction, _ child: AnyView) -> AnyView {
-    WidgetNotices.deviceButtonUnbound(designId: entry.design?.id ?? "none", action: action, log: DesignHub.log)
-    return child
   }
 
   /// The tap: an App Intent button for a primary action a widget may run, the widget URL otherwise (which opens the

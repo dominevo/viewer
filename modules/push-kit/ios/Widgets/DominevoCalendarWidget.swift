@@ -205,10 +205,16 @@ struct CalendarProvider: AppIntentTimelineProvider {
   }
 }
 
+/// The margin the Calendar widget draws itself, from the token scale, after turning the system content margin off: less than the
+/// system's, still clear of the rounded corners.
+enum CalendarWidgetInset {
+  static let points = WidgetScale.space(.l)
+}
+
 struct DominevoCalendarWidget: Widget {
   nonisolated static let kind = "DominevoCalendar"
-  /// The same self-drawn margin as the Devices widgets: the system content margin is off, so the calendar grows into it.
-  nonisolated static let inset = DevicesWidgetInset.points
+  /// The system content margin is off, so the calendar draws its own.
+  nonisolated static let inset = CalendarWidgetInset.points
 
   var body: some WidgetConfiguration {
     AppIntentConfiguration(kind: Self.kind, intent: CalendarWidgetIntent.self, provider: CalendarProvider()) {

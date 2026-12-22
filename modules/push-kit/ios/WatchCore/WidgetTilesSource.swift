@@ -7,6 +7,10 @@ import Foundation
 // The `device-tiles` and `running` sources of the widget engine (planning#1399): the hub's common tile (the one every
 // surface draws, planning#1282) as items a tree repeats over. They live in WatchCore because the tile model does.
 
+public enum DevicesDensity: String, Codable, CaseIterable, Sendable {
+  case compact, extended
+}
+
 public enum WidgetTileItems {
   static func ink(_ tone: GlyphTone) -> WidgetInk {
     switch tone {
@@ -131,18 +135,13 @@ extension WidgetData {
   /// The data of a `device-tiles` or `running` source: one item per tile, under `<key>.items`.
   public func with(
     tilesFor source: WidgetSource, tiles: [WatchTile], now: Date, density: DevicesDensity = .compact, slot: String? = nil,
-    preferredLanguages: [String] = Locale.preferredLanguages, valueRows: [Int: [DeviceValueRow]] = [:], allControls: Bool = false
+    preferredLanguages: [String] = Locale.preferredLanguages, allControls: Bool = false
   ) -> WidgetData {
     var next = self
     let limit = min(source.limit ?? WidgetBounds.maxListLimit, WidgetBounds.maxListLimit + 1)
     let shown = Array(tiles.prefix(limit))
-    /// A composite device carries its values (planning#1418); beside one, every other device carries the fields its row or
-    /// cell binds. With no composite device nothing is added, and the items are the tile's own.
     func device(_ tile: WatchTile) -> WidgetItem {
-      let item = WidgetTileItems.item(tile, density: density, languages: preferredLanguages, slot: slot, allControls: allControls)
-      guard !valueRows.isEmpty else { return item }
-      guard case .device(let id) = tile.ref, let rows = valueRows[id] else { return DeviceValueRows.plain(item) }
-      return DeviceValueRows.apply(rows, to: item)
+      WidgetTileItems.item(tile, density: density, languages: preferredLanguages, slot: slot, allControls: allControls)
     }
     next.collections["\(source.key).items"] =
       source.kind == .running

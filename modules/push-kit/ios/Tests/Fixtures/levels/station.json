@@ -22,9 +22,9 @@
       "text": "Dry"
     },
     "value": {
-      "key": "vocab:test.7.2\u00b0",
+      "key": "vocab:test.7.2°",
       "params": {},
-      "text": "7.2\u00b0"
+      "text": "7.2°"
     },
     "stateAssumed": false,
     "primary": null,
@@ -139,7 +139,7 @@
         "path": "solarRadiation",
         "label": "Radiation",
         "format": {
-          "unit": "W/m\u00b2"
+          "unit": "W/m²"
         }
       }
     ],
@@ -321,6 +321,160 @@
               }
             ],
             "priority": 1
+          },
+          {
+            "kind": "column",
+            "space": "xs",
+            "children": [
+              {
+                "kind": "text",
+                "text": "Rain",
+                "size": "s",
+                "weight": "semibold",
+                "ink": "muted",
+                "lines": 1,
+                "keep": true
+              },
+              {
+                "kind": "row",
+                "space": "s",
+                "align": "center",
+                "children": [
+                  {
+                    "kind": "text",
+                    "text": "Rate",
+                    "size": "s",
+                    "ink": "muted",
+                    "lines": 1,
+                    "keep": true
+                  },
+                  {
+                    "kind": "spacer",
+                    "keep": true
+                  },
+                  {
+                    "kind": "value",
+                    "bind": "rainRate",
+                    "size": "s",
+                    "weight": "semibold",
+                    "keep": true
+                  }
+                ],
+                "priority": 1
+              },
+              {
+                "kind": "row",
+                "space": "s",
+                "align": "center",
+                "children": [
+                  {
+                    "kind": "text",
+                    "text": "Today",
+                    "size": "s",
+                    "ink": "muted",
+                    "lines": 1,
+                    "keep": true
+                  },
+                  {
+                    "kind": "spacer",
+                    "keep": true
+                  },
+                  {
+                    "kind": "value",
+                    "bind": "rainDaily",
+                    "size": "s",
+                    "weight": "semibold",
+                    "keep": true
+                  }
+                ],
+                "priority": 2
+              }
+            ],
+            "priority": 2
+          },
+          {
+            "kind": "value",
+            "bind": "pressure",
+            "size": "s",
+            "weight": "semibold",
+            "priority": 3
+          },
+          {
+            "kind": "value",
+            "bind": "stationHumidity",
+            "size": "s",
+            "weight": "semibold",
+            "priority": 4
+          },
+          {
+            "kind": "column",
+            "space": "xs",
+            "children": [
+              {
+                "kind": "text",
+                "text": "Sun",
+                "size": "s",
+                "weight": "semibold",
+                "ink": "muted",
+                "lines": 1,
+                "keep": true
+              },
+              {
+                "kind": "row",
+                "space": "s",
+                "align": "center",
+                "children": [
+                  {
+                    "kind": "text",
+                    "text": "UV",
+                    "size": "s",
+                    "ink": "muted",
+                    "lines": 1,
+                    "keep": true
+                  },
+                  {
+                    "kind": "spacer",
+                    "keep": true
+                  },
+                  {
+                    "kind": "value",
+                    "bind": "uv",
+                    "size": "s",
+                    "weight": "semibold",
+                    "keep": true
+                  }
+                ],
+                "priority": 1
+              },
+              {
+                "kind": "row",
+                "space": "s",
+                "align": "center",
+                "children": [
+                  {
+                    "kind": "text",
+                    "text": "Radiation",
+                    "size": "s",
+                    "ink": "muted",
+                    "lines": 1,
+                    "keep": true
+                  },
+                  {
+                    "kind": "spacer",
+                    "keep": true
+                  },
+                  {
+                    "kind": "value",
+                    "bind": "solarRadiation",
+                    "size": "s",
+                    "weight": "semibold",
+                    "keep": true
+                  }
+                ],
+                "priority": 2
+              }
+            ],
+            "priority": 5
           }
         ]
       },

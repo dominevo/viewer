@@ -334,6 +334,7 @@ struct WidgetDrawView: View {
     if box.pad != .none || box.padX != nil {
       out = AnyView(out.padding(.vertical, WidgetScale.space(box.pad)).padding(.horizontal, WidgetScale.space(box.padX ?? box.pad)))
     }
+    if let width = box.width { out = AnyView(out.frame(width: width)) }
     if let height = box.height { out = AnyView(out.frame(height: height)) }
     if let fill = box.fill {
       let base = color(fill).opacity(box.soft ? WidgetSoft.fillAlpha : 1)
@@ -576,8 +577,6 @@ struct WidgetDrawView: View {
           }
         case .chips(let chips):
           chipRows(chips, label: label, tone: tone, toneOn: toneOn)
-        case .slider(let fraction, let text, _):
-          sliderBar(fraction: fraction, text: text, label: label, tone: tone)
         }
       }
     }
@@ -597,22 +596,6 @@ struct WidgetDrawView: View {
     }
   }
 
-  /// A level slider, read only: the track, the fill to the value and the value. Without a value (the device has no read path
-  /// for it) the track is empty and the text is the dash, so the bar never claims a number nobody read.
-  private func sliderBar(fraction: Double?, text: String?, label: CGFloat, tone: DrawInk) -> some View {
-    HStack(spacing: 6) {
-      GeometryReader { box in
-        ZStack(alignment: .leading) {
-          Capsule().fill(palette.border.swiftUI)
-          if let fraction { Capsule().fill(color(tone)).frame(width: max(box.size.height, box.size.width * fraction)) }
-        }
-      }
-      .frame(height: 6)
-      Text(text ?? WidgetFormatter.dash).font(.system(size: label, weight: .semibold).monospacedDigit())
-        .foregroundStyle(palette.foregroundMuted.swiftUI).lineLimit(1)
-    }
-  }
-
   private static let labelShrink: CGFloat = 0.75
 
   private func control(_ button: DrawControlButton, side: CGFloat, label: CGFloat, tone: DrawInk, toneOn: DrawInk) -> AnyView {
@@ -628,8 +611,11 @@ struct WidgetDrawView: View {
     .frame(maxWidth: .infinity)
     // A segment is a soft tint of the tone; the selected one is the tone itself.
     .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(button.selected ? color(tone) : color(tone).opacity(WidgetSoft.fillAlpha)))
-    return action(.deviceRun, button.command, AnyView(face))
+    // A button with no command (a stepper whose value nobody read) is drawn dimmed.
+    return action(.deviceRun, button.command, AnyView(face.opacity(button.command == nil ? Self.disabledOpacity : 1)))
   }
+
+  private static let disabledOpacity = 0.4
 }
 
 /// What a widget's container is filled with: the camera's picture, the surface, or the accent tinted over it for a lit

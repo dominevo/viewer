@@ -31,6 +31,8 @@ public struct DrawBox: Equatable, Sendable {
   public var corner: DrawCorner = .standard
   /// A fixed height in points (a level's button), where a padding token cannot say it.
   public var height: Double?
+  /// A fixed width in points (a level's stepper button, which must not take a share of the strip).
+  public var width: Double?
   public var grow = false
   public var stretch = false
   public var dim = false
@@ -576,7 +578,13 @@ public struct WidgetInterpreter {
 
   private func valueText(_ bind: String, unit: String?, item: WidgetItem?) -> String {
     let key = bind.split(separator: ".").first.map(String.init) ?? bind
-    guard let source = design.source(key), let value = data.values[key] else { return text(of: field(bind, item: item)) }
+    guard let source = design.source(key), let value = data.values[key] else {
+      // A number the device's own record carries (a tile's level) is shown with the unit the design names.
+      if case .number(let number)? = field(bind, item: item), let unit, !unit.isEmpty {
+        return "\(WidgetFormatter.number(number, precision: nil, locale: locale)) \(unit)"
+      }
+      return text(of: field(bind, item: item))
+    }
     if let state = Self.stateWord(value) { return WidgetText.state(state, preferredLanguages: languages) }
     let format = WidgetFormat(unit: unit ?? source.format.unit, precision: source.format.precision)
     return WidgetFormatter.measurement(value, format: format, locale: locale)
@@ -614,8 +622,8 @@ public struct WidgetInterpreter {
             chips.map { chip in
               button(chip, selected: chip.selected || chip.id == selected || (current != nil && chip.id == current))
             })
-        case .slider(let valueBind, let min, let max, _, let unit, let command):
-          return slider(valueBind, min: min, max: max, unit: unit, command: command, item: item)
+        case .slider(let valueBind, let min, let max, let step, let buttonStep, let unit, let command):
+          return slider(valueBind, min: min, max: max, step: buttonStep ?? step, unit: unit, command: command, item: item)
         }
       }
     case nil: break
@@ -627,15 +635,21 @@ public struct WidgetInterpreter {
     return .controls(drawn, size: size, tone: ink(.tone, item: item), toneOn: ink(.toneOn, item: item))
   }
 
-  /// A level slider: the fraction and the text of the value its bind reads. No bind, or a bind that reads no number, is the
-  /// placeholder (nil fraction and text): the strip never shows a value nobody read.
-  private func slider(_ bind: String?, min: Double, max: Double, unit: String, command: WidgetCommand, item: WidgetItem?) -> DrawControl {
-    guard let bind, case .number(let value)? = field(bind, item: item), max > min else {
-      return .slider(fraction: nil, text: nil, command: command)
+  /// A level slider, drawn as `-` / `+`: each moves the value its bind reads by `step`, clamped to `min...max`, and carries
+  /// that number as its command's operand. A bind that reads no number (or none at all) leaves both buttons with no command: they
+  /// draw disabled, and a value nobody read is never made up.
+  private func slider(_ bind: String?, min: Double, max: Double, step: Double, unit: String, command: WidgetCommand, item: WidgetItem?) -> DrawControl {
+    var current: Double?
+    if let bind, case .number(let value)? = field(bind, item: item), max > min, step > 0 { current = value }
+    func move(_ id: String, _ icon: String, _ delta: Double) -> DrawControlButton {
+      let target = current.map { Swift.min(Swift.max($0 + delta, min), max) }
+      let run = target.map {
+        WidgetCommand(ref: command.ref, action: command.action, operand: .number($0), guarded: command.guarded, slot: command.slot, confirm: command.confirm)
+      }
+      return DrawControlButton(id: id, icon: icon, label: nil, command: run, selected: false)
     }
-    let fraction = Swift.min(Swift.max((value - min) / (max - min), 0), 1)
-    let shown = WidgetFormatter.number(value, precision: nil, locale: locale)
-    return .slider(fraction: fraction, text: unit.isEmpty ? shown : "\(shown) \(unit)", command: command)
+    let shown = current.map { WidgetFormatter.number($0, precision: nil, locale: locale) }.map { unit.isEmpty ? $0 : "\($0) \(unit)" }
+    return .stepper(minus: move("minus", "minus", -step), value: shown ?? WidgetFormatter.dash, plus: move("plus", "plus", step))
   }
 
   private func list(

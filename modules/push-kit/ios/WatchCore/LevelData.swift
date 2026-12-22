@@ -40,31 +40,20 @@ public struct LevelDevice {
   public var name: String { label ?? design.name }
 }
 
-/// The glyph of a tile action (`LEVEL_ACTION_ICONS` in the hub's `level-icons.ts`), by its catalogue key. An action this table
-/// does not name draws the neutral key; `scripts/check-level-action-icons.mjs` holds it to the catalog and, once the types pin exports it, to the hub's table; the table is the only place a Swift file names an action id for a glyph.
-enum LevelActionIcons {
-  static let fallback = "sliders-horizontal"
-  private static let keys: [String: String] = [
-    "turnOn": "power", "turnOff": "power", "lock": "lock", "unlock": "lock-open", "retry": "refresh-cw", "open": "arrow-up",
-    "close": "arrow-down", "stop": "square", "silence": "bell-off", "sound": "bell-ring", "feed": "utensils", "armAway": "shield",
-    "armHome": "house", "armNight": "moon", "disarm": "shield-off", "cancel": "x", "run": "play", "start": "play",
-    "resume": "play", "play": "play", "pause": "pause", "dock": "house", "snapshot": "camera",
-  ]
-
-  static func key(_ action: String) -> String { keys[action] ?? fallback }
-}
-
 enum LevelData {
   /// The hub's `device.open` action word (`WIDGET_COMMAND_OPEN_ACTION`): the command that opens the device's own page.
   static let openAction = "device.open"
 
-  /// The words the hub names a confirmation by (`TileConfirm`), as a command carries them.
-  static func confirmWord(_ confirm: WatchTileConfirm) -> String {
+  /// The words the hub names a confirmation by (`TileConfirm`), as a command carries them. A kind this build does not know has no
+  /// word: the device's page opens without a prompt, and nothing runs.
+  static func confirmWord(_ confirm: WatchTileConfirm) -> String? {
     switch confirm {
     case .unlock: return "unlock"
     case .disarm: return "disarm"
     case .garageOpen: return "garage-open"
-    case .other: return "confirm"
+    case .garageClose: return "garage-close"
+    case .siren: return "siren"
+    case .other: return nil
     }
   }
 
@@ -74,7 +63,7 @@ enum LevelData {
   static func primaryCommand(_ tile: WatchTile, slot: String?) -> (action: WidgetAction, command: WidgetCommand)? {
     guard let primary = tile.primary, !tile.primaryGated, case .device(let id) = tile.ref else { return nil }
     if primary.confirm != nil || primary.needsInput || primary.local {
-      let confirm = primary.confirm.map(confirmWord)
+      let confirm = primary.confirm.flatMap(confirmWord)
       return (.deviceOpen, WidgetCommand(ref: .device(id), action: openAction, slot: slot, confirm: confirm))
     }
     return (.deviceRun, WidgetCommand(ref: .device(id), action: primary.id, guarded: tile.guarded, slot: slot))
@@ -91,7 +80,7 @@ enum LevelData {
     if let primary = tile.primary {
       record["primary.id"] = .text(LevelActionIcons.key(primary.id))
       record["primary.label"] = .text(primary.label)
-      if let confirm = primary.confirm { record["primary.confirm"] = .text(confirmWord(confirm)) }
+      if let word = primary.confirm.flatMap(confirmWord) { record["primary.confirm"] = .text(word) }
       record["primary.needsInput"] = .flag(primary.needsInput)
       record["primary.local"] = .flag(primary.local)
     }

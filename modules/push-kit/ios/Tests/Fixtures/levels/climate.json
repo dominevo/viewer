@@ -22,9 +22,9 @@
       "text": "Heating"
     },
     "value": {
-      "key": "vocab:test.20.5\u00b0",
+      "key": "vocab:test.20.5°",
       "params": {},
-      "text": "20.5\u00b0"
+      "text": "20.5°"
     },
     "stateAssumed": false,
     "primary": {
@@ -43,7 +43,7 @@
       {
         "type": "setpoint",
         "value": 21,
-        "unit": "\u00b0C",
+        "unit": "°C",
         "min": 10,
         "max": 30,
         "step": 0.5
@@ -122,7 +122,7 @@
         "path": "target",
         "label": "Target",
         "format": {
-          "unit": "\u00b0C"
+          "unit": "°C"
         }
       }
     ],
@@ -291,9 +291,15 @@
           },
           {
             "kind": "controls",
-            "bind": "controls.extra.modes",
+            "bind": "controls.extra.setpoint",
             "size": "s",
             "priority": 1
+          },
+          {
+            "kind": "controls",
+            "bind": "controls.extra.modes",
+            "size": "s",
+            "priority": 2
           },
           {
             "kind": "column",
@@ -363,7 +369,7 @@
                 "priority": 2
               }
             ],
-            "priority": 2
+            "priority": 3
           }
         ]
       },
@@ -457,13 +463,13 @@
           {
             "kind": "controls",
             "bind": "controls.extra.setpoint",
-            "size": "m",
+            "size": "s",
             "priority": 1
           },
           {
             "kind": "controls",
             "bind": "controls.extra.modes",
-            "size": "m",
+            "size": "s",
             "priority": 2
           },
           {
@@ -702,7 +708,7 @@
       "min": 10,
       "max": 30,
       "step": 0.5,
-      "unit": "\u00b0C",
+      "unit": "°C",
       "command": {
         "ref": {
           "kind": "device",

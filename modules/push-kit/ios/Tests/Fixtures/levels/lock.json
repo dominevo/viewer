@@ -233,6 +233,13 @@
             "size": "s",
             "weight": "semibold",
             "priority": 1
+          },
+          {
+            "kind": "value",
+            "bind": "signal",
+            "size": "s",
+            "weight": "semibold",
+            "priority": 2
           }
         ]
       },

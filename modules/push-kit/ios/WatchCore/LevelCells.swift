@@ -62,16 +62,20 @@ enum LevelSmallCell {
       WidgetDraw.text(parts.headline, size: .xl, weight: .semibold, ink: .foreground, lines: 1, shrink: false),
       WidgetDraw.text(device.name, size: .title, weight: .semibold, ink: .foreground, lines: 1, shrink: false),
     ]
-    if let second = secondary(parts) { lines.append(LevelDraw.text(second, .label, .regular, .muted)) }
+    if let second = secondary(parts, room: room) { lines.append(LevelDraw.text(second, .label, .regular, .muted)) }
     if let actions = LevelActions.strip(parts.actions, room: room, metrics) { lines += [.spacer, actions] }
     return LevelDraw.cell(lines, metrics)
   }
 
-  /// The state when the headline is the value; else the first reading the design gives.
-  private static func secondary(_ parts: LevelParts) -> String? {
+  /// The state when the headline is the value; else the readings the design gives (the level, with its unit), dropped by
+  /// priority when the line is too long. A reading that read nothing is not there, and nor is its separator.
+  private static func secondary(_ parts: LevelParts, room: Double) -> String? {
     if parts.hasValueHeadline { return parts.stateText.isEmpty ? nil : parts.stateText }
-    guard let reading = parts.groups.lazy.compactMap({ $0.readings.first(where: \.isKnown) }).first else { return nil }
-    return [reading.label, reading.text].compactMap { $0 }.joined(separator: " ")
+    let size = WidgetScaleMetrics.text(.label)
+    let kept = LevelFit.fit(parts.segments.map { ($0.text, $0.meta) }, room: room, spacing: LevelFit.textWidth(" · ", points: size)) {
+      LevelFit.textWidth($0, points: size)
+    }
+    return kept.isEmpty ? nil : kept.joined(separator: " · ")
   }
 }
 
@@ -94,7 +98,6 @@ enum LevelMediumCell {
     return LevelDraw.row(items)
   }
 
-  // planning#1417: the M tree carries one group only, so the groups come from the L tree until the hub's M tree carries them.
   private static func boxes(_ groups: [LevelGroup], limit: Int, detailed: Bool) -> [WidgetDraw] {
     let shown = Array(groups.prefix(limit))
     return stride(from: 0, to: shown.count, by: LevelCell.groupColumns).map { start in

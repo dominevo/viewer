@@ -6,7 +6,7 @@ import XCTest
 /// The level interpreter (planning#1417), run on the hub projector's own output (`Tests/Fixtures/levels`): the primary is one
 /// button, a cover shows every action it has, a label-less fit goes icon only before an action drops, and nothing is invented.
 final class LevelInterpreterTests: XCTestCase {
-  static func device(_ name: String, values: [String: WidgetValue] = [:], label: String? = nil, slot: String? = nil, gated: Bool = false, primary: [String: Any] = [:], file: StaticString = #filePath)
+  static func device(_ name: String, values: [String: WidgetValue] = [:], label: String? = nil, slot: String? = nil, gated: Bool = false, primary: [String: Any] = [:], editTile: (inout [String: Any]) -> Void = { _ in }, file: StaticString = #filePath)
     throws -> LevelDevice
   {
     let url = URL(fileURLWithPath: "\(file)").deletingLastPathComponent().deletingLastPathComponent()
@@ -19,6 +19,10 @@ final class LevelInterpreterTests: XCTestCase {
     if !primary.isEmpty, var tile = root["tile"] as? [String: Any], var own = tile["primary"] as? [String: Any] {
       own.merge(primary) { _, new in new }
       tile["primary"] = own
+      root["tile"] = tile
+    }
+    if var tile = root["tile"] as? [String: Any] {
+      editTile(&tile)
       root["tile"] = tile
     }
     func part(_ key: String) throws -> Data { try JSONSerialization.data(withJSONObject: try XCTUnwrap(root[key])) }
@@ -47,6 +51,11 @@ final class LevelInterpreterTests: XCTestCase {
     nodes(draw).compactMap { if case .button(let action, let command, let face) = $0 { return (action, command, face) } else { return nil } }
   }
 
+  /// The buttons that are not a stepper's `-` / `+`: the actions of the design.
+  private func actions(_ draw: WidgetDraw) -> [(WidgetAction, WidgetCommand?, WidgetDraw)] {
+    buttons(draw).filter { Set(iconKeys($0.2)).isDisjoint(with: ["minus", "plus"]) }
+  }
+
   private func texts(_ draw: WidgetDraw) -> [String] {
     nodes(draw).compactMap { if case .text(let text, _, _, _, _, _) = $0 { return text } else { return nil } }
   }
@@ -57,7 +66,7 @@ final class LevelInterpreterTests: XCTestCase {
 
   func testPrimaryIsOneRunButtonWithTheCatalogueIcon() throws {
     let light = try Self.device("light", slot: "slot-1")
-    let found = buttons(draw(light, .row))
+    let found = actions(draw(light, .row))
     XCTAssertEqual(found.count, 1)
     XCTAssertEqual(found[0].0, .deviceRun)
     XCTAssertEqual(found[0].1?.slot, "slot-1")
@@ -69,7 +78,7 @@ final class LevelInterpreterTests: XCTestCase {
     for flag in ["needsInput", "local"] {
       let light = try Self.device("light", slot: "slot-1", primary: [flag: true])
       for cell in [LevelCell.row, .small, .tap] {
-        let found = buttons(draw(light, cell))
+        let found = actions(draw(light, cell))
         XCTAssertEqual(found.count, 1, "\(flag) \(cell)")
         XCTAssertEqual(found[0].0, .deviceOpen, "\(flag) \(cell)")
         XCTAssertEqual(found[0].1?.action, LevelData.openAction, "\(flag) \(cell)")
@@ -85,19 +94,19 @@ final class LevelInterpreterTests: XCTestCase {
 
   func testAConfirmedPrimaryOpensTheDeviceInsteadOfRunning() throws {
     let lock = try Self.device("lock")
-    let found = buttons(draw(lock, .row))
+    let found = actions(draw(lock, .row))
     XCTAssertEqual(found.count, 1)
     XCTAssertEqual(found[0].0, .deviceOpen)
     XCTAssertEqual(found[0].1?.action, LevelData.openAction)
   }
 
   func testAGatedPrimaryDrawsNoButton() throws {
-    XCTAssertTrue(buttons(draw(try Self.device("light", gated: true), .row)).isEmpty)
+    XCTAssertTrue(actions(draw(try Self.device("light", gated: true), .row)).isEmpty)
   }
 
   func testACoverShowsEveryActionItHas() throws {
     let cover = try Self.device("cover")
-    let found = buttons(draw(cover, .row, width: 364))
+    let found = actions(draw(cover, .row, width: 364))
     XCTAssertEqual(found.count, 3)
     XCTAssertEqual(Set(found.compactMap { $0.1?.action }).count, 3)
     XCTAssertEqual(iconKeys(.stack(axis: .row, space: .none, align: .start, box: DrawBox(), children: found.map { $0.2 })).count, 3)

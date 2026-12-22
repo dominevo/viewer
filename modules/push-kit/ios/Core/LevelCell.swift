@@ -7,7 +7,7 @@ import Foundation
 public enum LevelCell: String, CaseIterable, Sendable {
   /// The small widget: icon, headline, name, one secondary line and the primary control.
   case small
-  /// The medium tile with every group: the header, the extras and up to six group boxes in three columns. Two grid rows tall.
+  /// The medium tile with every group: the header, the extras (up to two) and up to six group boxes in three columns. Two grid rows tall.
   case mediumFull
   /// The medium tile in one grid row: the header and up to three group boxes.
   case mediumStrip
@@ -20,8 +20,7 @@ public enum LevelCell: String, CaseIterable, Sendable {
   public var tree: WidgetSizeClass {
     switch self {
     case .small: return .s
-    case .mediumFull: return .l
-    case .mediumStrip: return .m
+    case .mediumFull, .mediumStrip: return .m
     case .row, .tap: return .row
     }
   }

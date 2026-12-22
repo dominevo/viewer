@@ -1,7 +1,7 @@
 /**
  * RootProviders mounts ABOVE ConnectionProvider (that one lives in app/(app)/_layout.tsx). A component it renders
  * that calls useConnection() throws on mount, and the root error boundary then replaces EVERY screen with the error
- * page — 0.1.187 shipped exactly that with DeviceValueCatalogBridge. This reads the components RootProviders imports
+ * page (0.1.187 shipped exactly that). This reads the components RootProviders imports
  * and refuses any whose module calls useConnection().
  */
 import { readFileSync, existsSync } from 'node:fs'

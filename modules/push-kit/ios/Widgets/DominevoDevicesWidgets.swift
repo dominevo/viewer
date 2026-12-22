@@ -2,12 +2,11 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-/// The three Devices widgets (planning#1399, phase 3): Device (one device), Devices grid and Devices list. Each is a
-/// preset of the widget engine (`WidgetDevicesPresets`): the configuration below only picks the preset's options, the
-/// same interpreter that draws every design draws them, and a tap on a device runs through the command intents of
-/// `DominevoDevicesWidget.swift`. Intent titles are build-time literals, translated through this extension's
-/// Localizable.strings (the push-kit plugin writes them from the locale catalogs; a spec checks every literal is in
-/// the table). The accent and background are the calendar's own options.
+/// The three Devices widgets (planning#1417): Device (one device), Devices grid and Devices list. Each device is drawn from the
+/// level design the hub gives it (`getDeviceDesigns`) by `LevelInterpreter`, at a fixed cell size in a `LevelGrid`
+/// (`LevelWidgetPlan` says which cells), and a tap runs through the command intents of `DominevoDevicesWidget.swift`.
+/// Intent titles are build-time literals, translated through this extension's Localizable.strings (the push-kit plugin writes
+/// them from the locale catalogs; a spec checks every literal is in the table). The background is the calendar's own option.
 
 // MARK: Configuration
 
@@ -19,7 +18,7 @@ enum DevicesDensityOption: String, AppEnum {
     .compact: "Compact", .extended: "Extended",
   ]
 
-  var value: DevicesDensity { self == .compact ? .compact : .extended }
+  var value: LevelWidgetDensity { self == .compact ? .compact : .extended }
 }
 
 /// A picked device. Its id is `<slot>:<deviceId>` (`DevicePick`): the id names the hub it was picked on, so a widget
@@ -230,24 +229,20 @@ struct DeviceQuery: EntityQuery, EntityStringQuery {
 struct DevicesWidgetIntent: WidgetConfigurationIntent {
   static let title: LocalizedStringResource = "Devices widget"
 
-  @Parameter(title: "Title", default: "") var name: String
   @Parameter(title: "Server", description: "Which server the widget reads. Unset: the one the app uses.")
   var server: ServerEntity?
   @Parameter(title: "Filter by container", description: "Only narrows the device list offered below; it does not change what the widget shows.")
   var container: ContainerEntity?
   @Parameter(title: "Devices") var devices: [DeviceEntity]?
   @Parameter(title: "Density", default: .extended) var density: DevicesDensityOption
-  @Parameter(title: "Accent", default: .dominevo) var accent: CalendarAccentOption
   @Parameter(title: "Background", default: .system) var background: CalendarBackgroundOption
 
   static var parameterSummary: some ParameterSummary {
     Summary {
-      \.$name
       \.$server
       \.$container
       \.$devices
       \.$density
-      \.$accent
       \.$background
     }
   }
@@ -263,7 +258,6 @@ struct DeviceWidgetIntent: WidgetConfigurationIntent {
   @Parameter(title: "Filter by container", description: "Only narrows the device list offered below; it does not change what the widget shows.")
   var container: ContainerEntity?
   @Parameter(title: "Device") var device: DeviceEntity?
-  @Parameter(title: "Accent", default: .dominevo) var accent: CalendarAccentOption
   @Parameter(title: "Background", default: .system) var background: CalendarBackgroundOption
 
   init() {}
@@ -271,34 +265,39 @@ struct DeviceWidgetIntent: WidgetConfigurationIntent {
 
 // MARK: Timeline
 
-extension DevicesWidgetKind {
-  /// The `WidgetCenter` kind of the widget that shows this one.
-  var widgetKind: String {
-    switch self {
-    case .single: DominevoDeviceWidget.kind
-    case .grid: DominevoDevicesGridWidget.kind
-    case .list: DominevoDevicesListWidget.kind
-    }
+/// One refresh of a Devices widget: the cells already drawn at their fixed size, or the words that say why there are none.
+struct LevelEntry: TimelineEntry {
+  let date: Date
+  let grid: LevelGrid
+  let cells: [LevelGridCell]
+  /// Why nothing is drawn ("pick devices", "unavailable"); nil when a device is.
+  let hint: String?
+  /// The role whose fill tints the whole widget; nil is the system background.
+  let background: CalendarTint?
+
+  static func placeholder(_ frame: CGSize) -> LevelEntry {
+    LevelEntry(date: Date(), grid: LevelGrid(width: frame.width, height: frame.height, columns: 1, rows: 1), cells: [], hint: nil, background: nil)
   }
 }
 
 enum DevicesTimeline {
-  /// Reads the tiles the picks name and builds the one entry. Only the picks of the widget's own server are read (a pick of
-  /// another hub is refused and logged, nothing is asked of the hub for it) and every command is stamped with that hub.
-  /// An empty list is said in words: "pick devices" when nothing is picked, "unavailable" when none could be shown;
-  /// both are logged (counts only).
+  static func size(_ family: WidgetFamily) -> LevelWidgetSize {
+    switch family {
+    case .systemMedium: return .medium
+    case .systemLarge, .systemExtraLarge: return .large
+    default: return .small
+    }
+  }
+
+  /// Reads the tiles, the designs and the values of the picks and draws each in its cell. Only the picks of the widget's own server
+  /// are read (a pick of another hub is refused and logged, nothing is asked of the hub for it) and every command is stamped with
+  /// that hub. An empty widget says why in words, and the reason is logged (counts only).
   static func build(
-    kind: DevicesWidgetKind, server: String? = nil, title: String, picks: [String], density: DevicesDensity, accent: CalendarTint,
-    background: CalendarTint?, family: WidgetFamily
-  ) async -> Timeline<DesignEntry> {
+    kind: LevelWidgetKind, server: String?, picks: [String], density: LevelWidgetDensity, background: CalendarTint?, family: WidgetFamily,
+    frame: CGSize
+  ) async -> Timeline<LevelEntry> {
     let now = Date()
-    let sizeClass = DesignTimeline.sizeClass(family)
-    // The app builds the value catalogue only for the devices the installed widgets show.
-    DeviceWidgetPicksStore.appGroup()?.record(kind: kind.widgetKind, picks: picks, now: now)
-    var shown: [Int] = []
-    var tiles: [WatchTile] = []
-    var slot: String?
-    var valueSource = HubWidgetValueSource(credentials: nil)
+    var devices: [LevelDevice] = []
     if picks.isEmpty {
       DesignHub.log.info("devices widget nothing picked", ["kind": kind.rawValue])
     } else {
@@ -306,88 +305,96 @@ enum DevicesTimeline {
       if access == nil {
         DesignHub.log.warning("devices widget no credential", ["kind": kind.rawValue, "server": server == nil ? "active" : "picked"])
       }
-      slot = access?.slot
-      valueSource = HubWidgetValueSource(credentials: access?.credentials)
-      let read = await DevicesTilesRead.read(
-        picks: picks, signedInSlot: slot, source: HubWidgetTilesSource(credentials: access?.credentials), log: DesignHub.log)
-      shown = read.deviceIds
-      tiles = read.tiles
-      if tiles.count < shown.count {
-        DesignHub.log.warning("devices widget tiles missing", ["kind": kind.rawValue, "picked": shown.count, "read": tiles.count])
-      }
+      devices = await LevelDevicesRead.read(
+        picks: picks, signedInSlot: access?.slot, tiles: HubWidgetTilesSource(credentials: access?.credentials),
+        values: HubWidgetValueSource(credentials: access?.credentials, onCredentialRefused: access?.onRefused),
+        designs: { ids in
+          guard let slot = access?.slot else { return [:] }
+          return await LevelDesignsRead.read(credentials: access?.credentials, deviceIds: ids, slot: slot, cache: LevelDesignCache.appGroup())
+        }, log: DesignHub.log)
     }
-    // Every composite device carries its values (planning#1418), read like the engine's `value` node reads one. A device
-    // with one value, or no catalogue, keeps the tile; none composite draws the layouts as they were.
-    let plain = WidgetDevicesOptions(title: title, deviceIds: shown, density: density, accent: accent, background: background)
-    var valueRows: [Int: [DeviceValueRow]] = [:]
-    if !tiles.isEmpty {
-      valueRows = await DeviceValueRows.collect(
-        deviceIds: shown, kind: kind, size: sizeClass, options: plain, slot: slot,
-        catalog: DeviceValueCatalogStore.appGroup()?.load() ?? DeviceValueCatalogFile(),
-        source: valueSource, log: DesignHub.log)
+    let plan = LevelWidgetPlan.make(kind: kind, density: density, size: size(family), frame: frame, devices: devices.count)
+    let cells = zip(devices, plan.slots).map { device, cell in
+      LevelGridCell(
+        cell: cell, span: 1,
+        draw: LevelInterpreter.draw(device, cell: cell, width: plan.grid.cellWidth(), height: plan.grid.cellHeight(cell)))
     }
-    let options = WidgetDevicesOptions(
-      title: title, deviceIds: shown, density: density, accent: accent, background: background, compositeValues: !valueRows.isEmpty)
-    let design = WidgetDevicesPresets.design(kind: kind, options: options)
-    var data = WidgetData()
-    if let source = design.sources.first {
-      data = data.with(tilesFor: source, tiles: tiles, now: now, density: density, slot: slot, valueRows: valueRows,
-        allControls: kind == .single && sizeClass == .large)
-    }
-    data = data.with(devicesHint: picks.isEmpty ? WidgetText.devicesPick() : WidgetText.devicesUnavailable())
     DesignHub.log.flush()
-    data.backdrop = background?.role
-    let entry = DesignEntry(date: now, design: design, data: data, sizeClass: sizeClass)
+    let hint = cells.isEmpty ? (picks.isEmpty ? WidgetText.devicesPick() : WidgetText.devicesUnavailable()) : nil
+    let entry = LevelEntry(date: now, grid: plan.grid, cells: cells, hint: hint, background: background)
     return Timeline(entries: [entry], policy: .after(now.addingTimeInterval(DesignTimeline.refreshInterval)))
   }
 }
 
 /// The group widgets (grid, list) share one configuration and one provider; the kind is the provider's.
 struct DevicesGroupProvider: AppIntentTimelineProvider {
-  let kind: DevicesWidgetKind
+  let kind: LevelWidgetKind
 
-  func placeholder(in context: Context) -> DesignEntry { DesignEntry(date: Date(), design: nil) }
+  func placeholder(in context: Context) -> LevelEntry { .placeholder(context.displaySize) }
 
-  func snapshot(for configuration: DevicesWidgetIntent, in context: Context) async -> DesignEntry {
+  func snapshot(for configuration: DevicesWidgetIntent, in context: Context) async -> LevelEntry {
     await timeline(for: configuration, in: context).entries[0]
   }
 
-  func timeline(for configuration: DevicesWidgetIntent, in context: Context) async -> Timeline<DesignEntry> {
+  func timeline(for configuration: DevicesWidgetIntent, in context: Context) async -> Timeline<LevelEntry> {
     await DevicesTimeline.build(
-      kind: kind, server: configuration.server?.id, title: configuration.name, picks: configuration.devices?.map(\.id) ?? [], density: configuration.density.value,
-      accent: configuration.accent.tint, background: configuration.background.tint, family: context.family)
+      kind: kind, server: configuration.server?.id, picks: configuration.devices?.map(\.id) ?? [], density: configuration.density.value,
+      background: configuration.background.tint, family: context.family, frame: context.displaySize)
   }
 }
 
 struct DeviceProvider: AppIntentTimelineProvider {
-  func placeholder(in context: Context) -> DesignEntry { DesignEntry(date: Date(), design: nil) }
+  func placeholder(in context: Context) -> LevelEntry { .placeholder(context.displaySize) }
 
-  func snapshot(for configuration: DeviceWidgetIntent, in context: Context) async -> DesignEntry {
+  func snapshot(for configuration: DeviceWidgetIntent, in context: Context) async -> LevelEntry {
     await timeline(for: configuration, in: context).entries[0]
   }
 
-  func timeline(for configuration: DeviceWidgetIntent, in context: Context) async -> Timeline<DesignEntry> {
+  func timeline(for configuration: DeviceWidgetIntent, in context: Context) async -> Timeline<LevelEntry> {
     await DevicesTimeline.build(
-      kind: .single, server: configuration.server?.id, title: "", picks: configuration.device.map { [$0.id] } ?? [], density: .extended,
-      accent: configuration.accent.tint, background: configuration.background.tint, family: context.family)
+      kind: .device, server: configuration.server?.id, picks: configuration.device.map { [$0.id] } ?? [], density: .extended,
+      background: configuration.background.tint, family: context.family, frame: context.displaySize)
+  }
+}
+
+// MARK: View
+
+struct LevelEntryView: View {
+  @Environment(\.colorScheme) private var colorScheme
+  let entry: LevelEntry
+
+  var body: some View {
+    Group {
+      if let hint = entry.hint {
+        Text(hint).font(.footnote).padding(LevelGrid.marginSide)
+      } else {
+        LevelGridView(grid: entry.grid, cells: entry.cells) { action, command, child in
+          DeviceButton.wrap(action, command, child, owner: "devices-widget")
+        }
+      }
+    }
+    .containerBackground(for: .widget) { backdrop }
+  }
+
+  /// The surface, or the chosen role's fill mixed over it.
+  @ViewBuilder private var backdrop: some View {
+    let palette = (colorScheme == .light ? PaletteScheme.light : PaletteScheme.dark).palette
+    if let role = entry.background?.role {
+      role.color(in: palette).mixed(over: palette.surface, amount: WidgetBackdrop.litFill).swiftUI
+    } else {
+      palette.surface.swiftUI
+    }
   }
 }
 
 // MARK: Widgets
 
-/// The margin the Devices widgets draw themselves, from the token scale, after turning the system content margin off: less
-/// than the system's, still clear of the rounded corners.
-enum DevicesWidgetInset {
-  static let points = WidgetScale.space(.l)
-}
-
 struct DominevoDeviceWidget: Widget {
   nonisolated static let kind = "DominevoDevice"
-  nonisolated static let inset = DevicesWidgetInset.points
 
   var body: some WidgetConfiguration {
     AppIntentConfiguration(kind: Self.kind, intent: DeviceWidgetIntent.self, provider: DeviceProvider()) {
-      DesignEntryView(entry: $0, inset: Self.inset)
+      LevelEntryView(entry: $0)
     }
     .contentMarginsDisabled()
     .configurationDisplayName("Device")
@@ -398,11 +405,10 @@ struct DominevoDeviceWidget: Widget {
 
 struct DominevoDevicesGridWidget: Widget {
   nonisolated static let kind = "DominevoDevicesGrid"
-  nonisolated static let inset = DevicesWidgetInset.points
 
   var body: some WidgetConfiguration {
     AppIntentConfiguration(kind: Self.kind, intent: DevicesWidgetIntent.self, provider: DevicesGroupProvider(kind: .grid)) {
-      DesignEntryView(entry: $0, inset: Self.inset)
+      LevelEntryView(entry: $0)
     }
     .contentMarginsDisabled()
     .configurationDisplayName("Devices grid")
@@ -413,11 +419,10 @@ struct DominevoDevicesGridWidget: Widget {
 
 struct DominevoDevicesListWidget: Widget {
   nonisolated static let kind = "DominevoDevicesList"
-  nonisolated static let inset = DevicesWidgetInset.points
 
   var body: some WidgetConfiguration {
     AppIntentConfiguration(kind: Self.kind, intent: DevicesWidgetIntent.self, provider: DevicesGroupProvider(kind: .list)) {
-      DesignEntryView(entry: $0, inset: Self.inset)
+      LevelEntryView(entry: $0)
     }
     .contentMarginsDisabled()
     .configurationDisplayName("Devices list")

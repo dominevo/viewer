@@ -323,6 +323,76 @@
               }
             ],
             "priority": 1
+          },
+          {
+            "kind": "column",
+            "space": "xs",
+            "children": [
+              {
+                "kind": "text",
+                "text": "Electrical",
+                "size": "s",
+                "weight": "semibold",
+                "ink": "muted",
+                "lines": 1,
+                "keep": true
+              },
+              {
+                "kind": "row",
+                "space": "s",
+                "align": "center",
+                "children": [
+                  {
+                    "kind": "text",
+                    "text": "Voltage",
+                    "size": "s",
+                    "ink": "muted",
+                    "lines": 1,
+                    "keep": true
+                  },
+                  {
+                    "kind": "spacer",
+                    "keep": true
+                  },
+                  {
+                    "kind": "value",
+                    "bind": "voltage",
+                    "size": "s",
+                    "weight": "semibold",
+                    "keep": true
+                  }
+                ],
+                "priority": 1
+              },
+              {
+                "kind": "row",
+                "space": "s",
+                "align": "center",
+                "children": [
+                  {
+                    "kind": "text",
+                    "text": "Current",
+                    "size": "s",
+                    "ink": "muted",
+                    "lines": 1,
+                    "keep": true
+                  },
+                  {
+                    "kind": "spacer",
+                    "keep": true
+                  },
+                  {
+                    "kind": "value",
+                    "bind": "current",
+                    "size": "s",
+                    "weight": "semibold",
+                    "keep": true
+                  }
+                ],
+                "priority": 2
+              }
+            ],
+            "priority": 2
           }
         ]
       },

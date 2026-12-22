@@ -22,9 +22,9 @@
       "text": "Normal"
     },
     "value": {
-      "key": "vocab:test.21.4\u00b0",
+      "key": "vocab:test.21.4°",
       "params": {},
-      "text": "21.4\u00b0"
+      "text": "21.4°"
     },
     "stateAssumed": false,
     "primary": null,
@@ -203,6 +203,20 @@
             "size": "s",
             "weight": "semibold",
             "priority": 1
+          },
+          {
+            "kind": "value",
+            "bind": "battery",
+            "size": "s",
+            "weight": "semibold",
+            "priority": 2
+          },
+          {
+            "kind": "value",
+            "bind": "signal",
+            "size": "s",
+            "weight": "semibold",
+            "priority": 3
           }
         ]
       },

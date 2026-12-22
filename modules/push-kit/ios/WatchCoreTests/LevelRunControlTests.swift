@@ -39,7 +39,7 @@ final class LevelRunControlTests: XCTestCase {
       default: return []
       }
     }
-    return commands(drawn)
+    return commands(drawn).filter { $0.action.hasPrefix("control:") }
   }
 
   private func body(_ request: URLRequest) throws -> [String: Any] {

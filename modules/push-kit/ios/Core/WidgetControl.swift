@@ -65,9 +65,12 @@ public enum WidgetControl: Equatable, Sendable, Codable {
   case chips([WidgetControlButton], selected: String?, selectedBind: String? = nil)
   /// A level slider (planning#1417): `valueBind` is the item path of the current value, absent when the device has no read
   /// path for it, and then the slider draws a placeholder, never a made-up value.
-  case slider(valueBind: String?, min: Double, max: Double, step: Double, unit: String, command: WidgetCommand)
+  /// It is drawn as - / + buttons that move the value by `buttonStep` (the `step` when absent), clamped to `min...max`.
+  case slider(valueBind: String?, min: Double, max: Double, step: Double, buttonStep: Double? = nil, unit: String, command: WidgetCommand)
 
-  private enum Key: String, CodingKey { case kind, buttons, minus, value, plus, chips, selected, selectedBind, valueBind, min, max, step, unit, command }
+  private enum Key: String, CodingKey {
+    case kind, buttons, minus, value, plus, chips, selected, selectedBind, valueBind, min, max, step, buttonStep, unit, command
+  }
 
   /// An unknown kind or an unreadable item throws: `WidgetControlList` drops that one control and keeps the rest.
   public init(from decoder: Decoder) throws {
@@ -87,6 +90,7 @@ public enum WidgetControl: Equatable, Sendable, Codable {
       self = .slider(
         valueBind: (try? container.decodeIfPresent(String.self, forKey: .valueBind)) ?? nil, min: try container.decode(Double.self, forKey: .min),
         max: try container.decode(Double.self, forKey: .max), step: try container.decode(Double.self, forKey: .step),
+        buttonStep: (try? container.decodeIfPresent(Double.self, forKey: .buttonStep)) ?? nil,
         unit: try container.decode(String.self, forKey: .unit), command: command.stamped(slot: nil))
     case let other:
       throw DecodingError.dataCorruptedError(forKey: .kind, in: container, debugDescription: "unknown control kind \(other)")
@@ -109,8 +113,9 @@ public enum WidgetControl: Equatable, Sendable, Codable {
       try container.encode(chips, forKey: .chips)
       try container.encodeIfPresent(selected, forKey: .selected)
       try container.encodeIfPresent(selectedBind, forKey: .selectedBind)
-    case .slider(let valueBind, let min, let max, let step, let unit, let command):
+    case .slider(let valueBind, let min, let max, let step, let buttonStep, let unit, let command):
       try container.encode("slider", forKey: .kind)
+      try container.encodeIfPresent(buttonStep, forKey: .buttonStep)
       try container.encodeIfPresent(valueBind, forKey: .valueBind)
       try container.encode(min, forKey: .min)
       try container.encode(max, forKey: .max)
@@ -170,8 +175,6 @@ public enum DrawControl: Equatable, Sendable {
   case buttons([DrawControlButton])
   case stepper(minus: DrawControlButton, value: String, plus: DrawControlButton)
   case chips([DrawControlButton])
-  /// A level slider: `fraction` 0...1 and the value as text, both nil while the device has no value to show (a placeholder).
-  case slider(fraction: Double?, text: String?, command: WidgetCommand)
 }
 
 extension WidgetControlButton {
@@ -189,8 +192,8 @@ extension WidgetControl {
     case .stepper(let minus, let value, let plus): return .stepper(minus: minus.stamped(slot: slot), value: value, plus: plus.stamped(slot: slot))
     case .chips(let chips, let selected, let selectedBind):
       return .chips(chips.map { $0.stamped(slot: slot) }, selected: selected, selectedBind: selectedBind)
-    case .slider(let valueBind, let min, let max, let step, let unit, let command):
-      return .slider(valueBind: valueBind, min: min, max: max, step: step, unit: unit, command: command.stamped(slot: slot))
+    case .slider(let valueBind, let min, let max, let step, let buttonStep, let unit, let command):
+      return .slider(valueBind: valueBind, min: min, max: max, step: step, buttonStep: buttonStep, unit: unit, command: command.stamped(slot: slot))
     }
   }
 }

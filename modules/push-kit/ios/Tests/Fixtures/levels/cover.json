@@ -201,12 +201,26 @@
             "keep": true
           },
           {
+            "kind": "value",
+            "bind": "tile.secondary.position.value",
+            "unit": "%",
+            "size": "s",
+            "ink": "muted",
+            "priority": 1
+          },
+          {
             "kind": "text",
             "bind": "design.name",
             "size": "s",
             "weight": "medium",
             "lines": 1,
             "shrink": true
+          },
+          {
+            "kind": "controls",
+            "bind": "controls.extra.position",
+            "size": "s",
+            "priority": 10
           }
         ]
       },
@@ -336,11 +350,17 @@
             "keep": true
           },
           {
+            "kind": "controls",
+            "bind": "controls.extra.position",
+            "size": "s",
+            "priority": 1
+          },
+          {
             "kind": "value",
             "bind": "battery",
             "size": "s",
             "weight": "semibold",
-            "priority": 1
+            "priority": 2
           }
         ]
       },
@@ -479,7 +499,7 @@
           {
             "kind": "controls",
             "bind": "controls.extra.position",
-            "size": "m",
+            "size": "s",
             "priority": 1
           },
           {
@@ -534,11 +554,19 @@
                   },
                   {
                     "kind": "value",
+                    "bind": "tile.secondary.position.value",
+                    "unit": "%",
+                    "size": "s",
+                    "ink": "muted",
+                    "priority": 1
+                  },
+                  {
+                    "kind": "value",
                     "bind": "battery",
                     "size": "s",
                     "weight": "semibold",
                     "ink": "muted",
-                    "priority": 1
+                    "priority": 2
                   }
                 ]
               }
@@ -628,6 +656,13 @@
             },
             "slot": "action",
             "keep": true
+          },
+          {
+            "kind": "controls",
+            "bind": "controls.extra.position",
+            "size": "s",
+            "priority": 10,
+            "slot": "action"
           }
         ]
       }
@@ -672,7 +707,8 @@
           "deviceId": 104
         },
         "action": "setPosition"
-      }
+      },
+      "buttonStep": 10
     }
   }
 }
