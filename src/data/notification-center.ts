@@ -125,6 +125,10 @@ export const NcSystemEventKindSchema = z.enum([
   //
   // Neither has a paired "recovered" kind — that is deliberate on the hub.
   'node-inference-unavailable',
+  // planning#1424: a node whose video decode is wedged (sessions end with no
+  // first frame although packets arrived); excluded from placement with a
+  // backoff, one notice per episode, no recovered kind.
+  'node-decode-failed',
   'detection-blind',
   // D907: constant motion with no subject (weather, foliage, IR noise) — its
   // own paired class, never reported as `detection-blind`.

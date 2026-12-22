@@ -1209,6 +1209,7 @@
             "node-restarting": "Node restarting",
             "node-updating": "Node updating (restart imminent)",
             "node-inference-unavailable": "Node has no usable inference device",
+            "node-decode-failed": "Node cannot decode video",
             "detection-blind": "Motion for 10+ minutes, detector found nothing",
             "motion-noisy": "Camera seeing motion without a subject",
             "motion-calm": "Motion calmed down",

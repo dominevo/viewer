@@ -1209,6 +1209,7 @@
             "node-restarting": "Nodo in riavvio",
             "node-updating": "Nodo in aggiornamento (riavvio imminente)",
             "node-inference-unavailable": "Nodo senza dispositivi di inferenza utilizzabili",
+            "node-decode-failed": "Il nodo non riesce a decodificare il video",
             "detection-blind": "Movimento da 10+ minuti, rilevatore senza output",
             "motion-noisy": "Telecamera con movimento senza soggetto",
             "motion-calm": "Movimento tornato calmo",
