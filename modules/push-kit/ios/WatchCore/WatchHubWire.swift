@@ -48,7 +48,7 @@ public struct WatchPairingRecord: Codable, Equatable {
   public var credential: WatchCredential
   /// The id the phone knows this hub by (the grant's `hubKey`): how the phone's favourites and its "forget this hub"
   /// find this record. Nil when the phone did not name one.
-  public let phoneKey: String?
+  public var phoneKey: String?
 
   public init(
     deviceId: Int, hubId: String, hubName: String, hubBase: String, mediaBase: WatchMediaBase,

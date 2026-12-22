@@ -16,6 +16,18 @@ private final class MemoryVault: WatchPairingVault {
   func remove(_ account: String) { items[account] = nil }
 }
 
+private final class RefusingVault: WatchPairingVault {
+  var items: [String: Data] = [:]
+  var refusing = true
+  func read(_ account: String) -> Data? { items[account] }
+  func write(_ data: Data, account: String) -> Bool {
+    guard !refusing else { return false }
+    items[account] = data
+    return true
+  }
+  func remove(_ account: String) { items[account] = nil }
+}
+
 final class WatchPairingBookTests: XCTestCase {
   private func record(_ hubId: String, name: String = "", base: String, token: String, phoneKey: String? = nil) -> WatchPairingRecord {
     WatchPairingRecord(
@@ -118,12 +130,6 @@ final class WatchPairingBookTests: XCTestCase {
   }
 
   func testTheOldItemIsLeftWhenTheListCannotBeKept() throws {
-    final class RefusingVault: WatchPairingVault {
-      var items: [String: Data] = [:]
-      func read(_ account: String) -> Data? { items[account] }
-      func write(_ data: Data, account: String) -> Bool { false }
-      func remove(_ account: String) { items[account] = nil }
-    }
     let vault = RefusingVault()
     vault.items[WatchKeychainNames.legacyPairingAccount] = try JSONEncoder().encode(hubA)
     XCTAssertEqual(WatchPairingKeeper(vault: vault).load().active?.hubId, "hub-a")
@@ -139,12 +145,12 @@ final class WatchPairingBookTests: XCTestCase {
     var favourites = WatchFavouritesBook()
     favourites.receive(WatchFavouritesSnapshot(ids: [101, 102], applied: [], hub: "srv-a"), now: 1)
     favourites.receive(WatchFavouritesSnapshot(ids: [201], applied: [], hub: "srv-b"), now: 2)
-    XCTAssertEqual(favourites.state(for: "srv-a")?.ids, [101, 102])
-    XCTAssertEqual(favourites.state(for: "srv-b")?.ids, [201])
-    XCTAssertNil(favourites.state(for: "srv-c"))
-    let edit = favourites.toggle(103, hub: "srv-a", editId: "e1", now: 3)
-    XCTAssertEqual(edit.hub, "srv-a")
-    XCTAssertEqual(favourites.state(for: "srv-b")?.merged(now: 3), [201])
+    XCTAssertEqual(favourites.state(for: "srv-a", sole: false)?.ids, [101, 102])
+    XCTAssertEqual(favourites.state(for: "srv-b", sole: false)?.ids, [201])
+    XCTAssertNil(favourites.state(for: "srv-c", sole: false))
+    let edit = favourites.toggle(103, hub: "srv-a", sole: false, editId: "e1", now: 3)
+    XCTAssertEqual(edit?.hub, "srv-a")
+    XCTAssertEqual(favourites.state(for: "srv-b", sole: false)?.merged(now: 3), [201])
   }
 
   func testComplicationSnapshotsAreKeptPerHub() throws {
@@ -161,5 +167,85 @@ final class WatchPairingBookTests: XCTestCase {
     XCTAssertEqual(WatchComplicationStore.activeHub(in: directory), "hub-b")
     WatchComplicationStore.setActiveHub(nil, in: directory)
     XCTAssertNil(WatchComplicationStore.activeHub(in: directory))
+  }
+
+  // A watch migrated from the single record names no phone id for its hub.
+  func testARecordWithoutAPhoneIdShowsTheLastListOnlyWhileItIsTheOnlyHub() {
+    var favourites = WatchFavouritesBook()
+    favourites.receive(WatchFavouritesSnapshot(ids: [201], applied: [], hub: "srv-b"), now: 1)
+    XCTAssertEqual(favourites.state(for: nil, sole: true)?.ids, [201])
+    XCTAssertNil(favourites.state(for: nil, sole: false))
+    XCTAssertNil(favourites.toggle(101, hub: nil, sole: false, editId: "e1", now: 2))
+    XCTAssertEqual(favourites.state(for: "srv-b", sole: false)?.merged(now: 2), [201])
+    XCTAssertNotNil(favourites.toggle(101, hub: nil, sole: true, editId: "e2", now: 3))
+  }
+
+  func testPairingAgainWithoutAPhoneIdKeepsTheOneTheRecordHad() {
+    var book = WatchPairingBook()
+    book.add(hubA)
+    book.add(record("hub-a", base: "https://10.0.0.1", token: "token-a2"))
+    XCTAssertEqual(book.record(hubId: "hub-a")?.phoneKey, "srv-a")
+    var migrated = WatchPairingBook()
+    migrated.add(record("hub-a", base: "https://10.0.0.1", token: "token-a"))
+    migrated.add(hubA)
+    XCTAssertEqual(migrated.record(hubId: "hub-a")?.phoneKey, "srv-a")
+  }
+
+  func testAFailedMigrationWriteNeverReAdoptsAnUnpairedToken() throws {
+    let vault = RefusingVault()
+    vault.items[WatchKeychainNames.legacyPairingAccount] = try JSONEncoder().encode(hubA)
+    let keeper = WatchPairingKeeper(vault: vault)
+    var book = keeper.load()
+    XCTAssertEqual(book.records.count, 1)
+    book.remove(hubId: "hub-a")
+    XCTAssertTrue(keeper.save(book))
+    XCTAssertNil(vault.items[WatchKeychainNames.legacyPairingAccount])
+    XCTAssertTrue(keeper.load().isEmpty)
+  }
+
+  func testASuccessfulSaveDeletesTheOldItemEvenAfterAFailedMigration() throws {
+    let vault = RefusingVault()
+    vault.items[WatchKeychainNames.legacyPairingAccount] = try JSONEncoder().encode(hubA)
+    let keeper = WatchPairingKeeper(vault: vault)
+    var book = keeper.load()
+    vault.refusing = false
+    book.add(hubB)
+    XCTAssertTrue(keeper.save(book))
+    XCTAssertNil(vault.items[WatchKeychainNames.legacyPairingAccount])
+  }
+
+  func testTheMigrationIsToldSoTheComplicationsFollowTheHub() throws {
+    let vault = MemoryVault()
+    vault.items[WatchKeychainNames.legacyPairingAccount] = try JSONEncoder().encode(hubA)
+    var told: [WatchPairingBook] = []
+    let keeper = WatchPairingKeeper(vault: vault) { told.append($0) }
+    _ = keeper.load()
+    _ = keeper.load()
+    XCTAssertEqual(told.map(\.activeHubId), ["hub-a"])
+    // A write that failed is not told: the old item is still what the widgets read.
+    let refusing = RefusingVault()
+    refusing.items[WatchKeychainNames.legacyPairingAccount] = try JSONEncoder().encode(hubA)
+    var refusedTold = 0
+    _ = WatchPairingKeeper(vault: refusing) { _ in refusedTold += 1 }.load()
+    XCTAssertEqual(refusedTold, 0)
+  }
+
+  func testTheWidgetReadsTheOldRecordWithoutMigratingIt() throws {
+    let legacy = try JSONEncoder().encode(hubA)
+    XCTAssertEqual(WatchPairingKeeper.stored(book: nil, legacy: legacy).active?.hubId, "hub-a")
+    let book = try XCTUnwrap(WatchPairingBook(records: [hubB], activeHubId: "hub-b").encode())
+    XCTAssertEqual(WatchPairingKeeper.stored(book: book, legacy: legacy).active?.hubId, "hub-b")
+    XCTAssertTrue(WatchPairingKeeper.stored(book: nil, legacy: nil).isEmpty)
+  }
+
+  func testTheMigrationMovesTheOldSnapshotToTheHubAndNamesIt() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    WatchComplicationStore(directory: directory).update { $0.setFavourites([101]) }
+    WatchComplicationStore.finishMigration(of: WatchPairingBook(records: [hubA], activeHubId: "hub-a"), in: directory)
+    XCTAssertEqual(WatchComplicationStore.activeHub(in: directory), "hub-a")
+    XCTAssertEqual(WatchComplicationStore(directory: directory, hubId: "hub-a").load().favourites, [101])
+    XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent(WatchComplicationStore.fileName).path))
   }
 }

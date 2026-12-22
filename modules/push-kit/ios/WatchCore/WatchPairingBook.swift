@@ -62,7 +62,10 @@ public struct WatchPairingBook: Codable, Equatable {
   /// Adds the hub, or refreshes its record (the same position, the same active hub).
   public mutating func add(_ record: WatchPairingRecord) {
     if let index = records.firstIndex(where: { $0.hubId == record.hubId }) {
-      records[index] = record
+      var next = record
+      // A record paired again without the phone's id keeps the one it had.
+      if next.phoneKey == nil { next.phoneKey = records[index].phoneKey }
+      records[index] = next
     } else {
       records.append(record)
     }
@@ -138,27 +141,44 @@ public protocol WatchPairingVault {
 public struct WatchPairingKeeper {
   private let vault: WatchPairingVault
 
-  public init(vault: WatchPairingVault) { self.vault = vault }
+  /// Told once, after the old record was folded into the book AND the book was stored: the app points the complications
+  /// at that hub there (the widget process never migrates, it only reads).
+  private let didMigrate: (WatchPairingBook) -> Void
+
+  public init(vault: WatchPairingVault, didMigrate: @escaping (WatchPairingBook) -> Void = { _ in }) {
+    self.vault = vault
+    self.didMigrate = didMigrate
+  }
+
+  /// The book a READ-ONLY reader (the complications) sees from the two stored items: the book, else the old single
+  /// record as a book of one. Nothing is written or deleted.
+  public static func stored(book: Data?, legacy: Data?) -> WatchPairingBook {
+    if let book { return WatchPairingBook.decode(book) ?? WatchPairingBook() }
+    guard let legacy, let record = try? JSONDecoder().decode(WatchPairingRecord.self, from: legacy) else { return WatchPairingBook() }
+    return WatchPairingBook(records: [record], activeHubId: record.hubId)
+  }
 
   /// The book. The one place that reads the record of the version before hubs were listed (`legacyPairingAccount`):
   /// a watch paired by that version keeps its pairing, the record is folded into the book and the old item is deleted.
   public func load() -> WatchPairingBook {
     if let data = vault.read(WatchKeychainNames.pairingsAccount) { return WatchPairingBook.decode(data) ?? WatchPairingBook() }
-    guard let legacy = vault.read(WatchKeychainNames.legacyPairingAccount),
-      let record = try? JSONDecoder().decode(WatchPairingRecord.self, from: legacy)
-    else { return WatchPairingBook() }
-    let book = WatchPairingBook(records: [record], activeHubId: record.hubId)
-    if save(book) { vault.remove(WatchKeychainNames.legacyPairingAccount) }
+    let book = Self.stored(book: nil, legacy: vault.read(WatchKeychainNames.legacyPairingAccount))
+    // A failed write keeps the old item readable; the next successful save (or an empty book) deletes it.
+    if !book.isEmpty, save(book) { didMigrate(book) }
     return book
   }
 
   @discardableResult
   public func save(_ book: WatchPairingBook) -> Bool {
+    // The old item never outlives a save: an unpaired hub's token must not stay behind in it, and the next load must
+    // not adopt it again.
     guard !book.isEmpty else {
       vault.remove(WatchKeychainNames.pairingsAccount)
+      vault.remove(WatchKeychainNames.legacyPairingAccount)
       return true
     }
-    guard let data = book.encode() else { return false }
-    return vault.write(data, account: WatchKeychainNames.pairingsAccount)
+    guard let data = book.encode(), vault.write(data, account: WatchKeychainNames.pairingsAccount) else { return false }
+    vault.remove(WatchKeychainNames.legacyPairingAccount)
+    return true
   }
 }

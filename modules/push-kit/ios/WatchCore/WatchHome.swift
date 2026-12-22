@@ -144,8 +144,12 @@ public struct WatchFavouritesBook: Equatable, Codable {
     self.lastKey = lastKey
   }
 
-  /// The list for a hub key; nil key falls back to the last received (a watch paired before records named the phone's id).
-  public func state(for key: String?) -> WatchFavouritesState? { (key ?? lastKey).flatMap { lists[$0] } }
+  /// The list for a hub key. A record that names no phone id (paired before records did) shows the last list received
+  /// ONLY while it is the one hub the watch holds (`sole`); with several, which hub that list belongs to is unknown, so
+  /// it shows nothing rather than another hub's ids.
+  public func state(for key: String?, sole: Bool) -> WatchFavouritesState? {
+    (key ?? (sole ? lastKey : nil)).flatMap { lists[$0] }
+  }
 
   public mutating func receive(_ snapshot: WatchFavouritesSnapshot, now: Double) {
     var list = lists[snapshot.hub] ?? WatchFavouritesState(hub: snapshot.hub)
@@ -154,9 +158,10 @@ public struct WatchFavouritesBook: Equatable, Codable {
     lastKey = snapshot.hub
   }
 
-  /// The edit of a star, on the list of `hub` (else the last received).
-  public mutating func toggle(_ deviceId: Int, hub: String?, editId: String, now: Double) -> WatchFavouriteEdit {
-    let key = hub ?? lastKey ?? ""
+  /// The edit of a star, on the list of `hub` (else the last received while `sole`); nil when the hub is unknown, so no
+  /// edit reaches a list it does not belong to.
+  public mutating func toggle(_ deviceId: Int, hub: String?, sole: Bool, editId: String, now: Double) -> WatchFavouriteEdit? {
+    guard let key = hub ?? (sole ? lastKey ?? "" : nil) else { return nil }
     var list = lists[key] ?? WatchFavouritesState(hub: key)
     let edit = list.toggle(deviceId, editId: editId, now: now)
     lists[key] = list

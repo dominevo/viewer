@@ -305,6 +305,17 @@ public struct WatchComplicationStore {
     }
   }
 
+  /// Run once, by the app, when the old single record was folded into the book: points the complications at that hub and
+  /// moves the old snapshot to that hub's file (or drops it when that hub already has one).
+  public static func finishMigration(of book: WatchPairingBook, in directory: URL) {
+    setActiveHub(book.activeHubId, in: directory)
+    let old = directory.appendingPathComponent(fileName)
+    guard FileManager.default.fileExists(atPath: old.path) else { return }
+    let target = WatchComplicationStore(directory: directory, hubId: book.activeHubId).url
+    if !FileManager.default.fileExists(atPath: target.path) { try? FileManager.default.moveItem(at: old, to: target) }
+    try? FileManager.default.removeItem(at: old)
+  }
+
   public static func appGroupDirectory(bundle: Bundle = .main) -> URL? {
     guard let group = bundle.object(forInfoDictionaryKey: PushKitConfig.Key.appGroup) as? String, !group.isEmpty else { return nil }
     return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
@@ -313,6 +324,12 @@ public struct WatchComplicationStore {
   /// The store in the App Group container the Info.plist names, nil when the bundle has none.
   public static func appGroup(bundle: Bundle = .main) -> WatchComplicationStore? {
     guard let directory = appGroupDirectory(bundle: bundle) else { return nil }
+    // A watch updated but not opened yet: no marker, the old file is still the snapshot of its one hub.
+    if activeHub(in: directory) == nil,
+      FileManager.default.fileExists(atPath: directory.appendingPathComponent(fileName).path)
+    {
+      return WatchComplicationStore(directory: directory)
+    }
     return WatchComplicationStore(directory: directory, hubId: activeHub(in: directory))
   }
 

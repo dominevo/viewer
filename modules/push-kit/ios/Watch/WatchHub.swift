@@ -81,7 +81,9 @@ extension WatchNetFailure {
 actor WatchHub {
   static let shared = WatchHub()
   private static let installationAccount = "installation"
-  private nonisolated let keeper = WatchPairingKeeper(vault: WatchKeychainVault())
+  private nonisolated let keeper = WatchPairingKeeper(vault: WatchKeychainVault()) { book in
+    if let directory = WatchComplicationStore.appGroupDirectory() { WatchComplicationStore.finishMigration(of: book, in: directory) }
+  }
   private let log = Logger(subsystem: "watch", category: "hub")
   private let session: URLSession
   private var lastReportAttemptMs: [String: Double] = [:]
@@ -485,7 +487,7 @@ final class WatchPairingStatus: ObservableObject {
     paired = book.active != nil
     hubs = book.summaries
     activeHubId = book.activeHubId
-    WatchFavouritesModel.shared.follow(hubKey: book.active?.phoneKey)
+    WatchFavouritesModel.shared.follow(hubKey: book.active?.phoneKey, sole: book.records.count == 1)
     ProbeLink.shared.reportPairingState(book)
   }
 }

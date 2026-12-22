@@ -18,14 +18,20 @@ enum WatchWidgetHub {
 
   /// The active hub's record; nil when there is none or it cannot be read.
   static func record() -> WatchPairingRecord? {
+    WatchPairingKeeper.stored(book: read(WatchKeychainNames.pairingsAccount), legacy: read(WatchKeychainNames.legacyPairingAccount)).active
+  }
+
+  /// One keychain item, read only. The old single record is read too (never migrated here): a watch updated but not
+  /// opened yet still draws its complications.
+  private static func read(_ account: String) -> Data? {
     let query: [String: Any] = [
       kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: WatchKeychainNames.service,
-      kSecAttrAccount as String: WatchKeychainNames.pairingsAccount, kSecAttrSynchronizable as String: kCFBooleanFalse as Any,
+      kSecAttrAccount as String: account, kSecAttrSynchronizable as String: kCFBooleanFalse as Any,
       kSecReturnData as String: kCFBooleanTrue as Any, kSecMatchLimit as String: kSecMatchLimitOne,
     ]
     var result: CFTypeRef?
-    guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
-    return WatchPairingBook.decode(data)?.active
+    guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess else { return nil }
+    return result as? Data
   }
 
   /// The credential the engine's hub sources read with (planning#1410): the paired token against the first live address.
