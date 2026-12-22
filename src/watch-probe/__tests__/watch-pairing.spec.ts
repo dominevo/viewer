@@ -15,6 +15,7 @@ const refusal = (code: string): Error => Object.assign(new Error('refused'), { d
 function deps(overrides: Partial<PairingDeps> = {}): PairingDeps {
   return {
     hubs: () => ['https://hub.example.test'],
+    hubKey: 'hub-b',
     identity: async () => ({ deviceId: 7, installationId: 'phone-inst' }),
     create: vi.fn(async () => ({ pairingId: 'p1', grant: 'dwp_secret', expiresAt: 2_000 })),
     cancel: vi.fn(async () => undefined),
@@ -31,7 +32,7 @@ describe('runWatchPairing', () => {
     const d = deps()
     expect(await runWatchPairing(d)).toEqual({ kind: 'paired' })
     expect(d.create).toHaveBeenCalledWith({ deviceId: 7, installationId: 'phone-inst' })
-    expect(d.send).toHaveBeenCalledWith({ pairingId: 'p1', grant: 'dwp_secret', hubs: ['https://hub.example.test'] })
+    expect(d.send).toHaveBeenCalledWith({ pairingId: 'p1', grant: 'dwp_secret', hubs: ['https://hub.example.test'], hubKey: 'hub-b' })
     expect(d.cancel).not.toHaveBeenCalled()
   })
 

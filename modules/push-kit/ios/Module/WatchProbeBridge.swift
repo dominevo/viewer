@@ -122,6 +122,16 @@ public final class WatchProbeBridge: NSObject, WCSessionDelegate {
     return true
   }
 
+  /// Queues "forget this hub" for the watch. Unlike the latest-wins sends, every request is kept: two removed hubs are
+  /// two separate transfers, and cancelling the first would leave that hub paired on the watch.
+  func sendUnpair(_ body: [String: Any]) -> Bool {
+    _ = activate()
+    let session = WCSession.default
+    guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return false }
+    _ = session.transferUserInfo(body)
+    return true
+  }
+
   /// Queues the favourites list for the watch (`transferUserInfo`, guaranteed and ordered). The application context is
   /// not used: it holds one value and the probe config lives there. Only the newest list matters, so an older queued
   /// one is cancelled.

@@ -33,7 +33,7 @@ export interface WatchPairerInputs {
 
 export interface WatchPairerDeps {
   /** One pairing, start to end (`runWatchPairing` wired to the live connection). Always resolves. */
-  readonly run: () => Promise<PairingStatus>
+  readonly run: (hub: string) => Promise<PairingStatus>
   readonly loadOutcome: (hub: string) => Promise<StoredOutcome | null>
   readonly saveOutcome: (hub: string, outcome: StoredOutcome) => void
   readonly now: () => number
@@ -99,7 +99,7 @@ export function createWatchPairer(deps: WatchPairerDeps): WatchPairer {
     deps.info(`${manual ? 'manual' : 'automatic'} pairing attempt`)
     let status: PairingStatus
     try {
-      status = await deps.run()
+      status = await deps.run(hub)
     } catch (error: unknown) {
       deps.info(`pairing threw ${error instanceof Error ? error.message : 'unknown error'}`)
       status = { kind: 'failed', reason: 'failed' }

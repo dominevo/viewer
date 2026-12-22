@@ -488,6 +488,8 @@ export interface WatchPairingHandover {
   /** Hub base addresses the watch tries in order. */
   readonly hubs: readonly string[]
   readonly name: string
+  /** The phone's id of this hub: kept on the watch's record, so the phone can later tell the watch to forget that hub. */
+  readonly hubKey: string
 }
 
 /** One probe result as the watch measured it. Strings only: it crossed WatchConnectivity as a property list. */
@@ -514,6 +516,7 @@ interface WatchProbeNative {
   activate(): Promise<WatchProbeState>
   sendConfig(config: WatchProbeConfig): Promise<boolean>
   sendPairing(body: Record<string, unknown>): Promise<boolean>
+  sendUnpair(body: Record<string, unknown>): Promise<boolean>
   sendFavourites(body: Record<string, unknown>): Promise<boolean>
   requestWalkieRegistration(): Promise<boolean>
   scheduleTestNotification(config: WatchProbeConfig, title: string, body: string, delaySeconds: number): Promise<boolean>
@@ -546,8 +549,13 @@ export async function sendWatchProbeConfig(config: WatchProbeConfig): Promise<bo
  * running). False when there is no paired watch with the app installed, or the queue refused it.
  */
 export async function sendWatchPairing(handover: WatchPairingHandover): Promise<boolean> {
-  const body = { kind: 'watch-pair', pairingId: handover.pairingId, grant: handover.grant, hubs: [...handover.hubs], name: handover.name }
+  const body = { kind: 'watch-pair', pairingId: handover.pairingId, grant: handover.grant, hubs: [...handover.hubs], name: handover.name, hubKey: handover.hubKey }
   return (await watchProbeNative?.sendPairing(body)) === true
+}
+
+/** Tells the watch to forget the hub the phone knows as `hubKey` (queued, ordered; delivered when the watch app next runs). */
+export async function sendWatchUnpair(hubKey: string): Promise<boolean> {
+  return (await watchProbeNative?.sendUnpair({ kind: 'watch-unpair', hubKey })) === true
 }
 
 /**

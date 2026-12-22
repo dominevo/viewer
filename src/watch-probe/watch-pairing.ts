@@ -110,10 +110,12 @@ export interface PairingDeps {
   /** This phone's own personal-device id and installation id, or null while it is not registered at the hub. */
   readonly identity: () => Promise<{ readonly deviceId: number; readonly installationId: string } | null>
   readonly hubs: () => readonly string[]
+  /** This phone's id of the hub being paired; the watch keeps it on the record so the phone can later name that hub. */
+  readonly hubKey: string
   readonly create: (input: { deviceId: number; installationId: string }) => Promise<CreatedPairing>
   readonly cancel: (pairingId: string) => Promise<void>
   /** Queues the grant for the watch; false when no watch can receive it. */
-  readonly send: (handover: { pairingId: string; grant: string; hubs: readonly string[] }) => Promise<boolean>
+  readonly send: (handover: { pairingId: string; grant: string; hubs: readonly string[]; hubKey: string }) => Promise<boolean>
   /** Resolves with the watch's word about this pairing, or `null` once `untilMs` passes. */
   readonly awaitEvent: (pairingId: string, untilMs: number) => Promise<PairingEvent | null>
   readonly now: () => number
@@ -147,7 +149,7 @@ export async function runWatchPairing(deps: PairingDeps): Promise<PairingStatus>
 
   let delivered = false
   try {
-    delivered = await deps.send({ pairingId: created.pairingId, grant: created.grant, hubs })
+    delivered = await deps.send({ pairingId: created.pairingId, grant: created.grant, hubs, hubKey: deps.hubKey })
   } catch {
     deps.warn('send pairing to the watch threw')
     delivered = false

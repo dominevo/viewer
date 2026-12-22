@@ -35,6 +35,7 @@ import { PER_SESSION_QUERY_PREFIXES, sessionIdentity } from './session-key.js'
 import { customServerName, fetchServerName } from '../connection/server-name.js'
 import { useSessionNotice } from '../auth/session-notice-store.js'
 import { useSessionRenewal, type AttachSystem, type RenewReason } from './use-session-renewal.js'
+import { unpairWatchHub } from '../watch-probe/watch-unpair.js'
 import { revokePushForRemovedHub } from '../notifications/registration/runtime.js'
 import { deviceTargetsFor, forgetDeviceForServer, noteDeviceRefreshAnswer, signInWithDeviceCertificate } from '../device-cert/device-sign-in.js'
 import { deviceCertDeps } from '../device-cert/deps.js'
@@ -367,6 +368,7 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
       if (wasActive) await dropPreviousHubCache(queryClient)
       renewer.forget(targetId)
       await store.removeServer(targetId)
+      await unpairWatchHub(targetId)
       if (wasActive) {
         setServer(null)
         setToken(null)

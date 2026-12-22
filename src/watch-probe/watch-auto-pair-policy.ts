@@ -23,8 +23,10 @@ const STOPPING_FAILURES: ReadonlySet<PairingFailure> = new Set(['too-many', 'not
 /** What the watch said about its own pairing. */
 export interface WatchPairingReport {
   readonly paired: boolean
-  /** The hub address the watch's credential belongs to; null when unpaired. */
+  /** The hub address the watch's ACTIVE credential belongs to; null when unpaired. */
   readonly hubBase: string | null
+  /** Every hub address the watch holds a credential for (it keeps several, one active); empty when unpaired. */
+  readonly hubBases: readonly string[]
 }
 
 /** What the phone can see of the watch link. */
@@ -84,7 +86,10 @@ export function parsePairingReport(body: unknown): WatchPairingReport | null {
   const paired: unknown = Reflect.get(body, 'paired')
   if (typeof paired !== 'boolean') return null
   const hubBase: unknown = Reflect.get(body, 'hubBase')
-  return { paired, hubBase: paired && typeof hubBase === 'string' && hubBase !== '' ? hubBase : null }
+  const active = paired && typeof hubBase === 'string' && hubBase !== '' ? hubBase : null
+  const listed: unknown = Reflect.get(body, 'hubBases')
+  const all = Array.isArray(listed) ? listed.filter((base): base is string => typeof base === 'string' && base !== '') : []
+  return { paired, hubBase: active, hubBases: paired ? (all.length > 0 ? all : active === null ? [] : [active]) : [] }
 }
 
 /** The link facts of a `watch-state` message. A native build older than `activated` is read as activated. */
@@ -108,14 +113,17 @@ export function originOf(address: string | null): string | null {
 export function watchSignature(report: WatchPairingReport | null): string {
   if (report === null) return 'unknown'
   if (!report.paired) return 'unpaired'
-  return `paired:${originOf(report.hubBase) ?? ''}`
+  const origins = report.hubBases.map((base) => originOf(base) ?? '').sort()
+  return `paired:${originOf(report.hubBase) ?? ''}:${origins.join(',')}`
 }
 
-/** True when the watch reports a credential for one of this hub's addresses. */
+/** True when the watch holds a credential for one of this hub's addresses, active or not: pairing is per hub. */
 export function isPairedToHub(report: WatchPairingReport | null, hubBases: readonly string[]): boolean {
   if (report === null || !report.paired) return false
-  const base = originOf(report.hubBase)
-  return base !== null && hubBases.includes(base)
+  return report.hubBases.some((held) => {
+    const origin = originOf(held)
+    return origin !== null && hubBases.includes(origin)
+  })
 }
 
 export interface AutoPairInput {

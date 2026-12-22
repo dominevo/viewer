@@ -13,12 +13,13 @@ import {
 
 const HUB = 'https://hub.example.test'
 const NOW = 10_000_000
+const OTHER = 'https://other.example.test'
 
 function input(overrides: Partial<AutoPairInput> = {}): AutoPairInput {
   return {
     connected: true,
     link: { activated: true, installed: true },
-    report: { paired: false, hubBase: null },
+    report: { paired: false, hubBase: null, hubBases: [] },
     hubBases: [HUB],
     outcome: null,
     working: false,
@@ -31,8 +32,13 @@ function input(overrides: Partial<AutoPairInput> = {}): AutoPairInput {
 
 describe('parsing what the watch sent', () => {
   it('reads a pairing report and never carries a hub for an unpaired watch', () => {
-    expect(parsePairingReport({ kind: 'watch-pair-state', paired: true, hubBase: HUB })).toEqual({ paired: true, hubBase: HUB })
-    expect(parsePairingReport({ kind: 'watch-pair-state', paired: false, hubBase: HUB })).toEqual({ paired: false, hubBase: null })
+    expect(parsePairingReport({ kind: 'watch-pair-state', paired: true, hubBase: HUB })).toEqual({ paired: true, hubBase: HUB, hubBases: [HUB] })
+    expect(parsePairingReport({ kind: 'watch-pair-state', paired: false, hubBase: HUB })).toEqual({ paired: false, hubBase: null, hubBases: [] })
+    expect(parsePairingReport({ kind: 'watch-pair-state', paired: true, hubBase: HUB, hubBases: [HUB, OTHER, 7, ''] })).toEqual({
+      paired: true,
+      hubBase: HUB,
+      hubBases: [HUB, OTHER],
+    })
     expect(parsePairingReport({ kind: 'watch-pair-state', paired: 'yes' })).toBeNull()
     expect(parsePairingReport({ kind: 'watch-state', paired: true })).toBeNull()
     expect(parsePairingReport(null)).toBeNull()
@@ -70,11 +76,11 @@ describe('decideAutoPair', () => {
   })
 
   it('leaves a watch paired to this hub alone, whichever address it reports', () => {
-    expect(decideAutoPair(input({ report: { paired: true, hubBase: `${HUB}/` } }))).toEqual({ pair: false, why: 'paired' })
+    expect(decideAutoPair(input({ report: { paired: true, hubBase: `${HUB}/`, hubBases: [`${HUB}/`] } }))).toEqual({ pair: false, why: 'paired' })
   })
 
   it('pairs a watch paired to a different hub', () => {
-    expect(decideAutoPair(input({ report: { paired: true, hubBase: 'https://other.example.test' } }))).toEqual({ pair: true })
+    expect(decideAutoPair(input({ report: { paired: true, hubBase: 'https://other.example.test', hubBases: ['https://other.example.test'] } }))).toEqual({ pair: true })
   })
 
   it('treats an unknown watch as unpaired only without a recorded success for this hub', () => {
@@ -100,23 +106,40 @@ describe('decideAutoPair', () => {
     const outcome = { kind: 'failed', reason, atMs: NOW - 100 * RETRY_AFTER_FAILURE_MS, watchSignature: 'unpaired' } as const
     expect(decideAutoPair(input({ outcome }))).toEqual({ pair: false, why: 'stopped' })
     // The watch now reports another hub: the state changed, so it is tried again.
-    expect(decideAutoPair(input({ outcome, report: { paired: true, hubBase: 'https://other.example.test' } }))).toEqual({ pair: true })
+    expect(decideAutoPair(input({ outcome, report: { paired: true, hubBase: 'https://other.example.test', hubBases: ['https://other.example.test'] } }))).toEqual({ pair: true })
   })
 
   it('lets the person override the cool-down and a stop, but not a missing precondition', () => {
     const outcome = { kind: 'failed', reason: 'too-many', atMs: NOW, watchSignature: 'unpaired' } as const
     expect(decideAutoPair(input({ outcome }), true)).toEqual({ pair: true })
-    expect(decideAutoPair(input({ outcome, report: { paired: true, hubBase: HUB } }), true)).toEqual({ pair: true })
+    expect(decideAutoPair(input({ outcome, report: { paired: true, hubBase: HUB, hubBases: [HUB] } }), true)).toEqual({ pair: true })
     expect(decideAutoPair(input({ outcome, connected: false }), true)).toEqual({ pair: false, why: 'hub' })
     expect(decideAutoPair(input({ working: true }), true)).toEqual({ pair: false, why: 'busy' })
+  })
+})
+
+describe('a watch that holds several hubs (planning#1391)', () => {
+  const heldA = { paired: true, hubBase: OTHER, hubBases: [OTHER] }
+
+  it('pairs a hub the watch does not hold even though another hub is paired', () => {
+    expect(decideAutoPair(input({ report: heldA }))).toEqual({ pair: true })
+  })
+
+  it('does not pair a hub the watch holds as a non-active record', () => {
+    const report = { paired: true, hubBase: OTHER, hubBases: [OTHER, HUB] }
+    expect(decideAutoPair(input({ report }))).toEqual({ pair: false, why: 'paired' })
+  })
+
+  it('changes the signature when a second hub is added', () => {
+    expect(watchSignature({ ...heldA, hubBases: [OTHER, HUB] })).not.toBe(watchSignature(heldA))
   })
 })
 
 describe('watchSignature', () => {
   it('tells unknown, unpaired and paired-to-a-hub apart', () => {
     expect(watchSignature(null)).toBe('unknown')
-    expect(watchSignature({ paired: false, hubBase: null })).toBe('unpaired')
-    expect(watchSignature({ paired: true, hubBase: `${HUB}/path` })).toBe(`paired:${HUB}`)
+    expect(watchSignature({ paired: false, hubBase: null, hubBases: [] })).toBe('unpaired')
+    expect(watchSignature({ paired: true, hubBase: `${HUB}/path`, hubBases: [`${HUB}/path`] })).toBe(`paired:${HUB}:${HUB}`)
   })
 })
 
@@ -129,7 +152,7 @@ describe('watchRowState', () => {
 
   it('shows working, paired, the failure and waiting', () => {
     expect(watchRowState({ ...base, working: true })).toEqual({ kind: 'working' })
-    expect(watchRowState({ ...base, report: { paired: true, hubBase: HUB } })).toEqual({ kind: 'paired' })
+    expect(watchRowState({ ...base, report: { paired: true, hubBase: HUB, hubBases: [HUB] } })).toEqual({ kind: 'paired' })
     expect(watchRowState({ ...base, failure: 'too-many' })).toEqual({ kind: 'failed', reason: 'too-many' })
     const stored = { kind: 'failed', reason: 'expired', atMs: 1, watchSignature: 'unpaired' } as const
     expect(watchRowState({ ...base, outcome: stored })).toEqual({ kind: 'failed', reason: 'expired' })
@@ -146,7 +169,7 @@ describe('decideAutoPair: unknown report and settled report', () => {
   })
 
   it('holds a watch that keeps reporting the word it reported after this run paired it', () => {
-    const report = { paired: true, hubBase: 'https://other.example.test' }
+    const report = { paired: true, hubBase: 'https://other.example.test', hubBases: ['https://other.example.test'] }
     const outcome = { kind: 'paired' as const, atMs: NOW - JUST_PAIRED_MS - 1 }
     expect(decideAutoPair(input({ report, outcome }))).toEqual({ pair: true })
     expect(decideAutoPair(input({ report, outcome, settledSignature: watchSignature(report) }))).toEqual({

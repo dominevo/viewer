@@ -20,13 +20,14 @@ export function currentHubBases(controller: SystemController): string[] {
 }
 
 /** One pairing against the connected hub. Always resolves; the grant is never logged. */
-export async function pairWatchOnce(controller: SystemController): Promise<PairingStatus> {
+export async function pairWatchOnce(controller: SystemController, hubKey: string): Promise<PairingStatus> {
   const system = controller.getSystem()
   const client: unknown = system?.trpcClient
   if (system === null || system === undefined || !isCapClient(client)) return { kind: 'failed', reason: 'no-hub' }
   const kit = await import('dominevo-push-kit')
   return runWatchPairing({
     hubs: () => currentHubBases(controller),
+    hubKey,
     identity: async () => {
       const deps = registrationDeps()
       if (deps === null) return null

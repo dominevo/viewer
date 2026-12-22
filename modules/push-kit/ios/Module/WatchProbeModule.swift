@@ -26,6 +26,9 @@ public final class WatchProbeModule: Module {
     AsyncFunction("sendPairing") { (body: [String: Any]) -> Bool in WatchProbeBridge.shared.sendPairing(body) }
       .runOnQueue(.main)
 
+    AsyncFunction("sendUnpair") { (body: [String: Any]) -> Bool in WatchProbeBridge.shared.sendUnpair(body) }
+      .runOnQueue(.main)
+
     AsyncFunction("requestWalkieRegistration") { () -> Bool in WatchProbeBridge.shared.requestWalkieRegistration() }
       .runOnQueue(.main)
 

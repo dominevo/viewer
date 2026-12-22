@@ -33,7 +33,7 @@ export function useWatchAutoPair(): void {
     let cancelled = false
     let unsubscribe: (() => void) | undefined
     const pairer = createWatchPairer({
-      run: () => pairWatchOnce(controller),
+      run: (hubKey) => pairWatchOnce(controller, hubKey),
       loadOutcome: loadPairingOutcome,
       saveOutcome: savePairingOutcome,
       now: Date.now,

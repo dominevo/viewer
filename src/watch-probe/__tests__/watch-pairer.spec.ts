@@ -11,7 +11,7 @@ const flush = async (): Promise<void> => {
 
 interface Harness {
   readonly deps: WatchPairerDeps
-  readonly run: ReturnType<typeof vi.fn<() => Promise<PairingStatus>>>
+  readonly run: ReturnType<typeof vi.fn<(hub: string) => Promise<PairingStatus>>>
   readonly saved: StoredOutcome[]
   readonly rows: WatchRowState[]
   /** Pending grace timers; `fireTimers` runs them once (bounded, no re-arming loop). */
@@ -28,7 +28,7 @@ function harness(stored: StoredOutcome | null = null, status: PairingStatus = { 
   const saved: StoredOutcome[] = []
   const rows: WatchRowState[] = []
   const timers: Array<() => void> = []
-  const run = vi.fn<() => Promise<PairingStatus>>(async () => status)
+  const run = vi.fn<(hub: string) => Promise<PairingStatus>>(async () => status)
   const h: Harness = {
     saved,
     rows,
@@ -72,6 +72,18 @@ describe('createWatchPairer', () => {
     expect(h.run).toHaveBeenCalledTimes(1)
     expect(h.saved).toEqual([{ kind: 'paired', atMs: h.clock }])
     expect(h.rows.at(-1)).toEqual({ kind: 'paired' })
+  })
+
+  it('pairs hub B with the key of hub B while the watch holds hub A', async () => {
+    const h = harness()
+    const pairer = createWatchPairer(h.deps)
+    await flush()
+    pairer.receive({ kind: 'watch-pair-state', paired: true, hubBase: 'https://other.example.test', hubBases: ['https://other.example.test'] })
+    pairer.receive(watchReady)
+    pairer.setInputs(READY)
+    await flush()
+    expect(h.run).toHaveBeenCalledTimes(1)
+    expect(h.run).toHaveBeenCalledWith('hub-1')
   })
 
   it('does nothing before the stored outcome of the hub is read', async () => {
