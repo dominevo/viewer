@@ -27,8 +27,11 @@ final class WatchLiveModel: ObservableObject {
   /// The last thing the hub said about the camera's sleep; survives `stop()` so a returning user still sees the wake page.
   private var knownAsleep: Bool?
 
-  init(deviceId: Int, asleep: Bool?) {
+  let hub: WatchHubTarget
+
+  init(deviceId: Int, asleep: Bool?, hub: WatchHubTarget = .active) {
     self.deviceId = deviceId
+    self.hub = hub
     machine = WatchLiveMachine(asleep: asleep)
     knownAsleep = asleep
     phase = machine.phase
@@ -123,7 +126,7 @@ final class WatchLiveModel: ObservableObject {
     audio = nil
     let device = deviceId
     Task {
-      _ = await WatchHub.shared.authorized { base, token in
+      _ = await WatchHub.shared.authorized(hub: hub) { base, token in
         WatchHubWire.liveCloseRequest(hub: base, token: token, cameraId: device, sid: old)
       }
     }
@@ -182,7 +185,7 @@ final class WatchLiveModel: ObservableObject {
     let device = deviceId
     let wanted = width
     let answeredBy = HubBaseBox()
-    let result = await WatchHub.shared.authorized { base, token in
+    let result = await WatchHub.shared.authorized(hub: hub) { base, token in
       answeredBy.url = base
       return WatchHubWire.liveSessionRequest(
         hub: base, token: token, cameraId: device, width: wanted, fps: WatchLiveWire.pictureFps, intent: .play)
@@ -208,7 +211,7 @@ final class WatchLiveModel: ObservableObject {
     guard let current = sid else { return .openSession }
     let device = deviceId
     let after = seq
-    let result = await WatchHub.shared.authorized { base, token in
+    let result = await WatchHub.shared.authorized(hub: hub) { base, token in
       WatchHubWire.liveFrameRequest(hub: base, token: token, cameraId: device, sid: current, after: after)
     }
     if Task.isCancelled { return .stop }

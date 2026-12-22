@@ -50,6 +50,8 @@ final class LongLookModel: ObservableObject {
   /// The camera's linked-device rows; present once the camera is known. They ask the
   /// hub once, when the long look opens, and draw nothing until it answers.
   private(set) var rows: WatchTilesModel?
+  /// The hub the notification came from: every call of this long look goes to it, never to whichever hub the app shows.
+  private var hub: WatchHubTarget = .active
   private var task: Task<Void, Never>?
   private var cameraTask: Task<Void, Never>?
   private var opened = false
@@ -76,6 +78,7 @@ final class LongLookModel: ObservableObject {
     guard !opened else { return }
     opened = true
     self.delivery = delivery
+    hub = WatchHub.shared.target(forBase: snapshot.userInfo[PushKitUserInfo.hub] as? String)
     let model = WatchLongLook.model(userInfo: snapshot.userInfo)
     tiles = model
     board = WatchTileBoard(tiles: model.tiles)
@@ -87,7 +90,7 @@ final class LongLookModel: ObservableObject {
     bodyText = model.tiles.isEmpty ? snapshot.body : ""
     // The camera is the sealed device id (vetoed only by a device list that says it is not one), else the answer of
     // the live grant's exchange; with neither the Live tile is dropped rather than left dead.
-    let known = WatchComplicationStore.appGroup()?.load()
+    let known = WatchHub.shared.complicationStore(for: hub)?.load()
     switch WatchLongLook.cameraSource(userInfo: snapshot.userInfo, delivery: delivery, kindOf: { known?.device($0)?.kind }) {
     case .sealed(let camera): attach(camera: camera, hasLive: model.tiles.contains { $0.kind == .live })
     case .exchange(let path): cameraTask = Task { await resolveCamera(path: path, userInfo: snapshot.userInfo) }
@@ -103,20 +106,20 @@ final class LongLookModel: ObservableObject {
 
   /// Rows, live, talk and listen for a known camera. Nothing asks the hub for the stream until the viewer taps.
   private func attach(camera: Int, hasLive: Bool) {
-    let tilesModel = WatchTilesModel(cameraId: camera)
+    let tilesModel = WatchTilesModel(cameraId: camera, hub: hub)
     rows = tilesModel
     tilesModel.load()
     if hasLive {
-      live = WatchLiveModel(deviceId: camera, asleep: delivery.asleep)
-      talk = WatchTalkModel(deviceId: camera)
-      listen = WatchListenModel(deviceId: camera)
+      live = WatchLiveModel(deviceId: camera, asleep: delivery.asleep, hub: hub)
+      talk = WatchTalkModel(deviceId: camera, hub: hub)
+      listen = WatchListenModel(deviceId: camera, hub: hub)
     }
     objectWillChange.send()
   }
 
   /// A push with no sealed device id: the watch asks the hub which camera the delivery is about, with its own credential.
   private func resolveCamera(path: String, userInfo: [AnyHashable: Any]) async {
-    let result = await WatchHub.shared.authorized(maxBody: 16 * 1024) { base, token in
+    let result = await WatchHub.shared.authorized(hub: hub, maxBody: 16 * 1024) { base, token in
       WatchHubWire.liveGrantRequest(hub: base, token: token, path: path)
     }
     if Task.isCancelled { return }
@@ -221,7 +224,7 @@ final class LongLookModel: ObservableObject {
     let path = item.path
     let width = width ?? WatchTilePolicy.openWidth(for: tile.kind)
     let thumbnailOnly = claimed && width == WatchHubWire.StillWidth.thumbnail
-    let result = await WatchHub.shared.authorized(maxBody: item.byteCap) { base, token in
+    let result = await WatchHub.shared.authorized(hub: hub, maxBody: item.byteCap) { base, token in
       WatchHubWire.mediaRequest(hub: base, token: token, path: path, mediaType: item.kind.rawValue, width: width)
     }
     if Task.isCancelled { return }
@@ -257,7 +260,7 @@ final class LongLookModel: ObservableObject {
     guard let item = tile.item else { return }
     let path = item.path
     let width = WatchTilePolicy.openWidth(for: tile.kind)
-    let result = await WatchHub.shared.authorized(maxBody: item.byteCap) { base, token in
+    let result = await WatchHub.shared.authorized(hub: hub, maxBody: item.byteCap) { base, token in
       WatchHubWire.mediaRequest(hub: base, token: token, path: path, mediaType: item.kind.rawValue, width: width)
     }
     if Task.isCancelled { return }

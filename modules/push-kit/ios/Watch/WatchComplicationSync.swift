@@ -12,6 +12,13 @@ enum WatchComplicationSync {
     WidgetCenter.shared.reloadTimelines(ofKind: WatchComplicationKind.running)
   }
 
+  /// The active hub changed (switched, paired, forgotten): every complication redraws from that hub's snapshot.
+  static func reloadAll() {
+    reload()
+    WidgetCenter.shared.reloadTimelines(ofKind: WatchComplicationKind.talk)
+    WidgetCenter.shared.reloadTimelines(ofKind: WatchComplicationKind.launcher)
+  }
+
   /// One batch's answer: tiles replace their devices (an absent tile removes it); `unchanged` confirms the held ones.
   static func record(ids: [Int], answer: WatchBatchAnswer) {
     guard let store = WatchComplicationStore.appGroup() else { return }

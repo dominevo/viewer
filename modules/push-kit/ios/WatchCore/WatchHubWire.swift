@@ -46,10 +46,13 @@ public struct WatchPairingRecord: Codable, Equatable {
   public let hubBase: String
   public let mediaBase: WatchMediaBase
   public var credential: WatchCredential
+  /// The id the phone knows this hub by (the grant's `hubKey`): how the phone's favourites and its "forget this hub"
+  /// find this record. Nil when the phone did not name one.
+  public let phoneKey: String?
 
   public init(
     deviceId: Int, hubId: String, hubName: String, hubBase: String, mediaBase: WatchMediaBase,
-    credential: WatchCredential
+    credential: WatchCredential, phoneKey: String? = nil
   ) {
     self.deviceId = deviceId
     self.hubId = hubId
@@ -57,6 +60,7 @@ public struct WatchPairingRecord: Codable, Equatable {
     self.hubBase = hubBase
     self.mediaBase = mediaBase
     self.credential = credential
+    self.phoneKey = phoneKey
   }
 
   /// Where a live call is tried, in order, each once: the address that paired, then the advertised ones.
@@ -71,9 +75,11 @@ public struct WatchPairingRecord: Codable, Equatable {
 public enum WatchPairingReport {
   public static let kind = "watch-pair-state"
 
-  public static func body(_ record: WatchPairingRecord?) -> [String: Any] {
-    var body: [String: Any] = ["kind": kind, "paired": record != nil]
-    if let record { body["hubBase"] = record.hubBase }
+  /// `hubBase` is the active hub's address; `hubBases` every paired hub's, so the phone pairs a hub that is not listed.
+  public static func body(_ book: WatchPairingBook) -> [String: Any] {
+    var body: [String: Any] = ["kind": kind, "paired": book.active != nil]
+    if let active = book.active { body["hubBase"] = active.hubBase }
+    body["hubBases"] = book.records.map(\.hubBase)
     return body
   }
 }
@@ -85,6 +91,8 @@ public struct WatchPairingGrant: Equatable {
   public let grant: String
   public let hubs: [String]
   public let name: String
+  /// The phone's own id for the hub being paired; nil from a phone that sends none.
+  public let hubKey: String?
 
   public init?(_ body: [String: Any]) {
     guard body["kind"] as? String == Self.kind, let pairingId = body["pairingId"] as? String, !pairingId.isEmpty,
@@ -95,6 +103,7 @@ public struct WatchPairingGrant: Equatable {
     self.pairingId = pairingId
     self.grant = grant
     self.hubs = hubs
+    self.hubKey = (body["hubKey"] as? String).flatMap { $0.isEmpty ? nil : String($0.prefix(120)) }
     self.name = (body["name"] as? String).flatMap { $0.isEmpty ? nil : String($0.prefix(120)) } ?? "Apple Watch"
   }
 }
@@ -484,5 +493,16 @@ public enum WatchHubWire {
     case 400, 415: return "badRequest"
     default: return "failed"
     }
+  }
+}
+
+/// The phone asking the watch to forget a hub it removed (planning#1391): by the id the phone knows the hub by.
+public struct WatchUnpairRequest: Equatable {
+  public static let kind = "watch-unpair"
+  public let hubKey: String
+
+  public init?(_ body: [String: Any]) {
+    guard body["kind"] as? String == Self.kind, let key = body["hubKey"] as? String, !key.isEmpty else { return nil }
+    hubKey = key
   }
 }

@@ -45,10 +45,10 @@ final class ProbeLink: NSObject, WCSessionDelegate, ObservableObject {
 
   /// Tells the phone whether this watch is paired and to which hub (never a token). The application context holds the
   /// latest value only, which is the point: the phone reads it whenever it next runs.
-  func reportPairingState(_ record: WatchPairingRecord?) {
+  func reportPairingState(_ book: WatchPairingBook) {
     guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
     do {
-      try WCSession.default.updateApplicationContext(WatchPairingReport.body(record))
+      try WCSession.default.updateApplicationContext(WatchPairingReport.body(book))
     } catch {
       log.error("pairing state report failed: \(ProbeText.describe(error), privacy: .public)")
     }
@@ -85,6 +85,11 @@ final class ProbeLink: NSObject, WCSessionDelegate, ObservableObject {
       }
       return
     }
+    if let forget = WatchUnpairRequest(body) {
+      // The phone removed a hub: its record leaves the watch (the next hub, if any, becomes the active one).
+      Task { await WatchHub.shared.unpair(phoneKey: forget.hubKey) }
+      return
+    }
     if body["kind"] as? String == "walkie-resend" {
       Task { @MainActor in WalkieWatch.shared.shareRegistration() }
       return
@@ -113,7 +118,7 @@ final class ProbeLink: NSObject, WCSessionDelegate, ObservableObject {
   func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
     if let context = session.receivedApplicationContext as [String: Any]?, !context.isEmpty { adopt(context) }
     // Launch / activation: the phone is told where this watch stands whether or not anything changed.
-    Task { reportPairingState(await WatchHub.shared.record()) }
+    Task { reportPairingState(await WatchHub.shared.book()) }
   }
 
   func session(_ session: WCSession, didReceiveApplicationContext context: [String: Any]) { adopt(context) }

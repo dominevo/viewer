@@ -28,7 +28,10 @@ public enum WatchComplicationKind {
 /// the same item (read only: the app is the one writer).
 public enum WatchKeychainNames {
   public static let service = "dominevo.watch"
-  public static let pairingAccount = "pairing"
+  /// The keychain item of the paired hubs: every record and the active hub (`WatchPairingBook`).
+  public static let pairingsAccount = "pairings"
+  /// The item of the version that held one record. Read once by `WatchPairingKeeper.load`, then deleted.
+  public static let legacyPairingAccount = "pairing"
 }
 
 // MARK: Tap and deep link
@@ -275,16 +278,42 @@ public struct WatchComplicationSnapshot: Codable, Equatable {
 /// file is an empty snapshot; a write is atomic so the widget never reads half a file.
 public struct WatchComplicationStore {
   public static let fileName = "watch-complications.json"
+  /// Names the hub whose snapshot the widget reads: the app writes it, the widget only reads it. Never a credential.
+  static let activeHubMarker = "watch-active-hub.txt"
   private let url: URL
 
   public init(directory: URL) { url = directory.appendingPathComponent(Self.fileName) }
 
+  /// One snapshot per hub: a device id of one hub never reads another hub's state. No hub (unpaired) has its own file.
+  public init(directory: URL, hubId: String?) {
+    let name = hubId.map(WatchThumbnailPolicy.directoryName(hubId:)) ?? "none"
+    url = directory.appendingPathComponent("watch-complications-\(name).json")
+  }
+
+  /// The hub the snapshots follow; nil when unpaired.
+  public static func activeHub(in directory: URL) -> String? {
+    (try? String(contentsOf: directory.appendingPathComponent(activeHubMarker), encoding: .utf8)).flatMap { $0.isEmpty ? nil : $0 }
+  }
+
+  /// Written by the app when the active hub changes, before it asks the complications to redraw.
+  public static func setActiveHub(_ hubId: String?, in directory: URL) {
+    let marker = directory.appendingPathComponent(activeHubMarker)
+    if let hubId, !hubId.isEmpty {
+      try? Data(hubId.utf8).write(to: marker, options: .atomic)
+    } else {
+      try? FileManager.default.removeItem(at: marker)
+    }
+  }
+
+  public static func appGroupDirectory(bundle: Bundle = .main) -> URL? {
+    guard let group = bundle.object(forInfoDictionaryKey: PushKitConfig.Key.appGroup) as? String, !group.isEmpty else { return nil }
+    return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
+  }
+
   /// The store in the App Group container the Info.plist names, nil when the bundle has none.
   public static func appGroup(bundle: Bundle = .main) -> WatchComplicationStore? {
-    guard let group = bundle.object(forInfoDictionaryKey: PushKitConfig.Key.appGroup) as? String, !group.isEmpty,
-      let directory = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
-    else { return nil }
-    return WatchComplicationStore(directory: directory)
+    guard let directory = appGroupDirectory(bundle: bundle) else { return nil }
+    return WatchComplicationStore(directory: directory, hubId: activeHub(in: directory))
   }
 
   public func load() -> WatchComplicationSnapshot {

@@ -6079,6 +6079,7 @@
         "filtersDone": "Done",
         "filters": "Filters",
         "diagnostics": "Diagnostics",
+        "hubs": "Hubs",
         "version": "Version",
         "kind": {
           "light": "Lights",

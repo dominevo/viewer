@@ -16,16 +16,16 @@ enum WatchWidgetHub {
   /// Most ids a picker listing reads: three hub batches.
   static let listingLimit = WatchTilesWire.batchLimit * 3
 
-  /// The paired record; nil when there is none or it cannot be read.
+  /// The active hub's record; nil when there is none or it cannot be read.
   static func record() -> WatchPairingRecord? {
     let query: [String: Any] = [
       kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: WatchKeychainNames.service,
-      kSecAttrAccount as String: WatchKeychainNames.pairingAccount, kSecAttrSynchronizable as String: kCFBooleanFalse as Any,
+      kSecAttrAccount as String: WatchKeychainNames.pairingsAccount, kSecAttrSynchronizable as String: kCFBooleanFalse as Any,
       kSecReturnData as String: kCFBooleanTrue as Any, kSecMatchLimit as String: kSecMatchLimitOne,
     ]
     var result: CFTypeRef?
     guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
-    return try? JSONDecoder().decode(WatchPairingRecord.self, from: data)
+    return WatchPairingBook.decode(data)?.active
   }
 
   /// The credential the engine's hub sources read with (planning#1410): the paired token against the first live address.

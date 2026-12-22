@@ -39,6 +39,18 @@ enum WatchKeychain {
   }
 }
 
+/// The keychain as the pairing book's vault.
+struct WatchKeychainVault: WatchPairingVault {
+  func read(_ account: String) -> Data? { WatchKeychain.read(account) }
+  func write(_ data: Data, account: String) -> Bool { WatchKeychain.write(data, account: account) }
+  func remove(_ account: String) { WatchKeychain.remove(account) }
+}
+
+extension Notification.Name {
+  /// Posted before the active hub changes: whatever is live on the old hub ends first.
+  static let watchHubWillSwitch = Notification.Name("dominevo.watch.hubWillSwitch")
+}
+
 /// What an authorised call came back with.
 enum WatchHubResult {
   case response(Data, HTTPURLResponse)
@@ -69,12 +81,13 @@ extension WatchNetFailure {
 actor WatchHub {
   static let shared = WatchHub()
   private static let installationAccount = "installation"
-  private static let pairingAccount = WatchKeychainNames.pairingAccount
+  private nonisolated let keeper = WatchPairingKeeper(vault: WatchKeychainVault())
   private let log = Logger(subsystem: "watch", category: "hub")
   private let session: URLSession
-  private var lastReportAttemptMs: Double?
-  private var preferredBase: String?
-  private var refreshing: Task<WatchRefreshOutcome, Never>?
+  private var lastReportAttemptMs: [String: Double] = [:]
+  /// Per hub: the address that answered last, and the refresh in flight.
+  private var preferredBase: [String: String] = [:]
+  private var refreshing: [String: Task<WatchRefreshOutcome, Never>] = [:]
   /// Why the last credential refresh got no answer; the reason of an `.unreachable` that never reached a page fetch.
   private var lastRefreshFailure: WatchNetFailure?
 
@@ -101,24 +114,72 @@ actor WatchHub {
     return id
   }
 
-  func record() -> WatchPairingRecord? {
-    WatchKeychain.read(Self.pairingAccount).flatMap { try? JSONDecoder().decode(WatchPairingRecord.self, from: $0) }
+  // MARK: The paired hubs
+
+  func book() -> WatchPairingBook { keeper.load() }
+
+  /// The record every screen reads: the active hub's.
+  func record() -> WatchPairingRecord? { book().active }
+
+  func record(for target: WatchHubTarget) -> WatchPairingRecord? { book().record(for: target) }
+
+  /// Who a notification's calls go to (`WatchPairingBook.target`). Reads the keychain, so it can be asked anywhere.
+  nonisolated func target(forBase base: String?) -> WatchHubTarget { keeper.load().target(forBase: base) }
+
+  /// The complication snapshot of the hub a call is for: the same ids as that hub's devices, never another hub's.
+  nonisolated func complicationStore(for target: WatchHubTarget) -> WatchComplicationStore? {
+    guard let directory = WatchComplicationStore.appGroupDirectory() else { return nil }
+    return WatchComplicationStore(directory: directory, hubId: keeper.load().record(for: target)?.hubId)
   }
 
+  /// Writes the book and points the complications at the active hub's snapshot. False when the keychain refused.
   @discardableResult
-  private func store(_ record: WatchPairingRecord) -> Bool {
-    guard let data = try? JSONEncoder().encode(record), WatchKeychain.write(data, account: Self.pairingAccount) else {
-      log.error("keychain write failed for device \(record.deviceId, privacy: .public)")
+  private func commit(_ book: WatchPairingBook) -> Bool {
+    guard keeper.save(book) else {
+      log.error("keychain write failed for the pairings")
       return false
+    }
+    if let directory = WatchComplicationStore.appGroupDirectory() {
+      WatchComplicationStore.setActiveHub(book.activeHubId, in: directory)
     }
     return true
   }
 
-  func unpair() async {
-    if let id = record()?.deviceId { log.notice("unpaired device \(id, privacy: .public)") }
-    WatchKeychain.remove(Self.pairingAccount)
-    preferredBase = nil
-    await WatchPairingStatus.shared.set(paired: false)
+  private func setCredential(_ credential: WatchCredential, hubId: String) -> Bool {
+    var next = book()
+    next.setCredential(credential, hubId: hubId)
+    return commit(next)
+  }
+
+  /// Forgets one hub (`nil`: the active one). The first remaining hub becomes active, else the watch is unpaired.
+  func unpair(hubId: String? = nil) async {
+    var next = book()
+    guard let id = hubId ?? next.activeHubId, let gone = next.record(hubId: id) else { return }
+    let wasActive = id == next.activeHubId
+    if wasActive { NotificationCenter.default.post(name: .watchHubWillSwitch, object: nil) }
+    log.notice("unpaired device \(gone.deviceId, privacy: .public)")
+    next.remove(hubId: id)
+    commit(next)
+    preferredBase[id] = nil
+    await WatchPairingStatus.shared.load()
+    if wasActive { WatchComplicationSync.reloadAll() }
+  }
+
+  /// The phone removed a hub it names by its own id.
+  func unpair(phoneKey: String) async {
+    guard let record = book().record(hubKey: phoneKey) else { return }
+    await unpair(hubId: record.hubId)
+  }
+
+  /// The person picked another hub in the settings. Anything live on the old hub ends first.
+  func select(hubId: String) async {
+    var next = book()
+    guard next.activeHubId != hubId, next.select(hubId: hubId) else { return }
+    NotificationCenter.default.post(name: .watchHubWillSwitch, object: nil)
+    guard commit(next) else { return }
+    log.notice("active hub switched")
+    await WatchPairingStatus.shared.load()
+    WatchComplicationSync.reloadAll()
   }
 
   // MARK: Pairing
@@ -133,7 +194,6 @@ actor WatchHub {
   /// Redeems the grant against each address the phone named until one answers. The outcome name goes back to the phone.
   func redeem(_ grant: WatchPairingGrant) async -> String {
     guard let installation = installationId() else { return "failed" }
-    let replace = record()?.deviceId
     var outcome = "unreachable"
     for hub in grant.hubs {
       guard let base = WatchHubWire.hubURL(hub) else {
@@ -143,7 +203,7 @@ actor WatchHub {
       guard
         let request = WatchHubWire.pairRequest(
           hub: base, grant: grant.grant, installationId: installation, facts: facts(name: grant.name),
-          replaceDeviceId: replace)
+          replaceDeviceId: book().record(matchingBase: hub)?.deviceId)
       else { continue }
       let data: Data
       let http: HTTPURLResponse
@@ -159,15 +219,17 @@ actor WatchHub {
       outcome = WatchHubWire.pairOutcome(status: http.statusCode, decoded: answer != nil)
       if let answer {
         // The grant is spent now: without the record kept the watch holds nothing, so say it failed.
-        guard
-          store(
-            WatchPairingRecord(
-              deviceId: answer.deviceId, hubId: answer.hubId, hubName: answer.hubName,
-              hubBase: base.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/")),
-              mediaBase: answer.mediaBase, credential: answer.credential))
-        else { return "failed" }
-        preferredBase = nil
-        await WatchPairingStatus.shared.set(paired: true)
+        // Pairing adds the hub or refreshes its record; another hub's record is never touched, and the active hub stays.
+        var next = book()
+        next.add(
+          WatchPairingRecord(
+            deviceId: answer.deviceId, hubId: answer.hubId, hubName: answer.hubName,
+            hubBase: base.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/")),
+            mediaBase: answer.mediaBase, credential: answer.credential, phoneKey: grant.hubKey))
+        guard commit(next) else { return "failed" }
+        preferredBase[answer.hubId] = nil
+        await WatchPairingStatus.shared.load()
+        WatchComplicationSync.reloadAll()
         log.notice("paired device \(answer.deviceId, privacy: .public)")
         return outcome
       }
@@ -182,23 +244,29 @@ actor WatchHub {
   /// Asks the hub for the next token when it is due (or `force`). One refresh at a time: callers that arrive while
   /// one is in flight wait for its outcome instead of spending the same token twice.
   @discardableResult
-  func refreshIfDue(force: Bool = false) async -> WatchRefreshOutcome {
-    guard let current = record() else { return .unpaired }
+  func refreshIfDue(hub target: WatchHubTarget = .active, force: Bool = false) async -> WatchRefreshOutcome {
+    guard let current = record(for: target) else { return .unpaired }
+    let id = current.hubId
     guard force || WatchHubWire.refreshNeeded(current.credential, nowMs: Self.nowMs) else { return .refreshed }
-    if let refreshing { return await refreshing.value }
+    if let refreshing = refreshing[id] { return await refreshing.value }
     let task = Task {
-      let outcome = await self.performRefresh()
-      self.refreshing = nil
+      let outcome = await self.performRefresh(hubId: id)
+      self.refreshing[id] = nil
       return outcome
     }
-    refreshing = task
+    refreshing[id] = task
     return await task.value
+  }
+
+  /// Every paired hub's credential, so one that is not shown does not run out unseen.
+  func refreshAllIfDue() async {
+    for record in book().records { await refreshIfDue(hub: .hub(record.hubId)) }
   }
 
   /// One refresh. Only a 401 unpairs; no answer, a 5xx or a body that does not decode keeps the record. Everything read
   /// after an await is read again, because another caller may have replaced the token meanwhile.
-  private func performRefresh() async -> WatchRefreshOutcome {
-    guard let current = record() else { return .unpaired }
+  private func performRefresh(hubId: String) async -> WatchRefreshOutcome {
+    guard let current = record(for: .hub(hubId)) else { return .unpaired }
     lastRefreshFailure = nil
     for base in orderedBases(current) {
       guard let url = WatchHubWire.hubURL(base) else {
@@ -222,17 +290,17 @@ actor WatchHub {
       let answer = http.statusCode == 200 ? WatchHubWire.decodeCredential(data) : nil
       switch WatchHubWire.refreshStep(
         status: http.statusCode, decoded: answer != nil, sentToken: current.credential.token,
-        heldToken: record()?.credential.token)
+        heldToken: record(for: .hub(hubId))?.credential.token)
       {
       case .unpair:
-        await unpair()
+        await unpair(hubId: hubId)
         return .unpaired
       case .superseded:
         return .refreshed
       case .transient:
         return .transientFailure
       case .apply:
-        guard var latest = record(), let answer else { return .transientFailure }
+        guard var latest = record(for: .hub(hubId)), let answer else { return .transientFailure }
         switch answer {
         case .rotated(let next):
           latest.credential = next
@@ -241,26 +309,30 @@ actor WatchHub {
           latest.credential = WatchCredential(
             token: latest.credential.token, expiresAt: expiresAt, refreshAfter: latest.credential.refreshAfter)
         }
-        return store(latest) ? .refreshed : .transientFailure
+        return setCredential(latest.credential, hubId: hubId) ? .refreshed : .transientFailure
       }
     }
     return .transientFailure
   }
 
   private func orderedBases(_ record: WatchPairingRecord) -> [String] {
-    guard let preferredBase, record.liveBases.contains(preferredBase) else { return record.liveBases }
-    return [preferredBase] + record.liveBases.filter { $0 != preferredBase }
+    guard let preferred = preferredBase[record.hubId], record.liveBases.contains(preferred) else { return record.liveBases }
+    return [preferred] + record.liveBases.filter { $0 != preferred }
   }
 
   // MARK: Report
 
   /// One report per activation, never closer than the hub's minimum gap.
   func report(foreground: Bool) async {
-    guard let current = record(), WatchHubWire.reportAllowed(lastAttemptMs: lastReportAttemptMs, nowMs: Self.nowMs) else {
-      return
-    }
-    lastReportAttemptMs = Self.nowMs
-    guard await refreshIfDue() != .unpaired, let installation = installationId() else { return }
+    for record in book().records { await report(hubId: record.hubId, foreground: foreground) }
+  }
+
+  private func report(hubId: String, foreground: Bool) async {
+    guard let current = record(for: .hub(hubId)),
+      WatchHubWire.reportAllowed(lastAttemptMs: lastReportAttemptMs[hubId], nowMs: Self.nowMs)
+    else { return }
+    lastReportAttemptMs[hubId] = Self.nowMs
+    guard await refreshIfDue(hub: .hub(hubId)) != .unpaired, let installation = installationId() else { return }
     let device = WKInterfaceDevice.current()
     device.isBatteryMonitoringEnabled = true
     let level = device.batteryLevel
@@ -268,7 +340,7 @@ actor WatchHub {
     let body = WatchHubWire.ReportBody(
       installationId: installation, atMs: Self.nowMs, batteryPercent: level >= 0 ? Double(level) * 100 : nil,
       charging: level >= 0 ? (state == .charging || state == .full) : nil, foreground: foreground)
-    let result = await authorized { base, token in WatchHubWire.reportRequest(hub: base, token: token, report: body) }
+    let result = await authorized(hub: .hub(hubId)) { base, token in WatchHubWire.reportRequest(hub: base, token: token, report: body) }
     if case .response(let data, let http) = result {
       let answer = http.statusCode == 200 ? WatchHubWire.decodeReport(data) : nil
       log.notice("report device \(current.deviceId, privacy: .public) status \(http.statusCode, privacy: .public) accepted \(answer == .accepted, privacy: .public)")
@@ -284,18 +356,23 @@ actor WatchHub {
   /// it is never buffered (`.oversize`).
   /// `plane: .controls` (the tRPC calls) never unpairs: a 401 is retried once with a newer held token, and if it stands
   /// it comes back as the `.response`, for the caller to read as "controls not available".
+  ///
+  /// `hub` names whose credential is used: the active hub by default, or the one a notification came from. Nothing
+  /// else is ever read: a call never falls back to another hub's credential.
   func authorized(
-    maxBody: Int? = nil, plane: WatchBearerPlane = .live, _ build: @Sendable (URL, String) -> URLRequest?
+    hub target: WatchHubTarget = .active, maxBody: Int? = nil, plane: WatchBearerPlane = .live,
+    _ build: @Sendable (URL, String) -> URLRequest?
   ) async -> WatchHubResult {
-    switch await refreshIfDue() {
+    guard let hubId = record(for: target)?.hubId else { return .unpaired }
+    switch await refreshIfDue(hub: .hub(hubId)) {
     case .unpaired: return .unpaired
     case .refreshed: break
     case .transientFailure:
-      guard let held = record(), !held.credential.expired(nowMs: Self.nowMs) else {
+      guard let held = record(for: .hub(hubId)), !held.credential.expired(nowMs: Self.nowMs) else {
         return .unreachable(lastRefreshFailure)
       }
     }
-    guard var current = record() else { return .unpaired }
+    guard var current = record(for: .hub(hubId)) else { return .unpaired }
     var lastFailure: WatchNetFailure?
     for base in orderedBases(current) {
       guard let url = WatchHubWire.hubURL(base) else {
@@ -319,11 +396,11 @@ actor WatchHub {
         let reason = http.statusCode == 401 ? WatchHubWire.decodeLiveRefusal(data, header: http.value(forHTTPHeaderField: "X-Live-Refusal"))?.reason : nil
         switch WatchHubWire.bearerVerdict(status: http.statusCode, refusalReason: reason, plane: plane) {
         case .ok, .other:
-          preferredBase = base
+          preferredBase[hubId] = base
           return fetched.oversize ? .oversize : .response(data, http)
         case .rejected:
-          if attempts < 2, WatchHubWire.retryWithoutRefresh(sentToken: sent, heldToken: record()?.credential.token),
-            let next = record()
+          if attempts < 2, WatchHubWire.retryWithoutRefresh(sentToken: sent, heldToken: record(for: .hub(hubId))?.credential.token),
+            let next = record(for: .hub(hubId))
           {
             current = next
             continue
@@ -331,14 +408,14 @@ actor WatchHub {
           log.notice("controls call rejected status \(http.statusCode, privacy: .public)")
           return .response(data, http)
         case .unpaired:
-          await unpair()
+          await unpair(hubId: hubId)
           return .unpaired
         case .staleToken:
           // The keychain may already hold the token that replaced this one; retry once with it, else re-pair.
-          guard attempts < 2, WatchHubWire.retryWithoutRefresh(sentToken: sent, heldToken: record()?.credential.token),
-            let next = record()
+          guard attempts < 2, WatchHubWire.retryWithoutRefresh(sentToken: sent, heldToken: record(for: .hub(hubId))?.credential.token),
+            let next = record(for: .hub(hubId))
           else {
-            await unpair()
+            await unpair(hubId: hubId)
             return .unpaired
           }
           current = next
@@ -395,20 +472,20 @@ actor WatchHub {
   }
 }
 
-/// What the watch screens show about the pairing: a flag, nothing about the credential.
+/// What the watch screens show about the pairing: the paired hubs and which one is shown, nothing of a credential.
 @MainActor
 final class WatchPairingStatus: ObservableObject {
   static let shared = WatchPairingStatus()
   @Published private(set) var paired = false
-
-  func set(paired: Bool) {
-    self.paired = paired
-    Task { ProbeLink.shared.reportPairingState(await WatchHub.shared.record()) }
-  }
+  @Published private(set) var hubs: [WatchHubSummary] = []
+  @Published private(set) var activeHubId: String?
 
   func load() async {
-    let record = await WatchHub.shared.record()
-    paired = record != nil
-    ProbeLink.shared.reportPairingState(record)
+    let book = await WatchHub.shared.book()
+    paired = book.active != nil
+    hubs = book.summaries
+    activeHubId = book.activeHubId
+    WatchFavouritesModel.shared.follow(hubKey: book.active?.phoneKey)
+    ProbeLink.shared.reportPairingState(book)
   }
 }

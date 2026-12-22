@@ -7,39 +7,54 @@ import os
 @MainActor
 final class WatchFavouritesModel: ObservableObject {
   static let shared = WatchFavouritesModel()
-  private static let storeKey = "watch.favourites.v1"
+  private static let storeKey = "watch.favourites.v2"
   private let log = Logger(subsystem: "watchprobe", category: "home")
-  @Published private(set) var state: WatchFavouritesState
+  /// One list per hub, by the id the phone knows the hub by: a device id of one hub is never another hub's favourite.
+  @Published private(set) var book: WatchFavouritesBook
+  /// The phone's id of the hub the app shows; nil when its record names none (then the list last received is shown).
+  private var activeKey: String?
+
+  /// The list of the hub the app shows.
+  var state: WatchFavouritesState {
+    book.state(for: activeKey) ?? WatchFavouritesState()
+  }
 
   /// False for a preview list (the row gallery): edits change the list in memory only, never the stored list or the phone.
   private let synced: Bool
 
   init() {
-    state = Self.load()
+    book = Self.load()
     synced = true
   }
 
   #if DEBUG
     /// A list that lives in memory (the row gallery): `ids` are the favourites, nothing is read or written elsewhere.
     init(preview ids: [Int]) {
-      var preview = WatchFavouritesState()
+      var preview = WatchFavouritesBook()
       preview.receive(WatchFavouritesSnapshot(ids: ids, applied: []), now: Self.now)
-      state = preview
+      book = preview
       synced = false
     }
   #endif
 
   private static var now: Double { Date().timeIntervalSince1970 }
 
-  private static func load() -> WatchFavouritesState {
+  private static func load() -> WatchFavouritesBook {
     guard let data = UserDefaults.standard.data(forKey: storeKey),
-      let state = try? JSONDecoder().decode(WatchFavouritesState.self, from: data)
-    else { return WatchFavouritesState() }
-    return state
+      let book = try? JSONDecoder().decode(WatchFavouritesBook.self, from: data)
+    else { return WatchFavouritesBook() }
+    return book
+  }
+
+  /// The hub the app shows changed (or was paired): the list that follows it.
+  func follow(hubKey: String?) {
+    guard hubKey != activeKey else { return }
+    activeKey = hubKey
+    objectWillChange.send()
   }
 
   private func persist() {
-    if let data = try? JSONEncoder().encode(state) { UserDefaults.standard.set(data, forKey: Self.storeKey) }
+    if let data = try? JSONEncoder().encode(book) { UserDefaults.standard.set(data, forKey: Self.storeKey) }
   }
 
   /// The list to show: the phone's with the unacknowledged edits on top.
@@ -57,7 +72,7 @@ final class WatchFavouritesModel: ObservableObject {
   func isFavourite(_ deviceId: Int) -> Bool { state.isFavourite(deviceId, now: Self.now) }
 
   func toggle(_ deviceId: Int) {
-    let edit = state.toggle(deviceId, editId: UUID().uuidString, now: Self.now)
+    let edit = book.toggle(deviceId, hub: activeKey, editId: UUID().uuidString, now: Self.now)
     guard synced else { return }
     persist()
     ProbeLink.shared.sendFavouriteEdit(WatchFavourites.encode(edit))
@@ -65,7 +80,7 @@ final class WatchFavouritesModel: ObservableObject {
   }
 
   func receive(_ snapshot: WatchFavouritesSnapshot) {
-    state.receive(snapshot, now: Self.now)
+    book.receive(snapshot, now: Self.now)
     persist()
     log.notice("favourites received count \(snapshot.ids.count, privacy: .public) pending \(self.state.pending.count, privacy: .public)")
   }

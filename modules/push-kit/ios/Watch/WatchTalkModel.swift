@@ -16,8 +16,11 @@ final class WatchTalkModel: ObservableObject {
   private var capture: TalkCapture?
   private var ticker: Task<Void, Never>?
 
-  init(deviceId: Int) {
+  let hub: WatchHubTarget
+
+  init(deviceId: Int, hub: WatchHubTarget = .active) {
     self.deviceId = deviceId
+    self.hub = hub
     holder = LiveAudioSession.token("talk", deviceId: deviceId)
   }
 
@@ -116,7 +119,7 @@ final class WatchTalkModel: ObservableObject {
     switch effect {
     case .openSession:
       Task {
-        let result = await WatchHub.shared.authorized { base, token in
+        let result = await WatchHub.shared.authorized(hub: hub) { base, token in
           WatchTalkWire.sessionRequest(hub: base, token: token, deviceId: device)
         }
         apply(machine.opened(Self.openOutcome(result), nowMs: Self.nowMs))
@@ -152,14 +155,14 @@ final class WatchTalkModel: ObservableObject {
     case .send(let seq, let body):
       guard let sid = machine.currentSid else { return }
       Task {
-        let result = await WatchHub.shared.authorized { base, token in
+        let result = await WatchHub.shared.authorized(hub: hub) { base, token in
           WatchTalkWire.audioRequest(hub: base, token: token, deviceId: device, sid: sid, seq: seq, body: body)
         }
         apply(machine.chunkAnswered(seq: seq, Self.chunkOutcome(result), nowMs: Self.nowMs))
       }
     case .closeSession(let sid):
       Task {
-        _ = await WatchHub.shared.authorized { base, token in
+        _ = await WatchHub.shared.authorized(hub: hub) { base, token in
           WatchTalkWire.closeRequest(hub: base, token: token, deviceId: device, sid: sid)
         }
       }

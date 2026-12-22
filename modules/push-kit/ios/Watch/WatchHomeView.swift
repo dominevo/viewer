@@ -85,6 +85,13 @@ struct WatchHomeView: View {
       model.refresh()
     }
     .onDisappear { model.sceneEnded() }
+    // The hub is about to change: a live view or a walkie on the old hub ends before the models are rebuilt.
+    .onReceive(NotificationCenter.default.publisher(for: .watchHubWillSwitch)) { _ in
+      liveSession?.end()
+      liveSession = nil
+      model.sceneEnded()
+      Task { @MainActor in WalkieWatch.shared.release() }
+    }
     // The phone pairs the watch while the home is open: the pairing flag, not only appearing, starts the refresh.
     .onChange(of: pairing.paired) {
       if WatchHomeRefresh.shouldRefresh(on: .pairingChanged, load: model.load) { model.refresh() }
@@ -177,8 +184,29 @@ private struct HomeGrid: View {
 
 /// The app's own settings section: the diagnostics and the installed version.
 private struct SettingsPage: View {
+  @ObservedObject private var pairing = WatchPairingStatus.shared
+
   var body: some View {
     List {
+      // Only with two or more hubs: one hub has nothing to pick. Tapping a row makes that hub the one the app shows.
+      if pairing.hubs.count >= 2 {
+        Section(WatchHomeText.text(.hubs)) {
+          ForEach(pairing.hubs) { hub in
+            Button {
+              Task { await WatchHub.shared.select(hubId: hub.hubId) }
+            } label: {
+              HStack {
+                CatalogLabel(hub.title, key: "server")
+                if hub.isActive {
+                  Spacer()
+                  CatalogGlyph(key: "check", side: 14)
+                }
+              }
+            }
+            .accessibilityAddTraits(hub.isActive ? .isSelected : [])
+          }
+        }
+      }
       NavigationLink(value: WatchRoute.diagnostics) {
         CatalogLabel(WatchHomeText.text(.diagnostics), key: "stethoscope")
       }

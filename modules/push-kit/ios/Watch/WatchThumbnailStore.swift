@@ -44,9 +44,12 @@ actor WatchThumbnailStore {
   }
 
   private func read(_ key: WatchThumbnailKey, ifNoneMatch: String?) async -> CGImage? {
+    let startedIn = loadedDirectory
     let result = await WatchHub.shared.authorized(maxBody: 256 * 1024, plane: .controls) { base, token in
       WatchThumbnailWire.request(hub: base, token: token, key: key, ifNoneMatch: ifNoneMatch)
     }
+    // The hub was switched while this read was out: its answer belongs to another hub's ids, so it is dropped.
+    guard loadedDirectory == startedIn else { return nil }
     let answer: WatchThumbnailAnswer
     var body = Data()
     switch result {

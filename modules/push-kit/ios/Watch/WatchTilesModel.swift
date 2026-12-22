@@ -20,8 +20,13 @@ final class WatchTilesModel: ObservableObject {
   private var coalescer = WatchReadCoalescer()
   private var pendingReread: Task<Void, Never>?
 
-  init(cameraId: Int) {
+  /// The hub these rows belong to: a long look of a notification from another hub reads and runs on that hub.
+  let hub: WatchHubTarget
+
+  init(cameraId: Int, hub: WatchHubTarget = .active) {
     self.cameraId = cameraId
+    self.hub = hub
+    controller.hub = hub
     controller.onSettled = { [weak self] tile, outcome in self?.settled(tile, outcome) }
   }
 
@@ -47,7 +52,7 @@ final class WatchTilesModel: ObservableObject {
   private func fetchTiles(generation: Int) async {
     let camera = cameraId
     let locale = WatchTilesWire.locale()
-    let result = await WatchHub.shared.authorized(maxBody: 256 * 1024, plane: .controls) { base, token in
+    let result = await WatchHub.shared.authorized(hub: hub, maxBody: 256 * 1024, plane: .controls) { base, token in
       WatchTilesWire.tilesRequest(hub: base, token: token, cameraId: camera, locale: locale)
     }
     // An older query that lands after a newer one began (a refetch after `stale`) must not overwrite it.

@@ -129,16 +129,17 @@ final class WatchHubWireTests: XCTestCase {
     XCTAssertEqual(record.liveBases, ["https://a", "http://b"])
   }
 
-  func testThePairingReportNamesTheHubAndNeverTheCredential() {
+  func testThePairingReportNamesTheHubsAndNeverTheCredential() {
     let record = WatchPairingRecord(
       deviceId: 1, hubId: "h", hubName: "n", hubBase: "https://a", mediaBase: WatchMediaBase(public: "https://a", local: nil),
       credential: credential)
-    let paired = WatchPairingReport.body(record)
+    let paired = WatchPairingReport.body(WatchPairingBook(records: [record]))
     XCTAssertEqual(paired["kind"] as? String, "watch-pair-state")
     XCTAssertEqual(paired["paired"] as? Bool, true)
     XCTAssertEqual(paired["hubBase"] as? String, "https://a")
-    XCTAssertEqual(Set(paired.keys), ["kind", "paired", "hubBase"])
-    let unpaired = WatchPairingReport.body(nil)
+    XCTAssertEqual(paired["hubBases"] as? [String], ["https://a"])
+    XCTAssertEqual(Set(paired.keys), ["kind", "paired", "hubBase", "hubBases"])
+    let unpaired = WatchPairingReport.body(WatchPairingBook())
     XCTAssertEqual(unpaired["paired"] as? Bool, false)
     XCTAssertNil(unpaired["hubBase"])
   }

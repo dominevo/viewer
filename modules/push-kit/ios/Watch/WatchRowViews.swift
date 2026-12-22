@@ -17,6 +17,8 @@ final class WatchRowController: ObservableObject {
   @Published private(set) var confirmingExtra: WatchTileExtra?
   /// A row whose action needs the iPhone, to say so under it.
   @Published private(set) var phoneHint: String?
+  /// The hub a run goes to: the active one, or the one a long look's notification came from.
+  var hub: WatchHubTarget = .active
   /// Called once a run settled, after the board and the haptic.
   var onSettled: ((WatchTile, WatchRunOutcome) -> Void)?
   /// A tap on a camera row; unset where a camera has no live view to open (the long look).
@@ -82,8 +84,9 @@ final class WatchRowController: ObservableObject {
   private func send(_ tile: WatchTile, _ extra: WatchTileExtra?) {
     let locale = WatchTilesWire.locale()
     let id = tile.id
+    let hub = hub
     runTasks[id] = Task { [weak self] in
-      let result = await WatchHub.shared.authorized(maxBody: 64 * 1024, plane: .controls) { base, token in
+      let result = await WatchHub.shared.authorized(hub: hub, maxBody: 64 * 1024, plane: .controls) { base, token in
         WatchTilesWire.runRequest(hub: base, token: token, tile: tile, extra: extra, locale: locale)
       }
       guard let self, !Task.isCancelled else { return }

@@ -132,6 +132,38 @@ public struct WatchFavouritesState: Equatable, Codable {
   }
 }
 
+/// The favourites of every hub the phone sent a list for, by the phone's id of the hub. The watch shows the list of
+/// the hub it shows; a hub the phone never sent a list for has none.
+public struct WatchFavouritesBook: Equatable, Codable {
+  public private(set) var lists: [String: WatchFavouritesState]
+  /// The hub of the last list received: what is shown for a hub whose record names no phone id.
+  public private(set) var lastKey: String?
+
+  public init(lists: [String: WatchFavouritesState] = [:], lastKey: String? = nil) {
+    self.lists = lists
+    self.lastKey = lastKey
+  }
+
+  /// The list for a hub key; nil key falls back to the last received (a watch paired before records named the phone's id).
+  public func state(for key: String?) -> WatchFavouritesState? { (key ?? lastKey).flatMap { lists[$0] } }
+
+  public mutating func receive(_ snapshot: WatchFavouritesSnapshot, now: Double) {
+    var list = lists[snapshot.hub] ?? WatchFavouritesState(hub: snapshot.hub)
+    list.receive(snapshot, now: now)
+    lists[snapshot.hub] = list
+    lastKey = snapshot.hub
+  }
+
+  /// The edit of a star, on the list of `hub` (else the last received).
+  public mutating func toggle(_ deviceId: Int, hub: String?, editId: String, now: Double) -> WatchFavouriteEdit {
+    let key = hub ?? lastKey ?? ""
+    var list = lists[key] ?? WatchFavouritesState(hub: key)
+    let edit = list.toggle(deviceId, editId: editId, now: now)
+    lists[key] = list
+    return edit
+  }
+}
+
 /// The two messages that cross WatchConnectivity for the favourites.
 public enum WatchFavourites {
   public static let listKind = "watch-favourites"
@@ -326,7 +358,7 @@ public enum WatchHomeText {
   public enum Label: Equatable {
     case favourites, cameras, rooms, devices, settings, loading, kindFilter, refresh
     case emptyFavourites, emptyCameras, emptyRooms, emptyDevices, emptyRoom, containerChildren
-    case unauthorized, favourite, unfavourite, resetFilter, roomFilter, filtersDone, filters, diagnostics, version
+    case unauthorized, favourite, unfavourite, resetFilter, roomFilter, filtersDone, filters, diagnostics, version, hubs
     case kind(String)
   }
 
@@ -356,6 +388,7 @@ public enum WatchHomeText {
     case .filters: return t("watch.home.filters")
     case .diagnostics: return t("watch.home.diagnostics")
     case .version: return t("watch.home.version")
+    case .hubs: return t("watch.home.hubs")
     case .kind(let kind): return t("watch.home.kind.\(WatchDeviceKinds.normalised(kind))")
     }
   }

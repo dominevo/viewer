@@ -42,8 +42,11 @@ final class WatchListenModel: ObservableObject {
   /// last gated call anyway.
   private static let unreachableLimit: TimeInterval = 15
 
-  init(deviceId: Int) {
+  let hub: WatchHubTarget
+
+  init(deviceId: Int, hub: WatchHubTarget = .active) {
     self.deviceId = deviceId
+    self.hub = hub
     holder = LiveAudioSession.token("listen", deviceId: deviceId)
   }
 
@@ -155,11 +158,12 @@ final class WatchListenModel: ObservableObject {
     let device = deviceId
     let sid = audio.sid
     let period = UInt64(min(max(audio.keepaliveMs / 2, 3000), 10_000)) * 1_000_000
+    let hub = hub
     keepalive = Task { [weak self] in
       while !Task.isCancelled {
         try? await Task.sleep(nanoseconds: period)
         if Task.isCancelled { return }
-        let result = await WatchHub.shared.authorized { base, token in
+        let result = await WatchHub.shared.authorized(hub: hub) { base, token in
           WatchHubWire.liveKeepaliveRequest(hub: base, token: token, cameraId: device, sid: sid)
         }
         guard let self, await self.keepaliveAnswered(sid: sid, result: result) else { return }

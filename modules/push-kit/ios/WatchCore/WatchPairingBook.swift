@@ -1,0 +1,164 @@
+import Foundation
+
+/// Every hub the watch is paired with, and which one the app shows (planning#1391 phase 2). One hub at a time: the
+/// active record is what every call, tile, complication and the walkie read; the others are only kept, refreshed and
+/// switched to. A pure value: the keychain, the app group and the UI live elsewhere.
+///
+/// The records are keyed by `hubId`. Pairing adds a hub or refreshes its record and never removes another; the first
+/// paired hub becomes active and pairing a second one does not switch.
+public struct WatchPairingBook: Codable, Equatable {
+  public private(set) var records: [WatchPairingRecord]
+  public private(set) var activeHubId: String?
+
+  public init(records: [WatchPairingRecord] = [], activeHubId: String? = nil) {
+    var seen = Set<String>()
+    // The last record of a hub wins; the order of first appearance is kept.
+    let unique = records.reversed().filter { seen.insert($0.hubId).inserted }.reversed()
+    self.records = Array(unique)
+    self.activeHubId = unique.contains { $0.hubId == activeHubId } ? activeHubId : unique.first?.hubId
+  }
+
+  public init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    self.init(
+      records: try c.decode([WatchPairingRecord].self, forKey: .records),
+      activeHubId: try c.decodeIfPresent(String.self, forKey: .activeHubId))
+  }
+
+  public var isEmpty: Bool { records.isEmpty }
+
+  /// The record every call uses; nil when the watch is unpaired.
+  public var active: WatchPairingRecord? { activeHubId.flatMap(record(hubId:)) }
+
+  public func record(hubId: String) -> WatchPairingRecord? { records.first { $0.hubId == hubId } }
+
+  /// The record the phone named when it pairs a hub (`hubKey`): how the phone says "that one" without knowing the
+  /// hub's own id.
+  public func record(hubKey: String) -> WatchPairingRecord? { records.first { $0.phoneKey == hubKey } }
+
+  /// The record whose addresses include `base`'s origin.
+  public func record(matchingBase base: String) -> WatchPairingRecord? {
+    guard let origin = Self.origin(base) else { return nil }
+    return records.first { record in record.liveBases.contains { Self.origin($0) == origin } }
+  }
+
+  /// Who a call from a notification goes to. A notification that names no hub follows the active one. One that names a
+  /// hub goes to the record holding that address; when none does and the watch holds one hub only, that hub (the push
+  /// may name another address of it); with several, to nobody: another hub's credential must never carry its calls.
+  public func target(forBase base: String?) -> WatchHubTarget {
+    guard let base, !base.isEmpty else { return .active }
+    if let matched = record(matchingBase: base) { return .hub(matched.hubId) }
+    return records.count == 1 ? .active : .none
+  }
+
+  public func record(for target: WatchHubTarget) -> WatchPairingRecord? {
+    switch target {
+    case .active: return active
+    case .hub(let id): return record(hubId: id)
+    case .none: return nil
+    }
+  }
+
+  /// Adds the hub, or refreshes its record (the same position, the same active hub).
+  public mutating func add(_ record: WatchPairingRecord) {
+    if let index = records.firstIndex(where: { $0.hubId == record.hubId }) {
+      records[index] = record
+    } else {
+      records.append(record)
+    }
+    if active == nil { activeHubId = record.hubId }
+  }
+
+  /// A refreshed credential for one hub; nothing when that hub is gone.
+  public mutating func setCredential(_ credential: WatchCredential, hubId: String) {
+    guard let index = records.firstIndex(where: { $0.hubId == hubId }) else { return }
+    records[index].credential = credential
+  }
+
+  /// Forgets a hub. When it was the active one, the first remaining becomes active.
+  public mutating func remove(hubId: String) {
+    records.removeAll { $0.hubId == hubId }
+    if activeHubId == hubId || active == nil { activeHubId = records.first?.hubId }
+  }
+
+  /// Makes a paired hub the active one; false when the watch holds no such hub.
+  @discardableResult
+  public mutating func select(hubId: String) -> Bool {
+    guard record(hubId: hubId) != nil else { return false }
+    activeHubId = hubId
+    return true
+  }
+
+  /// What the hub list draws: the hub's name, else the host of its address.
+  public var summaries: [WatchHubSummary] {
+    records.map { record in
+      WatchHubSummary(
+        hubId: record.hubId, title: record.hubName.isEmpty ? (Self.host(record.hubBase) ?? record.hubBase) : record.hubName,
+        isActive: record.hubId == activeHubId)
+    }
+  }
+
+  private static func origin(_ address: String) -> String? {
+    guard let url = URL(string: address), let scheme = url.scheme?.lowercased(), let host = url.host?.lowercased() else { return nil }
+    return url.port.map { "\(scheme)://\(host):\($0)" } ?? "\(scheme)://\(host)"
+  }
+
+  private static func host(_ address: String) -> String? { URL(string: address)?.host }
+
+  public static func decode(_ data: Data) -> WatchPairingBook? { try? JSONDecoder().decode(WatchPairingBook.self, from: data) }
+  public func encode() -> Data? { try? JSONEncoder().encode(self) }
+}
+
+/// Which hub a call is for: the one the watch shows, one named, or none (a notification from a hub this watch is not
+/// paired with).
+public enum WatchHubTarget: Equatable, Sendable {
+  case active
+  case hub(String)
+  case none
+}
+
+public struct WatchHubSummary: Equatable, Identifiable {
+  public let hubId: String
+  public let title: String
+  public let isActive: Bool
+  public var id: String { hubId }
+}
+
+// MARK: Storage
+
+/// The keychain, as the book needs it; a dictionary in tests.
+public protocol WatchPairingVault {
+  func read(_ account: String) -> Data?
+  func write(_ data: Data, account: String) -> Bool
+  func remove(_ account: String)
+}
+
+/// Where the book lives: ONE keychain item with the same protection the single record had (after first unlock, this
+/// watch only, never synchronised), read and written whole so the list and the active hub never disagree.
+public struct WatchPairingKeeper {
+  private let vault: WatchPairingVault
+
+  public init(vault: WatchPairingVault) { self.vault = vault }
+
+  /// The book. The one place that reads the record of the version before hubs were listed (`legacyPairingAccount`):
+  /// a watch paired by that version keeps its pairing, the record is folded into the book and the old item is deleted.
+  public func load() -> WatchPairingBook {
+    if let data = vault.read(WatchKeychainNames.pairingsAccount) { return WatchPairingBook.decode(data) ?? WatchPairingBook() }
+    guard let legacy = vault.read(WatchKeychainNames.legacyPairingAccount),
+      let record = try? JSONDecoder().decode(WatchPairingRecord.self, from: legacy)
+    else { return WatchPairingBook() }
+    let book = WatchPairingBook(records: [record], activeHubId: record.hubId)
+    if save(book) { vault.remove(WatchKeychainNames.legacyPairingAccount) }
+    return book
+  }
+
+  @discardableResult
+  public func save(_ book: WatchPairingBook) -> Bool {
+    guard !book.isEmpty else {
+      vault.remove(WatchKeychainNames.pairingsAccount)
+      return true
+    }
+    guard let data = book.encode() else { return false }
+    return vault.write(data, account: WatchKeychainNames.pairingsAccount)
+  }
+}

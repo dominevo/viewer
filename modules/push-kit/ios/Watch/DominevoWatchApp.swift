@@ -4,6 +4,7 @@ import SwiftUI
 @main
 struct DominevoWatchApp: App {
   @Environment(\.scenePhase) private var scenePhase
+  @ObservedObject private var pairing = WatchPairingStatus.shared
 
   init() {
     ProbeLink.shared.activate()
@@ -13,14 +14,16 @@ struct DominevoWatchApp: App {
 
   var body: some Scene {
     WindowGroup {
-      WatchHomeView()
+      // The hub the app shows is part of the root's identity: switching it rebuilds every model, so nothing read from
+      // one hub is drawn or commanded on another.
+      WatchHomeView().id(pairing.activeHubId)
     }
     .onChange(of: scenePhase) { _, phase in
       guard phase == .active || phase == .background else { return }
       Task {
         await WatchPairingStatus.shared.load()
         if phase == .active {
-          await WatchHub.shared.refreshIfDue()
+          await WatchHub.shared.refreshAllIfDue()
           // The walkie complications' edit sheet lists what the hub last said, so it is read whenever the app opens.
           _ = await WalkieWatch.shared.loadTargets()
         }
