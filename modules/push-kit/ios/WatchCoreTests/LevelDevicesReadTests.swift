@@ -110,3 +110,15 @@ final class LevelDevicesReadTests: XCTestCase {
     XCTAssertTrue(values.asked.isEmpty)
   }
 }
+
+/// One session serves every hub, so it must carry no cookie and no cache.
+final class SharedSessionConfigurationTests: XCTestCase {
+  func testTheProcessSessionKeepsNoCookieAndNoCache() {
+    let configuration = URLSessionHTTP.processSession.configuration
+    XCTAssertFalse(configuration.httpShouldSetCookies)
+    XCTAssertNil(configuration.httpCookieStorage)
+    XCTAssertNil(configuration.urlCache)
+    XCTAssertEqual(configuration.timeoutIntervalForRequest, 15)
+    XCTAssertEqual(configuration.timeoutIntervalForResource, 20)
+  }
+}

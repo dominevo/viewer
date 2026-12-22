@@ -48,6 +48,9 @@ public struct URLSessionHTTP: HTTPSending {
   /// No cookies, no cache, no disk trace of a signed URL.
   public static func makeSession(request: TimeInterval = 15, resource: TimeInterval = 20) -> URLSession {
     let configuration = URLSessionConfiguration.ephemeral
+    configuration.httpShouldSetCookies = false
+    configuration.httpCookieStorage = nil
+    configuration.urlCache = nil
     configuration.timeoutIntervalForRequest = request
     configuration.timeoutIntervalForResource = resource
     return URLSession(configuration: configuration)

@@ -89,30 +89,42 @@ public struct HubWidgetValueSource: WidgetValueSource, @unchecked Sendable {
       rest = rest.dropFirst(batches.last?.count ?? 0)
     }
     var answers: [WidgetValue] = []
+    var refusal: HubRefusal?
     var next = 0
     while next < batches.count {
       let wave = Array(batches[next..<min(next + Self.concurrentBatches, batches.count)])
       next += wave.count
-      let answered = await withTaskGroup(of: (Int, [WidgetValue]).self) { group in
+      let answered = await withTaskGroup(of: (Int, Read).self) { group in
         for (index, batch) in wave.enumerated() { group.addTask { (index, await read(batch)) } }
-        var byIndex: [Int: [WidgetValue]] = [:]
-        for await (index, values) in group { byIndex[index] = values }
+        var byIndex: [Int: Read] = [:]
+        for await (index, answer) in group { byIndex[index] = answer }
         return byIndex
       }
-      for index in wave.indices { answers += answered[index] ?? [] }
+      for index in wave.indices {
+        answers += answered[index]?.values ?? []
+        if refusal?.slotAction == nil, let seen = answered[index]?.refusal { refusal = seen }
+      }
     }
+    // The credential handler writes the slot's store: it is told once per call, from this task, never from a batch's own.
+    if let credentials, let refusal { refusal.reportRefusal(token: credentials.token, to: onCredentialRefused) }
     return answers
   }
 
-  private func read(_ batch: [WidgetSource]) async -> [WidgetValue] {
-    let failed = [WidgetValue](repeating: .missing(.readFailed), count: batch.count)
+  /// One batch's answer and what the hub said about the credential.
+  private struct Read {
+    let values: [WidgetValue]
+    let refusal: HubRefusal?
+  }
+
+  private func read(_ batch: [WidgetSource]) async -> Read {
+    let failed = Read(values: [WidgetValue](repeating: .missing(.readFailed), count: batch.count), refusal: nil)
     guard let credentials, !credentials.isExpired(at: Date()),
       let request = WidgetValueWire.request(sources: batch, credentials: credentials),
       let response = try? await http.exchange(request)
     else { return failed }
-    HubRefusal.of(status: response.status, body: response.body).reportRefusal(
-      token: credentials.token, to: onCredentialRefused)
-    return WidgetValueWire.decode(status: response.status, body: response.body, expected: batch.count)
+    return Read(
+      values: WidgetValueWire.decode(status: response.status, body: response.body, expected: batch.count),
+      refusal: HubRefusal.of(status: response.status, body: response.body))
   }
 }
 
