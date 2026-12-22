@@ -435,10 +435,14 @@ enum DeviceButton {
     let scheme = Bundle.main.object(forInfoDictionaryKey: WidgetDeepLink.schemeKey) as? String ?? ""
     switch action {
     case .deviceRun:
-      // `invalidatableContent` is iOS's own pending look (a dimmed pulse) until the next timeline; the hub holds the
-      // optimistic state (D1061), the widget invents none. A guarded command is the other TYPE: its static policy makes iOS ask for an unlocked phone.
-      if command.guarded { return AnyView(Button(intent: RunGuardedTileCommandIntent(command: command)) { child }.buttonStyle(.plain).invalidatableContent()) }
-      return AnyView(Button(intent: RunTileCommandIntent(command: command)) { child }.buttonStyle(.plain).invalidatableContent())
+      // The pending look of THIS button only. `invalidatableContent` would dim every button carrying it while any intent
+      // runs; a `Toggle(isOn:intent:)` is pre-rendered by WidgetKit in both values and flips only the tapped one the
+      // moment it is pressed. `isOn` is always false (the widget knows no state to show here), so the on-drawing is only ever
+      // seen as the wait for the next timeline, and `PendingButtonStyle` draws it as the button dimmed. The new state comes
+      // from the hub alone: the command always reloads the timelines, which redraws every button from false. A guarded
+      // command is the other intent TYPE: its static policy makes iOS ask for an unlocked phone.
+      if command.guarded { return pending(RunGuardedTileCommandIntent(command: command), child) }
+      return pending(RunTileCommandIntent(command: command), child)
     case .deviceOpen:
       guard let url = WidgetDeepLink.url(for: command, scheme: scheme) else { return inert(action, child, owner: owner) }
       return AnyView(Link(destination: url) { child })
@@ -449,9 +453,27 @@ enum DeviceButton {
     }
   }
 
+  private static func pending(_ intent: some AppIntent, _ child: AnyView) -> AnyView {
+    AnyView(Toggle(isOn: false, intent: intent) { child }.toggleStyle(PendingButtonStyle()))
+  }
+
   private static func inert(_ action: WidgetAction, _ child: AnyView, owner: String) -> AnyView {
     WidgetNotices.deviceButtonUnbound(designId: owner, action: action, log: DesignHub.log)
     return child
+  }
+}
+
+/// A device button as a toggle whose "on" drawing is the wait for the hub: the same content, dimmed. It reads as a button
+/// (never as a switch with a value) and keeps the label the content already carries.
+struct PendingButtonStyle: ToggleStyle {
+  /// How much of the button is left while its command is in flight.
+  static let pendingOpacity: Double = 0.4
+
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .opacity(configuration.isOn ? Self.pendingOpacity : 1)
+      .accessibilityAddTraits(.isButton)
+      .accessibilityRemoveTraits(.isToggle)
   }
 }
 

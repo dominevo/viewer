@@ -24,6 +24,7 @@ enum DevicesWidgetKinds {
 enum DevicesCommandRunner {
   /// Reads the tile again, runs the command, keeps the outcome for the app's diagnostics and reloads the widgets.
   static func perform(json: String, unlocked: Bool) async {
+    let started = Date()
     let outcome: WidgetPrimaryAction.Outcome
     if let command = WidgetCommand(json: json) {
       // The command names the server its tile was read from: a widget on another server runs its taps there.
@@ -39,7 +40,10 @@ enum DevicesCommandRunner {
       DesignHub.log.warning("device command not run", ["reason": "unreadable-parameter"])
       outcome = .unavailable
     }
-    DesignHub.log.info("device command", ["outcome": outcome.flag.outcome.rawValue, "reason": outcome.flag.reason ?? ""])
+    DesignHub.log.info("device command", [
+        "outcome": outcome.flag.outcome.rawValue, "reason": outcome.flag.reason ?? "",
+        "ms": Int(Date().timeIntervalSince(started) * 1000),
+      ])
     DesignHub.log.flush()
     if let config = try? PushKitConfig.load(), let flag = WidgetActionOutcomeFlag(config: config) {
       flag.set(outcome.flag.outcome, reason: outcome.flag.reason)

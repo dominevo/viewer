@@ -216,7 +216,12 @@ final class WidgetTileCommandTests: XCTestCase {
     // A command the freshly read tile no longer offers is the same case: re-read and redraw.
     _ = await WidgetTileCommand.run(command: command("setMode", .text("away")), unlocked: false, credentials: credentials, http: FakeHub([tiles()]), log: log)
     store.flush()
-    let lines = store.readLogs(source: "test")
+    let all = store.readLogs(source: "test")
+    let timing = all.filter { $0.message == "device command timing" }
+    XCTAssertEqual(timing.count, 1, "only the command that reached the hub has a run to time")
+    XCTAssertNotNil(timing.first?.metadata?["tileMs"])
+    XCTAssertNotNil(timing.first?.metadata?["runMs"])
+    let lines = all.filter { $0.message != "device command timing" }
     XCTAssertEqual(lines.count, 2)
     XCTAssertTrue(lines.allSatisfy { $0.level == "info" }, "\(lines.map(\.level))")
   }

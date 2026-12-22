@@ -35,9 +35,13 @@ extension HTTPSending {
 }
 
 public struct URLSessionHTTP: HTTPSending {
-  private let session: URLSession
+  let session: URLSession
 
-  public init(session: URLSession = URLSessionHTTP.makeSession()) {
+  /// One session for the whole process: a widget refresh asks the same hub several times, and a session of its own per
+  /// request would open a connection (and a TLS handshake) for each. Same configuration as `makeSession`.
+  public static let processSession = makeSession()
+
+  public init(session: URLSession = URLSessionHTTP.processSession) {
     self.session = session
   }
 

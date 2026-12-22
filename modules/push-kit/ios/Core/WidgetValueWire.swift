@@ -77,13 +77,29 @@ public struct HubWidgetValueSource: WidgetValueSource, @unchecked Sendable {
     self.onCredentialRefused = onCredentialRefused
   }
 
+  /// At most this many batches are in flight at once: more than one batch only happens past `batchMax` items.
+  static let concurrentBatches = 4
+
+  /// The answers in the order of `sources`: batches of `batchMax`, a few at a time, joined back in order.
   public func values(for sources: [WidgetSource]) async -> [WidgetValue] {
-    var answers: [WidgetValue] = []
+    var batches: [[WidgetSource]] = []
     var rest = sources[...]
     while !rest.isEmpty {
-      let batch = Array(rest.prefix(WidgetValueWire.batchMax))
-      rest = rest.dropFirst(batch.count)
-      answers += await read(batch)
+      batches.append(Array(rest.prefix(WidgetValueWire.batchMax)))
+      rest = rest.dropFirst(batches.last?.count ?? 0)
+    }
+    var answers: [WidgetValue] = []
+    var next = 0
+    while next < batches.count {
+      let wave = Array(batches[next..<min(next + Self.concurrentBatches, batches.count)])
+      next += wave.count
+      let answered = await withTaskGroup(of: (Int, [WidgetValue]).self) { group in
+        for (index, batch) in wave.enumerated() { group.addTask { (index, await read(batch)) } }
+        var byIndex: [Int: [WidgetValue]] = [:]
+        for await (index, values) in group { byIndex[index] = values }
+        return byIndex
+      }
+      for index in wave.indices { answers += answered[index] ?? [] }
     }
     return answers
   }

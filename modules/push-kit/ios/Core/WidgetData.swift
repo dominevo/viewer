@@ -57,14 +57,25 @@ public struct WidgetData: Equatable, Sendable {
   /// The value sources of a design, read through the seam. A source that answers fewer items than asked leaves the rest
   /// missing with a read failure; a design with no value source asks nothing.
   public static func read(_ design: WidgetDesign, values source: WidgetValueSource) async -> WidgetData {
-    let asked = design.sources.filter { $0.kind.readsValue }
-    if asked.isEmpty { return WidgetData() }
-    let answers = await source.values(for: asked)
-    var values: [String: WidgetValue] = [:]
-    for (index, item) in asked.enumerated() {
-      values[item.key] = index < answers.count ? answers[index] : .missing(.readFailed)
+    await read([design], values: source)[0]
+  }
+
+  /// The value sources of several designs asked in ONE read, answered per design in the order given. Source keys only mean
+  /// something inside their own design, so the answers are matched by position, never by key; a design with no value source
+  /// asks nothing, and when none asks anything the seam is not called.
+  public static func read(_ designs: [WidgetDesign], values source: WidgetValueSource) async -> [WidgetData] {
+    let asked = designs.map { $0.sources.filter { $0.kind.readsValue } }
+    let all = asked.flatMap { $0 }
+    let answers = all.isEmpty ? [] : await source.values(for: all)
+    var offset = 0
+    return asked.map { sources in
+      var values: [String: WidgetValue] = [:]
+      for (index, item) in sources.enumerated() {
+        values[item.key] = offset + index < answers.count ? answers[offset + index] : .missing(.readFailed)
+      }
+      offset += sources.count
+      return WidgetData(values: values)
     }
-    return WidgetData(values: values)
   }
 
   /// The same data with every command of its values stamped with the hub they were read from.

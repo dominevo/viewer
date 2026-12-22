@@ -31,9 +31,11 @@ public enum WidgetTileCommand {
       return await runControl(
         controlId, deviceId: deviceId, command: command, unlocked: unlocked, credentials: credentials, http: http, log: log)
     }
+    let tileStarted = Date()
     guard let tile = await WidgetPrimaryAction.tile(deviceId: deviceId, credentials: credentials, http: http) else {
       return drop("tile-unreadable", .unavailable)
     }
+    let tileMs = LevelDevicesRead.milliseconds(since: tileStarted)
     // A stale command (here or at the hub) is "re-read and redraw", not a fault: an info line, and the caller reloads.
     guard let offer = WidgetTileControls.offer(tile: tile, command: command) else {
       log?.info("device command stale", ["reason": "stale", "action": command.action])
@@ -42,9 +44,13 @@ public enum WidgetTileCommand {
     guard
       let send = WatchTilesWire.runRequest(
         hub: credentials.endpoint, token: credentials.token, tile: tile, action: command.action, value: offer.value,
-        unlocked: unlocked, locale: WatchTilesWire.locale()),
-      let result = try? await http.exchange(send)
+        unlocked: unlocked, locale: WatchTilesWire.locale())
     else { return drop("request-failed", .unavailable) }
+    let runStarted = Date()
+    guard let result = try? await http.exchange(send) else { return drop("request-failed", .unavailable) }
+    log?.info(
+      "device command timing",
+      ["tileMs": tileMs, "runMs": LevelDevicesRead.milliseconds(since: runStarted), "status": result.status])
     switch WatchTilesWire.decodeRun(status: result.status, data: result.body) {
     case .done: return .done
     case .refused(.stale):
