@@ -6,8 +6,8 @@ describe('host registry', () => {
   const react = { marker: 'react' }
   const require = createHostRequire({ react })
 
-  it('is host API 22 and lists the contract ids', () => {
-    expect(HOST_API).toBe(22)
+  it('is host API 23 and lists the contract ids', () => {
+    expect(HOST_API).toBe(23)
     expect([...HOST_MODULE_IDS]).toEqual([
       'react',
       'react-native',
@@ -31,7 +31,7 @@ describe('host registry', () => {
   })
 
   it('refuses an unknown id by name and host API', () => {
-    expect(() => require('lodash')).toThrow('module lodash is not provided by this app (host API 22)')
+    expect(() => require('lodash')).toThrow('module lodash is not provided by this app (host API 23)')
   })
 
   it('does not resolve inherited object keys', () => {
@@ -62,7 +62,7 @@ describe('lazy native modules', () => {
   it('react-native-webview is lazy: a web build that cannot provide it fails by name, other modules keep working', () => {
     const errors: string[] = []
     const require = createHostRequire({ react: 1 }, { 'react-native-webview': () => { throw new Error('no web build') } }, (id) => errors.push(id))
-    expect(() => require('react-native-webview')).toThrow('module react-native-webview is not available in this build of the app (host API 22)')
+    expect(() => require('react-native-webview')).toThrow('module react-native-webview is not available in this build of the app (host API 23)')
     expect(errors).toEqual(['react-native-webview'])
     expect(require('react')).toBe(1)
   })

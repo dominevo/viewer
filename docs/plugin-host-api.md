@@ -1,8 +1,8 @@
-# Plugin host API (version 22)
+# Plugin host API (version 23)
 
 The contract between the viewer shell and an addon that ships a React Native app (planning#908).
 A change here that is not backwards compatible raises `HOST_API` (`src/plugins/host-registry.ts`).
-Versions 2 to 19, 21 and 22 are additive over 1, and 20 renames one field (see its section): the host accepts bundles declaring `hostApi` 1 to 22 and refuses 23 with
+Versions 2 to 19 and 21 to 23 are additive over 1, and 20 renames one field (see its section): the host accepts bundles declaring `hostApi` 1 to 23 and refuses 24 with
 the "update the app" screen; a bundle declaring 10 on a host that only knows 9 is refused the same way. An app
 built for 4 keeps loading on a host at 5. API 4 adds kit exports only (below), no module id; API 5 adds the module id `react-native-webview`.
 
@@ -595,3 +595,47 @@ KIT_FILE_MAX_BYTES = 1048576, KIT_FILES_MAX_TOTAL_BYTES = 20971520, KIT_FILES_MA
 - Where: the app's document directory (`<documents>/kit-files/<hub>/<user>/<namespace>/`), not the cache the system may clear. The folder is NOT excluded from the device backup: the viewer has no way to set that today, so the files are included in the iCloud / device backup.
 - Sign-out and hub removal: like `useKitStorage`, nothing is deleted. Signing out keeps the files for the next sign-in of the same user on that hub; removing a hub from the device does not delete them either (they stay on the device, unreachable until the same hub id and user come back; uninstalling the app removes them).
 - Web: `unavailable` with `why: 'no-file-system'`. The web build has no file system the viewer already uses for this, so there is no web backend.
+
+## Host API 23
+
+API 23 adds no module id: it adds a voice and ears for an app, `useSpeechOutput` and `useSpeechInput` (planning#1466). Speech needs a native release, so a viewer on API 23 can still lack it: **check that the export exists (`typeof kit.useSpeechOutput === 'function'`) and keep declaring the API you need today. Do not declare 23**; an older shell would refuse the whole app instead of hiding the exercise. When the export exists but the binary has no speech packages, every call answers `not-supported`; nothing throws.
+
+```
+useSpeechOutput(): {
+  revision: number                                              // goes up when the app comes back to the screen: ask availability again
+  availability(language): Promise<'available' | 'language-missing' | 'not-supported' | 'permission-denied'>
+  voices(language): Promise<{ id, name, language, quality: 'default' | 'enhanced' }[]>
+  speak({ text, language, voiceId?, rate? }): Promise<'done' | 'stopped' | 'busy' | 'error'>
+  stop(): void
+}
+useSpeechInput(): {
+  revision: number
+  availability(language): Promise<'available' | 'language-missing' | 'not-supported' | 'permission-denied' | 'permission-needed'>   // never asks for the microphone
+  recognizeOnce({ language, maxAlternatives?, timeoutMs?, hints? }): Promise<
+      { status: 'heard', transcript, alternatives: string[] }
+    | { status: 'nothing-heard' | 'cancelled' | 'busy' | 'error' }
+    | { status: 'language-missing' | 'not-supported' | 'permission-denied' } >
+  cancel(): void
+  openPermissionSettings(): Promise<void>                       // the system page of this app; nothing in a browser
+}
+```
+
+`language` is a BCP 47 tag (`de-DE`). `rate` 1 is the system's normal speed on both systems (about 0.7 is slow); a missing or broken value is 1 and the range is 0.25 to 2.
+
+**Statuses**
+- `available`: the language can be used now. `language-missing`: the system knows the language but its voice or model is not installed (Android; the app cannot download it and shows written steps). `not-supported`: no engine, no such language, a binary without the speech packages, or a browser (input).
+- `permission-denied`: the microphone (or, on iOS, speech recognition) was refused; `openPermissionSettings()` opens the page where it is changed. `permission-needed` (input availability only): not asked yet. `availability` never asks; the first `recognizeOnce` does, and only after the language is known to be usable.
+- `speak`: `done` it finished; `stopped` another `speak`, `stop()`, leaving the app screen, or `recognizeOnce` ended it (exactly one result per call); `busy` see below; `error` an empty or over-long text (4000 characters), an unknown `voiceId`, a failed engine, or an engine that never answered (a timer ends it).
+- `recognizeOnce`: `nothing-heard` silence or the timeout with nothing said (`timeoutMs` default 10 s, at most 60 s; the last partial result is kept when the timer ends the run); `cancelled` `cancel()` or the app left the screen; `busy` below; `error` anything else the system reported.
+
+**What cannot be told apart**
+- iOS input cannot tell "model missing" from "never supported": it answers `not-supported`, never `language-missing`. Output and Android input can.
+- `not-allowed` from the recognizer with the microphone granted is `not-supported` on iOS (on-device recognition unavailable) and `error` on Android.
+- Voice `quality` is best effort. A voice list can be empty while the engine starts; it is read once more before output says `not-supported`.
+- Recognition is on the device only. Android below 13 (API 33) answers `not-supported`: there the system may use the network. `hints` bias recognition on iOS and are ignored on Android; a hint never forces a match.
+
+**`busy`**: a live view or grid with sound, an intercom call, a call, the walkie, or a video with sound owns the audio. Speech never takes it, and a claim that appears while speaking or listening stops it at once (`busy`) and leaves the audio session to the new owner. A ringing, unanswered call has no signal yet. `recognizeOnce` stops the app's own speech first; `speak` while a recognition runs is `busy`.
+
+**Other apps' music**: keeps playing under speech. Recognition does interrupt it on both systems; afterwards iOS gets its session back (others are notified) and music resumes. With the silent switch on, speech is still heard on iOS.
+
+**Lifetime**: both hooks stop what they started when the app's frame is no longer the visible app, when the application goes to the background, and on unmount. Web: output uses the browser's voice (and `busy` still applies); input is always `not-supported`.
