@@ -180,21 +180,40 @@ private struct ControlView: View {
       .disabled(busy)
       if primary { button.buttonStyle(.borderedProminent) } else { button.buttonStyle(.bordered) }
     case .toggle(_, let label, let on):
-      Toggle(label, isOn: Binding(get: { on ?? false }, set: { model.submit(.toggle(control, on: $0)) })).disabled(busy)
+      if control.offersBothDirections {
+        // State not reported: both directions, neither highlighted (an unknown state is never drawn as off).
+        VStack(alignment: .leading, spacing: 4) {
+          Text(label).font(.footnote).lineLimit(2)
+          HStack(spacing: 4) {
+            directionButton(label, on: false)
+            directionButton(label, on: true)
+          }
+        }
+      } else {
+        Toggle(label, isOn: Binding(get: { on ?? false }, set: { model.submit(.toggle(control, on: $0)) })).disabled(busy)
+      }
     case .slider(_, let label, let value, let min, let max, let step, let unit):
-      NavigationLink {
-        ValueEditor(model: model, control: control, start: value ?? min, range: min...max, step: step, unit: unit)
-      } label: {
-        valueLabel(label, WatchControlMath.format(value, unit: unit))
+      if let start = control.editorStart {
+        NavigationLink {
+          ValueEditor(model: model, control: control, start: start, range: min...max, step: step, unit: unit)
+        } label: {
+          valueLabel(label, WatchControlMath.format(value, unit: unit))
+        }
+        .disabled(busy)
+      } else {
+        valueLabel(label, WatchControlMath.format(nil))
       }
-      .disabled(busy)
     case .number(_, let label, let value, let step, let unit):
-      NavigationLink {
-        ValueEditor(model: model, control: control, start: value ?? 0, range: nil, step: step ?? 1, unit: unit)
-      } label: {
-        valueLabel(label, WatchControlMath.format(value, unit: unit))
+      if let start = control.editorStart {
+        NavigationLink {
+          ValueEditor(model: model, control: control, start: start, range: nil, step: step ?? 1, unit: unit)
+        } label: {
+          valueLabel(label, WatchControlMath.format(value, unit: unit))
+        }
+        .disabled(busy)
+      } else {
+        valueLabel(label, WatchControlMath.format(nil))
       }
-      .disabled(busy)
     case .picker(_, let label, let current, let options):
       Picker(
         label, selection: Binding(get: { current ?? "" }, set: { model.submit(.choice(control, $0)) })
@@ -206,6 +225,17 @@ private struct ControlView: View {
     case .text(_, let label, let value):
       TextEntry(model: model, control: control, label: label, start: value ?? "").disabled(busy)
     }
+  }
+
+  /// One side of an unreported toggle: the same localized word the widgets use, spoken with the control's name.
+  private func directionButton(_ label: String, on: Bool) -> some View {
+    let word = NativeText.text(on ? "widget.state.on" : "widget.state.off", [:], preferredLanguages: Locale.preferredLanguages)
+    return Button { model.submit(.toggle(control, on: on)) } label: {
+      Text(word).font(.footnote).frame(maxWidth: .infinity)
+    }
+    .buttonStyle(.bordered)
+    .disabled(busy)
+    .accessibilityLabel("\(label), \(word)")
   }
 
   private func valueLabel(_ label: String, _ shown: String) -> some View {

@@ -27,9 +27,9 @@ public enum WidgetTileControls {
       case .position(_, let canStop): out.append(position(tile, canStop: canStop))
       case .modes(let current, let options): out.append(modes(tile, current: current, options: options))
       case .setpoint(let value, let unit, _, _, _):
-        out.append(stepper(tile, id: "setpoint", action: "setSetpoint", value: value, unit: unit))
-      case .level(let value, _): out.append(stepper(tile, id: "level", action: "setLevel", value: value, unit: "%"))
-      case .speed(let value, _): out.append(stepper(tile, id: "speed", action: "setSpeed", value: value, unit: "%"))
+        out += stepper(tile, id: "setpoint", action: "setSetpoint", value: value, unit: unit)
+      case .level(let value, _): out += stepper(tile, id: "level", action: "setLevel", value: value, unit: "%")
+      case .speed(let value, _): out += stepper(tile, id: "speed", action: "setSpeed", value: value, unit: "%")
       }
     }
     return out
@@ -87,13 +87,16 @@ public enum WidgetTileControls {
     return .chips(chips, selected: current.flatMap { value in options.contains { $0.value == value } ? "mode.\(value)" : nil })
   }
 
-  /// `minus`, the value, `plus`; with no reported value there is nothing to step from, so the buttons are inert.
-  private static func stepper(_ tile: WatchTile, id: String, action: String, value: Double?, unit: String) -> WidgetControl {
-    let live = value != nil
-    return .stepper(
-      minus: button("\(id).minus", icon: StepperIcons.minus, live ? command(tile, action, .step(-1)) : nil),
-      value: WatchControlMath.format(value, unit: unit),
-      plus: button("\(id).plus", icon: StepperIcons.plus, live ? command(tile, action, .step(1)) : nil))
+  /// `minus`, the value, `plus`; none with no reported value: there is nothing to step from, and inert buttons would claim a
+  /// control that does nothing.
+  private static func stepper(_ tile: WatchTile, id: String, action: String, value: Double?, unit: String) -> [WidgetControl] {
+    guard value != nil else { return [] }
+    return [
+      .stepper(
+        minus: button("\(id).minus", icon: StepperIcons.minus, command(tile, action, .step(-1))),
+        value: WatchControlMath.format(value, unit: unit),
+        plus: button("\(id).plus", icon: StepperIcons.plus, command(tile, action, .step(1))))
+    ]
   }
 
   // MARK: Offers

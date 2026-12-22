@@ -169,7 +169,9 @@ public struct WatchTile: Equatable, Identifiable {
 
   /// The additional actions the row offers, read only from `secondary`: one per mode other than the current one, and a
   /// Stop for a position that can stop, and one opener per continuous secondary when `canOpenDetail` (the surface has a
-  /// detail page to open: the detail page's own hero and the long look do not). A gated tile and a camera offer none.
+  /// detail page to open: the detail page's own hero and the long look do not). A level, speed or setpoint that reported no
+  /// value has no opener (its editor would start from an invented number); a mode or a position needs none and stays.
+  /// A gated tile and a camera offer none.
   public func extras(
     canOpenDetail: Bool = true, preferredLanguages: [String] = Locale.preferredLanguages
   ) -> [WatchTileExtra] {
@@ -188,9 +190,9 @@ public struct WatchTile: Equatable, Identifiable {
         guard canStop else { return open }
         let label = NativeText.text("watch.tiles.stop", [:], preferredLanguages: preferredLanguages)
         return open + [WatchTileExtra(action: "stop", value: nil, label: label)]
-      case .level: return opener(.level)
-      case .speed: return opener(.speed)
-      case .setpoint: return opener(.setpoint)
+      case .level(let value, _): return value == nil ? [] : opener(.level)
+      case .speed(let value, _): return value == nil ? [] : opener(.speed)
+      case .setpoint(let value, _, _, _, _): return value == nil ? [] : opener(.setpoint)
       }
     }
   }

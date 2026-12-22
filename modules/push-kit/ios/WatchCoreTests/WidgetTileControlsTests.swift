@@ -74,14 +74,9 @@ final class WidgetTileControlsTests: XCTestCase {
     XCTAssertEqual(plus.command, command("setSetpoint", .step(1)))
   }
 
-  func testAnUnreportedSetpointDrawsAnInertStepper() {
+  func testAnUnreportedSetpointDrawsNoStepper() {
     let hall = tile("climate", primary: nil, secondary: [.setpoint(value: nil, unit: "°C", min: 10, max: 30, step: 0.5)])
-    guard case .stepper(let minus, let value, let plus)? = WidgetTileControls.controls(hall, languages: ["en"]).first else {
-      return XCTFail("expected a stepper")
-    }
-    XCTAssertEqual(value, "–")
-    XCTAssertNil(minus.command)
-    XCTAssertNil(plus.command)
+    XCTAssertTrue(WidgetTileControls.controls(hall, languages: ["en"]).isEmpty)
   }
 
   func testLevelAndSpeedAreSteppers() {

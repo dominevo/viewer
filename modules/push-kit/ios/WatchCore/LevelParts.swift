@@ -151,7 +151,9 @@ extension LevelParts {
   /// cell of one line of buttons.
   private static func stepperAction(_ draw: WidgetDraw, _ meta: WidgetNodeMeta) -> LevelAction? {
     guard case .controls(let drawn, _, _, _) = draw else { return nil }
-    for case .stepper(let minus, _, let plus) in drawn {
+    for case .stepper(let minus, let value, let plus) in drawn {
+      // A slider whose value nobody read has no command to run: it is not a button of the row.
+      guard value != WidgetFormatter.dash else { return nil }
       func action(_ button: DrawControlButton) -> LevelAction {
         LevelAction(
           meta: meta, action: .deviceRun, command: button.command, icon: button.icon.map { .icon(key: $0, size: .xs, ink: .foreground) },

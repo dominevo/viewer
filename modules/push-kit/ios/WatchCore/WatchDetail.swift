@@ -59,6 +59,22 @@ public enum WatchDetailControl: Equatable, Identifiable {
       return label
     }
   }
+
+  /// A toggle whose state was not reported: neither side is true, so the control offers both directions and highlights none
+  /// (an unknown state is never drawn as off). False for every other control and for a toggle that reports its state.
+  public var offersBothDirections: Bool {
+    if case .toggle(_, _, nil) = self { return true }
+    return false
+  }
+
+  /// Where a slider or a number editor starts: the value the hub reported. Nil when none was (the control is then a plain
+  /// row, never an editor opened from an invented `min` / zero) and for a control that has no editor.
+  public var editorStart: Double? {
+    switch self {
+    case .slider(_, _, let value, _, _, _, _), .number(_, _, let value, _, _): return value
+    case .action, .toggle, .picker, .text: return nil
+    }
+  }
 }
 
 public struct WatchDetailRow: Equatable, Identifiable {

@@ -25,7 +25,8 @@ final class PaletteCategoryTests: XCTestCase {
     XCTAssertEqual(ControlCategory.lock.role(state: "locked"), .success)
     XCTAssertEqual(ControlCategory.lock.role(state: "unlocked"), .danger)
     XCTAssertEqual(ControlCategory.lock.role(state: "open"), .danger)
-    XCTAssertEqual(ControlCategory.lock.role(state: nil), .success, "an unknown state does not cry danger")
+    XCTAssertEqual(ControlCategory.lock.role(state: nil), .info, "an unknown state is neither secured nor exposed")
+    XCTAssertEqual(ControlCategory.lock.role(state: "unknown"), .info)
     for state in ["open", "closed", "partial", nil] {
       XCTAssertEqual(ControlCategory.cover.role(state: state), .info, "a blind is never a verdict: \(state ?? "nil")")
     }

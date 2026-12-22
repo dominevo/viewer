@@ -6,7 +6,8 @@ import Foundation
 
 /// The colour a watch row's icon draws (planning#1350): the category mapping the notification tile uses, fed from what the
 /// watch's tile carries. A tile has a kind and the hub's tone, not a raw state, so a lock-like device reads its security
-/// from the tone: a warning or danger tone is an exposed device (unlocked, open), anything else is secured.
+/// from the tone: a warning or danger tone is an exposed device (unlocked, open), anything else is secured, except a tile
+/// whose state is unknown, which is neither (the neutral info role).
 public enum WatchTilePalette {
   /// The colour a hub tone draws in: the palette token of the same name (the phone's `toneColor`). Muted is the
   /// foreground-muted ink.
@@ -17,6 +18,7 @@ public enum WatchTilePalette {
   public static func role(of tile: WatchTile) -> PaletteRole {
     let category = category(of: tile)
     guard category == .lock else { return category.role(state: nil) }
+    if tile.state == GlyphRule.unknownState { return category.role(state: tile.state) }
     switch tile.tone {
     case .danger, .warning: return .danger
     case .success, .primary, .info, .muted: return .success

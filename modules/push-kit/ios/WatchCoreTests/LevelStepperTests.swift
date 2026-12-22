@@ -51,10 +51,9 @@ final class LevelStepperTests: XCTestCase {
     XCTAssertEqual(try level(4)[0].1?.operand, .number(0))
   }
 
-  func testAStepperWithNoValueIsDisabledAndRunsNothing() throws {
-    let found = try level(nil)
-    XCTAssertEqual(found.count, 2)
-    XCTAssertTrue(found.allSatisfy { $0.1 == nil })
+  func testAStepperWithNoValueIsNotDrawn() throws {
+    XCTAssertTrue(try level(nil).isEmpty)
+    XCTAssertTrue(try level(nil, cell: .small).isEmpty)
   }
 
   func testASmallCellCarriesOneStepperAtMost() throws {
@@ -152,15 +151,15 @@ final class LevelStepperTests: XCTestCase {
     XCTAssertEqual(rows[0].last, "plus")
   }
 
-  func testAStepperWithNoValueDrawsTwoDisabledButtonsAndNoText() throws {
+  func testAStepperWithNoValueDrawsNothing() throws {
     let device = try LevelInterpreterTests.device("light", slot: "hub-a") { tile in
       guard var secondary = tile["secondary"] as? [[String: Any]], !secondary.isEmpty else { return }
       secondary[0]["value"] = NSNull()
       tile["secondary"] = secondary
     }
     let rows = stepperRows(draw(device, .mediumFull, width: 314))
-    XCTAssertEqual(rows, [["minus", "plus"]])
-    XCTAssertTrue(stepper(draw(device, .mediumFull, width: 314)).allSatisfy { $0.1 == nil })
+    XCTAssertTrue(rows.isEmpty, "no stepper row: \(rows)")
+    XCTAssertTrue(stepper(draw(device, .mediumFull, width: 314)).isEmpty)
   }
 
   func testTwoSteppersOfAMediumCellEachKeepTheirValueWhole() throws {

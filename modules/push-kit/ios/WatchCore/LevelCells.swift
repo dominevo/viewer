@@ -83,7 +83,11 @@ enum LevelMediumCell {
   /// The header, the extras (full only) and the group boxes in three columns.
   static func draw(_ device: LevelDevice, _ parts: LevelParts, cell: LevelCell, room: Double, tone: DrawInk, _ metrics: LevelMetrics) -> WidgetDraw {
     var children = [header(device, parts, room: room, tone: tone, metrics)]
-    if cell == .mediumFull { children += parts.extras.map { extra in extra.stepper.flatMap { LevelActions.stepper($0, value: extra.stepperValue, metrics) } ?? extra.draw } }
+    if cell == .mediumFull { for extra in parts.extras {
+      // A slider with no value read is left out, never replaced by the interpreter's inert buttons.
+      guard let stepper = extra.stepper else { children.append(extra.draw); continue }
+      if let drawn = LevelActions.stepper(stepper, value: extra.stepperValue, metrics) { children.append(drawn) }
+    } }
     children += boxes(parts.groups, limit: cell.groupBoxes, detailed: cell == .mediumFull)
     // The blocks of a cell that carries a stepper breathe like the grid's (8 pt); a cell with only a header and boxes has no
     // room for it in its slot (the station's M is 2 pt over at 390), so it keeps the cell gap.
