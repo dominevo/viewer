@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.205',
+    date: '2026-12-22',
+    notes: {
+      en: [
+        'Apps in the drawer can speak and listen, for example for speaking exercises.',
+        'The microphone and speech recognition requests now say what they are for.',
+        'iPhone notifications without a text no longer show a generic line.',
+      ],
+      it: [
+        'Le app nel menu possono parlare e ascoltare, ad esempio per gli esercizi orali.',
+        'Le richieste di microfono e riconoscimento vocale spiegano a cosa servono.',
+        'Le notifiche su iPhone senza testo non mostrano più una riga generica.',
+      ],
+    },
+  },
+  {
     version: '0.1.204',
     date: '2026-12-22',
     notes: {
