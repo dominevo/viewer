@@ -8,7 +8,7 @@ import React, { useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { useShellHeader } from '../../shell/use-shell-header.js'
 import { useTheme } from '../../theme/theme-provider.js'
-import { SCREEN_GUTTER, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
+import { RADIUS, SCREEN_GUTTER, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 import { Button } from '../../components/ui/Button.js'
 import { CodeBlock } from '../../components/ui/CodeBlock.js'
 import { FilterChips } from '../../components/ui/FilterChips.js'
@@ -26,6 +26,14 @@ import { StatusPill } from '../../components/ui/StatusPill.js'
 import { STATUS_KINDS } from '../../components/ui/status-pill-model.js'
 import type { SecretChange } from '../../components/ui/secret-field-model.js'
 import type { LogViewLine } from '../../components/ui/log-view-model.js'
+import { OptionRow } from '../../components/ui/OptionRow.js'
+import { ProgressRing } from '../../components/ui/ProgressRing.js'
+import { ProgressStrip } from '../../components/ui/ProgressStrip.js'
+import { Row } from '../../components/ui/Row.js'
+import { SaveDiscardBar } from '../../components/ui/SaveDiscardBar.js'
+import { Section } from '../../components/ui/Section.js'
+import { Wifi } from '../../lib/icons.js'
+import { useKitNetwork } from '../kit-network.js'
 import { KitRichText } from '../KitRichText.js'
 import { useKitClipboard } from '../kit-clipboard.js'
 import { useKitShareFile } from '../kit-share-file.js'
@@ -90,6 +98,7 @@ export function KitShowroomScreen(): React.JSX.Element {
   const [actionResult, setActionResultText] = useState('')
   const setActionResult = (what: string, outcome: boolean | string): void => setActionResultText(`${what}: ${String(outcome)}`)
   const { colors } = useTheme()
+  const network = useKitNetwork()
   useShellHeader({ title: 'Kit showroom', back: 'auto' })
   const [tab, setTab] = useState('nodes')
   const [many, setMany] = useState('a')
@@ -234,6 +243,57 @@ export function KitShowroomScreen(): React.JSX.Element {
         </View>
       </Block>
 
+      <Block title="ProgressRing">
+        <View style={styles.wrap}>
+          {[null, 0, 0.4, 1].map((value) => (
+            <View key={String(value)} style={styles.ringCell}>
+              <ProgressRing value={value} label={`Ring ${String(value)}`}>
+                <Text style={{ color: colors.foreground, fontSize: TYPOGRAPHY.size.md, fontWeight: TYPOGRAPHY.weight.medium }}>{value === null ? '—' : `${String(Math.round(value * 100))}%`}</Text>
+              </ProgressRing>
+              <Text style={{ color: colors.foregroundMuted, fontSize: TYPOGRAPHY.size.sm }}>{value === null ? 'null' : String(value)}</Text>
+            </View>
+          ))}
+          <ProgressRing value={0.7} size={36} strokeWidth={4} />
+        </View>
+        <ProgressStrip progress={{ kind: 'known', fraction: 0.4 }} width={300} color={colors.primary} trackColor={colors.surfaceHover} height={6} />
+        <ProgressStrip progress={{ kind: 'unknown' }} width={300} color={colors.primary} trackColor={colors.surfaceHover} height={6} />
+      </Block>
+
+      <Block title="OptionRow">
+        <OptionRow label="Paris" state="idle" onPress={() => undefined} />
+        <OptionRow label="Lyon" state="chosen" onPress={() => undefined} />
+        <OptionRow label="Marseille" state="right" onPress={() => undefined} />
+        <OptionRow label="Toulouse" state="wrong" onPress={() => undefined} />
+        <OptionRow label="Nice" state="idle" disabled onPress={() => undefined} />
+        <OptionRow label="The river that runs through the middle of the old town and then out to the sea past the harbour, where the ferries leave every hour" state="wrong" onPress={() => undefined} />
+      </Block>
+
+      <Block title="Row, Button and SaveDiscardBar">
+        <Section>
+          <Row label="Network" description={`Link kind: ${network === null ? 'unknown' : network.kind}`} icon={Wifi} value="Wi-Fi" onPress={() => undefined} last />
+        </Section>
+        <View style={styles.wrap}>
+          <Button label="Primary" onPress={() => undefined} />
+          <Button label="Secondary" kind="secondary" onPress={() => undefined} />
+          <Button label="Danger" kind="danger" onPress={() => undefined} />
+        </View>
+        <SaveDiscardBar message="2 changes" onSave={() => undefined} onDiscard={() => undefined} />
+      </Block>
+
+      <Block title="Category colours and larger type">
+        <View style={styles.wrap}>
+          {([['A', colors.categoryA], ['B', colors.categoryB], ['C', colors.categoryC]] as const).map(([name, color]) => (
+            <View key={name} style={styles.ringCell}>
+              <View style={[styles.swatch, { backgroundColor: color }]} />
+              <Text style={{ color: colors.foregroundMuted, fontSize: TYPOGRAPHY.size.sm }}>{`category ${name}`}</Text>
+            </View>
+          ))}
+        </View>
+        <Text style={{ color: colors.foreground, fontSize: TYPOGRAPHY.size.xl }}>xl 20</Text>
+        <Text style={{ color: colors.foreground, fontSize: TYPOGRAPHY.size.xxl }}>xxl 26</Text>
+        <Text style={{ color: colors.foreground, fontSize: TYPOGRAPHY.size.xxxl }}>xxxl 30</Text>
+      </Block>
+
       <Block title="KitRichText">
         <KitRichText text={RICH_SAMPLE} />
         <KitRichText muted numberOfLines={2} text="A muted body cut at two lines: <b>Person</b> at the front door, then a vehicle in the driveway, then the garden camera saw an animal near the gate." />
@@ -262,5 +322,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: SPACING.lg, alignItems: 'flex-start' },
   logs: { height: 220 },
   timeline: { height: 420 },
+  ringCell: { alignItems: 'center', gap: SPACING.md },
+  swatch: { width: 56, height: 32, borderRadius: RADIUS.md },
   thumb: { alignItems: 'center', justifyContent: 'center' },
 })

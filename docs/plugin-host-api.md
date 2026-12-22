@@ -1,8 +1,8 @@
-# Plugin host API (version 20)
+# Plugin host API (version 21)
 
 The contract between the viewer shell and an addon that ships a React Native app (planning#908).
 A change here that is not backwards compatible raises `HOST_API` (`src/plugins/host-registry.ts`).
-Versions 2 to 19 are additive over 1, and 20 renames one field (see its section): the host accepts bundles declaring `hostApi` 1 to 20 and refuses 21 with
+Versions 2 to 19 and 21 are additive over 1, and 20 renames one field (see its section): the host accepts bundles declaring `hostApi` 1 to 21 and refuses 22 with
 the "update the app" screen; a bundle declaring 10 on a host that only knows 9 is refused the same way. An app
 built for 4 keeps loading on a host at 5. API 4 adds kit exports only (below), no module id; API 5 adds the module id `react-native-webview`.
 
@@ -540,3 +540,24 @@ MediaViewer media: { kind: 'audio', url, headers? }   // new arm, played with co
 ## Host API 20
 
 API 20 adds no module id: it renames the group field of the test push (planning#1259). `useKitSendTestPush().send` takes `groupId` and answers `reason: 'group-not-found'`; the names it had at API 17 to 19 are gone. An older viewer ignores `groupId` and sends the plain test.
+
+## Host API 21
+
+API 21 adds no module id: it adds the generic pieces of a shell app (planning#1468). An app that uses them declares `hostApi: 21`; an older viewer lacks the exports (detect them by presence).
+
+```
+Button({ label, onPress, kind?: 'primary' | 'secondary' | 'danger', size?: 'md' | 'lg', disabled?, busy?, grow?, testID? })
+ProgressStrip({ progress: Progress, width, color, trackColor, height })   // Progress = { kind: 'known', fraction } | { kind: 'unknown' }
+SaveDiscardBar({ onSave, onDiscard, message?, dirty?, saving?, saveDisabled?, testID? })
+Row({ label, description?, value?, icon?: string, onPress?, danger?, right?, last?, leading?, selected?, disabled?, action?, footnote?, testID? })
+ProgressRing({ value: number | null, size?, strokeWidth?, children?, label?, testID? })
+OptionRow({ label, state: 'idle' | 'chosen' | 'right' | 'wrong', onPress, disabled?, testID? })
+useKitNetwork(): { kind: 'wifi' | 'cellular' | 'ethernet' | 'other' | 'offline' } | null
+```
+
+- `Button`, `ProgressStrip` and `SaveDiscardBar` are the viewer's own, exported as they are. `Row` is the settings row of a `Section` card; its `icon` is a catalog icon name, as on `MenuRow`.
+- `ProgressRing`: `value` is `0..1`, or `null` when how far is not known. Unknown is a short arc that turns and announces no number, never an empty ring; 0 is a known empty ring that announces 0. `children` are drawn in the middle. `label` is read out with the value.
+- `OptionRow`: right and wrong are drawn with a shape (check, cross) and a word ("Right", "Wrong"), and the word is part of the accessible name; colour only reinforces. The row is at least 44 px high, wraps a long option and grows with the system text size.
+- `useKitNetwork`: the kind of link this device is on, `null` until the platform answers. No signal strength and no cellular generation are exposed. On the web the kind comes from the browser's connection API where it has one, else `other`; `offline` follows the browser's online state.
+- Theme: `useKitTheme().typography.size` gains `xl` 20, `xxl` 26 and `xxxl` 30, and `colors` gains `categoryA`, `categoryB` and `categoryC` (generic categories: the meaning is the app's own, always paired with a word or a shape, never colour alone).
+- Every state is on the dev-only `/kit-showroom` route.

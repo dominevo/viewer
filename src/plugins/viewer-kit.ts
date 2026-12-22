@@ -13,6 +13,7 @@ import { CatalogIcon } from '../components/CatalogIcon.js'
 import { appIconFor } from '../apps/app-icons.js'
 import { EmptyState as ViewerEmptyState } from '../components/ui/EmptyState.js'
 import { MenuRow as ViewerMenuRow } from '../components/ui/MenuRow.js'
+import { Row as ViewerRow } from '../components/ui/Row.js'
 import { useIsAdmin } from '../data/use-me.js'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { useRoleOrigin } from '../connection/use-role-origin.js'
@@ -184,6 +185,33 @@ export function MenuRow({ icon, ...rest }: KitMenuRowProps): React.JSX.Element {
   return React.createElement(ViewerMenuRow, { ...rest, ...(icon !== undefined ? { icon: appIconFor(icon) } : {}) })
 }
 
+export interface KitRowProps {
+  readonly label: string
+  readonly description?: string
+  /** Muted value on the right; ignored when `right` is set. */
+  readonly value?: string
+  /** An app glyph name. */
+  readonly icon?: string
+  /** Pressable, with a trailing chevron. */
+  readonly onPress?: () => void
+  readonly danger?: boolean
+  readonly right?: React.ReactNode
+  /** Hide the bottom hairline (the last row of a card). */
+  readonly last?: boolean
+  readonly leading?: React.ReactNode
+  readonly selected?: boolean
+  readonly disabled?: boolean
+  /** Runs an action instead of opening something: pressable, no chevron. */
+  readonly action?: boolean
+  readonly footnote?: string
+  readonly testID?: string
+}
+
+/** The settings row of a `Section` card; `icon` is a catalog icon name, like on `MenuRow`. */
+export function Row({ icon, ...rest }: KitRowProps): React.JSX.Element {
+  return React.createElement(ViewerRow, { ...rest, ...(icon !== undefined ? { icon: appIconFor(icon) } : {}) })
+}
+
 /** `(key, fallback) => string`: the viewer's catalog first, the plugin's own text when the key is unknown. */
 export function useT(): (key: string, fallback: string) => string {
   const { t } = useTranslation()
@@ -220,6 +248,14 @@ export { MediaGallery, type MediaGalleryProps, type GalleryItem, type GalleryKin
 export { orderGalleryItems, defaultSelectionId, galleryActions, type GalleryActionId, type GalleryActionState } from '../components/media/media-gallery-model.js'
 export { ActionButton, type ActionButtonProps } from '../components/ui/ActionButton.js'
 export { FileTile, type FileTileProps } from '../components/ui/FileTile.js'
+// Host API 21: the generic pieces of a shell app (planning#1468).
+export { Button, type ButtonProps, type ButtonKind, type ButtonSize } from '../components/ui/Button.js'
+export { ProgressStrip, type ProgressStripProps } from '../components/ui/ProgressStrip.js'
+export type { Progress } from '../lib/progress.js'
+export { SaveDiscardBar, type SaveDiscardBarProps } from '../components/ui/SaveDiscardBar.js'
+export { ProgressRing, type ProgressRingProps } from '../components/ui/ProgressRing.js'
+export { OptionRow, type OptionRowProps, type OptionState } from '../components/ui/OptionRow.js'
+export { useKitNetwork, type KitNetwork } from './kit-network.js'
 
 /** The viewer's language setting: the stored preference (`system` | `en` | `it`) and what it resolves to now. Re-renders on change. */
 export function useKitLanguage(): { preference: string; resolved: string } {

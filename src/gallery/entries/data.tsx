@@ -1,6 +1,6 @@
 // i18n-ok-file: sample fixture text of the design gallery (planning#1208); never shown to an operator
 import React from 'react'
-import { View, StyleSheet } from 'react-native'
+import { View, StyleSheet, Text } from 'react-native'
 import { useTheme } from '../../theme/theme-provider.js'
 import { SPACING } from '../../theme/tokens.js'
 import { CatalogIconPicker } from '../../components/ui/CatalogIconPicker.js'
@@ -11,6 +11,8 @@ import { TextField } from '../../components/ui/TextField.js'
 import { JobProgress } from '../../components/ui/JobProgress.js'
 import { LogView } from '../../components/ui/LogView.js'
 import type { LogViewLine } from '../../components/ui/log-view-model.js'
+import { OptionRow } from '../../components/ui/OptionRow.js'
+import { ProgressRing } from '../../components/ui/ProgressRing.js'
 import { ProgressStrip } from '../../components/ui/ProgressStrip.js'
 import { ScopeBar } from '../../components/ui/ScopeBar.js'
 import { SearchField } from '../../components/ui/SearchField.js'
@@ -40,6 +42,11 @@ function StripFixture({ progress }: { readonly progress: { readonly kind: 'known
   return <ProgressStrip progress={progress} width={280} color={colors.primary} trackColor={colors.border} height={4} />
 }
 
+function RingCentre(): React.JSX.Element {
+  const { colors } = useTheme()
+  return <Text style={{ color: colors.foreground }}>40%</Text>
+}
+
 const ROLE_CHOICES = [
   { id: 'primary', role: 'primary', label: 'Accent' },
   { id: 'live', role: 'live', label: 'Live' },
@@ -51,6 +58,16 @@ const ROLE_CHOICES = [
 const NAV_OPTIONS = [{ value: 'live', label: 'Live' }, { value: 'recorded', label: 'Recorded' }, { value: 'events', label: 'Events' }]
 
 export const DATA_ENTRIES: readonly GalleryEntry[] = [
+  { file: `${F}ProgressRing.tsx`, component: 'ProgressRing', variant: 'default', state: 'unknown', render: () => <ProgressRing value={null} label="Download" /> },
+  { file: `${F}ProgressRing.tsx`, component: 'ProgressRing', variant: 'default', state: 'zero', render: () => <ProgressRing value={0} label="Download" /> },
+  { file: `${F}ProgressRing.tsx`, component: 'ProgressRing', variant: 'centre', state: 'partial', render: () => <ProgressRing value={0.4} label="Download"><RingCentre /></ProgressRing> },
+  { file: `${F}ProgressRing.tsx`, component: 'ProgressRing', variant: 'default', state: 'full', render: () => <ProgressRing value={1} label="Download" /> },
+  { file: `${F}OptionRow.tsx`, component: 'OptionRow', variant: 'default', state: 'idle', render: () => <OptionRow label="Paris" state="idle" onPress={noop} /> },
+  { file: `${F}OptionRow.tsx`, component: 'OptionRow', variant: 'default', state: 'chosen', render: () => <OptionRow label="Lyon" state="chosen" onPress={noop} /> },
+  { file: `${F}OptionRow.tsx`, component: 'OptionRow', variant: 'default', state: 'right', render: () => <OptionRow label="Marseille" state="right" onPress={noop} /> },
+  { file: `${F}OptionRow.tsx`, component: 'OptionRow', variant: 'default', state: 'wrong', render: () => <OptionRow label="Toulouse" state="wrong" onPress={noop} /> },
+  { file: `${F}OptionRow.tsx`, component: 'OptionRow', variant: 'default', state: 'disabled', render: () => <OptionRow label="Nice" state="idle" disabled onPress={noop} /> },
+  { file: `${F}OptionRow.tsx`, component: 'OptionRow', variant: 'long-text', state: 'wrong', render: () => <OptionRow label="The river that runs through the middle of the old town and then out to the sea past the harbour" state="wrong" onPress={noop} /> },
   { file: `${F}SegmentedControl.tsx`, component: 'SegmentedControl', variant: 'solid', state: 'default', render: () => <SegmentedControl options={NAV_OPTIONS} value="live" onChange={noop} /> },
   { file: `${F}SegmentedControl.tsx`, component: 'SegmentedControl', variant: 'solid-small', state: 'default', render: () => <SegmentedControl size="sm" options={NAV_OPTIONS} value="recorded" onChange={noop} /> },
   { file: `${F}TextField.tsx`, component: 'TextField', variant: 'default', state: 'empty', render: () => <TextField label="Name" placeholder="Living room temperature" value="" onChangeText={noop} /> },

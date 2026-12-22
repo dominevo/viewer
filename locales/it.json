@@ -5485,6 +5485,11 @@
         "saveFailed": "Impossibile salvare questo elemento ({{kind}})",
         "deleteFailed": "Impossibile eliminare questo elemento ({{kind}})",
         "shareFailed": "Impossibile condividere questo elemento ({{kind}})"
+      },
+      "option": {
+        "chosen": "Scelta",
+        "right": "Giusta",
+        "wrong": "Sbagliata"
       }
     },
     "wall": {

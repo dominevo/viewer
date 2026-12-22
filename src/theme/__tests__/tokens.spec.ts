@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { THEME } from '../tokens.js'
+import { THEME, TYPOGRAPHY } from '../tokens.js'
 
 describe('dominevo theme tokens', () => {
   it('exposes dark and light modes with the dominevo Warm Amber/Stone palette', () => {
@@ -27,5 +27,14 @@ describe('dominevo theme tokens', () => {
     expect('laneAudio' in THEME.dark).toBe(false)
     expect('laneMotion' in THEME.light).toBe(false)
     expect('laneAudio' in THEME.light).toBe(false)
+  })
+
+  it('has the larger type steps, and the three generic category colours in both themes', () => {
+    expect(TYPOGRAPHY.size.xl).toBe(20)
+    expect(TYPOGRAPHY.size.xxl).toBe(26)
+    expect(TYPOGRAPHY.size.xxxl).toBe(30)
+    expect(TYPOGRAPHY.size.lg).toBe(16)
+    expect([THEME.dark.categoryA, THEME.dark.categoryB, THEME.dark.categoryC]).toEqual(['#60a5fa', '#e879f9', '#d6d3d1'])
+    expect([THEME.light.categoryA, THEME.light.categoryB, THEME.light.categoryC]).toEqual(['#2563eb', '#a21caf', '#57534e'])
   })
 })

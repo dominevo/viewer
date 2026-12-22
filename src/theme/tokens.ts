@@ -52,6 +52,10 @@ export interface ColorTokens {
   presenceOff: string
   /** Parked objects. Outside the class palette; the same steel in both themes. */
   stationary: string
+  /** Three generic categories (blue, magenta, stone). The meaning is the app's own: always paired with a word or a shape, never colour alone. */
+  categoryA: string
+  categoryB: string
+  categoryC: string
   /** Events embed page. Zinc, not the app's stone — this page sits on a light host. */
   eventsBackground: string
   eventsCard: string
@@ -105,6 +109,9 @@ const dark: ColorTokens = {
   presence: '#34d399',
   presenceOff: '#71717a',
   stationary: '#8b98a5',
+  categoryA: '#60a5fa',
+  categoryB: '#e879f9',
+  categoryC: '#d6d3d1',
   eventsBackground: '#09090b',
   eventsCard: '#18181b',
   eventsRaised: '#27272a',
@@ -155,6 +162,9 @@ const light: ColorTokens = {
   presence: '#34d399',
   presenceOff: '#71717a',
   stationary: '#8b98a5',
+  categoryA: '#2563eb',
+  categoryB: '#a21caf',
+  categoryC: '#57534e',
   eventsBackground: '#ffffff',
   eventsCard: '#f4f4f5',
   eventsRaised: '#e4e4e7',
@@ -304,7 +314,7 @@ export const BACKDROP_ALPHA = 0.6
  * const style of SPACING/RADIUS.
  */
 export const TYPOGRAPHY = {
-  size: { xs: 11, sm: 12, md: 14, lg: 16 },
+  size: { xs: 11, sm: 12, md: 14, lg: 16, xl: 20, xxl: 26, xxxl: 30 },
   weight: { regular: '500', medium: '600', bold: '700' },
 } as const
 

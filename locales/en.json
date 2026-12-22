@@ -5485,6 +5485,11 @@
         "saveFailed": "Could not save this {{kind}}",
         "deleteFailed": "Could not delete this {{kind}}",
         "shareFailed": "Could not share this {{kind}}"
+      },
+      "option": {
+        "chosen": "Selected",
+        "right": "Right",
+        "wrong": "Wrong"
       }
     },
     "wall": {
