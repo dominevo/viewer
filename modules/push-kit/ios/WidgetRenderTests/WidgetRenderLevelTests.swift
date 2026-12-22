@@ -190,6 +190,11 @@ struct WidgetRenderLevelTests {
           .background(palette.surface.swiftUI).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
           .environment(\.colorScheme, scheme)
         try writePNG(device, to: directory.appendingPathComponent("device-\(sizeName)-\(tag).png"))
+        let read = try levelDevice("light", values: ["power": number(12, " W"), "signal": number(78, "%")], label: "Kitchen")
+        let withValues = devicesWidget(.device, .extended, size, frame: frame, devices: [read])
+          .background(palette.surface.swiftUI).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+          .environment(\.colorScheme, scheme)
+        try writePNG(withValues, to: directory.appendingPathComponent("device-\(sizeName)-values-\(tag).png"))
       }
     }
   }

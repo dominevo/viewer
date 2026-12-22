@@ -235,6 +235,7 @@ struct DevicesWidgetIntent: WidgetConfigurationIntent {
   var container: ContainerEntity?
   @Parameter(title: "Devices") var devices: [DeviceEntity]?
   @Parameter(title: "Density", default: .extended) var density: DevicesDensityOption
+  @Parameter(title: "Accent", default: .dominevo) var accent: CalendarAccentOption
   @Parameter(title: "Background", default: .system) var background: CalendarBackgroundOption
 
   static var parameterSummary: some ParameterSummary {
@@ -243,6 +244,7 @@ struct DevicesWidgetIntent: WidgetConfigurationIntent {
       \.$container
       \.$devices
       \.$density
+      \.$accent
       \.$background
     }
   }
@@ -258,6 +260,7 @@ struct DeviceWidgetIntent: WidgetConfigurationIntent {
   @Parameter(title: "Filter by container", description: "Only narrows the device list offered below; it does not change what the widget shows.")
   var container: ContainerEntity?
   @Parameter(title: "Device") var device: DeviceEntity?
+  @Parameter(title: "Accent", default: .dominevo) var accent: CalendarAccentOption
   @Parameter(title: "Background", default: .system) var background: CalendarBackgroundOption
 
   init() {}

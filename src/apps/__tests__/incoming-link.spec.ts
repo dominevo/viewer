@@ -5,6 +5,7 @@ import { framedAppAfterIncomingLink, incomingLinkPath, systemLinkRoute } from '.
 describe('systemLinkRoute (a design widget tap)', () => {
   it('device and camera links are the routes the app already serves, whatever the scheme variant', () => {
     expect(incomingLinkPath('dominevo://device/101')).toBe('/device/101')
+    expect(incomingLinkPath('dominevo://device/101?confirm=unlock')).toBe('/device/101?confirm=unlock')
     expect(incomingLinkPath('dominevo.dev://camera/101')).toBe('/camera/101')
     expect(systemLinkRoute('dominevo://device/101')).toBe('dominevo://device/101')
     expect(framedAppAfterIncomingLink({ storeAppId: 'admin', path: incomingLinkPath('dominevo://device/101') })).toBe(null)

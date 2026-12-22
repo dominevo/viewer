@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { deviceEmbedCardReady, markDeviceEmbed } from './device-embed-timing.js'
 import { type AppLocale } from '../../shared/app-locales.js'
+import type { DeviceConfirmWord } from './device-confirm.js'
 
 export type DeviceCardTheme = 'light' | 'dark'
 export type DeviceCardLang = AppLocale
@@ -18,6 +19,8 @@ export type DeviceCardHostCommand =
       readonly lang: DeviceCardLang
     }
   | { readonly type: 'set-token'; readonly token: string }
+  /** Open the card's own confirmation for the device's primary action; the user confirms inside the page. */
+  | { readonly type: 'open-confirm'; readonly deviceId: number; readonly word: DeviceConfirmWord }
 
 /** The WebView key. A token or a device id in here reloads the document. */
 export function deviceCardWebViewKey(reloadNonce: number): string {

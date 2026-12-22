@@ -83,7 +83,7 @@ enum LevelMediumCell {
   /// The header, the extras (full only) and the group boxes in three columns.
   static func draw(_ device: LevelDevice, _ parts: LevelParts, cell: LevelCell, room: Double, tone: DrawInk, _ metrics: LevelMetrics) -> WidgetDraw {
     var children = [header(device, parts, room: room, tone: tone, metrics)]
-    if cell == .mediumFull { children += parts.extras.map(\.draw) }
+    if cell == .mediumFull { children += parts.extras.map { extra in extra.stepper.flatMap { LevelActions.strip([$0], room: room, metrics, equal: false) } ?? extra.draw } }
     children += boxes(parts.groups, limit: cell.groupBoxes, detailed: cell == .mediumFull)
     return LevelDraw.cell(children, metrics)
   }
@@ -91,7 +91,7 @@ enum LevelMediumCell {
   private static func header(_ device: LevelDevice, _ parts: LevelParts, room: Double, tone: DrawInk, _ metrics: LevelMetrics) -> WidgetDraw {
     let name = WidgetDraw.text(device.name, size: .title, weight: .semibold, ink: .foreground, lines: 1, shrink: false)
     var titles = [name]
-    if parts.hasValueHeadline, !parts.stateText.isEmpty { titles.append(LevelDraw.text(parts.stateText, .label, .regular, .muted)) }
+    if !parts.stateText.isEmpty { titles.append(LevelDraw.text(parts.stateText, .label, .regular, .muted)) }
     var items = [LevelDraw.icon(parts, size: .title, tone: tone), LevelDraw.column(titles)]
     if parts.hasValueHeadline { items.append(LevelDraw.text(parts.headline, .xl, .semibold)) }
     if let actions = LevelActions.strip(parts.actions, room: room / 2, metrics, equal: false) { items.append(actions) }
@@ -120,7 +120,6 @@ enum LevelMediumCell {
     face.padX = .s
     face.fill = .neutralFill
     face.grow = true
-    face.stretch = true
     face.corner = .control
     return .stack(axis: .column, space: .none, align: .start, box: face, children: lines)
   }

@@ -4,12 +4,15 @@
  * parks it. A hidden document is dropped by its owner (a time bound, a memory
  * warning, or the devices panel taking the card).
  */
+import type { DeviceConfirmWord } from './device-confirm.js'
 import { resetDeviceEmbedClock } from './device-embed-timing.js'
 
 export interface DeviceCardPresent {
   readonly deviceId: number
   readonly deviceName: string
   readonly deviceType: string
+  /** A prompt the opening link armed; read once by {@link takeDeviceCardConfirm}. */
+  readonly confirm?: DeviceConfirmWord | null
 }
 
 export interface DeviceCardSession extends DeviceCardPresent {
@@ -35,7 +38,13 @@ export function subscribeDeviceCardSession(listener: () => void): () => void {
 }
 
 export function presentDeviceCard(input: DeviceCardPresent): void {
-  session = { deviceId: input.deviceId, deviceName: input.deviceName, deviceType: input.deviceType, phase: 'open' }
+  session = {
+    deviceId: input.deviceId,
+    deviceName: input.deviceName,
+    deviceType: input.deviceType,
+    confirm: input.confirm ?? null,
+    phase: 'open',
+  }
   emit()
 }
 
@@ -46,6 +55,7 @@ export function parkDeviceCard(): void {
     deviceId: session.deviceId,
     deviceName: session.deviceName,
     deviceType: session.deviceType,
+    confirm: session.confirm ?? null,
     phase: 'parked',
   }
   resetDeviceEmbedClock()
@@ -63,4 +73,15 @@ export function dropParkedDeviceCard(): void {
   if (session?.phase !== 'parked') return
   session = null
   emit()
+}
+
+/**
+ * The prompt the opening link armed for `deviceId`, handed out ONCE: a re-render, a park and a return find nothing. The
+ * session keeps no copy afterwards, so the prompt can never open a second time.
+ */
+export function takeDeviceCardConfirm(deviceId: number): DeviceConfirmWord | null {
+  if (session === null || session.deviceId !== deviceId || (session.confirm ?? null) === null) return null
+  const word = session.confirm ?? null
+  session = { ...session, confirm: null }
+  return word
 }

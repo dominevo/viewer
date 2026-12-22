@@ -34,6 +34,7 @@ import {
   isSameHubOrigin,
 } from './device-embed-url.js'
 import { markDeviceEmbed } from './device-embed-timing.js'
+import { takeDeviceCardConfirm } from './device-card-session.js'
 import {
   beginControlDrag,
   CONTROL_DRAG_BRIDGE_SCRIPT,
@@ -83,6 +84,14 @@ export function DeviceCardEmbed({
     lang: deviceEmbedLang(i18n.language),
     deliver,
   })
+
+  // The prompt the opening link armed opens once the card of THAT device is up and visible; taking it clears it, so a
+  // re-render or a return to the page finds none. Opening it runs nothing: the user confirms inside the page.
+  useEffect(() => {
+    if (!active || doc.state !== 'ready') return
+    const word = takeDeviceCardConfirm(deviceId)
+    if (word !== null) deliver({ type: 'open-confirm', deviceId, word })
+  }, [active, deliver, deviceId, doc.state])
 
   const onNavigation = useCallback(
     (nav: NavigationLike) => {

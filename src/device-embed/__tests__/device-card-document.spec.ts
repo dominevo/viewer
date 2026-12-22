@@ -10,7 +10,9 @@ import {
   dropParkedDeviceCard,
   parkDeviceCard,
   presentDeviceCard,
+  takeDeviceCardConfirm,
 } from '../device-card-session.js'
+import { parseDeviceConfirm } from '../device-confirm.js'
 
 describe('device card document', () => {
   it('keys the document on the reload nonce alone', () => {
@@ -56,5 +58,34 @@ describe('device card session', () => {
     presentDeviceCard({ deviceId: 8, deviceName: 'Lamp', deviceType: 'light' })
     dropDeviceCard()
     expect(deviceCardSession()).toBeNull()
+  })
+})
+
+describe('a device link that arms a confirmation', () => {
+  it('knows the hub words and no other', () => {
+    for (const word of ['unlock', 'disarm', 'garage-open', 'garage-close', 'siren']) expect(parseDeviceConfirm(word)).toBe(word)
+    for (const raw of ['self-destruct', '', undefined, 'UNLOCK', 'unlock ']) expect(parseDeviceConfirm(raw)).toBeNull()
+  })
+
+  it('hands the armed prompt out once, to its own device only', () => {
+    presentDeviceCard({ deviceId: 103, deviceName: 'Garage', deviceType: 'cover', confirm: 'garage-close' })
+    expect(takeDeviceCardConfirm(104)).toBeNull()
+    expect(takeDeviceCardConfirm(103)).toBe('garage-close')
+    expect(takeDeviceCardConfirm(103)).toBeNull()
+    parkDeviceCard()
+    expect(takeDeviceCardConfirm(103)).toBeNull()
+    dropDeviceCard()
+  })
+
+  it('arms nothing for a plain or unknown link', () => {
+    presentDeviceCard({ deviceId: 103, deviceName: 'Garage', deviceType: 'cover', confirm: parseDeviceConfirm('nope') })
+    expect(takeDeviceCardConfirm(103)).toBeNull()
+    dropDeviceCard()
+  })
+
+  it('tells the page to open its prompt as a message, and the message carries no command', () => {
+    const script = deviceCardCommandScript({ type: 'open-confirm', deviceId: 103, word: 'unlock' })
+    expect(script).toContain('open-confirm')
+    expect(script).not.toMatch(/run|execute/i)
   })
 })

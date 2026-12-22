@@ -74,4 +74,45 @@ final class LevelStepperTests: XCTestCase {
     XCTAssertEqual(LevelData.confirmWord(.siren), "siren")
     XCTAssertNil(LevelData.confirmWord(.other))
   }
+
+  // MARK: The Device widget's M cell (planning#1417)
+
+  private func medium(values: [String: WidgetValue] = [:]) throws -> WidgetDraw {
+    draw(try LevelInterpreterTests.device("light", values: values, slot: "hub-a"), .mediumFull, width: 314)
+  }
+
+  private func text(_ draw: WidgetDraw) -> [String] {
+    nodes(draw).compactMap { if case .text(let text, _, _, _, _, _) = $0 { return text } else { return nil } }
+  }
+
+  private func boxes(_ draw: WidgetDraw) -> [DrawBox] {
+    nodes(draw).compactMap { if case .stack(_, _, _, let box, _) = $0 { return box } else { return nil } }
+  }
+
+  func testTheValueBoxesOfAMediumCellNeverStretchToTheHeight() throws {
+    let drawn = try medium(values: ["power": WidgetValue(value: .number(12), display: WidgetValueDisplay(unit: " W", precision: 0))])
+    let filled = boxes(drawn).filter { $0.fill == .neutralFill && $0.corner == .control && $0.height == nil && $0.grow }
+    XCTAssertFalse(filled.isEmpty, "the box is drawn")
+    XCTAssertTrue(filled.allSatisfy { !$0.stretch }, "a box keeps its natural height; the spare room stays empty")
+  }
+
+  func testTheMediumCellsStepperIsTheCompactNeutralOne() throws {
+    let found = stepper(try medium())
+    XCTAssertEqual(found.map { $0.0 }, ["minus", "plus"])
+    let fixed = boxes(try medium()).filter { $0.width != nil }
+    XCTAssertEqual(fixed.count, 2, "two icon-only buttons of a fixed width, as in a grid cell")
+    XCTAssertTrue(fixed.allSatisfy { $0.fill == .neutralFill })
+  }
+
+  func testTheMediumHeaderCarriesTheStateLine() throws {
+    XCTAssertTrue(text(try medium()).contains("On"), "the M design binds tile.stateText under the name")
+  }
+
+  func testAValueThatReadsNullDrawsNoBoxAndNoDash() throws {
+    let none = text(try medium())
+    XCTAssertFalse(none.contains(WidgetFormatter.dash))
+    XCTAssertFalse(none.contains("Power") || none.contains("Signal"), "an unread value draws nothing, label included")
+    let read = text(try medium(values: ["power": WidgetValue(value: .number(12), display: WidgetValueDisplay(unit: " W", precision: 0))]))
+    XCTAssertTrue(read.contains { $0.hasPrefix("12") }, "\(read)")
+  }
 }

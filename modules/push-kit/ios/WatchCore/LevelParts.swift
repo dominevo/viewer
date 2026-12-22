@@ -43,7 +43,8 @@ struct LevelParts {
   /// The Row's value slot, drawn at the end of its first level.
   let valueSlot: String?
   let actions: [LevelAction]
-  let extras: [(draw: WidgetDraw, meta: WidgetNodeMeta)]
+  /// `stepper` is set for a slider: the cell draws it as the compact `-` / `+` strip, never as the generic wide control.
+  let extras: [(draw: WidgetDraw, meta: WidgetNodeMeta, stepper: LevelAction?)]
   let groups: [LevelGroup]
 }
 
@@ -90,7 +91,8 @@ extension LevelParts {
       actions: tree.map { actions($0, device, interpreter, stepper: cell == .small || cell == .row) } ?? [],
       extras: (tree?.childNodes ?? []).compactMap { node in
         guard isExtra(node) else { return nil }
-        return (interpreter.resolve(node, item: nil), node.meta)
+        let draw = interpreter.resolve(node, item: nil)
+        return (draw, node.meta, stepperAction(draw, node.meta))
       },
       groups: (tree?.childNodes ?? []).compactMap { group($0, device, interpreter) }.sorted { ($0.meta.priority ?? 0) < ($1.meta.priority ?? 0) })
   }
@@ -166,7 +168,8 @@ extension LevelParts {
     switch node.untagged {
     case .value(let bind, _, _, _, _):
       let key = bind.split(separator: ".").first.map(String.init) ?? bind
-      return reading(node, label: nil).map { LevelGroup(label: device.design.source(key)?.label, readings: [$0], meta: node.meta) }
+      // A value that reads null draws nothing: no box, no dash.
+      return reading(node, label: nil).flatMap { $0.isKnown ? $0 : nil }.map { LevelGroup(label: device.design.source(key)?.label, readings: [$0], meta: node.meta) }
     case .stack(.column, _, _, _, let children):
       let header = children.first?.literalText
       let rows = children.dropFirst().compactMap { row -> LevelReading? in
