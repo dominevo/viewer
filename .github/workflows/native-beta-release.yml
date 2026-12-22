@@ -125,7 +125,11 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew :app:assembleRelease --no-daemon
+        # The generated project's 2 GB heap ran out during lint + R8 and the build hung until the job's
+        # time limit (beta-0.1.205). The runner has 16 GB; on a new shortage the JVM exits at once.
+        run: >-
+          ./gradlew :app:assembleRelease --no-daemon
+          "-Dorg.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=1g -XX:+ExitOnOutOfMemoryError -Dfile.encoding=UTF-8"
       - name: Collect and verify the APK
         run: |
           APK=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
