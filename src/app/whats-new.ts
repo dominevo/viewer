@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.202',
+    date: '2026-12-22',
+    notes: {
+      en: [
+        'Watch notification: open the device, or the camera live view, in the app.',
+        'Watch notification: open the notification in the app, with its media and actions.',
+        'Watch and widgets: commands stay available when the state is unknown.',
+      ],
+      it: [
+        "Notifica sul Watch: apri il dispositivo, o la diretta della telecamera, nell'app.",
+        "Notifica sul Watch: apri la notifica nell'app, con immagini e azioni.",
+        'Watch e widget: i comandi restano disponibili quando lo stato è sconosciuto.',
+      ],
+    },
+  },
+  {
     version: '0.1.201',
     date: '2026-12-22',
     notes: {
