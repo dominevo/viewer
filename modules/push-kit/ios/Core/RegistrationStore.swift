@@ -64,7 +64,9 @@ public struct RegistrationStore {
     try PushKeyIndex(config: config, store: store).add(slot)
   }
 
-  /// The hub refused the credential for good (revoked, expired): endpoint, token and expiry go, the keys stay.
+  /// The hub refused the credential (expired): endpoint, token and expiry go, the keys stay. The slot's caches stay too: the app
+  /// registers again under the same slot and the last good designs and grids serve meanwhile. A revoked pairing or a sign-out
+  /// purges them (`markCredentialRevoked`, `clear`).
   /// `ifToken`: only while the slot still holds the token that was refused, so a credential the app has just
   /// written (it mints in the foreground while an extension runs) is never deleted by the answer to the old one.
   public func clearCredential(ifToken: String? = nil) throws {
@@ -72,7 +74,6 @@ public struct RegistrationStore {
     for service in [config.authService, config.apiEndpointService, config.credentialExpiryService] {
       try store.remove(service: slot.scoped(service))
     }
-    purgeCaches()
   }
 
   /// The hub says the device is gone (401 `revoked`): the credential goes and a marker stays, so the app re-registers
@@ -80,6 +81,7 @@ public struct RegistrationStore {
   public func markCredentialRevoked(ifToken: String? = nil) throws {
     if let expected = ifToken, try accessToken() != expected { return }
     try clearCredential()
+    purgeCaches()
     try put(RegistrationStore.revokedMarker, service: slot.scoped(config.credentialExpiryService))
   }
 

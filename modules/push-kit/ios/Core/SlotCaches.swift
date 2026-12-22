@@ -10,6 +10,9 @@ public enum SlotCacheFiles {
   /// The saved grids of the user, per grid (`GridLayoutCache`).
   public static let gridLayouts = "grid-layouts.json"
 
+  /// The device picker's last list (`DevicePickerStore`): one slot's list, not a section per slot.
+  public static let devicePicker = "device-picker.json"
+
   /// Every file whose top level is `slot -> section`.
   public static let all = [levelDesigns, gridLayouts]
 }
@@ -20,17 +23,37 @@ public enum SlotCaches {
     appGroup.isEmpty ? nil : FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)
   }
 
-  /// Removes `slot`'s section from every cache file in `directory`, leaving the other servers' sections as they are. A file that
-  /// is absent or holds nothing for the slot is not written. The read-modify-write runs under the same file coordinator the
-  /// caches write with, so a refresh writing at the same time does not bring the section back from a stale read. A failure is
-  /// logged with its kind (no slot, no name) and never thrown: the credential is already gone, which is what matters.
-  public static func purge(slot: PushSlot, directory: URL, log: PushKitLog? = nil) {
+  /// Where a cache file keeps when each slot was last purged: `slot -> epoch seconds`. A save that read before that moment must
+  /// not bring the section back (`SlotSectionFile.save`).
+  static func purgeStamps(for file: URL) -> URL { file.appendingPathExtension("purged") }
+
+  /// When `slot` was last purged from the cache at `file`; nil when never. Call it inside the file's coordination.
+  static func purgedAt(slot: String, file: URL) -> TimeInterval? {
+    guard let data = try? Data(contentsOf: purgeStamps(for: file)),
+      let stamps = (try? JSONSerialization.jsonObject(with: data)) as? [String: Double]
+    else { return nil }
+    return stamps[slot]
+  }
+
+  /// Removes `slot`'s section from every cache file in `directory`, leaving the other servers' sections as they are, stamps the
+  /// moment next to the file (a save that read before it is skipped, even when the file did not exist yet), and deletes the
+  /// device picker's list when it was read under this slot. The read-modify-write runs under the same file coordinator the
+  /// caches write with. A failure is logged with its kind (no slot, no name) and never thrown: the credential is already
+  /// gone, which is what matters.
+  public static func purge(slot: PushSlot, directory: URL, now: Date = Date(), log: PushKitLog? = nil) {
     for name in SlotCacheFiles.all {
       let url = directory.appendingPathComponent(name)
-      guard FileManager.default.fileExists(atPath: url.path) else { continue }
       var error: NSError?
       var failure: String?
       NSFileCoordinator().coordinate(writingItemAt: url, options: .forMerging, error: &error) { target in
+        let stampURL = purgeStamps(for: target)
+        var stamps = ((try? Data(contentsOf: stampURL)).flatMap { try? JSONSerialization.jsonObject(with: $0) }) as? [String: Double] ?? [:]
+        stamps[slot.id] = now.timeIntervalSince1970
+        guard let stampData = try? JSONSerialization.data(withJSONObject: stamps) else {
+          failure = "serialize"
+          return
+        }
+        do { try stampData.write(to: stampURL, options: .atomic) } catch { failure = "write" }
         guard let data = try? Data(contentsOf: target),
           var root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], root[slot.id] != nil
         else { return }
@@ -44,6 +67,22 @@ public enum SlotCaches {
       if error != nil { failure = "coordinate" }
       if let failure { log?.warning("slot cache not purged", ["file": name, "reason": failure]) }
     }
+    purgeDevicePicker(slot: slot, directory: directory, log: log)
+  }
+
+  /// `device-picker.json` holds ONE slot's list of device names: gone when it is this slot's, left alone when it is another's.
+  private static func purgeDevicePicker(slot: PushSlot, directory: URL, log: PushKitLog?) {
+    let url = directory.appendingPathComponent(SlotCacheFiles.devicePicker)
+    guard let data = try? Data(contentsOf: url),
+      let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], root["slot"] as? String == slot.id
+    else { return }
+    var error: NSError?
+    var failure: String?
+    NSFileCoordinator().coordinate(writingItemAt: url, options: .forDeleting, error: &error) { target in
+      do { try FileManager.default.removeItem(at: target) } catch { failure = "remove" }
+    }
+    if error != nil { failure = "coordinate" }
+    if let failure { log?.warning("slot cache not purged", ["file": SlotCacheFiles.devicePicker, "reason": failure]) }
   }
 }
 
@@ -73,6 +112,9 @@ public struct SlotSectionFile {
     var error: NSError?
     var failure: String?
     NSFileCoordinator().coordinate(writingItemAt: url, options: .forMerging, error: &error) { target in
+      // The slot was purged after this refresh read: what it holds is the last server state, and writing it would bring back
+      // what the sign-out removed.
+      if let readAt, let purged = SlotCaches.purgedAt(slot: slot, file: target), purged >= readAt.timeIntervalSince1970 { return }
       var root = self.read()
       var section = root[slot] ?? [:]
       func newerThanRead(_ id: String) -> Bool {

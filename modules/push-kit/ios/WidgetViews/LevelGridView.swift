@@ -45,7 +45,7 @@ struct LevelGridView: View {
     VStack(alignment: .leading, spacing: LevelGrid.spacing) {
       ForEach(0..<grid.rows, id: \.self) { row in
         HStack(alignment: .top, spacing: LevelGrid.spacing) {
-          ForEach(placedColumns(row), id: \.column) { slot in
+          ForEach(Self.placedColumns(cells, columns: grid.columns, row: row), id: \.column) { slot in
             if let item = slot.cell {
               WidgetDrawView(draw: item.draw, action: action)
                 .frame(width: grid.cellWidth(span: item.span), height: grid.cellHeight(item.cell), alignment: .top)
@@ -58,10 +58,11 @@ struct LevelGridView: View {
     }
   }
 
-  private func placedColumns(_ row: Int) -> [(column: Int, cell: LevelGridCell?)] {
+  /// One row of a saved grid: a cell where one starts, a blank where none does; the column a wide cell covers is not listed.
+  static func placedColumns(_ cells: [LevelGridCell], columns: Int, row: Int) -> [(column: Int, cell: LevelGridCell?)] {
     var out: [(column: Int, cell: LevelGridCell?)] = []
     var column = 0
-    while column < grid.columns {
+    while column < columns {
       let item = cells.first { $0.origin == LevelGridOrigin(column: column, row: row) }
       out.append((column, item))
       column += max(item?.span ?? 1, 1)

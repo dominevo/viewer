@@ -132,7 +132,7 @@ public protocol DevicePickerCache: Sendable {
 
 /// The App Group file the widget extension keeps the last list in. Only the extension writes it.
 public struct DevicePickerStore: DevicePickerCache {
-  public static let fileName = "device-picker.json"
+  public static let fileName = SlotCacheFiles.devicePicker
   private let url: URL
 
   public init(directory: URL) { url = directory.appendingPathComponent(Self.fileName) }

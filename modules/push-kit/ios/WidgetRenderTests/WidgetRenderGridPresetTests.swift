@@ -114,3 +114,40 @@ struct WidgetRenderGridPresetTests {
     }
   }
 }
+
+@Suite("Widget render placed rows")
+struct WidgetRenderPlacedRowsTests {
+  @MainActor
+  private func cell(span: Int, at origin: LevelGridOrigin) throws -> LevelGridCell {
+    let device = try levelDevice("light")
+    return LevelGridCell(
+      cell: span == 2 ? .row : .tap, span: span,
+      draw: LevelInterpreter.draw(device, cell: span == 2 ? .row : .tap, width: 100, height: 60, locale: en, languages: ["en"]), origin: origin)
+  }
+
+  @Test("a blank slot keeps its place between two cells")
+  @MainActor
+  func blankSlotKeepsItsPlace() throws {
+    let cells = [try cell(span: 1, at: LevelGridOrigin(column: 0, row: 0)), try cell(span: 1, at: LevelGridOrigin(column: 2, row: 0))]
+    let row = LevelGridView.placedColumns(cells, columns: 4, row: 0)
+    #expect(row.map(\.column) == [0, 1, 2, 3])
+    #expect(row.map { $0.cell != nil } == [true, false, true, false])
+  }
+
+  @Test("a wide cell takes its own column pair and the next cell keeps its column")
+  @MainActor
+  func wideCellTakesItsColumnPair() throws {
+    let cells = [try cell(span: 2, at: LevelGridOrigin(column: 0, row: 0)), try cell(span: 1, at: LevelGridOrigin(column: 3, row: 0))]
+    let row = LevelGridView.placedColumns(cells, columns: 4, row: 0)
+    #expect(row.map(\.column) == [0, 2, 3])
+    #expect(row.map { $0.cell?.span } == [2, nil, 1])
+  }
+
+  @Test("a row with no cell is all blanks")
+  @MainActor
+  func emptyRow() throws {
+    let cells = [try cell(span: 1, at: LevelGridOrigin(column: 0, row: 0))]
+    #expect(LevelGridView.placedColumns(cells, columns: 4, row: 1).allSatisfy { $0.cell == nil })
+  }
+}
+

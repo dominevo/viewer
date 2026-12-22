@@ -49,13 +49,66 @@ final class SlotCachesTests: XCTestCase {
 
   func testAMissingFileOrSectionIsLeftAlone() throws {
     SlotCaches.purge(slot: mine, directory: directory)
-    XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path), [])
+    for name in SlotCacheFiles.all { XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent(name).path), name) }
   }
 
-  func testClearingTheCredentialPurgesTheServersCaches() throws {
+  /// `expired` reaches `clearCredential`; the app registers again, so the last good designs and grids must survive it.
+  func testAnExpiredCredentialKeepsTheServersCaches() throws {
     seed()
     try registration(mine).clearCredential()
-    for name in SlotCacheFiles.all { XCTAssertEqual(sections(name), [other.id], name) }
+    for name in SlotCacheFiles.all { XCTAssertEqual(sections(name), [mine.id, other.id], name) }
+  }
+
+  func testASaveThatReadBeforeThePurgeDoesNotBringTheSectionBack() throws {
+    seed()
+    let readAt = Date().addingTimeInterval(-5)
+    SlotCaches.purge(slot: mine, directory: directory)
+    for name in SlotCacheFiles.all {
+      SlotSectionFile(directory: directory, fileName: name).save(
+        slot: mine.id, entries: ["102": ["name": "Hall"]], readAt: readAt, retention: 3600, what: "test", count: "entries")
+      XCTAssertEqual(sections(name), [other.id], name)
+    }
+  }
+
+  func testASaveThatReadAfterThePurgeIsKept() throws {
+    seed()
+    SlotCaches.purge(slot: mine, directory: directory, now: Date().addingTimeInterval(-10))
+    for name in SlotCacheFiles.all {
+      SlotSectionFile(directory: directory, fileName: name).save(
+        slot: mine.id, entries: ["102": ["name": "Hall"]], readAt: Date().addingTimeInterval(-5), retention: 3600, what: "test",
+        count: "entries")
+      XCTAssertEqual(sections(name), [mine.id, other.id], name)
+    }
+  }
+
+  func testASaveThatReadBeforeThePurgeOfAnAbsentFileDoesNotCreateIt() throws {
+    let readAt = Date().addingTimeInterval(-5)
+    SlotCaches.purge(slot: mine, directory: directory)
+    let name = SlotCacheFiles.gridLayouts
+    SlotSectionFile(directory: directory, fileName: name).save(
+      slot: mine.id, entries: ["x": ["name": "Hall"]], readAt: readAt, retention: 3600, what: "test", count: "entries")
+    XCTAssertEqual(sections(name), [])
+  }
+
+  private func seedPicker(_ slot: PushSlot) throws {
+    let file = DevicePickerFileStub(slot: slot.id)
+    try JSONEncoder().encode(file).write(to: directory.appendingPathComponent(SlotCacheFiles.devicePicker))
+  }
+
+  private var pickerExists: Bool {
+    FileManager.default.fileExists(atPath: directory.appendingPathComponent(SlotCacheFiles.devicePicker).path)
+  }
+
+  func testThePurgeDeletesThePickerListOfThatSlot() throws {
+    try seedPicker(mine)
+    SlotCaches.purge(slot: mine, directory: directory)
+    XCTAssertFalse(pickerExists)
+  }
+
+  func testThePurgeLeavesAnotherSlotsPickerListAlone() throws {
+    try seedPicker(other)
+    SlotCaches.purge(slot: mine, directory: directory)
+    XCTAssertTrue(pickerExists)
   }
 
   func testARevokedPairingPurgesTheServersCaches() throws {
@@ -83,3 +136,6 @@ final class SlotCachesTests: XCTestCase {
     for name in SlotCacheFiles.all { XCTAssertEqual(sections(name), [mine.id, other.id], name) }
   }
 }
+
+/// The slot stamp is all the purge reads of the picker's file; the entries are not its business.
+private struct DevicePickerFileStub: Codable { let slot: String }
