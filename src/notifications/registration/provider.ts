@@ -88,6 +88,13 @@ export interface PushRegistrationProvider {
    * as the call token. `null` withdraws. ok only when both took them.
    */
   setWalkieTokens(ref: PushRegistrationRef, tokens: PushWalkieTokens): Promise<PushCallTokenResult>
+  /**
+   * Hands the phone's WIDGET push token (iOS 26) to the relay only; `null` withdraws it (planning#1443). The hub is told
+   * separately, through `setWidgetPush`, and only after this was accepted: the hub never sends without the flag.
+   */
+  setWidgetToken(ref: PushRegistrationRef, widgetToken: string | null): Promise<PushUnregisterResult>
+  /** Tells THIS hub whether the phone can be reached by a widget push (false when the token was withdrawn). */
+  setWidgetPush(ref: PushRegistrationRef, enabled: boolean): Promise<PushUnregisterResult>
   /** The phone made a new key (the old one was lost, or a rotation). */
   rotateKey(ref: PushRegistrationRef, publicKeyJwk: string, keyFingerprint: string): Promise<PushUnregisterResult>
   /**

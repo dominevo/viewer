@@ -80,6 +80,7 @@ function setup(options: { perHub: boolean; saved: string[] }) {
           registerPush: async () => ({ ok: false, reason: 'unsupported' }),
           updatePush: async () => ({ ok: false, reason: 'unsupported' }),
           confirmDevice: async () => ({ ok: false, reason: 'unsupported' }),
+          setWidgetPush: async () => ({ ok: false, reason: 'unsupported' }),
           unregisterPush: async () => ({ ok: true, value: true }),
         },
         removeDevice: async (deviceId) => {

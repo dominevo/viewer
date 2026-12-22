@@ -42,6 +42,10 @@ function setup(options: { hubRegisterPush?: HubPushResult<HubRegisterPushAnswer>
       hubCalls.push(['unregisterPush', id])
       return ok(true)
     },
+    setWidgetPush: async (input) => {
+      hubCalls.push(['setWidgetPush', input])
+      return ok(true)
+    },
   }
   const relayCalls: Array<{ url: string; init: RelayFetchInit }> = []
   const fetch: RelayFetch = async (url, init) => {
@@ -274,6 +278,42 @@ describe('hub relay provider: the call token (planning#972)', () => {
   it('a registration with no relay ids has nothing to patch', async () => {
     const t = setup()
     expect(await t.provider.setCallToken({ deviceId: '42' }, 'ab12cd')).toEqual({ ok: false, reason: 'rejected' })
+    expect(t.relayCalls).toHaveLength(0)
+  })
+})
+
+describe('hub relay provider: the widget token (planning#1443)', () => {
+  const REF = { deviceId: '42', relayDeviceId: RELAY_ID, appAttestKeyId: 'attest-key' }
+
+  it('the token goes to the relay as a PATCH and the hub is not told by the same call', async () => {
+    const t = setup()
+    expect(await t.provider.setWidgetToken(REF, 'cd34')).toEqual({ ok: true })
+    const patch = t.relayCalls.find((c) => c.init.method === 'PATCH')
+    expect(patch?.url).toBe(`https://relay.example.test/api/v1/relay/devices/${RELAY_ID}`)
+    expect(patch?.init.body).toBe('{"widgetToken":"cd34"}')
+    expect(t.hubCalls.filter(([name]) => name === 'setWidgetPush')).toHaveLength(0)
+  })
+
+  it('a token the relay refused is a failure, with nothing said to the hub', async () => {
+    const t = setup({ challengeStatus: 503 })
+    expect(await t.provider.setWidgetToken(REF, 'cd34')).toEqual({ ok: false, reason: 'unreachable' })
+    expect(t.hubCalls).toEqual([])
+  })
+
+  it('the hub is told the flag only through its own call, with the device and installation', async () => {
+    const t = setup()
+    expect(await t.provider.setWidgetPush(REF, true)).toEqual({ ok: true })
+    expect(await t.provider.setWidgetPush(REF, false)).toEqual({ ok: true })
+    expect(t.hubCalls).toEqual([
+      ['setWidgetPush', { deviceId: 42, installationId: 'install-1', widgetPush: true }],
+      ['setWidgetPush', { deviceId: 42, installationId: 'install-1', widgetPush: false }],
+    ])
+    expect(t.relayCalls).toHaveLength(0)
+  })
+
+  it('a registration with no relay ids has nothing to patch', async () => {
+    const t = setup()
+    expect(await t.provider.setWidgetToken({ deviceId: '42' }, 'cd34')).toEqual({ ok: false, reason: 'rejected' })
     expect(t.relayCalls).toHaveLength(0)
   })
 })

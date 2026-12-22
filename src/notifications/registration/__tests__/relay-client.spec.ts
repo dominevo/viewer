@@ -350,3 +350,26 @@ describe('relay client: the call token (planning#972)', () => {
     })
   })
 })
+
+describe('relay client: the widget token (planning#1443)', () => {
+  const PATH = `/api/v1/relay/devices/${REGISTERED.relayDeviceId}`
+
+  it('PATCHes {widgetToken} under an assertion over the raw body, and null withdraws it', async () => {
+    const t = setup([
+      { status: 200, body: { challenge: CHALLENGE } },
+      { status: 200, body: { status: 'ok' } },
+      { status: 200, body: { challenge: CHALLENGE } },
+      { status: 200, body: { status: 'ok' } },
+    ])
+    const input = { relayDeviceId: REGISTERED.relayDeviceId, appAttestKeyId: 'KEY-ID+/=' }
+    expect(await t.client.setWidgetToken({ ...input, widgetToken: 'cd34' })).toEqual({ ok: true, value: undefined })
+    expect(await t.client.setWidgetToken({ ...input, widgetToken: null })).toEqual({ ok: true, value: undefined })
+    const [, first, , second] = t.calls
+    expect(first?.url).toBe(`${BASE}${PATH}`)
+    expect(first?.init.method).toBe('PATCH')
+    expect(first?.init.body).toBe('{"widgetToken":"cd34"}')
+    expect(second?.init.body).toBe('{"widgetToken":null}')
+    const canonical = canonicalAssertion({ method: 'PATCH', path: PATH, challenge: CHALLENGE, body: Buffer.from('{"widgetToken":"cd34"}') })
+    expect(t.hashes.assert[0]).toEqual(['KEY-ID+/=', b64Sha(canonical)])
+  })
+})

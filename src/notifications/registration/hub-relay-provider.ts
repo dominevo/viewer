@@ -183,6 +183,26 @@ export function createHubRelayProvider(deps: HubRelayProviderDeps): PushRegistra
       return updated.ok ? { ok: true, hubId: relay.hubId } : updated
     },
 
+    async setWidgetToken(ref: PushRegistrationRef, widgetToken: string | null): Promise<PushUnregisterResult> {
+      if (parseDeviceId(ref) === null || ref.relayDeviceId === undefined || ref.appAttestKeyId === undefined) {
+        return { ok: false, reason: 'rejected' }
+      }
+      const relay = await relayFor()
+      if (!relay.ok) return relay
+      return relay.relay.setWidgetToken({ relayDeviceId: ref.relayDeviceId, appAttestKeyId: ref.appAttestKeyId, widgetToken })
+    },
+
+    async setWidgetPush(ref: PushRegistrationRef, enabled: boolean): Promise<PushUnregisterResult> {
+      const deviceId = parseDeviceId(ref)
+      if (deviceId === null) return { ok: false, reason: 'rejected' }
+      const updated = await deps.hub.setWidgetPush({
+        deviceId,
+        installationId: await deps.identity.installationId(),
+        widgetPush: enabled,
+      })
+      return updated.ok ? { ok: true } : updated
+    },
+
     async setWalkieTokens(ref: PushRegistrationRef, tokens: PushWalkieTokens): Promise<PushCallTokenResult> {
       const deviceId = parseDeviceId(ref)
       if (deviceId === null || ref.relayDeviceId === undefined || ref.appAttestKeyId === undefined) {

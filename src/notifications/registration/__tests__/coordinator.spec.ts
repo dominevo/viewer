@@ -1141,3 +1141,85 @@ describe('hub extension credential (planning#1285)', () => {
     })
   })
 })
+
+describe('registration coordinator: the widget push token (planning#1443)', () => {
+  const REF = { deviceId: 'fake-device-1', relayDeviceId: 'fake-relay-1', appAttestKeyId: 'fake-attest-1' }
+
+  it('gives the token to the relay, then the flag to the hub, and remembers each once taken', async () => {
+    const t = setup({ readWidgetToken: async () => 'wt-1' })
+    expect((await t.coordinator.sync()).kind).toBe('registered')
+    expect(t.provider.widgetTokens).toEqual([{ ref: REF, widgetToken: 'wt-1' }])
+    expect(t.provider.widgetFlags).toEqual([{ ref: REF, enabled: true }])
+    expect(t.getMeta()?.widgetToken).toBe('wt-1')
+    expect(t.getMeta()?.widgetPush).toBe(true)
+  })
+
+  it('does not tell the hub when the relay refused, and retries both on the next sync', async () => {
+    const t = setup({ readWidgetToken: async () => 'wt-1' })
+    t.provider.failNextWith({ ok: false, reason: 'unreachable' }, ['setWidgetToken'])
+    expect((await t.coordinator.sync()).kind).toBe('registered')
+    expect(t.provider.widgetFlags).toHaveLength(0)
+    expect(t.getMeta()?.widgetToken).toBeUndefined()
+    t.provider.failNextWith(null)
+    await t.coordinator.sync()
+    expect(t.getMeta()?.widgetPush).toBe(true)
+  })
+
+  it('a hub that refused the flag keeps the relay token, and only the hub call is retried', async () => {
+    const t = setup({ readWidgetToken: async () => 'wt-1' })
+    t.provider.failNextWith({ ok: false, reason: 'unreachable' }, ['setWidgetPush'])
+    await t.coordinator.sync()
+    expect(t.getMeta()?.widgetToken).toBe('wt-1')
+    expect(t.getMeta()?.widgetPush).toBeUndefined()
+    t.provider.failNextWith(null)
+    await t.coordinator.sync()
+    expect(t.provider.widgetTokens).toHaveLength(1)
+    expect(t.provider.widgetFlags).toHaveLength(2)
+    expect(t.getMeta()?.widgetPush).toBe(true)
+  })
+
+  it('a hub whose types have no flag yet is not an error, and never remembers one it did not send', async () => {
+    const onError = vi.fn()
+    const t = setup({ readWidgetToken: async () => 'wt-1', onError })
+    t.provider.failNextWith({ ok: false, reason: 'unsupported' }, ['setWidgetPush'])
+    await t.coordinator.sync()
+    expect(onError).not.toHaveBeenCalled()
+    expect(t.getMeta()?.widgetToken).toBe('wt-1')
+    expect(t.getMeta()?.widgetPush).toBeUndefined()
+  })
+
+  it('an unchanged token is not sent again; a rotated one reaches the relay without a new flag', async () => {
+    let widget: string | null = 'wt-1'
+    const t = setup({ readWidgetToken: async () => widget })
+    await t.coordinator.sync()
+    await t.coordinator.sync()
+    expect(t.provider.widgetTokens).toHaveLength(1)
+    widget = 'wt-2'
+    await t.coordinator.sync()
+    expect(t.provider.widgetTokens.map((c) => c.widgetToken)).toEqual(['wt-1', 'wt-2'])
+    expect(t.provider.widgetFlags).toHaveLength(1)
+    expect(t.getMeta()?.widgetToken).toBe('wt-2')
+  })
+
+  it('withdraws at the relay, then clears the flag at the hub, when no widget is left', async () => {
+    let widget: string | null = 'wt-1'
+    const t = setup({ readWidgetToken: async () => widget })
+    await t.coordinator.sync()
+    widget = null
+    await t.coordinator.sync()
+    expect(t.provider.widgetTokens.at(-1)).toEqual({ ref: REF, widgetToken: null })
+    expect(t.provider.widgetFlags.at(-1)).toEqual({ ref: REF, enabled: false })
+    expect(t.getMeta()?.widgetToken).toBeUndefined()
+    expect(t.getMeta()?.widgetPush).toBeUndefined()
+  })
+
+  it('a build or system without a widget token never touches the relay or the hub', async () => {
+    const t = setup({ readWidgetToken: async () => null })
+    await t.coordinator.sync()
+    expect(t.provider.widgetTokens).toHaveLength(0)
+    expect(t.provider.widgetFlags).toHaveLength(0)
+    const none = setup()
+    await none.coordinator.sync()
+    expect(none.provider.widgetTokens).toHaveLength(0)
+  })
+})

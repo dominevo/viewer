@@ -48,6 +48,13 @@ export function parseExtensionCredential(raw: unknown): HubExtensionCredential |
   return parsed.success ? parsed.data : null
 }
 
+/** What the hub is told about a phone's widget push: the registration it is about, and whether the phone can be reached. */
+export interface HubWidgetPushInput {
+  readonly deviceId: number
+  readonly installationId: string
+  readonly widgetPush: boolean
+}
+
 export interface HubPushApi {
   getPushRelayInfo(): Promise<HubPushResult<HubPushRelayInfo>>
   /** `register`: idempotent per (installation, user); answers the device id. */
@@ -60,6 +67,10 @@ export interface HubPushApi {
    * every other failure (a 500, a timeout, a node offline, no network) is `unreachable`: undecided.
    */
   confirmDevice(input: HubUpdatePushInput): Promise<HubPushResult<true>>
+  /**
+   * `widgetPush` on `updatePush` (planning#1443). Waits for the hub half to be published: see the implementation.
+   */
+  setWidgetPush(input: HubWidgetPushInput): Promise<HubPushResult<true>>
   /** A phone with no push registration (or no device) is already unregistered: `ok`. */
   unregisterPush(deviceId: number): Promise<HubPushResult<true>>
 }
@@ -174,6 +185,11 @@ export function createHubPushApi(client: Client): HubPushApi {
       }),
     updatePush: (input) =>
       mutation(async () => ((await capMutateOrThrow(client, 'personalDeviceApp', 'updatePush', input)).ok === true ? true : null)),
+    // WAITING FOR THE HUB TYPES (planning#1443): the installed `@dominevo/types` has no `widgetPush` on `updatePush` yet. Until it
+    // does, this says `unsupported` and sends nothing, so the app never believes in a flag the hub did not receive. When the types
+    // carry it, this becomes `mutation(() => capMutateOrThrow(client, 'personalDeviceApp', 'updatePush', { deviceId, installationId, widgetPush }))`
+    // and nothing else changes: the coordinator, the provider and the fake already speak this call.
+    setWidgetPush: async () => ({ ok: false, reason: 'unsupported' }),
     async confirmDevice(input) {
       try {
         const answer = await capMutateOrThrow(client, 'personalDeviceApp', 'updatePush', input)

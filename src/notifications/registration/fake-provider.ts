@@ -10,7 +10,7 @@ import type {
   PushUnregisterResult,
 } from './provider.js'
 
-export type FakeProviderCall = 'register' | 'updateToken' | 'rotateKey' | 'unregister' | 'confirmOwnership' | 'setCallToken' | 'setWalkieTokens'
+export type FakeProviderCall = 'register' | 'updateToken' | 'rotateKey' | 'unregister' | 'confirmOwnership' | 'setCallToken' | 'setWalkieTokens' | 'setWidgetToken' | 'setWidgetPush'
 
 /** Deterministic provider for specs and the dev-only switch. It never leaves the process. */
 export class FakeRegistrationProvider implements PushRegistrationProvider {
@@ -61,6 +61,19 @@ export class FakeRegistrationProvider implements PushRegistrationProvider {
   async updateToken(ref: PushRegistrationRef, apnsToken: string): Promise<PushUnregisterResult> {
     this.tokenUpdates.push({ ref, apnsToken })
     return this.failureFor('updateToken') ?? { ok: true }
+  }
+
+  readonly widgetTokens: Array<{ ref: PushRegistrationRef; widgetToken: string | null }> = []
+  readonly widgetFlags: Array<{ ref: PushRegistrationRef; enabled: boolean }> = []
+
+  async setWidgetToken(ref: PushRegistrationRef, widgetToken: string | null): Promise<PushUnregisterResult> {
+    this.widgetTokens.push({ ref, widgetToken })
+    return this.failureFor('setWidgetToken') ?? { ok: true }
+  }
+
+  async setWidgetPush(ref: PushRegistrationRef, enabled: boolean): Promise<PushUnregisterResult> {
+    this.widgetFlags.push({ ref, enabled })
+    return this.failureFor('setWidgetPush') ?? { ok: true }
   }
 
   readonly walkieTokens: Array<{ ref: PushRegistrationRef; tokens: PushWalkieTokens }> = []

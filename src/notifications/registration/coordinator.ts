@@ -41,6 +41,10 @@ export interface RegistrationMeta {
   readonly keySlot?: 'legacy'
   /** The call token (PushKit) both the relay and this hub hold for the phone; absent: none handed over. */
   readonly voipToken?: string
+  /** The widget push token (iOS 26) the relay holds for the phone; absent: none handed over. */
+  readonly widgetToken?: string
+  /** The hub was told it may reload this phone's widgets by a push; absent: it was not (or was told not to). */
+  readonly widgetPush?: true
   /** A channel token an earlier build left at the hub: present means one sync must clear it, and the save drops it. */
   readonly pttToken?: string
   /** The watch's call token both the relay and this hub hold (planning#1305); absent: none handed over. */
@@ -154,6 +158,11 @@ export interface CoordinatorDeps {
    * the system withdrew it). Absent: this build never registers a call token.
    */
   readonly readCallToken?: () => Promise<string | null>
+  /**
+   * The widget push token (iOS 26, planning#1443) the widget extension left, or null: an older system or binary, or no
+   * push-enabled widget installed. Absent: this build has none.
+   */
+  readonly readWidgetToken?: () => Promise<string | null>
   /**
    * The walkie's tokens right now: the watch's registration (null until the watch shared it). Absent: this build has no walkie.
    */
@@ -522,6 +531,52 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     await deps.meta.save(hubKey, { ...rest, hubId: result.hubId, ...(voipToken === null ? {} : { voipToken }) })
   }
 
+  /**
+   * The widget token follows the call token's order, in two remembered halves: the relay takes the token first, and only
+   * then is the hub told it may push (it never sends without the flag). A failed half is retried alone on the next sync, and
+   * a withdrawn token clears the relay and then the flag. It never fails the registration. Every registration (one per saved
+   * server) gets the same token, as the call token does.
+   */
+  async function syncWidgetToken(provider: PushRegistrationProvider, hubKey: string): Promise<void> {
+    if (deps.readWidgetToken === undefined) return
+    const meta = await deps.meta.load(hubKey)
+    if (meta === null) return
+    let widgetToken: string | null
+    try {
+      widgetToken = await deps.readWidgetToken()
+    } catch (e: unknown) {
+      deps.onError('widget token could not be read', e)
+      return
+    }
+    const relayHolds = widgetToken === (meta.widgetToken ?? null)
+    const hubKnows = (meta.widgetPush === true) === (widgetToken !== null)
+    if (relayHolds && hubKnows) return
+    let current = meta
+    if (!relayHolds) {
+      if (!(await stillSaved(hubKey))) return
+      const held = await provider.setWidgetToken(refOf(meta), widgetToken)
+      if (!held.ok) {
+        deps.onError('widget token could not be registered', held.reason)
+        return
+      }
+      if (!(await stillSaved(hubKey))) return
+      const { widgetToken: _held, ...rest } = meta
+      current = { ...rest, ...(widgetToken === null ? {} : { widgetToken }) }
+      await deps.meta.save(hubKey, current)
+    }
+    if (hubKnows) return
+    const told = await provider.setWidgetPush(refOf(current), widgetToken !== null)
+    if (!told.ok) {
+      // A hub that cannot take the flag yet is no failure: the relay keeps the token and the next sync asks again.
+      if (told.reason === 'unsupported') deps.onInfo?.('widget push flag not sent', 'hub does not take it yet')
+      else deps.onError('widget push flag could not be sent', told.reason)
+      return
+    }
+    if (!(await stillSaved(hubKey))) return
+    const { widgetPush: _flag, ...rest } = current
+    await deps.meta.save(hubKey, { ...rest, ...(widgetToken === null ? {} : { widgetPush: true as const }) })
+  }
+
   /** The relay no longer holds this token: forget what was remembered for it and ask the host for a new one. */
   async function dropGoneWalkieToken(hubKey: string, meta: RegistrationMeta, kind: WalkieTokenKind): Promise<void> {
     deps.onError('relay dropped a walkie token', kind)
@@ -569,6 +624,7 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     const state = await registerAndKeep(hubKey, used)
     if (state.kind === 'registered' && hubKey !== null && used.provider !== null) {
       await syncCallToken(used.provider, hubKey).catch((e: unknown) => deps.onError('call token sync failed', e))
+      await syncWidgetToken(used.provider, hubKey).catch((e: unknown) => deps.onError('widget token sync failed', e))
       await syncWalkieTokens(used.provider, hubKey).catch((e: unknown) => deps.onError('walkie token sync failed', e))
       await deps.afterRegistered?.(hubKey).catch((e: unknown) => deps.onError('after-registered refresh failed', e))
     }

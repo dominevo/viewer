@@ -122,3 +122,19 @@ describe('hub push api', () => {
     })
   })
 })
+
+describe('hub push api: the widget flag (planning#1443)', () => {
+  it('waits for the hub types: it says unsupported and makes no call, so no flag is believed that was never sent', async () => {
+    let called = false
+    const api = createHubPushApi(
+      client({
+        updatePush: async () => {
+          called = true
+          return { ok: true }
+        },
+      }),
+    )
+    expect(await api.setWidgetPush({ deviceId: 42, installationId: 'install-1', widgetPush: true })).toEqual({ ok: false, reason: 'unsupported' })
+    expect(called).toBe(false)
+  })
+})

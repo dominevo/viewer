@@ -330,6 +330,16 @@ async function readVoipToken(): Promise<string | null> {
   }
 }
 
+/** The widget push token the widget extension left (iOS 26), or null: an older binary or system, or no widget installed. */
+async function readWidgetPushToken(): Promise<string | null> {
+  try {
+    const kit = await import('dominevo-push-kit')
+    return await kit.readWidgetPushToken()
+  } catch {
+    return null
+  }
+}
+
 /**
  * The saved server a ring came from: the one whose registration holds the hub id the ring names (the id the relay
  * knows the hub by, stored when the call token was handed over). `null` when no registration says so.
@@ -400,6 +410,7 @@ function getCoordinator(): RegistrationCoordinator {
       return (await fetchAndStorePushToken().catch(() => null)) ?? (await getPushToken())
     },
     readCallToken: readVoipToken,
+    readWidgetToken: readWidgetPushToken,
     readWalkieTokens: readWalkie,
     onWalkieTokenGone: walkieTokenGone,
     appId: Constants.expoConfig?.ios?.bundleIdentifier ?? '',
