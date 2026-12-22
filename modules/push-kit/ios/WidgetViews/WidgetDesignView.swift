@@ -160,6 +160,8 @@ enum WidgetScale {
     case .xl: return 22
     case .xxl: return 28
     case .display: return 34
+    case .title: return 13
+    case .label: return 11
     }
   }
 
@@ -173,6 +175,8 @@ enum WidgetScale {
     case .xl: return 40
     case .xxl: return 56
     case .display: return 72
+    case .title: return 20
+    case .label: return 16
     }
   }
 
@@ -362,7 +366,9 @@ struct WidgetDrawView: View {
           maxWidth: box.grow ? .infinity : nil, maxHeight: box.stretch ? .infinity : nil,
           alignment: box.stretch ? stretched : .leading))
     }
-    if box.pad != .none { out = AnyView(out.padding(WidgetScale.space(box.pad))) }
+    if box.pad != .none || box.padX != nil {
+      out = AnyView(out.padding(.vertical, WidgetScale.space(box.pad)).padding(.horizontal, WidgetScale.space(box.padX ?? box.pad)))
+    }
     if let fill = box.fill {
       let base = color(fill).opacity(box.soft ? WidgetSoft.fillAlpha : 1)
       out = AnyView(out.background(shape(box.shape).fill(base)))

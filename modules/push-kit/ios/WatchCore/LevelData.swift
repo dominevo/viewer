@@ -41,7 +41,7 @@ public struct LevelDevice {
 }
 
 /// The glyph of a tile action (`LEVEL_ACTION_ICONS` in the hub's `level-icons.ts`), by its catalogue key. An action this table
-/// does not name draws the neutral key; the table is the only place a Swift file names an action id for a glyph.
+/// does not name draws the neutral key; `scripts/check-level-action-icons.mjs` holds it to the catalog and, once the types pin exports it, to the hub's table; the table is the only place a Swift file names an action id for a glyph.
 enum LevelActionIcons {
   static let fallback = "sliders-horizontal"
   private static let keys: [String: String] = [

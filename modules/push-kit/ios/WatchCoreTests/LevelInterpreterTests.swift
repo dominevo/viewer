@@ -86,6 +86,20 @@ final class LevelInterpreterTests: XCTestCase {
     XCTAssertEqual(iconKeys(.stack(axis: .row, space: .none, align: .start, box: DrawBox(), children: found.map { $0.2 })).count, 3)
   }
 
+  func testTheTapCellStacksTheIconAboveACentredName() throws {
+    guard case .button(_, _, .stack(.column, _, .center, _, let children)) = draw(try Self.device("light"), .tap) else {
+      return XCTFail("the tap cell is a centred column inside its button")
+    }
+    guard case .icon = children[0], case .text("Desk light", _, _, _, _, _) = children[1] else { return XCTFail("icon, then the name") }
+  }
+
+  func testTheSmallCellReadsHeadlineNameState() throws {
+    let sensor = try Self.device("sensor")
+    guard case .stack(_, _, _, _, let lines) = draw(sensor, .small) else { return XCTFail("a stack") }
+    let order = lines.compactMap { line -> String? in if case .text(let text, _, _, _, _, _) = line { return text } else { return nil } }
+    XCTAssertEqual(order, ["21.4°", "Room 2", "Normal"])
+  }
+
   func testTheLabelOverridesTheDesignName() throws {
     let plain = try Self.device("light")
     let placed = try Self.device("light", label: "Reading lamp")

@@ -50,6 +50,12 @@ struct WidgetLevelDecodeTests {
     }
   }
 
+  @Test("the level-only text sizes are not a design's to send")
+  func levelOnlySizesAreRefused() throws {
+    #expect(throws: DecodingError.self) { try JSONDecoder().decode(WidgetSize.self, from: Data(#""title""#.utf8)) }
+    #expect(try JSONDecoder().decode(WidgetSize.self, from: Data(#""xl""#.utf8)) == .xl)
+  }
+
   @Test("the row size class is its own tree and has no generic twin")
   func rowSizeClass() throws {
     #expect(WidgetSizeClass.row.lookup == [.row])

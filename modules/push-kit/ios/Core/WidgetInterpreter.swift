@@ -19,6 +19,8 @@ public enum DrawInk: Equatable, Sendable {
 
 public struct DrawBox: Equatable, Sendable {
   public var pad: WidgetSpace = .none
+  /// The horizontal padding when it differs from `pad` (a level cell: tight above and below, roomier at the sides).
+  public var padX: WidgetSpace?
   public var fill: DrawInk?
   public var soft = false
   public var outline: DrawInk?

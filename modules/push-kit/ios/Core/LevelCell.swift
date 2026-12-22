@@ -40,6 +40,16 @@ public enum LevelCell: String, CaseIterable, Sendable {
 
   public static let groupColumns = 3
 
+  /// The slot height under which the cell's top and bottom padding gives way, so its content still fits (points: a row of the
+  /// 390 pt phone's Large is 77.5, a Medium's single extended row 138).
+  public var tightBelow: Double {
+    switch self {
+    case .mediumFull: return 140
+    case .small: return 0
+    case .row, .tap, .mediumStrip: return 74
+    }
+  }
+
   /// The point height of the cell in a grid of rows `unit` tall, `spacing` apart.
   public func height(unit: Double, spacing: Double) -> Double {
     Double(heightRows) * unit + Double(heightRows - 1) * spacing
@@ -72,4 +82,44 @@ public enum LevelFit {
   /// How wide a text is, estimated from its length: a digit or a letter is about 0.56 of the size. The widget extension has no
   /// text measurer in the pure half; the estimate is deliberately a little wide, so a fit never overflows.
   public static func textWidth(_ text: String, points: Double) -> Double { Double(text.count) * points * 0.56 }
+}
+
+/// The widget frame a grid of cells is drawn in (planning#1417). The row height is DERIVED from the frame (never a constant):
+/// the frame minus its top and bottom margins and the gaps between rows, shared by the rows. The mockups' frames: a Large
+/// widget on a 390 pt phone is 338 x 354 (four rows of about 77.5 pt), a Medium 338 x 158 (one extended row of 138, or two
+/// compact rows of 65).
+public struct LevelGrid: Equatable, Sendable {
+  public static let spacing = 8.0
+  public static let marginTop = 10.0
+  public static let marginBottom = 10.0
+  public static let marginSide = 12.0
+
+  public let width: Double
+  public let height: Double
+  public let columns: Int
+  public let rows: Int
+
+  public init(width: Double, height: Double, columns: Int, rows: Int) {
+    self.width = width
+    self.height = height
+    self.columns = columns
+    self.rows = rows
+  }
+
+  /// One row's height.
+  public var unit: Double {
+    (height - Self.marginTop - Self.marginBottom - Self.spacing * Double(rows - 1)) / Double(rows)
+  }
+
+  /// The width of a cell `span` columns wide.
+  public func cellWidth(span: Int = 1) -> Double {
+    let column = (width - 2 * Self.marginSide - Self.spacing * Double(columns - 1)) / Double(columns)
+    return column * Double(span) + Self.spacing * Double(span - 1)
+  }
+
+  /// The slot height of `cell`: its rows, never more than the grid has.
+  public func cellHeight(_ cell: LevelCell) -> Double {
+    let spanned = min(cell.heightRows, rows)
+    return Double(spanned) * unit + Double(spanned - 1) * Self.spacing
+  }
 }

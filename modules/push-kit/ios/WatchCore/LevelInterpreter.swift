@@ -13,25 +13,36 @@ import Foundation
 
 public enum LevelInterpreter {
   /// The padding of a cell and the gap between its levels: tokens of the widget scale (`.m` = 8 pt, `.s` = 4 pt).
-  static let pad = WidgetSpace.m
+  static let pad = WidgetSpace.s
+  /// The sides are roomier than the top and bottom: a cell is short, never narrow.
+  static let padX = WidgetSpace.m
   static let gap = WidgetSpace.s
+  /// The gap between the levels of a cell.
+  static let levelGap = WidgetSpace.xs
 
   /// The draw tree of `device` in `cell`, `width` points wide. A design with no tree for the cell is the notice.
+  ///
+  /// `height` is the slot the cell sits in, when the caller has one: a slot shorter than `tightBelow` (a short frame's compact row,
+  /// the wide strip on a small phone) takes the tightest padding, so the two text levels stay and the content still fits.
   public static func draw(
-    _ device: LevelDevice, cell: LevelCell, width: Double, locale: Locale = .current, languages: [String] = Locale.preferredLanguages
+    _ device: LevelDevice, cell: LevelCell, width: Double, height: Double? = nil, locale: Locale = .current,
+    languages: [String] = Locale.preferredLanguages
   ) -> WidgetDraw {
     guard device.design.tree(for: cell.tree) != nil else { return .notice(WidgetText.unsupported(preferredLanguages: languages)) }
     let interpreter = WidgetInterpreter(design: device.design, data: LevelData.data(device), locale: locale, languages: languages)
     let parts = LevelParts.read(device, cell: cell, interpreter: interpreter)
-    let room = width - 2 * Double(WidgetScaleMetrics.space(pad))
+    let room = width - 2 * WidgetScaleMetrics.space(padX)
     let tone = LevelInk.tone(device.tile.tone)
+    let drawn: WidgetDraw
     switch cell {
-    case .row: return LevelRowCell.draw(device, parts, room: room, tone: tone)
+    case .row: drawn = LevelRowCell.draw(device, parts, room: room, tone: tone)
     case .tap: return LevelTapCell.draw(device, parts, tone: tone)
-    case .small: return LevelSmallCell.draw(device, parts, room: room, tone: tone)
-    case .mediumStrip, .mediumFull: return LevelMediumCell.draw(device, parts, cell: cell, room: room, tone: tone)
+    case .small: drawn = LevelSmallCell.draw(device, parts, room: room, tone: tone)
+    case .mediumStrip, .mediumFull: drawn = LevelMediumCell.draw(device, parts, cell: cell, room: room, tone: tone)
     }
+    return (height ?? .infinity) < cell.tightBelow ? LevelDraw.tightened(drawn) : drawn
   }
+
 }
 
 /// The point sizes the fit measures with: the same tokens the host paints (`WidgetScale`), restated for the pure half.
@@ -57,6 +68,8 @@ enum WidgetScaleMetrics {
     case .xl: return 22
     case .xxl: return 28
     case .display: return 34
+    case .title: return 13
+    case .label: return 11
     }
   }
 
@@ -70,6 +83,8 @@ enum WidgetScaleMetrics {
     case .xl: return 40
     case .xxl: return 56
     case .display: return 72
+    case .title: return 20
+    case .label: return 16
     }
   }
 }
@@ -100,17 +115,25 @@ enum LevelDraw {
   }
 
   /// A cell: a face the width of the room it is given, content packed from the top.
-  static func cell(_ children: [WidgetDraw], space: WidgetSpace = LevelInterpreter.gap) -> WidgetDraw {
+  static func cell(_ children: [WidgetDraw], space: WidgetSpace = LevelInterpreter.levelGap) -> WidgetDraw {
     var box = DrawBox()
     box.pad = LevelInterpreter.pad
+    box.padX = LevelInterpreter.padX
     box.fill = .cellFace
     box.grow = true
     box.stretch = true
     return .stack(axis: .column, space: space, align: .start, box: box, children: children)
   }
 
+  /// The cell with the tightest top and bottom padding.
+  static func tightened(_ draw: WidgetDraw) -> WidgetDraw {
+    guard case .stack(let axis, let space, let align, var box, let children) = draw else { return draw }
+    box.pad = .xs
+    return .stack(axis: axis, space: space, align: align, box: box, children: children)
+  }
+
   static func row(
-    _ children: [WidgetDraw], space: WidgetSpace = LevelInterpreter.pad, align: WidgetAlign = .center, grow: Bool = false
+    _ children: [WidgetDraw], space: WidgetSpace = .m, align: WidgetAlign = .center, grow: Bool = false
   ) -> WidgetDraw {
     var box = DrawBox()
     box.grow = grow

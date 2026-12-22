@@ -31,7 +31,22 @@ public struct WidgetBoundsReport: Equatable, Sendable {
 
 public enum WidgetSpace: String, Codable, Sendable { case none, xs, s, m, l, xl }
 /// `xxs` is the smallest text: the lines inside a dense grid cell (a month day), where `xs` is a heading.
-public enum WidgetSize: String, Codable, Sendable { case xxs, xs, s, m, l, xl, xxl, display }
+public enum WidgetSize: String, Codable, Sendable {
+  case xxs, xs, s, m, l, xl, xxl, display
+  /// The two sizes only a level cell draws with (planning#1417): a cell's name at 13 pt and its second line at 11 pt. A design
+  /// never carries them (the hub's schema has the eight above), so they are refused on decode.
+  case title, label
+
+  var isLevelOnly: Bool { self == .title || self == .label }
+
+  public init(from decoder: Decoder) throws {
+    let raw = try decoder.singleValueContainer().decode(String.self)
+    guard let size = WidgetSize(rawValue: raw), !size.isLevelOnly else {
+      throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "unknown size \(raw)"))
+    }
+    self = size
+  }
+}
 public enum WidgetWeight: String, Codable, Sendable { case regular, medium, semibold }
 public enum WidgetAxis: String, Codable, Sendable { case row, column }
 public enum WidgetAlign: String, Codable, Sendable { case start, center, end, baseline }

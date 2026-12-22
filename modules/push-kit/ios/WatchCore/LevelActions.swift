@@ -9,7 +9,7 @@ import Foundation
 // by its design priority (`LevelFit`).
 
 enum LevelActions {
-  private static let iconWidth = WidgetScaleMetrics.icon(.s)
+  private static let iconWidth = WidgetScaleMetrics.icon(.xs)
   private static let inset = 2 * WidgetScaleMetrics.space(.s)
   private static let gap = WidgetScaleMetrics.space(LevelInterpreter.gap)
 
@@ -26,7 +26,7 @@ enum LevelActions {
   }
 
   private static func labelWidth(_ action: LevelAction) -> Double {
-    inset + iconWidth + gap + LevelFit.textWidth(action.label ?? "", points: WidgetScaleMetrics.text(.s))
+    inset + iconWidth + gap + LevelFit.textWidth(action.label ?? "", points: WidgetScaleMetrics.text(.label))
   }
 
   private static func button(_ action: LevelAction, labelled: Bool, grow: Bool) -> WidgetDraw {
@@ -36,8 +36,8 @@ enum LevelActions {
     face.grow = grow
     if !labelled { face.accessibility = action.label }
     var children: [WidgetDraw] = [.spacer]
-    if let key = LevelDraw.iconKey(action.icon) { children.append(.icon(key: key, size: .s, ink: .foreground)) }
-    if labelled, let label = action.label { children.append(LevelDraw.text(label, .s, .semibold)) }
+    if let key = LevelDraw.iconKey(action.icon) { children.append(.icon(key: key, size: .xs, ink: .foreground)) }
+    if labelled, let label = action.label { children.append(LevelDraw.text(label, .label, .semibold)) }
     children.append(.spacer)
     let content = WidgetDraw.stack(axis: .row, space: LevelInterpreter.gap, align: .center, box: face, children: children)
     return .button(action.action, action.command, content)

@@ -91,6 +91,7 @@ extension LevelParts {
         guard case .controls = node.untagged else { return nil }
         return (interpreter.resolve(node, item: nil), node.meta)
       },
+      // planning#1417: the groups are read from the L tree because the hub's M tree carries only the first one.
       groups: (strong?.childNodes ?? []).compactMap { group($0, device, interpreter) }.sorted { ($0.meta.priority ?? 0) < ($1.meta.priority ?? 0) })
   }
 
