@@ -179,7 +179,12 @@ public struct ControlsPreviewCache {
     self.init(directory: base.appendingPathComponent(MediaCache.relativeDirectory, isDirectory: true))
   }
 
+  /// The shape of a stored list. A file written by an earlier shape has no marker: it is a miss, deleted on sight and
+  /// refetched, never read as a list (entries stored before `guarded` existed would all read as guarded).
+  private static let format = 2
+
   private struct Stored: Codable {
+    let format: Int
     let deviceID: Int
     let listedAt: Date
     let entries: [CameraControls.Entry]
@@ -200,7 +205,7 @@ public struct ControlsPreviewCache {
     let list = preview.stateFree
     let encoder = JSONEncoder()
     encoder.dateEncodingStrategy = .secondsSince1970
-    guard let data = try? encoder.encode(Stored(deviceID: list.deviceID, listedAt: list.listedAt, entries: list.entries))
+    guard let data = try? encoder.encode(Stored(format: Self.format, deviceID: list.deviceID, listedAt: list.listedAt, entries: list.entries))
     else { return }
     try? FileManager.default.createDirectory(
       at: directory, withIntermediateDirectories: true,
@@ -212,13 +217,7 @@ public struct ControlsPreviewCache {
   /// The cached list of a camera's version, marked as just used; nil when absent, unreadable, empty or stored for
   /// another camera.
   public func read(deviceID: Int, version: String) -> CameraControls.Preview? {
-    guard ControlsGrant.isVersion(version),
-      let data = try? Data(contentsOf: url(deviceID: deviceID, version: version))
-    else { return nil }
-    let decoder = JSONDecoder()
-    decoder.dateDecodingStrategy = .secondsSince1970
-    guard let stored = try? decoder.decode(Stored.self, from: data), !stored.entries.isEmpty, stored.deviceID == deviceID
-    else { return nil }
+    guard let stored = load(deviceID: deviceID, version: version), !stored.entries.isEmpty else { return nil }
     markUsed(deviceID: deviceID, version: version)
     return CameraControls.Preview(deviceID: stored.deviceID, entries: stored.entries, listedAt: stored.listedAt, version: version)
   }
@@ -226,13 +225,22 @@ public struct ControlsPreviewCache {
   /// How many chips the cache holds for a camera's version (0 = known empty), nil when not cached or unreadable.
   /// Does not mark the file used.
   public func entryCount(deviceID: Int, version: String) -> Int? {
-    guard ControlsGrant.isVersion(version),
-      let data = try? Data(contentsOf: url(deviceID: deviceID, version: version))
-    else { return nil }
+    load(deviceID: deviceID, version: version)?.entries.count
+  }
+
+  /// The stored list of this camera and version in the current shape. A file of an earlier shape (or unreadable) is removed:
+  /// the caller sees a miss and fetches.
+  private func load(deviceID: Int, version: String) -> Stored? {
+    guard ControlsGrant.isVersion(version) else { return nil }
+    let file = url(deviceID: deviceID, version: version)
+    guard let data = try? Data(contentsOf: file) else { return nil }
     let decoder = JSONDecoder()
     decoder.dateDecodingStrategy = .secondsSince1970
-    guard let stored = try? decoder.decode(Stored.self, from: data), stored.deviceID == deviceID else { return nil }
-    return stored.entries.count
+    guard let stored = try? decoder.decode(Stored.self, from: data), stored.format == Self.format else {
+      try? FileManager.default.removeItem(at: file)
+      return nil
+    }
+    return stored.deviceID == deviceID ? stored : nil
   }
 
   /// Whether the version is cached (and so needs no GET); marks it used.

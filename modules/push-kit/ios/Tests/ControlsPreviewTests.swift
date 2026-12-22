@@ -109,6 +109,25 @@ final class ControlsPreviewTests: XCTestCase {
     XCTAssertNil(device.state)
   }
 
+  /// A list stored by the build before `guarded` existed sits under the very name a new one would: it is a miss, it is
+  /// deleted, and the entries are never read as guarded lights.
+  func testAFileInTheOldFormatIsAMissAndIsRemovedWhileANewOneIsUsed() throws {
+    let directory = tempDirectory()
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let name = ControlsPreviewCache.fileName(deviceID: 101, version: "AbCd-_1234x")
+    let old = directory.appendingPathComponent(name)
+    let oldJSON = """
+      {"deviceID":101,"listedAt":1999900,"entries":[{"device":{"_0":{"deviceID":7,"name":"Kitchen","family":"light","confirm":false}}}]}
+      """
+    try Data(oldJSON.utf8).write(to: old)
+    let cache = ControlsPreviewCache(directory: directory)
+    XCTAssertNil(cache.read(deviceID: 101, version: "AbCd-_1234x"), "an old file is not a list")
+    XCTAssertNil(cache.entryCount(deviceID: 101, version: "AbCd-_1234x"))
+    XCTAssertFalse(FileManager.default.fileExists(atPath: old.path), "and it is cleaned up")
+    cache.write(preview())
+    XCTAssertEqual(cache.read(deviceID: 101, version: "AbCd-_1234x")?.entries.count, 2, "a file in the new format is used")
+  }
+
   func testAListWithoutAVersionIsNotWritten() throws {
     let directory = tempDirectory()
     ControlsPreviewCache(directory: directory).write(preview(version: nil))
