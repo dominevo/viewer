@@ -98,7 +98,7 @@ export function useIntercom(deviceId: number, ringCall = false): IntercomControl
   const [error, setError] = useState<string | null>(null)
   const talking = isMicLive({ ringCall, sessionOpen, muted })
   // Talk-back owns the audio session from the start request until it is closed, failed or the screen is gone.
-  useAudioClaim('intercom', sessionOpen || busy)
+  const earlyClaim = useAudioClaim('intercom', sessionOpen || busy)
 
   const pcRef = useRef<RTCPeerConnection | null>(null)
   const micRef = useRef<MediaStream | null>(null)
@@ -204,6 +204,8 @@ export function useIntercom(deviceId: number, ringCall = false): IntercomControl
       setMuted(!live)
       return
     }
+    // The claim must exist before start() reconfigures the session: the effect-based one only lands after the commit.
+    if (action === 'start') earlyClaim.take()
     setBusy(true)
     if (action === 'stop') {
       void stop(restoresPlayback({ ringCall, callEnded: false })).finally(() => {
@@ -217,13 +219,14 @@ export function useIntercom(deviceId: number, ringCall = false): IntercomControl
           setSessionOpen(true)
         })
         .catch((e: unknown) => {
+          earlyClaim.drop()
           setError(e instanceof Error ? e.message : 'intercom-failed')
           void stop(restoresPlayback({ ringCall, callEnded: false }))
           setSessionOpen(false)
         })
         .finally(() => setBusy(false))
     }
-  }, [busy, ringCall, sessionOpen, muted, start, stop])
+  }, [busy, ringCall, sessionOpen, muted, start, stop, earlyClaim])
 
   // Tear the session down on unmount (leaving the screen ends talk-back, and the call).
   useEffect(() => {
