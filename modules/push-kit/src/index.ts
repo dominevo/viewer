@@ -81,9 +81,9 @@ interface PushKitNative {
   /** Present (>= 1) only on a binary that keeps one key and registration per server. */
   readonly keySlotsVersion?: number
   /** Absent on a binary built before the native log store existed. */
-  /** Absent on a binary built before the widget push existed. */
-  readWidgetPushToken?(): Promise<string | null>
   readLogs?(source: NativeLogSource, afterSeq: number, limit: number | null): Promise<NativeLogEntry[]>
+  /** Absent on a binary built before the widget push existed. Rejects when the stored token cannot be read. */
+  readWidgetPushToken?(): Promise<string | null>
   /** Absent on a binary built before the intent store existed. */
   consumePendingIntent?(): Promise<PendingIntent | null>
   /** Absent on a binary built before the control icon picks existed. */
@@ -373,11 +373,12 @@ export function widgetDesignWriteFailure(error: unknown): WidgetDesignWriteFailu
 }
 
 /**
- * The widget push token (hex, iOS 26): WidgetKit hands it to the widget extension, which leaves it in the App Group. Null: an
- * older system or binary, no push-enabled widget installed, or none handed out yet.
+ * The widget push token (hex, iOS 26): WidgetKit hands it to the widget extension, which leaves it in the App Group. Null:
+ * none handed out (an older system, no push-enabled widget installed) or withdrawn. Undefined: this binary cannot say (built before
+ * the widget push), so the caller must do nothing. It REJECTS when the stored token cannot be read: that is not a withdrawal.
  */
-export async function readWidgetPushToken(): Promise<string | null> {
-  if (native === null || typeof native.readWidgetPushToken !== 'function') return null
+export async function readWidgetPushToken(): Promise<string | null | undefined> {
+  if (native === null || typeof native.readWidgetPushToken !== 'function') return undefined
   return (await native.readWidgetPushToken()) ?? null
 }
 

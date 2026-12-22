@@ -30,20 +30,31 @@ struct WidgetPushTokenTests {
   @Test("the store keeps the latest token, and a withdrawal removes it")
   func store() throws {
     let store = WidgetPushTokenStore(directory: try tempDirectory())
-    #expect(store.load() == nil)
+    #expect(store.read() == .absent)
     #expect(store.save("abcd"))
-    #expect(store.load() == "abcd")
+    #expect(store.read() == .token("abcd"))
     #expect(store.save("ef01"))
-    #expect(store.load() == "ef01")
+    #expect(store.read() == .token("ef01"))
     #expect(store.save(nil))
-    #expect(store.load() == nil)
+    #expect(store.read() == .absent)
     #expect(store.save(nil))
   }
 
-  @Test("a file that is not a token reads as none")
-  func unreadable() throws {
+  @Test("a file that is not a token is unreadable, never absent: the app must not withdraw on it")
+  func corrupt() throws {
     let directory = try tempDirectory()
     try Data("not hex!".utf8).write(to: directory.appendingPathComponent(WidgetPushTokenStore.fileName))
-    #expect(WidgetPushTokenStore(directory: directory).load() == nil)
+    #expect(WidgetPushTokenStore(directory: directory).read() == .unreadable)
+    try Data().write(to: directory.appendingPathComponent(WidgetPushTokenStore.fileName))
+    #expect(WidgetPushTokenStore(directory: directory).read() == .unreadable)
+  }
+
+  @Test("a file that exists but cannot be read is unreadable")
+  func unreadableFile() throws {
+    let directory = try tempDirectory()
+    // A directory where the file should be: it exists, and reading it fails.
+    try FileManager.default.createDirectory(
+      at: directory.appendingPathComponent(WidgetPushTokenStore.fileName), withIntermediateDirectories: false)
+    #expect(WidgetPushTokenStore(directory: directory).read() == .unreadable)
   }
 }

@@ -1222,4 +1222,48 @@ describe('registration coordinator: the widget push token (planning#1443)', () =
     await none.coordinator.sync()
     expect(none.provider.widgetTokens).toHaveLength(0)
   })
+
+  it('a token that cannot be read keeps what is held: no relay call, no hub call, no withdrawal', async () => {
+    let mode: 'token' | 'unreadable' = 'token'
+    const onError = vi.fn()
+    const t = setup({
+      readWidgetToken: async () => {
+        if (mode === 'unreadable') throw new Error('unreadable')
+        return 'wt-1'
+      },
+      onError,
+    })
+    await t.coordinator.sync()
+    const tokens = t.provider.widgetTokens.length
+    const flags = t.provider.widgetFlags.length
+    mode = 'unreadable'
+    await t.coordinator.sync()
+    expect(t.provider.widgetTokens).toHaveLength(tokens)
+    expect(t.provider.widgetFlags).toHaveLength(flags)
+    expect(t.getMeta()?.widgetToken).toBe('wt-1')
+    expect(t.getMeta()?.widgetPush).toBe(true)
+    expect(onError).toHaveBeenCalledWith('widget token could not be read', expect.any(Error))
+  })
+
+  it('a binary that cannot say (undefined) does nothing, and does not withdraw what is held', async () => {
+    let answer: string | null | undefined = 'wt-1'
+    const t = setup({ readWidgetToken: async () => answer })
+    await t.coordinator.sync()
+    answer = undefined
+    await t.coordinator.sync()
+    expect(t.provider.widgetTokens).toHaveLength(1)
+    expect(t.provider.widgetFlags).toHaveLength(1)
+    expect(t.getMeta()?.widgetToken).toBe('wt-1')
+  })
+
+  it('says a hub that cannot take the flag once per run, and still retries it every sync', async () => {
+    const onInfo = vi.fn()
+    const t = setup({ readWidgetToken: async () => 'wt-1', onInfo })
+    t.provider.failNextWith({ ok: false, reason: 'unsupported' }, ['setWidgetPush'])
+    await t.coordinator.sync()
+    await t.coordinator.sync()
+    await t.coordinator.sync()
+    expect(t.provider.widgetFlags).toHaveLength(3)
+    expect(onInfo.mock.calls.filter(([message]) => message === 'widget push flag not sent')).toHaveLength(1)
+  })
 })

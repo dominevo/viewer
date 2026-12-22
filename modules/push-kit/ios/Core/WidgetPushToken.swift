@@ -26,20 +26,36 @@ public struct WidgetPushTokenStore {
     return WidgetPushTokenStore(directory: directory)
   }
 
-  /// An absent file, or one that is not a hex token, is no token.
-  public func load() -> String? {
-    guard let data = try? Data(contentsOf: url), let text = String(data: data, encoding: .utf8) else { return nil }
+  /// Only a file that does not exist is `absent` (nothing was handed over, or it was withdrawn). A file that exists and cannot be
+  /// read, or does not hold a hex token, is `unreadable`: the app must not take that for a withdrawal.
+  public func read() -> WidgetPushTokenRead {
+    guard FileManager.default.fileExists(atPath: url.path) else { return .absent }
+    guard let data = try? Data(contentsOf: url), let text = String(data: data, encoding: .utf8) else { return .unreadable }
     let token = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    return !token.isEmpty && token.allSatisfy(\.isHexDigit) ? token : nil
+    return !token.isEmpty && token.allSatisfy(\.isHexDigit) ? .token(token) : .unreadable
   }
 
-  /// `nil` withdraws the token. True when the file is as asked afterwards.
+  /// `nil` withdraws the token. True when the file is as asked afterwards. The file is written with the protection class
+  /// `completeUntilFirstUserAuthentication`: the extension can receive a new token while the phone is locked, after the
+  /// first unlock since boot, and a stricter class would make that write fail.
   @discardableResult
   public func save(_ token: String?) -> Bool {
     guard let token else {
       try? FileManager.default.removeItem(at: url)
       return !FileManager.default.fileExists(atPath: url.path)
     }
-    return (try? Data(token.utf8).write(to: url, options: .atomic)) != nil
+    #if os(iOS)
+      let options: Data.WritingOptions = [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
+    #else
+      let options: Data.WritingOptions = [.atomic]
+    #endif
+    return (try? Data(token.utf8).write(to: url, options: options)) != nil
   }
+}
+
+/// What the App Group holds: a token, nothing (none handed over, or withdrawn), or something that cannot be told.
+public enum WidgetPushTokenRead: Equatable {
+  case token(String)
+  case absent
+  case unreadable
 }

@@ -330,14 +330,13 @@ async function readVoipToken(): Promise<string | null> {
   }
 }
 
-/** The widget push token the widget extension left (iOS 26), or null: an older binary or system, or no widget installed. */
-async function readWidgetPushToken(): Promise<string | null> {
-  try {
-    const kit = await import('dominevo-push-kit')
-    return await kit.readWidgetPushToken()
-  } catch {
-    return null
-  }
+/**
+ * The widget push token the widget extension left (iOS 26): null when none is held, undefined when this binary cannot say. It
+ * does not catch: a token that cannot be read must reach the coordinator as an error, which keeps what it holds, never as a null.
+ */
+async function readWidgetPushToken(): Promise<string | null | undefined> {
+  const kit = await import('dominevo-push-kit')
+  return kit.readWidgetPushToken()
 }
 
 /**

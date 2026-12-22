@@ -160,9 +160,10 @@ export interface CoordinatorDeps {
   readonly readCallToken?: () => Promise<string | null>
   /**
    * The widget push token (iOS 26, planning#1443) the widget extension left, or null: an older system or binary, or no
-   * push-enabled widget installed. Absent: this build has none.
+   * push-enabled widget installed. Undefined: this binary cannot say, so nothing is done. A rejection (the token cannot be read)
+   * keeps what is held, never withdraws it. Absent: this build has none.
    */
-  readonly readWidgetToken?: () => Promise<string | null>
+  readonly readWidgetToken?: () => Promise<string | null | undefined>
   /**
    * The walkie's tokens right now: the watch's registration (null until the watch shared it). Absent: this build has no walkie.
    */
@@ -219,6 +220,8 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
   /** Read at the start of every run: whether the native binary keeps a key per hub. */
   let perHub = false
   let inFlight: { readonly hubKey: string | null; readonly promise: Promise<RegistrationState> } | null = null
+
+  const flagUnsupportedSaid = new Set<string>()
 
   /** A sync that was running when its hub was removed must write nothing for it: the removal already forgot that hub. */
   async function stillSaved(hubKey: string): Promise<boolean> {
@@ -543,7 +546,9 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     if (meta === null) return
     let widgetToken: string | null
     try {
-      widgetToken = await deps.readWidgetToken()
+      const read = await deps.readWidgetToken()
+      if (read === undefined) return
+      widgetToken = read
     } catch (e: unknown) {
       deps.onError('widget token could not be read', e)
       return
@@ -568,8 +573,15 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     const told = await provider.setWidgetPush(refOf(current), widgetToken !== null)
     if (!told.ok) {
       // A hub that cannot take the flag yet is no failure: the relay keeps the token and the next sync asks again.
-      if (told.reason === 'unsupported') deps.onInfo?.('widget push flag not sent', 'hub does not take it yet')
-      else deps.onError('widget push flag could not be sent', told.reason)
+      if (told.reason === 'unsupported') {
+        // Said once per hub per app run; the retry on the next sync stays.
+        if (!flagUnsupportedSaid.has(hubKey)) {
+          flagUnsupportedSaid.add(hubKey)
+          deps.onInfo?.('widget push flag not sent', 'hub does not take it yet')
+        }
+      } else {
+        deps.onError('widget push flag could not be sent', told.reason)
+      }
       return
     }
     if (!(await stillSaved(hubKey))) return

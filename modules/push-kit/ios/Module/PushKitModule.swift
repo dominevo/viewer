@@ -119,8 +119,16 @@ public final class PushKitModule: Module {
     }
 
     // The widget push token (planning#1443): the widget extension stores it when WidgetKit hands it over, the app reads it here
-    // and gives it to the relay. Nil: none (iOS before 26, no push-enabled widget installed, or none handed out yet).
-    AsyncFunction("readWidgetPushToken") { () -> String? in WidgetPushTokenStore.appGroup()?.load() }
+    // and gives it to the relay. Nil: none (iOS before 26, no push-enabled
+    // widget installed, or none handed out yet); it throws when it cannot tell, so the app never takes that for a withdrawal.
+    AsyncFunction("readWidgetPushToken") { () throws -> String? in
+      guard let store = WidgetPushTokenStore.appGroup() else { throw WidgetDesignWriteError.noAppGroup.exception }
+      switch store.read() {
+      case .token(let token): return token
+      case .absent: return nil
+      case .unreadable: throw Exception(name: "ERR_WIDGET_PUSH_TOKEN_UNREADABLE", description: "the widget push token cannot be read")
+      }
+    }
 
     // The calendar widget (planning#1364). The widget cannot ask for the iPhone's calendars, so it leaves a note when it
     // runs; the app reads the state here and asks once ("Consenti" / "Solo hub").
