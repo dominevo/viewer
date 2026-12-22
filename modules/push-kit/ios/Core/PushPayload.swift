@@ -205,6 +205,14 @@ public struct SenderDescriptor: Equatable {
 }
 
 extension PushPayload {
+  /// The banner's body once the push was opened. A notification without a body shows none: the neutral line the hub
+  /// sends for a phone that cannot decrypt must not stay under the real title. It stays only when the push was trimmed
+  /// and its full payload (`more`) was not fetched: then the missing body is unknown, not empty.
+  public func bannerBody(neutral: String) -> String {
+    if let body = body { return body }
+    return more == nil ? "" : neutral
+  }
+
   /// This payload with whatever it lacks filled from `other`: the hub base and capability, and the delivery facts
   /// (`media` hints, `sentAt`, `ttl`, `kind`, `asleep`). What this payload carries wins.
   func inheritingHubAccess(from other: PushPayload) -> PushPayload {

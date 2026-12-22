@@ -178,7 +178,7 @@ final class NotificationService: UNNotificationServiceExtension {
 
   private func apply(_ payload: PushPayload, to content: UNMutableNotificationContent) {
     if let title = payload.title { content.title = title }
-    if let body = payload.body { content.body = body }
+    content.body = payload.bannerBody(neutral: content.body)
     if let subtitle = payload.subtitle { content.subtitle = subtitle }
   }
 

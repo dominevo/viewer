@@ -28,6 +28,18 @@ final class PushPayloadTests: XCTestCase {
     XCTAssertEqual(payload.actions[1].value, payload.notificationId)
   }
 
+  func testTheNeutralLineStaysOnlyWhenTheBodyIsUnknown() throws {
+    func body(_ info: [String: Any]) throws -> String {
+      try PushPayload.parse(userInfo: info) { _ in Data() }.bannerBody(neutral: "Open the app")
+    }
+    XCTAssertEqual(try body(["tit": "T", "bdy": "Person detected"]), "Person detected")
+    XCTAssertEqual(try body(["tit": "T", "bdy": ""]), "", "an empty body is empty")
+    XCTAssertEqual(try body(["tit": "T"]), "", "no body, nothing trimmed")
+    XCTAssertEqual(
+      try body(["tit": "T", "more": "push/delivery/dlv_AbCdEfGhIjKlMnOpQrStUv"]), "Open the app",
+      "a trimmed push whose full payload was not fetched")
+  }
+
   func testArtifactAttachmentSplitsAtTheFirstColonAndALivePageKeepsItsOwn() throws {
     let payload = try PushPayload.parse(
       userInfo: ["tit": "T", "att": ["IMAGE:artifact:art_01HX", "LIVE:https://hub.example.com:8443/embed?x=1"]]
