@@ -121,7 +121,7 @@ struct WidgetLevelDecodeTests {
     #expect(selectedBind == "tile.secondary.modes.current")
   }
 
-  @Test("a slider with no value bind decodes, and the strip reads it as a placeholder")
+  @Test("a slider with no value bind decodes, and the strip draws nothing for it")
   func sliderWithoutBind() throws {
     let json = #"{"kind":"slider","min":0,"max":100,"step":1,"unit":"%","command":{"ref":{"kind":"device","deviceId":101},"action":"setLevel"}}"#
     guard case .slider(let bind, _, _, _, _, _, _) = try JSONDecoder().decode(WidgetControl.self, from: Data(json.utf8)) else { throw Failure.shape }

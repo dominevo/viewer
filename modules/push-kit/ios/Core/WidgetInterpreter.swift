@@ -603,7 +603,7 @@ public struct WidgetInterpreter {
     var drawn: [DrawControl] = []
     switch field(bind, item: item) {
     case .controls(let found)?:
-      drawn = found.map { control in
+      drawn = found.compactMap { control -> DrawControl? in
         switch control {
         case .buttons(let buttons):
           return .buttons(
@@ -636,20 +636,19 @@ public struct WidgetInterpreter {
   }
 
   /// A level slider, drawn as `-` / `+`: each moves the value its bind reads by `step`, clamped to `min...max`, and carries
-  /// that number as its command's operand. A bind that reads no number (or none at all) leaves both buttons with no command: they
-  /// draw disabled, and a value nobody read is never made up.
-  private func slider(_ bind: String?, min: Double, max: Double, step: Double, unit: String, command: WidgetCommand, item: WidgetItem?) -> DrawControl {
-    var current: Double?
-    if let bind, case .number(let value)? = field(bind, item: item), max > min, step > 0 { current = value }
+  /// that number as its command's operand. A bind that reads no number (or none at all) draws nothing (nil): there is nothing
+  /// to step from, and inert buttons would claim a control that does nothing.
+  private func slider(_ bind: String?, min: Double, max: Double, step: Double, unit: String, command: WidgetCommand, item: WidgetItem?) -> DrawControl? {
+    guard let bind, case .number(let current)? = field(bind, item: item), max > min, step > 0 else { return nil }
     func move(_ id: String, _ icon: String, _ delta: Double) -> DrawControlButton {
-      let target = current.map { Swift.min(Swift.max($0 + delta, min), max) }
-      let run = target.map {
-        WidgetCommand(ref: command.ref, action: command.action, operand: .number($0), guarded: command.guarded, slot: command.slot, confirm: command.confirm)
-      }
+      let run = WidgetCommand(
+        ref: command.ref, action: command.action, operand: .number(Swift.min(Swift.max(current + delta, min), max)),
+        guarded: command.guarded, slot: command.slot, confirm: command.confirm)
       return DrawControlButton(id: id, icon: icon, label: nil, command: run, selected: false)
     }
-    let shown = current.map { WidgetFormatter.number($0, precision: nil, locale: locale) }.map { unit.isEmpty ? $0 : "\($0) \(unit)" }
-    return .stepper(minus: move("minus", StepperIcons.minus, -step), value: shown, plus: move("plus", StepperIcons.plus, step))
+    let number = WidgetFormatter.number(current, precision: nil, locale: locale)
+    return .stepper(
+      minus: move("minus", StepperIcons.minus, -step), value: unit.isEmpty ? number : "\(number) \(unit)", plus: move("plus", StepperIcons.plus, step))
   }
 
   private func list(

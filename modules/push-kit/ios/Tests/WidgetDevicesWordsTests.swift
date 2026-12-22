@@ -412,6 +412,27 @@ struct WidgetDevicesWordsTests {
     #expect(low.icon == "minus" && high.icon == "plus")
   }
 
+  @Test("a hub slider whose value nobody read is not drawn; its siblings and a read slider are")
+  func unreadSliderIsOmitted() throws {
+    let command = WidgetCommand(ref: .device(101), action: "setLevel", operand: .none, guarded: false)
+    let slider = WidgetControl.slider(valueBind: "$.level", min: 0, max: 100, step: 1, buttonStep: nil, unit: "%", command: command)
+    let up = WidgetControlButton(id: "up", icon: "chevron-up", label: nil, command: command)
+    let list = try node(#"{"kind":"list","of":"main.items","item":{"kind":"controls","bind":"$.controls"}}"#)
+    func strip(_ item: WidgetItem, _ controls: [WidgetControl]) -> [DrawControl]? {
+      var item = item
+      item["controls"] = .controls(controls)
+      guard case .stack(_, _, _, _, let children) = draw(list, WidgetData(collections: ["main.items": [item]])),
+        case .controls(let drawn, _, _, _)? = children.first
+      else { return nil }
+      return drawn
+    }
+    #expect(strip([:], [slider]) == [], "a design whose only control is the unread slider still draws, with nothing in it")
+    #expect(strip([:], [.buttons([up]), slider]).map(\.count) == 1, "the buttons stay")
+    let read = strip(["level": .number(40)], [slider])
+    guard case .stepper(_, let value, _)? = read?.first else { Issue.record("a read slider is a stepper"); return }
+    #expect(value == "40 %")
+  }
+
   @Test("a controls leaf bound to something that is not controls draws nothing and says so")
   func controlsItCannotDraw() throws {
     let store = fixtureStore()

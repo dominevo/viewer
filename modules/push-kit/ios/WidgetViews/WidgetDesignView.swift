@@ -278,6 +278,8 @@ struct WidgetDrawView: View {
     case .tile(let item): return tile(item)
     case .button(let action, let command, let child): return button(action, command, child)
     case .controls(let controls, let size, let tone, let toneOn):
+      // No control left to draw (an unread slider was the only one): no padded empty box in the layout.
+      if controls.isEmpty { return AnyView(EmptyView()) }
       return AnyView(controlStrip(controls, size: size, tone: tone, toneOn: toneOn))
     case .swatch(let ink, let size):
       return AnyView(Capsule().fill(color(ink)).frame(width: 3, height: WidgetScale.text(size) + 2))
@@ -571,7 +573,7 @@ struct WidgetDrawView: View {
         case .stepper(let minus, let value, let plus):
           HStack(spacing: 4) {
             control(minus, side: side, label: label, tone: tone, toneOn: toneOn)
-            Text(value ?? WidgetFormatter.dash).font(.system(size: label, weight: .semibold).monospacedDigit()).foregroundStyle(palette.foreground.swiftUI)
+            Text(value).font(.system(size: label, weight: .semibold).monospacedDigit()).foregroundStyle(palette.foreground.swiftUI)
               .lineLimit(1).minimumScaleFactor(Self.labelShrink).padding(.horizontal, 4)
             control(plus, side: side, label: label, tone: tone, toneOn: toneOn)
           }
@@ -611,7 +613,7 @@ struct WidgetDrawView: View {
     .frame(maxWidth: .infinity)
     // A segment is a soft tint of the tone; the selected one is the tone itself.
     .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(button.selected ? color(tone) : color(tone).opacity(WidgetSoft.fillAlpha)))
-    // A button with no command (a stepper whose value nobody read) is drawn dimmed.
+    // A button with no command is drawn dimmed.
     return action(.deviceRun, button.command, AnyView(face.opacity(button.command == nil ? Self.disabledOpacity : 1)))
   }
 
