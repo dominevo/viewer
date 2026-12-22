@@ -170,6 +170,18 @@ describe('no half-written file', () => {
     expect(diskEntries(fs)).toEqual(['lesson'])
   })
 
+  it('answers an unrestorable backup as a failure, never as a missing file, and reads it once it can be restored', async () => {
+    const fs = createFakeFs()
+    const files = store(fs)
+    await files.write('a', 'OLD')
+    const dir = [...fs.files.keys()][0]?.replace(/a$/, '') ?? ''
+    fs.files.delete(`${dir}a`)
+    fs.files.set(`${dir}~bak.a`, 'OLD')
+    fs.failOn('move', (p) => p.includes('~bak.'), failure('EIO restore'))
+    expect(await files.read('a')).toMatchObject({ ok: false, reason: 'io-error' })
+    expect(await files.read('a')).toMatchObject({ ok: true, text: 'OLD' })
+  })
+
   it('never lists or counts the leftovers of a crash, and cleans them', async () => {
     const fs = createFakeFs()
     const files = store(fs)

@@ -325,7 +325,12 @@ export function createKitFiles(deps: KitFilesDeps, scope: KitFilesScope | null, 
           await sweep()
           info = await fs.stat(pathOf(name))
         }
-        if (!info.exists) return { ok: false, reason: 'not-found' }
+        if (!info.exists) {
+          // a backup the sweep could not restore still holds the content: the file is unreadable, not absent
+          const backup = await fs.stat(`${dir}${BACKUP_PREFIX}${diskName(name, true)}`)
+          if (backup.exists) throw new Error('the file is waiting to be restored from its backup')
+          return { ok: false, reason: 'not-found' }
+        }
         return { ok: true, text: await fs.readText(pathOf(name)), bytes: info.bytes }
       }),
     )
