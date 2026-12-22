@@ -3,22 +3,32 @@
  * save, the delete, and the tiles the preview draws. Nothing is written optimistically: the list is what the hub last
  * answered, and a save or delete refetches it. A read that failed is an error, never an empty list.
  */
+import { createContext, useContext } from 'react'
 import { useMutation, useQuery, useQueryClient, type UseMutationResult, type UseQueryResult } from '@tanstack/react-query'
 import type { DeviceTile } from '@dominevo/types/client'
 import { useTranslation } from 'react-i18next'
 
 import { useConfirm } from '../../components/ui/confirm.js'
-import { useConnection } from '../../connection/ConnectionProvider.js'
+import { useOptionalConnection } from '../../connection/ConnectionProvider.js'
 import { capMutateOrThrow, capQuery, isCapClient } from '../../data/cap-query.js'
 import type { GridPreset, GridPresetInput, GridPresetSaveResult } from './grid-preset-types.js'
 
 const KEY = ['v2', 'grid-presets'] as const
 const TILES_STALE_MS = 15_000
 
+/** A cap client drawn from fixtures (the grid screenshots, `app/dev/grid-presets.tsx`): when set, nothing reaches a hub. */
+export const GridPresetsFixtureHub = createContext<Record<string, unknown> | null>(null)
+
 function useClient(): { readonly client: Record<string, unknown> | null; readonly connected: boolean } {
-  const { controller, state } = useConnection()
-  const system = controller.getSystem()
-  return { client: system !== null && system !== undefined && isCapClient(system.trpcClient) ? system.trpcClient : null, connected: state === 'connected' }
+  const fixture = useContext(GridPresetsFixtureHub)
+  const connection = useOptionalConnection()
+  if (fixture !== null) return { client: fixture, connected: true }
+  if (connection === null) throw new Error('useConnection must be used within ConnectionProvider')
+  const system = connection.controller.getSystem()
+  return {
+    client: system !== null && system !== undefined && isCapClient(system.trpcClient) ? system.trpcClient : null,
+    connected: connection.state === 'connected',
+  }
 }
 
 /** The caller's presets. Pending, failed and empty are three different states of the query. */
@@ -78,8 +88,15 @@ export function useDeleteGridPreset(): UseMutationResult<boolean, Error, string>
   })
 }
 
-/** The tiles of the devices a preview draws, by device id; a device the caller cannot read has none. */
-export function useGridTiles(deviceIds: readonly number[]): ReadonlyMap<number, DeviceTile> {
+/** What the preview knows of its devices: the tiles, and whether the hub has answered (`idle`: nothing to ask). */
+export interface GridTiles {
+  readonly tiles: ReadonlyMap<number, DeviceTile>
+  readonly state: 'idle' | 'pending' | 'failed' | 'answered'
+  readonly retry: () => void
+}
+
+/** The tiles of the devices a preview draws, by device id; a device the caller cannot read has none once answered. */
+export function useGridTiles(deviceIds: readonly number[]): GridTiles {
   const { client, connected } = useClient()
   const { i18n } = useTranslation()
   const locale = i18n.language.startsWith('it') ? 'it' : 'en'
@@ -92,8 +109,8 @@ export function useGridTiles(deviceIds: readonly number[]): ReadonlyMap<number, 
     queryFn: async () => {
       if (client === null) throw new Error('not connected')
       const answer = await capQuery(client, 'deviceTiles', 'getTiles', { deviceIds: ids, locale }, { rethrow: true })
-      if (answer === null || answer.unchanged) return []
-      return answer.tiles
+      if (answer === null) throw new Error('device-tiles is not available')
+      return answer.unchanged ? [] : answer.tiles
     },
   })
   const tiles = new Map<number, DeviceTile>()
@@ -102,7 +119,8 @@ export function useGridTiles(deviceIds: readonly number[]): ReadonlyMap<number, 
     const tile = answered[index]
     if (tile !== undefined && tile !== null) tiles.set(id, tile)
   })
-  return tiles
+  const state = ids.length === 0 ? 'idle' : query.isError ? 'failed' : query.isSuccess ? 'answered' : 'pending'
+  return { tiles, state, retry: () => void query.refetch() }
 }
 
 export type DeleteOutcome = 'deleted' | 'cancelled' | 'not-found'

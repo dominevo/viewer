@@ -134,6 +134,11 @@ export function ConnectionProvider({
   return <ConnectionContext.Provider value={value}>{children}</ConnectionContext.Provider>
 }
 
+/** The connection when there is one, `null` outside a provider (a screen that can also be drawn from fixtures). */
+export function useOptionalConnection(): ConnectionContextValue | null {
+  return useContext(ConnectionContext)
+}
+
 export function useConnection(): ConnectionContextValue {
   const ctx = useContext(ConnectionContext)
   if (!ctx) throw new Error('useConnection must be used within ConnectionProvider')

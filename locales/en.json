@@ -5730,8 +5730,6 @@
         "widthHint": "A 2-slot cell starts on an even column and needs the next slot free.",
         "remove": "Remove from grid",
         "addDevice": "Add a device",
-        "unknownDevice": "Unavailable device",
-        "stateUnknown": "No state",
         "pickTitle": "Pick a device",
         "discardTitle": "Discard your changes?",
         "discardMessage": "The changes to this grid have not been saved.",
@@ -5747,7 +5745,10 @@
         "dropConfirm": "Remove and change",
         "done": "Done",
         "namePlaceholder": "Untitled",
-        "labelPrompt": "Shown on the cell instead of \"{{name}}\". Leave empty to show the device name."
+        "labelPrompt": "Shown on the cell instead of \"{{name}}\". Leave empty to show the device name.",
+        "unavailableDevice": "No longer available",
+        "tilesError": "Could not load the devices of this grid.",
+        "tilesRetry": "Try again"
       },
       "refusal": {
         "stale": "This grid was changed somewhere else since you opened it. Reload it to continue.",
@@ -5762,7 +5763,8 @@
       },
       "error": {
         "save": "The hub could not save this grid. Nothing was changed. Try again.",
-        "delete": "The hub could not delete this grid. Nothing was changed. Try again."
+        "delete": "The hub could not delete this grid. Nothing was changed. Try again.",
+        "tilesNotReady": "Wait for the devices to load before changing the size or density."
       },
       "delete": {
         "title": "Delete \"{{name}}\"?",

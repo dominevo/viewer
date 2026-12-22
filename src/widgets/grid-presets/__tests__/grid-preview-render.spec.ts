@@ -13,7 +13,7 @@ import '../../../app/i18n.js'
 import type { DeviceTile } from '@dominevo/types/client'
 import { GridPreview } from '../GridPreview.js'
 import type { GridPresetDraft } from '../grid-preset-types.js'
-import { tileOf } from './tile-fixture.js'
+import { tileOf } from '../shots/fixture-tiles.js'
 
 vi.stubGlobal('__DEV__', true)
 vi.mock('expo-modules-core', () => ({ requireOptionalNativeModule: () => null }))
@@ -38,7 +38,7 @@ function mount(onSelect = vi.fn(), onAdd = vi.fn()): { onSelect: typeof onSelect
     React.createElement(
       ThemeProvider,
       null,
-      React.createElement(GridPreview, { draft: DRAFT, tiles: TILES, selected: null, onSelect, onAdd }),
+      React.createElement(GridPreview, { draft: DRAFT, tiles: TILES, tilesState: 'answered', selected: null, onSelect, onAdd }),
     ),
   )
   return { onSelect, onAdd }

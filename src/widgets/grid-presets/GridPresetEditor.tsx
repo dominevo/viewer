@@ -3,7 +3,7 @@
  * width and Remove. The edits live in a local draft; Save sends the whole preset with the version it was read at.
  * A change of family or density that leaves cells that no longer fit names them and asks first.
  */
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 
@@ -47,6 +47,10 @@ import { GridPreview } from './GridPreview.js'
 import { useConfirmedDeleteGridPreset, useGridTiles, useReloadGridPreset, useSaveGridPreset } from './use-grid-presets.js'
 
 const FAMILIES: readonly GridPresetFamily[] = ['medium', 'large']
+/** Wide enough for "1 slot" and "2 slots" side by side; the segmented control has no width of its own. */
+const WIDTH_CONTROL = 180
+/** Shown in place of a device's name until the hub has answered for it. */
+const WAITING_NAME = '…'
 const DENSITIES: readonly GridPresetDensity[] = ['compact', 'extended']
 
 type Problem = RefusalOutcome | { readonly kind: 'error'; readonly key?: string }
@@ -54,11 +58,13 @@ type Problem = RefusalOutcome | { readonly kind: 'error'; readonly key?: string 
 export interface GridPresetEditorProps {
   /** The preset being edited; `null` creates a new one. */
   readonly initial: GridPreset | null
+  /** The slot selected on open (the screenshots draw a selected cell). */
+  readonly initialSlot?: number
   /** Back to the list, after a save or a cancel. */
   readonly onClose: () => void
 }
 
-export function GridPresetEditor({ initial, onClose }: GridPresetEditorProps): React.JSX.Element {
+export function GridPresetEditor({ initial, initialSlot, onClose }: GridPresetEditorProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const confirm = useConfirm()
@@ -69,10 +75,13 @@ export function GridPresetEditor({ initial, onClose }: GridPresetEditorProps): R
   const [stored, setStored] = useState<GridPreset | null>(initial)
   const [saved, setSaved] = useState<GridPresetDraft>(() => (initial === null ? NEW_DRAFT : draftOf(initial)))
   const [draft, setDraft] = useState<GridPresetDraft>(saved)
-  const [selected, setSelected] = useState<number | null>(null)
+  const [selected, setSelected] = useState<number | null>(initialSlot ?? null)
   const [picking, setPicking] = useState<number | null>(null)
   const [problem, setProblem] = useState<Problem | null>(null)
-  const tiles = useGridTiles(deviceIdsOf(draft))
+  const grid = useGridTiles(deviceIdsOf(draft))
+  const { tiles } = grid
+  // A second tap in the same frame would start a second call before the first has re-rendered the button disabled.
+  const busy = useRef(false)
 
   const dirty = isDirty(draft, saved)
   const blocker = saveBlocker(draft)
@@ -91,11 +100,13 @@ export function GridPresetEditor({ initial, onClose }: GridPresetEditorProps): R
   }
 
   const selectedCell = selected === null ? undefined : cellStartingAt(draft.cells, selected)
-  const nameOf = (deviceId: number): string => tiles.get(deviceId)?.name ?? t('v2.gridPresets.editor.unknownDevice')
+  const nameOf = (deviceId: number): string =>
+    tiles.get(deviceId)?.name ?? (grid.state === 'pending' || grid.state === 'failed' ? WAITING_NAME : t('v2.gridPresets.editor.unavailableDevice'))
   const shape = gridShapeOf(draft.family, draft.density)
 
   const submit = async (): Promise<void> => {
-    if (blocker !== null) return
+    if (blocker !== null || busy.current) return
+    busy.current = true
     setProblem(null)
     try {
       const result = await save.mutateAsync(toInput(draft, stored))
@@ -105,6 +116,8 @@ export function GridPresetEditor({ initial, onClose }: GridPresetEditorProps): R
     } catch {
       // A thrown store failure is not a refusal: the hub could not read or write, and nothing was saved.
       setProblem({ kind: 'error' })
+    } finally {
+      busy.current = false
     }
   }
 
@@ -135,6 +148,11 @@ export function GridPresetEditor({ initial, onClose }: GridPresetEditorProps): R
   }
 
   const changeGrid = async (next: { readonly family: GridPresetFamily; readonly density: GridPresetDensity }): Promise<void> => {
+    // The confirm names the devices it would drop: wait for the hub to say which they are.
+    if (grid.state === 'pending' || grid.state === 'failed') {
+      setProblem({ kind: 'error', key: 'v2.gridPresets.error.tilesNotReady' })
+      return
+    }
     const result = changeLayout(draft, next)
     if (result.dropped.length > 0) {
       const names = result.dropped.map((cell) => shownName(cell, nameOf(cell.deviceId))).join(', ')
@@ -183,13 +201,16 @@ export function GridPresetEditor({ initial, onClose }: GridPresetEditorProps): R
   }
 
   const deleteGrid = async (): Promise<void> => {
-    if (stored === null) return
+    if (stored === null || busy.current) return
+    busy.current = true
     try {
       const outcome = await deleteWithConfirm({ id: stored.id, name: stored.name })
       if (outcome === 'deleted') leave(onClose)
       else if (outcome === 'not-found') setProblem(refusalOutcome('not-found', undefined, shape))
     } catch {
       setProblem({ kind: 'error', key: 'v2.gridPresets.error.delete' })
+    } finally {
+      busy.current = false
     }
   }
 
@@ -235,7 +256,13 @@ export function GridPresetEditor({ initial, onClose }: GridPresetEditorProps): R
             />
           </View>
         </View>
-        <GridPreview draft={draft} tiles={tiles} selected={selected} onSelect={(slot) => setSelected(slot)} onAdd={(slot) => setPicking(slot)} />
+        {grid.state === 'failed' ? (
+          <View style={styles.problem} testID="grid-tiles-error">
+            <Text style={[styles.hint, { color: colors.danger }]}>{t('v2.gridPresets.editor.tilesError')}</Text>
+            <Button kind="secondary" label={t('v2.gridPresets.editor.tilesRetry')} onPress={grid.retry} testID="grid-tiles-retry" />
+          </View>
+        ) : null}
+        <GridPreview draft={draft} tiles={tiles} tilesState={grid.state} selected={selected} onSelect={(slot) => setSelected(slot)} onAdd={(slot) => setPicking(slot)} />
         {problem !== null ? <ProblemLine problem={problem} onReload={() => void reloadStored()} /> : null}
         {selectedCell !== undefined ? (
           <Section title={t('v2.gridPresets.editor.selected')} testID="grid-selected">
@@ -254,14 +281,16 @@ export function GridPresetEditor({ initial, onClose }: GridPresetEditorProps): R
             <Row
               label={t('v2.gridPresets.editor.width')}
               right={
-                <SegmentedControl
-                  options={[
-                    { value: '1', label: t('v2.gridPresets.editor.slots', { count: 1 }) },
-                    { value: '2', label: t('v2.gridPresets.editor.slots', { count: 2 }) },
-                  ]}
-                  value={String(selectedCell.span)}
-                  onChange={(value) => setDraft(setSpan(draft, selectedCell.slot, value === '2' ? 2 : 1))}
-                />
+                <View style={styles.widthControl}>
+                  <SegmentedControl
+                    options={[
+                      { value: '1', label: t('v2.gridPresets.editor.slots', { count: 1 }) },
+                      { value: '2', label: t('v2.gridPresets.editor.slots', { count: 2 }) },
+                    ]}
+                    value={String(selectedCell.span)}
+                    onChange={(value) => setDraft(setSpan(draft, selectedCell.slot, value === '2' ? 2 : 1))}
+                  />
+                </View>
               }
               testID="grid-selected-width"
             />
@@ -334,6 +363,7 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: SCREEN_GUTTER, paddingTop: SPACING.xl, paddingBottom: SPACING['3xl'], gap: SPACING.xl },
   pair: { flexDirection: 'row', gap: SPACING.md },
   half: { flex: 1 },
+  widthControl: { width: WIDTH_CONTROL },
   rowHint: { paddingHorizontal: SPACING.lg, paddingBottom: SPACING.md },
   hint: { fontSize: TYPOGRAPHY.size.sm },
   problem: { gap: SPACING.md },

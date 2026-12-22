@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import type { DeviceTile } from '@dominevo/types/client'
 
 import { CatalogIcon } from '../../components/CatalogIcon.js'
+import { SkeletonBox } from '../../components/ui/SkeletonBox.js'
 import { ChevronDown, ChevronUp, Minus, Plus, Square } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { toneColor } from '../../hero/hero-view.js'
@@ -16,22 +17,27 @@ import { ICON, RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 import { rowsOf, shownName, type GridItem } from './grid-preset-model.js'
 import { previewControls, type PreviewControl } from './grid-preview-model.js'
 import type { GridPresetDraft } from './grid-preset-types.js'
+import type { GridTiles } from './use-grid-presets.js'
 
 const CELL_HEIGHT = 84
 const BORDER = 1
 const SELECTED_BORDER = 2
 const BUTTON_HEIGHT = 30
+const NAME_SKELETON_WIDTH = 72
+const STATE_SKELETON_WIDTH = 48
 
 export interface GridPreviewProps {
   readonly draft: GridPresetDraft
   readonly tiles: ReadonlyMap<number, DeviceTile>
+  /** Whether the hub has answered for the tiles: a missing tile means "no longer available" only once it has. */
+  readonly tilesState: GridTiles['state']
   /** The slot of the selected cell, if any. */
   readonly selected: number | null
   readonly onSelect: (slot: number) => void
   readonly onAdd: (slot: number) => void
 }
 
-export function GridPreview({ draft, tiles, selected, onSelect, onAdd }: GridPreviewProps): React.JSX.Element {
+export function GridPreview({ draft, tiles, tilesState, selected, onSelect, onAdd }: GridPreviewProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   return (
@@ -51,7 +57,7 @@ export function GridPreview({ draft, tiles, selected, onSelect, onAdd }: GridPre
                 <Plus size={ICON.lg} color={colors.foregroundMuted} />
               </Pressable>
             ) : (
-              <FilledCell key={`cell-${item.cell.slot}`} item={item} tiles={tiles} selected={selected === item.cell.slot} onSelect={onSelect} />
+              <FilledCell key={`cell-${item.cell.slot}`} item={item} tiles={tiles} tilesState={tilesState} stacked={draft.density === 'compact'} selected={selected === item.cell.slot} onSelect={onSelect} />
             ),
           )}
         </View>
@@ -63,11 +69,16 @@ export function GridPreview({ draft, tiles, selected, onSelect, onAdd }: GridPre
 function FilledCell({
   item,
   tiles,
+  tilesState,
+  stacked,
   selected,
   onSelect,
 }: {
   readonly item: Extract<GridItem, { readonly kind: 'cell' }>
   readonly tiles: ReadonlyMap<number, DeviceTile>
+  readonly tilesState: GridTiles['state']
+  /** Four columns leave a cell too narrow for the icon beside the name: the icon goes above it. */
+  readonly stacked: boolean
   readonly selected: boolean
   readonly onSelect: (slot: number) => void
 }): React.JSX.Element {
@@ -75,7 +86,10 @@ function FilledCell({
   const { colors } = useTheme()
   const { cell } = item
   const tile = tiles.get(cell.deviceId)
-  const name = shownName(cell, tile?.name ?? t('v2.gridPresets.editor.unknownDevice'))
+  const waiting = tile === undefined && tilesState === 'pending'
+  const gone = tile === undefined && (tilesState === 'answered' || tilesState === 'idle')
+  // The cell's own label is the user's and is shown whatever the hub said; the device name needs the tile.
+  const name = cell.label ?? tile?.name ?? (gone ? t('v2.gridPresets.editor.unavailableDevice') : '')
   const controls = tile === undefined ? [] : previewControls(tile)
   return (
     <Pressable
@@ -88,15 +102,23 @@ function FilledCell({
       ]}
       testID={`grid-cell-${cell.slot}`}
     >
-      <View style={styles.head}>
+      <View style={stacked ? styles.headStacked : styles.head}>
         <CatalogIcon iconKey={tile?.icon} size={ICON.lg} color={tile === undefined ? colors.foregroundMuted : toneColor(tile.tone, colors)} />
         <View style={styles.texts}>
-          <Text numberOfLines={1} style={[styles.name, { color: colors.foreground }]}>
-            {name}
-          </Text>
-          <Text numberOfLines={1} style={[styles.state, { color: colors.foregroundMuted }]}>
-            {tile === undefined ? t('v2.gridPresets.editor.stateUnknown') : tile.stateText.text}
-          </Text>
+          {waiting && cell.label === undefined ? (
+            <SkeletonBox style={styles.nameSkeleton} />
+          ) : (
+            <Text numberOfLines={1} style={[styles.name, { color: colors.foreground }]}>
+              {name}
+            </Text>
+          )}
+          {waiting ? (
+            <SkeletonBox style={styles.stateSkeleton} />
+          ) : (
+            <Text numberOfLines={1} style={[styles.state, { color: colors.foregroundMuted }]}>
+              {tile === undefined ? '' : tile.stateText.text}
+            </Text>
+          )}
         </View>
         {cell.span === 2 && tile?.value !== undefined && tile.value !== null ? (
           <Text numberOfLines={1} style={[styles.value, { color: colors.foreground }]} testID={`grid-cell-value-${cell.slot}`}>
@@ -147,6 +169,9 @@ const styles = StyleSheet.create({
   cell: { flex: 1, minHeight: CELL_HEIGHT, borderRadius: RADIUS.lg, padding: SPACING.lg, justifyContent: 'center' },
   empty: { borderWidth: BORDER, borderStyle: 'dashed', alignItems: 'center' },
   head: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md },
+  headStacked: { gap: SPACING.xs },
+  nameSkeleton: { height: TYPOGRAPHY.size.md, width: NAME_SKELETON_WIDTH },
+  stateSkeleton: { height: TYPOGRAPHY.size.sm, width: STATE_SKELETON_WIDTH, marginTop: SPACING.xs },
   texts: { flex: 1 },
   value: { fontSize: TYPOGRAPHY.size.lg, fontWeight: TYPOGRAPHY.weight.bold },
   controls: { flexDirection: 'row', gap: SPACING.md, marginTop: SPACING.md },

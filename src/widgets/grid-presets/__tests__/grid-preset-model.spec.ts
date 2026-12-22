@@ -107,24 +107,33 @@ describe('label', () => {
 })
 
 describe('changing the family or density', () => {
-  it('keeps the reading order and takes the first slots of the new grid, not the old slot numbers', () => {
+  it('keeps the slot of every cell that is still valid, gaps included', () => {
     const d = draft({ cells: [cell(1, 1, 101), cell(4, 1, 102), cell(7, 1, 103)] })
     const result = changeLayout(d, { family: 'large', density: 'compact' })
     expect(result.dropped).toEqual([])
-    expect(result.draft.cells.map((c) => [c.slot, c.deviceId])).toEqual([[0, 101], [1, 102], [2, 103]])
+    expect(result.draft.cells.map((c) => [c.slot, c.deviceId])).toEqual([[1, 101], [4, 102], [7, 103]])
   })
 
-  it('keeps labels and widths while moving', () => {
+  it('keeps labels and widths', () => {
     const d = draft({ cells: [cell(2, 2, 101, 'Blind'), cell(5, 1, 102)] })
     const result = changeLayout(d, { family: 'large', density: 'compact' })
-    expect(result.draft.cells).toEqual([cell(0, 2, 101, 'Blind'), cell(2, 1, 102)])
+    expect(result.draft.cells).toEqual([cell(2, 2, 101, 'Blind'), cell(5, 1, 102)])
   })
 
-  it('places a wide cell on an even column, leaving the odd slot empty', () => {
-    const d = draft({ density: 'compact', cells: [cell(0, 1, 101), cell(2, 2, 102), cell(4, 1, 103)] })
+  it('moves only the cell that no longer fits, to the first free slot, and keeps its width and label', () => {
+    const d = draft({ density: 'compact', cells: [cell(0, 1, 101), cell(2, 2, 102, 'Blind'), cell(15, 1, 103)] })
     const result = changeLayout(d, { family: 'large', density: 'extended' })
     expect(result.dropped).toEqual([])
-    expect(result.draft.cells.map((c) => [c.slot, c.span, c.deviceId])).toEqual([[0, 1, 101], [2, 2, 102], [4, 1, 103]])
+    expect(result.draft.cells).toEqual([cell(0, 1, 101), cell(1, 1, 103), cell(2, 2, 102, 'Blind')])
+  })
+
+  it('never puts a wide cell on an odd column: it is moved to an even one or listed', () => {
+    const d = draft({ density: 'compact', family: 'medium', cells: [cell(0, 1, 101), cell(2, 2, 102)] })
+    const result = changeLayout(d, { family: 'medium', density: 'extended' })
+    expect(result.dropped.map((c) => c.deviceId)).toEqual([102])
+    expect(result.draft.cells).toEqual([cell(0, 1, 101)])
+    const alone = changeLayout(draft({ density: 'compact', family: 'medium', cells: [cell(2, 2, 102)] }), { family: 'medium', density: 'extended' })
+    expect(alone.draft.cells).toEqual([cell(0, 2, 102)])
   })
 
   it('lists, in reading order, the cells the smaller grid has no room for, and keeps the rest', () => {

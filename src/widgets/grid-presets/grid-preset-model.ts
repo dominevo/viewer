@@ -83,7 +83,10 @@ export function placeDevice(draft: GridPresetDraft, slot: number, deviceId: numb
   return { kind: 'placed', draft: { ...draft, cells: sortedCells([...draft.cells, { slot, span: 1, deviceId }]) } }
 }
 
-/** Swaps the device of the cell starting at `slot`, keeping its width and label. A device already placed elsewhere is refused. */
+/**
+ * Swaps the device of the cell starting at `slot`, keeping its width but NOT its label: an old label on another device
+ * would name the wrong thing. A device already placed elsewhere is refused.
+ */
 export function replaceDevice(draft: GridPresetDraft, slot: number, deviceId: number): PlaceResult {
   const cell = cellStartingAt(draft.cells, slot)
   if (cell === undefined) return placeDevice(draft, slot, deviceId)
@@ -153,27 +156,43 @@ function sortedCells(cells: readonly GridCell[]): readonly GridCell[] {
 }
 
 /**
- * Applies a new family and/or density. The devices keep their reading order (by old slot) and take the first valid
- * slots of the new grid: a wide cell the first even column with two free slots. A cell the new grid has no room for is
- * listed in `dropped`, never lost silently: the editor names them and asks before applying.
+ * Applies a new family and/or density. A cell whose slot is still valid keeps it (a wide cell needs an even column and
+ * two free slots); only a cell that no longer fits moves, to the first free valid slot in reading order. One the new
+ * grid has no room for is listed in `dropped`, never lost silently: the editor names them and asks before applying.
  */
 export function changeLayout(draft: GridPresetDraft, next: LayoutChange): LayoutChangeResult {
   const total = slotCount(next.family, next.density)
   const { cols } = gridShapeOf(next.family, next.density)
-  const kept: GridCell[] = []
+  const taken = new Set<number>()
+  const fits = (slot: number, span: number): boolean => {
+    if (slot + span > total) return false
+    if (span === 2 && (slot % cols) % 2 !== 0) return false
+    for (let s = slot; s < slot + span; s += 1) if (taken.has(s)) return false
+    return true
+  }
+  const claim = (slot: number, span: number): void => {
+    for (let s = slot; s < slot + span; s += 1) taken.add(s)
+  }
+  const ordered = sortedCells(draft.cells)
+  const kept = new Map<GridCell, GridCell>()
+  for (const cell of ordered) {
+    if (!fits(cell.slot, cell.span)) continue
+    claim(cell.slot, cell.span)
+    kept.set(cell, cell)
+  }
   const dropped: GridCell[] = []
-  let cursor = 0
-  for (const cell of sortedCells(draft.cells)) {
-    let slot = cursor
-    while (slot + cell.span <= total && cell.span === 2 && (slot % cols) % 2 !== 0) slot += 1
-    if (slot + cell.span > total) {
+  for (const cell of ordered) {
+    if (kept.has(cell)) continue
+    let slot = 0
+    while (slot < total && !fits(slot, cell.span)) slot += 1
+    if (slot >= total) {
       dropped.push(cell)
       continue
     }
-    kept.push({ ...cell, slot })
-    cursor = slot + cell.span
+    claim(slot, cell.span)
+    kept.set(cell, { ...cell, slot })
   }
-  return { draft: { ...draft, family: next.family, density: next.density, cells: kept }, dropped }
+  return { draft: { ...draft, family: next.family, density: next.density, cells: sortedCells([...kept.values()]) }, dropped }
 }
 
 /** The first rule the draft breaks, or `null`. */

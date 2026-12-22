@@ -1,9 +1,9 @@
 /**
- * The grid preset rules the hub enforces on save (planning#1431), kept here ONLY until the types package exports them
- * on `/client`: `gridPresetViolation` and the two length limits mirror the contract in `@dominevo/types`
- * (`device/tile/grid-preset`). This file is deleted at the types bump that exports them (planning#1431); every other
- * file of this folder imports the rules from here, so the swap is one import. The hub stays the authority: a body the
- * hub refuses is shown, never trusted to this copy.
+ * Copied from `@dominevo/types` (`device/tile/grid-preset`) until its `/client` entry exports them (planning#1431);
+ * this file is deleted at that types bump and every other file of this folder imports from here, so the swap is one
+ * import. Exactly these names are copies, nothing else: `gridPresetViolation` (same check order as the hub),
+ * `GRID_PRESET_NAME_MAX` (64) and `GRID_PRESET_LABEL_MAX` (32). `GRID_PRESET_SLOTS` is only re-exported from `/client`.
+ * The hub stays the authority: a body it refuses is shown, never trusted to this copy.
  */
 import { GRID_PRESET_SLOTS } from '@dominevo/types/client'
 

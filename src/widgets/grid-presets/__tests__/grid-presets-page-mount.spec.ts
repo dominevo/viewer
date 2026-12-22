@@ -13,6 +13,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { ThemeProvider } from '../../../theme/theme-provider.js'
 import '../../../app/i18n.js'
 import type { GridPreset } from '../grid-preset-types.js'
+import { tileOf } from '../shots/fixture-tiles.js'
 
 vi.stubGlobal('__DEV__', true)
 vi.mock('expo-modules-core', () => ({ requireOptionalNativeModule: () => null }))
@@ -34,7 +35,7 @@ const dialogs = vi.hoisted(() => ({ confirm: vi.fn<(options: { title: string; me
 vi.mock('../../../components/ui/confirm.js', () => ({ useConfirm: () => dialogs.confirm, usePrompt: () => dialogs.prompt }))
 vi.mock('../../../components/device-value-picker/DeviceValueSheet.js', () => ({ DeviceValueSheet: () => null }))
 vi.mock('../../../connection/ConnectionProvider.js', () => ({
-  useConnection: () => ({ controller: { getSystem: () => ({ trpcClient: {} }) }, state: 'connected' }),
+  useOptionalConnection: () => ({ controller: { getSystem: () => ({ trpcClient: {} }) }, state: 'connected' }),
 }))
 const hub = vi.hoisted(() => ({
   calls: [] as { method: string; input: unknown }[],
@@ -74,12 +75,21 @@ const mount = () =>
     ),
   )
 
+/** The hub knows devices 101 and 102; 103 is not visible to the caller. */
+const tilesOf = (input: unknown): unknown => {
+  const ids = typeof input === 'object' && input !== null && 'deviceIds' in input && Array.isArray(input.deviceIds) ? input.deviceIds : []
+  return { unchanged: false, tiles: ids.map((id) => (id === 101 ? tileOf(101, 'Kitchen') : id === 102 ? tileOf(102, 'Room 2') : null)) }
+}
+const tilesLoaded = async (): Promise<void> => {
+  await waitFor(() => expect(screen.getByTestId('grid-cell-0').textContent).toContain('Kitchen'))
+}
+
 const serve = (over: Partial<Record<string, (input: unknown) => unknown>> = {}): void => {
   hub.answer = async (method, input) => {
     const handler = over[method]
     if (handler !== undefined) return handler(input)
     if (method === 'listGridPresets') return { presets: [PRESET] }
-    if (method === 'getTiles') return { unchanged: true }
+    if (method === 'getTiles') return tilesOf(input)
     throw new Error(`unexpected ${method}`)
   }
 }
@@ -269,9 +279,10 @@ describe('Changing the size of the grid', () => {
     dialogs.confirm.mockResolvedValueOnce(false)
     mount()
     await openPreset()
+    await tilesLoaded()
     fireEvent.click(screen.getByText('Medium'))
     await waitFor(() => expect(dialogs.confirm).toHaveBeenCalledTimes(1))
-    expect(dialogs.confirm.mock.calls[0]?.[0].message).toContain('Unavailable device')
+    expect(dialogs.confirm.mock.calls[0]?.[0].message).toContain('No longer available')
     expect(screen.getByTestId('grid-cell-2')).toBeTruthy()
   })
 
@@ -280,9 +291,112 @@ describe('Changing the size of the grid', () => {
     dialogs.confirm.mockResolvedValueOnce(true)
     mount()
     await openPreset()
+    await tilesLoaded()
     fireEvent.click(screen.getByText('Medium'))
     await waitFor(() => expect(screen.queryByTestId('grid-cell-2')).toBeNull())
     expect(screen.getByTestId('grid-cell-0')).toBeTruthy()
     expect(screen.getByTestId('grid-cell-1')).toBeTruthy()
+  })
+})
+
+describe('Save and delete are not re-entered', () => {
+  it('two taps on Save in one frame make one call', async () => {
+    let release: (value: unknown) => void = () => undefined
+    serve({ saveGridPreset: () => new Promise((resolve) => (release = resolve)) })
+    dialogs.prompt.mockResolvedValueOnce('Den')
+    mount()
+    await openPreset()
+    fireEvent.click(screen.getByTestId('grid-editor-name'))
+    await waitFor(() => expect(screen.getByTestId('grid-editor-name').textContent).toContain('Den'))
+    fireEvent.click(screen.getByTestId('grid-editor-save'))
+    fireEvent.click(screen.getByTestId('grid-editor-save'))
+    await waitFor(() => expect(callsOf('saveGridPreset')).toHaveLength(1))
+    await new Promise((done) => setTimeout(done, 50))
+    expect(callsOf('saveGridPreset')).toHaveLength(1)
+    release({ status: 'ok', preset: PRESET })
+    await screen.findByTestId('grid-presets-list')
+  })
+
+  it('two taps on Delete grid ask once', async () => {
+    serve({ deleteGridPreset: () => ({ deleted: true }) })
+    dialogs.confirm.mockResolvedValue(true)
+    mount()
+    await openPreset()
+    fireEvent.click(screen.getByTestId('grid-delete'))
+    fireEvent.click(screen.getByTestId('grid-delete'))
+    await screen.findByTestId('grid-presets-list')
+    expect(dialogs.confirm).toHaveBeenCalledTimes(1)
+    expect(callsOf('deleteGridPreset')).toHaveLength(1)
+  })
+})
+
+describe('What the preview says before and after the hub answered for the devices', () => {
+  it('pending: no device is called unavailable, and a size change is held, not confirmed', async () => {
+    serve({ getTiles: () => new Promise(() => undefined) })
+    mount()
+    await openPreset()
+    expect(screen.getByTestId('grid-cell-0').textContent).not.toContain('No longer available')
+    fireEvent.click(screen.getByText('Medium'))
+    await waitFor(() => expect(screen.getByTestId('grid-problem').textContent).toContain('Wait for the devices to load'))
+    expect(dialogs.confirm).not.toHaveBeenCalled()
+    expect(screen.getByTestId('grid-cell-2')).toBeTruthy()
+  })
+
+  it('failed: says so with a retry that asks again, and holds a size change', async () => {
+    let fail = true
+    serve({
+      getTiles: (input) => {
+        if (fail) throw new Error('hub down')
+        return tilesOf(input)
+      },
+    })
+    mount()
+    await openPreset()
+    await screen.findByTestId('grid-tiles-error')
+    expect(screen.getByTestId('grid-cell-0').textContent).not.toContain('No longer available')
+    fireEvent.click(screen.getByText('Medium'))
+    await waitFor(() => expect(screen.getByTestId('grid-problem').textContent).toContain('Wait for the devices to load'))
+    expect(dialogs.confirm).not.toHaveBeenCalled()
+    fail = false
+    fireEvent.click(screen.getByTestId('grid-tiles-retry'))
+    await tilesLoaded()
+    expect(screen.queryByTestId('grid-tiles-error')).toBeNull()
+  })
+
+  it('answered without the device: that cell says it is no longer available, the others show their name', async () => {
+    serve()
+    mount()
+    await openPreset()
+    await tilesLoaded()
+    expect(screen.getByTestId('grid-cell-2').textContent).toContain('No longer available')
+    expect(screen.getByTestId('grid-cell-1').textContent).toContain('Room 2')
+  })
+})
+
+describe('Refusals the hub names', () => {
+  const editAndSave = async (): Promise<void> => {
+    dialogs.prompt.mockResolvedValueOnce('Den')
+    mount()
+    await openPreset()
+    fireEvent.click(screen.getByTestId('grid-editor-name'))
+    await waitFor(() => expect(screen.getByTestId('grid-editor-name').textContent).toContain('Den'))
+    fireEvent.click(screen.getByTestId('grid-editor-save'))
+  }
+
+  it('not-found says the grid no longer exists', async () => {
+    serve({ saveGridPreset: () => ({ status: 'refused', reason: 'not-found' }) })
+    await editAndSave()
+    await waitFor(() => expect(screen.getByTestId('grid-problem').textContent).toContain('no longer exists'))
+  })
+
+  it('stale offers a reload; a reload that finds the grid deleted elsewhere says it no longer exists', async () => {
+    serve({ saveGridPreset: () => ({ status: 'refused', reason: 'stale' }), getGridPreset: () => ({ preset: null }) })
+    await editAndSave()
+    const reload = await screen.findByTestId('grid-reload')
+    dialogs.confirm.mockResolvedValueOnce(true)
+    fireEvent.click(reload)
+    await waitFor(() => expect(callsOf('getGridPreset')).toHaveLength(1))
+    await waitFor(() => expect(screen.getByTestId('grid-problem').textContent).toContain('no longer exists'))
+    expect(screen.queryByTestId('grid-reload')).toBeNull()
   })
 })

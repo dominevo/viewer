@@ -5730,8 +5730,6 @@
         "widthHint": "Una cella da 2 posti parte da una colonna pari e richiede libero il posto successivo.",
         "remove": "Rimuovi dalla griglia",
         "addDevice": "Aggiungi un dispositivo",
-        "unknownDevice": "Dispositivo non disponibile",
-        "stateUnknown": "Nessuno stato",
         "pickTitle": "Scegli un dispositivo",
         "discardTitle": "Scartare le modifiche?",
         "discardMessage": "Le modifiche a questa griglia non sono state salvate.",
@@ -5747,7 +5745,10 @@
         "dropConfirm": "Rimuovi e cambia",
         "done": "Fine",
         "namePlaceholder": "Senza nome",
-        "labelPrompt": "Mostrata nella cella al posto di \"{{name}}\". Lascia vuoto per mostrare il nome del dispositivo."
+        "labelPrompt": "Mostrata nella cella al posto di \"{{name}}\". Lascia vuoto per mostrare il nome del dispositivo.",
+        "unavailableDevice": "Non più disponibile",
+        "tilesError": "Impossibile caricare i dispositivi di questa griglia.",
+        "tilesRetry": "Riprova"
       },
       "refusal": {
         "stale": "Questa griglia è stata modificata altrove da quando l'hai aperta. Ricaricala per continuare.",
@@ -5762,7 +5763,8 @@
       },
       "error": {
         "save": "L'hub non è riuscito a salvare questa griglia. Nulla è stato modificato. Riprova.",
-        "delete": "L'hub non è riuscito a eliminare questa griglia. Nulla è stato modificato. Riprova."
+        "delete": "L'hub non è riuscito a eliminare questa griglia. Nulla è stato modificato. Riprova.",
+        "tilesNotReady": "Attendi il caricamento dei dispositivi prima di cambiare dimensione o densità."
       },
       "delete": {
         "title": "Eliminare \"{{name}}\"?",
