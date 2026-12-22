@@ -3,7 +3,8 @@
  *
  * Right and wrong are drawn with a shape (check, cross) AND a word, and the word is part of the accessible name
  * ("Paris, Right"); colour only reinforces. The row has the touch height of its sibling rows (`CONTROL.lg`) and grows
- * with the system text size; a long option wraps.
+ * with the system text size; a long option wraps, a long single word breaks inside the row, and the state word moves
+ * under the option when the two do not fit side by side (large text).
  */
 import React from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
@@ -26,6 +27,8 @@ export interface OptionRowProps {
 }
 
 const INDICATOR_SIZE = 20
+/** The share of the row the option keeps before the state word gives way to a second line. */
+const LABEL_MIN_WIDTH = '60%'
 
 export function OptionRow({ label, state, onPress, disabled = false, testID }: OptionRowProps): React.JSX.Element {
   const { t } = useTranslation()
@@ -53,8 +56,10 @@ export function OptionRow({ label, state, onPress, disabled = false, testID }: O
         {shape === 'check' ? <Check size={INDICATOR_SIZE} color={tone} /> : null}
         {shape === 'cross' ? <X size={INDICATOR_SIZE} color={tone} /> : null}
       </View>
-      <Text style={[styles.label, { color: ink }]}>{label}</Text>
-      {word !== null ? <Text style={[styles.word, { color: tone }]}>{word}</Text> : null}
+      <View style={styles.content}>
+        <Text style={[styles.label, { color: ink }]}>{label}</Text>
+        {word !== null ? <Text style={[styles.word, { color: tone }]}>{word}</Text> : null}
+      </View>
     </Pressable>
   )
 }
@@ -71,6 +76,8 @@ const styles = StyleSheet.create({
   },
   indicator: { width: INDICATOR_SIZE, height: INDICATOR_SIZE, alignItems: 'center', justifyContent: 'center' },
   ring: { width: INDICATOR_SIZE - 2, height: INDICATOR_SIZE - 2, borderRadius: RADIUS.pill, borderWidth: 2 },
-  label: { flex: 1, flexShrink: 1, fontSize: TYPOGRAPHY.size.lg, fontWeight: TYPOGRAPHY.weight.regular },
-  word: { fontSize: TYPOGRAPHY.size.md, fontWeight: TYPOGRAPHY.weight.medium },
+  content: { flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: SPACING.lg },
+  // The minimum is what sends the state word to its own line; being explicit, it also lets a long word break.
+  label: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: LABEL_MIN_WIDTH, fontSize: TYPOGRAPHY.size.lg, fontWeight: TYPOGRAPHY.weight.regular },
+  word: { maxWidth: '100%', fontSize: TYPOGRAPHY.size.md, fontWeight: TYPOGRAPHY.weight.medium },
 })

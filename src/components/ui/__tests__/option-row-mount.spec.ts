@@ -62,4 +62,16 @@ describe('OptionRow', () => {
     expect(getComputedStyle(text).textOverflow).not.toBe('ellipsis')
     expect(getComputedStyle(text).webkitLineClamp ?? '').not.toBe('1')
   })
+
+  it('large text: the state word may move under the option, and the option keeps an explicit minimum so a long word breaks', () => {
+    mount(React.createElement(OptionRow, { label: 'Marseille', state: 'wrong', onPress: () => undefined }))
+    const label = screen.getByText('Marseille')
+    const word = screen.getByText('Wrong')
+    expect(label.parentElement).toBe(word.parentElement)
+    const content = label.parentElement
+    if (content === null) throw new Error('the option has no container')
+    expect(getComputedStyle(content).flexWrap).toBe('wrap')
+    expect(getComputedStyle(label).minWidth).toBe('60%')
+    expect(getComputedStyle(word).maxWidth).toBe('100%')
+  })
 })
