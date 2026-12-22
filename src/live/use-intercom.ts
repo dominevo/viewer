@@ -33,6 +33,7 @@ import {
   hasAudioSessionControl,
 } from './audio-session.js'
 import { captureMicStream } from './mic-capture.js'
+import { useAudioClaim } from './use-audio-claim.js'
 import { decideTalkToggle, isMicLive, restoresPlayback } from './talk-toggle.js'
 
 /** Diagnostic tag for the native-captured logs. */
@@ -96,6 +97,8 @@ export function useIntercom(deviceId: number, ringCall = false): IntercomControl
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const talking = isMicLive({ ringCall, sessionOpen, muted })
+  // Talk-back owns the audio session from the start request until it is closed, failed or the screen is gone.
+  useAudioClaim('intercom', sessionOpen || busy)
 
   const pcRef = useRef<RTCPeerConnection | null>(null)
   const micRef = useRef<MediaStream | null>(null)

@@ -20,6 +20,7 @@ import { installForegroundNotificationHandler } from "../src/notifications/foreg
 import { NotificationRouting } from "../src/notifications/NotificationRouting";
 import { CallRouting } from "../src/call/CallRouting";
 import { RootProviders } from "../src/app/RootProviders";
+import { WalkieAudioClaim } from "../src/intercom/WalkieAudioClaim";
 
 // Foreground banner + sound, installed once at module load (before any push can arrive).
 installForegroundNotificationHandler();
@@ -30,6 +31,7 @@ export default function RootLayout() {
       <Stack screenOptions={{ headerShown: false }} />
       <NotificationRouting />
       <CallRouting />
+      <WalkieAudioClaim />
     </RootProviders>
   );
 }

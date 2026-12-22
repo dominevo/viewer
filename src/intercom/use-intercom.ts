@@ -6,6 +6,7 @@ import { useCallback, useEffect, useReducer, useState } from 'react'
 import { AppState } from 'react-native'
 
 import { log } from '../lib/logger.js'
+import { useAudioClaim } from '../live/use-audio-claim.js'
 import { loadIntercomPort, readPersonalDeviceId, type IntercomPort } from './intercom-native.js'
 import {
   TALK_IDLE,
@@ -147,6 +148,7 @@ export function useIntercom(): IntercomHandle {
 
   // The floor is released whenever this screen stops holding it: a lifted finger, an end, a refusal, leaving the screen.
   const onFloor = holdsFloor(talk)
+  useAudioClaim('walkie', onFloor)
   useEffect(() => {
     if (port === null || !onFloor) return
     return () => {

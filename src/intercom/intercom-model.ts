@@ -133,3 +133,11 @@ export function talkReducer(state: TalkState, event: TalkEvent): TalkState {
 export function holdsFloor(state: TalkState): boolean {
   return state.phase === 'starting' || state.phase === 'talking'
 }
+
+/**
+ * Whether a native walkie phase keeps the phone's audio busy: the floor being asked for, the microphone open, or an
+ * incoming voice playing. Anything else (idle, ended, a phase this build does not know) leaves it free.
+ */
+export function walkiePhaseHoldsAudio(phase: unknown): boolean {
+  return phase === 'requesting' || phase === 'talking' || phase === 'receiving'
+}

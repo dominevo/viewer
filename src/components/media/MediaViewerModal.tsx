@@ -16,6 +16,7 @@
  * Both sources carry whatever headers the caller's data plane needs; this
  * component invents no URL and no auth scheme of its own.
  */
+import { useAudioClaim } from '../../live/use-audio-claim.js'
 import React, { memo, type ReactNode } from 'react'
 // ui-check-ok: full-screen media viewer; SheetModal is a layout change (pre-existing)
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
@@ -97,6 +98,8 @@ function MediaViewerBody({
 }: MediaViewerModalProps) {
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
+  // The stage plays from mount (`paused={false}`); a failure turns `media` into a message and unmounts the player.
+  useAudioClaim('video', media.kind === 'video' || media.kind === 'audio')
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background, paddingTop: insets.top }]}>

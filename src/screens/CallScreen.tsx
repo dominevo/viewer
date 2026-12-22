@@ -9,7 +9,7 @@
  * shared `ScreenHeader` and the kit `Button`.
  */
 import { router } from 'expo-router'
-import React, { useCallback, useEffect, useRef } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Platform, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -19,6 +19,7 @@ import { FEATURE, useCameras } from '../data/use-cameras.js'
 import { log } from '../lib/logger.js'
 import { LiveView } from '../live/LiveView.js'
 import { useIntercom } from '../live/use-intercom.js'
+import { useAudioClaim } from '../live/use-audio-claim.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { SCREEN_GUTTER, SPACING } from '../theme/tokens.js'
 import { answeredCallServer, isAnsweredCall } from '../call/answered-ring.js'
@@ -44,6 +45,9 @@ export function CallScreen({ deviceId, callId }: CallScreenProps): React.JSX.Ele
 
   const { talking, busy, error: talkError, toggle } = useIntercom(deviceId, isAnsweredCall(callId))
   const closed = useRef(false)
+  // An answered call holds the audio from the answer until the screen closes, whichever way it ends.
+  const [over, setOver] = useState(false)
+  useAudioClaim('call', isAnsweredCall(callId) && !over)
 
   // The live state of the talk session, readable from a callback that must not re-subscribe.
   const talkingRef = useRef(talking)
@@ -55,6 +59,7 @@ export function CallScreen({ deviceId, callId }: CallScreenProps): React.JSX.Ele
     (cause: string, endSystemCall: boolean): void => {
       if (closed.current) return
       closed.current = true
+      setOver(true)
       log.info('ring', 'call screen closing', { deviceId, cause })
       void (async () => {
         try {

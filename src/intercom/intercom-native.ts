@@ -4,7 +4,7 @@
  * The module is loaded lazily and is absent on web, Android and a binary built before it: every function then
  * answers "not supported" and never throws. The screen talks to this port, so a spec can supply a fake.
  */
-import type { WalkieEventName, WalkieTargetItem, WalkieTargetRef } from 'dominevo-push-kit'
+import type { WalkieEventBody, WalkieEventName, WalkieTargetItem, WalkieTargetRef } from 'dominevo-push-kit'
 
 export interface IntercomPort {
   readonly moduleAvailable: boolean
@@ -14,7 +14,7 @@ export interface IntercomPort {
   stop(): Promise<void>
   setDoNotDisturb(enabled: boolean): Promise<void>
   isDoNotDisturb(): Promise<boolean>
-  onEvent(event: WalkieEventName, listener: () => void): () => void
+  onEvent(event: WalkieEventName, listener: (body: WalkieEventBody) => void): () => void
 }
 
 type Kit = typeof import('dominevo-push-kit')
@@ -28,7 +28,7 @@ export function createIntercomPort(kit: Kit): IntercomPort {
     stop: () => kit.stopWalkieTalk(),
     setDoNotDisturb: (enabled) => kit.setWalkieDoNotDisturb(enabled),
     isDoNotDisturb: () => kit.isWalkieDoNotDisturb(),
-    onEvent: (event, listener) => kit.onWalkieEvent(event, () => listener()),
+    onEvent: (event, listener) => kit.onWalkieEvent(event, listener),
   }
 }
 

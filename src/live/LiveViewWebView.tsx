@@ -92,6 +92,7 @@ import { parsePlayerSound, parsePlayerVibrate } from './embed-player-messages.js
 import { controlsReadyAnswer, muteInjectScript } from './mute-inject.js'
 import { hapticAlert } from '../lib/haptics.js'
 import { playHighlightSoundOnHost } from './highlight-sound-host.js'
+import { useAudioClaim } from './use-audio-claim.js'
 
 /** Opacity of the dim layer under the error card, over the poster photo. */
 const ERROR_SCRIM_ALPHA = 0.6
@@ -236,6 +237,8 @@ export const LiveViewWebView = forwardRef<LiveViewHandle, LiveViewProps>(functio
   // failure that is not happening.
   const [status, setStatus] = useState<PlayerStatus>({ state: 'connecting' })
   const state = status.state
+  // An unmuted player keeps the app's audio busy until it is muted, fails or unmounts.
+  useAudioClaim('live', !muted && state !== 'error')
   // Mirror every transition to the host so it can render the indicator — and
   // now the FAILURE — where the operator is looking (see `onPlayerState`).
   // The mirror moved BELOW `shownStatus` — the host bar must be told what the

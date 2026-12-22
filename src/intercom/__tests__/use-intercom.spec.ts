@@ -19,7 +19,7 @@ interface Fake {
 
 function makeFake(): Fake {
   let answer: (ok: boolean) => void = () => undefined
-  const listeners = new Map<WalkieEventName, () => void>()
+  const listeners = new Map<WalkieEventName, (body: Readonly<Record<string, unknown>>) => void>()
   const stop = vi.fn(() => Promise.resolve())
   const port: IntercomPort = {
     moduleAvailable: true,
@@ -40,7 +40,7 @@ function makeFake(): Fake {
       return () => listeners.delete(event)
     },
   }
-  return { port, stop, answerStart: (ok) => answer(ok), emit: (event) => listeners.get(event)?.() }
+  return { port, stop, answerStart: (ok) => answer(ok), emit: (event) => listeners.get(event)?.({}) }
 }
 
 let fake: Fake

@@ -40,7 +40,8 @@
  * plays once and says why, and prev/next stepping that skips rows the provider
  * refused.
  */
-import React, { useCallback, useMemo } from 'react'
+import { useAudioClaim } from '../../../live/use-audio-claim.js'
+import React, { useCallback, useMemo, useState } from 'react'
 // ui-check-ok: full-screen clip player; SheetModal is a layout change (pre-existing)
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native'
 import Video from 'react-native-video'
@@ -99,8 +100,13 @@ export function ClipStageView({
     return absoluteMediaPath(serverUrl, playback.playback.playbackUrl)
   }, [playback, serverUrl])
 
+  // The clip plays from mount (`paused={false}`); a url whose player failed no longer holds the audio.
+  const [failedUrl, setFailedUrl] = useState<string | null>(null)
+  useAudioClaim('video', url !== null && stage.kind === 'clip' && failedUrl !== url)
+
   const onVideoError = useCallback(
     (e: unknown): void => {
+      setFailedUrl(url)
       // A branch that produces no media names the reason, and it carries the
       // deviceId, because "why is 102 worse than 101" is the only question
       // ever asked of this.
@@ -110,7 +116,7 @@ export function ClipStageView({
         error: String(e),
       })
     },
-    [stage],
+    [stage, url],
   )
 
   // One authority for whether this sheet exists at all — `clipSheetShows`.

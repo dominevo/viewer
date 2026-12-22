@@ -8,6 +8,7 @@
  * a vertical swipe on the right half is the volume; the bottom row has speed, lock,
  * subtitle size and the next episode.
  */
+import { useAudioClaim } from '../live/use-audio-claim.js'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import Video, { type OnAudioTracksData, type OnLoadData, type OnProgressData, type OnTextTracksData, type VideoRef } from 'react-native-video'
@@ -326,6 +327,8 @@ export function MediaPlayerScreen({ itemId }: MediaPlayerScreenProps): React.JSX
   useEffect(() => {
     if (playUrl === null && ready) setPlayUrl(url)
   }, [playUrl, ready, url])
+  // The player is audible while it is on screen, playing and not at its end (a failure clears `playUrl`).
+  useAudioClaim('video', ready && playUrl !== null && !paused && !ended)
 
   return (
     <View style={[styles.page, { backgroundColor: colors.mediaBlack }]} onTouchStart={touched}>

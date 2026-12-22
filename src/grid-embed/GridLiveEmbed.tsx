@@ -63,6 +63,7 @@ import {
 import { useGridEmbedPlaybackSink } from './use-grid-embed-playback.js'
 import { createGridEmbedLogRouter } from './grid-embed-log.js'
 import { log } from '../lib/logger.js'
+import { useAudioClaim } from '../live/use-audio-claim.js'
 
 interface GridLiveEmbedProps {
   readonly devices: readonly number[]
@@ -166,6 +167,8 @@ export function GridLiveEmbed({
   const { t } = useTranslation()
   const webViewRef = useRef<React.ComponentRef<typeof WebView>>(null)
   const [state, setState] = useState<GridReportState>('connecting')
+  // Sound on any tile keeps the app's audio busy until the embed fails or unmounts.
+  useAudioClaim('grid', audioOnIds.length > 0 && state !== 'error')
 
   const serverUrl = useLiveHubUrl()
 
