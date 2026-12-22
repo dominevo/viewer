@@ -1,0 +1,715 @@
+{
+  "tile": {
+    "v": 1,
+    "ref": {
+      "kind": "device",
+      "deviceId": 106
+    },
+    "authority": 106,
+    "kind": "climate",
+    "role": "climate",
+    "shape": "square",
+    "state": "heating",
+    "tone": "neutral",
+    "animation": "none",
+    "glyph": "light",
+    "icon": "lightbulb",
+    "iconOverridden": false,
+    "name": "Room 2 climate",
+    "stateText": {
+      "key": "vocab:test.Heating",
+      "params": {},
+      "text": "Heating"
+    },
+    "value": {
+      "key": "vocab:test.20-5-",
+      "params": {},
+      "text": "20.5°"
+    },
+    "stateAssumed": false,
+    "primary": {
+      "id": "turnOff",
+      "label": {
+        "key": "vocab:test.Turn-off",
+        "params": {},
+        "text": "Turn off"
+      },
+      "confirm": null,
+      "needsInput": false,
+      "local": false
+    },
+    "primaryGated": false,
+    "secondary": [
+      {
+        "type": "setpoint",
+        "value": 21,
+        "unit": "°C",
+        "min": 10,
+        "max": 30,
+        "step": 0.5
+      },
+      {
+        "type": "modes",
+        "current": "heat",
+        "options": [
+          {
+            "value": "heat",
+            "label": {
+              "key": "vocab:test.Heat",
+              "params": {},
+              "text": "Heat"
+            }
+          },
+          {
+            "value": "cool",
+            "label": {
+              "key": "vocab:test.Cool",
+              "params": {},
+              "text": "Cool"
+            }
+          },
+          {
+            "value": "auto",
+            "label": {
+              "key": "vocab:test.Auto",
+              "params": {},
+              "text": "Auto"
+            }
+          }
+        ]
+      }
+    ],
+    "guarded": false,
+    "talk": false,
+    "at": 1700000000000
+  },
+  "design": {
+    "version": 2,
+    "id": "device-106",
+    "name": "Room 2 climate",
+    "place": "home",
+    "families": [
+      "s",
+      "m",
+      "l",
+      "row"
+    ],
+    "sources": [
+      {
+        "key": "tile",
+        "kind": "device-tiles",
+        "deviceIds": [
+          106
+        ],
+        "limit": 1
+      },
+      {
+        "key": "climateHumidity",
+        "kind": "device",
+        "deviceId": 106,
+        "cap": "climate-control",
+        "path": "currentHumidity",
+        "label": "Humidity",
+        "format": {
+          "unit": "%"
+        }
+      },
+      {
+        "key": "climateTarget",
+        "kind": "device",
+        "deviceId": 106,
+        "cap": "climate-control",
+        "path": "target",
+        "label": "Target",
+        "format": {
+          "unit": "°C"
+        }
+      }
+    ],
+    "style": {
+      "category": "climate"
+    },
+    "sizes": {
+      "s": {
+        "kind": "column",
+        "pad": "s",
+        "space": "xs",
+        "children": [
+          {
+            "kind": "row",
+            "align": "center",
+            "space": "s",
+            "children": [
+              {
+                "kind": "icon",
+                "bind": "tile.icon",
+                "size": "l",
+                "ink": "tone",
+                "keep": true
+              },
+              {
+                "kind": "spacer",
+                "keep": true
+              },
+              {
+                "kind": "button",
+                "action": "device.run",
+                "bind": "tile.primary",
+                "pad": "s",
+                "child": {
+                  "kind": "row",
+                  "space": "xs",
+                  "align": "center",
+                  "children": [
+                    {
+                      "kind": "icon",
+                      "bind": "tile.primary.id",
+                      "size": "m",
+                      "keep": true
+                    },
+                    {
+                      "kind": "text",
+                      "bind": "tile.primary.label",
+                      "size": "s",
+                      "lines": 1,
+                      "keep": true
+                    }
+                  ]
+                },
+                "keep": true
+              }
+            ],
+            "keep": true
+          },
+          {
+            "kind": "text",
+            "bind": "tile.value",
+            "size": "m",
+            "weight": "semibold",
+            "lines": 1,
+            "shrink": true,
+            "keep": true
+          },
+          {
+            "kind": "text",
+            "bind": "tile.stateText",
+            "size": "s",
+            "ink": "muted",
+            "lines": 1,
+            "shrink": true,
+            "keep": true
+          },
+          {
+            "kind": "text",
+            "bind": "design.name",
+            "size": "s",
+            "weight": "medium",
+            "lines": 1,
+            "shrink": true
+          }
+        ]
+      },
+      "m": {
+        "kind": "column",
+        "pad": "m",
+        "space": "s",
+        "children": [
+          {
+            "kind": "row",
+            "align": "center",
+            "space": "s",
+            "children": [
+              {
+                "kind": "icon",
+                "bind": "tile.icon",
+                "size": "l",
+                "ink": "tone",
+                "keep": true
+              },
+              {
+                "kind": "column",
+                "grow": true,
+                "children": [
+                  {
+                    "kind": "text",
+                    "bind": "design.name",
+                    "size": "s",
+                    "weight": "medium",
+                    "lines": 1,
+                    "shrink": true
+                  },
+                  {
+                    "kind": "text",
+                    "bind": "tile.value",
+                    "size": "m",
+                    "weight": "semibold",
+                    "lines": 1,
+                    "shrink": true,
+                    "keep": true
+                  },
+                  {
+                    "kind": "text",
+                    "bind": "tile.stateText",
+                    "size": "s",
+                    "ink": "muted",
+                    "lines": 1,
+                    "shrink": true,
+                    "keep": true
+                  }
+                ],
+                "keep": true
+              },
+              {
+                "kind": "button",
+                "action": "device.run",
+                "bind": "tile.primary",
+                "pad": "s",
+                "child": {
+                  "kind": "row",
+                  "space": "xs",
+                  "align": "center",
+                  "children": [
+                    {
+                      "kind": "icon",
+                      "bind": "tile.primary.id",
+                      "size": "m",
+                      "keep": true
+                    },
+                    {
+                      "kind": "text",
+                      "bind": "tile.primary.label",
+                      "size": "s",
+                      "lines": 1,
+                      "keep": true
+                    }
+                  ]
+                },
+                "keep": true
+              }
+            ],
+            "keep": true
+          },
+          {
+            "kind": "controls",
+            "bind": "controls.extra.modes",
+            "size": "s",
+            "priority": 1
+          },
+          {
+            "kind": "column",
+            "space": "xs",
+            "children": [
+              {
+                "kind": "text",
+                "text": "Comfort",
+                "size": "s",
+                "weight": "semibold",
+                "ink": "muted",
+                "lines": 1,
+                "keep": true
+              },
+              {
+                "kind": "row",
+                "space": "s",
+                "align": "center",
+                "children": [
+                  {
+                    "kind": "text",
+                    "text": "Humidity",
+                    "size": "s",
+                    "ink": "muted",
+                    "lines": 1,
+                    "keep": true
+                  },
+                  {
+                    "kind": "spacer",
+                    "keep": true
+                  },
+                  {
+                    "kind": "value",
+                    "bind": "climateHumidity",
+                    "size": "s",
+                    "weight": "semibold",
+                    "keep": true
+                  }
+                ],
+                "priority": 1
+              },
+              {
+                "kind": "row",
+                "space": "s",
+                "align": "center",
+                "children": [
+                  {
+                    "kind": "text",
+                    "text": "Target",
+                    "size": "s",
+                    "ink": "muted",
+                    "lines": 1,
+                    "keep": true
+                  },
+                  {
+                    "kind": "spacer",
+                    "keep": true
+                  },
+                  {
+                    "kind": "value",
+                    "bind": "climateTarget",
+                    "size": "s",
+                    "weight": "semibold",
+                    "keep": true
+                  }
+                ],
+                "priority": 2
+              }
+            ],
+            "priority": 2
+          }
+        ]
+      },
+      "l": {
+        "kind": "column",
+        "pad": "m",
+        "space": "s",
+        "children": [
+          {
+            "kind": "row",
+            "align": "center",
+            "space": "s",
+            "children": [
+              {
+                "kind": "icon",
+                "bind": "tile.icon",
+                "size": "l",
+                "ink": "tone",
+                "keep": true
+              },
+              {
+                "kind": "column",
+                "grow": true,
+                "children": [
+                  {
+                    "kind": "text",
+                    "bind": "design.name",
+                    "size": "s",
+                    "weight": "medium",
+                    "lines": 1,
+                    "shrink": true
+                  },
+                  {
+                    "kind": "text",
+                    "bind": "tile.value",
+                    "size": "xl",
+                    "weight": "semibold",
+                    "lines": 1,
+                    "shrink": true,
+                    "keep": true
+                  },
+                  {
+                    "kind": "text",
+                    "bind": "tile.stateText",
+                    "size": "s",
+                    "ink": "muted",
+                    "lines": 1,
+                    "shrink": true,
+                    "keep": true
+                  }
+                ],
+                "keep": true
+              }
+            ],
+            "keep": true
+          },
+          {
+            "kind": "row",
+            "space": "s",
+            "children": [
+              {
+                "kind": "button",
+                "action": "device.run",
+                "bind": "tile.primary",
+                "pad": "s",
+                "child": {
+                  "kind": "row",
+                  "space": "xs",
+                  "align": "center",
+                  "children": [
+                    {
+                      "kind": "icon",
+                      "bind": "tile.primary.id",
+                      "size": "m",
+                      "keep": true
+                    },
+                    {
+                      "kind": "text",
+                      "bind": "tile.primary.label",
+                      "size": "s",
+                      "lines": 1,
+                      "keep": true
+                    }
+                  ]
+                },
+                "keep": true
+              }
+            ],
+            "keep": true
+          },
+          {
+            "kind": "controls",
+            "bind": "controls.extra.setpoint",
+            "size": "m",
+            "priority": 1
+          },
+          {
+            "kind": "controls",
+            "bind": "controls.extra.modes",
+            "size": "m",
+            "priority": 2
+          },
+          {
+            "kind": "column",
+            "space": "xs",
+            "children": [
+              {
+                "kind": "text",
+                "text": "Comfort",
+                "size": "s",
+                "weight": "semibold",
+                "ink": "muted",
+                "lines": 1,
+                "keep": true
+              },
+              {
+                "kind": "row",
+                "space": "s",
+                "align": "center",
+                "children": [
+                  {
+                    "kind": "text",
+                    "text": "Humidity",
+                    "size": "s",
+                    "ink": "muted",
+                    "lines": 1,
+                    "keep": true
+                  },
+                  {
+                    "kind": "spacer",
+                    "keep": true
+                  },
+                  {
+                    "kind": "value",
+                    "bind": "climateHumidity",
+                    "size": "s",
+                    "weight": "semibold",
+                    "keep": true
+                  }
+                ],
+                "priority": 1
+              },
+              {
+                "kind": "row",
+                "space": "s",
+                "align": "center",
+                "children": [
+                  {
+                    "kind": "text",
+                    "text": "Target",
+                    "size": "s",
+                    "ink": "muted",
+                    "lines": 1,
+                    "keep": true
+                  },
+                  {
+                    "kind": "spacer",
+                    "keep": true
+                  },
+                  {
+                    "kind": "value",
+                    "bind": "climateTarget",
+                    "size": "s",
+                    "weight": "semibold",
+                    "keep": true
+                  }
+                ],
+                "priority": 2
+              }
+            ],
+            "priority": 3
+          }
+        ]
+      },
+      "row": {
+        "kind": "row",
+        "align": "center",
+        "space": "s",
+        "pad": "s",
+        "children": [
+          {
+            "kind": "icon",
+            "bind": "tile.icon",
+            "size": "m",
+            "ink": "tone",
+            "keep": true,
+            "slot": "icon"
+          },
+          {
+            "kind": "column",
+            "grow": true,
+            "children": [
+              {
+                "kind": "text",
+                "bind": "design.name",
+                "size": "s",
+                "weight": "medium",
+                "lines": 1,
+                "shrink": true,
+                "slot": "name"
+              },
+              {
+                "kind": "row",
+                "space": "xs",
+                "slot": "state",
+                "keep": true,
+                "children": [
+                  {
+                    "kind": "text",
+                    "bind": "tile.stateText",
+                    "size": "s",
+                    "ink": "muted",
+                    "lines": 1,
+                    "keep": true
+                  },
+                  {
+                    "kind": "value",
+                    "bind": "climateHumidity",
+                    "size": "s",
+                    "weight": "semibold",
+                    "ink": "muted",
+                    "priority": 1
+                  },
+                  {
+                    "kind": "value",
+                    "bind": "climateTarget",
+                    "size": "s",
+                    "weight": "semibold",
+                    "ink": "muted",
+                    "priority": 2
+                  }
+                ]
+              }
+            ],
+            "keep": true
+          },
+          {
+            "kind": "text",
+            "bind": "tile.value",
+            "size": "m",
+            "weight": "semibold",
+            "lines": 1,
+            "slot": "value",
+            "keep": true
+          },
+          {
+            "kind": "button",
+            "action": "device.run",
+            "bind": "tile.primary",
+            "pad": "s",
+            "child": {
+              "kind": "row",
+              "space": "xs",
+              "align": "center",
+              "children": [
+                {
+                  "kind": "icon",
+                  "bind": "tile.primary.id",
+                  "size": "m",
+                  "keep": true
+                },
+                {
+                  "kind": "text",
+                  "bind": "tile.primary.label",
+                  "size": "s",
+                  "lines": 1,
+                  "keep": true
+                }
+              ]
+            },
+            "slot": "action",
+            "keep": true
+          }
+        ]
+      }
+    },
+    "tap": "open-device",
+    "minRenderer": 1
+  },
+  "commands": {},
+  "controls": {
+    "extra.modes": {
+      "kind": "chips",
+      "chips": [
+        {
+          "id": "heat",
+          "label": "Heat",
+          "command": {
+            "ref": {
+              "kind": "device",
+              "deviceId": 106
+            },
+            "action": "setMode",
+            "operand": {
+              "kind": "text",
+              "value": "heat"
+            }
+          }
+        },
+        {
+          "id": "cool",
+          "label": "Cool",
+          "command": {
+            "ref": {
+              "kind": "device",
+              "deviceId": 106
+            },
+            "action": "setMode",
+            "operand": {
+              "kind": "text",
+              "value": "cool"
+            }
+          }
+        },
+        {
+          "id": "auto",
+          "label": "Auto",
+          "command": {
+            "ref": {
+              "kind": "device",
+              "deviceId": 106
+            },
+            "action": "setMode",
+            "operand": {
+              "kind": "text",
+              "value": "auto"
+            }
+          }
+        }
+      ],
+      "selectedBind": "tile.secondary.modes.current"
+    },
+    "extra.setpoint": {
+      "kind": "slider",
+      "valueBind": "tile.secondary.setpoint.value",
+      "min": 10,
+      "max": 30,
+      "step": 0.5,
+      "unit": "°C",
+      "command": {
+        "ref": {
+          "kind": "device",
+          "deviceId": 106
+        },
+        "action": "setSetpoint"
+      }
+    }
+  }
+}

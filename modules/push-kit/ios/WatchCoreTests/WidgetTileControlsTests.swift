@@ -52,7 +52,7 @@ final class WidgetTileControlsTests: XCTestCase {
   func testModesAreChipsWithTheCurrentOneSelected() {
     let options = ["home", "away", "night"].map { WatchTileModeOption(value: $0, label: $0.capitalized) }
     let thermostat = tile("climate", primary: nil, secondary: [.modes(current: "home", options: options)])
-    guard case .chips(let chips, let selected)? = WidgetTileControls.controls(thermostat, languages: ["en"]).first else {
+    guard case .chips(let chips, let selected, _)? = WidgetTileControls.controls(thermostat, languages: ["en"]).first else {
       return XCTFail("expected chips")
     }
     XCTAssertEqual(chips.map(\.label), ["Home", "Away", "Night"])
@@ -107,7 +107,7 @@ final class WidgetTileControlsTests: XCTestCase {
     let alarm = tile(
       "alarm", primary: "armAway", guarded: true,
       secondary: [.modes(current: "home", options: [WatchTileModeOption(value: "home", label: "Home"), WatchTileModeOption(value: "away", label: "Away")])])
-    guard case .chips(let chips, _)? = WidgetTileControls.controls(alarm, languages: ["en"]).first else { return XCTFail("expected chips") }
+    guard case .chips(let chips, _, _)? = WidgetTileControls.controls(alarm, languages: ["en"]).first else { return XCTFail("expected chips") }
     XCTAssertTrue(chips.allSatisfy { $0.command?.guarded == true })
   }
 

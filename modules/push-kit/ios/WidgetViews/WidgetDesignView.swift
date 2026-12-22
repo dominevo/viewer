@@ -597,6 +597,8 @@ struct WidgetDrawView: View {
           }
         case .chips(let chips):
           chipRows(chips, label: label, tone: tone, toneOn: toneOn)
+        case .slider(let fraction, let text, _):
+          sliderBar(fraction: fraction, text: text, label: label, tone: tone)
         }
       }
     }
@@ -613,6 +615,22 @@ struct WidgetDrawView: View {
           ForEach(lines[line].indices, id: \.self) { control(lines[line][$0], side: label + 4, label: label, tone: tone, toneOn: toneOn) }
         }
       }
+    }
+  }
+
+  /// A level slider, read only: the track, the fill to the value and the value. Without a value (the device has no read path
+  /// for it) the track is empty and the text is the dash, so the bar never claims a number nobody read.
+  private func sliderBar(fraction: Double?, text: String?, label: CGFloat, tone: DrawInk) -> some View {
+    HStack(spacing: 6) {
+      GeometryReader { box in
+        ZStack(alignment: .leading) {
+          Capsule().fill(palette.border.swiftUI)
+          if let fraction { Capsule().fill(color(tone)).frame(width: max(box.size.height, box.size.width * fraction)) }
+        }
+      }
+      .frame(height: 6)
+      Text(text ?? WidgetFormatter.dash).font(.system(size: label, weight: .semibold).monospacedDigit())
+        .foregroundStyle(palette.foregroundMuted.swiftUI).lineLimit(1)
     }
   }
 

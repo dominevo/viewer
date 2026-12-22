@@ -400,6 +400,7 @@ public struct WidgetInterpreter {
 
   func resolve(_ node: WidgetNode, item: WidgetItem?) -> WidgetDraw {
     switch node {
+    case .tagged(_, let inner): return resolve(inner, item: item)
     case .stack(let axis, let space, let align, let boxed, let children):
       return .stack(axis: axis, space: space, align: align, box: box(boxed, item: item), children: resolved(children, item: item))
     case .grid(let cols, let space, let boxed, let children):
@@ -581,9 +582,25 @@ public struct WidgetInterpreter {
     case .controls(let found)?:
       drawn = found.map { control in
         switch control {
-        case .buttons(let buttons): return .buttons(buttons.map { button($0, selected: $0.selected) })
+        case .buttons(let buttons):
+          return .buttons(
+            buttons.map { source in
+              var on = source.selected
+              if let flag = source.selectedBind, case .flag(true)? = field(flag, item: item) { on = true }
+              return button(source, selected: on)
+            })
         case .stepper(let minus, let value, let plus): return .stepper(minus: button(minus), value: value, plus: button(plus))
-        case .chips(let chips, let selected): return .chips(chips.map { button($0, selected: $0.selected || $0.id == selected) })
+        case .chips(let chips, let selected, let selectedBind):
+          let current = selectedBind.flatMap { field($0, item: item) }.flatMap { value -> String? in
+            if case .text(let word) = value { return word }
+            return nil
+          }
+          return .chips(
+            chips.map { chip in
+              button(chip, selected: chip.selected || chip.id == selected || (current != nil && chip.id == current))
+            })
+        case .slider(let valueBind, let min, let max, _, let unit, let command):
+          return slider(valueBind, min: min, max: max, unit: unit, command: command, item: item)
         }
       }
     case nil: break
@@ -593,6 +610,17 @@ public struct WidgetInterpreter {
       }
     }
     return .controls(drawn, size: size, tone: ink(.tone, item: item), toneOn: ink(.toneOn, item: item))
+  }
+
+  /// A level slider: the fraction and the text of the value its bind reads. No bind, or a bind that reads no number, is the
+  /// placeholder (nil fraction and text): the strip never shows a value nobody read.
+  private func slider(_ bind: String?, min: Double, max: Double, unit: String, command: WidgetCommand, item: WidgetItem?) -> DrawControl {
+    guard let bind, case .number(let value)? = field(bind, item: item), max > min else {
+      return .slider(fraction: nil, text: nil, command: command)
+    }
+    let fraction = Swift.min(Swift.max((value - min) / (max - min), 0), 1)
+    let shown = WidgetFormatter.number(value, precision: nil, locale: locale)
+    return .slider(fraction: fraction, text: unit.isEmpty ? shown : "\(shown) \(unit)", command: command)
   }
 
   private func list(

@@ -1,0 +1,372 @@
+{
+  "tile": {
+    "v": 1,
+    "ref": {
+      "kind": "device",
+      "deviceId": 105
+    },
+    "authority": 105,
+    "kind": "sensor-measurement",
+    "role": "temperature",
+    "shape": "square",
+    "state": "ok",
+    "tone": "neutral",
+    "animation": "none",
+    "glyph": "light",
+    "icon": "lightbulb",
+    "iconOverridden": false,
+    "name": "Room 2",
+    "stateText": {
+      "key": "vocab:test.Normal",
+      "params": {},
+      "text": "Normal"
+    },
+    "value": {
+      "key": "vocab:test.21-4-",
+      "params": {},
+      "text": "21.4°"
+    },
+    "stateAssumed": false,
+    "primary": null,
+    "primaryGated": false,
+    "secondary": [],
+    "guarded": false,
+    "talk": false,
+    "at": 1700000000000
+  },
+  "design": {
+    "version": 2,
+    "id": "device-105",
+    "name": "Room 2",
+    "place": "home",
+    "families": [
+      "s",
+      "m",
+      "l",
+      "row"
+    ],
+    "sources": [
+      {
+        "key": "tile",
+        "kind": "device-tiles",
+        "deviceIds": [
+          105
+        ],
+        "limit": 1
+      },
+      {
+        "key": "humidity",
+        "kind": "device",
+        "deviceId": 105,
+        "cap": "humidity-sensor",
+        "path": "humidity",
+        "label": "Humidity",
+        "format": {
+          "unit": "%"
+        }
+      },
+      {
+        "key": "battery",
+        "kind": "device",
+        "deviceId": 105,
+        "cap": "battery",
+        "path": "level",
+        "label": "Battery",
+        "format": {
+          "unit": "%"
+        }
+      },
+      {
+        "key": "signal",
+        "kind": "device",
+        "deviceId": 105,
+        "cap": "network-link",
+        "path": "signal",
+        "label": "Signal",
+        "format": {
+          "unit": "%"
+        }
+      }
+    ],
+    "style": {
+      "category": "sensor-measurement"
+    },
+    "sizes": {
+      "s": {
+        "kind": "column",
+        "pad": "s",
+        "space": "xs",
+        "children": [
+          {
+            "kind": "row",
+            "align": "center",
+            "space": "s",
+            "children": [
+              {
+                "kind": "icon",
+                "bind": "tile.icon",
+                "size": "l",
+                "ink": "tone",
+                "keep": true
+              },
+              {
+                "kind": "spacer",
+                "keep": true
+              }
+            ],
+            "keep": true
+          },
+          {
+            "kind": "text",
+            "bind": "tile.value",
+            "size": "m",
+            "weight": "semibold",
+            "lines": 1,
+            "shrink": true,
+            "keep": true
+          },
+          {
+            "kind": "text",
+            "bind": "tile.stateText",
+            "size": "s",
+            "ink": "muted",
+            "lines": 1,
+            "shrink": true,
+            "keep": true
+          },
+          {
+            "kind": "text",
+            "bind": "design.name",
+            "size": "s",
+            "weight": "medium",
+            "lines": 1,
+            "shrink": true
+          }
+        ]
+      },
+      "m": {
+        "kind": "column",
+        "pad": "m",
+        "space": "s",
+        "children": [
+          {
+            "kind": "row",
+            "align": "center",
+            "space": "s",
+            "children": [
+              {
+                "kind": "icon",
+                "bind": "tile.icon",
+                "size": "l",
+                "ink": "tone",
+                "keep": true
+              },
+              {
+                "kind": "column",
+                "grow": true,
+                "children": [
+                  {
+                    "kind": "text",
+                    "bind": "design.name",
+                    "size": "s",
+                    "weight": "medium",
+                    "lines": 1,
+                    "shrink": true
+                  },
+                  {
+                    "kind": "text",
+                    "bind": "tile.value",
+                    "size": "m",
+                    "weight": "semibold",
+                    "lines": 1,
+                    "shrink": true,
+                    "keep": true
+                  },
+                  {
+                    "kind": "text",
+                    "bind": "tile.stateText",
+                    "size": "s",
+                    "ink": "muted",
+                    "lines": 1,
+                    "shrink": true,
+                    "keep": true
+                  }
+                ],
+                "keep": true
+              }
+            ],
+            "keep": true
+          },
+          {
+            "kind": "value",
+            "bind": "humidity",
+            "size": "s",
+            "weight": "semibold",
+            "priority": 1
+          }
+        ]
+      },
+      "l": {
+        "kind": "column",
+        "pad": "m",
+        "space": "s",
+        "children": [
+          {
+            "kind": "row",
+            "align": "center",
+            "space": "s",
+            "children": [
+              {
+                "kind": "icon",
+                "bind": "tile.icon",
+                "size": "l",
+                "ink": "tone",
+                "keep": true
+              },
+              {
+                "kind": "column",
+                "grow": true,
+                "children": [
+                  {
+                    "kind": "text",
+                    "bind": "design.name",
+                    "size": "s",
+                    "weight": "medium",
+                    "lines": 1,
+                    "shrink": true
+                  },
+                  {
+                    "kind": "text",
+                    "bind": "tile.value",
+                    "size": "xl",
+                    "weight": "semibold",
+                    "lines": 1,
+                    "shrink": true,
+                    "keep": true
+                  },
+                  {
+                    "kind": "text",
+                    "bind": "tile.stateText",
+                    "size": "s",
+                    "ink": "muted",
+                    "lines": 1,
+                    "shrink": true,
+                    "keep": true
+                  }
+                ],
+                "keep": true
+              }
+            ],
+            "keep": true
+          },
+          {
+            "kind": "value",
+            "bind": "humidity",
+            "size": "s",
+            "weight": "semibold",
+            "priority": 1
+          },
+          {
+            "kind": "value",
+            "bind": "battery",
+            "size": "s",
+            "weight": "semibold",
+            "priority": 2
+          },
+          {
+            "kind": "value",
+            "bind": "signal",
+            "size": "s",
+            "weight": "semibold",
+            "priority": 3
+          }
+        ]
+      },
+      "row": {
+        "kind": "row",
+        "align": "center",
+        "space": "s",
+        "pad": "s",
+        "children": [
+          {
+            "kind": "icon",
+            "bind": "tile.icon",
+            "size": "m",
+            "ink": "tone",
+            "keep": true,
+            "slot": "icon"
+          },
+          {
+            "kind": "column",
+            "grow": true,
+            "children": [
+              {
+                "kind": "text",
+                "bind": "design.name",
+                "size": "s",
+                "weight": "medium",
+                "lines": 1,
+                "shrink": true,
+                "slot": "name"
+              },
+              {
+                "kind": "row",
+                "space": "xs",
+                "slot": "state",
+                "keep": true,
+                "children": [
+                  {
+                    "kind": "text",
+                    "bind": "tile.stateText",
+                    "size": "s",
+                    "ink": "muted",
+                    "lines": 1,
+                    "keep": true
+                  },
+                  {
+                    "kind": "value",
+                    "bind": "humidity",
+                    "size": "s",
+                    "weight": "semibold",
+                    "ink": "muted",
+                    "priority": 1
+                  },
+                  {
+                    "kind": "value",
+                    "bind": "battery",
+                    "size": "s",
+                    "weight": "semibold",
+                    "ink": "muted",
+                    "priority": 2
+                  },
+                  {
+                    "kind": "value",
+                    "bind": "signal",
+                    "size": "s",
+                    "weight": "semibold",
+                    "ink": "muted",
+                    "priority": 3
+                  }
+                ]
+              }
+            ],
+            "keep": true
+          },
+          {
+            "kind": "text",
+            "bind": "tile.value",
+            "size": "m",
+            "weight": "semibold",
+            "lines": 1,
+            "slot": "value",
+            "keep": true
+          }
+        ]
+      }
+    },
+    "tap": "open-device",
+    "minRenderer": 1
+  },
+  "commands": {},
+  "controls": {}
+}

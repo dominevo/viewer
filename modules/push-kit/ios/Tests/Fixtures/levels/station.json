@@ -1,0 +1,693 @@
+{
+  "tile": {
+    "v": 1,
+    "ref": {
+      "kind": "device",
+      "deviceId": 107
+    },
+    "authority": 107,
+    "kind": "weather",
+    "role": "station",
+    "shape": "square",
+    "state": "ok",
+    "tone": "neutral",
+    "animation": "none",
+    "glyph": "light",
+    "icon": "lightbulb",
+    "iconOverridden": false,
+    "name": "Weather station",
+    "stateText": {
+      "key": "vocab:test.Dry",
+      "params": {},
+      "text": "Dry"
+    },
+    "value": {
+      "key": "vocab:test.18-2-",
+      "params": {},
+      "text": "18.2°"
+    },
+    "stateAssumed": false,
+    "primary": null,
+    "primaryGated": false,
+    "secondary": [],
+    "guarded": false,
+    "talk": false,
+    "at": 1700000000000
+  },
+  "design": {
+    "version": 2,
+    "id": "device-107",
+    "name": "Weather station",
+    "place": "home",
+    "families": [
+      "s",
+      "m",
+      "l",
+      "row"
+    ],
+    "sources": [
+      {
+        "key": "tile",
+        "kind": "device-tiles",
+        "deviceIds": [
+          107
+        ],
+        "limit": 1
+      },
+      {
+        "key": "windSpeed",
+        "kind": "device",
+        "deviceId": 107,
+        "cap": "weather-station",
+        "path": "windSpeed",
+        "label": "Wind",
+        "format": {
+          "unit": "m/s"
+        }
+      },
+      {
+        "key": "windGust",
+        "kind": "device",
+        "deviceId": 107,
+        "cap": "weather-station",
+        "path": "windGust",
+        "label": "Gust",
+        "format": {
+          "unit": "m/s"
+        }
+      },
+      {
+        "key": "rainRate",
+        "kind": "device",
+        "deviceId": 107,
+        "cap": "weather-station",
+        "path": "rainRate",
+        "label": "Rate",
+        "format": {
+          "unit": "mm/h"
+        }
+      },
+      {
+        "key": "rainDaily",
+        "kind": "device",
+        "deviceId": 107,
+        "cap": "weather-station",
+        "path": "rainDaily",
+        "label": "Today",
+        "format": {
+          "unit": "mm"
+        }
+      },
+      {
+        "key": "pressure",
+        "kind": "device",
+        "deviceId": 107,
+        "cap": "weather-station",
+        "path": "pressure",
+        "label": "Pressure",
+        "format": {
+          "unit": "hPa"
+        }
+      },
+      {
+        "key": "stationHumidity",
+        "kind": "device",
+        "deviceId": 107,
+        "cap": "weather-station",
+        "path": "humidity",
+        "label": "Humidity",
+        "format": {
+          "unit": "%"
+        }
+      },
+      {
+        "key": "uv",
+        "kind": "device",
+        "deviceId": 107,
+        "cap": "weather-station",
+        "path": "uv",
+        "label": "UV",
+        "format": {
+          "unit": "index"
+        }
+      },
+      {
+        "key": "solarRadiation",
+        "kind": "device",
+        "deviceId": 107,
+        "cap": "weather-station",
+        "path": "solarRadiation",
+        "label": "Radiation",
+        "format": {
+          "unit": "W/m²"
+        }
+      }
+    ],
+    "style": {
+      "category": "weather"
+    },
+    "sizes": {
+      "s": {
+        "kind": "column",
+        "pad": "s",
+        "space": "xs",
+        "children": [
+          {
+            "kind": "row",
+            "align": "center",
+            "space": "s",
+            "children": [
+              {
+                "kind": "icon",
+                "bind": "tile.icon",
+                "size": "l",
+                "ink": "tone",
+                "keep": true
+              },
+              {
+                "kind": "spacer",
+                "keep": true
+              }
+            ],
+            "keep": true
+          },
+          {
+            "kind": "text",
+            "bind": "tile.value",
+            "size": "m",
+            "weight": "semibold",
+            "lines": 1,
+            "shrink": true,
+            "keep": true
+          },
+          {
+            "kind": "text",
+            "bind": "tile.stateText",
+            "size": "s",
+            "ink": "muted",
+            "lines": 1,
+            "shrink": true,
+            "keep": true
+          },
+          {
+            "kind": "text",
+            "bind": "design.name",
+            "size": "s",
+            "weight": "medium",
+            "lines": 1,
+            "shrink": true
+          }
+        ]
+      },
+      "m": {
+        "kind": "column",
+        "pad": "m",
+        "space": "s",
+        "children": [
+          {
+            "kind": "row",
+            "align": "center",
+            "space": "s",
+            "children": [
+              {
+                "kind": "icon",
+                "bind": "tile.icon",
+                "size": "l",
+                "ink": "tone",
+                "keep": true
+              },
+              {
+                "kind": "column",
+                "grow": true,
+                "children": [
+                  {
+                    "kind": "text",
+                    "bind": "design.name",
+                    "size": "s",
+                    "weight": "medium",
+                    "lines": 1,
+                    "shrink": true
+                  },
+                  {
+                    "kind": "text",
+                    "bind": "tile.value",
+                    "size": "m",
+                    "weight": "semibold",
+                    "lines": 1,
+                    "shrink": true,
+                    "keep": true
+                  },
+                  {
+                    "kind": "text",
+                    "bind": "tile.stateText",
+                    "size": "s",
+                    "ink": "muted",
+                    "lines": 1,
+                    "shrink": true,
+                    "keep": true
+                  }
+                ],
+                "keep": true
+              }
+            ],
+            "keep": true
+          },
+          {
+            "kind": "column",
+            "space": "xs",
+            "children": [
+              {
+                "kind": "text",
+                "text": "Wind",
+                "size": "s",
+                "weight": "semibold",
+                "ink": "muted",
+                "lines": 1,
+                "keep": true
+              },
+              {
+                "kind": "row",
+                "space": "s",
+                "align": "center",
+                "children": [
+                  {
+                    "kind": "text",
+                    "text": "Wind",
+                    "size": "s",
+                    "ink": "muted",
+                    "lines": 1,
+                    "keep": true
+                  },
+                  {
+                    "kind": "spacer",
+                    "keep": true
+                  },
+                  {
+                    "kind": "value",
+                    "bind": "windSpeed",
+                    "size": "s",
+                    "weight": "semibold",
+                    "keep": true
+                  }
+                ],
+                "priority": 1
+              },
+              {
+                "kind": "row",
+                "space": "s",
+                "align": "center",
+                "children": [
+                  {
+                    "kind": "text",
+                    "text": "Gust",
+                    "size": "s",
+                    "ink": "muted",
+                    "lines": 1,
+                    "keep": true
+                  },
+                  {
+                    "kind": "spacer",
+                    "keep": true
+                  },
+                  {
+                    "kind": "value",
+                    "bind": "windGust",
+                    "size": "s",
+                    "weight": "semibold",
+                    "keep": true
+                  }
+                ],
+                "priority": 2
+              }
+            ],
+            "priority": 1
+          }
+        ]
+      },
+      "l": {
+        "kind": "column",
+        "pad": "m",
+        "space": "s",
+        "children": [
+          {
+            "kind": "row",
+            "align": "center",
+            "space": "s",
+            "children": [
+              {
+                "kind": "icon",
+                "bind": "tile.icon",
+                "size": "l",
+                "ink": "tone",
+                "keep": true
+              },
+              {
+                "kind": "column",
+                "grow": true,
+                "children": [
+                  {
+                    "kind": "text",
+                    "bind": "design.name",
+                    "size": "s",
+                    "weight": "medium",
+                    "lines": 1,
+                    "shrink": true
+                  },
+                  {
+                    "kind": "text",
+                    "bind": "tile.value",
+                    "size": "xl",
+                    "weight": "semibold",
+                    "lines": 1,
+                    "shrink": true,
+                    "keep": true
+                  },
+                  {
+                    "kind": "text",
+                    "bind": "tile.stateText",
+                    "size": "s",
+                    "ink": "muted",
+                    "lines": 1,
+                    "shrink": true,
+                    "keep": true
+                  }
+                ],
+                "keep": true
+              }
+            ],
+            "keep": true
+          },
+          {
+            "kind": "column",
+            "space": "xs",
+            "children": [
+              {
+                "kind": "text",
+                "text": "Wind",
+                "size": "s",
+                "weight": "semibold",
+                "ink": "muted",
+                "lines": 1,
+                "keep": true
+              },
+              {
+                "kind": "row",
+                "space": "s",
+                "align": "center",
+                "children": [
+                  {
+                    "kind": "text",
+                    "text": "Wind",
+                    "size": "s",
+                    "ink": "muted",
+                    "lines": 1,
+                    "keep": true
+                  },
+                  {
+                    "kind": "spacer",
+                    "keep": true
+                  },
+                  {
+                    "kind": "value",
+                    "bind": "windSpeed",
+                    "size": "s",
+                    "weight": "semibold",
+                    "keep": true
+                  }
+                ],
+                "priority": 1
+              },
+              {
+                "kind": "row",
+                "space": "s",
+                "align": "center",
+                "children": [
+                  {
+                    "kind": "text",
+                    "text": "Gust",
+                    "size": "s",
+                    "ink": "muted",
+                    "lines": 1,
+                    "keep": true
+                  },
+                  {
+                    "kind": "spacer",
+                    "keep": true
+                  },
+                  {
+                    "kind": "value",
+                    "bind": "windGust",
+                    "size": "s",
+                    "weight": "semibold",
+                    "keep": true
+                  }
+                ],
+                "priority": 2
+              }
+            ],
+            "priority": 1
+          },
+          {
+            "kind": "column",
+            "space": "xs",
+            "children": [
+              {
+                "kind": "text",
+                "text": "Rain",
+                "size": "s",
+                "weight": "semibold",
+                "ink": "muted",
+                "lines": 1,
+                "keep": true
+              },
+              {
+                "kind": "row",
+                "space": "s",
+                "align": "center",
+                "children": [
+                  {
+                    "kind": "text",
+                    "text": "Rate",
+                    "size": "s",
+                    "ink": "muted",
+                    "lines": 1,
+                    "keep": true
+                  },
+                  {
+                    "kind": "spacer",
+                    "keep": true
+                  },
+                  {
+                    "kind": "value",
+                    "bind": "rainRate",
+                    "size": "s",
+                    "weight": "semibold",
+                    "keep": true
+                  }
+                ],
+                "priority": 1
+              },
+              {
+                "kind": "row",
+                "space": "s",
+                "align": "center",
+                "children": [
+                  {
+                    "kind": "text",
+                    "text": "Today",
+                    "size": "s",
+                    "ink": "muted",
+                    "lines": 1,
+                    "keep": true
+                  },
+                  {
+                    "kind": "spacer",
+                    "keep": true
+                  },
+                  {
+                    "kind": "value",
+                    "bind": "rainDaily",
+                    "size": "s",
+                    "weight": "semibold",
+                    "keep": true
+                  }
+                ],
+                "priority": 2
+              }
+            ],
+            "priority": 2
+          },
+          {
+            "kind": "value",
+            "bind": "pressure",
+            "size": "s",
+            "weight": "semibold",
+            "priority": 3
+          },
+          {
+            "kind": "value",
+            "bind": "stationHumidity",
+            "size": "s",
+            "weight": "semibold",
+            "priority": 4
+          },
+          {
+            "kind": "column",
+            "space": "xs",
+            "children": [
+              {
+                "kind": "text",
+                "text": "Sun",
+                "size": "s",
+                "weight": "semibold",
+                "ink": "muted",
+                "lines": 1,
+                "keep": true
+              },
+              {
+                "kind": "row",
+                "space": "s",
+                "align": "center",
+                "children": [
+                  {
+                    "kind": "text",
+                    "text": "UV",
+                    "size": "s",
+                    "ink": "muted",
+                    "lines": 1,
+                    "keep": true
+                  },
+                  {
+                    "kind": "spacer",
+                    "keep": true
+                  },
+                  {
+                    "kind": "value",
+                    "bind": "uv",
+                    "size": "s",
+                    "weight": "semibold",
+                    "keep": true
+                  }
+                ],
+                "priority": 1
+              },
+              {
+                "kind": "row",
+                "space": "s",
+                "align": "center",
+                "children": [
+                  {
+                    "kind": "text",
+                    "text": "Radiation",
+                    "size": "s",
+                    "ink": "muted",
+                    "lines": 1,
+                    "keep": true
+                  },
+                  {
+                    "kind": "spacer",
+                    "keep": true
+                  },
+                  {
+                    "kind": "value",
+                    "bind": "solarRadiation",
+                    "size": "s",
+                    "weight": "semibold",
+                    "keep": true
+                  }
+                ],
+                "priority": 2
+              }
+            ],
+            "priority": 5
+          }
+        ]
+      },
+      "row": {
+        "kind": "row",
+        "align": "center",
+        "space": "s",
+        "pad": "s",
+        "children": [
+          {
+            "kind": "icon",
+            "bind": "tile.icon",
+            "size": "m",
+            "ink": "tone",
+            "keep": true,
+            "slot": "icon"
+          },
+          {
+            "kind": "column",
+            "grow": true,
+            "children": [
+              {
+                "kind": "text",
+                "bind": "design.name",
+                "size": "s",
+                "weight": "medium",
+                "lines": 1,
+                "shrink": true,
+                "slot": "name"
+              },
+              {
+                "kind": "row",
+                "space": "xs",
+                "slot": "state",
+                "keep": true,
+                "children": [
+                  {
+                    "kind": "text",
+                    "bind": "tile.stateText",
+                    "size": "s",
+                    "ink": "muted",
+                    "lines": 1,
+                    "keep": true
+                  },
+                  {
+                    "kind": "value",
+                    "bind": "windSpeed",
+                    "size": "s",
+                    "weight": "semibold",
+                    "ink": "muted",
+                    "priority": 1
+                  },
+                  {
+                    "kind": "value",
+                    "bind": "windGust",
+                    "size": "s",
+                    "weight": "semibold",
+                    "ink": "muted",
+                    "priority": 2
+                  },
+                  {
+                    "kind": "value",
+                    "bind": "rainRate",
+                    "size": "s",
+                    "weight": "semibold",
+                    "ink": "muted",
+                    "priority": 3
+                  }
+                ]
+              }
+            ],
+            "keep": true
+          },
+          {
+            "kind": "text",
+            "bind": "tile.value",
+            "size": "m",
+            "weight": "semibold",
+            "lines": 1,
+            "slot": "value",
+            "keep": true
+          }
+        ]
+      }
+    },
+    "tap": "open-device",
+    "minRenderer": 1
+  },
+  "commands": {},
+  "controls": {}
+}

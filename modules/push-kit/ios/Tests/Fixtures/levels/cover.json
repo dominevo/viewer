@@ -1,0 +1,674 @@
+{
+  "tile": {
+    "v": 1,
+    "ref": {
+      "kind": "device",
+      "deviceId": 104
+    },
+    "authority": 104,
+    "kind": "cover",
+    "role": "blind",
+    "shape": "square",
+    "state": "open",
+    "tone": "neutral",
+    "animation": "none",
+    "glyph": "light",
+    "icon": "lightbulb",
+    "iconOverridden": false,
+    "name": "Blind",
+    "stateText": {
+      "key": "vocab:test.Open",
+      "params": {},
+      "text": "Open"
+    },
+    "value": null,
+    "stateAssumed": false,
+    "primary": {
+      "id": "close",
+      "label": {
+        "key": "vocab:test.Close",
+        "params": {},
+        "text": "Close"
+      },
+      "confirm": null,
+      "needsInput": false,
+      "local": false
+    },
+    "primaryGated": false,
+    "secondary": [
+      {
+        "type": "position",
+        "value": 70,
+        "canStop": true
+      }
+    ],
+    "guarded": false,
+    "talk": false,
+    "at": 1700000000000
+  },
+  "design": {
+    "version": 2,
+    "id": "device-104",
+    "name": "Blind",
+    "place": "home",
+    "families": [
+      "s",
+      "m",
+      "l",
+      "row"
+    ],
+    "sources": [
+      {
+        "key": "tile",
+        "kind": "device-tiles",
+        "deviceIds": [
+          104
+        ],
+        "limit": 1
+      },
+      {
+        "key": "battery",
+        "kind": "device",
+        "deviceId": 104,
+        "cap": "battery",
+        "path": "level",
+        "label": "Battery",
+        "format": {
+          "unit": "%"
+        }
+      }
+    ],
+    "style": {
+      "category": "cover"
+    },
+    "sizes": {
+      "s": {
+        "kind": "column",
+        "pad": "s",
+        "space": "xs",
+        "children": [
+          {
+            "kind": "row",
+            "align": "center",
+            "space": "s",
+            "children": [
+              {
+                "kind": "icon",
+                "bind": "tile.icon",
+                "size": "l",
+                "ink": "tone",
+                "keep": true
+              },
+              {
+                "kind": "spacer",
+                "keep": true
+              },
+              {
+                "kind": "button",
+                "action": "device.run",
+                "bind": "commands.primary.cover.open",
+                "pad": "s",
+                "child": {
+                  "kind": "row",
+                  "space": "xs",
+                  "align": "center",
+                  "children": [
+                    {
+                      "kind": "icon",
+                      "key": "arrow-up",
+                      "size": "m",
+                      "keep": true
+                    },
+                    {
+                      "kind": "text",
+                      "text": "Open",
+                      "size": "s",
+                      "lines": 1,
+                      "keep": true
+                    }
+                  ]
+                },
+                "keep": true
+              },
+              {
+                "kind": "button",
+                "action": "device.run",
+                "bind": "commands.primary.cover.stop",
+                "pad": "s",
+                "child": {
+                  "kind": "row",
+                  "space": "xs",
+                  "align": "center",
+                  "children": [
+                    {
+                      "kind": "icon",
+                      "key": "square",
+                      "size": "m",
+                      "keep": true
+                    },
+                    {
+                      "kind": "text",
+                      "text": "Stop",
+                      "size": "s",
+                      "lines": 1,
+                      "keep": true
+                    }
+                  ]
+                },
+                "keep": true
+              },
+              {
+                "kind": "button",
+                "action": "device.run",
+                "bind": "commands.primary.cover.close",
+                "pad": "s",
+                "child": {
+                  "kind": "row",
+                  "space": "xs",
+                  "align": "center",
+                  "children": [
+                    {
+                      "kind": "icon",
+                      "key": "arrow-down",
+                      "size": "m",
+                      "keep": true
+                    },
+                    {
+                      "kind": "text",
+                      "text": "Close",
+                      "size": "s",
+                      "lines": 1,
+                      "keep": true
+                    }
+                  ]
+                },
+                "keep": true
+              }
+            ],
+            "keep": true
+          },
+          {
+            "kind": "text",
+            "bind": "tile.stateText",
+            "size": "m",
+            "weight": "semibold",
+            "lines": 1,
+            "shrink": true,
+            "keep": true
+          },
+          {
+            "kind": "text",
+            "bind": "design.name",
+            "size": "s",
+            "weight": "medium",
+            "lines": 1,
+            "shrink": true
+          }
+        ]
+      },
+      "m": {
+        "kind": "column",
+        "pad": "m",
+        "space": "s",
+        "children": [
+          {
+            "kind": "row",
+            "align": "center",
+            "space": "s",
+            "children": [
+              {
+                "kind": "icon",
+                "bind": "tile.icon",
+                "size": "l",
+                "ink": "tone",
+                "keep": true
+              },
+              {
+                "kind": "column",
+                "grow": true,
+                "children": [
+                  {
+                    "kind": "text",
+                    "bind": "design.name",
+                    "size": "s",
+                    "weight": "medium",
+                    "lines": 1,
+                    "shrink": true
+                  },
+                  {
+                    "kind": "text",
+                    "bind": "tile.stateText",
+                    "size": "m",
+                    "weight": "semibold",
+                    "lines": 1,
+                    "shrink": true,
+                    "keep": true
+                  }
+                ],
+                "keep": true
+              },
+              {
+                "kind": "button",
+                "action": "device.run",
+                "bind": "commands.primary.cover.open",
+                "pad": "s",
+                "child": {
+                  "kind": "row",
+                  "space": "xs",
+                  "align": "center",
+                  "children": [
+                    {
+                      "kind": "icon",
+                      "key": "arrow-up",
+                      "size": "m",
+                      "keep": true
+                    },
+                    {
+                      "kind": "text",
+                      "text": "Open",
+                      "size": "s",
+                      "lines": 1,
+                      "keep": true
+                    }
+                  ]
+                },
+                "keep": true
+              },
+              {
+                "kind": "button",
+                "action": "device.run",
+                "bind": "commands.primary.cover.stop",
+                "pad": "s",
+                "child": {
+                  "kind": "row",
+                  "space": "xs",
+                  "align": "center",
+                  "children": [
+                    {
+                      "kind": "icon",
+                      "key": "square",
+                      "size": "m",
+                      "keep": true
+                    },
+                    {
+                      "kind": "text",
+                      "text": "Stop",
+                      "size": "s",
+                      "lines": 1,
+                      "keep": true
+                    }
+                  ]
+                },
+                "keep": true
+              },
+              {
+                "kind": "button",
+                "action": "device.run",
+                "bind": "commands.primary.cover.close",
+                "pad": "s",
+                "child": {
+                  "kind": "row",
+                  "space": "xs",
+                  "align": "center",
+                  "children": [
+                    {
+                      "kind": "icon",
+                      "key": "arrow-down",
+                      "size": "m",
+                      "keep": true
+                    },
+                    {
+                      "kind": "text",
+                      "text": "Close",
+                      "size": "s",
+                      "lines": 1,
+                      "keep": true
+                    }
+                  ]
+                },
+                "keep": true
+              }
+            ],
+            "keep": true
+          },
+          {
+            "kind": "value",
+            "bind": "battery",
+            "size": "s",
+            "weight": "semibold",
+            "priority": 1
+          }
+        ]
+      },
+      "l": {
+        "kind": "column",
+        "pad": "m",
+        "space": "s",
+        "children": [
+          {
+            "kind": "row",
+            "align": "center",
+            "space": "s",
+            "children": [
+              {
+                "kind": "icon",
+                "bind": "tile.icon",
+                "size": "l",
+                "ink": "tone",
+                "keep": true
+              },
+              {
+                "kind": "column",
+                "grow": true,
+                "children": [
+                  {
+                    "kind": "text",
+                    "bind": "design.name",
+                    "size": "s",
+                    "weight": "medium",
+                    "lines": 1,
+                    "shrink": true
+                  },
+                  {
+                    "kind": "text",
+                    "bind": "tile.stateText",
+                    "size": "xl",
+                    "weight": "semibold",
+                    "lines": 1,
+                    "shrink": true,
+                    "keep": true
+                  }
+                ],
+                "keep": true
+              }
+            ],
+            "keep": true
+          },
+          {
+            "kind": "row",
+            "space": "s",
+            "children": [
+              {
+                "kind": "button",
+                "action": "device.run",
+                "bind": "commands.primary.cover.open",
+                "pad": "s",
+                "child": {
+                  "kind": "row",
+                  "space": "xs",
+                  "align": "center",
+                  "children": [
+                    {
+                      "kind": "icon",
+                      "key": "arrow-up",
+                      "size": "m",
+                      "keep": true
+                    },
+                    {
+                      "kind": "text",
+                      "text": "Open",
+                      "size": "s",
+                      "lines": 1,
+                      "keep": true
+                    }
+                  ]
+                },
+                "keep": true
+              },
+              {
+                "kind": "button",
+                "action": "device.run",
+                "bind": "commands.primary.cover.stop",
+                "pad": "s",
+                "child": {
+                  "kind": "row",
+                  "space": "xs",
+                  "align": "center",
+                  "children": [
+                    {
+                      "kind": "icon",
+                      "key": "square",
+                      "size": "m",
+                      "keep": true
+                    },
+                    {
+                      "kind": "text",
+                      "text": "Stop",
+                      "size": "s",
+                      "lines": 1,
+                      "keep": true
+                    }
+                  ]
+                },
+                "keep": true
+              },
+              {
+                "kind": "button",
+                "action": "device.run",
+                "bind": "commands.primary.cover.close",
+                "pad": "s",
+                "child": {
+                  "kind": "row",
+                  "space": "xs",
+                  "align": "center",
+                  "children": [
+                    {
+                      "kind": "icon",
+                      "key": "arrow-down",
+                      "size": "m",
+                      "keep": true
+                    },
+                    {
+                      "kind": "text",
+                      "text": "Close",
+                      "size": "s",
+                      "lines": 1,
+                      "keep": true
+                    }
+                  ]
+                },
+                "keep": true
+              }
+            ],
+            "keep": true
+          },
+          {
+            "kind": "controls",
+            "bind": "controls.extra.position",
+            "size": "m",
+            "priority": 1
+          },
+          {
+            "kind": "value",
+            "bind": "battery",
+            "size": "s",
+            "weight": "semibold",
+            "priority": 2
+          }
+        ]
+      },
+      "row": {
+        "kind": "row",
+        "align": "center",
+        "space": "s",
+        "pad": "s",
+        "children": [
+          {
+            "kind": "icon",
+            "bind": "tile.icon",
+            "size": "m",
+            "ink": "tone",
+            "keep": true,
+            "slot": "icon"
+          },
+          {
+            "kind": "column",
+            "grow": true,
+            "children": [
+              {
+                "kind": "text",
+                "bind": "design.name",
+                "size": "s",
+                "weight": "medium",
+                "lines": 1,
+                "shrink": true,
+                "slot": "name"
+              },
+              {
+                "kind": "row",
+                "space": "xs",
+                "slot": "state",
+                "keep": true,
+                "children": [
+                  {
+                    "kind": "text",
+                    "bind": "tile.stateText",
+                    "size": "s",
+                    "ink": "muted",
+                    "lines": 1,
+                    "keep": true
+                  },
+                  {
+                    "kind": "value",
+                    "bind": "battery",
+                    "size": "s",
+                    "weight": "semibold",
+                    "ink": "muted",
+                    "priority": 1
+                  }
+                ]
+              }
+            ],
+            "keep": true
+          },
+          {
+            "kind": "button",
+            "action": "device.run",
+            "bind": "commands.primary.cover.open",
+            "pad": "s",
+            "child": {
+              "kind": "row",
+              "space": "xs",
+              "align": "center",
+              "children": [
+                {
+                  "kind": "icon",
+                  "key": "arrow-up",
+                  "size": "m",
+                  "keep": true
+                },
+                {
+                  "kind": "text",
+                  "text": "Open",
+                  "size": "s",
+                  "lines": 1,
+                  "keep": true
+                }
+              ]
+            },
+            "slot": "action",
+            "keep": true
+          },
+          {
+            "kind": "button",
+            "action": "device.run",
+            "bind": "commands.primary.cover.stop",
+            "pad": "s",
+            "child": {
+              "kind": "row",
+              "space": "xs",
+              "align": "center",
+              "children": [
+                {
+                  "kind": "icon",
+                  "key": "square",
+                  "size": "m",
+                  "keep": true
+                },
+                {
+                  "kind": "text",
+                  "text": "Stop",
+                  "size": "s",
+                  "lines": 1,
+                  "keep": true
+                }
+              ]
+            },
+            "slot": "action",
+            "keep": true
+          },
+          {
+            "kind": "button",
+            "action": "device.run",
+            "bind": "commands.primary.cover.close",
+            "pad": "s",
+            "child": {
+              "kind": "row",
+              "space": "xs",
+              "align": "center",
+              "children": [
+                {
+                  "kind": "icon",
+                  "key": "arrow-down",
+                  "size": "m",
+                  "keep": true
+                },
+                {
+                  "kind": "text",
+                  "text": "Close",
+                  "size": "s",
+                  "lines": 1,
+                  "keep": true
+                }
+              ]
+            },
+            "slot": "action",
+            "keep": true
+          }
+        ]
+      }
+    },
+    "tap": "open-device",
+    "minRenderer": 1
+  },
+  "commands": {
+    "primary.cover.open": {
+      "ref": {
+        "kind": "device",
+        "deviceId": 104
+      },
+      "action": "control:cover.open"
+    },
+    "primary.cover.stop": {
+      "ref": {
+        "kind": "device",
+        "deviceId": 104
+      },
+      "action": "control:cover.stop"
+    },
+    "primary.cover.close": {
+      "ref": {
+        "kind": "device",
+        "deviceId": 104
+      },
+      "action": "control:cover.close"
+    }
+  },
+  "controls": {
+    "extra.position": {
+      "kind": "slider",
+      "valueBind": "tile.secondary.position.value",
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "unit": "%",
+      "command": {
+        "ref": {
+          "kind": "device",
+          "deviceId": 104
+        },
+        "action": "setPosition"
+      }
+    }
+  }
+}

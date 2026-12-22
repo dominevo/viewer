@@ -16,8 +16,12 @@ public struct WidgetControlButton: Equatable, Sendable, Codable {
   /// chip. Display only: it never changes which command runs or under which slot. The viewer sets it from the tile it
   /// read; a control decoded from JSON may carry it too. False when absent.
   public let selected: Bool
+  /// The item path of the flag that says this button is the current one; the interpreter resolves it and a bind that reads
+  /// nothing leaves the button unselected.
+  public let selectedBind: String?
 
-  public init(id: String, icon: String?, label: String?, command: WidgetCommand?, selected: Bool = false) {
+  public init(id: String, icon: String?, label: String?, command: WidgetCommand?, selected: Bool = false, selectedBind: String? = nil) {
+    self.selectedBind = selectedBind
     self.id = id
     self.icon = icon
     self.label = label
@@ -25,7 +29,7 @@ public struct WidgetControlButton: Equatable, Sendable, Codable {
     self.selected = selected
   }
 
-  private enum Key: String, CodingKey { case id, icon, label, command, selected }
+  private enum Key: String, CodingKey { case id, icon, label, command, selected, selectedBind }
 
   /// A command that cannot be read drops the command (an inert button), never the button.
   public init(from decoder: Decoder) throws {
@@ -37,6 +41,7 @@ public struct WidgetControlButton: Equatable, Sendable, Codable {
     let decoded = (try? container.decodeIfPresent(WidgetCommand.self, forKey: .command)) ?? nil
     command = decoded?.stamped(slot: nil)
     selected = ((try? container.decodeIfPresent(Bool.self, forKey: .selected)) ?? nil) ?? false
+    selectedBind = (try? container.decodeIfPresent(String.self, forKey: .selectedBind)) ?? nil
   }
 
   public func encode(to encoder: Encoder) throws {
@@ -46,6 +51,7 @@ public struct WidgetControlButton: Equatable, Sendable, Codable {
     try container.encodeIfPresent(label, forKey: .label)
     try container.encodeIfPresent(command, forKey: .command)
     if selected { try container.encode(true, forKey: .selected) }
+    try container.encodeIfPresent(selectedBind, forKey: .selectedBind)
   }
 }
 
@@ -54,10 +60,14 @@ public enum WidgetControl: Equatable, Sendable, Codable {
   case buttons([WidgetControlButton])
   /// `minus`, the value as the hub formats it, `plus`.
   case stepper(minus: WidgetControlButton, value: String, plus: WidgetControlButton)
-  /// Content-sized chips; the one whose id is `selected` is filled with the tone.
-  case chips([WidgetControlButton], selected: String?)
+  /// Content-sized chips; the one whose id is `selected` is filled with the tone. `selectedBind` is the item path that reads
+  /// the id of the current one (planning#1417), used when the control carries no `selected` of its own.
+  case chips([WidgetControlButton], selected: String?, selectedBind: String? = nil)
+  /// A level slider (planning#1417): `valueBind` is the item path of the current value, absent when the device has no read
+  /// path for it, and then the slider draws a placeholder, never a made-up value.
+  case slider(valueBind: String?, min: Double, max: Double, step: Double, unit: String, command: WidgetCommand)
 
-  private enum Key: String, CodingKey { case kind, buttons, minus, value, plus, chips, selected }
+  private enum Key: String, CodingKey { case kind, buttons, minus, value, plus, chips, selected, selectedBind, valueBind, min, max, step, unit, command }
 
   /// An unknown kind or an unreadable item throws: `WidgetControlList` drops that one control and keeps the rest.
   public init(from decoder: Decoder) throws {
@@ -70,7 +80,14 @@ public enum WidgetControl: Equatable, Sendable, Codable {
         plus: try container.decode(WidgetControlButton.self, forKey: .plus))
     case "chips":
       self = .chips(
-        try container.decode([WidgetControlButton].self, forKey: .chips), selected: try container.decodeIfPresent(String.self, forKey: .selected))
+        try container.decode([WidgetControlButton].self, forKey: .chips), selected: try container.decodeIfPresent(String.self, forKey: .selected),
+        selectedBind: (try? container.decodeIfPresent(String.self, forKey: .selectedBind)) ?? nil)
+    case "slider":
+      let command = try container.decode(WidgetCommand.self, forKey: .command)
+      self = .slider(
+        valueBind: (try? container.decodeIfPresent(String.self, forKey: .valueBind)) ?? nil, min: try container.decode(Double.self, forKey: .min),
+        max: try container.decode(Double.self, forKey: .max), step: try container.decode(Double.self, forKey: .step),
+        unit: try container.decode(String.self, forKey: .unit), command: command.stamped(slot: nil))
     case let other:
       throw DecodingError.dataCorruptedError(forKey: .kind, in: container, debugDescription: "unknown control kind \(other)")
     }
@@ -87,10 +104,19 @@ public enum WidgetControl: Equatable, Sendable, Codable {
       try container.encode(minus, forKey: .minus)
       try container.encode(value, forKey: .value)
       try container.encode(plus, forKey: .plus)
-    case .chips(let chips, let selected):
+    case .chips(let chips, let selected, let selectedBind):
       try container.encode("chips", forKey: .kind)
       try container.encode(chips, forKey: .chips)
       try container.encodeIfPresent(selected, forKey: .selected)
+      try container.encodeIfPresent(selectedBind, forKey: .selectedBind)
+    case .slider(let valueBind, let min, let max, let step, let unit, let command):
+      try container.encode("slider", forKey: .kind)
+      try container.encodeIfPresent(valueBind, forKey: .valueBind)
+      try container.encode(min, forKey: .min)
+      try container.encode(max, forKey: .max)
+      try container.encode(step, forKey: .step)
+      try container.encode(unit, forKey: .unit)
+      try container.encode(command, forKey: .command)
     }
   }
 }
@@ -130,18 +156,28 @@ public struct DrawControlButton: Equatable, Sendable {
   public let label: String?
   public let command: WidgetCommand?
   public let selected: Bool
+
+  public init(id: String, icon: String?, label: String?, command: WidgetCommand?, selected: Bool) {
+    self.id = id
+    self.icon = icon
+    self.label = label
+    self.command = command
+    self.selected = selected
+  }
 }
 
 public enum DrawControl: Equatable, Sendable {
   case buttons([DrawControlButton])
   case stepper(minus: DrawControlButton, value: String, plus: DrawControlButton)
   case chips([DrawControlButton])
+  /// A level slider: `fraction` 0...1 and the value as text, both nil while the device has no value to show (a placeholder).
+  case slider(fraction: Double?, text: String?, command: WidgetCommand)
 }
 
 extension WidgetControlButton {
   /// The same button with its command stamped for the hub it was read from.
   public func stamped(slot: String?) -> WidgetControlButton {
-    WidgetControlButton(id: id, icon: icon, label: label, command: command?.stamped(slot: slot), selected: selected)
+    WidgetControlButton(id: id, icon: icon, label: label, command: command?.stamped(slot: slot), selected: selected, selectedBind: selectedBind)
   }
 }
 
@@ -151,7 +187,10 @@ extension WidgetControl {
     switch self {
     case .buttons(let buttons): return .buttons(buttons.map { $0.stamped(slot: slot) })
     case .stepper(let minus, let value, let plus): return .stepper(minus: minus.stamped(slot: slot), value: value, plus: plus.stamped(slot: slot))
-    case .chips(let chips, let selected): return .chips(chips.map { $0.stamped(slot: slot) }, selected: selected)
+    case .chips(let chips, let selected, let selectedBind):
+      return .chips(chips.map { $0.stamped(slot: slot) }, selected: selected, selectedBind: selectedBind)
+    case .slider(let valueBind, let min, let max, let step, let unit, let command):
+      return .slider(valueBind: valueBind, min: min, max: max, step: step, unit: unit, command: command.stamped(slot: slot))
     }
   }
 }

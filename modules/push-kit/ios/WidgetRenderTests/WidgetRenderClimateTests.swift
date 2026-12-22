@@ -52,7 +52,8 @@ private func describe(_ item: WidgetItem) -> String {
     switch control {
     case .buttons(let b): return "buttons(\(b.map(\.id).joined(separator: ",")))"
     case .stepper(_, let value, _): return "stepper(\(value))"
-    case .chips(let c, let selected): return "chips(\(c.map(\.id).joined(separator: ",")), selected \(selected ?? "-"))"
+    case .chips(let c, let selected, _): return "chips(\(c.map(\.id).joined(separator: ",")), selected \(selected ?? "-"))"
+    case .slider: return "slider"
     }
   }.joined(separator: " + ")
 }

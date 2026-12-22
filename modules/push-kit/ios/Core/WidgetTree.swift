@@ -230,6 +230,51 @@ extension JSONDecoder {
   }
 }
 
+/// Where a node sits in a level's Row (planning#1417): the slots the Row has, named by the hub's projector.
+public enum WidgetSlot: String, Codable, Sendable { case icon, name, state, value, action }
+
+/// What a level design says about a node's place when the room is short (planning#1417): a droppable node has a `priority`
+/// (lower = more important, ties drop from the end), a node that is never dropped says `keep`, and a Row names the `slot`
+/// a node fills. A node carries a priority or `keep`, never both (the hub's schema refuses it; so does this decoder).
+public struct WidgetNodeMeta: Equatable, Sendable {
+  public static let maxPriority = 255
+  public let priority: Int?
+  public let keep: Bool
+  public let slot: WidgetSlot?
+
+  public init(priority: Int? = nil, keep: Bool = false, slot: WidgetSlot? = nil) {
+    self.priority = priority
+    self.keep = keep
+    self.slot = slot
+  }
+
+  var isEmpty: Bool { priority == nil && !keep && slot == nil }
+
+  /// The meta a node's document says, nil when it says something the schema refuses (both words, a priority out of range, a
+  /// slot this build does not know): such a node is the notice, never half-read.
+  static func read(_ container: KeyedDecodingContainer<WidgetNode.Key>) -> WidgetNodeMeta? {
+    var priority: Int?
+    if container.contains(.priority) {
+      guard let value = try? container.decode(Int.self, forKey: .priority), (0...maxPriority).contains(value) else { return nil }
+      priority = value
+    }
+    let keep = container.token(.keep, false)
+    var slot: WidgetSlot?
+    if container.contains(.slot) {
+      guard let word = try? container.decode(WidgetSlot.self, forKey: .slot) else { return nil }
+      slot = word
+    }
+    guard !(keep && priority != nil) else { return nil }
+    return WidgetNodeMeta(priority: priority, keep: keep, slot: slot)
+  }
+
+  func encode(to container: inout KeyedEncodingContainer<WidgetNode.Key>) throws {
+    try container.encodeIfPresent(priority, forKey: .priority)
+    if keep { try container.encode(true, forKey: .keep) }
+    try container.encodeIfPresent(slot, forKey: .slot)
+  }
+}
+
 public indirect enum WidgetNode: Equatable, Sendable {
   case stack(axis: WidgetAxis, space: WidgetSpace, align: WidgetAlign, box: WidgetBox, children: [WidgetNode])
   case grid(cols: Int, space: WidgetSpace, box: WidgetBox, children: [WidgetNode])
@@ -259,18 +304,34 @@ public indirect enum WidgetNode: Equatable, Sendable {
   /// seconds of a run), laid out in lanes where they overlap, with gridline `ticks` (`at`, `label`) and a `now` marker.
   /// Every name is a bind path; nothing in it knows what the axis measures.
   case timeline(of: String, ticks: String?, from: String, to: String, now: String?, size: WidgetSize)
+  /// A node with its level meta (priority / keep / slot). Never nested, never costs a node of the budget or a level of depth:
+  /// it is the same node, with a note on how to drop it. Only a level interpreter reads the note.
+  case tagged(WidgetNodeMeta, WidgetNode)
   /// A kind this build does not know: drawn as the notice.
   case unsupported(String)
 
   enum Key: String, CodingKey {
     case kind, children, space, align, cols, of, axis, limit, item, overflow, empty, text, bind, key, size, weight, ink, inkBind
     case lines, shrink, unit, style, center, action, child, pad, fill, fillBind, soft, outline, shape, grow, dimUnless
-    case ticks, from, to, now, stretch, fillIf, width, even, showIf, marker, scale
+    case ticks, from, to, now, stretch, fillIf, width, even, showIf, marker, scale, priority, keep, slot
   }
 }
 
 extension WidgetNode: Decodable {
   public init(from decoder: Decoder) throws {
+    let plain = try WidgetNode(plain: decoder)
+    let container = try decoder.container(keyedBy: Key.self)
+    if case .unsupported = plain {
+      self = plain
+    } else if let meta = WidgetNodeMeta.read(container) {
+      self = meta.isEmpty ? plain : .tagged(meta, plain)
+    } else {
+      self = .unsupported("meta")
+    }
+  }
+
+  /// The node itself, without the level meta.
+  private init(plain decoder: Decoder) throws {
     // Without a guard (a plain decoder) the coding path still stops a runaway descent; `bounded()` does the rest.
     let state = decoder.userInfo[.widgetGuard] as? WidgetDecodeGuard
     let admitted = state?.enter() ?? (decoder.codingPath.count <= 6 * WidgetBounds.maxDepth)
@@ -382,6 +443,20 @@ extension WidgetNode: Decodable {
   }
 }
 
+extension WidgetNode {
+  /// The node without its level meta.
+  public var untagged: WidgetNode {
+    if case .tagged(_, let inner) = self { return inner }
+    return self
+  }
+
+  /// The level meta of the node; empty for a node that has none.
+  public var meta: WidgetNodeMeta {
+    if case .tagged(let meta, _) = self { return meta }
+    return WidgetNodeMeta()
+  }
+}
+
 // MARK: Bounds
 
 extension WidgetNode {
@@ -404,6 +479,9 @@ extension WidgetNode {
   }
 
   private func clamp(depth: Int, budget: inout Int, report: inout WidgetBoundsReport) -> WidgetNode? {
+    if case .tagged(let meta, let inner) = self {
+      return inner.clamp(depth: depth, budget: &budget, report: &report).map { .tagged(meta, $0) }
+    }
     guard depth <= WidgetBounds.maxDepth, budget > 0 else {
       Self.record(count, depth: depth, &report)
       return nil
@@ -453,6 +531,7 @@ extension WidgetNode {
   /// Every node of the tree, parent before children (the bounds and the specs count with it).
   public var count: Int {
     switch self {
+    case .tagged(_, let inner): return inner.count
     case .stack(_, _, _, _, let children), .grid(_, _, _, let children): return 1 + children.reduce(0) { $0 + $1.count }
     case .list(_, _, _, _, _, _, _, let item, let overflow, let empty):
       return 1 + item.count + (overflow?.count ?? 0) + (empty?.count ?? 0)
@@ -485,7 +564,14 @@ extension WidgetBox {
 extension WidgetNode: Encodable {
   public func encode(to encoder: Encoder) throws {
     var container = encoder.container(keyedBy: Key.self)
+    try encode(into: &container)
+  }
+
+  func encode(into container: inout KeyedEncodingContainer<Key>) throws {
     switch self {
+    case .tagged(let meta, let inner):
+      try inner.encode(into: &container)
+      try meta.encode(to: &container)
     case .stack(let axis, let space, let align, let box, let children):
       try container.encode(axis.rawValue, forKey: .kind)
       try container.encode(space, forKey: .space)

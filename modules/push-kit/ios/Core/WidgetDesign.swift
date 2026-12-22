@@ -8,9 +8,10 @@ import os
 // design says is a token or a key: no colour value, no point size.
 
 /// The size classes a design has a tree for. `small` / `medium` / `large` are the iPhone home screen, `s` / `m` / `l`
-/// the generic classes the web dashboard uses (`s` = `small`...), `accessory*` the lock screen and the watch.
+/// the generic classes the web dashboard uses (`s` = `small`...), `accessory*` the lock screen and the watch. `row` is the
+/// one-device level a grid cell or a list line draws (planning#1417): it has a tree of its own and no twin.
 public enum WidgetSizeClass: String, Codable, Hashable, Sendable, CaseIterable {
-  case s, m, l
+  case s, m, l, row
   case small, medium, large
   case accessoryCircular, accessoryRectangular, accessoryInline, accessoryCorner
 
@@ -433,6 +434,10 @@ public enum WidgetTap: Equatable, Sendable, Codable {
 public struct WidgetDesign: Equatable, Sendable, Identifiable {
   /// The one design version this build reads.
   public static let supportedVersion = 2
+  /// What this build can DRAW (planning#1417): a design that names a higher `minRenderer` needs a node or a bind this build
+  /// does not know, so it is kept as a notice instead of being drawn wrong. Version 2 is the level vocabulary (`row`,
+  /// `priority` / `keep` / `slot`, `valueBind` / `selectedBind`, the `tile.*` binds).
+  public static let rendererVersion = 2
 
   public let version: Int
   public let id: String
@@ -500,7 +505,7 @@ public struct WidgetDesign: Equatable, Sendable, Identifiable {
 }
 
 extension WidgetDesign: Codable {
-  private enum Key: String, CodingKey { case version, id, name, families, sources, style, sizes, tap, place }
+  private enum Key: String, CodingKey { case version, id, name, families, sources, style, sizes, tap, place, minRenderer }
 
   /// One entry that cannot be read is dropped, never the whole design.
   private struct Lenient<T: Decodable>: Decodable {
@@ -528,6 +533,9 @@ extension WidgetDesign: Codable {
     guard version == Self.supportedVersion else {
       throw DecodingError.dataCorruptedError(
         forKey: .version, in: container, debugDescription: "unsupported design version \(version)")
+    }
+    if let needed = try? container.decodeIfPresent(Int.self, forKey: .minRenderer), needed > Self.rendererVersion {
+      throw WidgetDesignRefusal.newerRenderer(needed)
     }
     self.version = version
     if let placed: WidgetPlace = container.optionalToken(.place) {
@@ -573,11 +581,14 @@ extension WidgetDesign: Codable {
 enum WidgetDesignRefusal: Error, Equatable {
   /// The place is a token this build does not know (a newer app wrote it).
   case unknownPlace(String)
+  /// The design needs a newer renderer than this build (`WidgetDesign.rendererVersion`).
+  case newerRenderer(Int)
 
   /// What the log says.
   var reason: String {
     switch self {
     case .unknownPlace(let raw): return "unknown place \(raw)"
+    case .newerRenderer(let needed): return "needs renderer \(needed)"
     }
   }
 }
