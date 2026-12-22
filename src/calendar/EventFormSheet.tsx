@@ -33,6 +33,8 @@ export interface EventFormSheetProps {
   readonly saving: boolean
   /** The hub's refusal or the transport failure, already translated. */
   readonly error: string | null
+  /** Editing only, and only when the calendar lists `delete`: a danger button asks the screen to delete. */
+  readonly onDelete?: () => void
   readonly onSave: (state: EventFormState) => void
   readonly onClose: () => void
 }
@@ -49,7 +51,7 @@ export function EventFormSheet(props: EventFormSheetProps): React.JSX.Element {
   return props.visible ? <OpenEventForm {...props} /> : <></>
 }
 
-function OpenEventForm({ initial, editing, calendars, locale, saving, error, onSave, onClose }: EventFormSheetProps): React.JSX.Element {
+function OpenEventForm({ initial, editing, calendars, locale, saving, error, onDelete, onSave, onClose }: EventFormSheetProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
@@ -93,6 +95,7 @@ function OpenEventForm({ initial, editing, calendars, locale, saving, error, onS
             {error}
           </Text>
         ) : null}
+        {editing && onDelete !== undefined ? <Button label={t('v2.common.delete')} kind="danger" onPress={onDelete} testID="calendar-form-delete" /> : null}
       </ScrollView>
       <View style={styles.actions}>
         <Button label={t('v2.common.cancel')} kind="secondary" grow onPress={onClose} />

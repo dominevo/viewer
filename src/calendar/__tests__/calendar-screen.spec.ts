@@ -75,8 +75,33 @@ describe('CalendarScreen', () => {
     expect(view.queryByTestId('calendar-detail-delete')).toBeNull()
   })
 
-  it('a delete the hub refuses is shown in the detail sheet, which stays open', async () => {
+  it('a tap on an editable event goes straight to the edit form, with Delete inside it', async () => {
+    const view = mountScreen(React.createElement(CalendarScreen), { hub: hub({}) })
+    fireEvent.click(await view.findByLabelText(/^Meeting,/))
+    expect(await view.findByTestId('calendar-form-save')).toBeTruthy()
+    expect(view.queryByTestId('calendar-detail-header')).toBeNull()
+    expect(view.getByTestId('calendar-form-delete')).toBeTruthy()
+  })
+
+  it('an event whose calendar lists only delete opens the read-only detail with Delete', async () => {
+    const view = mountScreen(React.createElement(CalendarScreen), { hub: hub({ writes: ['delete'] }) })
+    fireEvent.click(await view.findByLabelText(/^Meeting,/))
+    expect(await view.findByTestId('calendar-detail-header')).toBeTruthy()
+    expect(view.queryByTestId('calendar-form-save')).toBeNull()
+    expect(view.getByTestId('calendar-detail-delete')).toBeTruthy()
+  })
+
+  it('a delete the hub refuses is shown in the form, which stays open with what was typed', async () => {
     const view = mountScreen(React.createElement(CalendarScreen), { hub: hub({ deleteEvent: { ok: false, reason: 'source-unavailable' } }) })
+    fireEvent.click(await view.findByLabelText(/^Meeting,/))
+    fireEvent.click(await view.findByTestId('calendar-form-delete'))
+    const error = await waitFor(() => view.getByTestId('calendar-form-error'))
+    expect(error.textContent).toBe('The calendar source is not reachable right now.')
+    expect(view.getByTestId('calendar-form-save')).toBeTruthy()
+  })
+
+  it('a delete the hub refuses on a delete-only event is shown in the detail sheet, which stays open', async () => {
+    const view = mountScreen(React.createElement(CalendarScreen), { hub: hub({ writes: ['delete'], deleteEvent: { ok: false, reason: 'source-unavailable' } }) })
     fireEvent.click(await view.findByLabelText(/^Meeting,/))
     fireEvent.click(await view.findByTestId('calendar-detail-delete'))
     const error = await waitFor(() => view.getByTestId('calendar-detail-error'))
@@ -84,9 +109,24 @@ describe('CalendarScreen', () => {
     expect(view.getByTestId('calendar-detail-header')).toBeTruthy()
   })
 
-  it('an event: landing target opens that event (the Dentist is neutral, the id 101)', async () => {
+  it('an accepted delete leaves nothing open, so the screen answers again', async () => {
+    const view = mountScreen(React.createElement(CalendarScreen), { hub: hub({}) })
+    fireEvent.click(await view.findByLabelText(/^Meeting,/))
+    fireEvent.click(await view.findByTestId('calendar-form-delete'))
+    await waitFor(() => expect(view.queryByTestId('calendar-form-save')).toBeNull())
+    expect(view.queryByTestId('calendar-detail-header')).toBeNull()
+  })
+
+  it('an event: landing target opens the edit form of an editable event (the Dentist is neutral, the id 101)', async () => {
     const dentist = { id: '101', calendarId: 'hub:family', title: 'Dentist', startMs: at(14), endMs: at(15) }
     const view = mountScreen(React.createElement(CalendarScreen), { hub: { ...hub({}), 'calendarsRead.listEvents': [meeting, dentist] }, params: { target: 'event:101' } })
+    const title = await view.findByTestId('calendar-form-title')
+    expect((title as HTMLInputElement).value).toBe('Dentist')
+  })
+
+  it('an event: landing target on a read-only event opens the detail', async () => {
+    const dentist = { id: '101', calendarId: 'hub:family', title: 'Dentist', startMs: at(14), endMs: at(15) }
+    const view = mountScreen(React.createElement(CalendarScreen), { hub: { ...hub({ writes: [] }), 'calendarsRead.listEvents': [meeting, dentist] }, params: { target: 'event:101' } })
     const header = await view.findByTestId('calendar-detail-header')
     expect(header.textContent).toContain('Dentist')
   })

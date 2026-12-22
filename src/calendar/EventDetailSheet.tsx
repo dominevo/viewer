@@ -1,7 +1,7 @@
 /**
  * EventDetailSheet — one event, read first: title in its calendar's colour, the calendar, the day and hours, the place and
- * the notes. Edit and Delete appear only when this session may write AND the calendar lists the operation; otherwise a
- * line says why the event is read-only.
+ * the notes. It opens only for an event the session cannot edit (an editable one opens the form); Delete appears when
+ * the calendar lists it, and a line says why the event is read-only.
  */
 import React from 'react'
 import { ScrollView, StyleSheet, Text, View } from 'react-native'
@@ -31,17 +31,15 @@ export interface EventDetailSheetProps {
   readonly calendar: CalendarEntry | undefined
   readonly color: string
   readonly locale: string
-  readonly canEdit: boolean
   readonly canDelete: boolean
   readonly readOnlyReason: ReadOnlyReason | null
-  readonly onEdit: () => void
   readonly onDelete: () => void
   readonly onClose: () => void
   /** A refused or failed delete, already translated; the sheet stays open. */
   readonly error?: string | null
 }
 
-export function EventDetailSheet({ event, calendar, color, locale, canEdit, canDelete, readOnlyReason, onEdit, onDelete, onClose, error = null }: EventDetailSheetProps): React.JSX.Element {
+export function EventDetailSheet({ event, calendar, color, locale, canDelete, readOnlyReason, onDelete, onClose, error = null }: EventDetailSheetProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
@@ -67,10 +65,9 @@ export function EventDetailSheet({ event, calendar, color, locale, canEdit, canD
               {error}
             </Text>
           ) : null}
-          {canEdit || canDelete ? (
+          {canDelete ? (
             <View style={styles.actions}>
-              {canDelete ? <Button label={t('v2.common.delete')} kind="danger" grow onPress={onDelete} testID="calendar-detail-delete" /> : null}
-              {canEdit ? <Button label={t('v2.calendarApp.edit')} grow onPress={onEdit} testID="calendar-detail-edit" /> : null}
+              <Button label={t('v2.common.delete')} kind="danger" grow onPress={onDelete} testID="calendar-detail-delete" />
             </View>
           ) : null}
         </>

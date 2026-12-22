@@ -1,0 +1,36 @@
+/**
+ * calendar-sheet-state — which ONE top-level sheet the Calendar shows, pure. Two sibling native Modals open at once
+ * leave an invisible one over the screen on iOS, so the screen holds a single state: nothing, an event's read-only
+ * detail, or the form (new or editing). A tap on an event goes straight to the form when the session may update it.
+ */
+import { canWrite, stateFromEvent, type EventFormState } from './calendar-form-model.js'
+import type { CalendarEntry, CalendarEvent } from './calendar-types.js'
+
+export type CalendarSheet =
+  | { readonly kind: 'closed' }
+  | { readonly kind: 'detail'; readonly event: CalendarEvent }
+  | { readonly kind: 'form'; readonly initial: EventFormState; readonly editing: CalendarEvent | null }
+
+export const SHEET_CLOSED: CalendarSheet = { kind: 'closed' }
+
+/** What a tap on an event opens: the edit form when the session may update it, else the read-only detail. */
+export function sheetForEvent(event: CalendarEvent, calendar: CalendarEntry | undefined, canEditFeature: boolean): CalendarSheet {
+  if (canEditFeature && canWrite(calendar, 'update')) return { kind: 'form', initial: stateFromEvent(event), editing: event }
+  return { kind: 'detail', event }
+}
+
+export function sheetForNew(initial: EventFormState): CalendarSheet {
+  return { kind: 'form', initial, editing: null }
+}
+
+/** The event the open sheet is about, if any. */
+export function sheetEventId(sheet: CalendarSheet): string | null {
+  if (sheet.kind === 'detail') return sheet.event.id
+  if (sheet.kind === 'form') return sheet.editing?.id ?? null
+  return null
+}
+
+/** A delete answered after the person moved on must not close or blame whatever is open now. */
+export function isStillShowing(sheet: CalendarSheet, eventId: string): boolean {
+  return sheetEventId(sheet) === eventId
+}
