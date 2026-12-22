@@ -419,6 +419,16 @@ describe('CalendarScreen', () => {
         expect(titleOf(view)).toBe('Meeting moved')
         expect(view.getByTestId('calendar-form-error')).toBeTruthy()
       })
+
+      it('is dropped when the person closes the form meanwhile, so a late save opens nothing', async () => {
+        const save = deferred()
+        const view = await typedAndSaving(save)
+        fireEvent.click(view.getByText('Cancel'))
+        await waitFor(() => expect(noForm(view)).toBe(true))
+        save.resolve({ ok: true })
+        await later(600)
+        expect(noForm(view)).toBe(true)
+      })
     })
 
     describe('a sheet right after another closed', () => {

@@ -317,7 +317,7 @@ export function CalendarScreen(): React.JSX.Element {
         locale={locale}
         colorOf={colorOf}
         onOpenEvent={(event) => requestEvent(event)}
-        onClose={() => show(SHEET_CLOSED)}
+        onClose={sheets.dismiss}
       />
       <EventDetailSheet
         event={sheet.kind === 'detail' ? sheet.event : null}
@@ -329,7 +329,7 @@ export function CalendarScreen(): React.JSX.Element {
         onDelete={() => {
           if (sheet.kind === 'detail') void remove(sheet.event)
         }}
-        onClose={() => show(SHEET_CLOSED)}
+        onClose={sheets.dismiss}
         error={sheet.kind === 'detail' ? sheetError : null}
       />
       <EventFormSheet
@@ -350,7 +350,7 @@ export function CalendarScreen(): React.JSX.Element {
             : undefined
         }
         onSave={(state) => void save(state)}
-        onClose={() => show(SHEET_CLOSED)}
+        onClose={sheets.dismiss}
       />
     </View>
   )

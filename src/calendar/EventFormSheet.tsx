@@ -10,7 +10,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ActionSheet } from '../components/ui/ActionSheet.js'
 import { Button } from '../components/ui/Button.js'
 import { Row } from '../components/ui/Row.js'
-import { Section } from '../components/ui/Section.js'
 import { SheetHeader } from '../components/ui/SheetHeader.js'
 import { SheetModal } from '../components/ui/SheetModal.js'
 import { TextField } from '../components/ui/TextField.js'
@@ -81,12 +80,13 @@ function OpenEventForm({ initial, editing, calendars, locale, saving, deleting, 
       <SheetHeader title={editing ? t('v2.calendarApp.form.editTitle') : t('v2.calendarApp.form.newTitle')} onClose={onClose} />
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <TextField label={t('v2.calendarApp.form.title')} placeholder={t('v2.calendarApp.form.titlePlaceholder')} value={state.title} onChangeText={(title) => setState({ ...state, title })} testID="calendar-form-title" />
-        <Section bare>
+        {/* Plain groups, not `Section bare`: that one is `flex: 1`, which has no height inside a scroll body on the web. */}
+        <View>
           <ToggleRow label={t('v2.calendarApp.form.allDay')} value={state.allDay} onValueChange={(allDay) => setState(withAllDay(state, allDay))} />
           <Row label={t('v2.calendarApp.form.starts')} value={when(state.startMs)} onPress={() => setPicking('start')} testID="calendar-form-starts" />
           <Row label={t('v2.calendarApp.form.ends')} value={when(state.endMs)} onPress={() => setPicking('end')} testID="calendar-form-ends" last />
-        </Section>
-        <Section bare>
+        </View>
+        <View>
           <Row
             label={t('v2.calendarApp.form.calendar')}
             value={chosen?.name ?? t('v2.calendarApp.form.chooseCalendar')}
@@ -94,7 +94,7 @@ function OpenEventForm({ initial, editing, calendars, locale, saving, deleting, 
             testID="calendar-form-calendar"
             last
           />
-        </Section>
+        </View>
         {!editing && writable.length === 0 ? <Text style={[styles.note, { color: colors.foregroundMuted }]}>{t('v2.calendarApp.form.noWritable')}</Text> : null}
         <TextField label={t('v2.calendarApp.form.location')} placeholder={t('v2.calendarApp.form.location')} value={state.location} onChangeText={(location) => setState({ ...state, location })} />
         <TextField label={t('v2.calendarApp.form.notes')} placeholder={t('v2.calendarApp.form.notes')} value={state.notes} onChangeText={(notes) => setState({ ...state, notes })} />

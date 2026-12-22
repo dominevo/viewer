@@ -7,7 +7,6 @@ import React, { useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Section } from '../components/ui/Section.js'
 import { SheetHeader } from '../components/ui/SheetHeader.js'
 import { SheetModal } from '../components/ui/SheetModal.js'
 import { SwatchGrid } from '../components/ui/SwatchGrid.js'
@@ -34,7 +33,7 @@ export function CalendarsList({ calendars }: { readonly calendars: readonly Cale
   return (
     <>
       {/* save-discard: a device display preference (which calendars this phone shows, in which colour), applies at once */}
-      <Section bare>
+      <View>
         {calendars.map((calendar, index) => {
           const color = slotColor(slotFor(calendar.color, prefs.calendars[calendar.id]?.slot), colors)
           const writable = calendar.writes.length > 0
@@ -60,7 +59,7 @@ export function CalendarsList({ calendars }: { readonly calendars: readonly Cale
             />
           )
         })}
-      </Section>
+      </View>
       <Text style={[styles.caption, { color: colors.foregroundMuted }]}>{t('v2.calendarApp.onThisDevice')}</Text>
       <SheetModal
         visible={coloring !== null}

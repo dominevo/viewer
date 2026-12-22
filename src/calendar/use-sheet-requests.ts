@@ -33,8 +33,10 @@ export interface SheetRequests {
   readonly sheet: CalendarSheet
   readonly sheetError: string | null
   readonly setSheetError: (message: string | null) => void
-  /** Close or swap at once (the sheet's own Close, a finished write). Not a request. */
+  /** Swap at once, for a finished write: a request made while it was being written still opens. Not a request. */
   readonly show: (next: CalendarSheet) => void
+  /** The person closed the sheet: closes it and drops whatever was still waiting to open. */
+  readonly dismiss: () => void
   readonly requestEvent: (event: CalendarEvent) => void
   readonly requestSheet: (next: CalendarSheet) => void
   /** The person did something else: whatever is still waiting to open is dropped. */
@@ -138,6 +140,11 @@ export function useSheetRequests(deps: SheetRequestDeps): SheetRequests {
     queued.current = null
   }, [])
 
+  const dismiss = useCallback(() => {
+    supersede()
+    show(SHEET_CLOSED)
+  }, [show, supersede])
+
   const track = useCallback(<T>(write: Promise<T>): Promise<T> => {
     const settled = write.then(noop, noop)
     const entry = { settled, instance: instanceRef.current }
@@ -169,6 +176,7 @@ export function useSheetRequests(deps: SheetRequestDeps): SheetRequests {
     sheetError,
     setSheetError,
     show,
+    dismiss,
     requestEvent,
     requestSheet,
     supersede,
