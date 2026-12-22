@@ -19,6 +19,8 @@
 export const KIT_FILE_MAX_BYTES = 1024 * 1024
 /** One app's (hub, user, namespace) files together, in UTF-8 bytes. */
 export const KIT_FILES_MAX_TOTAL_BYTES = 20 * 1024 * 1024
+/** How many files one app may keep. */
+export const KIT_FILES_MAX_COUNT = 1000
 /** A file name from the app, in UTF-8 bytes. */
 export const KIT_FILE_NAME_MAX_BYTES = 80
 const NAMESPACE_MAX_BYTES = 40
@@ -47,6 +49,8 @@ export interface KitFilesFs {
   move: (from: string, to: string) => Promise<void>
   /** Deletes a file; a file that is not there is not an error. */
   remove: (path: string) => Promise<void>
+  /** Free space on the device, in bytes. */
+  freeBytes: () => Promise<number>
 }
 
 export type KitFilesUnavailableWhy = 'no-scope' | 'no-file-system' | 'invalid-namespace'
@@ -62,6 +66,8 @@ export type KitFileFailure =
   | { readonly ok: false; readonly reason: 'invalid-name'; readonly why: KitFileInvalidNameWhy }
   | { readonly ok: false; readonly reason: 'too-large'; readonly bytes: number; readonly limitBytes: number }
   | { readonly ok: false; readonly reason: 'quota-exceeded'; readonly bytes: number; readonly usedBytes: number; readonly limitBytes: number }
+  | { readonly ok: false; readonly reason: 'invalid-text' }
+  | { readonly ok: false; readonly reason: 'too-many-files'; readonly count: number; readonly limit: number }
   | { readonly ok: false; readonly reason: 'disk-full' }
   | { readonly ok: false; readonly reason: 'io-error'; readonly message: string }
 
@@ -169,12 +175,28 @@ export class KeyedMutex {
   }
 }
 
-const DISK_FULL = /ENOSPC|no space left|disk full|out of space|not enough space|insufficient storage|NSFileWriteOutOfSpace|\b640\b/i
+const DISK_FULL = /ENOSPC|no space left|disk full|out of space|not enough space|insufficient storage|NSFileWriteOutOfSpace/i
 
-/** An I/O error as the typed answer: out of space is its own kind. */
+/** An I/O error as the typed answer: out of space is its own kind when the error says so. */
 export function classifyIoError(error: unknown): KitFileFailure {
   const message = error instanceof Error ? error.message : String(error)
   return DISK_FULL.test(message) ? { ok: false, reason: 'disk-full' } : { ok: false, reason: 'io-error', message }
+}
+
+/**
+ * A failed write. The iOS module words every failed write "File … is not writable", whatever the cause,
+ * so when the error does not say out of space the free space decides: below what the write needed is
+ * `disk-full`. A free-space read that fails leaves the I/O error as it was.
+ */
+async function classifyWriteError(error: unknown, neededBytes: number, fs: KitFilesFs): Promise<KitFileFailure> {
+  const first = classifyIoError(error)
+  if (first.reason === 'disk-full') return first
+  try {
+    if ((await fs.freeBytes()) < neededBytes) return { ok: false, reason: 'disk-full' }
+  } catch {
+    // the cause stays unknown: the original error is the answer
+  }
+  return first
 }
 
 export interface KitFilesDeps {
@@ -220,8 +242,12 @@ export function createKitFiles(deps: KitFilesDeps, scope: KitFilesScope | null, 
     for (const entry of entries) {
       if (!entry.startsWith(TEMP_PREFIX)) continue
       try {
-        if (entry.startsWith(BACKUP_PREFIX) && !present.has(entry.slice(BACKUP_PREFIX.length))) {
-          await fs.move(`${dir}${entry}`, `${dir}${entry.slice(BACKUP_PREFIX.length)}`)
+        if (entry.startsWith(BACKUP_PREFIX)) {
+          const finalName = entry.slice(BACKUP_PREFIX.length)
+          // the listing alone is not proof the file is gone: ask, and leave the backup when that cannot be answered
+          const finalInfo = present.has(finalName) ? { exists: true } : await fs.stat(`${dir}${finalName}`)
+          if (finalInfo.exists) await fs.remove(`${dir}${entry}`)
+          else await fs.move(`${dir}${entry}`, `${dir}${finalName}`)
         } else await fs.remove(`${dir}${entry}`)
       } catch {
         // kept for the next operation to retry; it is invisible until then
@@ -243,22 +269,24 @@ export function createKitFiles(deps: KitFilesDeps, scope: KitFilesScope | null, 
     return files.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
   }
 
-  const guarded = async <T>(task: () => Promise<T>): Promise<T | KitFileFailure> => {
+  const guarded = async <T>(task: () => Promise<T>, classify: (error: unknown) => Promise<KitFileFailure> = async (error) => classifyIoError(error)): Promise<T | KitFileFailure> => {
     try {
       return await task()
     } catch (error) {
-      return classifyIoError(error)
+      return classify(error)
     }
   }
 
   const write = async (name: string, text: string): Promise<KitFileWriteResult> => {
     const invalid = invalidNameReason(name)
     if (invalid !== null) return { ok: false, reason: 'invalid-name', why: invalid }
+    if (hasLoneSurrogate(text)) return { ok: false, reason: 'invalid-text' }
     const bytes = utf8ByteLength(text)
     if (bytes > KIT_FILE_MAX_BYTES) return { ok: false, reason: 'too-large', bytes, limitBytes: KIT_FILE_MAX_BYTES }
     return serial(() =>
       guarded(async (): Promise<KitFileWriteResult> => {
         const files = await scan()
+        if (!files.some((f) => f.name === name) && files.length >= KIT_FILES_MAX_COUNT) return { ok: false, reason: 'too-many-files', count: files.length, limit: KIT_FILES_MAX_COUNT }
         const usedBytes = files.filter((f) => f.name !== name).reduce((sum, f) => sum + f.bytes, 0)
         if (usedBytes + bytes > KIT_FILES_MAX_TOTAL_BYTES) {
           return { ok: false, reason: 'quota-exceeded', bytes, usedBytes, limitBytes: KIT_FILES_MAX_TOTAL_BYTES }
@@ -283,7 +311,7 @@ export function createKitFiles(deps: KitFilesDeps, scope: KitFilesScope | null, 
         }
         await fs.remove(backupPath).catch(() => undefined)
         return { ok: true, bytes }
-      }),
+      }, (error) => classifyWriteError(error, bytes, fs)),
     )
   }
 
@@ -310,6 +338,8 @@ export function createKitFiles(deps: KitFilesDeps, scope: KitFilesScope | null, 
       guarded(async (): Promise<KitFileRemoveResult> => {
         await sweep()
         const info = await fs.stat(pathOf(name))
+        // the backup first: were it left and the final deleted, the next call would restore the old content
+        await fs.remove(`${dir}${BACKUP_PREFIX}${diskName(name, true)}`)
         if (info.exists) await fs.remove(pathOf(name))
         return { ok: true, existed: info.exists }
       }),

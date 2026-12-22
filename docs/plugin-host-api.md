@@ -578,18 +578,20 @@ KitFiles = {
 KitFileFailure =
   | { ok: false, reason: 'unavailable', why }                        // same `why` as availability
   | { ok: false, reason: 'invalid-name', why: 'empty' | 'too-long' | 'separator' | 'control-character' | 'reserved-prefix' | 'not-text' }
+  | { ok: false, reason: 'invalid-text' }                            // the text has a lone surrogate, which cannot be written as UTF-8
+  | { ok: false, reason: 'too-many-files', count, limit }            // a NEW name when the app already has 1000 files; replacing is still allowed
   | { ok: false, reason: 'too-large', bytes, limitBytes }            // one file over 1 MiB
   | { ok: false, reason: 'quota-exceeded', bytes, usedBytes, limitBytes }   // the app would pass 20 MiB (usedBytes excludes the file being replaced)
   | { ok: false, reason: 'disk-full' }
   | { ok: false, reason: 'io-error', message }
-KIT_FILE_MAX_BYTES = 1048576, KIT_FILES_MAX_TOTAL_BYTES = 20971520, KIT_FILE_NAME_MAX_BYTES = 80
+KIT_FILE_MAX_BYTES = 1048576, KIT_FILES_MAX_TOTAL_BYTES = 20971520, KIT_FILES_MAX_COUNT = 1000, KIT_FILE_NAME_MAX_BYTES = 80
 ```
 
 - Scope: the active hub, the signed-in user and `namespace`, the three `useKitStorage` uses. Two apps, hubs or users never see each other's files. Until the hub and the user are known the store is `unavailable` (`no-scope`); there is no shared fallback.
-- Nothing throws for an expected case; every answer is a value. A failed read is `io-error`, never an empty string; a failed `usage` or `list` is a failure, never 0 bytes or no files; a missing file is `not-found` (and `remove` of a missing file succeeds with `existed: false`). Running out of space is `disk-full`, distinct from `too-large` and `io-error`. Check `ok` before using the rest.
-- Limits are in UTF-8 bytes: 1 MiB per file, 20 MiB per app. A refused write changes nothing; the existing file stays. Writing a file replaces it; only the difference counts against the 20 MiB.
+- Nothing throws for an expected case; every answer is a value. A failed read is `io-error`, never an empty string; a failed `usage` or `list` is a failure, never 0 bytes or no files; a missing file is `not-found` (and `remove` of a missing file succeeds with `existed: false`). Running out of space is `disk-full`, distinct from `too-large` and `io-error`, but it is best effort: iOS words every failed write alike, so the viewer compares the free space with what the write needed, and a full disk can still answer `io-error`. Check `ok` before using the rest.
+- Limits are in UTF-8 bytes: 1 MiB per file, 20 MiB and 1000 files per app. Text with a lone surrogate is refused (`invalid-text`), so the bytes written are always the bytes reported. A refused write changes nothing; the existing file stays. Writing a file replaces it; only the difference counts against the 20 MiB.
 - Names are refused, never changed: empty, over 80 UTF-8 bytes, containing `/`, `\` or a control character, starting with `.` or `~`, or not valid text. Two names that differ only by case are two files, on every platform.
-- Writes are whole or absent: the text goes to a temporary file in the same folder and is moved over the final name, with the old file kept aside until then (iOS replaces by deleting the destination first, so a plain move is not enough). A crash leaves at most a leftover that is never listed or counted and is cleaned on the next call. Calls on one app run one at a time: two writes of one name end with one whole content, and writes made at once cannot pass 20 MiB together.
+- Writes are whole or absent: the text goes to a temporary file in the same folder and is moved over the final name, with the old file kept aside until then (iOS replaces by deleting the destination first, so a plain move is not enough). A crash leaves at most a leftover that is never listed or counted and is cleaned on the next call (a leftover that cannot be deleted stays outside the 20 MiB). `remove` deletes the kept-aside copy first and answers `io-error`, the file untouched, if it cannot. Calls on one app run one at a time: two writes of one name end with one whole content, and writes made at once cannot pass 20 MiB together.
 - Where: the app's document directory (`<documents>/kit-files/<hub>/<user>/<namespace>/`), not the cache the system may clear. The folder is NOT excluded from the device backup: the viewer has no way to set that today, so the files are included in the iCloud / device backup.
 - Sign-out and hub removal: like `useKitStorage`, nothing is deleted. Signing out keeps the files for the next sign-in of the same user on that hub; removing a hub from the device does not delete them either (they stay on the device, unreachable until the same hub id and user come back; uninstalling the app removes them).
 - Web: `unavailable` with `why: 'no-file-system'`. The web build has no file system the viewer already uses for this, so there is no web backend.

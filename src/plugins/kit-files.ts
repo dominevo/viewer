@@ -24,6 +24,7 @@ export const expoKitFilesFs: KitFilesFs = {
   readText: (path) => FileSystem.readAsStringAsync(path, { encoding: FileSystem.EncodingType.UTF8 }),
   move: (from, to) => FileSystem.moveAsync({ from, to }),
   remove: (path) => FileSystem.deleteAsync(path, { idempotent: true }),
+  freeBytes: () => FileSystem.getFreeDiskStorageAsync(),
 }
 
 const mutex = new KeyedMutex()

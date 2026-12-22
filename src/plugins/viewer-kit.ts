@@ -297,6 +297,7 @@ export {
   KIT_FILE_MAX_BYTES,
   KIT_FILES_MAX_TOTAL_BYTES,
   KIT_FILE_NAME_MAX_BYTES,
+  KIT_FILES_MAX_COUNT,
   type KitFiles,
   type KitFilesAvailability,
   type KitFilesUnavailableWhy,

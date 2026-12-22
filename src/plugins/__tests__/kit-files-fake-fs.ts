@@ -1,14 +1,33 @@
-/** An in-memory `KitFilesFs` with failure injection, for the kit-files specs. */
+/**
+ * An in-memory `KitFilesFs` with failure injection, for the kit-files specs. It behaves like iOS where
+ * that is the harder case: `move` deletes its destination first and can fail in the gap (`moveGap`),
+ * and a failed `writeText` can leave partial content behind.
+ */
 import type { KitFilesFs, KitFilesStat } from '../kit-files-model.js'
 
-export type FsOp = 'makeDir' | 'list' | 'stat' | 'writeText' | 'readText' | 'move' | 'remove'
+export type FsOp = 'makeDir' | 'list' | 'stat' | 'writeText' | 'readText' | 'move' | 'moveGap' | 'remove' | 'freeBytes'
 
 export interface FakeFs extends KitFilesFs {
   readonly files: Map<string, string>
-  /** Makes the next matching call of `op` reject with `error`; `once` false keeps failing. */
-  failOn: (op: FsOp, when: (path: string) => boolean, error: Error, once?: boolean) => void
-  /** Every call of `op`, in order. */
+  /**
+   * Makes the next matching call of `op` reject with `error` (`once` false: every one). `partial` is what a
+   * failed `writeText` leaves at its path; `moveGap` fails after a `move` deleted its destination.
+   */
+  failOn: (op: FsOp, when: (path: string) => boolean, error: Error, once?: boolean, partial?: string) => void
+  /** Parks the next matching call of `op` until the returned `release` runs: a deterministic interleaving. */
+  hold: (op: FsOp, when: (path: string) => boolean) => { readonly release: () => void }
+  /** What `freeBytes` answers. */
+  free: number
+  /** Every call, in order. */
   readonly calls: { readonly op: FsOp; readonly path: string }[]
+}
+
+interface Failure {
+  readonly op: FsOp
+  readonly when: (path: string) => boolean
+  readonly error: Error
+  readonly once: boolean
+  readonly partial: string | undefined
 }
 
 const bytesOf = (text: string): number => new TextEncoder().encode(text).length
@@ -16,59 +35,90 @@ const bytesOf = (text: string): number => new TextEncoder().encode(text).length
 export function createFakeFs(options: { readonly yieldEvery?: boolean } = {}): FakeFs {
   const files = new Map<string, string>()
   const dirs = new Set<string>()
-  const failures: { op: FsOp; when: (path: string) => boolean; error: Error; once: boolean }[] = []
+  const failures: Failure[] = []
   const calls: { op: FsOp; path: string }[] = []
-  const enter = async (op: FsOp, path: string): Promise<void> => {
+  const holds: { op: FsOp; when: (path: string) => boolean; gate: Promise<void> }[] = []
+  /** Records the call; the failure armed for it, if any, is returned for the caller to apply. */
+  const enter = async (op: FsOp, path: string): Promise<Failure | undefined> => {
     calls.push({ op, path })
     if (options.yieldEvery === true) await new Promise((resolve) => setTimeout(resolve, Math.floor(Math.random() * 3)))
+    const held = holds.findIndex((h) => h.op === op && h.when(path))
+    if (held >= 0) await holds.splice(held, 1)[0]?.gate
     const index = failures.findIndex((f) => f.op === op && f.when(path))
     const failure = failures[index]
-    if (failure === undefined) return
-    if (failure.once) failures.splice(index, 1)
-    throw failure.error
+    if (failure !== undefined && failure.once) failures.splice(index, 1)
+    return failure
   }
   const withSlash = (dir: string): string => (dir.endsWith('/') ? dir : `${dir}/`)
-  return {
+  const fake: FakeFs = {
     files,
     calls,
-    failOn: (op, when, error, once = true) => void failures.push({ op, when, error, once }),
+    free: Number.MAX_SAFE_INTEGER,
+    hold: (op, when) => {
+      let release = (): void => undefined
+      const gate = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      holds.push({ op, when, gate })
+      return { release }
+    },
+    failOn: (op, when, error, once = true, partial) => void failures.push({ op, when, error, once, partial }),
+    freeBytes: async () => {
+      const failure = await enter('freeBytes', '')
+      if (failure !== undefined) throw failure.error
+      return fake.free
+    },
     makeDir: async (dir) => {
-      await enter('makeDir', dir)
+      const failure = await enter('makeDir', dir)
+      if (failure !== undefined) throw failure.error
       dirs.add(withSlash(dir))
     },
     list: async (dir) => {
-      await enter('list', dir)
+      const failure = await enter('list', dir)
+      if (failure !== undefined) throw failure.error
       if (!dirs.has(withSlash(dir))) return null
       return [...files.keys()].filter((p) => p.startsWith(withSlash(dir)) && !p.slice(withSlash(dir).length).includes('/')).map((p) => p.slice(withSlash(dir).length))
     },
     stat: async (path): Promise<KitFilesStat> => {
-      await enter('stat', path)
+      const failure = await enter('stat', path)
+      if (failure !== undefined) throw failure.error
       const text = files.get(path)
       return text === undefined ? { exists: false } : { exists: true, bytes: bytesOf(text) }
     },
     writeText: async (path, text) => {
-      await enter('writeText', path)
+      const failure = await enter('writeText', path)
+      if (failure !== undefined) {
+        if (failure.partial !== undefined) files.set(path, failure.partial)
+        throw failure.error
+      }
       files.set(path, text)
     },
     readText: async (path) => {
-      await enter('readText', path)
+      const failure = await enter('readText', path)
+      if (failure !== undefined) throw failure.error
       const text = files.get(path)
       if (text === undefined) throw new Error(`ENOENT ${path}`)
       return text
     },
     move: async (from, to) => {
-      await enter('move', from)
+      const failure = await enter('move', from)
+      if (failure !== undefined) throw failure.error
       const text = files.get(from)
       if (text === undefined) throw new Error(`ENOENT ${from}`)
+      files.delete(to)
+      const gap = await enter('moveGap', to)
+      if (gap !== undefined) throw gap.error
       files.set(to, text)
       files.delete(from)
     },
     remove: async (path) => {
-      await enter('remove', path)
+      const failure = await enter('remove', path)
+      if (failure !== undefined) throw failure.error
       files.delete(path)
     },
   }
+  return fake
 }
 
-/** The names on disk of the files directly under the first directory that holds any. */
+/** The names on disk of every file the fake holds. */
 export const diskEntries = (fs: FakeFs): string[] => [...fs.files.keys()].map((p) => p.slice(p.lastIndexOf('/') + 1))

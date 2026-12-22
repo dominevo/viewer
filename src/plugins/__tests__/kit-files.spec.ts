@@ -6,6 +6,7 @@ import {
   fromDiskName,
   KeyedMutex,
   KIT_FILE_MAX_BYTES,
+  KIT_FILES_MAX_COUNT,
   KIT_FILES_MAX_TOTAL_BYTES,
   utf8ByteLength,
   type KitFiles,
@@ -138,8 +139,18 @@ describe('no half-written file', () => {
     const fs = createFakeFs()
     const files = store(fs)
     await files.write('lesson', 'old')
-    fs.failOn('writeText', () => true, failure('EIO write'))
+    fs.failOn('writeText', () => true, failure('EIO write'), true, 'ne')
     expect(await files.write('lesson', 'new')).toMatchObject({ ok: false, reason: 'io-error' })
+    expect(await files.read('lesson')).toMatchObject({ ok: true, text: 'old' })
+    expect(diskEntries(fs)).toEqual(['lesson'])
+  })
+
+  it('keeps the old content when the move fails after the destination was deleted, as on iOS', async () => {
+    const fs = createFakeFs()
+    const files = store(fs)
+    await files.write('lesson', 'old')
+    fs.failOn('moveGap', (p) => p.endsWith('/lesson'), failure('EIO gap'))
+    expect(await files.write('lesson', 'new')).toEqual({ ok: false, reason: 'io-error', message: 'EIO gap' })
     expect(await files.read('lesson')).toMatchObject({ ok: true, text: 'old' })
     expect(diskEntries(fs)).toEqual(['lesson'])
   })
@@ -173,15 +184,18 @@ describe('no half-written file', () => {
     expect(await files.read('keep')).toMatchObject({ text: 'abc' })
   })
 
-  it('ends with one whole content when two writes of one name run at once', async () => {
-    const fs = createFakeFs({ yieldEvery: true })
+  it('ends with one whole content when a second write of the name starts while the first is mid-write', async () => {
+    const fs = createFakeFs()
     const files = store(fs)
-    const a = 'A'.repeat(5000)
-    const b = 'B'.repeat(3000)
-    const results = await Promise.all([files.write('same', a), files.write('same', b), files.write('same', `${a}${b}`)])
-    expect(results.every((r) => r.ok)).toBe(true)
-    const read = await files.read('same')
-    expect(read.ok && [a, b, `${a}${b}`].includes(read.text)).toBe(true)
+    await files.write('same', 'old')
+    const gate = fs.hold('writeText', (p) => p.includes('~tmp.') || p.endsWith('/same'))
+    const first = files.write('same', 'A'.repeat(5000))
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    const second = files.write('same', 'B'.repeat(3000))
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    gate.release()
+    expect(await Promise.all([first, second])).toEqual([{ ok: true, bytes: 5000 }, { ok: true, bytes: 3000 }])
+    expect(await files.read('same')).toMatchObject({ ok: true, text: 'B'.repeat(3000) })
     expect(diskEntries(fs)).toEqual(['same'])
   })
 
@@ -238,6 +252,87 @@ describe('failures are typed and distinct', () => {
     expect(await files.remove('a')).toEqual({ ok: false, reason: 'io-error', message: 'EIO rm' })
     expect(await files.remove('a')).toEqual({ ok: true, existed: true })
     expect(await files.read('a')).toEqual({ ok: false, reason: 'not-found' })
+  })
+})
+
+describe('remove and leftovers', () => {
+  it('does not let an undeletable backup bring a deleted file back with its old content', async () => {
+    const fs = createFakeFs()
+    const files = store(fs)
+    await files.write('a', 'new')
+    const dir = [...fs.files.keys()][0]?.replace(/a$/, '') ?? ''
+    fs.files.set(`${dir}~bak.a`, 'OLD')
+    fs.failOn('remove', (p) => p.includes('~bak.'), failure('EPERM bak'), false)
+    expect(await files.remove('a')).toEqual({ ok: false, reason: 'io-error', message: 'EPERM bak' })
+    expect(await files.read('a')).toMatchObject({ ok: true, text: 'new' })
+    expect(await files.list()).toEqual({ ok: true, files: [{ name: 'a', bytes: 3 }] })
+  })
+
+  it('leaves a backup alone when it cannot tell whether the final file is gone', async () => {
+    const fs = createFakeFs()
+    const files = store(fs)
+    await files.write('a', 'x')
+    const dir = [...fs.files.keys()][0]?.replace(/a$/, '') ?? ''
+    fs.files.delete(`${dir}a`)
+    fs.files.set(`${dir}~bak.a`, 'OLD')
+    fs.failOn('stat', (p) => p.endsWith('/a'), failure('EIO stat'), false)
+    expect(await files.list()).toEqual({ ok: true, files: [] })
+    expect(fs.files.get(`${dir}~bak.a`)).toBe('OLD')
+    expect(fs.files.has(`${dir}a`)).toBe(false)
+  })
+})
+
+describe('disk full on the real iOS wording', () => {
+  const wrapped = (path: string): Error => new Error(`File '${path}' is not writable`)
+
+  it('is disk-full when the free space is below what the write needed, though the error does not say so', async () => {
+    const fs = createFakeFs()
+    const files = store(fs)
+    await files.write('a', 'old')
+    fs.failOn('writeText', () => true, wrapped('file:///docs/x'))
+    fs.free = 99
+    expect(await files.write('a', 'x'.repeat(100))).toEqual({ ok: false, reason: 'disk-full' })
+    expect(await files.read('a')).toMatchObject({ text: 'old' })
+  })
+
+  it('stays io-error when there was room, when the free space cannot be read, or when only a number matches', async () => {
+    const fs = createFakeFs()
+    const files = store(fs)
+    fs.failOn('writeText', () => true, wrapped('file:///docs/x'))
+    expect(await files.write('a', 'x'.repeat(100))).toMatchObject({ ok: false, reason: 'io-error' })
+    fs.failOn('writeText', () => true, wrapped('file:///docs/x'))
+    fs.failOn('freeBytes', () => true, failure('EIO free'))
+    expect(await files.write('a', 'x'.repeat(100))).toEqual({ ok: false, reason: 'io-error', message: "File 'file:///docs/x' is not writable" })
+    fs.failOn('writeText', () => true, failure('error 640'))
+    fs.free = 0
+    expect(await files.write('a', 'x')).toEqual({ ok: false, reason: 'disk-full' })
+    const roomy = createFakeFs()
+    roomy.failOn('writeText', () => true, failure('code 640 in 6401'))
+    expect(await store(roomy).write('a', 'x')).toMatchObject({ ok: false, reason: 'io-error' })
+  })
+})
+
+describe('entry count and text', () => {
+  it('refuses a NEW name past 1000 files, and still replaces an existing one', async () => {
+    const fs = createFakeFs()
+    const files = store(fs)
+    await files.write('first', 'x')
+    const dir = [...fs.files.keys()][0]?.replace(/first$/, '') ?? ''
+    for (let i = 1; i < KIT_FILES_MAX_COUNT; i += 1) fs.files.set(`${dir}f${i}`, 'x')
+    expect(await files.write('one-too-many', 'x')).toEqual({ ok: false, reason: 'too-many-files', count: KIT_FILES_MAX_COUNT, limit: KIT_FILES_MAX_COUNT })
+    expect(await files.write('f7', 'replaced')).toMatchObject({ ok: true })
+    expect(await files.read('one-too-many')).toEqual({ ok: false, reason: 'not-found' })
+  })
+
+  it('refuses text with a lone surrogate, writing nothing and keeping the old file', async () => {
+    const fs = createFakeFs()
+    const files = store(fs)
+    await files.write('a', 'old')
+    expect(await files.write('a', 'x\ud800y')).toEqual({ ok: false, reason: 'invalid-text' })
+    expect(await files.write('a', 'x\udc00')).toEqual({ ok: false, reason: 'invalid-text' })
+    expect(await files.write('a', '😀')).toEqual({ ok: true, bytes: 4 })
+    expect(await files.write('b', 'x\ud800')).toEqual({ ok: false, reason: 'invalid-text' })
+    expect(await files.read('b')).toEqual({ ok: false, reason: 'not-found' })
   })
 })
 
