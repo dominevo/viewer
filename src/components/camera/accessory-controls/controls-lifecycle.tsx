@@ -85,13 +85,21 @@ export function MediaPlayerControl({ deviceId, online, features, deviceName, ext
       <View style={styles.cluster}>
         <IconButtonGroup>
           <IconButton icon={SkipBack} label={t('v2.accessories.previous')} disabled={disabled} onPress={() => void run('previous')} />
-          <IconButton
-            icon={playing ? Pause : Play}
-            label={playing ? t('v2.accessories.pause') : t('v2.accessories.play')}
-            active={playing}
-            disabled={disabled}
-            onPress={() => void run(playing ? 'pause' : 'play')}
-          />
+          {state === undefined ? (
+            // Unknown: play AND pause are offered, neither drawn active; nothing is chosen from an assumed state.
+            <>
+              <IconButton icon={Play} label={t('v2.accessories.play')} disabled={disabled} onPress={() => void run('play')} />
+              <IconButton icon={Pause} label={t('v2.accessories.pause')} disabled={disabled} onPress={() => void run('pause')} />
+            </>
+          ) : (
+            <IconButton
+              icon={playing ? Pause : Play}
+              label={playing ? t('v2.accessories.pause') : t('v2.accessories.play')}
+              active={playing}
+              disabled={disabled}
+              onPress={() => void run(playing ? 'pause' : 'play')}
+            />
+          )}
           <IconButton icon={Square} label={t('v2.accessories.stop')} disabled={disabled} onPress={() => void run('stop')} />
           <IconButton icon={SkipForward} label={t('v2.accessories.next')} disabled={disabled} onPress={() => void run('next')} />
           {extras?.items}
@@ -135,7 +143,7 @@ export function VacuumControl({ deviceId, online, extras }: GroupedControlProps)
   const { t } = useTranslation()
   const status = useVacuumStatus(deviceId, online)
   const mutator = useCapMutator(deviceId)
-  const state = status.data?.state ?? 'idle'
+  const state = status.data?.state ?? null
   const cleaning = state === 'cleaning'
   const run = useCallback(
     async (method: 'start' | 'pause' | 'returnToBase' | 'locate') => {
@@ -149,13 +157,21 @@ export function VacuumControl({ deviceId, online, extras }: GroupedControlProps)
   return (
     <View style={styles.cluster}>
       <IconButtonGroup>
-        <IconButton
-          icon={cleaning ? Pause : Play}
-          label={cleaning ? t('v2.accessories.pause') : t('v2.accessories.start')}
-          active={cleaning}
-          disabled={disabled}
-          onPress={() => void run(cleaning ? 'pause' : 'start')}
-        />
+        {state === null ? (
+          // Unknown: start AND pause are offered, neither drawn active.
+          <>
+            <IconButton icon={Play} label={t('v2.accessories.start')} disabled={disabled} onPress={() => void run('start')} />
+            <IconButton icon={Pause} label={t('v2.accessories.pause')} disabled={disabled} onPress={() => void run('pause')} />
+          </>
+        ) : (
+          <IconButton
+            icon={cleaning ? Pause : Play}
+            label={cleaning ? t('v2.accessories.pause') : t('v2.accessories.start')}
+            active={cleaning}
+            disabled={disabled}
+            onPress={() => void run(cleaning ? 'pause' : 'start')}
+          />
+        )}
         <IconButton icon={House} label={t('v2.accessories.dock')} active={state === 'returning' || state === 'docked'} disabled={disabled} onPress={() => void run('returnToBase')} />
         <IconButton icon={MapPin} label={t('v2.accessories.locate')} disabled={disabled} onPress={() => void run('locate')} />
         {extras?.items}
@@ -171,7 +187,7 @@ export function LawnMowerControl({ deviceId, online, extras }: GroupedControlPro
   const { t } = useTranslation()
   const status = useLawnMowerStatus(deviceId, online)
   const mutator = useCapMutator(deviceId)
-  const activity = status.data?.activity ?? 'idle'
+  const activity = status.data?.activity ?? null
   const mowing = activity === 'mowing'
   const run = useCallback(
     async (method: 'startMowing' | 'pause' | 'dock') => {
@@ -185,13 +201,20 @@ export function LawnMowerControl({ deviceId, online, extras }: GroupedControlPro
   return (
     <View style={styles.cluster}>
       <IconButtonGroup>
-        <IconButton
-          icon={mowing ? Pause : Play}
-          label={mowing ? t('v2.accessories.pause') : t('v2.accessories.start')}
-          active={mowing}
-          disabled={disabled}
-          onPress={() => void run(mowing ? 'pause' : 'startMowing')}
-        />
+        {activity === null ? (
+          <>
+            <IconButton icon={Play} label={t('v2.accessories.start')} disabled={disabled} onPress={() => void run('startMowing')} />
+            <IconButton icon={Pause} label={t('v2.accessories.pause')} disabled={disabled} onPress={() => void run('pause')} />
+          </>
+        ) : (
+          <IconButton
+            icon={mowing ? Pause : Play}
+            label={mowing ? t('v2.accessories.pause') : t('v2.accessories.start')}
+            active={mowing}
+            disabled={disabled}
+            onPress={() => void run(mowing ? 'pause' : 'startMowing')}
+          />
+        )}
         <IconButton icon={House} label={t('v2.accessories.dock')} active={activity === 'docked'} disabled={disabled} onPress={() => void run('dock')} />
         {extras?.items}
       </IconButtonGroup>
@@ -206,7 +229,7 @@ export function PetFeederControl({ deviceId, online }: AccessoryControlProps) {
   const { t } = useTranslation()
   const status = usePetFeederStatus(deviceId, online)
   const mutator = useCapMutator(deviceId)
-  const feeding = status.data?.feeding ?? false
+  const feeding = status.data?.feeding ?? null
   const feed = useCallback(async () => {
     await mutator.run('petFeeder', 'feed', { grams: FEED_PORTION_GRAMS })
     void status.refetch()
@@ -216,6 +239,15 @@ export function PetFeederControl({ deviceId, online }: AccessoryControlProps) {
     void status.refetch()
   }, [mutator, status])
   const disabled = !online || mutator.pending
+  if (feeding === null) {
+    // Unknown: feed AND stop are offered, neither drawn active.
+    return (
+      <View style={styles.cluster}>
+        <PillButton label={t('v2.accessories.feed')} icon={Utensils} disabled={disabled} onPress={() => void feed()} />
+        <IconButton icon={Square} label={t('v2.accessories.stop')} disabled={disabled} onPress={() => void cancel()} />
+      </View>
+    )
+  }
   return (
     <PillButton
       label={feeding ? t('v2.accessories.feeding') : t('v2.accessories.feed')}

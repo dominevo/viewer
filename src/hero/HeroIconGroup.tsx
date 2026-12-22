@@ -7,6 +7,7 @@
  */
 import React from 'react'
 import type { HeroControl } from '@dominevo/types'
+import { UnknownOnOffSegments } from '../components/camera/accessory-controls/unknown-state.js'
 import { IconButton } from '../components/camera/accessory-controls/control-atoms.js'
 import { IconButtonGroup } from '../components/ui/IconButtonGroup.js'
 import { Play, Power, Square, type LucideIcon } from '../lib/icons.js'
@@ -38,6 +39,19 @@ export function HeroIconSegments({ controls, locale, caller, online }: HeroIconS
       {controls.map((control) => {
         const view = controlView(control)
         if (view === null) return null
+        if (view.kind === 'power' && view.look === 'unknown') {
+          return (
+            <UnknownOnOffSegments
+              key={view.id}
+              disabled={disabled}
+              haptic="action"
+              onLabel={heroText(view.turnOn.label, locale)}
+              offLabel={heroText(view.turnOff.label, locale)}
+              onOn={() => void caller.runAction(view.turnOn)}
+              onOff={() => void caller.runAction(view.turnOff)}
+            />
+          )
+        }
         if (view.kind === 'power') {
           return (
             <IconButton

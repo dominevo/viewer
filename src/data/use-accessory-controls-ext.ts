@@ -116,7 +116,8 @@ export function usePetFeederStatus(deviceId: number, enabled: boolean): UseQuery
 // ── humidifier ──────────────────────────────────────────────────────────────────
 
 export interface HumidifierStatus {
-  readonly on: boolean
+  /** `null` = the device has not said. */
+  readonly on: boolean | null
   readonly currentHumidity: number | null
   readonly targetHumidity: number | null
   readonly mode: string | null
@@ -127,7 +128,7 @@ export interface HumidifierStatus {
 }
 function isHumidifierStatus(v: unknown): v is HumidifierStatus {
   return (
-    isRecord(v) && typeof v.on === 'boolean' &&
+    isRecord(v) && (v.on === null || typeof v.on === 'boolean') &&
     numOrNull(v.currentHumidity) && numOrNull(v.targetHumidity) &&
     strOrNull(v.mode) && Array.isArray(v.availableModes) &&
     v.availableModes.every((mode) => typeof mode === 'string') &&

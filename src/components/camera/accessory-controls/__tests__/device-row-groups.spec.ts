@@ -25,7 +25,7 @@ const HUB = {
   'auth.me': { id: 'u1', username: 'operator', isAdmin: true },
   'lockControl.getStatus': { state: 'locked' },
   'cover.getStatus': { state: 'open', position: 40 },
-  'brightness.getStatus': { on: true, brightness: 50 },
+  'brightness.getStatus': { level: 50 },
   'switch.getStatus': { on: false },
   'timedRun.getStatus': { activeUntil: null, requestedBy: null, quickRun: { duration: 30, unit: 'min' }, lastFetchedAt: 1 },
 }

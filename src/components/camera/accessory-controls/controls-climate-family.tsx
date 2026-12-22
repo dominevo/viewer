@@ -16,6 +16,8 @@ import { SPACING } from '../../../theme/tokens.js'
 import { useCapMutator } from '../../../data/use-accessory-controls.js'
 import { useHumidifierStatus, useWaterHeaterStatus } from '../../../data/use-accessory-controls-ext.js'
 import { IconButton, ControlSpinner, OptionPicker } from './control-atoms.js'
+import { IconButtonGroup } from '../../ui/IconButtonGroup.js'
+import { UnknownOnOffSegments } from './unknown-state.js'
 import { stepValue } from './numeric-logic.js'
 import type { AccessoryControlProps } from './controls.js'
 
@@ -49,7 +51,8 @@ export function HumidifierControl({ deviceId, online }: AccessoryControlProps) {
   const status = useHumidifierStatus(deviceId, online)
   const mutator = useCapMutator(deviceId)
   const data = status.data
-  const on = data?.on ?? false
+  // `null` = unknown: On / Off both offered, neither drawn active.
+  const on = data?.on ?? null
   const target = data?.targetHumidity ?? null
   const current = data?.currentHumidity ?? null
   const min = data?.minHumidity ?? HUMIDITY_MIN_DEFAULT
@@ -60,10 +63,13 @@ export function HumidifierControl({ deviceId, online }: AccessoryControlProps) {
     label: formatToken(candidate),
   }))
 
-  const toggle = useCallback(async () => {
-    await mutator.run('humidifier', 'setOn', { on: !on })
-    void status.refetch()
-  }, [mutator, on, status])
+  const send = useCallback(
+    async (next: boolean) => {
+      await mutator.run('humidifier', 'setOn', { on: next })
+      void status.refetch()
+    },
+    [mutator, status],
+  )
   const setMode = useCallback(
     async (next: string) => {
       await mutator.run('humidifier', 'setMode', { mode: next })
@@ -84,7 +90,13 @@ export function HumidifierControl({ deviceId, online }: AccessoryControlProps) {
   const disabled = !online || mutator.pending
   return (
     <View style={[styles.cluster, styles.wrapCluster]}>
-      <IconButton icon={Power} label={on ? t('v2.accessories.off') : t('v2.accessories.on')} active={on} disabled={disabled} onPress={() => void toggle()} />
+      {on === null ? (
+        <IconButtonGroup>
+          <UnknownOnOffSegments disabled={disabled} onOn={() => void send(true)} onOff={() => void send(false)} />
+        </IconButtonGroup>
+      ) : (
+        <IconButton icon={Power} label={on ? t('v2.accessories.off') : t('v2.accessories.on')} active={on} disabled={disabled} onPress={() => void send(!on)} />
+      )}
       {modeOptions.length > 0 ? (
         <OptionPicker
           label={t('v2.accessories.mode')}
@@ -165,11 +177,15 @@ export function WaterHeaterControl({ deviceId, online }: AccessoryControlProps) 
           {formatTemp(current)}
         </Text>
       ) : null}
-      <IconButton icon={ChevronDown} label={t('v2.accessories.cooler')} disabled={disabled || target === null} onPress={() => void adjust(-1)} />
-      <Text style={[styles.readout, { color: colors.foreground }]} numberOfLines={1}>
-        {target !== null ? formatTemp(target) : '--'}
-      </Text>
-      <IconButton icon={ChevronUp} label={t('v2.accessories.warmer')} disabled={disabled || target === null} onPress={() => void adjust(1)} />
+      {target !== null ? (
+        <>
+          <IconButton icon={ChevronDown} label={t('v2.accessories.cooler')} disabled={disabled} onPress={() => void adjust(-1)} />
+          <Text style={[styles.readout, { color: colors.foreground }]} numberOfLines={1}>
+            {formatTemp(target)}
+          </Text>
+          <IconButton icon={ChevronUp} label={t('v2.accessories.warmer')} disabled={disabled} onPress={() => void adjust(1)} />
+        </>
+      ) : null}
       {modeOptions.length > 0 ? (
         <OptionPicker
           label={t('v2.accessories.mode')}

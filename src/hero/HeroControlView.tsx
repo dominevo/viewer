@@ -20,6 +20,8 @@ import { controlView, heroText, powerPaint, type ControlView, type HeroLocale } 
 import type { HeroCaller } from './use-hero.js'
 import type { HeroControl } from '@dominevo/types'
 import { HeroValueEditor } from './HeroValueEditor.js'
+import { UnknownOnOffSegments } from '../components/camera/accessory-controls/unknown-state.js'
+import { IconButtonGroup } from '../components/ui/IconButtonGroup.js'
 
 export const ROW_BUTTON = 40
 export const CARD_POWER_BUTTON = 96
@@ -46,10 +48,27 @@ export function HeroControlView({ control, locale, caller, online, large = false
   }
   switch (view.kind) {
     case 'power':
+      // Unknown state: On and Off, each explicit, neither active (planning#1465).
+      if (view.look === 'unknown') {
+        return (
+          <IconButtonGroup>
+            <UnknownOnOffSegments
+              disabled={disabled}
+              haptic="action"
+              onLabel={heroText(view.turnOn.label, locale)}
+              offLabel={heroText(view.turnOff.label, locale)}
+              onOn={() => void send(view.turnOn)}
+              onOff={() => void send(view.turnOff)}
+            />
+          </IconButtonGroup>
+        )
+      }
       return <PowerButton view={view} locale={locale} disabled={disabled} large={large} onPress={() => void send(view.press)} />
     case 'action':
       return <ActionPill action={view.action} locale={locale} disabled={disabled} onPress={() => void send(view.action)} />
     case 'stepper':
+      // An unknown level shows no number and offers no stepper that needs it.
+      if (view.value === null) return null
       return <Stepper view={view} locale={locale} disabled={disabled} onValue={(v) => void caller.runValue(view.call, v)} />
     case 'value':
       return (

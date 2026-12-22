@@ -72,6 +72,7 @@ export function PillButton({ label, onPress, disabled, active, icon: Icon, hapti
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      aria-selected={active === true}
       onPress={() => { fireControlHaptic(haptic); onPress() }}
       disabled={disabled}
       style={[
@@ -264,6 +265,7 @@ export function IconButton({
     <AnimatedPressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      aria-selected={active === true}
       onPress={() => { fireControlHaptic(haptic); onPress() }}
       disabled={disabled}
       style={[

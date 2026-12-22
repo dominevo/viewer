@@ -250,11 +250,12 @@ function LockTile(props: QuickActionTileProps): React.JSX.Element {
 
 function HeroPowerTile({ power, ...props }: QuickActionTileProps & { readonly power: PowerView }): React.JSX.Element {
   const caller = useHeroCaller(props.deviceId)
-  const plan: TilePlan = {
+  const state: TileDeviceState = power.look === 'on' ? 'on' : power.look === 'off' ? 'off' : 'unknown'
+  // An unknown state toggles nothing: the tap opens the device, like a plain tile.
+  const plan: TilePlan | null = state === 'unknown' ? null : {
     call: { cap: power.press.call.cap, method: power.press.call.method, args: power.press.call.args, armId: null },
     label: power.look === 'on' ? 'powerOff' : 'powerOn',
   }
-  const state: TileDeviceState = power.look === 'on' ? 'on' : power.look === 'off' ? 'off' : 'unknown'
   return (
     <TileFrame
       {...props}

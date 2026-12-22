@@ -32,6 +32,7 @@ import { FAN_DEFAULT_STEP, stepPercentage } from './fan-logic.js'
 import { formatCoverPosition } from './cover-position.js'
 import { PillButton, IconButton, ControlSpinner, OptionPicker, StepperArrows } from './control-atoms.js'
 import { IconButtonGroup } from '../../ui/IconButtonGroup.js'
+import { UnknownOnOffPills, UnknownOnOffSegments } from './unknown-state.js'
 import type { GroupExtras } from './group-extras.js'
 import { useRowArm } from '../../../hero/row-arm.js'
 import { LOCK_OPEN_ACTION, lockOpenAvailable } from '../../../hero/tile-action.js'
@@ -56,41 +57,53 @@ export function SwitchControl({ deviceId, online, extras }: GroupedControlProps)
   const { t } = useTranslation()
   const status = useSwitchStatus(deviceId, online)
   const mutator = useCapMutator(deviceId)
-  const on = status.data?.on ?? false
-  const toggle = useCallback(async () => {
-    await mutator.run('switch', 'setState', { on: !on })
-    void status.refetch()
-  }, [mutator, on, status])
+  // `null` = unknown: bound and answered, but no value. Never read as off.
+  const on = status.data?.on ?? null
+  const send = useCallback(
+    async (next: boolean) => {
+      await mutator.run('switch', 'setState', { on: next })
+      void status.refetch()
+    },
+    [mutator, status],
+  )
   if (status.isLoading && !status.data) return <ControlSpinner />
+  const disabled = !online || mutator.pending
   // A switch that carries the motion toggle or a timed run groups its power with them: [power · timer].
   if (extras !== undefined) {
     return (
       <View style={styles.cluster}>
         <IconButtonGroup>
-          <IconButton
-            icon={Power}
-            label={on ? t('v2.accessories.powerOff') : t('v2.accessories.powerOn')}
-            active={on}
-            disabled={!online || mutator.pending}
-            haptic="action"
-            onPress={() => void toggle()}
-          />
+          {on === null ? (
+            <UnknownOnOffSegments disabled={disabled} haptic="action" onOn={() => void send(true)} onOff={() => void send(false)} />
+          ) : (
+            <IconButton
+              icon={Power}
+              label={on ? t('v2.accessories.powerOff') : t('v2.accessories.powerOn')}
+              active={on}
+              disabled={disabled}
+              haptic="action"
+              onPress={() => void send(!on)}
+            />
+          )}
           {extras.items}
         </IconButtonGroup>
         {extras.after}
       </View>
     )
   }
+  if (on === null) {
+    return <UnknownOnOffPills disabled={disabled} haptic="action" onOn={() => void send(true)} onOff={() => void send(false)} />
+  }
   return (
     <PillButton
       label={on ? t('v2.accessories.on') : t('v2.accessories.off')}
       icon={Power}
       active={on}
-      disabled={!online || mutator.pending}
+      disabled={disabled}
       // The generic switch is what a SIREN renders as (control-registry maps
       // DeviceType.Siren -> 'switch'), so this one carries the heavier weight.
       haptic="action"
-      onPress={() => void toggle()}
+      onPress={() => void send(!on)}
     />
   )
 }
@@ -104,8 +117,10 @@ export function BrightnessControl({ deviceId, online, extras }: GroupedControlPr
   // A dimmable light also exposes `switch` for true on/off; read it for state.
   const sw = useSwitchStatus(deviceId, online)
   const mutator = useCapMutator(deviceId)
-  const level = brightness.data?.level ?? 0
-  const on = sw.data?.on ?? level > 0
+  // `null` = unknown. A missing level is no number and no stepper; a missing
+  // power state is the On / Off pair — never derived from an assumed 0.
+  const level = brightness.data?.level ?? null
+  const on = sw.data?.on ?? (level === null ? null : level > 0)
 
   const setLevel = useCallback(
     async (next: number) => {
@@ -116,41 +131,54 @@ export function BrightnessControl({ deviceId, online, extras }: GroupedControlPr
     },
     [mutator, brightness, sw],
   )
-  const toggle = useCallback(async () => {
-    await mutator.run('switch', 'setState', { on: !on })
-    void sw.refetch()
-    void brightness.refetch()
-  }, [mutator, on, sw, brightness])
+  const send = useCallback(
+    async (next: boolean) => {
+      await mutator.run('switch', 'setState', { on: next })
+      void sw.refetch()
+      void brightness.refetch()
+    },
+    [mutator, sw, brightness],
+  )
 
   if (brightness.isLoading && !brightness.data) return <ControlSpinner />
   const disabled = !online || mutator.pending
   return (
     <View style={styles.cluster}>
       <IconButtonGroup>
-        <IconButton
-          icon={Sun}
-          label={on ? t('v2.accessories.off') : t('v2.accessories.on')}
-          active={on}
-          disabled={disabled}
-          onPress={() => void toggle()}
-        />
-        <IconButton
-          icon={ChevronDown}
-          label={t('v2.accessories.dimDown')}
-          disabled={disabled}
-          onPress={() => void setLevel(level - BRIGHTNESS_STEP)}
-        />
-        <IconButton
-          icon={ChevronUp}
-          label={t('v2.accessories.dimUp')}
-          disabled={disabled}
-          onPress={() => void setLevel(level + BRIGHTNESS_STEP)}
-        />
+        {on === null ? (
+          <UnknownOnOffSegments disabled={disabled} onOn={() => void send(true)} onOff={() => void send(false)} />
+        ) : (
+          <IconButton
+            icon={Sun}
+            label={on ? t('v2.accessories.off') : t('v2.accessories.on')}
+            active={on}
+            disabled={disabled}
+            onPress={() => void send(!on)}
+          />
+        )}
+        {level !== null ? (
+          <>
+            <IconButton
+              icon={ChevronDown}
+              label={t('v2.accessories.dimDown')}
+              disabled={disabled}
+              onPress={() => void setLevel(level - BRIGHTNESS_STEP)}
+            />
+            <IconButton
+              icon={ChevronUp}
+              label={t('v2.accessories.dimUp')}
+              disabled={disabled}
+              onPress={() => void setLevel(level + BRIGHTNESS_STEP)}
+            />
+          </>
+        ) : null}
         {extras?.items}
       </IconButtonGroup>
-      <Text style={[styles.readout, { color: colors.foregroundMuted }]} numberOfLines={1}>
-        {`${Math.round(level)}%`}
-      </Text>
+      {level !== null ? (
+        <Text style={[styles.readout, { color: colors.foregroundMuted }]} numberOfLines={1}>
+          {`${Math.round(level)}%`}
+        </Text>
+      ) : null}
       {extras?.after}
     </View>
   )
@@ -169,7 +197,7 @@ export function LockControl({ deviceId, online, features = [], extras }: LockCon
   const mutator = useCapMutator(deviceId)
   const arm = useRowArm()
   const reported = status.data?.state ?? null
-  const state = reported ?? 'unlocked'
+  const state = reported
   const transitioning = state === 'locking' || state === 'unlocking'
   const locked = state === 'locked'
   const run = useCallback(
@@ -196,7 +224,7 @@ export function LockControl({ deviceId, online, features = [], extras }: LockCon
         <IconButton
           icon={LockOpen}
           label={t('v2.accessories.unlock')}
-          active={!locked}
+          active={reported !== null && !locked}
           disabled={disabled}
           haptic="action"
           onPress={() => void run('unlock')}
@@ -426,6 +454,8 @@ export function ClimateControl({ deviceId, online }: AccessoryControlProps) {
   )
 
   if (status.isLoading && !data) return <ControlSpinner />
+  // An answered read with no status: no mode list to offer, no mode to draw as "off", no setpoint.
+  if (data === null || data === undefined) return null
   // The arrows stay live while a write is in flight — the whole point of the
   // trailing commit is that a burst of taps is uninterrupted.
   const canAdjust = shown.kind !== 'none'
@@ -442,13 +472,15 @@ export function ClimateControl({ deviceId, online }: AccessoryControlProps) {
         onSelect={(next) => void setMode(next)}
       />
       <View style={styles.setpoint}>
-        <Text
-          accessibilityLabel={t('v2.accessories.setTemperature')}
-          style={[styles.readout, { color: colors.foreground }]}
-          numberOfLines={1}
-        >
-          {formatSetpoint(shown)}
-        </Text>
+        {canAdjust ? (
+          <Text
+            accessibilityLabel={t('v2.accessories.setTemperature')}
+            style={[styles.readout, { color: colors.foreground }]}
+            numberOfLines={1}
+          >
+            {formatSetpoint(shown)}
+          </Text>
+        ) : null}
         {currentTemp !== null ? (
           <Text
             accessibilityLabel={t('v2.accessories.currentTemperature')}
@@ -459,13 +491,15 @@ export function ClimateControl({ deviceId, online }: AccessoryControlProps) {
           </Text>
         ) : null}
       </View>
-      <StepperArrows
-        upLabel={t('v2.accessories.warmer')}
-        downLabel={t('v2.accessories.cooler')}
-        disabled={!online || !canAdjust}
-        onUp={() => adjustSetpoint(1)}
-        onDown={() => adjustSetpoint(-1)}
-      />
+      {canAdjust ? (
+        <StepperArrows
+          upLabel={t('v2.accessories.warmer')}
+          downLabel={t('v2.accessories.cooler')}
+          disabled={!online}
+          onUp={() => adjustSetpoint(1)}
+          onDown={() => adjustSetpoint(-1)}
+        />
+      ) : null}
     </View>
   )
 }
@@ -479,18 +513,23 @@ export function FanControl({ deviceId, online, extras }: GroupedControlProps) {
   const fan = useFanStatus(deviceId, online)
   const mutator = useCapMutator(deviceId)
 
-  const speed = fan.data?.speed ?? 0
+  // `null` = unknown: no number, no speed stepper, no assumed power state.
+  const speed = fan.data?.speed ?? null
   const step = fan.data?.percentageStep ?? FAN_DEFAULT_STEP
-  const on = sw.data?.on ?? speed > 0
+  const on = sw.data?.on ?? (speed === null ? null : speed > 0)
 
-  const toggle = useCallback(async () => {
-    await mutator.run('switch', 'setState', { on: !on })
-    void sw.refetch()
-    void fan.refetch()
-  }, [mutator, on, sw, fan])
+  const send = useCallback(
+    async (next: boolean) => {
+      await mutator.run('switch', 'setState', { on: next })
+      void sw.refetch()
+      void fan.refetch()
+    },
+    [mutator, sw, fan],
+  )
 
   const setSpeed = useCallback(
     async (directionDelta: 1 | -1) => {
+      if (speed === null) return
       await mutator.run(
         'fanControl',
         'setPercentage',
@@ -507,30 +546,30 @@ export function FanControl({ deviceId, online, extras }: GroupedControlProps) {
   return (
     <View style={styles.cluster}>
       <IconButtonGroup>
-        <IconButton
-          icon={Fan}
-          label={on ? t('v2.accessories.off') : t('v2.accessories.on')}
-          active={on}
-          disabled={disabled}
-          onPress={() => void toggle()}
-        />
-        <IconButton
-          icon={ChevronDown}
-          label={t('v2.accessories.speedDown')}
-          disabled={disabled}
-          onPress={() => void setSpeed(-1)}
-        />
-        <IconButton
-          icon={ChevronUp}
-          label={t('v2.accessories.speedUp')}
-          disabled={disabled}
-          onPress={() => void setSpeed(1)}
-        />
+        {on === null ? (
+          <UnknownOnOffSegments disabled={disabled} onOn={() => void send(true)} onOff={() => void send(false)} />
+        ) : (
+          <IconButton
+            icon={Fan}
+            label={on ? t('v2.accessories.off') : t('v2.accessories.on')}
+            active={on}
+            disabled={disabled}
+            onPress={() => void send(!on)}
+          />
+        )}
+        {speed !== null ? (
+          <>
+            <IconButton icon={ChevronDown} label={t('v2.accessories.speedDown')} disabled={disabled} onPress={() => void setSpeed(-1)} />
+            <IconButton icon={ChevronUp} label={t('v2.accessories.speedUp')} disabled={disabled} onPress={() => void setSpeed(1)} />
+          </>
+        ) : null}
         {extras?.items}
       </IconButtonGroup>
-      <Text style={[styles.readout, { color: colors.foregroundMuted }]} numberOfLines={1}>
-        {`${Math.round(speed)}%`}
-      </Text>
+      {speed !== null ? (
+        <Text style={[styles.readout, { color: colors.foregroundMuted }]} numberOfLines={1}>
+          {`${Math.round(speed)}%`}
+        </Text>
+      ) : null}
       {extras?.after}
     </View>
   )

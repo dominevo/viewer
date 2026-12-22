@@ -89,8 +89,11 @@ export type ControlView =
       readonly id: string
       readonly look: PowerLook
       readonly label: HeroText
-      /** The action a tap sends: off while on, on otherwise (an unknown state asks for on). */
+      /** The action a tap sends while the state is KNOWN: off while on, on while off. Never read while `look` is `unknown`. */
       readonly press: HeroAction
+      /** Both explicit commands: an unknown state offers each of them and toggles nothing (planning#1465). */
+      readonly turnOn: HeroAction
+      readonly turnOff: HeroAction
     }
   | { readonly kind: 'action'; readonly action: HeroAction }
   | {
@@ -150,6 +153,8 @@ export function controlView(control: HeroControl): ControlView | null {
         look: powerLook(control.on),
         label: control.label,
         press: control.on === true ? control.turnOff : control.turnOn,
+        turnOn: control.turnOn,
+        turnOff: control.turnOff,
       }
     case 'action':
       return { kind: 'action', action: control.action }
