@@ -73,6 +73,27 @@ describe('hub-level kit storage', () => {
     expect(await createKitHubStorage(kv, 'hub-a', 'calendar', legacy).getItem('prefs')).toBe('LEGACY')
   })
 
+  it('a queued call that rejects fails only its caller, and the next call on the same key still runs', async () => {
+    const kv = memory()
+    let failNext = true
+    const flaky: KvStore = {
+      ...kv,
+      setItem: async (k, v) => {
+        if (failNext) {
+          failNext = false
+          throw new Error('disk full')
+        }
+        await kv.setItem(k, v)
+      },
+    }
+    const store = createKitHubStorage(slow(flaky), 'hub-a', 'calendar', legacy)
+    const failed = store.setItem('prefs', 'ONE')
+    const next = store.setItem('prefs', 'TWO')
+    await expect(failed).rejects.toThrow('disk full')
+    await next
+    expect(await store.getItem('prefs')).toBe('TWO')
+  })
+
   it('a write that lands while the first read is adopting wins, and a remove does too', async () => {
     const kv = memory()
     kv.data.set('old.prefs@hub-a', 'LEGACY')

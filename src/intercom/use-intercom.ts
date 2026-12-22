@@ -72,11 +72,21 @@ export function useWalkieSupport(): IntercomSupport {
   return support
 }
 
-export function useIntercom(): IntercomHandle {
+interface HubTargets {
+  readonly hubId: string | null
+  readonly value: IntercomTargets
+}
+
+/**
+ * `hubId` names the hub whose rows the handle may show: the rows read for another hub are not returned, in the render
+ * the id changes, and a read that was started for the old hub cannot fill the new one. The screen has one hub and omits it.
+ */
+export function useIntercom(hubId: string | null = null): IntercomHandle {
   const [port, setPort] = useState<IntercomPort | null>(null)
   const [support, setSupport] = useState<IntercomSupport>('checking')
   const [unsupportedWhy, setUnsupportedWhy] = useState<IntercomUnsupportedWhy | null>(null)
-  const [targets, setTargets] = useState<IntercomTargets | null>(null)
+  const [read, setRead] = useState<HubTargets | null>(null)
+  const targets = read !== null && read.hubId === hubId ? read.value : null
   const [doNotDisturb, setDnd] = useState(false)
   const [registration, setRegistration] = useState<IntercomRegistration | null>(null)
   const [reads, setReads] = useState(0)
@@ -127,16 +137,16 @@ export function useIntercom(): IntercomHandle {
         const [items, dnd] = await Promise.all([port.targets(), port.isDoNotDisturb()])
         if (cancelled) return
         setDnd(dnd)
-        setTargets(targetsOf(items))
+        setRead({ hubId, value: targetsOf(items) })
       } catch (error) {
         log.warn('intercom', 'could not read the walkie state', { error: error instanceof Error ? error.message : String(error) })
-        if (!cancelled) setTargets({ status: 'unanswered' })
+        if (!cancelled) setRead({ hubId, value: { status: 'unanswered' } })
       }
     })()
     return () => {
       cancelled = true
     }
-  }, [port, supported, registration, reads])
+  }, [port, supported, registration, reads, hubId])
 
   const target = talk.phase === 'starting' ? talk.target : null
   useEffect(() => {

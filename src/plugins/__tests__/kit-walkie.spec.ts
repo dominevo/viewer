@@ -27,8 +27,10 @@ interface Holder {
   registered: number | null
   hub: string | null
   claims: number
+  /** When set, the target read for a hub is answered by this instead of the fixture. */
+  pending: ((hub: string | null) => Promise<readonly WalkieTargetItem[] | null>) | null
 }
-const state = vi.hoisted((): Holder => ({ setup: null, registered: 7, hub: 'hub-a', claims: 0 }))
+const state = vi.hoisted((): Holder => ({ setup: null, registered: 7, hub: 'hub-a', claims: 0, pending: null }))
 function setup(): Setup {
   if (state.setup === null) throw new Error('no setup')
   return state.setup
@@ -38,7 +40,7 @@ function portOf(s: Setup, start: (ok: boolean) => void): IntercomPort {
   return {
     moduleAvailable: s.moduleAvailable,
     isEnabled: () => Promise.resolve(s.enabled),
-    targets: () => Promise.resolve(s.targets),
+    targets: () => (state.pending === null ? Promise.resolve(s.targets) : state.pending(state.hub)),
     start: () => {
       start(s.startOk)
       return Promise.resolve(s.startOk)
@@ -97,6 +99,7 @@ beforeEach(() => {
   state.registered = 7
   state.hub = 'hub-a'
   state.claims = 0
+  state.pending = null
   started.mockClear()
   stopped.mockClear()
   appListeners.length = 0
@@ -248,6 +251,47 @@ describe('useKitWalkie gives the floor back', () => {
     rerender()
     expect(result.current.talk.phase).toBe('talking')
     expect(stopped).not.toHaveBeenCalled()
+  })
+})
+
+describe('useKitWalkie rows belong to the current hub', () => {
+  const OTHER: readonly WalkieTargetItem[] = [{ kind: 'device', id: 21, name: 'Studio', available: true }]
+
+  it('the old hub\'s rows are gone in the render the hub changes, and cannot be pressed', async () => {
+    const hook = renderHook(() => useKitWalkie(), { wrapper: inFrame })
+    await waitFor(() => expect(hook.result.current.targets.status).toBe('answered'))
+    state.pending = () => new Promise(() => undefined)
+    state.hub = 'hub-b'
+    hook.rerender()
+    expect(hook.result.current.targets).toEqual({ status: 'pending' })
+    act(() => hook.result.current.press('device:7'))
+    expect(hook.result.current.talk).toEqual({ phase: 'idle' })
+  })
+
+  it('a late answer from the old hub does not fill the new hub\'s list', async () => {
+    const answers: Array<(items: readonly WalkieTargetItem[]) => void> = []
+    state.pending = () => new Promise((resolve) => void answers.push(resolve))
+    const hook = renderHook(() => useKitWalkie(), { wrapper: inFrame })
+    await waitFor(() => expect(answers).toHaveLength(1))
+    state.hub = 'hub-b'
+    hook.rerender()
+    await waitFor(() => expect(answers).toHaveLength(2))
+    await act(async () => answers[1]?.(OTHER))
+    await waitFor(() => expect(hook.result.current.targets.status).toBe('answered'))
+    await act(async () => answers[0]?.(ITEMS))
+    const targets = hook.result.current.targets
+    if (targets.status !== 'answered') throw new Error('not answered')
+    expect(targets.devices.map((t) => t.key)).toEqual(['device:21'])
+  })
+
+  it('a hidden frame cannot start a talk', async () => {
+    const hook = renderHook(() => useKitWalkie(), { wrapper: inFrame })
+    await waitFor(() => expect(hook.result.current.targets.status).toBe('answered'))
+    frameVisible = false
+    hook.rerender()
+    act(() => hook.result.current.press('device:7'))
+    expect(hook.result.current.talk).toEqual({ phase: 'idle' })
+    expect(started).not.toHaveBeenCalled()
   })
 })
 
