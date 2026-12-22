@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { SHEET_CLOSED, isStillShowing, sheetEventId, sheetForEvent, sheetForNew } from '../calendar-sheet-state.js'
+import { SHEET_CLOSED, sheetForEvent, sheetForNew } from '../calendar-sheet-state.js'
 import { newEventState } from '../calendar-form-model.js'
 import type { CalendarEntry, CalendarEvent } from '../calendar-types.js'
 
@@ -26,18 +26,5 @@ describe('which sheet a tap on an event opens', () => {
   it('is ONE state: a form and a detail are never both open', () => {
     const sheets = [SHEET_CLOSED, sheetForEvent(event, calendar(['update']), true), sheetForEvent(event, calendar([]), true), sheetForNew(newEventState(0, 0, 'c'))]
     for (const sheet of sheets) expect(['closed', 'detail', 'form']).toContain(sheet.kind)
-  })
-})
-
-describe('a delete answered late', () => {
-  it('still applies while the same event is open, in the form or the detail', () => {
-    expect(isStillShowing(sheetForEvent(event, calendar(['update']), true), 'e1')).toBe(true)
-    expect(isStillShowing(sheetForEvent(event, calendar([]), true), 'e1')).toBe(true)
-  })
-  it('is ignored once the person closed the sheet or opened another event', () => {
-    expect(isStillShowing(SHEET_CLOSED, 'e1')).toBe(false)
-    expect(isStillShowing(sheetForEvent({ ...event, id: 'e2' }, calendar(['update']), true), 'e1')).toBe(false)
-    expect(isStillShowing(sheetForNew(newEventState(0, 0, 'c')), 'e1')).toBe(false)
-    expect(sheetEventId(sheetForNew(newEventState(0, 0, 'c')))).toBeNull()
   })
 })

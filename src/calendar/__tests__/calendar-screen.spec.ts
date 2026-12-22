@@ -22,6 +22,14 @@ import { CALENDAR_PREFS_DEFAULTS, withMonthMode } from '../calendar-prefs.js'
 const env = vi.hoisted(() => ({ edit: true, answer: true as boolean | Promise<boolean>, asked: [] as string[] }))
 
 vi.mock('../../connection/ConnectionProvider.js', async () => (await import('../../testing/connection-stub.js')).connectionStubModule())
+// The shell bar fits its actions to a measured width (none in jsdom): the header's actions are plain buttons here.
+vi.mock('../../components/ScreenHeader.js', async () => {
+  const { createElement } = await import('react')
+  return {
+    ScreenHeader: ({ actions }: { readonly actions?: readonly { readonly id: string; readonly testID?: string; readonly onPress: () => void }[] }) =>
+      createElement('div', null, (actions ?? []).map((action) => createElement('button', { key: action.id, 'data-testid': action.testID, onClick: action.onPress }))),
+  }
+})
 vi.mock('../../data/use-me.js', async (original) => ({ ...(await original<typeof import('../../data/use-me.js')>()), useHasFeature: () => env.edit }))
 vi.mock('../../components/ui/confirm.js', async (original) => ({ ...(await original<typeof import('../../components/ui/confirm.js')>()), useConfirm: () => async (options: { readonly title: string }) => { env.asked.push(options.title); return env.answer } }))
 
@@ -35,6 +43,7 @@ const meeting = { id: 'e1', calendarId: 'hub:family', title: 'Meeting', startMs:
 
 function hub(over: { readonly writes?: readonly string[]; readonly deleteEvent?: unknown; readonly listCalendars?: unknown }): HubResponses {
   return {
+    'auth.me': { id: 'u1', username: 'tester' },
     'calendarsRead.listCalendars': over.listCalendars ?? [calendar(over.writes ?? ['create', 'update', 'delete'])],
     'calendarsRead.listEvents': [meeting],
     'calendarsEdit.deleteEvent': over.deleteEvent ?? { ok: true },
@@ -308,9 +317,201 @@ describe('CalendarScreen', () => {
       await new Promise((resolve) => setTimeout(resolve, 20))
       expect(view.queryByTestId('calendar-detail-header')).toBeNull()
       expect(view.queryByTestId('calendar-form-title')).toBeNull()
-      release(null)
+      release({ id: 'u1', username: 'tester' })
       expect(await view.findByTestId('calendar-form-title')).toBeTruthy()
       expect(view.queryByTestId('calendar-detail-header')).toBeNull()
+    })
+  })
+
+  describe('a request is judged against the sheet it is for (planning#1474)', () => {
+    const dentist = { id: '101', calendarId: 'hub:family', title: 'Dentist', startMs: at(14), endMs: at(15) }
+    const withDentist = (extra: HubResponses = {}): HubResponses => ({ ...hub({}), 'calendarsRead.listEvents': [meeting, dentist], ...extra })
+    const ME = { id: 'u1', username: 'tester' }
+    const titleOf = (view: ReturnType<typeof mountScreen>): string => (view.getByTestId('calendar-form-title') as HTMLInputElement).value
+    const noForm = (view: ReturnType<typeof mountScreen>): boolean => view.queryByTestId('calendar-form-title') === null
+    const later = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+    const deferred = (): { readonly promise: Promise<unknown>; readonly resolve: (value: unknown) => void } => {
+      let resolve: (value: unknown) => void = () => undefined
+      const promise = new Promise<unknown>((done) => {
+        resolve = done
+      })
+      return { promise, resolve }
+    }
+    const land = (view: ReturnType<typeof mountScreen>, target: string): void => {
+      setTestSearchParams({ target })
+      fireEvent.click(view.getByTestId('calendar-month-mode'))
+    }
+
+    describe('a save that settles after the person moved on', () => {
+      async function openThenCancelDuringSave(save: ReturnType<typeof deferred>): Promise<ReturnType<typeof mountScreen>> {
+        const view = mountScreen(React.createElement(CalendarScreen), { hub: withDentist({ 'calendarsEdit.updateEvent': () => save.promise }) })
+        fireEvent.click(await view.findByLabelText(/^Meeting,/))
+        await waitFor(() => expect(titleOf(view)).toBe('Meeting'))
+        fireEvent.click(view.getByTestId('calendar-form-save'))
+        fireEvent.click(view.getByText('Cancel'))
+        await waitFor(() => expect(noForm(view)).toBe(true))
+        fireEvent.click(await view.findByLabelText(/^Dentist,/))
+        await waitFor(() => expect(titleOf(view)).toBe('Dentist'), { timeout: 3000 })
+        return view
+      }
+
+      it('success: the other event stays open', async () => {
+        const save = deferred()
+        const view = await openThenCancelDuringSave(save)
+        save.resolve({ ok: true })
+        await later(40)
+        expect(titleOf(view)).toBe('Dentist')
+      })
+
+      it('failure: its error is not written into the other event\'s form', async () => {
+        const save = deferred()
+        const view = await openThenCancelDuringSave(save)
+        save.resolve({ ok: false, reason: 'source-unavailable' })
+        await later(40)
+        expect(titleOf(view)).toBe('Dentist')
+        expect(view.queryByTestId('calendar-form-error')).toBeNull()
+      })
+
+      it('a New form: a save started from one New form does not close the next', async () => {
+        const save = deferred()
+        const view = mountScreen(React.createElement(CalendarScreen), { hub: withDentist({ 'calendarsEdit.createEvent': () => save.promise }) })
+        await view.findByLabelText(/^Meeting,/)
+        fireEvent.click(view.getByTestId('calendar-new'))
+        fireEvent.change(await view.findByTestId('calendar-form-title'), { target: { value: 'First' } })
+        fireEvent.click(view.getByTestId('calendar-form-save'))
+        fireEvent.click(view.getByText('Cancel'))
+        await waitFor(() => expect(noForm(view)).toBe(true))
+        fireEvent.click(view.getByTestId('calendar-new'))
+        await waitFor(() => expect(titleOf(view)).toBe(''), { timeout: 3000 })
+        save.resolve({ ok: true })
+        await later(40)
+        expect(titleOf(view)).toBe('')
+      })
+    })
+
+    describe('a request made while the open form is being saved', () => {
+      async function typedAndSaving(save: ReturnType<typeof deferred>): Promise<ReturnType<typeof mountScreen>> {
+        env.answer = false
+        const view = mountScreen(React.createElement(CalendarScreen), { hub: withDentist({ 'calendarsEdit.updateEvent': () => save.promise }), params: { target: 'event:e1' } })
+        await waitFor(() => expect(titleOf(view)).toBe('Meeting'))
+        fireEvent.change(view.getByTestId('calendar-form-title'), { target: { value: 'Meeting moved' } })
+        fireEvent.click(view.getByTestId('calendar-form-save'))
+        land(view, 'event:101')
+        await later(60)
+        return view
+      }
+
+      it('does not ask to discard what is being written, and opens after the save went through', async () => {
+        const save = deferred()
+        const view = await typedAndSaving(save)
+        expect(env.asked).toEqual([])
+        expect(titleOf(view)).toBe('Meeting moved')
+        save.resolve({ ok: true })
+        await waitFor(() => expect(titleOf(view)).toBe('Dentist'), { timeout: 3000 })
+        expect(env.asked).toEqual([])
+      })
+
+      it('after a failed save the form stays with its error and the discard question applies', async () => {
+        const save = deferred()
+        const view = await typedAndSaving(save)
+        save.resolve({ ok: false, reason: 'source-unavailable' })
+        await waitFor(() => expect(env.asked).toEqual(['Discard your changes?']))
+        expect(titleOf(view)).toBe('Meeting moved')
+        expect(view.getByTestId('calendar-form-error')).toBeTruthy()
+      })
+    })
+
+    describe('a sheet right after another closed', () => {
+      async function closeThenTap(platform: 'ios' | 'web', tap: (view: ReturnType<typeof mountScreen>) => void): Promise<{ readonly view: ReturnType<typeof mountScreen>; readonly closedAt: number }> {
+        setTestPlatform(platform)
+        const view = mountScreen(React.createElement(CalendarScreen), { hub: withDentist() })
+        fireEvent.click(await view.findByLabelText(/^Meeting,/))
+        await waitFor(() => expect(titleOf(view)).toBe('Meeting'))
+        fireEvent.click(view.getByText('Cancel'))
+        const closedAt = Date.now()
+        await waitFor(() => expect(noForm(view)).toBe(true))
+        tap(view)
+        return { view, closedAt }
+      }
+
+      it('native: an event waits out the dismissal of the close before it is presented', async () => {
+        const { view, closedAt } = await closeThenTap('ios', (v) => fireEvent.click(v.getByLabelText(/^Dentist,/)))
+        await later(120)
+        expect(noForm(view)).toBe(true)
+        await waitFor(() => expect(titleOf(view)).toBe('Dentist'), { timeout: 3000 })
+        expect(Date.now() - closedAt).toBeGreaterThanOrEqual(430)
+      })
+
+      it('native: New waits the same way', async () => {
+        const { view, closedAt } = await closeThenTap('ios', (v) => fireEvent.click(v.getByTestId('calendar-new')))
+        await later(120)
+        expect(noForm(view)).toBe(true)
+        await waitFor(() => expect(titleOf(view)).toBe(''), { timeout: 3000 })
+        expect(Date.now() - closedAt).toBeGreaterThanOrEqual(430)
+      })
+
+      it('web: there is no dismissal to wait for, it opens at once', async () => {
+        const { view, closedAt } = await closeThenTap('web', (v) => fireEvent.click(v.getByLabelText(/^Dentist,/)))
+        await waitFor(() => expect(titleOf(view)).toBe('Dentist'))
+        expect(Date.now() - closedAt).toBeLessThan(400)
+      })
+    })
+
+    describe('a tap made before the hub said who the session is', () => {
+      const lateSession = (): { readonly hub: HubResponses; readonly release: () => void } => {
+        const gate = deferred()
+        return { hub: withDentist({ 'auth.me': () => gate.promise }), release: () => gate.resolve(ME) }
+      }
+
+      it('is dropped when the person opens New instead, and never closes it', async () => {
+        const { hub: late, release } = lateSession()
+        const view = mountScreen(React.createElement(CalendarScreen), { hub: late })
+        fireEvent.click(await view.findByLabelText(/^Meeting,/))
+        fireEvent.click(view.getByTestId('calendar-new'))
+        await waitFor(() => expect(titleOf(view)).toBe(''))
+        release()
+        await later(60)
+        expect(titleOf(view)).toBe('')
+      })
+
+      it('is dropped when the person changes month', async () => {
+        const { hub: late, release } = lateSession()
+        const view = mountScreen(React.createElement(CalendarScreen), { hub: late })
+        fireEvent.click(await view.findByLabelText(/^Meeting,/))
+        fireEvent.click(view.getByTestId('calendar-next'))
+        release()
+        await later(60)
+        expect(noForm(view)).toBe(true)
+        expect(view.queryByTestId('calendar-detail-header')).toBeNull()
+      })
+    })
+
+    describe('a session or calendars read that could not answer', () => {
+      const failedSession = (): HubResponses =>
+        withDentist({
+          'auth.me': () => {
+            throw new Error('offline')
+          },
+        })
+
+      it('a tap opens the read-only detail that says it cannot check, never "not listed" and never silence', async () => {
+        const view = mountScreen(React.createElement(CalendarScreen), { hub: failedSession() })
+        fireEvent.click(await view.findByLabelText(/^Meeting,/))
+        expect(await view.findByTestId('calendar-detail-header')).toBeTruthy()
+        expect(view.getByText(/could not confirm what you may change/)).toBeTruthy()
+        expect(view.queryByText(/calendar is not available/)).toBeNull()
+        expect(view.queryByTestId('calendar-detail-delete')).toBeNull()
+        expect(noForm(view)).toBe(true)
+      })
+
+      it('a landing target opens the same detail, logs it, and clears the param', async () => {
+        const warn = vi.spyOn(log, 'warn').mockImplementation(() => undefined)
+        const view = mountScreen(React.createElement(CalendarScreen), { hub: failedSession(), params: { target: 'event:101' } })
+        const header = await view.findByTestId('calendar-detail-header')
+        expect(header.textContent).toContain('Dentist')
+        expect(warn).toHaveBeenCalledWith('calendar', expect.stringContaining('could not be checked'), expect.anything())
+        expect(routerCalls().some((c) => c.kind === 'setParams')).toBe(true)
+      })
     })
   })
 

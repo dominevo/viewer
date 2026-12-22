@@ -61,4 +61,20 @@ describe('every native app route is covered by the shell frame', () => {
     expect(viewerOwnerOf('/intercom')).toBe('intercom')
     expect(viewerFrameBars('/intercom')).toEqual({ top: 'root', bottom: false })
   })
+
+  it('the Viewer bottom bar is hidden for /calendar and /intercom, and for every route under them', () => {
+    expect(viewerApp.bottomBarHiddenFor).toEqual(expect.arrayContaining(['/calendar', '/intercom']))
+    for (const route of ['/calendar', '/calendar/calendars', '/intercom']) {
+      expect(viewerFrameBars(route).bottom, route).toBe(false)
+    }
+  })
+
+  it('the bars do not depend on the layout: the wide layout asks the same model as the phone', () => {
+    // `viewerFrameBars` takes the route and the frame state only; the wide rail is drawn beside the bars, it does not choose them.
+    expect(viewerFrameBars.length).toBe(1)
+    for (const family of ['/calendar', '/intercom']) {
+      expect(viewerFrameBars(family, {})).toEqual(viewerFrameBars(family, { active: 'viewer', immersive: false }))
+      expect(viewerFrameBars(family, {})).toEqual({ top: 'root', bottom: false })
+    }
+  })
 })

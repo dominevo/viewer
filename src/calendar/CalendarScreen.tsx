@@ -4,7 +4,7 @@
  * an empty calendar: a failed read is an error with Retry, a pending one a skeleton.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { ScreenHeader, type HeaderAction } from '../components/ScreenHeader.js'
@@ -16,7 +16,6 @@ import { SegmentedControl, type SegmentOption } from '../components/ui/Segmented
 import { SHEET_ICON_BUTTON_SIZE, SheetIconButton } from '../components/ui/SheetHeader.js'
 import { SkeletonBox } from '../components/ui/SkeletonBox.js'
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, FoldVertical, List, Plus, UnfoldVertical } from '../lib/icons.js'
-import { MODAL_DISMISS_SETTLE_MS, waitMs } from '../activity/present-after-dismiss.js'
 import { log } from '../lib/logger.js'
 import { useDateLocale } from '../lib/date-locale.js'
 import { useWideDetailLayout } from '../hooks/use-responsive.js'
@@ -29,9 +28,11 @@ import { eventLocalSpan } from './calendar-layout.js'
 import { findTargetEvent, parseCalendarTarget } from './calendar-target.js'
 import { viewTitle } from './calendar-format.js'
 import { canWrite, newEventState, toDraft, writableCalendars, type EventFormState } from './calendar-form-model.js'
-import { SHEET_CLOSED, isStillShowing, sheetForDay, sheetForEvent, sheetForNew, type CalendarSheet } from './calendar-sheet-state.js'
+import { SHEET_CLOSED, sheetForDay, sheetForEvent, sheetForNew, type CalendarSheet } from './calendar-sheet-state.js'
 import { REFUSAL_KEYS } from './calendar-messages.js'
 import { fetchWindow, stepAnchor, visibleRange } from './calendar-nav.js'
+import { answerOf, combineAnswers, type AnswerState } from './calendar-answers.js'
+import { useSheetRequests } from './use-sheet-requests.js'
 import { useCalendarPrefsStore } from './calendar-prefs-store.js'
 import { EventDetailSheet, type ReadOnlyReason } from './EventDetailSheet.js'
 import { EventFormSheet } from './EventFormSheet.js'
@@ -42,7 +43,7 @@ import { MonthGridWide } from './MonthGridWide.js'
 import { MonthView } from './MonthView.js'
 import { TimeGridView } from './TimeGridView.js'
 import { useCalendarColors } from './use-calendar-colors.js'
-import { useCalendarEvents, useCalendarPrefs, useCalendars, useCanEditCalendars, useEditPermissionAnswered, useEventWriters, useShownEvents } from './use-calendar-data.js'
+import { useCalendarEvents, useCalendarPrefs, useCalendars, useCanEditCalendars, useSessionAnswer, useEventWriters, useShownEvents } from './use-calendar-data.js'
 
 const NOW_TICK_MS = 60_000
 const PANEL_WIDTH = 272
@@ -65,10 +66,6 @@ export function CalendarScreen(): React.JSX.Element {
   const [nowMs, setNowMs] = useState(() => Date.now())
   const [anchorMs, setAnchorMs] = useState(() => startOfDay(Date.now()))
   const [selectedMs, setSelectedMs] = useState(() => startOfDay(Date.now()))
-  // ONE top-level sheet by construction: nothing, an event's read-only detail, or the form (planning#1474).
-  const [sheet, setSheet] = useState<CalendarSheet>(SHEET_CLOSED)
-  // A refused or failed save or delete, shown in the sheet that stays open.
-  const [sheetError, setSheetError] = useState<string | null>(null)
   useEffect(() => {
     const timer = setInterval(() => setNowMs(Date.now()), NOW_TICK_MS)
     return () => clearInterval(timer)
@@ -82,86 +79,33 @@ export function CalendarScreen(): React.JSX.Element {
   const colorOf = useCalendarColors(calendars, prefs)
   const writable = useMemo(() => (canEditFeature ? writableCalendars(calendars) : []), [canEditFeature, calendars])
 
-  // What is open now, read by an answer that arrives later: a delete answered after the person moved on must not touch another event.
-  const sheetRef = useRef<CalendarSheet>(SHEET_CLOSED)
-  const show = useCallback((next: CalendarSheet) => {
-    sheetRef.current = next
-    setSheetError(null)
-    setSheet(next)
-  }, [])
-  // A tap on an event: the edit form when the session may update it, else the read-only detail.
-  const showEvent = useCallback(
-    (event: CalendarEvent) => show(sheetForEvent(event, calendars.find((calendar) => calendar.id === event.calendarId), canEditFeature)),
-    [show, calendars, canEditFeature],
-  )
-  // Whether "this calendar is not listed / you may not edit" would be a fact: both answers are in.
-  const permissionAnswered = useEditPermissionAnswered()
-  const dataAnswered = calendarsQuery.data !== undefined && permissionAnswered
-  const mounted = useRef(true)
-  const latestRequest = useRef(0)
-  const formDirty = useRef(false)
-  const onFormDirtyChange = useCallback((dirty: boolean) => {
-    formDirty.current = dirty
-  }, [])
-  // Every opening of an event goes through here (a tap, the day's list, a landing target). Nothing open: open now. Something
-  // open: close it, wait out its dismissal on native, then open, so two modals never swap in one render. The newest request
-  // wins. A form with typed input is not thrown away silently: the person is asked first, and "keep" drops the request.
-  // Until the calendars and the permission have answered the request waits, and is judged by the answer, not by a guess.
-  const pendingEvent = useRef<CalendarEvent | null>(null)
-  const requestEvent = useCallback(
-    async (event: CalendarEvent): Promise<void> => {
-      const ticket = ++latestRequest.current
-      const stale = (): boolean => !mounted.current || ticket !== latestRequest.current
-      if (!dataAnswered) {
-        pendingEvent.current = event
-        return
-      }
-      const isClosed = (): boolean => sheetRef.current.kind === 'closed'
-      const settle = Platform.OS !== 'web' ? MODAL_DISMISS_SETTLE_MS : 0
-      if (isClosed()) {
-        showEvent(event)
-        return
-      }
-      if (sheetRef.current.kind === 'form' && formDirty.current) {
-        const discard = await confirm({
-          title: t('v2.calendarApp.discardTitle'),
-          message: t('v2.calendarApp.discardBody'),
-          confirmLabel: t('v2.calendarApp.discardConfirm'),
-          cancelLabel: t('v2.calendarApp.discardKeep'),
-          destructive: true,
-        })
-        if (stale()) return
-        if (!discard) {
-          log.warn('calendar', 'event request dropped: the form has unsaved changes and the person kept editing', { eventId: event.id })
-          return
-        }
-        // The question's own window is still going away: let it finish before the form's dismissal starts.
-        await waitMs(settle)
-        if (stale()) return
-      }
-      show(SHEET_CLOSED)
-      await waitMs(settle)
-      if (stale() || !isClosed()) return
-      showEvent(event)
+  // Whether "this calendar is not listed / you may not edit" would be a fact: both reads have answered. A read that failed or
+  // is waiting for the network is told as "cannot check right now", never guessed.
+  const answers = combineAnswers([answerOf({ hasData: calendarsQuery.data !== undefined, isError: calendarsQuery.isError, paused: calendarsQuery.fetchStatus === 'paused' }), useSessionAnswer()])
+  const settled = answers === 'answered'
+  // ONE top-level sheet by construction: nothing, a day's list, an event's read-only detail, or the form. Every opening is a
+  // request (see use-sheet-requests); a write answered later checks it still belongs to the sheet it started from.
+  const sheets = useSheetRequests({
+    answers,
+    sheetForEvent: (event) => sheetForEvent(event, settled ? calendars.find((calendar) => calendar.id === event.calendarId) : undefined, settled && canEditFeature),
+    confirmDiscard: () =>
+      confirm({
+        title: t('v2.calendarApp.discardTitle'),
+        message: t('v2.calendarApp.discardBody'),
+        confirmLabel: t('v2.calendarApp.discardConfirm'),
+        cancelLabel: t('v2.calendarApp.discardKeep'),
+        destructive: true,
+      }),
+  })
+  const { sheet, sheetError, setSheetError, show, requestEvent, requestSheet, supersede } = sheets
+  const goTo = useCallback(
+    (dayMs: number) => {
+      supersede()
+      setAnchorMs(dayMs)
+      setSelectedMs(dayMs)
     },
-    [dataAnswered, showEvent, show, confirm, t],
+    [supersede],
   )
-  useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-    }
-  }, [])
-  useEffect(() => {
-    if (!dataAnswered || pendingEvent.current === null) return
-    const event = pendingEvent.current
-    pendingEvent.current = null
-    void requestEvent(event)
-  }, [dataAnswered, requestEvent])
-  const goTo = useCallback((dayMs: number) => {
-    setAnchorMs(dayMs)
-    setSelectedMs(dayMs)
-  }, [])
   // A landing target (`day:` / `event:`, planning#1440) is applied once per value; an unreadable one is logged and ignored.
   const appliedTarget = useRef<string | null>(null)
   useEffect(() => {
@@ -180,18 +124,25 @@ export function CalendarScreen(): React.JSX.Element {
       appliedTarget.current = rawTarget
       goTo(target.dayMs)
       router.setParams({ target: undefined })
-    } else if (eventsQuery.data !== undefined && dataAnswered) {
+    } else if (eventsQuery.data !== undefined && answers !== 'pending') {
       appliedTarget.current = rawTarget
       const event = findTargetEvent(eventsQuery.data, target.eventId)
+      if (answers === 'unavailable') {
+        log.warn('calendar', 'landing target opened read-only: the calendars or the session could not be checked', { target: rawTarget })
+      }
       if (event === undefined) {
         log.warn('calendar', 'landing target ignored: event not in the loaded window', { target: rawTarget })
       } else {
         goTo(startOfDay(eventLocalSpan(event).startMs))
-        void requestEvent(event)
+        requestEvent(event)
       }
       router.setParams({ target: undefined })
     }
-  }, [rawTarget, eventsQuery.data, dataAnswered, goTo, requestEvent, router])
+  }, [rawTarget, eventsQuery.data, answers, goTo, requestEvent, router])
+  const changeView = (next: CalendarView): void => {
+    supersede()
+    setView(next)
+  }
   const step = (direction: -1 | 1): void => goTo(stepAnchor(view, anchorMs, direction))
   const viewOptions = useMemo<readonly SegmentOption<CalendarView>[]>(
     () => CALENDAR_VIEWS.map((value) => ({ value, label: VIEW_LABELS(t)[value] })),
@@ -199,43 +150,48 @@ export function CalendarScreen(): React.JSX.Element {
   )
 
   const openNew = (): void => {
-    show(sheetForNew(newEventState(selectedMs, nowMs, writable[0]?.id ?? null)))
+    requestSheet(sheetForNew(newEventState(selectedMs, nowMs, writable[0]?.id ?? null)))
   }
   const subject = sheet.kind === 'detail' ? sheet.event : sheet.kind === 'form' ? sheet.editing : null
   const subjectCalendar = subject === null ? undefined : calendars.find((calendar) => calendar.id === subject.calendarId)
-  const mayUpdate = canEditFeature && canWrite(subjectCalendar, 'update')
-  const mayDelete = canEditFeature && canWrite(subjectCalendar, 'delete')
-  const readOnlyReason = readOnlyReasonOf(canEditFeature, subjectCalendar, mayUpdate)
+  const mayUpdate = settled && canEditFeature && canWrite(subjectCalendar, 'update')
+  const mayDelete = settled && canEditFeature && canWrite(subjectCalendar, 'delete')
+  const readOnlyReason = readOnlyReasonOf(answers, canEditFeature, subjectCalendar, mayUpdate)
 
   const save = async (state: EventFormState): Promise<void> => {
     if (state.calendarId === null) return
     if (sheet.kind !== 'form') return
     const editing = sheet.editing
+    const instance = sheets.instance()
     setSheetError(null)
     try {
       const event = toDraft(state)
-      const result =
+      const result = await sheets.track(
         editing !== null
-          ? await writers.update.mutateAsync({ calendarId: editing.calendarId, eventId: editing.id, event })
-          : await writers.create.mutateAsync({ calendarId: state.calendarId, event })
+          ? writers.update.mutateAsync({ calendarId: editing.calendarId, eventId: editing.id, event })
+          : writers.create.mutateAsync({ calendarId: state.calendarId, event }),
+      )
+      // The sheet the save started from may be gone, or another one (even another New form) open by now.
+      if (!sheets.isCurrent(instance)) return
       if (result.ok) show(SHEET_CLOSED)
       else setSheetError(t(REFUSAL_KEYS[result.reason]))
     } catch {
-      setSheetError(t('v2.calendarApp.refusal.failed'))
+      if (sheets.isCurrent(instance)) setSheetError(t('v2.calendarApp.refusal.failed'))
     }
   }
 
   const remove = async (event: CalendarEvent): Promise<void> => {
     const accepted = await confirm({ title: t('v2.calendarApp.deleteConfirm.title'), message: t('v2.calendarApp.deleteConfirm.body', { title: event.title }), confirmLabel: t('v2.common.delete'), destructive: true })
     if (!accepted) return
+    const instance = sheets.instance()
     setSheetError(null)
     try {
-      const result = await writers.remove.mutateAsync({ calendarId: event.calendarId, eventId: event.id })
-      if (!isStillShowing(sheetRef.current, event.id)) return
+      const result = await sheets.track(writers.remove.mutateAsync({ calendarId: event.calendarId, eventId: event.id }))
+      if (!sheets.isCurrent(instance)) return
       if (result.ok) show(SHEET_CLOSED)
       else setSheetError(t(REFUSAL_KEYS[result.reason]))
     } catch {
-      if (isStillShowing(sheetRef.current, event.id)) setSheetError(t('v2.calendarApp.refusal.failed'))
+      if (sheets.isCurrent(instance)) setSheetError(t('v2.calendarApp.refusal.failed'))
     }
   }
 
@@ -270,7 +226,7 @@ export function CalendarScreen(): React.JSX.Element {
             <FilterChip label={t('v2.calendarApp.today')} active={false} onPress={() => goTo(todayMs)} />
             <View style={styles.spacer} />
             <View style={styles.viewsWide}>
-              <SegmentedControl options={viewOptions} value={view} onChange={setView} />
+              <SegmentedControl options={viewOptions} value={view} onChange={changeView} />
             </View>
             {writable.length > 0 ? <Button label={t('v2.calendarApp.newEvent')} onPress={openNew} testID="calendar-new" /> : null}
           </>
@@ -287,14 +243,17 @@ export function CalendarScreen(): React.JSX.Element {
                 <SheetIconButton
                   icon={prefs.monthMode === 'expanded' ? FoldVertical : UnfoldVertical}
                   label={t(prefs.monthMode === 'expanded' ? 'v2.calendarApp.monthCollapse' : 'v2.calendarApp.monthExpand')}
-                  onPress={() => setMonthMode(prefs.monthMode === 'expanded' ? 'compact' : 'expanded')}
+                  onPress={() => {
+                    supersede()
+                    setMonthMode(prefs.monthMode === 'expanded' ? 'compact' : 'expanded')
+                  }}
                   testID="calendar-month-mode"
                 />
               ) : null}
             </View>
             <View style={styles.titleRow}>
               <View style={styles.spacer}>
-                <SegmentedControl options={viewOptions} value={view} onChange={setView} />
+                <SegmentedControl options={viewOptions} value={view} onChange={changeView} />
               </View>
               <FilterChip label={t('v2.calendarApp.today')} active={false} onPress={() => goTo(todayMs)} />
             </View>
@@ -319,7 +278,7 @@ export function CalendarScreen(): React.JSX.Element {
           <EmptyState icon={CalendarIcon} title={t('v2.calendarApp.noCalendars.title')} body={t('v2.calendarApp.noCalendars.body')} />
         ) : view === 'month' && wide ? (
           <View style={styles.gridWide}>
-            <MonthGridWide anchorMs={anchorMs} selectedMs={selectedMs} todayMs={todayMs} events={events} locale={locale} colorOf={colorOf} onSelectDay={setSelectedMs} onOpenEvent={(event) => void requestEvent(event)} />
+            <MonthGridWide anchorMs={anchorMs} selectedMs={selectedMs} todayMs={todayMs} events={events} locale={locale} colorOf={colorOf} onSelectDay={setSelectedMs} onOpenEvent={(event) => requestEvent(event)} />
           </View>
         ) : view === 'month' && prefs.monthMode === 'expanded' ? (
           <MonthExpanded
@@ -331,13 +290,13 @@ export function CalendarScreen(): React.JSX.Element {
             colorOf={colorOf}
             onOpenDay={(dayMs) => {
               setSelectedMs(dayMs)
-              show(sheetForDay(dayMs))
+              requestSheet(sheetForDay(dayMs))
             }}
           />
         ) : view === 'month' ? (
-          <MonthView anchorMs={anchorMs} selectedMs={selectedMs} todayMs={todayMs} events={events} locale={locale} colorOf={colorOf} onSelectDay={setSelectedMs} onOpenEvent={(event) => void requestEvent(event)} />
+          <MonthView anchorMs={anchorMs} selectedMs={selectedMs} todayMs={todayMs} events={events} locale={locale} colorOf={colorOf} onSelectDay={setSelectedMs} onOpenEvent={(event) => requestEvent(event)} />
         ) : view === 'agenda' ? (
-          <AgendaView fromDayMs={range.firstDayMs} toDayMs={range.endDayMs} todayMs={todayMs} events={events} locale={locale} colorOf={colorOf} onOpenEvent={(event) => void requestEvent(event)} />
+          <AgendaView fromDayMs={range.firstDayMs} toDayMs={range.endDayMs} todayMs={todayMs} events={events} locale={locale} colorOf={colorOf} onOpenEvent={(event) => requestEvent(event)} />
         ) : (
           <TimeGridView
             days={view === 'week' ? weekDays(anchorMs) : [startOfDay(anchorMs)]}
@@ -346,7 +305,7 @@ export function CalendarScreen(): React.JSX.Element {
             events={events}
             locale={locale}
             colorOf={colorOf}
-            onOpenEvent={(event) => void requestEvent(event)}
+            onOpenEvent={(event) => requestEvent(event)}
           />
         )}
       </View>
@@ -357,7 +316,7 @@ export function CalendarScreen(): React.JSX.Element {
         events={events}
         locale={locale}
         colorOf={colorOf}
-        onOpenEvent={(event) => void requestEvent(event)}
+        onOpenEvent={(event) => requestEvent(event)}
         onClose={() => show(SHEET_CLOSED)}
       />
       <EventDetailSheet
@@ -381,7 +340,7 @@ export function CalendarScreen(): React.JSX.Element {
         locale={locale}
         saving={writers.create.isPending || writers.update.isPending}
         deleting={writers.remove.isPending}
-        onDirtyChange={onFormDirtyChange}
+        onDirtyChange={sheets.onFormDirtyChange}
         error={sheet.kind === 'form' ? sheetError : null}
         onDelete={
           sheet.kind === 'form' && sheet.editing !== null && mayDelete
@@ -401,8 +360,9 @@ function VIEW_LABELS(t: (key: string) => string): Readonly<Record<CalendarView, 
   return { month: t('v2.calendarApp.view.month'), week: t('v2.calendarApp.view.week'), agenda: t('v2.calendarApp.view.agenda'), day: t('v2.calendarApp.view.day') }
 }
 
-function readOnlyReasonOf(canEditFeature: boolean, calendar: { readonly writesBlocked?: { readonly reason: string } | null } | undefined, mayUpdate: boolean): ReadOnlyReason | null {
+function readOnlyReasonOf(answers: AnswerState, canEditFeature: boolean, calendar: { readonly writesBlocked?: { readonly reason: string } | null } | undefined, mayUpdate: boolean): ReadOnlyReason | null {
   if (mayUpdate) return null
+  if (answers !== 'answered') return 'cannot-check'
   if (!canEditFeature) return 'permission'
   if (calendar === undefined) return 'not-listed'
   return calendar.writesBlocked?.reason === 'reconnect-required' ? 'reconnect-required' : 'source-read-only'

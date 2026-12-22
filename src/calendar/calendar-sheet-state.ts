@@ -28,15 +28,3 @@ export function sheetForDay(dayMs: number): CalendarSheet {
 export function sheetForNew(initial: EventFormState): CalendarSheet {
   return { kind: 'form', initial, editing: null }
 }
-
-/** The event the open sheet is about, if any. */
-export function sheetEventId(sheet: CalendarSheet): string | null {
-  if (sheet.kind === 'detail') return sheet.event.id
-  if (sheet.kind === 'form') return sheet.editing?.id ?? null
-  return null
-}
-
-/** A delete answered after the person moved on must not close or blame whatever is open now. */
-export function isStillShowing(sheet: CalendarSheet, eventId: string): boolean {
-  return sheetEventId(sheet) === eventId
-}

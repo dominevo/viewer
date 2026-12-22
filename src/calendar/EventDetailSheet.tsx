@@ -17,13 +17,14 @@ import { eventDateLine, timeRange } from './calendar-format.js'
 import type { CalendarEntry, CalendarEvent } from './calendar-types.js'
 
 /** Why an event cannot be changed, or `null` when it can. */
-export type ReadOnlyReason = 'permission' | 'source-read-only' | 'reconnect-required' | 'not-listed'
+export type ReadOnlyReason = 'permission' | 'source-read-only' | 'reconnect-required' | 'not-listed' | 'cannot-check'
 
 const READ_ONLY_KEYS: Readonly<Record<ReadOnlyReason, string>> = {
   permission: 'v2.calendarApp.readOnly.permission',
   'source-read-only': 'v2.calendarApp.readOnly.source-read-only',
   'reconnect-required': 'v2.calendarApp.readOnly.reconnect-required',
   'not-listed': 'v2.calendarApp.readOnly.not-listed',
+  'cannot-check': 'v2.calendarApp.readOnly.cannot-check',
 }
 
 export interface EventDetailSheetProps {

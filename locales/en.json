@@ -5668,7 +5668,8 @@
         "permission": "This event is read-only: your account cannot change calendars.",
         "source-read-only": "This event is read-only: its calendar cannot be changed from here.",
         "reconnect-required": "Reconnect the calendar on the hub to edit its events.",
-        "not-listed": "This event is read-only: its calendar is not available."
+        "not-listed": "This event is read-only: its calendar is not available.",
+        "cannot-check": "This event is read-only for now: the hub could not confirm what you may change. Try again later."
       },
       "source": {
         "ha": "Home Assistant",

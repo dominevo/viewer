@@ -5668,7 +5668,8 @@
         "permission": "Questo evento è in sola lettura: il tuo account non può modificare i calendari.",
         "source-read-only": "Questo evento è in sola lettura: il suo calendario non si può modificare da qui.",
         "reconnect-required": "Ricollega il calendario sull'hub per modificarne gli eventi.",
-        "not-listed": "Questo evento è in sola lettura: il suo calendario non è disponibile."
+        "not-listed": "Questo evento è in sola lettura: il suo calendario non è disponibile.",
+        "cannot-check": "Questo evento è in sola lettura per ora: l'hub non ha potuto verificare cosa puoi modificare. Riprova più tardi."
       },
       "source": {
         "ha": "Home Assistant",
