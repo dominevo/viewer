@@ -132,39 +132,62 @@ public struct WatchFavouritesState: Equatable, Codable {
   }
 }
 
-/// The favourites of every hub the phone sent a list for, by the phone's id of the hub. The watch shows the list of
-/// the hub it shows; a hub the phone never sent a list for has none.
 public struct WatchFavouritesBook: Equatable, Codable {
+  /// The phone's lists, by the id the phone knows each hub by. A list received from the phone is only ever filed under
+  /// the hub it names, and is never what another hub falls back to.
   public private(set) var lists: [String: WatchFavouritesState]
-  /// The hub of the last list received: what is shown for a hub whose record names no phone id.
-  public private(set) var lastKey: String?
+  /// The one list a watch kept before it could hold several hubs, carried over once. It belongs to the record it was
+  /// bound to (`legacyHubId`), is read-only, and `receive` never writes it.
+  public private(set) var legacy: WatchFavouritesState?
+  public private(set) var legacyHubId: String?
 
-  public init(lists: [String: WatchFavouritesState] = [:], lastKey: String? = nil) {
+  public init(lists: [String: WatchFavouritesState] = [:], legacy: WatchFavouritesState? = nil, legacyHubId: String? = nil) {
     self.lists = lists
-    self.lastKey = lastKey
+    self.legacy = legacy
+    self.legacyHubId = legacyHubId
   }
 
-  /// The list for a hub key. A record that names no phone id (paired before records did) shows the last list received
-  /// ONLY while it is the one hub the watch holds (`sole`); with several, which hub that list belongs to is unknown, so
-  /// it shows nothing rather than another hub's ids.
-  public func state(for key: String?, sole: Bool) -> WatchFavouritesState? {
-    (key ?? (sole ? lastKey : nil)).flatMap { lists[$0] }
+  /// The list of one paired hub: the phone's list under its phone id; a record with no phone id yet shows only the
+  /// carried-over list bound to that very record, else nothing.
+  public func state(phoneKey: String?, hubId: String) -> WatchFavouritesState? {
+    if let phoneKey { return lists[phoneKey] }
+    return legacyHubId == hubId ? legacy : nil
+  }
+
+  /// The carried-over list belongs to the migrated record: bound once, to the first record seen without a phone id
+  /// while it is the only hub; dropped when that record has its phone id (the phone's list replaces it).
+  public mutating func follow(hubId: String, phoneKey: String?, sole: Bool) {
+    guard legacy != nil else { return }
+    if phoneKey != nil {
+      if legacyHubId == nil || legacyHubId == hubId { dropLegacy() }
+    } else if legacyHubId == nil, sole {
+      legacyHubId = hubId
+    }
+  }
+
+  public mutating func dropLegacy() {
+    legacy = nil
+    legacyHubId = nil
+  }
+
+  /// A hub was unpaired: its list goes with it.
+  public mutating func forget(phoneKey: String?, hubId: String) {
+    if let phoneKey { lists[phoneKey] = nil }
+    if legacyHubId == hubId { dropLegacy() }
   }
 
   public mutating func receive(_ snapshot: WatchFavouritesSnapshot, now: Double) {
     var list = lists[snapshot.hub] ?? WatchFavouritesState(hub: snapshot.hub)
     list.receive(snapshot, now: now)
     lists[snapshot.hub] = list
-    lastKey = snapshot.hub
   }
 
-  /// The edit of a star, on the list of `hub` (else the last received while `sole`); nil when the hub is unknown, so no
-  /// edit reaches a list it does not belong to.
-  public mutating func toggle(_ deviceId: Int, hub: String?, sole: Bool, editId: String, now: Double) -> WatchFavouriteEdit? {
-    guard let key = hub ?? (sole ? lastKey ?? "" : nil) else { return nil }
-    var list = lists[key] ?? WatchFavouritesState(hub: key)
+  /// The edit of a star. Nil without a phone id: an edit that cannot be addressed to its hub is never sent.
+  public mutating func toggle(_ deviceId: Int, phoneKey: String?, editId: String, now: Double) -> WatchFavouriteEdit? {
+    guard let phoneKey else { return nil }
+    var list = lists[phoneKey] ?? WatchFavouritesState(hub: phoneKey)
     let edit = list.toggle(deviceId, editId: editId, now: now)
-    lists[key] = list
+    lists[phoneKey] = list
     return edit
   }
 }

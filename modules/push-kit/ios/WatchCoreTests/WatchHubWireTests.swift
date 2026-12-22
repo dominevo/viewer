@@ -138,7 +138,7 @@ final class WatchHubWireTests: XCTestCase {
     XCTAssertEqual(paired["paired"] as? Bool, true)
     XCTAssertEqual(paired["hubBase"] as? String, "https://a")
     XCTAssertEqual(paired["hubBases"] as? [String], ["https://a"])
-    XCTAssertEqual(Set(paired.keys), ["kind", "paired", "hubBase", "hubBases"])
+    XCTAssertEqual(Set(paired.keys), ["kind", "paired", "hubBase", "hubBases", "unkeyedHubBases"])
     let unpaired = WatchPairingReport.body(WatchPairingBook())
     XCTAssertEqual(unpaired["paired"] as? Bool, false)
     XCTAssertNil(unpaired["hubBase"])

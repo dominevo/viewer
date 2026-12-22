@@ -109,7 +109,7 @@ export function createWatchPairer(deps: WatchPairerDeps): WatchPairer {
     // A run that ended neither paired nor failed (idle/working) still cools down, or the next evaluation refires it.
     const next: StoredOutcome =
       status.kind === 'paired'
-        ? { kind: 'paired', atMs: deps.now() }
+        ? { kind: 'paired', atMs: deps.now(), keyed: true }
         : { kind: 'failed', reason: status.kind === 'failed' ? status.reason : 'failed', atMs: deps.now(), watchSignature: signature }
     deps.info(`pairing outcome ${status.kind === 'failed' ? `failed ${status.reason}` : status.kind}`)
     if (!disposed && inputs.hub === hub) {

@@ -27,6 +27,8 @@ export interface WatchPairingReport {
   readonly hubBase: string | null
   /** Every hub address the watch holds a credential for (it keeps several, one active); empty when unpaired. */
   readonly hubBases: readonly string[]
+  /** The held addresses whose record does not know this phone's id for the hub; absent from an older watch build. */
+  readonly unkeyedHubBases: readonly string[]
 }
 
 /** What the phone can see of the watch link. */
@@ -38,7 +40,8 @@ export interface WatchLink {
 }
 
 export type StoredOutcome =
-  | { readonly kind: 'paired'; readonly atMs: number }
+  /** `keyed`: made by a phone that hands the hub's id over, so a watch still reporting no key cannot be helped by more. */
+  | { readonly kind: 'paired'; readonly atMs: number; readonly keyed?: true }
   | { readonly kind: 'failed'; readonly reason: PairingFailure; readonly atMs: number; readonly watchSignature: string }
 
 const FAILURES: readonly PairingFailure[] = [
@@ -67,7 +70,7 @@ export function parseStoredOutcome(raw: string | null): StoredOutcome | null {
     const kind: unknown = Reflect.get(parsed, 'kind')
     const atMs: unknown = Reflect.get(parsed, 'atMs')
     if (typeof atMs !== 'number' || !Number.isFinite(atMs)) return null
-    if (kind === 'paired') return { kind, atMs }
+    if (kind === 'paired') return Reflect.get(parsed, 'keyed') === true ? { kind, atMs, keyed: true } : { kind, atMs }
     const reason: unknown = Reflect.get(parsed, 'reason')
     const watchSignature: unknown = Reflect.get(parsed, 'watchSignature')
     if (kind === 'failed' && isFailure(reason) && typeof watchSignature === 'string') {
@@ -89,7 +92,14 @@ export function parsePairingReport(body: unknown): WatchPairingReport | null {
   const active = paired && typeof hubBase === 'string' && hubBase !== '' ? hubBase : null
   const listed: unknown = Reflect.get(body, 'hubBases')
   const all = Array.isArray(listed) ? listed.filter((base): base is string => typeof base === 'string' && base !== '') : []
-  return { paired, hubBase: active, hubBases: paired ? (all.length > 0 ? all : active === null ? [] : [active]) : [] }
+  const unkeyed: unknown = Reflect.get(body, 'unkeyedHubBases')
+  const unkeyedBases = Array.isArray(unkeyed) ? unkeyed.filter((base): base is string => typeof base === 'string' && base !== '') : []
+  return {
+    paired,
+    hubBase: active,
+    hubBases: paired ? (all.length > 0 ? all : active === null ? [] : [active]) : [],
+    unkeyedHubBases: paired ? unkeyedBases : [],
+  }
 }
 
 /** The link facts of a `watch-state` message. A native build older than `activated` is read as activated. */
@@ -114,13 +124,23 @@ export function watchSignature(report: WatchPairingReport | null): string {
   if (report === null) return 'unknown'
   if (!report.paired) return 'unpaired'
   const origins = report.hubBases.map((base) => originOf(base) ?? '').sort()
-  return `paired:${originOf(report.hubBase) ?? ''}:${origins.join(',')}`
+  const unkeyed = report.unkeyedHubBases.map((base) => originOf(base) ?? '').sort()
+  return `paired:${originOf(report.hubBase) ?? ''}:${origins.join(',')}:${unkeyed.join(',')}`
 }
 
 /** True when the watch holds a credential for one of this hub's addresses, active or not: pairing is per hub. */
 export function isPairedToHub(report: WatchPairingReport | null, hubBases: readonly string[]): boolean {
   if (report === null || !report.paired) return false
   return report.hubBases.some((held) => {
+    const origin = originOf(held)
+    return origin !== null && hubBases.includes(origin)
+  })
+}
+
+/** True when the watch holds this hub but does not know the phone's id for it (a record migrated from the single-hub watch). */
+export function heldWithoutKey(report: WatchPairingReport | null, hubBases: readonly string[]): boolean {
+  if (report === null || !report.paired) return false
+  return report.unkeyedHubBases.some((held) => {
     const origin = originOf(held)
     return origin !== null && hubBases.includes(origin)
   })
@@ -160,7 +180,10 @@ export function decideAutoPair(input: AutoPairInput, manual = false): AutoPairDe
   if (input.working) return { pair: false, why: 'busy' }
   if (manual) return { pair: true }
 
-  if (isPairedToHub(input.report, input.hubBases)) return { pair: false, why: 'paired' }
+  // A hub the watch holds without the phone's id is paired once more (never changing which hub is active), once per
+  // install: a pairing this phone made with the id handed over is not repeated if the watch still reports no key.
+  const needsKey = heldWithoutKey(input.report, input.hubBases) && !(input.outcome?.kind === 'paired' && input.outcome.keyed === true)
+  if (isPairedToHub(input.report, input.hubBases) && !needsKey) return { pair: false, why: 'paired' }
   if (input.report === null && input.outcome?.kind === 'paired') return { pair: false, why: 'paired' }
 
   if (input.report === null && input.awaitingReport) return { pair: false, why: 'awaiting-report' }

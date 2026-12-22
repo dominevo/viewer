@@ -70,7 +70,7 @@ describe('createWatchPairer', () => {
     const h = harness()
     await ready(h)
     expect(h.run).toHaveBeenCalledTimes(1)
-    expect(h.saved).toEqual([{ kind: 'paired', atMs: h.clock }])
+    expect(h.saved).toEqual([{ kind: 'paired', atMs: h.clock, keyed: true }])
     expect(h.rows.at(-1)).toEqual({ kind: 'paired' })
   })
 
@@ -123,6 +123,23 @@ describe('createWatchPairer', () => {
     pairer.foreground()
     await flush()
     expect(h.run).toHaveBeenCalledTimes(2)
+  })
+
+  it('pairs a hub held without its key once, and does not loop on the same report', async () => {
+    const h = harness({ kind: 'paired', atMs: 1 })
+    const pairer = createWatchPairer(h.deps)
+    pairer.setInputs(READY)
+    await flush()
+    const unkeyed = { kind: 'watch-pair-state', paired: true, hubBase: HUB, hubBases: [HUB], unkeyedHubBases: [HUB] }
+    pairer.receive(unkeyed)
+    pairer.receive(watchReady)
+    await flush()
+    expect(h.run).toHaveBeenCalledTimes(1)
+    h.clock += 100 * RETRY_AFTER_FAILURE_MS
+    pairer.receive(unkeyed)
+    pairer.foreground()
+    await flush()
+    expect(h.run).toHaveBeenCalledTimes(1)
   })
 
   it('stops retrying after too-many until the watch reports something else', async () => {

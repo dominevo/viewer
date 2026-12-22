@@ -12,14 +12,14 @@ final class WatchFavouritesModel: ObservableObject {
   private let log = Logger(subsystem: "watchprobe", category: "home")
   /// One list per hub, by the id the phone knows the hub by: a device id of one hub is never another hub's favourite.
   @Published private(set) var book: WatchFavouritesBook
-  /// The phone's id of the hub the app shows; nil when its record names none (then the list last received is shown).
+  /// The hub the app shows: its record's id and the phone's id for it (nil when the record names none: then only the
+  /// list carried over from the old version, bound to that record, can show).
+  private var activeHubId: String?
   private var activeKey: String?
-  /// True while the watch holds exactly one hub: only then does a record without a phone id show the last list received.
-  private var sole = true
 
   /// The list of the hub the app shows.
   var state: WatchFavouritesState {
-    book.state(for: activeKey, sole: sole) ?? WatchFavouritesState()
+    activeHubId.flatMap { book.state(phoneKey: activeKey, hubId: $0) } ?? WatchFavouritesState()
   }
 
   /// False for a preview list (the row gallery): edits change the list in memory only, never the stored list or the phone.
@@ -36,6 +36,8 @@ final class WatchFavouritesModel: ObservableObject {
       var preview = WatchFavouritesBook()
       preview.receive(WatchFavouritesSnapshot(ids: ids, applied: []), now: Self.now)
       book = preview
+      activeHubId = "preview"
+      activeKey = ""
       synced = false
     }
   #endif
@@ -46,22 +48,36 @@ final class WatchFavouritesModel: ObservableObject {
     if let data = UserDefaults.standard.data(forKey: storeKey), let book = try? JSONDecoder().decode(WatchFavouritesBook.self, from: data) {
       return book
     }
-    // First launch with hubs: the one list the old version kept is carried over as the last list received (shown while
-    // the watch holds one hub), then the old key is gone.
+    // First launch with hubs: the one list the old version kept is carried over into its own read-only slot (bound to the
+    // migrated record on the first follow), then the old key is gone.
     let old = UserDefaults.standard.data(forKey: legacyStoreKey)
     UserDefaults.standard.removeObject(forKey: legacyStoreKey)
     guard let old, let state = try? JSONDecoder().decode(WatchFavouritesState.self, from: old) else { return WatchFavouritesBook() }
-    let book = WatchFavouritesBook(lists: [state.hub: state], lastKey: state.hub)
+    let book = WatchFavouritesBook(legacy: state)
     if let data = try? JSONEncoder().encode(book) { UserDefaults.standard.set(data, forKey: storeKey) }
     return book
   }
 
   /// The hub the app shows changed (or was paired): the list that follows it.
-  func follow(hubKey: String?, sole: Bool) {
-    guard hubKey != activeKey || sole != self.sole else { return }
-    activeKey = hubKey
-    self.sole = sole
+  func follow(hubId: String?, phoneKey: String?, sole: Bool) {
+    if let hubId {
+      var next = book
+      next.follow(hubId: hubId, phoneKey: phoneKey, sole: sole)
+      if next != book {
+        book = next
+        persist()
+      }
+    }
+    guard hubId != activeHubId || phoneKey != activeKey else { return }
+    activeHubId = hubId
+    activeKey = phoneKey
     objectWillChange.send()
+  }
+
+  /// A hub was unpaired: its list is deleted with it.
+  func forget(hubId: String, phoneKey: String?) {
+    book.forget(phoneKey: phoneKey, hubId: hubId)
+    persist()
   }
 
   private func persist() {
@@ -83,7 +99,7 @@ final class WatchFavouritesModel: ObservableObject {
   func isFavourite(_ deviceId: Int) -> Bool { state.isFavourite(deviceId, now: Self.now) }
 
   func toggle(_ deviceId: Int) {
-    guard let edit = book.toggle(deviceId, hub: activeKey, sole: sole, editId: UUID().uuidString, now: Self.now) else { return }
+    guard let edit = book.toggle(deviceId, phoneKey: activeKey, editId: UUID().uuidString, now: Self.now) else { return }
     guard synced else { return }
     persist()
     ProbeLink.shared.sendFavouriteEdit(WatchFavourites.encode(edit))

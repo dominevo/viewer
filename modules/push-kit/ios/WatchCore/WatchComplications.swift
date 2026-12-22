@@ -316,6 +316,13 @@ public struct WatchComplicationStore {
     try? FileManager.default.removeItem(at: old)
   }
 
+  /// Run on every load of the book: the migration above is lost when the app dies between storing the book and running
+  /// it, so whenever the old snapshot file still exists next to a book, it runs again (it is idempotent).
+  public static func finishMigrationIfPending(of book: WatchPairingBook, in directory: URL) {
+    guard !book.isEmpty, FileManager.default.fileExists(atPath: directory.appendingPathComponent(fileName).path) else { return }
+    finishMigration(of: book, in: directory)
+  }
+
   public static func appGroupDirectory(bundle: Bundle = .main) -> URL? {
     guard let group = bundle.object(forInfoDictionaryKey: PushKitConfig.Key.appGroup) as? String, !group.isEmpty else { return nil }
     return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)

@@ -145,12 +145,71 @@ final class WatchPairingBookTests: XCTestCase {
     var favourites = WatchFavouritesBook()
     favourites.receive(WatchFavouritesSnapshot(ids: [101, 102], applied: [], hub: "srv-a"), now: 1)
     favourites.receive(WatchFavouritesSnapshot(ids: [201], applied: [], hub: "srv-b"), now: 2)
-    XCTAssertEqual(favourites.state(for: "srv-a", sole: false)?.ids, [101, 102])
-    XCTAssertEqual(favourites.state(for: "srv-b", sole: false)?.ids, [201])
-    XCTAssertNil(favourites.state(for: "srv-c", sole: false))
-    let edit = favourites.toggle(103, hub: "srv-a", sole: false, editId: "e1", now: 3)
+    XCTAssertEqual(favourites.state(phoneKey: "srv-a", hubId: "hub-a")?.ids, [101, 102])
+    XCTAssertEqual(favourites.state(phoneKey: "srv-b", hubId: "hub-b")?.ids, [201])
+    XCTAssertNil(favourites.state(phoneKey: "srv-c", hubId: "hub-c"))
+    let edit = favourites.toggle(103, phoneKey: "srv-a", editId: "e1", now: 3)
     XCTAssertEqual(edit?.hub, "srv-a")
-    XCTAssertEqual(favourites.state(for: "srv-b", sole: false)?.merged(now: 3), [201])
+    XCTAssertEqual(favourites.state(phoneKey: "srv-b", hubId: "hub-b")?.merged(now: 3), [201])
+  }
+
+  // The carried-over list of a migrated watch belongs to its record and to nothing the phone sends later.
+  func testAListFromThePhoneIsNeverWhatARecordWithoutAKeyShows() {
+    let old = WatchFavouritesState(hub: "srv-a")
+    var favourites = WatchFavouritesBook(legacy: old)
+    favourites.follow(hubId: "hub-a", phoneKey: nil, sole: true)
+    // Hub B pairs and the phone sends B's list; then B is unpaired (or its list arrives before B is paired).
+    favourites.receive(WatchFavouritesSnapshot(ids: [201], applied: [], hub: "srv-b"), now: 1)
+    XCTAssertEqual(favourites.state(phoneKey: nil, hubId: "hub-a"), old)
+    favourites.forget(phoneKey: "srv-b", hubId: "hub-b")
+    XCTAssertEqual(favourites.state(phoneKey: nil, hubId: "hub-a"), old)
+    XCTAssertNil(favourites.state(phoneKey: "srv-b", hubId: "hub-b"))
+    // Another record without a key never sees it; and without a key nothing is sent.
+    XCTAssertNil(favourites.state(phoneKey: nil, hubId: "hub-b"))
+    XCTAssertNil(favourites.toggle(101, phoneKey: nil, editId: "e1", now: 2))
+  }
+
+  func testTheCarriedOverListIsBoundOnceAndReplacedByThePhonesList() {
+    var favourites = WatchFavouritesBook(legacy: WatchFavouritesState(hub: "srv-a"))
+    favourites.follow(hubId: "hub-a", phoneKey: nil, sole: false)
+    XCTAssertNil(favourites.legacyHubId)
+    favourites.follow(hubId: "hub-a", phoneKey: nil, sole: true)
+    favourites.follow(hubId: "hub-b", phoneKey: nil, sole: true)
+    XCTAssertEqual(favourites.legacyHubId, "hub-a")
+    favourites.follow(hubId: "hub-a", phoneKey: "srv-a", sole: false)
+    XCTAssertNil(favourites.legacy)
+    XCTAssertNil(favourites.state(phoneKey: nil, hubId: "hub-a"))
+  }
+
+  func testUnpairingAHubDeletesItsList() {
+    var favourites = WatchFavouritesBook(legacy: WatchFavouritesState(hub: "srv-a"), legacyHubId: "hub-a")
+    favourites.receive(WatchFavouritesSnapshot(ids: [201], applied: [], hub: "srv-b"), now: 1)
+    favourites.forget(phoneKey: "srv-b", hubId: "hub-b")
+    XCTAssertNil(favourites.lists["srv-b"])
+    favourites.forget(phoneKey: nil, hubId: "hub-a")
+    XCTAssertNil(favourites.legacy)
+  }
+
+  func testAMigrationThatDiedBeforeItRanFinishesOnTheNextLoad() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    WatchComplicationStore(directory: directory).update { $0.setFavourites([101]) }
+    let book = WatchPairingBook(records: [hubA], activeHubId: "hub-a")
+    WatchComplicationStore.finishMigrationIfPending(of: book, in: directory)
+    WatchComplicationStore.finishMigrationIfPending(of: book, in: directory)
+    XCTAssertEqual(WatchComplicationStore.activeHub(in: directory), "hub-a")
+    XCTAssertEqual(WatchComplicationStore(directory: directory, hubId: "hub-a").load().favourites, [101])
+    // Nothing pending: the marker the app wrote since is left alone.
+    WatchComplicationStore.setActiveHub("hub-b", in: directory)
+    WatchComplicationStore.finishMigrationIfPending(of: WatchPairingBook(records: [hubA, hubB], activeHubId: "hub-b"), in: directory)
+    XCTAssertEqual(WatchComplicationStore.activeHub(in: directory), "hub-b")
+  }
+
+  func testTheReportNamesTheHubsHeldWithoutAPhoneId() {
+    let migrated = record("hub-a", base: "https://10.0.0.1", token: "token-a")
+    let body = WatchPairingReport.body(WatchPairingBook(records: [migrated, hubB], activeHubId: "hub-a"))
+    XCTAssertEqual(body["unkeyedHubBases"] as? [String], ["https://10.0.0.1"])
   }
 
   func testComplicationSnapshotsAreKeptPerHub() throws {
@@ -167,17 +226,6 @@ final class WatchPairingBookTests: XCTestCase {
     XCTAssertEqual(WatchComplicationStore.activeHub(in: directory), "hub-b")
     WatchComplicationStore.setActiveHub(nil, in: directory)
     XCTAssertNil(WatchComplicationStore.activeHub(in: directory))
-  }
-
-  // A watch migrated from the single record names no phone id for its hub.
-  func testARecordWithoutAPhoneIdShowsTheLastListOnlyWhileItIsTheOnlyHub() {
-    var favourites = WatchFavouritesBook()
-    favourites.receive(WatchFavouritesSnapshot(ids: [201], applied: [], hub: "srv-b"), now: 1)
-    XCTAssertEqual(favourites.state(for: nil, sole: true)?.ids, [201])
-    XCTAssertNil(favourites.state(for: nil, sole: false))
-    XCTAssertNil(favourites.toggle(101, hub: nil, sole: false, editId: "e1", now: 2))
-    XCTAssertEqual(favourites.state(for: "srv-b", sole: false)?.merged(now: 2), [201])
-    XCTAssertNotNil(favourites.toggle(101, hub: nil, sole: true, editId: "e2", now: 3))
   }
 
   func testPairingAgainWithoutAPhoneIdKeepsTheOneTheRecordHad() {

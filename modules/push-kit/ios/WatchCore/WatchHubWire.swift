@@ -80,6 +80,8 @@ public enum WatchPairingReport {
     var body: [String: Any] = ["kind": kind, "paired": book.active != nil]
     if let active = book.active { body["hubBase"] = active.hubBase }
     body["hubBases"] = book.records.map(\.hubBase)
+    // Held, but the phone's id for the hub is not known: the phone pairs that hub once more so the watch learns it.
+    body["unkeyedHubBases"] = book.records.filter { $0.phoneKey == nil }.map(\.hubBase)
     return body
   }
 }

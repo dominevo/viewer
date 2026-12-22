@@ -118,7 +118,11 @@ actor WatchHub {
 
   // MARK: The paired hubs
 
-  func book() -> WatchPairingBook { keeper.load() }
+  func book() -> WatchPairingBook {
+    let book = keeper.load()
+    if let directory = WatchComplicationStore.appGroupDirectory() { WatchComplicationStore.finishMigrationIfPending(of: book, in: directory) }
+    return book
+  }
 
   /// The record every screen reads: the active hub's.
   func record() -> WatchPairingRecord? { book().active }
@@ -162,6 +166,7 @@ actor WatchHub {
     log.notice("unpaired device \(gone.deviceId, privacy: .public)")
     next.remove(hubId: id)
     commit(next)
+    await MainActor.run { WatchFavouritesModel.shared.forget(hubId: id, phoneKey: gone.phoneKey) }
     preferredBase[id] = nil
     await WatchPairingStatus.shared.load()
     if wasActive { WatchComplicationSync.reloadAll() }
@@ -487,7 +492,7 @@ final class WatchPairingStatus: ObservableObject {
     paired = book.active != nil
     hubs = book.summaries
     activeHubId = book.activeHubId
-    WatchFavouritesModel.shared.follow(hubKey: book.active?.phoneKey, sole: book.records.count == 1)
+    WatchFavouritesModel.shared.follow(hubId: book.activeHubId, phoneKey: book.active?.phoneKey, sole: book.records.count == 1)
     ProbeLink.shared.reportPairingState(book)
   }
 }
