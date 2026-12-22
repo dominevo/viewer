@@ -104,6 +104,50 @@ final class LevelDesignsReadTests: XCTestCase {
     XCTAssertTrue(other.isEmpty, "a second hub never reads the first one's designs")
   }
 
+  func testTwoWidgetsOnOneHubKeepEachOthersDesigns() async throws {
+    let cache = LevelDesignCache(directory: directory)
+    _ = await read(FakeHub([try answer(designs: [try whole(101, "v1")])]), ids: [101], cache: cache)
+    _ = await read(FakeHub([try answer(designs: [try whole(102, "v1")])]), ids: [102], cache: cache)
+    let offline = await read(FakeHub([]), ids: [101], cache: cache)
+    XCTAssertEqual(offline[101]?.version, "v1", "the second widget's refresh did not erase the first one's design")
+    let hub = FakeHub([try answer(designs: [["unchanged": true, "deviceId": 101, "designVersion": "v1"]])])
+    _ = await read(hub, ids: [101], cache: cache)
+    XCTAssertEqual(try hub.known(0), ["101": "v1"], "so the first widget refreshes by version, not in full")
+  }
+
+  func testRefreshesWritingAtTheSameTimeLoseNothing() async throws {
+    let cache = LevelDesignCache(directory: directory)
+    let designs = try (101..<141).map { id in try XCTUnwrap(LevelDesignsWire.whole(try whole(id, "v1"), id: id, version: "v1")) }
+    DispatchQueue.concurrentPerform(iterations: designs.count) { index in
+      cache.save(slot: "hub-a", designs: [designs[index].deviceId: designs[index]])
+    }
+    XCTAssertEqual(Set(cache.load(slot: "hub-a").keys), Set(101..<141))
+  }
+
+  func testADesignNobodyAskedForWithinTheRetentionIsPruned() async throws {
+    let cache = LevelDesignCache(directory: directory)
+    let old = try XCTUnwrap(LevelDesignsWire.whole(try whole(101, "v1"), id: 101, version: "v1"))
+    let fresh = try XCTUnwrap(LevelDesignsWire.whole(try whole(102, "v1"), id: 102, version: "v1"))
+    let then = Date(timeIntervalSince1970: 1_000_000)
+    cache.save(slot: "hub-a", designs: [101: old], now: then)
+    cache.save(slot: "hub-a", designs: [102: fresh], now: then.addingTimeInterval(LevelDesignCache.retention + 60))
+    XCTAssertEqual(Set(cache.load(slot: "hub-a").keys), [102])
+  }
+
+  func testAnUnansweredBatchLogsItsReasonWithoutHostOrNames() async throws {
+    let store = PushKitLogStore(directory: directory.appendingPathComponent("log"), maxEntries: 50, flushInterval: 60)
+    let log = PushKitLog(subsystem: "test", source: "test", store: store)
+    let refused = HTTPResponse(status: 503, body: Data())
+    let cache = LevelDesignCache(directory: directory)
+    for hub in [FakeHub([refused]), FakeHub([]), FakeHub([HTTPResponse(status: 200, body: Data("nope".utf8))])] {
+      _ = await LevelDesignsRead.read(credentials: credentials, deviceIds: [101], slot: "hub-a", cache: cache, http: hub, languages: ["en"], log: log)
+    }
+    store.flush()
+    let lines = store.readLogs(source: "test")
+    XCTAssertEqual(lines.compactMap { $0.metadata?["reason"] }, ["status-503", "transport", "undecodable"])
+    XCTAssertFalse(lines.contains { "\($0.message) \($0.metadata ?? [:])".contains("hub.example.com") })
+  }
+
   func testAThirtyThreeDeviceWidgetAsksTwice() async throws {
     let cache = LevelDesignCache(directory: directory)
     let hub = FakeHub([try answer(), try answer()])

@@ -5,7 +5,7 @@
 import { LEVEL_ACTION_ICONS, LEVEL_FALLBACK_ICON } from '@dominevo/types/client'
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error plain .mjs script
-import { catalogGaps, drift, expectedSource, readCatalogKeys } from '../generate-level-action-icons.mjs'
+import { STEPPER_FILE, STEPPER_ICONS, catalogGaps, drift, expectedSource, readCatalogKeys, stepperSource } from '../generate-level-action-icons.mjs'
 
 const catalog: Set<string> = readCatalogKeys()
 
@@ -40,5 +40,11 @@ describe('the level action icon generator', () => {
     const noFallback = new Set(catalog)
     noFallback.delete(LEVEL_FALLBACK_ICON)
     expect(catalogGaps({}, LEVEL_FALLBACK_ICON, noFallback)).toHaveLength(1)
+  })
+
+  it('the stepper glyphs are the committed file, and in the catalog', () => {
+    expect(drift(stepperSource(), STEPPER_FILE)).toBeNull()
+    expect(drift(stepperSource({ minus: 'minus', plus: 'plus-circle' }), STEPPER_FILE)).toBe('stale')
+    expect(catalogGaps(STEPPER_ICONS, LEVEL_FALLBACK_ICON, catalog)).toEqual([])
   })
 })

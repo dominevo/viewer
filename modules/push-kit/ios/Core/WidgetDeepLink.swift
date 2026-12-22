@@ -21,6 +21,12 @@ public enum WidgetDeepLink {
     return url
   }
 
+  /// What a button with `command` does: a command that asks first (`confirm`) never runs from a widget, whatever its action says;
+  /// it opens the device page on its prompt instead.
+  public static func effectiveAction(_ action: WidgetAction, _ command: WidgetCommand?) -> WidgetAction {
+    action == .deviceRun && command?.confirm != nil ? .deviceOpen : action
+  }
+
   /// The hub's `TILE_CONFIRMS`.
   public static let confirmWords: Set<String> = ["unlock", "disarm", "garage-open", "garage-close", "siren"]
 

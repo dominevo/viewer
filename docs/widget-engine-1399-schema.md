@@ -171,8 +171,7 @@ Three widgets, each a preset of the engine over the `device-tiles` source (sourc
 
 - **Density** is `compact | extended`. Compact is icon, name and state per cell and never draws the controls strip.
   Extended adds the `controls` leaf (buttons, stepper or chips) to a device that has one.
-- **Options** a person picks, and nothing else: `title` (empty draws no header), `deviceIds`, `density`, `accent`
-  (the role the title is inked with) and `background` (the role whose fill tints the widget; none is the system
+- **Options** a person picks, and nothing else: `deviceIds`, `density`, `accent` and `background` (the role whose fill tints the widget; none is the system
   background). The source `limit` is the most any of the kind's sizes shows; the list cap is `WIDGET_MAX_LIST_LIMIT` (16).
 - **Layout.** An Extended grid cell is `head, spacer, controls`: the head at the top, the controls pinned to the bottom
   edge (the `spacer` leaf is the only word needed). Up to 6 devices the large grid is roomy (large head: `xl` icon, `m`

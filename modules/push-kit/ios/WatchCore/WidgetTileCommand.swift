@@ -21,6 +21,8 @@ public enum WidgetTileCommand {
     }
     // A command read from one hub never runs on another: its device id means nothing there. A command no viewer read
     // stamped (a stale entry, a hand-made string) is refused the same way. Nothing is read or sent.
+    // A command that asks first is answered on the device page, never from a widget: nothing is read or sent.
+    if command.confirm != nil { return drop("needs-confirm", .needsApp) }
     guard let slot = command.slot else { return drop("unstamped", .unavailable) }
     if slot != signedInSlot { return drop("other-hub", .unavailable) }
     if command.guarded, !unlocked { return drop("guarded-without-unlock", .needsApp) }

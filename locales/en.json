@@ -6278,7 +6278,6 @@
         "devicesListDescription": "Several devices in a list.",
         "devicesDeviceIntentName": "Device widget",
         "devicesIntentName": "Devices widget",
-        "devicesParamTitle": "Title",
         "devicesParamDevices": "Devices",
         "devicesParamContainer": "Filter by container",
         "devicesParamContainerDescription": "Only narrows the device list offered below; it does not change what the widget shows.",

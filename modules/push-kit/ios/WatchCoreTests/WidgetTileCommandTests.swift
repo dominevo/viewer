@@ -44,6 +44,29 @@ final class WidgetTileCommandTests: XCTestCase {
   /// The hub the commands of these specs were read from, and the one the phone is signed in to.
   fileprivate static let hub = "hub-a"
 
+  func testACommandThatAsksFirstIsNeverRunFromAWidget() async {
+    let hub = FakeHub([tiles(), okRun])
+    let asks = WidgetCommand(ref: .device(101), action: "unlock", guarded: true, slot: Self.hub, confirm: "unlock")
+    let outcome = await WidgetTileCommand.run(
+      command: asks, unlocked: true, credentials: credentials, http: hub, signedInSlot: Self.hub)
+    XCTAssertEqual(outcome, .needsApp)
+    XCTAssertTrue(hub.requests.isEmpty, "no tile read, nothing run, even on an unlocked phone")
+    let control = WidgetCommand(ref: .device(101), action: "control:setLevel", operand: .number(5), slot: Self.hub, confirm: "siren")
+    let again = await WidgetTileCommand.run(
+      command: control, unlocked: true, credentials: credentials, http: hub, signedInSlot: Self.hub)
+    XCTAssertEqual(again, .needsApp)
+    XCTAssertTrue(hub.requests.isEmpty)
+  }
+
+  func testAButtonWhoseCommandAsksFirstOpensTheDevicePageInsteadOfRunning() {
+    let asks = WidgetCommand(ref: .device(101), action: "unlock", slot: Self.hub, confirm: "unlock")
+    let plain = WidgetCommand(ref: .device(101), action: "turnOff", slot: Self.hub)
+    XCTAssertEqual(WidgetDeepLink.effectiveAction(.deviceRun, asks), .deviceOpen)
+    XCTAssertEqual(WidgetDeepLink.effectiveAction(.deviceRun, plain), .deviceRun)
+    XCTAssertEqual(WidgetDeepLink.effectiveAction(.deviceRun, nil), .deviceRun)
+    XCTAssertEqual(WidgetDeepLink.effectiveAction(.deviceRemote, asks), .deviceRemote)
+  }
+
   func testAnUnstampedCommandIsNeverReadOrRun() async {
     let hub = FakeHub([tiles(), okRun])
     let bare = WidgetCommand(ref: .device(101), action: "turnOff")

@@ -11,12 +11,12 @@ export interface DeviceCardPresent {
   readonly deviceId: number
   readonly deviceName: string
   readonly deviceType: string
-  /** A prompt the opening link armed; read once by {@link takeDeviceCardConfirm}. */
-  readonly confirm?: DeviceConfirmWord | null
 }
 
 export interface DeviceCardSession extends DeviceCardPresent {
   readonly phase: 'open' | 'parked'
+  /** A prompt a link armed; read once by {@link takeDeviceCardConfirm}. */
+  readonly confirm: DeviceConfirmWord | null
 }
 
 let session: DeviceCardSession | null = null
@@ -42,7 +42,8 @@ export function presentDeviceCard(input: DeviceCardPresent): void {
     deviceId: input.deviceId,
     deviceName: input.deviceName,
     deviceType: input.deviceType,
-    confirm: input.confirm ?? null,
+    // Presenting the same device again (its name or type changed) keeps a prompt nobody took yet.
+    confirm: session?.deviceId === input.deviceId ? session.confirm : null,
     phase: 'open',
   }
   emit()
@@ -55,7 +56,7 @@ export function parkDeviceCard(): void {
     deviceId: session.deviceId,
     deviceName: session.deviceName,
     deviceType: session.deviceType,
-    confirm: session.confirm ?? null,
+    confirm: session.confirm,
     phase: 'parked',
   }
   resetDeviceEmbedClock()
@@ -76,12 +77,27 @@ export function dropParkedDeviceCard(): void {
 }
 
 /**
- * The prompt the opening link armed for `deviceId`, handed out ONCE: a re-render, a park and a return find nothing. The
- * session keeps no copy afterwards, so the prompt can never open a second time.
+ * A link armed a prompt for `deviceId`: one per link, so a second link to the route already mounted arms again. Only the card
+ * the session holds can be armed; any other device's link is ignored.
+ */
+export function armDeviceCardConfirm(deviceId: number, word: DeviceConfirmWord): void {
+  if (session === null || session.deviceId !== deviceId) return
+  session = { ...session, confirm: word }
+  emit()
+}
+
+/** The prompt armed for `deviceId`, if any, without taking it (what a view subscribes to). */
+export function peekDeviceCardConfirm(deviceId: number): DeviceConfirmWord | null {
+  return session !== null && session.deviceId === deviceId ? session.confirm : null
+}
+
+/**
+ * The prompt armed for `deviceId`, handed out ONCE: a re-render, a park and a return find nothing. The session keeps no copy
+ * afterwards, so the prompt can never open a second time.
  */
 export function takeDeviceCardConfirm(deviceId: number): DeviceConfirmWord | null {
-  if (session === null || session.deviceId !== deviceId || (session.confirm ?? null) === null) return null
-  const word = session.confirm ?? null
+  if (session === null || session.deviceId !== deviceId || session.confirm === null) return null
+  const word = session.confirm
   session = { ...session, confirm: null }
   return word
 }

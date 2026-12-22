@@ -429,7 +429,8 @@ struct RunPrimaryActionIntent: AppIntent {
 /// What a device button does in a widget: run its command through the existing intent, or open the device's page (with the word of
 /// the confirmation it asks first). A button with no command is drawn, never tappable, and said once per `owner`.
 enum DeviceButton {
-  static func wrap(_ action: WidgetAction, _ command: WidgetCommand?, _ child: AnyView, owner: String) -> AnyView {
+  static func wrap(_ asked: WidgetAction, _ command: WidgetCommand?, _ child: AnyView, owner: String) -> AnyView {
+    let action = WidgetDeepLink.effectiveAction(asked, command)
     guard let command else { return inert(action, child, owner: owner) }
     let scheme = Bundle.main.object(forInfoDictionaryKey: WidgetDeepLink.schemeKey) as? String ?? ""
     switch action {

@@ -313,7 +313,7 @@ enum DevicesTimeline {
         values: HubWidgetValueSource(credentials: access?.credentials, onCredentialRefused: access?.onRefused),
         designs: { ids in
           guard let slot = access?.slot else { return [:] }
-          return await LevelDesignsRead.read(credentials: access?.credentials, deviceIds: ids, slot: slot, cache: LevelDesignCache.appGroup())
+          return await LevelDesignsRead.read(credentials: access?.credentials, deviceIds: ids, slot: slot, cache: LevelDesignCache.appGroup(), log: DesignHub.log)
         }, log: DesignHub.log)
     }
     let plan = LevelWidgetPlan.make(kind: kind, density: density, size: size(family), frame: frame, devices: devices.count)

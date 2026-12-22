@@ -175,4 +175,24 @@ final class LevelStepperTests: XCTestCase {
     }
     XCTAssertEqual(space, .m, "the vertical gap between header, stepper and boxes is the grid's")
   }
+
+  func testAStepperWhoseCommandAsksFirstKeepsItsWordSoTheButtonOpensThePage() throws {
+    let plain = try readLevel("light", 60)
+    guard case .slider(let bind, let min, let max, let step, let buttonStep, let unit, let command)? = plain.controls["extra.level"] else {
+      return XCTFail("the light's level is a slider")
+    }
+    let asks = WidgetCommand(ref: command.ref, action: command.action, operand: command.operand, guarded: command.guarded, slot: command.slot, confirm: "unlock")
+    var controls = plain.controls
+    controls["extra.level"] = .slider(valueBind: bind, min: min, max: max, step: step, buttonStep: buttonStep, unit: unit, command: asks)
+    let device = LevelDevice(design: plain.design, tile: plain.tile, values: plain.values, commands: plain.commands, controls: controls, label: plain.label, slot: plain.slot)
+    let buttons = nodes(draw(device, .mediumFull, width: 314)).compactMap { node -> (WidgetAction, WidgetCommand?)? in
+      guard case .button(let action, let command, let face) = node, !stepperRows(face).isEmpty || nodes(face).contains(where: { if case .icon(let key, _, _) = $0 { return ["minus", "plus"].contains(key) } else { return false } }) else { return nil }
+      return (action, command)
+    }
+    XCTAssertEqual(buttons.count, 2)
+    for (action, command) in buttons {
+      XCTAssertEqual(command?.confirm, "unlock")
+      XCTAssertEqual(WidgetDeepLink.effectiveAction(action, command), .deviceOpen, "a step that asks first opens the page")
+    }
+  }
 }

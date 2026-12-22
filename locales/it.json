@@ -6278,7 +6278,6 @@
         "devicesListDescription": "Più dispositivi in un elenco.",
         "devicesDeviceIntentName": "Widget dispositivo",
         "devicesIntentName": "Widget dispositivi",
-        "devicesParamTitle": "Titolo",
         "devicesParamDevices": "Dispositivi",
         "devicesParamContainer": "Filtra per contenitore",
         "devicesParamContainerDescription": "Restringe solo l'elenco di dispositivi proposto sotto; non cambia ciò che mostra il widget.",

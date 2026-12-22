@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { TILE_CONFIRMS } from '@dominevo/types/client'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   deviceCardCommandScript,
@@ -5,10 +8,12 @@ import {
 } from '../use-device-card-document.js'
 import { hiddenDocumentDecision, DEVICE_CARD_DOCUMENT_TTL_MS } from '../use-hidden-device-document.js'
 import {
+  armDeviceCardConfirm,
   deviceCardSession,
   dropDeviceCard,
   dropParkedDeviceCard,
   parkDeviceCard,
+  peekDeviceCardConfirm,
   presentDeviceCard,
   takeDeviceCardConfirm,
 } from '../device-card-session.js'
@@ -62,30 +67,69 @@ describe('device card session', () => {
 })
 
 describe('a device link that arms a confirmation', () => {
+  afterEach(() => {
+    dropDeviceCard()
+  })
+
   it('knows the hub words and no other', () => {
-    for (const word of ['unlock', 'disarm', 'garage-open', 'garage-close', 'siren']) expect(parseDeviceConfirm(word)).toBe(word)
+    for (const word of TILE_CONFIRMS) expect(parseDeviceConfirm(word)).toBe(word)
     for (const raw of ['self-destruct', '', undefined, 'UNLOCK', 'unlock ']) expect(parseDeviceConfirm(raw)).toBeNull()
   })
 
   it('hands the armed prompt out once, to its own device only', () => {
-    presentDeviceCard({ deviceId: 103, deviceName: 'Garage', deviceType: 'cover', confirm: 'garage-close' })
+    presentDeviceCard({ deviceId: 103, deviceName: 'Garage', deviceType: 'cover' })
+    armDeviceCardConfirm(103, 'garage-close')
     expect(takeDeviceCardConfirm(104)).toBeNull()
     expect(takeDeviceCardConfirm(103)).toBe('garage-close')
     expect(takeDeviceCardConfirm(103)).toBeNull()
+    armDeviceCardConfirm(103, 'garage-close')
     parkDeviceCard()
-    expect(takeDeviceCardConfirm(103)).toBeNull()
-    dropDeviceCard()
+    expect(takeDeviceCardConfirm(103)).toBe('garage-close')
   })
 
-  it('arms nothing for a plain or unknown link', () => {
-    presentDeviceCard({ deviceId: 103, deviceName: 'Garage', deviceType: 'cover', confirm: parseDeviceConfirm('nope') })
+  it('arms nothing for a plain or unknown link, or for a card that is not the held one', () => {
+    presentDeviceCard({ deviceId: 103, deviceName: 'Garage', deviceType: 'cover' })
+    expect(peekDeviceCardConfirm(103)).toBeNull()
+    armDeviceCardConfirm(104, 'unlock')
+    expect(peekDeviceCardConfirm(104)).toBeNull()
     expect(takeDeviceCardConfirm(103)).toBeNull()
-    dropDeviceCard()
   })
 
-  it('tells the page to open its prompt as a message, and the message carries no command', () => {
+  it('arms a second link to the card that is already mounted, once each', () => {
+    presentDeviceCard({ deviceId: 103, deviceName: 'Garage', deviceType: 'cover' })
+    armDeviceCardConfirm(103, 'unlock')
+    expect(takeDeviceCardConfirm(103)).toBe('unlock')
+    armDeviceCardConfirm(103, 'siren')
+    expect(takeDeviceCardConfirm(103)).toBe('siren')
+    expect(takeDeviceCardConfirm(103)).toBeNull()
+  })
+
+  it('keeps an untaken prompt when the same card is presented again, and drops it for another device', () => {
+    presentDeviceCard({ deviceId: 103, deviceName: 'Garage', deviceType: 'cover' })
+    armDeviceCardConfirm(103, 'unlock')
+    presentDeviceCard({ deviceId: 103, deviceName: 'Garage door', deviceType: 'cover' })
+    expect(peekDeviceCardConfirm(103)).toBe('unlock')
+    presentDeviceCard({ deviceId: 104, deviceName: 'Hall', deviceType: 'switch' })
+    expect(peekDeviceCardConfirm(103)).toBeNull()
+    expect(peekDeviceCardConfirm(104)).toBeNull()
+  })
+
+  it('tells the page to open its prompt with exactly this message, which carries no command', () => {
     const script = deviceCardCommandScript({ type: 'open-confirm', deviceId: 103, word: 'unlock' })
-    expect(script).toContain('open-confirm')
-    expect(script).not.toMatch(/run|execute/i)
+    const payload = /var d=("(?:[^"\\]|\\.)*");/.exec(script)?.[1] ?? ''
+    expect(JSON.parse(JSON.parse(payload))).toEqual({ type: 'open-confirm', deviceId: 103, word: 'unlock' })
+  })
+
+  it('lists the confirmation words of the hub in every native copy', () => {
+    const root = join(__dirname, '../../../modules/push-kit/ios')
+    const words = (file: string, pattern: RegExp): string[] => {
+      const text = readFileSync(join(root, file), 'utf8')
+      const found = pattern.exec(text)
+      return [...(found?.[1] ?? found?.[0] ?? '').matchAll(/"([a-z-]+)"/g)].map((m) => m[1] ?? '')
+    }
+    const expected = [...TILE_CONFIRMS].sort()
+    expect(words('Core/WidgetDeepLink.swift', /confirmWords: Set<String> = \[([^\]]*)\]/).sort()).toEqual(expected)
+    expect(words('WatchCore/WatchTiles.swift', /enum WatchTileConfirm[\s\S]*?default: return \.other/).sort()).toEqual(expected)
+    expect(words('WatchCore/LevelData.swift', /static func confirmWord[\s\S]*?case \.other: return nil/).sort()).toEqual(expected)
   })
 })

@@ -17,7 +17,7 @@
  * anywhere but the card (the guard's `/login`, a link off the hub) is shown as
  * the card being unavailable, never followed.
  */
-import React, { useCallback, useEffect, useRef } from 'react'
+import React, { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 import { ActivityIndicator, StyleSheet, View } from 'react-native'
 import { WebView } from 'react-native-webview'
 import { useTranslation } from 'react-i18next'
@@ -34,7 +34,11 @@ import {
   isSameHubOrigin,
 } from './device-embed-url.js'
 import { markDeviceEmbed } from './device-embed-timing.js'
-import { takeDeviceCardConfirm } from './device-card-session.js'
+import {
+  peekDeviceCardConfirm,
+  subscribeDeviceCardSession,
+  takeDeviceCardConfirm,
+} from './device-card-session.js'
 import {
   beginControlDrag,
   CONTROL_DRAG_BRIDGE_SCRIPT,
@@ -85,13 +89,15 @@ export function DeviceCardEmbed({
     deliver,
   })
 
-  // The prompt the opening link armed opens once the card of THAT device is up and visible; taking it clears it, so a
-  // re-render or a return to the page finds none. Opening it runs nothing: the user confirms inside the page.
+  // The prompt a link armed opens once the card of THAT device is up and visible; taking it clears it, so a re-render or a
+  // return to the page finds none, and a later link arms (and opens) it again. Opening it runs nothing: the user confirms
+  // inside the page.
+  const armed = useSyncExternalStore(subscribeDeviceCardSession, () => peekDeviceCardConfirm(deviceId))
   useEffect(() => {
-    if (!active || doc.state !== 'ready') return
+    if (!active || doc.state !== 'ready' || armed === null) return
     const word = takeDeviceCardConfirm(deviceId)
     if (word !== null) deliver({ type: 'open-confirm', deviceId, word })
-  }, [active, deliver, deviceId, doc.state])
+  }, [active, armed, deliver, deviceId, doc.state])
 
   const onNavigation = useCallback(
     (nav: NavigationLike) => {

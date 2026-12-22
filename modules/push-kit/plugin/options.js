@@ -551,7 +551,6 @@ const DEVICES_WIDGET_KEYS = [
   "devicesListDescription",
   "devicesDeviceIntentName",
   "devicesIntentName",
-  "devicesParamTitle",
   "devicesParamDevices",
   "devicesParamContainer",
   "devicesParamContainerDescription",

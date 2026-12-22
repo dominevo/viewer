@@ -91,9 +91,9 @@ public enum WidgetTileControls {
   private static func stepper(_ tile: WatchTile, id: String, action: String, value: Double?, unit: String) -> WidgetControl {
     let live = value != nil
     return .stepper(
-      minus: button("\(id).minus", icon: "minus", live ? command(tile, action, .step(-1)) : nil),
+      minus: button("\(id).minus", icon: StepperIcons.minus, live ? command(tile, action, .step(-1)) : nil),
       value: WatchControlMath.format(value, unit: unit),
-      plus: button("\(id).plus", icon: "plus", live ? command(tile, action, .step(1)) : nil))
+      plus: button("\(id).plus", icon: StepperIcons.plus, live ? command(tile, action, .step(1)) : nil))
   }
 
   // MARK: Offers
