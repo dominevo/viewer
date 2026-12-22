@@ -18,6 +18,9 @@ public final class WalkieModule: Module {
       Task { @MainActor in WalkiePhone.shared.emit = nil }
     }
 
+    // The phase name now, synchronously: the engine may have been busy before JS began to listen for events.
+    Function("currentWalkiePhase") { () -> String in WalkiePhone.phaseMirror.value }
+
     AsyncFunction("isWalkieEnabled") { () -> Bool in WalkiePhone.isEnabled }
 
     AsyncFunction("walkieTargets") { () async -> [[String: Any]]? in

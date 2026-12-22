@@ -38,6 +38,10 @@ export function WalkieAudioClaim(): null {
         setHold({ held: walkiePhaseHoldsAudio(body['phase']), serverId: serverIdRef.current }),
       )
       const offEnded = port.onEvent('onWalkieEnded', () => setHold(NOT_HELD))
+      // A phase sent before this listener existed is not replayed: ask for the current one, after subscribing so a
+      // newer event cannot slip between. An older binary has no getter and answers null, as before.
+      const current = port.currentPhase()
+      if (walkiePhaseHoldsAudio(current)) setHold({ held: true, serverId: serverIdRef.current })
       unsubscribe = () => {
         offPhase()
         offEnded()

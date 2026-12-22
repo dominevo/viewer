@@ -39,6 +39,7 @@ function makeFake(): Fake {
       listeners.set(event, listener)
       return () => listeners.delete(event)
     },
+    currentPhase: () => null,
   }
   return { port, stop, answerStart: (ok) => answer(ok), emit: (event) => listeners.get(event)?.({}) }
 }

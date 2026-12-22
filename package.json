@@ -93,6 +93,7 @@
     "dominevo-device-key": "file:./modules/dominevo-device-key",
     "dominevo-push-kit": "file:./modules/push-kit",
     "dominevo-significant-location": "file:./modules/dominevo-significant-location",
+    "dominevo-speech-support": "file:./modules/dominevo-speech-support",
     "dominevo-webrtc-audio": "file:./modules/dominevo-webrtc-audio",
     "events": "^3.3.0",
     "expo": "~58.1.0",

@@ -15,6 +15,8 @@ export interface IntercomPort {
   setDoNotDisturb(enabled: boolean): Promise<void>
   isDoNotDisturb(): Promise<boolean>
   onEvent(event: WalkieEventName, listener: (body: WalkieEventBody) => void): () => void
+  /** The walkie phase name now; null when the binary cannot say (no module, or one without the getter). */
+  currentPhase(): string | null
 }
 
 type Kit = typeof import('dominevo-push-kit')
@@ -29,6 +31,7 @@ export function createIntercomPort(kit: Kit): IntercomPort {
     setDoNotDisturb: (enabled) => kit.setWalkieDoNotDisturb(enabled),
     isDoNotDisturb: () => kit.isWalkieDoNotDisturb(),
     onEvent: (event, listener) => kit.onWalkieEvent(event, listener),
+    currentPhase: () => kit.currentWalkiePhase(),
   }
 }
 
@@ -42,6 +45,7 @@ export const UNSUPPORTED_PORT: IntercomPort = {
   setDoNotDisturb: () => Promise.resolve(),
   isDoNotDisturb: () => Promise.resolve(false),
   onEvent: () => () => undefined,
+  currentPhase: () => null,
 }
 
 /**

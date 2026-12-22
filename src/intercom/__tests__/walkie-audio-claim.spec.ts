@@ -12,7 +12,11 @@ import { walkiePhaseHoldsAudio } from '../intercom-model.js'
 import { WalkieAudioClaim } from '../WalkieAudioClaim.js'
 
 type Listener = (body: Readonly<Record<string, unknown>>) => void
-const { listeners } = vi.hoisted(() => ({ listeners: new Map<string, Set<(body: Readonly<Record<string, unknown>>) => void>>() }))
+const { listeners, native } = vi.hoisted(() => ({
+  listeners: new Map<string, Set<(body: Readonly<Record<string, unknown>>) => void>>(),
+  // The getter of this binary: a phase name, or `absent` for a binary built before it existed.
+  native: { phase: null as string | null, absent: false },
+}))
 
 const { server } = vi.hoisted(() => ({ server: { current: { id: 'hub-a' } as { id: string } | null } }))
 vi.mock('../../app/ServerProvider.js', () => ({ useServer: () => ({ server: server.current }) }))
@@ -26,6 +30,8 @@ vi.mock('../intercom-native.js', () => ({
         listeners.set(event, set)
         return () => set.delete(listener)
       },
+      // The real port answers null without the getter; a missing function would be a different (worse) failure.
+      currentPhase: () => (native.absent ? null : native.phase),
     }),
 }))
 
@@ -33,6 +39,8 @@ const emit = (event: string, body: Readonly<Record<string, unknown>> = {}): void
   act(() => listeners.get(event)?.forEach((l) => l(body)))
 
 afterEach(() => {
+  native.phase = null
+  native.absent = false
   server.current = { id: 'hub-a' }
   cleanup()
   listeners.clear()
@@ -51,6 +59,25 @@ describe('WalkieAudioClaim', () => {
     await waitFor(() => expect(listeners.get('onWalkiePhase')?.size).toBe(1))
     return view
   }
+
+  it('claims for a phase that was already running before the listener attached', async () => {
+    native.phase = 'receiving'
+    await mount()
+    expect(audioOwners.held()).toEqual(['walkie'])
+    emit('onWalkieEnded')
+    expect(audioOwners.isBusy()).toBe(false)
+  })
+
+  it('does not claim for an idle current phase, or on a binary without the getter', async () => {
+    native.phase = 'idle'
+    const view = await mount()
+    expect(audioOwners.isBusy()).toBe(false)
+    view.unmount()
+    native.phase = 'talking'
+    native.absent = true
+    await mount()
+    expect(audioOwners.isBusy()).toBe(false)
+  })
 
   it('claims while a phase holds audio and clears on the end event', async () => {
     await mount()

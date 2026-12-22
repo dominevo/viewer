@@ -1,0 +1,10 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "podspecPath": "dominevo-speech-support.podspec",
+    "modules": ["DominevoSpeechSupportModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.dominevospeechsupport.DominevoSpeechSupportModule"]
+  }
+}

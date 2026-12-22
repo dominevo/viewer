@@ -618,6 +618,8 @@ interface WalkieNative {
   configureWalkie(deviceId: number, installationId: string): Promise<void>
   setDoNotDisturb(enabled: boolean): Promise<void>
   isDoNotDisturb(): Promise<boolean>
+  /** Absent on a binary built before the getter existed. */
+  currentWalkiePhase?(): string
   addListener(event: WalkieEventName, listener: (body: WalkieEventBody) => void): RingSubscription
 }
 
@@ -662,6 +664,14 @@ export async function setWalkieDoNotDisturb(enabled: boolean): Promise<void> {
 
 export async function isWalkieDoNotDisturb(): Promise<boolean> {
   return (await walkieNative?.isDoNotDisturb()) === true
+}
+
+/**
+ * The walkie phase name right now, for a listener that attached after the engine had already moved; null without
+ * the module or on a binary without the getter (then only the events say).
+ */
+export function currentWalkiePhase(): string | null {
+  return walkieNative?.currentWalkiePhase?.() ?? null
 }
 
 /** Subscribes to a walkie event; the returned function unsubscribes. A no-op without the module. */

@@ -18,6 +18,15 @@ const isProduction: boolean = process.env.APP_VARIANT === "production";
 // which serves apple-app-site-association and assetlinks.json for it.
 const LINK_HOST = "viewer.dominevo.app";
 
+// The microphone text covers every use of the microphone: two-way talk to cameras (WebView getUserMedia, the
+// walkie) and the speaking exercises of apps. It is passed to EVERY plugin that writes the key, because
+// `@config-plugins/react-native-webrtc` replaces the plist value with its generic text unless given its own.
+const MICROPHONE_USAGE =
+  "Dominevo uses the microphone for two-way talk to your cameras and for the speaking exercises in apps.";
+const CAMERA_USAGE = "Dominevo uses the camera to scan the QR code that links this device to your hub.";
+const SPEECH_RECOGNITION_USAGE =
+  "Dominevo uses speech recognition to understand what you say in the speaking exercises in apps.";
+
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name,
@@ -63,8 +72,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       ITSAppUsesNonExemptEncryption: false,
       // The grid embed runs in a WKWebView; talk-back captures the mic via
       // getUserMedia inside the WebView, which requires this usage string.
-      NSMicrophoneUsageDescription:
-        "Dominevo uses the microphone for two-way talk to your cameras.",
+      NSMicrophoneUsageDescription: MICROPHONE_USAGE,
+      NSSpeechRecognitionUsageDescription: SPEECH_RECOGNITION_USAGE,
       NSLocalNetworkUsageDescription:
         "Dominevo uses the local network to find your hub and reach it on Wi-Fi without going through the internet.",
       // The hub advertises `_dominevo._tcp`; iOS answers a Bonjour browse only
@@ -149,7 +158,13 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       },
     ],
     "react-native-video",
-    "@config-plugins/react-native-webrtc",
+    ["@config-plugins/react-native-webrtc", { cameraPermission: CAMERA_USAGE, microphonePermission: MICROPHONE_USAGE }],
+    // Speaking exercises of apps (planning#1466). Android: RECORD_AUDIO (already declared) and the recognizer
+    // package visibility `<queries>`; iOS: the two texts above, passed so no default can win.
+    [
+      "expo-speech-recognition",
+      { microphonePermission: MICROPHONE_USAGE, speechRecognitionPermission: SPEECH_RECOGNITION_USAGE },
+    ],
     "expo-pip",
     // SDK 56: modules with config plugins must be listed explicitly
     // (autolinking no longer auto-applies them during prebuild).
@@ -165,8 +180,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       "expo-camera",
       {
-        cameraPermission:
-          "Dominevo uses the camera to scan the QR code that links this device to your hub.",
+        cameraPermission: CAMERA_USAGE,
         microphonePermission: false,
         recordAudioAndroid: false,
       },

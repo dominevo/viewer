@@ -10,6 +10,9 @@ import os
 final class WalkiePhone {
   static let shared = WalkiePhone()
 
+  /// The phase the engine last reported, for the module's synchronous getter (a phase sent before JS listened).
+  nonisolated static let phaseMirror = WalkiePhaseMirror()
+
   /// Set by the Expo module while JS listens; nil otherwise.
   var emit: ((_ event: String, _ body: [String: Any]) -> Void)?
 
@@ -51,6 +54,7 @@ final class WalkiePhone {
       identity: { Self.identity }, access: Self.access)
     engine.onPhase = { [weak self] phase in
       WalkieCallState.engineBusy = phase != .idle
+      Self.phaseMirror.set(Self.name(phase))
       self?.emit?("onWalkiePhase", ["phase": Self.name(phase)])
     }
     engine.onEnd = { [weak self] end in self?.finished(end) }
