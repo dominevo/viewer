@@ -22,6 +22,19 @@ export interface EventFormState {
   readonly notes: string
 }
 
+/** Whether the person has typed or changed anything since the form opened from `initial`. */
+export function isFormDirty(initial: EventFormState, state: EventFormState): boolean {
+  return (
+    initial.title !== state.title ||
+    initial.calendarId !== state.calendarId ||
+    initial.allDay !== state.allDay ||
+    initial.startMs !== state.startMs ||
+    initial.endMs !== state.endMs ||
+    initial.location !== state.location ||
+    initial.notes !== state.notes
+  )
+}
+
 export type FormProblem = 'title-required' | 'calendar-required' | 'ends-before-start'
 
 const HOUR_MS = 3_600_000

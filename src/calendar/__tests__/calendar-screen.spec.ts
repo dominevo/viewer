@@ -13,15 +13,17 @@ import { resetStubConnection } from '../../testing/connection-stub.js'
 import { routerCalls, setTestSearchParams } from '../../testing/native-stubs/expo-router.js'
 import { mountScreen } from '../../testing/mount.js'
 import type { HubResponses } from '../../testing/hub-stub.js'
+import { setTestPlatform } from '../../testing/platform-control.js'
+import { log } from '../../lib/logger.js'
 import { CalendarScreen } from '../CalendarScreen.js'
 import { useCalendarPrefsStore } from '../calendar-prefs-store.js'
 import { CALENDAR_PREFS_DEFAULTS, withMonthMode } from '../calendar-prefs.js'
 
-const env = vi.hoisted(() => ({ edit: true }))
+const env = vi.hoisted(() => ({ edit: true, answer: true as boolean | Promise<boolean>, asked: [] as string[] }))
 
 vi.mock('../../connection/ConnectionProvider.js', async () => (await import('../../testing/connection-stub.js')).connectionStubModule())
 vi.mock('../../data/use-me.js', async (original) => ({ ...(await original<typeof import('../../data/use-me.js')>()), useHasFeature: () => env.edit }))
-vi.mock('../../components/ui/confirm.js', async (original) => ({ ...(await original<typeof import('../../components/ui/confirm.js')>()), useConfirm: () => async () => true }))
+vi.mock('../../components/ui/confirm.js', async (original) => ({ ...(await original<typeof import('../../components/ui/confirm.js')>()), useConfirm: () => async (options: { readonly title: string }) => { env.asked.push(options.title); return env.answer } }))
 
 const NOW = new Date()
 const at = (hour: number): number => new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate(), hour).getTime()
@@ -42,9 +44,15 @@ function hub(over: { readonly writes?: readonly string[]; readonly deleteEvent?:
 beforeEach(() => {
   resetStubConnection()
   env.edit = true
+  env.answer = true
+  env.asked = []
   useCalendarPrefsStore.setState({ prefs: CALENDAR_PREFS_DEFAULTS })
 })
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  setTestPlatform('ios')
+  vi.restoreAllMocks()
+})
 
 describe('CalendarScreen', () => {
   it('a failed read shows the error with Retry, not an empty day', async () => {
@@ -199,6 +207,125 @@ describe('CalendarScreen', () => {
       fireEvent.click(await view.findByLabelText(/^Meeting,/))
       expect(await view.findByTestId('calendar-form-save')).toBeTruthy()
       await waitFor(() => expect(view.queryByTestId('calendar-day-sheet-header')).toBeNull())
+    })
+  })
+
+  describe('one function opens every event (planning#1474)', () => {
+    const dentist = { id: '101', calendarId: 'hub:family', title: 'Dentist', startMs: at(14), endMs: at(15) }
+    const withDentist = (over: Parameters<typeof hub>[0] = {}): HubResponses => ({ ...hub(over), 'calendarsRead.listEvents': [meeting, dentist] })
+    const expand = (): void => useCalendarPrefsStore.setState({ prefs: withMonthMode(CALENDAR_PREFS_DEFAULTS, 'expanded') })
+    const todayCell = (view: ReturnType<typeof mountScreen>): Promise<HTMLElement> => view.findByTestId(`calendar-day-${new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate()).getTime()}`)
+    const land = (view: ReturnType<typeof mountScreen>, target: string): void => {
+      setTestSearchParams({ target })
+      // Any state change re-renders the screen so it reads the new param.
+      fireEvent.click(view.getByTestId('calendar-month-mode'))
+    }
+    const titleOf = (view: ReturnType<typeof mountScreen>): string => (view.getByTestId('calendar-form-title') as HTMLInputElement).value
+
+    it('on the web an event in the day list opens the form and closes the list', async () => {
+      setTestPlatform('web')
+      expand()
+      const view = mountScreen(React.createElement(CalendarScreen), { hub: hub({}) })
+      fireEvent.click(await todayCell(view))
+      await view.findByTestId('calendar-day-sheet-header')
+      fireEvent.click(await view.findByLabelText(/^Meeting,/))
+      expect(await view.findByTestId('calendar-form-save')).toBeTruthy()
+      await waitFor(() => expect(view.queryByTestId('calendar-day-sheet-header')).toBeNull())
+    })
+
+    it('a landing target with the day list open replaces it, one sheet at a time', async () => {
+      expand()
+      const view = mountScreen(React.createElement(CalendarScreen), { hub: withDentist() })
+      fireEvent.click(await todayCell(view))
+      await view.findByTestId('calendar-day-sheet-header')
+      land(view, 'event:101')
+      await waitFor(() => expect(view.queryByTestId('calendar-day-sheet-header')).toBeNull())
+      // The list is gone BEFORE the form is presented: two native modals never swap in one render.
+      expect(view.queryByTestId('calendar-form-title')).toBeNull()
+      await waitFor(() => expect(titleOf(view)).toBe('Dentist'))
+      expect(env.asked).toEqual([])
+    })
+
+    it('a landing target over an untouched form just switches to the other event', async () => {
+      expand()
+      const view = mountScreen(React.createElement(CalendarScreen), { hub: withDentist() })
+      fireEvent.click(await todayCell(view))
+      await view.findByTestId('calendar-day-sheet-header')
+      fireEvent.click(await view.findByLabelText(/^Meeting,/))
+      await waitFor(() => expect(titleOf(view)).toBe('Meeting'))
+      land(view, 'event:101')
+      await waitFor(() => expect(view.queryByTestId('calendar-form-title')).toBeNull())
+      await waitFor(() => expect(titleOf(view)).toBe('Dentist'))
+      expect(env.asked).toEqual([])
+    })
+
+    it('a landing target over a form with typed input asks first, and "keep" leaves the form and the typing alone', async () => {
+      const warn = vi.spyOn(log, 'warn').mockImplementation(() => undefined)
+      env.answer = false
+      const view = mountScreen(React.createElement(CalendarScreen), { hub: withDentist(), params: { target: 'event:e1' } })
+      await waitFor(() => expect(titleOf(view)).toBe('Meeting'))
+      fireEvent.change(view.getByTestId('calendar-form-title'), { target: { value: 'Meeting moved' } })
+      land(view, 'event:101')
+      await waitFor(() => expect(env.asked).toEqual(['Discard your changes?']))
+      await waitFor(() => expect(warn).toHaveBeenCalledWith('calendar', expect.stringContaining('dropped'), expect.anything()))
+      expect(titleOf(view)).toBe('Meeting moved')
+    })
+
+    it('a landing target over a form with typed input switches once the person discards', async () => {
+      env.answer = true
+      const view = mountScreen(React.createElement(CalendarScreen), { hub: withDentist(), params: { target: 'event:e1' } })
+      await waitFor(() => expect(titleOf(view)).toBe('Meeting'))
+      fireEvent.change(view.getByTestId('calendar-form-title'), { target: { value: 'Meeting moved' } })
+      land(view, 'event:101')
+      await waitFor(() => expect(titleOf(view)).toBe('Dentist'), { timeout: 3000 })
+      expect(env.asked).toEqual(['Discard your changes?'])
+    })
+
+    it('a request answered after the screen is gone does nothing', async () => {
+      const warn = vi.spyOn(log, 'warn').mockImplementation(() => undefined)
+      let answer: (keep: boolean) => void = () => undefined
+      env.answer = new Promise<boolean>((resolve) => {
+        answer = resolve
+      })
+      const view = mountScreen(React.createElement(CalendarScreen), { hub: withDentist(), params: { target: 'event:e1' } })
+      await waitFor(() => expect(titleOf(view)).toBe('Meeting'))
+      fireEvent.change(view.getByTestId('calendar-form-title'), { target: { value: 'Meeting moved' } })
+      land(view, 'event:101')
+      await waitFor(() => expect(env.asked.length).toBe(1))
+      view.unmount()
+      answer(false)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(warn).not.toHaveBeenCalledWith('calendar', expect.stringContaining('dropped'), expect.anything())
+    })
+
+    it('a tap before the hub has said who the session is waits, then opens the form by the answer', async () => {
+      let release: (me: unknown) => void = () => undefined
+      const late = new Promise<unknown>((resolve) => {
+        release = resolve
+      })
+      const view = mountScreen(React.createElement(CalendarScreen), { hub: { ...hub({}), 'auth.me': () => late } })
+      fireEvent.click(await view.findByLabelText(/^Meeting,/))
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(view.queryByTestId('calendar-detail-header')).toBeNull()
+      expect(view.queryByTestId('calendar-form-title')).toBeNull()
+      release(null)
+      expect(await view.findByTestId('calendar-form-title')).toBeTruthy()
+      expect(view.queryByTestId('calendar-detail-header')).toBeNull()
+    })
+  })
+
+  describe('the expanded month, to a screen reader', () => {
+    it('a day names its events, and counts them when there are many', async () => {
+      useCalendarPrefsStore.setState({ prefs: withMonthMode(CALENDAR_PREFS_DEFAULTS, 'expanded') })
+      const many = ['A', 'B', 'C', 'D', 'E'].map((title, index) => ({ id: `m${index}`, calendarId: 'hub:family', title, startMs: at(8 + index), endMs: at(9 + index) }))
+      const today = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate())
+      const other = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() === 15 ? 16 : 15)
+      const spread = [meeting, ...many.map((event) => ({ ...event, startMs: other.getTime() + 3_600_000 * 8, endMs: other.getTime() + 3_600_000 * 9 }))]
+      const view = mountScreen(React.createElement(CalendarScreen), { hub: { ...hub({}), 'calendarsRead.listEvents': spread } })
+      const cell = await view.findByTestId(`calendar-day-${today.getTime()}`)
+      await waitFor(() => expect(cell.getAttribute('aria-label')).toMatch(/, Meeting$/))
+      const busy = await view.findByTestId(`calendar-day-${other.getTime()}`)
+      await waitFor(() => expect(busy.getAttribute('aria-label')).toMatch(/, 5 events$/))
     })
   })
 })

@@ -3,7 +3,7 @@
  * until `problemsOf` is empty; a refusal from the hub is printed under the form and the sheet stays open. Reminders,
  * repeat and links are not here: the hub's event has no such fields yet (`calendar-types.ts`).
  */
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -18,7 +18,7 @@ import { ToggleRow } from '../components/ui/ToggleRow.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 import { clockLabel, shortDayTitle } from './calendar-format.js'
-import { problemsOf, withAllDay, withEnd, withStart, writableCalendars, type EventFormState, type FormProblem } from './calendar-form-model.js'
+import { isFormDirty, problemsOf, withAllDay, withEnd, withStart, writableCalendars, type EventFormState, type FormProblem } from './calendar-form-model.js'
 import type { CalendarEntry } from './calendar-types.js'
 import { DateTimeSheet } from './DateTimeSheet.js'
 
@@ -31,11 +31,15 @@ export interface EventFormSheetProps {
   readonly calendars: readonly CalendarEntry[]
   readonly locale: string
   readonly saving: boolean
+  /** A delete is in flight: Save is off meanwhile, as Delete is while a save is. */
+  readonly deleting: boolean
   /** The hub's refusal or the transport failure, already translated. */
   readonly error: string | null
   /** Editing only, and only when the calendar lists `delete`: a danger button asks the screen to delete. */
   readonly onDelete?: () => void
   readonly onSave: (state: EventFormState) => void
+  /** Told whenever the form differs from what it opened with, so the screen can ask before another sheet replaces it. */
+  readonly onDirtyChange?: (dirty: boolean) => void
   readonly onClose: () => void
 }
 
@@ -51,13 +55,18 @@ export function EventFormSheet(props: EventFormSheetProps): React.JSX.Element {
   return props.visible ? <OpenEventForm {...props} /> : <></>
 }
 
-function OpenEventForm({ initial, editing, calendars, locale, saving, error, onDelete, onSave, onClose }: EventFormSheetProps): React.JSX.Element {
+function OpenEventForm({ initial, editing, calendars, locale, saving, deleting, error, onDelete, onSave, onDirtyChange, onClose }: EventFormSheetProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
   const [state, setState] = useState(initial)
   const [picking, setPicking] = useState<Picking>(null)
   const problems = problemsOf(state)
+  const dirty = isFormDirty(initial, state)
+  useEffect(() => {
+    onDirtyChange?.(dirty)
+    return () => onDirtyChange?.(false)
+  }, [dirty, onDirtyChange])
   const writable = useMemo(() => writableCalendars(calendars), [calendars])
   const chosen = calendars.find((calendar) => calendar.id === state.calendarId)
   const when = (ms: number): string => (state.allDay ? shortDayTitle(ms, locale) : `${shortDayTitle(ms, locale)}  ${clockLabel(ms, locale)}`)
@@ -95,11 +104,11 @@ function OpenEventForm({ initial, editing, calendars, locale, saving, error, onD
             {error}
           </Text>
         ) : null}
-        {editing && onDelete !== undefined ? <Button label={t('v2.common.delete')} kind="danger" onPress={onDelete} testID="calendar-form-delete" /> : null}
+        {editing && onDelete !== undefined ? <Button label={t('v2.common.delete')} kind="danger" disabled={saving} busy={deleting} onPress={onDelete} testID="calendar-form-delete" /> : null}
       </ScrollView>
       <View style={styles.actions}>
         <Button label={t('v2.common.cancel')} kind="secondary" grow onPress={onClose} />
-        <Button label={t('common.save')} grow disabled={problems.length > 0} busy={saving} onPress={() => onSave(state)} testID="calendar-form-save" />
+        <Button label={t('common.save')} grow disabled={problems.length > 0 || deleting} busy={saving} onPress={() => onSave(state)} testID="calendar-form-save" />
       </View>
       <DateTimeSheet
         visible={picking === 'start'}

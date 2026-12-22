@@ -5698,7 +5698,14 @@
       "more": "+{{count}} altri",
       "moreShort": "+{{count}}",
       "monthExpand": "Espandi il mese",
-      "monthCollapse": "Comprimi il mese"
+      "monthCollapse": "Comprimi il mese",
+      "dayLabelTitles": "{{day}}, {{titles}}",
+      "dayLabelCount_one": "{{day}}, {{count}} evento",
+      "dayLabelCount_other": "{{day}}, {{count}} eventi",
+      "discardTitle": "Scartare le modifiche?",
+      "discardBody": "Questo evento ha modifiche non salvate. Aprirne un altro le perde.",
+      "discardKeep": "Continua a modificare",
+      "discardConfirm": "Scarta"
     },
     "gridPresets": {
       "section": "Griglie di dispositivi",

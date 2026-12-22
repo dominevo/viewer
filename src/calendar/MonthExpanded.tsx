@@ -57,7 +57,7 @@ export function MonthExpanded({ anchorMs, selectedMs, todayMs, events, locale, c
                   key={cell.dayMs}
                   accessibilityRole="button"
                   accessibilityState={{ selected }}
-                  accessibilityLabel={dayTitle(cell.dayMs, locale)}
+                  accessibilityLabel={dayLabel(dayTitle(cell.dayMs, locale), dayEvents, t)}
                   onPress={() => onOpenDay(cell.dayMs)}
                   testID={`calendar-day-${cell.dayMs}`}
                   style={styles.cell}
@@ -89,6 +89,15 @@ export function MonthExpanded({ anchorMs, selectedMs, todayMs, events, locale, c
       </View>
     </View>
   )
+}
+
+/** A day's spoken label: its date, then what is on it: the titles up to LABEL_TITLES, otherwise how many (the ones behind "+N" count). */
+const LABEL_TITLES = 3
+type Translate = (key: string, options: { readonly day: string; readonly titles?: string; readonly count?: number }) => string
+function dayLabel(day: string, dayEvents: readonly { readonly title: string }[], t: Translate): string {
+  if (dayEvents.length === 0) return day
+  if (dayEvents.length <= LABEL_TITLES) return t('v2.calendarApp.dayLabelTitles', { day, titles: dayEvents.map((event) => event.title).join(', ') })
+  return t('v2.calendarApp.dayLabelCount', { day, count: dayEvents.length })
 }
 
 const styles = StyleSheet.create({

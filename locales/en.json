@@ -5698,7 +5698,14 @@
       "more": "+{{count}} more",
       "moreShort": "+{{count}}",
       "monthExpand": "Expand the month",
-      "monthCollapse": "Collapse the month"
+      "monthCollapse": "Collapse the month",
+      "dayLabelTitles": "{{day}}, {{titles}}",
+      "dayLabelCount_one": "{{day}}, {{count}} event",
+      "dayLabelCount_other": "{{day}}, {{count}} events",
+      "discardTitle": "Discard your changes?",
+      "discardBody": "This event has changes that are not saved. Opening another one loses them.",
+      "discardKeep": "Keep editing",
+      "discardConfirm": "Discard"
     },
     "gridPresets": {
       "section": "Devices grids",

@@ -9,7 +9,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient, type UseMutati
 import { useCallback, useEffect, useMemo } from 'react'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { capMutateOrThrow, capQuery } from '../data/cap-query.js'
-import { useHasFeature } from '../data/use-me.js'
+import { useHasFeature, useMe } from '../data/use-me.js'
 import { isHidden, type CalendarPrefs } from './calendar-prefs.js'
 import { useCalendarPrefsStore } from './calendar-prefs-store.js'
 import type { CalendarEntry, CalendarEvent, CalendarEventDraft, CalendarWriteResult } from './calendar-types.js'
@@ -75,6 +75,11 @@ export function useShownEvents(events: readonly CalendarEvent[] | undefined, pre
 /** Whether this session may create, change and delete events (`calendars.edit`). */
 export function useCanEditCalendars(): boolean {
   return useHasFeature('calendars.edit')
+}
+
+/** Whether the hub has answered who this session is: until it has, "may not edit" is not yet a fact. */
+export function useEditPermissionAnswered(): boolean {
+  return !useMe().isPending
 }
 
 export interface EventWriters {

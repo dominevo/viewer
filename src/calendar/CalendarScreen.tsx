@@ -16,7 +16,7 @@ import { SegmentedControl, type SegmentOption } from '../components/ui/Segmented
 import { SHEET_ICON_BUTTON_SIZE, SheetIconButton } from '../components/ui/SheetHeader.js'
 import { SkeletonBox } from '../components/ui/SkeletonBox.js'
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, FoldVertical, List, Plus, UnfoldVertical } from '../lib/icons.js'
-import { presentAfterDismiss, waitMs } from '../activity/present-after-dismiss.js'
+import { MODAL_DISMISS_SETTLE_MS, waitMs } from '../activity/present-after-dismiss.js'
 import { log } from '../lib/logger.js'
 import { useDateLocale } from '../lib/date-locale.js'
 import { useWideDetailLayout } from '../hooks/use-responsive.js'
@@ -42,7 +42,7 @@ import { MonthGridWide } from './MonthGridWide.js'
 import { MonthView } from './MonthView.js'
 import { TimeGridView } from './TimeGridView.js'
 import { useCalendarColors } from './use-calendar-colors.js'
-import { useCalendarEvents, useCalendarPrefs, useCalendars, useCanEditCalendars, useEventWriters, useShownEvents } from './use-calendar-data.js'
+import { useCalendarEvents, useCalendarPrefs, useCalendars, useCanEditCalendars, useEditPermissionAnswered, useEventWriters, useShownEvents } from './use-calendar-data.js'
 
 const NOW_TICK_MS = 60_000
 const PANEL_WIDTH = 272
@@ -94,18 +94,70 @@ export function CalendarScreen(): React.JSX.Element {
     (event: CalendarEvent) => show(sheetForEvent(event, calendars.find((calendar) => calendar.id === event.calendarId), canEditFeature)),
     [show, calendars, canEditFeature],
   )
-  // From the day's list to an event: the list closes FIRST and the next sheet opens once its dismissal has run, so two native
-  // modals never overlap (the same wait the share sheet uses). Anything opened meanwhile wins.
-  const openEventFromDay = useCallback(
-    (event: CalendarEvent) =>
-      presentAfterDismiss(
-        async () => {
-          if (sheetRef.current.kind === 'closed') showEvent(event)
-        },
-        { dismiss: () => show(SHEET_CLOSED), native: Platform.OS !== 'web', wait: waitMs },
-      ),
-    [show, showEvent],
+  // Whether "this calendar is not listed / you may not edit" would be a fact: both answers are in.
+  const permissionAnswered = useEditPermissionAnswered()
+  const dataAnswered = calendarsQuery.data !== undefined && permissionAnswered
+  const mounted = useRef(true)
+  const latestRequest = useRef(0)
+  const formDirty = useRef(false)
+  const onFormDirtyChange = useCallback((dirty: boolean) => {
+    formDirty.current = dirty
+  }, [])
+  // Every opening of an event goes through here (a tap, the day's list, a landing target). Nothing open: open now. Something
+  // open: close it, wait out its dismissal on native, then open, so two modals never swap in one render. The newest request
+  // wins. A form with typed input is not thrown away silently: the person is asked first, and "keep" drops the request.
+  // Until the calendars and the permission have answered the request waits, and is judged by the answer, not by a guess.
+  const pendingEvent = useRef<CalendarEvent | null>(null)
+  const requestEvent = useCallback(
+    async (event: CalendarEvent): Promise<void> => {
+      const ticket = ++latestRequest.current
+      const stale = (): boolean => !mounted.current || ticket !== latestRequest.current
+      if (!dataAnswered) {
+        pendingEvent.current = event
+        return
+      }
+      const isClosed = (): boolean => sheetRef.current.kind === 'closed'
+      const settle = Platform.OS !== 'web' ? MODAL_DISMISS_SETTLE_MS : 0
+      if (isClosed()) {
+        showEvent(event)
+        return
+      }
+      if (sheetRef.current.kind === 'form' && formDirty.current) {
+        const discard = await confirm({
+          title: t('v2.calendarApp.discardTitle'),
+          message: t('v2.calendarApp.discardBody'),
+          confirmLabel: t('v2.calendarApp.discardConfirm'),
+          cancelLabel: t('v2.calendarApp.discardKeep'),
+          destructive: true,
+        })
+        if (stale()) return
+        if (!discard) {
+          log.warn('calendar', 'event request dropped: the form has unsaved changes and the person kept editing', { eventId: event.id })
+          return
+        }
+        // The question's own window is still going away: let it finish before the form's dismissal starts.
+        await waitMs(settle)
+        if (stale()) return
+      }
+      show(SHEET_CLOSED)
+      await waitMs(settle)
+      if (stale() || !isClosed()) return
+      showEvent(event)
+    },
+    [dataAnswered, showEvent, show, confirm, t],
   )
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+  useEffect(() => {
+    if (!dataAnswered || pendingEvent.current === null) return
+    const event = pendingEvent.current
+    pendingEvent.current = null
+    void requestEvent(event)
+  }, [dataAnswered, requestEvent])
   const goTo = useCallback((dayMs: number) => {
     setAnchorMs(dayMs)
     setSelectedMs(dayMs)
@@ -128,18 +180,18 @@ export function CalendarScreen(): React.JSX.Element {
       appliedTarget.current = rawTarget
       goTo(target.dayMs)
       router.setParams({ target: undefined })
-    } else if (eventsQuery.data !== undefined && calendarsQuery.data !== undefined) {
+    } else if (eventsQuery.data !== undefined && dataAnswered) {
       appliedTarget.current = rawTarget
       const event = findTargetEvent(eventsQuery.data, target.eventId)
       if (event === undefined) {
         log.warn('calendar', 'landing target ignored: event not in the loaded window', { target: rawTarget })
       } else {
         goTo(startOfDay(eventLocalSpan(event).startMs))
-        showEvent(event)
+        void requestEvent(event)
       }
       router.setParams({ target: undefined })
     }
-  }, [rawTarget, eventsQuery.data, calendarsQuery.data, goTo, showEvent, router])
+  }, [rawTarget, eventsQuery.data, dataAnswered, goTo, requestEvent, router])
   const step = (direction: -1 | 1): void => goTo(stepAnchor(view, anchorMs, direction))
   const viewOptions = useMemo<readonly SegmentOption<CalendarView>[]>(
     () => CALENDAR_VIEWS.map((value) => ({ value, label: VIEW_LABELS(t)[value] })),
@@ -267,7 +319,7 @@ export function CalendarScreen(): React.JSX.Element {
           <EmptyState icon={CalendarIcon} title={t('v2.calendarApp.noCalendars.title')} body={t('v2.calendarApp.noCalendars.body')} />
         ) : view === 'month' && wide ? (
           <View style={styles.gridWide}>
-            <MonthGridWide anchorMs={anchorMs} selectedMs={selectedMs} todayMs={todayMs} events={events} locale={locale} colorOf={colorOf} onSelectDay={setSelectedMs} onOpenEvent={showEvent} />
+            <MonthGridWide anchorMs={anchorMs} selectedMs={selectedMs} todayMs={todayMs} events={events} locale={locale} colorOf={colorOf} onSelectDay={setSelectedMs} onOpenEvent={(event) => void requestEvent(event)} />
           </View>
         ) : view === 'month' && prefs.monthMode === 'expanded' ? (
           <MonthExpanded
@@ -283,9 +335,9 @@ export function CalendarScreen(): React.JSX.Element {
             }}
           />
         ) : view === 'month' ? (
-          <MonthView anchorMs={anchorMs} selectedMs={selectedMs} todayMs={todayMs} events={events} locale={locale} colorOf={colorOf} onSelectDay={setSelectedMs} onOpenEvent={showEvent} />
+          <MonthView anchorMs={anchorMs} selectedMs={selectedMs} todayMs={todayMs} events={events} locale={locale} colorOf={colorOf} onSelectDay={setSelectedMs} onOpenEvent={(event) => void requestEvent(event)} />
         ) : view === 'agenda' ? (
-          <AgendaView fromDayMs={range.firstDayMs} toDayMs={range.endDayMs} todayMs={todayMs} events={events} locale={locale} colorOf={colorOf} onOpenEvent={showEvent} />
+          <AgendaView fromDayMs={range.firstDayMs} toDayMs={range.endDayMs} todayMs={todayMs} events={events} locale={locale} colorOf={colorOf} onOpenEvent={(event) => void requestEvent(event)} />
         ) : (
           <TimeGridView
             days={view === 'week' ? weekDays(anchorMs) : [startOfDay(anchorMs)]}
@@ -294,7 +346,7 @@ export function CalendarScreen(): React.JSX.Element {
             events={events}
             locale={locale}
             colorOf={colorOf}
-            onOpenEvent={showEvent}
+            onOpenEvent={(event) => void requestEvent(event)}
           />
         )}
       </View>
@@ -305,7 +357,7 @@ export function CalendarScreen(): React.JSX.Element {
         events={events}
         locale={locale}
         colorOf={colorOf}
-        onOpenEvent={(event) => void openEventFromDay(event)}
+        onOpenEvent={(event) => void requestEvent(event)}
         onClose={() => show(SHEET_CLOSED)}
       />
       <EventDetailSheet
@@ -328,6 +380,8 @@ export function CalendarScreen(): React.JSX.Element {
         calendars={calendars}
         locale={locale}
         saving={writers.create.isPending || writers.update.isPending}
+        deleting={writers.remove.isPending}
+        onDirtyChange={onFormDirtyChange}
         error={sheet.kind === 'form' ? sheetError : null}
         onDelete={
           sheet.kind === 'form' && sheet.editing !== null && mayDelete
