@@ -38,6 +38,12 @@ public struct LevelDevice {
 
   /// The name the cell shows.
   public var name: String { label ?? design.name }
+
+  /// The same device under a placement's own label (a saved grid's cell); nil keeps the name it has.
+  public func labelled(_ label: String?) -> LevelDevice {
+    LevelDevice(
+      design: design, tile: tile, values: values, commands: commands, controls: controls, label: label ?? self.label, slot: slot)
+  }
 }
 
 enum LevelData {

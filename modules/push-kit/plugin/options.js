@@ -560,6 +560,9 @@ const DEVICES_WIDGET_KEYS = [
   "devicesDensityExtended",
   "devicesParamServer",
   "devicesParamServerDescription",
+  "devicesParamLayout",
+  "devicesParamLayoutDescription",
+  "devicesLayoutAutomatic",
 ];
 
 /** The devices intents' rows of the iOS widget extension's `Localizable.strings`, keyed by the English text of each literal. */

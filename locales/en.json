@@ -6286,11 +6286,20 @@
         "devicesDensityCompact": "Compact",
         "devicesDensityExtended": "Extended",
         "devicesParamServer": "Server",
-        "devicesParamServerDescription": "Which server the widget reads. Unset: the one the app uses."
+        "devicesParamServerDescription": "Which server the widget reads. Unset: the one the app uses.",
+        "devicesParamLayout": "Layout",
+        "devicesParamLayoutDescription": "Automatic keeps the devices and density set here. A saved layout brings its own devices, places and labels.",
+        "devicesLayoutAutomatic": "Automatic"
       },
       "devices": {
         "pick": "Choose devices in the widget settings",
-        "unavailable": "Devices unavailable right now"
+        "unavailable": "Devices unavailable right now",
+        "layoutGone": "This layout no longer exists. Pick another layout in the widget settings",
+        "layoutOtherServer": "This layout belongs to another server. Pick another layout in the widget settings",
+        "layoutOtherSize": "This layout is for a {{size}} widget. Pick another layout in the widget settings",
+        "layoutEmpty": "This layout has no devices yet",
+        "sizeMedium": "Medium",
+        "sizeLarge": "Large"
       },
       "pickDesign": "Choose a widget",
       "createInApp": "Create a widget in the Dominevo app",

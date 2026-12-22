@@ -89,10 +89,10 @@ public enum LevelDesignsWire {
 /// current. One file, a section per hub slot, so a second hub never reads the first one's designs; the widgets of one hub
 /// share its section, each refresh merging its own devices in.
 public struct LevelDesignCache {
-  public static let fileName = "level-designs.json"
-  private let url: URL
+  public static let fileName = SlotCacheFiles.levelDesigns
+  private let file: SlotSectionFile
 
-  public init(directory: URL) { url = directory.appendingPathComponent(Self.fileName) }
+  public init(directory: URL) { file = SlotSectionFile(directory: directory, fileName: Self.fileName) }
 
   public static func appGroup(bundle: Bundle = .main) -> LevelDesignCache? {
     guard let group = bundle.object(forInfoDictionaryKey: PushKitConfig.Key.appGroup) as? String, !group.isEmpty,
@@ -101,17 +101,9 @@ public struct LevelDesignCache {
     return LevelDesignCache(directory: directory)
   }
 
-  /// slot -> device id -> the entry as the hub sent it.
-  private func read() -> [String: [String: [String: Any]]] {
-    guard let data = try? Data(contentsOf: url),
-      let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: [String: [String: Any]]]
-    else { return [:] }
-    return root
-  }
-
   public func load(slot: String) -> [Int: LevelDesign] {
     var found: [Int: LevelDesign] = [:]
-    for (key, entry) in read()[slot] ?? [:] {
+    for (key, entry) in file.read()[slot] ?? [:] {
       guard let id = Int(key), let version = entry["designVersion"] as? String,
         let design = LevelDesignsWire.whole(entry, id: id, version: version)
       else { continue }
@@ -122,43 +114,16 @@ public struct LevelDesignCache {
 
   /// How long a design nobody asked for stays in the section.
   static let retention: TimeInterval = 30 * 24 * 3600
-  private static let stampKey = "cachedAt"
 
-  /// Merge this widget's designs into the hub's section (each as the raw entry it came as, stamped `now`), drop `removed`, and
-  /// prune what no widget has asked for within `retention`. Other widgets' designs of the same hub are never touched, and
-  /// neither is an entry another widget stored after `readAt` (the moment this refresh read the cache): it is newer than what
-  /// this refresh holds. The read-modify-write runs under a file coordinator, so two refreshes writing at once do not lose
-  /// each other's entries. A write that fails costs the next refresh a full answer, nothing else; it is logged, counts only.
+  /// Merge this widget's designs into the hub's section (each as the raw entry it came as), drop `removed`, and prune what no
+  /// widget has asked for within `retention`. Other widgets' designs of the same hub are never touched (`SlotSectionFile.save`).
   public func save(
     slot: String, designs: [Int: LevelDesign], removed: Set<Int> = [], readAt: Date? = nil, now: Date = Date(),
     log: PushKitLog? = nil
   ) {
-    var error: NSError?
-    var failure: String?
-    NSFileCoordinator().coordinate(writingItemAt: url, options: .forMerging, error: &error) { target in
-      var root = self.read()
-      var section = root[slot] ?? [:]
-      func newerThanRead(_ id: Int) -> Bool {
-        guard let readAt, let stamp = section[String(id)]?[Self.stampKey] as? Double else { return false }
-        return stamp > readAt.timeIntervalSince1970
-      }
-      for (id, design) in designs where !newerThanRead(id) {
-        var entry = design.raw
-        entry[Self.stampKey] = now.timeIntervalSince1970
-        section[String(id)] = entry
-      }
-      for id in removed where !newerThanRead(id) { section[String(id)] = nil }
-      let oldest = now.timeIntervalSince1970 - Self.retention
-      section = section.filter { ($0.value[Self.stampKey] as? Double ?? now.timeIntervalSince1970) >= oldest }
-      root[slot] = section
-      guard let data = try? JSONSerialization.data(withJSONObject: root) else {
-        failure = "serialize"
-        return
-      }
-      do { try data.write(to: target, options: .atomic) } catch { failure = "write" }
-    }
-    if error != nil { failure = "coordinate" }
-    if let failure { log?.warning("level designs not saved", ["reason": failure, "devices": String(designs.count)]) }
+    file.save(
+      slot: slot, entries: Dictionary(uniqueKeysWithValues: designs.map { (String($0.key), $0.value.raw) }),
+      removed: Set(removed.map(String.init)), readAt: readAt, now: now, retention: Self.retention, what: "level designs", count: "devices", log: log)
   }
 }
 

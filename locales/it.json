@@ -6286,11 +6286,20 @@
         "devicesDensityCompact": "Compatta",
         "devicesDensityExtended": "Estesa",
         "devicesParamServer": "Server",
-        "devicesParamServerDescription": "Il server da cui legge il widget. Non impostato: quello usato dall'app."
+        "devicesParamServerDescription": "Il server da cui legge il widget. Non impostato: quello usato dall'app.",
+        "devicesParamLayout": "Layout",
+        "devicesParamLayoutDescription": "Automatico mantiene i dispositivi e la densità impostati qui. Un layout salvato porta con sé dispositivi, posizioni ed etichette.",
+        "devicesLayoutAutomatic": "Automatico"
       },
       "devices": {
         "pick": "Scegli i dispositivi nelle impostazioni del widget",
-        "unavailable": "Dispositivi non disponibili al momento"
+        "unavailable": "Dispositivi non disponibili al momento",
+        "layoutGone": "Questo layout non esiste più. Scegli un altro layout nelle impostazioni del widget",
+        "layoutOtherServer": "Questo layout appartiene a un altro server. Scegli un altro layout nelle impostazioni del widget",
+        "layoutOtherSize": "Questo layout è per un widget {{size}}. Scegli un altro layout nelle impostazioni del widget",
+        "layoutEmpty": "Questo layout non ha ancora dispositivi",
+        "sizeMedium": "Medio",
+        "sizeLarge": "Grande"
       },
       "pickDesign": "Scegli un widget",
       "createInApp": "Crea un widget nell'app Dominevo",

@@ -28,7 +28,48 @@ struct LevelGridView: View {
     return Array(out.prefix(grid.rows))
   }
 
+  /// A saved grid says where each cell sits: every row of the grid is drawn, an empty slot keeps its place.
+  private var placed: Bool { !cells.isEmpty && cells.allSatisfy { $0.origin != nil } }
+
   var body: some View {
+    Group {
+      if placed { placedRows } else { flowRows }
+    }
+    .padding(.top, LevelGrid.marginTop)
+    .padding(.horizontal, LevelGrid.marginSide)
+    .frame(width: grid.width, height: grid.height, alignment: .topLeading)
+  }
+
+  /// Row by row, column by column: a cell where one starts, a blank slot where none does, nothing where a wide cell covers.
+  private var placedRows: some View {
+    VStack(alignment: .leading, spacing: LevelGrid.spacing) {
+      ForEach(0..<grid.rows, id: \.self) { row in
+        HStack(alignment: .top, spacing: LevelGrid.spacing) {
+          ForEach(placedColumns(row), id: \.column) { slot in
+            if let item = slot.cell {
+              WidgetDrawView(draw: item.draw, action: action)
+                .frame(width: grid.cellWidth(span: item.span), height: grid.cellHeight(item.cell), alignment: .top)
+            } else {
+              Color.clear.frame(width: grid.cellWidth(), height: grid.unit)
+            }
+          }
+        }
+      }
+    }
+  }
+
+  private func placedColumns(_ row: Int) -> [(column: Int, cell: LevelGridCell?)] {
+    var out: [(column: Int, cell: LevelGridCell?)] = []
+    var column = 0
+    while column < grid.columns {
+      let item = cells.first { $0.origin == LevelGridOrigin(column: column, row: row) }
+      out.append((column, item))
+      column += max(item?.span ?? 1, 1)
+    }
+    return out
+  }
+
+  private var flowRows: some View {
     VStack(alignment: .leading, spacing: LevelGrid.spacing) {
       ForEach(lines.indices, id: \.self) { row in
         HStack(alignment: .top, spacing: LevelGrid.spacing) {
@@ -40,8 +81,5 @@ struct LevelGridView: View {
         }
       }
     }
-    .padding(.top, LevelGrid.marginTop)
-    .padding(.horizontal, LevelGrid.marginSide)
-    .frame(width: grid.width, height: grid.height, alignment: .topLeading)
   }
 }

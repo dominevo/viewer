@@ -3,7 +3,9 @@ import * as path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const ROOT = path.resolve(__dirname, '../../../..')
-const source = fs.readFileSync(path.join(ROOT, 'modules/push-kit/ios/Widgets/DominevoDevicesWidgets.swift'), 'utf8')
+const WIDGETS = 'modules/push-kit/ios/Widgets'
+const grid = fs.readFileSync(path.join(ROOT, WIDGETS, 'DominevoGridLayout.swift'), 'utf8')
+const source = fs.readFileSync(path.join(ROOT, WIDGETS, 'DominevoDevicesWidgets.swift'), 'utf8') + '\n' + grid
 
 /** The widget configuration intents that carry a `server` and a `container` parameter, by name. */
 function intentsWithServerAndContainer(text: string): string[] {
@@ -35,6 +37,14 @@ describe('the devices intents are wired into the container and device queries', 
   it('names no other query that depends on an intent', () => {
     const queries = [...source.matchAll(/struct (\w+): [^{]*EntityQuery/g)].map((m) => m[1]).sort()
     const dependent = queries.filter((name) => queryBody(source, name ?? '').includes('IntentParameterDependency'))
-    expect(dependent).toEqual(['ContainerQuery', 'DeviceQuery'])
+    expect(dependent).toEqual(['ContainerQuery', 'DeviceQuery', 'GridLayoutQuery'])
+  })
+
+  it('reads the server of the grid widget in the layout query, and only that widget has a layout', () => {
+    expect(queryBody(source, 'GridLayoutQuery')).toContain('IntentParameterDependency<DevicesWidgetIntent>(\\.$server)')
+    const withLayout = [...source.matchAll(/struct (\w+): WidgetConfigurationIntent \{([\s\S]*?)\n\}\n/g)]
+      .filter((m) => /var layout:/.test(m[2] ?? ''))
+      .map((m) => m[1])
+    expect(withLayout).toEqual(['DevicesWidgetIntent'])
   })
 })

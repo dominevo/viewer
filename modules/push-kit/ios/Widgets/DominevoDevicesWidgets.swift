@@ -236,6 +236,10 @@ struct DevicesWidgetIntent: WidgetConfigurationIntent {
 
   @Parameter(title: "Server", description: "Which server the widget reads. Unset: the one the app uses.")
   var server: ServerEntity?
+  @Parameter(
+    title: "Layout",
+    description: "Automatic keeps the devices and density set here. A saved layout brings its own devices, places and labels.")
+  var layout: GridLayoutEntity?
   @Parameter(title: "Filter by container", description: "Only narrows the device list offered below; it does not change what the widget shows.")
   var container: ContainerEntity?
   @Parameter(title: "Devices") var devices: [DeviceEntity]?
@@ -245,6 +249,7 @@ struct DevicesWidgetIntent: WidgetConfigurationIntent {
   static var parameterSummary: some ParameterSummary {
     Summary {
       \.$server
+      \.$layout
       \.$container
       \.$devices
       \.$density
@@ -318,6 +323,18 @@ enum DevicesTimeline {
     }
   }
 
+  /// The tiles, designs and values of `picks`, under the credential of the widget's server (none: nothing is read, the cached
+  /// designs of the picks are the answer).
+  static func readDevices(picks: [String], access: DesignHub.Access?) async -> [LevelDevice] {
+    await LevelDevicesRead.read(
+      picks: picks, signedInSlot: access?.slot, tiles: HubWidgetTilesSource(credentials: access?.credentials),
+      values: HubWidgetValueSource(credentials: access?.credentials, onCredentialRefused: access?.onRefused),
+      designs: { ids in
+        guard let slot = access?.slot else { return [:] }
+        return await LevelDesignsRead.read(credentials: access?.credentials, deviceIds: ids, slot: slot, cache: LevelDesignCache.appGroup(), log: DesignHub.log)
+      }, log: DesignHub.log)
+  }
+
   /// Reads the tiles, the designs and the values of the picks and draws each in its cell. Only the picks of the widget's own server
   /// are read (a pick of another hub is refused and logged, nothing is asked of the hub for it) and every command is stamped with
   /// that hub. An empty widget says why in words, and the reason is logged (counts only).
@@ -334,13 +351,7 @@ enum DevicesTimeline {
       if access == nil {
         DesignHub.log.warning("devices widget no credential", ["kind": kind.rawValue, "server": server == nil ? "active" : "picked"])
       }
-      devices = await LevelDevicesRead.read(
-        picks: picks, signedInSlot: access?.slot, tiles: HubWidgetTilesSource(credentials: access?.credentials),
-        values: HubWidgetValueSource(credentials: access?.credentials, onCredentialRefused: access?.onRefused),
-        designs: { ids in
-          guard let slot = access?.slot else { return [:] }
-          return await LevelDesignsRead.read(credentials: access?.credentials, deviceIds: ids, slot: slot, cache: LevelDesignCache.appGroup(), log: DesignHub.log)
-        }, log: DesignHub.log)
+      devices = await readDevices(picks: picks, access: access)
     }
     let plan = LevelWidgetPlan.make(kind: kind, density: density, size: size(family), frame: frame, devices: devices.count)
     let cells = zip(devices, plan.slots).map { device, cell in
@@ -364,7 +375,12 @@ struct DevicesGridProvider: AppIntentTimelineProvider {
   }
 
   func timeline(for configuration: DevicesWidgetIntent, in context: Context) async -> Timeline<LevelEntry> {
-    await DevicesTimeline.build(
+    if let layout = configuration.layout, layout.id != GridLayoutPick.automaticId {
+      return await DevicesTimeline.buildLayout(
+        pick: layout.id, server: configuration.server?.id, background: configuration.background.tint, family: context.family,
+        frame: context.displaySize)
+    }
+    return await DevicesTimeline.build(
       kind: .grid, server: configuration.server?.id, picks: configuration.devices?.map(\.id) ?? [], density: configuration.density.value,
       background: configuration.background.tint, family: context.family, frame: context.displaySize)
   }

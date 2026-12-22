@@ -94,7 +94,7 @@ describe('the watch widget resources', () => {
   it('translates every literal of the devices intents, keyed by its English text', () => {
     const strings = devicesWidgetLocalizedStrings(catalogs)
     // The command intents and the three widgets (their names, descriptions, parameters and enum cases) share one table.
-    const source = ['DominevoDevicesWidget.swift', 'DominevoDevicesWidgets.swift']
+    const source = ['DominevoDevicesWidget.swift', 'DominevoDevicesWidgets.swift', 'DominevoGridLayout.swift']
       .map((file) => fs.readFileSync(path.join(ROOT, 'modules/push-kit/ios/Widgets', file), 'utf8'))
       .join('\n')
     const literalSite =
@@ -106,7 +106,7 @@ describe('the watch widget resources', () => {
       Object.keys(strings.en).sort(),
     )
     expect([...literals].filter((literal) => !(literal in strings.en))).toEqual(["Background"])
-    for (const word of ['Devices grid', 'Devices list', 'Compact', 'Extended']) {
+    for (const word of ['Devices grid', 'Devices list', 'Compact', 'Extended', 'Automatic']) {
       expect(strings.it[word]).not.toBe(word)
     }
     // Chart and period come back with their data (phase 5): no row for them meanwhile.

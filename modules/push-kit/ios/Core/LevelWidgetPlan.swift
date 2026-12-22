@@ -25,11 +25,25 @@ public struct LevelGridCell {
   public let cell: LevelCell
   public let span: Int
   public let draw: WidgetDraw
+  /// Where the cell sits when the layout says (a saved grid keeps its empty slots); nil: the next free place in reading order.
+  public let origin: LevelGridOrigin?
 
-  public init(cell: LevelCell, span: Int, draw: WidgetDraw) {
+  public init(cell: LevelCell, span: Int, draw: WidgetDraw, origin: LevelGridOrigin? = nil) {
     self.cell = cell
     self.span = span
     self.draw = draw
+    self.origin = origin
+  }
+}
+
+/// The column and row (from 0) a cell starts at.
+public struct LevelGridOrigin: Equatable, Sendable {
+  public let column: Int
+  public let row: Int
+
+  public init(column: Int, row: Int) {
+    self.column = column
+    self.row = row
   }
 }
 
@@ -49,6 +63,16 @@ public struct LevelWidgetPlan: Equatable, Sendable {
     return LevelWidgetPlan(grid: grid, slots: Array(repeating: cell, count: max(0, min(devices, capacity))))
   }
 
+  /// The slots of the grid widget: columns x rows, by density and size (the saved grids' own slot table).
+  public static func gridSlots(density: LevelWidgetDensity, size: LevelWidgetSize) -> (columns: Int, rows: Int) {
+    switch (density, size) {
+    case (.compact, .large): return (4, 4)
+    case (.compact, _): return (4, 2)
+    case (.extended, .large): return (2, 4)
+    case (.extended, _): return (2, 1)
+    }
+  }
+
   private static func shape(kind: LevelWidgetKind, density: LevelWidgetDensity, size: LevelWidgetSize) -> (columns: Int, rows: Int, cell: LevelCell) {
     switch (kind, size) {
     case (.device, .small): return (1, 1, .small)
@@ -56,8 +80,9 @@ public struct LevelWidgetPlan: Equatable, Sendable {
     case (.device, .large): return (1, 2, .mediumFull)
     case (.list, .large): return (1, 4, .row)
     case (.list, _): return (1, 2, .row)
-    case (.grid, .large): return density == .compact ? (4, 4, .tap) : (2, 4, .row)
-    case (.grid, _): return density == .compact ? (4, 2, .tap) : (2, 1, .small)
+    case (.grid, _):
+      let slots = gridSlots(density: density, size: size)
+      return (slots.columns, slots.rows, density == .compact ? .tap : (size == .large ? .row : .small))
     }
   }
 
