@@ -31,6 +31,28 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.198',
+    date: '2026-12-22',
+    notes: {
+      en: [
+        'Device widgets: new cells with the state, the values and the right buttons per device.',
+        'Device widgets: build your own grids in the app and pick them in the widget.',
+        'Device widgets: unlock, disarm and garage door open the device page.',
+        'Device list widget: pick your devices again if it looks empty.',
+        'Watch: several servers, each with its own favourites.',
+        'Sign-out also removes the device names kept for the widgets.',
+      ],
+      it: [
+        'Widget dispositivi: nuove celle con stato, valori e i pulsanti giusti per ogni tipo.',
+        "Widget dispositivi: crea le tue griglie nell'app e sceglile nel widget.",
+        'Widget dispositivi: sblocco, disarmo e garage aprono la pagina del dispositivo.',
+        'Widget elenco dispositivi: se appare vuoto, scegli di nuovo i dispositivi.',
+        'Watch: più server, ognuno con i suoi preferiti.',
+        "Uscendo dall'account si cancellano anche i nomi dei dispositivi usati dai widget.",
+      ],
+    },
+  },
+  {
     version: '0.1.197',
     date: '2026-12-22',
     notes: {
