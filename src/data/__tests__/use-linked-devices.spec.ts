@@ -160,8 +160,8 @@ describe('resolveLinkedDevicesData — the fallback decision', () => {
     const data = await resolveLinkedDevicesData(fetchers)
     expect(data.source).toBe('linked')
     expect(data.mode).toBe('auto')
-    // Sorted by name: Desk lamp before Siren.
-    expect(data.devices.map((d) => d.id)).toEqual([9, 5])
+    // The hub's order IS the order (planning#1461): Siren stays before Desk lamp.
+    expect(data.devices.map((d) => d.id)).toEqual([5, 9])
     expect(calls.children).toBe(0) // fallback never consulted
     expect(calls.infos).toBe(1) // enrichment ran
   })
@@ -173,6 +173,13 @@ describe('resolveLinkedDevicesData — the fallback decision', () => {
     expect(data.mode).toBeNull()
     expect(data.devices).toEqual([{ ...CHILDREN[0], location: null, role: null, displayIcon: null }])
     expect(calls.infos).toBe(0) // no enrichment on the fallback path
+  })
+
+  it('sorts the children fallback by name: that source carries no chosen order', async () => {
+    const lamp: AccessoryDevice = { id: 9, name: 'Desk lamp', type: 'light', online: true, features: ['switch'] }
+    const { fetchers } = makeFetchers({ fetchLinked: async () => null, fetchChildren: async () => [...CHILDREN, lamp] })
+    const data = await resolveLinkedDevicesData(fetchers)
+    expect(data.devices.map((d) => d.id)).toEqual([9, 5])
   })
 
   it('falls back when the linked fetch throws (old server rejects)', async () => {

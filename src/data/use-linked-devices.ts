@@ -234,7 +234,8 @@ export async function resolveLinkedDevicesData(
   return {
     source: 'linked',
     mode: parsed.mode,
-    devices: sortDevicesByName(enrichLinkedEntries(parsed.entries, infos)),
+    // The hub answers in the order the operator chose (planning#1461): never re-sorted here.
+    devices: enrichLinkedEntries(parsed.entries, infos),
   }
 }
 
@@ -242,7 +243,7 @@ export async function resolveLinkedDevicesData(
 const LINKED_DEVICES_STALE_MS = 30_000
 
 /**
- * Linked companion devices for `deviceId`, resolved to sorted display rows.
+ * Linked companion devices for `deviceId`, resolved to display rows in the hub's order.
  * React Query caches with a ~30s stale window and refetches on that cadence.
  */
 export function useLinkedDevices(deviceId: number): UseQueryResult<LinkedDevicesData> {
