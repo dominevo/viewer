@@ -115,4 +115,64 @@ final class LevelStepperTests: XCTestCase {
     let read = text(try medium(values: ["power": WidgetValue(value: .number(12), display: WidgetValueDisplay(unit: " W", precision: 0))]))
     XCTAssertTrue(read.contains { $0.hasPrefix("12") }, "\(read)")
   }
+
+  // MARK: The value between the buttons (planning#1417)
+
+  /// `[minus, value, plus]` per stepper row of an M draw: the draw order of its buttons and the texts between them.
+  private func stepperRows(_ draw: WidgetDraw) -> [[String]] {
+    nodes(draw).compactMap { node in
+      guard case .stack(.row, _, _, _, let children) = node else { return nil }
+      let marks = children.map { child -> String in
+        switch child {
+        case .button(_, _, let face):
+          return nodes(face).compactMap { if case .icon(let key, _, _) = $0 { return key } else { return nil } }.first ?? "?"
+        case .text(let text, _, _, _, _, _): return text
+        default: return "_"
+        }
+      }
+      return marks.first == "minus" && marks.last == "plus" ? marks : nil
+    }
+  }
+
+  private func readLevel(_ device: String = "light", _ values: Double...) throws -> LevelDevice {
+    try LevelInterpreterTests.device(device, slot: "hub-a") { tile in
+      guard var secondary = tile["secondary"] as? [[String: Any]] else { return }
+      for (index, value) in values.enumerated() where index < secondary.count { secondary[index]["value"] = value }
+      tile["secondary"] = secondary
+    }
+  }
+
+  func testTheMediumCellsStepperShowsTheFormattedValueBetweenItsButtons() throws {
+    let rows = stepperRows(draw(try readLevel("light", 60), .mediumFull, width: 314))
+    XCTAssertEqual(rows.count, 1)
+    XCTAssertEqual(rows[0].count, 3, "\(rows)")
+    XCTAssertEqual(rows[0].first, "minus")
+    XCTAssertTrue(rows[0][1].hasPrefix("60"), "\(rows)")
+    XCTAssertTrue(rows[0][1].contains("%"), "the value reads with its unit like a grid cell: \(rows)")
+    XCTAssertEqual(rows[0].last, "plus")
+  }
+
+  func testAStepperWithNoValueDrawsTwoDisabledButtonsAndNoText() throws {
+    let device = try LevelInterpreterTests.device("light", slot: "hub-a") { tile in
+      guard var secondary = tile["secondary"] as? [[String: Any]], !secondary.isEmpty else { return }
+      secondary[0]["value"] = NSNull()
+      tile["secondary"] = secondary
+    }
+    let rows = stepperRows(draw(device, .mediumFull, width: 314))
+    XCTAssertEqual(rows, [["minus", "plus"]])
+    XCTAssertTrue(stepper(draw(device, .mediumFull, width: 314)).allSatisfy { $0.1 == nil })
+  }
+
+  func testTwoSteppersOfAMediumCellEachKeepTheirValueWhole() throws {
+    let rows = stepperRows(draw(try readLevel("light-two", 60, 30), .mediumFull, width: 314))
+    XCTAssertEqual(rows.count, 2, "each stepper is a row of its own, stacked: \(rows)")
+    XCTAssertTrue(rows[0][1].hasPrefix("60") && rows[1][1].hasPrefix("30"), "\(rows)")
+  }
+
+  func testTheFullMediumCellSpacesItsBlocksLikeTheGrid() throws {
+    guard case .stack(.column, let space, _, _, _) = draw(try readLevel("light", 60), .mediumFull, width: 314) else {
+      return XCTFail("the M cell is a column")
+    }
+    XCTAssertEqual(space, .m, "the vertical gap between header, stepper and boxes is the grid's")
+  }
 }

@@ -44,7 +44,7 @@ struct LevelParts {
   let valueSlot: String?
   let actions: [LevelAction]
   /// `stepper` is set for a slider: the cell draws it as the compact `-` / `+` strip, never as the generic wide control.
-  let extras: [(draw: WidgetDraw, meta: WidgetNodeMeta, stepper: LevelAction?)]
+  let extras: [(draw: WidgetDraw, meta: WidgetNodeMeta, stepper: LevelAction?, stepperValue: String?)]
   let groups: [LevelGroup]
 }
 
@@ -92,7 +92,7 @@ extension LevelParts {
       extras: (tree?.childNodes ?? []).compactMap { node in
         guard isExtra(node) else { return nil }
         let draw = interpreter.resolve(node, item: nil)
-        return (draw, node.meta, stepperAction(draw, node.meta))
+        return (draw, node.meta, stepperAction(draw, node.meta), stepperValue(draw))
       },
       groups: (tree?.childNodes ?? []).compactMap { group($0, device, interpreter) }.sorted { ($0.meta.priority ?? 0) < ($1.meta.priority ?? 0) })
   }
@@ -138,6 +138,13 @@ extension LevelParts {
       guard case .button(let action, let command, _) = interpreter.resolve(node, item: nil) else { return nil }
       return LevelAction(meta: meta, action: action, command: command, icon: parts.icon, label: parts.label)
     }
+  }
+
+  /// The value a slider's controls node reads, with its unit; nil when nothing was read (the dash).
+  private static func stepperValue(_ draw: WidgetDraw) -> String? {
+    guard case .controls(let drawn, _, _, _) = draw else { return nil }
+    for case .stepper(_, let value, _) in drawn { return value == WidgetFormatter.dash ? nil : value }
+    return nil
   }
 
   /// The `-` and `+` of a slider (the controls node of an S or Row tree), as one action. Any other control kind has no place in a

@@ -31,6 +31,16 @@ enum LevelActions {
     return LevelDraw.row(buttons, space: LevelInterpreter.gap, align: .center, grow: equal)
   }
 
+  /// A detail stepper: `-`, the value it reads with its unit, `+`. No value read draws the two disabled buttons and no text.
+  static func stepper(_ action: LevelAction, value: String?, _ metrics: LevelMetrics) -> WidgetDraw? {
+    guard let plus = action.companion.first else { return nil }
+    let iconOnly = inset + iconWidth
+    let minusButton = button(action, labelled: false, grow: false, height: metrics.buttonHeight, width: iconOnly)
+    let plusButton = button(plus, labelled: false, grow: false, height: metrics.buttonHeight, width: iconOnly)
+    let middle = value.map { [LevelDraw.text($0, .label, .semibold)] } ?? []
+    return LevelDraw.row([minusButton] + middle + [plusButton], space: .m, align: .center)
+  }
+
   private static func labelWidth(_ action: LevelAction) -> Double {
     inset + iconWidth + gap + LevelFit.textWidth(action.label ?? "", points: WidgetScaleMetrics.text(.label))
   }
