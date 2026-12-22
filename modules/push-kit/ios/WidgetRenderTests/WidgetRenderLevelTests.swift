@@ -158,6 +158,25 @@ struct WidgetRenderLevelTests {
     }
   }
 
+  @Test("the action strip sits on the cell's bottom padding, for a row and a small tile")
+  @MainActor
+  func stripIsPinnedToTheBottom() throws {
+    let devices = try levelDevices()
+    for frame in [LevelFrame.phone390, .phone375] {
+      for (cell, grid, device) in [
+        (LevelCell.row, frame.largeExtended, "light"), (.row, frame.mediumCompact, "light"), (.small, frame.mediumExtended, "light"),
+      ] {
+        let width = grid.cellWidth(span: cell == .row && grid.columns == 4 ? 2 : 1)
+        let slot = grid.cellHeight(cell)
+        let image = try snapshot(draw(devices[device]!, cell, width: width, height: slot), width: width, height: slot)
+        let lowest = try #require(lowestButtonPixel(image), "\(frame.name) \(cell): no button found")
+        let gap = slot - Double(lowest + 1) / 2
+        let pad = slot < cell.tightBelow ? 2.0 : 4.0
+        #expect(abs(gap - pad) <= 1.5, "\(frame.name) \(cell) slot \(slot): bottom gap \(gap), padding \(pad)")
+      }
+    }
+  }
+
   @Test("the real frames give the mockup's row heights")
   func unitsFollowTheFrame() {
     let phone = LevelFrame.phone390
@@ -188,5 +207,26 @@ struct WidgetRenderLevelTests {
         try writePNG(pair, to: directory.appendingPathComponent("medium-small-\(frame.name)-\(tag).png"))
       }
     }
+  }
+}
+
+/// The cell alone in its slot, rendered at 2x.
+@MainActor
+private func snapshot(_ draw: WidgetDraw, width: Double, height: Double) throws -> NSBitmapImageRep {
+  let view = WidgetDrawView(draw: draw).frame(width: width, height: height, alignment: .top)
+    .background((PaletteScheme.dark.palette.surface).swiftUI).environment(\.colorScheme, .dark)
+  let renderer = ImageRenderer(content: view)
+  renderer.scale = 2
+  return NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
+}
+
+/// The lowest pixel row (in image pixels) at the cell's centre column that is the button fill, or nil. The renderer's colour
+/// management shifts the palette's values, so the fill is told from the face (54) and the ink (250) by its band.
+private func lowestButtonPixel(_ image: NSBitmapImageRep) -> Int? {
+  let x = image.pixelsWide / 2
+  return (0..<image.pixelsHigh).reversed().first { y in
+    guard let c = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return false }
+    let red = c.redComponent * 255
+    return red > 75 && red < 95
   }
 }

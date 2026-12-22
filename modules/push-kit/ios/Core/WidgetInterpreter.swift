@@ -17,6 +17,8 @@ public enum DrawInk: Equatable, Sendable {
   case neutralFill
 }
 
+public enum DrawCorner: Equatable, Sendable { case standard, cell, control }
+
 public struct DrawBox: Equatable, Sendable {
   public var pad: WidgetSpace = .none
   /// The horizontal padding when it differs from `pad` (a level cell: tight above and below, roomier at the sides).
@@ -25,6 +27,10 @@ public struct DrawBox: Equatable, Sendable {
   public var soft = false
   public var outline: DrawInk?
   public var shape: WidgetShape = .rect
+  /// A rectangle's corner: the standard one, or a level's cell (13 pt) or control and group box (7 pt).
+  public var corner: DrawCorner = .standard
+  /// A fixed height in points (a level's button), where a padding token cannot say it.
+  public var height: Double?
   public var grow = false
   public var stretch = false
   public var dim = false

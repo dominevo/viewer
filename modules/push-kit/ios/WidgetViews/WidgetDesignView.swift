@@ -369,21 +369,24 @@ struct WidgetDrawView: View {
     if box.pad != .none || box.padX != nil {
       out = AnyView(out.padding(.vertical, WidgetScale.space(box.pad)).padding(.horizontal, WidgetScale.space(box.padX ?? box.pad)))
     }
+    if let height = box.height { out = AnyView(out.frame(height: height)) }
     if let fill = box.fill {
       let base = color(fill).opacity(box.soft ? WidgetSoft.fillAlpha : 1)
-      out = AnyView(out.background(shape(box.shape).fill(base)))
+      out = AnyView(out.background(shape(box.shape, box.corner).fill(base)))
     }
     if let outline = box.outline {
-      out = AnyView(out.overlay(shape(box.shape).stroke(color(outline), lineWidth: 1)))
+      out = AnyView(out.overlay(shape(box.shape, box.corner).stroke(color(outline), lineWidth: 1)))
     }
     if box.dim { out = AnyView(out.opacity(0.4)) }
     if let spoken = box.accessibility { out = AnyView(out.accessibilityElement(children: .ignore).accessibilityLabel(spoken)) }
     return out
   }
 
-  private func shape(_ shape: WidgetShape) -> AnyShape {
+  private func shape(_ shape: WidgetShape, _ corner: DrawCorner) -> AnyShape {
     switch shape {
-    case .rect: return AnyShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+    case .rect:
+      let radius: CGFloat = corner == .cell ? 13 : corner == .control ? 7 : 6
+      return AnyShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
     case .circle: return AnyShape(Circle())
     case .capsule: return AnyShape(Capsule())
     }

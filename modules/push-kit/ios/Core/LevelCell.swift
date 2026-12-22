@@ -49,11 +49,6 @@ public enum LevelCell: String, CaseIterable, Sendable {
     case .row, .tap, .mediumStrip: return 74
     }
   }
-
-  /// The point height of the cell in a grid of rows `unit` tall, `spacing` apart.
-  public func height(unit: Double, spacing: Double) -> Double {
-    Double(heightRows) * unit + Double(heightRows - 1) * spacing
-  }
 }
 
 /// Which pieces of a row survive a short room (planning#1417): the highest `priority` goes first, ties from the end, and a

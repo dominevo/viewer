@@ -33,14 +33,13 @@ public enum LevelInterpreter {
     let parts = LevelParts.read(device, cell: cell, interpreter: interpreter)
     let room = width - 2 * WidgetScaleMetrics.space(padX)
     let tone = LevelInk.tone(device.tile.tone)
-    let drawn: WidgetDraw
+    let metrics = LevelMetrics(tight: (height ?? .infinity) < cell.tightBelow)
     switch cell {
-    case .row: drawn = LevelRowCell.draw(device, parts, room: room, tone: tone)
+    case .row: return LevelRowCell.draw(device, parts, room: room, tone: tone, metrics)
     case .tap: return LevelTapCell.draw(device, parts, tone: tone)
-    case .small: drawn = LevelSmallCell.draw(device, parts, room: room, tone: tone)
-    case .mediumStrip, .mediumFull: drawn = LevelMediumCell.draw(device, parts, cell: cell, room: room, tone: tone)
+    case .small: return LevelSmallCell.draw(device, parts, room: room, tone: tone, metrics)
+    case .mediumStrip, .mediumFull: return LevelMediumCell.draw(device, parts, cell: cell, room: room, tone: tone, metrics)
     }
-    return (height ?? .infinity) < cell.tightBelow ? LevelDraw.tightened(drawn) : drawn
   }
 
 }
@@ -89,6 +88,14 @@ enum WidgetScaleMetrics {
   }
 }
 
+/// What a short slot changes (planning#1417): a tight cell gives up padding and button height, never a text level.
+struct LevelMetrics {
+  let tight: Bool
+  var pad: WidgetSpace { tight ? .xs : .s }
+  /// 25 pt where the slot allows, 22 pt in the tight compact Medium.
+  var buttonHeight: Double { tight ? 22 : 25 }
+}
+
 enum LevelInk {
   /// The ink of a tile's tone: a palette role, or the muted ink for a tile that has none.
   static func tone(_ tone: GlyphTone) -> DrawInk {
@@ -115,21 +122,15 @@ enum LevelDraw {
   }
 
   /// A cell: a face the width of the room it is given, content packed from the top.
-  static func cell(_ children: [WidgetDraw], space: WidgetSpace = LevelInterpreter.levelGap) -> WidgetDraw {
+  static func cell(_ children: [WidgetDraw], _ metrics: LevelMetrics, space: WidgetSpace = LevelInterpreter.levelGap) -> WidgetDraw {
     var box = DrawBox()
-    box.pad = LevelInterpreter.pad
+    box.pad = metrics.pad
+    box.corner = .cell
     box.padX = LevelInterpreter.padX
     box.fill = .cellFace
     box.grow = true
     box.stretch = true
     return .stack(axis: .column, space: space, align: .start, box: box, children: children)
-  }
-
-  /// The cell with the tightest top and bottom padding.
-  static func tightened(_ draw: WidgetDraw) -> WidgetDraw {
-    guard case .stack(let axis, let space, let align, var box, let children) = draw else { return draw }
-    box.pad = .xs
-    return .stack(axis: axis, space: space, align: align, box: box, children: children)
   }
 
   static func row(

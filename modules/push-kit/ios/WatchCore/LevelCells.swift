@@ -5,19 +5,16 @@ import Foundation
 #endif
 
 // The five cells (planning#1417). Each reads `LevelParts` (what the design says) and places it at a fixed size: content
-// packed from the top, nothing stretched. No device kind is read here; a missing piece is simply not drawn.
+// packed from the top, nothing stretched; the actions strip is pinned to the bottom padding. No device kind is read here; a missing piece is simply not drawn.
 
 enum LevelRowCell {
   /// Always two levels: icon, name and "state · value", then the actions in equal widths.
-  static func draw(_ device: LevelDevice, _ parts: LevelParts, room: Double, tone: DrawInk) -> WidgetDraw {
-    let slot = parts.valueSlot.map { LevelDraw.text($0, .title, .semibold) }
-    let used = WidgetScaleMetrics.icon(.title) + 2 * WidgetScaleMetrics.space(.m)
-      + (parts.valueSlot.map { LevelFit.textWidth($0, points: WidgetScaleMetrics.text(.title)) } ?? 0)
-    let head = LevelDraw.row(
-      [LevelDraw.icon(parts, size: .title, tone: tone), titles(device, parts, room: room - used)] + (slot.map { [$0] } ?? []))
+  static func draw(_ device: LevelDevice, _ parts: LevelParts, room: Double, tone: DrawInk, _ metrics: LevelMetrics) -> WidgetDraw {
+    let used = WidgetScaleMetrics.icon(.title) + WidgetScaleMetrics.space(.m)
+    let head = LevelDraw.row([LevelDraw.icon(parts, size: .title, tone: tone), titles(device, parts, room: room - used)])
     var levels = [head]
-    if let actions = LevelActions.strip(parts.actions, room: room) { levels.append(actions) }
-    return LevelDraw.cell(levels)
+    if let actions = LevelActions.strip(parts.actions, room: room, metrics) { levels += [.spacer, actions] }
+    return LevelDraw.cell(levels, metrics)
   }
 
   private static func titles(_ device: LevelDevice, _ parts: LevelParts, room: Double) -> WidgetDraw {
@@ -25,11 +22,13 @@ enum LevelRowCell {
     return LevelDraw.column([name, LevelDraw.text(subtitle(parts, room: room), .label, .regular, .muted)])
   }
 
-  /// "state · reading · reading", the readings dropped by priority when the line is too long.
+  /// "state · value · reading", the value then the readings dropped by priority when the line is too long.
   static func subtitle(_ parts: LevelParts, room: Double) -> String {
     let size = WidgetScaleMetrics.text(.label)
     let state: [(text: String, meta: WidgetNodeMeta)] = [(parts.stateText, WidgetNodeMeta(priority: nil, keep: true, slot: nil))]
-    let pieces = (state + parts.segments).filter { !$0.text.isEmpty }
+    // The row's value follows the state, ahead of the readings, and goes first of the droppable ones only when it must.
+    let value: [(text: String, meta: WidgetNodeMeta)] = parts.valueSlot.map { [($0, WidgetNodeMeta(priority: 0, keep: false, slot: nil))] } ?? []
+    let pieces = (state + value + parts.segments).filter { !$0.text.isEmpty }
     let kept = LevelFit.fit(pieces.map { ($0.text, $0.meta) }, room: room, spacing: LevelFit.textWidth(" · ", points: size)) {
       LevelFit.textWidth($0, points: size)
     }
@@ -45,6 +44,7 @@ enum LevelTapCell {
     box.pad = .s
     box.padX = .s
     box.fill = .cellFace
+    box.corner = .cell
     box.grow = true
     box.stretch = true
     let cell = WidgetDraw.stack(
@@ -56,15 +56,15 @@ enum LevelTapCell {
 
 enum LevelSmallCell {
   /// Icon, a large headline, the bold name, one state line, then the control: packed from the top.
-  static func draw(_ device: LevelDevice, _ parts: LevelParts, room: Double, tone: DrawInk) -> WidgetDraw {
+  static func draw(_ device: LevelDevice, _ parts: LevelParts, room: Double, tone: DrawInk, _ metrics: LevelMetrics) -> WidgetDraw {
     var lines: [WidgetDraw] = [
       LevelDraw.icon(parts, size: .title, tone: tone),
       WidgetDraw.text(parts.headline, size: .xl, weight: .semibold, ink: .foreground, lines: 1, shrink: false),
       WidgetDraw.text(device.name, size: .title, weight: .semibold, ink: .foreground, lines: 1, shrink: false),
     ]
     if let second = secondary(parts) { lines.append(LevelDraw.text(second, .label, .regular, .muted)) }
-    if let actions = LevelActions.strip(parts.actions, room: room) { lines.append(actions) }
-    return LevelDraw.cell(lines)
+    if let actions = LevelActions.strip(parts.actions, room: room, metrics) { lines += [.spacer, actions] }
+    return LevelDraw.cell(lines, metrics)
   }
 
   /// The state when the headline is the value; else the first reading the design gives.
@@ -77,20 +77,20 @@ enum LevelSmallCell {
 
 enum LevelMediumCell {
   /// The header, the extras (full only) and the group boxes in three columns.
-  static func draw(_ device: LevelDevice, _ parts: LevelParts, cell: LevelCell, room: Double, tone: DrawInk) -> WidgetDraw {
-    var children = [header(device, parts, room: room, tone: tone)]
+  static func draw(_ device: LevelDevice, _ parts: LevelParts, cell: LevelCell, room: Double, tone: DrawInk, _ metrics: LevelMetrics) -> WidgetDraw {
+    var children = [header(device, parts, room: room, tone: tone, metrics)]
     if cell == .mediumFull { children += parts.extras.map(\.draw) }
     children += boxes(parts.groups, limit: cell.groupBoxes, detailed: cell == .mediumFull)
-    return LevelDraw.cell(children)
+    return LevelDraw.cell(children, metrics)
   }
 
-  private static func header(_ device: LevelDevice, _ parts: LevelParts, room: Double, tone: DrawInk) -> WidgetDraw {
+  private static func header(_ device: LevelDevice, _ parts: LevelParts, room: Double, tone: DrawInk, _ metrics: LevelMetrics) -> WidgetDraw {
     let name = WidgetDraw.text(device.name, size: .title, weight: .semibold, ink: .foreground, lines: 1, shrink: false)
     var titles = [name]
     if parts.hasValueHeadline, !parts.stateText.isEmpty { titles.append(LevelDraw.text(parts.stateText, .label, .regular, .muted)) }
     var items = [LevelDraw.icon(parts, size: .title, tone: tone), LevelDraw.column(titles)]
     if parts.hasValueHeadline { items.append(LevelDraw.text(parts.headline, .xl, .semibold)) }
-    if let actions = LevelActions.strip(parts.actions, room: room / 2, equal: false) { items.append(actions) }
+    if let actions = LevelActions.strip(parts.actions, room: room / 2, metrics, equal: false) { items.append(actions) }
     return LevelDraw.row(items)
   }
 
@@ -118,6 +118,7 @@ enum LevelMediumCell {
     face.fill = .neutralFill
     face.grow = true
     face.stretch = true
+    face.corner = .control
     return .stack(axis: .column, space: .none, align: .start, box: face, children: lines)
   }
 }

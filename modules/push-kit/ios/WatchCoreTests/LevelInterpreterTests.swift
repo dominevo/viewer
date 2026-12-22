@@ -24,8 +24,8 @@ final class LevelInterpreterTests: XCTestCase {
       controls: try JSONDecoder().decode([String: WidgetControl].self, from: part("controls")), label: label, slot: slot)
   }
 
-  private func draw(_ device: LevelDevice, _ cell: LevelCell, width: Double = 170) -> WidgetDraw {
-    LevelInterpreter.draw(device, cell: cell, width: width, locale: Locale(identifier: "en_US"), languages: ["en"])
+  private func draw(_ device: LevelDevice, _ cell: LevelCell, width: Double = 170, height: Double? = nil) -> WidgetDraw {
+    LevelInterpreter.draw(device, cell: cell, width: width, height: height, locale: Locale(identifier: "en_US"), languages: ["en"])
   }
 
   /// Every node of a draw tree, parent first.
@@ -108,10 +108,11 @@ final class LevelInterpreterTests: XCTestCase {
     XCTAssertFalse(texts(draw(placed, .row)).contains("Desk light"))
   }
 
-  func testRowIsAlwaysTwoLevelsWhenThereAreActions() throws {
+  func testRowIsHeadSpacerActionsWhenThereAreActions() throws {
     let light = try Self.device("light")
     guard case .stack(_, _, _, _, let levels) = draw(light, .row) else { return XCTFail("a row is a stack") }
-    XCTAssertEqual(levels.count, 2)
+    // Head, the spacer that pins the actions to the bottom, then the actions.
+    XCTAssertEqual(levels.count, 3)
   }
 
   func testTheTapCellRunsThePrimaryAsAWhole() throws {
@@ -168,8 +169,34 @@ final class LevelInterpreterTests: XCTestCase {
   }
 
   func testCellsKeepAFixedHeightRatio() {
-    XCTAssertEqual(LevelCell.mediumFull.height(unit: 100, spacing: 10), 210)
-    for cell in [LevelCell.small, .mediumStrip, .row, .tap] { XCTAssertEqual(cell.height(unit: 100, spacing: 10), 100) }
+    let grid = LevelGrid(width: 338, height: 354, columns: 2, rows: 4)
+    XCTAssertEqual(grid.cellHeight(.mediumFull), 2 * grid.unit + LevelGrid.spacing, accuracy: 0.001)
+    for cell in [LevelCell.small, .mediumStrip, .row, .tap] { XCTAssertEqual(grid.cellHeight(cell), grid.unit, accuracy: 0.001) }
+  }
+
+  func testTheRowValueSitsOnTheSecondLineAndTheNameKeepsTheFullWidth() throws {
+    let climate = try Self.device("climate")
+    let width = LevelGrid(width: 338, height: 354, columns: 2, rows: 4).cellWidth()
+    let row = draw(climate, .row, width: width, height: 77.5)
+    XCTAssertTrue(texts(row).contains("Heating · 20.5°"), "\(texts(row))")
+    XCTAssertFalse(texts(row).contains("20.5°"), "no value at the right")
+    // The head row is the icon and the titles only; the name has the whole room next to the icon.
+    guard case .stack(_, _, _, _, let levels) = row, case .stack(.row, _, _, _, let head) = levels[0] else { return XCTFail("a head row") }
+    XCTAssertEqual(head.count, 2)
+    let room = width - 16 - 20 - 8
+    XCTAssertLessThanOrEqual(LevelFit.textWidth("Room 2 climate", points: 13), room)
+  }
+
+  func testRowAndSmallEndWithTheActionsAfterASpacer() throws {
+    for (name, cell) in [("light", LevelCell.row), ("light", .small), ("cover", .row)] {
+      guard case .stack(_, _, _, _, let children) = draw(try Self.device(name), cell, width: 153, height: 77.5) else { return XCTFail("a stack") }
+      guard case .button = children.last, case .spacer = children[children.count - 2] else {
+        // The strip is a row of buttons: its last child is the row, the one before is the spacer that pins it down.
+        guard case .stack(.row, _, _, _, let buttons) = children.last, case .button = buttons.first, case .spacer = children[children.count - 2]
+        else { return XCTFail("\(name) \(cell): strip not pinned to the bottom") }
+        continue
+      }
+    }
   }
 }
 
