@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.201',
+    date: '2026-12-22',
+    notes: {
+      en: [
+        'Devices whose state is unknown keep their commands, for example both On and Off.',
+        'An unknown state is no longer shown as off, closed or locked.',
+      ],
+      it: [
+        'I dispositivi con stato sconosciuto mantengono i comandi, ad esempio Accendi e Spegni.',
+        'Uno stato sconosciuto non appare più come spento, chiuso o bloccato.',
+      ],
+    },
+  },
+  {
     version: '0.1.200',
     date: '2026-12-22',
     notes: {
