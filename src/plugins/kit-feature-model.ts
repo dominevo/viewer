@@ -5,7 +5,7 @@
  */
 
 /**
- * `pending`: `auth.me` has not answered. `unavailable`: it did not and cannot now (failed, or waiting for the network).
+ * `pending`: `auth.me` has not answered. `unavailable`: it did not and cannot now (failed, waiting for the network, or the hub is disconnected and nothing is cached).
  * `granted` / `denied`: the hub answered, and this session does / does not hold the feature.
  */
 export type KitFeatureState = 'pending' | 'granted' | 'denied' | 'unavailable'
@@ -16,12 +16,14 @@ export interface KitFeatureSource {
   readonly isError: boolean
   /** The read is waiting for the network. */
   readonly paused: boolean
+  /** The hub connection is down for good (past its reconnect grace), not merely re-dialling. */
+  readonly disconnected: boolean
   /** The feature ids this session holds; read only when `hasData`. */
   readonly granted: readonly string[]
 }
 
 export function featureStateOf(source: KitFeatureSource, feature: string): KitFeatureState {
   if (source.hasData) return source.granted.includes(feature) ? 'granted' : 'denied'
-  if (source.isError || source.paused) return 'unavailable'
+  if (source.isError || source.paused || source.disconnected) return 'unavailable'
   return 'pending'
 }

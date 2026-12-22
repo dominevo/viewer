@@ -5,12 +5,14 @@
  * empty one, `press` takes a row key, and no native handle leaves the host (planning#1475).
  */
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { AppState } from 'react-native'
+import React from 'react'
+import { AppState, type AppStateStatus } from 'react-native'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WalkieTargetItem } from 'dominevo-push-kit'
 
 import { unsupportedWhyOf } from '../../intercom/intercom-model.js'
 import type { IntercomPort } from '../../intercom/intercom-native.js'
+import { KitFrameContext } from '../kit-frame.js'
 import { kitTargetsOf, kitTalkOf } from '../kit-walkie-model.js'
 
 interface Setup {
@@ -23,8 +25,10 @@ interface Setup {
 interface Holder {
   setup: Setup | null
   registered: number | null
+  hub: string | null
+  claims: number
 }
-const state = vi.hoisted((): Holder => ({ setup: null, registered: 7 }))
+const state = vi.hoisted((): Holder => ({ setup: null, registered: 7, hub: 'hub-a', claims: 0 }))
 function setup(): Setup {
   if (state.setup === null) throw new Error('no setup')
   return state.setup
@@ -39,7 +43,10 @@ function portOf(s: Setup, start: (ok: boolean) => void): IntercomPort {
       start(s.startOk)
       return Promise.resolve(s.startOk)
     },
-    stop: () => Promise.resolve(),
+    stop: () => {
+      stopped()
+      return Promise.resolve()
+    },
     setDoNotDisturb: () => Promise.resolve(),
     isDoNotDisturb: () => Promise.resolve(false),
     onEvent: () => () => undefined,
@@ -48,12 +55,28 @@ function portOf(s: Setup, start: (ok: boolean) => void): IntercomPort {
 }
 
 const started = vi.fn()
+const stopped = vi.fn()
 vi.mock('../../intercom/intercom-native.js', async (orig) => ({
   ...(await orig<typeof import('../../intercom/intercom-native.js')>()),
   loadIntercomPort: () => Promise.resolve(portOf(setup(), started)),
   readPersonalDeviceId: () => Promise.resolve(state.registered),
 }))
-vi.mock('../../live/use-audio-claim.js', () => ({ useAudioClaim: () => ({ take: () => undefined, drop: () => undefined }) }))
+vi.mock('../../app/ServerProvider.js', () => ({ useServer: () => ({ server: state.hub === null ? null : { id: state.hub } }) }))
+vi.mock('../../live/use-audio-claim.js', async () => {
+  const { useEffect } = await import('react')
+  return {
+    useAudioClaim: (_kind: string, active: boolean) => {
+      useEffect(() => {
+        if (!active) return undefined
+        state.claims += 1
+        return () => {
+          state.claims -= 1
+        }
+      }, [active])
+      return { take: () => undefined, drop: () => undefined }
+    },
+  }
+})
 
 import { useKitWalkie } from '../kit-walkie.js'
 
@@ -63,11 +86,24 @@ const ITEMS: readonly WalkieTargetItem[] = [
   { kind: 'device', id: 8, name: 'Garage', available: false, reason: 'dnd' },
 ]
 
+const appListeners: Array<(status: AppStateStatus) => void> = []
+let frameVisible = true
+const inFrame = ({ children }: { readonly children: React.ReactNode }) =>
+  React.createElement(KitFrameContext.Provider, { value: { appId: 'intercom', visible: frameVisible } }, children)
+
 beforeEach(() => {
+  frameVisible = true
   state.setup = { moduleAvailable: true, enabled: true, targets: ITEMS, startOk: true } satisfies Setup
   state.registered = 7
+  state.hub = 'hub-a'
+  state.claims = 0
   started.mockClear()
-  vi.spyOn(AppState, 'addEventListener').mockImplementation(() => ({ remove: () => undefined }))
+  stopped.mockClear()
+  appListeners.length = 0
+  vi.spyOn(AppState, 'addEventListener').mockImplementation((_type, listener) => {
+    appListeners.push(listener)
+    return { remove: () => undefined }
+  })
 })
 
 describe('useKitWalkie support', () => {
@@ -158,6 +194,60 @@ describe('useKitWalkie targets and talking', () => {
     const { result } = renderHook(() => useKitWalkie())
     await waitFor(() => expect(result.current.registration).toBe('missing'))
     expect(result.current.targets).toEqual({ status: 'pending' })
+  })
+})
+
+describe('useKitWalkie gives the floor back', () => {
+  async function talking() {
+    const hook = renderHook(() => useKitWalkie(), { wrapper: inFrame })
+    await waitFor(() => expect(hook.result.current.targets.status).toBe('answered'))
+    act(() => hook.result.current.press('device:7'))
+    await waitFor(() => expect(hook.result.current.talk.phase).toBe('talking'))
+    expect(state.claims).toBe(1)
+    return hook
+  }
+
+  it('on unmount: the microphone is stopped and the audio claim dropped', async () => {
+    const { unmount } = await talking()
+    unmount()
+    await waitFor(() => expect(stopped).toHaveBeenCalledTimes(1))
+    expect(state.claims).toBe(0)
+  })
+
+  it('when the application leaves the foreground', async () => {
+    const { result } = await talking()
+    act(() => appListeners.forEach((listener) => listener('background')))
+    expect(result.current.talk).toEqual({ phase: 'idle' })
+    await waitFor(() => expect(stopped).toHaveBeenCalledTimes(1))
+    expect(state.claims).toBe(0)
+  })
+
+  it('when the frame is hidden while the app stays mounted, and not before', async () => {
+    const { result, rerender } = await talking()
+    rerender()
+    expect(result.current.talk.phase).toBe('talking')
+    frameVisible = false
+    rerender()
+    expect(result.current.talk).toEqual({ phase: 'idle' })
+    await waitFor(() => expect(stopped).toHaveBeenCalledTimes(1))
+    expect(state.claims).toBe(0)
+  })
+
+  it('when the active hub changes while talking, and the list is read again for the new hub', async () => {
+    const { result, rerender } = await talking()
+    state.hub = 'hub-b'
+    rerender()
+    expect(result.current.talk).toEqual({ phase: 'idle' })
+    await waitFor(() => expect(stopped).toHaveBeenCalledTimes(1))
+    expect(state.claims).toBe(0)
+  })
+
+  it('a hub that does not change leaves a held floor alone', async () => {
+    const { result, rerender } = await talking()
+    rerender()
+    rerender()
+    expect(result.current.talk.phase).toBe('talking')
+    expect(stopped).not.toHaveBeenCalled()
   })
 })
 

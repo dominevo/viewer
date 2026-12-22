@@ -1,6 +1,7 @@
 /** `useKitFeature` — see `kit-feature-model.ts`. */
 import { useMemo } from 'react'
 
+import { useConnection } from '../connection/ConnectionProvider.js'
 import { grantedFeatures } from '../hooks/viewer-features.js'
 import { useMe } from '../data/use-me.js'
 import { featureStateOf, type KitFeatureState } from './kit-feature-model.js'
@@ -11,6 +12,7 @@ import { featureStateOf, type KitFeatureState } from './kit-feature-model.js'
  */
 export function useKitFeature(feature: string): KitFeatureState {
   const me = useMe()
+  const { state } = useConnection()
   const granted = useMemo(() => grantedFeatures(me.data), [me.data])
-  return featureStateOf({ hasData: me.data !== undefined, isError: me.isError, paused: me.fetchStatus === 'paused', granted }, feature)
+  return featureStateOf({ hasData: me.data !== undefined, isError: me.isError, paused: me.fetchStatus === 'paused', disconnected: state === 'disconnected', granted }, feature)
 }

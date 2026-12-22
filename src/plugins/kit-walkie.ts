@@ -3,15 +3,34 @@
  * state, over the host's own `useIntercom`. The native engine and the audio claim stay in the host (the claim is taken
  * for as long as this hook's talk holds the floor, and the host's `WalkieAudioClaim` keeps it for incoming voice); the
  * push-kit module is never handed out.
+ *
+ * The floor is given back, and the audio claim with it, on every way the app can stop being the one in front of the
+ * person: a lifted finger (`release`), unmount and the application leaving the foreground (`useIntercom`), the app's
+ * frame being hidden while still mounted (a kept frame), and the active hub changing.
  */
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 
+import { useServer } from '../app/ServerProvider.js'
 import { useIntercom } from '../intercom/use-intercom.js'
+import { useKitFrameActive } from './kit-frame.js'
 import { kitSupportOf, kitTalkOf, kitTargetsOf, rowByKey, type KitWalkie } from './kit-walkie-model.js'
 
 export function useKitWalkie(): KitWalkie {
   const handle = useIntercom()
   const { support, unsupportedWhy, registration, targets, doNotDisturb, canBeCalled, talk, press, release, dismissRefusal, setDoNotDisturb, refresh } = handle
+  const frameActive = useKitFrameActive()
+  const serverId = useServer().server?.id ?? null
+  useEffect(() => {
+    if (!frameActive) release()
+  }, [frameActive, release])
+  const hubRef = useRef(serverId)
+  useEffect(() => {
+    if (hubRef.current === serverId) return
+    hubRef.current = serverId
+    // Another hub's rows mean nothing here, and a floor held on the old one is not this person's to keep.
+    release()
+    refresh()
+  }, [serverId, release, refresh])
   const kitSupport = useMemo(() => kitSupportOf({ support, unsupportedWhy }), [support, unsupportedWhy])
   const kitTargets = useMemo(() => kitTargetsOf(targets), [targets])
   const kitTalk = useMemo(() => kitTalkOf(talk), [talk])
