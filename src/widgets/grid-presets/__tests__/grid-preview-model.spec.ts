@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { previewControls } from '../grid-preview-model.js'
-import { tileAction, tileOf } from '../shots/fixture-tiles.js'
+import { tileAction, tileOf } from '../fixtures/fixture-tiles.js'
 
 describe('previewControls', () => {
   it('draws minus and plus for a level, a speed and a setpoint', () => {

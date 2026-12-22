@@ -13,7 +13,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { ThemeProvider } from '../../../theme/theme-provider.js'
 import '../../../app/i18n.js'
 import type { GridPreset } from '../grid-preset-types.js'
-import { tileOf } from '../shots/fixture-tiles.js'
+import { tileOf } from '../fixtures/fixture-tiles.js'
 
 vi.stubGlobal('__DEV__', true)
 vi.mock('expo-modules-core', () => ({ requireOptionalNativeModule: () => null }))

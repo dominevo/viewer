@@ -3,7 +3,7 @@
 // redirects. `?view=list|editor|compact`. It reaches no hub.
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { galleryOpenWithoutSignIn } from "../../src/gallery/gallery-exposure";
-import { GridPresetsShotScreen, type GridShotView } from "../../src/widgets/grid-presets/shots/GridPresetsShotScreen";
+import { GridPresetsShotScreen, type GridShotView } from "../../src/widgets/grid-presets/fixtures/GridPresetsShotScreen";
 
 function viewOf(value: string | undefined): GridShotView {
   return value === "editor" || value === "compact" ? value : "list";
