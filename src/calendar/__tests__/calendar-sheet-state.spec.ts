@@ -4,7 +4,7 @@ import { SHEET_CLOSED, isStillShowing, sheetEventId, sheetForEvent, sheetForNew 
 import { newEventState } from '../calendar-form-model.js'
 import type { CalendarEntry, CalendarEvent } from '../calendar-types.js'
 
-const calendar = (writes: CalendarEntry['writes']): CalendarEntry => ({ id: 'c', name: 'C', source: 'addon', enabled: true, writes, color: '#000', visible: true })
+const calendar = (writes: CalendarEntry['writes']): CalendarEntry => ({ id: 'c', name: 'C', source: 'addon', enabled: true, writes, color: '#000', defaultColor: '#000', visible: true })
 const event: CalendarEvent = { id: 'e1', calendarId: 'c', title: 'Meeting', startMs: 1_000_000, endMs: 2_000_000 }
 
 describe('which sheet a tap on an event opens', () => {
