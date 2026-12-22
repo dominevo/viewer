@@ -1,0 +1,273 @@
+// i18n-ok-file: sample text of specs and the Row screenshots (planning#1422); never shown to an operator
+/**
+ * Designs, tiles and a cap client that answer like the hub's `device-tiles` for a few neutral devices, so the Row can
+ * be specced and drawn with no hub. The trees mirror what `projectDeviceDesign` emits for the Row level.
+ */
+import type {
+  DeviceTile,
+  WidgetCommand,
+  WidgetControl,
+  WidgetDesign,
+  WidgetNode,
+} from "@dominevo/types/client";
+
+import { tileAction, tileOf } from "../../widgets/grid-presets/fixtures/fixture-tiles.js";
+
+export interface DesignFixture {
+  readonly design: WidgetDesign;
+  readonly commands: Readonly<Record<string, WidgetCommand>>;
+  readonly controls: Readonly<Record<string, WidgetControl>>;
+}
+
+const keep = { keep: true } as const;
+
+const slider = (type: string): WidgetControl => ({
+  kind: "slider",
+  valueBind: `tile.secondary.${type}.value`,
+  min: 0,
+  max: 100,
+  step: 1,
+  buttonStep: 10,
+  unit: "%",
+  command: { ref: { kind: "device", deviceId: 0 }, action: "setLevel" },
+});
+
+function button(bind: string, icon: { key?: string; bind?: string }, label: { text?: string; bind?: string }): WidgetNode {
+  return {
+    kind: "button",
+    action: "device.run",
+    bind,
+    pad: "s",
+    slot: "action",
+    ...keep,
+    child: {
+      kind: "row",
+      space: "xs",
+      align: "center",
+      children: [
+        { kind: "icon", size: "m", ...icon, ...keep },
+        { kind: "text", size: "s", lines: 1, ...label, ...keep },
+      ],
+    },
+  };
+}
+
+export interface RowShape {
+  /** Buttons bound to `commands.<key>`, with their icon and label. */
+  readonly commands?: readonly { readonly key: string; readonly icon: string; readonly label: string }[];
+  /** The tile's own primary button. */
+  readonly primary?: boolean;
+  /** A stepper over a tile slider of this type. */
+  readonly stepper?: string;
+  /** The headline is a reading (a sensor): its `tile.value` has a slot. */
+  readonly valueHeadline?: boolean;
+  /** A reading (a `device` source key) drawn in the state strip. */
+  readonly segment?: string;
+}
+
+function rowTree(shape: RowShape): WidgetNode {
+  const state: WidgetNode[] = [
+    { kind: "text", bind: "tile.stateText", size: "s", ink: "muted", lines: 1, ...keep },
+  ];
+  if (shape.stepper !== undefined) {
+    state.push({ kind: "value", bind: `tile.secondary.${shape.stepper}.value`, unit: "%", size: "s", ink: "muted", priority: 1 });
+  }
+  if (shape.segment !== undefined) {
+    state.push({ kind: "value", bind: shape.segment, size: "s", ink: "muted", priority: 2 });
+  }
+  return {
+    kind: "row",
+    align: "center",
+    space: "s",
+    pad: "s",
+    children: [
+      { kind: "icon", bind: "tile.icon", size: "m", ink: "tone", slot: "icon", ...keep },
+      {
+        kind: "column",
+        grow: true,
+        ...keep,
+        children: [
+          { kind: "text", bind: "design.name", size: "s", weight: "medium", lines: 1, shrink: true, slot: "name" },
+          { kind: "row", space: "xs", slot: "state", ...keep, children: state },
+        ],
+      },
+      ...(shape.valueHeadline === true
+        ? [{ kind: "text" as const, bind: "tile.value", size: "m" as const, weight: "semibold" as const, lines: 1, slot: "value" as const, ...keep }]
+        : []),
+      ...(shape.commands ?? []).map((c) => button(`commands.${c.key}`, { key: c.icon }, { text: c.label })),
+      ...(shape.primary === true ? [button("tile.primary", { bind: "tile.primary.id" }, { bind: "tile.primary.label" })] : []),
+      ...(shape.stepper !== undefined
+        ? [{ kind: "controls" as const, bind: `controls.extra.${shape.stepper}`, size: "s" as const, priority: 10, slot: "action" as const }]
+        : []),
+    ],
+  };
+}
+
+export function designOf(deviceId: number, name: string, shape: RowShape, extras: { readonly confirmKeys?: readonly string[] } = {}): DesignFixture {
+  const commands: Record<string, WidgetCommand> = {};
+  for (const c of shape.commands ?? []) {
+    const confirm = extras.confirmKeys?.includes(c.key) === true;
+    commands[c.key] = {
+      ref: { kind: "device", deviceId },
+      action: confirm ? "device.open" : `control:${c.key.replace(/^primary\./, "")}`,
+      ...(confirm ? { confirm: "garage-open" as const } : {}),
+    };
+  }
+  const controls: Record<string, WidgetControl> = {};
+  if (shape.stepper !== undefined) controls[`extra.${shape.stepper}`] = slider(shape.stepper);
+  const design: WidgetDesign = {
+    version: 2,
+    id: `device-${deviceId}`,
+    name,
+    place: "home",
+    families: ["row"],
+    sources:
+      shape.segment !== undefined
+        ? [{ key: shape.segment, kind: "device", deviceId, cap: "temperature-sensor", path: "celsius", label: "Temperature" }]
+        : [],
+    style: { category: "light" },
+    sizes: { row: rowTree(shape) },
+    tap: "open-device",
+    minRenderer: 1,
+  };
+  return { design, commands, controls };
+}
+
+export const KITCHEN_ID = 201;
+export const BLIND_ID = 202;
+export const DOOR_ID = 203;
+export const HALL_ID = 204;
+export const PLUG_ID = 205;
+export const LONG_ID = 206;
+
+const turnOff = tileAction("Turn off");
+
+export const FIXTURE_TILES: Readonly<Record<number, DeviceTile>> = {
+  [KITCHEN_ID]: tileOf(KITCHEN_ID, "Kitchen", {
+    icon: "lightbulb",
+    tone: "warning",
+    stateText: "On · 60%",
+    secondary: [{ type: "level", value: 60, step: 10 }],
+    primary: { ...turnOff, id: "turnOff", label: { key: "x", params: {}, text: "Off" } },
+  }),
+  [BLIND_ID]: tileOf(BLIND_ID, "Living room blind", {
+    icon: "blinds",
+    tone: "info",
+    stateText: "Open · 20%",
+    secondary: [{ type: "position", value: 20, canStop: true }],
+    primary: null,
+  }),
+  [DOOR_ID]: {
+    ...tileOf(DOOR_ID, "Front door", { icon: "lock", tone: "success", stateText: "Locked", primary: null }),
+    state: "locked",
+    primary: {
+      id: "unlock",
+      label: { key: "x", params: {}, text: "Unlock" },
+      confirm: "unlock",
+      needsInput: false,
+      local: false,
+    },
+  },
+  [HALL_ID]: tileOf(HALL_ID, "Hallway", { icon: "thermometer", tone: "muted", stateText: "Normal", value: "21.5°C", primary: null }),
+  [PLUG_ID]: tileOf(PLUG_ID, "Kitchen plug", { icon: "plug", tone: "muted", stateText: "Off", primary: tileAction("On") }),
+  [LONG_ID]: tileOf(LONG_ID, "Living room ceiling light, north wall", {
+    icon: "lightbulb",
+    tone: "warning",
+    stateText: "On · 80%",
+    secondary: [{ type: "level", value: 80, step: 10 }],
+  }),
+};
+
+const PRIMARY_ONLY: RowShape = { primary: true };
+
+export const FIXTURE_DESIGNS: Readonly<Record<number, DesignFixture>> = {
+  [KITCHEN_ID]: designOf(KITCHEN_ID, "Kitchen", { primary: true, stepper: "level" }),
+  [BLIND_ID]: designOf(BLIND_ID, "Living room blind", {
+    commands: [
+      { key: "primary.cover.open", icon: "arrow-up", label: "Open" },
+      { key: "primary.cover.stop", icon: "square", label: "Stop" },
+      { key: "primary.cover.close", icon: "arrow-down", label: "Close" },
+    ],
+  }),
+  [DOOR_ID]: designOf(DOOR_ID, "Front door", PRIMARY_ONLY),
+  [HALL_ID]: designOf(HALL_ID, "Hallway", { valueHeadline: true }),
+  [PLUG_ID]: designOf(PLUG_ID, "Kitchen plug", PRIMARY_ONLY),
+  [LONG_ID]: designOf(LONG_ID, "Living room ceiling light, north wall", { primary: true, stepper: "level" }),
+};
+
+export interface LevelsClientCalls {
+  readonly designs: number[][];
+  readonly tiles: number[][];
+  readonly runs: unknown[];
+  readonly controls: unknown[];
+}
+
+export interface LevelsClientOptions {
+  readonly designs?: Readonly<Record<number, DesignFixture>>;
+  readonly tiles?: Readonly<Record<number, DeviceTile>>;
+  /** Device ids the hub answers `failed` for. */
+  readonly failed?: readonly number[];
+  /** A getDeviceDesigns call rejects. */
+  readonly designsReject?: boolean;
+}
+
+function idsOf(input: unknown): number[] {
+  if (typeof input !== "object" || input === null || !("deviceIds" in input) || !Array.isArray(input.deviceIds)) return [];
+  return input.deviceIds.filter((id): id is number => typeof id === "number");
+}
+
+/** The cap client the Row hooks call, answering from the fixtures and recording what it was asked. */
+export function levelsClient(options: LevelsClientOptions = {}): { readonly client: Record<string, unknown>; readonly calls: LevelsClientCalls } {
+  const designs = options.designs ?? FIXTURE_DESIGNS;
+  const tiles = options.tiles ?? FIXTURE_TILES;
+  const failed = options.failed ?? [];
+  const calls: LevelsClientCalls = { designs: [], tiles: [], runs: [], controls: [] };
+  const client: Record<string, unknown> = {
+    deviceTiles: {
+      getDeviceDesigns: {
+        query: async (input: unknown) => {
+          const ids = idsOf(input);
+          calls.designs.push(ids);
+          if (options.designsReject === true) throw new Error("hub down");
+          return {
+            designs: ids.flatMap((id) => {
+              const fixture = designs[id];
+              return fixture === undefined || failed.includes(id)
+                ? []
+                : [{ unchanged: false, deviceId: id, designVersion: `v-${id}`, ...fixture }];
+            }),
+            unavailable: ids.filter((id) => designs[id] === undefined && !failed.includes(id)),
+            failed: ids.filter((id) => failed.includes(id)),
+          };
+        },
+      },
+      getTiles: {
+        query: async (input: unknown) => {
+          const ids = idsOf(input);
+          calls.tiles.push(ids);
+          return { unchanged: false, tiles: ids.map((id) => tiles[id] ?? null), revision: "r" };
+        },
+      },
+      readValues: {
+        query: async (input: unknown) => ({
+          items: Array.isArray((input as { items?: unknown }).items)
+            ? ((input as { items: unknown[] }).items).map(() => ({ value: 19.2, quantity: "temperature", display: { unit: "°C", precision: 1 } }))
+            : [],
+        }),
+      },
+      run: {
+        mutate: async (input: unknown) => {
+          calls.runs.push(input);
+          return { status: "ok", tile: null, pending: false };
+        },
+      },
+      runControl: {
+        mutate: async (input: unknown) => {
+          calls.controls.push(input);
+          return { status: "ok", tile: null, pending: false };
+        },
+      },
+    },
+  };
+  return { client, calls };
+}

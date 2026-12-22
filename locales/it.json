@@ -5772,6 +5772,11 @@
         "confirm": "Elimina",
         "row": "Elimina griglia"
       }
+    },
+    "deviceRow": {
+      "runFailed": "Impossibile inviare il comando",
+      "decrease": "Diminuisci {{device}}",
+      "increase": "Aumenta {{device}}"
     }
   },
   "prototype": {

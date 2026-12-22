@@ -1,0 +1,223 @@
+/**
+ * DeviceRow — the common "Row" level of a device, drawn from the hub's own design (planning#1417 / #1422): an icon
+ * tile as tall as the row, then the name with the state at its right, then the actions in equal widths.
+ *
+ * A tap on the icon, the name or the state opens the device; the buttons only act. Every row is the same height,
+ * with or without actions. The hub states the structure and the words (`design.sizes.row`, the tile, the readings);
+ * this file measures and draws. Where the name would get under its minimum width the state goes under it;
+ * where the words do not fit, every button of the row keeps its icon only. (`NAME_MIN_WIDTH` in `row-layout.ts`.)
+ *
+ * An action that needs a confirmation arms on the first tap (the state text says "tap again", in the warning
+ * colour) and runs on the second (`row-arm.ts`); one that needs an input, or runs locally, opens the device.
+ */
+import React, { memo, useCallback, useEffect, useState } from 'react'
+import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native'
+import { useTranslation } from 'react-i18next'
+
+import { CatalogIcon } from '../components/CatalogIcon.js'
+import { isDeviceOffline } from '../components/device/device-reachability.js'
+import { useArmedConfirm } from '../hero/row-arm.js'
+import { armCaptionKey } from '../hero/tile-action.js'
+import { TILE_FAILED_MS } from '../hero/tile-quick-action.js'
+import { hapticTap } from '../lib/haptics.js'
+import { useTheme } from '../theme/theme-provider.js'
+import { RADIUS, SPACING, TYPOGRAPHY } from '../theme/tokens.js'
+import { ACTION_GAP, RowActions } from './RowActions.js'
+import { RowMeasure, SEPARATOR } from './RowMeasure.js'
+import { layoutHead, ROW_HEIGHT, showsLabels } from './row-layout.js'
+import { tilePaint } from './row-paint.js'
+import { resolveRow } from './row-resolve.js'
+import type { ActionView, StatePart, StepperView } from './row-types.js'
+import type { LevelRow } from './use-level-data.js'
+import { useRowRunner } from './use-row-runner.js'
+
+export const ROW_TILE = 56
+const ROW_RADIUS = 14
+const ROW_PADDING = 9
+const ROW_GAP = 10
+const HEAD_GAP = SPACING.md
+const GLYPH = 28
+const BORDER = 1
+
+export interface DeviceRowProps {
+  readonly deviceId: number
+  /** What the row is called: the operator's local name, else the hub's. */
+  readonly name: string
+  readonly online: boolean
+  readonly row: LevelRow
+  /** An icon the operator picked on this phone; replaces the state icon. */
+  readonly customIcon?: string | null
+  /** Local / hidden badges: they keep a place in the state text. */
+  readonly badges?: readonly string[]
+  readonly openLabel: string
+  readonly onOpen: () => void
+}
+
+interface ShownPart extends StatePart {
+  readonly tone?: 'warning' | 'danger'
+}
+
+/** A failure stays on the row for a few seconds, then the state is read as it is. */
+function useFor(value: string | null, ms: number): string | null {
+  const [shown, setShown] = useState<string | null>(value)
+  const [seen, setSeen] = useState<string | null>(value)
+  if (seen !== value) {
+    setSeen(value)
+    setShown(value)
+  }
+  useEffect(() => {
+    if (shown === null) return undefined
+    const timer = setTimeout(() => setShown(null), ms)
+    return () => clearTimeout(timer)
+  }, [shown, ms])
+  return shown
+}
+
+export const DeviceRow = memo(function DeviceRow({
+  deviceId,
+  name,
+  online,
+  row,
+  customIcon = null,
+  badges = [],
+  openLabel,
+  onOpen,
+}: DeviceRowProps): React.JSX.Element {
+  const { t } = useTranslation()
+  const { colors } = useTheme()
+  const view = resolveRow(row.spec, row.data, name)
+  const offline = isDeviceOffline(online)
+  const arm = useArmedConfirm()
+  const runner = useRowRunner(deviceId, row.data.tile)
+  const failure = useFor(runner.error, TILE_FAILED_MS)
+  const [widths, setWidths] = useState<Readonly<Record<string, number>>>({})
+  const [column, setColumn] = useState<number | null>(null)
+  const measure = useCallback(
+    (key: string) => (event: LayoutChangeEvent): void => {
+      const width = Math.ceil(event.nativeEvent.layout.width)
+      setWidths((prev) => (prev[key] === width ? prev : { ...prev, [key]: width }))
+    },
+    [],
+  )
+
+  const armed = arm.armedId === null ? null : t(armCaptionKey(arm.armedId === 'unlock' ? 'lock.unlock' : arm.armedId))
+  const parts: readonly ShownPart[] =
+    armed !== null
+      ? [{ text: armed, priority: 0, kind: 'text', tone: 'warning' }]
+      : failure !== null
+        ? [{ text: failure, priority: 0, kind: 'text', tone: 'danger' }]
+        : [
+            ...(view.value !== null && !offline ? [{ text: view.value, priority: 0, kind: 'value' as const }] : []),
+            ...(offline ? [{ text: t('v2.common.offline'), priority: 0, kind: 'text' as const }] : view.state),
+            ...badges.map((text) => ({ text, priority: 0, kind: 'text' as const })),
+          ]
+  const partWidths = parts.map((p, i) => ({ width: widths[`part-${i}`] ?? 0, priority: p.priority }))
+  const head =
+    column === null
+      ? { stateBelow: false, shown: parts.map(() => true) }
+      : layoutHead({ available: column, nameWidth: widths['name'] ?? 0, parts: partWidths, gap: HEAD_GAP })
+  const naturals = view.actions.map((a) => widths[`action-${a.id}`] ?? 0)
+  const slots = view.actions.length + (view.stepper === null ? 0 : 1)
+  const labels = column === null ? true : showsLabels(column, naturals, ACTION_GAP, slots)
+
+  const open = (): void => {
+    hapticTap()
+    onOpen()
+  }
+  const press = (action: ActionView): void => {
+    if (action.effect.kind === 'open') {
+      onOpen()
+      return
+    }
+    const { effect } = action
+    arm.press(action.id, action.confirm !== null, () => void runner.send(effect))
+  }
+  const step = (stepper: StepperView, to: number): void => void runner.send({ kind: 'run', action: stepper.action }, to)
+
+  const paint = tilePaint({ tone: view.tone, lit: view.lit, offline }, colors)
+  const nameColor = offline ? colors.foregroundMuted : colors.foreground
+  const stateStyle = head.stateBelow ? styles.stateBelow : styles.state
+  const state = (
+    <Text numberOfLines={1} style={[stateStyle, { color: colors.foregroundMuted }]} testID={`device-row-state-${deviceId}`}>
+      {parts.map((part, index) =>
+        head.shown[index] === true ? (
+          <Text
+            key={`${index}-${part.text}`}
+            style={
+              part.tone !== undefined
+                ? { color: part.tone === 'warning' ? colors.warning : colors.danger, fontWeight: TYPOGRAPHY.weight.medium }
+                : part.kind === 'value'
+                  ? { color: colors.foreground, fontWeight: TYPOGRAPHY.weight.medium }
+                  : undefined
+            }
+          >
+            {(index > 0 && parts.slice(0, index).some((_, i) => head.shown[i] === true) ? SEPARATOR : '') + part.text}
+          </Text>
+        ) : null,
+      )}
+    </Text>
+  )
+  const nameText = (
+    <Text numberOfLines={1} style={[head.stateBelow ? styles.nameBelow : styles.name, { color: nameColor }]} testID={`device-row-name-${deviceId}`}>
+      {view.name}
+    </Text>
+  )
+
+  return (
+    <View style={[styles.card, { borderColor: colors.border, backgroundColor: colors.background }]} testID={`device-row-${deviceId}`}>
+      <Pressable
+        onPress={open}
+        accessibilityRole="button"
+        accessibilityLabel={openLabel}
+        testID={`device-row-icon-${deviceId}`}
+        style={[styles.tile, { backgroundColor: paint.background }]}
+      >
+        <CatalogIcon iconKey={customIcon ?? view.iconKey} size={GLYPH} color={paint.foreground} />
+      </Pressable>
+      <View style={styles.column} onLayout={(e) => setColumn(Math.floor(e.nativeEvent.layout.width))}>
+        <Pressable
+          onPress={open}
+          accessibilityRole="button"
+          accessibilityLabel={openLabel}
+          testID={`device-row-open-${deviceId}`}
+          style={head.stateBelow ? styles.headBelow : styles.head}
+        >
+          {nameText}
+          {state}
+        </Pressable>
+        <RowActions
+          deviceId={deviceId}
+          name={view.name}
+          actions={view.actions}
+          stepper={view.stepper}
+          labels={labels}
+          disabled={offline}
+          pending={runner.pending}
+          onPress={press}
+          onStep={step}
+        />
+      </View>
+      <RowMeasure deviceId={deviceId} name={view.name} parts={parts.map((p) => p.text)} actions={view.actions} onMeasure={measure} />
+    </View>
+  )
+})
+
+const styles = StyleSheet.create({
+  card: {
+    height: ROW_HEIGHT,
+    flexDirection: 'row',
+    gap: ROW_GAP,
+    padding: ROW_PADDING,
+    borderWidth: BORDER,
+    borderRadius: ROW_RADIUS,
+    overflow: 'hidden',
+  },
+  tile: { width: ROW_TILE, alignSelf: 'stretch', borderRadius: RADIUS.xl, alignItems: 'center', justifyContent: 'center' },
+  column: { flex: 1, minWidth: 0, justifyContent: 'space-between' },
+  head: { flexDirection: 'row', alignItems: 'baseline', gap: HEAD_GAP },
+  headBelow: { gap: 0 },
+  name: { flex: 1, minWidth: 0, fontSize: TYPOGRAPHY.size.md, lineHeight: 18, fontWeight: TYPOGRAPHY.weight.medium },
+  nameBelow: { fontSize: TYPOGRAPHY.size.md, lineHeight: 15, fontWeight: TYPOGRAPHY.weight.medium },
+  state: { flexShrink: 0, fontSize: TYPOGRAPHY.size.sm, fontWeight: TYPOGRAPHY.weight.regular },
+  stateBelow: { fontSize: TYPOGRAPHY.size.xs, lineHeight: 11, fontWeight: TYPOGRAPHY.weight.regular },
+})

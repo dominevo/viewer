@@ -5772,6 +5772,11 @@
         "confirm": "Delete",
         "row": "Delete grid"
       }
+    },
+    "deviceRow": {
+      "runFailed": "Could not send the command",
+      "decrease": "Decrease {{device}}",
+      "increase": "Increase {{device}}"
     }
   },
   "prototype": {

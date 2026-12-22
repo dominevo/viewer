@@ -66,3 +66,18 @@ export function deliverLayout(
     })
   }
 }
+
+/**
+ * Lay out ONE node at `size`: for a spec that asserts geometry decisions (a name's measured width, a column's),
+ * where {@link deliverLayout}'s one box for every node would make them all equal.
+ */
+export function deliverLayoutTo(node: Element, size: { readonly width: number; readonly height: number }): void {
+  const handler = layoutHandlerOf(node)
+  if (handler === null) throw new Error('deliverLayoutTo: the node has no layout handler')
+  act(() => {
+    handler({
+      nativeEvent: { layout: { x: 0, y: 0, width: size.width, height: size.height, left: 0, top: 0 } },
+      timeStamp: 0,
+    })
+  })
+}

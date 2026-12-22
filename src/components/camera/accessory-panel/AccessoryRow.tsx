@@ -55,7 +55,6 @@ import { useRouter } from 'expo-router'
 import { ArrowDown, ArrowUp, ChevronRight, Eye, EyeOff, Trash2 } from '../../../lib/icons.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { SPACING } from '../../../theme/tokens.js'
-import { noteDeviceEmbedTap } from '../../../device-embed/device-embed-timing.js'
 import { hapticTap } from '../../../lib/haptics.js'
 import type { AccessoryPanelRow } from '../../../accessories/accessory-panel-rows.js'
 import { useTimelineScale } from '../theater/TimelineScaleProvider.js'
@@ -67,7 +66,7 @@ import { heroRowKeepsShortcuts, pickAccessoryControl } from '../accessory-contro
 import { HeroRowBody, rowControls } from '../../../hero/HeroRowBody.js'
 import { HeroToggleSegments } from '../../../hero/HeroToggleSegments.js'
 import type { HeroRowModel } from '@dominevo/types'
-import { deviceRoute } from '../../../remote/device-route.js'
+import { openAccessory } from './open-accessory.js'
 
 export interface AccessoryRowProps {
   readonly row: AccessoryPanelRow
@@ -189,11 +188,7 @@ export const AccessoryRow = memo(function AccessoryRow({
       </Text>
     ) : null
 
-  const openDetail = (): void => {
-    noteDeviceEmbedTap(row.device.id)
-    if (onOpenDetails !== undefined) onOpenDetails(row)
-    else router.push(deviceRoute(row.device.id, row.label, row.device.type))
-  }
+  const openDetail = (): void => openAccessory(row, router, onOpenDetails)
 
   if (!editing && model != null) {
     return (

@@ -1,0 +1,64 @@
+/**
+ * The shapes the Row level reads: what the hub answered (design, tile, values) and what the Row draws from it.
+ * All of them come from the hub's own contract; nothing here names a device kind.
+ */
+import type { DeviceTile, TileConfirm, WidgetCommand, WidgetControl, WidgetDesign } from '@dominevo/types/client'
+import type { HeroTone } from '@dominevo/types'
+
+import type { CapOutput } from '../data/cap-types.js'
+
+export type ReadValueResult = CapOutput<'deviceTiles', 'readValues'>['items'][number]
+
+/** What the hub knows of one device at the Row level, read together. */
+export interface LevelRowData {
+  readonly design: WidgetDesign
+  readonly commands: Readonly<Record<string, WidgetCommand>>
+  readonly controls: Readonly<Record<string, WidgetControl>>
+  readonly tile: DeviceTile
+  /** A reading by its source key; absent until `readValues` answers, `null` when it has no value. */
+  readonly values: ReadonlyMap<string, ReadValueResult | null>
+}
+
+/** One part of the state text: `priority` 0 is never dropped, a higher number drops first. */
+export interface StatePart {
+  readonly text: string
+  readonly priority: number
+  /** The device's own words (state, badge) rather than a measurement. */
+  readonly kind: 'text' | 'value'
+}
+
+/** What a tap on an action does. */
+export type ActionEffect =
+  | { readonly kind: 'run'; readonly action: string }
+  | { readonly kind: 'control'; readonly controlId: string }
+  | { readonly kind: 'open' }
+
+export interface ActionView {
+  readonly id: string
+  readonly iconKey: string
+  readonly label: string
+  readonly effect: ActionEffect
+  /** The first tap arms, the second runs. */
+  readonly confirm: TileConfirm | null
+}
+
+export interface StepperView {
+  readonly id: string
+  readonly action: string
+  /** The shown value with its unit, `-` when the device reports none. */
+  readonly text: string
+  readonly minusTo: number | null
+  readonly plusTo: number | null
+}
+
+export interface RowView {
+  readonly iconKey: string
+  readonly tone: HeroTone
+  readonly lit: boolean
+  readonly name: string
+  readonly state: readonly StatePart[]
+  /** The headline reading of a sensor-like device, drawn before the state. */
+  readonly value: string | null
+  readonly actions: readonly ActionView[]
+  readonly stepper: StepperView | null
+}

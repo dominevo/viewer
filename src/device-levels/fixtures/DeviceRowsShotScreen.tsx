@@ -1,0 +1,60 @@
+// i18n-ok-file: dev-only screen for the Row screenshots (planning#1422); sample names, never shown to an operator
+import React, { useState } from "react";
+import { ScrollView, StyleSheet, View } from "react-native";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
+import { SPACING } from "../../theme/tokens.js";
+import { useTheme } from "../../theme/theme-provider.js";
+import { DeviceRowList, type LevelListItem } from "../DeviceRowList.js";
+import { LevelsFixtureHub } from "../level-client.js";
+import { useLevelData } from "../use-level-data.js";
+import {
+  BLIND_ID,
+  DOOR_ID,
+  HALL_ID,
+  KITCHEN_ID,
+  levelsClient,
+  LONG_ID,
+  PLUG_ID,
+} from "./row-fixtures.js";
+
+const noop = (): void => undefined;
+
+const ITEMS: readonly LevelListItem[] = [
+  { deviceId: KITCHEN_ID, name: "Kitchen", online: true, openLabel: "Open Kitchen", onOpen: noop },
+  { deviceId: BLIND_ID, name: "Living room blind", online: true, openLabel: "Open Living room blind", onOpen: noop },
+  { deviceId: DOOR_ID, name: "Front door", online: true, openLabel: "Open Front door", onOpen: noop },
+  { deviceId: HALL_ID, name: "Hallway", online: true, openLabel: "Open Hallway", onOpen: noop },
+  { deviceId: PLUG_ID, name: "Kitchen plug", online: false, openLabel: "Open Kitchen plug", onOpen: noop },
+  { deviceId: LONG_ID, name: "Living room ceiling light, north wall", online: true, openLabel: "Open ceiling light", onOpen: noop },
+];
+
+function Rows({ width }: { readonly width: number | null }): React.JSX.Element {
+  const data = useLevelData(ITEMS.map((i) => i.deviceId));
+  return (
+    <View style={width === null ? styles.fill : { width }}>
+      <DeviceRowList items={ITEMS} data={data} renderFallback={() => <View />} />
+    </View>
+  );
+}
+
+/** The real Row list over fixture designs: no hub, no sign-in. Opened only through `app/dev/device-rows.tsx`. */
+export function DeviceRowsShotScreen({ width }: { readonly width: number | null }): React.JSX.Element {
+  const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+  const [hub] = useState(() => levelsClient().client);
+  const { colors } = useTheme();
+  return (
+    <QueryClientProvider client={queryClient}>
+      <LevelsFixtureHub.Provider value={hub}>
+        <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.page}>
+          <Rows width={width} />
+        </ScrollView>
+      </LevelsFixtureHub.Provider>
+    </QueryClientProvider>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { padding: SPACING.xl },
+  fill: { width: "100%" },
+});

@@ -88,14 +88,16 @@ const fakeController = {
  * them here would require faking the whole `SystemController` surface.
  */
 export function connectionStubModule(): Record<string, unknown> {
+  const connection = () => ({
+    controller: fakeController,
+    state: stubConnection.state,
+    startingUp: false,
+  })
   return {
     ConnectionProvider: ({ children }: { children: React.ReactNode }) =>
       React.createElement(React.Fragment, null, children),
-    useConnection: () => ({
-      controller: fakeController,
-      state: stubConnection.state,
-      startingUp: false,
-    }),
+    useConnection: connection,
+    useOptionalConnection: connection,
   }
 }
 

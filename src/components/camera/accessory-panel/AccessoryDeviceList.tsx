@@ -30,20 +30,26 @@
 import React, { useCallback, useState } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
+import { useRouter } from 'expo-router'
 
 import { Plus } from '../../../lib/icons.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { SPACING } from '../../../theme/tokens.js'
 import { useCanActuate } from '../../../hooks/use-user-scope.js'
 import { useHeroRowModels } from '../../../hero/use-hero.js'
+import { DeviceRowList, type LevelListItem } from '../../../device-levels/DeviceRowList.js'
+import { useLevelData } from '../../../device-levels/use-level-data.js'
 import { rowModelFor } from '../../../hero/hero-view.js'
 import { useAccessoryPanel } from '../../../accessories/use-accessory-panel.js'
 import type { AccessoryPanelRow } from '../../../accessories/accessory-panel-rows.js'
 import type { AccessoryIconKey } from '../../../accessories/accessory-icon-keys.js'
 import { useTimelineScale } from '../theater/TimelineScaleProvider.js'
 import { AccessoryRow } from './AccessoryRow.js'
+import { openAccessory } from './open-accessory.js'
 import { AccessoryAddSheet } from './AccessoryAddSheet.js'
 import { AccessoryIconSheet } from './AccessoryIconSheet.js'
+
+const NO_IDS: readonly number[] = []
 
 export interface AccessoryDeviceListProps {
   readonly deviceId: number
@@ -70,7 +76,12 @@ export function AccessoryDeviceList({
   const { rows, loading, serverIds, prefs, actions } = useAccessoryPanel(deviceId, editing)
   // ONE request for every row of the list (the hub's hero model, projected).
   const canActuate = useCanActuate()
-  const rowModels = useHeroRowModels(rows.map((r) => r.device.id), canActuate)
+  const router = useRouter()
+  // View mode draws the hub's Row level; a device without a drawable design (yet) keeps the present row, whose
+  // hero model is asked only for those.
+  const levels = useLevelData(editing ? NO_IDS : rows.map((r) => r.device.id))
+  const fallbackIds = editing ? NO_IDS : rows.filter((r) => levels.rowOf(r.device.id) === null).map((r) => r.device.id)
+  const rowModels = useHeroRowModels(fallbackIds, canActuate)
   const [adding, setAdding] = useState(false)
   const [iconTarget, setIconTarget] = useState<IconTarget | null>(null)
 
@@ -124,6 +135,37 @@ export function AccessoryDeviceList({
     </>
   )
 
+  const renderRow = (row: AccessoryPanelRow, index: number): React.JSX.Element => (
+    <AccessoryRow
+      key={row.device.id}
+      row={row}
+      editing={editing}
+      first={index === 0}
+      last={index === rows.length - 1}
+      onRename={(target, name) => actions.rename(target.device.id, name)}
+      onPickIcon={pickIcon}
+      onMove={(target, delta) => actions.move(target.device.id, delta)}
+      onToggleHidden={(target) => actions.setHidden(target.device.id, !target.hidden)}
+      onRemove={(target) => actions.remove(target.device.id)}
+      onOpenDetails={onOpenDetails}
+      model={rowModelFor(rowModels.data?.byId, row.device.id)}
+      customIcon={prefs.byId[row.device.id]?.icon ?? null}
+    />
+  )
+
+  const itemOf = (row: AccessoryPanelRow): LevelListItem => ({
+    deviceId: row.device.id,
+    name: row.label,
+    online: row.device.online,
+    customIcon: prefs.byId[row.device.id]?.icon ?? null,
+    badges: [
+      row.origin === 'local' ? t('v2.accessoryPanel.localBadge') : null,
+      row.hidden ? t('v2.accessoryPanel.hiddenBadge') : null,
+    ].filter((badge): badge is string => badge !== null),
+    openLabel: t('v2.deviceDetail.openFor', { device: row.label }),
+    onOpen: () => openAccessory(row, router, onOpenDetails),
+  })
+
   if (loading) {
     return (
       <View style={styles.center}>
@@ -156,23 +198,19 @@ export function AccessoryDeviceList({
           {t('v2.accessoryPanel.renameHint')}
         </Text>
       ) : null}
-      {rows.map((row, index) => (
-        <AccessoryRow
-          key={row.device.id}
-          row={row}
-          editing={editing}
-          first={index === 0}
-          last={index === rows.length - 1}
-          onRename={(target, name) => actions.rename(target.device.id, name)}
-          onPickIcon={pickIcon}
-          onMove={(target, delta) => actions.move(target.device.id, delta)}
-          onToggleHidden={(target) => actions.setHidden(target.device.id, !target.hidden)}
-          onRemove={(target) => actions.remove(target.device.id)}
-          onOpenDetails={onOpenDetails}
-          model={rowModelFor(rowModels.data?.byId, row.device.id)}
-          customIcon={prefs.byId[row.device.id]?.icon ?? null}
+      {editing ? (
+        rows.map((row, index) => renderRow(row, index))
+      ) : (
+        <DeviceRowList
+          items={rows.map((row): LevelListItem => itemOf(row))}
+          data={levels}
+          renderFallback={(item) => {
+            const index = rows.findIndex((r) => r.device.id === item.deviceId)
+            const row = rows[index]
+            return row === undefined ? null : renderRow(row, index)
+          }}
         />
-      ))}
+      )}
       {addRow}
       {sheets}
     </View>
