@@ -42,7 +42,7 @@ struct WatchDeviceDetailView: View {
             ProgressView().frame(maxWidth: .infinity)
           }
           // The favourites are the shown hub's: a device of another hub has no star here.
-          if model.hub == .active { FavouriteToggle(deviceId: model.deviceId, favourites: .shared) }
+          if model.isOnShownHub(WatchPairingStatus.shared.activeHubId) { FavouriteToggle(deviceId: model.deviceId, favourites: .shared) }
         }
         .onChange(of: model.state.detail) { _, detail in
           // Once, on the first read: a later refresh must not pull the page back while the viewer scrolls.

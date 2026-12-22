@@ -15,6 +15,8 @@ struct WatchHomeView: View {
   /// Every pushed page, one path: Back pops exactly one entry.
   @State private var path: [WatchRoute] = []
   @ObservedObject private var inbox = WatchNotificationInbox.shared
+  /// The notification whose device kind is being asked of the hub.
+  @State private var lookingUp: String?
 
   /// Opens the linked device's row once its tile is there; a device the hub did not answer, or a failed read, lands on
   /// the home. A loaded home whose tile is still on the way waits a bounded while (re-checked when the grace ends).
@@ -52,27 +54,43 @@ struct WatchHomeView: View {
     return nil
   }
 
-  /// A notification's opening: always from the home, so Back returns there. Nothing runs; a camera opens its live view
-  /// on the notification's own hub, any other device its page, an unknown kind is asked of that hub first.
+  /// Ends the live view that is up, and forgets it: the sheet's content ends the session it was drawn for when it
+  /// disappears, so the sheet itself never ends "whatever is current".
+  private func endLive() {
+    liveSession?.end()
+    liveSession = nil
+  }
+
+  /// A notification's opening, planned apart from the views (`WatchNotificationOpen.plan`): the live view that is up ends
+  /// first, then the path is set from the home, so Back returns there. Nothing runs. A camera opens its live view on the
+  /// notification's own hub, any other device its page; an unknown kind is asked of that hub first, and the link stays in
+  /// the inbox until it is claimed, so a home rebuilt meanwhile asks again instead of losing it.
   private func open(_ opening: WatchNotificationOpen.Opening, link: WatchNotificationLink) {
-    switch opening {
-    case .page(let id):
-      path = [.notification(id)]
-    case .live(let device, let hub):
-      path = []
-      liveSession = WatchFullScreenLive(deviceId: device, tileTalk: nil, hub: hub)
-    case .device(let device, let hub):
-      path = [.notifiedDevice(device, hub: hub)]
-    case .lookup(let device, let hub, _):
+    if case .lookup(let device, let hub, _) = opening {
+      guard lookingUp != link.notificationId else { return }
+      lookingUp = link.notificationId
       Task {
         let kind = await WatchDeviceKindLookup.kind(of: device, hub: hub)
-        open(WatchNotificationOpen.afterLookup(link, kind: kind), link: link)
+        if lookingUp == link.notificationId { lookingUp = nil }
+        land(WatchNotificationOpen.afterLookup(link, kind: kind), link: link)
       }
+      return
     }
+    land(opening, link: link)
+  }
+
+  private func land(_ opening: WatchNotificationOpen.Opening, link: WatchNotificationLink) {
+    // Claimed once: a lookup that finishes after a newer notification replaced this link, or after another home claimed it,
+    // lands nothing.
+    guard inbox.claim(link) else { return }
+    let plan = WatchNotificationOpen.plan(opening, liveUp: liveSession != nil)
+    if plan.endsLive { endLive() }
+    if let path = plan.path { self.path = path }
+    if let live = plan.live { liveSession = WatchFullScreenLive(deviceId: live.device, tileTalk: nil, hub: live.hub) }
   }
 
   private func takeNotification() {
-    guard let link = inbox.take() else { return }
+    guard let link = inbox.current() else { return }
     pendingLink = (.notification(link), Date())
     resolveLink()
   }
@@ -98,13 +116,14 @@ struct WatchHomeView: View {
           case .diagnostics: DiagnosticsView()
           case .walkie: WalkiePage()
           case .talk(let target): WalkieTargetPage(target: target)
-          case .notification(let id): NotificationPage(id: id)
+          // Keyed by the notification: a second one never shows the first's content.
+          case .notification(let id): NotificationPage(id: id).id(id)
           case .notifiedDevice(let id, let hub): WatchDeviceDetailView(deviceId: id, poolTile: nil, hub: hub)
           }
         }
     }
     .tileConfirmSheet(model.controller)
-    .sheet(item: $liveSession, onDismiss: { liveSession?.end() }) { session in
+    .sheet(item: $liveSession) { session in
       LiveFullScreenView(live: session.live, talk: session.talk, listen: session.listen, tileTalk: session.tileTalk)
         .onAppear { session.live.tap() }
         .onDisappear { session.end() }

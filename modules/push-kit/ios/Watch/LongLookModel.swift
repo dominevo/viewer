@@ -107,7 +107,7 @@ final class LongLookModel: ObservableObject {
     self.delivery = delivery
     requestId = snapshot.requestId
     userInfo = snapshot.userInfo
-    hub = WatchHub.shared.target(forBase: snapshot.userInfo[PushKitUserInfo.hub] as? String)
+    hub = WatchHub.shared.resolvedTarget(forBase: snapshot.userInfo[PushKitUserInfo.hub] as? String)
     let model = WatchLongLook.model(userInfo: snapshot.userInfo)
     tiles = model
     board = WatchTileBoard(tiles: model.tiles)

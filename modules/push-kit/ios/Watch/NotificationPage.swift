@@ -16,7 +16,7 @@ struct NotificationPage: View {
         if started {
           NotificationBody(model: model, showsFullText: true)
           NotificationOpenButtons(model: model, offersNotification: false)
-          if !actions.buttons.isEmpty { NotificationActionsList(model: actions) }
+          if !actions.buttons.isEmpty || actions.leftToPhone > 0 { NotificationActionsList(model: actions) }
         } else {
           Text(MediaText.text(.gone)).font(.footnote).foregroundStyle(WatchPalette.warning)
         }
@@ -36,7 +36,7 @@ struct NotificationPage: View {
     started = true
     let (delivery, missed) = LongLookModel.facts(of: snapshot)
     model.wantsRows = false
-    model.onOpen = { link in WatchNotificationInbox.shared.open(link) }
+    model.onOpen = { link in WatchNotificationInbox.shared.offer(link) }
     model.received(snapshot, missed: missed, delivery: delivery)
     actions.load(userInfo: snapshot.userInfo, missed: missed)
   }
@@ -50,6 +50,8 @@ final class NotificationActionsModel: ObservableObject {
 
   private let log = Logger(subsystem: "watch", category: "notification-open")
   @Published private(set) var buttons: [ButtonRecord] = []
+  /// Buttons of the notification that only the phone can run; one muted line says so.
+  @Published private(set) var leftToPhone = 0
   @Published private(set) var phases: [String: Phase] = [:]
   @Published var confirming: ButtonRecord?
   private var userInfo: [AnyHashable: Any] = [:]
@@ -57,10 +59,11 @@ final class NotificationActionsModel: ObservableObject {
 
   func load(userInfo: [AnyHashable: Any], missed: Bool) {
     self.userInfo = userInfo
-    let all = ButtonRecord.decode(userInfo: userInfo)
-    buttons = all.filter { WatchNotificationOpen.runsOnWatch($0.action, missed: missed) }
-    let held = all.count - buttons.count
-    if held > 0 { log.notice("notification actions left to the phone: \(held, privacy: .public)") }
+    let split = WatchNotificationOpen.split(
+      ButtonRecord.decode(userInfo: userInfo), missed: missed, hasAccess: PushActionAccess(userInfo: userInfo) != nil)
+    buttons = split.run
+    leftToPhone = split.leftToPhone
+    if split.leftToPhone > 0 { log.notice("notification actions left to the phone: \(split.leftToPhone, privacy: .public)") }
   }
 
   func tap(_ button: ButtonRecord) {
@@ -96,7 +99,9 @@ private struct NotificationActionsList: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
-      Text(WatchText.text(.actions)).font(.caption2).foregroundStyle(WatchPalette.muted).padding(.top, 4)
+      if !model.buttons.isEmpty {
+        Text(WatchText.text(.actions)).font(.caption2).foregroundStyle(WatchPalette.muted).padding(.top, 4)
+      }
       ForEach(model.buttons, id: \.identifier) { button in
         let phase = model.phases[button.identifier] ?? .idle
         Button { model.tap(button) } label: {
@@ -111,6 +116,9 @@ private struct NotificationActionsList: View {
         }
         .buttonStyle(.plain)
         .disabled(phase == .running)
+      }
+      if model.leftToPhone > 0 {
+        Text(WatchText.text(.otherActionsOnPhone)).font(.caption2).foregroundStyle(WatchPalette.muted)
       }
     }
     .confirmationDialog(
@@ -132,9 +140,4 @@ private struct NotificationActionsList: View {
     case .idle: CatalogGlyph(key: WatchNotificationOpen.actionGlyph(for: button.action.type), side: 16)
     }
   }
-}
-
-extension WatchNotificationInbox {
-  /// The page's own "Open device": the app is already open, so the link goes straight to the home's mechanism.
-  func open(_ link: WatchNotificationLink) { offer(link) }
 }

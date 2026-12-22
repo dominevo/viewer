@@ -148,6 +148,15 @@ actor WatchHub {
   /// Who a notification's calls go to (`WatchPairingBook.target`). Reads the keychain, so it can be asked anywhere.
   nonisolated func target(forBase base: String?) -> WatchHubTarget { keeper.load().target(forBase: base) }
 
+  /// `target(forBase:)` with the active hub named: a notification of the active hub keeps going to that hub even when
+  /// the app later shows another, and a recorded choice carries a hub id, never "whichever is active".
+  nonisolated func resolvedTarget(forBase base: String?) -> WatchHubTarget {
+    let book = keeper.load()
+    let target = book.target(forBase: base)
+    if target == .active, let id = book.activeHubId { return .hub(id) }
+    return target
+  }
+
   /// The complication snapshot of the hub a call is for: the same ids as that hub's devices, never another hub's.
   nonisolated func complicationStore(for target: WatchHubTarget) -> WatchComplicationStore? {
     guard let directory = WatchComplicationStore.appGroupDirectory() else { return nil }

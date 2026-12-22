@@ -3,48 +3,60 @@ import UserNotifications
 import os
 
 /// Where a notification the system opened the app with waits for the home (planning#1467). The delegate puts the opening
-/// here, possibly before any view exists (a cold start); `WatchHomeView` takes it once and lands it through the one
-/// deep-link mechanism. It holds the notification's content for the page, which reads it by identifier.
+/// here, possibly before any view exists (a cold start); `WatchHomeView` reads it and claims it once it has landed it
+/// through the one deep-link mechanism. A link is read without being consumed, so a home rebuilt in the meantime reads it
+/// again; it is dropped when too old. The shelf (WatchCore) holds the decisions.
 @MainActor
 final class WatchNotificationInbox: ObservableObject {
   static let shared = WatchNotificationInbox()
   private let log = Logger(subsystem: "watch", category: "notification-open")
+  private var shelf = WatchNotificationShelf<LongLookSnapshot>()
+  /// A mirror of the shelf's pending link, so the home reacts to a new one.
   @Published private(set) var pending: WatchNotificationLink?
-  /// The few notifications a page may still be asked for; the oldest leave first.
-  private var snapshots: [(id: String, snapshot: LongLookSnapshot)] = []
-  private static let kept = 4
+
+  private static var now: Double { Date().timeIntervalSince1970 }
 
   /// The system opened the app with the default action for this notification. The long look's recorded choice, if it
   /// is this notification's and fresh, decides; anything else is the notification's page.
   func open(_ snapshot: LongLookSnapshot, store: WatchNotificationChoiceStore = WatchNotificationChoiceStore()) {
-    let recorded = store.take(for: snapshot.requestId, now: Date().timeIntervalSince1970)
+    let recorded = store.take(for: snapshot.requestId, now: Self.now)
     let link =
       recorded?.link
       ?? WatchNotificationLink(
         notificationId: snapshot.requestId, choice: .page, deviceId: nil, kind: nil,
-        hub: WatchHub.shared.target(forBase: snapshot.userInfo[PushKitUserInfo.hub] as? String))
-    snapshots.removeAll { $0.id == snapshot.requestId }
-    snapshots.append((snapshot.requestId, snapshot))
-    if snapshots.count > Self.kept { snapshots.removeFirst(snapshots.count - Self.kept) }
+        hub: WatchHub.shared.resolvedTarget(forBase: snapshot.userInfo[PushKitUserInfo.hub] as? String))
     log.notice("notification open choice=\(link.choice.rawValue, privacy: .public) recorded=\(recorded != nil, privacy: .public)")
+    shelf.offer(link, content: snapshot, now: Self.now)
     pending = link
   }
 
-  /// A link from a page that is already open: the same single hand-over as the system's opening.
-  func offer(_ link: WatchNotificationLink) { pending = link }
-
-  /// Handed over once.
-  func take() -> WatchNotificationLink? {
-    defer { pending = nil }
-    return pending
+  /// A link from a page that is already open: the same hand-over as the system's opening.
+  func offer(_ link: WatchNotificationLink) {
+    shelf.offer(link, content: nil, now: Self.now)
+    pending = link
   }
 
-  func snapshot(for id: String) -> LongLookSnapshot? { snapshots.first { $0.id == id }?.snapshot }
+  /// The link waiting to be landed, or nil (none, or too old).
+  func current() -> WatchNotificationLink? {
+    let link = shelf.pending(now: Self.now)
+    if link != pending { pending = link }
+    return link
+  }
+
+  /// The home landed it (or gave up and logged): true once.
+  func claim(_ link: WatchNotificationLink) -> Bool {
+    let claimed = shelf.claim(link)
+    if claimed { pending = nil }
+    return claimed
+  }
+
+  func snapshot(for id: String) -> LongLookSnapshot? { shelf.content(for: id) }
 }
 
-/// The watch app's notification delegate. Its one job is the default action, which the long look asks for with
-/// `performNotificationDefaultAction()` (or the system delivers on a plain tap). It presents nothing: without a
-/// `willPresent` the foreground behaviour is the system's, as it was before the delegate existed.
+/// The watch app's notification delegate. Its one job is the default action of a product notification, which the long
+/// look asks for with `performNotificationDefaultAction()` (or the system delivers on a plain tap). Any other category
+/// (the probe's) and any button only open the app, as before the delegate existed. It presents nothing: without a
+/// `willPresent` the foreground behaviour is the system's.
 final class WatchNotificationResponder: NSObject, UNUserNotificationCenterDelegate {
   static let shared = WatchNotificationResponder()
   private let log = Logger(subsystem: "watch", category: "notification-open")
@@ -55,9 +67,11 @@ final class WatchNotificationResponder: NSObject, UNUserNotificationCenterDelega
     _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
     withCompletionHandler completionHandler: @escaping () -> Void
   ) {
-    guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else {
-      // A button of the long look is the system's (it runs on the phone); nothing of it is the app's.
-      log.notice("notification response ignored: not the default action")
+    let category = response.notification.request.content.categoryIdentifier
+    guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+      WatchNotificationOpen.opensPage(category: category, productCategories: LongLookCategories.all)
+    else {
+      log.notice("notification response ignored: not a product default action")
       completionHandler()
       return
     }

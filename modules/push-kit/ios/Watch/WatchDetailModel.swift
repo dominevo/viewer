@@ -32,6 +32,15 @@ final class WatchDetailModel: ObservableObject {
     heroController.onSettled = { [weak self] _, outcome in self?.afterRun(outcome) }
   }
 
+  /// The page's hub is the one the app shows (the favourites are that hub's).
+  func isOnShownHub(_ activeHubId: String?) -> Bool {
+    switch hub {
+    case .active: return true
+    case .hub(let id): return id == activeHubId
+    case .none: return false
+    }
+  }
+
   var heroTile: WatchTile? { state.detail?.tile ?? poolTile }
 
   /// Reads the detail, replacing a read still going (and the pending re-read, whose spinner ends with it).

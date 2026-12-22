@@ -24,6 +24,7 @@ final class LongLookController: WKUserNotificationHostingController<LongLookView
       // The long look is interactive, so a tap never opens the app by itself: the choice is recorded against this
       // notification, then the system's default action opens the app, whose delegate takes the choice once.
       model.onOpen = { [weak self] link in
+        // A choice that cannot be recorded (no hub named) still opens the app, on the notification's page.
         WatchNotificationChoiceStore().record(WatchNotificationRecord(link: link, at: Date().timeIntervalSince1970))
         self?.performNotificationDefaultAction()
       }
@@ -41,6 +42,8 @@ final class LongLookController: WKUserNotificationHostingController<LongLookView
 enum LongLookCategories {
   static var dynamic: String { value("PushKitCategoryId", fallback: "push-kit-dynamic") }
   static var media: String { value("PushKitMediaCategoryId", fallback: "push-kit-dynamic-media") }
+
+  static var all: Set<String> { [dynamic, media] }
 
   private static func value(_ key: String, fallback: String) -> String {
     (Bundle.main.object(forInfoDictionaryKey: key) as? String) ?? fallback

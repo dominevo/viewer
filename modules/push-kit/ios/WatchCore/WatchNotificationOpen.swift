@@ -89,11 +89,69 @@ public enum WatchNotificationOpen {
     }
   }
 
-  /// A button the app page can run itself: a typed action, which the hub accepts with the notification's own capability.
-  /// A rule or API button needs the phone's credentials and stays on the phone.
+  /// A button the app page can run itself: a typed action (the hub accepts it with the notification's own capability) or a
+  /// signed-URL background call (the signature in the URL is the authority, no credential needed; `ActionExecutor` sends
+  /// it with none). A rule or API button needs the phone's credentials and stays on the phone.
   public static func runsOnWatch(_ action: ActionModel, missed: Bool) -> Bool {
-    action.typed && action.type != .openNotification && action.title != nil
-      && WatchLongLook.keepsAction(action.type, missed: missed)
+    guard action.title != nil, WatchLongLook.keepsAction(action.type, missed: missed) else { return false }
+    switch action.resolve(hasToken: false, hasHubAccess: true) {
+    case .hubAction, .backgroundCall: return action.type != .openNotification
+    default: return false
+    }
+  }
+
+  /// What the page offers and how many buttons stay on the phone. A delivery past its lifetime is missed: the capability
+  /// its typed actions present lives as long as the delivery, so a tap could only be refused and nothing is offered (and
+  /// nothing is said about the phone). A typed action with no capability or hub address in the payload cannot be accepted.
+  public static func split(_ buttons: [ButtonRecord], missed: Bool, hasAccess: Bool) -> (run: [ButtonRecord], leftToPhone: Int) {
+    var run: [ButtonRecord] = []
+    var left = 0
+    for button in buttons {
+      guard runsOnWatch(button.action, missed: false) else {
+        left += 1
+        continue
+      }
+      if missed { continue }
+      if button.action.typed && !hasAccess { left += 1 } else { run.append(button) }
+    }
+    return (run, left)
+  }
+
+  /// Only a product category opens the page; any other (the probe's) opens the app as it always did.
+  public static func opensPage(category: String, productCategories: Set<String>) -> Bool {
+    productCategories.contains(category)
+  }
+
+  /// What the home does for an opening, decided apart from the views. A live view already up is ended first, whatever
+  /// opens next, so a page or a device never sits hidden under the live sheet and the old session never outlives it.
+  public struct Plan: Equatable {
+    public struct Live: Equatable {
+      public let device: Int
+      public let hub: WatchHubTarget
+      public init(device: Int, hub: WatchHubTarget) {
+        self.device = device
+        self.hub = hub
+      }
+    }
+    public let endsLive: Bool
+    /// The whole navigation path to set (the home, then the page), or nil to leave it.
+    public let path: [WatchRoute]?
+    public let live: Live?
+
+    public init(endsLive: Bool, path: [WatchRoute]?, live: Live?) {
+      self.endsLive = endsLive
+      self.path = path
+      self.live = live
+    }
+  }
+
+  public static func plan(_ opening: Opening, liveUp: Bool) -> Plan {
+    switch opening {
+    case .page(let id): return Plan(endsLive: liveUp, path: [.notification(id)], live: nil)
+    case .device(let id, let hub): return Plan(endsLive: liveUp, path: [.notifiedDevice(id, hub: hub)], live: nil)
+    case .live(let device, let hub): return Plan(endsLive: liveUp, path: [], live: Plan.Live(device: device, hub: hub))
+    case .lookup: return Plan(endsLive: false, path: nil, live: nil)
+    }
   }
 
   /// The recorded choice for this opening, or nil: another notification's choice, a stale one and none at all all read
@@ -113,14 +171,18 @@ public struct WatchNotificationChoiceStore {
 
   public init(defaults: UserDefaults = .standard) { self.defaults = defaults }
 
-  public func record(_ record: WatchNotificationRecord) {
+  /// False when nothing was recorded: a hub that is only "the active one" is not a name, and by the time the app opens
+  /// the active hub may be another.
+  @discardableResult
+  public func record(_ record: WatchNotificationRecord) -> Bool {
+    guard let hub = Self.hubKey(record.link.hub) else { return false }
     var entry: [String: Any] = [
-      "id": record.link.notificationId, "choice": record.link.choice.rawValue, "hub": Self.hubKey(record.link.hub),
-      "at": record.at,
+      "id": record.link.notificationId, "choice": record.link.choice.rawValue, "hub": hub, "at": record.at,
     ]
     if let device = record.link.deviceId { entry["device"] = device }
     if let kind = record.link.kind { entry["kind"] = kind }
     defaults.set(entry, forKey: Self.key)
+    return true
   }
 
   /// Exactly once: the slot is emptied by every call, so a choice that did not match is not left to hijack a later one.
@@ -132,27 +194,67 @@ public struct WatchNotificationChoiceStore {
 
   private static func decode(_ entry: [String: Any]) -> WatchNotificationRecord? {
     guard let id = entry["id"] as? String, let raw = entry["choice"] as? String,
-      let choice = WatchNotificationChoice(rawValue: raw), let at = entry["at"] as? Double
+      let choice = WatchNotificationChoice(rawValue: raw), let at = entry["at"] as? Double,
+      let hub = hub(from: entry["hub"] as? String)
     else { return nil }
     return WatchNotificationRecord(
       link: WatchNotificationLink(
-        notificationId: id, choice: choice, deviceId: entry["device"] as? Int, kind: entry["kind"] as? String,
-        hub: hub(from: entry["hub"] as? String)),
+        notificationId: id, choice: choice, deviceId: entry["device"] as? Int, kind: entry["kind"] as? String, hub: hub),
       at: at)
   }
 
-  private static func hubKey(_ hub: WatchHubTarget) -> String {
+  private static func hubKey(_ hub: WatchHubTarget) -> String? {
     switch hub {
-    case .active: return "active"
+    case .active: return nil
     case .none: return "none"
-    case .hub(let id): return "hub:\(id)"
+    case .hub(let id): return id.isEmpty ? nil : "hub:\(id)"
     }
   }
 
-  private static func hub(from key: String?) -> WatchHubTarget {
-    guard let key else { return .active }
-    if key == "none" { return .none }
-    if key.hasPrefix("hub:") { return .hub(String(key.dropFirst(4))) }
-    return .active
+  /// nil for a missing or malformed key: the record is refused, never read as the active hub.
+  private static func hub(from key: String?) -> WatchHubTarget? {
+    if key == "none" { return WatchHubTarget.none }
+    guard let key, key.hasPrefix("hub:"), key.count > 4 else { return nil }
+    return .hub(String(key.dropFirst(4)))
   }
+}
+
+/// The notifications the app was opened with, until the home has landed them: the pending link (read without being
+/// consumed, so a rebuilt home reads it again; claimed once when it is resolved; dropped when too old) and the content
+/// of the last few notifications, which their pages read by identifier.
+public struct WatchNotificationShelf<Content> {
+  /// How long an unclaimed link waits before it is dropped: a stale opening never lands later.
+  public static var linkLifetime: Double { 120 }
+
+  private var held: (link: WatchNotificationLink, at: Double)?
+  private var contents: [(id: String, content: Content)] = []
+  private let kept: Int
+
+  public init(kept: Int = 4) { self.kept = max(kept, 1) }
+
+  public mutating func offer(_ link: WatchNotificationLink, content: Content?, now: Double) {
+    held = (link, now)
+    guard let content else { return }
+    contents.removeAll { $0.id == link.notificationId }
+    contents.append((link.notificationId, content))
+    if contents.count > kept { contents.removeFirst(contents.count - kept) }
+  }
+
+  public mutating func pending(now: Double) -> WatchNotificationLink? {
+    guard let held else { return nil }
+    if now - held.at > Self.linkLifetime {
+      self.held = nil
+      return nil
+    }
+    return held.link
+  }
+
+  /// True once for the link that is pending now; a link replaced by a later one, or already claimed, is not.
+  public mutating func claim(_ link: WatchNotificationLink) -> Bool {
+    guard let held, held.link == link else { return false }
+    self.held = nil
+    return true
+  }
+
+  public func content(for id: String) -> Content? { contents.first { $0.id == id }?.content }
 }
