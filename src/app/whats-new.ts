@@ -31,6 +31,26 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.204',
+    date: '2026-12-22',
+    notes: {
+      en: [
+        'Calendar shows the top bar, so you can switch to the other apps.',
+        'The month has a compact view and an expanded one that shows the events.',
+        'A tap on an event opens it for editing straight away.',
+        'Calendar no longer stops responding after you edit an event.',
+        'Long options no longer run off the screen with large text.',
+      ],
+      it: [
+        'Il Calendario mostra la barra in alto, per passare alle altre app.',
+        'Il mese ha una vista compatta e una espansa che mostra gli eventi.',
+        'Un tocco su un evento lo apre subito in modifica.',
+        'Il Calendario non si blocca più dopo la modifica di un evento.',
+        'Le opzioni lunghe non escono più dallo schermo con il testo grande.',
+      ],
+    },
+  },
+  {
     version: '0.1.203',
     date: '2026-12-22',
     notes: {
