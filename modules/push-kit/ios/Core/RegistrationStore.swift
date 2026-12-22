@@ -22,16 +22,25 @@ public struct RegistrationStore {
   private let config: PushKitConfig
   private let store: SecretStore
   private let slot: PushSlot
+  /// Where the widgets keep this server's designs and saved grids; they go with the credential. nil: the App Group container.
+  private let cacheDirectory: URL?
 
   /// `slot` defaults to the legacy one: the single registration of an earlier build.
-  public init(config: PushKitConfig, store: SecretStore, slot: PushSlot = .legacy) {
+  public init(config: PushKitConfig, store: SecretStore, slot: PushSlot = .legacy, cacheDirectory: URL? = nil) {
     self.config = config
     self.store = store
     self.slot = slot
+    self.cacheDirectory = cacheDirectory
   }
 
   public init(config: PushKitConfig, slot: PushSlot = .legacy) {
     self.init(config: config, store: KeychainSecretStore(config: config), slot: slot)
+  }
+
+  /// The server's cached designs and saved grids die with its credential: they name its devices.
+  private func purgeCaches() {
+    guard let directory = cacheDirectory ?? SlotCaches.directory(appGroup: config.appGroup) else { return }
+    SlotCaches.purge(slot: slot, directory: directory)
   }
 
   public func privateKeyPem() throws -> String? { try string(slot.scoped(config.privateKeyService)) }
@@ -63,6 +72,7 @@ public struct RegistrationStore {
     for service in [config.authService, config.apiEndpointService, config.credentialExpiryService] {
       try store.remove(service: slot.scoped(service))
     }
+    purgeCaches()
   }
 
   /// The hub says the device is gone (401 `revoked`): the credential goes and a marker stays, so the app re-registers
@@ -94,6 +104,7 @@ public struct RegistrationStore {
     ] {
       try store.remove(service: slot.scoped(service))
     }
+    purgeCaches()
     try PushKeyIndex(config: config, store: store).drop(slot)
   }
 
