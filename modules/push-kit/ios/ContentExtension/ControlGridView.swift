@@ -143,14 +143,15 @@ private final class ControlCell: UIControl {
 
 /// The wrapping grid of control cells under the tile strip: the camera's linked actions and devices. Frames are
 /// computed from `ControlGrid` (the same arithmetic the extension sizes itself with), so no layout pass is
-/// needed to know the height. When the token is gone the cells stay but grey, and an "Open in app" cell is the way on.
+/// needed to know the height. When the token is gone the cells stay but grey and one steady line says so.
 final class ControlGridView: UIView {
   var onTap: ((String) -> Void)?
-  var onOpenApp: (() -> Void)?
 
   private var cells: [ControlCell] = []
   private let messageLabel = UILabel()
-  private var messageHeight: CGFloat { messageLabel.isHidden ? 0 : 18 }
+  private var messageHeight: CGFloat {
+    CGFloat(ControlGrid.messageHeight(shown: !messageLabel.isHidden, hasCells: !cells.isEmpty))
+  }
 
   override init(frame: CGRect) {
     super.init(frame: frame)
@@ -171,27 +172,13 @@ final class ControlGridView: UIView {
     setNeedsLayout()
   }
 
-  /// `openAppTitle`: the "Open in app" cell is appended (the token is not usable).
-  func render(_ chips: [RenderedChip], openAppTitle: String?) {
+  func render(_ chips: [RenderedChip]) {
     cells.forEach { $0.removeFromSuperview() }
-    var all = chips
-    if let title = openAppTitle {
-      all.append(
-        RenderedChip(
-          key: "open-app", title: title, actionLine: nil,
-          paint: GlyphRule.paint(
-            state: "", tone: .primary, hasPrimary: false, icon: ControlIcon.openAppKey, guarded: false, busy: false,
-            actionable: true),
-          category: .other, rawState: nil, guarded: false, enabled: true, armed: false, busy: false))
-    }
-    cells = all.map { chip in
+    cells = chips.map { chip in
       let cell = ControlCell()
       cell.apply(chip)
       let key = chip.key
-      cell.addAction(
-        UIAction { [weak self] _ in
-          if key == "open-app" { self?.onOpenApp?() } else { self?.onTap?(key) }
-        }, for: .touchUpInside)
+      cell.addAction(UIAction { [weak self] _ in self?.onTap?(key) }, for: .touchUpInside)
       addSubview(cell)
       return cell
     }
@@ -250,8 +237,10 @@ final class ControlGridView: UIView {
         x: CGFloat(ControlGrid.horizontalPadding) + CGFloat(column) * (cellWidth + CGFloat(ControlGrid.columnGap)),
         y: rowTops[row], width: cellWidth, height: CGFloat(heights[row]))
     }
-    let top = gridHeight(width: bounds.width)
-    messageLabel.frame = CGRect(x: CGFloat(ControlGrid.horizontalPadding) - 4, y: top, width: bounds.width, height: messageHeight)
+    // Alone (no cells) the line keeps the grid's own vertical padding.
+    let top = cells.isEmpty ? CGFloat(ControlGrid.verticalPadding) : gridHeight(width: bounds.width)
+    messageLabel.frame = CGRect(
+      x: CGFloat(ControlGrid.horizontalPadding) - 4, y: top, width: bounds.width, height: CGFloat(ControlGrid.messageLineHeight))
   }
 
   /// Height for the proposed width: the stack and the extension's own sizing both ask here.

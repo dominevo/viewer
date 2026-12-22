@@ -122,7 +122,6 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
 
     controlsRow.translatesAutoresizingMaskIntoConstraints = false
     controlsRow.isHidden = true
-    controlsRow.onOpenApp = { [weak self] in self?.openApp() }
     let picks = (try? PushKitConfig.load()).flatMap(ControlIconPicks.init(config:))
     let controls = ControlsCoordinator(
       row: controlsRow, log: log,
@@ -130,6 +129,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         picks?.pick(slot: self?.pushSlot ?? .legacy, camera: camera, device: device)
       })
     controls.onChange = { [weak self] in self?.refreshSize() }
+    controls.onOpenApp = { [weak self] in self?.openApp() }
     self.controls = controls
 
     stack.axis = .vertical
@@ -233,7 +233,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     let content = notification.request.content
     header.apply(
       title: content.title, subtitle: content.subtitle, body: content.body,
-      bucket: BucketIdentity(userInfo: content.userInfo))
+      bucket: BucketIdentity(userInfo: content.userInfo),
+      openIcon: OpenAppButton.icon(fromUserInfo: content.userInfo) { CatalogIcons.path(for: $0) != nil })
     ActionBar.apply(userInfo: content.userInfo, to: extensionContext)
     showMedia(of: content, id: notification.request.identifier)
     refreshSize()

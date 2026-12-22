@@ -22,6 +22,8 @@ public enum PushKitUserInfo {
   public static let delivery = "pushKitDelivery"
   /// `[String: String]`, the resolved bucket face (`BucketIdentity.userInfoValue`): the content extension draws its icon.
   public static let bucket = "pushKitBucket"
+  /// The catalog icon key the sealed `open` object named (`OpenAppButton`); absent when it named none.
+  public static let openIcon = "pushKitOpenIcon"
   /// The key slot that opened the push: its endpoint and token serve the buttons.
   public static let slot = "pushKitSlot"
   /// The hub's https base a typed action is sent to (`PushPayload.hub`).

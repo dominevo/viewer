@@ -43,6 +43,14 @@ public enum ControlGrid {
     return rowHeights.reduce(0, +) + Double(rowHeights.count - 1) * rowGap + 2 * verticalPadding
   }
 
+  /// The line under the cells (or alone, when there are none) is this tall; alone it also keeps the grid's vertical padding.
+  public static let messageLineHeight: Double = 18
+
+  public static func messageHeight(shown: Bool, hasCells: Bool) -> Double {
+    guard shown else { return 0 }
+    return hasCells ? messageLineHeight : messageLineHeight + 2 * verticalPadding
+  }
+
   /// Height of the grid for `count` cells; 0 when there are none (the grid is hidden then).
   public static func height(count: Int, width: Double, rowHeight: Double = ControlGrid.rowHeight) -> Double {
     guard count > 0 else { return 0 }

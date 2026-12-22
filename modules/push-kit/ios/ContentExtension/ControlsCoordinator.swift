@@ -36,6 +36,9 @@ final class ControlsCoordinator {
   var cache: ControlsPreviewCache?
   private var armTimer: DispatchWorkItem?
   private var messageTimer: DispatchWorkItem?
+  private var flashText: String?
+  /// The app is the way on for a guarded control tapped while the phone is locked.
+  var onOpenApp: (() -> Void)?
   /// A generation per notification: an answer for the one before is dropped.
   private var generation = 0
   /// What the next read is: the settle after a run, then the slow refresh while the notification is on screen.
@@ -85,9 +88,10 @@ final class ControlsCoordinator {
     stateAnswered = false
     armTimer?.cancel()
     messageTimer?.cancel()
+    flashText = nil
     row.setMessage(nil)
     row.isHidden = true
-    row.render([], openAppTitle: nil)
+    row.render([])
     isAwaitingFirstAnswer = reserve
     if reserve { onChange?() }
   }
@@ -201,7 +205,7 @@ final class ControlsCoordinator {
     else { return }
     // A guarded control on a locked device is the app's to run: it opens the app, whose unlock is the check.
     if ControlTap.decide(guarded: chip.isGuarded, locked: isLocked()) == .openApp {
-      row.onOpenApp?()
+      onOpenApp?()
       return
     }
     switch arm.tap(key: key, needsConfirm: chip.needsConfirm, now: now()) {
@@ -255,11 +259,18 @@ final class ControlsCoordinator {
     }
   }
 
+  /// The grid's one line: a refusal while it flashes, else the steady "controls unavailable" while degraded.
+  private func showMessage() {
+    row.setMessage(ControlsMessage.text(flash: flashText, degraded: degraded))
+  }
+
   private func flash(_ text: String) {
-    row.setMessage(text)
+    flashText = text
+    showMessage()
     messageTimer?.cancel()
     let timer = DispatchWorkItem { [weak self] in
-      self?.row.setMessage(nil)
+      self?.flashText = nil
+      self?.showMessage()
       self?.onChange?()
     }
     messageTimer = timer
@@ -284,8 +295,9 @@ final class ControlsCoordinator {
         category: ControlCategory.of(chip.family), rawState: chip.rawState,
         guarded: chip.isGuarded, enabled: enabled, armed: armed, busy: busy)
     }
-    row.render(rendered, openAppTitle: degraded ? ControlChips.text(.openApp) : nil)
-    row.isHidden = rendered.isEmpty && !degraded
+    row.render(rendered)
+    showMessage()
+    row.isHidden = ControlsMessage.rowHidden(chipCount: rendered.count, message: ControlsMessage.text(flash: flashText, degraded: degraded))
     isAwaitingFirstAnswer = false
     onChange?()
   }

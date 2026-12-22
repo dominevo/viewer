@@ -7,7 +7,7 @@ import Foundation
 public enum ControlIcon {
   /// An action has no device and so no `ik`.
   public static let actionKey = "play"
-  /// What the "Open in app" cell draws.
+  /// What the header's open-in-app button draws when the push names no icon, or one the catalog lacks.
   public static let openAppKey = "external-link"
   /// The icon for a key that is missing or not in the catalog.
   public static let neutralKey = "circle"

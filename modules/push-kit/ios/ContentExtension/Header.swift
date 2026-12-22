@@ -16,7 +16,11 @@ final class HeaderView: UIStackView {
     UIImage(contentsOfFile: $0)
   }
 
-  /// A tap on the text opens the app, like a tap on the collapsed notification.
+  private let openButton = OpenAppButtonView()
+  private static let openSide: CGFloat = 40
+  private static let openGlyph: CGFloat = 19
+
+  /// A tap on the text, or on the round button, opens the app, like a tap on the collapsed notification.
   var onTap: (() -> Void)?
 
   init() {
@@ -34,6 +38,8 @@ final class HeaderView: UIStackView {
     for row in [titleLabel, subtitleLabel, bodyLabel] { textColumn.addArrangedSubview(row) }
     addArrangedSubview(iconView)
     addArrangedSubview(textColumn)
+    configureOpenButton()
+    addArrangedSubview(openButton)
     axis = .horizontal
     alignment = .center
     spacing = 12
@@ -43,6 +49,22 @@ final class HeaderView: UIStackView {
   }
 
   required init(coder: NSCoder) { fatalError("not used") }
+
+  /// Fixed size and never compressed, so long text wraps beside it; the stack centres it vertically.
+  private func configureOpenButton() {
+    openButton.translatesAutoresizingMaskIntoConstraints = false
+    openButton.backgroundColor = PaletteColors.dynamic({ $0.primary }, alpha: 0.18)
+    openButton.layer.cornerRadius = Self.openSide / 2
+    openButton.tintColor = PaletteColors.primary
+    openButton.accessibilityLabel = ControlChips.text(.openApp)
+    openButton.setContentHuggingPriority(.required, for: .horizontal)
+    openButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+    openButton.addAction(UIAction { [weak self] _ in self?.onTap?() }, for: .touchUpInside)
+    NSLayoutConstraint.activate([
+      openButton.widthAnchor.constraint(equalToConstant: Self.openSide),
+      openButton.heightAnchor.constraint(equalToConstant: Self.openSide),
+    ])
+  }
 
   private func configureIcon() {
     iconView.translatesAutoresizingMaskIntoConstraints = false
@@ -92,8 +114,9 @@ final class HeaderView: UIStackView {
     }
   }
 
-  func apply(title: String, subtitle: String, body: String, bucket: BucketIdentity?) {
+  func apply(title: String, subtitle: String, body: String, bucket: BucketIdentity?, openIcon: String) {
     applyIcon(bucket: bucket)
+    openButton.setImage(CatalogIconImage.image(for: openIcon, side: Self.openGlyph), for: .normal)
     titleLabel.text = title
     subtitleLabel.text = subtitle
     subtitleLabel.isHidden = subtitle.isEmpty
@@ -108,4 +131,15 @@ final class HeaderView: UIStackView {
   }
 
   @objc private func tapped() { onTap?() }
+}
+
+/// A round button whose touch area is never under 44 pt, whatever it draws.
+private final class OpenAppButtonView: UIButton {
+  private static let minimumTouch: CGFloat = 44
+
+  override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+    let dx = max(0, Self.minimumTouch - bounds.width) / 2
+    let dy = max(0, Self.minimumTouch - bounds.height) / 2
+    return bounds.insetBy(dx: -dx, dy: -dy).contains(point)
+  }
 }

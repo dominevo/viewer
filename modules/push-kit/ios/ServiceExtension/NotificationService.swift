@@ -200,6 +200,7 @@ final class NotificationService: UNNotificationServiceExtension {
     if let tap = payload.tapAction, case .navigate(let destination) = tap.resolve(hasToken: false) {
       content.userInfo[PushKitUserInfo.tapURL] = destination
     }
+    if let icon = payload.openIcon { content.userInfo[PushKitUserInfo.openIcon] = icon }
     let hasButtons = built.category != nil
     let center = UNUserNotificationCenter.current()
     let existing = await center.notificationCategories()
