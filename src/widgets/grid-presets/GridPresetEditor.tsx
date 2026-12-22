@@ -292,16 +292,13 @@ export function GridPresetEditor({ initial, initialSlot, onClose }: GridPresetEd
                   />
                 </View>
               }
+              footnote={selectedCell.span === 1 && !canWiden(draft, selectedCell.slot) ? t('v2.gridPresets.editor.widthHint') : undefined}
               testID="grid-selected-width"
             />
-            {selectedCell.span === 1 && !canWiden(draft, selectedCell.slot) ? (
-              <Text style={[styles.hint, styles.rowHint, { color: colors.foregroundMuted }]} testID="grid-width-hint">
-                {t('v2.gridPresets.editor.widthHint')}
-              </Text>
-            ) : null}
             <Row
               label={t('v2.gridPresets.editor.remove')}
               danger
+              action
               onPress={() => {
                 setDraft(removeCell(draft, selectedCell.slot))
                 setSelected(null)
@@ -313,7 +310,7 @@ export function GridPresetEditor({ initial, initialSlot, onClose }: GridPresetEd
         ) : null}
         {stored !== null ? (
           <Section testID="grid-delete-card">
-            <Row label={t('v2.gridPresets.delete.row')} danger onPress={() => void deleteGrid()} last testID="grid-delete" />
+            <Row label={t('v2.gridPresets.delete.row')} danger action onPress={() => void deleteGrid()} last testID="grid-delete" />
           </Section>
         ) : null}
         {blocker === 'name' && dirty ? (

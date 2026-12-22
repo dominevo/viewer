@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { previewControls } from '../grid-preview-model.js'
+import { previewControls, stateLine } from '../grid-preview-model.js'
 import { tileAction, tileOf } from '../fixtures/fixture-tiles.js'
 
 describe('previewControls', () => {
@@ -31,5 +31,21 @@ describe('previewControls', () => {
 
   it('draws nothing for a device with no action and no secondary control', () => {
     expect(previewControls(tileOf(102, 'Room 2', { primary: null }))).toEqual([])
+  })
+})
+
+describe('stateLine', () => {
+  const kitchen = tileOf(101, 'Kitchen', { value: '70%', stateText: 'On \u00b7 70%' })
+
+  it('keeps the whole line in a narrow cell', () => {
+    expect(stateLine(kitchen, false)).toBe('On \u00b7 70%')
+  })
+
+  it('does not repeat the large reading of a wide cell', () => {
+    expect(stateLine(kitchen, true)).toBe('On')
+  })
+
+  it('leaves a line that does not end with the reading untouched', () => {
+    expect(stateLine(tileOf(102, 'Room 2', { stateText: 'Off', value: '70%' }), true)).toBe('Off')
   })
 })

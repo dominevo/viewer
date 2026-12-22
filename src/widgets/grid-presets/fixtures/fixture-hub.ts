@@ -45,7 +45,7 @@ const TILES: Readonly<Record<number, DeviceTile>> = {
     icon: "lightbulb",
     tone: "warning",
     value: "70%",
-    stateText: "On, 70%",
+    stateText: "On \u00b7 70%",
     secondary: [{ type: "level", value: 70, step: 10 }],
   }),
   102: tileOf(102, "Room 2", {
@@ -57,7 +57,7 @@ const TILES: Readonly<Record<number, DeviceTile>> = {
   103: tileOf(103, "Living room blind", {
     icon: "blinds",
     tone: "info",
-    stateText: "Open, 20%",
+    stateText: "Open \u00b7 20%",
     secondary: [{ type: "position", value: 20, canStop: true }],
   }),
 };

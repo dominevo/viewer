@@ -27,21 +27,26 @@ interface RowProps {
   readonly selected?: boolean
   /** Not available: label and icon muted, never pressable, announced as disabled. The description stays (it says why). */
   readonly disabled?: boolean
+  /** The row runs an action (remove, delete), it does not open anything: pressable, but no trailing chevron. */
+  readonly action?: boolean
+  /** A muted line under the row's content, inside the row (aligned with the label, no separator above it). */
+  readonly footnote?: string
   readonly testID?: string
 }
 
 /** A single settings row inside a `Section` card: leading icon + label on the
  *  left, an optional muted value / custom right slot, and a chevron when the row
  *  is pressable. Themed; draws a bottom hairline unless `last`. */
-export function Row({ label, description, value, icon: Icon, onPress, danger = false, right, last = false, leading, selected = false, disabled = false, testID }: RowProps) {
+export function Row({ label, description, value, icon: Icon, onPress, danger = false, right, last = false, leading, selected = false, disabled = false, action = false, footnote, testID }: RowProps) {
   const { colors } = useTheme()
   const labelColor = disabled ? colors.foregroundSubtle : danger ? colors.danger : colors.foreground
   const iconColor = disabled ? colors.foregroundSubtle : danger ? colors.danger : colors.foregroundMuted
   const pressable = typeof onPress === 'function' && !disabled
 
-  const content = (
+  const bottomLine = { borderBottomWidth: last ? 0 : 1, borderBottomColor: colors.borderSubtle } as const
+  const line = (
     <View
-      testID={pressable || disabled ? undefined : testID}
+      testID={pressable || disabled || footnote ? undefined : testID}
       style={{
         backgroundColor: selected ? colors.surfaceHover : 'transparent',
         flexDirection: 'row',
@@ -49,8 +54,7 @@ export function Row({ label, description, value, icon: Icon, onPress, danger = f
         gap: SPACING.lg,
         paddingHorizontal: SPACING.xl,
         paddingVertical: SPACING.lg,
-        borderBottomWidth: last ? 0 : 1,
-        borderBottomColor: colors.borderSubtle,
+        ...(footnote ? {} : bottomLine),
       }}
     >
       {leading ?? (Icon ? <Icon size={18} color={iconColor} /> : null)}
@@ -75,8 +79,16 @@ export function Row({ label, description, value, icon: Icon, onPress, danger = f
             {value}
           </Text>
         ) : null)}
-      {pressable && !right ? <ChevronRight size={18} color={colors.foregroundSubtle} /> : null}
+      {pressable && !right && !action ? <ChevronRight size={18} color={colors.foregroundSubtle} /> : null}
     </View>
+  )
+  const content = footnote ? (
+    <View testID={pressable || disabled ? undefined : testID} style={bottomLine}>
+      {line}
+      <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 16, paddingHorizontal: SPACING.xl, paddingBottom: SPACING.lg }}>{footnote}</Text>
+    </View>
+  ) : (
+    line
   )
 
   if (disabled) {

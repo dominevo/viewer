@@ -3,8 +3,8 @@
  * name (the cell's label, else the device name) and current state from the hub's tiles, an empty slot as a dashed "+".
  * A tap selects a cell; a tap on an empty slot asks for a device.
  */
-import React from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import React, { useState } from 'react'
+import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent, type ViewStyle } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import type { DeviceTile } from '@dominevo/types/client'
 
@@ -14,13 +14,14 @@ import { ChevronDown, ChevronUp, Minus, Plus, Square } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { toneColor } from '../../hero/hero-view.js'
 import { ICON, RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
-import { rowsOf, shownName, type GridItem } from './grid-preset-model.js'
-import { previewControls, type PreviewControl } from './grid-preview-model.js'
+import { gridShapeOf, rowsOf, shownName, type GridItem } from './grid-preset-model.js'
+import { previewControls, stateLine, type PreviewControl } from './grid-preview-model.js'
 import type { GridPresetDraft } from './grid-preset-types.js'
 import type { GridTiles } from './use-grid-presets.js'
 
 const CELL_HEIGHT = 84
 const BORDER = 1
+const GAP = SPACING.md
 const SELECTED_BORDER = 2
 const BUTTON_HEIGHT = 30
 const NAME_SKELETON_WIDTH = 72
@@ -40,8 +41,15 @@ export interface GridPreviewProps {
 export function GridPreview({ draft, tiles, tilesState, selected, onSelect, onAdd }: GridPreviewProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
+  const { cols } = gridShapeOf(draft.family, draft.density)
+  const [inner, setInner] = useState<number | null>(null)
+  // Every column is the same width whatever its content, and a wide cell is two columns plus the gap between them.
+  const column = inner === null ? null : (inner - GAP * (cols - 1)) / cols
+  const widthOf = (span: number): ViewStyle =>
+    column === null ? { flex: span, minWidth: 0 } : { width: column * span + GAP * (span - 1), flexGrow: 0, flexShrink: 0 }
   return (
-    <View style={[styles.frame, { backgroundColor: colors.backgroundElevated, borderColor: colors.border }]} testID="grid-preview">
+    <View style={[styles.frame, { backgroundColor: colors.background, borderColor: colors.border }]} testID="grid-preview">
+      <View style={styles.rows} onLayout={(e: LayoutChangeEvent) => setInner(e.nativeEvent.layout.width)}>
       {rowsOf(draft).map((items, row) => (
         <View key={row} style={styles.row}>
           {items.map((item) =>
@@ -51,17 +59,18 @@ export function GridPreview({ draft, tiles, tilesState, selected, onSelect, onAd
                 onPress={() => onAdd(item.slot)}
                 accessibilityRole="button"
                 accessibilityLabel={t('v2.gridPresets.editor.addDevice')}
-                style={[styles.cell, styles.empty, { borderColor: colors.border }]}
+                style={[styles.cell, styles.empty, widthOf(1), { borderColor: colors.border }]}
                 testID={`grid-slot-${item.slot}`}
               >
                 <Plus size={ICON.lg} color={colors.foregroundMuted} />
               </Pressable>
             ) : (
-              <FilledCell key={`cell-${item.cell.slot}`} item={item} tiles={tiles} tilesState={tilesState} stacked={draft.density === 'compact'} selected={selected === item.cell.slot} onSelect={onSelect} />
+              <FilledCell key={`cell-${item.cell.slot}`} item={item} tiles={tiles} widthStyle={widthOf(item.cell.span)} tilesState={tilesState} stacked={draft.density === 'compact'} selected={selected === item.cell.slot} onSelect={onSelect} />
             ),
           )}
         </View>
       ))}
+      </View>
     </View>
   )
 }
@@ -71,6 +80,7 @@ function FilledCell({
   tiles,
   tilesState,
   stacked,
+  widthStyle,
   selected,
   onSelect,
 }: {
@@ -79,6 +89,7 @@ function FilledCell({
   readonly tilesState: GridTiles['state']
   /** Four columns leave a cell too narrow for the icon beside the name: the icon goes above it. */
   readonly stacked: boolean
+  readonly widthStyle: ViewStyle
   readonly selected: boolean
   readonly onSelect: (slot: number) => void
 }): React.JSX.Element {
@@ -98,7 +109,8 @@ function FilledCell({
       accessibilityState={{ selected }}
       style={[
         styles.cell,
-        { flex: cell.span, backgroundColor: colors.surface, borderColor: selected ? colors.primary : colors.borderSubtle, borderWidth: selected ? SELECTED_BORDER : BORDER },
+        widthStyle,
+        { backgroundColor: colors.surface, borderColor: selected ? colors.primary : colors.border, borderWidth: selected ? SELECTED_BORDER : BORDER },
       ]}
       testID={`grid-cell-${cell.slot}`}
     >
@@ -116,7 +128,7 @@ function FilledCell({
             <SkeletonBox style={styles.stateSkeleton} />
           ) : (
             <Text numberOfLines={1} style={[styles.state, { color: colors.foregroundMuted }]}>
-              {tile === undefined ? '' : tile.stateText.text}
+              {tile === undefined ? '' : stateLine(tile, cell.span === 2)}
             </Text>
           )}
         </View>
@@ -164,9 +176,10 @@ function ControlButton({ control }: { readonly control: PreviewControl }): React
 }
 
 const styles = StyleSheet.create({
-  frame: { borderWidth: BORDER, borderRadius: RADIUS.xl, padding: SPACING.md, gap: SPACING.md },
-  row: { flexDirection: 'row', gap: SPACING.md },
-  cell: { flex: 1, minHeight: CELL_HEIGHT, borderRadius: RADIUS.lg, padding: SPACING.lg, justifyContent: 'center' },
+  frame: { borderWidth: BORDER, borderRadius: RADIUS.xl, padding: GAP },
+  rows: { gap: GAP },
+  row: { flexDirection: 'row', gap: GAP },
+  cell: { minHeight: CELL_HEIGHT, borderRadius: RADIUS.lg, padding: SPACING.lg, justifyContent: 'center' },
   empty: { borderWidth: BORDER, borderStyle: 'dashed', alignItems: 'center' },
   head: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md },
   headStacked: { gap: SPACING.xs },

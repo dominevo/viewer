@@ -29,3 +29,14 @@ export function previewControls(tile: DeviceTile): readonly PreviewControl[] {
   }
   return tile.primary === null ? [] : [{ kind: 'label', text: tile.primary.label.text }]
 }
+
+/**
+ * The state line of a cell. A wide cell draws the tile's reading large on the right, so a state text that ends with
+ * that reading (`On · 70%`) is cut back to the state (`On`): it is not said twice.
+ */
+export function stateLine(tile: DeviceTile, wide: boolean): string {
+  const text = tile.stateText.text
+  if (!wide || tile.value === null) return text
+  const suffix = ` \u00b7 ${tile.value.text}`
+  return text.endsWith(suffix) ? text.slice(0, -suffix.length) : text
+}
