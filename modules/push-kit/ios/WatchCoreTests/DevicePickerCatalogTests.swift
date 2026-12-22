@@ -410,6 +410,25 @@ final class DevicePickerCatalogTests: XCTestCase {
     XCTAssertEqual(nothing.origin, .hub)
   }
 
+  /// The memo is keyed per slot: a list read for one hub is never the answer for another, and each keeps its own.
+  func testTheMemoServesEachSlotItsOwnListAndNeverAnothers() async {
+    let memo = DevicePickerMemo()
+    let hubA = FakeHub([sections(devices: [5]), tiles([(5, "Hall")])])
+    _ = await read(hubA, cache: cached(at: nil), policy: .refresh, memo: memo, now: t0)
+    let hubB = FakeHub([sections(devices: [7]), tiles([(7, "Room 2")])])
+    let other = await DevicePickerCatalog.read(
+      credentials: credentials, slot: "hub-b", http: hubB, cache: MemoryCache([], slot: "hub-b"), log: log, languages: ["en"],
+      policy: .search, memo: memo, now: t0)
+    XCTAssertEqual(other.entries.map(\.id), [7], "hub-a's memo does not answer a search under hub-b")
+    XCTAssertEqual(other.origin, .hub)
+    let again = await DevicePickerCatalog.read(
+      credentials: credentials, slot: "hub-b", http: FakeHub([]), cache: MemoryCache([], slot: "hub-b"), log: log, languages: ["en"],
+      policy: .search, memo: memo, now: t0)
+    XCTAssertEqual(again.entries.map(\.id), [7], "and hub-b is then remembered under its own slot")
+    let back = await read(FakeHub([]), cache: cached(at: nil, []), policy: .search, memo: memo, now: t0)
+    XCTAssertEqual(back.entries.map(\.id), [5], "hub-a's own list is still there")
+  }
+
   func testAnOldFileWithoutATimestampDecodes() throws {
     let file = try JSONDecoder().decode(DevicePickerFile.self, from: Data(#"{"slot":"hub-a","entries":[{"id":4,"name":"Kitchen"}]}"#.utf8))
     XCTAssertNil(file.fetchedAt)
