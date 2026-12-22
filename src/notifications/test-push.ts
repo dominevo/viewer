@@ -10,8 +10,7 @@ export type TestPushKind = (typeof TEST_PUSH_KINDS)[number]
 /** The UI waits this long for the hub: a gif or a video is rendered before the send (the hub says 5 to 15 s). */
 export const TEST_PUSH_TIMEOUT_MS = 30_000
 
-/** `groupId` is named here until the pinned `@dominevo/types` carries it (planning#1259): it replaced the notification bucket. */
-export type TestPushInput = Omit<CapInput<'personalDeviceApp', 'sendSelfTestPush'>, 'bucketId'> & { readonly groupId?: string }
+export type TestPushInput = CapInput<'personalDeviceApp', 'sendSelfTestPush'>
 export type TestPushResult = CapOutput<'personalDeviceApp', 'sendSelfTestPush'>
 export type TestPushMedia = NonNullable<TestPushResult['media']>[number]
 
