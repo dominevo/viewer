@@ -46,7 +46,7 @@ const wall = (audioOnIds: readonly number[]): React.ReactElement =>
     showName: true,
     audioOnIds,
     pausedIds: [],
-  } as React.ComponentProps<typeof GridLiveEmbed>)
+  })
 
 describe('live view', () => {
   it('does not claim while muted', () => {
@@ -65,6 +65,14 @@ describe('live view', () => {
     expect(audioOwners.isBusy()).toBe(false)
   })
 
+  it('releases while recorded playback is paused and claims again when it plays', () => {
+    mountScreen(live(false))
+    act(() => emitWebViewMessage({ type: 'recState', state: 'paused' }))
+    expect(audioOwners.isBusy()).toBe(false)
+    act(() => emitWebViewMessage({ type: 'recState', state: 'playing' }))
+    expect(audioOwners.isBusy()).toBe(true)
+  })
+
   it('releases when the embed reports a failure', () => {
     mountScreen(live(false))
     act(() => emitWebViewMessage({ type: 'state', state: 'error', message: 'down' }))
@@ -79,6 +87,20 @@ describe('grid wall', () => {
     view.set([102])
     expect(audioOwners.held()).toEqual(['grid'])
     view.set([])
+    expect(audioOwners.isBusy()).toBe(false)
+  })
+
+  it('does not claim for a tile with sound that is paused', () => {
+    mountScreen(
+      React.createElement(GridLiveEmbed, {
+        devices: [101, 102],
+        quality: 'auto',
+        layout: 'auto',
+        showName: true,
+        audioOnIds: [101],
+        pausedIds: [101],
+      }),
+    )
     expect(audioOwners.isBusy()).toBe(false)
   })
 

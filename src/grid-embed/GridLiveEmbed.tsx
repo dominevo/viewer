@@ -167,8 +167,8 @@ export function GridLiveEmbed({
   const { t } = useTranslation()
   const webViewRef = useRef<React.ComponentRef<typeof WebView>>(null)
   const [state, setState] = useState<GridReportState>('connecting')
-  // Sound on any tile keeps the app's audio busy until the embed fails or unmounts.
-  useAudioClaim('grid', audioOnIds.length > 0 && state !== 'error')
+  // A tile with sound that is not paused keeps the app's audio busy until the embed fails or unmounts.
+  useAudioClaim('grid', state !== 'error' && audioOnIds.some((id) => !pausedIds.includes(id)))
 
   const serverUrl = useLiveHubUrl()
 

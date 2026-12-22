@@ -94,6 +94,11 @@ import { hapticAlert } from '../lib/haptics.js'
 import { playHighlightSoundOnHost } from './highlight-sound-host.js'
 import { useAudioClaim } from './use-audio-claim.js'
 
+/** Recorded-playback modes in which the embed's picture makes no sound. */
+function isSilentPlayback(mode: PlaybackMode | null): boolean {
+  return mode === 'paused' || mode === 'ended' || mode === 'gap' || mode === 'error'
+}
+
 /** Opacity of the dim layer under the error card, over the poster photo. */
 const ERROR_SCRIM_ALPHA = 0.6
 
@@ -237,8 +242,10 @@ export const LiveViewWebView = forwardRef<LiveViewHandle, LiveViewProps>(functio
   // failure that is not happening.
   const [status, setStatus] = useState<PlayerStatus>({ state: 'connecting' })
   const state = status.state
-  // An unmuted player keeps the app's audio busy until it is muted, fails or unmounts.
-  useAudioClaim('live', !muted && state !== 'error')
+  // The embed's own playback mode: a recorded view that is paused, at its end or in a gap makes no sound.
+  const [playbackMode, setPlaybackMode] = useState<PlaybackMode | null>(null)
+  // An unmuted player keeps the app's audio busy until it is muted, goes silent, fails or unmounts.
+  useAudioClaim('live', !muted && state !== 'error' && !isSilentPlayback(playbackMode))
   // Mirror every transition to the host so it can render the indicator — and
   // now the FAILURE — where the operator is looking (see `onPlayerState`).
   // The mirror moved BELOW `shownStatus` — the host bar must be told what the
@@ -1113,7 +1120,10 @@ go();})(); true;`
         return
       }
       const mode = parseRecState(raw)
-      if (mode) onPlaybackState?.(mode)
+      if (mode) {
+        setPlaybackMode(mode)
+        onPlaybackState?.(mode)
+      }
     }
   }, [onPosition, onPresented, onPlaybackState, onScrubDrawn, onOverlayPress, onServedProfile, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter, pipForeground])
 

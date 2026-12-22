@@ -14,6 +14,9 @@ import { WalkieAudioClaim } from '../WalkieAudioClaim.js'
 type Listener = (body: Readonly<Record<string, unknown>>) => void
 const { listeners } = vi.hoisted(() => ({ listeners: new Map<string, Set<(body: Readonly<Record<string, unknown>>) => void>>() }))
 
+const { server } = vi.hoisted(() => ({ server: { current: { id: 'hub-a' } as { id: string } | null } }))
+vi.mock('../../app/ServerProvider.js', () => ({ useServer: () => ({ server: server.current }) }))
+
 vi.mock('../intercom-native.js', () => ({
   loadIntercomPort: () =>
     Promise.resolve({
@@ -30,14 +33,15 @@ const emit = (event: string, body: Readonly<Record<string, unknown>> = {}): void
   act(() => listeners.get(event)?.forEach((l) => l(body)))
 
 afterEach(() => {
+  server.current = { id: 'hub-a' }
   cleanup()
   listeners.clear()
 })
 
 describe('walkiePhaseHoldsAudio', () => {
-  it('holds for the floor request, the open microphone and an incoming voice only', () => {
+  it('holds for the floor request, the open microphone, an incoming voice and the tail playing out', () => {
     expect(['requesting', 'talking', 'receiving'].every(walkiePhaseHoldsAudio)).toBe(true)
-    expect(['idle', 'ended', 'something-new', undefined, 3].some(walkiePhaseHoldsAudio)).toBe(false)
+    expect(['idle', 'something-new', undefined, 3].some(walkiePhaseHoldsAudio)).toBe(false)
   })
 })
 
@@ -53,6 +57,32 @@ describe('WalkieAudioClaim', () => {
     emit('onWalkiePhase', { phase: 'receiving' })
     expect(audioOwners.held()).toEqual(['walkie'])
     emit('onWalkieEnded')
+    expect(audioOwners.isBusy()).toBe(false)
+  })
+
+  it('keeps the claim through the tail of an ended listen, and clears on the idle that follows', async () => {
+    await mount()
+    emit('onWalkiePhase', { phase: 'receiving' })
+    emit('onWalkiePhase', { phase: 'ended' })
+    expect(audioOwners.isBusy()).toBe(true)
+    emit('onWalkiePhase', { phase: 'idle' })
+    expect(audioOwners.isBusy()).toBe(false)
+  })
+
+  it('lapses with the hub when its end never arrives', async () => {
+    const view = await mount()
+    emit('onWalkiePhase', { phase: 'receiving' })
+    expect(audioOwners.isBusy()).toBe(true)
+    server.current = { id: 'hub-b' }
+    act(() => view.rerender(React.createElement(WalkieAudioClaim)))
+    expect(audioOwners.isBusy()).toBe(false)
+  })
+
+  it('lapses on sign-out', async () => {
+    const view = await mount()
+    emit('onWalkiePhase', { phase: 'talking' })
+    server.current = null
+    act(() => view.rerender(React.createElement(WalkieAudioClaim)))
     expect(audioOwners.isBusy()).toBe(false)
   })
 

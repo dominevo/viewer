@@ -10,8 +10,7 @@ import React from 'react'
 interface VideoProps {
   readonly onEnd?: () => void
   readonly onError?: (e: unknown) => void
-  readonly onLoadStart?: (e: unknown) => void
-  readonly onProgress?: (e: unknown) => void
+  readonly onPlaybackStateChanged?: (e: { isPlaying: boolean; isSeeking: boolean }) => void
 }
 const { seen } = vi.hoisted(() => ({ seen: { current: null as unknown } }))
 vi.mock('react-native-video', () => ({
@@ -56,12 +55,23 @@ describe('MarkingVideo audio claim', () => {
     mount({ source: { uri: 'a.mp4' } })
     act(() => video().onEnd?.())
     expect(audioOwners.isBusy()).toBe(false)
-    act(() => video().onProgress?.({}))
+    act(() => video().onPlaybackStateChanged?.({ isPlaying: true, isSeeking: false }))
     expect(audioOwners.isBusy()).toBe(true)
     act(() => video().onError?.({}))
     expect(audioOwners.isBusy()).toBe(false)
-    act(() => video().onLoadStart?.({}))
+  })
+
+  it('releases on a pause the system or the native controls made, and claims again on play', () => {
+    mount({ source: { uri: 'a.mp4' } })
+    act(() => video().onPlaybackStateChanged?.({ isPlaying: false, isSeeking: false }))
+    expect(audioOwners.isBusy()).toBe(false)
+    act(() => video().onPlaybackStateChanged?.({ isPlaying: true, isSeeking: false }))
     expect(audioOwners.isBusy()).toBe(true)
+  })
+
+  it('does not hand the player a progress callback the plugin did not ask for', () => {
+    mount({ source: { uri: 'a.mp4' } })
+    expect((seen.current as Record<string, unknown>)['onProgress']).toBeUndefined()
   })
 
   it('keeps the claim at the end of a repeating video', () => {

@@ -135,9 +135,11 @@ export function holdsFloor(state: TalkState): boolean {
 }
 
 /**
- * Whether a native walkie phase keeps the phone's audio busy: the floor being asked for, the microphone open, or an
- * incoming voice playing. Anything else (idle, ended, a phase this build does not know) leaves it free.
+ * Whether a native walkie phase keeps the phone's audio busy: the floor being asked for, the microphone open, an
+ * incoming voice playing, or `ended` — which the native side announces while the speaker's last queued audio is still
+ * playing out, and follows with `idle` (or `onWalkieEnded`) once it has. Anything else (idle, a phase this build does
+ * not know) leaves it free.
  */
 export function walkiePhaseHoldsAudio(phase: unknown): boolean {
-  return phase === 'requesting' || phase === 'talking' || phase === 'receiving'
+  return phase === 'requesting' || phase === 'talking' || phase === 'receiving' || phase === 'ended'
 }

@@ -16,7 +16,7 @@
  * Both sources carry whatever headers the caller's data plane needs; this
  * component invents no URL and no auth scheme of its own.
  */
-import { useAudioClaim } from '../../live/use-audio-claim.js'
+import { useVideoAudioClaim } from '../../live/use-video-audio-claim.js'
 import React, { memo, type ReactNode } from 'react'
 // ui-check-ok: full-screen media viewer; SheetModal is a layout change (pre-existing)
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
@@ -98,8 +98,11 @@ function MediaViewerBody({
 }: MediaViewerModalProps) {
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
-  // The stage plays from mount (`paused={false}`); a failure turns `media` into a message and unmounts the player.
-  useAudioClaim('video', media.kind === 'video' || media.kind === 'audio')
+  // The stage plays from mount (`paused={false}`) and holds the audio until it pauses, ends or fails.
+  const claim = useVideoAudioClaim({
+    enabled: media.kind === 'video' || media.kind === 'audio',
+    sourceKey: media.kind === 'unavailable' ? '' : media.url,
+  })
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background, paddingTop: insets.top }]}>
@@ -146,7 +149,10 @@ function MediaViewerBody({
               resizeMode="contain"
               controls
               paused={false}
+              onEnd={claim.onEnd}
+              onPlaybackStateChanged={claim.onPlaybackStateChanged}
               onError={(e: unknown) => {
+                claim.onError()
                 // Named, never silent: a stage that simply stays black is
                 // indistinguishable from an app that hung.
                 log.warn('media-viewer', 'video playback failed', { mediaId, error: String(e) })

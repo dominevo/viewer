@@ -4,9 +4,21 @@
  * planning#1466 — the full-screen media viewer holds the app's audio while it shows a video or a sound, and
  * lets go when the media is unavailable or the viewer closes.
  */
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup } from '@testing-library/react'
 import React from 'react'
+
+interface VideoProps {
+  readonly onEnd: () => void
+  readonly onPlaybackStateChanged: (e: { isPlaying: boolean; isSeeking: boolean }) => void
+}
+const { seen } = vi.hoisted(() => ({ seen: { current: null as unknown } }))
+vi.mock('react-native-video', () => ({
+  default: (props: unknown) => {
+    seen.current = props
+    return null
+  },
+}))
 
 import { mountScreen } from '../../../testing/mount.js'
 import { audioOwners } from '../../../live/audio-owners.js'
@@ -53,6 +65,17 @@ describe('MediaViewerModal audio claim', () => {
 
   it('does not claim for an image', () => {
     mountWith(props({ kind: 'image', url: 'https://hub/a.jpg' }))
+    expect(audioOwners.isBusy()).toBe(false)
+  })
+
+  it('releases on a pause from the native controls or the end, and claims again on play', () => {
+    mountWith(props(VIDEO))
+    const video = (): VideoProps => seen.current as VideoProps
+    act(() => video().onPlaybackStateChanged({ isPlaying: false, isSeeking: false }))
+    expect(audioOwners.isBusy()).toBe(false)
+    act(() => video().onPlaybackStateChanged({ isPlaying: true, isSeeking: false }))
+    expect(audioOwners.isBusy()).toBe(true)
+    act(() => video().onEnd())
     expect(audioOwners.isBusy()).toBe(false)
   })
 })

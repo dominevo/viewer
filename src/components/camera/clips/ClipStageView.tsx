@@ -40,8 +40,8 @@
  * plays once and says why, and prev/next stepping that skips rows the provider
  * refused.
  */
-import { useAudioClaim } from '../../../live/use-audio-claim.js'
-import React, { useCallback, useMemo, useState } from 'react'
+import { useVideoAudioClaim } from '../../../live/use-video-audio-claim.js'
+import React, { useCallback, useMemo } from 'react'
 // ui-check-ok: full-screen clip player; SheetModal is a layout change (pre-existing)
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native'
 import Video from 'react-native-video'
@@ -100,13 +100,15 @@ export function ClipStageView({
     return absoluteMediaPath(serverUrl, playback.playback.playbackUrl)
   }, [playback, serverUrl])
 
-  // The clip plays from mount (`paused={false}`); a url whose player failed no longer holds the audio.
-  const [failedUrl, setFailedUrl] = useState<string | null>(null)
-  useAudioClaim('video', url !== null && stage.kind === 'clip' && failedUrl !== url)
+  // The clip plays from mount (`paused={false}`) and holds the audio until it pauses, ends (unless it loops) or fails.
+  const claim = useVideoAudioClaim({
+    enabled: url !== null && stage.kind === 'clip',
+    sourceKey: url ?? '',
+    looping: stage.kind === 'clip' && stage.loop,
+  })
 
   const onVideoError = useCallback(
     (e: unknown): void => {
-      setFailedUrl(url)
       // A branch that produces no media names the reason, and it carries the
       // deviceId, because "why is 102 worse than 101" is the only question
       // ever asked of this.
@@ -116,7 +118,7 @@ export function ClipStageView({
         error: String(e),
       })
     },
-    [stage, url],
+    [stage],
   )
 
   // One authority for whether this sheet exists at all — `clipSheetShows`.
@@ -148,7 +150,12 @@ export function ClipStageView({
             paused={false}
             // The whole ask, and it is read off the row rather than set here.
             repeat={stage.loop}
-            onError={onVideoError}
+            onError={(e: unknown) => {
+              claim.onError()
+              onVideoError(e)
+            }}
+            onEnd={claim.onEnd}
+            onPlaybackStateChanged={claim.onPlaybackStateChanged}
           />
         ) : null}
 

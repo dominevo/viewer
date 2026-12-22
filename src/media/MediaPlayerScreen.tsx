@@ -8,7 +8,7 @@
  * a vertical swipe on the right half is the volume; the bottom row has speed, lock,
  * subtitle size and the next episode.
  */
-import { useAudioClaim } from '../live/use-audio-claim.js'
+import { useVideoAudioClaim } from '../live/use-video-audio-claim.js'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import Video, { type OnAudioTracksData, type OnLoadData, type OnProgressData, type OnTextTracksData, type VideoRef } from 'react-native-video'
@@ -327,8 +327,9 @@ export function MediaPlayerScreen({ itemId }: MediaPlayerScreenProps): React.JSX
   useEffect(() => {
     if (playUrl === null && ready) setPlayUrl(url)
   }, [playUrl, ready, url])
-  // The player is audible while it is on screen, playing and not at its end (a failure clears `playUrl`).
-  useAudioClaim('video', ready && playUrl !== null && !paused && !ended)
+  // Audible while loaded, not paused by the screen and not silenced by the player itself (a pause from the system,
+  // the end, a failure).
+  const claim = useVideoAudioClaim({ enabled: ready && playUrl !== null && !paused && !ended, sourceKey: playUrl ?? '' })
 
   return (
     <View style={[styles.page, { backgroundColor: colors.mediaBlack }]} onTouchStart={touched}>
@@ -354,8 +355,13 @@ export function MediaPlayerScreen({ itemId }: MediaPlayerScreenProps): React.JSX
           progressUpdateInterval={500}
           onLoad={onLoad}
           onProgress={onProgress}
-          onEnd={onEnd}
+          onEnd={() => {
+            claim.onEnd()
+            onEnd()
+          }}
+          onPlaybackStateChanged={claim.onPlaybackStateChanged}
           onError={(e: unknown) => {
+            claim.onError()
             log.warn('media', 'playback failed', { itemId, error: String(e) })
             setFailed(true)
             // A failed elected origin falls back to the connected hub at once.

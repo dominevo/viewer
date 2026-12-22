@@ -7,7 +7,7 @@
  * exports no live player, so the caller decides what starting means). Full screen is the kit's
  * `MediaViewer`, paged through the recorded files.
  */
-import { useAudioClaim } from '../../live/use-audio-claim.js'
+import { useVideoAudioClaim, type VideoClaimEvents } from '../../live/use-video-audio-claim.js'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from 'react-native'
 import { Image } from 'expo-image'
@@ -407,16 +407,14 @@ function PlayControls({ playback, onSurface }: { readonly playback: ReturnType<t
   )
 }
 
-/** Audible while the item plays (not paused) and its player has not failed. */
-function usePlaybackClaim(item: GalleryItem, playing: boolean): () => void {
-  const [failedUrl, setFailedUrl] = useState<string | undefined>(undefined)
-  useAudioClaim('video', playing && item.url !== undefined && failedUrl !== item.url)
-  return () => setFailedUrl(item.url)
+/** Audible while the item plays (not paused by the screen) and the player has not paused, ended or failed. */
+function usePlaybackClaim(item: GalleryItem, playing: boolean): VideoClaimEvents {
+  return useVideoAudioClaim({ enabled: playing && item.url !== undefined, sourceKey: item.url ?? '' })
 }
 
 function ClipPlayer({ item }: { readonly item: GalleryItem }): React.JSX.Element | null {
   const playback = usePlayback()
-  const markFailed = usePlaybackClaim(item, !playback.state.paused)
+  const claim = usePlaybackClaim(item, !playback.state.paused)
   if (item.url === undefined) return null
   return (
     <>
@@ -429,9 +427,13 @@ function ClipPlayer({ item }: { readonly item: GalleryItem }): React.JSX.Element
           paused={playback.state.paused}
           onLoad={(e) => playback.onLoad(e.duration)}
           onProgress={(e) => playback.onProgress(e.currentTime)}
-          onEnd={playback.onEnd}
+          onEnd={() => {
+            claim.onEnd()
+            playback.onEnd()
+          }}
+          onPlaybackStateChanged={claim.onPlaybackStateChanged}
           onError={(e: unknown) => {
-            markFailed()
+            claim.onError()
             log.warn('media-gallery', 'clip playback failed', { itemId: item.id, error: String(e) })
           }}
         />
@@ -444,7 +446,7 @@ function ClipPlayer({ item }: { readonly item: GalleryItem }): React.JSX.Element
 function AudioPlayer({ item }: { readonly item: GalleryItem }): React.JSX.Element {
   const { colors } = useTheme()
   const playback = usePlayback()
-  const markFailed = usePlaybackClaim(item, !playback.state.paused)
+  const claim = usePlaybackClaim(item, !playback.state.paused)
   const fraction = playbackFraction(playback.state.elapsed, playback.state.duration)
   return (
     <>
@@ -467,9 +469,13 @@ function AudioPlayer({ item }: { readonly item: GalleryItem }): React.JSX.Elemen
           paused={playback.state.paused}
           onLoad={(e) => playback.onLoad(e.duration)}
           onProgress={(e) => playback.onProgress(e.currentTime)}
-          onEnd={playback.onEnd}
+          onEnd={() => {
+            claim.onEnd()
+            playback.onEnd()
+          }}
+          onPlaybackStateChanged={claim.onPlaybackStateChanged}
           onError={(e: unknown) => {
-            markFailed()
+            claim.onError()
             log.warn('media-gallery', 'audio playback failed', { itemId: item.id, error: String(e) })
           }}
         />
