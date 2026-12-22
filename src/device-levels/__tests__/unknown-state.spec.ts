@@ -1,8 +1,8 @@
 /**
  * @vitest-environment jsdom
  *
- * A lock whose state is not known keeps the present row (lock and unlock) until the state arrives; a known lock takes
- * the Row; an offline lock takes the Row, disabled.
+ * A commanded device whose state is not known keeps the present row, with its commands, until the state arrives
+ * (planning#1465); a known one takes the Row; an offline one takes the Row, disabled; a sensor always takes the Row.
  */
 import { cleanup, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -49,5 +49,21 @@ describe('a lock with no known state', () => {
     expect(screen.queryByTestId(`fallback-${DOOR_ID}`)).toBeNull()
     expect(screen.getByTestId(`device-row-state-${DOOR_ID}`).textContent).toContain('Offline')
     expect(hub.calls.runs).toHaveLength(0)
+  })
+})
+
+describe('the other kinds with no known state', () => {
+  const unknown = (kind: (typeof LOCK)['kind']) => ({ ...LOCK, kind, state: 'unknown', primary: null })
+
+  it.each(['light', 'switch', 'valve', 'alarm', 'climate', 'vacuum', 'media'] as const)('keeps the present row for a %s', async (kind) => {
+    mountLock(unknown(kind))
+    await screen.findByTestId(`fallback-${DOOR_ID}`)
+    expect(screen.queryByTestId(`device-row-${DOOR_ID}`)).toBeNull()
+  })
+
+  it.each(['sensor-measurement', 'cover'] as const)('takes the Row for a %s, which loses no command', async (kind) => {
+    mountLock(unknown(kind))
+    await screen.findByTestId(`device-row-${DOOR_ID}`)
+    expect(screen.queryByTestId(`fallback-${DOOR_ID}`)).toBeNull()
   })
 })

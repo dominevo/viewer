@@ -235,8 +235,33 @@ function useValues(wanted: readonly Wanted[]): Readings | undefined {
   return query.data
 }
 
-function unreadableLock(tile: DeviceTile): boolean {
-  return tile.kind === 'lock' && tile.primary === null && (tile.state === 'unknown' || tile.state === 'jammed')
+/** The kinds a person commands. A cover is not here: its three buttons are always in the Row. */
+const COMMANDED_KINDS: ReadonlySet<DeviceTile['kind']> = new Set<DeviceTile['kind']>([
+  'light',
+  'switch',
+  'fan',
+  'heater',
+  'siren',
+  'lock',
+  'valve',
+  'climate',
+  'alarm',
+  'action',
+  'vacuum',
+  'mower',
+  'media',
+  'humidifier',
+  'water-heater',
+  'appliance',
+  'pet-feeder',
+  'pet-fountain',
+  'group',
+])
+
+/** The hub offers no primary while the state is unknown (or a lock is jammed), so the Row would have no command. */
+function losesCommands(tile: DeviceTile): boolean {
+  if (tile.primary !== null || !COMMANDED_KINDS.has(tile.kind)) return false
+  return tile.state === 'unknown' || (tile.kind === 'lock' && tile.state === 'jammed')
 }
 
 const NO_READINGS: ReadonlyMap<string, ReadValueResult | null> = new Map()
@@ -267,8 +292,8 @@ export function useLevelData(deviceIds: readonly number[]): LevelData {
       if (slot === undefined) return 'pending'
       if (slot === null || !specs.has(deviceId)) return 'legacy'
       const tile = tiles.held?.get(deviceId)
-      // A lock whose state is not known (or jammed) has no primary: the present row keeps lock and unlock.
-      if (tile !== undefined) return unreadableLock(tile) ? 'legacy' : 'ready'
+      // Commands stay available when the state is unknown (planning#1465): the present row keeps them.
+      if (tile !== undefined) return losesCommands(tile) ? 'legacy' : 'ready'
       return tiles.failed || tiles.held !== undefined ? 'legacy' : 'pending'
     }
     return {

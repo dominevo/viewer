@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.200',
+    date: '2026-12-22',
+    notes: {
+      en: [
+        'Camera devices: new row with a large icon, the state and the main commands.',
+        'Camera devices: two columns when there is room.',
+        'Camera devices: the other controls are on the device page, tap the name.',
+      ],
+      it: [
+        'Dispositivi della telecamera: nuova riga con icona grande, stato e comandi principali.',
+        "Dispositivi della telecamera: due colonne quando c'è spazio.",
+        'Dispositivi della telecamera: gli altri comandi sono nella pagina, tocca il nome.',
+      ],
+    },
+  },
+  {
     version: '0.1.199',
     date: '2026-12-22',
     notes: {
