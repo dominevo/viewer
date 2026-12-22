@@ -8,7 +8,7 @@ import {
   GRID_PRESET_NAME_MAX,
   GRID_PRESET_SLOTS,
   gridPresetViolation,
-} from './grid-preset-rules.js'
+} from '@dominevo/types/client'
 import type {
   GridCell,
   GridPreset,
@@ -197,7 +197,7 @@ export function changeLayout(draft: GridPresetDraft, next: LayoutChange): Layout
 
 /** The first rule the draft breaks, or `null`. */
 export function violationOf(draft: GridPresetDraft): GridPresetRefusal | null {
-  return gridPresetViolation(draft)
+  return gridPresetViolation({ family: draft.family, density: draft.density, cells: [...draft.cells] })
 }
 
 /** A body the hub can save: named, within the limits, nothing broken. */

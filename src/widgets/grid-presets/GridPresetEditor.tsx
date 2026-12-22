@@ -40,7 +40,7 @@ import {
   toInput,
   type PlaceResult,
 } from './grid-preset-model.js'
-import { GRID_PRESET_LABEL_MAX, GRID_PRESET_NAME_MAX } from './grid-preset-rules.js'
+import { GRID_PRESET_LABEL_MAX, GRID_PRESET_NAME_MAX } from '@dominevo/types/client'
 import { outcomeOf, refusalOutcome, type RefusalOutcome } from './grid-preset-refusals.js'
 import type { GridPreset, GridPresetDensity, GridPresetDraft, GridPresetFamily } from './grid-preset-types.js'
 import { GridPreview } from './GridPreview.js'
