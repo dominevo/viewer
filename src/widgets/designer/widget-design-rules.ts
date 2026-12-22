@@ -42,7 +42,7 @@ export function maxBindingsFor(type: WidgetType): number {
 
 /**
  * The device types the picker can tell apart whose primary action the widget never runs from the Home Screen, each with
- * the tile `family` the hub gives it (`ControlGlyph.guardedFamilies` in Swift). The widget itself decides from the
+ * the tile `family` the hub gives it (the hub's `tileGuarded` rule). The widget itself decides from the
  * hub's tile (`WidgetTapPlan.canRun`: runnable, nothing to confirm, no phone-only action); a guarded family is the
  * tile the hub marks guarded.
  */

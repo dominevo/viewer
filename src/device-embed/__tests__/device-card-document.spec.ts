@@ -121,16 +121,12 @@ describe('a device link that arms a confirmation', () => {
     expect(JSON.parse(JSON.parse(payload))).toEqual({ type: 'open-confirm', deviceId: 103, word: 'unlock' })
   })
 
-  it('lists the confirmation words of the hub in every native copy', () => {
+  it('gives the native side the confirmation words of the hub, from the generated list only', () => {
     const root = join(__dirname, '../../../modules/push-kit/ios')
-    const words = (file: string, pattern: RegExp): string[] => {
-      const text = readFileSync(join(root, file), 'utf8')
-      const found = pattern.exec(text)
-      return [...(found?.[1] ?? found?.[0] ?? '').matchAll(/"([a-z-]+)"/g)].map((m) => m[1] ?? '')
-    }
-    const expected = [...TILE_CONFIRMS].sort()
-    expect(words('Core/WidgetDeepLink.swift', /confirmWords: Set<String> = \[([^\]]*)\]/).sort()).toEqual(expected)
-    expect(words('WatchCore/WatchTiles.swift', /enum WatchTileConfirm[\s\S]*?default: return \.other/).sort()).toEqual(expected)
-    expect(words('WatchCore/LevelData.swift', /static func confirmWord[\s\S]*?case \.other: return nil/).sort()).toEqual(expected)
+    const read = (file: string): string => readFileSync(join(root, file), 'utf8')
+    const generated = /confirms: \[String\] = \[([^\]]*)\]/.exec(read('Core/TileVocabulary.generated.swift'))?.[1] ?? ''
+    expect([...generated.matchAll(/"([a-z-]+)"/g)].map((m) => m[1])).toEqual([...TILE_CONFIRMS])
+    expect(read('Core/WidgetDeepLink.swift')).toContain('confirmWords = Set(TileVocabulary.confirms)')
+    // The Watch enum is checked against the same list in Swift (TileVocabularyTests).
   })
 })

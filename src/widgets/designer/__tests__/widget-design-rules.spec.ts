@@ -5,7 +5,8 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { DeviceType } from '@dominevo/types/client'
+import { DeviceType, TILE_KINDS } from '@dominevo/types/client'
+import { TILE_GUARDED_COVER_ROLES, tileGuarded } from '@dominevo/types'
 import { FAMILIES_OF_PLACE, typesFor, WIDGET_TYPES, type WidgetFamily, type WidgetPlace } from '../create-flow.js'
 
 import { PALETTE_ROLES } from '../../../theme/palette-roles.js'
@@ -72,19 +73,17 @@ describe('WIDGET_UNITS (WidgetUnits.scales)', () => {
   })
 })
 
-describe('which taps open the device (WidgetTapPlan / ControlGlyph.guardedFamilies)', () => {
-  const grid = read('Core/ControlGrid.swift')
+describe('which taps open the device (WidgetTapPlan / the hub tileGuarded)', () => {
   const plan = read('WatchCore/WidgetPrimaryAction.swift')
 
   it('runs only a tile that is runnable, asks nothing and does not need the phone', () => {
     expect(plan.includes('tile.runnable && !tile.needsConfirm && !tile.opensPhone')).toBe(true)
   })
 
-  it('opens exactly the families Swift guards', () => {
-    const swift = /guardedFamilies: Set<String> = \[([^\]]*)\]/.exec(grid)?.[1] ?? ''
-    const guarded = swift.split(',').map((w) => w.trim().replace(/"/g, '')).filter((w) => w !== '').sort()
-    const ours = [...Object.values(OPENS_FAMILY_BY_DEVICE_TYPE), ...OPENS_FAMILIES_BY_ROLE].sort()
-    expect(ours).toEqual(guarded)
+  it('opens exactly the tiles the hub guards', () => {
+    const kinds = TILE_KINDS.filter((kind) => tileGuarded({ kind, role: 'generic' }))
+    expect(Object.values(OPENS_FAMILY_BY_DEVICE_TYPE).sort()).toEqual([...kinds].sort())
+    expect([...OPENS_FAMILIES_BY_ROLE].sort()).toEqual([...TILE_GUARDED_COVER_ROLES].sort())
   })
 
   it('lists the device types of those families', () => {
