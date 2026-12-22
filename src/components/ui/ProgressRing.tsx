@@ -3,13 +3,14 @@
  *
  * `value` is `0..1`, or `null` for UNKNOWN: unknown is a short arc that turns and announces no number, exactly as
  * `ProgressStrip` treats it (`lib/progress.ts`), never an empty ring. 0 is a known, empty ring that says 0.
- * The turn is a UI-thread rotation, mounted only while the value is unknown.
+ * The turn is a UI-thread rotation, mounted only while the value is unknown, and it does not run under Reduce Motion (a static arc).
  */
 import React, { useEffect } from 'react'
 import { StyleSheet, View } from 'react-native'
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated'
 import Svg, { Circle } from 'react-native-svg'
 
+import { useReducedMotion } from '../../theme/motion.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { ringAccessibilityValue, ringArcLength, ringGeometry, ringProgress } from './progress-ring-model.js'
 
@@ -91,11 +92,14 @@ export function ProgressRing({ value, size = DEFAULT_SIZE, strokeWidth = DEFAULT
 
 function TurningArc({ size, children }: { readonly size: number; readonly children: React.ReactNode }): React.JSX.Element {
   const turn = useSharedValue<number>(0)
+  // Reduce Motion: the unknown arc stays where it is (static, still no number announced).
+  const reduced = useReducedMotion()
   useEffect(() => {
     turn.set(0)
+    if (reduced) return
     turn.set(withRepeat(withTiming(1, { duration: TURN_MS, easing: Easing.linear }), -1, false))
     return () => cancelAnimation(turn)
-  }, [turn])
+  }, [turn, reduced])
   const turnStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.get() * 360}deg` }] }))
   return (
     <Animated.View testID={PROGRESS_RING_SWEEP_TEST_ID} pointerEvents="none" style={[{ width: size, height: size }, StyleSheet.absoluteFill, turnStyle]}>

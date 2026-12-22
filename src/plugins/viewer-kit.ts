@@ -13,7 +13,7 @@ import { CatalogIcon } from '../components/CatalogIcon.js'
 import { appIconFor } from '../apps/app-icons.js'
 import { EmptyState as ViewerEmptyState } from '../components/ui/EmptyState.js'
 import { MenuRow as ViewerMenuRow } from '../components/ui/MenuRow.js'
-import { Row as ViewerRow } from '../components/ui/Row.js'
+import { Row as ViewerRow, type RowProps as ViewerRowProps } from '../components/ui/Row.js'
 import { useIsAdmin } from '../data/use-me.js'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { useRoleOrigin } from '../connection/use-role-origin.js'
@@ -156,7 +156,7 @@ export const haptics = { tap: hapticTap, action: hapticAction, detent: hapticDet
 export interface KitEmptyStateProps {
   readonly title: string
   readonly body?: string
-  /** An app glyph name (`film`, `camera`, …); absent = the tray. */
+  /** A catalog icon name (`film`, `camera`, …); absent = the tray. */
   readonly icon?: string
   readonly action?: { readonly label: string; readonly onPress: () => void }
   readonly tone?: 'neutral' | 'danger'
@@ -169,7 +169,7 @@ export function EmptyState({ icon, ...rest }: KitEmptyStateProps): React.JSX.Ele
 export interface KitMenuRowProps {
   readonly label: string
   readonly onPress: () => void
-  /** An app glyph name. */
+  /** A catalog icon name. */
   readonly icon?: string
   readonly destructive?: boolean
   readonly selected?: boolean
@@ -185,27 +185,8 @@ export function MenuRow({ icon, ...rest }: KitMenuRowProps): React.JSX.Element {
   return React.createElement(ViewerMenuRow, { ...rest, ...(icon !== undefined ? { icon: appIconFor(icon) } : {}) })
 }
 
-export interface KitRowProps {
-  readonly label: string
-  readonly description?: string
-  /** Muted value on the right; ignored when `right` is set. */
-  readonly value?: string
-  /** An app glyph name. */
-  readonly icon?: string
-  /** Pressable, with a trailing chevron. */
-  readonly onPress?: () => void
-  readonly danger?: boolean
-  readonly right?: React.ReactNode
-  /** Hide the bottom hairline (the last row of a card). */
-  readonly last?: boolean
-  readonly leading?: React.ReactNode
-  readonly selected?: boolean
-  readonly disabled?: boolean
-  /** Runs an action instead of opening something: pressable, no chevron. */
-  readonly action?: boolean
-  readonly footnote?: string
-  readonly testID?: string
-}
+/** The viewer Row's props; `icon` is a catalog icon name (an unknown name draws the neutral Layers glyph). */
+export type KitRowProps = Omit<ViewerRowProps, 'icon'> & { readonly icon?: string }
 
 /** The settings row of a `Section` card; `icon` is a catalog icon name, like on `MenuRow`. */
 export function Row({ icon, ...rest }: KitRowProps): React.JSX.Element {

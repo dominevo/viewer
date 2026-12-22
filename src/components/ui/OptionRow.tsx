@@ -31,17 +31,17 @@ export function OptionRow({ label, state, onPress, disabled = false, testID }: O
   const { t } = useTranslation()
   const { colors } = useTheme()
   const wordKey = optionWordKey(state)
-  const word = wordKey === 'v2.kit.option.chosen' ? t('v2.kit.option.chosen') : wordKey === 'v2.kit.option.right' ? t('v2.kit.option.right') : wordKey === 'v2.kit.option.wrong' ? t('v2.kit.option.wrong') : null
+  const word = wordKey === 'v2.kit.option.right' ? t('v2.kit.option.right') : wordKey === 'v2.kit.option.wrong' ? t('v2.kit.option.wrong') : null
   const tone = state === 'right' ? colors.success : state === 'wrong' ? colors.danger : state === 'chosen' ? colors.primary : colors.border
   const ink = disabled && state === 'idle' ? colors.foregroundDisabled : colors.foreground
   const shape = optionIndicator(state)
   return (
     <Pressable
       testID={testID}
-      accessibilityRole="button"
+      accessibilityRole="radio"
       accessibilityLabel={word === null ? label : `${label}, ${word}`}
-      accessibilityState={{ selected: state === 'chosen', disabled }}
-      aria-selected={state === 'chosen'}
+      accessibilityState={{ checked: state === 'chosen', disabled }}
+      aria-checked={state === 'chosen'}
       aria-disabled={disabled}
       disabled={disabled}
       onPress={onPress}
@@ -54,7 +54,7 @@ export function OptionRow({ label, state, onPress, disabled = false, testID }: O
         {shape === 'cross' ? <X size={INDICATOR_SIZE} color={tone} /> : null}
       </View>
       <Text style={[styles.label, { color: ink }]}>{label}</Text>
-      {word !== null && (state === 'right' || state === 'wrong') ? <Text style={[styles.word, { color: tone }]}>{word}</Text> : null}
+      {word !== null ? <Text style={[styles.word, { color: tone }]}>{word}</Text> : null}
     </Pressable>
   )
 }

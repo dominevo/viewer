@@ -21,39 +21,37 @@ function mount(el: React.ReactElement) {
 }
 
 describe('OptionRow', () => {
-  it('idle: the name is the label alone, not selected', () => {
+  it('idle: a radio named by the label alone, not checked', () => {
     mount(React.createElement(OptionRow, { label: 'Paris', state: 'idle', onPress: () => undefined }))
-    const row = screen.getByRole('button', { name: 'Paris' })
-    expect(row.getAttribute('aria-selected')).not.toBe('true')
+    expect(screen.getByRole('radio', { name: 'Paris' }).getAttribute('aria-checked')).toBe('false')
   })
 
-  it('chosen: selected, and the name says so', () => {
+  it('chosen: checked, and the name does not repeat it', () => {
     mount(React.createElement(OptionRow, { label: 'Paris', state: 'chosen', onPress: () => undefined }))
-    const row = screen.getByRole('button', { name: 'Paris, Selected' })
-    expect(row.getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByRole('radio', { name: 'Paris' }).getAttribute('aria-checked')).toBe('true')
   })
 
   it('right: the word is in the name and drawn as text', () => {
     mount(React.createElement(OptionRow, { label: 'Paris', state: 'right', onPress: () => undefined }))
-    expect(screen.getByRole('button', { name: 'Paris, Right' })).toBeTruthy()
+    expect(screen.getByRole('radio', { name: 'Paris, Right' })).toBeTruthy()
     expect(screen.getByText('Right')).toBeTruthy()
   })
 
   it('wrong: the word is in the name and drawn as text', () => {
     mount(React.createElement(OptionRow, { label: 'Lyon', state: 'wrong', onPress: () => undefined }))
-    expect(screen.getByRole('button', { name: 'Lyon, Wrong' })).toBeTruthy()
+    expect(screen.getByRole('radio', { name: 'Lyon, Wrong' })).toBeTruthy()
     expect(screen.getByText('Wrong')).toBeTruthy()
   })
 
   it('presses once, and not when disabled', () => {
     const onPress = vi.fn()
     mount(React.createElement(OptionRow, { label: 'Paris', state: 'idle', onPress }))
-    fireEvent.click(screen.getByRole('button', { name: 'Paris' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Paris' }))
     expect(onPress).toHaveBeenCalledTimes(1)
     cleanup()
     const off = vi.fn()
     mount(React.createElement(OptionRow, { label: 'Paris', state: 'idle', onPress: off, disabled: true }))
-    fireEvent.click(screen.getByRole('button', { name: 'Paris' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Paris' }))
     expect(off).not.toHaveBeenCalled()
   })
 

@@ -4,7 +4,7 @@ import { ChevronRight, type LucideIcon } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { SPACING } from '../../theme/tokens.js'
 
-interface RowProps {
+export interface RowProps {
   /** Primary label on the left. */
   readonly label: string
   /** Optional secondary description below the label (subtle), as on `ToggleRow`. */

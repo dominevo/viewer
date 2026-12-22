@@ -555,9 +555,9 @@ OptionRow({ label, state: 'idle' | 'chosen' | 'right' | 'wrong', onPress, disabl
 useKitNetwork(): { kind: 'wifi' | 'cellular' | 'ethernet' | 'other' | 'offline' } | null
 ```
 
-- `Button`, `ProgressStrip` and `SaveDiscardBar` are the viewer's own, exported as they are. `Row` is the settings row of a `Section` card; its `icon` is a catalog icon name, as on `MenuRow`.
-- `ProgressRing`: `value` is `0..1`, or `null` when how far is not known. Unknown is a short arc that turns and announces no number, never an empty ring; 0 is a known empty ring that announces 0. `children` are drawn in the middle. `label` is read out with the value.
-- `OptionRow`: right and wrong are drawn with a shape (check, cross) and a word ("Right", "Wrong"), and the word is part of the accessible name; colour only reinforces. The row is at least 44 px high, wraps a long option and grows with the system text size.
+- `Button`, `ProgressStrip` and `SaveDiscardBar` are the viewer's own, exported as they are. `Row` is the settings row of a `Section` card; its `icon` is a catalog icon name, as on `MenuRow`, and an unknown name draws the neutral Layers glyph (never nothing, never an error).
+- `ProgressRing`: `value` is `0..1`, or `null` when how far is not known. Unknown is a short arc that turns and announces no number, never an empty ring (under the system's Reduce Motion setting the arc is static and still announces no number); 0 is a known empty ring that announces 0. `children` are drawn in the middle. `label` is read out with the value.
+- `OptionRow` is a radio: `chosen` is its checked state (`aria-checked`), not a word in its name, so the app wraps the options of one question in a radiogroup. Right and wrong are drawn with a shape (check, cross) and a word ("Right", "Wrong"), and the word is part of the accessible name ("Paris, Right"); colour only reinforces. The row is at least 44 px high, wraps a long option and grows with the system text size.
 - `useKitNetwork`: the kind of link this device is on, `null` until the platform answers. No signal strength and no cellular generation are exposed. On the web the kind comes from the browser's connection API where it has one, else `other`; `offline` follows the browser's online state.
 - Theme: `useKitTheme().typography.size` gains `xl` 20, `xxl` 26 and `xxxl` 30, and `colors` gains `categoryA`, `categoryB` and `categoryC` (generic categories: the meaning is the app's own, always paired with a word or a shape, never colour alone).
 - Every state is on the dev-only `/kit-showroom` route.

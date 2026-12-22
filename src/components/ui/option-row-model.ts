@@ -22,13 +22,12 @@ export function optionIndicator(state: OptionState): OptionIndicator {
   }
 }
 
-/** The i18n key of the word a state is named by; `idle` has none. */
-export function optionWordKey(state: OptionState): 'v2.kit.option.chosen' | 'v2.kit.option.right' | 'v2.kit.option.wrong' | null {
+/** The i18n key of the word a state is named by; only right and wrong have one (`chosen` is the radio's checked state). */
+export function optionWordKey(state: OptionState): 'v2.kit.option.right' | 'v2.kit.option.wrong' | null {
   switch (state) {
     case 'idle':
-      return null
     case 'chosen':
-      return 'v2.kit.option.chosen'
+      return null
     case 'right':
       return 'v2.kit.option.right'
     case 'wrong':

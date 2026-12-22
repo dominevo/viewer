@@ -5487,7 +5487,6 @@
         "shareFailed": "Could not share this {{kind}}"
       },
       "option": {
-        "chosen": "Selected",
         "right": "Right",
         "wrong": "Wrong"
       }

@@ -5487,7 +5487,6 @@
         "shareFailed": "Impossibile condividere questo elemento ({{kind}})"
       },
       "option": {
-        "chosen": "Scelta",
         "right": "Giusta",
         "wrong": "Sbagliata"
       }

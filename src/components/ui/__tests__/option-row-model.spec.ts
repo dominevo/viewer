@@ -10,7 +10,7 @@ describe('option row model', () => {
   it('names right and wrong with a word, never by colour alone', () => {
     expect(optionWordKey('right')).toBe('v2.kit.option.right')
     expect(optionWordKey('wrong')).toBe('v2.kit.option.wrong')
-    expect(optionWordKey('chosen')).toBe('v2.kit.option.chosen')
+    expect(optionWordKey('chosen')).toBeNull()
     expect(optionWordKey('idle')).toBeNull()
   })
 
