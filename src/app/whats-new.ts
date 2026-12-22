@@ -34,8 +34,16 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     version: '0.1.206',
     date: '2026-12-22',
     notes: {
-      en: ['The app is ready to get Calendar and Intercom from the hub.'],
-      it: ["L'app è pronta a ricevere Calendario e Interfono dall'hub."],
+      en: [
+        'iPhone device widgets: only the button you press shows as loading.',
+        'iPhone device widgets show the new state sooner after a command.',
+        'The app is ready to get Calendar and Intercom from the hub.',
+      ],
+      it: [
+        'Widget dispositivi su iPhone: in caricamento solo il pulsante premuto.',
+        'Widget dispositivi su iPhone: nuovo stato più rapido dopo un comando.',
+        "L'app è pronta a ricevere Calendario e Interfono dall'hub.",
+      ],
     },
   },
   {
