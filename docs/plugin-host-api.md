@@ -1,8 +1,8 @@
-# Plugin host API (version 21)
+# Plugin host API (version 22)
 
 The contract between the viewer shell and an addon that ships a React Native app (planning#908).
 A change here that is not backwards compatible raises `HOST_API` (`src/plugins/host-registry.ts`).
-Versions 2 to 19 and 21 are additive over 1, and 20 renames one field (see its section): the host accepts bundles declaring `hostApi` 1 to 21 and refuses 22 with
+Versions 2 to 19, 21 and 22 are additive over 1, and 20 renames one field (see its section): the host accepts bundles declaring `hostApi` 1 to 22 and refuses 23 with
 the "update the app" screen; a bundle declaring 10 on a host that only knows 9 is refused the same way. An app
 built for 4 keeps loading on a host at 5. API 4 adds kit exports only (below), no module id; API 5 adds the module id `react-native-webview`.
 
@@ -560,3 +560,36 @@ useKitNetwork(): { kind: 'wifi' | 'cellular' | 'ethernet' | 'other' | 'offline' 
 - `useKitNetwork`: the kind of link this device is on, `null` until the platform answers. No signal strength and no cellular generation are exposed. On the web the kind comes from the browser's connection API where it has one, else `other`; `offline` follows the browser's online state.
 - Theme: `useKitTheme().typography.size` gains `xl` 20, `xxl` 26 and `xxxl` 30, and `colors` gains `categoryA`, `categoryB` and `categoryC` (generic categories: the meaning is the app's own, always paired with a word or a shape, never colour alone).
 - Every state is on the dev-only `/kit-showroom` route.
+
+## Host API 22
+
+API 22 adds no module id: it adds a file store for text (planning#1468). An app that uses it declares `hostApi: 22`; an older viewer lacks the export (detect it by presence). Not for small values: those stay in `useKitStorage`, whose entries are capped by the platform's key-value store.
+
+```
+useKitFiles(namespace: string): KitFiles
+KitFiles = {
+  availability: { available: true, maxFileBytes, maxTotalBytes } | { available: false, why: 'no-scope' | 'no-file-system' | 'invalid-namespace' }
+  write(name, text):  Promise<{ ok: true, bytes } | KitFileFailure>
+  read(name):         Promise<{ ok: true, text, bytes } | { ok: false, reason: 'not-found' } | KitFileFailure>
+  remove(name):       Promise<{ ok: true, existed } | KitFileFailure>
+  list():             Promise<{ ok: true, files: { name, bytes }[] } | KitFileFailure>      // sorted by name
+  usage():            Promise<{ ok: true, usedBytes, limitBytes } | KitFileFailure>
+}
+KitFileFailure =
+  | { ok: false, reason: 'unavailable', why }                        // same `why` as availability
+  | { ok: false, reason: 'invalid-name', why: 'empty' | 'too-long' | 'separator' | 'control-character' | 'reserved-prefix' | 'not-text' }
+  | { ok: false, reason: 'too-large', bytes, limitBytes }            // one file over 1 MiB
+  | { ok: false, reason: 'quota-exceeded', bytes, usedBytes, limitBytes }   // the app would pass 20 MiB (usedBytes excludes the file being replaced)
+  | { ok: false, reason: 'disk-full' }
+  | { ok: false, reason: 'io-error', message }
+KIT_FILE_MAX_BYTES = 1048576, KIT_FILES_MAX_TOTAL_BYTES = 20971520, KIT_FILE_NAME_MAX_BYTES = 80
+```
+
+- Scope: the active hub, the signed-in user and `namespace`, the three `useKitStorage` uses. Two apps, hubs or users never see each other's files. Until the hub and the user are known the store is `unavailable` (`no-scope`); there is no shared fallback.
+- Nothing throws for an expected case; every answer is a value. A failed read is `io-error`, never an empty string; a failed `usage` or `list` is a failure, never 0 bytes or no files; a missing file is `not-found` (and `remove` of a missing file succeeds with `existed: false`). Running out of space is `disk-full`, distinct from `too-large` and `io-error`. Check `ok` before using the rest.
+- Limits are in UTF-8 bytes: 1 MiB per file, 20 MiB per app. A refused write changes nothing; the existing file stays. Writing a file replaces it; only the difference counts against the 20 MiB.
+- Names are refused, never changed: empty, over 80 UTF-8 bytes, containing `/`, `\` or a control character, starting with `.` or `~`, or not valid text. Two names that differ only by case are two files, on every platform.
+- Writes are whole or absent: the text goes to a temporary file in the same folder and is moved over the final name, with the old file kept aside until then (iOS replaces by deleting the destination first, so a plain move is not enough). A crash leaves at most a leftover that is never listed or counted and is cleaned on the next call. Calls on one app run one at a time: two writes of one name end with one whole content, and writes made at once cannot pass 20 MiB together.
+- Where: the app's document directory (`<documents>/kit-files/<hub>/<user>/<namespace>/`), not the cache the system may clear. The folder is NOT excluded from the device backup: the viewer has no way to set that today, so the files are included in the iCloud / device backup.
+- Sign-out and hub removal: like `useKitStorage`, nothing is deleted. Signing out keeps the files for the next sign-in of the same user on that hub; removing a hub from the device does not delete them either (they stay on the device, unreachable until the same hub id and user come back; uninstalling the app removes them).
+- Web: `unavailable` with `why: 'no-file-system'`. The web build has no file system the viewer already uses for this, so there is no web backend.

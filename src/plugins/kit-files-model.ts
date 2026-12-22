@@ -1,0 +1,327 @@
+/**
+ * kit-files-model — the text file store behind `useKitFiles(namespace)` (host API 22, planning#1468).
+ * Pure over a `KitFilesFs` port: names, limits, scoping, the write protocol and every outcome live
+ * here; `kit-files.ts` only maps the port onto `expo-file-system`.
+ *
+ * Layout: `<root>/<hub>/<user>/<namespace>/<file>`, every part written by `diskName` (lower-case
+ * letters, digits, `_`, `-` as they are; anything else, upper case included, as `$` + two lower-case
+ * hex digits). The mapping is one-to-one and has no case-folding collisions, so a case-insensitive
+ * file system never merges two names, and no part can be `.`, `..` or contain a separator.
+ *
+ * A write is `tmp` -> (`final` -> `bak`) -> `final`, because the move of the platform's file system
+ * is not an overwrite everywhere (iOS removes the destination first). A crash leaves, at worst, a
+ * `~`-prefixed leftover: never listed, never counted, and `sweep` restores a `bak` whose final is
+ * gone and deletes the rest. Everything for one directory runs one at a time (`KeyedMutex`), so two
+ * writes of one name end with one whole content and two writes cannot pass the quota together.
+ */
+
+/** One file, in UTF-8 bytes. */
+export const KIT_FILE_MAX_BYTES = 1024 * 1024
+/** One app's (hub, user, namespace) files together, in UTF-8 bytes. */
+export const KIT_FILES_MAX_TOTAL_BYTES = 20 * 1024 * 1024
+/** A file name from the app, in UTF-8 bytes. */
+export const KIT_FILE_NAME_MAX_BYTES = 80
+const NAMESPACE_MAX_BYTES = 40
+const SCOPE_ID_MAX_BYTES = 64
+const TEMP_PREFIX = '~'
+const BACKUP_PREFIX = '~bak.'
+
+/** Who the files belong to — the same two ids `useKitStorage` scopes by. */
+export interface KitFilesScope {
+  readonly serverId: string
+  readonly userId: string
+}
+
+/** What the port reports about one path. */
+export type KitFilesStat = { readonly exists: false } | { readonly exists: true; readonly bytes: number }
+
+/** The file system, as little of it as the store needs. Every method rejects on an I/O failure. */
+export interface KitFilesFs {
+  makeDir: (dir: string) => Promise<void>
+  /** Entry names of a directory; `null` when the directory does not exist. */
+  list: (dir: string) => Promise<readonly string[] | null>
+  stat: (path: string) => Promise<KitFilesStat>
+  writeText: (path: string, text: string) => Promise<void>
+  readText: (path: string) => Promise<string>
+  /** Moves a file; the destination may or may not be replaced, the model never relies on it. */
+  move: (from: string, to: string) => Promise<void>
+  /** Deletes a file; a file that is not there is not an error. */
+  remove: (path: string) => Promise<void>
+}
+
+export type KitFilesUnavailableWhy = 'no-scope' | 'no-file-system' | 'invalid-namespace'
+export type KitFileInvalidNameWhy = 'empty' | 'too-long' | 'separator' | 'control-character' | 'reserved-prefix' | 'not-text'
+
+export type KitFilesAvailability =
+  | { readonly available: true; readonly maxFileBytes: number; readonly maxTotalBytes: number }
+  | { readonly available: false; readonly why: KitFilesUnavailableWhy }
+
+/** An expected refusal or failure; the store never throws for one. */
+export type KitFileFailure =
+  | { readonly ok: false; readonly reason: 'unavailable'; readonly why: KitFilesUnavailableWhy }
+  | { readonly ok: false; readonly reason: 'invalid-name'; readonly why: KitFileInvalidNameWhy }
+  | { readonly ok: false; readonly reason: 'too-large'; readonly bytes: number; readonly limitBytes: number }
+  | { readonly ok: false; readonly reason: 'quota-exceeded'; readonly bytes: number; readonly usedBytes: number; readonly limitBytes: number }
+  | { readonly ok: false; readonly reason: 'disk-full' }
+  | { readonly ok: false; readonly reason: 'io-error'; readonly message: string }
+
+export type KitFileNotFound = { readonly ok: false; readonly reason: 'not-found' }
+
+export type KitFileWriteResult = { readonly ok: true; readonly bytes: number } | KitFileFailure
+export type KitFileReadResult = { readonly ok: true; readonly text: string; readonly bytes: number } | KitFileNotFound | KitFileFailure
+/** `existed` is false when there was nothing to delete: that is a success, the file is gone. */
+export type KitFileRemoveResult = { readonly ok: true; readonly existed: boolean } | KitFileFailure
+export interface KitFileEntry {
+  readonly name: string
+  readonly bytes: number
+}
+export type KitFileListResult = { readonly ok: true; readonly files: readonly KitFileEntry[] } | KitFileFailure
+export type KitFilesUsageResult = { readonly ok: true; readonly usedBytes: number; readonly limitBytes: number } | KitFileFailure
+
+/** What a plugin gets. `availability` first; every call on an unavailable store answers `unavailable`. */
+export interface KitFiles {
+  readonly availability: KitFilesAvailability
+  write: (name: string, text: string) => Promise<KitFileWriteResult>
+  read: (name: string) => Promise<KitFileReadResult>
+  remove: (name: string) => Promise<KitFileRemoveResult>
+  list: () => Promise<KitFileListResult>
+  usage: () => Promise<KitFilesUsageResult>
+}
+
+/** UTF-8 length of a string; a lone surrogate counts as the three bytes of U+FFFD it is written as. */
+export function utf8ByteLength(text: string): number {
+  let bytes = 0
+  for (let i = 0; i < text.length; i += 1) {
+    const unit = text.charCodeAt(i)
+    if (unit < 0x80) bytes += 1
+    else if (unit < 0x800) bytes += 2
+    else if (unit >= 0xd800 && unit <= 0xdbff && i + 1 < text.length && text.charCodeAt(i + 1) >= 0xdc00 && text.charCodeAt(i + 1) <= 0xdfff) {
+      bytes += 4
+      i += 1
+    } else bytes += 3
+  }
+  return bytes
+}
+
+function hasLoneSurrogate(text: string): boolean {
+  for (let i = 0; i < text.length; i += 1) {
+    const unit = text.charCodeAt(i)
+    if (unit >= 0xd800 && unit <= 0xdbff) {
+      const next = text.charCodeAt(i + 1)
+      if (next >= 0xdc00 && next <= 0xdfff) i += 1
+      else return true
+    } else if (unit >= 0xdc00 && unit <= 0xdfff) return true
+  }
+  return false
+}
+
+const HEX = '0123456789abcdef'
+const hexByte = (code: number): string => `${HEX[code >> 4]}${HEX[code & 15]}`
+
+/** A string as one file-system-safe name part; see the module header. `keepDot` is for file names only. */
+export function diskName(text: string, keepDot: boolean): string {
+  let out = ''
+  for (const unit of encodeURIComponent(text).match(/%[0-9A-F]{2}|./g) ?? []) {
+    if (unit.length === 3) out += `$${unit.slice(1).toLowerCase()}`
+    else if (/[a-z0-9_-]/.test(unit) || (keepDot && unit === '.')) out += unit
+    else out += `$${hexByte(unit.charCodeAt(0))}`
+  }
+  return out
+}
+
+/** The text a `diskName` stands for; `null` for an entry this store did not write. */
+export function fromDiskName(name: string): string | null {
+  if (!/^(?:[a-z0-9._-]|\$[0-9a-f]{2})+$/.test(name)) return null
+  try {
+    return decodeURIComponent(name.replace(/\$([0-9a-f]{2})/g, '%$1'))
+  } catch {
+    return null
+  }
+}
+
+/** `null` when the app's file name is acceptable. Refused, never sanitised. */
+export function invalidNameReason(name: string): KitFileInvalidNameWhy | null {
+  if (name === '') return 'empty'
+  if (hasLoneSurrogate(name)) return 'not-text'
+  if (utf8ByteLength(name) > KIT_FILE_NAME_MAX_BYTES) return 'too-long'
+  if (/[/\\]/.test(name)) return 'separator'
+  // eslint-disable-next-line no-control-regex -- control characters are what this refuses
+  if (/[\u0000-\u001f\u007f]/.test(name)) return 'control-character'
+  if (name.startsWith('.') || name.startsWith(TEMP_PREFIX)) return 'reserved-prefix'
+  return null
+}
+
+/** Runs the tasks of one key one after the other; a task that fails never blocks the next. */
+export class KeyedMutex {
+  private readonly tails = new Map<string, Promise<unknown>>()
+  run<T>(key: string, task: () => Promise<T>): Promise<T> {
+    const previous = this.tails.get(key) ?? Promise.resolve()
+    const result = previous.then(task, task)
+    const tail = result.then(
+      () => undefined,
+      () => undefined,
+    )
+    this.tails.set(key, tail)
+    void tail.then(() => {
+      if (this.tails.get(key) === tail) this.tails.delete(key)
+    })
+    return result
+  }
+}
+
+const DISK_FULL = /ENOSPC|no space left|disk full|out of space|not enough space|insufficient storage|NSFileWriteOutOfSpace|\b640\b/i
+
+/** An I/O error as the typed answer: out of space is its own kind. */
+export function classifyIoError(error: unknown): KitFileFailure {
+  const message = error instanceof Error ? error.message : String(error)
+  return DISK_FULL.test(message) ? { ok: false, reason: 'disk-full' } : { ok: false, reason: 'io-error', message }
+}
+
+export interface KitFilesDeps {
+  /** `null` where there is no file system (the web build). */
+  readonly fs: KitFilesFs | null
+  /** The directory every store lives under, with a trailing `/`; `null` where there is none. */
+  readonly root: string | null
+  readonly mutex: KeyedMutex
+}
+
+let tempCounter = 0
+const nextTempName = (): string => {
+  tempCounter += 1
+  return `${TEMP_PREFIX}tmp.${tempCounter.toString(36)}.${Math.random().toString(36).slice(2, 10)}`
+}
+
+function unavailableWhy(deps: KitFilesDeps, scope: KitFilesScope | null, namespace: string): KitFilesUnavailableWhy | null {
+  if (deps.fs === null || deps.root === null) return 'no-file-system'
+  if (scope === null || scope.serverId === '' || scope.userId === '') return 'no-scope'
+  if (hasLoneSurrogate(namespace) || hasLoneSurrogate(scope.serverId) || hasLoneSurrogate(scope.userId)) return 'invalid-namespace'
+  if (namespace === '' || utf8ByteLength(namespace) > NAMESPACE_MAX_BYTES) return 'invalid-namespace'
+  if (utf8ByteLength(scope.serverId) > SCOPE_ID_MAX_BYTES || utf8ByteLength(scope.userId) > SCOPE_ID_MAX_BYTES) return 'no-scope'
+  return null
+}
+
+export function createKitFiles(deps: KitFilesDeps, scope: KitFilesScope | null, namespace: string): KitFiles {
+  const why = unavailableWhy(deps, scope, namespace)
+  const fs = deps.fs
+  if (why !== null || fs === null || deps.root === null || scope === null) {
+    const reason: KitFilesUnavailableWhy = why ?? 'no-file-system'
+    const refused = async (): Promise<KitFileFailure> => ({ ok: false, reason: 'unavailable', why: reason })
+    return { availability: { available: false, why: reason }, write: refused, read: async () => refused(), remove: refused, list: refused, usage: refused }
+  }
+  const dir = `${deps.root}${diskName(scope.serverId, false)}/${diskName(scope.userId, false)}/${diskName(namespace, false)}/`
+  const pathOf = (name: string): string => `${dir}${diskName(name, true)}`
+  const serial = <T>(task: () => Promise<T>): Promise<T> => deps.mutex.run(dir, task)
+
+  /** Deletes the leftovers of a crash and restores a backup whose file is gone. Best effort: a leftover is never listed or counted. */
+  const sweep = async (): Promise<void> => {
+    const entries = await fs.list(dir)
+    if (entries === null) return
+    const present = new Set(entries)
+    for (const entry of entries) {
+      if (!entry.startsWith(TEMP_PREFIX)) continue
+      try {
+        if (entry.startsWith(BACKUP_PREFIX) && !present.has(entry.slice(BACKUP_PREFIX.length))) {
+          await fs.move(`${dir}${entry}`, `${dir}${entry.slice(BACKUP_PREFIX.length)}`)
+        } else await fs.remove(`${dir}${entry}`)
+      } catch {
+        // kept for the next operation to retry; it is invisible until then
+      }
+    }
+  }
+
+  const scan = async (): Promise<readonly KitFileEntry[]> => {
+    await sweep()
+    const entries = (await fs.list(dir)) ?? []
+    const files: KitFileEntry[] = []
+    for (const entry of entries) {
+      const name = entry.startsWith(TEMP_PREFIX) ? null : fromDiskName(entry)
+      // only what `write` could have written: an entry another tool left is not ours to list or count
+      if (name === null || diskName(name, true) !== entry || invalidNameReason(name) !== null) continue
+      const info = await fs.stat(`${dir}${entry}`)
+      if (info.exists) files.push({ name, bytes: info.bytes })
+    }
+    return files.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+  }
+
+  const guarded = async <T>(task: () => Promise<T>): Promise<T | KitFileFailure> => {
+    try {
+      return await task()
+    } catch (error) {
+      return classifyIoError(error)
+    }
+  }
+
+  const write = async (name: string, text: string): Promise<KitFileWriteResult> => {
+    const invalid = invalidNameReason(name)
+    if (invalid !== null) return { ok: false, reason: 'invalid-name', why: invalid }
+    const bytes = utf8ByteLength(text)
+    if (bytes > KIT_FILE_MAX_BYTES) return { ok: false, reason: 'too-large', bytes, limitBytes: KIT_FILE_MAX_BYTES }
+    return serial(() =>
+      guarded(async (): Promise<KitFileWriteResult> => {
+        const files = await scan()
+        const usedBytes = files.filter((f) => f.name !== name).reduce((sum, f) => sum + f.bytes, 0)
+        if (usedBytes + bytes > KIT_FILES_MAX_TOTAL_BYTES) {
+          return { ok: false, reason: 'quota-exceeded', bytes, usedBytes, limitBytes: KIT_FILES_MAX_TOTAL_BYTES }
+        }
+        await fs.makeDir(dir)
+        const finalPath = pathOf(name)
+        const tempPath = `${dir}${nextTempName()}`
+        const backupPath = `${dir}${BACKUP_PREFIX}${diskName(name, true)}`
+        try {
+          await fs.writeText(tempPath, text)
+          const existing = await fs.stat(finalPath)
+          if (existing.exists) await fs.move(finalPath, backupPath)
+          try {
+            await fs.move(tempPath, finalPath)
+          } catch (error) {
+            if (existing.exists) await fs.move(backupPath, finalPath).catch(() => undefined)
+            throw error
+          }
+        } catch (error) {
+          await fs.remove(tempPath).catch(() => undefined)
+          throw error
+        }
+        await fs.remove(backupPath).catch(() => undefined)
+        return { ok: true, bytes }
+      }),
+    )
+  }
+
+  const read = async (name: string): Promise<KitFileReadResult> => {
+    const invalid = invalidNameReason(name)
+    if (invalid !== null) return { ok: false, reason: 'invalid-name', why: invalid }
+    return serial(() =>
+      guarded(async (): Promise<KitFileReadResult> => {
+        let info = await fs.stat(pathOf(name))
+        if (!info.exists) {
+          await sweep()
+          info = await fs.stat(pathOf(name))
+        }
+        if (!info.exists) return { ok: false, reason: 'not-found' }
+        return { ok: true, text: await fs.readText(pathOf(name)), bytes: info.bytes }
+      }),
+    )
+  }
+
+  const remove = async (name: string): Promise<KitFileRemoveResult> => {
+    const invalid = invalidNameReason(name)
+    if (invalid !== null) return { ok: false, reason: 'invalid-name', why: invalid }
+    return serial(() =>
+      guarded(async (): Promise<KitFileRemoveResult> => {
+        await sweep()
+        const info = await fs.stat(pathOf(name))
+        if (info.exists) await fs.remove(pathOf(name))
+        return { ok: true, existed: info.exists }
+      }),
+    )
+  }
+
+  const list = async (): Promise<KitFileListResult> => serial(() => guarded(async (): Promise<KitFileListResult> => ({ ok: true, files: await scan() })))
+
+  const usage = async (): Promise<KitFilesUsageResult> =>
+    serial(() =>
+      guarded(async (): Promise<KitFilesUsageResult> => ({ ok: true, usedBytes: (await scan()).reduce((sum, f) => sum + f.bytes, 0), limitBytes: KIT_FILES_MAX_TOTAL_BYTES })),
+    )
+
+  return { availability: { available: true, maxFileBytes: KIT_FILE_MAX_BYTES, maxTotalBytes: KIT_FILES_MAX_TOTAL_BYTES }, write, read, remove, list, usage }
+}

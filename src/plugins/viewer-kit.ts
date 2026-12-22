@@ -291,3 +291,22 @@ export const kitOrientation = {
     }
   },
 } as const
+// Host API 22: a file store for text, per app, hub and user (planning#1468).
+export { useKitFiles } from './kit-files.js'
+export {
+  KIT_FILE_MAX_BYTES,
+  KIT_FILES_MAX_TOTAL_BYTES,
+  KIT_FILE_NAME_MAX_BYTES,
+  type KitFiles,
+  type KitFilesAvailability,
+  type KitFilesUnavailableWhy,
+  type KitFileInvalidNameWhy,
+  type KitFileFailure,
+  type KitFileNotFound,
+  type KitFileWriteResult,
+  type KitFileReadResult,
+  type KitFileRemoveResult,
+  type KitFileEntry,
+  type KitFileListResult,
+  type KitFilesUsageResult,
+} from './kit-files-model.js'

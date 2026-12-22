@@ -41,8 +41,10 @@ function directoryOf(fileUri: string): string {
   return fileUri.slice(0, fileUri.lastIndexOf('/') + 1)
 }
 
-export function getInfoAsync(fileUri: string): Promise<{ exists: boolean; uri: string }> {
-  return Promise.resolve({ exists: files.has(fileUri), uri: fileUri })
+export function getInfoAsync(fileUri: string): Promise<{ exists: boolean; uri: string; isDirectory: boolean; size: number }> {
+  const text = files.get(fileUri)
+  const directory = directories.has(fileUri.endsWith('/') ? fileUri : `${fileUri}/`)
+  return Promise.resolve({ exists: text !== undefined || directory, uri: fileUri, isDirectory: text === undefined && directory, size: text === undefined ? 0 : new TextEncoder().encode(text).length })
 }
 
 export function readAsStringAsync(fileUri: string): Promise<string> {

@@ -64,7 +64,7 @@ describe('viewer-kit contract', () => {
     expect(kit).toContain("export { DeviceControls, DeviceEvents,")
     expect(doc).toContain('DeviceControls(props: { deviceId: number })')
     expect(doc).toContain('DeviceEvents(props: { deviceId: number; limit?: number })')
-    expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (10|11|12|13|14|15|16|17|18|19|20|21)/)
+    expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (10|11|12|13|14|15|16|17|18|19|20|21|22)/)
   })
 
   it('exports useKitIsAdmin over the hub-confirmed role and SettingsSchemaForm, and the doc names both (additive: added to host API 2 without a bump)', () => {
@@ -74,7 +74,7 @@ describe('viewer-kit contract', () => {
     expect(kit).toContain("export { SettingsSchemaForm,")
     expect(doc).toContain('useKitIsAdmin(): boolean')
     expect(doc).toContain('SettingsSchemaForm(props: { addonId: string; cap: string; scope?')
-    expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (10|11|12|13|14|15|16|17|18|19|20|21)/)
+    expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (10|11|12|13|14|15|16|17|18|19|20|21|22)/)
   })
 
   it('API 4 exports AppSections, the section toolbar split, the DataList table additions, and the doc names each', () => {
@@ -98,12 +98,12 @@ describe('viewer-kit contract', () => {
       expect(kit).toMatch(new RegExp(`export \\{ ${name},`))
       expect(doc).toMatch(new RegExp(`${name}(<T>)?\\(`))
     }
-    expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (10|11|12|13|14|15|16|17|18|19|20|21)/)
+    expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (10|11|12|13|14|15|16|17|18|19|20|21|22)/)
   })
 
   it('API 6 widens the kit additively and the doc names each addition', () => {
     const doc = read('../../../docs/plugin-host-api.md')
-    expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (10|11|12|13|14|15|16|17|18|19|20|21)/)
+    expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (10|11|12|13|14|15|16|17|18|19|20|21|22)/)
     expect(doc).toMatch(/## Host API 6/)
     for (const name of ['mediaType?', 'icon?: string', 'logo?: ReactNode', "note?: string", "'boolean'", "'select'", "'note'"]) {
       expect(doc).toContain(name)
@@ -115,7 +115,7 @@ describe('viewer-kit contract', () => {
   it('API 7 exports the timeline core and the media hand-over, and the doc names each', () => {
     const kit = read('../viewer-kit.ts')
     const doc = read('../../../docs/plugin-host-api.md')
-    expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (10|11|12|13|14|15|16|17|18|19|20|21)/)
+    expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (10|11|12|13|14|15|16|17|18|19|20|21|22)/)
     expect(kit).toMatch(/export \{ Timeline,[^}]*TimelineProps[^}]*\} from '..\/components\/camera\/theater\/core\/Timeline.js'/)
     expect(kit).toMatch(/export type \{ TimelineItem,/)
     expect(kit).toMatch(/export \{ useMediaDownload,/)
@@ -150,7 +150,7 @@ describe('host API 9 (planning#1247)', () => {
   const doc = read('../../../docs/plugin-host-api.md')
 
   it('has its section in the doc, and the host is at least 9', () => {
-    expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (9|10|11|12|13|14|15|16|17|18|19|20|21)/)
+    expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (9|10|11|12|13|14|15|16|17|18|19|20|21|22)/)
     expect(doc).toContain('## Host API 9')
   })
 
@@ -177,7 +177,7 @@ describe('host API 10 (planning#1252)', () => {
   const doc = read('../../../docs/plugin-host-api.md')
 
   it('is advertised: the host says at least 10 and the doc has the section', () => {
-    expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (10|11|12|13|14|15|16|17|18|19|20|21)/)
+    expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (10|11|12|13|14|15|16|17|18|19|20|21|22)/)
     expect(doc).toContain('## Host API 10')
   })
 
@@ -209,7 +209,7 @@ describe('host API 10 additions without a bump (planning#1198)', () => {
   })
 
   it('stays at host API 10: the additions are detected by presence, so an older plugin is untouched', () => {
-    expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (10|11|12|13|14|15|16|17|18|19|20|21)/)
+    expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (10|11|12|13|14|15|16|17|18|19|20|21|22)/)
     expect(doc).toContain('no version bump')
   })
 })
@@ -219,7 +219,7 @@ describe('host API 11 (planning#1264)', () => {
   const doc = read('../../../docs/plugin-host-api.md')
 
   it('is advertised: the host says 11 and the doc has the section', () => {
-    expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (11|12|13|14|15|16|17|18|19|20|21)/)
+    expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (11|12|13|14|15|16|17|18|19|20|21|22)/)
     expect(doc).toContain('## Host API 11')
     const current = read('../host-registry.ts').match(/export const HOST_API = (\d+)/)?.[1]
     expect(doc).toContain(`(version ${current})`)
@@ -236,7 +236,7 @@ describe('host API 12 (planning#1270)', () => {
   const doc = read('../../../docs/plugin-host-api.md')
 
   it('is advertised: the host is at least 12 and the doc has the section', () => {
-    expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (12|13|14|15|16|17|18|19|20|21)/)
+    expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (12|13|14|15|16|17|18|19|20|21|22)/)
     expect(doc).toContain('## Host API 12')
   })
 
@@ -249,7 +249,7 @@ describe('host API 13 (planning#1268)', () => {
   const doc = read('../../../docs/plugin-host-api.md')
 
   it('is advertised: the host says 13, the doc has the section and the kit exports KitScreenScroll', () => {
-    expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (13|14|15|16|17|18|19|20|21)/)
+    expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (13|14|15|16|17|18|19|20|21|22)/)
     expect(doc).toContain('## Host API 13')
     expect(read('../viewer-kit.ts')).toContain('KitScreenScroll')
   })
@@ -259,7 +259,7 @@ describe('host API 14 (planning#1093 S3)', () => {
   const doc = read('../../../docs/plugin-host-api.md')
 
   it('is advertised: the host says 14, the doc has the section and the kit exports Selector', () => {
-    expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (14|15|16|17|18|19|20|21)/)
+    expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (14|15|16|17|18|19|20|21|22)/)
     expect(doc).toContain('## Host API 14')
     expect(read('../viewer-kit.ts')).toMatch(/export \{ Selector,[^}]*\} from '..\/components\/ui\/selector\/index.js'/)
   })
@@ -273,7 +273,7 @@ describe('host API 15 (planning#1264)', () => {
   const doc = read('../../../docs/plugin-host-api.md')
 
   it('is advertised: the host says 15, the doc has the section, the kit exports useKitSharedFiles', () => {
-    expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (15|16|17|18|19|20|21)/)
+    expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (15|16|17|18|19|20|21|22)/)
     expect(doc).toContain('## Host API 15')
     expect(doc).toContain("useKitSharedFiles(inboxId: string | null): { files: readonly KitPickedFile[]; status: 'loading' | 'ready' | 'gone' }")
     expect(read('../viewer-kit.ts')).toMatch(/export \{ useKitSharedFiles,[^}]*\} from '.\/kit-shared-files.js'/)
@@ -289,7 +289,7 @@ describe('host API 16 (planning#1288)', () => {
   const doc = read('../../../docs/plugin-host-api.md')
 
   it('is advertised: the doc has the section, the kit exports useKitShareMedia', () => {
-    expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (16|17|18|19|20|21)/)
+    expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (16|17|18|19|20|21|22)/)
     expect(doc).toContain('## Host API 16')
     expect(doc).toContain("useKitShareMedia(): { share(request: { url: string; fileName?: string; mimeType?: string }): Promise<'shared' | 'downloaded' | 'failed'> }")
     expect(read('../viewer-kit.ts')).toMatch(/export \{ useKitShareMedia,[^}]*\} from '.\/kit-share-media.js'/)
@@ -309,7 +309,7 @@ describe('host API 17 (planning#1292)', () => {
   const doc = read('../../../docs/plugin-host-api.md')
 
   it('is advertised: the host says 17, the doc has the section, the kit exports useKitSendTestCall', () => {
-    expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (17|18|19|20|21)/)
+    expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (17|18|19|20|21|22)/)
     expect(doc).toContain('## Host API 17')
     expect(doc).toContain('useKitSendTestCall(): { send(input: KitTestCallInput): Promise<KitTestCallResult> }')
     expect(read('../viewer-kit.ts')).toMatch(/export \{ useKitSendTestCall,[^}]*\} from '.\/kit-test-call.js'/)
@@ -320,7 +320,7 @@ describe('host API 18 (planning#1292)', () => {
   const doc = read('../../../docs/plugin-host-api.md')
 
   it('is documented and still accepted by the host', () => {
-    expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (18|19|20|21)/)
+    expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (18|19|20|21|22)/)
     expect(doc).toContain('## Host API 18')
   })
 
@@ -337,7 +337,7 @@ describe('host API 19 (planning#1289)', () => {
   const doc = read('../../../docs/plugin-host-api.md')
 
   it('is advertised: the host says 19, the doc has the section', () => {
-    expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (19|20|21)/)
+    expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (19|20|21|22)/)
     expect(doc).toContain('## Host API 19')
   })
 
@@ -359,7 +359,7 @@ describe('host API 20 (planning#1259)', () => {
   const doc = read('../../../docs/plugin-host-api.md')
 
   it('the test push names a groupId, and the bucket names are gone from the kit and the doc', () => {
-    expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (20|21)/)
+    expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (20|21|22)/)
     expect(doc).toContain('## Host API 20')
     expect(read('../kit-push.ts')).toContain('readonly groupId?: string')
     expect(doc).toContain('groupId?: string')
@@ -373,9 +373,9 @@ describe('host API 21 (planning#1468)', () => {
   const kit = read('../viewer-kit.ts')
 
   it('is advertised: the host says 21, the doc has the section and the new bounds', () => {
-    expect(read('../host-registry.ts')).toMatch(/export const HOST_API = 21/)
-    expect(doc).toContain('# Plugin host API (version 21)')
-    expect(doc).toContain('accepts bundles declaring `hostApi` 1 to 21 and refuses 22 with')
+    expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (21|22)/)
+    expect(doc).toContain('# Plugin host API (version 22)')
+    expect(doc).toContain('accepts bundles declaring `hostApi` 1 to 22 and refuses 23 with')
     expect(doc).toContain('## Host API 21')
   })
 
@@ -394,5 +394,23 @@ describe('host API 21 (planning#1468)', () => {
     const tokens = read('../../theme/tokens.ts')
     for (const name of ['categoryA', 'categoryB', 'categoryC']) expect(tokens).toContain(name)
     expect(tokens).toContain('xl: 20, xxl: 26, xxxl: 30')
+  })
+})
+
+describe('host API 22 (planning#1468)', () => {
+  const doc = read('../../../docs/plugin-host-api.md')
+  const kit = read('../viewer-kit.ts')
+
+  it('is advertised: the host says 22, the doc has the section and the new bounds', () => {
+    expect(read('../host-registry.ts')).toMatch(/export const HOST_API = 22/)
+    expect(doc).toContain('# Plugin host API (version 22)')
+    expect(doc).toContain('accepts bundles declaring `hostApi` 1 to 22 and refuses 23 with')
+    expect(doc).toContain('## Host API 22')
+  })
+
+  it('exports the file store and its limits, and the doc names each', () => {
+    expect(kit).toMatch(/export \{ useKitFiles \} from '.\/kit-files.js'/)
+    for (const name of ['KIT_FILE_MAX_BYTES', 'KIT_FILES_MAX_TOTAL_BYTES', 'KitFileFailure', 'KitFileReadResult']) expect(kit).toContain(name)
+    for (const name of ['useKitFiles', 'quota-exceeded', 'disk-full', 'no-file-system', 'KIT_FILE_MAX_BYTES']) expect(doc).toContain(name)
   })
 })
