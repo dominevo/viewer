@@ -134,6 +134,32 @@ final class LevelDesignsReadTests: XCTestCase {
     XCTAssertEqual(Set(cache.load(slot: "hub-a").keys), [102])
   }
 
+  func testARefreshDoesNotOverwriteWhatAnotherWidgetStoredDuringItsNetworkCall() async throws {
+    let cache = LevelDesignCache(directory: directory)
+    let older = try XCTUnwrap(LevelDesignsWire.whole(try whole(101, "v1"), id: 101, version: "v1"))
+    let newer = try XCTUnwrap(LevelDesignsWire.whole(try whole(101, "v2"), id: 101, version: "v2"))
+    let readAt = Date(timeIntervalSince1970: 2_000_000)
+    cache.save(slot: "hub-a", designs: [101: newer], now: readAt.addingTimeInterval(5))
+    cache.save(slot: "hub-a", designs: [101: older], readAt: readAt, now: readAt.addingTimeInterval(9))
+    XCTAssertEqual(cache.load(slot: "hub-a")[101]?.version, "v2")
+    cache.save(slot: "hub-a", designs: [:], removed: [101], readAt: readAt, now: readAt.addingTimeInterval(9))
+    XCTAssertEqual(cache.load(slot: "hub-a")[101]?.version, "v2")
+  }
+
+  func testAFailedCacheWriteIsLoggedWithCountsOnly() async throws {
+    let store = PushKitLogStore(directory: directory.appendingPathComponent("log"), maxEntries: 50, flushInterval: 60)
+    let log = PushKitLog(subsystem: "test", source: "test", store: store)
+    try FileManager.default.createDirectory(
+      at: directory.appendingPathComponent(LevelDesignCache.fileName), withIntermediateDirectories: true)
+    let cache = LevelDesignCache(directory: directory)
+    let design = try XCTUnwrap(LevelDesignsWire.whole(try whole(101, "v1"), id: 101, version: "v1"))
+    cache.save(slot: "hub-a", designs: [101: design], log: log)
+    store.flush()
+    let lines = store.readLogs(source: "test")
+    XCTAssertEqual(lines.map(\.message), ["level designs not saved"])
+    XCTAssertEqual(lines.first?.metadata?["devices"], "1")
+  }
+
   func testAnUnansweredBatchLogsItsReasonWithoutHostOrNames() async throws {
     let store = PushKitLogStore(directory: directory.appendingPathComponent("log"), maxEntries: 50, flushInterval: 60)
     let log = PushKitLog(subsystem: "test", source: "test", store: store)

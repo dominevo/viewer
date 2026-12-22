@@ -82,9 +82,6 @@ describe('a device link that arms a confirmation', () => {
     expect(takeDeviceCardConfirm(104)).toBeNull()
     expect(takeDeviceCardConfirm(103)).toBe('garage-close')
     expect(takeDeviceCardConfirm(103)).toBeNull()
-    armDeviceCardConfirm(103, 'garage-close')
-    parkDeviceCard()
-    expect(takeDeviceCardConfirm(103)).toBe('garage-close')
   })
 
   it('arms nothing for a plain or unknown link, or for a card that is not the held one', () => {
@@ -104,13 +101,17 @@ describe('a device link that arms a confirmation', () => {
     expect(takeDeviceCardConfirm(103)).toBeNull()
   })
 
-  it('keeps an untaken prompt when the same card is presented again, and drops it for another device', () => {
+  it('drops an untaken prompt on park and on any present, so a later plain open never shows it', () => {
     presentDeviceCard({ deviceId: 103, deviceName: 'Garage', deviceType: 'cover' })
     armDeviceCardConfirm(103, 'unlock')
-    presentDeviceCard({ deviceId: 103, deviceName: 'Garage door', deviceType: 'cover' })
-    expect(peekDeviceCardConfirm(103)).toBe('unlock')
-    presentDeviceCard({ deviceId: 104, deviceName: 'Hall', deviceType: 'switch' })
+    parkDeviceCard()
     expect(peekDeviceCardConfirm(103)).toBeNull()
+    presentDeviceCard({ deviceId: 103, deviceName: 'Garage', deviceType: 'cover' })
+    expect(takeDeviceCardConfirm(103)).toBeNull()
+    armDeviceCardConfirm(103, 'unlock')
+    presentDeviceCard({ deviceId: 103, deviceName: 'Garage door', deviceType: 'cover' })
+    expect(peekDeviceCardConfirm(103)).toBeNull()
+    presentDeviceCard({ deviceId: 104, deviceName: 'Hall', deviceType: 'switch' })
     expect(peekDeviceCardConfirm(104)).toBeNull()
   })
 

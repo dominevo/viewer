@@ -125,26 +125,40 @@ public struct LevelDesignCache {
   private static let stampKey = "cachedAt"
 
   /// Merge this widget's designs into the hub's section (each as the raw entry it came as, stamped `now`), drop `removed`, and
-  /// prune what no widget has asked for within `retention`. Other widgets' designs of the same hub are never touched. The
-  /// read-modify-write runs under a file coordinator, so two refreshes writing at once do not lose each other's entries. A
-  /// write that fails costs the next refresh a full answer, nothing else.
-  public func save(slot: String, designs: [Int: LevelDesign], removed: Set<Int> = [], now: Date = Date()) {
+  /// prune what no widget has asked for within `retention`. Other widgets' designs of the same hub are never touched, and
+  /// neither is an entry another widget stored after `readAt` (the moment this refresh read the cache): it is newer than what
+  /// this refresh holds. The read-modify-write runs under a file coordinator, so two refreshes writing at once do not lose
+  /// each other's entries. A write that fails costs the next refresh a full answer, nothing else; it is logged, counts only.
+  public func save(
+    slot: String, designs: [Int: LevelDesign], removed: Set<Int> = [], readAt: Date? = nil, now: Date = Date(),
+    log: PushKitLog? = nil
+  ) {
     var error: NSError?
+    var failure: String?
     NSFileCoordinator().coordinate(writingItemAt: url, options: .forMerging, error: &error) { target in
       var root = self.read()
       var section = root[slot] ?? [:]
-      for (id, design) in designs {
+      func newerThanRead(_ id: Int) -> Bool {
+        guard let readAt, let stamp = section[String(id)]?[Self.stampKey] as? Double else { return false }
+        return stamp > readAt.timeIntervalSince1970
+      }
+      for (id, design) in designs where !newerThanRead(id) {
         var entry = design.raw
         entry[Self.stampKey] = now.timeIntervalSince1970
         section[String(id)] = entry
       }
-      for id in removed { section[String(id)] = nil }
+      for id in removed where !newerThanRead(id) { section[String(id)] = nil }
       let oldest = now.timeIntervalSince1970 - Self.retention
       section = section.filter { ($0.value[Self.stampKey] as? Double ?? now.timeIntervalSince1970) >= oldest }
       root[slot] = section
-      guard let data = try? JSONSerialization.data(withJSONObject: root) else { return }
-      try? data.write(to: target, options: .atomic)
+      guard let data = try? JSONSerialization.data(withJSONObject: root) else {
+        failure = "serialize"
+        return
+      }
+      do { try data.write(to: target, options: .atomic) } catch { failure = "write" }
     }
+    if error != nil { failure = "coordinate" }
+    if let failure { log?.warning("level designs not saved", ["reason": failure, "devices": String(designs.count)]) }
   }
 }
 
@@ -156,6 +170,7 @@ public enum LevelDesignsRead {
     credentials: ApiCredentials?, deviceIds: [Int], slot: String, cache: LevelDesignCache?, http: HTTPSending = URLSessionHTTP(),
     languages: [String] = Locale.preferredLanguages, log: PushKitLog? = nil
   ) async -> [Int: LevelDesign] {
+    let readAt = Date()
     var held = cache?.load(slot: slot) ?? [:]
     guard let credentials, !credentials.isExpired(at: Date()) else { return held.filter { deviceIds.contains($0.key) } }
     let locale = WatchTilesWire.locale(preferredLanguages: languages)
@@ -168,7 +183,7 @@ public enum LevelDesignsRead {
       gone.formUnion(answer.unavailable)
     }
     let kept = held.filter { deviceIds.contains($0.key) }
-    cache?.save(slot: slot, designs: kept, removed: gone)
+    cache?.save(slot: slot, designs: kept, removed: gone, readAt: readAt, log: log)
     return kept
   }
 

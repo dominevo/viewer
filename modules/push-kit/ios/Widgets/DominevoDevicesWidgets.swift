@@ -116,14 +116,17 @@ struct ContainerQuery: EntityQuery {
   /// The server of the widget being configured: the container list is the one of that server.
   @IntentParameterDependency<DeviceWidgetIntent>(\.$server) var single
   @IntentParameterDependency<DevicesWidgetIntent>(\.$server) var multiple
+  @IntentParameterDependency<DevicesListWidgetIntent>(\.$server) var list
+
+  private var server: String? { single?.server.id ?? multiple?.server.id ?? list?.server.id }
 
   func entities(for identifiers: [String]) async throws -> [ContainerEntity] {
-    let known = await DevicePicker.containers(server: single?.server.id ?? multiple?.server.id)
+    let known = await DevicePicker.containers(server: server)
     return identifiers.map { id in known.first { $0.id == id } ?? ContainerEntity(id: id) }
   }
 
   func suggestedEntities() async throws -> [ContainerEntity] {
-    await DevicePicker.containers(server: single?.server.id ?? multiple?.server.id)
+    await DevicePicker.containers(server: server)
   }
 }
 
@@ -189,12 +192,14 @@ struct DeviceQuery: EntityQuery, EntityStringQuery {
   /// The container the widget being configured narrows to: the Device widget's and the Devices widgets' own.
   @IntentParameterDependency<DeviceWidgetIntent>(\.$container) var single
   @IntentParameterDependency<DevicesWidgetIntent>(\.$container) var multiple
+  @IntentParameterDependency<DevicesListWidgetIntent>(\.$container) var list
 
   @IntentParameterDependency<DeviceWidgetIntent>(\.$server) var singleServer
   @IntentParameterDependency<DevicesWidgetIntent>(\.$server) var multipleServer
+  @IntentParameterDependency<DevicesListWidgetIntent>(\.$server) var listServer
 
-  private var container: ContainerEntity? { single?.container ?? multiple?.container }
-  private var server: String? { singleServer?.server.id ?? multipleServer?.server.id }
+  private var container: ContainerEntity? { single?.container ?? multiple?.container ?? list?.container }
+  private var server: String? { singleServer?.server.id ?? multipleServer?.server.id ?? listServer?.server.id }
 
   /// Every picked id comes back, named when a list of the hub it was picked on knows it and by its id otherwise. Each pick
   /// names its own hub (`<slot>:<id>`), so widgets of two servers resolve against their own lists.

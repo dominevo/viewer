@@ -42,8 +42,8 @@ export function presentDeviceCard(input: DeviceCardPresent): void {
     deviceId: input.deviceId,
     deviceName: input.deviceName,
     deviceType: input.deviceType,
-    // Presenting the same device again (its name or type changed) keeps a prompt nobody took yet.
-    confirm: session?.deviceId === input.deviceId ? session.confirm : null,
+    // A prompt belongs to the link that armed it, after this present: a plain open never inherits one.
+    confirm: null,
     phase: 'open',
   }
   emit()
@@ -56,7 +56,7 @@ export function parkDeviceCard(): void {
     deviceId: session.deviceId,
     deviceName: session.deviceName,
     deviceType: session.deviceType,
-    confirm: session.confirm,
+    confirm: null,
     phase: 'parked',
   }
   resetDeviceEmbedClock()
