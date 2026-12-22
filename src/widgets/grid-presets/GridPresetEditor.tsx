@@ -10,12 +10,11 @@ import { useTranslation } from 'react-i18next'
 import { ScreenHeader, type HeaderAction } from '../../components/ScreenHeader.js'
 import { DeviceValueSheet } from '../../components/device-value-picker/DeviceValueSheet.js'
 import { Button } from '../../components/ui/Button.js'
-import { useConfirm } from '../../components/ui/confirm.js'
+import { useConfirm, usePrompt } from '../../components/ui/confirm.js'
 import { KitScreenScroll } from '../../components/ui/KitScreenScroll.js'
 import { Row } from '../../components/ui/Row.js'
 import { Section } from '../../components/ui/Section.js'
 import { SegmentedControl } from '../../components/ui/SegmentedControl.js'
-import { TextField } from '../../components/ui/TextField.js'
 import { useRegisterUnsavedChanges } from '../../hooks/unsaved-changes-guard.js'
 import { useLeaveGuard } from '../../hooks/use-leave-guard.js'
 import { Check } from '../../lib/icons.js'
@@ -45,12 +44,12 @@ import { GRID_PRESET_LABEL_MAX, GRID_PRESET_NAME_MAX } from './grid-preset-rules
 import { outcomeOf, refusalOutcome, type RefusalOutcome } from './grid-preset-refusals.js'
 import type { GridPreset, GridPresetDensity, GridPresetDraft, GridPresetFamily } from './grid-preset-types.js'
 import { GridPreview } from './GridPreview.js'
-import { useGridTiles, useReloadGridPreset, useSaveGridPreset } from './use-grid-presets.js'
+import { useConfirmedDeleteGridPreset, useGridTiles, useReloadGridPreset, useSaveGridPreset } from './use-grid-presets.js'
 
 const FAMILIES: readonly GridPresetFamily[] = ['medium', 'large']
 const DENSITIES: readonly GridPresetDensity[] = ['compact', 'extended']
 
-type Problem = RefusalOutcome | { readonly kind: 'error' }
+type Problem = RefusalOutcome | { readonly kind: 'error'; readonly key?: string }
 
 export interface GridPresetEditorProps {
   /** The preset being edited; `null` creates a new one. */
@@ -65,6 +64,8 @@ export function GridPresetEditor({ initial, onClose }: GridPresetEditorProps): R
   const confirm = useConfirm()
   const save = useSaveGridPreset()
   const reload = useReloadGridPreset()
+  const prompt = usePrompt()
+  const deleteWithConfirm = useConfirmedDeleteGridPreset()
   const [stored, setStored] = useState<GridPreset | null>(initial)
   const [saved, setSaved] = useState<GridPresetDraft>(() => (initial === null ? NEW_DRAFT : draftOf(initial)))
   const [draft, setDraft] = useState<GridPresetDraft>(saved)
@@ -76,14 +77,18 @@ export function GridPresetEditor({ initial, onClose }: GridPresetEditorProps): R
   const dirty = isDirty(draft, saved)
   const blocker = saveBlocker(draft)
   useRegisterUnsavedChanges(dirty)
-  const leave = useLeaveGuard(dirty, () =>
+  const askDiscard = (): Promise<boolean> =>
     confirm({
       title: t('v2.gridPresets.editor.discardTitle'),
       message: t('v2.gridPresets.editor.discardMessage'),
       confirmLabel: t('v2.gridPresets.editor.discardConfirm'),
       destructive: true,
-    }),
-  )
+    })
+  // The system back and a swipe are held by the guard and asked there; the header's own Cancel asks here.
+  const leave = useLeaveGuard(dirty, askDiscard)
+  const cancel = async (): Promise<void> => {
+    if (!dirty || (await askDiscard())) leave(onClose)
+  }
 
   const selectedCell = selected === null ? undefined : cellStartingAt(draft.cells, selected)
   const nameOf = (deviceId: number): string => tiles.get(deviceId)?.name ?? t('v2.gridPresets.editor.unknownDevice')
@@ -157,6 +162,37 @@ export function GridPresetEditor({ initial, onClose }: GridPresetEditorProps): R
     setSelected(slot)
   }
 
+  const editName = async (): Promise<void> => {
+    const answer = await prompt({
+      title: t('v2.gridPresets.editor.name'),
+      initialValue: draft.name,
+      submitLabel: t('v2.gridPresets.editor.done'),
+    })
+    if (answer !== null) setDraft(setName(draft, answer))
+  }
+
+  const editLabel = async (slot: number, deviceName: string, current: string | undefined): Promise<void> => {
+    const answer = await prompt({
+      title: t('v2.gridPresets.editor.label'),
+      message: t('v2.gridPresets.editor.labelPrompt', { name: deviceName }),
+      placeholder: deviceName,
+      initialValue: current ?? '',
+      submitLabel: t('v2.gridPresets.editor.done'),
+    })
+    if (answer !== null) setDraft(setLabel(draft, slot, answer))
+  }
+
+  const deleteGrid = async (): Promise<void> => {
+    if (stored === null) return
+    try {
+      const outcome = await deleteWithConfirm({ id: stored.id, name: stored.name })
+      if (outcome === 'deleted') leave(onClose)
+      else if (outcome === 'not-found') setProblem(refusalOutcome('not-found', undefined, shape))
+    } catch {
+      setProblem({ kind: 'error', key: 'v2.gridPresets.error.delete' })
+    }
+  }
+
   const actions: readonly HeaderAction[] = [
     {
       id: 'save',
@@ -172,15 +208,17 @@ export function GridPresetEditor({ initial, onClose }: GridPresetEditorProps): R
 
   return (
     <>
-      <ScreenHeader title={t('v2.gridPresets.editor.title')} onBack={() => leave(onClose)} actions={actions} />
+      <ScreenHeader title={t('v2.gridPresets.editor.title')} onBack={() => void cancel()} actions={actions} />
       <KitScreenScroll contentContainerStyle={styles.content} testID="grid-editor">
-        <TextField
-          label={t('v2.gridPresets.editor.name')}
-          value={draft.name}
-          onChangeText={(name) => setDraft(setName(draft, name))}
-          maxLength={GRID_PRESET_NAME_MAX}
-          testID="grid-editor-name"
-        />
+        <Section testID="grid-name-card">
+          <Row
+            label={t('v2.gridPresets.editor.name')}
+            value={draft.name === '' ? t('v2.gridPresets.editor.namePlaceholder') : draft.name}
+            onPress={() => void editName()}
+            last
+            testID="grid-editor-name"
+          />
+        </Section>
         <View style={styles.pair}>
           <View style={styles.half}>
             <SegmentedControl
@@ -207,32 +245,31 @@ export function GridPresetEditor({ initial, onClose }: GridPresetEditorProps): R
               onPress={() => setPicking(selectedCell.slot)}
               testID="grid-selected-device"
             />
-            <View style={styles.field}>
-              <TextField
-                label={t('v2.gridPresets.editor.label')}
-                placeholder={nameOf(selectedCell.deviceId)}
-                value={selectedCell.label ?? ''}
-                onChangeText={(label) => setDraft(setLabel(draft, selectedCell.slot, label))}
-                maxLength={GRID_PRESET_LABEL_MAX}
-                testID="grid-selected-label"
-              />
-            </View>
-            <View style={styles.field}>
-              <Text style={[styles.fieldLabel, { color: colors.foregroundMuted }]}>{t('v2.gridPresets.editor.width')}</Text>
-              <SegmentedControl
-                options={[
-                  { value: '1', label: t('v2.gridPresets.editor.slots', { count: 1 }) },
-                  { value: '2', label: t('v2.gridPresets.editor.slots', { count: 2 }) },
-                ]}
-                value={String(selectedCell.span)}
-                onChange={(value) => setDraft(setSpan(draft, selectedCell.slot, value === '2' ? 2 : 1))}
-              />
-              {selectedCell.span === 1 && !canWiden(draft, selectedCell.slot) ? (
-                <Text style={[styles.hint, { color: colors.foregroundMuted }]} testID="grid-width-hint">
-                  {t('v2.gridPresets.editor.widthHint')}
-                </Text>
-              ) : null}
-            </View>
+            <Row
+              label={t('v2.gridPresets.editor.label')}
+              value={selectedCell.label ?? nameOf(selectedCell.deviceId)}
+              onPress={() => void editLabel(selectedCell.slot, nameOf(selectedCell.deviceId), selectedCell.label)}
+              testID="grid-selected-label"
+            />
+            <Row
+              label={t('v2.gridPresets.editor.width')}
+              right={
+                <SegmentedControl
+                  options={[
+                    { value: '1', label: t('v2.gridPresets.editor.slots', { count: 1 }) },
+                    { value: '2', label: t('v2.gridPresets.editor.slots', { count: 2 }) },
+                  ]}
+                  value={String(selectedCell.span)}
+                  onChange={(value) => setDraft(setSpan(draft, selectedCell.slot, value === '2' ? 2 : 1))}
+                />
+              }
+              testID="grid-selected-width"
+            />
+            {selectedCell.span === 1 && !canWiden(draft, selectedCell.slot) ? (
+              <Text style={[styles.hint, styles.rowHint, { color: colors.foregroundMuted }]} testID="grid-width-hint">
+                {t('v2.gridPresets.editor.widthHint')}
+              </Text>
+            ) : null}
             <Row
               label={t('v2.gridPresets.editor.remove')}
               danger
@@ -243,6 +280,11 @@ export function GridPresetEditor({ initial, onClose }: GridPresetEditorProps): R
               last
               testID="grid-selected-remove"
             />
+          </Section>
+        ) : null}
+        {stored !== null ? (
+          <Section testID="grid-delete-card">
+            <Row label={t('v2.gridPresets.delete.row')} danger onPress={() => void deleteGrid()} last testID="grid-delete" />
           </Section>
         ) : null}
         {blocker === 'name' && dirty ? (
@@ -276,7 +318,7 @@ function ProblemLine({ problem, onReload }: { readonly problem: Problem; readonl
   const { colors } = useTheme()
   const text =
     problem.kind === 'error'
-      ? t('v2.gridPresets.error.save')
+      ? t(problem.key ?? 'v2.gridPresets.error.save')
       : problem.kind === 'stale'
         ? t('v2.gridPresets.refusal.stale')
         : t(problem.key, problem.params)
@@ -292,8 +334,7 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: SCREEN_GUTTER, paddingTop: SPACING.xl, paddingBottom: SPACING['3xl'], gap: SPACING.xl },
   pair: { flexDirection: 'row', gap: SPACING.md },
   half: { flex: 1 },
-  field: { padding: SPACING.lg, gap: SPACING.md },
-  fieldLabel: { fontSize: TYPOGRAPHY.size.sm },
+  rowHint: { paddingHorizontal: SPACING.lg, paddingBottom: SPACING.md },
   hint: { fontSize: TYPOGRAPHY.size.sm },
   problem: { gap: SPACING.md },
 })

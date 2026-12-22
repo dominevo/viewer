@@ -5744,7 +5744,10 @@
         "dropTitle_other": "{{count}} celle non entrano",
         "dropMessage_one": "Questa griglia non ha posto per {{names}}. Cambiandola la cella viene rimossa.",
         "dropMessage_other": "Questa griglia non ha posto per {{names}}. Cambiandola le celle vengono rimosse.",
-        "dropConfirm": "Rimuovi e cambia"
+        "dropConfirm": "Rimuovi e cambia",
+        "done": "Fine",
+        "namePlaceholder": "Senza nome",
+        "labelPrompt": "Mostrata nella cella al posto di \"{{name}}\". Lascia vuoto per mostrare il nome del dispositivo."
       },
       "refusal": {
         "stale": "Questa griglia è stata modificata altrove da quando l'hai aperta. Ricaricala per continuare.",
@@ -5758,12 +5761,14 @@
         "deviceNotVisibleUnplaced": "Non puoi vedere uno dei dispositivi aggiunti. Scegline un altro."
       },
       "error": {
-        "save": "L'hub non è riuscito a salvare questa griglia. Nulla è stato modificato. Riprova."
+        "save": "L'hub non è riuscito a salvare questa griglia. Nulla è stato modificato. Riprova.",
+        "delete": "L'hub non è riuscito a eliminare questa griglia. Nulla è stato modificato. Riprova."
       },
       "delete": {
         "title": "Eliminare \"{{name}}\"?",
         "message": "La griglia viene rimossa dal tuo account. I widget che la usano tornano al layout predefinito.",
-        "confirm": "Elimina"
+        "confirm": "Elimina",
+        "row": "Elimina griglia"
       }
     }
   },

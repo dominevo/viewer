@@ -105,11 +105,10 @@ export function useGridTiles(deviceIds: readonly number[]): ReadonlyMap<number, 
   return tiles
 }
 
-/**
- * Deletes a preset after a confirm that names it. Ready for the screen that will offer it: the list and the editor
- * draw no delete control yet (the layout waits for the operator), so nothing calls this today.
- */
-export function useConfirmedDeleteGridPreset(): (preset: Pick<GridPreset, 'id' | 'name'>) => Promise<boolean> {
+export type DeleteOutcome = 'deleted' | 'cancelled' | 'not-found'
+
+/** Deletes a preset after a confirm that names it. `not-found`: the hub answered it was not the caller's or is already gone. */
+export function useConfirmedDeleteGridPreset(): (preset: Pick<GridPreset, 'id' | 'name'>) => Promise<DeleteOutcome> {
   const { t } = useTranslation()
   const confirm = useConfirm()
   const remove = useDeleteGridPreset()
@@ -120,6 +119,7 @@ export function useConfirmedDeleteGridPreset(): (preset: Pick<GridPreset, 'id' |
       confirmLabel: t('v2.gridPresets.delete.confirm'),
       destructive: true,
     })
-    return yes ? remove.mutateAsync(preset.id) : false
+    if (!yes) return 'cancelled'
+    return (await remove.mutateAsync(preset.id)) ? 'deleted' : 'not-found'
   }
 }

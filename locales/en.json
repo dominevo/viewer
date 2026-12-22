@@ -5744,7 +5744,10 @@
         "dropTitle_other": "{{count}} cells do not fit",
         "dropMessage_one": "This grid has no place for {{names}}. Changing it removes that cell.",
         "dropMessage_other": "This grid has no place for {{names}}. Changing it removes those cells.",
-        "dropConfirm": "Remove and change"
+        "dropConfirm": "Remove and change",
+        "done": "Done",
+        "namePlaceholder": "Untitled",
+        "labelPrompt": "Shown on the cell instead of \"{{name}}\". Leave empty to show the device name."
       },
       "refusal": {
         "stale": "This grid was changed somewhere else since you opened it. Reload it to continue.",
@@ -5758,12 +5761,14 @@
         "deviceNotVisibleUnplaced": "You cannot see one of the devices you added. Pick another device."
       },
       "error": {
-        "save": "The hub could not save this grid. Nothing was changed. Try again."
+        "save": "The hub could not save this grid. Nothing was changed. Try again.",
+        "delete": "The hub could not delete this grid. Nothing was changed. Try again."
       },
       "delete": {
         "title": "Delete \"{{name}}\"?",
         "message": "The grid is removed from your account. Widgets that use it fall back to their default layout.",
-        "confirm": "Delete"
+        "confirm": "Delete",
+        "row": "Delete grid"
       }
     }
   },

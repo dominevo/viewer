@@ -152,13 +152,26 @@ function sortedCells(cells: readonly GridCell[]): readonly GridCell[] {
   return [...cells].sort((a, b) => a.slot - b.slot)
 }
 
-/** Applies a new family and/or density: a cell stays when it is still a valid cell of the new grid, else it is listed in `dropped`. */
+/**
+ * Applies a new family and/or density. The devices keep their reading order (by old slot) and take the first valid
+ * slots of the new grid: a wide cell the first even column with two free slots. A cell the new grid has no room for is
+ * listed in `dropped`, never lost silently: the editor names them and asks before applying.
+ */
 export function changeLayout(draft: GridPresetDraft, next: LayoutChange): LayoutChangeResult {
+  const total = slotCount(next.family, next.density)
+  const { cols } = gridShapeOf(next.family, next.density)
   const kept: GridCell[] = []
   const dropped: GridCell[] = []
-  for (const cell of draft.cells) {
-    const fits = gridPresetViolation({ family: next.family, density: next.density, cells: [cell] }) === null
-    ;(fits ? kept : dropped).push(cell)
+  let cursor = 0
+  for (const cell of sortedCells(draft.cells)) {
+    let slot = cursor
+    while (slot + cell.span <= total && cell.span === 2 && (slot % cols) % 2 !== 0) slot += 1
+    if (slot + cell.span > total) {
+      dropped.push(cell)
+      continue
+    }
+    kept.push({ ...cell, slot })
+    cursor = slot + cell.span
   }
   return { draft: { ...draft, family: next.family, density: next.density, cells: kept }, dropped }
 }

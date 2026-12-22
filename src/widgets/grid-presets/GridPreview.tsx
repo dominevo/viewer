@@ -9,15 +9,18 @@ import { useTranslation } from 'react-i18next'
 import type { DeviceTile } from '@dominevo/types/client'
 
 import { CatalogIcon } from '../../components/CatalogIcon.js'
-import { Plus } from '../../lib/icons.js'
+import { ChevronDown, ChevronUp, Minus, Plus, Square } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
+import { toneColor } from '../../hero/hero-view.js'
 import { ICON, RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 import { rowsOf, shownName, type GridItem } from './grid-preset-model.js'
+import { previewControls, type PreviewControl } from './grid-preview-model.js'
 import type { GridPresetDraft } from './grid-preset-types.js'
 
 const CELL_HEIGHT = 84
 const BORDER = 1
 const SELECTED_BORDER = 2
+const BUTTON_HEIGHT = 30
 
 export interface GridPreviewProps {
   readonly draft: GridPresetDraft
@@ -73,6 +76,7 @@ function FilledCell({
   const { cell } = item
   const tile = tiles.get(cell.deviceId)
   const name = shownName(cell, tile?.name ?? t('v2.gridPresets.editor.unknownDevice'))
+  const controls = tile === undefined ? [] : previewControls(tile)
   return (
     <Pressable
       onPress={() => onSelect(cell.slot)}
@@ -85,7 +89,7 @@ function FilledCell({
       testID={`grid-cell-${cell.slot}`}
     >
       <View style={styles.head}>
-        <CatalogIcon iconKey={tile?.icon} size={ICON.lg} color={colors.foreground} />
+        <CatalogIcon iconKey={tile?.icon} size={ICON.lg} color={tile === undefined ? colors.foregroundMuted : toneColor(tile.tone, colors)} />
         <View style={styles.texts}>
           <Text numberOfLines={1} style={[styles.name, { color: colors.foreground }]}>
             {name}
@@ -94,9 +98,47 @@ function FilledCell({
             {tile === undefined ? t('v2.gridPresets.editor.stateUnknown') : tile.stateText.text}
           </Text>
         </View>
+        {cell.span === 2 && tile?.value !== undefined && tile.value !== null ? (
+          <Text numberOfLines={1} style={[styles.value, { color: colors.foreground }]} testID={`grid-cell-value-${cell.slot}`}>
+            {tile.value.text}
+          </Text>
+        ) : null}
       </View>
+      {controls.length > 0 ? (
+        // Drawn, not pressable: a tap anywhere on the cell selects it.
+        <View style={styles.controls} pointerEvents="none" testID={`grid-cell-controls-${cell.slot}`}>
+          {controls.map((control, index) => (
+            <ControlButton key={index} control={control} />
+          ))}
+        </View>
+      ) : null}
     </Pressable>
   )
+}
+
+function ControlButton({ control }: { readonly control: PreviewControl }): React.JSX.Element {
+  const { colors } = useTheme()
+  const glyph = (() => {
+    switch (control.kind) {
+      case 'minus':
+        return <Minus size={ICON.lg} color={colors.foreground} />
+      case 'plus':
+        return <Plus size={ICON.lg} color={colors.foreground} />
+      case 'up':
+        return <ChevronUp size={ICON.lg} color={colors.foreground} />
+      case 'down':
+        return <ChevronDown size={ICON.lg} color={colors.foreground} />
+      case 'stop':
+        return <Square size={ICON.sm} color={colors.foreground} />
+      case 'label':
+        return (
+          <Text numberOfLines={1} style={[styles.buttonLabel, { color: colors.foreground }]}>
+            {control.text}
+          </Text>
+        )
+    }
+  })()
+  return <View style={[styles.button, { backgroundColor: colors.surfaceHover }]}>{glyph}</View>
 }
 
 const styles = StyleSheet.create({
@@ -106,6 +148,10 @@ const styles = StyleSheet.create({
   empty: { borderWidth: BORDER, borderStyle: 'dashed', alignItems: 'center' },
   head: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md },
   texts: { flex: 1 },
+  value: { fontSize: TYPOGRAPHY.size.lg, fontWeight: TYPOGRAPHY.weight.bold },
+  controls: { flexDirection: 'row', gap: SPACING.md, marginTop: SPACING.md },
+  button: { flex: 1, height: BUTTON_HEIGHT, borderRadius: RADIUS.md, alignItems: 'center', justifyContent: 'center' },
+  buttonLabel: { fontSize: TYPOGRAPHY.size.sm, fontWeight: TYPOGRAPHY.weight.bold },
   name: { fontSize: TYPOGRAPHY.size.md, fontWeight: TYPOGRAPHY.weight.bold },
   state: { fontSize: TYPOGRAPHY.size.sm },
 })

@@ -2,15 +2,17 @@
  * @vitest-environment jsdom
  *
  * The list tells apart a hub that has not answered, one that failed and one that answered "none"; the editor saves
- * the whole preset with its version and says why a save was refused.
+ * the whole preset with its version, says why a save was refused, deletes an existing grid after a confirm that
+ * names it, asks before Cancel discards, and tells the user which devices a smaller grid cannot hold.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import React from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 import { ThemeProvider } from '../../../theme/theme-provider.js'
 import '../../../app/i18n.js'
-import type { GridPreset, GridPresetSaveResult } from '../grid-preset-types.js'
+import type { GridPreset } from '../grid-preset-types.js'
 
 vi.stubGlobal('__DEV__', true)
 vi.mock('expo-modules-core', () => ({ requireOptionalNativeModule: () => null }))
@@ -19,27 +21,33 @@ vi.mock('expo-router/react-navigation', () => ({ usePreventRemove: () => undefin
 vi.mock('../../../components/ScreenHeader.js', async () => {
   const react = await import('react')
   return {
-    ScreenHeader: (props: { actions?: readonly { id: string; testID?: string; disabled?: boolean; onPress: () => void }[] }) =>
+    ScreenHeader: (props: { onBack?: () => void; actions?: readonly { id: string; testID?: string; disabled?: boolean; onPress: () => void }[] }) =>
       react.createElement(
         'div',
         null,
+        react.createElement('button', { 'data-testid': 'header-back', onClick: props.onBack }),
         (props.actions ?? []).map((a) => react.createElement('button', { key: a.id, 'data-testid': a.testID, disabled: a.disabled, onClick: a.onPress })),
       ),
   }
 })
-vi.mock('../../../components/ui/confirm.js', () => ({ useConfirm: () => vi.fn() }))
+const dialogs = vi.hoisted(() => ({ confirm: vi.fn<(options: { title: string; message?: string }) => Promise<boolean>>(), prompt: vi.fn<(options: unknown) => Promise<string | null>>() }))
+vi.mock('../../../components/ui/confirm.js', () => ({ useConfirm: () => dialogs.confirm, usePrompt: () => dialogs.prompt }))
 vi.mock('../../../components/device-value-picker/DeviceValueSheet.js', () => ({ DeviceValueSheet: () => null }))
-
-const state = vi.hoisted(() => ({
-  list: { isPending: true, isError: false, isSuccess: false, data: undefined, refetch: vi.fn() } as Record<string, unknown>,
-  save: vi.fn<(input: unknown) => Promise<unknown>>(),
+vi.mock('../../../connection/ConnectionProvider.js', () => ({
+  useConnection: () => ({ controller: { getSystem: () => ({ trpcClient: {} }) }, state: 'connected' }),
 }))
-vi.mock('../use-grid-presets.js', () => ({
-  useGridPresets: () => state.list,
-  useSaveGridPreset: () => ({ mutateAsync: state.save, isPending: false }),
-  useReloadGridPreset: () => vi.fn(),
-  useGridTiles: () => new Map(),
+const hub = vi.hoisted(() => ({
+  calls: [] as { method: string; input: unknown }[],
+  answer: (_method: string, _input: unknown): Promise<unknown> => new Promise(() => undefined),
 }))
+vi.mock('../../../data/cap-query.js', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>()
+  const call = (_client: unknown, _cap: string, method: string, input: unknown): Promise<unknown> => {
+    hub.calls.push({ method, input })
+    return hub.answer(method, input)
+  }
+  return { ...actual, capQuery: call, capMutateOrThrow: call }
+})
 
 import { GridPresetsPage } from '../GridPresetsPage.js'
 
@@ -48,92 +56,233 @@ const PRESET: GridPreset = {
   name: 'Living room',
   family: 'large',
   density: 'extended',
-  cells: [{ slot: 0, span: 1, deviceId: 101 }],
+  cells: [
+    { slot: 0, span: 1, deviceId: 101 },
+    { slot: 1, span: 1, deviceId: 102 },
+    { slot: 2, span: 1, deviceId: 103 },
+  ],
   version: 3,
   updatedAt: 1,
 }
 
-const mount = () => render(React.createElement(ThemeProvider, null, React.createElement(GridPresetsPage, { onBack: vi.fn() })))
-const answered = (data: readonly GridPreset[]): void => {
-  state.list = { isPending: false, isError: false, isSuccess: true, data, refetch: vi.fn() }
+const mount = () =>
+  render(
+    React.createElement(
+      QueryClientProvider,
+      { client: new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } }) },
+      React.createElement(ThemeProvider, null, React.createElement(GridPresetsPage, { onBack: vi.fn() })),
+    ),
+  )
+
+const serve = (over: Partial<Record<string, (input: unknown) => unknown>> = {}): void => {
+  hub.answer = async (method, input) => {
+    const handler = over[method]
+    if (handler !== undefined) return handler(input)
+    if (method === 'listGridPresets') return { presets: [PRESET] }
+    if (method === 'getTiles') return { unchanged: true }
+    throw new Error(`unexpected ${method}`)
+  }
+}
+const callsOf = (method: string) => hub.calls.filter((c) => c.method === method)
+const openPreset = async (): Promise<void> => {
+  fireEvent.click(await screen.findByTestId(`grid-preset-${PRESET.id}`))
 }
 
-afterEach(() => {
-  cleanup()
-  state.save.mockReset()
+beforeEach(() => {
+  hub.calls.length = 0
+  dialogs.confirm.mockReset()
+  dialogs.prompt.mockReset()
 })
+afterEach(cleanup)
 
 describe('Devices grids list', () => {
   it('a pending hub is neither empty nor failed', () => {
-    state.list = { isPending: true, isError: false, isSuccess: false, data: undefined, refetch: vi.fn() }
+    hub.answer = () => new Promise(() => undefined)
     mount()
     expect(screen.getByTestId('grid-presets-loading')).toBeTruthy()
     expect(screen.queryByTestId('grid-presets-empty')).toBeNull()
     expect(screen.queryByTestId('grid-presets-error')).toBeNull()
   })
 
-  it('a failed read says so and offers a retry, never the empty state', () => {
-    state.list = { isPending: false, isError: true, isSuccess: false, data: undefined, refetch: vi.fn() }
+  it('a failed read says so and offers a retry, never the empty state', async () => {
+    hub.answer = () => Promise.reject(new Error('down'))
     mount()
-    expect(screen.getByTestId('grid-presets-error')).toBeTruthy()
+    await screen.findByTestId('grid-presets-error')
     expect(screen.queryByTestId('grid-presets-empty')).toBeNull()
   })
 
-  it('an answer of nothing is the empty state', () => {
-    answered([])
+  it('an answer of nothing is the empty state', async () => {
+    serve({ listGridPresets: () => ({ presets: [] }) })
     mount()
-    expect(screen.getByTestId('grid-presets-empty')).toBeTruthy()
+    await screen.findByTestId('grid-presets-empty')
   })
 
-  it('lists a preset with its family, density and device count', () => {
-    answered([PRESET])
+  it('lists a preset with its family, density and device count', async () => {
+    serve()
     mount()
-    expect(screen.getByTestId(`grid-preset-${PRESET.id}`).textContent).toContain('Large · Extended · 1 device')
+    expect((await screen.findByTestId(`grid-preset-${PRESET.id}`)).textContent).toContain('Large · Extended · 3 devices')
   })
 })
 
 describe('Devices grid editor', () => {
-  const openExisting = (): void => {
-    answered([PRESET])
-    mount()
-    fireEvent.click(screen.getByTestId(`grid-preset-${PRESET.id}`))
-  }
-
   it('saves the whole preset with the id and the version it was read at', async () => {
-    openExisting()
+    serve({ saveGridPreset: () => ({ status: 'ok', preset: { ...PRESET, version: 4 } }) })
+    dialogs.prompt.mockResolvedValueOnce('  Blind ')
+    mount()
+    await openPreset()
     fireEvent.click(screen.getByTestId('grid-cell-0'))
-    fireEvent.change(screen.getByTestId('grid-selected-label'), { target: { value: '  Blind ' } })
-    state.save.mockResolvedValueOnce({ status: 'ok', preset: { ...PRESET, version: 4 } } satisfies GridPresetSaveResult)
+    fireEvent.click(screen.getByTestId('grid-selected-label'))
+    await waitFor(() => expect(screen.getByTestId('grid-selected-label').textContent).toContain('Blind'))
     fireEvent.click(screen.getByTestId('grid-editor-save'))
-    await waitFor(() => expect(state.save).toHaveBeenCalledTimes(1))
-    expect(state.save.mock.calls[0]?.[0]).toEqual({
-      id: PRESET.id,
-      version: 3,
-      name: 'Living room',
-      family: 'large',
-      density: 'extended',
-      cells: [{ slot: 0, span: 1, deviceId: 101, label: 'Blind' }],
+    await waitFor(() => expect(callsOf('saveGridPreset')).toHaveLength(1))
+    expect(callsOf('saveGridPreset')[0]?.input).toEqual({
+      preset: {
+        id: PRESET.id,
+        version: 3,
+        name: 'Living room',
+        family: 'large',
+        density: 'extended',
+        cells: [{ slot: 0, span: 1, deviceId: 101, label: 'Blind' }, PRESET.cells[1], PRESET.cells[2]],
+      },
     })
   })
 
   it('shows a refusal as its own message and a thrown failure as an error', async () => {
-    openExisting()
+    let answer: unknown = { status: 'refused', reason: 'device-not-visible', slot: 0 }
+    serve({
+      saveGridPreset: () => {
+        if (answer instanceof Error) throw answer
+        return answer
+      },
+    })
+    dialogs.prompt.mockResolvedValueOnce('Blind')
+    mount()
+    await openPreset()
     fireEvent.click(screen.getByTestId('grid-cell-0'))
-    fireEvent.change(screen.getByTestId('grid-selected-label'), { target: { value: 'Blind' } })
-    state.save.mockResolvedValueOnce({ status: 'refused', reason: 'device-not-visible', slot: 0 } satisfies GridPresetSaveResult)
+    fireEvent.click(screen.getByTestId('grid-selected-label'))
+    await waitFor(() => expect(screen.getByTestId('grid-selected-label').textContent).toContain('Blind'))
     fireEvent.click(screen.getByTestId('grid-editor-save'))
     await waitFor(() => expect(screen.getByTestId('grid-problem').textContent).toContain('row 1, column 1'))
-    state.save.mockRejectedValueOnce(new Error('store down'))
+    answer = new Error('store down')
     fireEvent.click(screen.getByTestId('grid-editor-save'))
     await waitFor(() => expect(screen.getByTestId('grid-problem').textContent).toContain('could not save'))
   })
 
   it('a stale save offers a reload', async () => {
-    openExisting()
+    serve({ saveGridPreset: () => ({ status: 'refused', reason: 'stale' }) })
+    dialogs.prompt.mockResolvedValueOnce('Blind')
+    mount()
+    await openPreset()
     fireEvent.click(screen.getByTestId('grid-cell-0'))
-    fireEvent.change(screen.getByTestId('grid-selected-label'), { target: { value: 'Blind' } })
-    state.save.mockResolvedValueOnce({ status: 'refused', reason: 'stale' } satisfies GridPresetSaveResult)
+    fireEvent.click(screen.getByTestId('grid-selected-label'))
+    await waitFor(() => expect(screen.getByTestId('grid-selected-label').textContent).toContain('Blind'))
     fireEvent.click(screen.getByTestId('grid-editor-save'))
-    await waitFor(() => expect(screen.getByTestId('grid-reload')).toBeTruthy())
+    await screen.findByTestId('grid-reload')
+  })
+})
+
+describe('Cancel', () => {
+  it('asks before discarding edits: a no stays, a yes goes back to the list', async () => {
+    serve()
+    dialogs.prompt.mockResolvedValueOnce('Den')
+    mount()
+    await openPreset()
+    fireEvent.click(screen.getByTestId('grid-editor-name'))
+    await waitFor(() => expect(screen.getByTestId('grid-editor-name').textContent).toContain('Den'))
+    dialogs.confirm.mockResolvedValueOnce(false)
+    fireEvent.click(screen.getByTestId('header-back'))
+    await waitFor(() => expect(dialogs.confirm).toHaveBeenCalledTimes(1))
+    expect(screen.getByTestId('grid-editor')).toBeTruthy()
+    dialogs.confirm.mockResolvedValueOnce(true)
+    fireEvent.click(screen.getByTestId('header-back'))
+    await screen.findByTestId('grid-presets-list')
+  })
+
+  it('leaves without asking when nothing changed', async () => {
+    serve()
+    mount()
+    await openPreset()
+    fireEvent.click(screen.getByTestId('header-back'))
+    await screen.findByTestId('grid-presets-list')
+    expect(dialogs.confirm).not.toHaveBeenCalled()
+  })
+})
+
+describe('Delete grid', () => {
+  it('is offered for an existing grid and not for a new one', async () => {
+    serve()
+    mount()
+    await openPreset()
+    expect(screen.getByTestId('grid-delete')).toBeTruthy()
+    cleanup()
+    serve({ listGridPresets: () => ({ presets: [] }) })
+    mount()
+    fireEvent.click(await screen.findByTestId('grid-presets-empty-new'))
+    expect(screen.queryByTestId('grid-delete')).toBeNull()
+  })
+
+  it('names the grid in a confirm; a no deletes nothing', async () => {
+    serve()
+    dialogs.confirm.mockResolvedValueOnce(false)
+    mount()
+    await openPreset()
+    fireEvent.click(screen.getByTestId('grid-delete'))
+    await waitFor(() => expect(dialogs.confirm).toHaveBeenCalledTimes(1))
+    expect(dialogs.confirm.mock.calls[0]?.[0].title).toContain('Living room')
+    expect(callsOf('deleteGridPreset')).toHaveLength(0)
+    expect(screen.getByTestId('grid-editor')).toBeTruthy()
+  })
+
+  it('a yes deletes it and goes back to the list', async () => {
+    serve({ deleteGridPreset: () => ({ deleted: true }) })
+    dialogs.confirm.mockResolvedValueOnce(true)
+    mount()
+    await openPreset()
+    fireEvent.click(screen.getByTestId('grid-delete'))
+    await screen.findByTestId('grid-presets-list')
+    expect(callsOf('deleteGridPreset')[0]?.input).toEqual({ id: PRESET.id })
+  })
+
+  it('stays and says why when the hub did not delete it, or failed', async () => {
+    let answer: unknown = { deleted: false }
+    serve({
+      deleteGridPreset: () => {
+        if (answer instanceof Error) throw answer
+        return answer
+      },
+    })
+    dialogs.confirm.mockResolvedValue(true)
+    mount()
+    await openPreset()
+    fireEvent.click(screen.getByTestId('grid-delete'))
+    await waitFor(() => expect(screen.getByTestId('grid-problem').textContent).toContain('no longer exists'))
+    expect(screen.getByTestId('grid-editor')).toBeTruthy()
+    answer = new Error('store down')
+    fireEvent.click(screen.getByTestId('grid-delete'))
+    await waitFor(() => expect(screen.getByTestId('grid-problem').textContent).toContain('could not delete'))
+  })
+})
+
+describe('Changing the size of the grid', () => {
+  it('names the devices that no longer fit and changes nothing when the user declines', async () => {
+    serve()
+    dialogs.confirm.mockResolvedValueOnce(false)
+    mount()
+    await openPreset()
+    fireEvent.click(screen.getByText('Medium'))
+    await waitFor(() => expect(dialogs.confirm).toHaveBeenCalledTimes(1))
+    expect(dialogs.confirm.mock.calls[0]?.[0].message).toContain('Unavailable device')
+    expect(screen.getByTestId('grid-cell-2')).toBeTruthy()
+  })
+
+  it('removes them only after a yes, the others keep their reading order', async () => {
+    serve()
+    dialogs.confirm.mockResolvedValueOnce(true)
+    mount()
+    await openPreset()
+    fireEvent.click(screen.getByText('Medium'))
+    await waitFor(() => expect(screen.queryByTestId('grid-cell-2')).toBeNull())
+    expect(screen.getByTestId('grid-cell-0')).toBeTruthy()
+    expect(screen.getByTestId('grid-cell-1')).toBeTruthy()
   })
 })
