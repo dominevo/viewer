@@ -48,7 +48,7 @@ export function RowActions({ deviceId, name, actions, stepper, labels, disabled,
             onPress(action)
           }}
           accessibilityRole="button"
-          accessibilityLabel={action.label}
+          accessibilityLabel={t('v2.deviceRow.actionFor', { action: action.label, device: name })}
           accessibilityState={{ disabled: blocked }}
           testID={`device-row-action-${deviceId}-${action.id}`}
           style={[styles.button, { backgroundColor: colors.surfaceHover, opacity }]}

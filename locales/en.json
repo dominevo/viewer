@@ -5776,7 +5776,8 @@
     "deviceRow": {
       "runFailed": "Could not send the command",
       "decrease": "Decrease {{device}}",
-      "increase": "Increase {{device}}"
+      "increase": "Increase {{device}}",
+      "actionFor": "{{action}}, {{device}}"
     }
   },
   "prototype": {

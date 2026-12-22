@@ -12,6 +12,8 @@ import { mountScreen } from '../../../../testing/mount.js'
 import { routerCalls } from '../../../../testing/native-stubs/expo-router.js'
 import { CameraAccessoryPanel } from '../CameraAccessoryPanel.js'
 
+// The stand-in hub has no designs endpoint: fail fast so the present row draws at once.
+vi.mock('../../../../device-levels/level-retry.js', () => ({ LEVEL_RETRY: { retry: false } }))
 vi.mock('react-native-webview', async () => {
   const { View } = await import('react-native')
   const ReactMod = await import('react')

@@ -1,6 +1,6 @@
 // The camera Devices panel's Row drawn from fixtures (planning#1422), for screenshots: the same sign-in-free door as
 // the design gallery (a development run, or a web export built with EXPO_PUBLIC_DESIGN_GALLERY=1); any other build
-// redirects. `?width=<px>` pins the list's width. It reaches no hub.
+// redirects. `?width=<px>` pins the list's width; `?state=pending` draws the placeholders. It reaches no hub.
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { galleryOpenWithoutSignIn } from "../../src/gallery/gallery-exposure";
 import { DeviceRowsShotScreen } from "../../src/device-levels/fixtures/DeviceRowsShotScreen";
@@ -11,11 +11,11 @@ function widthOf(value: string | undefined): number | null {
 }
 
 export default function DeviceRowsShotRoute() {
-  const params = useLocalSearchParams<{ width?: string }>();
+  const params = useLocalSearchParams<{ width?: string; state?: string }>();
   const open = galleryOpenWithoutSignIn({
     dev: typeof __DEV__ !== "undefined" && __DEV__,
     flag: process.env.EXPO_PUBLIC_DESIGN_GALLERY,
   });
   if (!open) return <Redirect href="/" />;
-  return <DeviceRowsShotScreen width={widthOf(params.width)} />;
+  return <DeviceRowsShotScreen width={widthOf(params.width)} pending={params.state === "pending"} />;
 }

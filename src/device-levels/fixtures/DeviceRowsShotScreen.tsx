@@ -39,9 +39,16 @@ function Rows({ width }: { readonly width: number | null }): React.JSX.Element {
 }
 
 /** The real Row list over fixture designs: no hub, no sign-in. Opened only through `app/dev/device-rows.tsx`. */
-export function DeviceRowsShotScreen({ width }: { readonly width: number | null }): React.JSX.Element {
+export function DeviceRowsShotScreen({
+  width,
+  pending = false,
+}: {
+  readonly width: number | null;
+  /** The hub never answers: every row shows its placeholder. */
+  readonly pending?: boolean;
+}): React.JSX.Element {
   const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
-  const [hub] = useState(() => levelsClient().client);
+  const [hub] = useState(() => levelsClient({ designsHang: pending }).client);
   const { colors } = useTheme();
   return (
     <QueryClientProvider client={queryClient}>

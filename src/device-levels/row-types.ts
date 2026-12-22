@@ -15,8 +15,8 @@ export interface LevelRowData {
   readonly commands: Readonly<Record<string, WidgetCommand>>
   readonly controls: Readonly<Record<string, WidgetControl>>
   readonly tile: DeviceTile
-  /** A reading by its source key; absent until `readValues` answers, `null` when it has no value. */
-  readonly values: ReadonlyMap<string, ReadValueResult | null>
+  /** A reading by its source key (`null` for one with no value); `null` itself while `readValues` is pending or failed. */
+  readonly values: ReadonlyMap<string, ReadValueResult | null> | null
 }
 
 /** One part of the state text: `priority` 0 is never dropped, a higher number drops first. */

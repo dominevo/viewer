@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import type { DeviceTile } from '@dominevo/types/client'
 
 import { capMutateOrThrow } from '../data/cap-query.js'
+import { ncErrorKey } from '../data/nc-errors.js'
 import { heroLocale } from '../hero/hero-view.js'
 import { log } from '../lib/logger.js'
 import { LEVEL_TILES_ROOT, useLevelClient } from './level-client.js'
@@ -23,6 +24,15 @@ export interface RowRunner {
   /** The last send's failure text, `null` when the last send worked or none was made. */
   readonly error: string | null
   readonly send: (effect: ActionEffect, value?: number) => Promise<void>
+}
+
+/**
+ * `unlocked` is the hub's "the phone was unlocked when the person tapped": a device credential's call on a guarded
+ * tile is refused `phone-locked` without it. A tap on the open app is that truth, so it is sent for a guarded
+ * device only; nothing else reads it.
+ */
+function unlockedOf(tile: DeviceTile): { readonly unlocked?: true } {
+  return tile.guarded ? { unlocked: true } : {}
 }
 
 export function useRowRunner(deviceId: number, tile: DeviceTile): RowRunner {
@@ -54,14 +64,14 @@ export function useRowRunner(deviceId: number, tile: DeviceTile): RowRunner {
                 ref: tile.ref,
                 action: effect.action,
                 ...(value !== undefined ? { value } : {}),
-                unlocked: true,
+                ...unlockedOf(tile),
                 locale,
               })
             : await capMutateOrThrow(client, 'deviceTiles', 'runControl', {
                 deviceId,
                 controlId: effect.controlId,
                 ...(value !== undefined ? { value } : {}),
-                unlocked: true,
+                ...unlockedOf(tile),
                 locale,
               })
         if (result.status === 'refused') {
@@ -72,14 +82,16 @@ export function useRowRunner(deviceId: number, tile: DeviceTile): RowRunner {
           timer.current = setTimeout(() => void reread(), MOVING_REREAD_MS)
         }
       } catch (err: unknown) {
+        // The detail goes to the log; the screen shows the app's own translated text.
         log.warn('device-levels', 'a row action failed', { deviceId, error: err instanceof Error ? err.message : String(err) })
-        setError(err instanceof Error && err.message !== '' ? err.message : t('v2.deviceRow.runFailed'))
+        const key = err instanceof Error ? ncErrorKey(err) : undefined
+        setError(key !== undefined ? t(key) : t('v2.deviceRow.runFailed'))
       } finally {
         setPending(false)
         await reread()
       }
     },
-    [client, deviceId, locale, reread, t, tile.authority, tile.ref],
+    [client, deviceId, locale, reread, t, tile],
   )
   return { pending, error, send }
 }

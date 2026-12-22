@@ -16,13 +16,13 @@ import { useTranslation } from 'react-i18next'
 
 import { CatalogIcon } from '../components/CatalogIcon.js'
 import { isDeviceOffline } from '../components/device/device-reachability.js'
-import { useArmedConfirm } from '../hero/row-arm.js'
 import { armCaptionKey } from '../hero/tile-action.js'
 import { TILE_FAILED_MS } from '../hero/tile-quick-action.js'
 import { hapticTap } from '../lib/haptics.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { RADIUS, SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 import { ACTION_GAP, RowActions } from './RowActions.js'
+import { armedActionOf, armKey, useListArm } from './row-arm-scope.js'
 import { RowMeasure, SEPARATOR } from './RowMeasure.js'
 import { layoutHead, ROW_HEIGHT, showsLabels } from './row-layout.js'
 import { tilePaint } from './row-paint.js'
@@ -87,7 +87,7 @@ export const DeviceRow = memo(function DeviceRow({
   const { colors } = useTheme()
   const view = resolveRow(row.spec, row.data, name)
   const offline = isDeviceOffline(online)
-  const arm = useArmedConfirm()
+  const arm = useListArm()
   const runner = useRowRunner(deviceId, row.data.tile)
   const failure = useFor(runner.error, TILE_FAILED_MS)
   const [widths, setWidths] = useState<Readonly<Record<string, number>>>({})
@@ -100,7 +100,8 @@ export const DeviceRow = memo(function DeviceRow({
     [],
   )
 
-  const armed = arm.armedId === null ? null : t(armCaptionKey(arm.armedId === 'unlock' ? 'lock.unlock' : arm.armedId))
+  const armedAction = armedActionOf(arm, deviceId)
+  const armed = armedAction === null ? null : t(armCaptionKey(armedAction === 'unlock' ? 'lock.unlock' : armedAction))
   const parts: readonly ShownPart[] =
     armed !== null
       ? [{ text: armed, priority: 0, kind: 'text', tone: 'warning' }]
@@ -130,7 +131,7 @@ export const DeviceRow = memo(function DeviceRow({
       return
     }
     const { effect } = action
-    arm.press(action.id, action.confirm !== null, () => void runner.send(effect))
+    arm.press(armKey(deviceId, action.id), action.confirm !== null, () => void runner.send(effect))
   }
   const step = (stepper: StepperView, to: number): void => void runner.send({ kind: 'run', action: stepper.action }, to)
 
@@ -167,8 +168,10 @@ export const DeviceRow = memo(function DeviceRow({
     <View style={[styles.card, { borderColor: colors.border, backgroundColor: colors.background }]} testID={`device-row-${deviceId}`}>
       <Pressable
         onPress={open}
-        accessibilityRole="button"
-        accessibilityLabel={openLabel}
+        // The head opens the same device: the icon is for the thumb only, so a screen reader meets one button.
+        accessible={false}
+        importantForAccessibility="no-hide-descendants"
+        aria-hidden
         testID={`device-row-icon-${deviceId}`}
         style={[styles.tile, { backgroundColor: paint.background }]}
       >

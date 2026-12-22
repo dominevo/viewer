@@ -5,69 +5,20 @@
  * columns by the list's own width, the two-tap confirm, which tap opens the device, and the present row while the
  * hub has no design yet.
  */
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import React from 'react'
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import '../../app/i18n.js'
 import { deliverLayoutTo } from '../../testing/layout-control.js'
-import { ThemeProvider } from '../../theme/theme-provider.js'
-import { DeviceRowList, type LevelListItem } from '../DeviceRowList.js'
-import {
-  BLIND_ID,
-  DOOR_ID,
-  FIXTURE_DESIGNS,
-  FIXTURE_TILES,
-  HALL_ID,
-  KITCHEN_ID,
-  levelsClient,
-  type LevelsClientOptions,
-} from '../fixtures/row-fixtures.js'
-import { LevelsFixtureHub } from '../level-client.js'
-import { useLevelData } from '../use-level-data.js'
+import { BLIND_ID, DOOR_ID, designOf, FIXTURE_DESIGNS, FIXTURE_TILES, HALL_ID, KITCHEN_ID } from '../fixtures/row-fixtures.js'
+import { itemOf, mount, nodeOf } from './row-test-kit.js'
 
 vi.stubGlobal('__DEV__', true)
+vi.mock('../level-retry.js', () => ({ LEVEL_RETRY: { retry: 1, retryDelay: () => 1 } }))
 vi.mock('expo-modules-core', () => ({ requireOptionalNativeModule: () => null }))
 
 afterEach(cleanup)
 
-const NAMES: Readonly<Record<number, string>> = {
-  [KITCHEN_ID]: 'Kitchen',
-  [BLIND_ID]: 'Living room blind',
-  [DOOR_ID]: 'Front door',
-  [HALL_ID]: 'Hallway',
-}
-
-function itemOf(id: number, onOpen: () => void, online = true): LevelListItem {
-  return { deviceId: id, name: NAMES[id] ?? `Device ${id}`, online, openLabel: `Open ${id}`, onOpen }
-}
-
-const h = React.createElement
-
-function Harness({ items }: { readonly items: readonly LevelListItem[] }): React.JSX.Element {
-  const data = useLevelData(items.map((i) => i.deviceId))
-  return h(DeviceRowList, {
-    items,
-    data,
-    renderFallback: (item: LevelListItem) => h('span', { 'data-testid': `fallback-${item.deviceId}` }, item.name),
-  })
-}
-
-function mount(items: readonly LevelListItem[], options: LevelsClientOptions = {}): ReturnType<typeof levelsClient> {
-  const hub = levelsClient(options)
-  const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(
-    h(
-      QueryClientProvider,
-      { client: queries },
-      h(LevelsFixtureHub.Provider, { value: hub.client }, h(ThemeProvider, null, h(Harness, { items }))),
-    ),
-  )
-  return hub
-}
-
-const nodeOf = (testId: string): HTMLElement => screen.getByTestId(testId)
 
 describe('slots', () => {
   it('draws icon, name, state and the actions of a device from its hub design', async () => {
@@ -204,24 +155,77 @@ describe('no design yet', () => {
   it('draws the present row for a device the hub has no design for', async () => {
     mount([itemOf(KITCHEN_ID, vi.fn()), itemOf(999, vi.fn())])
     await screen.findByTestId(`device-row-${KITCHEN_ID}`)
-    expect(screen.getByTestId('fallback-999')).toBeTruthy()
+    await screen.findByTestId('fallback-999')
   })
 
-  it('draws the present row while the designs are pending', () => {
+  it('draws a placeholder of the Row height while the designs are pending, never the present row first', async () => {
     mount([itemOf(KITCHEN_ID, vi.fn())])
-    expect(screen.getByTestId(`fallback-${KITCHEN_ID}`)).toBeTruthy()
+    expect(screen.getByTestId(`device-row-pending-${KITCHEN_ID}`)).toBeTruthy()
+    expect(screen.queryByTestId(`fallback-${KITCHEN_ID}`)).toBeNull()
+    await screen.findByTestId(`device-row-${KITCHEN_ID}`)
+    expect(screen.queryByTestId(`fallback-${KITCHEN_ID}`)).toBeNull()
   })
 
-  it('keeps the present row when the designs call fails', async () => {
+  it('draws the present row once the bounded retries of a failing call are spent', async () => {
     const hub = mount([itemOf(KITCHEN_ID, vi.fn())], { designsReject: true })
-    await waitFor(() => expect(hub.calls.designs).toHaveLength(1))
-    expect(screen.getByTestId(`fallback-${KITCHEN_ID}`)).toBeTruthy()
+    await screen.findByTestId(`fallback-${KITCHEN_ID}`)
+    expect(hub.calls.designs).toHaveLength(2)
   })
 
-  it('keeps the present row for a device the hub failed to project', async () => {
+  it('recovers when a failed call answers on a retry', async () => {
+    mount([itemOf(KITCHEN_ID, vi.fn())], { designsRejectFirst: 1 })
+    await screen.findByTestId(`device-row-${KITCHEN_ID}`)
+  })
+
+  it('draws the present row for a device the hub failed to project', async () => {
     mount([itemOf(KITCHEN_ID, vi.fn()), itemOf(HALL_ID, vi.fn())], { failed: [HALL_ID] })
     await screen.findByTestId(`device-row-${KITCHEN_ID}`)
-    expect(screen.getByTestId(`fallback-${HALL_ID}`)).toBeTruthy()
+    await screen.findByTestId(`fallback-${HALL_ID}`)
+  })
+
+  it('gives a present row one cell like a Row, in two columns', async () => {
+    mount([itemOf(KITCHEN_ID, vi.fn()), itemOf(999, vi.fn())])
+    await screen.findByTestId('fallback-999')
+    const cellOf = (testId: string): string => nodeOf(testId).parentElement?.className ?? ''
+    const narrow = cellOf('fallback-999')
+    deliverLayoutTo(nodeOf('device-row-list'), { width: 808, height: 300 })
+    await waitFor(() => expect(cellOf('fallback-999')).not.toBe(narrow))
+    expect(cellOf('fallback-999')).toBe(cellOf(`device-row-${KITCHEN_ID}`))
+  })
+})
+
+describe('the id list changes', () => {
+  it('keeps the rows already drawn and makes only the new device wait', async () => {
+    const hub = mount([itemOf(KITCHEN_ID, vi.fn())])
+    await screen.findByTestId(`device-row-${KITCHEN_ID}`)
+    hub.update([itemOf(KITCHEN_ID, vi.fn()), itemOf(HALL_ID, vi.fn())])
+    expect(screen.getByTestId(`device-row-${KITCHEN_ID}`)).toBeTruthy()
+    expect(screen.queryByTestId(`fallback-${KITCHEN_ID}`)).toBeNull()
+    expect(screen.queryByTestId(`device-row-pending-${KITCHEN_ID}`)).toBeNull()
+    expect(screen.getByTestId(`device-row-pending-${HALL_ID}`)).toBeTruthy()
+    await screen.findByTestId(`device-row-${HALL_ID}`)
+  })
+})
+
+describe('readings', () => {
+  const READING_ID = 210
+  const designs = { ...FIXTURE_DESIGNS, [READING_ID]: designOf(READING_ID, 'Hallway', { valueHeadline: true, segment: 'temp' }) }
+  const tiles = { ...FIXTURE_TILES, [READING_ID]: FIXTURE_TILES[HALL_ID]! }
+  const textOf = (): string => nodeOf(`device-row-state-${READING_ID}`).textContent ?? ''
+
+  it('draws the reading once readValues answers', async () => {
+    mount([itemOf(READING_ID, vi.fn())], { designs, tiles })
+    await screen.findByTestId(`device-row-${READING_ID}`)
+    await waitFor(() => expect(textOf()).toContain('19.2'))
+  })
+
+  it('draws the row without the reading, not as one with no readings, while readValues is pending or failed', async () => {
+    for (const readings of ['hang', 'reject'] as const) {
+      cleanup()
+      mount([itemOf(READING_ID, vi.fn())], { designs, tiles, readings })
+      await screen.findByTestId(`device-row-${READING_ID}`)
+      expect(textOf()).not.toContain('19.2')
+    }
   })
 })
 
@@ -235,5 +239,15 @@ describe('chunking', () => {
     expect(hub.calls.designs.map((c) => c.length).sort((a, b) => b - a)).toEqual([32, 32, 6])
     await waitFor(() => expect(hub.calls.tiles).toHaveLength(2))
     expect(hub.calls.tiles.map((c) => c.length).sort((a, b) => b - a)).toEqual([64, 6])
+  })
+
+  it('keeps the other chunks when one getTiles chunk fails', async () => {
+    const ids = Array.from({ length: 70 }, (_, i) => 1000 + i)
+    const designs = Object.fromEntries(ids.map((id) => [id, FIXTURE_DESIGNS[HALL_ID]!]))
+    const tiles = Object.fromEntries(ids.map((id) => [id, FIXTURE_TILES[HALL_ID]!]))
+    mount(ids.map((id) => itemOf(id, vi.fn())), { designs, tiles, tilesRejectFor: (chunk) => chunk.length === 6 })
+    await screen.findByTestId('device-row-1000')
+    await screen.findByTestId('fallback-1069')
+    expect(screen.getByTestId('device-row-1063')).toBeTruthy()
   })
 })

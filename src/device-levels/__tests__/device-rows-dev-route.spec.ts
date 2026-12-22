@@ -10,10 +10,11 @@ import { cleanup, render } from '@testing-library/react'
 
 vi.mock('expo-router', () => ({
   Redirect: ({ href }: { href: string }) => React.createElement('div', { 'data-redirect': href }),
-  useLocalSearchParams: () => ({ width: "600" }),
+  useLocalSearchParams: () => ({ width: "600", state: "pending" }),
 }))
 vi.mock('../fixtures/DeviceRowsShotScreen', () => ({
-  DeviceRowsShotScreen: ({ width }: { width: number | null }) => React.createElement("div", { "data-shot": String(width) }),
+  DeviceRowsShotScreen: ({ width, pending }: { width: number | null; pending?: boolean }) =>
+    React.createElement("div", { "data-shot": String(width), "data-pending": String(pending) }),
 }))
 
 import DeviceRowsShotRoute from '../../../app/dev/device-rows'
@@ -45,6 +46,7 @@ describe('app/dev/device-rows route', () => {
 
   it('renders the fixture screen with the flag or in a development run', () => {
     expect(mountWith({ dev: false, flag: '1' }).querySelector('[data-shot="600"]')).not.toBeNull()
+    expect(mountWith({ dev: false, flag: '1' }).querySelector('[data-pending="true"]')).not.toBeNull()
     cleanup()
     expect(mountWith({ dev: true, flag: undefined }).querySelector('[data-shot="600"]')).not.toBeNull()
   })

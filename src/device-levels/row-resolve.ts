@@ -48,7 +48,7 @@ function stateText(data: LevelRowData, bind: string, unit: string | null): strin
     const value = secondaryNumber(tile, bind)
     return value === null ? null : numberText(value, unit ?? '')
   }
-  return readingText(data.values.get(bind))
+  return readingText(data.values?.get(bind))
 }
 
 /** The state strip: the hub's parts in priority order of dropping, a part already said by an earlier one left out. */

@@ -80,7 +80,7 @@ export function AccessoryDeviceList({
   // View mode draws the hub's Row level; a device without a drawable design (yet) keeps the present row, whose
   // hero model is asked only for those.
   const levels = useLevelData(editing ? NO_IDS : rows.map((r) => r.device.id))
-  const fallbackIds = editing ? NO_IDS : rows.filter((r) => levels.rowOf(r.device.id) === null).map((r) => r.device.id)
+  const fallbackIds = editing ? NO_IDS : rows.filter((r) => levels.stateOf(r.device.id) === 'legacy').map((r) => r.device.id)
   const rowModels = useHeroRowModels(fallbackIds, canActuate)
   const [adding, setAdding] = useState(false)
   const [iconTarget, setIconTarget] = useState<IconTarget | null>(null)

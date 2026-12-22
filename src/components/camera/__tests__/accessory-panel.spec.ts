@@ -21,6 +21,8 @@ import { deviceSearchHub } from '../../../testing/device-search-hub.js'
 import { CameraAccessoryPanel } from '../accessory-panel/CameraAccessoryPanel.js'
 import { useCameraPrefsStore, cameraAccessoryPrefs } from '../../../store/camera-prefs-store.js'
 
+// The stand-in hub has no designs endpoint: fail fast so the present row draws at once.
+vi.mock('../../../device-levels/level-retry.js', () => ({ LEVEL_RETRY: { retry: false } }))
 vi.mock('../../../connection/ConnectionProvider.js', async () =>
   (await import('../../../testing/connection-stub.js')).connectionStubModule(),
 )

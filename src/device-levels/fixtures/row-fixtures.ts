@@ -209,6 +209,22 @@ export interface LevelsClientOptions {
   readonly failed?: readonly number[];
   /** A getDeviceDesigns call rejects. */
   readonly designsReject?: boolean;
+  /** getDeviceDesigns never answers (the first answer is still pending). */
+  readonly designsHang?: boolean;
+  /** The first N getDeviceDesigns calls reject, then it answers (a hub that comes back). */
+  readonly designsRejectFirst?: number;
+  /** A getTiles call for these ids rejects. */
+  readonly tilesRejectFor?: (ids: readonly number[]) => boolean;
+  /** What readValues does: answer (default), never answer, or reject. */
+  readonly readings?: "ok" | "hang" | "reject";
+  /** What run / runControl answer. */
+  readonly runResult?: "ok" | "refused" | "pending" | "throw";
+}
+
+function runAnswer(result: LevelsClientOptions["runResult"]): { status: string; tile: null; pending: boolean; reason?: string } {
+  if (result === "throw") throw new Error("socket hang up");
+  if (result === "refused") return { status: "refused", reason: "stale", tile: null, pending: false };
+  return { status: "ok", tile: null, pending: result === "pending" };
 }
 
 function idsOf(input: unknown): number[] {
@@ -228,7 +244,8 @@ export function levelsClient(options: LevelsClientOptions = {}): { readonly clie
         query: async (input: unknown) => {
           const ids = idsOf(input);
           calls.designs.push(ids);
-          if (options.designsReject === true) throw new Error("hub down");
+          if (options.designsHang === true) return new Promise(() => undefined);
+          if (options.designsReject === true || calls.designs.length <= (options.designsRejectFirst ?? 0)) throw new Error("hub down");
           return {
             designs: ids.flatMap((id) => {
               const fixture = designs[id];
@@ -245,26 +262,28 @@ export function levelsClient(options: LevelsClientOptions = {}): { readonly clie
         query: async (input: unknown) => {
           const ids = idsOf(input);
           calls.tiles.push(ids);
+          if (options.tilesRejectFor?.(ids) === true) throw new Error("hub down");
           return { unchanged: false, tiles: ids.map((id) => tiles[id] ?? null), revision: "r" };
         },
       },
       readValues: {
-        query: async (input: unknown) => ({
-          items: Array.isArray((input as { items?: unknown }).items)
-            ? ((input as { items: unknown[] }).items).map(() => ({ value: 19.2, quantity: "temperature", display: { unit: "°C", precision: 1 } }))
-            : [],
-        }),
+        query: async (input: unknown) => {
+          if (options.readings === "hang") return new Promise(() => undefined);
+          if (options.readings === "reject") throw new Error("hub down");
+          const items = (input as { items?: unknown[] }).items ?? [];
+          return { items: items.map(() => ({ value: 19.2, quantity: "temperature", display: { unit: "\u00b0C", precision: 1 } })) };
+        },
       },
       run: {
         mutate: async (input: unknown) => {
           calls.runs.push(input);
-          return { status: "ok", tile: null, pending: false };
+          return runAnswer(options.runResult);
         },
       },
       runControl: {
         mutate: async (input: unknown) => {
           calls.controls.push(input);
-          return { status: "ok", tile: null, pending: false };
+          return runAnswer(options.runResult);
         },
       },
     },

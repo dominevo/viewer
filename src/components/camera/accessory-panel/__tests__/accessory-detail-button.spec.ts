@@ -8,6 +8,8 @@ import { mountScreen } from '../../../../testing/mount.js'
 import { routerCalls } from '../../../../testing/native-stubs/expo-router.js'
 import { AccessoryDeviceList } from '../AccessoryDeviceList.js'
 
+// The stand-in hub has no designs endpoint: fail fast so the present row draws at once.
+vi.mock('../../../../device-levels/level-retry.js', () => ({ LEVEL_RETRY: { retry: false } }))
 vi.mock('../../../../connection/ConnectionProvider.js', async () =>
   (await import('../../../../testing/connection-stub.js')).connectionStubModule(),
 )
