@@ -100,12 +100,12 @@ describe('the watch widget resources', () => {
     const literalSite =
       /(?:@Parameter\(title: |title: |description: |TypeDisplayRepresentation = |LocalizedStringResource = |IntentDescription\(|configurationDisplayName\(|\.description\(|\.\w+: )"([A-Za-z0-9][^"\\]*)"/g
     const literals = new Set([...source.matchAll(literalSite)].map((m) => m[1]))
-    // "Accent" and "Background" are the calendar's own options, translated by its table.
+    // "Background" is the calendar's own option, translated by its table; the devices widgets have no Accent.
     const calendarRows = Object.keys(calendarWidgetLocalizedStrings(catalogs).en)
     expect([...literals].filter((literal) => !calendarRows.includes(literal) || literal in strings.en).sort()).toEqual(
       Object.keys(strings.en).sort(),
     )
-    expect([...literals].filter((literal) => !(literal in strings.en))).toEqual(['Accent', 'Background'])
+    expect([...literals].filter((literal) => !(literal in strings.en))).toEqual(["Background"])
     for (const word of ['Devices grid', 'Devices list', 'Compact', 'Extended']) {
       expect(strings.it[word]).not.toBe(word)
     }

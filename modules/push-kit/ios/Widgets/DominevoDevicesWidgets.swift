@@ -235,7 +235,6 @@ struct DevicesWidgetIntent: WidgetConfigurationIntent {
   var container: ContainerEntity?
   @Parameter(title: "Devices") var devices: [DeviceEntity]?
   @Parameter(title: "Density", default: .extended) var density: DevicesDensityOption
-  @Parameter(title: "Accent", default: .dominevo) var accent: CalendarAccentOption
   @Parameter(title: "Background", default: .system) var background: CalendarBackgroundOption
 
   static var parameterSummary: some ParameterSummary {
@@ -244,7 +243,30 @@ struct DevicesWidgetIntent: WidgetConfigurationIntent {
       \.$container
       \.$devices
       \.$density
-      \.$accent
+      \.$background
+    }
+  }
+
+  init() {}
+}
+
+/// The list's own configuration: the grid's, without the density (a list row always has its action strip). A separate intent so
+/// the grid keeps its Density and the list has none to show.
+struct DevicesListWidgetIntent: WidgetConfigurationIntent {
+  static let title: LocalizedStringResource = "Devices widget"
+
+  @Parameter(title: "Server", description: "Which server the widget reads. Unset: the one the app uses.")
+  var server: ServerEntity?
+  @Parameter(title: "Filter by container", description: "Only narrows the device list offered below; it does not change what the widget shows.")
+  var container: ContainerEntity?
+  @Parameter(title: "Devices") var devices: [DeviceEntity]?
+  @Parameter(title: "Background", default: .system) var background: CalendarBackgroundOption
+
+  static var parameterSummary: some ParameterSummary {
+    Summary {
+      \.$server
+      \.$container
+      \.$devices
       \.$background
     }
   }
@@ -260,7 +282,6 @@ struct DeviceWidgetIntent: WidgetConfigurationIntent {
   @Parameter(title: "Filter by container", description: "Only narrows the device list offered below; it does not change what the widget shows.")
   var container: ContainerEntity?
   @Parameter(title: "Device") var device: DeviceEntity?
-  @Parameter(title: "Accent", default: .dominevo) var accent: CalendarAccentOption
   @Parameter(title: "Background", default: .system) var background: CalendarBackgroundOption
 
   init() {}
@@ -329,10 +350,8 @@ enum DevicesTimeline {
   }
 }
 
-/// The group widgets (grid, list) share one configuration and one provider; the kind is the provider's.
-struct DevicesGroupProvider: AppIntentTimelineProvider {
-  let kind: LevelWidgetKind
-
+/// The grid's provider.
+struct DevicesGridProvider: AppIntentTimelineProvider {
   func placeholder(in context: Context) -> LevelEntry { .placeholder(context.displaySize) }
 
   func snapshot(for configuration: DevicesWidgetIntent, in context: Context) async -> LevelEntry {
@@ -341,7 +360,21 @@ struct DevicesGroupProvider: AppIntentTimelineProvider {
 
   func timeline(for configuration: DevicesWidgetIntent, in context: Context) async -> Timeline<LevelEntry> {
     await DevicesTimeline.build(
-      kind: kind, server: configuration.server?.id, picks: configuration.devices?.map(\.id) ?? [], density: configuration.density.value,
+      kind: .grid, server: configuration.server?.id, picks: configuration.devices?.map(\.id) ?? [], density: configuration.density.value,
+      background: configuration.background.tint, family: context.family, frame: context.displaySize)
+  }
+}
+
+struct DevicesListProvider: AppIntentTimelineProvider {
+  func placeholder(in context: Context) -> LevelEntry { .placeholder(context.displaySize) }
+
+  func snapshot(for configuration: DevicesListWidgetIntent, in context: Context) async -> LevelEntry {
+    await timeline(for: configuration, in: context).entries[0]
+  }
+
+  func timeline(for configuration: DevicesListWidgetIntent, in context: Context) async -> Timeline<LevelEntry> {
+    await DevicesTimeline.build(
+      kind: .list, server: configuration.server?.id, picks: configuration.devices?.map(\.id) ?? [], density: .extended,
       background: configuration.background.tint, family: context.family, frame: context.displaySize)
   }
 }
@@ -410,7 +443,7 @@ struct DominevoDevicesGridWidget: Widget {
   nonisolated static let kind = "DominevoDevicesGrid"
 
   var body: some WidgetConfiguration {
-    AppIntentConfiguration(kind: Self.kind, intent: DevicesWidgetIntent.self, provider: DevicesGroupProvider(kind: .grid)) {
+    AppIntentConfiguration(kind: Self.kind, intent: DevicesWidgetIntent.self, provider: DevicesGridProvider()) {
       LevelEntryView(entry: $0)
     }
     .contentMarginsDisabled()
@@ -424,7 +457,7 @@ struct DominevoDevicesListWidget: Widget {
   nonisolated static let kind = "DominevoDevicesList"
 
   var body: some WidgetConfiguration {
-    AppIntentConfiguration(kind: Self.kind, intent: DevicesWidgetIntent.self, provider: DevicesGroupProvider(kind: .list)) {
+    AppIntentConfiguration(kind: Self.kind, intent: DevicesListWidgetIntent.self, provider: DevicesListProvider()) {
       LevelEntryView(entry: $0)
     }
     .contentMarginsDisabled()
