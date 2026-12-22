@@ -12,7 +12,8 @@
  * from one of them.
  *
  * The sweep is a UI-thread `translateX`, and only a strip that is
- * actually indeterminate mounts one.
+ * actually indeterminate mounts one. Under Reduce Motion the segment is static:
+ * still short, still no claim of how far.
  */
 
 import React, { useEffect } from 'react'
@@ -25,7 +26,7 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated'
-import { MOTION_EASE } from '../../theme/motion.js'
+import { MOTION_EASE, useReducedMotion } from '../../theme/motion.js'
 import type { Progress } from '../../lib/progress.js'
 
 /** The filled part of a KNOWN bar. */
@@ -91,8 +92,10 @@ function IndeterminateSweep({
   // segment that simply does not move, never a NaN transform.
   const segment = Math.max(0, width * SWEEP_FRACTION)
   const travel = Math.max(0, width - segment)
+  const reduced = useReducedMotion()
   useEffect(() => {
     shift.set(0)
+    if (reduced) return
     shift.set(
       withRepeat(
         withSequence(
@@ -104,7 +107,7 @@ function IndeterminateSweep({
       ),
     )
     return () => cancelAnimation(shift)
-  }, [shift, travel])
+  }, [shift, travel, reduced])
   const segmentStyle = useAnimatedStyle(() => ({ transform: [{ translateX: shift.get() * travel }] }))
   return (
     <Animated.View

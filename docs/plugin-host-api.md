@@ -86,7 +86,7 @@ after the avatar, the actions come before reload. The toolbar draws no second ro
 whole window with `useKitShellImmersive` has no bar, and then the toolbar draws as a row at the top of its
 content). The component and its props are unchanged, so no plugin changes. `KitIconName` is a glyph name (`search`, `settings`, `filter`,
 `refresh`, `heart`, `star`, `plus`, `pencil`, `share`, `download`, `trash`, `info`, `check`, `close`, `more`)
-or an app glyph name (the set `EmptyState` / `MenuRow` take); an unknown one draws the neutral glyph. The
+or a catalog icon name (as on `EmptyState` / `MenuRow`); an unknown one draws the neutral glyph. The
 actions that do not fit the width go behind `⋯`. `useKitShellImmersive(true)` is for a USER's fullscreen
 (a player) and hides the strip and the shell rail. The shell's bottom tab bar is never drawn while a plugin
 app is open: a plugin draws its own.
@@ -166,8 +166,7 @@ The shell draws the strip above every plugin (app name, reload) and removes the 
 inset from what the plugin sees, so a plugin must not pad the top again. `useHostBack` is an
 addition to host API 1: it answers a Back the plugin's own toolbar forwards to the host.
 
-`icon` on `EmptyState` / `MenuRow` is an app glyph name (the set the app drawer knows); `Icon` takes
-the full catalog. A plugin that needs a native module the binary does not contain cannot be loaded:
+`icon` on `EmptyState` / `MenuRow` / `Row` is a catalog icon name, like the one `Icon` takes. A plugin that needs a native module the binary does not contain cannot be loaded:
 the registry is the whole surface.
 
 `DeviceControls` and `DeviceEvents` (planning#949) are the device detail a plugin's own sheet shows for a
