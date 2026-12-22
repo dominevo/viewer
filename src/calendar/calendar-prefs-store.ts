@@ -11,7 +11,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { create } from 'zustand'
 import { onServerScopeChange, scopedStorageKey, whenServerScoped } from '../store/server-scope.js'
-import { CALENDAR_PREFS_DEFAULTS, parseCalendarPrefs, withHidden, withSlot, withView, type CalendarPrefs } from './calendar-prefs.js'
+import { CALENDAR_PREFS_DEFAULTS, parseCalendarPrefs, withHidden, withMonthMode, withSlot, withView, type CalendarPrefs, type MonthMode } from './calendar-prefs.js'
 import type { CalendarPaletteSlot } from './calendar-palette.js'
 import type { CalendarView } from './calendar-types.js'
 
@@ -25,6 +25,7 @@ interface CalendarPrefsState {
   setHidden: (calendarId: string, hidden: boolean) => void
   setSlot: (calendarId: string, slot: CalendarPaletteSlot) => void
   setView: (view: CalendarView) => void
+  setMonthMode: (mode: MonthMode) => void
 }
 
 async function read(serverId: string): Promise<CalendarPrefs> {
@@ -57,6 +58,7 @@ export const useCalendarPrefsStore = create<CalendarPrefsState>((set, get) => {
     setHidden: (calendarId, hidden) => commit(withHidden(get().prefs, calendarId, hidden)),
     setSlot: (calendarId, slot) => commit(withSlot(get().prefs, calendarId, slot)),
     setView: (view) => commit(withView(get().prefs, view)),
+    setMonthMode: (mode) => commit(withMonthMode(get().prefs, mode)),
   }
 })
 

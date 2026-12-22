@@ -8,9 +8,9 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { weekdayInitials } from '../lib/date-locale.js'
 import { useTheme } from '../theme/theme-provider.js'
-import { RADIUS, SPACING, TABULAR, TYPOGRAPHY, withAlpha } from '../theme/tokens.js'
+import { RADIUS, SPACING, TABULAR, TYPOGRAPHY } from '../theme/tokens.js'
 import { isSameDay, monthGrid } from './calendar-dates.js'
-import { clockLabel } from './calendar-format.js'
+import { EventChip } from './EventChip.js'
 import { eventsOnDay } from './calendar-layout.js'
 import type { CalendarEvent } from './calendar-types.js'
 
@@ -27,7 +27,6 @@ export interface MonthGridWideProps {
 
 /** Chips a cell lists before "+N more". */
 export const WIDE_CELL_CHIPS = 3
-const BAR = 3
 
 export function MonthGridWide({ anchorMs, selectedMs, todayMs, events, locale, colorOf, onSelectDay, onOpenEvent }: MonthGridWideProps): React.JSX.Element {
   const { t } = useTranslation()
@@ -57,23 +56,9 @@ export function MonthGridWide({ anchorMs, selectedMs, todayMs, events, locale, c
                 <Pressable accessibilityRole="button" accessibilityState={{ selected }} onPress={() => onSelectDay(cell.dayMs)} style={[styles.number, today ? { backgroundColor: colors.primary } : null]}>
                   <Text style={[styles.numberText, TABULAR, { color: today ? colors.primaryForeground : cell.inMonth ? colors.foreground : colors.foregroundDisabled }]}>{new Date(cell.dayMs).getDate()}</Text>
                 </Pressable>
-                {dayEvents.slice(0, WIDE_CELL_CHIPS).map((event) => {
-                  const color = colorOf(event.calendarId)
-                  return (
-                    <Pressable
-                      key={`${event.calendarId}:${event.id}`}
-                      accessibilityRole="button"
-                      accessibilityLabel={event.title}
-                      onPress={() => onOpenEvent(event)}
-                      style={[styles.chip, { backgroundColor: withAlpha(color, 0.18), borderLeftColor: color }]}
-                    >
-                      <Text numberOfLines={1} style={[styles.chipText, { color: colors.foreground }]}>
-                        {event.allDay === true ? '' : <Text style={[TABULAR, { color: colors.foregroundMuted }]}>{`${clockLabel(event.startMs, locale)} `}</Text>}
-                        {event.title}
-                      </Text>
-                    </Pressable>
-                  )
-                })}
+                {dayEvents.slice(0, WIDE_CELL_CHIPS).map((event) => (
+                  <EventChip key={`${event.calendarId}:${event.id}`} event={event} color={colorOf(event.calendarId)} locale={locale} showTime onPress={onOpenEvent} />
+                ))}
                 {dayEvents.length > WIDE_CELL_CHIPS ? (
                   <Pressable accessibilityRole="button" onPress={() => onSelectDay(cell.dayMs)}>
                     <Text style={[styles.more, { color: colors.foregroundMuted }]}>{t('v2.calendarApp.more', { count: dayEvents.length - WIDE_CELL_CHIPS })}</Text>
@@ -96,7 +81,5 @@ const styles = StyleSheet.create({
   cell: { flex: 1, padding: SPACING.sm, gap: SPACING.xs, overflow: 'hidden' },
   number: { alignSelf: 'flex-start', minWidth: 24, height: 24, paddingHorizontal: SPACING.sm, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center' },
   numberText: { fontSize: TYPOGRAPHY.size.sm, fontWeight: TYPOGRAPHY.weight.medium },
-  chip: { borderLeftWidth: BAR, borderRadius: RADIUS.sm, paddingHorizontal: SPACING.md, paddingVertical: SPACING.xs },
-  chipText: { fontSize: TYPOGRAPHY.size.xs, fontWeight: TYPOGRAPHY.weight.medium },
   more: { fontSize: TYPOGRAPHY.size.xs, fontWeight: TYPOGRAPHY.weight.medium, paddingHorizontal: SPACING.md },
 })

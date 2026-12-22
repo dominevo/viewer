@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CALENDAR_PALETTE, nearestSlot, slotFor } from '../calendar-palette.js'
 import { THEME } from '../../theme/tokens.js'
-import { CALENDAR_PREFS_DEFAULTS, isHidden, parseCalendarPrefs, withHidden, withSlot, withView } from '../calendar-prefs.js'
+import { CALENDAR_PREFS_DEFAULTS, isHidden, parseCalendarPrefs, withHidden, withMonthMode, withSlot, withView } from '../calendar-prefs.js'
 
 describe('nearestSlot', () => {
   it('maps each slot exact dark colour to itself', () => {
@@ -33,6 +33,14 @@ describe('calendar prefs', () => {
     expect(parseCalendarPrefs({ calendars: {}, view: 'week' }).view).toBe('week')
     expect(parseCalendarPrefs({ calendars: {}, view: 'year' }).view).toBe('month')
     expect(withHidden(withView(CALENDAR_PREFS_DEFAULTS, 'agenda'), 'a', true).view).toBe('agenda')
+  })
+  it('the month mode defaults to compact, survives a calendar change, and reads a document stored before it existed', () => {
+    expect(CALENDAR_PREFS_DEFAULTS.monthMode).toBe('compact')
+    expect(parseCalendarPrefs({ calendars: {}, view: 'week' }).monthMode).toBe('compact')
+    expect(parseCalendarPrefs({ calendars: {}, monthMode: 'expanded' }).monthMode).toBe('expanded')
+    expect(parseCalendarPrefs({ calendars: {}, monthMode: 'huge' }).monthMode).toBe('compact')
+    expect(parseCalendarPrefs({ monthMode: 'expanded' }).monthMode).toBe('expanded')
+    expect(withHidden(withMonthMode(CALENDAR_PREFS_DEFAULTS, 'expanded'), 'a', true).monthMode).toBe('expanded')
   })
   it('hides and shows without leaving an empty entry behind, and keeps the colour', () => {
     const hidden = withHidden(withSlot(CALENDAR_PREFS_DEFAULTS, 'a', 'info'), 'a', true)

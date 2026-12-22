@@ -4,7 +4,7 @@
  * an empty calendar: a failed read is an error with Retry, a pending one a skeleton.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { ScreenHeader, type HeaderAction } from '../components/ScreenHeader.js'
@@ -13,9 +13,10 @@ import { useConfirm } from '../components/ui/confirm.js'
 import { EmptyState, ErrorState } from '../components/ui/EmptyState.js'
 import { FilterChip } from '../components/ui/FilterChip.js'
 import { SegmentedControl, type SegmentOption } from '../components/ui/SegmentedControl.js'
-import { SheetIconButton } from '../components/ui/SheetHeader.js'
+import { SHEET_ICON_BUTTON_SIZE, SheetIconButton } from '../components/ui/SheetHeader.js'
 import { SkeletonBox } from '../components/ui/SkeletonBox.js'
-import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, List, Plus } from '../lib/icons.js'
+import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, FoldVertical, List, Plus, UnfoldVertical } from '../lib/icons.js'
+import { presentAfterDismiss, waitMs } from '../activity/present-after-dismiss.js'
 import { log } from '../lib/logger.js'
 import { useDateLocale } from '../lib/date-locale.js'
 import { useWideDetailLayout } from '../hooks/use-responsive.js'
@@ -28,13 +29,15 @@ import { eventLocalSpan } from './calendar-layout.js'
 import { findTargetEvent, parseCalendarTarget } from './calendar-target.js'
 import { viewTitle } from './calendar-format.js'
 import { canWrite, newEventState, toDraft, writableCalendars, type EventFormState } from './calendar-form-model.js'
-import { SHEET_CLOSED, isStillShowing, sheetForEvent, sheetForNew, type CalendarSheet } from './calendar-sheet-state.js'
+import { SHEET_CLOSED, isStillShowing, sheetForDay, sheetForEvent, sheetForNew, type CalendarSheet } from './calendar-sheet-state.js'
 import { REFUSAL_KEYS } from './calendar-messages.js'
 import { fetchWindow, stepAnchor, visibleRange } from './calendar-nav.js'
 import { useCalendarPrefsStore } from './calendar-prefs-store.js'
 import { EventDetailSheet, type ReadOnlyReason } from './EventDetailSheet.js'
 import { EventFormSheet } from './EventFormSheet.js'
 import { CalendarsList } from './CalendarsList.js'
+import { DayEventsSheet } from './DayEventsSheet.js'
+import { MonthExpanded } from './MonthExpanded.js'
 import { MonthGridWide } from './MonthGridWide.js'
 import { MonthView } from './MonthView.js'
 import { TimeGridView } from './TimeGridView.js'
@@ -55,6 +58,7 @@ export function CalendarScreen(): React.JSX.Element {
   const confirm = useConfirm()
   const prefs = useCalendarPrefs()
   const setView = useCalendarPrefsStore((s) => s.setView)
+  const setMonthMode = useCalendarPrefsStore((s) => s.setMonthMode)
   const view = prefs.view
   const canEditFeature = useCanEditCalendars()
   const writers = useEventWriters()
@@ -89,6 +93,18 @@ export function CalendarScreen(): React.JSX.Element {
   const showEvent = useCallback(
     (event: CalendarEvent) => show(sheetForEvent(event, calendars.find((calendar) => calendar.id === event.calendarId), canEditFeature)),
     [show, calendars, canEditFeature],
+  )
+  // From the day's list to an event: the list closes FIRST and the next sheet opens once its dismissal has run, so two native
+  // modals never overlap (the same wait the share sheet uses). Anything opened meanwhile wins.
+  const openEventFromDay = useCallback(
+    (event: CalendarEvent) =>
+      presentAfterDismiss(
+        async () => {
+          if (sheetRef.current.kind === 'closed') showEvent(event)
+        },
+        { dismiss: () => show(SHEET_CLOSED), native: Platform.OS !== 'web', wait: waitMs },
+      ),
+    [show, showEvent],
   )
   const goTo = useCallback((dayMs: number) => {
     setAnchorMs(dayMs)
@@ -209,11 +225,20 @@ export function CalendarScreen(): React.JSX.Element {
         ) : (
           <>
             <View style={styles.titleRow}>
+              {view === 'month' ? <View style={styles.toggleSpacer} /> : null}
               <SheetIconButton icon={ChevronLeft} label={t('v2.calendarApp.previous')} onPress={() => step(-1)} testID="calendar-prev" />
               <Text style={[styles.navTitle, styles.navTitleCentered, { color: colors.foreground }]} numberOfLines={1} testID="calendar-title">
                 {viewTitle(view, anchorMs, locale)}
               </Text>
               <SheetIconButton icon={ChevronRight} label={t('v2.calendarApp.next')} onPress={() => step(1)} testID="calendar-next" />
+              {view === 'month' ? (
+                <SheetIconButton
+                  icon={prefs.monthMode === 'expanded' ? FoldVertical : UnfoldVertical}
+                  label={t(prefs.monthMode === 'expanded' ? 'v2.calendarApp.monthCollapse' : 'v2.calendarApp.monthExpand')}
+                  onPress={() => setMonthMode(prefs.monthMode === 'expanded' ? 'compact' : 'expanded')}
+                  testID="calendar-month-mode"
+                />
+              ) : null}
             </View>
             <View style={styles.titleRow}>
               <View style={styles.spacer}>
@@ -244,6 +269,19 @@ export function CalendarScreen(): React.JSX.Element {
           <View style={styles.gridWide}>
             <MonthGridWide anchorMs={anchorMs} selectedMs={selectedMs} todayMs={todayMs} events={events} locale={locale} colorOf={colorOf} onSelectDay={setSelectedMs} onOpenEvent={showEvent} />
           </View>
+        ) : view === 'month' && prefs.monthMode === 'expanded' ? (
+          <MonthExpanded
+            anchorMs={anchorMs}
+            selectedMs={selectedMs}
+            todayMs={todayMs}
+            events={events}
+            locale={locale}
+            colorOf={colorOf}
+            onOpenDay={(dayMs) => {
+              setSelectedMs(dayMs)
+              show(sheetForDay(dayMs))
+            }}
+          />
         ) : view === 'month' ? (
           <MonthView anchorMs={anchorMs} selectedMs={selectedMs} todayMs={todayMs} events={events} locale={locale} colorOf={colorOf} onSelectDay={setSelectedMs} onOpenEvent={showEvent} />
         ) : view === 'agenda' ? (
@@ -262,6 +300,14 @@ export function CalendarScreen(): React.JSX.Element {
       </View>
         </View>
       </View>
+      <DayEventsSheet
+        dayMs={sheet.kind === 'day' ? sheet.dayMs : null}
+        events={events}
+        locale={locale}
+        colorOf={colorOf}
+        onOpenEvent={(event) => void openEventFromDay(event)}
+        onClose={() => show(SHEET_CLOSED)}
+      />
       <EventDetailSheet
         event={sheet.kind === 'detail' ? sheet.event : null}
         calendar={subjectCalendar}
@@ -322,6 +368,8 @@ const styles = StyleSheet.create({
   navTitle: { fontSize: TYPOGRAPHY.size.lg, fontWeight: TYPOGRAPHY.weight.bold },
   navTitleCentered: { flex: 1, textAlign: 'center' },
   spacer: { flex: 1 },
+  // As wide as the month-mode button, so the title stays centred between the steppers.
+  toggleSpacer: { width: SHEET_ICON_BUTTON_SIZE },
   viewsWide: { width: VIEWS_WIDTH },
   gridWide: { flex: 1, paddingHorizontal: SCREEN_GUTTER, paddingBottom: SCREEN_GUTTER },
   body: { flex: 1 },

@@ -14,6 +14,8 @@ import { routerCalls, setTestSearchParams } from '../../testing/native-stubs/exp
 import { mountScreen } from '../../testing/mount.js'
 import type { HubResponses } from '../../testing/hub-stub.js'
 import { CalendarScreen } from '../CalendarScreen.js'
+import { useCalendarPrefsStore } from '../calendar-prefs-store.js'
+import { CALENDAR_PREFS_DEFAULTS, withMonthMode } from '../calendar-prefs.js'
 
 const env = vi.hoisted(() => ({ edit: true }))
 
@@ -40,6 +42,7 @@ function hub(over: { readonly writes?: readonly string[]; readonly deleteEvent?:
 beforeEach(() => {
   resetStubConnection()
   env.edit = true
+  useCalendarPrefsStore.setState({ prefs: CALENDAR_PREFS_DEFAULTS })
 })
 afterEach(cleanup)
 
@@ -157,5 +160,45 @@ describe('CalendarScreen', () => {
     setTestSearchParams({ target })
     fireEvent.click(view.getByTestId('calendar-next'))
     await waitFor(() => expect(view.getByTestId('calendar-title').textContent).toBe(landed))
+  })
+
+  describe('the expanded phone month', () => {
+    const expand = (): void => useCalendarPrefsStore.setState({ prefs: withMonthMode(CALENDAR_PREFS_DEFAULTS, 'expanded') })
+    const todayCell = (view: ReturnType<typeof mountScreen>): Promise<HTMLElement> => view.findByTestId(`calendar-day-${new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate()).getTime()}`)
+
+    it('is compact by default, and the toggle switches it and remembers the choice', async () => {
+      const view = mountScreen(React.createElement(CalendarScreen), { hub: hub({}) })
+      await view.findByLabelText(/^Meeting,/)
+      fireEvent.click(view.getByTestId('calendar-month-mode'))
+      expect(useCalendarPrefsStore.getState().prefs.monthMode).toBe('expanded')
+      fireEvent.click(view.getByTestId('calendar-month-mode'))
+      expect(useCalendarPrefsStore.getState().prefs.monthMode).toBe('compact')
+    })
+
+    it('has no toggle outside the month view', async () => {
+      const view = mountScreen(React.createElement(CalendarScreen), { hub: hub({}) })
+      await view.findByLabelText(/^Meeting,/)
+      fireEvent.click(view.getByText('Agenda'))
+      expect(view.queryByTestId('calendar-month-mode')).toBeNull()
+    })
+
+    it('a tap on a day opens that day\'s list; an empty day says so', async () => {
+      expand()
+      const view = mountScreen(React.createElement(CalendarScreen), { hub: hub({}) })
+      const empty = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() === 15 ? 16 : 15).getTime()
+      fireEvent.click(await view.findByTestId(`calendar-day-${empty}`))
+      expect(await view.findByTestId('calendar-day-sheet-empty')).toBeTruthy()
+    })
+
+    it('a tap on a day lists its events, and an event there opens the edit form with the list closed', async () => {
+      expand()
+      const view = mountScreen(React.createElement(CalendarScreen), { hub: hub({}) })
+      fireEvent.click(await todayCell(view))
+      const header = await view.findByTestId('calendar-day-sheet-header')
+      expect(header).toBeTruthy()
+      fireEvent.click(await view.findByLabelText(/^Meeting,/))
+      expect(await view.findByTestId('calendar-form-save')).toBeTruthy()
+      await waitFor(() => expect(view.queryByTestId('calendar-day-sheet-header')).toBeNull())
+    })
   })
 })

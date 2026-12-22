@@ -5695,7 +5695,10 @@
         "stationary": "Grey"
       },
       "hubCalendars": "Hub calendars",
-      "more": "+{{count}} more"
+      "more": "+{{count}} more",
+      "moreShort": "+{{count}}",
+      "monthExpand": "Expand the month",
+      "monthCollapse": "Collapse the month"
     },
     "gridPresets": {
       "section": "Devices grids",
