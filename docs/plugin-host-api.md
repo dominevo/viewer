@@ -1,8 +1,8 @@
-# Plugin host API (version 23)
+# Plugin host API (version 24)
 
 The contract between the viewer shell and an addon that ships a React Native app (planning#908).
 A change here that is not backwards compatible raises `HOST_API` (`src/plugins/host-registry.ts`).
-Versions 2 to 19 and 21 to 23 are additive over 1, and 20 renames one field (see its section): the host accepts bundles declaring `hostApi` 1 to 23 and refuses 24 with
+Versions 2 to 19 and 21 to 24 are additive over 1, and 20 renames one field (see its section): the host accepts bundles declaring `hostApi` 1 to 24 and refuses 25 with
 the "update the app" screen; a bundle declaring 10 on a host that only knows 9 is refused the same way. An app
 built for 4 keeps loading on a host at 5. API 4 adds kit exports only (below), no module id; API 5 adds the module id `react-native-webview`.
 
@@ -51,7 +51,7 @@ MenuRow(props: { label: string; onPress: () => void; icon?: string; destructive?
 useConfirm(): (o: { title; message?; confirmLabel?; cancelLabel?; destructive? }) => Promise<boolean>
 useNotice(): (o: { title; message?; dismissLabel? }) => void   // one OK button
 ScreenToolbar(props: { title?; subtitle?; onBack?: () => void; actions?: readonly KitHeaderAction[] })   // the section toolbar at the top of the plugin's content
-useT(): (key: string, fallback: string) => string
+useT(): (key: string, fallback: string, vars?: Record<string, string | number>) => string   // `vars` (API 24) fill {{name}} slots; a `count` picks the plural form
 useHostBack(handler: () => boolean): void                    // optional: answers a Back forwarded to the host; true = went back inside the plugin, false = leave the app
 useNonRestorableRoute(): void                                 // optional: call from a screen that must not reopen by itself; when the app is reopened after an app switch that route is left out (a screen that mounts a `react-native-video` Video is marked automatically)
 GlassSurface(props)  Section(props)  ToggleRow(props)  SelectRow(props)   // the viewer's own props
@@ -639,3 +639,44 @@ useSpeechInput(): {
 **Other apps' music**: keeps playing under speech. Recognition does interrupt it on both systems; afterwards iOS gets its session back (others are notified) and music resumes. With the silent switch on, speech is still heard on iOS.
 
 **Lifetime**: both hooks stop what they started when the app's frame is no longer the visible app, when the application goes to the background, and on unmount. `stop()` and `cancel()` act only on what the same hook instance started: another hook's speech or recognition keeps going. A function kept from an earlier render follows the frame's state at the moment it is called: it makes no sound for a hidden frame and works again when the frame is back. Web: output uses the browser's voice (and `busy` still applies); input is always `not-supported`.
+
+## Host API 24
+
+API 24 adds no module id: it adds what a Calendar and an Intercom app need to run as bundles with the screens they replace unchanged (planning#1475). Every name below is additive; **check the export exists (`typeof kit.useKitWalkie === 'function'`) and keep declaring the API you need today.**
+
+**Presentational pieces, as the viewer draws them**
+```
+TimeGrid(props: TimeGridProps)   TIME_GRID_GUTTER = 48   TIME_GRID_HOUR_HEIGHT = 40       // types TimeGridColumn, TimeGridBlock, TimeGridStripItem
+SwatchGrid<T extends string>(props: { swatches: Swatch<T>[], selected, onSelect, testID? })
+TextField(props: TextFieldProps)   SegmentedControl<T>(props)   ActionSheet(props: { visible, title, actions, onClose, testID? })
+ErrorState(props: { title, body?, onRetry?, retryTestID?, fill?, testID? })
+FilterChip(props: { label, value?, count?, menu?, active, onPress, icon?: string, anchorRef?, disabled?, raised?, role?, ... })   // icon is a catalog icon NAME
+SheetIconButton(props: { icon: string, label, onPress, tone?, disabled?, testID? })   SHEET_ICON_BUTTON_SIZE = 32          // icon is a catalog icon NAME
+```
+`EmptyState` also takes `fill?: boolean` (centre in the parent, default, or sit inline), `testID?` and `action.testID?`. Unknown icon names draw the neutral Layers glyph, like `Row`.
+
+**Tokens and formatting**: `SCREEN_GUTTER`, `CONTROL` (`sm 28`, `md 34`, `lg 44`), `ICON` (`sm 14`, `md 16`, `lg 18`), `TABULAR` (tabular numerals), `withAlpha(color, alpha)`; `useDateLocale()` (the BCP 47 tag the app speaks, with the device's region when it speaks the same language) and `weekdayInitials(locale)` (seven initials, Monday first). `useKitWideDetailLayout()`: whether the window is tablet-proportioned, so a detail may sit beside its list.
+
+**Between two native sheets**: `remainingDismissMs(closedAtMs | null, nowMs)`, `waitMs(ms)` and `MODAL_DISMISS_SETTLE_MS` (450): a sheet that opens while the previous one is still animating out is presented onto a controller that is being dismissed and the dismissal is lost. Wait out `remainingDismissMs` before presenting the next one.
+
+**Reads**: `useCapQuery(cap, method, input, { retry })` takes `retry?: boolean | number` (`false` shows a failed read at once). `useT()`'s function takes `vars`.
+
+**`useKitFeature(feature: string): 'pending' | 'granted' | 'denied' | 'unavailable'`**: whether the signed-in user holds a feature (`calendars.edit`, ...; an admin holds all). `pending`: the hub has not answered who this session is. `unavailable`: that read failed or is waiting for the network and nothing is cached. Neither is `denied`: claim a refusal only from `denied`. An id the build does not know is `denied`.
+
+**`useKitHubStorage(namespace): KitStorage`**: like `useKitStorage`, but keyed by the hub only, so one copy is shared by every person who opens the app on this device. `ready` is false until a hub is known. The namespace `calendar`, key `prefs` also reads the hub's copy the built-in Calendar kept before it became an app, once, when the new key is empty.
+
+**`useKitOpenHostScreen(): (screen: string) => boolean`**: opens a screen the viewer owns, by name. Known: `personal-device-setup`. Returns `false` and does nothing for any other name.
+
+**`useKitWalkie(): KitWalkie`**: the walkie-talkie. The native engine and the audio claim stay in the host; an app gets rows, a state and verbs.
+```
+KitWalkie {
+  support: { status: 'checking' } | { status: 'supported' } | { status: 'unsupported', why: 'web' | 'no-native-module' | 'switched-off' }
+  registration: 'pending' | 'unknown' | 'registered' | 'missing'          // missing: this phone is not a personal device on the hub
+  targets: { status: 'pending' } | { status: 'unanswered' } | { status: 'answered', groups: KitWalkieTarget[], devices: KitWalkieTarget[] }
+  doNotDisturb: boolean   canBeCalled: boolean
+  talk: { phase: 'idle' } | { phase: 'starting' | 'talking' | 'refused', target: KitWalkieTarget }
+  press(key: string): void    release(): void    dismissRefusal(): void    setDoNotDisturb(enabled: boolean): void    refresh(): void
+}
+KitWalkieTarget { key, kind: 'group' | 'device', name, ownerName: string | null, state: 'ready' | 'dnd' | 'unreachable', talkable: boolean }
+```
+`unanswered` is a hub that did not answer, never "nobody to call". `press` takes a target's `key` and does nothing for a key outside the answered list or a target that is not `talkable`; `release` must follow every `press` (a finger lifted, the app leaving the screen: the hook gives the floor back when it unmounts or the application leaves the foreground). While the hook holds the floor the app's audio is claimed, so a live view and speech yield to it.

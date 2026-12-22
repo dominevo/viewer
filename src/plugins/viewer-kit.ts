@@ -15,6 +15,7 @@ import { EmptyState as ViewerEmptyState } from '../components/ui/EmptyState.js'
 import { MenuRow as ViewerMenuRow } from '../components/ui/MenuRow.js'
 import { Row as ViewerRow, type RowProps as ViewerRowProps } from '../components/ui/Row.js'
 import { useIsAdmin } from '../data/use-me.js'
+import { useWideDetailLayout } from '../hooks/use-responsive.js'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { useRoleOrigin } from '../connection/use-role-origin.js'
 import { MEDIA_ROLE_ID } from '../media/media-origin.js'
@@ -23,6 +24,7 @@ import { isCapClient } from '../data/cap-query.js'
 import { hapticAction, hapticDetent, hapticResult, hapticTap } from '../lib/haptics.js'
 import { log } from '../lib/logger.js'
 import { pluginCapMutate, pluginCapQuery } from './kit-cap-client.js'
+import { kitText, type KitTextVars } from './kit-text.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { RADIUS, SPACING, TYPOGRAPHY, type ColorTokens, type ThemeMode } from '../theme/tokens.js'
 import React from 'react'
@@ -102,6 +104,8 @@ export interface CapQueryOpts {
   readonly deadlineMs?: number
   /** Keep the previous answer on screen while the next input loads. */
   readonly keepPrevious?: boolean
+  /** Retries after a failure; `false` shows the error at once (the hub's own default otherwise). */
+  readonly retry?: boolean | number
 }
 
 /** A cap read over the hub client. Data is `null` when the hub has no such cap/method; a failed call is the query's error. */
@@ -113,6 +117,7 @@ export function useCapQuery<TOutput = unknown>(cap: string, method: string, inpu
     ...(opts?.staleTimeMs !== undefined ? { staleTime: opts.staleTimeMs } : {}),
     ...(opts?.refetchIntervalMs !== undefined ? { refetchInterval: opts.refetchIntervalMs } : {}),
     ...(opts?.keepPrevious === true ? { placeholderData: keepPreviousData } : {}),
+    ...(opts?.retry !== undefined ? { retry: opts.retry } : {}),
     queryFn: async () => {
       const client = controller.getSystem()?.trpcClient
       if (!isCapClient(client)) throw new Error('not connected')
@@ -158,8 +163,11 @@ export interface KitEmptyStateProps {
   readonly body?: string
   /** A catalog icon name (`film`, `camera`, …); absent = the tray. */
   readonly icon?: string
-  readonly action?: { readonly label: string; readonly onPress: () => void }
+  readonly action?: { readonly label: string; readonly onPress: () => void; readonly testID?: string }
   readonly tone?: 'neutral' | 'danger'
+  /** Centre in the parent's whole box (default) or sit inline. */
+  readonly fill?: boolean
+  readonly testID?: string
 }
 
 export function EmptyState({ icon, ...rest }: KitEmptyStateProps): React.JSX.Element {
@@ -193,10 +201,15 @@ export function Row({ icon, ...rest }: KitRowProps): React.JSX.Element {
   return React.createElement(ViewerRow, { ...rest, ...(icon !== undefined ? { icon: appIconFor(icon) } : {}) })
 }
 
-/** `(key, fallback) => string`: the viewer's catalog first, the plugin's own text when the key is unknown. */
-export function useT(): (key: string, fallback: string) => string {
+export type { KitTextVars } from './kit-text.js'
+
+/**
+ * `(key, fallback, vars?) => string`: the viewer's catalog first, the plugin's own text when the key is unknown.
+ * `vars` fill `{{name}}` slots in either (the fallback too); a `count` selects the key's plural form.
+ */
+export function useT(): (key: string, fallback: string, vars?: KitTextVars) => string {
   const { t } = useTranslation()
-  return useCallback((key: string, fallback: string): string => t(key, { defaultValue: fallback }), [t])
+  return useCallback((key: string, fallback: string, vars?: KitTextVars): string => kitText(t, key, fallback, vars), [t])
 }
 
 export const logger = log
@@ -293,6 +306,30 @@ export const kitOrientation = {
     }
   },
 } as const
+// Host API 24: what the Calendar and Intercom apps need to leave the viewer unchanged (planning#1475).
+export { TimeGrid, TIME_GRID_GUTTER, TIME_GRID_HOUR_HEIGHT, type TimeGridProps, type TimeGridColumn, type TimeGridBlock, type TimeGridStripItem } from '../components/ui/TimeGrid.js'
+export { SwatchGrid, type SwatchGridProps, type Swatch } from '../components/ui/SwatchGrid.js'
+export { TextField, type TextFieldProps } from '../components/ui/TextField.js'
+export { SegmentedControl, type SegmentOption } from '../components/ui/SegmentedControl.js'
+export { ActionSheet, type ActionSheetProps, type ActionSheetAction } from '../components/ui/ActionSheet.js'
+export { ErrorState, type ErrorStateProps } from '../components/ui/EmptyState.js'
+export { FilterChip, SheetIconButton, type KitFilterChipProps, type KitSheetIconButtonProps } from './kit-controls.js'
+export { SHEET_ICON_BUTTON_SIZE } from '../components/ui/SheetHeader.js'
+export { SCREEN_GUTTER, CONTROL, ICON, TABULAR, withAlpha } from '../theme/tokens.js'
+export { useDateLocale, weekdayInitials } from '../lib/date-locale.js'
+export { remainingDismissMs, waitMs, MODAL_DISMISS_SETTLE_MS } from '../activity/present-after-dismiss.js'
+export { useKitFeature } from './kit-feature.js'
+export type { KitFeatureState } from './kit-feature-model.js'
+export { useKitHubStorage } from './kit-hub-storage.js'
+export { useKitOpenHostScreen, type KitHostScreen } from './kit-host-screen.js'
+export { useKitWalkie } from './kit-walkie.js'
+export type { KitWalkie, KitWalkieSupport, KitWalkieUnsupportedWhy, KitWalkieTarget, KitWalkieTargetState, KitWalkieTargets, KitWalkieRegistration, KitWalkieTalk } from './kit-walkie-model.js'
+
+/** Whether the window is tablet-proportioned: a detail screen may sit beside its list instead of replacing it. */
+export function useKitWideDetailLayout(): boolean {
+  return useWideDetailLayout()
+}
+
 // Host API 22: a file store for text, per app, hub and user (planning#1468).
 export { useKitFiles } from './kit-files.js'
 export {

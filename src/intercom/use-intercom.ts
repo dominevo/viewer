@@ -3,7 +3,7 @@
  * the hold-to-talk machine. Every native call goes through the {@link IntercomPort}.
  */
 import { useCallback, useEffect, useReducer, useState } from 'react'
-import { AppState } from 'react-native'
+import { AppState, Platform } from 'react-native'
 
 import { log } from '../lib/logger.js'
 import { useAudioClaim } from '../live/use-audio-claim.js'
@@ -13,6 +13,8 @@ import {
   holdsFloor,
   registrationOf,
   supportOf,
+  unsupportedWhyOf,
+  type IntercomUnsupportedWhy,
   type IntercomRegistration,
   talkReducer,
   targetsOf,
@@ -24,6 +26,8 @@ import {
 
 export interface IntercomHandle {
   readonly support: IntercomSupport
+  /** Why `support` is `unsupported`; `null` while checking or when supported. */
+  readonly unsupportedWhy: IntercomUnsupportedWhy | null
   /** Whether this phone is a personal device on the hub; `null` until the read answers. */
   readonly registration: IntercomRegistration | null
   /** `null` until the first read settles. */
@@ -71,6 +75,7 @@ export function useWalkieSupport(): IntercomSupport {
 export function useIntercom(): IntercomHandle {
   const [port, setPort] = useState<IntercomPort | null>(null)
   const [support, setSupport] = useState<IntercomSupport>('checking')
+  const [unsupportedWhy, setUnsupportedWhy] = useState<IntercomUnsupportedWhy | null>(null)
   const [targets, setTargets] = useState<IntercomTargets | null>(null)
   const [doNotDisturb, setDnd] = useState(false)
   const [registration, setRegistration] = useState<IntercomRegistration | null>(null)
@@ -83,7 +88,9 @@ export function useIntercom(): IntercomHandle {
       const enabled = loaded.moduleAvailable ? await loaded.isEnabled().catch(() => false) : false
       if (cancelled) return
       setPort(loaded)
-      setSupport(supportOf({ moduleAvailable: loaded.moduleAvailable, enabled }))
+      const next = supportOf({ moduleAvailable: loaded.moduleAvailable, enabled })
+      setSupport(next)
+      setUnsupportedWhy(next === 'unsupported' ? unsupportedWhyOf({ platform: Platform.OS, moduleAvailable: loaded.moduleAvailable }) : null)
     })
     return () => {
       cancelled = true
@@ -194,6 +201,7 @@ export function useIntercom(): IntercomHandle {
 
   return {
     support,
+    unsupportedWhy,
     registration,
     targets,
     doNotDisturb,

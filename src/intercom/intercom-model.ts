@@ -73,6 +73,17 @@ export function supportOf(input: { readonly moduleAvailable: boolean; readonly e
 }
 
 /**
+ * WHY a walkie cannot run here, named: a browser has no walkie at all; a binary without the native module (Android,
+ * one built before it) cannot; a build that left it switched off (the .dev bundle) will not.
+ */
+export type IntercomUnsupportedWhy = 'web' | 'no-native-module' | 'switched-off'
+
+export function unsupportedWhyOf(input: { readonly platform: string; readonly moduleAvailable: boolean }): IntercomUnsupportedWhy {
+  if (input.platform === 'web') return 'web'
+  return input.moduleAvailable ? 'switched-off' : 'no-native-module'
+}
+
+/**
  * Whether this phone is a personal device on the hub. `unknown` is a read that has not answered or failed:
  * "not set up" is claimed only from `missing`, an answer of "no registration" (D315).
  */
