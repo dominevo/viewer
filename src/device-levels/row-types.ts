@@ -45,7 +45,7 @@ export interface ActionView {
 export interface StepperView {
   readonly id: string
   readonly action: string
-  /** The shown value with its unit, `-` when the device reports none. */
+  /** The shown value with its unit; a device that reports none has no stepper at all. */
   readonly text: string
   readonly minusTo: number | null
   readonly plusTo: number | null

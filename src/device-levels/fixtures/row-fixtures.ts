@@ -139,6 +139,8 @@ export const DOOR_ID = 203;
 export const HALL_ID = 204;
 export const PLUG_ID = 205;
 export const LONG_ID = 206;
+/** A dimmable light that reports no level: its Row has no stepper. */
+export const NO_LEVEL_ID = 207;
 
 const turnOff = tileAction("Turn off");
 
@@ -176,6 +178,13 @@ export const FIXTURE_TILES: Readonly<Record<number, DeviceTile>> = {
     stateText: "On · 80%",
     secondary: [{ type: "level", value: 80, step: 10 }],
   }),
+  [NO_LEVEL_ID]: tileOf(NO_LEVEL_ID, "Bedside lamp", {
+    icon: "lightbulb",
+    tone: "warning",
+    stateText: "On",
+    secondary: [{ type: "level", value: null, step: 10 }],
+    primary: { ...turnOff, id: "turnOff", label: { key: "x", params: {}, text: "Off" } },
+  }),
 };
 
 const PRIMARY_ONLY: RowShape = { primary: true };
@@ -193,6 +202,7 @@ export const FIXTURE_DESIGNS: Readonly<Record<number, DesignFixture>> = {
   [HALL_ID]: designOf(HALL_ID, "Hallway", { valueHeadline: true }),
   [PLUG_ID]: designOf(PLUG_ID, "Kitchen plug", PRIMARY_ONLY),
   [LONG_ID]: designOf(LONG_ID, "Living room ceiling light, north wall", { primary: true, stepper: "level" }),
+  [NO_LEVEL_ID]: designOf(NO_LEVEL_ID, "Bedside lamp", { primary: true, stepper: "level" }),
 };
 
 export interface LevelsClientCalls {

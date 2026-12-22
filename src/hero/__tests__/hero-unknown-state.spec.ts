@@ -7,9 +7,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, screen } from '@testing-library/react'
 import React from 'react'
-import type { HeroAction, HeroControl } from '@dominevo/types'
+import type { HeroAction, HeroControl, HeroRowModel } from '@dominevo/types'
 import { mountScreen } from '../../testing/mount.js'
 import { HeroControlView } from '../HeroControlView.js'
+import { HeroIconGroup } from '../HeroIconGroup.js'
+import { QuickActionTile } from '../QuickActionTile.js'
 import type { HeroCaller } from '../use-hero.js'
 
 vi.mock('../../connection/ConnectionProvider.js', async () =>
@@ -61,5 +63,45 @@ describe('hero stepper', () => {
   it('a known level draws it', async () => {
     mount(slider(40))
     await screen.findByTestId('hero-stepper-level')
+  })
+})
+
+describe('HeroIconSegments', () => {
+  it('unknown toggle: both commands as segments, each sends its own action', async () => {
+    runAction.mockClear()
+    mountScreen(React.createElement(HeroIconGroup, { controls: [toggle(null)], locale: 'en', caller, online: true }), {})
+    await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'Turn off' })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Turn on' })) })
+    expect(runAction.mock.calls.map((c) => c[0].id)).toEqual(['off', 'on'])
+  })
+})
+
+describe('power tile', () => {
+  it('unknown: nothing toggles, the tap opens the device (its page offers both commands)', async () => {
+    runAction.mockClear()
+    const onOpen = vi.fn()
+    const model = {
+      deviceId: 9, name: 'Kitchen', state: 'unknown', look: { icon: 'power', tone: 'muted' },
+      statusLine: [], primary: toggle(null), trailing: null,
+    } as unknown as HeroRowModel
+    mountScreen(React.createElement(QuickActionTile, {
+      deviceId: 9, name: 'Kitchen', online: true, controlKind: 'media-player', model, icon: 'power', tone: 'muted',
+      onOpen, openLabel: 'Open Kitchen',
+    }), {})
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Kitchen' }))
+    expect(onOpen).toHaveBeenCalledTimes(1)
+    expect(runAction).not.toHaveBeenCalled()
+  })
+})
+
+describe('switch tile', () => {
+  it('unknown: the tap opens the device and sends no setState', async () => {
+    const onOpen = vi.fn()
+    mountScreen(React.createElement(QuickActionTile, {
+      deviceId: 9, name: 'Kitchen', online: true, controlKind: 'switch', icon: 'power', tone: 'muted',
+      onOpen, openLabel: 'Open Kitchen',
+    }), { hub: { 'switch.getStatus': null, 'switch.setState': null } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Kitchen' }))
+    expect(onOpen).toHaveBeenCalledTimes(1)
   })
 })

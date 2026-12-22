@@ -15,6 +15,7 @@ import {
   KITCHEN_ID,
   levelsClient,
   LONG_ID,
+  NO_LEVEL_ID,
   PLUG_ID,
 } from "./row-fixtures.js";
 
@@ -27,6 +28,7 @@ const ITEMS: readonly LevelListItem[] = [
   { deviceId: HALL_ID, name: "Hallway", online: true, openLabel: "Open Hallway", onOpen: noop },
   { deviceId: PLUG_ID, name: "Kitchen plug", online: false, openLabel: "Open Kitchen plug", onOpen: noop },
   { deviceId: LONG_ID, name: "Living room ceiling light, north wall", online: true, openLabel: "Open ceiling light", onOpen: noop },
+  { deviceId: NO_LEVEL_ID, name: "Bedside lamp", online: true, openLabel: "Open Bedside lamp", onOpen: noop },
 ];
 
 function Rows({ width }: { readonly width: number | null }): React.JSX.Element {

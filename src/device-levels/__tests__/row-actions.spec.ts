@@ -22,6 +22,7 @@ afterEach(() => {
   cleanup()
 })
 
+const KITCHEN_TILE = FIXTURE_TILES[KITCHEN_ID]!
 const COVER_COMMANDS = [
   { key: 'primary.cover.open', icon: 'arrow-up', label: 'Open' },
   { key: 'primary.cover.stop', icon: 'square', label: 'Stop' },
@@ -136,5 +137,20 @@ describe('accessibility', () => {
     expect(nodeOf(`device-row-open-${KITCHEN_ID}`).getAttribute('aria-label')).toBe(`Open ${KITCHEN_ID}`)
     expect(nodeOf(`device-row-icon-${KITCHEN_ID}`).getAttribute('aria-label')).toBeNull()
     expect(nodeOf(`device-row-icon-${KITCHEN_ID}`).getAttribute('aria-hidden')).toBe('true')
+  })
+})
+
+describe('a slider with no reported value', () => {
+  const noLevel = { ...KITCHEN_TILE, secondary: KITCHEN_TILE.secondary.map((s) => (s.type === 'level' ? { ...s, value: null } : s)) }
+
+  it('draws no stepper, and the buttons share the whole line equally', async () => {
+    mount([itemOf(KITCHEN_ID, vi.fn())], { tiles: { [KITCHEN_ID]: noLevel } })
+    await screen.findByTestId(`device-row-${KITCHEN_ID}`)
+    expect(screen.queryByTestId(`device-row-stepper-${KITCHEN_ID}`)).toBeNull()
+    expect(screen.queryByTestId(`device-row-stepper-value-${KITCHEN_ID}`)).toBeNull()
+    const line = nodeOf(`device-row-actions-${KITCHEN_ID}`)
+    const buttons = Array.from(line.children)
+    expect(buttons.length).toBeGreaterThan(0)
+    for (const b of buttons) expect(b.getAttribute('data-testid')).toMatch(/^device-row-action-/)
   })
 })

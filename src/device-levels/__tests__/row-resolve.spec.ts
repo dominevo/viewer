@@ -72,11 +72,8 @@ describe('stepper', () => {
     expect(viewOf(KITCHEN_ID, withSecondary(KITCHEN_ID, 0)).stepper?.minusTo).toBeNull()
     expect(viewOf(KITCHEN_ID, withSecondary(KITCHEN_ID, 4)).stepper?.minusTo).toBe(0)
   })
-  it('is disabled both ways with no value', () => {
-    const stepper = viewOf(KITCHEN_ID, withSecondary(KITCHEN_ID, null)).stepper
-    expect(stepper?.minusTo).toBeNull()
-    expect(stepper?.plusTo).toBeNull()
-    expect(stepper?.text).toBe('-')
+  it('is not drawn at all with no reported value, no inert stepper and no dash', () => {
+    expect(viewOf(KITCHEN_ID, withSecondary(KITCHEN_ID, null)).stepper).toBeNull()
   })
 })
 

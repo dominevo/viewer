@@ -80,7 +80,7 @@ export interface AlarmStatus {
 }
 export type HvacMode = 'off' | 'heat' | 'cool' | 'auto' | 'heat_cool' | 'fan_only' | 'dry'
 export interface ClimateStatus {
-  readonly mode: HvacMode
+  readonly mode: HvacMode | null
   readonly availableModes: readonly HvacMode[]
   readonly fanMode: string
   readonly availableFanModes: readonly string[]
@@ -174,7 +174,7 @@ function isNumOrNull(v: unknown): v is number | null {
   return v === null || typeof v === 'number'
 }
 function isClimateStatus(v: unknown): v is ClimateStatus {
-  if (!isRecord(v) || !isHvacMode(v.mode)) return false
+  if (!isRecord(v) || !(v.mode === null || isHvacMode(v.mode))) return false
   if (!Array.isArray(v.availableModes) || !v.availableModes.every(isHvacMode)) return false
   if (typeof v.fanMode !== 'string' || !Array.isArray(v.availableFanModes)) return false
   if (!v.availableFanModes.every((mode) => typeof mode === 'string')) return false

@@ -170,6 +170,14 @@ export function WaterHeaterControl({ deviceId, online }: AccessoryControlProps) 
   }, [mutator, away, status])
   if (status.isLoading && !data) return <ControlSpinner />
   const disabled = !online || mutator.pending
+  // Nothing the device reported can be drawn: say so, never leave an empty gap that reads as "no controls".
+  if (current == null && target === null && modeOptions.length === 0 && away === null) {
+    return (
+      <Text style={[styles.readout, { color: colors.foregroundSubtle }]} numberOfLines={1}>
+        {t('v2.accessories.stateUnknown')}
+      </Text>
+    )
+  }
   return (
     <View style={[styles.cluster, styles.wrapCluster]}>
       {current != null ? (

@@ -8,7 +8,7 @@ import { OfflineDebouncer } from './offline-debounce.js'
 // vitest suite. Auth actions are injected as props (from the (app) layout,
 // which owns the ServerProvider) rather than pulled from a context here.
 
-interface ConnectionContextValue {
+export interface ConnectionContextValue {
   controller: SystemController
   state: ConnState
   /** True during the app's INITIAL connect (this controller has never reached
@@ -18,7 +18,8 @@ interface ConnectionContextValue {
   startingUp: boolean
 }
 
-const ConnectionContext = createContext<ConnectionContextValue | null>(null)
+/** Exported so a dev fixture screen (no hub) can lend a fixture-backed connection to the real hooks. */
+export const ConnectionContext = createContext<ConnectionContextValue | null>(null)
 
 /** How long a `disconnected` must PERSIST before we surface it as "offline".
  *  A brief drop is normal and self-heals: the connect-time `switchServerUrl`

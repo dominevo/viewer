@@ -140,7 +140,8 @@ export function BrightnessControl({ deviceId, online, extras }: GroupedControlPr
     [mutator, sw, brightness],
   )
 
-  if (brightness.isLoading && !brightness.data) return <ControlSpinner />
+  // The power read decides the form too: while it is still loading and nothing is known, keep the spinner, so the form never goes unknown, then known.
+  if ((brightness.isLoading && !brightness.data) || (on === null && sw.isLoading && !sw.data)) return <ControlSpinner />
   const disabled = !online || mutator.pending
   return (
     <View style={styles.cluster}>
@@ -384,7 +385,8 @@ export function ClimateControl({ deviceId, online }: AccessoryControlProps) {
   const mutator = useCapMutator(deviceId)
 
   const data = status.data
-  const mode = data?.mode ?? 'off'
+  // `null` = unknown: no mode is drawn as selected, and "off" is never assumed.
+  const mode = data?.mode ?? null
   const modeOptions = buildModeOptions(data?.availableModes ?? [], mode, (candidate) =>
     t(`v2.accessories.climateModes.${candidate}`, { defaultValue: formatToken(candidate) }),
   )
@@ -455,7 +457,9 @@ export function ClimateControl({ deviceId, online }: AccessoryControlProps) {
 
   if (status.isLoading && !data) return <ControlSpinner />
   // An answered read with no status: no mode list to offer, no mode to draw as "off", no setpoint.
-  if (data === null || data === undefined) return null
+  if (data === null || data === undefined) {
+    return <Text style={[styles.readout, styles.unknownText, { color: colors.foregroundSubtle }]} numberOfLines={1}>{t('v2.accessories.stateUnknown')}</Text>
+  }
   // The arrows stay live while a write is in flight — the whole point of the
   // trailing commit is that a burst of taps is uninterrupted.
   const canAdjust = shown.kind !== 'none'
@@ -541,7 +545,7 @@ export function FanControl({ deviceId, online, extras }: GroupedControlProps) {
     [mutator, speed, step, fan, sw],
   )
 
-  if (fan.isLoading && !fan.data) return <ControlSpinner />
+  if ((fan.isLoading && !fan.data) || (on === null && sw.isLoading && !sw.data)) return <ControlSpinner />
   const disabled = !online || mutator.pending
   return (
     <View style={styles.cluster}>
@@ -603,4 +607,5 @@ const styles = StyleSheet.create({
   setpoint: { alignItems: 'center', minWidth: 42 },
   currentTemp: { fontSize: 9, fontWeight: '500' },
   sensor: { fontSize: 14, fontWeight: '600' },
+  unknownText: { minWidth: 0 },
 })

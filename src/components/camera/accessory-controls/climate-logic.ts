@@ -20,7 +20,8 @@ export type HvacMode = 'off' | 'heat' | 'cool' | 'auto' | 'heat_cool' | 'fan_onl
 
 /** The read subset of the climate slice the compact row renders. */
 export interface ClimateStatus {
-  readonly mode: HvacMode
+  /** `null` = the device has not said; never drawn as a mode (and never as "off"). */
+  readonly mode: HvacMode | null
   readonly availableModes: readonly HvacMode[]
   readonly target: number | null
   readonly targetLow: number | null
@@ -61,10 +62,10 @@ export interface ClimateModeOption {
  */
 export function buildModeOptions(
   available: readonly HvacMode[],
-  active: HvacMode,
+  active: HvacMode | null,
   label: (mode: HvacMode) => string,
 ): readonly ClimateModeOption[] {
-  const ordered = available.includes(active) ? available : [active, ...available]
+  const ordered = active === null || available.includes(active) ? available : [active, ...available]
   const seen = new Set<HvacMode>()
   const options: ClimateModeOption[] = []
   for (const mode of ordered) {

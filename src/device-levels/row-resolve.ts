@@ -8,7 +8,6 @@ import type { ActionEffect, ActionView, LevelRowData, ReadValueResult, RowView, 
 import type { ActionSpec, RowSpec } from './row-spec.js'
 
 const SEPARATOR = ' · '
-const NO_VALUE = '-'
 const SECONDARY_PREFIX = 'tile.secondary.'
 
 function actionIcon(id: string): string {
@@ -118,13 +117,15 @@ function clampStep(value: number, min: number, max: number, step: number): numbe
 function stepperOf(id: string, control: WidgetControl, data: LevelRowData): StepperView | null {
   if (control.kind !== 'slider') return null
   const value = control.valueBind === undefined ? null : secondaryNumber(data.tile, control.valueBind)
+  // No reported value: no stepper at all (the other buttons share the line), never an inert one with a placeholder.
+  if (value === null) return null
   const move = control.buttonStep ?? control.step
   return {
     id,
     action: control.command.action,
-    text: value === null ? NO_VALUE : numberText(value, control.unit),
-    minusTo: value === null || value <= control.min ? null : clampStep(value - move, control.min, control.max, control.step),
-    plusTo: value === null || value >= control.max ? null : clampStep(value + move, control.min, control.max, control.step),
+    text: numberText(value, control.unit),
+    minusTo: value <= control.min ? null : clampStep(value - move, control.min, control.max, control.step),
+    plusTo: value >= control.max ? null : clampStep(value + move, control.min, control.max, control.step),
   }
 }
 

@@ -180,6 +180,7 @@ function SwitchTile(props: QuickActionTileProps): React.JSX.Element {
   const status = useSwitchStatus(props.deviceId, props.online)
   const mutator = useCapMutator(props.deviceId)
   const on = status.data?.on ?? null
+  // An unknown state (`on === null`) has no plan: the tap opens the device, whose page offers On and Off both (planning#1465).
   const plan = switchPlan(on)
   const press = useCallback(async () => {
     if (plan === null) return
@@ -251,7 +252,8 @@ function LockTile(props: QuickActionTileProps): React.JSX.Element {
 function HeroPowerTile({ power, ...props }: QuickActionTileProps & { readonly power: PowerView }): React.JSX.Element {
   const caller = useHeroCaller(props.deviceId)
   const state: TileDeviceState = power.look === 'on' ? 'on' : power.look === 'off' ? 'off' : 'unknown'
-  // An unknown state toggles nothing: the tap opens the device, like a plain tile.
+  // An unknown state toggles nothing: one tap cannot hold two directions, so the tap opens the device, and the
+  // device page draws the On / Off pair (planning#1465).
   const plan: TilePlan | null = state === 'unknown' ? null : {
     call: { cap: power.press.call.cap, method: power.press.call.method, args: power.press.call.args, armId: null },
     label: power.look === 'on' ? 'powerOff' : 'powerOn',
