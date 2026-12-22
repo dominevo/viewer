@@ -10,10 +10,10 @@
     "role": "blind",
     "shape": "square",
     "state": "open",
-    "tone": "neutral",
+    "tone": "info",
     "animation": "none",
     "glyph": "light",
-    "icon": "lightbulb",
+    "icon": "blinds",
     "iconOverridden": false,
     "name": "Blind",
     "stateText": {
@@ -21,7 +21,11 @@
       "params": {},
       "text": "Open"
     },
-    "value": null,
+    "value": {
+      "key": "vocab:test.80%",
+      "params": {},
+      "text": "80%"
+    },
     "stateAssumed": false,
     "primary": {
       "id": "close",

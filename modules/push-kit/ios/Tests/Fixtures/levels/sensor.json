@@ -9,11 +9,11 @@
     "kind": "sensor-measurement",
     "role": "temperature",
     "shape": "square",
-    "state": "ok",
-    "tone": "neutral",
+    "state": "normal",
+    "tone": "info",
     "animation": "none",
     "glyph": "light",
-    "icon": "lightbulb",
+    "icon": "thermometer",
     "iconOverridden": false,
     "name": "Room 2",
     "stateText": {
@@ -22,9 +22,9 @@
       "text": "Normal"
     },
     "value": {
-      "key": "vocab:test.21-4-",
+      "key": "vocab:test.21.4\u00b0",
       "params": {},
-      "text": "21.4°"
+      "text": "21.4\u00b0"
     },
     "stateAssumed": false,
     "primary": null,

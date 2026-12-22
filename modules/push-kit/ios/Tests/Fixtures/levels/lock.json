@@ -10,10 +10,10 @@
     "role": "lock",
     "shape": "square",
     "state": "locked",
-    "tone": "neutral",
+    "tone": "success",
     "animation": "none",
     "glyph": "light",
-    "icon": "lightbulb",
+    "icon": "lock",
     "iconOverridden": false,
     "name": "Front door",
     "stateText": {
@@ -21,7 +21,6 @@
       "params": {},
       "text": "Locked"
     },
-    "value": null,
     "stateAssumed": false,
     "primary": {
       "id": "unlock",

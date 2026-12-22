@@ -11,6 +11,10 @@ public enum DrawInk: Equatable, Sendable {
   /// The ink put on a role's fill (`PaletteRole.fillPair`); `muted` is the secondary text on it.
   case onFill(PaletteRole, muted: Bool)
   case hex(String)
+  /// The face of a level cell (planning#1417): the palette's `border`, a step above the widget's surface.
+  case cellFace
+  /// The fill of a level's button and group box: the palette's neutral fill, solid. Its text takes `foreground`.
+  case neutralFill
 }
 
 public struct DrawBox: Equatable, Sendable {
@@ -25,6 +29,8 @@ public struct DrawBox: Equatable, Sendable {
   /// The children are an even list's rows or cells: each row is as tall as its tallest cell's content, rows are packed from
   /// the top, and the spare height stays empty below the last row. Only rows that do not fit share the height equally.
   public var even = false
+  /// What a screen reader says for the box when it shows only an icon (a level's button that dropped its label).
+  public var accessibility: String?
   public init() {}
 
   /// The height of each row of an even list. `natural` is each row's content height. When the rows and the gaps between
@@ -398,7 +404,8 @@ public struct WidgetInterpreter {
     nodes.filter { shown($0, item: item) }.map { resolve($0, item: item) }
   }
 
-  func resolve(_ node: WidgetNode, item: WidgetItem?) -> WidgetDraw {
+  /// One node resolved against the data, tags looked through (the level interpreter resolves the leaves it places itself).
+  public func resolve(_ node: WidgetNode, item: WidgetItem?) -> WidgetDraw {
     switch node {
     case .tagged(_, let inner): return resolve(inner, item: item)
     case .stack(let axis, let space, let align, let boxed, let children):

@@ -1,0 +1,168 @@
+import Foundation
+
+#if canImport(PushKitCore)
+  import PushKitCore
+#endif
+
+// What a level design says, read off its trees by STRUCTURE, never by device kind (planning#1417): the icon and the name,
+// the headline, the actions (the buttons of a tree), the extras (its controls) and the groups (its prioritised readings).
+// Every piece is already resolved against the device's data, so the layout below only places and fits.
+
+struct LevelReading: Equatable {
+  /// The reading's own label inside a group ("Gust"); nil for the one reading of a group that has a single one.
+  let label: String?
+  let text: String
+  /// The read gave nothing: a box draws the dash, a subtitle leaves it out.
+  let isKnown: Bool
+}
+
+struct LevelGroup: Equatable {
+  let label: String?
+  let readings: [LevelReading]
+  let meta: WidgetNodeMeta
+}
+
+struct LevelAction {
+  let meta: WidgetNodeMeta
+  let action: WidgetAction
+  let command: WidgetCommand?
+  let icon: WidgetDraw?
+  let label: String?
+}
+
+struct LevelParts {
+  let icon: WidgetDraw?
+  let headline: String
+  /// The state in words; the secondary line when the headline is the value.
+  let stateText: String
+  let hasValueHeadline: Bool
+  /// The readings of the Row's state line (after the state itself), each with its priority.
+  let segments: [(text: String, meta: WidgetNodeMeta)]
+  /// The Row's value slot, drawn at the end of its first level.
+  let valueSlot: String?
+  let actions: [LevelAction]
+  let extras: [(draw: WidgetDraw, meta: WidgetNodeMeta)]
+  let groups: [LevelGroup]
+}
+
+extension WidgetNode {
+  /// The children of a container; none for a leaf.
+  var childNodes: [WidgetNode] {
+    switch untagged {
+    case .stack(_, _, _, _, let children), .grid(_, _, _, let children): return children
+    default: return []
+    }
+  }
+
+  /// Every node of the tree, parent first, each with its own meta. A button's child is not walked: it is the button's face.
+  var tagged: [(node: WidgetNode, meta: WidgetNodeMeta)] { [(untagged, meta)] + childNodes.flatMap(\.tagged) }
+
+  var walk: [WidgetNode] { tagged.map(\.node) }
+
+  func contains(bind wanted: String) -> Bool {
+    walk.contains { node in
+      switch node {
+      case .text(_, let bind, _), .icon(_, let bind, _, _): return bind == wanted
+      default: return false
+      }
+    }
+  }
+
+  var literalText: String? {
+    if case .text(let text?, _, _) = untagged { return text }
+    return nil
+  }
+}
+
+extension LevelParts {
+  static func read(_ device: LevelDevice, cell: LevelCell, interpreter: WidgetInterpreter) -> LevelParts {
+    let tree = device.design.tree(for: cell.tree)
+    let strong = device.design.tree(for: .l) ?? tree
+    let hasValue = tree?.contains(bind: "tile.value") ?? false
+    let tile = device.tile
+    return LevelParts(
+      icon: tree?.walk.first { if case .icon(_, "tile.icon"?, _, _) = $0 { return true } else { return false } }.map {
+        interpreter.resolve($0, item: nil)
+      },
+      headline: hasValue ? (tile.value ?? tile.stateText) : tile.stateText, stateText: tile.stateText, hasValueHeadline: hasValue,
+      segments: segments(tree, interpreter), valueSlot: valueSlot(tree, tile),
+      actions: tree.map { actions($0, device, interpreter) } ?? [],
+      extras: (strong?.childNodes ?? []).compactMap { node in
+        guard case .controls = node.untagged else { return nil }
+        return (interpreter.resolve(node, item: nil), node.meta)
+      },
+      groups: (strong?.childNodes ?? []).compactMap { group($0, device, interpreter) }.sorted { ($0.meta.priority ?? 0) < ($1.meta.priority ?? 0) })
+  }
+
+  /// The readings after the state on the Row's state line: the `value` leaves of the node that fills the `state` slot.
+  private static func segments(_ tree: WidgetNode?, _ interpreter: WidgetInterpreter) -> [(text: String, meta: WidgetNodeMeta)] {
+    guard let line = tree?.childNodes.lazy.flatMap({ [$0] + $0.childNodes }).first(where: { $0.meta.slot == .state }) else { return [] }
+    return line.childNodes.compactMap { node in
+      guard case .value = node.untagged, let text = plain(interpreter.resolve(node, item: nil)), text != WidgetFormatter.dash else { return nil }
+      return (text, node.meta)
+    }
+  }
+
+  private static func valueSlot(_ tree: WidgetNode?, _ tile: WatchTile) -> String? {
+    guard tree?.tagged.contains(where: { $0.meta.slot == .value }) == true else { return nil }
+    return tile.value
+  }
+
+  /// The buttons of a tree, in order. The tile's primary is one button bound to `tile.primary`: it runs through the existing
+  /// intent, or opens the device (`LevelData.primaryCommand`); a tile with none draws no button. Any other button reads its
+  /// command from `commands.<id>`; one the data has no command for stays inert.
+  private static func actions(_ tree: WidgetNode, _ device: LevelDevice, _ interpreter: WidgetInterpreter) -> [LevelAction] {
+    tree.tagged.compactMap { node, meta in
+      guard case .button(_, let bind, let child) = node else { return nil }
+      let face = interpreter.resolve(child, item: nil)
+      let parts = face.faceParts
+      if bind == "tile.primary" {
+        guard let run = LevelData.primaryCommand(device.tile, slot: device.slot) else { return nil }
+        return LevelAction(meta: meta, action: run.action, command: run.command, icon: parts.icon, label: parts.label)
+      }
+      guard case .button(let action, let command, _) = interpreter.resolve(node, item: nil) else { return nil }
+      return LevelAction(meta: meta, action: action, command: command, icon: parts.icon, label: parts.label)
+    }
+  }
+
+  /// A root child that carries readings is a group: a single `value`, or a column with a literal header over rows of
+  /// (literal label, value). A controls leaf is an extra, not a group.
+  private static func group(_ node: WidgetNode, _ device: LevelDevice, _ interpreter: WidgetInterpreter) -> LevelGroup? {
+    guard node.meta.priority != nil else { return nil }
+    func reading(_ leaf: WidgetNode, label: String?) -> LevelReading? {
+      guard case .value(let bind, _, _, _, _) = leaf.untagged, let text = plain(interpreter.resolve(leaf, item: nil)) else { return nil }
+      _ = bind
+      return LevelReading(label: label, text: text, isKnown: text != WidgetFormatter.dash)
+    }
+    switch node.untagged {
+    case .value(let bind, _, _, _, _):
+      let key = bind.split(separator: ".").first.map(String.init) ?? bind
+      return reading(node, label: nil).map { LevelGroup(label: device.design.source(key)?.label, readings: [$0], meta: node.meta) }
+    case .stack(.column, _, _, _, let children):
+      let header = children.first?.literalText
+      let rows = children.dropFirst().compactMap { row -> LevelReading? in
+        guard let leaf = row.childNodes.first(where: { if case .value = $0.untagged { return true } else { return false } }) else { return nil }
+        return reading(leaf, label: row.childNodes.lazy.compactMap(\.literalText).first)
+      }
+      return rows.isEmpty ? nil : LevelGroup(label: header, readings: rows, meta: node.meta)
+    default: return nil
+    }
+  }
+
+  static func plain(_ draw: WidgetDraw) -> String? {
+    switch draw {
+    case .text(let text, _, _, _, _, _): return text
+    case .slot(_, let inner): return plain(inner)
+    default: return nil
+    }
+  }
+}
+
+extension WidgetDraw {
+  /// A button's face read back: its icon draw and its label text.
+  var faceParts: (icon: WidgetDraw?, label: String?) {
+    guard case .stack(_, _, _, _, let children) = self else { return (nil, nil) }
+    let icon = children.first { if case .icon = $0 { return true } else { return false } }
+    return (icon, children.lazy.compactMap { LevelParts.plain($0) }.first)
+  }
+}

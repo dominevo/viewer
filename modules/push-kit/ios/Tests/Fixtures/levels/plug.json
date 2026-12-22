@@ -9,26 +9,30 @@
     "kind": "switch",
     "role": "plug",
     "shape": "square",
-    "state": "on",
+    "state": "off",
     "tone": "neutral",
     "animation": "none",
     "glyph": "light",
-    "icon": "lightbulb",
+    "icon": "plug",
     "iconOverridden": false,
     "name": "Kitchen plug",
     "stateText": {
-      "key": "vocab:test.On",
+      "key": "vocab:test.Off",
       "params": {},
-      "text": "On"
+      "text": "Off"
     },
-    "value": null,
+    "value": {
+      "key": "vocab:test.0-W",
+      "params": {},
+      "text": "0 W"
+    },
     "stateAssumed": false,
     "primary": {
-      "id": "turnOff",
+      "id": "turnOn",
       "label": {
-        "key": "vocab:test.Turn-off",
+        "key": "vocab:test.Turn-on",
         "params": {},
-        "text": "Turn off"
+        "text": "Turn on"
       },
       "confirm": null,
       "needsInput": false,

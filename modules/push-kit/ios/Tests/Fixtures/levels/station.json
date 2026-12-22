@@ -9,11 +9,11 @@
     "kind": "weather",
     "role": "station",
     "shape": "square",
-    "state": "ok",
-    "tone": "neutral",
+    "state": "dry",
+    "tone": "info",
     "animation": "none",
     "glyph": "light",
-    "icon": "lightbulb",
+    "icon": "cloud-sun",
     "iconOverridden": false,
     "name": "Weather station",
     "stateText": {
@@ -22,9 +22,9 @@
       "text": "Dry"
     },
     "value": {
-      "key": "vocab:test.18-2-",
+      "key": "vocab:test.7.2\u00b0",
       "params": {},
-      "text": "18.2°"
+      "text": "7.2\u00b0"
     },
     "stateAssumed": false,
     "primary": null,
@@ -139,7 +139,7 @@
         "path": "solarRadiation",
         "label": "Radiation",
         "format": {
-          "unit": "W/m²"
+          "unit": "W/m\u00b2"
         }
       }
     ],

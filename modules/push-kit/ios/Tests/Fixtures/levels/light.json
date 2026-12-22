@@ -10,7 +10,7 @@
     "role": "light",
     "shape": "square",
     "state": "on",
-    "tone": "neutral",
+    "tone": "warning",
     "animation": "none",
     "glyph": "light",
     "icon": "lightbulb",
@@ -22,7 +22,7 @@
       "text": "On"
     },
     "value": {
-      "key": "vocab:test.60-",
+      "key": "vocab:test.60%",
       "params": {},
       "text": "60%"
     },

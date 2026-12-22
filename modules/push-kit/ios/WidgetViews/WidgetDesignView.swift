@@ -252,6 +252,10 @@ struct WidgetDrawView: View {
     case .role(let role): return role.color(in: palette).swiftUI
     case .onFill(let role, let muted): return role.fillPair(in: palette).on.swiftUI.opacity(muted ? 0.72 : 1)
     case .hex(let hex): return Color(dataHex: hex)
+    // Dark steps up from the surface (border, then the neutral fill). Light steps DOWN: the neutral fill is dark there, so the
+    // face is the border half-way to the surface and a button is the border itself, the foreground staying readable on both.
+    case .cellFace: return (palette == .light ? palette.border.mixed(over: palette.surface, amount: 0.45) : palette.border).swiftUI
+    case .neutralFill: return (palette == .light ? palette.border : palette.neutralFill).swiftUI
     }
   }
 
@@ -367,6 +371,7 @@ struct WidgetDrawView: View {
       out = AnyView(out.overlay(shape(box.shape).stroke(color(outline), lineWidth: 1)))
     }
     if box.dim { out = AnyView(out.opacity(0.4)) }
+    if let spoken = box.accessibility { out = AnyView(out.accessibilityElement(children: .ignore).accessibilityLabel(spoken)) }
     return out
   }
 
