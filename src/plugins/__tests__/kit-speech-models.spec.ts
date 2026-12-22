@@ -53,9 +53,10 @@ describe('output model', () => {
   })
 
   it('answers availability from the voice list', () => {
-    expect(outputAvailability([], 'de-DE')).toBe('not-supported')
-    expect(outputAvailability(voices, 'fr-FR')).toBe('language-missing')
-    expect(outputAvailability(voices, 'de-DE')).toBe('available')
+    expect(outputAvailability([], 'de-DE', false)).toBe('voices-unknown')
+    expect(outputAvailability([], 'de-DE', true)).toBe('not-supported')
+    expect(outputAvailability(voices, 'fr-FR', false)).toBe('language-missing')
+    expect(outputAvailability(voices, 'de-DE', false)).toBe('available')
   })
 
   it('maps voice quality and scales the watchdog with rate', () => {
@@ -114,10 +115,8 @@ describe('recognition failures', () => {
   })
   it('not-allowed with the microphone granted is not permission-denied', () => {
     expect(recognitionFailure({ ...base, error: 'not-allowed' })).toEqual({ status: 'error' })
+    expect(recognitionFailure({ ...base, platform: 'ios', error: 'not-allowed' })).toEqual({ status: 'not-supported' })
     expect(recognitionFailure({ ...base, microphone: 'denied', error: 'not-allowed' })).toEqual({ status: 'permission-denied' })
-    expect(recognitionFailure({ ...base, platform: 'ios', speechRecognizerGranted: false, error: 'not-allowed' })).toEqual({
-      status: 'permission-denied',
-    })
   })
   it('service-not-allowed differs per system', () => {
     expect(recognitionFailure({ ...base, error: 'service-not-allowed' })).toEqual({ status: 'permission-denied' })

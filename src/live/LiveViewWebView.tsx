@@ -94,9 +94,12 @@ import { hapticAlert } from '../lib/haptics.js'
 import { playHighlightSoundOnHost } from './highlight-sound-host.js'
 import { useAudioClaim } from './use-audio-claim.js'
 
-/** Recorded-playback modes in which the embed's picture makes no sound. */
+/**
+ * Recorded-playback modes in which the embed's picture makes no sound. `error` is not one: the embed also sends it
+ * for a pointer move with no open session while live keeps playing; a real page failure releases through `state`.
+ */
 function isSilentPlayback(mode: PlaybackMode | null): boolean {
-  return mode === 'paused' || mode === 'ended' || mode === 'gap' || mode === 'error'
+  return mode === 'paused' || mode === 'ended' || mode === 'gap'
 }
 
 /** Opacity of the dim layer under the error card, over the poster photo. */
@@ -554,6 +557,7 @@ go();})(); true;`
    *  failures the in-embed retry loop can never recover from. */
   const rebuildSurface = useCallback((): void => {
     noteStepCommand(deviceId, 'webview-reload')
+    setPlaybackMode(null)
     setStatus({ state: 'connecting' })
     webViewRef.current?.reload()
   }, [deviceId])
@@ -619,6 +623,7 @@ go();})(); true;`
     })
     // The page rebuilds its player for the new camera, so the host's own view
     // of the stream starts over too.
+    setPlaybackMode(null)
     setStatus({ state: 'connecting' })
   }, [deviceId, initialSeekMs, muted, target, inject, rebuildSurface])
 
@@ -760,6 +765,7 @@ go();})(); true;`
   // would blank the <video> + re-boot the embed SPA — reserved for manual retry.
   const reconnect = useCallback((): void => {
     log.debug('live:reconnect', 'inject reconnect()')
+    setPlaybackMode(null)
     webViewRef.current?.injectJavaScript(
       `window.__dominevoEmbed && window.__dominevoEmbed.reconnect && window.__dominevoEmbed.reconnect(); true;`,
     )

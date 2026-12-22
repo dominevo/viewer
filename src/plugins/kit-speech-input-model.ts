@@ -71,8 +71,6 @@ export interface RecognitionErrorFacts {
   /** The Android native code carried on the event; -1 or absent when unknown. */
   readonly code?: number
   readonly microphone: MicPermission
-  /** iOS only; `false` when the speech-recognition authorisation itself was refused. */
-  readonly speechRecognizerGranted?: boolean
 }
 
 /** Android `SpeechRecognizer` ERROR_LANGUAGE_UNAVAILABLE: supported, model not downloaded (12 is unsupported). */
@@ -88,14 +86,12 @@ function languageFailure(facts: RecognitionErrorFacts): SpeechInputAvailability 
 }
 
 /**
- * `not-allowed` is raised for the microphone, for the recognition authorisation and for a device
- * that cannot recognise on its own, so a granted microphone does not make it `permission-denied`.
+ * `not-allowed` is also raised when the device cannot recognise on its own, so a granted microphone does not
+ * make it `permission-denied`: on iOS that is on-device recognition being unavailable, on Android it stays an error.
  */
 function notAllowed(facts: RecognitionErrorFacts): RecognizeFailure {
-  if (facts.microphone === 'denied' || facts.speechRecognizerGranted === false) {
-    return { status: 'permission-denied' }
-  }
-  return { status: 'error' }
+  if (facts.microphone === 'denied') return { status: 'permission-denied' }
+  return { status: facts.platform === 'ios' ? 'not-supported' : 'error' }
 }
 
 export function recognitionFailure(facts: RecognitionErrorFacts): RecognizeFailure {

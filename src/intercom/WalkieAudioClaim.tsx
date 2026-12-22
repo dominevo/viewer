@@ -26,6 +26,8 @@ export function WalkieAudioClaim(): null {
   const serverIdRef = useRef(serverId)
   serverIdRef.current = serverId
   const [hold, setHold] = useState<WalkieHold>(NOT_HELD)
+  // The hold lapses for good with its hub: going back to the first hub must not revive it.
+  if (hold.held && hold.serverId !== serverId) setHold(NOT_HELD)
   useAudioClaim('walkie', hold.held && hold.serverId === serverId)
   useEffect(() => {
     let cancelled = false

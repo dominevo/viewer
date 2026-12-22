@@ -81,9 +81,16 @@ export function pickVoice(voices: readonly PackageVoice[], tag: string): Package
   return byQuality(voices.filter((v) => primaryLanguage(v.language) === language))
 }
 
-/** `voices` empty means the engine has nothing; no voice for the language means it is missing. */
-export function outputAvailability(voices: readonly PackageVoice[], tag: string): SpeechAvailability {
-  if (voices.length === 0) return 'not-supported'
+/** What the engine answers internally: an empty voice list is "not known yet" until it was read once more. */
+export type OutputAvailability = SpeechAvailability | 'voices-unknown'
+
+/**
+ * An engine that is still starting reports no voices, which is not "nothing to say with": the first empty read
+ * answers `voices-unknown` and the engine reads again; `retried` marks that second read, and an empty list then
+ * becomes `not-supported`. No voice for the language is `language-missing`.
+ */
+export function outputAvailability(voices: readonly PackageVoice[], tag: string, retried: boolean): OutputAvailability {
+  if (voices.length === 0) return retried ? 'not-supported' : 'voices-unknown'
   return pickVoice(voices, tag) === null ? 'language-missing' : 'available'
 }
 

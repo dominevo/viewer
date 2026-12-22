@@ -69,6 +69,29 @@ describe('MarkingVideo audio claim', () => {
     expect(audioOwners.isBusy()).toBe(true)
   })
 
+  it('claims again when the plugin resumes a video the player had reported silent', () => {
+    const view = mount({ source: { uri: 'a.mp4' } })
+    act(() => video().onEnd?.())
+    expect(audioOwners.isBusy()).toBe(false)
+    view.rerender(React.createElement(MarkingVideo, { source: { uri: 'a.mp4' }, paused: true }))
+    view.rerender(React.createElement(MarkingVideo, { source: { uri: 'a.mp4' }, paused: false }))
+    expect(audioOwners.isBusy()).toBe(true)
+  })
+
+  it('still calls the plugin own playback handlers', () => {
+    const onPlaybackStateChanged = vi.fn()
+    const onEnd = vi.fn()
+    const onError = vi.fn()
+    mount({ source: { uri: 'a.mp4' }, onPlaybackStateChanged, onEnd, onError })
+    const state = { isPlaying: false, isSeeking: false }
+    act(() => video().onPlaybackStateChanged?.(state))
+    act(() => video().onEnd?.())
+    act(() => video().onError?.({ error: 'x' }))
+    expect(onPlaybackStateChanged).toHaveBeenCalledWith(state)
+    expect(onEnd).toHaveBeenCalledTimes(1)
+    expect(onError).toHaveBeenCalledWith({ error: 'x' })
+  })
+
   it('does not hand the player a progress callback the plugin did not ask for', () => {
     mount({ source: { uri: 'a.mp4' } })
     expect((seen.current as Record<string, unknown>)['onProgress']).toBeUndefined()

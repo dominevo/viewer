@@ -73,6 +73,22 @@ describe('live view', () => {
     expect(audioOwners.isBusy()).toBe(true)
   })
 
+  it('keeps the claim on a recorded error report: live may still be playing', () => {
+    mountScreen(live(false))
+    act(() => emitWebViewMessage({ type: 'recState', state: 'error' }))
+    expect(audioOwners.isBusy()).toBe(true)
+  })
+
+  it('forgets a recorded pause when the camera changes', () => {
+    const view = mountWith<number>(101, (deviceId) =>
+      React.createElement(LiveViewWebView, { deviceId, muted: false }),
+    )
+    act(() => emitWebViewMessage({ type: 'recState', state: 'paused' }))
+    expect(audioOwners.isBusy()).toBe(false)
+    view.set(102)
+    expect(audioOwners.isBusy()).toBe(true)
+  })
+
   it('releases when the embed reports a failure', () => {
     mountScreen(live(false))
     act(() => emitWebViewMessage({ type: 'state', state: 'error', message: 'down' }))

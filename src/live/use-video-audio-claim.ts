@@ -26,6 +26,8 @@ export interface VideoClaimInput {
  */
 export function useVideoAudioClaim({ enabled, sourceKey, looping = false }: VideoClaimInput): VideoClaimEvents {
   const [silentKey, setSilentKey] = useState<string | null>(null)
+  // A pause by prop ends whatever the player last said: the next play starts from "believed to play".
+  if (!enabled && silentKey !== null) setSilentKey(null)
   useAudioClaim('video', enabled && silentKey !== sourceKey)
   return {
     onPlaybackStateChanged: (e) => setSilentKey(e.isPlaying ? null : sourceKey),

@@ -78,6 +78,16 @@ describe('WalkieAudioClaim', () => {
     expect(audioOwners.isBusy()).toBe(false)
   })
 
+  it('does not revive when the first hub comes back', async () => {
+    const view = await mount()
+    emit('onWalkiePhase', { phase: 'receiving' })
+    server.current = { id: 'hub-b' }
+    act(() => view.rerender(React.createElement(WalkieAudioClaim)))
+    server.current = { id: 'hub-a' }
+    act(() => view.rerender(React.createElement(WalkieAudioClaim)))
+    expect(audioOwners.isBusy()).toBe(false)
+  })
+
   it('lapses on sign-out', async () => {
     const view = await mount()
     emit('onWalkiePhase', { phase: 'talking' })
