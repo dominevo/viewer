@@ -31,7 +31,7 @@ import { loadedFromOf, useAppInfoStore } from '../apps/app-info-store.js'
 import { runHostBack } from './host-back.js'
 import { KitFrameContext } from './kit-frame.js'
 import { KitLaunchContext } from './kit-launch.js'
-import { NO_LAUNCH_PARAMS, nextLaunchParams } from '../apps/app-launch-link.js'
+import { NO_FRAME_LAUNCH, nextFrameLaunch } from '../apps/app-launch-link.js'
 import { hostRequire } from './host-modules.js'
 import { pluginCache } from './plugin-cache.js'
 import { PluginNavMemoryContext } from './remembering-navigation.js'
@@ -43,6 +43,8 @@ export interface PluginAppFrameProps {
   readonly title: string
   /** The path inside the plugin to open on; the root of the app by default. */
   readonly initialPath?: string
+  /** The app store's `launchSeq` of the navigation that opened this frame; a new value is a new launch even for equal params. */
+  readonly launchSeq?: number
   /** `false` = a kept frame, mounted but hidden behind another app (host API 9): it drives no shell chrome and takes no Back. Default `true`. */
   readonly visible?: boolean
 }
@@ -50,7 +52,7 @@ export interface PluginAppFrameProps {
 /** `unavailable`: there is nothing to load yet (no server address / hub id), so the frame must not wait forever. */
 type State = { readonly status: 'loading' } | { readonly status: 'unavailable' } | PluginLoad
 
-export function PluginAppFrame({ info, title, initialPath = '/', visible = true }: PluginAppFrameProps): React.JSX.Element {
+export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, visible = true }: PluginAppFrameProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const { serverUrl } = useThumbAuth()
@@ -130,13 +132,13 @@ export function PluginAppFrame({ info, title, initialPath = '/', visible = true 
 
   const frame = useMemo(() => ({ appId: info.app.id, visible }), [info.app.id, visible])
   // The query this launch carries (`/apps/<id>?…`); a hidden frame keeps its params, a relaunch replaces them.
-  const launchParams = useRef(NO_LAUNCH_PARAMS)
-  launchParams.current = nextLaunchParams(launchParams.current, initialPath, visible)
+  const launch = useRef(NO_FRAME_LAUNCH)
+  launch.current = nextFrameLaunch(launch.current, initialPath, visible, launchSeq)
   return (
     <View style={[styles.fill, { backgroundColor: colors.background }]} testID="plugin-app-frame">
       {visible ? <FrameControls onReload={retry} /> : null}
       <KitFrameContext.Provider value={frame}>
-      <KitLaunchContext.Provider value={launchParams.current}>
+      <KitLaunchContext.Provider value={launch.current.params}>
       <TopInsetSpentContext.Provider value={spent}>
       <SafeAreaInsetsContext.Provider value={pluginInsets}>
         <View style={styles.fill}>

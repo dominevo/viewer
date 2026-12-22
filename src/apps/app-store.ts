@@ -91,6 +91,8 @@ interface AppSwitcherState extends PersistedAppSwitcher {
   readonly active: ActiveApp
   /** A path the next embedded app should open on (a search result), spent once it says `ready`. */
   readonly entryPath: string | null
+  /** Counts every `open`: two opens with the same entry path are two navigations, which the entry path alone cannot tell. */
+  readonly launchSeq: number
   /** True once the launch resolution decided what opens first. */
   readonly launchSettled: boolean
   /** The saved server this session talks to; `open` files the app under it. */
@@ -162,6 +164,7 @@ export const useAppStore = create<AppSwitcherState>((set, get) => ({
   hydrated: false,
   active: { appId: DEFAULT_APP },
   entryPath: null,
+  launchSeq: 0,
   launchSettled: false,
   serverId: null,
   carried: null,
@@ -184,7 +187,7 @@ export const useAppStore = create<AppSwitcherState>((set, get) => ({
   open: (app, entryPath) => {
     const { serverId, lastAppByServer, launchPreference } = get()
     const byServer = serverId === null ? lastAppByServer : { ...lastAppByServer, [serverId]: app.appId }
-    set({ active: app, lastApp: app.appId, lastAppByServer: byServer, failedApp: null, shellSheet: null, shellReturn: null, entryPath: entryPath ?? null, framePath: null })
+    set({ active: app, lastApp: app.appId, lastAppByServer: byServer, failedApp: null, shellSheet: null, shellReturn: null, entryPath: entryPath ?? null, launchSeq: get().launchSeq + 1, framePath: null })
     persist({ lastApp: app.appId, launchPreference, lastAppByServer: byServer })
   },
   remember: (appId) => {

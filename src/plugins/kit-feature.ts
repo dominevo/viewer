@@ -1,5 +1,5 @@
 /** `useKitFeature` — see `kit-feature-model.ts`. */
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { grantedFeatures } from '../hooks/viewer-features.js'
@@ -15,4 +15,15 @@ export function useKitFeature(feature: string): KitFeatureState {
   const { state } = useConnection()
   const granted = useMemo(() => grantedFeatures(me.data), [me.data])
   return featureStateOf({ hasData: me.data !== undefined, isError: me.isError, paused: me.fetchStatus === 'paused', disconnected: state === 'disconnected', granted }, feature)
+}
+
+/**
+ * Asks the hub again who this session is, after `useKitFeature` said `unavailable`. A no-op while the answer is
+ * already being read; the state goes back to `pending` only if the read has nothing cached, as it does on any refetch.
+ */
+export function useKitFeatureRetry(): () => void {
+  const { refetch } = useMe()
+  return useCallback(() => {
+    void refetch()
+  }, [refetch])
 }

@@ -1,8 +1,8 @@
-# Plugin host API (version 24)
+# Plugin host API (version 25)
 
 The contract between the viewer shell and an addon that ships a React Native app (planning#908).
 A change here that is not backwards compatible raises `HOST_API` (`src/plugins/host-registry.ts`).
-Versions 2 to 19 and 21 to 24 are additive over 1, and 20 renames one field (see its section): the host accepts bundles declaring `hostApi` 1 to 24 and refuses 25 with
+Versions 2 to 19 and 21 to 25 are additive over 1, and 20 renames one field (see its section): the host accepts bundles declaring `hostApi` 1 to 25 and refuses 26 with
 the "update the app" screen; a bundle declaring 10 on a host that only knows 9 is refused the same way. An app
 built for 4 keeps loading on a host at 5. API 4 adds kit exports only (below), no module id; API 5 adds the module id `react-native-webview`.
 
@@ -680,3 +680,21 @@ KitWalkie {
 KitWalkieTarget { key, kind: 'group' | 'device', name, ownerName: string | null, state: 'ready' | 'dnd' | 'unreachable', talkable: boolean }
 ```
 `unanswered` is a hub that did not answer, never "nobody to call". `press` takes a target's `key` and does nothing for a key outside the answered list or a target that is not `talkable`; `release` must follow every `press` (a finger lifted, the app leaving the screen: the hook gives the floor back when it unmounts or the application leaves the foreground). While the hook holds the floor the app's audio is claimed, so a live view and speech yield to it. The floor and the claim are given back when the finger lifts (`release`), on unmount, when the application leaves the foreground, when the app's frame is hidden while still mounted (`useKitFrameActive` false: a kept frame, another app in front), and when the active hub changes. The rows always belong to the current hub: in the render the hub changes `targets` is `pending` again and no old row can be pressed, and an answer that was still on its way for the old hub is dropped, never shown for the new one. `press` does nothing while the app's frame is hidden, so a kept frame cannot start talking. A microphone is never left open behind another app.
+
+## Host API 25
+
+API 25 adds no module id: it adds what the Calendar app needs to draw exactly as the screen it replaces did (planning#1475). Every name is additive; **check the export exists (`typeof kit.useKitCatalog === 'function'`).**
+
+**`useKitCatalog(catalogs: KitCatalogs): KitCatalogText`**: the app's own texts.
+```
+KitCatalog = Readonly<Record<string, string>>                       // flat: key -> text, `{{name}}` slots, `key_one` / `key_other` plural forms
+KitCatalogs = { en: KitCatalog } & Record<string, KitCatalog>      // by language code; `en` is required, it is the fallback
+KitCatalogText = (key: string, vars?: Record<string, string | number>) => string
+```
+Hand it the same object every render (a module constant). The text comes from the language the viewer speaks (`it-IT` reads `it`), follows a language change at runtime, falls back to `en` for a key the language lacks, and answers the key itself when nobody has it. A `count` in `vars` picks `key_one` / `key_other` as the language's plural rules say. Keys are looked up whole (`keySeparator` is off: `calendar.title` is one key, not a path). Each catalogues object has a private instance: two apps, or an app and the viewer, never see each other's keys. `useT` is unchanged and still reads the viewer's catalog.
+
+**Launch params**: `useKitLaunchParams()` hands the app a **new object** for every navigation that opens it (a link, a widget tap, a drawer tap), even when the params equal the last ones; a re-render of the same navigation, or the frame being hidden and shown, keeps the same object. Compare by identity to apply a landing target once per launch (`useRef` of the last object handled). No params is always the same frozen empty object. The host counts navigations in the app store (`launchSeq`).
+
+**`KIT_THEME: Record<'dark' | 'light', ColorTokens>`**: the colours of both themes, whichever is active. Measure against `KIT_THEME.dark` to pick an automatic colour that does not change with the theme (what the built-in Calendar does).
+
+**`useKitFeatureRetry(): () => void`**: asks the hub again after `useKitFeature` said `unavailable` (the `auth.me` read). It changes nothing while the read is in flight.

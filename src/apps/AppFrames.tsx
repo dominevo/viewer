@@ -31,6 +31,7 @@ export function AppFrames(): React.JSX.Element {
   const { catalog } = useAppCatalog()
   const activeId = useAppStore((s) => s.active.appId)
   const entryPath = useAppStore((s) => s.entryPath)
+  const launchSeq = useAppStore((s) => s.launchSeq)
   const serverId = server?.id ?? null
 
   // A page of the shell (General settings, a server's Settings) is a screen of the shell stack above this one: the frame
@@ -73,7 +74,7 @@ export function AppFrames(): React.JSX.Element {
             <PluginAppFrame
               info={frame}
               visible={!kept && focused}
-              {...(!kept ? { initialPath: entryPath ?? '/' } : {})}
+              {...(!kept ? { initialPath: entryPath ?? '/', launchSeq } : {})}
               title={t(frame.app.label.key, { defaultValue: frame.app.label.fallback })}
             />
           </Suspense>

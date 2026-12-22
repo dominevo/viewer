@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { catalogOf, type AppCatalog } from '../app-catalog.js'
-import { appLaunchPath, appLinkDecision, launchParamsOf, nextLaunchParams, NO_LAUNCH_PARAMS, pluginEntryPath } from '../app-launch-link.js'
+import { appLaunchPath, appLinkDecision, launchParamsOf, nextFrameLaunch, nextLaunchParams, NO_FRAME_LAUNCH, NO_LAUNCH_PARAMS, pluginEntryPath } from '../app-launch-link.js'
 
 describe('app launch link', () => {
   it('builds the viewer URL and reads it back as the same params', () => {
@@ -48,5 +48,27 @@ describe('appLinkDecision', () => {
     expect(appLinkDecision(UNKNOWN, 'notifications', {}, up)).toEqual({ kind: 'home' })
     expect(appLinkDecision(answered('media'), 'notifications', {}, up)).toEqual({ kind: 'home' })
     expect(appLinkDecision(answered('native'), 'native', {}, up)).toEqual({ kind: 'home' })
+  })
+})
+
+describe('nextFrameLaunch', () => {
+  const first = nextFrameLaunch(NO_FRAME_LAUNCH, '/?target=day%3A2026-05-01', true, 1)
+
+  it('hands a new object to a new navigation with equal params, and the same one to a re-render', () => {
+    expect(first.params).toEqual({ target: 'day:2026-05-01' })
+    expect(nextFrameLaunch(first, '/?target=day%3A2026-05-01', true, 1)).toBe(first)
+    const again = nextFrameLaunch(first, '/?target=day%3A2026-05-01', true, 2)
+    expect(again.params).toEqual(first.params)
+    expect(again.params).not.toBe(first.params)
+  })
+
+  it('a hidden frame keeps its launch, and a launch without params is the shared empty object', () => {
+    expect(nextFrameLaunch(first, '/?target=day%3A2026-06-01', false, 2)).toBe(first)
+    expect(nextFrameLaunch(first, '/', true, 2).params).toBe(NO_LAUNCH_PARAMS)
+    expect(nextFrameLaunch(nextFrameLaunch(first, '/', true, 2), '/', true, 3).params).toBe(NO_LAUNCH_PARAMS)
+  })
+
+  it('new params within the same navigation still replace the old ones', () => {
+    expect(nextFrameLaunch(first, '/?rule=r1', true, 1).params).toEqual({ rule: 'r1' })
   })
 })

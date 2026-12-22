@@ -56,6 +56,29 @@ export function nextLaunchParams(previous: LaunchParams, entryPath: string, visi
   return sameLaunchParams(previous, next) ? previous : next
 }
 
+/** What a plugin frame hands its app: the params, and the navigation (`launchId`, the app store's `launchSeq`) they came with. */
+export interface FrameLaunch {
+  readonly params: LaunchParams
+  readonly launchId: number | null
+}
+
+export const NO_FRAME_LAUNCH: FrameLaunch = { params: NO_LAUNCH_PARAMS, launchId: null }
+
+/**
+ * `nextLaunchParams` plus the navigation. A new navigation (`launchId` moved) with params hands the app a NEW object even
+ * when they equal the last ones: the same widget day tapped twice is two launches, and the app tells them apart by identity.
+ * A re-render of the same navigation keeps the object. No params is always `NO_LAUNCH_PARAMS`.
+ */
+export function nextFrameLaunch(previous: FrameLaunch, entryPath: string, visible: boolean, launchId: number): FrameLaunch {
+  if (!visible) return previous
+  if (launchId === previous.launchId) {
+    const params = nextLaunchParams(previous.params, entryPath, true)
+    return params === previous.params ? previous : { params, launchId }
+  }
+  const next = launchParamsOf(entryPath)
+  return { params: next === NO_LAUNCH_PARAMS ? NO_LAUNCH_PARAMS : { ...next }, launchId }
+}
+
 export type AppLinkDecision =
   | { readonly kind: 'wait' }
   | { readonly kind: 'home' }

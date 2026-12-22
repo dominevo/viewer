@@ -28,6 +28,13 @@ beforeEach(async () => {
 })
 
 describe('the app switcher store', () => {
+  it('every open counts as a navigation, even for the same entry path', () => {
+    const before = useAppStore.getState().launchSeq
+    useAppStore.getState().open({ appId: 'x' }, '/?target=day%3A2026-05-01')
+    useAppStore.getState().open({ appId: 'x' }, '/?target=day%3A2026-05-01')
+    expect(useAppStore.getState().launchSeq).toBe(before + 2)
+  })
+
   it('the key is declared as a device setting', () => {
     expect(STORAGE_KEY_LEVELS.find((e) => e.key === APP_SWITCHER_STORAGE_KEY)?.level).toBe('device')
   })

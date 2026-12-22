@@ -7,23 +7,25 @@ import { cleanup, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { featureStateOf } from '../kit-feature-model.js'
-import { useKitFeature } from '../kit-feature.js'
+import { useKitFeature, useKitFeatureRetry } from '../kit-feature.js'
 
 const ctl = vi.hoisted(() => ({
   state: 'connected' as string,
+  refetch: vi.fn(),
   me: { data: undefined, isError: false, fetchStatus: 'fetching' } as {
     data: { isAdmin: boolean; scope: { role: string; features: string[] } | null } | undefined
     isError: boolean
     fetchStatus: string
   },
 }))
-vi.mock('../../data/use-me.js', () => ({ useMe: () => ctl.me }))
+vi.mock('../../data/use-me.js', () => ({ useMe: () => ({ ...ctl.me, refetch: ctl.refetch }) }))
 vi.mock('../../connection/ConnectionProvider.js', () => ({ useConnection: () => ({ state: ctl.state }) }))
 
 afterEach(() => {
   cleanup()
   ctl.state = 'connected'
   ctl.me = { data: undefined, isError: false, fetchStatus: 'fetching' }
+  ctl.refetch.mockClear()
 })
 
 describe('featureStateOf', () => {
@@ -81,5 +83,17 @@ describe('useKitFeature', () => {
     ctl.me = { data: { isAdmin: false, scope: { role: 'viewer', features: ['calendars.edit'] } }, isError: false, fetchStatus: 'paused' }
     ctl.state = 'disconnected'
     expect(renderHook(() => useKitFeature('calendars.edit')).result.current).toBe('granted')
+  })
+})
+
+describe('useKitFeatureRetry', () => {
+  it('asks auth.me again, and hands out one function while nothing changes', () => {
+    ctl.me = { data: undefined, isError: true, fetchStatus: 'idle' }
+    const view = renderHook(() => useKitFeatureRetry())
+    const first = view.result.current
+    view.rerender()
+    expect(view.result.current).toBe(first)
+    first()
+    expect(ctl.refetch).toHaveBeenCalledTimes(1)
   })
 })
