@@ -9,6 +9,7 @@ import {
   watchRowState,
   watchSignature,
   type AutoPairInput,
+  type StoredOutcome,
 } from '../watch-auto-pair-policy.js'
 
 const HUB = 'https://hub.example.test'
