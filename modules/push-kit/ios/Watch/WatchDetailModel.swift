@@ -12,6 +12,8 @@ final class WatchDetailModel: ObservableObject {
   let deviceId: Int
   /// The tile the home already held: the hero while the first read is going.
   let poolTile: WatchTile?
+  /// The hub the page reads and runs on: a device opened from a notification of another hub stays on that hub.
+  let hub: WatchHubTarget
   let heroController = WatchRowController()
   @Published private(set) var state = WatchDetailState()
   @Published private(set) var refreshing = false
@@ -22,9 +24,11 @@ final class WatchDetailModel: ObservableObject {
   private var generation = 0
   private var runTasks: [String: Task<Void, Never>] = [:]
 
-  init(deviceId: Int, poolTile: WatchTile?) {
+  init(deviceId: Int, poolTile: WatchTile?, hub: WatchHubTarget = .active) {
     self.deviceId = deviceId
     self.poolTile = poolTile
+    self.hub = hub
+    heroController.hub = hub
     heroController.onSettled = { [weak self] _, outcome in self?.afterRun(outcome) }
   }
 
@@ -72,7 +76,7 @@ final class WatchDetailModel: ObservableObject {
     let id = deviceId
     let locale = WatchTilesWire.locale()
     let since = state.ifChangedSince
-    let result = await WatchHub.shared.authorized(maxBody: 256 * 1024, plane: .controls) { base, token in
+    let result = await WatchHub.shared.authorized(hub: hub, maxBody: 256 * 1024, plane: .controls) { base, token in
       WatchTilesWire.detailRequest(hub: base, token: token, deviceId: id, locale: locale, ifChangedSince: since)
     }
     // An older read that lands after a newer one began must not overwrite it.
@@ -121,8 +125,9 @@ final class WatchDetailModel: ObservableObject {
     let authority = tile.authority
     let locale = WatchTilesWire.locale()
     let id = command.controlId
+    let hub = hub
     runTasks[id] = Task { [weak self] in
-      let result = await WatchHub.shared.authorized(maxBody: 64 * 1024, plane: .controls) { base, token in
+      let result = await WatchHub.shared.authorized(hub: hub, maxBody: 64 * 1024, plane: .controls) { base, token in
         WatchTilesWire.controlRequest(
           hub: base, token: token, deviceId: authority, command: command, unlocked: unlocked, locale: locale)
       }

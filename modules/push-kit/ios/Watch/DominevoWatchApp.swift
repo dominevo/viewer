@@ -8,6 +8,8 @@ struct DominevoWatchApp: App {
 
   init() {
     ProbeLink.shared.activate()
+    // The default action of a notification (the long look's open buttons) arrives here, on a cold start too.
+    WatchNotificationResponder.shared.install()
     // The walkie's call-push registry: a push that opens the app arrives before any view exists.
     Task { @MainActor in WalkieWatch.shared.start() }
   }

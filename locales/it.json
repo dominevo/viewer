@@ -6039,6 +6039,9 @@
         "homeUnreachable": "Casa non raggiungibile",
         "tapToRetry": "Tocca per riprovare",
         "playsOnPhone": "Si guarda su iPhone",
+        "openDevice": "Apri dispositivo",
+        "openNotification": "Apri notifica",
+        "actions": "Azioni",
         "loading": "Carico",
         "connecting": "Connessione",
         "missed": "Persa: {{event}}"

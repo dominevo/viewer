@@ -12,8 +12,11 @@ struct LongLookSnapshot: @unchecked Sendable {
   let date: Date
   let userInfo: [AnyHashable: Any]
   let attachmentURLs: [URL]
+  /// The system's identifier of the notification: the key a recorded choice is tied to.
+  let requestId: String
 
   init(_ notification: UNNotification) {
+    requestId = notification.request.identifier
     let content = notification.request.content
     title = content.title
     subtitle = content.subtitle
@@ -39,6 +42,10 @@ final class LongLookModel: ObservableObject {
   @Published private(set) var title = ""
   @Published private(set) var detail = ""
   @Published private(set) var bodyText = ""
+  /// The notification's own text, whatever the media: the page shows it, the long look only when it has no media.
+  private(set) var fullText = ""
+  /// False on the page, which draws no linked-device rows and so asks the hub for none.
+  var wantsRows = true
   @Published private(set) var missed = false
   /// What the hub said about the delivery; `asleep` decides what the Live tile offers before any tap.
   private(set) var delivery = DeliveryFacts.unknown
@@ -51,7 +58,16 @@ final class LongLookModel: ObservableObject {
   /// hub once, when the long look opens, and draw nothing until it answers.
   private(set) var rows: WatchTilesModel?
   /// The hub the notification came from: every call of this long look goes to it, never to whichever hub the app shows.
-  private var hub: WatchHubTarget = .active
+  private(set) var hub: WatchHubTarget = .active
+  /// The device the notification names: the sealed id, else the camera the live grant's exchange answered. nil when it
+  /// names none (then "Open device" is not offered).
+  @Published private(set) var deviceId: Int?
+  /// What the watch knew of that device's kind when the notification opened; nil is unknown, never "camera".
+  private(set) var deviceKind: String?
+  private(set) var requestId = ""
+  private(set) var userInfo: [AnyHashable: Any] = [:]
+  /// Set by whoever hosts the model: the long look records the choice and opens the app, the page opens it itself.
+  var onOpen: ((WatchNotificationLink) -> Void)?
   private var task: Task<Void, Never>?
   private var cameraTask: Task<Void, Never>?
   private var opened = false
@@ -74,10 +90,23 @@ final class LongLookModel: ObservableObject {
     thumbnails[tile.id] ?? tile.posterID.flatMap { thumbnails[$0] }
   }
 
+  /// The delivery facts of a notification and whether it is missed: one reading for the long look and the page.
+  static func facts(of snapshot: LongLookSnapshot, now: Date = Date()) -> (delivery: DeliveryFacts, missed: Bool) {
+    let delivery = DeliveryHandOver.facts(fromUserInfo: snapshot.userInfo)
+    return (delivery, WatchLongLook.isMissed(facts: delivery, now: now))
+  }
+
+  func requestOpen(_ choice: WatchNotificationChoice) {
+    onOpen?(
+      WatchNotificationLink(notificationId: requestId, choice: choice, deviceId: deviceId, kind: deviceKind, hub: hub))
+  }
+
   func received(_ snapshot: LongLookSnapshot, missed: Bool, delivery: DeliveryFacts) {
     guard !opened else { return }
     opened = true
     self.delivery = delivery
+    requestId = snapshot.requestId
+    userInfo = snapshot.userInfo
     hub = WatchHub.shared.target(forBase: snapshot.userInfo[PushKitUserInfo.hub] as? String)
     let model = WatchLongLook.model(userInfo: snapshot.userInfo)
     tiles = model
@@ -88,9 +117,14 @@ final class LongLookModel: ObservableObject {
     let age = WatchLongLook.ageText(seconds: Date().timeIntervalSince(snapshot.date))
     detail = [snapshot.subtitle, age].filter { !$0.isEmpty }.joined(separator: " · ")
     bodyText = model.tiles.isEmpty ? snapshot.body : ""
+    fullText = snapshot.body
     // The camera is the sealed device id (vetoed only by a device list that says it is not one), else the answer of
     // the live grant's exchange; with neither the Live tile is dropped rather than left dead.
     let known = WatchHub.shared.complicationStore(for: hub)?.load()
+    if let sealed = delivery.deviceId, WatchNotificationOpen.offersDevice(deviceId: sealed) {
+      deviceId = sealed
+      deviceKind = known?.device(sealed)?.kind
+    }
     switch WatchLongLook.cameraSource(userInfo: snapshot.userInfo, delivery: delivery, kindOf: { known?.device($0)?.kind }) {
     case .sealed(let camera): attach(camera: camera, hasLive: model.tiles.contains { $0.kind == .live })
     case .exchange(let path): cameraTask = Task { await resolveCamera(path: path, userInfo: snapshot.userInfo) }
@@ -106,9 +140,11 @@ final class LongLookModel: ObservableObject {
 
   /// Rows, live, talk and listen for a known camera. Nothing asks the hub for the stream until the viewer taps.
   private func attach(camera: Int, hasLive: Bool) {
-    let tilesModel = WatchTilesModel(cameraId: camera, hub: hub)
-    rows = tilesModel
-    tilesModel.load()
+    if wantsRows {
+      let tilesModel = WatchTilesModel(cameraId: camera, hub: hub)
+      rows = tilesModel
+      tilesModel.load()
+    }
     if hasLive {
       live = WatchLiveModel(deviceId: camera, asleep: delivery.asleep, hub: hub)
       talk = WatchTalkModel(deviceId: camera, hub: hub)
@@ -126,6 +162,11 @@ final class LongLookModel: ObservableObject {
     if case .response(let data, let http) = result, (200..<300).contains(http.statusCode),
       let camera = WatchHubWire.decodeLiveGrantCamera(data)
     {
+      // The exchange is a live grant's, so the device it names is a camera.
+      if deviceId == nil {
+        deviceId = camera
+        deviceKind = "camera"
+      }
       attach(camera: camera, hasLive: tiles.tiles.contains { $0.kind == .live })
     } else {
       log.notice("long look camera not resolved; live tile dropped")

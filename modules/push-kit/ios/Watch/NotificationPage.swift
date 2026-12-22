@@ -1,0 +1,140 @@
+import SwiftUI
+import os
+
+/// The notification's page in the app (planning#1467): the same body as the long look (header, text, pane, strip), the
+/// "Open device" button, then the buttons the watch can run itself under "Actions". Back goes to the app's home. It
+/// reads and runs on the notification's own hub, whichever hub the app shows.
+struct NotificationPage: View {
+  let id: String
+  @StateObject private var model = LongLookModel()
+  @StateObject private var actions = NotificationActionsModel()
+  @State private var started = false
+
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 6) {
+        if started {
+          NotificationBody(model: model, showsFullText: true)
+          NotificationOpenButtons(model: model, offersNotification: false)
+          if !actions.buttons.isEmpty { NotificationActionsList(model: actions) }
+        } else {
+          Text(MediaText.text(.gone)).font(.footnote).foregroundStyle(WatchPalette.warning)
+        }
+      }
+      .padding(.horizontal, 4)
+    }
+    .navigationTitle("")
+    .onAppear { start() }
+    .onDisappear {
+      model.sceneEnded()
+      actions.sceneEnded()
+    }
+  }
+
+  private func start() {
+    guard !started, let snapshot = WatchNotificationInbox.shared.snapshot(for: id) else { return }
+    started = true
+    let (delivery, missed) = LongLookModel.facts(of: snapshot)
+    model.wantsRows = false
+    model.onOpen = { link in WatchNotificationInbox.shared.open(link) }
+    model.received(snapshot, missed: missed, delivery: delivery)
+    actions.load(userInfo: snapshot.userInfo, missed: missed)
+  }
+}
+
+/// The page's buttons: the typed actions of the notification, each run once at a time with the notification's own
+/// capability against its own hub. A destructive one asks first. Opening the page never runs one.
+@MainActor
+final class NotificationActionsModel: ObservableObject {
+  enum Phase: Equatable { case idle, running, done, failed }
+
+  private let log = Logger(subsystem: "watch", category: "notification-open")
+  @Published private(set) var buttons: [ButtonRecord] = []
+  @Published private(set) var phases: [String: Phase] = [:]
+  @Published var confirming: ButtonRecord?
+  private var userInfo: [AnyHashable: Any] = [:]
+  private var tasks: [String: Task<Void, Never>] = [:]
+
+  func load(userInfo: [AnyHashable: Any], missed: Bool) {
+    self.userInfo = userInfo
+    let all = ButtonRecord.decode(userInfo: userInfo)
+    buttons = all.filter { WatchNotificationOpen.runsOnWatch($0.action, missed: missed) }
+    let held = all.count - buttons.count
+    if held > 0 { log.notice("notification actions left to the phone: \(held, privacy: .public)") }
+  }
+
+  func tap(_ button: ButtonRecord) {
+    guard phases[button.identifier] != .running else { return }
+    if button.action.destructive { confirming = button } else { run(button) }
+  }
+
+  func run(_ button: ButtonRecord) {
+    confirming = nil
+    let id = button.identifier
+    phases[id] = .running
+    let userInfo = userInfo
+    tasks[id] = Task { [weak self] in
+      let executor = ActionExecutor(intents: nil, http: URLSessionHTTP(), credentials: nil)
+      let outcome = await executor.execute(
+        button.action, notificationId: ActionExecutor.notificationId(userInfo), tapURL: nil,
+        pushAction: PushActionAccess(userInfo: userInfo))
+      guard let self, !Task.isCancelled else { return }
+      self.tasks[id] = nil
+      if case .completed = outcome { self.phases[id] = .done } else { self.phases[id] = .failed }
+      self.log.notice("notification action finished ok=\(self.phases[id] == .done, privacy: .public)")
+    }
+  }
+
+  func sceneEnded() {
+    tasks.values.forEach { $0.cancel() }
+    tasks = [:]
+  }
+}
+
+private struct NotificationActionsList: View {
+  @ObservedObject var model: NotificationActionsModel
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Text(WatchText.text(.actions)).font(.caption2).foregroundStyle(WatchPalette.muted).padding(.top, 4)
+      ForEach(model.buttons, id: \.identifier) { button in
+        let phase = model.phases[button.identifier] ?? .idle
+        Button { model.tap(button) } label: {
+          HStack(spacing: 6) {
+            glyph(for: button, phase: phase)
+            Text(button.action.title ?? "").font(.footnote.weight(.semibold)).lineLimit(2)
+          }
+          .foregroundStyle(WatchPalette.neutralOn)
+          .frame(maxWidth: .infinity, minHeight: 40)
+          .background(WatchPalette.neutralFill, in: Capsule())
+          .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(phase == .running)
+      }
+    }
+    .confirmationDialog(
+      model.confirming?.action.title ?? "",
+      isPresented: Binding(get: { model.confirming != nil }, set: { if !$0 { model.confirming = nil } }),
+      titleVisibility: .visible
+    ) {
+      if let button = model.confirming {
+        Button(button.action.title ?? "", role: .destructive) { model.run(button) }
+      }
+    }
+  }
+
+  @ViewBuilder private func glyph(for button: ButtonRecord, phase: NotificationActionsModel.Phase) -> some View {
+    switch phase {
+    case .running: ProgressView()
+    case .done: CatalogGlyph(key: "check", side: 16).foregroundStyle(WatchPalette.success)
+    case .failed: CatalogGlyph(key: "triangle-alert", side: 16).foregroundStyle(WatchPalette.warning)
+    case .idle: CatalogGlyph(key: WatchNotificationOpen.actionGlyph(for: button.action.type), side: 16)
+    }
+  }
+}
+
+extension WatchNotificationInbox {
+  /// The page's own "Open device": the app is already open, so the link goes straight to the home's mechanism.
+  func open(_ link: WatchNotificationLink) { offer(link) }
+}

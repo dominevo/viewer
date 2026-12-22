@@ -252,7 +252,7 @@ public enum WatchLongLook {
 /// The watch's own short texts; the badges and the failure words come from `MediaText`.
 public enum WatchText {
   public enum Label: Equatable {
-    case pairWatch, homeUnreachable, tapToRetry, playsOnPhone, loading
+    case pairWatch, homeUnreachable, tapToRetry, playsOnPhone, loading, openDevice, openNotification, actions
     case missed(event: String)
   }
 
@@ -266,6 +266,9 @@ public enum WatchText {
     case .tapToRetry: return t("watch.common.tapToRetry")
     case .playsOnPhone: return t("watch.common.playsOnPhone")
     case .loading: return t("watch.common.loading")
+    case .openDevice: return t("watch.common.openDevice")
+    case .openNotification: return t("watch.common.openNotification")
+    case .actions: return t("watch.common.actions")
     case .missed(let event): return t("watch.common.missed", ["event": event])
     }
   }

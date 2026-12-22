@@ -17,11 +17,18 @@ final class LongLookController: WKUserNotificationHostingController<LongLookView
     let snapshot = LongLookSnapshot(notification)
     // The service extension copied the hub's send time and lifetime into `userInfo`; a hub that sends neither leaves
     // the notification "not missed".
-    let delivery = DeliveryHandOver.facts(fromUserInfo: snapshot.userInfo)
-    let missed = WatchLongLook.isMissed(facts: delivery, now: Date())
+    let (delivery, missed) = LongLookModel.facts(of: snapshot)
     let dropped = WatchLongLook.droppedActionIdentifiers(userInfo: snapshot.userInfo, missed: missed)
     if !dropped.isEmpty { notificationActions = notificationActions.filter { !dropped.contains($0.identifier) } }
-    Task { @MainActor [model] in model.received(snapshot, missed: missed, delivery: delivery) }
+    Task { @MainActor [model] in
+      // The long look is interactive, so a tap never opens the app by itself: the choice is recorded against this
+      // notification, then the system's default action opens the app, whose delegate takes the choice once.
+      model.onOpen = { [weak self] link in
+        WatchNotificationChoiceStore().record(WatchNotificationRecord(link: link, at: Date().timeIntervalSince1970))
+        self?.performNotificationDefaultAction()
+      }
+      model.received(snapshot, missed: missed, delivery: delivery)
+    }
   }
 
   override func didDeactivate() {

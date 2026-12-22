@@ -2,10 +2,64 @@ import SwiftUI
 import WatchKit
 import os
 
-/// The long look: header, the pane (the selected tile), the strip. The strip and a swipe on the pane select the tile; the Digital
-/// Crown stays the system's and only scrolls.
+/// The long look: the notification's body, the two open buttons, then the linked-device rows.
 struct LongLookView: View {
   @ObservedObject var model: LongLookModel
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      NotificationBody(model: model)
+      NotificationOpenButtons(model: model, offersNotification: true)
+      // Below the media, reached with the Crown; nothing is drawn until the tiles query answered.
+      if let rows = model.rows, model.scene != .noLongerAvailable { LongLookRows(model: rows) }
+    }
+    .onDisappear { model.sceneEnded() }
+  }
+}
+
+/// The two full-width buttons under the media: "Open device" (only when the notification names a device) and, in the
+/// long look, "Open notification". Both only ask the host to open the app; nothing runs.
+struct NotificationOpenButtons: View {
+  @ObservedObject var model: LongLookModel
+  let offersNotification: Bool
+
+  var body: some View {
+    VStack(spacing: 6) {
+      if WatchNotificationOpen.offersDevice(deviceId: model.deviceId) {
+        button(WatchText.text(.openDevice), glyph: "external-link", fill: WatchPalette.primaryFill, ink: WatchPalette.primaryOn) {
+          model.requestOpen(.device)
+        }
+      }
+      if offersNotification {
+        button(WatchText.text(.openNotification), glyph: "bell", fill: WatchPalette.neutralFill, ink: WatchPalette.neutralOn) {
+          model.requestOpen(.page)
+        }
+      }
+    }
+    .padding(.top, 2)
+  }
+
+  private func button(_ title: String, glyph: String, fill: Color, ink: Color, action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      HStack(spacing: 6) {
+        CatalogGlyph(key: glyph, side: 16)
+        Text(title).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+      }
+      .foregroundStyle(ink)
+      .frame(maxWidth: .infinity, minHeight: 40)
+      .background(fill, in: Capsule())
+      .contentShape(Capsule())
+    }
+    .buttonStyle(.plain)
+  }
+}
+
+/// Header, text, the pane (the selected tile) and the strip: what the long look and the notification's page share. The
+/// strip and a swipe on the pane select the tile; the Digital Crown stays the system's and only scrolls.
+struct NotificationBody: View {
+  @ObservedObject var model: LongLookModel
+  /// The page shows the notification's text beside its media; the long look only when it has none.
+  var showsFullText = false
 
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
@@ -13,16 +67,14 @@ struct LongLookView: View {
       if !model.detail.isEmpty {
         Text(model.detail).font(.caption2).foregroundStyle(model.missed ? WatchPalette.warning : WatchPalette.muted).lineLimit(1)
       }
-      if !model.bodyText.isEmpty { Text(model.bodyText).font(.footnote) }
+      let text = showsFullText ? model.fullText : model.bodyText
+      if !text.isEmpty { Text(text).font(.footnote) }
       sceneBanner
       if !model.tiles.tiles.isEmpty, model.scene != .noLongerAvailable {
         pane
         if model.tiles.showsStrip { LongLookStrip(model: model) }
       }
-      // Below the media, reached with the Crown; nothing is drawn until the tiles query answered.
-      if let rows = model.rows, model.scene != .noLongerAvailable { LongLookRows(model: rows) }
     }
-    .onDisappear { model.sceneEnded() }
   }
 
   @ViewBuilder private var sceneBanner: some View {

@@ -352,7 +352,7 @@ public final class ActionExecutor {
     return request
   }
 
-  static func notificationId(_ userInfo: [AnyHashable: Any]) -> String? {
+  public static func notificationId(_ userInfo: [AnyHashable: Any]) -> String? {
     ((userInfo["nid"] ?? userInfo["n"]) as? String).flatMap { $0.isEmpty ? nil : PushPayload.normalizeUUID($0) }
   }
 }

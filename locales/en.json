@@ -6039,6 +6039,9 @@
         "homeUnreachable": "Can't reach home",
         "tapToRetry": "Tap to retry",
         "playsOnPhone": "Plays on iPhone",
+        "openDevice": "Open device",
+        "openNotification": "Open notification",
+        "actions": "Actions",
         "loading": "Loading",
         "connecting": "Connecting",
         "missed": "Missed: {{event}}"

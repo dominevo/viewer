@@ -14,6 +14,7 @@ struct WatchHomeView: View {
   @State private var pendingLink: (target: WatchDeepLink.Target, since: Date)?
   /// Every pushed page, one path: Back pops exactly one entry.
   @State private var path: [WatchRoute] = []
+  @ObservedObject private var inbox = WatchNotificationInbox.shared
 
   /// Opens the linked device's row once its tile is there; a device the hub did not answer, or a failed read, lands on
   /// the home. A loaded home whose tile is still on the way waits a bounded while (re-checked when the grace ends).
@@ -33,6 +34,9 @@ struct WatchHomeView: View {
       if path.last != .linkedDevice(id) { path.append(.linkedDevice(id)) }
     case .talk(let target):
       if path.last != .talk(target) { path.append(.talk(target)) }
+    case .notification(let opening):
+      guard let link = notificationLink(of: link.target) else { break }
+      open(opening, link: link)
     case .home:
       // A link that lands on the home closes the page an earlier link opened.
       switch path.last {
@@ -41,6 +45,36 @@ struct WatchHomeView: View {
       }
     }
     pendingLink = nil
+  }
+
+  private func notificationLink(of target: WatchDeepLink.Target) -> WatchNotificationLink? {
+    if case .notification(let link) = target { return link }
+    return nil
+  }
+
+  /// A notification's opening: always from the home, so Back returns there. Nothing runs; a camera opens its live view
+  /// on the notification's own hub, any other device its page, an unknown kind is asked of that hub first.
+  private func open(_ opening: WatchNotificationOpen.Opening, link: WatchNotificationLink) {
+    switch opening {
+    case .page(let id):
+      path = [.notification(id)]
+    case .live(let device, let hub):
+      path = []
+      liveSession = WatchFullScreenLive(deviceId: device, tileTalk: nil, hub: hub)
+    case .device(let device, let hub):
+      path = [.notifiedDevice(device, hub: hub)]
+    case .lookup(let device, let hub, _):
+      Task {
+        let kind = await WatchDeviceKindLookup.kind(of: device, hub: hub)
+        open(WatchNotificationOpen.afterLookup(link, kind: kind), link: link)
+      }
+    }
+  }
+
+  private func takeNotification() {
+    guard let link = inbox.take() else { return }
+    pendingLink = (.notification(link), Date())
+    resolveLink()
   }
 
   var body: some View {
@@ -64,6 +98,8 @@ struct WatchHomeView: View {
           case .diagnostics: DiagnosticsView()
           case .walkie: WalkiePage()
           case .talk(let target): WalkieTargetPage(target: target)
+          case .notification(let id): NotificationPage(id: id)
+          case .notifiedDevice(let id, let hub): WatchDeviceDetailView(deviceId: id, poolTile: nil, hub: hub)
           }
         }
     }
@@ -83,7 +119,9 @@ struct WatchHomeView: View {
         path.append(WatchRoute.opening(id, containers: model.sections?.containers ?? [], focus: focus, from: path.last))
       }
       model.refresh()
+      takeNotification()
     }
+    .onChange(of: inbox.pending) { takeNotification() }
     .onDisappear { model.sceneEnded() }
     // The hub is about to change: a live view or a walkie on the old hub ends before the models are rebuilt.
     .onReceive(NotificationCenter.default.publisher(for: .watchHubWillSwitch)) { _ in
@@ -239,13 +277,14 @@ final class WatchFullScreenLive: Identifiable {
   let live: WatchLiveModel
   let talk: WatchTalkModel
   let listen: WatchListenModel
-  let tileTalk: Bool
+  let tileTalk: Bool?
 
-  @MainActor init(deviceId: Int, tileTalk: Bool) {
+  /// `tileTalk` is the tile's flag; nil (opened from a notification) leaves the session's own flag to decide.
+  @MainActor init(deviceId: Int, tileTalk: Bool?, hub: WatchHubTarget = .active) {
     self.tileTalk = tileTalk
-    live = WatchLiveModel(deviceId: deviceId, asleep: nil)
-    talk = WatchTalkModel(deviceId: deviceId)
-    listen = WatchListenModel(deviceId: deviceId)
+    live = WatchLiveModel(deviceId: deviceId, asleep: nil, hub: hub)
+    talk = WatchTalkModel(deviceId: deviceId, hub: hub)
+    listen = WatchListenModel(deviceId: deviceId, hub: hub)
   }
 
   @MainActor func end() {

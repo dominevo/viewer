@@ -28,4 +28,9 @@ enum WatchPalette {
   /// The page behind a picture, and the ink drawn over a picture.
   static let background = color(palette.background)
   static let onPicture = color(palette.onPicture)
+  /// A full-width button: the accent fill, and the neutral one.
+  static let primaryFill = color(palette.primaryFill)
+  static let primaryOn = color(palette.primaryOn)
+  static let neutralFill = color(palette.neutralFill)
+  static let neutralOn = color(palette.neutralOn)
 }

@@ -51,6 +51,8 @@ public enum WatchDeepLink {
     case device(Int)
     /// A walkie target's talk page (planning#1305). Opening it never starts a talk.
     case talk(WalkieTarget)
+    /// A notification's long look asked the app to open it (planning#1467). Never comes from a URL.
+    case notification(WatchNotificationLink)
   }
 
   /// A group id travels as one path segment: everything but the unreserved characters is percent-encoded.
@@ -60,6 +62,7 @@ public enum WatchDeepLink {
     switch target {
     case .home: return URL(string: "\(scheme)://home")!
     case .device(let id): return URL(string: "\(scheme)://device/\(max(id, 0))")!
+    case .notification: return URL(string: "\(scheme)://home")!
     case .talk(.device(let id)): return URL(string: "\(scheme)://talk/device/\(max(id, 0))")!
     case .talk(.group(let id)):
       let encoded = id.addingPercentEncoding(withAllowedCharacters: segment) ?? ""
@@ -96,6 +99,7 @@ public enum WatchDeepLink {
     case pending
     case open(Int)
     case talk(WalkieTarget)
+    case notification(WatchNotificationOpen.Opening)
     case home
   }
 
@@ -105,6 +109,8 @@ public enum WatchDeepLink {
 
   /// `waited` is how long the link has been waiting, in seconds.
   public static func resolve(_ target: Target, pool: WatchTilePool, load: WatchHomeLoad, waited: Double = 0) -> Resolution {
+    // A notification names its own hub and device: nothing of the home's pool is needed.
+    if case .notification(let link) = target { return .notification(WatchNotificationOpen.opening(link)) }
     // A talk page needs no tile: the page itself reads the target list.
     if case .talk(let talk) = target { return .talk(talk) }
     guard case .device(let id) = target else { return .home }

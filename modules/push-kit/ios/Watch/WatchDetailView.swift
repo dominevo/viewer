@@ -11,8 +11,8 @@ struct WatchDeviceDetailView: View {
   private let focus: WatchSecondaryKind?
   @State private var focused = false
 
-  init(deviceId: Int, poolTile: WatchTile?, focus: WatchSecondaryKind? = nil) {
-    _model = StateObject(wrappedValue: WatchDetailModel(deviceId: deviceId, poolTile: poolTile))
+  init(deviceId: Int, poolTile: WatchTile?, focus: WatchSecondaryKind? = nil, hub: WatchHubTarget = .active) {
+    _model = StateObject(wrappedValue: WatchDetailModel(deviceId: deviceId, poolTile: poolTile, hub: hub))
     self.focus = focus
   }
 
@@ -41,7 +41,8 @@ struct WatchDeviceDetailView: View {
           } else {
             ProgressView().frame(maxWidth: .infinity)
           }
-          FavouriteToggle(deviceId: model.deviceId, favourites: .shared)
+          // The favourites are the shown hub's: a device of another hub has no star here.
+          if model.hub == .active { FavouriteToggle(deviceId: model.deviceId, favourites: .shared) }
         }
         .onChange(of: model.state.detail) { _, detail in
           // Once, on the first read: a later refresh must not pull the page back while the viewer scrolls.

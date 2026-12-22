@@ -86,6 +86,10 @@ public enum WatchRoute: Hashable {
   case walkie
   /// One walkie target's talk page, opened by a walkie complication.
   case talk(WalkieTarget)
+  /// A notification's page (planning#1467), by the notification's identifier.
+  case notification(String)
+  /// A device opened from a notification: its page on the notification's own hub.
+  case notifiedDevice(Int, hub: WatchHubTarget)
 
   /// Where a tap on a row's body goes: a container's page when the id is a listed container, else the device's page.
   /// A `focus` (a secondary's swipe button) lands on the device's page, scrolled to that control; a container has no

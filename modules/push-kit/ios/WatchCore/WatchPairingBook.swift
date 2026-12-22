@@ -114,7 +114,7 @@ public struct WatchPairingBook: Codable, Equatable {
 
 /// Which hub a call is for: the one the watch shows, one named, or none (a notification from a hub this watch is not
 /// paired with).
-public enum WatchHubTarget: Equatable, Sendable {
+public enum WatchHubTarget: Hashable, Sendable {
   case active
   case hub(String)
   case none
