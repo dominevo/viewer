@@ -6,6 +6,7 @@ import { useConnection } from '../connection/ConnectionProvider.js'
 import { useAppForeground } from '../hooks/use-screen-active.js'
 import { log } from '../lib/logger.js'
 import { createWatchPairer, type WatchPairer } from './watch-pairer.js'
+import { notifyWatchPaired } from './watch-paired-signal.js'
 import { currentHubBases, pairingEvents, pairWatchOnce } from './watch-pair-runner.js'
 import { loadPairingOutcome, savePairingOutcome, useWatchPairingStore } from './watch-pairing-store.js'
 import { bringUpWatchLink } from './watch-link-bootstrap.js'
@@ -34,6 +35,7 @@ export function useWatchAutoPair(): void {
     let unsubscribe: (() => void) | undefined
     const pairer = createWatchPairer({
       run: (hubKey) => pairWatchOnce(controller, hubKey),
+      onPaired: notifyWatchPaired,
       loadOutcome: loadPairingOutcome,
       saveOutcome: savePairingOutcome,
       now: Date.now,

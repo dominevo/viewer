@@ -4,6 +4,7 @@ import { Platform } from 'react-native'
 import { useCameraFavouritesStore } from '../store/camera-favourites-store.js'
 import { useCameraPrefsStore } from '../store/camera-prefs-store.js'
 import { scopedStorageKey } from '../store/server-scope.js'
+import { onWatchPaired } from './watch-paired-signal.js'
 import { createWatchFavouritesSync, localNamesOf, MAX_APPLIED, sameNames } from './watch-favourites-sync.js'
 
 /** The handled watch edit ids, per hub (declared in `storage-levels.ts`). */
@@ -44,6 +45,7 @@ export function useWatchFavouritesSync(): void {
     let unsubscribeResults: (() => void) | undefined
     let unsubscribeStore: (() => void) | undefined
     let unsubscribePrefs: (() => void) | undefined
+    let unsubscribePaired: (() => void) | undefined
     void import('dominevo-push-kit').then(async (kit) => {
       if (cancelled || !kit.isWatchProbeAvailable) return
       const sync = createWatchFavouritesSync({
@@ -71,12 +73,14 @@ export function useWatchFavouritesSync(): void {
         if (renamed || state.prefs.order !== previous.prefs.order) void sync.push()
       })
       void sync.push()
+      unsubscribePaired = onWatchPaired(() => void sync.push())
     })
     return () => {
       cancelled = true
       unsubscribeResults?.()
       unsubscribeStore?.()
       unsubscribePrefs?.()
+      unsubscribePaired?.()
     }
   }, [])
 }

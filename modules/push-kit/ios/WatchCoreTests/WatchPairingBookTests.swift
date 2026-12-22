@@ -28,6 +28,13 @@ private final class RefusingVault: WatchPairingVault {
   func remove(_ account: String) { items[account] = nil }
 }
 
+private final class LockedVault: WatchPairingVault {
+  func read(_ account: String) -> Data? { nil }
+  func lookup(_ account: String) -> WatchVaultRead { .unreadable }
+  func write(_ data: Data, account: String) -> Bool { false }
+  func remove(_ account: String) {}
+}
+
 final class WatchPairingBookTests: XCTestCase {
   private func record(_ hubId: String, name: String = "", base: String, token: String, phoneKey: String? = nil) -> WatchPairingRecord {
     WatchPairingRecord(
@@ -295,5 +302,54 @@ final class WatchPairingBookTests: XCTestCase {
     XCTAssertEqual(WatchComplicationStore.activeHub(in: directory), "hub-a")
     XCTAssertEqual(WatchComplicationStore(directory: directory, hubId: "hub-a").load().favourites, [101])
     XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent(WatchComplicationStore.fileName).path))
+  }
+
+  func testAnUnpairedWatchDropsTheOldSnapshotButALockedKeychainDoesNot() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let old = directory.appendingPathComponent(WatchComplicationStore.fileName)
+    WatchComplicationStore(directory: directory).update { $0.setFavourites([101]) }
+    // After a reboot the keychain is locked: the book is empty but nothing says the watch is unpaired.
+    let locked = WatchPairingKeeper(vault: LockedVault()).loadChecked()
+    XCTAssertTrue(locked.book.isEmpty)
+    XCTAssertFalse(locked.none)
+    WatchComplicationStore.settle(book: locked.book, none: locked.none, in: directory)
+    XCTAssertTrue(FileManager.default.fileExists(atPath: old.path))
+    // The keychain answered "no item": no hub owns the snapshot, and the next hub paired must not inherit it.
+    let answered = WatchPairingKeeper(vault: MemoryVault()).loadChecked()
+    XCTAssertTrue(answered.none)
+    WatchComplicationStore.settle(book: answered.book, none: answered.none, in: directory)
+    XCTAssertFalse(FileManager.default.fileExists(atPath: old.path))
+  }
+
+  func testAMigrationThatDiedBetweenTheMoveAndTheMarkerIsRepaired() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    WatchComplicationStore(directory: directory, hubId: "hub-a").update { $0.setFavourites([101]) }
+    // The old file is already moved, the marker was never written.
+    let book = WatchPairingBook(records: [hubA], activeHubId: "hub-a")
+    WatchComplicationStore.settle(book: book, none: false, in: directory)
+    XCTAssertEqual(WatchComplicationStore.activeHub(in: directory), "hub-a")
+  }
+
+  func testAStarTappedWithoutAKeyIsKeptAndSentToItsOwnHubWhenTheKeyArrives() {
+    var favourites = WatchFavouritesBook(legacy: WatchFavouritesState(ids: [101], received: true, hub: "old"))
+    favourites.follow(hubId: "hub-a", phoneKey: nil, sole: true)
+    XCTAssertTrue(favourites.holdToggle(102, hubId: "hub-a", editId: "e1", now: 1))
+    XCTAssertEqual(favourites.state(phoneKey: nil, hubId: "hub-a")?.merged(now: 1), [101, 102])
+    // Another record has no list to keep it on.
+    XCTAssertFalse(favourites.holdToggle(103, hubId: "hub-b", editId: "e2", now: 1))
+    let sent = favourites.follow(hubId: "hub-a", phoneKey: "srv-a", sole: false)
+    XCTAssertEqual(sent.map(\.deviceId), [102])
+    XCTAssertEqual(sent.map(\.hub), ["srv-a"])
+    XCTAssertEqual(favourites.state(phoneKey: "srv-a", hubId: "hub-a")?.merged(now: 2), [102])
+    XCTAssertNil(favourites.legacy)
+    // Another hub's key arriving first sends nothing from a list bound to a different record.
+    var other = WatchFavouritesBook(legacy: WatchFavouritesState(hub: "old"), legacyHubId: "hub-a")
+    _ = other.holdToggle(102, hubId: "hub-a", editId: "e3", now: 1)
+    XCTAssertEqual(other.follow(hubId: "hub-b", phoneKey: "srv-b", sole: false), [])
+    XCTAssertNotNil(other.legacy)
   }
 }

@@ -308,19 +308,37 @@ public struct WatchComplicationStore {
   /// Run once, by the app, when the old single record was folded into the book: points the complications at that hub and
   /// moves the old snapshot to that hub's file (or drops it when that hub already has one).
   public static func finishMigration(of book: WatchPairingBook, in directory: URL) {
-    setActiveHub(book.activeHubId, in: directory)
     let old = directory.appendingPathComponent(fileName)
-    guard FileManager.default.fileExists(atPath: old.path) else { return }
-    let target = WatchComplicationStore(directory: directory, hubId: book.activeHubId).url
-    if !FileManager.default.fileExists(atPath: target.path) { try? FileManager.default.moveItem(at: old, to: target) }
-    try? FileManager.default.removeItem(at: old)
+    // The file moves BEFORE the marker names the hub, so a widget never reads the hub's file while it is still empty. A
+    // death in between is repaired by `finishMigrationIfPending`, which also repairs a marker that names another hub.
+    if FileManager.default.fileExists(atPath: old.path) {
+      let target = WatchComplicationStore(directory: directory, hubId: book.activeHubId).url
+      if !FileManager.default.fileExists(atPath: target.path) { try? FileManager.default.moveItem(at: old, to: target) }
+      try? FileManager.default.removeItem(at: old)
+    }
+    setActiveHub(book.activeHubId, in: directory)
   }
 
   /// Run on every load of the book: the migration above is lost when the app dies between storing the book and running
   /// it, so whenever the old snapshot file still exists next to a book, it runs again (it is idempotent).
   public static func finishMigrationIfPending(of book: WatchPairingBook, in directory: URL) {
-    guard !book.isEmpty, FileManager.default.fileExists(atPath: directory.appendingPathComponent(fileName).path) else { return }
+    guard !book.isEmpty else { return }
+    let pending = FileManager.default.fileExists(atPath: directory.appendingPathComponent(fileName).path)
+    guard pending || activeHub(in: directory) != book.activeHubId else { return }
     finishMigration(of: book, in: directory)
+  }
+
+  /// What every load of the book settles in the shared directory: a migration the app died before finishing, and the old
+  /// snapshot of a watch the keychain ANSWERED is unpaired (`none`; an unreadable keychain is not that).
+  public static func settle(book: WatchPairingBook, none: Bool, in directory: URL) {
+    finishMigrationIfPending(of: book, in: directory)
+    if none { dropOrphanedSnapshot(in: directory) }
+  }
+
+  /// The old single snapshot of a watch that turned out unpaired: no hub owns it, and a hub paired later must not
+  /// inherit it.
+  public static func dropOrphanedSnapshot(in directory: URL) {
+    try? FileManager.default.removeItem(at: directory.appendingPathComponent(fileName))
   }
 
   public static func appGroupDirectory(bundle: Bundle = .main) -> URL? {

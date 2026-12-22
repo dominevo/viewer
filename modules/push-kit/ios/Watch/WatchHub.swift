@@ -23,6 +23,19 @@ enum WatchKeychain {
     return SecItemCopyMatching(request as CFDictionary, &result) == errSecSuccess ? result as? Data : nil
   }
 
+  /// `read` that keeps "no such item" apart from "could not read" (a locked keychain after a reboot answers an error).
+  static func lookup(_ account: String) -> WatchVaultRead {
+    var request = query(account)
+    request[kSecReturnData as String] = kCFBooleanTrue
+    request[kSecMatchLimit as String] = kSecMatchLimitOne
+    var result: CFTypeRef?
+    switch SecItemCopyMatching(request as CFDictionary, &result) {
+    case errSecSuccess: return (result as? Data).map(WatchVaultRead.found) ?? .unreadable
+    case errSecItemNotFound: return .missing
+    default: return .unreadable
+    }
+  }
+
   @discardableResult
   static func write(_ data: Data, account: String) -> Bool {
     let update = SecItemUpdate(query(account) as CFDictionary, [kSecValueData as String: data] as CFDictionary)
@@ -42,6 +55,7 @@ enum WatchKeychain {
 /// The keychain as the pairing book's vault.
 struct WatchKeychainVault: WatchPairingVault {
   func read(_ account: String) -> Data? { WatchKeychain.read(account) }
+  func lookup(_ account: String) -> WatchVaultRead { WatchKeychain.lookup(account) }
   func write(_ data: Data, account: String) -> Bool { WatchKeychain.write(data, account: account) }
   func remove(_ account: String) { WatchKeychain.remove(account) }
 }
@@ -119,8 +133,10 @@ actor WatchHub {
   // MARK: The paired hubs
 
   func book() -> WatchPairingBook {
-    let book = keeper.load()
-    if let directory = WatchComplicationStore.appGroupDirectory() { WatchComplicationStore.finishMigrationIfPending(of: book, in: directory) }
+    let (book, none) = keeper.loadChecked()
+    if let directory = WatchComplicationStore.appGroupDirectory() {
+      WatchComplicationStore.settle(book: book, none: none, in: directory)
+    }
     return book
   }
 

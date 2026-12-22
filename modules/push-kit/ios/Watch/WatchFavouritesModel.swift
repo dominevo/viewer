@@ -62,11 +62,12 @@ final class WatchFavouritesModel: ObservableObject {
   func follow(hubId: String?, phoneKey: String?, sole: Bool) {
     if let hubId {
       var next = book
-      next.follow(hubId: hubId, phoneKey: phoneKey, sole: sole)
+      let edits = next.follow(hubId: hubId, phoneKey: phoneKey, sole: sole)
       if next != book {
         book = next
         persist()
       }
+      if synced { for edit in edits { ProbeLink.shared.sendFavouriteEdit(WatchFavourites.encode(edit)) } }
     }
     guard hubId != activeHubId || phoneKey != activeKey else { return }
     activeHubId = hubId
@@ -99,7 +100,11 @@ final class WatchFavouritesModel: ObservableObject {
   func isFavourite(_ deviceId: Int) -> Bool { state.isFavourite(deviceId, now: Self.now) }
 
   func toggle(_ deviceId: Int) {
-    guard let edit = book.toggle(deviceId, phoneKey: activeKey, editId: UUID().uuidString, now: Self.now) else { return }
+    guard let edit = book.toggle(deviceId, phoneKey: activeKey, editId: UUID().uuidString, now: Self.now) else {
+      // No phone id for this hub yet: the tap is kept on its own list and sent once the id arrives.
+      if synced, let hub = activeHubId, book.holdToggle(deviceId, hubId: hub, editId: UUID().uuidString, now: Self.now) { persist() }
+      return
+    }
     guard synced else { return }
     persist()
     ProbeLink.shared.sendFavouriteEdit(WatchFavourites.encode(edit))

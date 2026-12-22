@@ -130,10 +130,24 @@ public struct WatchHubSummary: Equatable, Identifiable {
 // MARK: Storage
 
 /// The keychain, as the book needs it; a dictionary in tests.
+public enum WatchVaultRead: Equatable {
+  case found(Data)
+  /// The keychain answered: there is no such item.
+  case missing
+  /// The keychain could not be read (locked after a reboot, a transient error): says nothing about the item.
+  case unreadable
+}
+
 public protocol WatchPairingVault {
   func read(_ account: String) -> Data?
+  /// `read` that tells "no item" from "could not read". A vault that cannot tell reads every nil as missing.
+  func lookup(_ account: String) -> WatchVaultRead
   func write(_ data: Data, account: String) -> Bool
   func remove(_ account: String)
+}
+
+extension WatchPairingVault {
+  public func lookup(_ account: String) -> WatchVaultRead { read(account).map(WatchVaultRead.found) ?? .missing }
 }
 
 /// Where the book lives: ONE keychain item with the same protection the single record had (after first unlock, this
@@ -160,12 +174,26 @@ public struct WatchPairingKeeper {
 
   /// The book. The one place that reads the record of the version before hubs were listed (`legacyPairingAccount`):
   /// a watch paired by that version keeps its pairing, the record is folded into the book and the old item is deleted.
-  public func load() -> WatchPairingBook {
-    if let data = vault.read(WatchKeychainNames.pairingsAccount) { return WatchPairingBook.decode(data) ?? WatchPairingBook() }
-    let book = Self.stored(book: nil, legacy: vault.read(WatchKeychainNames.legacyPairingAccount))
+  public func load() -> WatchPairingBook { loadChecked().book }
+
+  /// The book, and whether the keychain ANSWERED that there is no pairing at all (neither item): a keychain that cannot
+  /// be read yet is an empty book too, but not "unpaired".
+  public func loadChecked() -> (book: WatchPairingBook, none: Bool) {
+    switch vault.lookup(WatchKeychainNames.pairingsAccount) {
+    case .found(let data): return (WatchPairingBook.decode(data) ?? WatchPairingBook(), false)
+    case .unreadable: return (WatchPairingBook(), false)
+    case .missing: break
+    }
+    let legacy: Data?
+    switch vault.lookup(WatchKeychainNames.legacyPairingAccount) {
+    case .found(let data): legacy = data
+    case .unreadable: return (WatchPairingBook(), false)
+    case .missing: return (WatchPairingBook(), true)
+    }
+    let book = Self.stored(book: nil, legacy: legacy)
     // A failed write keeps the old item readable; the next successful save (or an empty book) deletes it.
     if !book.isEmpty, save(book) { didMigrate(book) }
-    return book
+    return (book, false)
   }
 
   @discardableResult

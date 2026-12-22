@@ -13,6 +13,7 @@ interface Harness {
   readonly deps: WatchPairerDeps
   readonly run: ReturnType<typeof vi.fn<(hub: string) => Promise<PairingStatus>>>
   readonly saved: StoredOutcome[]
+  readonly paired: number[]
   readonly rows: WatchRowState[]
   /** Pending grace timers; `fireTimers` runs them once (bounded, no re-arming loop). */
   readonly timers: Array<() => void>
@@ -28,9 +29,11 @@ function harness(stored: StoredOutcome | null = null, status: PairingStatus = { 
   const saved: StoredOutcome[] = []
   const rows: WatchRowState[] = []
   const timers: Array<() => void> = []
+  const paired: number[] = []
   const run = vi.fn<(hub: string) => Promise<PairingStatus>>(async () => status)
   const h: Harness = {
     saved,
+    paired,
     rows,
     run,
     timers,
@@ -46,6 +49,7 @@ function harness(stored: StoredOutcome | null = null, status: PairingStatus = { 
       now: () => h.clock,
       info: vi.fn(),
       onChange: (row) => void rows.push(row),
+      onPaired: () => void paired.push(h.clock),
     },
   }
   return h
@@ -123,6 +127,16 @@ describe('createWatchPairer', () => {
     pairer.foreground()
     await flush()
     expect(h.run).toHaveBeenCalledTimes(2)
+  })
+
+  it('tells the favourites sync once per successful pairing, never for a failure', async () => {
+    const ok = harness()
+    await ready(ok)
+    expect(ok.paired).toHaveLength(1)
+    const failed = harness(null, { kind: 'failed', reason: 'unreachable' })
+    await ready(failed)
+    expect(failed.run).toHaveBeenCalledTimes(1)
+    expect(failed.paired).toHaveLength(0)
   })
 
   it('pairs a hub held without its key once, and does not loop on the same report', async () => {

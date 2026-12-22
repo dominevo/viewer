@@ -127,6 +127,14 @@ public struct WatchFavouritesState: Equatable, Codable {
     return edit
   }
 
+  /// Edits made while the list's hub had no phone id, now addressed to it: they wait for the phone's acknowledgement.
+  public mutating func adopt(_ edits: [WatchFavouriteEdit]) {
+    for edit in edits {
+      pending.removeAll { $0.deviceId == edit.deviceId }
+      pending.append(edit)
+    }
+  }
+
   private mutating func expire(now: Double) {
     pending = pending.filter { now - $0.at <= WatchFavourites.maxPendingAge }
   }
@@ -156,13 +164,36 @@ public struct WatchFavouritesBook: Equatable, Codable {
 
   /// The carried-over list belongs to the migrated record: bound once, to the first record seen without a phone id
   /// while it is the only hub; dropped when that record has its phone id (the phone's list replaces it).
-  public mutating func follow(hubId: String, phoneKey: String?, sole: Bool) {
-    guard legacy != nil else { return }
-    if phoneKey != nil {
-      if legacyHubId == nil || legacyHubId == hubId { dropLegacy() }
+  /// Returns the edits made on the carried-over list while its record had no phone id, now addressed to that hub: the
+  /// caller sends them. They are kept only on the list bound to this record, so they can reach no other hub.
+  @discardableResult
+  public mutating func follow(hubId: String, phoneKey: String?, sole: Bool) -> [WatchFavouriteEdit] {
+    guard let held = legacy else { return [] }
+    if let phoneKey {
+      guard legacyHubId == nil || legacyHubId == hubId else { return [] }
+      let edits =
+        legacyHubId == hubId
+        ? held.pending.map { WatchFavouriteEdit(id: $0.id, deviceId: $0.deviceId, on: $0.on, at: $0.at, hub: phoneKey) } : []
+      dropLegacy()
+      if !edits.isEmpty {
+        var list = lists[phoneKey] ?? WatchFavouritesState(hub: phoneKey)
+        list.adopt(edits)
+        lists[phoneKey] = list
+      }
+      return edits
     } else if legacyHubId == nil, sole {
       legacyHubId = hubId
     }
+    return []
+  }
+
+  /// A star tapped on a record with no phone id: kept on the list bound to that record, sent when its id arrives.
+  /// False when there is no such list (nothing is kept, so nothing can be sent to the wrong hub).
+  public mutating func holdToggle(_ deviceId: Int, hubId: String, editId: String, now: Double) -> Bool {
+    guard legacyHubId == hubId, var held = legacy else { return false }
+    held.toggle(deviceId, editId: editId, now: now)
+    legacy = held
+    return true
   }
 
   public mutating func dropLegacy() {

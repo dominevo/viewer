@@ -42,6 +42,8 @@ export interface WatchPairerDeps {
   /** One line per attempt and outcome; never the grant. */
   readonly info: (message: string) => void
   readonly onChange: (row: WatchRowState) => void
+  /** Called once per successful pairing (never for a failure): the phone then sends that hub's favourites. */
+  readonly onPaired?: () => void
 }
 
 export interface WatchPairer {
@@ -111,6 +113,7 @@ export function createWatchPairer(deps: WatchPairerDeps): WatchPairer {
       status.kind === 'paired'
         ? { kind: 'paired', atMs: deps.now(), keyed: true }
         : { kind: 'failed', reason: status.kind === 'failed' ? status.reason : 'failed', atMs: deps.now(), watchSignature: signature }
+    if (status.kind === 'paired') deps.onPaired?.()
     deps.info(`pairing outcome ${status.kind === 'failed' ? `failed ${status.reason}` : status.kind}`)
     if (!disposed && inputs.hub === hub) {
       outcome = next
