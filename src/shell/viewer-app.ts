@@ -5,6 +5,7 @@
  */
 import type { AppNavItem } from "@dominevo/types";
 
+import { NATIVE_APP_ROUTE_FAMILIES } from "../apps/app-catalog.js";
 import { barKindForPath } from "../navigation/bar-kind.js";
 import {
   activeNavSegment,
@@ -65,6 +66,28 @@ const mediaRoots: readonly AppNavItem[] = MEDIA_SECTIONS.map((section) => ({
   path: section.path,
 }));
 
+/**
+ * The other native-route apps (Calendar, Intercom): each is the root of its own app, owned by an
+ * entry named after the route, so the frame draws the ONE bar (app tile, title, actions) there.
+ * Media has its own sections above.
+ */
+const OWN_APP_FAMILIES: readonly string[] = NATIVE_APP_ROUTE_FAMILIES.filter(
+  (family) => family !== "/media",
+);
+
+const ownAppRoots: readonly AppNavItem[] = OWN_APP_FAMILIES.map((family) => ({
+  id: family.slice(1),
+  label: { key: `nav.${family.slice(1)}`, fallback: family.slice(1) },
+  icon: family.slice(1),
+  path: family,
+}));
+
+/** The native app (other than media) whose route family holds the path, or `null`. */
+function ownAppOf(path: string): string | null {
+  const family = OWN_APP_FAMILIES.find((prefix) => isUnder(path, prefix));
+  return family === undefined ? null : family.slice(1);
+}
+
 const BAR_NAME_BY_SEGMENT: ReadonlyMap<string, string> = new Map(
   navItems.map((item) => [item.segment, item.name]),
 );
@@ -75,6 +98,8 @@ export function viewerOwnerOf(pathname: string): string | null {
   // owns them, so no bar entry is lit.
   if (isUnder(path, notificationsItem.segment)) return notificationsItem.name;
   if (isMediaPath(path)) return MEDIA_OWNER;
+  const ownApp = ownAppOf(path);
+  if (ownApp !== null) return ownApp;
   const segment = activeNavSegment(path);
   if (segment !== null) return BAR_NAME_BY_SEGMENT.get(segment) ?? null;
   for (const [prefix, owner] of Object.entries(EXTRA_OWNERS)) {
@@ -91,17 +116,19 @@ export function isCameraDetailPath(pathname: string): boolean {
 export const viewerApp: ShellAppNav = {
   appId: null,
   sections: [{ id: "main", label: null, items: navItems.map(declare) }],
-  hiddenRoots: [declare(notificationsItem), ...mediaRoots],
+  hiddenRoots: [declare(notificationsItem), ...mediaRoots, ...ownAppRoots],
   ownerOf: viewerOwnerOf,
   // A camera is a picture: the bottom bar stays away from it.
   // Media draws its own Home / Series / Movies capsule, so the main tab bar stays away.
-  bottomBarHiddenFor: ["/camera", "/media"],
+  // Calendar and Intercom are apps of their own, like media: no Viewer bottom bar there.
+  bottomBarHiddenFor: ["/camera", ...NATIVE_APP_ROUTE_FAMILIES],
   // Camera detail wears the frame's title-less inner bar; an open grid is still a picture
   // with its own chrome (S8).
   carriesInnerBar: (pathname) =>
     barKindForPath(pathname) === "inner" ||
     isCameraDetailPath(pathname) ||
-    isMediaPath(pathname),
+    isMediaPath(pathname) ||
+    ownAppOf(cleanPath(pathname)) !== null,
 };
 
 export interface ViewerFrameState {

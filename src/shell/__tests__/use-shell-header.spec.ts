@@ -81,6 +81,8 @@ describe("the Viewer declaration", () => {
       "media",
       "media-series",
       "media-movies",
+      "calendar",
+      "intercom",
     ]);
     expect(isItemRoot(viewerApp, "/notifications")).toBe(true);
   });

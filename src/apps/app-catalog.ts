@@ -268,6 +268,12 @@ function gatingFeature(entry: ShellAppEntry): ViewerFeatureId | null {
 /** The route family of the household walkie-talkie: it exists only on a device that can join the channel (planning#1305). */
 export const INTERCOM_ROUTE_FAMILY = '/intercom'
 
+/**
+ * Every route family a native-route app opens on (`/media`, `/calendar`, `/intercom`). The shell frame
+ * declares each one (viewer-app.ts) and a spec walks this list, so a new native app cannot ship without its bar.
+ */
+export const NATIVE_APP_ROUTE_FAMILIES: readonly string[] = [...Object.keys(FEATURE_GATED_ROUTE_FAMILIES), INTERCOM_ROUTE_FAMILY]
+
 /** What THIS device can run, as opposed to what the session may use. */
 export interface DeviceSupport {
   readonly walkie: boolean
