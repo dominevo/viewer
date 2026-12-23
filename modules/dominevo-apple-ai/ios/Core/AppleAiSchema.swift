@@ -4,7 +4,9 @@ import Foundation
 /// construct of the model's guided generation, so a value of this type is a schema the model cannot answer outside.
 public indirect enum AppleAiSchema: Equatable, Sendable {
   case object(description: String?, properties: [AppleAiSchemaProperty])
-  case string(description: String?, constant: String?)
+  /// `maxLength` counts Unicode scalars, as JSON Schema does. Guided generation has no length construct: the
+  /// bound is told to the model and CHECKED on the finished answer (`AppleAiSchemaCheck`), so it is held, not dropped.
+  case string(description: String?, constant: String?, maxLength: Int?)
   /// One of these strings.
   case choice(description: String?, values: [String])
   case integer(description: String?, minimum: Int?, maximum: Int?)
@@ -103,10 +105,12 @@ public enum AppleAiSchemaParser {
     case "object":
       return try object(node, about, depth)
     case "string":
-      try allow(node, ["const"])
-      guard let constant = node["const"] else { return .string(description: about, constant: nil) }
+      try allow(node, ["const", "maxLength"])
+      let longest = try integer(node, "maxLength", atLeast: 1)
+      guard let constant = node["const"] else { return .string(description: about, constant: nil, maxLength: longest) }
       guard let value = constant as? String else { throw AppleAiSchemaRefusal() }
-      return .string(description: about, constant: value)
+      if let longest, value.unicodeScalars.count > longest { throw AppleAiSchemaRefusal() }
+      return .string(description: about, constant: value, maxLength: longest)
     case "integer":
       try allow(node, ["minimum", "maximum"])
       let low = try integer(node, "minimum")
@@ -160,5 +164,47 @@ public enum AppleAiSchemaParser {
       return AppleAiSchemaProperty(name: name, schema: try map(child, depth: depth + 1), isOptional: !required.contains(name))
     }
     return .object(description: about, properties: mapped)
+  }
+}
+
+/// The bounds guided generation cannot hold by construction, checked on the finished answer. Today that is one:
+/// the longest a string may be. Everything else in `AppleAiSchema` the model cannot answer outside.
+public enum AppleAiSchemaCheck {
+  /// Whether this schema has a bound that needs the check at all.
+  public static func needed(_ schema: AppleAiSchema) -> Bool {
+    switch schema {
+    case .string(_, _, let maxLength): return maxLength != nil
+    case .object(_, let properties): return properties.contains { needed($0.schema) }
+    case .array(_, let items, _, _): return needed(items)
+    case .choice, .integer, .number, .boolean: return false
+    }
+  }
+
+  /// `false` when the document is not JSON or a string in it is longer than its schema allows.
+  public static func holds(_ schema: AppleAiSchema, json: String) -> Bool {
+    guard let data = json.data(using: .utf8), let value = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) else {
+      return false
+    }
+    return holds(schema, value)
+  }
+
+  private static func holds(_ schema: AppleAiSchema, _ value: Any) -> Bool {
+    switch schema {
+    case .string(_, _, let maxLength):
+      guard let maxLength else { return true }
+      guard let text = value as? String else { return false }
+      return text.unicodeScalars.count <= maxLength
+    case .object(_, let properties):
+      guard let fields = value as? [String: Any] else { return false }
+      return properties.allSatisfy { property in
+        guard let field = fields[property.name], !(field is NSNull) else { return true }
+        return holds(property.schema, field)
+      }
+    case .array(_, let items, _, _):
+      guard let list = value as? [Any] else { return false }
+      return list.allSatisfy { holds(items, $0) }
+    case .choice, .integer, .number, .boolean:
+      return true
+    }
   }
 }

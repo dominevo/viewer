@@ -115,7 +115,10 @@ enum AppleGuidedSchema {
         )
       }
       return DynamicGenerationSchema(name: name, description: description, properties: mapped)
-    case .string(_, let constant):
+    case .string(_, let constant, _):
+      // A longest length has no construct here. A bounded-repeat `.pattern` guide was tried on the 26.2 system
+      // model: one spelling is refused as an unsupported guide and the other never finishes. The bound is told to
+      // the model on the property (`describe`) and checked on the finished answer in Core.
       guard let constant else { return DynamicGenerationSchema(type: String.self) }
       return DynamicGenerationSchema(type: String.self, guides: [.constant(constant)])
     case .choice(let description, let values):
@@ -140,7 +143,12 @@ enum AppleGuidedSchema {
   /// A field's description travels on the property: the typed constructs have no place for one.
   private static func describe(_ schema: AppleAiSchema) -> String? {
     switch schema {
-    case .object(let description, _), .string(let description, _), .choice(let description, _), .integer(let description, _, _),
+    case .string(let description, _, let maxLength):
+      // The model is told the bound; the finished answer is checked against it.
+      guard let maxLength else { return description }
+      let bound = "At most \(maxLength) characters."
+      return description.map { "\($0) \(bound)" } ?? bound
+    case .object(let description, _), .choice(let description, _), .integer(let description, _, _),
       .number(let description, _, _), .boolean(let description), .array(let description, _, _, _):
       return description
     }

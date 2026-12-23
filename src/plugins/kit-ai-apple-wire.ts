@@ -92,8 +92,12 @@ export function parseAppleTranslatorStatus(wire: unknown): AiDeviceEngineStatus 
   }
 }
 
-/** The module's failure codes that say the ENGINE may no longer be what its last status said: read it again. */
-const STATUS_CODES: ReadonlySet<string> = new Set(['assets-unavailable', 'device-not-eligible', 'setting-off', 'preparing', 'not-supported'])
+/**
+ * The module's failure codes that say the ENGINE may no longer be what its last status said: read it again.
+ * `language-missing` is one: the status lists languages, the system holds PAIRS, and a pair that turned out not to
+ * be on the device may mean a language was removed.
+ */
+const STATUS_CODES: ReadonlySet<string> = new Set(['assets-unavailable', 'device-not-eligible', 'setting-off', 'preparing', 'not-supported', 'language-missing'])
 
 export interface AppleFailure {
   readonly failure: AiFailure

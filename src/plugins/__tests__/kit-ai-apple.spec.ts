@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createAppleModelEngine, createAppleTranslatorEngine } from '../kit-ai-apple.js'
-import { readAiEngine, type AiEngine, type AiEngineTextRequest } from '../kit-ai-engine.js'
+import { createAiEngineReader, type AiEngine, type AiEngineReading, type AiEngineTextRequest } from '../kit-ai-engine.js'
 import { createAiRunner } from '../kit-ai-run.js'
+import { createAiEngineSlots } from '../kit-ai-slots.js'
+import { fakeAiTimers } from './kit-ai-fake-timers.js'
 import { fakeAiLog } from './kit-ai-fakes.js'
 import { fakeAppleNative, flush, MODEL_AVAILABLE, TRANSLATOR_AVAILABLE, type FakeAppleNative } from './kit-ai-apple-native-fake.js'
 
@@ -13,6 +15,9 @@ const SCHEMA: Schema = { type: 'object', properties: { room: { type: 'string', e
 const ASK: AiEngineTextRequest = { instructions: null, prompt: 'Wo ist Alice', languages: ['de'], maxOutputChars: 50, reach: 'device' }
 const ABSENT = { state: 'unavailable', reason: 'not-supported' }
 const RUN_ABSENT = { status: 'unavailable', reason: 'not-supported' }
+
+/** One read by a reader that has seen nothing before. */
+const readAiEngine = (engine: AiEngine<Schema>): AiEngineReading => createAiEngineReader().read(engine)
 
 /** A model engine whose first status read answered `available`. */
 async function readyModel(fake: FakeAppleNative = fakeAppleNative()) {
@@ -72,7 +77,7 @@ describe('an Apple engine without its native module', () => {
     await expect(model.stream({ ...ASK, onText: () => undefined }).result).resolves.toEqual(RUN_ABSENT)
     await expect(model.structured({ ...ASK, schema: SCHEMA }).result).resolves.toEqual(RUN_ABSENT)
     const { translator } = await readyTranslator(fakeAppleNative(['translate']))
-    await expect(translator.translate({ texts: ['Cucina'], from: 'it', to: 'de', context: null, reach: 'device' }).result).resolves.toEqual(RUN_ABSENT)
+    await expect(translator.translate({ texts: ['Buongiorno'], from: 'it', to: 'de', context: null, reach: 'device' }).result).resolves.toEqual(RUN_ABSENT)
   })
 })
 
@@ -160,7 +165,7 @@ describe('the status of an Apple engine', () => {
     expect(readAiEngine(engine).snapshot.tasks).toEqual(['translate'])
   })
 
-  it.each(['refused-guardrail', 'refused-model', 'too-long', 'busy', 'error', 'language-missing'])(
+  it.each(['refused-guardrail', 'refused-model', 'too-long', 'busy', 'error', 'invalid-output', 'cancelled'])(
     'is not changed, and not read again, by a run that failed with %s',
     async (code) => {
       const { fake, engine, model } = await readyModel()
@@ -364,29 +369,33 @@ describe('a structured run of the Apple model', () => {
 })
 
 describe('a translation of the Apple engine', () => {
-  const ASK_T = { texts: ['Cucina', 'Riunione'], from: 'it', to: 'de', context: 'a room name', reach: 'device' } as const
+  const ASK_T = { texts: ['Buongiorno', 'Grazie'], from: 'it', to: 'de', context: 'a room name', reach: 'device' } as const
 
   it('sends the texts and the pair, not the context, and answers them in order', async () => {
     const { fake, translator } = await readyTranslator()
     const run = translator.translate(ASK_T)
-    expect(fake.of('translate')[0]!.args[1]).toEqual({ texts: ['Cucina', 'Riunione'], from: 'it', to: 'de' })
-    fake.of('translate')[0]!.resolve({ status: 'done', texts: ['Küche', 'Besprechung'] })
-    await expect(run.result).resolves.toEqual({ status: 'done', value: { texts: ['Küche', 'Besprechung'], engine: 'translator' } })
+    expect(fake.of('translate')[0]!.args[1]).toEqual({ texts: ['Buongiorno', 'Grazie'], from: 'it', to: 'de' })
+    fake.of('translate')[0]!.resolve({ status: 'done', texts: ['Guten Morgen', 'Danke'] })
+    await expect(run.result).resolves.toEqual({ status: 'done', value: { texts: ['Guten Morgen', 'Danke'], engine: 'translator' } })
   })
 
   it('answers nothing of a batch that came back with a different count', async () => {
     const { fake, translator } = await readyTranslator()
     const run = translator.translate(ASK_T)
-    fake.of('translate')[0]!.resolve({ status: 'done', texts: ['Küche'] })
+    fake.of('translate')[0]!.resolve({ status: 'done', texts: ['Guten Morgen'] })
     await expect(run.result).resolves.toEqual({ status: 'error' })
   })
 
-  it('answers language-missing for a pair that is not on the device, and leaves the status alone', async () => {
+  it('answers language-missing for a pair that is not on the device, and asks the SYSTEM for the status again', async () => {
     const { fake, engine, translator } = await readyTranslator()
     const before = engine.status()
+    const reads = fake.of('translatorStatus').length
     const run = translator.translate({ ...ASK_T, to: 'fr' })
     fake.of('translate')[0]!.resolve({ status: 'failed', code: 'language-missing' })
     await expect(run.result).resolves.toEqual({ status: 'unavailable', reason: 'language-missing' })
+    await flush()
+    expect(fake.of('translatorStatus').length).toBe(reads + 1)
+    // The system answered the same list: the status is the same, the failed run wrote nothing into it.
     expect(engine.status()).toBe(before)
   })
 
@@ -401,27 +410,68 @@ describe('a translation of the Apple engine', () => {
 })
 
 describe('the Apple model behind the real runner', () => {
-  it('is chosen for a language it declares with a script and a region, and its answer reaches the app', async () => {
+  async function shell() {
     const { fake, engine } = await readyModel()
     const engines: readonly AiEngine<Schema>[] = [engine]
+    const time = fakeAiTimers()
     const runner = createAiRunner<Schema>({
       engines,
       settings: () => ({ enabled: true, engineChoice: 'automatic', consent: { loaded: true, granted: ['device'] } }),
       validate: (_schema, value) => typeof value === 'object' && value !== null,
       now: () => 1000,
       log: fakeAiLog().sink,
+      timers: time.timers,
+      slots: createAiEngineSlots(),
+      reader: createAiEngineReader(),
     })
+    return { fake, engine, runner, time }
+  }
+  const DE = { prompt: 'Wo ist Alice', languages: ['de'] }
+
+  it('is chosen for a language it declares with a script and a region, and its answer reaches the app', async () => {
+    const { fake, runner } = await shell()
     expect(runner.availability({ task: 'generate', languages: ['de'] }).state).toBe('available')
-    const run = runner.generate({ prompt: 'Wo ist Alice', languages: ['de'] })
+    const run = runner.generate(DE)
     await flush()
     fake.of('runModel')[0]!.resolve({ status: 'done', text: 'In der Küche', truncated: false })
     await expect(run.result).resolves.toEqual({ status: 'done', reach: 'device', text: 'In der Küche', truncated: false })
 
-    const refused = runner.generate({ prompt: 'Wo ist Alice', languages: ['de'] })
+    const refused = runner.generate(DE)
     await flush()
     fake.of('runModel')[1]!.resolve({ status: 'failed', code: 'refused-guardrail' })
     await expect(refused.result).resolves.toEqual({ status: 'refused', by: 'guardrail' })
     // A refused text does not make the device engine look gone.
     expect(runner.availability({ task: 'generate', languages: ['de'] }).state).toBe('available')
+  })
+
+  it('stays unknown, not unavailable, when a later read of the system fails', async () => {
+    const { fake, engine, runner } = await shell()
+    expect(runner.availability({ task: 'generate', languages: ['de'] }).state).toBe('available')
+    fake.answer('modelStatus', 'not a status')
+    await engine.refresh()
+    expect(runner.availability({ task: 'generate', languages: ['de'] }).state).toBe('unknown')
+  })
+
+  it('frees the one model when the native run settles after a cancel, without waiting for the bound', async () => {
+    const { fake, runner, time } = await shell()
+    const run = runner.generate(DE)
+    await flush()
+    run.cancel()
+    await expect(run.result).resolves.toEqual({ status: 'cancelled' })
+    expect(fake.of('cancelRun').length).toBe(1)
+
+    // The native run has not settled: the model is still taken.
+    await expect(runner.generate(DE).result).resolves.toEqual({ status: 'busy' })
+
+    fake.of('runModel')[0]!.resolve({ status: 'failed', code: 'cancelled' })
+    await flush()
+    const next = runner.generate(DE)
+    await flush()
+    expect(fake.of('runModel').length).toBe(2)
+    fake.of('runModel')[1]!.resolve({ status: 'done', text: 'Gut', truncated: false })
+    await expect(next.result).resolves.toEqual({ status: 'done', reach: 'device', text: 'Gut', truncated: false })
+    // No bound had to fire for that.
+    time.advance(0)
+    expect(time.pending()).toBe(0)
   })
 })

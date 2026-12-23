@@ -185,7 +185,7 @@ func textRequest(_ verb: AppleAiModelVerb = .generate, max: Int = 1000, instruct
 }
 
 let kitchenSchema = AppleAiSchema.object(
-  description: nil, properties: [AppleAiSchemaProperty(name: "room", schema: .string(description: nil, constant: nil), isOptional: false)]
+  description: nil, properties: [AppleAiSchemaProperty(name: "room", schema: .string(description: nil, constant: nil, maxLength: nil), isOptional: false)]
 )
 
 final class FakeTranslationSession: AppleAiTranslationSession, @unchecked Sendable {

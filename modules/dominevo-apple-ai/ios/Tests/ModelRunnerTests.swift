@@ -92,6 +92,18 @@ final class ModelRunnerTests: XCTestCase {
     }
   }
 
+  func testAStructuredAnswerPastAStringBoundIsInvalidNeverHandedOver() async {
+    let bounded = AppleAiSchema.object(description: nil, properties: [
+      AppleAiSchemaProperty(name: "room", schema: .string(description: nil, constant: nil, maxLength: 4), isOptional: false)
+    ])
+    let long = FakeModelBackend(.structured([.init(json: "{\"room\":\"Kitchen\"}", isComplete: true)]))
+    let refused = await AppleAiModelRunner(backend: long).run(textRequest(.structured(bounded))) { _ in }
+    XCTAssertEqual(refused, .failed(.invalidOutput))
+    let short = FakeModelBackend(.structured([.init(json: "{\"room\":\"Hall\"}", isComplete: true)]))
+    let kept = await AppleAiModelRunner(backend: short).run(textRequest(.structured(bounded))) { _ in }
+    XCTAssertEqual(kept, .json("{\"room\":\"Hall\"}"))
+  }
+
   func testASecondRunIsBusyUntilTheFirstHasReallyEnded() async {
     let backend = FakeModelBackend(.hangAfter("The"), .snapshots(["free"]))
     let runner = AppleAiModelRunner(backend: backend)

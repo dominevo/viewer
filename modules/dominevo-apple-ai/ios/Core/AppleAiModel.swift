@@ -204,6 +204,8 @@ public final class AppleAiModelRunner: @unchecked Sendable {
         if Task.isCancelled { return .failed(.cancelled) }
         // Half a document is not a shorter answer: it is no answer.
         guard complete, !oversized else { return .failed(.invalidOutput) }
+        // A bound the model is only told about is checked here: an answer past it is not an answer.
+        if AppleAiSchemaCheck.needed(schema), !AppleAiSchemaCheck.holds(schema, json: json) { return .failed(.invalidOutput) }
         return .json(json)
       }
     } catch {

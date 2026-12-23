@@ -125,8 +125,8 @@ describe('a failure of the Apple module', () => {
 
   it('asks for the status again only for a code about the engine, never for a refusal', () => {
     const reread = (code: string): boolean => parseAppleFailure({ status: 'failed', code }, LIMITS).rereadStatus
-    expect(['assets-unavailable', 'device-not-eligible', 'setting-off', 'preparing', 'not-supported'].map(reread)).toEqual([true, true, true, true, true])
-    expect(['refused-guardrail', 'refused-model', 'too-long', 'busy', 'cancelled', 'language-missing', 'error', 'limit-reached'].map(reread)).toEqual(
+    expect(['assets-unavailable', 'device-not-eligible', 'setting-off', 'preparing', 'not-supported', 'language-missing'].map(reread)).toEqual([true, true, true, true, true, true])
+    expect(['refused-guardrail', 'refused-model', 'too-long', 'busy', 'cancelled', 'invalid-output', 'error', 'limit-reached'].map(reread)).toEqual(
       [false, false, false, false, false, false, false, false],
     )
   })

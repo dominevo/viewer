@@ -30,9 +30,9 @@ export function createAppleStatusCell(read: AppleStatusRead | null, parse: Apple
   let latest = 0
 
   const set = (next: AiDeviceEngineStatus): void => {
-    const changed = JSON.stringify(next) !== JSON.stringify(status)
+    // The same answer keeps the same object: a reader comparing snapshots sees no change where there is none.
+    if (JSON.stringify(next) === JSON.stringify(status)) return
     status = next
-    if (!changed) return
     for (const listener of [...listeners]) {
       try {
         listener()
