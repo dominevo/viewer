@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.210',
+    date: '2026-12-23',
+    notes: {
+      en: ['Apps can have five entries in the bottom bar, ready for the new Media.'],
+      it: ['Le app possono avere cinque voci nella barra in basso, per la nuova Media.'],
+    },
+  },
+  {
     version: '0.1.209',
     date: '2026-12-23',
     notes: {
