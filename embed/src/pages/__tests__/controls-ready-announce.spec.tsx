@@ -12,6 +12,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('@dominevo/ui-library', () => ({
   SystemProvider: ({ children }: { children: ReactNode }) => children,
   trpc: { Provider: ({ children }: { children: ReactNode }) => children },
+  // The overlay stack's virtual-OSD hook subscribes to the live event stream.
+  useLiveEvent: () => undefined,
   CameraStreamPlayer: () => null,
   useDeviceWebrtc: () => ({
     handleOffer: vi.fn(),

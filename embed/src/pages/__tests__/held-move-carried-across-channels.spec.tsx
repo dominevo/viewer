@@ -27,6 +27,8 @@ const player: { props: CapturedPlayerProps | null } = { props: null }
 vi.mock('@dominevo/ui-library', () => ({
   SystemProvider: ({ children }: { children: ReactNode }) => children,
   trpc: { Provider: ({ children }: { children: ReactNode }) => children },
+  // The overlay stack's virtual-OSD hook subscribes to the live event stream.
+  useLiveEvent: () => undefined,
   CameraStreamPlayer: (props: CapturedPlayerProps) => {
     player.props = props
     return null
