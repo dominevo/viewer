@@ -265,9 +265,7 @@ enum DesignTimeline {
     // A period drawn from an old cache (or a neighbour left unread) after an arrow tap is read by this reload, past the tap
     // window so it is a regular, fresh one. Nothing runs after the timeline is returned: this is the refresh. WidgetKit
     // may serve it later than asked (the reload budget is the system's).
-    if loaded.loads.values.contains(where: \.refreshPending) {
-      next = min(next, now.addingTimeInterval(CalendarOffsetState.followUpDelay))
-    }
+    next = CalendarOffsetState.nextReload(regular: next, now: now, refreshPending: loaded.loads.values.contains(where: \.refreshPending))
     return Timeline(entries: entries, policy: .after(next))
   }
 

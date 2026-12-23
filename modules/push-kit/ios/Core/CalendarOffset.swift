@@ -36,15 +36,18 @@ public struct CalendarOffsetState: Codable, Equatable, Sendable {
   }
 
   /// The state after a tap of `delta` periods (0 asks for the current period: "Today"). A lapsed state counts as zero, so
-  /// a tap after the lapse moves from the current period, never from where the widget used to be. Returning to zero
-  /// clears the state (nil).
-  public static func tapped(_ state: CalendarOffsetState?, delta: Int?, at now: Date, calendar: Calendar)
-    -> CalendarOffsetState?
-  {
-    guard let delta else { return nil }
+  /// a tap after the lapse moves from the current period, never from where the widget used to be. Returning to zero keeps a
+  /// state of offset 0 with the tap time, so that reload is an after-tap one too; a zero state draws exactly as none.
+  public static func tapped(_ state: CalendarOffsetState?, delta: Int?, at now: Date, calendar: Calendar) -> CalendarOffsetState {
+    guard let delta else { return CalendarOffsetState(offset: 0, tappedAt: now) }
     let base = state?.effectiveOffset(at: now, calendar: calendar) ?? 0
-    let next = base + delta
-    return next == 0 ? nil : CalendarOffsetState(offset: next, tappedAt: now)
+    return CalendarOffsetState(offset: base + delta, tappedAt: now)
+  }
+
+  /// When the widget asks to be reloaded: the regular time, or sooner (`followUpDelay`) while a period was drawn from an old
+  /// cache or a neighbour is still unread.
+  public static func nextReload(regular: Date, now: Date, refreshPending: Bool) -> Date {
+    refreshPending ? min(regular, now.addingTimeInterval(followUpDelay)) : regular
   }
 }
 
@@ -75,10 +78,6 @@ public struct CalendarOffsetStore {
 
   public func apply(key: String, delta: Int?, now: Date, calendar: Calendar) {
     let next = CalendarOffsetState.tapped(state(for: key), delta: delta, at: now, calendar: calendar)
-    if let next, let data = try? JSONEncoder().encode(next) {
-      defaults.set(data, forKey: prefix + key)
-    } else {
-      defaults.removeObject(forKey: prefix + key)
-    }
+    if let data = try? JSONEncoder().encode(next) { defaults.set(data, forKey: prefix + key) }
   }
 }

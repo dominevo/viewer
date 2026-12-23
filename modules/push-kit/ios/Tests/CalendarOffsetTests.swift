@@ -31,17 +31,36 @@ final class CalendarOffsetTests: XCTestCase {
   func testATapAfterTheLapseMovesFromTheCurrentPeriodNotFromWhereItWas() {
     let old = CalendarOffsetState(offset: 3, tappedAt: at(10, 0))
     let next = CalendarOffsetState.tapped(old, delta: 1, at: at(10, 30), calendar: calendar)
-    XCTAssertEqual(next?.offset, 1)
+    XCTAssertEqual(next.offset, 1)
     let live = CalendarOffsetState.tapped(old, delta: 1, at: at(10, 2), calendar: calendar)
-    XCTAssertEqual(live?.offset, 4)
-    XCTAssertEqual(live?.tappedAt, at(10, 2))
+    XCTAssertEqual(live.offset, 4)
+    XCTAssertEqual(live.tappedAt, at(10, 2))
   }
 
-  func testStepsAccumulateAndComingBackToZeroOrTodayClearsTheState() {
+  func testComingBackToZeroOrTodayKeepsAZeroStateWithTheTapTime() {
     let first = CalendarOffsetState.tapped(nil, delta: -1, at: at(9, 0), calendar: calendar)
-    XCTAssertEqual(first?.offset, -1)
-    XCTAssertNil(CalendarOffsetState.tapped(first, delta: 1, at: at(9, 1), calendar: calendar))
-    XCTAssertNil(CalendarOffsetState.tapped(first, delta: nil, at: at(9, 1), calendar: calendar))
+    XCTAssertEqual(first.offset, -1)
+    for back: CalendarOffsetState in [
+      CalendarOffsetState.tapped(first, delta: 1, at: at(9, 1), calendar: calendar),
+      CalendarOffsetState.tapped(first, delta: nil, at: at(9, 1), calendar: calendar),
+    ] {
+      XCTAssertEqual(back.offset, 0)
+      XCTAssertEqual(back.tappedAt, at(9, 1))
+      XCTAssertEqual(back.isTapReload(at: at(9, 1)), true, "the return to today is an after-tap read too")
+      XCTAssertEqual(back.effectiveOffset(at: at(9, 2), calendar: calendar), 0)
+    }
+    // A tap from a zero state moves from the current period, as from none.
+    let zero = CalendarOffsetState.tapped(first, delta: nil, at: at(9, 1), calendar: calendar)
+    XCTAssertEqual(CalendarOffsetState.tapped(zero, delta: 1, at: at(9, 2), calendar: calendar).offset, 1)
+  }
+
+  func testAPendingRefreshPullsTheNextReloadInToTheFollowUpDelay() {
+    let now = at(9, 0)
+    let regular = now.addingTimeInterval(15 * 60)
+    XCTAssertEqual(CalendarOffsetState.nextReload(regular: regular, now: now, refreshPending: true), now.addingTimeInterval(CalendarOffsetState.followUpDelay))
+    XCTAssertEqual(CalendarOffsetState.nextReload(regular: regular, now: now, refreshPending: false), regular)
+    let midnightSoon = now.addingTimeInterval(5)
+    XCTAssertEqual(CalendarOffsetState.nextReload(regular: midnightSoon, now: now, refreshPending: true), midnightSoon)
   }
 
   func testTheStorePersistsPerConfigurationAndReadsALapsedOffsetAsNone() throws {
@@ -55,7 +74,7 @@ final class CalendarOffsetTests: XCTestCase {
     XCTAssertEqual(store.effective(for: "month|b", now: at(10, 1), calendar: calendar)?.offset, -1)
     XCTAssertNil(store.effective(for: "week|a", now: at(10, 5), calendar: calendar))
     store.apply(key: "week|a", delta: nil, now: at(10, 2), calendar: calendar)
-    XCTAssertNil(store.state(for: "week|a"))
+    XCTAssertEqual(store.state(for: "week|a")?.offset, 0, "Today keeps a zero state with the tap time")
     XCTAssertNotNil(store.state(for: "month|b"))
   }
 }
