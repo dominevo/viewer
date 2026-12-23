@@ -135,12 +135,14 @@ public final class LivePassBroker {
     self.now = now
   }
 
-  /// The live pass of a notification (the live page).
+  /// The live pass of a notification (the live page). `fresh` skips the cached pass and asks the hub, which mints a
+  /// token per GET: for a pass the hub already refused, or one about to expire (planning#1359). The answer replaces
+  /// the cached one; a request already in flight is joined, and a delivery that is gone stays gone.
   public func pass(
-    id: String, path: String, credentials: ApiCredentials?, onCredentialRefused: CredentialRefusedHandler? = nil,
-    completion: @escaping (LiveGrant.Outcome) -> Void
+    id: String, path: String, credentials: ApiCredentials?, fresh: Bool = false,
+    onCredentialRefused: CredentialRefusedHandler? = nil, completion: @escaping (LiveGrant.Outcome) -> Void
   ) {
-    if let cached = cache?.read(id: id, now: now()) { return completion(LiveGrant.Outcome.cached(cached)) }
+    if !fresh, let cached = cache?.read(id: id, now: now()) { return completion(LiveGrant.Outcome.cached(cached)) }
     lock.lock()
     if let final = gone[id] {
       lock.unlock()

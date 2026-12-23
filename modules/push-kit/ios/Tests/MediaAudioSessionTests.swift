@@ -3,6 +3,38 @@ import XCTest
 @testable import PushKitCore
 
 final class MediaAudioSessionTests: XCTestCase {
+  // MARK: a platform player in the live pane (planning#1359)
+
+  func testAMutedPlayerMixesSoItsStartInterruptsNobody() {
+    XCTAssertEqual(MediaAudioSession.plan(kind: .live, audible: false, player: true), .mixing)
+    XCTAssertTrue(MediaAudioSession.needsApply(plan: .mixing, applied: .none, maybeActive: false))
+    XCTAssertFalse(MediaAudioSession.needsApply(plan: .mixing, applied: .mixing, maybeActive: true))
+  }
+
+  func testAnUnmutedPlayerTakesThePlaybackSessionAndMutingGoesBackToMixingNotToARelease() {
+    XCTAssertEqual(MediaAudioSession.plan(kind: .live, audible: true, player: true), .playback)
+    XCTAssertNotEqual(MediaAudioSession.plan(kind: .live, audible: false, player: true), .release)
+    XCTAssertTrue(MediaAudioSession.needsApply(plan: .mixing, applied: .playback, maybeActive: true))
+    XCTAssertEqual(MediaAudioSession.unduck(applied: .playback), .deactivate)
+    XCTAssertEqual(MediaAudioSession.unduck(applied: .none), .nothing)
+    XCTAssertEqual(MediaAudioSession.unduck(applied: .mixing), .nothing)
+  }
+
+  func testABusyDeactivationIsHandledAndAnyOtherErrorIsAFailure() {
+    XCTAssertEqual(MediaAudioSession.deactivation(errorCode: nil), .done)
+    XCTAssertEqual(MediaAudioSession.deactivation(errorCode: 560_030_580), .busy)
+    XCTAssertEqual(MediaAudioSession.deactivation(errorCode: 561_017_449), .failed)
+  }
+
+  func testThePageKeepsItsOwnSessionOrderTalkBackIncluded() {
+    XCTAssertEqual(MediaAudioSession.plan(kind: .live, audible: false), .release)
+    XCTAssertEqual(MediaAudioSession.plan(kind: .live, audible: true), .playback)
+    XCTAssertEqual(MediaAudioSession.plan(kind: .live, audible: false, talking: true), .playAndRecord)
+    XCTAssertEqual(MediaAudioSession.plan(kind: .live, audible: true, talking: true), .playAndRecord)
+    // Only a live pane has a player: an audio file is never moved to mixing.
+    XCTAssertEqual(MediaAudioSession.plan(kind: .audio, audible: false, player: true), .release)
+  }
+
   func testAnUnmutedLiveViewTakesThePlaybackSession() {
     XCTAssertEqual(MediaAudioSession.plan(kind: .live, audible: true), .playback)
   }

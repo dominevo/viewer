@@ -72,8 +72,9 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private var openAttached = false
   /// The live pane was asked for (tap, or the live tile is the default): only then is an unfinished open reported.
   private var liveRequested = false
-  /// The HLS live view of this notification already gave way to the page: it is not tried again until another is shown.
-  private var hlsFellBack = false
+  /// What this notification decided about its HLS live view (planning#1359): the intent of an open, whether a
+  /// fallback ended HLS for it, what replaces the player. A new one per notification shown.
+  private var hlsUse = LiveHlsUse()
   private var networkLabel: String?
   private let networkProbe = NetworkPathProbe()
   /// The hub slot that sent the notification on screen: the icon picks of THAT hub are the ones that apply.
@@ -345,7 +346,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     abandonOpen()
     expandAt = Date()
     liveTapAt = nil
-    hlsFellBack = false
+    hlsUse = LiveHlsUse()
     notificationID = id
     var attachment: (url: URL, kind: AttachmentPolicy.MediaKind)?
     if let first = content.attachments.first, first.url.startAccessingSecurityScopedResource() {
@@ -496,6 +497,12 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     if userTapped { viewerPicked = true }
     // Audio plays only when the viewer picked it: it is never started by the notification opening.
     autoplayID = userTapped && tile.kind == .audio ? id : nil
+    // The pane had opened on its own and a sleeping camera refused the glance: this tap opens it again, as a play.
+    // The open on screen ends first, so the new one is timed from this tap.
+    if userTapped, tile.kind == .live, hlsUse.tapped() {
+      abandonOpen()
+      displayedSignature = nil
+    }
     if userTapped, tile.kind == .live, liveTapAt == nil {
       let tap = Date()
       liveTapAt = tap
@@ -608,23 +615,69 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private func showLive(_ url: URL, poster: URL?, outcome: LiveGrant.Outcome? = nil) {
     // A live view shown again is a new open: the old one ends where it was.
     if openAttached { abandonOpen() }
-    let open = liveOpen()
-    openAttached = true
     liveRequested = true
     var hls: LiveHls.Target?
-    switch LiveHls.route(outcome?.transport ?? .page(skipped: nil), pass: outcome?.pass, fellBack: hlsFellBack) {
+    let route = hlsUse.route(
+      outcome?.transport ?? .page(skipped: nil), pass: outcome?.pass, now: Date(), canAskFresh: grantPath != nil)
+    // Decided before the open is attached to the pane: a renewal is still the same open, waiting for its pass.
+    if route == .refresh, let grant = grantPath, let outcome {
+      // The pass is about to expire and the session would end with it: a fresh one first. Should the hub not
+      // answer, the open goes ahead on the pass in hand.
+      mediaView.showLoading(posterFileURL: poster)
+      return acquirePass(grant, id: notificationID, announceFailure: true, fresh: true, inHand: outcome)
+    }
+    let open = liveOpen()
+    openAttached = true
+    switch route {
     case .hls(let target): hls = target
+    case .refresh: break
     case .page(let skipped?):
       var metadata: [String: Any] = ["reason": skipped]
       if let device = deliveryDeviceId { metadata["deviceId"] = device }
       log.info("live hls offered but not used", metadata)
     case .page(nil): break
     }
+    let id = notificationID
     mediaView.showLive(
-      url: url, stillFileURL: poster, timeline: open, hls: hls, intent: liveTapAt == nil ? .glance : .play,
-      onHlsFallBack: { [weak self] _ in self?.hlsFellBack = true },
+      url: url, stillFileURL: poster, timeline: open, hls: hls, intent: hlsUse.intent,
+      onHlsFallBack: { [weak self] reason, intent in self?.hlsFellBack(reason: reason, intent: intent, id: id) ?? .page },
+      hlsLog: { [log] line in
+        let metadata: [String: Any] = ["deviceId": line.deviceId]
+        switch line.level {
+        case .info: log.info(line.message, metadata)
+        case .warning: log.warning(line.message, metadata)
+        }
+      },
       log: { [log] message in log.warning(message) },
       timing: { [weak self] line in self?.emit(line) })
+  }
+
+  /// The HLS open of notification `id` gave way; its player and session are released. `.page` is loaded by the media
+  /// view itself; the other two are started here, after it returned.
+  private func hlsFellBack(reason: String, intent: LiveHls.Intent, id: String) -> LiveHlsUse.Next {
+    let next = hlsUse.fellBack(reason: reason, intent: intent)
+    guard next != .page else { return .page }
+    DispatchQueue.main.async { [weak self] in
+      guard let self, self.notificationID == id, self.grantGate.isCurrent(id),
+        MediaTileModel.liveAnswerIsShown(selected: self.session?.selectedID)
+      else { return }
+      switch next {
+      case .page: break
+      case .freshPage:
+        // The hub refused the token the page was built on: the page of a fresh pass, never of the cached one.
+        guard let grant = self.grantPath else { return }
+        // The open that fell back is over; the page of the fresh pass is a new one.
+        self.abandonOpen()
+        self.liveRequested = true
+        self.mediaView.showLoading(posterFileURL: self.posterFile())
+        self.acquirePass(grant, id: id, announceFailure: true, fresh: true)
+      case .reopen:
+        self.abandonOpen()
+        self.displayedSignature = nil
+        if let selected = self.session?.selectedID { self.display(selected) }
+      }
+    }
+    return next
   }
 
   /// The open timeline of this notification: kept while unfinished, else a new one from the same expand.
@@ -676,12 +729,25 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
 
   /// The live pass is asked for when the live pane is shown, and again whenever the live pane is shown after it
   /// expired; the broker reuses a valid one. Never in the service extension.
-  private func acquirePass(_ grant: String, id: String, announceFailure: Bool) {
+  ///
+  /// `fresh` asks the hub past the cached pass (planning#1359). `inHand` is the answer the live view opens on when
+  /// the fresh one could not be had: a pass that is only about to expire is still a pass.
+  private func acquirePass(
+    _ grant: String, id: String, announceFailure: Bool, fresh: Bool = false, inHand: LiveGrant.Outcome? = nil
+  ) {
     markOpen("pass-start")
-    passBroker.pass(id: id, path: grant, credentials: hubCredentials, onCredentialRefused: onCredentialRefused) { [weak self] outcome in
+    passBroker.pass(
+      id: id, path: grant, credentials: hubCredentials, fresh: fresh, onCredentialRefused: onCredentialRefused
+    ) { [weak self] answer in
       DispatchQueue.main.async {
         guard let self = self else { return }
-        self.log.info(outcome.logLine)
+        let outcome = answer.liveURL == nil ? (inHand ?? answer) : answer
+        self.log.info(answer.logLine)
+        if answer.liveURL == nil, inHand != nil {
+          var metadata: [String: Any] = [:]
+          if let device = self.deliveryDeviceId { metadata["deviceId"] = device }
+          self.log.info("live pass not renewed: opening on the pass in hand", metadata)
+        }
         if let warning = outcome.warning { self.log.warning(warning) }
         self.log.flush()
         // The user moved on to another notification: its view is not this one's.

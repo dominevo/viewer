@@ -16,6 +16,11 @@ public enum LiveHls {
   public static let firstPictureTimeout: TimeInterval = 8
   /// Timeout of one session call, seconds. The open waits for the remux to start, so it is not a short one.
   public static let requestTimeout: TimeInterval = 6
+  /// A pass with less life than this is renewed before HLS starts on it, when a fresh one can be had: the session
+  /// ends with the token that opened it, so a pass about to expire would play for seconds and fall back.
+  public static let minimumPassLife: TimeInterval = 60
+  /// The session calls cannot be addressed on the hub base this phone holds: a local finding, never the hub's word.
+  public static let badHubAddress = "bad-hub-address"
 
   static let profiles: Set<String> = ["low", "mid", "high"]
   private static let brokerPath = "/addon/stream-broker/"
@@ -83,19 +88,38 @@ public enum LiveHls {
   public enum Route: Equatable {
     case page(skipped: String?)
     case hls(Target)
+    /// The pass is about to expire: ask the hub for a fresh one, then route again.
+    case refresh
   }
 
   /// Which transport the live pane opens. HLS needs the offer and a pass (the hub origin the control calls trust);
-  /// a notification whose HLS open already fell back keeps to the page until it is replaced.
-  public static func route(_ decision: Decision, pass: LivePass?, fellBack: Bool) -> Route {
+  /// a notification whose HLS open already fell back keeps to the page until it is replaced. The offer is checked
+  /// against the pass's own camera here too, because a pass read back from the keychain was not checked by the
+  /// decode. `mayRefresh`: a fresh pass can be asked for and was not already asked for this open.
+  public static func route(
+    _ decision: Decision, pass: LivePass?, fellBack: Bool, now: Date = Date(), mayRefresh: Bool = false
+  ) -> Route {
     guard case .hls(let offer) = decision else {
       if case .page(let skipped) = decision { return .page(skipped: skipped) }
       return .page(skipped: nil)
     }
     if fellBack { return .page(skipped: "fell-back") }
     guard let pass else { return .page(skipped: "no-hub-base") }
-    return .hls(Target(offer: offer, hubBase: pass.hubBase, token: pass.shareToken, deviceID: pass.deviceID))
+    guard offer.sessionPath == sessionPath(deviceId: pass.deviceID), profiles.contains(offer.profile) else {
+      return .page(skipped: "bad-offer")
+    }
+    let target = Target(offer: offer, hubBase: pass.hubBase, token: pass.shareToken, deviceID: pass.deviceID)
+    guard target.url(path: offer.sessionPath) != nil else { return .page(skipped: badHubAddress) }
+    if mayRefresh, pass.expiresAt.timeIntervalSince(now) < minimumPassLife { return .refresh }
+    return .hls(target)
   }
+
+  /// A sleeping battery camera refused the open: the one refusal a viewer's tap (`play`) may still turn around.
+  public static func isAsleep(_ reason: String) -> Bool { reason.hasSuffix("-battery-asleep") }
+
+  /// The hub no longer honours the live-view token (expired, or its user is gone): the live page built on the same
+  /// token is as dead, so the fallback needs a fresh pass.
+  public static func tokenRefused(_ reason: String) -> Bool { reason == "http-401" || reason.hasPrefix("http-401-") }
 
   /// An open session: the playlist the player loads and how often the keepalive goes out.
   public struct Session: Equatable {
@@ -243,7 +267,9 @@ public struct LiveHlsAttempt {
     case keepalive(every: TimeInterval)
     case stopKeepalive
     case close(sid: String)
-    /// Release the player and load the live page; the reason is logged.
+    /// Let the player go: before the session is closed and before anything replaces it, so one decoder is alive.
+    case releasePlayer
+    /// Load what replaces the player (the caller decides: the live page, or a fresh pass first); the reason is logged.
     case fallBack(reason: String)
   }
 
@@ -289,8 +315,9 @@ public struct LiveHlsAttempt {
       return fallBack(reason, failed: "hls-player", at: "player", sid: sid)
     case (.playing(let sid), .playerFailed(let reason)):
       return [.stopKeepalive] + fallBack(reason, failed: "hls-player", at: "playing", sid: sid)
-    case (.playing, .keepalive(.gone(let reason))):
-      return [.stopKeepalive] + fallBack(reason, failed: "hls-keepalive", at: "playing", sid: nil)
+    case (.playing(let sid), .keepalive(.gone(let reason))):
+      // A refused token leaves the session alive on the hub until it idles out: it is closed like any other.
+      return [.stopKeepalive] + fallBack(reason, failed: "hls-keepalive", at: "playing", sid: sid)
     case (.loading(let sid), .closed):
       phase = .over
       return [.close(sid: sid)]
@@ -307,7 +334,8 @@ public struct LiveHlsAttempt {
 
   private mutating func fallBack(_ reason: String, failed step: String, at: String, sid: String?) -> [Effect] {
     phase = .over
-    var effects: [Effect] = [.mark(step: "failure", detail: ["step": step, "reason": reason])]
+    // The order is the contract: the player goes, then its session, and only then the page is loaded.
+    var effects: [Effect] = [.mark(step: "failure", detail: ["step": step, "reason": reason]), .releasePlayer]
     if let sid { effects.append(.close(sid: sid)) }
     effects.append(.mark(step: "hls-fallback", detail: ["reason": reason, "at": at]))
     effects.append(.fallBack(reason: reason))

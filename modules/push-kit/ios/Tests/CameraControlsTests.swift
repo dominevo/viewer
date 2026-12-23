@@ -313,6 +313,23 @@ final class CameraControlsTests: XCTestCase {
     XCTAssertEqual(transport.posts, 2, "another notification asks for its own pass")
   }
 
+  func testAFreshPassIsAskedOfTheHubPastAValidCachedOneAndReplacesIt() {
+    let transport = StubGrantTransport()
+    transport.answer = .init(status: 200, body: Data(passBody.utf8))
+    let broker = broker(transport, store: InMemorySecretStore())
+    broker.pass(id: "n1", path: path, credentials: creds) { _ in }
+    transport.answer = .init(status: 200, body: Data(passBody.replacingOccurrences(of: "TOKEN-1", with: "TOKEN-2").utf8))
+    var fresh: LiveGrant.Outcome?
+    broker.pass(id: "n1", path: path, credentials: creds, fresh: true) { fresh = $0 }
+    XCTAssertEqual(transport.posts, 2, "the cached pass is not an answer to a fresh ask")
+    XCTAssertEqual(fresh?.pass?.shareToken, "TOKEN-2")
+    XCTAssertEqual(fresh?.fromCache, false)
+    var later: LiveGrant.Outcome?
+    broker.pass(id: "n1", path: path, credentials: creds) { later = $0 }
+    XCTAssertEqual(transport.posts, 2)
+    XCTAssertEqual(later?.pass?.shareToken, "TOKEN-2", "the fresh pass is the cached one now")
+  }
+
   func testAnExpiredPassIsAskedForAgainByALaterProcess() {
     let store = InMemorySecretStore()
     let first = StubGrantTransport()

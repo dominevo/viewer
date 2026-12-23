@@ -25,6 +25,13 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
   private var webView: WKWebView?
   /// The live view as low-latency HLS (planning#1359), instead of the page; never both, and never beside a clip's player.
   private var hlsPlayer: LiveHlsPlayer?
+  /// The live pane is the platform player (planning#1359): while it is, a silent pane mixes instead of releasing.
+  private var playerLive = false
+  /// The category was moved for the player; the release that ends it puts the default back, so a page that follows
+  /// starts from the session it has always started from.
+  private var playerCategoryHeld = false
+  private var hlsLog: ((LiveHls.LogLine) -> Void)?
+  private var hlsDevice: Int?
   /// The HLS live view's speaker, where the page draws its own: bottom left, shown from the first picture.
   private var speaker: UIButton?
   private var liveOrigin: URL?
@@ -138,11 +145,14 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
   /// outlives the notification. A failed load leaves the still image visible.
   ///
   /// With `hls` the platform player opens that session in the same place instead (planning#1359), muted like the
-  /// page; any failure, or `LiveHls.firstPictureTimeout` without a picture, loads the page after all, once, on the
-  /// same timeline. `onHlsFallBack` is told the reason. Without `hls` nothing differs from the page alone.
+  /// page; any failure, or `LiveHls.firstPictureTimeout` without a picture, ends it once. `onHlsFallBack` is told
+  /// the reason and the intent that open carried, and answers what replaces the player: `.page` loads the page here,
+  /// on the same timeline; anything else is the caller's to do (a fresh pass, or another open), and the still stays
+  /// up meanwhile. Without `hls` nothing differs from the page alone.
   func showLive(
     url: URL, stillFileURL: URL?, timeline open: LiveTimeline, hls: LiveHls.Target? = nil,
-    intent: LiveHls.Intent = .glance, onHlsFallBack: ((String) -> Void)? = nil, log: @escaping (String) -> Void,
+    intent: LiveHls.Intent = .glance, onHlsFallBack: ((String, LiveHls.Intent) -> LiveHlsUse.Next)? = nil,
+    hlsLog: ((LiveHls.LogLine) -> Void)? = nil, log: @escaping (String) -> Void,
     timing: @escaping (LiveTimeline.Line) -> Void
   ) {
     reset()
@@ -155,18 +165,26 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
     mark("show-live", detail: hls == nil ? [:] : ["transport": "hls"])
     if let still = stillFileURL { imageView.image = MediaView.downsampled(still) }
     guard let hls else { return loadLivePage(url) }
+    self.hlsLog = hlsLog
+    hlsDevice = hls.deviceID
+    // Before the player exists: it activates the session by playing, and the default category would stop the
+    // user's music for a picture that is muted.
+    playerLive = true
+    applySession()
     let player = LiveHlsPlayer(
       target: hls, intent: intent, stage: self,
       mark: { [weak self] step, detail in self?.mark(step, detail: detail) },
-      log: log,
+      log: { line in hlsLog?(line) },
       onPicture: { [weak self] in self?.showSpeaker() },
       onFallBack: { [weak self] reason in
+        // The player and its session are released already (`LiveHlsAttempt`); the audio session follows, then the page.
         guard let self, self.kind == .live else { return }
         self.hlsPlayer = nil
         self.removeSpeaker()
+        self.playerLive = false
         self.setAudioSession(active: false)
         self.timeline?.transport = "webrtc"
-        onHlsFallBack?(reason)
+        guard (onHlsFallBack?(reason, intent) ?? .page) == .page else { return }
         self.loadLivePage(url)
       })
     hlsPlayer = player
@@ -219,17 +237,25 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
   }
 
   /// The same order as the page's speaker: the session is taken before the sound starts, and no route means no
-  /// unmute; a mute releases the session after the player went silent.
+  /// unmute. A mute goes back to the mixing session after the player went silent: the session is never released
+  /// under a running player, which would stop its picture. Either change may make the system stop the player, so
+  /// it is resumed after both.
   @objc private func toggleHlsSound() {
-    guard kind == .live, let player = hlsPlayer else { return }
+    guard kind == .live, let player = hlsPlayer, let device = hlsDevice else { return }
     if player.isMuted {
-      guard setAudioSession(active: true) else { return }
-      player.setMuted(false)
+      if setAudioSession(active: true) {
+        player.setMuted(false)
+      } else {
+        // Back to the session the muted player runs on.
+        applySession()
+        hlsLog?(LiveHls.soundRefusedLine(deviceId: device))
+      }
     } else {
       player.setMuted(true)
       setAudioSession(active: false)
     }
-    liveLog?("live hls sound \(player.isMuted ? "muted" : "unmuted")")
+    player.resumeIfPaused()
+    hlsLog?(LiveHls.soundLine(muted: player.isMuted, deviceId: device))
     refreshSpeaker()
   }
 
@@ -381,7 +407,7 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
 
   @discardableResult
   private func applySession() -> Bool {
-    let plan = MediaAudioSession.plan(kind: kind, audible: audible, talking: talking)
+    let plan = MediaAudioSession.plan(kind: kind, audible: audible, talking: talking, player: playerLive)
     guard MediaAudioSession.needsApply(plan: plan, applied: appliedPlan, maybeActive: sessionMaybeActive) else {
       liveLog?("audio session unchanged: plan \(plan), applied \(appliedPlan), maybe active \(sessionMaybeActive)")
       return true
@@ -398,9 +424,30 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
         try session.setCategory(
           .playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetooth, .duckOthers])
         try session.setActive(true)
+      case .mixing:
+        try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+        playerCategoryHeld = true
+        if MediaAudioSession.unduck(applied: appliedPlan) == .deactivate {
+          var code: Int?
+          do { try session.setActive(false, options: .notifyOthersOnDeactivation) } catch { code = (error as NSError).code }
+          switch MediaAudioSession.deactivation(errorCode: code) {
+          case .done: break
+          case .busy:
+            // The player kept the session: active again under the category that ducks nobody.
+            liveLog?("audio session busy under the player: kept, now mixing")
+            try session.setActive(true)
+          case .failed: throw NSError(domain: NSOSStatusErrorDomain, code: code ?? 0)
+          }
+        }
+        // The player activates the session by playing: the release that ends the pane must still deactivate it.
+        sessionMaybeActive = true
       case .release, .none:
         try session.setActive(false, options: .notifyOthersOnDeactivation)
         sessionMaybeActive = false
+        if playerCategoryHeld {
+          playerCategoryHeld = false
+          try session.setCategory(.soloAmbient, mode: .default, options: [])
+        }
       }
       appliedPlan = plan
       liveLog?("audio session plan \(plan) applied")
@@ -499,6 +546,9 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
     // Before the timeline is let go: closing writes no line, and the session is closed whatever the open reached.
     hlsPlayer?.stop()
     hlsPlayer = nil
+    playerLive = false
+    hlsLog = nil
+    hlsDevice = nil
     removeSpeaker()
     if let open = timeline, let sink = timingSink, let line = open.abandon(at: Date()) { sink(line) }
     timeline = nil

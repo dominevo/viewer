@@ -193,7 +193,7 @@ final class LiveHlsTests: XCTestCase {
     XCTAssertEqual(
       attempt.handle(.refused("http-503-capacity")),
       [
-        mark("failure", ["step": "hls-session", "reason": "http-503-capacity"]),
+        mark("failure", ["step": "hls-session", "reason": "http-503-capacity"]), .releasePlayer,
         mark("hls-fallback", ["reason": "http-503-capacity", "at": "session"]), .fallBack(reason: "http-503-capacity"),
       ])
     XCTAssertEqual(attempt.phase, .over)
@@ -208,7 +208,7 @@ final class LiveHlsTests: XCTestCase {
     XCTAssertEqual(
       attempt.handle(.playerFailed("player-11850")),
       [
-        mark("failure", ["step": "hls-player", "reason": "player-11850"]), .close(sid: "s1"),
+        mark("failure", ["step": "hls-player", "reason": "player-11850"]), .releasePlayer, .close(sid: "s1"),
         mark("hls-fallback", ["reason": "player-11850", "at": "player"]), .fallBack(reason: "player-11850"),
       ])
     XCTAssertEqual(attempt.handle(.playerFailed("player-11850")), [])
@@ -279,8 +279,8 @@ final class LiveHlsTests: XCTestCase {
     XCTAssertEqual(attempt.handle(.keepalive(.unknown)), [])
     let effects = attempt.handle(.keepalive(.gone("http-401-expired")))
     XCTAssertEqual(effects.first, .stopKeepalive)
-    // The hub already ended it: there is nothing left to delete.
-    XCTAssertFalse(effects.contains(.close(sid: "s1")))
+    // A refused token says nothing about the session: it is closed, so the remux does not wait for it to idle out.
+    XCTAssertTrue(effects.contains(.close(sid: "s1")))
     XCTAssertEqual(effects.last, .fallBack(reason: "http-401-expired"))
   }
 
@@ -367,5 +367,126 @@ final class LiveHlsTests: XCTestCase {
       XCTAssertFalse(word.contains(mediaToken), word)
       XCTAssertFalse(word.contains("/"), word)
     }
+  }
+
+  // MARK: what one notification decides (planning#1359 review)
+
+  private let offer = LiveHls.Offer(sessionPath: "/addon/stream-broker/live-hls/12/session", profile: "low")
+  private let asleep = "http-503-battery-asleep"
+
+  func testAnOpenIsAGlanceUntilTheViewerTapsAndAPlayForEveryOpenAfter() {
+    var use = LiveHlsUse()
+    XCTAssertEqual(use.intent, .glance)
+    XCTAssertFalse(use.tapped())
+    XCTAssertEqual(use.intent, .play)
+    // A pane redrawn after the tap (the open timeline was abandoned and its tap forgotten) is still the viewer's.
+    XCTAssertEqual(use.intent, .play)
+    XCTAssertFalse(use.tapped())
+  }
+
+  func testAGlanceRefusedAsleepDoesNotEndHlsAndTheTapOpensItOnceWithPlay() {
+    var use = LiveHlsUse()
+    XCTAssertEqual(use.fellBack(reason: asleep, intent: .glance), .page)
+    XCTAssertFalse(use.latched)
+    XCTAssertEqual(use.route(.hls(offer), pass: pass(), now: Date(timeIntervalSince1970: 0), canAskFresh: false), .hls(target()))
+    XCTAssertTrue(use.tapped(), "the tap opens the live view again")
+    XCTAssertEqual(use.intent, .play)
+    XCTAssertFalse(use.tapped(), "once")
+    // The camera could not be woken either: now it is the page until another notification.
+    XCTAssertEqual(use.fellBack(reason: asleep, intent: .play), .page)
+    XCTAssertTrue(use.latched)
+    XCTAssertEqual(
+      use.route(.hls(offer), pass: pass(), now: Date(timeIntervalSince1970: 0), canAskFresh: false),
+      .page(skipped: "fell-back"))
+    XCTAssertFalse(use.tapped())
+  }
+
+  func testATapThatCameWhileTheGlanceWasOpenIsHonouredWhenItIsRefused() {
+    var use = LiveHlsUse()
+    XCTAssertFalse(use.tapped())
+    XCTAssertEqual(use.fellBack(reason: asleep, intent: .glance), .reopen)
+    XCTAssertFalse(use.latched)
+  }
+
+  func testAnyOtherFallBackEndsHlsForTheNotification() {
+    for reason in ["http-503-capacity", "timeout-playlist", "player-11850", "network"] {
+      var use = LiveHlsUse()
+      XCTAssertEqual(use.fellBack(reason: reason, intent: .glance), .page, reason)
+      XCTAssertTrue(use.latched, reason)
+      XCTAssertFalse(use.tapped(), reason)
+    }
+  }
+
+  func testARefusedTokenNeverFallsBackToThePageBuiltOnIt() {
+    for reason in ["http-401", "http-401-expired", "http-401-invalid"] {
+      var use = LiveHlsUse()
+      XCTAssertEqual(use.fellBack(reason: reason, intent: .play), .freshPage, reason)
+      XCTAssertTrue(use.latched)
+    }
+    var use = LiveHlsUse()
+    XCTAssertEqual(use.fellBack(reason: "http-410-session-gone", intent: .play), .page)
+    XCTAssertFalse(LiveHls.tokenRefused("http-4010"))
+  }
+
+  func testAPassAboutToExpireIsRenewedOnceBeforeHlsStartsOnIt() {
+    let late = Date(timeIntervalSince1970: 2_000 - LiveHls.minimumPassLife + 1)
+    let early = Date(timeIntervalSince1970: 2_000 - LiveHls.minimumPassLife - 1)
+    var use = LiveHlsUse()
+    XCTAssertEqual(use.route(.hls(offer), pass: pass(), now: early, canAskFresh: true), .hls(target()))
+    XCTAssertEqual(use.route(.hls(offer), pass: pass(), now: late, canAskFresh: true), .refresh)
+    // The fresh one could not be had (or is as short): HLS starts on what there is, it does not ask again.
+    XCTAssertEqual(use.route(.hls(offer), pass: pass(), now: late, canAskFresh: true), .hls(target()))
+    var plain = LiveHlsUse()
+    XCTAssertEqual(plain.route(.hls(offer), pass: pass(), now: late, canAskFresh: false), .hls(target()))
+    // The page never needs it.
+    XCTAssertEqual(plain.route(.page(skipped: nil), pass: pass(), now: late, canAskFresh: true), .page(skipped: nil))
+  }
+
+  func testAnOfferReadBackWithAPassIsCheckedAgainstThatPassesCamera() {
+    let other = LivePass(
+      shareToken: secret, embedURL: "https://hub.example/viewer/embed", expiresAt: Date(timeIntervalSince1970: 2_000),
+      hubBase: URL(string: "https://hub.example")!, deviceID: 13, hls: offer)
+    XCTAssertEqual(LiveHls.route(.hls(offer), pass: other, fellBack: false), .page(skipped: "bad-offer"))
+    XCTAssertEqual(
+      LiveHls.route(.hls(LiveHls.Offer(sessionPath: sessionPath, profile: "4k")), pass: pass(), fellBack: false),
+      .page(skipped: "bad-offer"))
+    // The cached outcome goes through the same check.
+    XCTAssertEqual(LiveHls.route(LiveGrant.Outcome.cached(other).transport, pass: other, fellBack: false), .page(skipped: "bad-offer"))
+  }
+
+  func testAHubAddressTheSessionCallsCannotUseHasItsOwnReason() {
+    let clear = LivePass(
+      shareToken: secret, embedURL: "http://192.0.2.4/viewer/embed", expiresAt: Date(timeIntervalSince1970: 2_000),
+      hubBase: URL(string: "http://192.0.2.4")!, deviceID: 12, hls: offer)
+    XCTAssertEqual(LiveHls.route(.hls(offer), pass: clear, fellBack: false), .page(skipped: "bad-hub-address"))
+    XCTAssertNotEqual(LiveHls.badHubAddress, "bad-request")
+  }
+
+  func testAFallBackReleasesThePlayerThenTheSessionThenLoadsWhatReplacesIt() {
+    var attempt = LiveHlsAttempt()
+    _ = attempt.handle(.start)
+    _ = attempt.handle(.opened(session))
+    _ = attempt.handle(.firstPicture(width: nil, height: nil))
+    let effects = attempt.handle(.keepalive(.gone("http-401")))
+    let release = effects.firstIndex(of: .releasePlayer)
+    let close = effects.firstIndex(of: .close(sid: "s1"))
+    let page = effects.firstIndex(of: .fallBack(reason: "http-401"))
+    XCTAssertNotNil(release)
+    XCTAssertNotNil(close)
+    XCTAssertEqual(page, effects.count - 1)
+    if let release, let close, let page { XCTAssertTrue(release < close && close < page) }
+  }
+
+  func testANormalCloseOrMuteIsInfoAndEveryLineNamesItsCamera() {
+    XCTAssertEqual(LiveHls.closeLine(status: 204, deviceId: 12).level, .info)
+    XCTAssertEqual(LiveHls.closeLine(status: 204, deviceId: 12).deviceId, 12)
+    XCTAssertEqual(LiveHls.closeLine(status: nil, deviceId: 12).level, .warning)
+    XCTAssertEqual(LiveHls.closeLine(status: 401, deviceId: 12).level, .warning)
+    XCTAssertEqual(LiveHls.soundLine(muted: true, deviceId: 12).level, .info)
+    XCTAssertEqual(LiveHls.soundLine(muted: false, deviceId: 12).level, .info)
+    XCTAssertEqual(LiveHls.fallBackLine(reason: "timeout-playlist", intent: .play, deviceId: 12).level, .warning)
+    XCTAssertEqual(LiveHls.fallBackLine(reason: asleep, intent: .glance, deviceId: 12).level, .info)
+    XCTAssertEqual(LiveHls.fallBackLine(reason: asleep, intent: .play, deviceId: 12).level, .warning)
+    XCTAssertEqual(LiveHls.fallBackLine(reason: asleep, intent: .play, deviceId: 12).deviceId, 12)
   }
 }

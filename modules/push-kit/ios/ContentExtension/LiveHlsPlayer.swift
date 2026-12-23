@@ -5,15 +5,16 @@ import UIKit
 /// wait for a first picture and the keepalive. `LiveHlsAttempt` decides; this class only does what it is told, so a
 /// failure falls back once and every session it was given is closed.
 ///
-/// The player starts muted, like the live page. Its layer has no background, so the still stays visible until the
-/// first picture. Main thread only; nothing here logs a URL, a host or a token.
+/// The player starts muted, like the live page; the stage has put the audio session in a mixing category before
+/// this is started, so the muted start interrupts nobody. Its layer has no background, so the still stays visible
+/// until the first picture. Main thread only; nothing here logs a URL, a host or a token.
 final class LiveHlsPlayer {
   private let target: LiveHls.Target
-  private let intent: LiveHls.Intent
+  let intent: LiveHls.Intent
   private let transport: LiveGrant.Transport
   private weak var stage: UIView?
   private let mark: (String, [String: String]) -> Void
-  private let log: (String) -> Void
+  private let log: (LiveHls.LogLine) -> Void
   private let onPicture: () -> Void
   private let onFallBack: (String) -> Void
 
@@ -30,10 +31,10 @@ final class LiveHlsPlayer {
   var isMuted: Bool { player?.isMuted ?? true }
 
   /// `mark` writes a line of the open timeline; `onPicture` is the first picture; `onFallBack` is told the reason
-  /// AFTER the player is gone, so the page that replaces it is the only thing decoding.
+  /// AFTER the player is gone and its session closed, so what replaces it is the only thing decoding.
   init(
     target: LiveHls.Target, intent: LiveHls.Intent, stage: UIView, transport: LiveGrant.Transport = URLSessionLiveGrantTransport(),
-    mark: @escaping (String, [String: String]) -> Void, log: @escaping (String) -> Void, onPicture: @escaping () -> Void,
+    mark: @escaping (String, [String: String]) -> Void, log: @escaping (LiveHls.LogLine) -> Void, onPicture: @escaping () -> Void,
     onFallBack: @escaping (String) -> Void
   ) {
     self.target = target
@@ -63,6 +64,12 @@ final class LiveHlsPlayer {
 
   func setMuted(_ muted: Bool) { player?.isMuted = muted }
 
+  /// After the audio session changed under the player: the system may have stopped it, and nobody asked for a pause.
+  func resumeIfPaused() {
+    guard let player, player.currentItem != nil, player.timeControlStatus == .paused else { return }
+    player.play()
+  }
+
   func layout(_ bounds: CGRect) { playerLayer?.frame = bounds }
 
   private func handle(_ event: LiveHlsAttempt.Event) {
@@ -83,15 +90,15 @@ final class LiveHlsPlayer {
       keepaliveTimer?.invalidate()
       keepaliveTimer = nil
     case .close(let sid): close(sid)
+    case .releasePlayer: releasePlayer()
     case .fallBack(let reason):
-      releasePlayer()
-      log("live hls fell back to the live page: \(reason)")
+      log(LiveHls.fallBackLine(reason: reason, intent: intent, deviceId: target.deviceID))
       onFallBack(reason)
     }
   }
 
   private func open() {
-    guard let request = target.openRequest(intent: intent) else { return handle(.refused("bad-request")) }
+    guard let request = target.openRequest(intent: intent) else { return handle(.refused(LiveHls.badHubAddress)) }
     // Held strongly until the hub answers: a session that opens after the pane closed must still be closed.
     transport.get(request) { response in
       DispatchQueue.main.async {
@@ -176,11 +183,12 @@ final class LiveHlsPlayer {
     guard let request = target.closeRequest(sid: sid) else { return }
     let transport = self.transport
     let log = self.log
+    let deviceId = target.deviceID
     ProcessInfo.processInfo.performExpiringActivity(withReason: "live-hls-close") { expired in
       guard !expired else { return }
       let done = DispatchSemaphore(value: 0)
       transport.get(request) { response in
-        log("live hls session close answered: \(response.status.map(String.init) ?? "network")")
+        DispatchQueue.main.async { log(LiveHls.closeLine(status: response.status, deviceId: deviceId)) }
         done.signal()
       }
       _ = done.wait(timeout: .now() + 3)
