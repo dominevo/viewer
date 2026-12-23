@@ -145,6 +145,10 @@ function SettingsPageBody({ page }: { readonly page: SettingsPage }): React.JSX.
           <LaunchPreferenceRow />
         </SettingsGrid>
       )
+    case 'assistant':
+      // Never reached while `ASSISTANT_PAGE_LISTED` is off (no route resolves to it). `AssistantPage` is mounted here
+      // once the assistant's hook exists to feed it.
+      return <></>
     case 'watch':
       return <WatchPage />
     case 'widgets':

@@ -1,8 +1,8 @@
 import React from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { ChevronRight, type LucideIcon } from '../../lib/icons.js'
+import { Check, ChevronRight, type LucideIcon } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
-import { SPACING } from '../../theme/tokens.js'
+import { ICON, SPACING } from '../../theme/tokens.js'
 
 export interface RowProps {
   /** Primary label on the left. */
@@ -31,17 +31,32 @@ export interface RowProps {
   readonly action?: boolean
   /** A muted line under the row's content, inside the row (aligned with the label, no separator above it). */
   readonly footnote?: string
+  /**
+   * The row is one option of a single choice: announced as a radio (checked or not) and trailed by a check when it is
+   * the chosen one, never by a chevron. The rows of one choice sit in a `radiogroup`.
+   */
+  readonly checked?: boolean
+  /** The label wraps instead of ending in an ellipsis: for a row whose label must stay whole at a large text size. */
+  readonly wrap?: boolean
   readonly testID?: string
 }
 
 /** A single settings row inside a `Section` card: leading icon + label on the
  *  left, an optional muted value / custom right slot, and a chevron when the row
  *  is pressable. Themed; draws a bottom hairline unless `last`. */
-export function Row({ label, description, value, icon: Icon, onPress, danger = false, right, last = false, leading, selected = false, disabled = false, action = false, footnote, testID }: RowProps) {
+export function Row({ label, description, value, icon: Icon, onPress, danger = false, right, last = false, leading, selected = false, disabled = false, action = false, footnote, checked, wrap = false, testID }: RowProps) {
   const { colors } = useTheme()
   const labelColor = disabled ? colors.foregroundSubtle : danger ? colors.danger : colors.foreground
   const iconColor = disabled ? colors.foregroundSubtle : danger ? colors.danger : colors.foregroundMuted
   const pressable = typeof onPress === 'function' && !disabled
+  const option = checked !== undefined
+  const labelLines = wrap ? undefined : 1
+  // A fixed slot, so the labels of the options that are not chosen wrap where the chosen one's does.
+  const trailing = option ? (
+    <View style={{ width: ICON.lg, height: ICON.lg }}>{checked ? <Check size={ICON.lg} color={colors.primary} /> : null}</View>
+  ) : (
+    right
+  )
 
   const bottomLine = { borderBottomWidth: last ? 0 : 1, borderBottomColor: colors.borderSubtle } as const
   const line = (
@@ -60,17 +75,17 @@ export function Row({ label, description, value, icon: Icon, onPress, danger = f
       {leading ?? (Icon ? <Icon size={18} color={iconColor} /> : null)}
       {description ? (
         <View style={{ flex: 1, flexShrink: 1, minWidth: 0, gap: 2 }}>
-          <Text style={{ color: labelColor, fontSize: 15, fontWeight: '500' }} numberOfLines={1}>
+          <Text style={{ color: labelColor, fontSize: 15, fontWeight: '500' }} numberOfLines={labelLines}>
             {label}
           </Text>
           <Text style={{ color: colors.foregroundSubtle, fontSize: 12, lineHeight: 16 }}>{description}</Text>
         </View>
       ) : (
-        <Text style={{ flex: 1, color: labelColor, fontSize: 15, fontWeight: '500' }} numberOfLines={1}>
+        <Text style={{ flex: 1, color: labelColor, fontSize: 15, fontWeight: '500' }} numberOfLines={labelLines}>
           {label}
         </Text>
       )}
-      {right ??
+      {trailing ??
         (value ? (
           <Text
             style={{ color: colors.foregroundMuted, fontSize: 14, maxWidth: '55%' }}
@@ -79,7 +94,7 @@ export function Row({ label, description, value, icon: Icon, onPress, danger = f
             {value}
           </Text>
         ) : null)}
-      {pressable && !right && !action ? <ChevronRight size={18} color={colors.foregroundSubtle} /> : null}
+      {pressable && !trailing && !action ? <ChevronRight size={18} color={colors.foregroundSubtle} /> : null}
     </View>
   )
   const content = footnote ? (
@@ -103,8 +118,9 @@ export function Row({ label, description, value, icon: Icon, onPress, danger = f
   return (
     <Pressable
       testID={testID}
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
+      accessibilityRole={option ? 'radio' : 'button'}
+      accessibilityState={option ? { checked } : { selected }}
+      {...(option ? { 'aria-checked': checked } : {})}
       onPress={onPress}
       android_ripple={{ color: colors.surfaceHover }}
       style={({ pressed }) => ({ backgroundColor: pressed ? colors.surfaceHover : 'transparent' })}

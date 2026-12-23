@@ -1,0 +1,40 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * A `Row` that is one option of a single choice (`checked`): a radio, checked or not, with a check and no chevron.
+ */
+import { cleanup, fireEvent, render } from '@testing-library/react'
+import React from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { ThemeProvider } from '../../../theme/theme-provider.js'
+import { Row, type RowProps } from '../Row.js'
+
+afterEach(cleanup)
+
+function mount(props: Partial<RowProps>) {
+  return render(React.createElement(ThemeProvider, null, React.createElement(Row, { testID: 'row', label: 'Automatic', ...props })))
+}
+
+describe('Row as an option', () => {
+  it('is a radio that says whether it is the chosen one, and presses', () => {
+    const onPress = vi.fn()
+    const chosen = mount({ checked: true, onPress }).getByTestId('row')
+    expect(chosen.getAttribute('role')).toBe('radio')
+    expect(chosen.getAttribute('aria-checked')).toBe('true')
+    expect(chosen.querySelectorAll('[data-testid="stub-Svg"]')).toHaveLength(1)
+    fireEvent.click(chosen)
+    expect(onPress).toHaveBeenCalledTimes(1)
+    cleanup()
+    const other = mount({ checked: false, onPress }).getByTestId('row')
+    expect(other.getAttribute('role')).toBe('radio')
+    expect(other.getAttribute('aria-checked')).toBe('false')
+    expect(other.querySelectorAll('[data-testid="stub-Svg"]')).toHaveLength(0)
+  })
+  it('a row that opens something stays a button with its chevron', () => {
+    const row = mount({ onPress: vi.fn() }).getByTestId('row')
+    expect(row.getAttribute('role')).toBe('button')
+    expect(row.getAttribute('aria-checked')).toBeNull()
+    expect(row.querySelectorAll('[data-testid="stub-Svg"]')).toHaveLength(1)
+  })
+})

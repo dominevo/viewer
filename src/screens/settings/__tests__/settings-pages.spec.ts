@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { appPagesFor, pageOwnsScroll, PAGE_PARAM, SETTINGS_PATH, pageHref, pageParam, parsePage, resolvePage, serversForList, statusDotLit, statusKind } from '../settings-pages.js'
+import { APP_PAGES, ASSISTANT_PAGE_LISTED, appPagesFor, pageOwnsScroll, PAGE_PARAM, SETTINGS_PATH, pageHref, pageParam, parsePage, resolvePage, serversForList, statusDotLit, statusKind } from '../settings-pages.js'
 
 describe('the Watch page', () => {
   it('is listed on iOS only, and a route naming it parses everywhere', () => {
@@ -55,5 +55,27 @@ describe('settings pages', () => {
   it('only a server that answered has a lit dot', () => {
     expect(statusDotLit(statusKind('reachable'))).toBe(true)
     for (const reach of ['checking', 'unreachable', 'signed-out'] as const) expect(statusDotLit(statusKind(reach))).toBe(false)
+  })
+})
+
+describe('the Assistant page is drawn and not offered yet (planning#1520)', () => {
+  it('is declared right after General', () => {
+    expect(APP_PAGES.indexOf('assistant')).toBe(APP_PAGES.indexOf('general') + 1)
+  })
+  it('the constant is off: no engine exists, and a switch that does nothing must not ship', () => {
+    expect(ASSISTANT_PAGE_LISTED).toBe(false)
+  })
+  it('off: in no list on any platform, and no route opens it', () => {
+    for (const os of ['ios', 'android', 'web', 'macos', 'windows']) expect(appPagesFor(os)).not.toContain('assistant')
+    expect(appPagesFor('ios', false)).toEqual(['general', 'watch', 'widgets', 'diagnostics', 'about'])
+    expect(resolvePage('app:assistant', [])).toBeNull()
+    expect(resolvePage('app:assistant', [], false)).toBeNull()
+    expect(resolvePage('app:general', [], false)).toEqual({ kind: 'app', id: 'general' })
+  })
+  it('on: listed after General on every platform, and its route opens it', () => {
+    expect(appPagesFor('ios', true)).toEqual(['general', 'assistant', 'watch', 'widgets', 'diagnostics', 'about'])
+    expect(appPagesFor('web', true)).toEqual(['general', 'assistant', 'diagnostics', 'about'])
+    expect(appPagesFor('android', true)).toEqual(['general', 'assistant', 'diagnostics', 'about'])
+    expect(resolvePage('app:assistant', [], true)).toEqual({ kind: 'app', id: 'assistant' })
   })
 })

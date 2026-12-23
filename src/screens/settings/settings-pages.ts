@@ -11,15 +11,24 @@ import { orderServers } from '../../navigation/user-menu.js'
 export const SETTINGS_PATH = '/general-settings'
 export const PAGE_PARAM = 'page'
 
-export const APP_PAGES = ['general', 'watch', 'widgets', 'diagnostics', 'about'] as const
+export const APP_PAGES = ['general', 'assistant', 'watch', 'widgets', 'diagnostics', 'about'] as const
 export type AppPageId = (typeof APP_PAGES)[number]
 
 /** The pages that exist only where a watch or a Home Screen widget can (iOS). */
 const IOS_ONLY_PAGES: readonly AppPageId[] = ['watch', 'widgets']
 
-/** The pages this platform lists: Watch and Widgets & complications exist only on iOS. A route naming one elsewhere still resolves. */
-export function appPagesFor(os: string): readonly AppPageId[] {
-  return APP_PAGES.filter((id) => !IOS_ONLY_PAGES.includes(id) || os === 'ios')
+/**
+ * The Assistant page (planning#1520) is drawn and not offered: no engine exists yet, and a switch that does nothing
+ * must not ship. While this is off the page is in no list and no route opens it.
+ */
+export const ASSISTANT_PAGE_LISTED = false
+
+/**
+ * The pages this platform lists: Watch and Widgets & complications exist only on iOS (a route naming one elsewhere
+ * still resolves), and Assistant only once it is offered.
+ */
+export function appPagesFor(os: string, assistantListed: boolean = ASSISTANT_PAGE_LISTED): readonly AppPageId[] {
+  return APP_PAGES.filter((id) => (id === 'assistant' ? assistantListed : !IOS_ONLY_PAGES.includes(id) || os === 'ios'))
 }
 
 /** A page that lays out its own scroll (a sticky preview and a save bar), so the screen does not wrap it in one. */
@@ -30,6 +39,7 @@ export function pageOwnsScroll(page: SettingsPage | null): boolean {
 /** i18n key of each App page's row. */
 export const APP_PAGE_LABEL_KEYS: Readonly<Record<AppPageId, string>> = {
   general: 'v2.settingsHome.pageGeneral',
+  assistant: 'v2.settingsHome.pageAssistant',
   watch: 'v2.settingsHome.pageWatch',
   widgets: 'v2.settingsHome.pageWidgets',
   diagnostics: 'v2.settingsHome.pageDiagnostics',
@@ -65,11 +75,16 @@ export function parsePage(raw: unknown): SettingsPage | null {
   return null
 }
 
-/** A page naming a server that is no longer saved falls back to nothing selected. */
-export function resolvePage(raw: unknown, savedServerIds: readonly string[]): SettingsPage | null {
+/** A page naming a server that is no longer saved, or the Assistant page while it is not offered, falls back to nothing selected. */
+export function resolvePage(
+  raw: unknown,
+  savedServerIds: readonly string[],
+  assistantListed: boolean = ASSISTANT_PAGE_LISTED,
+): SettingsPage | null {
   const page = parsePage(raw)
   if (page === null) return null
-  return page.kind === 'server' && !savedServerIds.includes(page.serverId) ? null : page
+  if (page.kind === 'app') return page.id === 'assistant' && !assistantListed ? null : page
+  return savedServerIds.includes(page.serverId) ? page : null
 }
 
 /** The page shown beside the list when none is chosen: the first App page, so the right pane is never empty. */
