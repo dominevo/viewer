@@ -16,6 +16,32 @@ public enum CameraControls {
     public let label: String
   }
 
+  /// The temperatures of a climate or water heater entry (`thermal` on the wire, planning#1524). nil is unknown, never
+  /// zero; `target` and `targetRange` are never both set. The unit is the hub's ("°C", "°F").
+  public struct Thermal: Codable, Equatable {
+    public struct Range: Codable, Equatable {
+      public let low: Double
+      public let high: Double
+
+      public init(low: Double, high: Double) {
+        self.low = low
+        self.high = high
+      }
+    }
+
+    public let current: Double?
+    public let target: Double?
+    public let targetRange: Range?
+    public let unit: String
+
+    public init(current: Double?, target: Double?, targetRange: Range?, unit: String) {
+      self.current = current
+      self.target = target
+      self.targetRange = targetRange
+      self.unit = unit
+    }
+  }
+
   public struct DeviceEntry: Codable, Equatable {
     public let deviceID: Int
     public let name: String
@@ -29,10 +55,13 @@ public enum CameraControls {
     /// The hub's verdict that a locked phone may not drive this device (`guarded` on the wire). A hub or a cached list that
     /// sends none reads as guarded: never less careful than the device is.
     public let guarded: Bool
+    /// What a climate or water heater reads and is set to; nil for every other device, from a hub that sends none, while
+    /// the device is offline and in a cached list (a reading is state).
+    public let thermal: Thermal?
 
     public init(
       deviceID: Int, name: String, family: String, iconKey: String?, state: String?, control: Control?, confirm: Bool,
-      guarded: Bool = true
+      guarded: Bool = true, thermal: Thermal? = nil
     ) {
       self.deviceID = deviceID
       self.name = name
@@ -42,6 +71,7 @@ public enum CameraControls {
       self.control = control
       self.confirm = confirm
       self.guarded = guarded
+      self.thermal = thermal
     }
 
     public init(from decoder: Decoder) throws {
@@ -51,7 +81,8 @@ public enum CameraControls {
         family: try container.decode(String.self, forKey: .family), iconKey: try container.decodeIfPresent(String.self, forKey: .iconKey),
         state: try container.decodeIfPresent(String.self, forKey: .state),
         control: try container.decodeIfPresent(Control.self, forKey: .control), confirm: try container.decode(Bool.self, forKey: .confirm),
-        guarded: try container.decodeIfPresent(Bool.self, forKey: .guarded) ?? true)
+        guarded: try container.decodeIfPresent(Bool.self, forKey: .guarded) ?? true,
+        thermal: (try? container.decodeIfPresent(Thermal.self, forKey: .thermal)) ?? nil)
     }
   }
 
@@ -100,6 +131,28 @@ public enum CameraControls {
     init(from decoder: Decoder) throws { value = try? Wrapped(from: decoder) }
   }
 
+  /// `thermal` as the hub writes it. Anything that is not the contract (no unit, both a target and a range, a range
+  /// upside down, a number sent as text) reads as no field at all: the cell loses its temperature line, never the tile.
+  private struct WireThermal: Decodable {
+    struct WireRange: Decodable {
+      let low: Double
+      let high: Double
+    }
+    static let maxUnitLength = 8
+    let current: Double?
+    let target: Double?
+    let targetRange: WireRange?
+    let unit: String
+
+    var thermal: Thermal? {
+      let unit = self.unit.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard !unit.isEmpty, unit.count <= WireThermal.maxUnitLength, target == nil || targetRange == nil else { return nil }
+      if let targetRange, targetRange.low > targetRange.high { return nil }
+      return Thermal(
+        current: current, target: target, targetRange: targetRange.map { Thermal.Range(low: $0.low, high: $0.high) }, unit: unit)
+    }
+  }
+
   private struct WireEntry: Decodable {
     struct State: Decodable {
       let known: Bool
@@ -121,6 +174,7 @@ public enum CameraControls {
     let control: WireControl?
     let confirm: Bool?
     let guarded: Bool?
+    let thermal: Lossy<WireThermal>?
 
     var entry: Entry? {
       switch kind {
@@ -137,7 +191,7 @@ public enum CameraControls {
             // A confirm flag the hub forgot is the safe reading.
             confirm: confirm ?? true,
             // A guard flag the hub forgot is the safe reading too.
-            guarded: guarded ?? true))
+            guarded: guarded ?? true, thermal: thermal?.value?.thermal))
       default:
         return nil
       }
@@ -173,7 +227,7 @@ public enum CameraControls {
       self.version = version
     }
 
-    /// The same list with every `state` dropped: what the cache stores.
+    /// The same list with every `state` and every temperature dropped: what the cache stores.
     public var stateFree: Preview {
       Preview(
         deviceID: deviceID,

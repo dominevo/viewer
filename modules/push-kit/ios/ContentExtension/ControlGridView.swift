@@ -4,6 +4,9 @@ import UIKit
 struct RenderedChip: Equatable {
   let key: String
   let title: String
+  /// The temperatures of a climate or water heater, between the name and the action line (planning#1524): what is drawn
+  /// and what VoiceOver says for it. nil for every other device: the cell is then the two-line one.
+  let temperature: ThermalLine.Text?
   /// The action line: the verb, or the confirm / unlock-to-use text.
   let actionLine: String?
   /// How the glyph disc is painted (planning#1382): decided in Core by the rule the watch row shares.
@@ -33,7 +36,9 @@ private final class ControlCell: UIControl {
   private static let armedFill = 0.14
   private let glyph = GlyphDiscView(side: ControlCell.glyphSize)
   private let nameLabel = UILabel()
+  private let temperatureLabel = UILabel()
   private let actionLabel = UILabel()
+  private static let lineSpacing: CGFloat = 1
 
   override init(frame: CGRect) {
     super.init(frame: frame)
@@ -44,14 +49,22 @@ private final class ControlCell: UIControl {
     nameLabel.textColor = PaletteColors.foreground
     // The whole name, never cut: it wraps within the width left beside the glyph.
     nameLabel.numberOfLines = 0
+    // The name's size and weight, with digits of one width so a reading that changes does not shift the line. A line too
+    // long for the cell (a range in a unit written in full, a large text size) wraps at the arrow, never cut.
+    temperatureLabel.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(
+      for: .monospacedDigitSystemFont(ofSize: 13, weight: .semibold))
+    temperatureLabel.adjustsFontForContentSizeCategory = true
+    temperatureLabel.textColor = PaletteColors.foreground
+    temperatureLabel.numberOfLines = 0
+    temperatureLabel.isHidden = true
     actionLabel.font = UIFontMetrics(forTextStyle: .caption2).scaledFont(for: .systemFont(ofSize: 11))
     actionLabel.adjustsFontForContentSizeCategory = true
     // "Tap again to confirm" and the unlock line are shown whole too; the grid grows its row for them.
     actionLabel.numberOfLines = 0
 
-    let texts = UIStackView(arrangedSubviews: [nameLabel, actionLabel])
+    let texts = UIStackView(arrangedSubviews: [nameLabel, temperatureLabel, actionLabel])
     texts.axis = .vertical
-    texts.spacing = 1
+    texts.spacing = ControlCell.lineSpacing
     texts.isUserInteractionEnabled = false
     for item in [glyph, texts] as [UIView] {
       item.translatesAutoresizingMaskIntoConstraints = false
@@ -78,6 +91,8 @@ private final class ControlCell: UIControl {
   func apply(_ chip: RenderedChip) {
     self.chip = chip
     nameLabel.text = chip.title
+    temperatureLabel.text = chip.temperature?.shown
+    temperatureLabel.isHidden = chip.temperature == nil
     actionLabel.text = chip.actionLine
     actionLabel.isHidden = chip.actionLine == nil
     glyph.apply(chip.paint)
@@ -85,11 +100,13 @@ private final class ControlCell: UIControl {
     alpha = chip.enabled && !chip.busy ? 1 : 0.45
     refreshColors()
 
-    // One element per cell: the name, then what it says and does; the padlock is spoken, not drawn-only.
+    // One element per cell: the name, then what it reads, says and does; the padlock is spoken, not drawn-only, and
+    // the temperatures are said in words, not as an arrow.
     isAccessibilityElement = true
     accessibilityLabel = chip.title
     let spoken = chip.busy ? ControlChips.text(.refreshing) : chip.actionLine
-    accessibilityValue = [spoken, chip.guarded ? ControlChips.text(.protected) : nil].compactMap { $0 }.joined(separator: ", ")
+    accessibilityValue = [chip.temperature?.spoken, spoken, chip.guarded ? ControlChips.text(.protected) : nil]
+      .compactMap { $0 }.joined(separator: ", ")
     accessibilityTraits = isEnabled ? .button : [.button, .notEnabled]
   }
 
@@ -115,14 +132,38 @@ private final class ControlCell: UIControl {
     layer.borderColor = border.resolvedColor(with: traitCollection).cgColor
   }
 
-  /// The height this cell needs at `width`: the glyph's side or the name over the action line, whichever is taller, with
-  /// a little air above and below. The grid takes the tallest cell of a row (never below its base row).
+  /// The height this cell needs at `width`: the glyph's side or the lines it shows (the name, the temperatures of a
+  /// climate device, the action line), whichever is taller, with a little air above and below. The grid takes the
+  /// tallest cell of a row (never below its base row), so the cells of one row are always the same height.
   func requiredHeight(width: CGFloat) -> CGFloat {
     let textWidth = max(0, width - ControlCell.leadingInset - ControlCell.glyphSize - ControlCell.textGap - ControlCell.trailingInset)
     let room = CGSize(width: textWidth, height: .greatestFiniteMagnitude)
+    fitTemperature(textWidth: textWidth)
     var text = nameLabel.sizeThatFits(room).height
-    if !actionLabel.isHidden { text += 1 + actionLabel.sizeThatFits(room).height }
+    for label in [temperatureLabel, actionLabel] where !label.isHidden {
+      text += ControlCell.lineSpacing + label.sizeThatFits(room).height
+    }
     return ceil(max(text, ControlCell.glyphSize) + 2 * ControlCell.verticalInset)
+  }
+
+  /// A temperature line a few points wider than the cell is drawn slightly smaller on one line (a range on a narrow
+  /// phone); one that would have to shrink past `temperatureMinimumScale` wraps at the arrow instead. Decided from the
+  /// width alone, so the height the grid measures and the cell it lays out agree.
+  private static let temperatureMinimumScale: CGFloat = 0.9
+
+  private func fitTemperature(textWidth: CGFloat) {
+    guard !temperatureLabel.isHidden, let text = temperatureLabel.text, let font = temperatureLabel.font else { return }
+    let natural = ceil((text as NSString).size(withAttributes: [.font: font]).width)
+    let oneLine = natural * ControlCell.temperatureMinimumScale <= textWidth
+    temperatureLabel.numberOfLines = oneLine ? 1 : 0
+    temperatureLabel.adjustsFontSizeToFitWidth = oneLine
+    temperatureLabel.minimumScaleFactor = oneLine ? ControlCell.temperatureMinimumScale : 1
+  }
+
+  override func layoutSubviews() {
+    fitTemperature(
+      textWidth: max(0, bounds.width - ControlCell.leadingInset - ControlCell.glyphSize - ControlCell.textGap - ControlCell.trailingInset))
+    super.layoutSubviews()
   }
 
   override func didMoveToWindow() {

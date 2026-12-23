@@ -6045,6 +6045,12 @@
     }
   },
   "native": {
+    "controls": {
+      "thermal": {
+        "setTo": "impostato a {{value}}",
+        "setBetween": "impostato tra {{low}} e {{high}}"
+      }
+    },
     "media": {
       "live": "LIVE",
       "soundOn": "Attiva audio",

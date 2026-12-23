@@ -57,12 +57,40 @@ public struct ControlChip: Equatable {
   public let iconKey: String?
   /// The raw state value ("on", "locked"…); nil when unknown or for an action.
   public let rawState: String?
+  /// The temperatures of a climate or water heater; nil for everything else.
+  public let thermal: CameraControls.Thermal?
+
+  public init(
+    key: String, title: String, state: String?, verb: String?, needsConfirm: Bool, guarded: Bool,
+    target: CameraControls.Target?, family: String, deviceID: Int?, iconKey: String?, rawState: String?,
+    thermal: CameraControls.Thermal? = nil
+  ) {
+    self.key = key
+    self.title = title
+    self.state = state
+    self.verb = verb
+    self.needsConfirm = needsConfirm
+    self.guarded = guarded
+    self.target = target
+    self.family = family
+    self.deviceID = deviceID
+    self.iconKey = iconKey
+    self.rawState = rawState
+    self.thermal = thermal
+  }
 
   public var isEnabled: Bool { target != nil }
   public var isActive: Bool { ControlGlyph.isActive(state: rawState) }
   public var isGuarded: Bool { needsConfirm || guarded }
   /// What the cell's second line says at rest: the verb, else the state.
   public var actionLine: String? { verb ?? state }
+
+  /// The temperature line between the name and the action line (planning#1524); nil when there is nothing to print.
+  public func temperatureLine(
+    locale: Locale = .current, preferredLanguages: [String] = Locale.preferredLanguages
+  ) -> ThermalLine.Text? {
+    ThermalLine.line(thermal, state: rawState, locale: locale, preferredLanguages: preferredLanguages)
+  }
 }
 
 /// Entries to chips, and the texts the row shows. Two languages, like `FallbackText`: the extension has no catalog.
@@ -88,7 +116,8 @@ public enum ControlChips {
           verb: device.control.map { verbText($0, preferredLanguages) },
           needsConfirm: device.confirm, guarded: device.guarded,
           target: device.control.map { .device(id: device.deviceID, control: $0.actionID) },
-          family: device.family, deviceID: device.deviceID, iconKey: device.iconKey, rawState: device.state)
+          family: device.family, deviceID: device.deviceID, iconKey: device.iconKey, rawState: device.state,
+          thermal: device.thermal)
       }
     }
   }
