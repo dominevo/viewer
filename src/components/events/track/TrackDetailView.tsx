@@ -1243,7 +1243,7 @@ const styles = StyleSheet.create({
   labelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   heroSwitch: { width: 160, marginTop: SPACING.sm, marginBottom: SPACING.xs },
   hero: { width: '100%', aspectRatio: FRAME_ASPECT, borderRadius: RADIUS.md, overflow: 'hidden' },
-  heroOutline: { ...StyleSheet.absoluteFillObject, borderWidth: 2, borderStyle: 'dashed', borderRadius: RADIUS.md },
+  heroOutline: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderWidth: 2, borderStyle: 'dashed', borderRadius: RADIUS.md },
   clipBlock: { width: '100%', borderRadius: RADIUS.md, overflow: 'hidden' },
   frame: { width: '100%', borderRadius: RADIUS.md, overflow: 'hidden' },
   center: { alignItems: 'center', justifyContent: 'center' },
