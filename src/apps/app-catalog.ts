@@ -279,16 +279,20 @@ export interface DeviceSupport {
   readonly walkie: boolean
 }
 
-function isIntercomEntry(entry: ShellAppEntry): boolean {
+/** The app id of the Intercom: a bundle entry (`rn-plugin`) names no route, so the id is what identifies it (planning#1475). */
+const INTERCOM_APP_ID = 'intercom'
+
+function isIntercomApp({ app: { id, entry } }: AppInfo): boolean {
+  if (entry.kind === 'rn-plugin') return id === INTERCOM_APP_ID
   if (entry.kind !== 'native') return false
   const route = entry.route.split(/[?#]/, 1)[0] ?? entry.route
   return route === INTERCOM_ROUTE_FAMILY || route.startsWith(`${INTERCOM_ROUTE_FAMILY}/`)
 }
 
-/** Drops a native app this device cannot run: an Intercom entry where the walkie is not available (Android, web, .dev). */
+/** Drops an app this device cannot run, built in or served by the hub: the Intercom where the walkie is not available (Android, web, .dev). */
 export function filterAppsByDevice(catalog: AppCatalog, support: DeviceSupport): AppCatalog {
   if (catalog.status !== 'answered' || support.walkie) return catalog
-  const apps = catalog.apps.filter((info) => !isIntercomEntry(info.app.entry))
+  const apps = catalog.apps.filter((info) => !isIntercomApp(info))
   return apps.length === catalog.apps.length ? catalog : { status: 'answered', apps }
 }
 

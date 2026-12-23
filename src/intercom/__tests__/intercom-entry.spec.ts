@@ -26,6 +26,13 @@ describe('the Intercom entry in the app drawer', () => {
     expect(ids(filterAppsByDevice(catalog, { walkie: false }))).toEqual(['viewer'])
   })
 
+  it('follows the same rule once the hub serves it as a bundle, and leaves other bundles alone', () => {
+    const bundle: AppInfo['app']['entry'] = { kind: 'rn-plugin', native: 'rn-app/x/native.js', web: 'rn-app/x/web.js', hostApi: 25, version: '1' }
+    const served: AppCatalog = { status: 'answered', apps: [app('intercom', bundle), app('calendar', bundle)] }
+    expect(ids(filterAppsByDevice(served, { walkie: false }))).toEqual(['calendar'])
+    expect(ids(filterAppsByDevice(served, { walkie: true }))).toEqual(['intercom', 'calendar'])
+  })
+
   it('never claims anything about a list that did not answer', () => {
     expect(filterAppsByDevice({ status: 'pending' }, { walkie: false })).toEqual({ status: 'pending' })
   })
