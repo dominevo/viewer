@@ -54,7 +54,7 @@ describe('switchWebThumb', () => {
 describe('a switched-on kit switch on the web', () => {
   const rows = [
     ['ToggleRow', () => React.createElement(ToggleRow, { label: 'Push alerts', value: true, onValueChange: noop })],
-    ['DataListRow', () => React.createElement(DataListRow, { title: 'Rule A', control: { value: true, label: 'Rule A', onChange: noop } })],
+    ['DataListRow', () => React.createElement(DataListRow, { title: 'Rule A', control: { kind: 'switch', value: true, label: 'Rule A', onChange: noop } })],
   ] as const
 
   for (const [name, draw] of rows) {
