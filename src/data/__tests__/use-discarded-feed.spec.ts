@@ -7,7 +7,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import React from 'react'
-import { cleanup, renderHook, waitFor } from '@testing-library/react'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { EventsTrackRow } from '../../../shared/events/events-track-row.js'
 
@@ -26,7 +26,8 @@ vi.mock('../cap-query.js', async (importOriginal) => {
   }
 })
 
-const { useDiscardedFeed, mergeDiscardedRows, parseDiscardedPage } = await import('../use-discarded-feed.js')
+const { refreshEventsFeeds } = await import('../../events/events-feed-registry.js')
+const { useDiscardedFeed, mergeDiscardedRows, parseDiscardedPage, foldNewestPage } = await import('../use-discarded-feed.js')
 
 const DISCARD = { reason: 'scored-below-threshold', notified: false, collapsedCount: 1 }
 function raw(id: string, lastSeen: number, discard: object | null = DISCARD): Record<string, unknown> {
@@ -83,7 +84,7 @@ function run(showUnconfirmed: boolean, confirmed: readonly EventsTrackRow[] = [r
     () =>
       useDiscardedFeed({
         enabled: true, client: {}, deviceIds: [101, 102], showUnconfirmed, sinceMs: 0, untilMs: undefined,
-        nameById: NAMES, confirmed, tail,
+        nameById: NAMES, confirmed, tail, screenActive: true,
       }),
     { wrapper: wrapper(client) },
   )
@@ -128,5 +129,52 @@ describe('useDiscardedFeed', () => {
     await waitFor(() => expect(client.isFetching()).toBe(0))
     expect(result.current.failed).toBe(false)
     expect(result.current.rows).toEqual([])
+  })
+
+  it('an exhausted confirmed tail does not walk older pages by itself; loadMore does', async () => {
+    pages = [
+      async () => ({ tracks: [raw('d1', 90)], nextCursor: 'c1' }),
+      async () => ({ tracks: [raw('d2', 30)], nextCursor: null }),
+    ]
+    const { result } = run(true, [row('c1', 40)], 'exhausted')
+    await waitFor(() => expect(result.current.rows.map((r) => r.trackId)).toEqual(['d1']))
+    await new Promise((r) => setTimeout(r, 30))
+    expect(calls).toHaveLength(1)
+    expect(result.current.hasMore).toBe(true)
+    act(() => result.current.loadMore())
+    await waitFor(() => expect(result.current.rows.map((r) => r.trackId)).toEqual(['d1', 'd2']))
+    expect(calls[1]).toMatchObject({ cursor: 'c1' })
+  })
+
+  it('refresh reads only the newest page and keeps the older pages', async () => {
+    pages = [
+      async () => ({ tracks: [raw('d1', 90)], nextCursor: 'c1' }),
+      async () => ({ tracks: [raw('d2', 30)], nextCursor: null }),
+      async () => ({ tracks: [raw('d0', 120), raw('d1', 90)], nextCursor: 'c1' }),
+    ]
+    const { result } = run(true, [row('c1', 40)], 'more')
+    await waitFor(() => expect(result.current.rows.map((r) => r.trackId)).toEqual(['d1', 'd2']))
+    await act(async () => { await result.current.refresh() })
+    expect(calls).toHaveLength(3)
+    expect(calls[2]).not.toHaveProperty('cursor')
+    await waitFor(() => expect(result.current.rows.map((r) => r.trackId)).toEqual(['d0', 'd1', 'd2']))
+  })
+
+  it('a new head after a gap replaces the walk instead of leaving a hole', () => {
+    const page = (ids: string[], next: string | null) => ({ rows: ids.map((i) => row(i, 10)), nextCursor: next, unsupported: false })
+    const out = foldNewestPage({ pages: [page(['a'], 'c1'), page(['b'], null)], pageParams: [undefined, 'c1'] }, page(['x', 'y'], 'cx'))
+    expect(out.pages).toHaveLength(1)
+    expect(out.pages[0]?.rows.map((r) => r.trackId)).toEqual(['x', 'y'])
+  })
+
+  it('a registered feed refresh (the confirmed feed cadence) re-reads the newest page', async () => {
+    pages = [
+      async () => ({ tracks: [raw('d1', 90)], nextCursor: null }),
+      async () => ({ tracks: [raw('d9', 100), raw('d1', 90)], nextCursor: null }),
+    ]
+    const { result } = run(true, [row('c1', 40)], 'exhausted')
+    await waitFor(() => expect(result.current.rows).toHaveLength(1))
+    act(() => refreshEventsFeeds('test', Date.now() + 10 * 60_000))
+    await waitFor(() => expect(result.current.rows.map((r) => r.trackId)).toEqual(['d9', 'd1']))
   })
 })

@@ -182,10 +182,11 @@ export const EventsGallery = memo(function EventsGallery(props: EventsGalleryPro
     void refresh().finally(() => setPulling(false))
   }, [dayOffset, onRollNewerDay, refresh])
 
-  const { loadMore } = feed
+  const { loadMore, loadMoreDiscarded, discardedMore } = feed
   const onEndReached = useCallback((): void => {
     if (feed.tail === 'more') loadMore()
-  }, [feed.tail, loadMore])
+    else if (feed.tail === 'exhausted' && discardedMore) loadMoreDiscarded()
+  }, [feed.tail, loadMore, loadMoreDiscarded, discardedMore])
 
   if (feed.loading && feed.rows.length === 0) {
     return (
@@ -292,20 +293,30 @@ const GridRow = memo(function GridRow(props: GridRowProps) {
   )
 })
 
-/** The end of the list: more is coming, that is all there is, or the client's
- *  own row ceiling stopped it — three different things, three different words. */
+/** The end of the list, with the unconfirmed read's failure ABOVE it: a failed
+ *  read must never hide "Load older" or the end-of-list word. */
 function Tail({ feed }: { readonly feed: EventsGalleryFeed }) {
   const { t } = useTranslation()
   const { colors } = useTheme()
-  if (feed.discardedFailed) {
-    // The unconfirmed read failed: say so, never let it pass for "none discarded".
-    return (
-      <Pressable onPress={feed.retry} accessibilityRole="button" style={styles.tail}>
-        <Text style={[styles.messageText, { color: colors.danger }]}>{t('v2.discard.readFailed')}</Text>
-        <Text style={[styles.tailAction, { color: colors.primary }]}>{t('common.retry')}</Text>
-      </Pressable>
-    )
-  }
+  return (
+    <View>
+      {feed.discardedFailed ? (
+        // Say so, never let it pass for "none discarded"; Retry re-runs only that read.
+        <Pressable onPress={feed.retryDiscarded} accessibilityRole="button" testID="discarded-failed" style={styles.tail}>
+          <Text style={[styles.messageText, { color: colors.danger }]}>{t('v2.discard.readFailed')}</Text>
+          <Text style={[styles.tailAction, { color: colors.primary }]}>{t('common.retry')}</Text>
+        </Pressable>
+      ) : null}
+      <TailBody feed={feed} />
+    </View>
+  )
+}
+
+/** More is coming, that is all there is, or the client's own row ceiling
+ *  stopped it — three different things, three different words. */
+function TailBody({ feed }: { readonly feed: EventsGalleryFeed }) {
+  const { t } = useTranslation()
+  const { colors } = useTheme()
   if (feed.loadingMore) {
     return (
       <View style={styles.tail} accessibilityLabel={t('v2.eventsCard.loadingMore')}>
@@ -321,6 +332,14 @@ function Tail({ feed }: { readonly feed: EventsGalleryFeed }) {
     )
   }
   if (feed.tail === 'exhausted') {
+    // The confirmed list is done; older unconfirmed rows are read only on request.
+    if (feed.discardedMore) {
+      return (
+        <Pressable onPress={feed.loadMoreDiscarded} accessibilityRole="button" testID="discarded-load-older" style={styles.tail}>
+          <Text style={[styles.tailAction, { color: colors.primary }]}>{t('v2.events.loadOlder')}</Text>
+        </Pressable>
+      )
+    }
     return (
       <View style={styles.tail}>
         <Text style={[styles.messageText, { color: colors.foregroundSubtle }]}>{t('v2.events.endOfList')}</Text>

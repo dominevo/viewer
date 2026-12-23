@@ -64,8 +64,8 @@ const ROWS: readonly EventsTrackRow[] = Array.from({ length: 500 }, (_, i) => ({
 }))
 
 const feed = (rows: readonly EventsTrackRow[]): EventsGalleryProps['feed'] => ({
-  rows, loading: false, loadingMore: false, error: null, discardedFailed: false, tail: 'exhausted', mode: 'feed', semanticLoading: false,
-  iconIds: new Map(), loadMore() {}, loadOlder() {}, refresh: async () => {}, retry() {},
+  rows, loading: false, loadingMore: false, error: null, discardedFailed: false, discardedMore: false, tail: 'exhausted', mode: 'feed', semanticLoading: false,
+  iconIds: new Map(), loadMore() {}, loadOlder() {}, refresh: async () => {}, retry() {}, loadMoreDiscarded() {}, retryDiscarded() {},
 })
 const galleryProps = (rows: readonly EventsTrackRow[]): EventsGalleryProps => ({
   feed: feed(rows), density: 'medium', anchorMs: NOW, dayOffset: 0, filtered: false, showAdminFlags: false, canAssignFaces: true,

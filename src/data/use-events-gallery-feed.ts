@@ -107,6 +107,8 @@ export interface EventsGalleryFeed {
   readonly error: string | null
   /** The unconfirmed read failed; the confirmed rows are unaffected. */
   readonly discardedFailed: boolean
+  /** Older unconfirmed rows can still be read (asked for, never walked on mount). */
+  readonly discardedMore: boolean
   readonly tail: FeedTailReason
   readonly mode: EventsGalleryMode
   readonly semanticLoading: boolean
@@ -116,6 +118,10 @@ export interface EventsGalleryFeed {
   readonly loadOlder: () => void
   readonly refresh: () => Promise<void>
   readonly retry: () => void
+  /** Ask for the next page of older unconfirmed rows. */
+  readonly loadMoreDiscarded: () => void
+  /** Re-run only the unconfirmed read; the confirmed feed is not touched. */
+  readonly retryDiscarded: () => void
 }
 
 const EMPTY_IDS: readonly number[] = []
@@ -250,6 +256,7 @@ export function useEventsGalleryFeed(query: EventsGalleryQuery): EventsGalleryFe
     nameById,
     confirmed: feedRows,
     tail: feed.tail,
+    screenActive,
   })
   const withDiscarded = useMemo(
     () => mergeDiscardedRows(feedRows, discarded.rows, feed.tail),
@@ -275,6 +282,7 @@ export function useEventsGalleryFeed(query: EventsGalleryQuery): EventsGalleryFe
     loadingMore: feed.loadingMore,
     error: feed.error,
     discardedFailed: discarded.failed,
+    discardedMore: discarded.hasMore,
     tail: feed.tail,
     mode: semanticActive ? 'semantic' : 'feed',
     semanticLoading: semanticActive && semantic.isFetching,
@@ -288,5 +296,7 @@ export function useEventsGalleryFeed(query: EventsGalleryQuery): EventsGalleryFe
       feed.retry()
       discarded.retry()
     },
+    loadMoreDiscarded: discarded.loadMore,
+    retryDiscarded: discarded.retry,
   }
 }
