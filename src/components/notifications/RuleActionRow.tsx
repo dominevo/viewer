@@ -29,6 +29,7 @@
  * not accept.
  */
 import React, { useState } from 'react'
+// ui-check-ok: inline Enabled / Snooze switches on the card's one control row; a ToggleRow is a layout change (pre-existing)
 import { Platform, Pressable, Switch, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { Pencil, Trash2 } from '../../lib/icons.js'
