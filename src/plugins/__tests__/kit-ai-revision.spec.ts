@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest'
+import type { AiShellFacts } from '../kit-ai-choice.js'
+import type { AiEngineSnapshot, AiHubEngineStatus } from '../kit-ai-engine.js'
+import { advanceAiRevision, AI_REVISION_START, aiFactsSignature } from '../kit-ai-revision.js'
+import { deviceReady, hubReady, languages } from './kit-ai-fakes.js'
+
+const DOWNLOADING: AiEngineSnapshot = { id: 'device-model', place: 'device', tasks: ['generate'], status: { state: 'preparing' } }
+const hub = (status: AiHubEngineStatus): AiEngineSnapshot => ({ id: 'hub', place: 'hub', tasks: ['generate', 'translate'], status })
+const SILENT_HUB = hub({ state: 'unknown' })
+
+const base: AiShellFacts = {
+  enabled: true,
+  engineChoice: 'automatic',
+  consent: { loaded: true, granted: [] },
+  engines: [DOWNLOADING, SILENT_HUB],
+}
+const started = advanceAiRevision(AI_REVISION_START, base)
+
+describe('revision', () => {
+  it('rises for the first facts', () => {
+    expect(started.revision).toBe(AI_REVISION_START.revision + 1)
+  })
+
+  it('does not rise when nothing changed, even with new objects in another order', () => {
+    const copy: AiShellFacts = { ...base, consent: { loaded: true, granted: [] }, engines: [{ ...SILENT_HUB }, { ...DOWNLOADING }] }
+    expect(advanceAiRevision(started, copy)).toBe(started)
+    expect(aiFactsSignature(copy)).toBe(aiFactsSignature(base))
+  })
+
+  it('does not rise when a reach that was already covered is agreed again in another order', () => {
+    const one = advanceAiRevision(started, { ...base, consent: { loaded: true, granted: ['device', 'hub-local'] } })
+    expect(advanceAiRevision(one, { ...base, consent: { loaded: true, granted: ['hub-local', 'device'] } })).toBe(one)
+  })
+
+  it.each<readonly [string, AiShellFacts]>([
+    ['a download ends', { ...base, engines: [{ id: 'device-model', place: 'device', tasks: ['generate'], status: deviceReady() }, SILENT_HUB] }],
+    ['consent is given', { ...base, consent: { loaded: true, granted: ['device'] } }],
+    ['the stored consent is not read yet', { ...base, consent: { loaded: false } }],
+    ['the hub answers', { ...base, engines: [DOWNLOADING, hub(hubReady())] }],
+    ['the hub connection drops', { ...base, engines: [DOWNLOADING, hub({ state: 'unavailable', reason: 'hub-unreachable' })] }],
+    ['the feature is switched off', { ...base, enabled: false }],
+    ['the engine choice changes', { ...base, engineChoice: 'hub' }],
+  ])('rises by one when %s', (_what, next) => {
+    expect(advanceAiRevision(started, next).revision).toBe(started.revision + 1)
+  })
+
+  it('sees a change inside a ready status: reach, limits, a capability, a language', () => {
+    const ready = (status: AiHubEngineStatus): AiShellFacts => ({ ...base, engines: [hub(status)] })
+    const at = advanceAiRevision(started, ready(hubReady('hub-local')))
+    expect(advanceAiRevision(at, ready(hubReady('hub-local')))).toBe(at)
+    const changed: readonly AiHubEngineStatus[] = [
+      hubReady('hub-cloud'),
+      hubReady('hub-local', { limits: { contextTokens: null, maxInputChars: 9, maxOutputChars: 9, maxBatch: 1 } }),
+      hubReady('hub-local', { capabilities: { structured: 'constrained', incremental: true, offline: false } }),
+      hubReady('hub-local', { languages: languages('de') }),
+      hubReady('hub-local', { languages: [{ tag: 'de', state: 'missing' }] }),
+      hubReady('hub-local', { oneRunAtATime: true }),
+    ]
+    const signatures = changed.map((status) => aiFactsSignature(ready(status)))
+    expect(new Set([at.signature, ...signatures]).size).toBe(changed.length + 1)
+    for (const status of changed) expect(advanceAiRevision(at, ready(status)).revision).toBe(at.revision + 1)
+  })
+})

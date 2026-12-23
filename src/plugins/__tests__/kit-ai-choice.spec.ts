@@ -1,0 +1,200 @@
+import { describe, expect, it } from 'vitest'
+import { chooseAiEngine, type AiChoiceFacts } from '../kit-ai-choice.js'
+import type { AiDeviceEngineStatus, AiEngineSnapshot, AiHubEngineStatus } from '../kit-ai-engine.js'
+import { aiLanguageMatches, aiLanguagesVerdict } from '../kit-ai-language.js'
+import type { AiRequirement } from '../kit-ai-types.js'
+import { CAPABILITIES, LIMITS, deviceReady, hubReady, languages } from './kit-ai-fakes.js'
+
+const model = (status: AiDeviceEngineStatus): AiEngineSnapshot => ({ id: 'device-model', place: 'device', tasks: ['generate'], status })
+const translator = (status: AiDeviceEngineStatus): AiEngineSnapshot => ({ id: 'device-translator', place: 'device', tasks: ['translate'], status })
+const hub = (status: AiHubEngineStatus): AiEngineSnapshot => ({ id: 'hub', place: 'hub', tasks: ['generate', 'translate'], status })
+
+const GENERATE_DE: AiRequirement = { task: 'generate', languages: ['de-DE'] }
+
+const facts = (over: Partial<AiChoiceFacts>): AiChoiceFacts => ({
+  enabled: true,
+  engineChoice: 'automatic',
+  consent: { loaded: true, granted: ['hub-cloud'] },
+  engines: [hub(hubReady()), model(deviceReady())],
+  requirement: GENERATE_DE,
+  ...over,
+})
+
+describe('language matching', () => {
+  it('matches on the primary subtag, in both directions', () => {
+    expect(aiLanguageMatches('de-DE', 'de')).toBe(true)
+    expect(aiLanguageMatches('de', 'de-AT')).toBe(true)
+    expect(aiLanguageMatches('de_CH', 'DE')).toBe(true)
+    expect(aiLanguageMatches('de', 'nl')).toBe(false)
+  })
+
+  it('keeps the two written forms of Chinese apart', () => {
+    expect(aiLanguageMatches('zh-Hans', 'zh-Hant')).toBe(false)
+    expect(aiLanguageMatches('zh-Hant-HK', 'zh-Hant')).toBe(true)
+    expect(aiLanguageMatches('zh-TW', 'zh-Hant')).toBe(true)
+    expect(aiLanguageMatches('zh-TW', 'zh-Hans')).toBe(false)
+    expect(aiLanguageMatches('zh-CN', 'zh-Hans')).toBe(true)
+    expect(aiLanguageMatches('zh', 'zh-Hans')).toBe(true)
+    expect(aiLanguageMatches('zh', 'zh-Hant')).toBe(false)
+  })
+
+  it('matches nothing that is not a tag', () => {
+    expect(aiLanguageMatches('', 'de')).toBe(false)
+    expect(aiLanguageMatches('a whole sentence', 'a whole sentence')).toBe(false)
+  })
+
+  it('answers the verdict of the worst language, from the best entry of each', () => {
+    const offered = [
+      { tag: 'de-DE', state: 'missing' as const },
+      { tag: 'de-AT', state: 'ready' as const },
+      { tag: 'it', state: 'preparing' as const },
+      { tag: 'fr', state: 'missing' as const },
+    ]
+    expect(aiLanguagesVerdict(['de'], offered)).toBe('ready')
+    expect(aiLanguagesVerdict(['de', 'it'], offered)).toBe('preparing')
+    expect(aiLanguagesVerdict(['de', 'it', 'fr'], offered)).toBe('missing')
+    expect(aiLanguagesVerdict(['de', 'pl', 'fr'], offered)).toBe('not-supported')
+    expect(aiLanguagesVerdict([], offered)).toBe('ready')
+  })
+})
+
+describe('engine choice: the person and the app', () => {
+  it('automatic takes the device first, whatever the order the engines are listed in', () => {
+    const choice = chooseAiEngine(facts({}))
+    expect(choice.chosen?.id).toBe('device-model')
+    expect(choice.availability).toEqual({ state: 'available', reach: 'device', limits: LIMITS, capabilities: CAPABILITIES })
+  })
+
+  it('automatic takes the hub when the device cannot serve', () => {
+    const choice = chooseAiEngine(facts({ engines: [model({ state: 'unavailable', reason: 'device-not-eligible' }), hub(hubReady('hub-cloud'))] }))
+    expect(choice.chosen?.id).toBe('hub')
+    expect(choice.availability).toMatchObject({ state: 'available', reach: 'hub-cloud' })
+  })
+
+  it('"only this device" never takes the hub, and says why the device cannot', () => {
+    const choice = chooseAiEngine(facts({ engineChoice: 'device', engines: [model({ state: 'unavailable', reason: 'system-setting-off' }), hub(hubReady())] }))
+    expect(choice.chosen).toBeNull()
+    expect(choice.availability).toEqual({ state: 'unavailable', reason: 'system-setting-off' })
+  })
+
+  it('"hub" never takes the device', () => {
+    const ready = chooseAiEngine(facts({ engineChoice: 'hub' }))
+    expect(ready.chosen?.id).toBe('hub')
+    const down = chooseAiEngine(facts({ engineChoice: 'hub', engines: [model(deviceReady()), hub({ state: 'unavailable', reason: 'hub-unreachable' })] }))
+    expect(down.availability).toEqual({ state: 'unavailable', reason: 'hub-unreachable' })
+  })
+
+  it('an app that says device-only never gets the hub', () => {
+    const requirement: AiRequirement = { ...GENERATE_DE, reach: 'device-only' }
+    const choice = chooseAiEngine(facts({ requirement, engines: [model({ state: 'unavailable', reason: 'device-not-eligible' }), hub(hubReady())] }))
+    expect(choice.availability).toEqual({ state: 'unavailable', reason: 'device-not-eligible' })
+  })
+
+  it('answers excluded-by-choice when the person picked the hub and the app allows the device only', () => {
+    const requirement: AiRequirement = { ...GENERATE_DE, reach: 'device-only' }
+    expect(chooseAiEngine(facts({ engineChoice: 'hub', requirement })).availability).toEqual({ state: 'unavailable', reason: 'excluded-by-choice' })
+  })
+
+  it('answers switched-off before anything else', () => {
+    const requirement: AiRequirement = { ...GENERATE_DE, reach: 'device-only' }
+    const choice = chooseAiEngine(facts({ enabled: false, engineChoice: 'hub', requirement, consent: { loaded: false } }))
+    expect(choice).toEqual({ availability: { state: 'unavailable', reason: 'switched-off' }, chosen: null })
+  })
+
+  it('answers not-supported when no engine serves the task where it is allowed', () => {
+    const requirement: AiRequirement = { task: 'translate', from: 'it', to: 'de' }
+    expect(chooseAiEngine(facts({ engineChoice: 'device', requirement })).availability).toEqual({ state: 'unavailable', reason: 'not-supported' })
+    expect(chooseAiEngine(facts({ engines: [] })).availability).toEqual({ state: 'unavailable', reason: 'not-supported' })
+  })
+
+  it('serves translate from the translation engine, not from the device model', () => {
+    const requirement: AiRequirement = { task: 'translate', from: 'it-IT', to: 'de-DE' }
+    const engines = [model(deviceReady()), translator(deviceReady({ languages: languages('it', 'de') })), hub(hubReady())]
+    expect(chooseAiEngine(facts({ requirement, engines })).chosen?.id).toBe('device-translator')
+  })
+})
+
+describe('engine choice: consent', () => {
+  it('fixes the engine and asks when its reach is not agreed', () => {
+    const choice = chooseAiEngine(facts({ consent: { loaded: true, granted: [] } }))
+    expect(choice.availability).toEqual({ state: 'consent-needed', reach: 'device' })
+    expect(choice.chosen?.id).toBe('device-model')
+  })
+
+  it('asks again when the hub reaches further than what was agreed', () => {
+    const engines = [model({ state: 'unavailable', reason: 'device-not-eligible' }), hub(hubReady('hub-cloud'))]
+    const choice = chooseAiEngine(facts({ engines, consent: { loaded: true, granted: ['hub-local'] } }))
+    expect(choice.availability).toEqual({ state: 'consent-needed', reach: 'hub-cloud' })
+  })
+
+  it('is unknown while the stored consent has not been read', () => {
+    expect(chooseAiEngine(facts({ consent: { loaded: false } })).availability).toEqual({ state: 'unknown' })
+  })
+})
+
+describe('engine choice: languages', () => {
+  it('a device engine that declares no languages does not serve the request, and the hub takes it', () => {
+    const engines = [model(deviceReady({ languages: null })), hub(hubReady())]
+    expect(chooseAiEngine(facts({ engines })).chosen?.id).toBe('hub')
+    expect(chooseAiEngine(facts({ engines, engineChoice: 'device' })).availability).toEqual({ state: 'unavailable', reason: 'language-not-supported' })
+  })
+
+  it('a hub that declares no languages is not restricted; one that declares them is matched', () => {
+    const only = (status: AiHubEngineStatus) => chooseAiEngine(facts({ engineChoice: 'hub', engines: [hub(status)] })).availability
+    expect(only(hubReady('hub-local', { languages: null })).state).toBe('available')
+    expect(only(hubReady('hub-local', { languages: languages('de') })).state).toBe('available')
+    expect(only(hubReady('hub-local', { languages: languages('it', 'en') }))).toEqual({ state: 'unavailable', reason: 'language-not-supported' })
+  })
+
+  it('needs every language of a generate request, and both of a translate', () => {
+    const engines = [model(deviceReady({ languages: languages('de', 'en') }))]
+    const both: AiRequirement = { task: 'generate', languages: ['de', 'it'] }
+    expect(chooseAiEngine(facts({ engines, requirement: both })).availability).toEqual({ state: 'unavailable', reason: 'language-not-supported' })
+    const pair: AiRequirement = { task: 'translate', from: 'it', to: 'de' }
+    const translators = [translator(deviceReady({ languages: languages('de', 'en') }))]
+    expect(chooseAiEngine(facts({ engines: translators, requirement: pair })).availability).toEqual({ state: 'unavailable', reason: 'language-not-supported' })
+  })
+
+  it('tells a language that is not downloaded from one that is downloading', () => {
+    const withState = (state: 'missing' | 'preparing') => chooseAiEngine(facts({ engines: [model(deviceReady({ languages: [{ tag: 'de', state }] }))] })).availability
+    expect(withState('missing')).toEqual({ state: 'unavailable', reason: 'language-missing' })
+    expect(withState('preparing')).toEqual({ state: 'preparing', reach: 'device' })
+  })
+
+  it('does not hand a Traditional Chinese request to an engine that declares Simplified', () => {
+    const engines = [model(deviceReady({ languages: languages('zh-Hans') }))]
+    const requirement: AiRequirement = { task: 'generate', languages: ['zh-Hant'] }
+    expect(chooseAiEngine(facts({ engines, requirement })).availability).toEqual({ state: 'unavailable', reason: 'language-not-supported' })
+  })
+})
+
+describe('engine choice: not ready and not known', () => {
+  it('an engine that has not answered is unknown, never unavailable', () => {
+    expect(chooseAiEngine(facts({ engines: [model({ state: 'unknown' })] })).availability).toEqual({ state: 'unknown' })
+    const hubSilent = [model({ state: 'unavailable', reason: 'device-not-eligible' }), hub({ state: 'unknown' })]
+    expect(chooseAiEngine(facts({ engines: hubSilent })).availability).toEqual({ state: 'unknown' })
+  })
+
+  it('does not take the hub while the device has not answered: device first', () => {
+    const choice = chooseAiEngine(facts({ engines: [model({ state: 'unknown' }), hub(hubReady())] }))
+    expect(choice).toEqual({ availability: { state: 'unknown' }, chosen: null })
+  })
+
+  it('takes the hub while the device model is still downloading, and says preparing when there is no hub', () => {
+    const preparing = model({ state: 'preparing' })
+    expect(chooseAiEngine(facts({ engines: [preparing, hub(hubReady())] })).chosen?.id).toBe('hub')
+    const noHub = [preparing, hub({ state: 'unavailable', reason: 'hub-not-configured' })]
+    expect(chooseAiEngine(facts({ engines: noHub })).availability).toEqual({ state: 'preparing', reach: 'device' })
+  })
+
+  it('when nothing serves, gives the reason with the nearest next step', () => {
+    const reasonOf = (device: AiDeviceEngineStatus, hubStatus: AiHubEngineStatus) => chooseAiEngine(facts({ engines: [model(device), hub(hubStatus)] })).availability
+    const notEligible: AiDeviceEngineStatus = { state: 'unavailable', reason: 'device-not-eligible' }
+    expect(reasonOf(notEligible, { state: 'unavailable', reason: 'hub-not-permitted' })).toEqual({ state: 'unavailable', reason: 'hub-not-permitted' })
+    expect(reasonOf(notEligible, { state: 'unavailable', reason: 'not-supported' })).toEqual({ state: 'unavailable', reason: 'device-not-eligible' })
+    expect(reasonOf({ state: 'unavailable', reason: 'system-setting-off' }, { state: 'unavailable', reason: 'hub-not-configured' })).toEqual({
+      state: 'unavailable',
+      reason: 'system-setting-off',
+    })
+  })
+})

@@ -1,0 +1,153 @@
+/**
+ * kit-ai-choice — which engine serves a requirement, and what the app is told (planning#1520). Pure: facts in,
+ * one answer out.
+ *
+ * - The person picks: automatic (device first, then the hub), only this device, or the hub. The app may narrow to
+ *   `device-only`; it never widens.
+ * - The answer names ONE engine or none. The runner fixes it before a run starts: a device run that fails or is
+ *   refused ends there and is never sent to the hub (`kit-ai-run.ts`).
+ * - Candidates are tried in order and the first that can serve is taken. One that is still downloading is passed
+ *   over. One that has NOT ANSWERED stops the walk: the answer is `unknown`, because taking the hub while the device
+ *   may be ready would break "device first", and `unknown` is never drawn as "not available".
+ * - A device engine serves only languages it declares. A hub that declares none is not restricted here: its model
+ *   decides, and the hub answers for it.
+ * - Consent is checked last, for the engine that was picked. A missing consent never moves the choice to another
+ *   engine.
+ */
+import { consentCovers, type AiConsentState } from './kit-ai-consent.js'
+import type { AiEngineId, AiEngineLanguage, AiEnginePlace, AiEngineSnapshot } from './kit-ai-engine.js'
+import { aiLanguagesVerdict } from './kit-ai-language.js'
+import type {
+  AiAvailability,
+  AiCapabilities,
+  AiEngineChoice,
+  AiLimits,
+  AiReach,
+  AiReachLimit,
+  AiRequirement,
+  AiUnavailableReason,
+} from './kit-ai-types.js'
+
+/** What the person set, and what they agreed to. */
+export interface AiShellSettings {
+  /** The person's AI switch for this app. */
+  readonly enabled: boolean
+  readonly engineChoice: AiEngineChoice
+  readonly consent: AiConsentState
+}
+
+/** What the shell knows, whatever is asked. The revision counter watches exactly this. */
+export interface AiShellFacts extends AiShellSettings {
+  readonly engines: readonly AiEngineSnapshot[]
+}
+
+export interface AiChoiceFacts extends AiShellFacts {
+  readonly requirement: AiRequirement
+}
+
+/** The engine a run would use, with what the runner needs from its status. */
+export interface AiChosenEngine {
+  readonly id: AiEngineId
+  readonly reach: AiReach
+  readonly limits: AiLimits
+  readonly capabilities: AiCapabilities
+  readonly oneRunAtATime: boolean
+}
+
+export interface AiChoice {
+  readonly availability: AiAvailability
+  /** Set when an engine is fixed, also while its consent is missing; `null` otherwise. */
+  readonly chosen: AiChosenEngine | null
+}
+
+interface Usable {
+  readonly kind: 'usable'
+  readonly chosen: AiChosenEngine
+}
+interface Preparing {
+  readonly kind: 'preparing'
+}
+interface NotAnswered {
+  readonly kind: 'unknown'
+}
+interface Cannot {
+  readonly kind: 'unavailable'
+  readonly reason: AiUnavailableReason
+}
+type Verdict = Usable | Preparing | NotAnswered | Cannot
+
+/**
+ * When several engines cannot serve, the one reason shown: the first in this list. What the person can act on
+ * comes before what an administrator must do, and "no engine at all" comes last.
+ */
+const REASON_ORDER: readonly AiUnavailableReason[] = [
+  'language-missing',
+  'system-setting-off',
+  'hub-unreachable',
+  'hub-not-permitted',
+  'hub-not-configured',
+  'language-not-supported',
+  'device-not-eligible',
+  'not-supported',
+]
+
+const PLACE_ORDER: readonly AiEnginePlace[] = ['device', 'hub']
+
+function allowedPlaces(engineChoice: AiEngineChoice, limit: AiReachLimit): readonly AiEnginePlace[] {
+  return PLACE_ORDER.filter((place) => (place === 'device' ? engineChoice !== 'hub' : engineChoice !== 'device' && limit !== 'device-only'))
+}
+
+function wantedLanguages(requirement: AiRequirement): readonly string[] {
+  return requirement.task === 'generate' ? requirement.languages : [requirement.from, requirement.to]
+}
+
+function languageVerdict(place: AiEnginePlace, declared: readonly AiEngineLanguage[] | null, wanted: readonly string[]): Verdict | null {
+  if (declared === null) return place === 'device' ? { kind: 'unavailable', reason: 'language-not-supported' } : null
+  const verdict = aiLanguagesVerdict(wanted, declared)
+  if (verdict === 'not-supported') return { kind: 'unavailable', reason: 'language-not-supported' }
+  if (verdict === 'missing') return { kind: 'unavailable', reason: 'language-missing' }
+  if (verdict === 'preparing') return { kind: 'preparing' }
+  return null
+}
+
+function verdictOf(engine: AiEngineSnapshot, requirement: AiRequirement): Verdict {
+  const { status } = engine
+  if (status.state === 'unknown') return { kind: 'unknown' }
+  if (status.state === 'preparing') return { kind: 'preparing' }
+  if (status.state === 'unavailable') return { kind: 'unavailable', reason: status.reason }
+  const language = languageVerdict(engine.place, status.languages, wantedLanguages(requirement))
+  if (language !== null) return language
+  return {
+    kind: 'usable',
+    chosen: { id: engine.id, reach: status.reach, limits: status.limits, capabilities: status.capabilities, oneRunAtATime: status.oneRunAtATime },
+  }
+}
+
+const none = (availability: AiAvailability): AiChoice => ({ availability, chosen: null })
+const unavailable = (reason: AiUnavailableReason): AiChoice => none({ state: 'unavailable', reason })
+
+function withConsent(chosen: AiChosenEngine, consent: AiConsentState): AiChoice {
+  if (!consent.loaded) return none({ state: 'unknown' })
+  if (!consentCovers(consent.granted, chosen.reach)) return { availability: { state: 'consent-needed', reach: chosen.reach }, chosen }
+  return { availability: { state: 'available', reach: chosen.reach, limits: chosen.limits, capabilities: chosen.capabilities }, chosen }
+}
+
+export function chooseAiEngine(facts: AiChoiceFacts): AiChoice {
+  if (!facts.enabled) return unavailable('switched-off')
+  const { requirement } = facts
+  const places = allowedPlaces(facts.engineChoice, requirement.reach ?? 'any')
+  if (places.length === 0) return unavailable('excluded-by-choice')
+  const candidates = places.flatMap((place) => facts.engines.filter((engine) => engine.place === place && engine.tasks.includes(requirement.task)))
+
+  let reasons: readonly AiUnavailableReason[] = []
+  let preparing = false
+  for (const engine of candidates) {
+    const verdict = verdictOf(engine, requirement)
+    if (verdict.kind === 'usable') return withConsent(verdict.chosen, facts.consent)
+    if (verdict.kind === 'unknown') return none({ state: 'unknown' })
+    if (verdict.kind === 'preparing') preparing = true
+    else reasons = [...reasons, verdict.reason]
+  }
+  if (preparing) return none({ state: 'preparing', reach: 'device' })
+  return unavailable(REASON_ORDER.find((reason) => reasons.includes(reason)) ?? 'not-supported')
+}
