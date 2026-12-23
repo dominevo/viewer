@@ -632,6 +632,7 @@ useSpeechInput(): {
 - iOS input cannot tell "model missing" from "never supported": it answers `not-supported`, never `language-missing`. Output and Android input can.
 - `not-allowed` from the recognizer with the microphone granted is `not-supported` on iOS (on-device recognition unavailable) and `error` on Android.
 - Voice `quality` is best effort; a premium voice is reported as `enhanced`. With no `voiceId`, `speak` takes the best voice of the exact region, else of the language: premium, enhanced, ordinary, then synthetic and novelty voices. A voice list can be empty while the engine starts; it is read once more before output says `not-supported`.
+- Every `speak` leaves one line in the app log (scope `speech`, sent to the hub at `info`): the voice that spoke, why that one, the status and its reason, the text's length and never the text. The voices installed for a language are written when that list changes.
 - Recognition is on the device only. Android below 13 (API 33) answers `not-supported`: there the system may use the network. `hints` bias recognition on iOS and are ignored on Android; a hint never forces a match.
 
 **`busy`**: a live view or grid with sound, an intercom call, a call, the walkie, or a video with sound owns the audio. Speech never takes it, and a claim that appears while speaking or listening stops it at once (`busy`) and leaves the audio session to the new owner. A ringing, unanswered call has no signal yet. `recognizeOnce` stops the app's own speech first; `speak` while a recognition runs is `busy`.

@@ -110,6 +110,10 @@ const ALWAYS_SHIP_SCOPES: ReadonlySet<string> = new Set([
   // launch verdict gated on verbose would not have existed. See
   // `lib/crash-record.ts`.
   'crash',
+  // Which voice read a text aloud and why that one, or why nothing was spoken (planning#1466): one line per
+  // `speak`, plus the installed voices of a language when that list changes. The report it answers ("the app
+  // speaks with another voice than the system") is filed with debug mode off. See `plugins/kit-speech-log.ts`.
+  'speech',
   // The watch diagnostics probe (planning#1242): the operator runs it once on a real watch and reads the answer
   // from the hub, debug mode or not. A few lines per run (one per probe result), nothing continuous.
   'watch:probe',

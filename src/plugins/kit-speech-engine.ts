@@ -21,6 +21,8 @@ import type {
   ExpoSpeechRecognitionResultEvent,
 } from 'expo-speech-recognition'
 import {
+  chooseVoice,
+  normalizeSpeechRate,
   speakOptions,
   speakWatchdogMs,
   outputAvailability,
@@ -30,7 +32,9 @@ import {
   type SpeechOutputAvailability,
   type SpeechPlatform,
   type SpeechVoice,
+  type VoiceChoice,
 } from './kit-speech-output-model.js'
+import type { SpeakEndReason, SpeechLog } from './kit-speech-log.js'
 import {
   heardFrom,
   inputAvailability,
@@ -87,6 +91,8 @@ export type SpeechOwner = object
 export interface SpeechClock {
   /** Runs `run` after `ms`; the returned function cancels it. */
   after(run: () => void, ms: number): () => void
+  /** Milliseconds on a clock that only durations are read from. */
+  now(): number
 }
 
 export interface SpeechEngineDeps {
@@ -97,7 +103,7 @@ export interface SpeechEngineDeps {
   readonly speechPackage: () => SpeechPackage | null
   readonly recognitionPackage: () => RecognitionPackage | null
   readonly support: SpeechSupport
-  readonly owners: Pick<AudioOwners, 'isBusy' | 'subscribe'>
+  readonly owners: Pick<AudioOwners, 'isBusy' | 'held' | 'subscribe'>
   /**
    * Whether the walkie holds the audio right now, read from its native phase: the walkie configures its session
    * before its phase event (and so its registry claim) reaches JS. Never throws and never waits; false when it cannot say.
@@ -107,6 +113,8 @@ export interface SpeechEngineDeps {
   readonly configureForPlayback: () => Promise<void>
   readonly clock: SpeechClock
   readonly warn: (message: string, detail?: unknown) => void
+  /** One line per `speak` and the installed voices when they change (`kit-speech-log.ts`). */
+  readonly speechLog: SpeechLog
 }
 
 export interface SpeakInput {
@@ -170,7 +178,16 @@ function primaryLanguage(tag: string): string {
 
 /** One output run: settles once, whatever the callbacks, the watchdog and the registry do afterwards. */
 interface SpeakRun {
-  settle(status: SpeakStatus): void
+  settle(status: SpeakStatus, reason: SpeakEndReason): void
+}
+
+/** How one `speak` ended, with what the log line needs. */
+interface SpeakOutcome {
+  readonly status: SpeakStatus
+  readonly reason: SpeakEndReason
+  /** `null` when it ended before the voices were read. */
+  readonly choice: VoiceChoice | null
+  readonly heldBy?: string
 }
 
 /** One recognition run; `settle` restores the session unless `interrupted` (a new owner holds it). */
@@ -186,6 +203,8 @@ export function createSpeechEngine(deps: SpeechEngineDeps): SpeechEngine {
   /** Counts `speak` calls: an older call that finds a newer number gives up with `stopped`. */
   let speakGeneration = 0
   let speakOwner: SpeechOwner | undefined
+  /** What moved `speakGeneration` last: a call that finds a newer number names it as its reason. */
+  let generationMovedBy: 'replaced' | 'stop-called' = 'replaced'
   /** Runs that settled before the package said `end`: that event is still on its way. */
   const draining = new Set<Promise<void>>()
 
@@ -193,6 +212,12 @@ export function createSpeechEngine(deps: SpeechEngineDeps): SpeechEngine {
 
   /** The registry, or a walkie that already took the session and whose claim has not reached JS yet. */
   const audioHeld = (): boolean => deps.owners.isBusy() || deps.walkieHoldsAudio()
+
+  /** Who holds the audio, for the log: the claimed kinds, or the walkie whose claim has not reached JS yet. */
+  const heldBy = (): string => {
+    const kinds = deps.owners.held()
+    return kinds.length > 0 ? kinds.join(',') : deps.walkieHoldsAudio() ? 'walkie-unclaimed' : 'nobody'
+  }
 
   const isIdle = (): boolean => speaking === null && recognizing === null
 
@@ -228,6 +253,7 @@ export function createSpeechEngine(deps: SpeechEngineDeps): SpeechEngine {
     if (pkg === null) return []
     try {
       const { voices } = await readVoices(pkg)
+      deps.speechLog.voices(language, voices)
       const wanted = primaryLanguage(language)
       return voices.filter((v) => primaryLanguage(v.language) === wanted).map(toSpeechVoice)
     } catch (error) {
@@ -241,29 +267,61 @@ export function createSpeechEngine(deps: SpeechEngineDeps): SpeechEngine {
   }
 
   async function speak(input: SpeakInput, owner?: SpeechOwner): Promise<SpeakStatus> {
+    const startedAt = deps.clock.now()
+    const outcome = await runSpeak(input, owner)
+    deps.speechLog.speak({
+      status: outcome.status,
+      reason: outcome.reason,
+      language: input.language,
+      voiceId: input.voiceId,
+      choice: outcome.choice,
+      rate: normalizeSpeechRate(input.rate),
+      textLength: input.text.trim().length,
+      durationMs: deps.clock.now() - startedAt,
+      ...(outcome.heldBy === undefined ? {} : { heldBy: outcome.heldBy }),
+    })
+    return outcome.status
+  }
+
+  /** Why a start is refused right now, or null. */
+  function busyOutcome(choice: VoiceChoice | null): SpeakOutcome | null {
+    if (recognizing !== null) return { status: 'busy', reason: 'recognizing', choice }
+    if (audioHeld()) return { status: 'busy', reason: 'audio-held', choice, heldBy: heldBy() }
+    return null
+  }
+
+  async function runSpeak(input: SpeakInput, owner?: SpeechOwner): Promise<SpeakOutcome> {
+    const refused = (reason: SpeakEndReason, choice: VoiceChoice | null = null): SpeakOutcome => ({ status: 'error', reason, choice })
+    const replaced = (choice: VoiceChoice | null = null): SpeakOutcome => ({ status: 'stopped', reason: generationMovedBy, choice })
     const pkg = deps.speechPackage()
-    if (pkg === null) return 'error'
+    if (pkg === null) return refused('no-engine')
     const text = input.text.trim()
     const limit = Math.min(MAX_SPEAK_CHARS, pkg.maxSpeechInputLength ?? MAX_SPEAK_CHARS)
-    if (text === '' || text.length > limit || input.language.trim() === '') return 'error'
-    if (recognizing !== null || audioHeld()) return 'busy'
+    if (text === '') return refused('empty-text')
+    if (text.length > limit) return refused('text-too-long')
+    if (input.language.trim() === '') return refused('no-language')
+    const busyAtStart = busyOutcome(null)
+    if (busyAtStart !== null) return busyAtStart
 
     const generation = ++speakGeneration
+    generationMovedBy = 'replaced'
     speakOwner = owner
     // A second speak stops the first, which resolves `stopped` exactly once.
-    speaking?.settle('stopped')
+    speaking?.settle('stopped', 'replaced')
     await stopPackageSpeech(pkg)
-    if (generation !== speakGeneration) return 'stopped'
+    if (generation !== speakGeneration) return replaced()
 
     let voices: readonly PackageVoice[]
     try {
       voices = (await readVoices(pkg)).voices
     } catch (error) {
       deps.warn('[speech] voices failed before speak', error)
-      return 'error'
+      return refused('voices-failed')
     }
-    if (generation !== speakGeneration) return 'stopped'
-    if (input.voiceId !== undefined && !voices.some((v) => v.identifier === input.voiceId)) return 'error'
+    deps.speechLog.voices(input.language, voices)
+    const choice = chooseVoice(voices, input.language, input.voiceId)
+    if (generation !== speakGeneration) return replaced(choice)
+    if (input.voiceId !== undefined && choice.voice === null) return refused('unknown-voice', choice)
 
     if (deps.platform === 'ios') {
       // Audible with the silent switch on; Android must not run this (it forces the speakerphone).
@@ -272,49 +330,49 @@ export function createSpeechEngine(deps: SpeechEngineDeps): SpeechEngine {
       } catch (error) {
         deps.warn('[speech] playback session failed', error)
       }
-      if (generation !== speakGeneration) return 'stopped'
+      if (generation !== speakGeneration) return replaced(choice)
     }
     // The registry may have changed while the awaits above ran.
-    if (recognizing !== null || audioHeld()) return 'busy'
+    const busyNow = busyOutcome(choice)
+    if (busyNow !== null) return busyNow
 
     const options = speakOptions(deps.platform, input.language, input.rate, voices)
-    return new Promise<SpeakStatus>((resolve) => {
+    return new Promise<SpeakOutcome>((resolve) => {
       let done = false
       let cancelWatchdog: () => void = () => undefined
       let unsubscribe: () => void = () => undefined
-      const run: SpeakRun = {
-        settle(status) {
-          if (done) return
-          done = true
-          cancelWatchdog()
-          unsubscribe()
-          if (speaking === run) speaking = null
-          resolve(status)
-        },
+      const end = (status: SpeakStatus, reason: SpeakEndReason, held?: string): void => {
+        if (done) return
+        done = true
+        cancelWatchdog()
+        unsubscribe()
+        if (speaking === run) speaking = null
+        resolve({ status, reason, choice, ...(held === undefined ? {} : { heldBy: held }) })
       }
+      const run: SpeakRun = { settle: (status, reason) => end(status, reason) }
       speaking = run
       unsubscribe = deps.owners.subscribe(() => {
         if (!deps.owners.isBusy()) return
         // A new owner holds the audio: stop at once and leave the session to it.
-        run.settle('busy')
+        end('busy', 'audio-taken', heldBy())
         void stopPackageSpeech(pkg)
       })
       cancelWatchdog = deps.clock.after(() => {
         deps.warn('[speech] speak gave no callback; ending it')
-        run.settle('error')
+        end('error', 'watchdog')
         void stopPackageSpeech(pkg)
       }, speakWatchdogMs(text, options.rate))
       try {
         pkg.speak(text, {
           ...options,
           ...(input.voiceId === undefined ? {} : { voice: input.voiceId }),
-          onDone: () => run.settle('done'),
-          onStopped: () => run.settle('stopped'),
-          onError: () => run.settle('error'),
+          onDone: () => end('done', 'finished'),
+          onStopped: () => end('stopped', 'system-stopped'),
+          onError: () => end('error', 'system-error'),
         })
       } catch (error) {
         deps.warn('[speech] speak threw', error)
-        run.settle('error')
+        end('error', 'speak-threw')
       }
     })
   }
@@ -322,7 +380,8 @@ export function createSpeechEngine(deps: SpeechEngineDeps): SpeechEngine {
   function stop(owner?: SpeechOwner): void {
     if (owner !== undefined && speakOwner !== owner) return
     speakGeneration++
-    speaking?.settle('stopped')
+    generationMovedBy = 'stop-called'
+    speaking?.settle('stopped', 'stop-called')
     const pkg = deps.speechPackage()
     if (pkg !== null) void stopPackageSpeech(pkg)
   }

@@ -26,6 +26,8 @@ import {
   type SpeechOwner,
 } from './kit-speech-engine.js'
 import { browserSynthesis, createWebSpeechOutput, type WebSpeechOutput } from './kit-speech-web.js'
+import { createSpeechLog, type SpeechLog } from './kit-speech-log.js'
+import { normalizeSpeechRate } from './kit-speech-output-model.js'
 import type { SpeakStatus, SpeechAvailability, SpeechOutputAvailability, SpeechVoice } from './kit-speech-output-model.js'
 import type { SpeechInputAvailability } from './kit-speech-input-model.js'
 import { useKitFrameActive } from './kit-frame.js'
@@ -58,6 +60,33 @@ const clock = {
     const handle = setTimeout(run, ms)
     return () => clearTimeout(handle)
   },
+  now: () => Date.now(),
+}
+
+let speechLogCell: SpeechLog | null = null
+
+/** One log for the engine, the browser output and the hooks, so the installed-voices line is written once per change. */
+function speechLog(): SpeechLog {
+  speechLogCell ??= createSpeechLog(
+    Platform.OS === 'web' ? 'web' : Platform.OS === 'ios' ? 'ios' : 'android',
+    (message, data) => log.info('speech', message, data),
+  )
+  return speechLogCell
+}
+
+/** A hidden app makes no sound; the refusal is written like every other end of a `speak`. */
+function refuseHidden(input: SpeakInput): SpeakStatus {
+  speechLog().speak({
+    status: 'stopped',
+    reason: 'frame-hidden',
+    language: input.language,
+    voiceId: input.voiceId,
+    choice: null,
+    rate: normalizeSpeechRate(input.rate),
+    textLength: input.text.trim().length,
+    durationMs: 0,
+  })
+  return 'stopped'
 }
 
 let engine: SpeechEngine | null = null
@@ -75,7 +104,8 @@ function nativeEngine(): SpeechEngine {
     walkieHoldsAudio: walkieHoldsAudioNow,
     configureForPlayback,
     clock,
-    warn: (message, detail) => log.warn('speech', message, { detail }),
+    warn: (message, detail) => log.warn('speech', message, { detail: detail instanceof Error ? `${detail.name}: ${detail.message}` : detail }),
+    speechLog: speechLog(),
   })
   return engine
 }
@@ -84,7 +114,7 @@ let webOutput: WebSpeechOutput | null = null
 
 function output(): WebSpeechOutput {
   if (Platform.OS === 'web') {
-    webOutput ??= createWebSpeechOutput(browserSynthesis(), audioOwners, clock)
+    webOutput ??= createWebSpeechOutput(browserSynthesis(), audioOwners, clock, speechLog())
     return webOutput
   }
   const native = nativeEngine()
@@ -149,8 +179,7 @@ export function useSpeechOutput(): KitSpeechOutput {
       revision,
       availability: (language) => output().availability(language),
       voices: (language) => output().voices(language),
-      // A hidden app makes no sound.
-      speak: async (input) => (cell.isActive() ? output().speak(input, owner) : 'stopped'),
+      speak: async (input) => (cell.isActive() ? output().speak(input, owner) : refuseHidden(input)),
       stop: () => stopOutput(owner),
     }),
     [revision, cell, owner],

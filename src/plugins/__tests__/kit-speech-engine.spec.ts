@@ -12,7 +12,8 @@ import {
   type SpeechPackageOptions,
 } from '../kit-speech-engine.js'
 import type { PackageVoice, SpeechPlatform } from '../kit-speech-output-model.js'
-import { fakeClock, flush } from './kit-speech-fakes.js'
+import { createSpeechLog } from '../kit-speech-log.js'
+import { fakeClock, flush, type LoggedLine } from './kit-speech-fakes.js'
 
 const VOICES: readonly PackageVoice[] = [
   { identifier: 'de-voice', name: 'Anna', quality: 'Enhanced', language: 'de-DE' },
@@ -23,6 +24,7 @@ interface Harness {
   readonly engine: SpeechEngine
   readonly owners: ReturnType<typeof createAudioOwners>
   readonly clock: ReturnType<typeof fakeClock>
+  readonly lines: LoggedLine[]
   readonly speech: { calls: { text: string; options: SpeechPackageOptions }[]; stop: ReturnType<typeof vi.fn>; voiceReads: number }
   readonly rec: RecPackage
   readonly playback: ReturnType<typeof vi.fn>
@@ -112,6 +114,7 @@ function harness(options: Options = {}): Harness {
   const owners = createAudioOwners()
   const clock = fakeClock()
   const log: string[] = []
+  const lines: LoggedLine[] = []
   const walkie = { holding: false }
   const speech = { calls: [] as { text: string; options: SpeechPackageOptions }[], stop: vi.fn(() => Promise.resolve()), voiceReads: 0 }
   const speechPkg: SpeechPackage = {
@@ -144,8 +147,9 @@ function harness(options: Options = {}): Harness {
     configureForPlayback: playback,
     clock,
     warn: (m) => log.push(m),
+    speechLog: createSpeechLog(platform, (message, data) => lines.push({ message, data })),
   })
-  return { engine, owners, clock, speech, rec, playback, log, walkie }
+  return { engine, owners, clock, speech, rec, playback, log, walkie, lines }
 }
 
 const say = { text: 'Guten Tag', language: 'de-DE' }

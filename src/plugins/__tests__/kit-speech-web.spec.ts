@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import { createAudioOwners } from '../../live/audio-owners.js'
 import { createWebSpeechOutput, type BrowserSpeech, type WebUtterance } from '../kit-speech-web.js'
-import { fakeClock } from './kit-speech-fakes.js'
+import { createSpeechLog } from '../kit-speech-log.js'
+import { fakeClock, type LoggedLine } from './kit-speech-fakes.js'
 
 interface Fake {
   readonly browser: BrowserSpeech
@@ -31,14 +32,16 @@ function setup() {
   const f = fakeBrowser()
   const owners = createAudioOwners()
   const clock = fakeClock()
-  return { f, owners, clock, out: createWebSpeechOutput(f.browser, owners, clock) }
+  const lines: LoggedLine[] = []
+  const speechLog = createSpeechLog('web', (message, data) => lines.push({ message, data }))
+  return { f, owners, clock, lines, out: createWebSpeechOutput(f.browser, owners, clock, speechLog) }
 }
 
 const say = { text: 'hi', language: 'de-DE' }
 
 describe('web speech output', () => {
   it('without a browser voice it is not supported and speaking errors', async () => {
-    const out = createWebSpeechOutput(null, createAudioOwners(), fakeClock())
+    const out = createWebSpeechOutput(null, createAudioOwners(), fakeClock(), createSpeechLog('web', () => undefined))
     expect(await out.availability('de-DE')).toBe('not-supported')
     expect(await out.speak(say)).toBe('error')
   })

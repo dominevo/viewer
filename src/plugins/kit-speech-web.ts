@@ -8,13 +8,15 @@ import {
   normalizeSpeechRate,
   speakWatchdogMs,
   outputAvailability,
-  pickVoice,
+  chooseVoice,
   toSpeechVoice,
   type PackageVoice,
   type SpeakStatus,
   type SpeechOutputAvailability,
   type SpeechVoice,
+  type VoiceChoice,
 } from './kit-speech-output-model.js'
+import type { SpeakEndReason, SpeechLog } from './kit-speech-log.js'
 import type { SpeakInput, SpeechClock, SpeechOwner } from './kit-speech-engine.js'
 
 export interface WebVoice {
@@ -51,6 +53,19 @@ const toPackageVoice = (v: WebVoice): PackageVoice => ({ identifier: v.voiceURI,
 /** `speechSynthesis` interrupted or cancelled an utterance on purpose: not a failure. */
 const STOPPED_ERRORS = ['canceled', 'cancelled', 'interrupted']
 
+interface WebRun {
+  readonly owner: SpeechOwner | undefined
+  settle(status: SpeakStatus, reason: SpeakEndReason): void
+}
+
+/** How one `speak` ended, with what the log line needs. */
+interface WebSpeakOutcome {
+  readonly status: SpeakStatus
+  readonly reason: SpeakEndReason
+  readonly choice: VoiceChoice | null
+  readonly heldBy?: string
+}
+
 export interface BrowserSpeech {
   readonly synth: WebSynthesis
   readonly makeUtterance: (text: string) => WebUtterance
@@ -58,16 +73,79 @@ export interface BrowserSpeech {
 
 export function createWebSpeechOutput(
   browser: BrowserSpeech | null,
-  owners: Pick<AudioOwners, 'isBusy' | 'subscribe'>,
+  owners: Pick<AudioOwners, 'isBusy' | 'held' | 'subscribe'>,
   clock: SpeechClock,
+  speechLog: SpeechLog,
 ): WebSpeechOutput {
   const synth = browser?.synth ?? null
-  let current: { readonly owner: SpeechOwner | undefined; settle(status: SpeakStatus): void } | null = null
+  let current: WebRun | null = null
+
+  /** Settles the running utterance before the browser's own cancel event can name a vaguer reason. */
+  function stopCurrent(reason: SpeakEndReason): void {
+    current?.settle('stopped', reason)
+    synth?.cancel()
+  }
 
   function stop(owner?: SpeechOwner): void {
     if (owner !== undefined && current?.owner !== owner) return
-    current?.settle('stopped')
-    synth?.cancel()
+    stopCurrent('stop-called')
+  }
+
+  function run(input: SpeakInput, owner?: SpeechOwner): Promise<WebSpeakOutcome> {
+    const refused = (reason: SpeakEndReason, choice: VoiceChoice | null = null): Promise<WebSpeakOutcome> =>
+      Promise.resolve({ status: 'error', reason, choice })
+    const text = input.text.trim()
+    if (browser === null) return refused('no-engine')
+    if (text === '') return refused('empty-text')
+    if (input.language.trim() === '') return refused('no-language')
+    if (owners.isBusy()) {
+      return Promise.resolve({ status: 'busy', reason: 'audio-held', choice: null, heldBy: owners.held().join(',') })
+    }
+    stopCurrent('replaced')
+    const voices = browser.synth.getVoices()
+    const packageVoices = voices.map(toPackageVoice)
+    speechLog.voices(input.language, packageVoices)
+    const choice = chooseVoice(packageVoices, input.language, input.voiceId)
+    const voice = voices.find((v) => v.voiceURI === choice.voice?.identifier) ?? null
+    if (input.voiceId !== undefined && voice === null) return refused('unknown-voice', choice)
+    return new Promise<WebSpeakOutcome>((resolve) => {
+      let done = false
+      let cancelWatchdog: () => void = () => undefined
+      let unsubscribe: () => void = () => undefined
+      const end = (status: SpeakStatus, reason: SpeakEndReason, heldBy?: string): void => {
+        if (done) return
+        done = true
+        cancelWatchdog()
+        unsubscribe()
+        if (current === mine) current = null
+        resolve({ status, reason, choice, ...(heldBy === undefined ? {} : { heldBy }) })
+      }
+      const mine: WebRun = { owner, settle: (status, reason) => end(status, reason) }
+      current = mine
+      unsubscribe = owners.subscribe(() => {
+        if (!owners.isBusy()) return
+        // A new owner holds the audio: stop at once.
+        end('busy', 'audio-taken', owners.held().join(','))
+        browser.synth.cancel()
+      })
+      // A browser that never fires onend or onerror must not leave the call pending.
+      cancelWatchdog = clock.after(() => {
+        end('error', 'watchdog')
+        browser.synth.cancel()
+      }, speakWatchdogMs(text, input.rate))
+      const utterance = browser.makeUtterance(text)
+      utterance.lang = input.language
+      utterance.rate = normalizeSpeechRate(input.rate)
+      utterance.voice = voice
+      utterance.onend = () => end('done', 'finished')
+      utterance.onerror = (event) =>
+        STOPPED_ERRORS.includes(event.error ?? '') ? end('stopped', 'system-stopped') : end('error', 'system-error')
+      try {
+        browser.synth.speak(utterance)
+      } catch {
+        end('error', 'speak-threw')
+      }
+    })
   }
 
   return {
@@ -86,53 +164,21 @@ export function createWebSpeechOutput(
         .filter((v) => (v.language.split(/[-_]/)[0] ?? '').toLowerCase() === wanted)
         .map(toSpeechVoice)
     },
-    speak(input, owner) {
-      const text = input.text.trim()
-      if (browser === null || text === '' || input.language.trim() === '') return Promise.resolve('error')
-      if (owners.isBusy()) return Promise.resolve('busy')
-      stop()
-      const voices = browser.synth.getVoices()
-      const wanted =
-        input.voiceId === undefined
-          ? pickVoice(voices.map(toPackageVoice), input.language)?.identifier
-          : input.voiceId
-      const voice = voices.find((v) => v.voiceURI === wanted) ?? null
-      if (input.voiceId !== undefined && voice === null) return Promise.resolve('error')
-      return new Promise<SpeakStatus>((resolve) => {
-        let done = false
-        let cancelWatchdog: () => void = () => undefined
-        let unsubscribe: () => void = () => undefined
-        const run = {
-          owner,
-          settle(status: SpeakStatus) {
-            if (done) return
-            done = true
-            cancelWatchdog()
-            unsubscribe()
-            if (current === run) current = null
-            resolve(status)
-          },
-        }
-        current = run
-        unsubscribe = owners.subscribe(() => {
-          if (!owners.isBusy()) return
-          // A new owner holds the audio: stop at once.
-          run.settle('busy')
-          browser.synth.cancel()
-        })
-        // A browser that never fires onend or onerror must not leave the call pending.
-        cancelWatchdog = clock.after(() => {
-          run.settle('error')
-          browser.synth.cancel()
-        }, speakWatchdogMs(text, input.rate))
-        const utterance = browser.makeUtterance(text)
-        utterance.lang = input.language
-        utterance.rate = normalizeSpeechRate(input.rate)
-        utterance.voice = voice
-        utterance.onend = () => run.settle('done')
-        utterance.onerror = (event) => run.settle(STOPPED_ERRORS.includes(event.error ?? '') ? 'stopped' : 'error')
-        browser.synth.speak(utterance)
+    async speak(input, owner) {
+      const startedAt = clock.now()
+      const outcome = await run(input, owner)
+      speechLog.speak({
+        status: outcome.status,
+        reason: outcome.reason,
+        language: input.language,
+        voiceId: input.voiceId,
+        choice: outcome.choice,
+        rate: normalizeSpeechRate(input.rate),
+        textLength: input.text.trim().length,
+        durationMs: clock.now() - startedAt,
+        ...(outcome.heldBy === undefined ? {} : { heldBy: outcome.heldBy }),
       })
+      return outcome.status
     },
     stop,
   }

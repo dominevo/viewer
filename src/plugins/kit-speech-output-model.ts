@@ -72,6 +72,16 @@ function voiceRank(voice: PackageVoice): number {
   return VOICE_RANK_ORDINARY
 }
 
+export type VoiceFamily = 'premium' | 'enhanced' | 'ordinary' | 'synthetic'
+
+/** The rank of a voice by name, for a reader of the logs. */
+export function voiceFamily(voice: PackageVoice): VoiceFamily {
+  const rank = voiceRank(voice)
+  if (rank === VOICE_RANK_PREMIUM) return 'premium'
+  if (rank === VOICE_RANK_ENHANCED) return 'enhanced'
+  return rank === VOICE_RANK_SYNTHETIC ? 'synthetic' : 'ordinary'
+}
+
 /** Premium is reported as `enhanced`: the kit's quality has two steps, and both mean "better than ordinary". */
 export function toSpeechVoice(voice: PackageVoice): SpeechVoice {
   return {
@@ -88,7 +98,7 @@ export function normalizeSpeechRate(rate: number | undefined): number {
   return Math.min(MAX_SPEECH_RATE, Math.max(MIN_SPEECH_RATE, rate))
 }
 
-function primaryLanguage(tag: string): string {
+export function primaryLanguage(tag: string): string {
   return (tag.split(/[-_]/)[0] ?? '').toLowerCase()
 }
 
@@ -97,21 +107,46 @@ function sameTag(a: string, b: string): boolean {
 }
 
 /**
- * The best installed voice for a tag: the exact region first, then any region of the same
- * language. Inside each tier: premium, then enhanced, then ordinary, then synthetic and novelty
- * voices; the list order decides between equals.
+ * How a voice came to be the one that speaks: the caller named it, it is the best of the exact
+ * region, it is the best of another region of the language, or nothing matched and the system
+ * speaks with its own default.
  */
-export function pickVoice(voices: readonly PackageVoice[], tag: string): PackageVoice | null {
+export type VoiceChoiceReason = 'asked-for' | 'exact-region' | 'other-region' | 'system-default'
+
+export interface VoiceChoice {
+  readonly reason: VoiceChoiceReason
+  /** `null` with `asked-for`: the id the caller named is not installed. */
+  readonly voice: PackageVoice | null
+  /** How many installed voices speak the language, whatever the region. */
+  readonly languageVoices: number
+}
+
+const bestOf = (list: readonly PackageVoice[]): PackageVoice | null =>
+  list.reduce<PackageVoice | null>((best, v) => (best === null || voiceRank(v) > voiceRank(best) ? v : best), null)
+
+/**
+ * The voice for a tag, and why. Without a `voiceId`: the exact region first, then any region of
+ * the same language. Inside each tier: premium, then enhanced, then ordinary, then synthetic and
+ * novelty voices; the list order decides between equals.
+ */
+export function chooseVoice(voices: readonly PackageVoice[], tag: string, voiceId?: string): VoiceChoice {
   const language = primaryLanguage(tag)
-  if (language === '') return null
-  const byQuality = (list: readonly PackageVoice[]) =>
-    list.reduce<PackageVoice | null>(
-      (best, v) => (best === null || voiceRank(v) > voiceRank(best) ? v : best),
-      null,
-    )
-  const exact = voices.filter((v) => sameTag(v.language, tag))
-  if (exact.length > 0) return byQuality(exact)
-  return byQuality(voices.filter((v) => primaryLanguage(v.language) === language))
+  const sameLanguage = language === '' ? [] : voices.filter((v) => primaryLanguage(v.language) === language)
+  const languageVoices = sameLanguage.length
+  if (voiceId !== undefined) {
+    return { reason: 'asked-for', voice: voices.find((v) => v.identifier === voiceId) ?? null, languageVoices }
+  }
+  const exact = bestOf(sameLanguage.filter((v) => sameTag(v.language, tag)))
+  if (exact !== null) return { reason: 'exact-region', voice: exact, languageVoices }
+  const other = bestOf(sameLanguage)
+  return other === null
+    ? { reason: 'system-default', voice: null, languageVoices }
+    : { reason: 'other-region', voice: other, languageVoices }
+}
+
+/** The best installed voice for a tag (`chooseVoice` without the reason). */
+export function pickVoice(voices: readonly PackageVoice[], tag: string): PackageVoice | null {
+  return chooseVoice(voices, tag).voice
 }
 
 /** What the engine answers internally: an empty voice list is "not known yet" until it was read once more. */
