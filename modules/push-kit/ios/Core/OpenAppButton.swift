@@ -30,10 +30,11 @@ public enum OpenAppButton {
 
   /// The link a tap opens, in the form a `tap` URL has: a landing link of the shell (`WidgetDeepLink.url(forLanding:)`),
   /// carrying `hub` so a hub the app has saved but is not on still offers the switch, or the URL as it is. Nil when a
-  /// landing cannot be built (an app id or target the shell would not read).
+  /// landing cannot be built (an app id or target the shell would not read) or the URL is one the app would not route
+  /// (`isRoutable`): the caller then falls back to `tap`.
   public static func link(for destination: OpenDestination, hub: String?, scheme: String) -> String? {
     switch destination {
-    case .url(let url): return url
+    case .url(let url): return isRoutable(url, scheme: scheme) ? url : nil
     case .landing(let app, let target):
       guard let url = WidgetDeepLink.url(forLanding: app, target: target, scheme: scheme),
         var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
@@ -46,6 +47,23 @@ public enum OpenAppButton {
       }
       return parts.url?.absoluteString
     }
+  }
+
+  /// The app's own URL schemes, production and the development variant (`OWN_SCHEMES` of
+  /// `src/notifications/response-routing.ts`, which a spec there holds to this list).
+  public static let ownSchemes: Set<String> = ["dominevo", "dominevo.dev"]
+
+  /// Whether the app does anything with a URL a tap hands it (`classifyNotificationUrl`): it must read as
+  /// `<scheme>://...` with a web scheme (opened outside) or one of the app's own (routed inside). A bare path such as
+  /// `/camera/7`, or any other scheme, is ignored there, so it must not win over a `tap` that works.
+  public static func isRoutable(_ url: String, scheme: String) -> Bool {
+    let text = url.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard let end = text.range(of: "://"), end.lowerBound > text.startIndex else { return false }
+    let name = text[..<end.lowerBound].lowercased()
+    guard let first = name.unicodeScalars.first, CharacterSet.lowercaseLetters.contains(first), first.isASCII,
+      name.unicodeScalars.allSatisfy({ $0.isASCII && (CharacterSet.alphanumerics.contains($0) || "+.-".unicodeScalars.contains($0)) })
+    else { return false }
+    return name == "https" || name == "http" || ownSchemes.contains(name) || (!scheme.isEmpty && name == scheme.lowercased())
   }
 
   /// The catalog icon to draw: the one the service extension handed over when the catalog has it, else the neutral
@@ -68,4 +86,30 @@ public enum ControlsMessage {
 
   /// The row is hidden only when there is neither a cell nor a line to show.
   public static func rowHidden(chipCount: Int, message: String?) -> Bool { chipCount == 0 && message == nil }
+}
+
+/// Whether the controls row is on screen. The open review bar takes its place (`setSuppressed`), and what the row was
+/// showing is kept meanwhile, so it comes back as it was when the bar closes: its cells, or its one line alone.
+public struct ControlsRowVisibility: Equatable {
+  private var chipCount = 0
+  private var message: String?
+  public private(set) var isSuppressed = false
+
+  public init() {}
+
+  public var isHidden: Bool { isSuppressed || ControlsMessage.rowHidden(chipCount: chipCount, message: message) }
+
+  /// What the row holds now, drawn or not.
+  public mutating func holds(chipCount: Int, message: String?) {
+    self.chipCount = chipCount
+    self.message = message
+  }
+
+  /// False when nothing changed.
+  @discardableResult
+  public mutating func setSuppressed(_ value: Bool) -> Bool {
+    guard value != isSuppressed else { return false }
+    isSuppressed = value
+    return true
+  }
 }

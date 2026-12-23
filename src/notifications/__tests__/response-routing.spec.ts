@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const DEFAULT_ID = 'expo.modules.notifications.actions.DEFAULT'
@@ -261,5 +263,17 @@ describe('installNotificationResponseRouting', () => {
     await flush()
     dispose()
     expect(remove).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('the native side of the open link', () => {
+  it('holds the same own schemes, so a URL it lets win over tap is one this router acts on', () => {
+    const swift = readFileSync(
+      fileURLToPath(new URL('../../../modules/push-kit/ios/Core/OpenAppButton.swift', import.meta.url)),
+      'utf8',
+    )
+    const list = /static let ownSchemes: Set<String> = \[([^\]]*)\]/.exec(swift)?.[1] ?? ''
+    const native = [...list.matchAll(/"([^"]+)"/g)].map((m) => m[1])
+    expect([...native].sort()).toEqual([...routing.OWN_SCHEMES].sort())
   })
 })

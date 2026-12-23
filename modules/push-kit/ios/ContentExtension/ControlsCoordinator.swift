@@ -54,12 +54,12 @@ final class ControlsCoordinator {
   private(set) var isAwaitingFirstAnswer = false
 
   /// The review bar is open: the row gives its place to it and comes back, as it was, when the bar closes.
-  private(set) var isSuppressed = false
+  private var visibility = ControlsRowVisibility()
+  var isSuppressed: Bool { visibility.isSuppressed }
 
   func setSuppressed(_ value: Bool) {
-    guard value != isSuppressed else { return }
-    isSuppressed = value
-    if value { row.isHidden = true } else if !chips.isEmpty { present() }
+    guard visibility.setSuppressed(value) else { return }
+    row.isHidden = visibility.isHidden
     onChange?()
   }
 
@@ -100,8 +100,9 @@ final class ControlsCoordinator {
     messageTimer?.cancel()
     flashText = nil
     row.setMessage(nil)
-    row.isHidden = true
     row.render([])
+    visibility.holds(chipCount: 0, message: nil)
+    row.isHidden = visibility.isHidden
     isAwaitingFirstAnswer = reserve
     if reserve { onChange?() }
   }
@@ -271,7 +272,10 @@ final class ControlsCoordinator {
 
   /// The grid's one line: a refusal while it flashes, else the steady "controls unavailable" while degraded.
   private func showMessage() {
-    row.setMessage(ControlsMessage.text(flash: flashText, degraded: degraded))
+    let message = ControlsMessage.text(flash: flashText, degraded: degraded)
+    row.setMessage(message)
+    visibility.holds(chipCount: chips.count, message: message)
+    row.isHidden = visibility.isHidden
   }
 
   private func flash(_ text: String) {
@@ -307,7 +311,6 @@ final class ControlsCoordinator {
     }
     row.render(rendered)
     showMessage()
-    row.isHidden = isSuppressed || ControlsMessage.rowHidden(chipCount: rendered.count, message: ControlsMessage.text(flash: flashText, degraded: degraded))
     isAwaitingFirstAnswer = false
     onChange?()
   }

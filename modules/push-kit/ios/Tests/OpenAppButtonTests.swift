@@ -52,6 +52,32 @@ struct ControlsMessageTests {
     #expect(!ControlsMessage.rowHidden(chipCount: 2, message: nil))
   }
 
+  @Test func theRowComesBackAsItWasWhenTheReviewBarCloses() {
+    var line = ControlsRowVisibility()
+    line.holds(chipCount: 0, message: "Controls unavailable")
+    #expect(!line.isHidden)
+    let closed = line.setSuppressed(true)
+    #expect(closed)
+    #expect(line.isHidden)
+    let again = line.setSuppressed(true)
+    #expect(!again, "no change, nothing to lay out again")
+    let opened = line.setSuppressed(false)
+    #expect(opened)
+    #expect(!line.isHidden, "the line alone is a row too")
+
+    var cells = ControlsRowVisibility()
+    cells.setSuppressed(true)
+    cells.holds(chipCount: 2, message: nil)
+    #expect(cells.isHidden, "a list that arrives under the open bar waits for it")
+    cells.setSuppressed(false)
+    #expect(!cells.isHidden)
+
+    var empty = ControlsRowVisibility()
+    empty.setSuppressed(true)
+    empty.setSuppressed(false)
+    #expect(empty.isHidden, "nothing was ever there")
+  }
+
   @Test func aLoneLineKeepsThePaddingAndALineUnderCellsDoesNot() {
     #expect(ControlGrid.messageHeight(shown: false, hasCells: true) == 0)
     #expect(ControlGrid.messageHeight(shown: true, hasCells: true) == 18)
@@ -127,6 +153,19 @@ struct OpenDestinationTests {
     #expect(try payload(["open": 5, "tap": tap]).tapDestination(scheme: "dominevo") == "https://viewer.example.com/camera/7")
     #expect(try payload(["open": ["app": "viewer", "target": "nokind"], "tap": tap]).tapDestination(scheme: "dominevo") == "https://viewer.example.com/camera/7")
     #expect(try payload([:]).tapDestination(scheme: "dominevo") == nil)
+  }
+
+  @Test func anOpenUrlTheAppWouldIgnoreGivesWayToTap() throws {
+    let fallback = "https://viewer.example.com/camera/7"
+    for url in ["/camera/7", "camera/7", "mailto:someone@example.com", "ftp://example.com/x", "://x", "1x://y", "javascript://x"] {
+      #expect(try payload(["open": ["url": url], "tap": tap]).tapDestination(scheme: "dominevo") == fallback, "\(url)")
+      #expect(try payload(["open": ["url": url]]).tapDestination(scheme: "dominevo") == nil, "\(url)")
+    }
+    for url in ["https://example.com/x", "http://example.com/x", "dominevo://camera/7", "dominevo.dev://camera/7", "DOMINEVO://camera/7"] {
+      #expect(try payload(["open": ["url": url], "tap": tap]).tapDestination(scheme: "dominevo") == url, "\(url)")
+    }
+    #expect(OpenAppButton.isRoutable("other://camera/7", scheme: "other"), "the build's own scheme")
+    #expect(!OpenAppButton.isRoutable("other://camera/7", scheme: ""))
   }
 
   @Test func theLandingCarriesTheHubTheSealedPayloadNames() throws {
