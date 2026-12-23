@@ -7,9 +7,13 @@
  * - Every closing that is not the Continue button is `declined`: the backdrop, the back gesture, Not now.
  * - The last request stays mounted, hidden, so the sheet animates out; the owner does not present the next one
  *   until that dismissal had its time (`MODAL_DISMISS_SETTLE_MS`).
- * - Unmounting (sign out, hub switch) declines an open request, cancels every run and disposes the engines.
+ * - Unmounting (sign out, hub switch) declines an open request, cancels every run and disposes the engines. A
+ *   hook that outlives this host starts them again (`plugins/kit-ai.ts`).
  *
- * Mounting it loads nothing: the engines wait for the first app that uses the hook.
+ * Mounting it costs a person who never uses the assistant nothing. It tells the owner who is signed in, and the
+ * owner only remembers that: no engine is loaded, no stored choice or consent is read, no timer is armed and no
+ * line is written until an app uses the hook or the Assistant page opens (`shell.start()`). Unmounting a host
+ * whose shell was never started does nothing either.
  */
 import React, { useEffect, useState, useSyncExternalStore } from 'react'
 

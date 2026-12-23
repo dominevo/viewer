@@ -2,8 +2,9 @@
  * kit-ai — the shell's AI hook `useKitAi()` (planning#1520, host API 27), over the ONE owner of `kit-ai-shell.ts`.
  *
  * The owner is a module singleton made on first use: one per shell, whatever the number of apps or mounts. Making
- * it loads nothing native; the engines are loaded by the first hook that mounts, the first verb, or the Assistant
- * page (`shell.start()`), and disposed when the shell's host (`assistant/AssistantConsentHost.tsx`) unmounts.
+ * it loads nothing native and reads no store; the engines are loaded, and the person's choice and consent read,
+ * by the first hook that mounts, the first verb, or the Assistant page (`shell.start()`). They are disposed when
+ * the shell's host (`assistant/AssistantConsentHost.tsx`) unmounts; a hook still mounted then starts them again.
  *
  * What the hook adds to the owner is the frame's life:
  * - the hook attaches one app handle while its component is mounted and detaches it on unmount;
@@ -151,6 +152,9 @@ export function useKitAi(): KitAi<KitAiSchema> {
   useEffect(() => frame.mount(), [frame])
   useEffect(() => frame.setActive(active), [frame, active])
   const revision = useKitAiRevision(shell)
+  // The shell's host may stop the assistant under a hook that stays mounted; a stop raises the revision, and a
+  // hook that is still here starts it again (a no-op while it runs). Never from `availability`: that is a render.
+  useEffect(() => shell.start(), [shell, revision])
   return useMemo(
     () => ({
       availability: frame.availability,

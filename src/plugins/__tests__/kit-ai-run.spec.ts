@@ -28,9 +28,9 @@ describe('a run answers a value', () => {
   it('answers the reason, not a run, when nothing can serve', async () => {
     const r = rig({ settings: { ...ALL_AGREED, enabled: false } })
     expect(await r.runner.generate(PROMPT).result).toEqual({ status: 'unavailable', reason: 'switched-off' })
-    r.set({ ...ALL_AGREED, consent: { loaded: true, granted: [] } })
-    expect(await r.runner.generate(PROMPT).result).toEqual({ status: 'consent-needed', reach: 'device' })
-    r.set({ ...ALL_AGREED, consent: { loaded: false, read: 'pending', granted: [] } })
+    r.set({ ...ALL_AGREED, engineChoice: 'hub', consent: { loaded: true, granted: [] } })
+    expect(await r.runner.generate(PROMPT).result).toEqual({ status: 'consent-needed', reach: 'hub-local' })
+    r.set({ ...ALL_AGREED, engineChoice: 'hub', consent: { loaded: false, read: 'pending', granted: [] } })
     expect(await r.runner.generate(PROMPT).result).toEqual({ status: 'error' })
     expect(r.device.runs.total() + r.hub.runs.total()).toBe(0)
   })
@@ -302,8 +302,8 @@ describe('the log', () => {
   })
 
   it('names the engine and the reach of a run that only lacks consent', async () => {
-    const r = rig({ settings: { ...ALL_AGREED, consent: { loaded: true, granted: [] } } })
+    const r = rig({ settings: { ...ALL_AGREED, engineChoice: 'hub', consent: { loaded: true, granted: [] } } })
     await r.runner.generate(PROMPT).result
-    expect(r.messages()).toEqual(['ai-run verb=generate engine=device-model reach=device outcome=consent-needed detail=device ms=0 inputChars=15 outputChars=0 batch=1'])
+    expect(r.messages()).toEqual(['ai-run verb=generate engine=hub reach=hub-local outcome=consent-needed detail=hub-local ms=0 inputChars=15 outputChars=0 batch=1'])
   })
 })

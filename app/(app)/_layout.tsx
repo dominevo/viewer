@@ -227,8 +227,10 @@ export default function AppLayout() {
           <DeviceCardSheetHost />
           {/* Launch resolution and its cover. The framed apps themselves are a layer of the active-app base screen. */}
           <AppHost />
-          {/* The assistant's consent sheet, once for every app that asks (planning#1520). It draws nothing until an
-              app asks, loads nothing by being here, and its unmount is what ends the shell's AI engines. */}
+          {/* The assistant's consent sheet, once for every app that asks (planning#1520). Being here costs nothing:
+              it draws nothing until an app asks, and until an app uses the assistant or its page opens it only
+              remembers who is signed in (no engine loaded, no store read, no timer, no log line). Its unmount is
+              what ends the shell's AI engines, when something had started them. */}
           <AssistantConsentHost />
           {/* THE hub-connection status, once for the whole app and over
               every route (after the player host in paint order). Screens

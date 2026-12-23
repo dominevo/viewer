@@ -68,7 +68,24 @@ describe('consent rules', () => {
     expect(consentCovers(['hub-local'], 'hub-local')).toBe(true)
     expect(consentCovers(['hub-local'], 'hub-cloud')).toBe(false)
     expect(consentCovers(['device'], 'hub-local')).toBe(false)
-    expect(consentCovers([], 'device')).toBe(false)
+    expect(consentCovers([], 'hub-local')).toBe(false)
+  })
+
+  it('a text that stays on the device needs no agreement, and is never added to the list', () => {
+    const none: readonly AiReach[] = []
+    expect(consentCovers(none, 'device')).toBe(true)
+    expect(withAiConsent(none, 'device')).toBe(none)
+  })
+
+  it('grants the device reach without a sheet or a record, before and after the store was read', async () => {
+    const r = rig()
+    const sheet = asker()
+    expect(await r.consent.request('device', sheet.ask)).toBe('granted')
+    await r.consent.load()
+    expect(await r.consent.request('device', sheet.ask)).toBe('granted')
+    expect(sheet.asked).toEqual([])
+    expect(r.storage.writeCalls()).toBe(0)
+    expect(r.consent.state()).toEqual({ loaded: true, granted: [] })
   })
 
   it('adding a covered reach gives back the same list', () => {
@@ -123,15 +140,15 @@ describe('consent of one person', () => {
     r.storage.put(PERSON, { version: 1, granted: ['hub-cloud'] })
     r.storage.failReads(true)
     await r.consent.load()
-    expect(await r.consent.request('device', yes)).toBe('granted')
+    expect(await r.consent.request('hub-local', yes)).toBe('granted')
     expect(r.storage.reads()).toBe(2)
     expect(r.storage.writeCalls()).toBe(0)
-    expect(r.consent.state()).toEqual({ loaded: false, read: 'failed', granted: ['device'] })
-    expect(r.lines).toContain('ai-consent reach=device outcome=granted stored=false')
+    expect(r.consent.state()).toEqual({ loaded: false, read: 'failed', granted: ['hub-local'] })
+    expect(r.lines).toContain('ai-consent reach=hub-local outcome=granted stored=false')
     r.storage.failReads(false)
     expect(await r.consent.request('hub-cloud', () => Promise.resolve('declined'))).toBe('granted')
     await flush()
-    expect(r.consent.state()).toEqual({ loaded: true, granted: ['device', 'hub-cloud'] })
+    expect(r.consent.state()).toEqual({ loaded: true, granted: ['hub-local', 'hub-cloud'] })
     // The store already holds the wider reach: there is nothing to write.
     expect(r.storage.writeCalls()).toBe(0)
   })
@@ -218,16 +235,16 @@ describe('consent of one person', () => {
     const r = rig()
     await r.consent.load()
     const before = r.changes()
-    expect(await r.consent.request('device', () => Promise.resolve('declined'))).toBe('declined')
+    expect(await r.consent.request('hub-local', () => Promise.resolve('declined'))).toBe('declined')
     expect(r.storage.writes).toEqual([])
     expect(r.changes()).toBe(before)
-    expect(await r.consent.request('device', yes)).toBe('granted')
+    expect(await r.consent.request('hub-local', yes)).toBe('granted')
   })
 
   it('a sheet that throws is a refusal', async () => {
     const r = rig()
     await r.consent.load()
-    expect(await r.consent.request('device', () => Promise.reject(new Error('sheet broke')))).toBe('declined')
+    expect(await r.consent.request('hub-local', () => Promise.reject(new Error('sheet broke')))).toBe('declined')
     expect(r.consent.state()).toEqual({ loaded: true, granted: [] })
   })
 
@@ -246,7 +263,7 @@ describe('consent of one person', () => {
     const sheet = asker()
     const wide = r.consent.request('hub-cloud', sheet.ask)
     const same = r.consent.request('hub-cloud', sheet.ask)
-    const narrow = r.consent.request('device', sheet.ask)
+    const narrow = r.consent.request('hub-local', sheet.ask)
     let narrowAnswered = false
     void narrow.then(() => {
       narrowAnswered = true
@@ -259,7 +276,7 @@ describe('consent of one person', () => {
     expect(r.lines).toEqual([
       'ai-consent reach=hub-cloud outcome=granted stored=true',
       'ai-consent reach=hub-cloud outcome=joined-granted',
-      'ai-consent reach=device outcome=joined-granted',
+      'ai-consent reach=hub-local outcome=joined-granted',
     ])
   })
 
@@ -268,11 +285,11 @@ describe('consent of one person', () => {
     await r.consent.load()
     const sheet = asker()
     const wide = r.consent.request('hub-cloud', sheet.ask)
-    const narrow = r.consent.request('device', sheet.ask)
+    const narrow = r.consent.request('hub-local', sheet.ask)
     await flush()
     sheet.answer('declined')
     expect(await Promise.all([wide, narrow])).toEqual(['declined', 'declined'])
-    expect(r.lines).toContain('ai-consent reach=device outcome=joined-declined')
+    expect(r.lines).toContain('ai-consent reach=hub-local outcome=joined-declined')
     const local = r.consent.request('hub-local', sheet.ask)
     const wider = r.consent.request('hub-cloud', sheet.ask)
     await flush()
@@ -300,7 +317,7 @@ describe('consent of one person', () => {
     expect(await requestAiConsent(answers({ state: 'unknown' }), r.consent, sheet.ask)).toBe('declined')
     expect(await requestAiConsent(answers({ state: 'unavailable', reason: 'hub-unreachable' }), r.consent, sheet.ask)).toBe('declined')
     expect(sheet.asked).toEqual([])
-    expect(await requestAiConsent(answers({ state: 'consent-needed', reach: 'device' }), r.consent, yes)).toBe('granted')
+    expect(await requestAiConsent(answers({ state: 'consent-needed', reach: 'hub-local' }), r.consent, yes)).toBe('granted')
     expect(
       await requestAiConsent(
         () => {

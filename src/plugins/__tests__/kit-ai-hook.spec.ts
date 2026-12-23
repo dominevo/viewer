@@ -141,6 +141,20 @@ describe('useKitAi', () => {
     expect(view.result.current.availability(WANT)).toMatchObject({ state: 'available', reach: 'device' })
   })
 
+  it('starts the assistant again for a hook still mounted after the shell stopped it', async () => {
+    useDevice()
+    signIn()
+    const view = renderHook(() => useKitAi(), { wrapper: shown })
+    await settle()
+    expect(view.result.current.availability(WANT)).toMatchObject({ state: 'available', reach: 'device' })
+    const before = view.result.current.revision
+    act(() => kitAiShell().stop())
+    await settle()
+    expect(ctl.loads).toBe(2)
+    expect(view.result.current.revision).toBeGreaterThan(before)
+    expect(view.result.current.availability(WANT)).toMatchObject({ state: 'available', reach: 'device' })
+  })
+
   it('has one owner for two apps: the engines load once and the second app is told busy', async () => {
     const device = useDevice()
     signIn()

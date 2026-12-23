@@ -10,6 +10,7 @@ import { deviceReady, fakeAiLog, fakeConsentStore, flush, hubReady, type FakeCon
 const PERSON = 'person-1@hub-1'
 const DEVICE: AiEngineSnapshot = { id: 'device-model', place: 'device', tasks: ['generate'], status: deviceReady() }
 const HUB: AiEngineSnapshot = { id: 'hub', place: 'hub', tasks: ['generate', 'translate'], status: hubReady('hub-local') }
+const HUB_CLOUD: AiEngineSnapshot = { ...HUB, status: hubReady('hub-cloud') }
 const yes: AiConsentAsk = () => Promise.resolve('granted')
 
 interface Rig {
@@ -39,9 +40,9 @@ function watch(work: Promise<AiConsentAnswer>): () => AiConsentAnswer | null {
 describe('a store that does not answer', () => {
   it('a read that hangs counts as failed after the bound, the tap answers, and the late answer is still taken', async () => {
     const r = rig()
-    r.storage.put(PERSON, { version: 1, granted: ['hub-local'] })
+    r.storage.put(PERSON, { version: 1, granted: ['hub-cloud'] })
     r.storage.holdReads(true)
-    const tap = r.consent.request('device', yes)
+    const tap = r.consent.request('hub-local', yes)
     const answered = watch(tap)
     await flush()
     r.time.advance(AI_CONSENT_STORE_TIMEOUT_MS - 1)
@@ -50,13 +51,13 @@ describe('a store that does not answer', () => {
     expect(r.consent.state()).toEqual({ loaded: false, read: 'pending', granted: [] })
     r.time.advance(1)
     expect(await tap).toBe('granted')
-    expect(r.consent.state()).toEqual({ loaded: false, read: 'failed', granted: ['device'] })
-    expect(r.lines()).toEqual(['ai-consent-read outcome=failed cause=timeout', 'ai-consent reach=device outcome=granted stored=false'])
+    expect(r.consent.state()).toEqual({ loaded: false, read: 'failed', granted: ['hub-local'] })
+    expect(r.lines()).toEqual(['ai-consent-read outcome=failed cause=timeout', 'ai-consent reach=hub-local outcome=granted stored=false'])
     expect(r.storage.writeCalls()).toBe(0)
     r.storage.holdReads(false)
     r.storage.release()
     await flush()
-    expect(r.consent.state()).toEqual({ loaded: true, granted: ['device', 'hub-local'] })
+    expect(r.consent.state()).toEqual({ loaded: true, granted: ['hub-local', 'hub-cloud'] })
     expect(r.lines()).toContain('ai-consent-read outcome=recovered')
     expect(r.time.pending()).toBe(0)
   })
@@ -158,24 +159,24 @@ describe('a grant made while a write is on its way', () => {
     const r = rig()
     await r.consent.load()
     r.storage.failWrites(true)
-    expect(await r.consent.request('device', yes)).toBe('granted')
+    expect(await r.consent.request('hub-local', yes)).toBe('granted')
     r.storage.failWrites(false)
     // The owed write goes out from a load, with no sheet open, and has not answered yet.
     r.storage.holdWrites(true)
     await r.consent.load()
     await flush()
     expect(r.storage.writeCalls()).toBe(2)
-    const tap = r.consent.request('hub-local', yes)
+    const tap = r.consent.request('hub-cloud', yes)
     await flush()
     expect(r.storage.writeCalls()).toBe(2)
     r.storage.holdWrites(false)
     r.storage.release()
     expect(await tap).toBe('granted')
     expect(r.storage.writes).toEqual([
-      { person: PERSON, record: { version: 1, granted: ['device'] } },
-      { person: PERSON, record: { version: 1, granted: ['device', 'hub-local'] } },
+      { person: PERSON, record: { version: 1, granted: ['hub-local'] } },
+      { person: PERSON, record: { version: 1, granted: ['hub-local', 'hub-cloud'] } },
     ])
-    expect(r.lines()).toContain('ai-consent reach=hub-local outcome=granted stored=true')
+    expect(r.lines()).toContain('ai-consent reach=hub-cloud outcome=granted stored=true')
     expect(r.time.pending()).toBe(0)
   })
 })
@@ -225,8 +226,8 @@ describe('a request nobody wants any more', () => {
     const broken = (): boolean => {
       throw new Error('check broke')
     }
-    expect(await r.consent.request('device', yes, broken)).toBe('declined')
-    const needs = (): AiChoice => ({ availability: { state: 'consent-needed', reach: 'device' }, chosen: null })
+    expect(await r.consent.request('hub-local', yes, broken)).toBe('declined')
+    const needs = (): AiChoice => ({ availability: { state: 'consent-needed', reach: 'hub-local' }, chosen: null })
     expect(await requestAiConsent(needs, r.consent, yes, () => false)).toBe('declined')
     expect(r.consent.state()).toEqual({ loaded: true, granted: [] })
     expect(await requestAiConsent(needs, r.consent, yes, () => true)).toBe('granted')
@@ -238,12 +239,12 @@ describe('a grant that did not reach the store', () => {
     const r = rig()
     await r.consent.load()
     r.storage.failWrites(true)
-    expect(await r.consent.request('device', yes)).toBe('granted')
-    expect(r.lines()).toEqual(['ai-consent-save outcome=failed cause=error', 'ai-consent reach=device outcome=granted stored=false'])
-    r.storage.failWrites(false)
     expect(await r.consent.request('hub-local', yes)).toBe('granted')
-    expect(r.storage.writes).toEqual([{ person: PERSON, record: { version: 1, granted: ['device', 'hub-local'] } }])
-    expect(r.lines()).toContain('ai-consent reach=hub-local outcome=granted stored=true')
+    expect(r.lines()).toEqual(['ai-consent-save outcome=failed cause=error', 'ai-consent reach=hub-local outcome=granted stored=false'])
+    r.storage.failWrites(false)
+    expect(await r.consent.request('hub-cloud', yes)).toBe('granted')
+    expect(r.storage.writes).toEqual([{ person: PERSON, record: { version: 1, granted: ['hub-local', 'hub-cloud'] } }])
+    expect(r.lines()).toContain('ai-consent reach=hub-cloud outcome=granted stored=true')
   })
 
   it('is written again at the next load, once, and a request it covers does not write', async () => {
@@ -265,25 +266,27 @@ describe('a grant that did not reach the store', () => {
 })
 
 describe('an answer of the session while the store is unread', () => {
-  const choose = (consent: AiConsent, engineChoice: 'device' | 'hub'): AiChoice =>
-    chooseAiEngine({ enabled: true, engineChoice, consent: consent.state(), engines: [DEVICE, HUB], requirement: { task: 'generate', languages: ['de'] } })
+  /** The hub as the person's choice, reaching as far as `hub` says. */
+  const choose = (consent: AiConsent, hub: AiEngineSnapshot): AiChoice =>
+    chooseAiEngine({ enabled: true, engineChoice: 'hub', consent: consent.state(), engines: [DEVICE, hub], requirement: { task: 'generate', languages: ['de'] } })
 
   it('covers its own reach, and a wider one reads unknown, never consent-needed', async () => {
     const r = rig()
     r.storage.failReads(true)
-    expect(await r.consent.request('device', yes)).toBe('granted')
-    expect(choose(r.consent, 'device').availability).toMatchObject({ state: 'available', reach: 'device' })
-    const wider = choose(r.consent, 'hub')
+    expect(choose(r.consent, HUB).availability).toEqual({ state: 'unknown' })
+    expect(await r.consent.request('hub-local', yes)).toBe('granted')
+    expect(choose(r.consent, HUB).availability).toMatchObject({ state: 'available', reach: 'hub-local' })
+    const wider = choose(r.consent, HUB_CLOUD)
     expect(wider.availability).toEqual({ state: 'unknown' })
-    expect(wider.chosen?.reach).toBe('hub-local')
+    expect(wider.chosen?.reach).toBe('hub-cloud')
   })
 
   it('requestConsent then asks for the wider reach, for the session', async () => {
     const r = rig()
     r.storage.failReads(true)
-    await r.consent.request('device', yes)
-    expect(await requestAiConsent(() => choose(r.consent, 'hub'), r.consent, yes)).toBe('granted')
-    expect(choose(r.consent, 'hub').availability).toMatchObject({ state: 'available', reach: 'hub-local' })
+    await r.consent.request('hub-local', yes)
+    expect(await requestAiConsent(() => choose(r.consent, HUB_CLOUD), r.consent, yes)).toBe('granted')
+    expect(choose(r.consent, HUB_CLOUD).availability).toMatchObject({ state: 'available', reach: 'hub-cloud' })
     expect(r.storage.writeCalls()).toBe(0)
   })
 })

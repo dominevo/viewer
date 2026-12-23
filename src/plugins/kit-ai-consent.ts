@@ -1,7 +1,9 @@
 /**
  * kit-ai-consent — the person's agreement to where the text of a run goes (planning#1520).
  *
- * - Asked once per person and reach. Agreeing to a reach covers every narrower one; a wider reach asks again.
+ * - A text that stays on the device asks nothing: the `device` reach is always covered (`consentCovers`, the one
+ *   place for that rule), is granted without a sheet and is never stored. The question is about the hub reaches.
+ * - Asked once per person and hub reach. Agreeing to a reach covers every narrower one; a wider reach asks again.
  * - Stored on the device behind an injected port. The stored value is parsed here: it is never trusted.
  * - Until the stored answer has been read the state is "not loaded", and it says which: still reading, or the read
  *   FAILED. Neither is ever taken for "the person has not agreed": a reach the session does not hold is `unknown`,
@@ -61,7 +63,13 @@ export interface AiConsentLoaded {
 }
 export type AiConsentState = AiConsentNotLoaded | AiConsentLoaded
 
+/**
+ * Whether `reach` needs no question. THE one place that says a text staying on the device is never asked about:
+ * `device` is covered whatever was granted, so the choice never answers `consent-needed` for it, a request for it
+ * is granted without a sheet, and it is never added to the stored list.
+ */
 export function consentCovers(granted: readonly AiReach[], reach: AiReach): boolean {
+  if (reach === 'device') return true
   return granted.some((held) => AI_REACH_WIDTH[held] >= AI_REACH_WIDTH[reach])
 }
 

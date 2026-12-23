@@ -116,9 +116,22 @@ describe('engine choice: the person and the app', () => {
 
 describe('engine choice: consent', () => {
   it('fixes the engine and asks when its reach is not agreed', () => {
-    const choice = chooseAiEngine(facts({ consent: { loaded: true, granted: [] } }))
-    expect(choice.availability).toEqual({ state: 'consent-needed', reach: 'device' })
-    expect(choice.chosen?.id).toBe('device-model')
+    const choice = chooseAiEngine(facts({ engineChoice: 'hub', consent: { loaded: true, granted: [] } }))
+    expect(choice.availability).toEqual({ state: 'consent-needed', reach: 'hub-local' })
+    expect(choice.chosen?.id).toBe('hub')
+  })
+
+  it('never asks for a text that stays on the device, whatever was agreed and whether or not it was read', () => {
+    const states = [
+      { loaded: true, granted: [] },
+      { loaded: false, read: 'pending', granted: [] },
+      { loaded: false, read: 'failed', granted: [] },
+    ] as const
+    for (const consent of states) {
+      const choice = chooseAiEngine(facts({ consent }))
+      expect(choice.availability).toMatchObject({ state: 'available', reach: 'device' })
+      expect(choice.chosen?.id).toBe('device-model')
+    }
   })
 
   it('asks again when the hub reaches further than what was agreed', () => {
@@ -129,20 +142,21 @@ describe('engine choice: consent', () => {
 
   it('is unknown while the stored consent has not been read', () => {
     for (const read of ['pending', 'failed'] as const) {
-      const choice = chooseAiEngine(facts({ consent: { loaded: false, read, granted: [] } }))
+      const choice = chooseAiEngine(facts({ engineChoice: 'hub', consent: { loaded: false, read, granted: [] } }))
       expect(choice.availability).toEqual({ state: 'unknown' })
       // The engine is fixed all the same: the tap that asks needs its reach.
-      expect(choice.chosen).toMatchObject({ id: 'device-model', reach: 'device' })
+      expect(choice.chosen).toMatchObject({ id: 'hub', reach: 'hub-local' })
     }
   })
 
   it('what the session agreed to holds while the store is unread; a wider reach is unknown, never consent-needed', () => {
     for (const read of ['pending', 'failed'] as const) {
-      const consent = { loaded: false, read, granted: ['device'] } as const
-      expect(chooseAiEngine(facts({ consent })).availability).toMatchObject({ state: 'available', reach: 'device' })
-      const wider = chooseAiEngine(facts({ consent, engineChoice: 'hub' }))
+      const consent = { loaded: false, read, granted: ['hub-local'] } as const
+      expect(chooseAiEngine(facts({ consent, engineChoice: 'hub' })).availability).toMatchObject({ state: 'available', reach: 'hub-local' })
+      const engines = [model({ state: 'unavailable', reason: 'device-not-eligible' }), hub(hubReady('hub-cloud'))]
+      const wider = chooseAiEngine(facts({ consent, engines, engineChoice: 'hub' }))
       expect(wider.availability).toEqual({ state: 'unknown' })
-      expect(wider.chosen).toMatchObject({ id: 'hub', reach: 'hub-local' })
+      expect(wider.chosen).toMatchObject({ id: 'hub', reach: 'hub-cloud' })
     }
   })
 })

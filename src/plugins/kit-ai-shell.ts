@@ -7,20 +7,26 @@
  *
  * LIFETIMES
  * - The owner lives as long as the JS runtime. Making it loads nothing.
- * - The ENGINES are loaded by `start()`, which the hook calls from an effect and every verb calls first: until
- *   then nothing native is touched and `availability` answers `unknown`. `stop()` (the shell host unmounting: sign
- *   out, hub switch) cancels every run, closes the sheet as declined, stops listening and disposes them; the next
- *   `start()` loads them again. Each app rebuilds its runner when the engines were loaded anew.
+ * - NOTHING HAPPENS BEFORE `start()`. The hook calls it from an effect, the Assistant page from its own, and every
+ *   verb calls it first. Until then nothing native is touched, no store is read, no timer is armed and no line is
+ *   written: `setPerson` only remembers who is signed in, and `availability` answers `unknown`. `start()` loads
+ *   the engines and reads the choice and the consent of the remembered person.
+ * - `stop()` (the shell host unmounting: sign out, hub switch) cancels every run, closes the sheet as declined,
+ *   stops listening and disposes the engines; the shell is then as quiet as before its first start. It raises
+ *   the revision, and a hook that is still mounted answers that by calling `start()` again (`kit-ai.ts`): the
+ *   engines are loaded anew and each app rebuilds its runner over them. `availability` itself never starts
+ *   anything, because it is read during a render.
  * - An APP (`attach()`, one per mounted hook) has its own runner over the shared parts. Its runs are cancelled
  *   when it is hidden or in the background (`setActive(false)`), when its frame unmounts (`detach()`), and when
  *   the person or the hub changes. While inactive or detached it starts nothing: a run answers `cancelled`.
  * - The PERSON is an opaque key of hub AND user, so a hub switch is a person change. A change cancels every run,
- *   declines an open consent sheet and reads the new person's choice and consent. Nothing is carried over: the
+ *   declines an open consent sheet and, in a started shell, reads the new person's choice and consent. Nothing is
+ *   carried over: the
  *   consent comes from the registry by person, and the choice is unread (`unknown`) until its own read answers.
  *   A failed read is never the defaults; the next thing an app does reads again.
  *
- * CONSENT. A text that stays on the device asks nothing, so the `device` reach always counts as agreed; only the
- * hub reaches open the sheet. One request at a time: `sheet()` is what the single host draws, and every way of
+ * CONSENT. A text that stays on the device asks nothing; that rule lives in ONE place, `consentCovers` of
+ * `kit-ai-consent.ts`, and nothing here repeats it. Only the hub reaches open the sheet. One request at a time: `sheet()` is what the single host draws, and every way of
  * closing it other than the agree button is `declined`. Where modals are native, a sheet is not presented while
  * the previous one of this host is still being dismissed (`MODAL_DISMISS_SETTLE_MS`).
  *
@@ -28,7 +34,7 @@
  */
 import { MODAL_DISMISS_SETTLE_MS, remainingDismissMs } from '../activity/present-after-dismiss.js'
 import type { AiShellSettings } from './kit-ai-choice.js'
-import { createAiConsentRegistry, requestAiConsent, withAiConsent, type AiConsentAsk, type AiConsentStore } from './kit-ai-consent.js'
+import { createAiConsentRegistry, requestAiConsent, type AiConsentAsk, type AiConsentStore } from './kit-ai-consent.js'
 import { createAiEngineReader, type AiEngineSnapshot, type AiHubReach } from './kit-ai-engine.js'
 import type { AiShellEngines } from './kit-ai-engines.js'
 import { aiLogWriter, quietly, type AiLogData, type AiLogSink } from './kit-ai-log.js'
@@ -159,8 +165,7 @@ export function createAiShell<TSchema>(deps: AiShellDeps<TSchema>): AiShell<TSch
   /** Throws while the person or their choice is not known: the runner turns that into `unknown`, never a default. */
   const settings = (): AiShellSettings => {
     if (person === null || stored.value === null) throw new Error('the assistant choice is not read')
-    const consent = consents.of(person).state()
-    return { ...stored.value, consent: { ...consent, granted: withAiConsent(consent.granted, 'device') } }
+    return { ...stored.value, consent: consents.of(person).state() }
   }
 
   const snapshots = (): readonly AiEngineSnapshot[] => (loaded === null ? [] : loaded.made.engines.map((engine) => reader.read(engine).snapshot))
@@ -235,6 +240,16 @@ export function createAiShell<TSchema>(deps: AiShellDeps<TSchema>): AiShell<TSch
     if (person !== null && stored.state === 'failed' && !reading) readChoice(person)
   }
 
+  /**
+   * Reads the stores of the person, and only in a shell that was started: a launch or a sign-in costs a person
+   * who never opens the assistant no read, no timer and no line.
+   */
+  const readPerson = (): void => {
+    if (loaded === null || person === null) return
+    if (stored.state === 'pending' && !reading) readChoice(person)
+    void consents.of(person).load()
+  }
+
   const start = (): void => {
     if (loaded !== null) return
     let made: AiShellEngines<TSchema> = { engines: [], subscribe: () => noop, dispose: noop }
@@ -250,6 +265,7 @@ export function createAiShell<TSchema>(deps: AiShellDeps<TSchema>): AiShell<TSch
     })
     loaded = { made, generation, stop }
     note('start', { engines: made.engines.length })
+    readPerson()
     refresh()
   }
 
@@ -265,13 +281,17 @@ export function createAiShell<TSchema>(deps: AiShellDeps<TSchema>): AiShell<TSch
     refresh()
   }
 
+  /**
+   * Opens the sheet. Whether the request is still wanted (same person, app still shown) is NOT judged here: the
+   * consent model checks that right before it asks and again before it records, with the check `requestConsent`
+   * gives it. The `device` reach never arrives here (`consentCovers`); the type cannot say so, so it is refused.
+   */
   const ask =
-    (owner: AppEntry, asker: string): AiConsentAsk =>
+    (owner: AppEntry): AiConsentAsk =>
     (reach) =>
       new Promise<AiConsentAnswer>((resolve) => {
-        if (reach === 'device') return resolve('granted')
         const engineChoice = stored.value?.engineChoice
-        if (!hostPresent || pending !== null || person !== asker || engineChoice === undefined) return resolve('declined')
+        if (reach === 'device' || !hostPresent || pending !== null || engineChoice === undefined) return resolve('declined')
         const show = (): void => {
           if (pending?.resolve !== resolve) return
           sheetIds += 1
@@ -333,7 +353,7 @@ export function createAiShell<TSchema>(deps: AiShellDeps<TSchema>): AiShell<TSch
           const asker = person
           const from = runner()
           if (asker === null || from === null) return 'declined'
-          return await requestAiConsent(() => from.choice(requirement), consents.of(asker), ask(entry, asker), () => person === asker && usable())
+          return await requestAiConsent(() => from.choice(requirement), consents.of(asker), ask(entry), () => person === asker && usable())
         } catch {
           return 'declined'
         }
@@ -368,11 +388,9 @@ export function createAiShell<TSchema>(deps: AiShellDeps<TSchema>): AiShell<TSch
       stored = UNREAD
       reads += 1
       reading = false
-      note('person-changed', { signedIn: next !== null })
-      if (next !== null) {
-        readChoice(next)
-        void consents.of(next).load()
-      }
+      // Before `start()` the person is only remembered: `start()` reads.
+      if (loaded !== null) note('person-changed', { signedIn: next !== null })
+      readPerson()
       refresh()
     },
     revision: () => revision,

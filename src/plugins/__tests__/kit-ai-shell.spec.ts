@@ -31,12 +31,14 @@ interface FakeSettings {
   readonly port: AiShellSettingsPort
   put(person: string, choice: AiShellChoice): void
   failReads(on: boolean): void
+  reads(): number
   readonly writes: { readonly person: string; readonly choice: AiShellChoice }[]
 }
 
 function fakeSettings(): FakeSettings {
   let stored: Readonly<Record<string, AiShellChoice>> = {}
   let failing = false
+  let reads = 0
   const writes: { readonly person: string; readonly choice: AiShellChoice }[] = []
   return {
     writes,
@@ -46,8 +48,10 @@ function fakeSettings(): FakeSettings {
     failReads(on) {
       failing = on
     },
+    reads: () => reads,
     port: {
       async read(person) {
+        reads += 1
         if (failing) throw new Error('storage read failed')
         return stored[person] ?? { enabled: true, engineChoice: 'automatic' }
       },
@@ -526,6 +530,122 @@ describe('the consent sheet', () => {
     expect(await app.requestConsent(WANT)).toBe('granted')
     expect(made.shell.sheet()).toBeNull()
     expect(made.consent.writes).toEqual([])
+  })
+})
+
+describe('a shell nothing has started', () => {
+  it('reads no store, arms no timer and writes no line for a launch or a change of person', async () => {
+    const made = rig()
+    made.shell.setSheetHost(true)
+    made.shell.setPerson(ALICE)
+    made.shell.setPerson(BOB)
+    made.shell.setPerson(null)
+    made.shell.setPerson(ALICE)
+    await flush()
+    expect(made.settings.reads()).toBe(0)
+    expect(made.consent.reads()).toBe(0)
+    expect(made.clock.armed()).toBe(0)
+    expect(made.log.lines).toEqual([])
+    expect(made.loads()).toBe(0)
+    expect(made.shell.choice()).toBeNull()
+  })
+
+  it('reads the remembered person once it starts, and only that person', async () => {
+    const made = rig()
+    made.settings.put(BOB, { enabled: true, engineChoice: 'device' })
+    made.shell.setPerson(ALICE)
+    made.shell.setPerson(BOB)
+    made.shell.start()
+    await flush()
+    expect(made.settings.reads()).toBe(1)
+    expect(made.consent.reads()).toBe(1)
+    expect(made.shell.choice()).toEqual({ enabled: true, engineChoice: 'device' })
+    expect(made.shell.attach().availability(WANT)).toMatchObject({ state: 'available', reach: 'device' })
+  })
+
+  it('is as quiet again after it stopped, and reads the person of then at the next start', async () => {
+    const made = await ready()
+    made.shell.stop()
+    const before = { settings: made.settings.reads(), consent: made.consent.reads(), armed: made.clock.armed(), lines: made.log.lines.length }
+    made.shell.setPerson(BOB)
+    await flush()
+    expect({ settings: made.settings.reads(), consent: made.consent.reads(), armed: made.clock.armed(), lines: made.log.lines.length }).toEqual(before)
+    made.shell.start()
+    await flush()
+    expect(made.settings.reads()).toBe(before.settings + 1)
+    expect(made.shell.choice()).toEqual({ enabled: true, engineChoice: 'automatic' })
+  })
+})
+
+describe('a consent request overtaken while the stored answer is being read', () => {
+  /** A hub-only person whose stored consent does not answer until `release`. */
+  async function heldRead(): Promise<Rig> {
+    const made = rig()
+    made.settings.put(ALICE, { enabled: true, engineChoice: 'hub' })
+    made.settings.put(BOB, { enabled: true, engineChoice: 'hub' })
+    made.consent.holdReads(true)
+    made.shell.setSheetHost(true)
+    made.shell.setPerson(ALICE)
+    made.shell.start()
+    await flush()
+    return made
+  }
+
+  it('opens no sheet and records nothing, for neither person, when the person changed meanwhile', async () => {
+    const made = await heldRead()
+    const app = made.shell.attach()
+    const asked = app.requestConsent(WANT)
+    await flush()
+    expect(made.shell.sheet()).toBeNull()
+    made.shell.setPerson(BOB)
+    await flush()
+    made.consent.holdReads(false)
+    made.consent.release()
+    await flush()
+    // A sheet opened now would be answered by the next person for the previous one.
+    expect(made.shell.sheet()).toBeNull()
+    expect(await asked).toBe('declined')
+    expect(made.consent.writes).toEqual([])
+    expect(app.availability(WANT)).toEqual({ state: 'consent-needed', reach: 'hub-local' })
+    made.shell.setPerson(ALICE)
+    await flush()
+    expect(app.availability(WANT)).toEqual({ state: 'consent-needed', reach: 'hub-local' })
+  })
+
+  it('opens no sheet and records nothing when the app was hidden meanwhile', async () => {
+    const made = await heldRead()
+    const app = made.shell.attach()
+    const asked = app.requestConsent(WANT)
+    await flush()
+    app.setActive(false)
+    made.consent.holdReads(false)
+    made.consent.release()
+    await flush()
+    expect(made.shell.sheet()).toBeNull()
+    expect(await asked).toBe('declined')
+    expect(made.consent.writes).toEqual([])
+    app.setActive(true)
+    expect(app.availability(WANT)).toEqual({ state: 'consent-needed', reach: 'hub-local' })
+  })
+
+  it('declines the open sheet when its host goes away, and records nothing', async () => {
+    const made = await heldRead()
+    made.consent.holdReads(false)
+    made.consent.release()
+    await flush()
+    const app = made.shell.attach()
+    const asked = app.requestConsent(WANT)
+    await flush()
+    const open = made.shell.sheet()
+    expect(open).not.toBeNull()
+    made.shell.setSheetHost(false)
+    expect(made.shell.sheet()).toBeNull()
+    expect(await asked).toBe('declined')
+    // The sheet that went away cannot grant any more.
+    made.shell.answerSheet(open?.id ?? -1, 'granted')
+    await flush()
+    expect(made.consent.writes).toEqual([])
+    expect(app.availability(WANT)).toEqual({ state: 'consent-needed', reach: 'hub-local' })
   })
 })
 
