@@ -3,6 +3,9 @@
  *
  * Nothing the shell does not own may keep a person waiting for ever: an engine that never answers, a storage read
  * that never comes back. The timer is injected so the specs drive time by hand; the hook passes the platform's.
+ *
+ * THE EXCEPTION: the bounds are only as good as the timer source. One that throws when a timer is set arms
+ * nothing (`safeAiTimers`), so that wait is not bounded and ends only when the work itself settles.
  */
 
 /** A run that has not settled after this long is ended as `error`, and its engine is told to stop. */

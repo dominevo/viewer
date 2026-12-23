@@ -1,9 +1,9 @@
 /** A runner over three fake engines, for the run specs. */
 import type { AiShellSettings } from '../kit-ai-choice.js'
-import type { AiEngine, AiEngineReader } from '../kit-ai-engine.js'
+import { createAiEngineReader, type AiEngine, type AiEngineReader } from '../kit-ai-engine.js'
 import type { AiLogSink } from '../kit-ai-log.js'
 import { createAiRunner, type AiRunner } from '../kit-ai-run.js'
-import type { AiEngineSlots } from '../kit-ai-slots.js'
+import { createAiEngineSlots, type AiEngineSlots } from '../kit-ai-slots.js'
 import type { AiGenerateInput } from '../kit-ai-types.js'
 import { fakeAiTimers, type FakeAiTimers } from './kit-ai-fake-timers.js'
 import {
@@ -65,8 +65,8 @@ export function rig(options: RigOptions = {}): Rig {
     now: () => now,
     log: options.sink ?? log.sink,
     timers: time.timers,
-    ...(options.slots === undefined ? {} : { slots: options.slots }),
-    ...(options.reader === undefined ? {} : { reader: options.reader }),
+    slots: options.slots ?? createAiEngineSlots(),
+    reader: options.reader ?? createAiEngineReader(),
   })
   return {
     runner,

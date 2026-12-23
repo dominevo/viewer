@@ -12,7 +12,8 @@
  *   hook calls it when the app is hidden, goes to the background or unmounts.
  * - An engine that takes one run at a time answers `busy` for a second one, until the ENGINE's result has settled:
  *   a cancelled run is over for the app, not for an engine that could not stop (`kit-ai-slots.ts`).
- * - Nothing waits for ever (`kit-ai-timers.ts`): a run that has not settled within `AI_RUN_TIMEOUT_MS` is ended
+ * - Nothing waits for ever while the injected timer source works (`kit-ai-timers.ts`; one that throws when a
+ *   timer is set leaves that wait unbounded): a run that has not settled within `AI_RUN_TIMEOUT_MS` is ended
  *   as `error` and its engine told to stop; an engine told to stop that has not settled within
  *   `AI_ENGINE_SETTLE_TIMEOUT_MS` is given to the next run. Every timer is cleared when what it bounds settles.
  * - The input is measured before the engine is called (`too-long`, with the limits), and the output the app asks
@@ -24,12 +25,12 @@
  * - The log gets the verb, the engine, the reach, the outcome, the duration and lengths. Never a text.
  */
 import { chooseAiEngine, type AiChoice, type AiChosenEngine, type AiShellSettings } from './kit-ai-choice.js'
-import { createAiEngineReader, type AiEngine, type AiEngineId, type AiEngineReader, type AiEngineReading, type AiEngineRun } from './kit-ai-engine.js'
+import type { AiEngine, AiEngineId, AiEngineReader, AiEngineReading, AiEngineRun } from './kit-ai-engine.js'
 import { AI_RUN_TIMED_OUT, aiEngineLogLine, aiFailureDetail, aiLogWriter, aiRunEventLine, aiRunLogLine } from './kit-ai-log.js'
 import type { AiLogSink, AiRunEvent, AiRunLogOutcome } from './kit-ai-log.js'
 import { field, isTranslateInput, outcomeWord, parseAiFailure, parseAiTranslation, parseAiValue } from './kit-ai-parse.js'
 import { AI_ERROR, checkText, cut, refusalOf, reject, textPlan, type Checked } from './kit-ai-run-text.js'
-import { createAiEngineSlots, type AiEngineSlots } from './kit-ai-slots.js'
+import type { AiEngineSlots } from './kit-ai-slots.js'
 import { AI_ENGINE_SETTLE_TIMEOUT_MS, AI_RUN_TIMEOUT_MS, safeAiTimers, type AiTimerClear, type AiTimers } from './kit-ai-timers.js'
 import type {
   AiAvailability,
@@ -59,10 +60,10 @@ export interface AiRunnerDeps<TSchema> {
   readonly now: () => number
   readonly log: AiLogSink
   readonly timers: AiTimers
-  /** Shared by every runner of the shell; a runner without one limits only itself. */
-  readonly slots?: AiEngineSlots
-  /** Shared by every runner of the shell; a runner without one remembers only the statuses it read itself. */
-  readonly reader?: AiEngineReader
+  /** The ONE of the shell, shared by every runner: two apps share the device's one model. */
+  readonly slots: AiEngineSlots
+  /** The ONE of the shell: with its own, a runner would hand the hub a text the device refused in another app. */
+  readonly reader: AiEngineReader
 }
 
 export interface AiRunner<TSchema> {
@@ -100,8 +101,7 @@ const UNKNOWN: AiChoice = { availability: { state: 'unknown' }, chosen: null }
 const noop = (): void => undefined
 
 export function createAiRunner<TSchema>(deps: AiRunnerDeps<TSchema>): AiRunner<TSchema> {
-  const slots = deps.slots ?? createAiEngineSlots()
-  const reader = deps.reader ?? createAiEngineReader()
+  const { slots, reader } = deps
   const timers = safeAiTimers(deps.timers)
   const write = aiLogWriter(deps.log)
   /** The `cancel` of every run that has not settled. */

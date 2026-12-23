@@ -17,7 +17,11 @@
  * - One sheet at a time. A request that arrives while a sheet is open waits for its answer and is not asked itself:
  *   it is granted when that answer covers its reach.
  * - Nothing here opens a sheet on its own. `request` is called from a tap, with the function that asks, and it
- *   always answers: every wait on the store is bounded.
+ *   always answers: every wait on the store is bounded (EXCEPT under a timer source that throws when a timer is
+ *   set: then a wait ends only when the store itself answers). The caller may pass a "still wanted" check for the
+ *   time those waits and the sheet take: a request nobody wants any more opens no sheet and records nothing.
+ * - A write that answers after its bound has nobody waiting for it: when it lands, what was granted meanwhile is
+ *   written at once; when it fails, ONE new attempt is made, and a second late failure waits for a grant or load.
  * - The log sink and the change listener are not the shell's: what they throw ends there.
  *
  * THERE MUST BE EXACTLY ONE CONSENT PER PERSON AND SHELL. A write is not preceded by a fresh read: it sends what
@@ -89,13 +93,22 @@ export interface AiConsentStore {
 /** Shows the shell's sheet for one reach. */
 export type AiConsentAsk = (reach: AiReach) => Promise<AiConsentAnswer>
 
+/** Whether whoever asked is still there: the same person signed in, the app still mounted. */
+export type AiConsentStillWanted = () => boolean
+
 export interface AiConsent {
   state(): AiConsentState
   /** Reads the stored answer, unless it was read already. Never throws, and never waits longer than the bound. */
   load(): Promise<void>
-  /** Answers `granted` without asking when the reach is already covered. Never throws. */
-  request(reach: AiReach, ask: AiConsentAsk): Promise<AiConsentAnswer>
+  /**
+   * Answers `granted` without asking when the reach is already covered. Never throws.
+   * `stillWanted` is read after the wait for the stored answer and again before a grant is recorded: when it says
+   * no (or throws), no sheet is opened, nothing is granted, and the answer is `declined`.
+   */
+  request(reach: AiReach, ask: AiConsentAsk, stillWanted?: AiConsentStillWanted): Promise<AiConsentAnswer>
 }
+
+const always: AiConsentStillWanted = () => true
 
 /** What every consent of one shell shares. */
 export interface AiConsentShellDeps {
@@ -129,26 +142,39 @@ export function createAiConsent(deps: AiConsentDeps): AiConsent {
   const isRead = (): boolean => read === 'ok'
   const needsSave = (): boolean => granted.some((reach) => !consentCovers(saved, reach))
 
-  /** Sends what is held and not stored. One write at a time; the answer does not say whether it landed. */
-  const save = (): Promise<void> => {
-    if (saving !== null) return saving.then(save)
+  /**
+   * Sends what is held and not stored. One write at a time; the answer does not say whether it landed.
+   * `afterLateFailure`: this write is the one new attempt made after a write failed past its bound.
+   */
+  const save = (afterLateFailure = false): Promise<void> => {
+    // A grant made while a write is on its way is written after it, with everything held by then.
+    if (saving !== null) return saving.then(() => save())
     // Never into a store that was not read (it may hold a wider grant), and never past a write that is still out.
     if (!isRead() || writeOut || !needsSave()) return Promise.resolve()
     const writing = granted
     writeOut = true
+    /** The bound passed before this write answered: nobody is waiting for it, so what it leaves owed is its own. */
+    let late = false
+    const isLate = (): boolean => late
     const landed = promised(() => deps.store.write(deps.person, { version: 1, granted: writing })).then(
       () => {
         writeOut = false
         saved = writing.reduce(withAiConsent, saved)
+        // What was granted while this write was out is still owed: nothing else would send it before the next tap.
+        if (isLate()) void save()
       },
       () => {
         writeOut = false
         write(aiConsentSaveLogLine('error'))
+        // One new attempt, never a loop: if that one fails late too, the next grant or load writes.
+        if (isLate() && !afterLateFailure) void save(true)
       },
     )
     const sent = settledWithin(timers, AI_CONSENT_STORE_TIMEOUT_MS, landed).then((inTime) => {
       saving = null
-      if (!inTime) write(aiConsentSaveLogLine('timeout'))
+      if (inTime) return
+      late = true
+      write(aiConsentSaveLogLine('timeout'))
     })
     saving = sent
     return sent
@@ -198,7 +224,12 @@ export function createAiConsent(deps: AiConsentDeps): AiConsent {
     return reading
   }
 
-  const askOnce = async (reach: AiReach, ask: AiConsentAsk): Promise<AiConsentAnswer> => {
+  const withdrawn = (reach: AiReach): AiConsentAnswer => {
+    say({ reach, outcome: 'withdrawn', stored: null })
+    return 'declined'
+  }
+
+  const askOnce = async (reach: AiReach, ask: AiConsentAsk, wanted: () => boolean): Promise<AiConsentAnswer> => {
     let answer: AiConsentAnswer
     try {
       answer = await ask(reach)
@@ -209,6 +240,8 @@ export function createAiConsent(deps: AiConsentDeps): AiConsent {
       say({ reach, outcome: 'declined', stored: null })
       return 'declined'
     }
+    // The sheet was open for as long as the person took: whoever asked may be gone. Nothing is recorded then.
+    if (!wanted()) return withdrawn(reach)
     granted = withAiConsent(granted, reach)
     changed()
     await save()
@@ -216,8 +249,17 @@ export function createAiConsent(deps: AiConsentDeps): AiConsent {
     return 'granted'
   }
 
-  const request = async (reach: AiReach, ask: AiConsentAsk): Promise<AiConsentAnswer> => {
+  const request = async (reach: AiReach, ask: AiConsentAsk, stillWanted: AiConsentStillWanted): Promise<AiConsentAnswer> => {
+    const wanted = (): boolean => {
+      try {
+        return stillWanted() === true
+      } catch {
+        return false
+      }
+    }
     if (!isRead()) await load()
+    // The read may have taken up to its bound: no sheet opens for a person or an app that is no longer there.
+    if (!wanted()) return withdrawn(reach)
     if (consentCovers(granted, reach)) {
       say({ reach, outcome: 'covered', stored: null })
       return 'granted'
@@ -228,7 +270,7 @@ export function createAiConsent(deps: AiConsentDeps): AiConsent {
       say({ reach, outcome: covered ? 'joined-granted' : 'joined-declined', stored: null })
       return covered ? 'granted' : 'declined'
     }
-    const open = askOnce(reach, ask)
+    const open = askOnce(reach, ask, wanted)
       .catch((): AiConsentAnswer => 'declined')
       .then((answer) => {
         sheet = null
@@ -241,7 +283,7 @@ export function createAiConsent(deps: AiConsentDeps): AiConsent {
   return {
     state: () => (isRead() ? { loaded: true, granted } : { loaded: false, read: read === 'failed' ? 'failed' : 'pending', granted }),
     load,
-    request: (reach, ask) => request(reach, ask).catch((): AiConsentAnswer => 'declined'),
+    request: (reach, ask, stillWanted = always) => request(reach, ask, stillWanted).catch((): AiConsentAnswer => 'declined'),
   }
 }
 
@@ -273,14 +315,19 @@ export function createAiConsentRegistry(deps: AiConsentShellDeps): AiConsentRegi
  * `requestConsent` of the hook, called from a tap. `choose` reads the choice for the requirement as it is NOW.
  * `consent.request` reads the stored answer again when it was not read, so no read is made here.
  */
-export async function requestAiConsent(choose: () => AiChoice, consent: AiConsent, ask: AiConsentAsk): Promise<AiConsentAnswer> {
+export async function requestAiConsent(
+  choose: () => AiChoice,
+  consent: AiConsent,
+  ask: AiConsentAsk,
+  stillWanted?: AiConsentStillWanted,
+): Promise<AiConsentAnswer> {
   try {
     const { availability, chosen } = choose()
     if (availability.state === 'available') return 'granted'
-    if (availability.state === 'consent-needed') return await consent.request(availability.reach, ask)
+    if (availability.state === 'consent-needed') return await consent.request(availability.reach, ask, stillWanted)
     // An engine is fixed and what is missing is the STORED answer (not read, or its read failed): read it again,
     // and ask, for this session, if it still cannot be read.
-    if (availability.state === 'unknown' && chosen !== null) return await consent.request(chosen.reach, ask)
+    if (availability.state === 'unknown' && chosen !== null) return await consent.request(chosen.reach, ask, stillWanted)
     return 'declined'
   } catch {
     return 'declined'

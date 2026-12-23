@@ -75,18 +75,161 @@ describe('a store that does not answer', () => {
     expect(await r.consent.request('hub-cloud', yes)).toBe('granted')
     expect(r.storage.writeCalls()).toBe(1)
     expect(r.lines()).toContain('ai-consent reach=hub-cloud outcome=granted stored=false')
-    // The first write lands late: it stored the first grant only, and the second one is still owed.
+    // The first write lands late: it stored the first grant only, and the owed one goes out at once, with no tap.
     r.storage.holdWrites(false)
     r.storage.release()
     await flush()
-    expect(r.storage.writes).toEqual([{ person: PERSON, record: { version: 1, granted: ['hub-local'] } }])
-    await r.consent.load()
-    await flush()
-    expect(r.storage.writes[1]).toEqual({ person: PERSON, record: { version: 1, granted: ['hub-local', 'hub-cloud'] } })
+    expect(r.storage.writes).toEqual([
+      { person: PERSON, record: { version: 1, granted: ['hub-local'] } },
+      { person: PERSON, record: { version: 1, granted: ['hub-local', 'hub-cloud'] } },
+    ])
     await r.consent.load()
     await flush()
     expect(r.storage.writeCalls()).toBe(2)
     expect(r.time.pending()).toBe(0)
+  })
+
+  it('a write that lands late with nothing owed starts no other', async () => {
+    const r = rig()
+    await r.consent.load()
+    r.storage.holdWrites(true)
+    const tap = r.consent.request('hub-local', yes)
+    await flush()
+    r.time.advance(AI_CONSENT_STORE_TIMEOUT_MS)
+    await tap
+    r.storage.holdWrites(false)
+    r.storage.release()
+    await flush()
+    expect(r.storage.writeCalls()).toBe(1)
+    expect(r.time.pending()).toBe(0)
+  })
+
+  it('a write that fails late is tried once more, and a second late failure waits for the next grant or load', async () => {
+    const r = rig()
+    await r.consent.load()
+    r.storage.holdWrites(true)
+    r.storage.failWrites(true)
+    const tap = r.consent.request('hub-local', yes)
+    await flush()
+    r.time.advance(AI_CONSENT_STORE_TIMEOUT_MS)
+    await tap
+    r.storage.release()
+    await flush()
+    // The one new attempt is out, and it hangs too.
+    expect(r.storage.writeCalls()).toBe(2)
+    r.time.advance(AI_CONSENT_STORE_TIMEOUT_MS)
+    await flush()
+    r.storage.release()
+    await flush()
+    expect(r.storage.writeCalls()).toBe(2)
+    expect(r.lines().filter((line) => line.startsWith('ai-consent-save'))).toEqual([
+      'ai-consent-save outcome=failed cause=timeout',
+      'ai-consent-save outcome=failed cause=error',
+      'ai-consent-save outcome=failed cause=timeout',
+      'ai-consent-save outcome=failed cause=error',
+    ])
+    expect(r.time.pending()).toBe(0)
+    r.storage.holdWrites(false)
+    r.storage.failWrites(false)
+    await r.consent.load()
+    await flush()
+    expect(r.storage.writes).toEqual([{ person: PERSON, record: { version: 1, granted: ['hub-local'] } }])
+  })
+
+  it('a write that fails late is tried once more, and one that then fails in time is not tried again', async () => {
+    const r = rig()
+    await r.consent.load()
+    r.storage.holdWrites(true)
+    r.storage.failWrites(true)
+    const tap = r.consent.request('hub-local', yes)
+    await flush()
+    r.time.advance(AI_CONSENT_STORE_TIMEOUT_MS)
+    await tap
+    r.storage.holdWrites(false)
+    r.storage.release()
+    await flush()
+    expect(r.storage.writeCalls()).toBe(2)
+    expect(r.time.pending()).toBe(0)
+  })
+})
+
+describe('a grant made while a write is on its way', () => {
+  it('is written after it, with everything held by then, and the tap hears that it was stored', async () => {
+    const r = rig()
+    await r.consent.load()
+    r.storage.failWrites(true)
+    expect(await r.consent.request('device', yes)).toBe('granted')
+    r.storage.failWrites(false)
+    // The owed write goes out from a load, with no sheet open, and has not answered yet.
+    r.storage.holdWrites(true)
+    await r.consent.load()
+    await flush()
+    expect(r.storage.writeCalls()).toBe(2)
+    const tap = r.consent.request('hub-local', yes)
+    await flush()
+    expect(r.storage.writeCalls()).toBe(2)
+    r.storage.holdWrites(false)
+    r.storage.release()
+    expect(await tap).toBe('granted')
+    expect(r.storage.writes).toEqual([
+      { person: PERSON, record: { version: 1, granted: ['device'] } },
+      { person: PERSON, record: { version: 1, granted: ['device', 'hub-local'] } },
+    ])
+    expect(r.lines()).toContain('ai-consent reach=hub-local outcome=granted stored=true')
+    expect(r.time.pending()).toBe(0)
+  })
+})
+
+describe('a request nobody wants any more', () => {
+  it('opens no sheet when whoever asked is gone by the time the stored answer was waited for', async () => {
+    const r = rig()
+    r.storage.holdReads(true)
+    let here = true
+    const asked: string[] = []
+    const ask: AiConsentAsk = (reach) => {
+      asked.push(reach)
+      return Promise.resolve('granted')
+    }
+    const tap = r.consent.request('hub-local', ask, () => here)
+    await flush()
+    here = false
+    r.time.advance(AI_CONSENT_STORE_TIMEOUT_MS)
+    expect(await tap).toBe('declined')
+    expect(asked).toEqual([])
+    expect(r.consent.state()).toEqual({ loaded: false, read: 'failed', granted: [] })
+    expect(r.lines()).toContain('ai-consent reach=hub-local outcome=withdrawn')
+  })
+
+  it('records nothing when whoever asked is gone while the sheet was open', async () => {
+    const r = rig()
+    await r.consent.load()
+    let here = true
+    let answer: (value: AiConsentAnswer) => void = () => undefined
+    const ask: AiConsentAsk = () =>
+      new Promise<AiConsentAnswer>((resolve) => {
+        answer = resolve
+      })
+    const tap = r.consent.request('hub-local', ask, () => here)
+    await flush()
+    here = false
+    answer('granted')
+    expect(await tap).toBe('declined')
+    expect(r.consent.state()).toEqual({ loaded: true, granted: [] })
+    expect(r.storage.writeCalls()).toBe(0)
+    expect(r.lines()).toEqual(['ai-consent reach=hub-local outcome=withdrawn'])
+  })
+
+  it('is declined when the check throws, is passed through by requestConsent, and is granted while it says yes', async () => {
+    const r = rig()
+    await r.consent.load()
+    const broken = (): boolean => {
+      throw new Error('check broke')
+    }
+    expect(await r.consent.request('device', yes, broken)).toBe('declined')
+    const needs = (): AiChoice => ({ availability: { state: 'consent-needed', reach: 'device' }, chosen: null })
+    expect(await requestAiConsent(needs, r.consent, yes, () => false)).toBe('declined')
+    expect(r.consent.state()).toEqual({ loaded: true, granted: [] })
+    expect(await requestAiConsent(needs, r.consent, yes, () => true)).toBe('granted')
   })
 })
 

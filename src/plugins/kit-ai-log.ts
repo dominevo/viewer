@@ -119,9 +119,10 @@ export interface AiConsentLogFacts {
   readonly reach: AiReach
   /**
    * `covered`: already agreed, nothing was asked. `joined-…`: another sheet was open; this request waited for its
-   * answer and was not asked itself.
+   * answer and was not asked itself. `withdrawn`: whoever asked was gone before the sheet opened or before its
+   * answer was recorded; nothing was granted.
    */
-  readonly outcome: 'granted' | 'declined' | 'covered' | 'joined-granted' | 'joined-declined'
+  readonly outcome: 'granted' | 'declined' | 'covered' | 'joined-granted' | 'joined-declined' | 'withdrawn'
   /** Whether the answer reached the device's storage; `null` when nothing was to be written. */
   readonly stored: boolean | null
 }
