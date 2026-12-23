@@ -34,8 +34,14 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     version: '0.1.209',
     date: '2026-12-23',
     notes: {
-      en: ['Reading aloud uses the best voice installed on the phone, Premium included.'],
-      it: ['La lettura usa la voce migliore installata sul telefono, anche Premium.'],
+      en: [
+        'Reading aloud uses the best voice installed on the phone, Premium included.',
+        'Switches are easier to see in the dark theme, main buttons in the light one.',
+      ],
+      it: [
+        'La lettura usa la voce migliore installata sul telefono, anche Premium.',
+        'Interruttori più visibili nel tema scuro, pulsanti principali in quello chiaro.',
+      ],
     },
   },
   {
