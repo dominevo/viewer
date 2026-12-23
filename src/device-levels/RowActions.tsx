@@ -1,6 +1,7 @@
 /**
- * The Row's second line: the actions in equal widths (icon and words, or the icon alone when the words do not fit),
- * and a slider as a stepper. Buttons only act; a tap that should open the device is the head's.
+ * The Row's actions. Regular (two levels): a line of equal widths, icon and words (or the icon alone when the words
+ * do not fit), the stepper last. Compact (one line): the stepper first, then the buttons with their icon only, more
+ * than one joined in a group. Buttons only act; a tap that should open the device is the head's.
  */
 import React from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
@@ -10,117 +11,177 @@ import { CatalogIcon } from '../components/CatalogIcon.js'
 import { hapticTap } from '../lib/haptics.js'
 import { Minus, Plus } from '../lib/icons.js'
 import { useTheme } from '../theme/theme-provider.js'
-import { ICON, RADIUS, SPACING, TYPOGRAPHY } from '../theme/tokens.js'
+import { controlHitSlop, ICON, RADIUS, SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 import type { ActionView, StepperView } from './row-types.js'
 
 export const ACTION_HEIGHT = 30
 export const ACTION_GAP = 6
 /** The padding either side of an action's content, counted when measuring whether the words fit. */
 export const ACTION_PAD = SPACING.md
+/** A compact action: a square of this side. */
+export const COMPACT_ACTION = 36
+const COMPACT_RADIUS = 10
+const COMPACT_STEP_WIDTH = 28
+/** The stepper's value keeps this much, so `0%` and `60%` leave the buttons where they are. */
+const COMPACT_VALUE_MIN_WIDTH = 32
+const STEP_WIDTH = 34
 const PENDING_OPACITY = 0.6
 const DISABLED_OPACITY = 0.4
+
+const { top: SLOP_TOP, bottom: SLOP_BOTTOM } = controlHitSlop(COMPACT_ACTION)
+/** Up and down only, to the platform's touch floor: the neighbours sit 6 pt away, or touch, at the sides. */
+const COMPACT_HIT_SLOP = { top: SLOP_TOP, bottom: SLOP_BOTTOM } as const
 
 export interface RowActionsProps {
   readonly deviceId: number
   readonly name: string
   readonly actions: readonly ActionView[]
   readonly stepper: StepperView | null
+  /** Regular only: the buttons keep their words. A compact row never draws them. */
   readonly labels: boolean
+  readonly compact?: boolean
   readonly disabled: boolean
   readonly pending: boolean
   readonly onPress: (action: ActionView) => void
   readonly onStep: (stepper: StepperView, to: number) => void
 }
 
-export function RowActions({ deviceId, name, actions, stepper, labels, disabled, pending, onPress, onStep }: RowActionsProps): React.JSX.Element {
+export function RowActions({
+  deviceId,
+  name,
+  actions,
+  stepper,
+  labels,
+  compact = false,
+  disabled,
+  pending,
+  onPress,
+  onStep,
+}: RowActionsProps): React.JSX.Element {
   const { colors } = useTheme()
-  const { t } = useTranslation()
   const blocked = disabled || pending
   const opacity = disabled ? DISABLED_OPACITY : pending ? PENDING_OPACITY : 1
-  return (
-    <View style={styles.line} testID={`device-row-actions-${deviceId}`}>
-      {actions.map((action) => (
-        <Pressable
-          key={action.id}
-          disabled={blocked}
-          onPress={() => {
-            hapticTap()
-            onPress(action)
-          }}
-          accessibilityRole="button"
-          accessibilityLabel={t('v2.deviceRow.actionFor', { action: action.label, device: name })}
-          accessibilityState={{ disabled: blocked }}
-          testID={`device-row-action-${deviceId}-${action.id}`}
-          style={[styles.button, { backgroundColor: colors.surfaceHover, opacity }]}
+  const fill = { backgroundColor: colors.surfaceHover, opacity }
+  const joined = compact && actions.length > 1
+  const buttons = actions.map((action) => (
+    <ActionButton
+      key={action.id}
+      deviceId={deviceId}
+      name={name}
+      action={action}
+      labels={labels && !compact}
+      blocked={blocked}
+      onPress={onPress}
+      style={compact ? [styles.buttonCompact, joined ? null : [styles.roundCompact, fill]] : [styles.button, fill]}
+      hitSlop={compact ? COMPACT_HIT_SLOP : undefined}
+    />
+  ))
+  const steps =
+    stepper === null ? null : (
+      <View style={[compact ? styles.stepperCompact : styles.stepper, fill]} testID={`device-row-stepper-${deviceId}`}>
+        <StepButton deviceId={deviceId} name={name} direction="minus" stepper={stepper} blocked={blocked} compact={compact} onStep={onStep} />
+        <Text
+          numberOfLines={1}
+          style={[styles.label, compact ? styles.valueCompact : null, { color: colors.foreground }]}
+          testID={`device-row-stepper-value-${deviceId}`}
         >
-          <CatalogIcon iconKey={action.iconKey} size={ICON.md} color={colors.foreground} />
-          {labels ? (
-            <Text numberOfLines={1} style={[styles.label, { color: colors.foreground }]}>
-              {action.label}
-            </Text>
-          ) : null}
-        </Pressable>
-      ))}
-      {stepper !== null ? (
-        <View style={[styles.stepper, { backgroundColor: colors.surfaceHover, opacity }]} testID={`device-row-stepper-${deviceId}`}>
-          <StepButton
-            testID={`device-row-stepper-minus-${deviceId}`}
-            label={t('v2.deviceRow.decrease', { device: name })}
-            disabled={blocked || stepper.minusTo === null}
-            onPress={() => stepper.minusTo !== null && onStep(stepper, stepper.minusTo)}
-          >
-            <Minus size={ICON.md} color={colors.foreground} />
-          </StepButton>
-          <Text numberOfLines={1} style={[styles.label, { color: colors.foreground }]} testID={`device-row-stepper-value-${deviceId}`}>
-            {stepper.text}
-          </Text>
-          <StepButton
-            testID={`device-row-stepper-plus-${deviceId}`}
-            label={t('v2.deviceRow.increase', { device: name })}
-            disabled={blocked || stepper.plusTo === null}
-            onPress={() => stepper.plusTo !== null && onStep(stepper, stepper.plusTo)}
-          >
-            <Plus size={ICON.md} color={colors.foreground} />
-          </StepButton>
-        </View>
-      ) : null}
+          {stepper.text}
+        </Text>
+        <StepButton deviceId={deviceId} name={name} direction="plus" stepper={stepper} blocked={blocked} compact={compact} onStep={onStep} />
+      </View>
+    )
+  if (!compact) {
+    return (
+      <View style={styles.line} testID={`device-row-actions-${deviceId}`}>
+        {buttons}
+        {steps}
+      </View>
+    )
+  }
+  return (
+    <View style={styles.lineCompact} testID={`device-row-actions-${deviceId}`}>
+      {steps}
+      {joined ? <View style={[styles.group, fill]}>{buttons}</View> : buttons}
     </View>
   )
 }
 
-function StepButton({
-  testID,
-  label,
-  disabled,
-  onPress,
-  children,
-}: {
-  readonly testID: string
-  readonly label: string
-  readonly disabled: boolean
-  readonly onPress: () => void
-  readonly children: React.ReactNode
-}): React.JSX.Element {
+interface ActionButtonProps {
+  readonly deviceId: number
+  readonly name: string
+  readonly action: ActionView
+  readonly labels: boolean
+  readonly blocked: boolean
+  readonly onPress: (action: ActionView) => void
+  readonly style: React.ComponentProps<typeof Pressable>['style']
+  readonly hitSlop: React.ComponentProps<typeof Pressable>['hitSlop']
+}
+
+function ActionButton({ deviceId, name, action, labels, blocked, onPress, style, hitSlop }: ActionButtonProps): React.JSX.Element {
+  const { colors } = useTheme()
+  const { t } = useTranslation()
+  return (
+    <Pressable
+      disabled={blocked}
+      onPress={() => {
+        hapticTap()
+        onPress(action)
+      }}
+      hitSlop={hitSlop}
+      accessibilityRole="button"
+      accessibilityLabel={t('v2.deviceRow.actionFor', { action: action.label, device: name })}
+      accessibilityState={{ disabled: blocked }}
+      testID={`device-row-action-${deviceId}-${action.id}`}
+      style={style}
+    >
+      <CatalogIcon iconKey={action.iconKey} size={ICON.md} color={colors.foreground} />
+      {labels ? (
+        <Text numberOfLines={1} style={[styles.label, { color: colors.foreground }]}>
+          {action.label}
+        </Text>
+      ) : null}
+    </Pressable>
+  )
+}
+
+interface StepButtonProps {
+  readonly deviceId: number
+  readonly name: string
+  readonly direction: 'minus' | 'plus'
+  readonly stepper: StepperView
+  readonly blocked: boolean
+  readonly compact: boolean
+  readonly onStep: (stepper: StepperView, to: number) => void
+}
+
+function StepButton({ deviceId, name, direction, stepper, blocked, compact, onStep }: StepButtonProps): React.JSX.Element {
+  const { colors } = useTheme()
+  const { t } = useTranslation()
+  const to = direction === 'minus' ? stepper.minusTo : stepper.plusTo
+  const disabled = blocked || to === null
+  const Glyph = direction === 'minus' ? Minus : Plus
   return (
     <Pressable
       disabled={disabled}
       onPress={() => {
         hapticTap()
-        onPress()
+        if (to !== null) onStep(stepper, to)
       }}
+      hitSlop={compact ? COMPACT_HIT_SLOP : undefined}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={t(direction === 'minus' ? 'v2.deviceRow.decrease' : 'v2.deviceRow.increase', { device: name })}
       accessibilityState={{ disabled }}
-      testID={testID}
-      style={[styles.step, disabled ? styles.stepOff : null]}
+      testID={`device-row-stepper-${direction}-${deviceId}`}
+      style={[compact ? styles.stepCompact : styles.step, disabled ? styles.stepOff : null]}
     >
-      {children}
+      <Glyph size={ICON.md} color={colors.foreground} />
     </Pressable>
   )
 }
 
 const styles = StyleSheet.create({
   line: { flexDirection: 'row', gap: ACTION_GAP, height: ACTION_HEIGHT },
+  lineCompact: { flexDirection: 'row', alignItems: 'center', gap: ACTION_GAP, flexShrink: 0 },
   button: {
     flex: 1,
     minWidth: 0,
@@ -131,8 +192,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: ACTION_PAD,
     borderRadius: RADIUS.lg,
   },
+  buttonCompact: { width: COMPACT_ACTION, height: COMPACT_ACTION, alignItems: 'center', justifyContent: 'center' },
+  roundCompact: { borderRadius: COMPACT_RADIUS },
+  group: { flexDirection: 'row', borderRadius: COMPACT_RADIUS },
   label: { fontSize: TYPOGRAPHY.size.sm, fontWeight: TYPOGRAPHY.weight.medium },
+  valueCompact: { minWidth: COMPACT_VALUE_MIN_WIDTH, textAlign: 'center' },
   stepper: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: RADIUS.lg },
-  step: { width: 34, height: ACTION_HEIGHT, alignItems: 'center', justifyContent: 'center' },
+  stepperCompact: { minHeight: COMPACT_ACTION, flexDirection: 'row', alignItems: 'center', borderRadius: COMPACT_RADIUS },
+  step: { width: STEP_WIDTH, height: ACTION_HEIGHT, alignItems: 'center', justifyContent: 'center' },
+  stepCompact: { width: COMPACT_STEP_WIDTH, height: COMPACT_ACTION, alignItems: 'center', justifyContent: 'center' },
   stepOff: { opacity: DISABLED_OPACITY },
 })

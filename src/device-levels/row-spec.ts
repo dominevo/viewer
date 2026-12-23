@@ -21,8 +21,15 @@ export type ActionSpec =
       readonly iconBind: string | null
       readonly label: string | null
       readonly labelBind: string | null
+      /** `keep` (or no priority) = never dropped. */
+      readonly priority: number
     }
-  | { readonly kind: 'controls'; readonly bind: string }
+  | { readonly kind: 'controls'; readonly bind: string; readonly priority: number }
+
+/** A node's place in the dropping order: `keep` (or no priority) = 0, never dropped. */
+function priorityOf(node: WidgetNode): number {
+  return node.keep === true ? 0 : (node.priority ?? 0)
+}
 
 export interface RowSpec {
   readonly iconKey: string | null
@@ -57,7 +64,7 @@ function findText(node: WidgetNode): TextNode | null {
 function stateSpecs(node: WidgetNode): readonly StateSpec[] {
   const out: StateSpec[] = []
   for (const child of widgetNodeChildren(node)) {
-    const priority = child.keep === true ? 0 : (child.priority ?? 0)
+    const priority = priorityOf(child)
     if (child.kind === 'text' && child.bind !== undefined) out.push({ bind: child.bind, kind: 'text', unit: null, priority })
     if (child.kind === 'value') out.push({ bind: child.bind, kind: 'value', unit: child.unit ?? null, priority })
   }
@@ -75,6 +82,7 @@ function buttonSpec(node: Extract<WidgetNode, { kind: 'button' }>): ActionSpec |
     iconBind: icon?.bind ?? null,
     label: text?.text ?? null,
     labelBind: text?.bind ?? null,
+    priority: priorityOf(node),
   }
 }
 
@@ -110,7 +118,7 @@ export function parseRowDesign(design: WidgetDesign): RowSpec | null {
           const spec = buttonSpec(node)
           if (spec !== null) actions.push(spec)
         } else if (node.kind === 'controls') {
-          actions.push({ kind: 'controls', bind: node.bind })
+          actions.push({ kind: 'controls', bind: node.bind, priority: priorityOf(node) })
         }
         return
       default:

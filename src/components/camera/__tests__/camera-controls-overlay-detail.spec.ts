@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 
 import { mountScreen } from '../../../testing/mount.js'
+import { measureRowLists } from '../../../testing/row-list-layout.js'
 import { CameraControlsOverlay } from '../CameraControlsOverlay.js'
 import { FEATURE, type CameraInfo } from '../../../data/use-cameras.js'
 
@@ -59,6 +60,7 @@ describe('controls sheet: linked device detail', () => {
       React.createElement(CameraControlsOverlay, { visible: true, camera: CAMERA, onClose: () => undefined }),
       { hub: HUB },
     )
+    await measureRowLists()
     const details = (await screen.findAllByLabelText('Details of Faretto'))[0]!
     expect(getComputedStyle(pads()).display).not.toBe('none')
 

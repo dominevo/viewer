@@ -21,14 +21,20 @@ export interface DesignFixture {
 
 const keep = { keep: true } as const;
 
-const slider = (type: string): WidgetControl => ({
+/** The range of a stepper that is not a percentage (a setpoint). */
+export interface StepperRange {
+  readonly min: number;
+  readonly max: number;
+  readonly step: number;
+  readonly unit: string;
+}
+
+const PERCENT: StepperRange = { min: 0, max: 100, step: 1, unit: "%" };
+
+const slider = (type: string, range: StepperRange | undefined): WidgetControl => ({
   kind: "slider",
   valueBind: `tile.secondary.${type}.value`,
-  min: 0,
-  max: 100,
-  step: 1,
-  buttonStep: 10,
-  unit: "%",
+  ...(range ?? { ...PERCENT, buttonStep: 10 }),
   command: { ref: { kind: "device", deviceId: 0 }, action: "setLevel" },
 });
 
@@ -59,6 +65,8 @@ export interface RowShape {
   readonly primary?: boolean;
   /** A stepper over a tile slider of this type. */
   readonly stepper?: string;
+  /** The stepper's own range and unit; a percentage moved by 10 when absent. */
+  readonly stepperRange?: StepperRange;
   /** The headline is a reading (a sensor): its `tile.value` has a slot. */
   readonly valueHeadline?: boolean;
   /** A reading (a `device` source key) drawn in the state strip. */
@@ -69,7 +77,8 @@ function rowTree(shape: RowShape): WidgetNode {
   const state: WidgetNode[] = [
     { kind: "text", bind: "tile.stateText", size: "s", ink: "muted", lines: 1, ...keep },
   ];
-  if (shape.stepper !== undefined) {
+  // The hub repeats the stepper's value in the state only under a state headline (a value headline already says it).
+  if (shape.stepper !== undefined && shape.valueHeadline !== true) {
     state.push({ kind: "value", bind: `tile.secondary.${shape.stepper}.value`, unit: "%", size: "s", ink: "muted", priority: 1 });
   }
   if (shape.segment !== undefined) {
@@ -114,7 +123,7 @@ export function designOf(deviceId: number, name: string, shape: RowShape, extras
     };
   }
   const controls: Record<string, WidgetControl> = {};
-  if (shape.stepper !== undefined) controls[`extra.${shape.stepper}`] = slider(shape.stepper);
+  if (shape.stepper !== undefined) controls[`extra.${shape.stepper}`] = slider(shape.stepper, shape.stepperRange);
   const design: WidgetDesign = {
     version: 2,
     id: `device-${deviceId}`,

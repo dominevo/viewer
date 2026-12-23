@@ -88,6 +88,7 @@ function primaryAction(tile: DeviceTile, spec: Extract<ActionSpec, { kind: 'butt
     label: primary.label.text,
     effect: opens ? { kind: 'open' } : { kind: 'run', action: primary.id },
     confirm: opens ? null : primary.confirm,
+    priority: spec.priority,
   }
 }
 
@@ -98,6 +99,7 @@ function commandAction(key: string, command: WidgetCommand, spec: Extract<Action
     label: spec.label ?? '',
     effect: effectOf(key, command),
     confirm: command.confirm ?? null,
+    priority: spec.priority,
   }
 }
 
@@ -114,7 +116,7 @@ function clampStep(value: number, min: number, max: number, step: number): numbe
   return Math.min(max, Math.max(min, Number(stepped.toFixed(4))))
 }
 
-function stepperOf(id: string, control: WidgetControl, data: LevelRowData): StepperView | null {
+function stepperOf(id: string, control: WidgetControl, data: LevelRowData, priority: number): StepperView | null {
   if (control.kind !== 'slider') return null
   const value = control.valueBind === undefined ? null : secondaryNumber(data.tile, control.valueBind)
   // No reported value: no stepper at all (the other buttons share the line), never an inert one with a placeholder.
@@ -126,6 +128,7 @@ function stepperOf(id: string, control: WidgetControl, data: LevelRowData): Step
     text: numberText(value, control.unit),
     minusTo: value <= control.min ? null : clampStep(value - move, control.min, control.max, control.step),
     plusTo: value >= control.max ? null : clampStep(value + move, control.min, control.max, control.step),
+    priority,
   }
 }
 
@@ -142,7 +145,7 @@ export function resolveRow(spec: RowSpec, data: LevelRowData, name: string | nul
     }
     const key = action.bind.startsWith('controls.') ? action.bind.slice('controls.'.length) : null
     const control = key === null ? undefined : data.controls[key]
-    if (key !== null && control !== undefined && stepper === null) stepper = stepperOf(key, control, data)
+    if (key !== null && control !== undefined && stepper === null) stepper = stepperOf(key, control, data, action.priority)
   }
   const value = spec.valueBind === null ? null : stateText(data, spec.valueBind, null)
   return {

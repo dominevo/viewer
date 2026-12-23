@@ -10,6 +10,7 @@ import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 
 import { mountScreen } from '../../../../testing/mount.js'
 import { routerCalls } from '../../../../testing/native-stubs/expo-router.js'
+import { measureRowLists } from '../../../../testing/row-list-layout.js'
 import { CameraAccessoryPanel } from '../CameraAccessoryPanel.js'
 
 // The stand-in hub has no designs endpoint: fail fast so the present row draws at once.
@@ -42,6 +43,7 @@ describe('Devices panel: list -> detail -> back', () => {
     mountScreen(React.createElement(CameraAccessoryPanel, { deviceId: 101, cameraName: 'Front door' }), {
       hub: HUB,
     })
+    await measureRowLists()
     const details = (await screen.findAllByLabelText('Details of Faretto'))[0]!
     expect(screen.queryByTestId('card-webview')).toBeNull()
 

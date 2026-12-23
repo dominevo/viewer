@@ -11,7 +11,21 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import '../../app/i18n.js'
 import { ARM_WINDOW_MS } from '../../hero/tile-press.js'
 import { BLIND_ID, DOOR_ID, designOf, FIXTURE_DESIGNS, FIXTURE_TILES, KITCHEN_ID } from '../fixtures/row-fixtures.js'
-import { itemOf, mount, nodeOf } from './row-test-kit.js'
+import type { LevelListItem } from '../DeviceRowList.js'
+import {
+  CLIMATE_ID,
+  COVER_ID,
+  LIGHT_ID,
+  LOCK_ID,
+  LONG_NAME_ID,
+  PHONE_DESIGNS,
+  PHONE_NAMES,
+  PHONE_TILES,
+  SIREN_ID,
+  SPEAKER_ID,
+  VACUUM_ID,
+} from '../fixtures/phone-fixtures.js'
+import { itemOf, mount, nodeOf, PHONE_LIST } from './row-test-kit.js'
 
 vi.stubGlobal('__DEV__', true)
 vi.mock('../level-retry.js', () => ({ LEVEL_RETRY: { retry: 1, retryDelay: () => 1 } }))
@@ -137,6 +151,100 @@ describe('accessibility', () => {
     expect(nodeOf(`device-row-open-${KITCHEN_ID}`).getAttribute('aria-label')).toBe(`Open ${KITCHEN_ID}`)
     expect(nodeOf(`device-row-icon-${KITCHEN_ID}`).getAttribute('aria-label')).toBeNull()
     expect(nodeOf(`device-row-icon-${KITCHEN_ID}`).getAttribute('aria-hidden')).toBe('true')
+  })
+})
+
+describe('the compact row (one column)', () => {
+  const phone = { designs: PHONE_DESIGNS, tiles: PHONE_TILES }
+  const phoneItem = (id: number, online = true): LevelListItem => ({
+    deviceId: id,
+    name: PHONE_NAMES[id] ?? '',
+    online,
+    openLabel: `Open ${id}`,
+    onOpen: vi.fn(),
+  })
+  /** The right side, left to right: `stepper` or an action id. */
+  const rightOf = (id: number): readonly string[] =>
+    Array.from(nodeOf(`device-row-actions-${id}`).querySelectorAll('[data-testid]'))
+      .map((n) => n.getAttribute('data-testid') ?? '')
+      .filter((testId) => testId === `device-row-stepper-${id}` || testId.startsWith(`device-row-action-${id}-`))
+      .map((testId) => (testId === `device-row-stepper-${id}` ? 'stepper' : testId.slice(`device-row-action-${id}-`.length)))
+  const drawn = async (id: number, online = true): Promise<void> => {
+    mount([phoneItem(id, online)], phone, PHONE_LIST)
+    await screen.findByTestId(`device-row-${id}`)
+  }
+
+  it('draws a light as its stepper, then power', async () => {
+    await drawn(LIGHT_ID)
+    expect(rightOf(LIGHT_ID)).toEqual(['stepper', 'turnOff'])
+    expect(nodeOf(`device-row-stepper-value-${LIGHT_ID}`).textContent).toBe('60%')
+  })
+
+  it('draws a cover as its three commands and leaves the position to the device page', async () => {
+    await drawn(COVER_ID)
+    expect(rightOf(COVER_ID)).toEqual(['primary.cover.open', 'primary.cover.stop', 'primary.cover.close'])
+  })
+
+  it('draws a climate as its setpoint stepper, then power: the Row carries no mode', async () => {
+    await drawn(CLIMATE_ID)
+    expect(rightOf(CLIMATE_ID)).toEqual(['stepper', 'turnOff'])
+    expect(nodeOf(`device-row-stepper-value-${CLIMATE_ID}`).textContent).toBe('19°C')
+  })
+
+  it('draws a lock, a speaker and a vacuum with what the hub gives each', async () => {
+    await drawn(LOCK_ID)
+    expect(rightOf(LOCK_ID)).toEqual(['unlock'])
+    cleanup()
+    await drawn(SPEAKER_ID)
+    expect(rightOf(SPEAKER_ID)).toEqual(['stepper', 'play'])
+    cleanup()
+    await drawn(VACUUM_ID)
+    expect(rightOf(VACUUM_ID)).toEqual(['start'])
+  })
+
+  it('draws the buttons with their icon only and keeps the labels a screen reader gets', async () => {
+    await drawn(COVER_ID)
+    const open = nodeOf(`device-row-action-${COVER_ID}-primary.cover.open`)
+    expect(open.textContent).toBe('')
+    expect(open.getAttribute('aria-label')).toBe(`Apri, ${PHONE_NAMES[COVER_ID]}`)
+    cleanup()
+    await drawn(LIGHT_ID)
+    expect(nodeOf(`device-row-action-${LIGHT_ID}-turnOff`).getAttribute('aria-label')).toBe('Spegni, Luce vialetto')
+    expect(nodeOf(`device-row-stepper-minus-${LIGHT_ID}`).getAttribute('aria-label')).toContain('Luce vialetto')
+  })
+
+  it('asks "tap again" where the state was on the first tap of unlock, and runs on the second', async () => {
+    const hub = mount([phoneItem(LOCK_ID)], phone, PHONE_LIST)
+    await screen.findByTestId(`device-row-${LOCK_ID}`)
+    const state = `device-row-state-${LOCK_ID}`
+    expect(nodeOf(state).textContent).toBe('Chiusa a chiave')
+    fireEvent.click(nodeOf(`device-row-action-${LOCK_ID}-unlock`))
+    expect(nodeOf(state).textContent).toBe('Tap again to unlock')
+    expect(hub.calls.runs).toHaveLength(0)
+    fireEvent.click(nodeOf(`device-row-action-${LOCK_ID}-unlock`))
+    await waitFor(() => expect(hub.calls.runs).toHaveLength(1))
+  })
+
+  it('keeps the stepper and the button of a long name: the name gives way', async () => {
+    await drawn(LONG_NAME_ID)
+    expect(rightOf(LONG_NAME_ID)).toEqual(['stepper', 'turnOff'])
+    expect(nodeOf(`device-row-name-${LONG_NAME_ID}`).textContent).toBe(PHONE_NAMES[LONG_NAME_ID])
+  })
+
+  it('says Offline and sends nothing from an offline row', async () => {
+    const hub = mount([phoneItem(SIREN_ID, false)], phone, PHONE_LIST)
+    await screen.findByTestId(`device-row-${SIREN_ID}`)
+    expect(nodeOf(`device-row-state-${SIREN_ID}`).textContent).toBe('Offline')
+    fireEvent.click(nodeOf(`device-row-action-${SIREN_ID}-sound`))
+    expect(hub.calls.runs).toHaveLength(0)
+  })
+
+  it('sends a step from the compact stepper', async () => {
+    const hub = mount([phoneItem(LIGHT_ID)], phone, PHONE_LIST)
+    await screen.findByTestId(`device-row-${LIGHT_ID}`)
+    fireEvent.click(nodeOf(`device-row-stepper-plus-${LIGHT_ID}`))
+    await waitFor(() => expect(hub.calls.runs).toHaveLength(1))
+    expect(hub.calls.runs[0]).toMatchObject({ value: 70 })
   })
 })
 

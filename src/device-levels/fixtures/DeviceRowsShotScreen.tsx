@@ -8,6 +8,7 @@ import { useTheme } from "../../theme/theme-provider.js";
 import { DeviceRowList, type LevelListItem } from "../DeviceRowList.js";
 import { LevelsFixtureHub } from "../level-client.js";
 import { useLevelData } from "../use-level-data.js";
+import { PHONE_DESIGNS, PHONE_IDS, PHONE_NAMES, PHONE_OFFLINE_ID, PHONE_TILES } from "./phone-fixtures.js";
 import {
   BLIND_ID,
   DOOR_ID,
@@ -21,6 +22,9 @@ import {
 
 const noop = (): void => undefined;
 
+/** Which devices the screen draws: the first Row set, or the kinds a phone list meets (in Italian). */
+export type ShotSet = "rows" | "phone";
+
 const ITEMS: readonly LevelListItem[] = [
   { deviceId: KITCHEN_ID, name: "Kitchen", online: true, openLabel: "Open Kitchen", onOpen: noop },
   { deviceId: BLIND_ID, name: "Living room blind", online: true, openLabel: "Open Living room blind", onOpen: noop },
@@ -31,11 +35,16 @@ const ITEMS: readonly LevelListItem[] = [
   { deviceId: NO_LEVEL_ID, name: "Bedside lamp", online: true, openLabel: "Open Bedside lamp", onOpen: noop },
 ];
 
-function Rows({ width }: { readonly width: number | null }): React.JSX.Element {
-  const data = useLevelData(ITEMS.map((i) => i.deviceId));
+const PHONE_ITEMS: readonly LevelListItem[] = PHONE_IDS.map((deviceId) => {
+  const name = PHONE_NAMES[deviceId] ?? "";
+  return { deviceId, name, online: deviceId !== PHONE_OFFLINE_ID, openLabel: name, onOpen: noop };
+});
+
+function Rows({ width, items }: { readonly width: number | null; readonly items: readonly LevelListItem[] }): React.JSX.Element {
+  const data = useLevelData(items.map((i) => i.deviceId));
   return (
     <View style={width === null ? styles.fill : { width }}>
-      <DeviceRowList items={ITEMS} data={data} renderFallback={() => <View />} />
+      <DeviceRowList items={items} data={data} renderFallback={() => <View />} />
     </View>
   );
 }
@@ -44,19 +53,23 @@ function Rows({ width }: { readonly width: number | null }): React.JSX.Element {
 export function DeviceRowsShotScreen({
   width,
   pending = false,
+  set = "rows",
 }: {
   readonly width: number | null;
   /** The hub never answers: every row shows its placeholder. */
   readonly pending?: boolean;
+  readonly set?: ShotSet;
 }): React.JSX.Element {
   const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
-  const [hub] = useState(() => levelsClient({ designsHang: pending }).client);
+  const [hub] = useState(
+    () => levelsClient(set === "phone" ? { designsHang: pending, designs: PHONE_DESIGNS, tiles: PHONE_TILES } : { designsHang: pending }).client,
+  );
   const { colors } = useTheme();
   return (
     <QueryClientProvider client={queryClient}>
       <LevelsFixtureHub.Provider value={hub}>
         <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.page}>
-          <Rows width={width} />
+          <Rows width={width} items={set === "phone" ? PHONE_ITEMS : ITEMS} />
         </ScrollView>
       </LevelsFixtureHub.Provider>
     </QueryClientProvider>

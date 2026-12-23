@@ -18,6 +18,7 @@ import React from 'react'
 import { mountScreen } from '../../../testing/mount.js'
 import { hubCalls } from '../../../testing/hub-stub.js'
 import { deviceSearchHub } from '../../../testing/device-search-hub.js'
+import { measureRowLists } from '../../../testing/row-list-layout.js'
 import { CameraAccessoryPanel } from '../accessory-panel/CameraAccessoryPanel.js'
 import { useCameraPrefsStore, cameraAccessoryPrefs } from '../../../store/camera-prefs-store.js'
 
@@ -136,6 +137,7 @@ describe('the pencil is for everyone', () => {
     const { findByLabelText, findByText, queryByLabelText } = mountScreen(panel(), {
       hub: hub({ admin: false, linked: [800] }),
     })
+    await measureRowLists()
     await findByText('Patio siren')
     expect(queryByLabelText('Add devices')).toBeNull()
     fireEvent.click(await findByLabelText('Customise the devices'))
@@ -191,6 +193,7 @@ describe('the "+" is a LOCAL addition', () => {
     const { findByText, queryByText } = mountScreen(panel(), {
       hub: hub({ admin: false, linked: [] }),
     })
+    await measureRowLists()
     await findByText('Fountain plug')
     expect(queryByText('Patio siren')).toBeNull()
   })

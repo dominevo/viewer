@@ -16,6 +16,7 @@ import { useCameraPrefsStore } from '../../../../store/camera-prefs-store.js'
 import { hubCalls } from '../../../../testing/hub-stub.js'
 import { mountScreen } from '../../../../testing/mount.js'
 import { routerCalls } from '../../../../testing/native-stubs/expo-router.js'
+import { measureRowLists } from '../../../../testing/row-list-layout.js'
 import { AccessoryDeviceList } from '../AccessoryDeviceList.js'
 
 vi.mock('../../../../device-levels/level-retry.js', () => ({ LEVEL_RETRY: { retry: 1, retryDelay: () => 1 } }))
@@ -63,6 +64,7 @@ function panel(hub: ReturnType<typeof levelsClient>, extra: Record<string, unkno
 describe('the Devices panel in view mode', () => {
   it('draws the operator\'s name and the local badge of a row, and a server row without it', async () => {
     mountScreen(panel(levels()), { hub: HUB })
+    await measureRowLists()
     await screen.findByTestId('device-row-900')
     act(() => {
       useCameraPrefsStore.getState().updateCameraAccessories(101, (p) => ({ ...p, added: [901], byId: { ...p.byId, 901: { name: 'Reading lamp' } } }))
@@ -76,6 +78,7 @@ describe('the Devices panel in view mode', () => {
 
   it('opens the device from the head with the same route as the present row', async () => {
     mountScreen(panel(levels()), { hub: HUB })
+    await measureRowLists()
     fireEvent.click(await screen.findByTestId('device-row-open-900'))
     await waitFor(() => expect(routerCalls().some((c) => c.kind === 'push')).toBe(true))
     expect(routerCalls().find((c) => c.kind === 'push')?.target).toBe('/device/900?name=Faretto&type=switch')
@@ -84,6 +87,7 @@ describe('the Devices panel in view mode', () => {
   it('hands the row to the host panel when there is one', async () => {
     const opened: number[] = []
     mountScreen(panel(levels(), { onOpenDetails: (row: { device: { id: number } }) => opened.push(row.device.id) }), { hub: HUB })
+    await measureRowLists()
     fireEvent.click(await screen.findByTestId('device-row-icon-900'))
     await waitFor(() => expect(opened).toEqual([900]))
     expect(routerCalls().some((c) => c.kind === 'push')).toBe(false)
@@ -98,11 +102,13 @@ describe('the Devices panel in view mode', () => {
   it('does not ask the present rows\' model for a device whose first designs answer is pending', async () => {
     const asked = (): boolean => hubCalls().some((c) => c.path.includes('getRowModels'))
     mountScreen(panel(levelsClient({ designsHang: true })), { hub: HUB })
+    await measureRowLists()
     await screen.findByTestId('device-row-pending-900')
     await new Promise((r) => setTimeout(r, 100))
     expect(asked()).toBe(false)
     cleanup()
     mountScreen(panel(levelsClient({ designsReject: true })), { hub: HUB })
+    await measureRowLists()
     await waitFor(() => expect(asked()).toBe(true), { timeout: 5000 })
   })
 })

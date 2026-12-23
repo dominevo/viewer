@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import '../../app/i18n.js'
 import { deliverLayoutTo } from '../../testing/layout-control.js'
 import { BLIND_ID, DOOR_ID, designOf, FIXTURE_DESIGNS, FIXTURE_TILES, HALL_ID, KITCHEN_ID } from '../fixtures/row-fixtures.js'
-import { itemOf, mount, nodeOf } from './row-test-kit.js'
+import { itemOf, mount, nodeOf, PHONE_LIST, WIDE_LIST } from './row-test-kit.js'
 
 vi.stubGlobal('__DEV__', true)
 vi.mock('../level-retry.js', () => ({ LEVEL_RETRY: { retry: 1, retryDelay: () => 1 } }))
@@ -108,6 +108,99 @@ describe('measured decisions', () => {
   })
 })
 
+describe('density', () => {
+  const action = `device-row-action-${KITCHEN_ID}-turnOff`
+  const row = `device-row-${KITCHEN_ID}`
+
+  it('draws the compact row in one column and the two-level row in two, by the width of the list', async () => {
+    mount([itemOf(KITCHEN_ID, vi.fn())], {}, PHONE_LIST)
+    await screen.findByTestId(row)
+    const compact = classOf(row)
+    // Compact: the actions sit beside the text, icon only, the stepper first.
+    expect(nodeOf(action).textContent).toBe('')
+    expect(nodeOf(`device-row-actions-${KITCHEN_ID}`).parentElement).toBe(nodeOf(row))
+    expect(nodeOf(`device-row-actions-${KITCHEN_ID}`).firstElementChild?.getAttribute('data-testid')).toBe(`device-row-stepper-${KITCHEN_ID}`)
+    deliverLayoutTo(nodeOf('device-row-list'), { width: WIDE_LIST, height: 300 })
+    await waitFor(() => expect(classOf(row)).not.toBe(compact))
+    // Two columns: today's row, the actions under the head with their words, the stepper last.
+    expect(nodeOf(action).textContent).toBe('Off')
+    expect(nodeOf(`device-row-actions-${KITCHEN_ID}`).parentElement).not.toBe(nodeOf(row))
+    expect(nodeOf(`device-row-actions-${KITCHEN_ID}`).lastElementChild?.getAttribute('data-testid')).toBe(`device-row-stepper-${KITCHEN_ID}`)
+    deliverLayoutTo(nodeOf('device-row-list'), { width: 479, height: 300 })
+    await waitFor(() => expect(classOf(row)).toBe(compact))
+  })
+
+  it('keeps the state under the name in the compact row, whatever the widths', async () => {
+    mount([itemOf(KITCHEN_ID, vi.fn())], {}, PHONE_LIST)
+    await screen.findByTestId(row)
+    const head = nodeOf(`device-row-open-${KITCHEN_ID}`)
+    expect(Array.from(head.children).map((n) => n.getAttribute('data-testid'))).toEqual([`device-row-name-${KITCHEN_ID}`, `device-row-state-${KITCHEN_ID}`])
+    const before = head.className
+    deliverLayoutTo(nodeOf(`device-row-measure-name-${KITCHEN_ID}`), { width: 40, height: 18 })
+    deliverLayoutTo(nodeOf(`device-row-measure-part-${KITCHEN_ID}-0`), { width: 60, height: 14 })
+    deliverLayoutTo(head, { width: 300, height: 36 })
+    expect(head.className).toBe(before)
+  })
+
+  it('measures a value of the state in the weight the compact row draws it in; the two-level row keeps its measure', async () => {
+    const READING_ID = 212
+    const designs = { ...FIXTURE_DESIGNS, [READING_ID]: designOf(READING_ID, 'Room 2', { primary: true, segment: 'temp' }) }
+    const tiles = { ...FIXTURE_TILES, [READING_ID]: FIXTURE_TILES[KITCHEN_ID]! }
+    const weightOf = (index: number): string => nodeOf(`device-row-measure-part-${READING_ID}-${index}`).firstElementChild?.className ?? ''
+    mount([itemOf(READING_ID, vi.fn())], { designs, tiles }, PHONE_LIST)
+    await screen.findByTestId(`device-row-${READING_ID}`)
+    await screen.findByTestId(`device-row-measure-part-${READING_ID}-1`)
+    expect(weightOf(1)).not.toBe(weightOf(0))
+    deliverLayoutTo(nodeOf('device-row-list'), { width: WIDE_LIST, height: 300 })
+    await waitFor(() => expect(weightOf(1)).toBe(weightOf(0)))
+  })
+
+  it('drops the optional state parts that do not fit the width left, never the state itself', async () => {
+    const READING_ID = 211
+    const designs = { ...FIXTURE_DESIGNS, [READING_ID]: designOf(READING_ID, 'Room 2', { primary: true, segment: 'temp' }) }
+    const tiles = { ...FIXTURE_TILES, [READING_ID]: FIXTURE_TILES[KITCHEN_ID]! }
+    mount([itemOf(READING_ID, vi.fn())], { designs, tiles }, PHONE_LIST)
+    await screen.findByTestId(`device-row-${READING_ID}`)
+    const text = (): string => nodeOf(`device-row-state-${READING_ID}`).textContent ?? ''
+    await waitFor(() => expect(text()).toContain('19.2'))
+    deliverLayoutTo(nodeOf(`device-row-measure-part-${READING_ID}-0`), { width: 60, height: 14 })
+    deliverLayoutTo(nodeOf(`device-row-measure-part-${READING_ID}-1`), { width: 50, height: 14 })
+    deliverLayoutTo(nodeOf(`device-row-open-${READING_ID}`), { width: 80, height: 36 })
+    await waitFor(() => expect(text()).not.toContain('19.2'))
+    expect(text()).toContain('On')
+    deliverLayoutTo(nodeOf(`device-row-open-${READING_ID}`), { width: 200, height: 36 })
+    await waitFor(() => expect(text()).toContain('19.2'))
+  })
+
+  it('draws nothing before the list is measured: neither layout flashes', async () => {
+    mount([itemOf(KITCHEN_ID, vi.fn())], {}, null)
+    await waitFor(() => expect(nodeOf('device-row-list')).toBeTruthy())
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(screen.queryByTestId(row)).toBeNull()
+    expect(screen.queryByTestId(`device-row-pending-${KITCHEN_ID}`)).toBeNull()
+    deliverLayoutTo(nodeOf('device-row-list'), { width: PHONE_LIST, height: 300 })
+    await screen.findByTestId(row)
+  })
+
+  it('draws the placeholder at the height of the row it stands for', async () => {
+    const pending = `device-row-pending-${KITCHEN_ID}`
+    mount([itemOf(KITCHEN_ID, vi.fn())], { designsHang: true }, PHONE_LIST)
+    const compact = classOf(pending)
+    deliverLayoutTo(nodeOf('device-row-list'), { width: WIDE_LIST, height: 300 })
+    await waitFor(() => expect(classOf(pending)).not.toBe(compact))
+  })
+
+  it('says Offline and opens the device from icon and text in the compact row', async () => {
+    const onOpen = vi.fn()
+    mount([itemOf(KITCHEN_ID, onOpen, false)], {}, PHONE_LIST)
+    await screen.findByTestId(row)
+    expect(nodeOf(`device-row-state-${KITCHEN_ID}`).textContent).toBe('Offline')
+    fireEvent.click(nodeOf(`device-row-icon-${KITCHEN_ID}`))
+    fireEvent.click(nodeOf(`device-row-open-${KITCHEN_ID}`))
+    expect(onOpen).toHaveBeenCalledTimes(2)
+  })
+})
+
 describe('taps', () => {
   it('opens the device from the icon and the head, and not from a button', async () => {
     const onOpen = vi.fn()
@@ -184,7 +277,7 @@ describe('no design yet', () => {
   })
 
   it('gives a present row one cell like a Row, in two columns', async () => {
-    mount([itemOf(KITCHEN_ID, vi.fn()), itemOf(999, vi.fn())])
+    mount([itemOf(KITCHEN_ID, vi.fn()), itemOf(999, vi.fn())], {}, PHONE_LIST)
     await screen.findByTestId('fallback-999')
     const cellOf = (testId: string): string => nodeOf(testId).parentElement?.className ?? ''
     const narrow = cellOf('fallback-999')

@@ -6,6 +6,7 @@ import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 
 import { mountScreen } from '../../../../testing/mount.js'
 import { routerCalls } from '../../../../testing/native-stubs/expo-router.js'
+import { measureRowLists } from '../../../../testing/row-list-layout.js'
 import { AccessoryDeviceList } from '../AccessoryDeviceList.js'
 
 // The stand-in hub has no designs endpoint: fail fast so the present row draws at once.
@@ -33,6 +34,7 @@ describe('the row opens the device detail', () => {
       React.createElement(AccessoryDeviceList, { deviceId: 101, cameraName: 'Front door', editing: false}),
       { hub: HUB },
     )
+    await measureRowLists()
     fireEvent.click((await screen.findAllByLabelText('Details of Faretto'))[0]!)
     await waitFor(() => expect(routerCalls().some((c) => c.kind === 'push')).toBe(true))
     expect(routerCalls().find((c) => c.kind === 'push')?.target).toBe('/device/900?name=Faretto&type=light')
@@ -49,6 +51,7 @@ describe('the row opens the device detail', () => {
       }),
       { hub: HUB },
     )
+    await measureRowLists()
     fireEvent.click((await screen.findAllByLabelText('Details of Faretto'))[0]!)
     await waitFor(() => expect(opened).toEqual([900]))
     expect(routerCalls().some((c) => c.kind === 'push')).toBe(false)

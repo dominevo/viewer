@@ -7,6 +7,10 @@
  * this file measures and draws. Where the name would get under its minimum width the state goes under it;
  * where the words do not fit, every button of the row keeps its icon only. (`NAME_MIN_WIDTH` in `row-layout.ts`.)
  *
+ * `compact` (a list of one column, a phone) draws the same content on one line: a smaller tile, the name with the
+ * state always under it, and at the right the stepper and the buttons with their icon only. It keeps what
+ * `compactRight` keeps of the hub's controls (the rest is on the device page) and grows with the text size.
+ *
  * An action that needs a confirmation arms on the first tap (the state text says "tap again", in the warning
  * colour) and runs on the second (`row-arm.ts`); one that needs an input, or runs locally, opens the device.
  */
@@ -24,7 +28,7 @@ import { RADIUS, SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 import { ACTION_GAP, RowActions } from './RowActions.js'
 import { armedActionOf, armKey, useListArm } from './row-arm-scope.js'
 import { RowMeasure, SEPARATOR } from './RowMeasure.js'
-import { layoutHead, ROW_HEIGHT, showsLabels } from './row-layout.js'
+import { compactRight, fitParts, layoutHead, ROW_HEIGHT, ROW_HEIGHT_COMPACT, showsLabels } from './row-layout.js'
 import { tilePaint } from './row-paint.js'
 import { resolveRow } from './row-resolve.js'
 import type { ActionView, StatePart, StepperView } from './row-types.js'
@@ -38,6 +42,12 @@ const ROW_GAP = 10
 const HEAD_GAP = SPACING.md
 const GLYPH = 28
 const BORDER = 1
+const COMPACT_TILE = 36
+const COMPACT_TILE_RADIUS = 10
+const COMPACT_GLYPH = 20
+const COMPACT_PADDING_V = 7
+const COMPACT_NAME_LINE = 19
+const COMPACT_STATE_LINE = 16
 
 export interface DeviceRowProps {
   readonly deviceId: number
@@ -49,6 +59,8 @@ export interface DeviceRowProps {
   readonly customIcon?: string | null
   /** Local / hidden badges: they keep a place in the state text. */
   readonly badges?: readonly string[]
+  /** One line (a list of one column) rather than two levels. */
+  readonly compact?: boolean
   readonly openLabel: string
   readonly onOpen: () => void
 }
@@ -80,6 +92,7 @@ export const DeviceRow = memo(function DeviceRow({
   row,
   customIcon = null,
   badges = [],
+  compact = false,
   openLabel,
   onOpen,
 }: DeviceRowProps): React.JSX.Element {
@@ -113,10 +126,14 @@ export const DeviceRow = memo(function DeviceRow({
             ...badges.map((text) => ({ text, priority: 0, kind: 'text' as const })),
           ]
   const partWidths = parts.map((p, i) => ({ width: widths[`part-${i}`] ?? 0, priority: p.priority }))
+  // Compact: the state is always under the name and keeps what fits the text's own width.
   const head =
     column === null
-      ? { stateBelow: false, shown: parts.map(() => true) }
-      : layoutHead({ available: column, nameWidth: widths['name'] ?? 0, parts: partWidths, gap: HEAD_GAP })
+      ? { stateBelow: compact, shown: parts.map(() => true) }
+      : compact
+        ? { stateBelow: true, shown: fitParts(partWidths, column) }
+        : layoutHead({ available: column, nameWidth: widths['name'] ?? 0, parts: partWidths, gap: HEAD_GAP })
+  const measureColumn = (e: LayoutChangeEvent): void => setColumn(Math.floor(e.nativeEvent.layout.width))
   const naturals = view.actions.map((a) => widths[`action-${a.id}`] ?? 0)
   const slots = view.actions.length + (view.stepper === null ? 0 : 1)
   const labels = column === null ? true : showsLabels(column, naturals, ACTION_GAP, slots)
@@ -137,7 +154,8 @@ export const DeviceRow = memo(function DeviceRow({
 
   const paint = tilePaint({ tone: view.tone, lit: view.lit, offline }, colors)
   const nameColor = offline ? colors.foregroundMuted : colors.foreground
-  const stateStyle = head.stateBelow ? styles.stateBelow : styles.state
+  const stateStyle = compact ? styles.stateCompact : head.stateBelow ? styles.stateBelow : styles.state
+  const nameStyle = compact ? styles.nameCompact : head.stateBelow ? styles.nameBelow : styles.name
   const state = (
     <Text numberOfLines={1} style={[stateStyle, { color: colors.foregroundMuted }]} testID={`device-row-state-${deviceId}`}>
       {parts.map((part, index) =>
@@ -159,25 +177,67 @@ export const DeviceRow = memo(function DeviceRow({
     </Text>
   )
   const nameText = (
-    <Text numberOfLines={1} style={[head.stateBelow ? styles.nameBelow : styles.name, { color: nameColor }]} testID={`device-row-name-${deviceId}`}>
+    <Text numberOfLines={1} style={[nameStyle, { color: nameColor }]} testID={`device-row-name-${deviceId}`}>
       {view.name}
     </Text>
   )
+  const tile = (
+    <Pressable
+      onPress={open}
+      // The head opens the same device: the icon is for the thumb only, so a screen reader meets one button.
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+      aria-hidden
+      testID={`device-row-icon-${deviceId}`}
+      style={[compact ? styles.tileCompact : styles.tile, { backgroundColor: paint.background }]}
+    >
+      <CatalogIcon iconKey={customIcon ?? view.iconKey} size={compact ? COMPACT_GLYPH : GLYPH} color={paint.foreground} />
+    </Pressable>
+  )
+  const cardColors = { borderColor: colors.border, backgroundColor: colors.background }
+  // The compact Row has no slack beside the state: measure a part in the weight it is drawn in. The two-level Row keeps its measure.
+  const strong = compact ? parts.map((p) => p.tone !== undefined || p.kind === 'value') : undefined
+  const measureStrip = (
+    <RowMeasure deviceId={deviceId} name={view.name} parts={parts.map((p) => p.text)} strong={strong} actions={view.actions} onMeasure={measure} />
+  )
+
+  if (compact) {
+    const kept = compactRight(view)
+    return (
+      <View style={[styles.cardCompact, cardColors]} testID={`device-row-${deviceId}`}>
+        {tile}
+        <Pressable
+          onPress={open}
+          onLayout={measureColumn}
+          accessibilityRole="button"
+          accessibilityLabel={openLabel}
+          testID={`device-row-open-${deviceId}`}
+          style={styles.textCompact}
+        >
+          {nameText}
+          {state}
+        </Pressable>
+        <RowActions
+          deviceId={deviceId}
+          name={view.name}
+          actions={view.actions.filter((_, i) => kept.actions[i] === true)}
+          stepper={kept.stepper ? view.stepper : null}
+          labels={false}
+          compact
+          disabled={offline}
+          pending={runner.pending}
+          onPress={press}
+          onStep={step}
+        />
+        {measureStrip}
+      </View>
+    )
+  }
 
   return (
-    <View style={[styles.card, { borderColor: colors.border, backgroundColor: colors.background }]} testID={`device-row-${deviceId}`}>
-      <Pressable
-        onPress={open}
-        // The head opens the same device: the icon is for the thumb only, so a screen reader meets one button.
-        accessible={false}
-        importantForAccessibility="no-hide-descendants"
-        aria-hidden
-        testID={`device-row-icon-${deviceId}`}
-        style={[styles.tile, { backgroundColor: paint.background }]}
-      >
-        <CatalogIcon iconKey={customIcon ?? view.iconKey} size={GLYPH} color={paint.foreground} />
-      </Pressable>
-      <View style={styles.column} onLayout={(e) => setColumn(Math.floor(e.nativeEvent.layout.width))}>
+    <View style={[styles.card, cardColors]} testID={`device-row-${deviceId}`}>
+      {tile}
+      <View style={styles.column} onLayout={measureColumn}>
         <Pressable
           onPress={open}
           accessibilityRole="button"
@@ -200,7 +260,7 @@ export const DeviceRow = memo(function DeviceRow({
           onStep={step}
         />
       </View>
-      <RowMeasure deviceId={deviceId} name={view.name} parts={parts.map((p) => p.text)} actions={view.actions} onMeasure={measure} />
+      {measureStrip}
     </View>
   )
 })
@@ -215,6 +275,22 @@ const styles = StyleSheet.create({
     borderRadius: ROW_RADIUS,
     overflow: 'hidden',
   },
+  // The height is a floor: a larger text size grows the row instead of clipping it.
+  cardCompact: {
+    minHeight: ROW_HEIGHT_COMPACT,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: ROW_GAP,
+    paddingVertical: COMPACT_PADDING_V,
+    paddingHorizontal: SPACING.md,
+    borderWidth: BORDER,
+    borderRadius: ROW_RADIUS,
+    overflow: 'hidden',
+  },
+  tileCompact: { width: COMPACT_TILE, height: COMPACT_TILE, borderRadius: COMPACT_TILE_RADIUS, alignItems: 'center', justifyContent: 'center' },
+  textCompact: { flex: 1, minWidth: 0 },
+  nameCompact: { fontSize: TYPOGRAPHY.size.md, lineHeight: COMPACT_NAME_LINE, fontWeight: TYPOGRAPHY.weight.medium },
+  stateCompact: { fontSize: TYPOGRAPHY.size.sm, lineHeight: COMPACT_STATE_LINE, fontWeight: TYPOGRAPHY.weight.regular },
   tile: { width: ROW_TILE, alignSelf: 'stretch', borderRadius: RADIUS.xl, alignItems: 'center', justifyContent: 'center' },
   column: { flex: 1, minWidth: 0, justifyContent: 'space-between' },
   head: { flexDirection: 'row', alignItems: 'baseline', gap: HEAD_GAP },

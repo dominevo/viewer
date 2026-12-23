@@ -40,6 +40,8 @@ export interface ActionView {
   readonly effect: ActionEffect
   /** The first tap arms, the second runs. */
   readonly confirm: TileConfirm | null
+  /** The hub's own: 0 = never dropped, a higher number drops first. */
+  readonly priority: number
 }
 
 export interface StepperView {
@@ -49,6 +51,8 @@ export interface StepperView {
   readonly text: string
   readonly minusTo: number | null
   readonly plusTo: number | null
+  /** The hub's own: 0 = never dropped, a higher number drops first. */
+  readonly priority: number
 }
 
 export interface RowView {
