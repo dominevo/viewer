@@ -34,8 +34,12 @@ final class MediaSession {
   }
 
   /// The review tile joins the strip once its frame is there; the other tiles, their states and the selection stay.
-  func adoptReview() {
-    model = model.addingReview()
+  /// `attachment` is the notification's own file when it had no tile (`MediaTileModel.addingReview`): it gets one, ready.
+  func adoptReview(attachment: (url: URL, kind: MediaTileKind)? = nil) {
+    model = model.addingReview(attachment: attachment?.kind)
+    if let attachment, model.tile(id: MediaTileModel.attachmentTileID) != nil {
+      states[MediaTileModel.attachmentTileID] = .ready(attachment.url)
+    }
     onStateChange?(MediaTileModel.reviewTileID)
   }
 

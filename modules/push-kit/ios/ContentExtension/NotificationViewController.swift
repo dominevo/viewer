@@ -465,7 +465,14 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   /// The set and its frame are in: the review tile joins the strip, first, and the bar answers for the verdict buttons.
   private func reviewReady(_ image: UIImage) {
     guard let session else { return }
-    session.adoptReview()
+    let before = session.model
+    session.adoptReview(
+      attachment: legacyStill.flatMap { own in MediaTileModel.attachmentTileKind(own.kind).map { (own.url, $0) } })
+    // The notification's own picture had the pane to itself; the frame takes the pane, so the picture becomes a tile.
+    if before.tile(id: MediaTileModel.attachmentTileID) == nil, let own = session.model.tile(id: MediaTileModel.attachmentTileID) {
+      strip.insert(own, at: before.tiles.firstIndex { $0.kind != .live } ?? before.tiles.count, picture: nil)
+      stateChanged(own.id)
+    }
     if let tile = session.model.tile(id: MediaTileModel.reviewTileID) {
       strip.addReview(tile, picture: image)
       strip.setState(.ready, for: tile.id)
@@ -552,7 +559,17 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     }
     // Another tile took the pane: a live open still waiting for its pass or its picture is over.
     if liveRequested { abandonOpen() }
-    guard let item = tile.item else { return }
+    guard let item = tile.item else {
+      // The notification's own attachment, a tile since the review frame took the pane.
+      if id == MediaTileModel.attachmentTileID, let own = legacyStill {
+        mediaView.show(fileURL: own.url, kind: own.kind)
+        if autoplayID == id {
+          autoplayID = nil
+          mediaView.play()
+        }
+      }
+      return
+    }
     switch state {
     case .ready(let url)?:
       mediaView.show(fileURL: url, kind: Self.paneKind(item.kind))
@@ -660,10 +677,11 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         }
         if let live = outcome.liveURL {
           // The viewer chose another tile while the exchange ran: the live view waits for the next tap.
-          guard self.session?.selectedID == "live" else { return }
+          guard MediaTileModel.liveAnswerIsShown(selected: self.session?.selectedID) else { return }
           self.showLive(live, poster: self.posterFile())
           self.refreshSize()
-        } else if let failure = outcome.failure, announceFailure {
+        } else if let failure = outcome.failure, announceFailure, MediaTileModel.liveAnswerIsShown(selected: self.session?.selectedID) {
+          // A failure of a live view the pane no longer shows is not written over what took its place.
           let text = LiveGrant.message(for: failure)
           if self.mediaView.kind == nil {
             self.header.appendToBody(text)

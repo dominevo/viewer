@@ -192,13 +192,41 @@ public struct MediaTileModel: Equatable {
 
   public static let reviewTileID = "review"
 
+  /// The tile of the notification's own attachment, when the push listed no media and the attachment is all there is.
+  public static let attachmentTileID = "attachment"
+  public static let liveTileID = "live"
+
+  /// What the notification's own attachment is as a tile; nil for a kind that is not a file.
+  public static func attachmentTileKind(_ kind: AttachmentPolicy.MediaKind) -> MediaTileKind? {
+    switch kind {
+    case .image: return .still
+    case .gif: return .gif
+    case .video: return .clip
+    case .audio: return .audio
+    case .live: return nil
+    }
+  }
+
   /// This model with the review tile in front, the other tiles and their order untouched; the same model when it already
   /// has one. The tile takes the still as its poster until its own frame is there.
-  public func addingReview() -> MediaTileModel {
+  ///
+  /// `attachment` is the notification's own attachment when the pane was showing it without a tile (a push with no media
+  /// list): the review frame takes the pane, so the attachment gets a tile, where the still would be, and stays one tap
+  /// away. A push with a media list already has its tiles and takes none.
+  public func addingReview(attachment: MediaTileKind? = nil) -> MediaTileModel {
     guard !tiles.contains(where: { $0.kind == .review }) else { return self }
-    let poster = tiles.first { $0.kind == .still }?.id
-    return MediaTileModel(tiles: [MediaTile(id: MediaTileModel.reviewTileID, kind: .review, item: nil, posterID: poster)] + tiles)
+    var rest = tiles
+    if let attachment, attachment != .live, attachment != .review, !tiles.contains(where: { $0.item != nil }) {
+      let own = MediaTile(id: MediaTileModel.attachmentTileID, kind: attachment, item: nil, posterID: nil)
+      rest.insert(own, at: rest.firstIndex { $0.kind != .live } ?? rest.count)
+    }
+    let poster = rest.first { $0.kind == .still }?.id
+    return MediaTileModel(tiles: [MediaTile(id: MediaTileModel.reviewTileID, kind: .review, item: nil, posterID: poster)] + rest)
   }
+
+  /// Whether an answer of the live exchange (the pass, or its failure) still has a place on screen: only while the live
+  /// tile is the selected one. The viewer, or the review frame arriving, may have taken the pane while it ran.
+  public static func liveAnswerIsShown(selected: String?) -> Bool { selected == liveTileID }
 
   /// The tile the pane shows once the review set arrives: the review tile, unless the viewer already picked a tile
   /// themselves (then their pick stays).
