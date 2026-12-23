@@ -34,6 +34,7 @@ import { noteMediaLoad, type MediaSurface } from '../../../lib/media-load-teleme
 import { resolveEventKindIcon } from '../event-kind-icons.js'
 import type { EventsTrackRow } from '../../../../shared/events/events-track-row.js'
 import type { TileChips } from './tile-model.js'
+import { UnconfirmedBadge } from '../UnconfirmedMarks.js'
 
 export interface TileHeroProps {
   readonly row: EventsTrackRow
@@ -81,7 +82,13 @@ export const TileHero = memo(function TileHero({
   const showFallback = source === null || failedUri === imageUri
 
   return (
-    <View style={{ width: edge, height: edge, backgroundColor: withAlpha(accent, 0.18), overflow: 'hidden' }}>
+    <View
+      style={[
+        { width: edge, height: edge, backgroundColor: withAlpha(accent, 0.18), overflow: 'hidden' },
+        // Unconfirmed: the same dashed class border and muted picture as the timeline card.
+        row.discard !== undefined ? { borderWidth: 1, borderStyle: 'dashed', borderColor: accent } : null,
+      ]}
+    >
       {showFallback ? (
         <View style={[StyleSheet.absoluteFill, styles.center]}>
           <ImageOff size={Math.max(14, Math.round(edge / 5))} color={colors.foregroundSubtle} />
@@ -90,7 +97,7 @@ export const TileHero = memo(function TileHero({
         <Image
           source={source}
           recyclingKey={row.trackId}
-          style={StyleSheet.absoluteFill}
+          style={[StyleSheet.absoluteFill, row.discard !== undefined ? styles.muted : null]}
           contentFit="cover"
           cachePolicy="memory-disk"
           transition={0}
@@ -103,6 +110,7 @@ export const TileHero = memo(function TileHero({
       )}
 
       <View pointerEvents="none" style={styles.topLeft}>
+        {row.discard !== undefined ? <UnconfirmedBadge discard={row.discard} short /> : null}
         {chips.favourited ? (
           <View accessibilityLabel={t('v2.eventsCard.favourite')}>
             <Star size={12} color={colors.warning} fill={colors.warning} />
@@ -235,6 +243,7 @@ function FlagPill({ text, label }: { readonly text: string; readonly label?: str
 }
 
 const styles = StyleSheet.create({
+  muted: { opacity: 0.55 },
   center: { alignItems: 'center', justifyContent: 'center' },
   topLeft: { position: 'absolute', top: SPACING.sm, left: SPACING.sm, flexDirection: 'row', gap: SPACING.sm, alignItems: 'center' },
   topRight: { position: 'absolute', top: SPACING.sm, right: SPACING.sm, flexDirection: 'row', gap: SPACING.sm, alignItems: 'center' },

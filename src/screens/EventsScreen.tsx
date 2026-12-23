@@ -201,6 +201,7 @@ export function EventsScreen() {
     filterTrain: filter.filterTrain,
     filterFavourited: filter.filterFavourited,
     showStationary: filter.showStationary,
+    showUnconfirmed: filter.showUnconfirmed,
     excludeSources,
     reviewedTrackIds,
     dayOffset,

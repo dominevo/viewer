@@ -57,6 +57,7 @@ import type {
   EventsSort,
   EventsTrackSource,
 } from '../../shared/events/events-share-url.js'
+import { mergeDiscardedRows, useDiscardedFeed } from './use-discarded-feed.js'
 import { useEventsFeed } from '../../shared/events/use-events-feed.js'
 
 /** Which surface asks — it only changes the row ceiling. */
@@ -82,6 +83,8 @@ export interface EventsGalleryQuery {
   readonly filterTrain?: boolean
   readonly filterFavourited?: boolean
   readonly showStationary?: boolean
+  /** Also list the detections the pipeline discarded; the notified ones always show. */
+  readonly showUnconfirmed?: boolean
   readonly excludeSources?: readonly EventsTrackSource[]
   readonly reviewedTrackIds?: readonly string[]
   /** 0 = the live day; N > 0 = N days back. */
@@ -102,6 +105,8 @@ export interface EventsGalleryFeed {
   /** A further page is in flight under rows that are already painted. */
   readonly loadingMore: boolean
   readonly error: string | null
+  /** The unconfirmed read failed; the confirmed rows are unaffected. */
+  readonly discardedFailed: boolean
   readonly tail: FeedTailReason
   readonly mode: EventsGalleryMode
   readonly semanticLoading: boolean
@@ -235,9 +240,24 @@ export function useEventsGalleryFeed(query: EventsGalleryQuery): EventsGalleryFe
     }),
     [query.filterDebug, query.filterTrain, query.filterFavourited, query.reviewedTrackIds],
   )
+  const discarded = useDiscardedFeed({
+    enabled: state === 'connected' && !reel,
+    client: state === 'connected' ? (controller.getSystem()?.trpcClient as Record<string, unknown> | undefined) ?? null : null,
+    deviceIds,
+    showUnconfirmed: query.showUnconfirmed === true,
+    sinceMs: window.sinceMs ?? query.anchorMs - (query.maxAgeMs ?? DEFAULT_EVENTS_MAX_AGE_MS),
+    untilMs: window.untilMs,
+    nameById,
+    confirmed: feedRows,
+    tail: feed.tail,
+  })
+  const withDiscarded = useMemo(
+    () => mergeDiscardedRows(feedRows, discarded.rows, feed.tail),
+    [feedRows, discarded.rows, feed.tail],
+  )
   const rows = useMemo(() => {
     const textMatches = filterRows(
-      decorate(feedRows), classes, search, classToMacro, attrs, flagFilters, excludeSources,
+      decorate(withDiscarded), classes, search, classToMacro, attrs, flagFilters, excludeSources,
     )
     if (!semanticActive) return sortRows(textMatches, sort)
     // A CLIP query is blind to everything non-visual a track knows, so the same
@@ -247,20 +267,26 @@ export function useEventsGalleryFeed(query: EventsGalleryQuery): EventsGalleryFe
       decorate(semanticRows ?? EMPTY_ROWS), classes, '', classToMacro, attrs, flagFilters, excludeSources,
     )
     return mergeSearchRows(clip, textMatches, sort)
-  }, [decorate, feedRows, semanticRows, semanticActive, classes, search, classToMacro, attrs, flagFilters, excludeSources, sort])
+  }, [decorate, withDiscarded, semanticRows, semanticActive, classes, search, classToMacro, attrs, flagFilters, excludeSources, sort])
 
   return {
     rows,
     loading: feed.loading,
     loadingMore: feed.loadingMore,
     error: feed.error,
+    discardedFailed: discarded.failed,
     tail: feed.tail,
     mode: semanticActive ? 'semantic' : 'feed',
     semanticLoading: semanticActive && semantic.isFetching,
     iconIds,
     loadMore: feed.loadMore,
     loadOlder: feed.loadOlder,
-    refresh: feed.refresh,
-    retry: feed.retry,
+    refresh: async () => {
+      await Promise.all([feed.refresh(), discarded.refresh()])
+    },
+    retry: () => {
+      feed.retry()
+      discarded.retry()
+    },
   }
 }

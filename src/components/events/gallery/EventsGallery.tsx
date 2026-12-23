@@ -279,7 +279,7 @@ const GridRow = memo(function GridRow(props: GridRowProps) {
           key={column}
           row={row}
           edge={edge}
-          imageUri={serverUrl === null ? null : buildTrackThumbUrl(serverUrl, row.trackId, thumbPx)}
+          imageUri={serverUrl === null ? null : buildTrackThumbUrl(serverUrl, row.trackId, thumbPx, row.discard === undefined ? 'track' : 'discarded-track')}
           bearer={bearer}
           chipOptions={chipOptions}
           details={details}
@@ -297,6 +297,15 @@ const GridRow = memo(function GridRow(props: GridRowProps) {
 function Tail({ feed }: { readonly feed: EventsGalleryFeed }) {
   const { t } = useTranslation()
   const { colors } = useTheme()
+  if (feed.discardedFailed) {
+    // The unconfirmed read failed: say so, never let it pass for "none discarded".
+    return (
+      <Pressable onPress={feed.retry} accessibilityRole="button" style={styles.tail}>
+        <Text style={[styles.messageText, { color: colors.danger }]}>{t('v2.discard.readFailed')}</Text>
+        <Text style={[styles.tailAction, { color: colors.primary }]}>{t('common.retry')}</Text>
+      </Pressable>
+    )
+  }
   if (feed.loadingMore) {
     return (
       <View style={styles.tail} accessibilityLabel={t('v2.eventsCard.loadingMore')}>

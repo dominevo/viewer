@@ -99,6 +99,7 @@ export const EventsFilterBar = memo(function EventsFilterBar({
   const setFilterTrain = useEventsFilterStore((s) => s.setFilterTrain)
   const setFilterFavourited = useEventsFilterStore((s) => s.setFilterFavourited)
   const setShowStationary = useEventsFilterStore((s) => s.setShowStationary)
+  const setShowUnconfirmed = useEventsFilterStore((s) => s.setShowUnconfirmed)
   const useDefaultClasses = useEventsFilterStore((s) => s.useDefaultClasses)
   const toggleAttribute = useEventsFilterStore((s) => s.toggleAttribute)
   const reset = useEventsFilterStore((s) => s.reset)
@@ -150,6 +151,7 @@ export const EventsFilterBar = memo(function EventsFilterBar({
   const attrCount = counts.attributes
   const moreCount =
     (filter.showStationary ? 1 : 0) +
+    (filter.showUnconfirmed ? 1 : 0) +
     (filter.filterFavourited ? 1 : 0) +
     (isAdmin && filter.filterDebug ? 1 : 0) +
     (isAdmin && filter.filterTrain ? 1 : 0)
@@ -226,13 +228,19 @@ export const EventsFilterBar = memo(function EventsFilterBar({
       label: t('v2.events.more', 'More'),
       icon: ListFilter,
       count: moreCount,
-      estimatedHeight: 280,
+      estimatedHeight: 340,
       sections: [
         {
           title: t('v2.events.parked', 'Parked'),
           options: [{ key: 'stationary', label: t('v2.events.showStationary', 'Show stationary') }],
           selected: filter.showStationary ? ['stationary'] : [],
           onToggle: () => { setShowStationary(!filter.showStationary) },
+        },
+        {
+          title: t('v2.discard.badge'),
+          options: [{ key: 'unconfirmed', label: t('v2.events.showUnconfirmed') }],
+          selected: filter.showUnconfirmed ? ['unconfirmed'] : [],
+          onToggle: () => { setShowUnconfirmed(!filter.showUnconfirmed) },
         },
         {
           title: t('v2.events.flaggedOnly', 'Flagged'),

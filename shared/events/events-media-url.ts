@@ -49,8 +49,14 @@ export function clampThumbSize(size: number): number {
  * its OWN owner form (`/o/track/<trackId>`, D482) — never the track's
  * `bestEventId`, which is a polymorphic pointer and not an address.
  */
-export function buildTrackThumbUrl(serverUrl: string, trackId: string, sizePx: number): string {
+export function buildTrackThumbUrl(
+  serverUrl: string,
+  trackId: string,
+  sizePx: number,
+  /** A discarded detection keeps its media under its own owner type. */
+  ownerType: 'track' | 'discarded-track' = 'track',
+): string {
   const base = trimTrailingSlashes(serverUrl)
   const ownerId = encodeURIComponent(trackId)
-  return `${base}${EVENT_MEDIA_PATH}/${MEDIA_OWNER_SEGMENT}/track/${ownerId}?kind=thumbnailSmall&variant=thumb&size=${clampThumbSize(sizePx)}`
+  return `${base}${EVENT_MEDIA_PATH}/${MEDIA_OWNER_SEGMENT}/${ownerType}/${ownerId}?kind=thumbnailSmall&variant=thumb&size=${clampThumbSize(sizePx)}`
 }
