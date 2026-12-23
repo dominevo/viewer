@@ -5,7 +5,7 @@
  */
 import React, { memo, useState } from 'react'
 // ui-check-ok: the row's one instant control is the bare switch beside the title (ToggleRow is a whole row); the 44 px hit area is the wrapping Pressable (minWidth and height ROW_CONTROL_HIT), not the 31 px native switch
-import { Pressable, StyleSheet, Switch, Text, View } from 'react-native'
+import { Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native'
 
 import { CatalogIcon } from '../CatalogIcon.js'
 import { ImageOff } from '../../lib/icons.js'
@@ -14,6 +14,7 @@ import { kitIconFor } from '../../plugins/kit-shell.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING, TABULAR, TYPOGRAPHY, type ColorTokens } from '../../theme/tokens.js'
 import { rowBadges } from './data-list-table-model.js'
+import { switchWebThumb } from './switch-paint.js'
 import { ThumbnailImage } from './ThumbnailImage.js'
 import { DataListRowMenu, ROW_CONTROL_HIT, type DataListMenuItem } from './DataListRowMenu.js'
 
@@ -216,6 +217,7 @@ function RowSwitch({ control }: { readonly control: DataListRowControl }): React
         pointerEvents="none"
         trackColor={{ false: colors.border, true: colors.primary }}
         accessible={false}
+        {...switchWebThumb(colors, Platform.OS)}
       />
     </Pressable>
   )

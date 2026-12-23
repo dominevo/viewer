@@ -2,6 +2,10 @@
  * Button / ConfirmFooter — THE text button of the viewer and the Cancel +
  * primary pair that closes an editor or a form.
  *
+ * The primary fill is the filled-accent pair `primaryFill` / `primaryOn`, not `primary` / `primaryForeground`: the
+ * light accent is too pale under a white label (about 3:1), the filled pair holds 4.5:1. Both pairs are the same
+ * two colours in the dark theme.
+ *
  * `Button` was the sign-in forms' `PanelButton`; the rule, summary, timelapse
  * and alarm editors each drew their own copy of the same Cancel / Save pair
  * with the same paddings. One component now: `kind` primary (accent fill),
@@ -53,7 +57,7 @@ export function buttonPaint(colors: ColorTokens, kind: ButtonKind, disabled: boo
       edge: kind === 'secondary' ? colors.border : colors.borderSubtle,
     }
   }
-  if (kind === 'primary') return { fill: colors.primary, ink: colors.primaryForeground, edge: undefined }
+  if (kind === 'primary') return { fill: colors.primaryFill, ink: colors.primaryOn, edge: undefined }
   if (kind === 'danger') return { fill: colors.dangerFill, ink: colors.dangerOn, edge: undefined }
   return { fill: undefined, ink: colors.foreground, edge: colors.border }
 }
