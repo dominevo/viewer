@@ -78,6 +78,8 @@ public struct PushPayload: Equatable {
   /// The sealed `review` value as sent (`review/<dlv>`), unchecked: `reviewPath` is the validated reading, and a value
   /// that is present but fails it is logged by the service extension.
   public let reviewValue: String?
+  /// The sealed `content` value as sent (`content/<dlv>`), unchecked: `contentPath` is the validated reading.
+  public let contentValue: String?
 
   /// `decrypt` receives the sealed string and returns the plaintext JSON bytes.
   /// A payload with a sealed part that cannot be opened throws: the caller
@@ -131,7 +133,8 @@ public struct PushPayload: Equatable {
       mediaHints: mediaHints(sensitive["media"]), sentAtMs: positive(sensitive["sentAt"]),
       ttlSeconds: positive(sensitive["ttl"]), eventKind: string(sensitive, "kind"), asleep: sensitive["asleep"] as? Bool,
       deviceId: deviceId(sensitive["deviceId"]), openIcon: OpenAppButton.icon(inPayload: sensitive["open"]),
-      openDestination: OpenAppButton.destination(inPayload: sensitive["open"]), reviewValue: string(sensitive, "review"))
+      openDestination: OpenAppButton.destination(inPayload: sensitive["open"]), reviewValue: string(sensitive, "review"),
+      contentValue: string(sensitive, "content"))
   }
 
   /// A whole number above zero, else nil: a string, a boolean, a fraction or 0 and below is "no device".
@@ -240,7 +243,8 @@ extension PushPayload {
       mediaHints: mediaHints.isEmpty ? other.mediaHints : mediaHints, sentAtMs: sentAtMs ?? other.sentAtMs,
       ttlSeconds: ttlSeconds ?? other.ttlSeconds, eventKind: eventKind ?? other.eventKind, asleep: asleep ?? other.asleep,
       deviceId: deviceId ?? other.deviceId, openIcon: openIcon ?? other.openIcon,
-      openDestination: openDestination ?? other.openDestination, reviewValue: reviewValue ?? other.reviewValue)
+      openDestination: openDestination ?? other.openDestination, reviewValue: reviewValue ?? other.reviewValue,
+      contentValue: contentValue ?? other.contentValue)
   }
 
   /// nil means "deliver as a plain notification": the sender asked to skip the

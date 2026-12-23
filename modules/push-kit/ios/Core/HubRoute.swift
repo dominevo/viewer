@@ -158,6 +158,8 @@ public enum HubRoute {
     case "live", "controls": if parts.count != 2 || !isDeliveryRef(parts[1]) { return "bad-path" }
     // `review/<dlv>` and its frame `review/<dlv>/frame`, nothing else.
     case "review": if ReviewGrant.segments(of: path) == nil && ReviewGrant.frameSegments(of: path) == nil { return "bad-path" }
+    // `content/<dlv>`, nothing else under that head.
+    case "content": if NotificationContentClient.segments(of: path) == nil { return "bad-path" }
     default: break
     }
     return "bad-request"

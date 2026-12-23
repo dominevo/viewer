@@ -1,0 +1,217 @@
+import XCTest
+
+@testable import PushKitCore
+
+/// What is drawn for the notification on screen, and when (planning#1502): the content area loads next to the media,
+/// shows only a whole answer, drops a late one, and falls back to title and text on every failure.
+final class ContentCoordinatorTests: XCTestCase {
+  private let ref = "dlv_AbCdEfGhIjKlMnOpQrStUv"
+  private lazy var path = "content/\(ref)"
+  private let credentials = ApiCredentials(endpoint: URL(string: "https://hub.example.com")!, token: "DEVICE-TOKEN", expiresAt: nil)
+
+  /// Holds each request's completion until the test answers it, in any order.
+  private final class Transport: CameraControls.Transport {
+    var requests: [URLRequest] = []
+    var pending: [(LiveGrant.Response) -> Void] = []
+    func send(_ request: URLRequest, completion: @escaping (LiveGrant.Response) -> Void) {
+      requests.append(request)
+      pending.append(completion)
+    }
+    func answer(_ index: Int, _ status: Int?, _ body: Data = Data()) {
+      pending[index](LiveGrant.Response(status: status, body: body))
+    }
+  }
+
+  private final class Clock {
+    var time = Date(timeIntervalSince1970: 1_000)
+    func advance(ms: Int) { time = time.addingTimeInterval(Double(ms) / 1000) }
+  }
+
+  private struct Line: Equatable {
+    let message: String
+    let reason: String?
+    let delivery: String?
+    let clipped: Bool?
+    let ms: Int?
+  }
+
+  private func make() -> (ContentCoordinator, Transport, Clock, () -> [Line], () -> Int) {
+    let transport = Transport()
+    let clock = Clock()
+    var lines: [Line] = []
+    var changes = 0
+    let coordinator = ContentCoordinator(
+      transport: transport,
+      log: { message, fields in
+        lines.append(
+          Line(
+            message: message, reason: fields["reason"] as? String, delivery: fields["delivery"] as? String,
+            clipped: fields["clipped"] as? Bool, ms: fields["ms"] as? Int))
+      },
+      now: { clock.time }, onMain: { $0() })
+    coordinator.onChange = { changes += 1 }
+    return (coordinator, transport, clock, { lines }, { changes })
+  }
+
+  private func body() throws -> Data { try Fixtures.data("content/calendar-timed.json") }
+  private func content() throws -> NotificationContent { try NotificationContentWire.decode(body()).get() }
+
+  // MARK: shown
+
+  func testAnAnswerIsDrawnOnlyOnceItArrivedAndNothingBefore() throws {
+    let (coordinator, transport, _, lines, changes) = make()
+    XCTAssertEqual(coordinator.display, .none)
+    coordinator.start(path: path, credentials: credentials, supported: true)
+    XCTAssertEqual(coordinator.display, .loading)
+    XCTAssertEqual(transport.requests.count, 1)
+    XCTAssertTrue(transport.requests[0].url?.path.hasSuffix("/content/\(ref)") == true)
+    XCTAssertEqual(transport.requests[0].value(forHTTPHeaderField: "Authorization"), "Bearer DEVICE-TOKEN")
+    XCTAssertEqual(changes(), 0)
+    transport.answer(0, 200, try body())
+    XCTAssertEqual(coordinator.display, .shown(try content()))
+    XCTAssertEqual(changes(), 1)
+    XCTAssertTrue(lines().isEmpty, "a shown outcome is logged when it is drawn, with its clipped flag")
+  }
+
+  func testTheShownOutcomeIsOneLineWithTheClippedFlagAndTheTime() throws {
+    let (coordinator, transport, clock, lines, _) = make()
+    coordinator.start(path: path, credentials: credentials, supported: true)
+    clock.advance(ms: 180)
+    transport.answer(0, 200, try body())
+    clock.advance(ms: 20)
+    coordinator.drawn(clipped: true)
+    coordinator.drawn(clipped: true)
+    XCTAssertEqual(lines(), [Line(message: "content shown", reason: nil, delivery: ref, clipped: true, ms: 200)])
+  }
+
+  func testDrawnBeforeTheAnswerOrAfterAReplacementLogsNothing() throws {
+    let (coordinator, transport, _, lines, _) = make()
+    coordinator.start(path: path, credentials: credentials, supported: true)
+    coordinator.drawn(clipped: false)
+    transport.answer(0, 200, try body())
+    coordinator.replaced()
+    coordinator.drawn(clipped: false)
+    XCTAssertTrue(lines().isEmpty)
+  }
+
+  // MARK: late and replaced
+
+  func testAnAnswerForAReplacedNotificationIsNeverDrawn() throws {
+    let (coordinator, transport, _, lines, changes) = make()
+    coordinator.start(path: path, credentials: credentials, supported: true)
+    coordinator.replaced()
+    XCTAssertEqual(coordinator.display, .none)
+    transport.answer(0, 200, try body())
+    XCTAssertEqual(coordinator.display, .none)
+    XCTAssertEqual(changes(), 0)
+    XCTAssertTrue(lines().isEmpty, "a stale answer is not an outcome")
+  }
+
+  func testTheEarlierNotificationsLateAnswerNeverReplacesTheCurrentOne() throws {
+    let (coordinator, transport, _, lines, _) = make()
+    coordinator.start(path: path, credentials: credentials, supported: true)
+    coordinator.start(path: path, credentials: credentials, supported: true)
+    XCTAssertEqual(transport.requests.count, 2)
+    transport.answer(1, 200, try body())
+    XCTAssertEqual(coordinator.display, .shown(try content()))
+    transport.answer(0, 404)
+    XCTAssertEqual(coordinator.display, .shown(try content()), "a late refusal of the first read changes nothing")
+    XCTAssertTrue(lines().isEmpty)
+  }
+
+  func testTheEarlierAnswerArrivingFirstIsDroppedToo() throws {
+    let (coordinator, transport, _, _, _) = make()
+    coordinator.start(path: path, credentials: credentials, supported: true)
+    coordinator.start(path: nil, credentials: credentials, supported: true)
+    XCTAssertEqual(coordinator.display, .none)
+    transport.answer(0, 200, try body())
+    XCTAssertEqual(coordinator.display, .none, "the second notification carries no content")
+  }
+
+  func testReplacedAfterShownReleasesTheArea() throws {
+    let (coordinator, transport, _, _, _) = make()
+    coordinator.start(path: path, credentials: credentials, supported: true)
+    transport.answer(0, 200, try body())
+    coordinator.replaced()
+    XCTAssertEqual(coordinator.display, .none)
+  }
+
+  // MARK: no content
+
+  func testAPushWithoutAReferenceAsksNothingAndLogsNothing() {
+    let (coordinator, transport, _, lines, changes) = make()
+    coordinator.start(path: nil, credentials: credentials, supported: true)
+    coordinator.start(path: nil, credentials: nil, supported: false)
+    XCTAssertEqual(coordinator.display, .none)
+    XCTAssertTrue(transport.requests.isEmpty)
+    XCTAssertTrue(lines().isEmpty)
+    XCTAssertEqual(changes(), 0)
+  }
+
+  // MARK: every failure falls back
+
+  func testEachFailureLeavesTheNotificationAsItWasAndNamesTheReason() throws {
+    let cases: [(Int?, Data, String)] = [
+      (401, Data(), "unauthorized"), (403, Data(), "no-access"), (404, Data(), "gone"), (410, Data(), "gone"),
+      (405, Data(), "unsupported-hub"), (500, Data(), "unavailable"), (503, Data(), "unavailable"),
+      (nil, Data(), "unavailable"), (200, Data("not json".utf8), "not-json"),
+      (200, Data(#"{"v":1}"#.utf8), "no-tree"),
+      (200, Data(count: NotificationContentLimits.maxBytes + 1), "too-large"),
+    ]
+    for (status, payload, reason) in cases {
+      let (coordinator, transport, clock, lines, changes) = make()
+      coordinator.start(path: path, credentials: credentials, supported: true)
+      clock.advance(ms: 40)
+      transport.answer(0, status, payload)
+      XCTAssertEqual(coordinator.display, .none, "\(String(describing: status)) \(reason)")
+      XCTAssertEqual(lines(), [Line(message: "content unavailable", reason: reason, delivery: ref, clipped: nil, ms: 40)], reason)
+      XCTAssertEqual(changes(), 1)
+      coordinator.drawn(clipped: false)
+      XCTAssertEqual(lines().count, 1, "a refused area is never reported as drawn")
+    }
+  }
+
+  func testNoCredentialAsksNothingAndSaysSo() {
+    let (coordinator, transport, _, lines, _) = make()
+    coordinator.start(path: path, credentials: nil, supported: true)
+    XCTAssertEqual(coordinator.display, .none)
+    XCTAssertTrue(transport.requests.isEmpty)
+    XCTAssertEqual(lines(), [Line(message: "content unavailable", reason: "no-credentials", delivery: ref, clipped: nil, ms: 0)])
+  }
+
+  func testAnInsecureEndpointIsRefusedWithoutARequest() {
+    let (coordinator, transport, _, lines, _) = make()
+    let insecure = ApiCredentials(endpoint: URL(string: "http://hub.example.com")!, token: "T", expiresAt: nil)
+    coordinator.start(path: path, credentials: insecure, supported: true)
+    XCTAssertEqual(coordinator.display, .none)
+    XCTAssertTrue(transport.requests.isEmpty)
+    XCTAssertEqual(lines().map(\.reason), ["unavailable"])
+  }
+
+  func testABuildThatCannotDrawTheAreaNeverAsksForIt() {
+    let (coordinator, transport, _, lines, _) = make()
+    coordinator.start(path: path, credentials: credentials, supported: false)
+    XCTAssertEqual(coordinator.display, .none)
+    XCTAssertTrue(transport.requests.isEmpty)
+    XCTAssertEqual(lines(), [Line(message: "content unavailable", reason: "unsupported-os", delivery: ref, clipped: nil, ms: 0)])
+  }
+
+  func testAUnauthorizedAnswerIsReportedOnceToTheCredentialHandler() throws {
+    let (coordinator, transport, _, _, _) = make()
+    var refused = 0
+    coordinator.start(path: path, credentials: credentials, supported: true, onCredentialRefused: { _, _ in refused += 1 })
+    transport.answer(0, 401, Data(#"{"reason":"revoked"}"#.utf8))
+    XCTAssertEqual(refused, 1)
+    XCTAssertEqual(coordinator.display, .none)
+  }
+
+  func testALogLineNeverCarriesTheHostTheTokenOrTheAnswersWords() throws {
+    let (coordinator, transport, _, lines, _) = make()
+    coordinator.start(path: path, credentials: credentials, supported: true)
+    transport.answer(0, 500, Data("Meeting with Family at 10.0.0.5".utf8))
+    let text = lines().map { "\($0)" }.joined()
+    for forbidden in ["hub.example.com", "DEVICE-TOKEN", "Meeting", "Family", "10.0.0.5"] {
+      XCTAssertFalse(text.contains(forbidden), forbidden)
+    }
+  }
+}

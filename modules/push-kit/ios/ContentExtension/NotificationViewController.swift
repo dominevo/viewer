@@ -23,6 +23,12 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private let reviewCanvas = ReviewCanvasView()
   private let reviewBar = ReviewBarView()
   private var review: ReviewCoordinator?
+  /// The area the app describes (planning#1502): read by the coordinator, drawn in the slot, nothing here but the wiring.
+  private let contentSlot = ContentSlot()
+  private var contentRead: ContentCoordinator?
+  private var contentHeight: NSLayoutConstraint?
+  /// `content/<dlv>`: the reference the area is read with, when the push carries one.
+  private var contentPath: String?
   private var reviewCanvasHeight: NSLayoutConstraint?
   private var reviewBarHeight: NSLayoutConstraint?
   /// `review/<dlv>`: the reference the review set is read with, when the push carries one.
@@ -148,6 +154,15 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     reviewBar.isHidden = true
     reviewBarHeight = reviewBar.heightAnchor.constraint(equalToConstant: 0)
     reviewBarHeight?.isActive = true
+    contentSlot.translatesAutoresizingMaskIntoConstraints = false
+    contentSlot.isHidden = true
+    contentSlot.onTraitChange = { [weak self] in self?.refreshSize() }
+    contentHeight = contentSlot.heightAnchor.constraint(equalToConstant: 0)
+    contentHeight?.isActive = true
+    let contentRead = ContentCoordinator(
+      transport: URLSessionControlsTransport(), log: { [log] message, fields in log.info(message, fields) })
+    contentRead.onChange = { [weak self] in self?.contentChanged() }
+    self.contentRead = contentRead
     let review = ReviewCoordinator(canvas: reviewCanvas, bar: reviewBar, log: log)
     review.onChange = { [weak self] in self?.refreshSize() }
     review.onReady = { [weak self] image in self?.reviewReady(image) }
@@ -161,6 +176,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     stack.addArrangedSubview(mediaView)
     stack.addArrangedSubview(reviewCanvas)
     stack.addArrangedSubview(strip)
+    stack.addArrangedSubview(contentSlot)
     stack.addArrangedSubview(reviewBar)
     stack.addArrangedSubview(controlsPlaceholder)
     stack.addArrangedSubview(controlsRow)
@@ -189,7 +205,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   /// The height is set explicitly (iOS opens the container at the Info.plist ratio and grows it only from here),
   /// at every state change: content applied, media loaded or failed, tile switched, controls changed.
   private func refreshSize() {
-    let width = view.bounds.width > 0 ? view.bounds.width : UIScreen.main.bounds.width
+    let width = layoutWidth
     let waited = Date().timeIntervalSince(expandAt)
     let reviewShown = review?.isReady == true && session?.selectedID == MediaTileModel.reviewTileID
     let canvasHeight = reviewShown ? reviewCanvas.preferredHeight(forWidth: width) : 0
@@ -199,6 +215,9 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     mediaView.isHidden = media == nil
     reviewCanvas.isHidden = !reviewShown
     if reviewCanvasHeight?.constant != canvasHeight { reviewCanvasHeight?.constant = canvasHeight }
+    let areaHeight = contentSlot.isShowing ? contentSlot.height(forWidth: width) : 0
+    contentSlot.isHidden = areaHeight <= 0
+    if contentHeight?.constant != areaHeight { contentHeight?.constant = areaHeight }
     let barHeight = review?.isReady == true ? reviewBar.height(forWidth: width) : 0
     reviewBar.isHidden = review?.isReady != true
     if reviewBarHeight?.constant != barHeight { reviewBarHeight?.constant = barHeight }
@@ -225,10 +244,23 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
       states: [
         fitted(header).map { .loaded($0) } ?? .hidden, mediaState,
         strip.isHidden ? .hidden : .loaded(Double(MediaStrip.height)),
+        areaHeight > 0 ? .loaded(Double(areaHeight)) : .hidden,
         reviewBar.isHidden ? .hidden : .loaded(Double(barHeight)), chips,
       ], waited: waited)
     let size = CGSize(width: width, height: CGFloat(total))
     if preferredContentSize != size { preferredContentSize = size }
+  }
+
+  private var layoutWidth: CGFloat { view.bounds.width > 0 ? view.bounds.width : UIScreen.main.bounds.width }
+
+  /// The content coordinator answered: the area is drawn when there is one, and the slot is empty on every other outcome.
+  private func contentChanged() {
+    if case .shown(let area)? = contentRead?.display, contentSlot.show(area, in: self) {
+      contentRead?.drawn(clipped: ContentSlot.isClipped(contentSlot.height(forWidth: layoutWidth)))
+    } else {
+      contentSlot.clear()
+    }
+    refreshSize()
   }
 
   /// What the media pane stands for: held at 16:9 from expand while the file or the live view is on its way,
@@ -324,8 +356,11 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     controlsPath = ControlsHandOver.path(fromUserInfo: content.userInfo)
     controlsVersion = ControlsHandOver.version(fromUserInfo: content.userInfo)
     reviewPath = ReviewHandOver.path(fromUserInfo: content.userInfo)
+    contentPath = ContentHandOver.path(fromUserInfo: content.userInfo)
     viewerPicked = false
     review?.reset()
+    contentRead?.replaced()
+    contentSlot.clear()
     reviewBar.isHidden = true
     reviewCanvas.isHidden = true
     deliveryDeviceId = DeliveryHandOver.facts(fromUserInfo: content.userInfo).deviceId
@@ -375,6 +410,10 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     // The chips are listed here, at expand, with the device credential (no pass). The live exchange of a push without
     // a controls reference still starts here; with one, it waits for the live pane.
     // The review set is read next to the media, never ahead of it: the first picture does not wait for it.
+    // The content area is read next to the media as well; a push without one, or an iOS that cannot draw it, is untouched.
+    var drawable = false
+    if #available(iOS 16.0, *) { drawable = true }
+    contentRead?.start(path: contentPath, credentials: hubCredentials, supported: drawable, onCredentialRefused: onCredentialRefused)
     if let path = reviewPath { review?.start(path: path, credentials: hubCredentials, onCredentialRefused: onCredentialRefused) }
     if let path = controlsPath {
       controls?.start(path: path, credentials: hubCredentials, onCredentialRefused: onCredentialRefused)

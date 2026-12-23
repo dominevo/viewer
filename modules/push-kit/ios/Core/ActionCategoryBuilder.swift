@@ -98,10 +98,10 @@ public enum CategoryMerge {
 /// notification gets none: the extension would open an empty view.
 public enum ExtensionCategory {
   public static func needed(hasButtons: Bool, hasImage: Bool, hasLive: Bool, hasGrant: Bool, hasMedia: Bool = false, hasControls: Bool = false,
-    hasReview: Bool = false)
+    hasReview: Bool = false, hasContent: Bool = false)
     -> Bool
   {
-    hasButtons || hasImage || hasLive || hasGrant || hasMedia || hasControls || hasReview
+    hasButtons || hasImage || hasLive || hasGrant || hasMedia || hasControls || hasReview || hasContent
   }
 
   /// What the payload promises, before any download: an attachment with a byte cap is an image.
@@ -113,7 +113,8 @@ public enum ExtensionCategory {
       hasGrant: LiveHandOver.grantUserInfoValue(for: payload) != nil,
       hasMedia: !MediaHandOver.items(for: payload).isEmpty,
       hasControls: ControlsHandOver.userInfoValue(for: payload) != nil,
-      hasReview: ReviewHandOver.userInfoValue(for: payload) != nil)
+      hasReview: ReviewHandOver.userInfoValue(for: payload) != nil,
+      hasContent: ContentHandOver.userInfoValue(for: payload) != nil)
   }
 
   /// A category with no buttons; it only binds the extension.
