@@ -41,7 +41,10 @@ final class ReviewTapView: UIControl {
     accessibilityLabel = text
     accessibilityTraits = enabled ? .button : [.button, .notEnabled]
     refreshColors()
-    registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: ReviewTapView, _) in view.refreshColors() }
+    // iOS 17 observes the appearance through the trait registry; below it the override at the end of this class does.
+    if #available(iOS 17.0, *) {
+      registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: ReviewTapView, _) in view.refreshColors() }
+    }
   }
 
   required init?(coder: NSCoder) { fatalError("not used") }
@@ -74,6 +77,12 @@ final class ReviewTapView: UIControl {
     label.textColor = ink
     icon.tintColor = ink
     layer.borderColor = border.resolvedColor(with: traitCollection).cgColor
+  }
+
+  /// Below iOS 17 only: from 17 the registration in `init` already redraws, and this callback would redraw twice.
+  override func traitCollectionDidChange(_ previous: UITraitCollection?) {
+    super.traitCollectionDidChange(previous)
+    if #unavailable(iOS 17.0) { refreshColors() }
   }
 
   private var horizontalInset: CGFloat { style == .plain ? 0 : Self.inset }

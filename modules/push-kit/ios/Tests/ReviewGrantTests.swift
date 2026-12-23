@@ -130,4 +130,13 @@ final class ReviewGrantTests: XCTestCase {
     let without = MediaTileModel.build(items: [MediaItem(kind: .image, path: "artifact:a")], hasLive: false)
     XCTAssertEqual(without.selectionAfterReview(current: "m0", viewerPicked: false), "m0")
   }
+
+  func testTheReviewTileHasNoPosterWithoutAStillAndTakesAnEmptySelection() {
+    let live = MediaTileModel.build(items: [], hasLive: true).addingReview()
+    XCTAssertEqual(live.tiles.map(\.id), ["review", "live"])
+    XCTAssertNil(live.tile(id: "review")?.posterID)
+    XCTAssertEqual(live.defaultID, "review", "review wins over live, which never starts on its own")
+    XCTAssertEqual(live.selectionAfterReview(current: nil, viewerPicked: false), "review")
+    XCTAssertNil(live.selectionAfterReview(current: nil, viewerPicked: true))
+  }
 }

@@ -17,7 +17,10 @@ final class ReviewCanvasView: UIView {
     backgroundColor = .black
     clipsToBounds = true
     addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped(_:))))
-    registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: ReviewCanvasView, _) in view.setNeedsDisplay() }
+    // iOS 17 observes the appearance through the trait registry; below it the override below does.
+    if #available(iOS 17.0, *) {
+      registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: ReviewCanvasView, _) in view.setNeedsDisplay() }
+    }
   }
 
   required init?(coder: NSCoder) { fatalError("not used") }
@@ -51,6 +54,12 @@ final class ReviewCanvasView: UIView {
     super.layoutSubviews()
     setNeedsDisplay()
     rebuildAccessibility()
+  }
+
+  /// Below iOS 17 only: from 17 the registration in `init` already redraws.
+  override func traitCollectionDidChange(_ previous: UITraitCollection?) {
+    super.traitCollectionDidChange(previous)
+    if #unavailable(iOS 17.0) { setNeedsDisplay() }
   }
 
   // MARK: drawing
