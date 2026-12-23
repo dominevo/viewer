@@ -121,6 +121,14 @@ final class HubLookupTests: XCTestCase {
     XCTAssertEqual(reads.value, 2, "but not forever")
   }
 
+  func testAListEmptiedAfterAMissDoesNotDropThePicks() async {
+    let gate = HubLookupGate()
+    let reads = Counter()
+    _ = await lookup(["home", "gone"], file: file([home]), gate: gate, after: 0, reads: reads, hub: [home])
+    let answer = await lookup(["home"], file: file([], answered: false), gate: gate, after: 5, reads: reads, hub: [home])
+    XCTAssertEqual(answer, CalendarPickLookup.Answer(calendars: [], complete: false), "no list held: the pick keeps its id")
+  }
+
   func testAFileTheHubNeverAnsweredIsReadOnceAndThenLeftAlone() async {
     let gate = HubLookupGate()
     let reads = Counter()

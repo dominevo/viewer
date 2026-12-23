@@ -122,7 +122,10 @@ public enum CalendarPickLookup {
   ) async -> Answer {
     if let held = file.heldCalendars(naming: identifiers) { return Answer(calendars: held, complete: true) }
     let slot = file.slot ?? ""
-    if gate.holds("calendars-miss:" + slot, now: now) { return Answer(calendars: file.calendars, complete: true) }
+    if gate.holds("calendars-miss:" + slot, now: now) {
+      // A file emptied since the miss (signed out and in again) holds no hub's word on any pick.
+      return Answer(calendars: file.calendars, complete: file.calendarsUpdatedAt != nil)
+    }
     if gate.holds("calendars-retry:" + slot, now: now) { return Answer(calendars: file.calendars, complete: false) }
     guard let fresh = await HubLookup.bounded(bound, read) ?? nil else {
       gate.hold("calendars-retry:" + slot, until: now.addingTimeInterval(HubLookup.retryWindow))
