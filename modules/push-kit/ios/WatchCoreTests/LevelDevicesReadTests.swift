@@ -69,7 +69,7 @@ final class LevelDevicesReadTests: XCTestCase {
     let held = Dictionary(uniqueKeysWithValues: try [1, 2, 3].map { ($0, try design($0)) })
     return await LevelDevicesRead.read(
       picks: picks, signedInSlot: "hub-a", tiles: Tiles(meeting: meeting), values: values,
-      designs: { _ in
+      designs: { _, _ in
         await meeting?.arrive("designs", waitFor: "tiles")
         return held
       }, log: nil)

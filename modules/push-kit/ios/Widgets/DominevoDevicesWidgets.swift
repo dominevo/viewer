@@ -365,9 +365,10 @@ enum DevicesTimeline {
     await LevelDevicesRead.read(
       picks: picks, signedInSlot: access?.slot, tiles: HubWidgetTilesSource(credentials: access?.credentials),
       values: HubWidgetValueSource(credentials: access?.credentials, onCredentialRefused: access?.onRefused),
-      designs: { ids in
+      designs: { ids, standIn in
         guard let slot = access?.slot else { return [:] }
-        return await LevelDesignsRead.read(credentials: access?.credentials, deviceIds: ids, slot: slot, cache: LevelDesignCache.appGroup(), log: DesignHub.log)
+        return await LevelDesignsRead.read(
+          credentials: access?.credentials, deviceIds: ids, slot: slot, cache: LevelDesignCache.appGroup(), log: DesignHub.log, standIn: standIn)
       }, log: DesignHub.log)
   }
 

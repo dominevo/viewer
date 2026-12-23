@@ -129,9 +129,9 @@ final class DevicesWidgetReadsTests: XCTestCase {
     cache.save(slot: "hub-a", designs: [1: try XCTUnwrap(LevelDesignsWire.whole(entry, id: 1, version: "v1"))])
     let drawn = await LevelDevicesRead.read(
       picks: ["hub-a:1"], signedInSlot: "hub-a", tiles: NoTiles(), values: HubWidgetValueSource(credentials: nil),
-      designs: { ids in
+      designs: { ids, standIn in
         await LevelDesignsRead.read(
-          credentials: self.credentials, deviceIds: ids, slot: "hub-a", cache: cache, http: Down(), languages: ["en"])
+          credentials: self.credentials, deviceIds: ids, slot: "hub-a", cache: cache, http: Down(), languages: ["en"], standIn: standIn)
       }, log: nil)
     XCTAssertTrue(drawn.isEmpty)
     XCTAssertEqual(Array(cache.load(slot: "hub-a").keys), [1], "a refused design read leaves the cache as it was")
@@ -141,7 +141,7 @@ final class DevicesWidgetReadsTests: XCTestCase {
     let asked = Asked()
     let drawn = await LevelDevicesRead.read(
       picks: ["hub-b:1"], signedInSlot: "hub-a", tiles: CountingTiles(asked: asked), values: HubWidgetValueSource(credentials: nil),
-      designs: { _ in asked.designs += 1; return [:] }, log: nil)
+      designs: { _, _ in asked.designs += 1; return [:] }, log: nil)
     XCTAssertTrue(drawn.isEmpty)
     XCTAssertEqual(asked.tiles, 0)
     XCTAssertEqual(asked.designs, 0)

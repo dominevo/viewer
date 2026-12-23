@@ -11,8 +11,10 @@ public enum WidgetDeepLink {
   /// The device page a `device.open` button opens: a device ref only (an action ref names no page).
   /// A command that asks first (`confirm`) carries its word as `?confirm=<word>`, so the page opens on the prompt. A word this
   /// build does not list is left out: the page opens plain and runs nothing.
+  /// A command drawn from a tile that stands in for a container (`choiceFrom`, planning#1507) opens the container's page: the
+  /// widget cell is the container's, whatever child its tile reads.
   public static func url(for command: WidgetCommand, scheme: String) -> URL? {
-    guard case .device(let id) = command.ref, var url = url(forDevice: id, scheme: scheme) else { return nil }
+    guard case .device(let ref) = command.ref, var url = url(forDevice: command.choiceFrom ?? ref, scheme: scheme) else { return nil }
     guard let word = command.confirm, confirmWords.contains(word), var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
       return url
     }

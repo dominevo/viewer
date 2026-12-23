@@ -10,13 +10,24 @@ import Foundation
 
 /// One device's design at every level, with the maps its buttons and controls bind.
 public struct LevelDesign {
+  /// The pick this design is drawn for: its identity in a widget, its cache key.
   public let deviceId: Int
+  /// The child device this design was read for when the pick is a container whose tile stands in for that child
+  /// (planning#1507); nil when it was read for the pick itself. A design is drawn only beside a tile that agrees.
+  public let standIn: Int?
   public let version: String
   public let design: WidgetDesign
   public let commands: [String: WidgetCommand]
   public let controls: [String: WidgetControl]
-  /// The entry as the hub sent it: what the cache keeps.
+  /// The entry as the hub sent it (plus `standIn` when there is one): what the cache keeps.
   let raw: [String: Any]
+
+  /// The same design read for `child` on behalf of the pick `pick`.
+  func standing(for pick: Int, in child: Int?) -> LevelDesign {
+    var entry = raw
+    if let child { entry["standIn"] = child } else { entry["standIn"] = nil }
+    return LevelDesign(deviceId: pick, standIn: child, version: version, design: design, commands: commands, controls: controls, raw: entry)
+  }
 }
 
 /// What one `getDeviceDesigns` answer says, per device.
@@ -40,14 +51,18 @@ public enum LevelDesignsWire {
     return stride(from: 0, to: unique.count, by: batchLimit).map { Array(unique[$0..<min($0 + batchLimit, unique.count)]) }
   }
 
-  /// `known` maps a device id to the design version the client holds; an empty map is not sent.
+  /// `known` maps a device id to the design version the client holds; an empty map is not sent. `choiceFrom` maps a device id
+  /// to the container whose tile it stands in for (planning#1420); an empty map is not sent either.
   public static func request(
-    hub: URL, token: String, deviceIds: [Int], known: [Int: String], locale: String, timeout: TimeInterval = 10
+    hub: URL, token: String, deviceIds: [Int], known: [Int: String], locale: String, choiceFrom: [Int: Int] = [:],
+    timeout: TimeInterval = 10
   ) -> URLRequest? {
     guard !deviceIds.isEmpty, deviceIds.count <= batchLimit, deviceIds.allSatisfy({ $0 >= 0 }) else { return nil }
     var input: [String: Any] = ["deviceIds": deviceIds, "locale": locale]
     let held = known.filter { deviceIds.contains($0.key) }
     if !held.isEmpty { input["known"] = Dictionary(uniqueKeysWithValues: held.map { (String($0.key), $0.value) }) }
+    let chosen = choiceFrom.filter { deviceIds.contains($0.key) }
+    if !chosen.isEmpty { input["choiceFrom"] = Dictionary(uniqueKeysWithValues: chosen.map { (String($0.key), $0.value) }) }
     return WatchTilesWire.query(hub: hub, token: token, procedure: "getDeviceDesigns", input: input, timeout: timeout)
   }
 
@@ -81,7 +96,8 @@ public enum LevelDesignsWire {
       let commands = part("commands").flatMap({ try? JSONDecoder().decode([String: WidgetCommand].self, from: $0) }),
       let controls = part("controls").flatMap({ try? JSONDecoder().decode([String: WidgetControl].self, from: $0) })
     else { return nil }
-    return LevelDesign(deviceId: id, version: version, design: design, commands: commands, controls: controls, raw: entry)
+    return LevelDesign(
+      deviceId: id, standIn: entry["standIn"] as? Int, version: version, design: design, commands: commands, controls: controls, raw: entry)
   }
 }
 
@@ -129,37 +145,85 @@ public struct LevelDesignCache {
 
 /// The designs a widget refresh draws: the cache of the hub, brought up to date by one `getDeviceDesigns` call per 32 devices.
 public enum LevelDesignsRead {
+  /// One design to ask for: the pick it is drawn for and the device it is read from (the pick, or the child its tile stands in
+  /// for, planning#1507).
+  private struct Ask {
+    let pick: Int
+    let device: Int
+  }
+
   /// A device the hub dropped (`unavailable`) is gone; one that `failed`, or whose batch did not answer, keeps its cached
   /// design; one the hub calls unchanged keeps it too (it was only asked with the versions the cache holds).
+  ///
+  /// `standIn` maps a pick to the child its tile stands in for: a pick it does not name is read for itself. Nil means "what the
+  /// cache remembers", the guess a read made in parallel with the tiles has to use. A design is returned only when it was read
+  /// for the stand-in asked, so a stale one is never drawn; a device asked as a pick and as someone's stand-in is asked in
+  /// separate calls, and its two designs never meet.
   public static func read(
     credentials: ApiCredentials?, deviceIds: [Int], slot: String, cache: LevelDesignCache?, http: HTTPSending = URLSessionHTTP(),
-    languages: [String] = Locale.preferredLanguages, log: PushKitLog? = nil
+    languages: [String] = Locale.preferredLanguages, log: PushKitLog? = nil, standIn: [Int: Int]? = nil
   ) async -> [Int: LevelDesign] {
     let readAt = Date()
     var held = cache?.load(slot: slot) ?? [:]
-    guard let credentials, !credentials.isExpired(at: Date()) else { return held.filter { deviceIds.contains($0.key) } }
+    let want = (standIn ?? held.compactMapValues(\.standIn)).filter { $0.key != $0.value }
+    func current(_ held: [Int: LevelDesign]) -> [Int: LevelDesign] {
+      held.filter { deviceIds.contains($0.key) && $0.value.standIn == want[$0.key] }
+    }
+    guard let credentials, !credentials.isExpired(at: Date()) else { return current(held) }
     let locale = WatchTilesWire.locale(preferredLanguages: languages)
     var gone = Set<Int>()
-    for batch in LevelDesignsWire.batches(deviceIds) {
-      let answer = await ask(credentials, batch, held, locale, http, log)
-      guard let answer else { continue }
-      for design in answer.designs { held[design.deviceId] = design }
-      for id in answer.unavailable { held[id] = nil }
-      gone.formUnion(answer.unavailable)
+    for chunk in rounds(LevelDesignsWire.batches(deviceIds).flatMap { $0 }, want) {
+      var known: [Int: String] = [:]
+      var choice: [Int: Int] = [:]
+      for ask in chunk {
+        if let design = held[ask.pick], design.standIn == want[ask.pick] { known[ask.device] = design.version }
+        if ask.device != ask.pick { choice[ask.device] = ask.pick }
+      }
+      let devices = chunk.map(\.device)
+      guard let answer = await ask(credentials, devices, known, choice, locale, http, log) else { continue }
+      let byDevice = Dictionary(uniqueKeysWithValues: chunk.map { ($0.device, $0) })
+      for design in answer.designs {
+        guard let asked = byDevice[design.deviceId] else { continue }
+        held[asked.pick] = design.standing(for: asked.pick, in: asked.device == asked.pick ? nil : asked.device)
+      }
+      for id in answer.unavailable {
+        guard let asked = byDevice[id] else { continue }
+        held[asked.pick] = nil
+        gone.insert(asked.pick)
+      }
     }
-    let kept = held.filter { deviceIds.contains($0.key) }
+    let kept = current(held)
     cache?.save(slot: slot, designs: kept, removed: gone, readAt: readAt, log: log)
     return kept
   }
 
+  /// The asks in calls of at most `batchLimit`, no device twice in one call (the hub's answer is keyed by device id). With no
+  /// stand-in this is the picks in order, as it always was.
+  private static func rounds(_ picks: [Int], _ want: [Int: Int]) -> [[Ask]] {
+    var rounds: [[Ask]] = []
+    for pick in picks {
+      let next = Ask(pick: pick, device: want[pick] ?? pick)
+      if let at = rounds.firstIndex(where: { round in !round.contains { $0.device == next.device } }) {
+        rounds[at].append(next)
+      } else {
+        rounds.append([next])
+      }
+    }
+    return rounds.flatMap { round in
+      stride(from: 0, to: round.count, by: LevelDesignsWire.batchLimit).map {
+        Array(round[$0..<min($0 + LevelDesignsWire.batchLimit, round.count)])
+      }
+    }
+  }
+
   /// The answer of one batch, or nil with the reason on the record (the status or the failure kind; no host, no device name).
   private static func ask(
-    _ credentials: ApiCredentials, _ batch: [Int], _ held: [Int: LevelDesign], _ locale: String, _ http: HTTPSending,
-    _ log: PushKitLog?
+    _ credentials: ApiCredentials, _ batch: [Int], _ known: [Int: String], _ choice: [Int: Int], _ locale: String,
+    _ http: HTTPSending, _ log: PushKitLog?
   ) async -> LevelDesignAnswer? {
     guard
       let request = LevelDesignsWire.request(
-        hub: credentials.endpoint, token: credentials.token, deviceIds: batch, known: held.mapValues(\.version), locale: locale)
+        hub: credentials.endpoint, token: credentials.token, deviceIds: batch, known: known, locale: locale, choiceFrom: choice)
     else {
       log?.warning("level designs not asked", ["reason": "no-request", "devices": String(batch.count)])
       return nil
