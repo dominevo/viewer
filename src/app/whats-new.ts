@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.212',
+    date: '2026-12-24',
+    notes: {
+      en: ['Device, grid and calendar widgets update much sooner after a tap or a change.'],
+      it: ['I widget di dispositivi, griglie e calendario si aggiornano molto prima.'],
+    },
+  },
+  {
     version: '0.1.211',
     date: '2026-12-23',
     notes: {
