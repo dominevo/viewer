@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  *
- * `AppSections` in the tree (host API 4): the bar for 2..4 sections, none for one, the Settings
+ * `AppSections` in the tree (host API 4, five sections from host API 26): the bar for 2..5 sections, none for one, the Settings
  * entry only when the user has something in it, the bottom bar at every width, the selector hidden
  * while a pushed screen is mounted, and the active section returning after a remount.
  */
@@ -55,8 +55,15 @@ describe('AppSections', () => {
     expect(screen.getByText('body-a')).toBeTruthy()
   })
 
-  it('refuses five sections in development', () => {
-    expect(() => sections({ sections: ['a', 'b', 'c', 'd', 'e'].map(sec) })).toThrow(/at most 4/)
+  it('refuses six sections in development', () => {
+    expect(() => sections({ sections: ['a', 'b', 'c', 'd', 'e', 'f'].map(sec) })).toThrow(/at most 5/)
+  })
+
+  it('draws five sections in the bar', () => {
+    sections({ sections: ['a', 'b', 'c', 'd', 'e'].map(sec) })
+    expect(screen.getAllByRole('tab')).toHaveLength(5)
+    fireEvent.click(screen.getByTestId('app-section-e'))
+    expect(screen.getByText('body-e')).toBeTruthy()
   })
 
   it('has no Settings entry when the app has nothing for this user', () => {
@@ -123,6 +130,86 @@ describe('AppSections', () => {
     })
     expect(went).toBe(true)
     expect(screen.getByTestId('open-settings')).toBeTruthy()
+  })
+})
+
+describe('AppSections with five sections and Settings (host API 26)', () => {
+  const Body = ({ id }: { readonly id: string }): React.ReactElement => {
+    const action = useAppSectionsSettingsAction()
+    return React.createElement('button', { 'data-testid': `open-settings-${id}`, onClick: action?.onPress }, action === null ? 'no-action' : action.label)
+  }
+  const five = (): KitAppSection[] => ['a', 'b', 'c', 'd', 'e'].map((id) => ({ ...sec(id), render: () => React.createElement(Body, { id }) }))
+  const settings = { render: () => text('app-rows') }
+
+  it('keeps Settings a bar entry for four sections: five entries, no toolbar action', () => {
+    sections({ sections: five().slice(0, 4), settings })
+    expect(screen.getAllByRole('tab')).toHaveLength(5)
+    expect(screen.getByTestId('app-section-settings')).toBeTruthy()
+    expect(screen.getByTestId('open-settings-a').textContent).toBe('no-action')
+  })
+
+  it('has no Settings entry: the bar holds the five sections and Settings is the toolbar action', () => {
+    sections({ sections: five(), settings })
+    expect(screen.getAllByRole('tab')).toHaveLength(5)
+    expect(screen.queryByTestId('app-section-settings')).toBeNull()
+    expect(screen.getByTestId('open-settings-a').textContent).not.toBe('no-action')
+  })
+
+  it('offers no action when the user has nothing in Settings', () => {
+    sections({ sections: five(), settings: { schema: { addonId: 'x', cap: 'y' } } })
+    expect(screen.getByTestId('open-settings-a').textContent).toBe('no-action')
+  })
+
+  it('opens Settings as a pushed screen without the bar, and the host Back returns to the section the person was on', () => {
+    const onChange = vi.fn()
+    sections({ sections: five(), settings, onChange })
+    fireEvent.click(screen.getByTestId('app-section-c'))
+    fireEvent.click(screen.getByTestId('open-settings-c'))
+    expect(screen.getByText('app-rows')).toBeTruthy()
+    expect(screen.queryByTestId('app-sections-bar')).toBeNull()
+    let went = false
+    act(() => {
+      went = runHostBack()
+    })
+    expect(went).toBe(true)
+    expect(screen.getByTestId('open-settings-c')).toBeTruthy()
+    expect(screen.getByTestId('app-sections-bar')).toBeTruthy()
+    expect(onChange.mock.calls.map((c) => c[0])).toEqual(['c', 'settings', 'c'])
+    act(() => {
+      went = runHostBack()
+    })
+    expect(went).toBe(false)
+  })
+
+  it('returns to that section from the toolbar Back too', () => {
+    sections({ sections: five(), settings })
+    fireEvent.click(screen.getByTestId('app-section-d'))
+    fireEvent.click(screen.getByTestId('open-settings-d'))
+    fireEvent.click(screen.getByTestId('toolbar-back'))
+    expect(screen.getByTestId('open-settings-d')).toBeTruthy()
+    expect(screen.queryByText('app-rows')).toBeNull()
+  })
+
+  it('a remount while Settings is open lands on the section, with the bar: nobody is stuck in Settings', () => {
+    const first = sections({ sections: five(), settings })
+    fireEvent.click(screen.getByTestId('app-section-b'))
+    fireEvent.click(screen.getByTestId('open-settings-b'))
+    expect(screen.getByText('app-rows')).toBeTruthy()
+    first.unmount()
+    sections({ sections: five(), settings })
+    expect(screen.getByTestId('open-settings-b')).toBeTruthy()
+    expect(screen.getByTestId('app-sections-bar')).toBeTruthy()
+  })
+
+  it('a Settings remembered from a four-section bar still has its way back when the app comes back with five', () => {
+    const first = sections({ sections: five().slice(0, 4), settings, initial: 'b' })
+    fireEvent.click(screen.getByTestId('app-section-settings'))
+    first.unmount()
+    sections({ sections: five(), settings, initial: 'b' })
+    expect(screen.getByText('app-rows')).toBeTruthy()
+    expect(screen.queryByTestId('app-sections-bar')).toBeNull()
+    fireEvent.click(screen.getByTestId('toolbar-back'))
+    expect(screen.getByTestId('open-settings-b')).toBeTruthy()
   })
 })
 

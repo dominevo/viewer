@@ -324,6 +324,8 @@ export type { KitFeatureState } from './kit-feature-model.js'
 export { useKitFeatureRetry } from './kit-feature.js'
 export { useKitCatalog, type KitCatalog, type KitCatalogs, type KitCatalogText } from './kit-catalog.js'
 export { THEME as KIT_THEME } from '../theme/tokens.js'
+// Host API 26: `AppSections` takes five sections; an older host has no such export and keeps the first four (planning#1518).
+export { MAX_APP_SECTIONS as KIT_MAX_APP_SECTIONS } from './app-sections-model.js'
 export { useKitHubStorage } from './kit-hub-storage.js'
 export { useKitOpenHostScreen, type KitHostScreen } from './kit-host-screen.js'
 export { useKitWalkie } from './kit-walkie.js'

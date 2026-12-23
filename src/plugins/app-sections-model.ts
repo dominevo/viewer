@@ -3,8 +3,13 @@
  * which sections are valid, whether the kit draws a Settings entry, which chrome (bottom bar, nothing) the app gets, and which section is active. Nothing here renders.
  */
 
-/** An app has at most this many sections of its own; Settings is the kit's, on top of them. */
-export const MAX_APP_SECTIONS = 4
+/**
+ * An app has at most this many sections of its own (4 before host API 26; the kit exports it as
+ * `KIT_MAX_APP_SECTIONS`). Settings is the kit's: an entry beside them while the bar has room, a toolbar action otherwise.
+ */
+export const MAX_APP_SECTIONS = 5
+/** The bar never holds more entries than this, Settings included. */
+export const MAX_BAR_ENTRIES = 5
 /** The id of the Settings entry the kit appends; an app cannot use it for a section of its own. */
 export const SETTINGS_SECTION_ID = 'settings'
 
@@ -22,7 +27,7 @@ export interface SectionCheck<S extends SectionDecl> {
 }
 
 /**
- * More than 4 sections, a missing icon, a duplicate id or the reserved Settings id throws in
+ * More than 5 sections, a missing icon, a duplicate id or the reserved Settings id throws in
  * development; in production the bad section is dropped (or the list truncated) and the problem is
  * returned for the caller to log.
  */
@@ -49,17 +54,56 @@ export function settingsEntryVisible(input: { readonly hasRender: boolean; reado
   return input.hasRender || (input.hasSchema && input.isAdmin)
 }
 
+/** Where Settings lives: nowhere, an entry of the bar, or a toolbar action that opens it as a pushed screen. */
+export type SettingsPlacement = 'none' | 'entry' | 'action'
+
+export interface SettingsPlacementInput {
+  readonly sectionCount: number
+  readonly settingsVisible: boolean
+}
+
+/**
+ * The ONE rule for "is Settings an entry or an action": an entry while the bar exists (two sections
+ * or more) and has room for it; an action for a one-section app (no bar) and when the sections
+ * already fill the bar.
+ */
+export function settingsPlacement(input: SettingsPlacementInput): SettingsPlacement {
+  if (!input.settingsVisible) return 'none'
+  if (input.sectionCount <= 1 || input.sectionCount + 1 > MAX_BAR_ENTRIES) return 'action'
+  return 'entry'
+}
+
 export interface AppChrome {
   /** `none`: no selector (one section, or a pushed screen hides it). */
   readonly nav: 'none' | 'bottom'
-  /** One section only: Settings is then a toolbar action of the app, not an entry. */
+  /** Settings is a toolbar action of the app, not an entry (`settingsPlacement`). */
   readonly settingsAsAction: boolean
 }
 
-export function chromeFor(input: { readonly sectionCount: number; readonly settingsVisible: boolean; readonly hiddenCount: number }): AppChrome {
-  if (input.sectionCount <= 1) return { nav: 'none', settingsAsAction: input.settingsVisible }
-  if (input.hiddenCount > 0) return { nav: 'none', settingsAsAction: false }
-  return { nav: 'bottom', settingsAsAction: false }
+export interface AppChromeInput extends SettingsPlacementInput {
+  readonly hiddenCount: number
+  /** Settings is the screen shown now; as an action it is a pushed screen, so it hides the bar. */
+  readonly settingsOpen?: boolean
+}
+
+export function chromeFor(input: AppChromeInput): AppChrome {
+  const settingsAsAction = settingsPlacement(input) === 'action'
+  const pushed = input.hiddenCount > 0 || (settingsAsAction && input.settingsOpen === true)
+  return { nav: input.sectionCount <= 1 || pushed ? 'none' : 'bottom', settingsAsAction }
+}
+
+/**
+ * Whether a selection is kept for the next mount. A pushed Settings over a bar is not: Back returns to
+ * the section it was opened from, which a remount would have forgotten, so the remount lands on that
+ * section instead. A one-section app keeps it, its Back has only one place to go.
+ */
+export function remembersSection(input: SettingsPlacementInput & { readonly id: string }): boolean {
+  return !(input.id === SETTINGS_SECTION_ID && input.sectionCount > 1 && settingsPlacement(input) === 'action')
+}
+
+/** Where Back leaves a pushed Settings: the section it was opened from, else `initial`, else the first. */
+export function settingsBackTarget(input: { readonly returnTo: string | undefined; readonly initial: string | undefined; readonly sections: readonly { readonly id: string }[] }): string {
+  return resolveActive({ restored: input.returnTo, initial: input.initial, entries: input.sections })
 }
 
 /** The app's sections in order, then Settings when it has content. */

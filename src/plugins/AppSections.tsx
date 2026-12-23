@@ -1,7 +1,7 @@
 /**
  * AppSections — the section selector of an addon app (host API 4, planning#960 §2.2). The app
- * lists 1..4 sections; the kit draws the viewer's own bottom bar (the same `BottomNavCapsule` as `BottomNavBar`) always at the bottom (width-capped on a large window, no side list), appends a Settings entry
- * only when the app has something to show for this user, hides the selector while a pushed screen
+ * lists 1..5 sections (4 before host API 26); the kit draws the viewer's own bottom bar (the same `BottomNavCapsule` as `BottomNavBar`) always at the bottom (width-capped on a large window, no side list), appends a Settings entry
+ * only when the app has something to show for this user and the bar has room (never more than five entries: with five sections, as with one, Settings is the toolbar action and a pushed screen), hides the selector while a pushed screen
  * is mounted (`useAppSectionsHidden`) and keeps the active section in memory per `stateKey` so a remount returns to it (lost on app restart; never written to disk).
  */
 import React, { createContext, useCallback, useContext, useEffect, useId, useMemo, useState } from 'react'
@@ -25,9 +25,12 @@ import {
   checkSections,
   chromeFor,
   rememberActiveSection,
+  remembersSection,
   resolveActive,
   restoreActiveSection,
+  settingsBackTarget,
   settingsEntryVisible,
+  settingsPlacement,
   toggleHidden,
   type SectionDecl,
 } from './app-sections-model.js'
@@ -58,7 +61,7 @@ export interface KitAppSettings {
 }
 
 export interface AppSectionsProps {
-  /** 1..4, order = bar order. */
+  /** 1..5 (`KIT_MAX_APP_SECTIONS`; a host before API 26 keeps the first 4), order = bar order. */
   readonly sections: readonly KitAppSection[]
   /** The section shown first when none was restored. */
   readonly initial?: string
@@ -94,8 +97,8 @@ export function useAppSectionsHidden(hidden: boolean): void {
 }
 
 /**
- * A one-section app has no selector: its Settings (when it has content) is this toolbar action, for
- * the app's own `ScreenToolbar`. `null` in every other case.
+ * A one-section app has no selector, and a five-section app has no room left in it: their Settings
+ * (when it has content) is this toolbar action, for the app's own `ScreenToolbar`. `null` in every other case.
  */
 export function useAppSectionsSettingsAction(): KitHeaderAction | null {
   return useContext(SectionsContext)?.settingsAction ?? null
@@ -112,52 +115,58 @@ export function AppSections({ sections, initial, settings, onChange, stateKey = 
   }, [checked.problems])
   const kept = checked.sections
   const settingsVisible = settingsEntryVisible({ hasRender: settings?.render !== undefined, hasSchema: settings?.schema !== undefined, isAdmin })
+  const placementInput = useMemo(() => ({ sectionCount: kept.length, settingsVisible }), [kept.length, settingsVisible])
+  const settingsIsEntry = settingsPlacement(placementInput) === 'entry'
   const entries = useMemo(
-    () => [...kept.map((s): SectionDecl => s), ...(settingsVisible && kept.length > 1 ? [{ id: SETTINGS_SECTION_ID, label: t('v2.appSections.settings'), icon: 'settings' }] : [])],
-    [kept, settingsVisible, t],
+    () => [...kept.map((s): SectionDecl => s), ...(settingsIsEntry ? [{ id: SETTINGS_SECTION_ID, label: t('v2.appSections.settings'), icon: 'settings' }] : [])],
+    [kept, settingsIsEntry, t],
   )
-  // A one-section app reaches Settings from its toolbar, so Settings is a destination there too.
+  // An app whose Settings is a toolbar action reaches it from there, so Settings is a destination there too.
   const destinations = settingsVisible ? [...kept.map((s) => s.id), SETTINGS_SECTION_ID] : kept.map((s) => s.id)
   const [active, setActive] = useState(() => resolveActive({ restored: restoreActiveSection(stateKey), initial, entries: destinations.map((id) => ({ id })) }))
   const current = destinations.includes(active) ? active : resolveActive({ restored: undefined, initial, entries: destinations.map((id) => ({ id })) })
+  // The section a pushed Settings was opened from: where its Back returns.
+  const [returnTo, setReturnTo] = useState<string | undefined>(undefined)
 
   const select = useCallback(
     (id: string): void => {
       if (id === current) return
       hapticTap()
+      if (id === SETTINGS_SECTION_ID) setReturnTo(current)
       setActive(id)
-      rememberActiveSection(stateKey, id)
+      if (remembersSection({ ...placementInput, id })) rememberActiveSection(stateKey, id)
       onChange?.(id)
     },
-    [current, onChange, stateKey],
+    [current, onChange, stateKey, placementInput],
   )
 
   const [hiddenOwners, setHiddenOwners] = useState<readonly string[]>([])
   const setHidden = useCallback((owner: string, hidden: boolean): void => setHiddenOwners((prev) => toggleHidden(prev, owner, hidden)), [])
-  const chrome = chromeFor({ sectionCount: kept.length, settingsVisible, hiddenCount: hiddenOwners.length })
-  const single = kept.length === 1
+  const settingsOpen = current === SETTINGS_SECTION_ID
+  const chrome = chromeFor({ ...placementInput, hiddenCount: hiddenOwners.length, settingsOpen })
   const settingsAction = useMemo<KitHeaderAction | null>(
     () => (chrome.settingsAsAction ? { id: 'app-settings', icon: 'settings', label: t('v2.appSections.settings'), onPress: () => select(SETTINGS_SECTION_ID) } : null),
     [chrome.settingsAsAction, t, select],
   )
   const ctx = useMemo<SectionsContextValue>(() => ({ setHidden, settingsAction }), [setHidden, settingsAction])
 
-  // A one-section app's Settings is a pushed screen: Back returns to the section.
+  // Settings reached from the toolbar is a pushed screen: Back returns to the section it was opened from.
   const frameVisible = useFrameVisible()
-  const inSingleSettings = single && current === SETTINGS_SECTION_ID && frameVisible
+  const settingsPushed = chrome.settingsAsAction && settingsOpen
+  const leaveSettings = useCallback((): void => select(settingsBackTarget({ returnTo, initial, sections: kept })), [select, returnTo, initial, kept])
   useEffect(() => {
-    if (!inSingleSettings) return undefined
+    if (!settingsPushed || !frameVisible) return undefined
     return registerHostBack(() => {
-      select(kept[0]?.id ?? '')
+      leaveSettings()
       return true
     })
-  }, [inSingleSettings, select, kept])
+  }, [settingsPushed, frameVisible, leaveSettings])
 
   const footprint = chrome.nav === 'bottom' ? bottomNavFootprint({ visible: true, insetBottom: insets.bottom }) : 0
   const section = kept.find((s) => s.id === current)
   const body =
-    current === SETTINGS_SECTION_ID ? (
-      <SettingsView settings={settings} isAdmin={isAdmin} onBack={single ? () => select(kept[0]?.id ?? '') : undefined} />
+    settingsOpen ? (
+      <SettingsView settings={settings} isAdmin={isAdmin} onBack={settingsPushed ? leaveSettings : undefined} />
     ) : (
       (section?.render() ?? null)
     )

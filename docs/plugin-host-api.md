@@ -1,8 +1,8 @@
-# Plugin host API (version 25)
+# Plugin host API (version 26)
 
 The contract between the viewer shell and an addon that ships a React Native app (planning#908).
 A change here that is not backwards compatible raises `HOST_API` (`src/plugins/host-registry.ts`).
-Versions 2 to 19 and 21 to 25 are additive over 1, and 20 renames one field (see its section): the host accepts bundles declaring `hostApi` 1 to 25 and refuses 26 with
+Versions 2 to 19 and 21 to 26 are additive over 1, and 20 renames one field (see its section): the host accepts bundles declaring `hostApi` 1 to 26 and refuses 27 with
 the "update the app" screen; a bundle declaring 10 on a host that only knows 9 is refused the same way. An app
 built for 4 keeps loading on a host at 5. API 4 adds kit exports only (below), no module id; API 5 adds the module id `react-native-webview`.
 
@@ -99,23 +99,23 @@ in the server repository.
 
 ```ts
 AppSections(props: {
-  sections: readonly { id: string; label: string; icon: KitIconName; badge?: boolean | number; render: () => ReactElement }[]   // 1..4, bar order
+  sections: readonly { id: string; label: string; icon: KitIconName; badge?: boolean | number; render: () => ReactElement }[]   // 1..5, bar order (1..4 before host API 26)
   initial?: string
   settings?: { schema?: { addonId: string; cap: string; sectionIds?: string[] }; render?: () => ReactElement }
   onChange?: (id: string) => void
   stateKey?: string          // where the active section is kept between mounts; default 'app'
 })
 useAppSectionsHidden(hidden: boolean): void          // a pushed screen hides the selector while mounted
-useAppSectionsSettingsAction(): KitHeaderAction | null   // one-section apps: Settings as a toolbar action
+useAppSectionsSettingsAction(): KitHeaderAction | null   // one-section and five-section apps: Settings as a toolbar action
 ```
 
 `AppSections` draws the viewer's own bottom bar (same glass capsule, sliding pill and glyph faces as the viewer's tabs)
-under 720 px and a side list from 720 px, and reserves the bar's footprint so content is never under it. More than 4
-sections, a missing icon, a duplicate id or the id `settings` throws in development and is logged and dropped in
+under 720 px and a side list from 720 px, and reserves the bar's footprint so content is never under it. More than 5
+sections (4 before host API 26, see that section), a missing icon, a duplicate id or the id `settings` throws in development and is logged and dropped in
 production. The Settings entry is appended and drawn by the kit ONLY when the app has something for the user: its
 `settings.render`, or the schema form for an admin (`useKitIsAdmin()`); otherwise there is no entry. One section draws
-no bar; Settings is then the toolbar action `useAppSectionsSettingsAction()` returns, and opens as a pushed screen
-whose Back returns to the section. A pushed screen (editor, detail) calls `useAppSectionsHidden(true)` and answers
+no bar, and five sections fill it (the bar never holds more than five entries); Settings is then the toolbar action
+`useAppSectionsSettingsAction()` returns, and opens as a pushed screen whose Back returns to the section it was opened from. A pushed screen (editor, detail) calls `useAppSectionsHidden(true)` and answers
 the host Back itself with `useHostBack`: handlers run most recent first, so Back pops the pushed screen before it leaves
 the app. The active section is kept per `stateKey` in memory for the life of the host process (a remount or a deep link returns to
 it); it is lost on app restart and never written to disk.
@@ -699,3 +699,11 @@ Hand it the same object every render (a module constant). The text comes from th
 **`KIT_THEME: Record<'dark' | 'light', ColorTokens>`**: the colours of both themes, whichever is active. Measure against `KIT_THEME.dark` to pick an automatic colour that does not change with the theme (what the built-in Calendar does).
 
 **`useKitFeatureRetry(): () => void`**: asks the hub again after `useKitFeature` said `unavailable` (the `auth.me` read). It changes nothing while the read is in flight.
+
+## Host API 26
+
+API 26 adds no module id: `AppSections` takes five sections where it took four (planning#1518). The one new name is additive; **check the export exists (`(kit.KIT_MAX_APP_SECTIONS ?? 4) >= 5`).**
+
+**`KIT_MAX_APP_SECTIONS: number`** (5): how many sections of its own an app may hand to `AppSections`. A host before API 26 has no such export and keeps the first four: a fifth section throws there in development and is logged and dropped in production. An app that cannot do without its fifth section declares `hostApi: 26`; an app that also runs on an older host reads the constant and hands over at most that many.
+
+**Five sections and Settings**: the bar never holds more than five entries. One to four sections behave as before, with the Settings entry appended after two to four. With five sections there is no Settings entry: when the user has something in Settings, `useAppSectionsSettingsAction()` returns the toolbar action, as it does for a one-section app, and `null` otherwise. Put it in the `ScreenToolbar` of each section. Settings then opens as a pushed screen: the bar is hidden while it is open, and Back (the host's and the toolbar's) returns to the section it was opened from. `onChange` is called with `settings` when it opens and with that section's id when it closes. An open Settings is not kept between mounts for such an app: a remount shows the section it was opened from, with the bar.
