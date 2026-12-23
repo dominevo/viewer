@@ -30,7 +30,8 @@ export interface StatePart {
 /** What a tap on an action does. */
 export type ActionEffect =
   | { readonly kind: 'run'; readonly action: string }
-  | { readonly kind: 'control'; readonly controlId: string }
+  /** `value` is the hub's own operand of the control (a text, or -1 / 1 for a step it resolves); none = the caller's. */
+  | { readonly kind: 'control'; readonly controlId: string; readonly value?: number | string }
   | { readonly kind: 'open' }
 
 export interface ActionView {
@@ -42,6 +43,12 @@ export interface ActionView {
   readonly confirm: TileConfirm | null
   /** The hub's own: 0 = never dropped, a higher number drops first. */
   readonly priority: number
+  /** A switch the tile says is on (`selectedBind`); a plain action is never selected. */
+  readonly selected: boolean
+  /** A control the hub offered with no command, or whose `enabledBind` is not true: drawn dimmed and never run. */
+  readonly disabled: boolean
+  /** Actions of one control share its key and are drawn together (a fan's two oscillation switches). */
+  readonly group: string | null
 }
 
 export interface StepperView {
@@ -53,6 +60,8 @@ export interface StepperView {
   readonly plusTo: number | null
   /** The hub's own: 0 = never dropped, a higher number drops first. */
   readonly priority: number
+  /** A stepper of the hub's own intents: its steps run this control with -1 / 1 and no value is computed here. */
+  readonly controlId: string | null
 }
 
 export interface RowView {

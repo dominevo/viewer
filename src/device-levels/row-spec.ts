@@ -11,6 +11,8 @@ export interface StateSpec {
   readonly unit: string | null
   /** `keep` (or no priority) = never dropped. */
   readonly priority: number
+  /** The `showIf` flags of every box the part sits in; the part is drawn only while all of them are true. */
+  readonly gates: readonly string[]
 }
 
 export type ActionSpec =
@@ -23,8 +25,9 @@ export type ActionSpec =
       readonly labelBind: string | null
       /** `keep` (or no priority) = never dropped. */
       readonly priority: number
+      readonly gates: readonly string[]
     }
-  | { readonly kind: 'controls'; readonly bind: string; readonly priority: number }
+  | { readonly kind: 'controls'; readonly bind: string; readonly priority: number; readonly gates: readonly string[] }
 
 /** A node's place in the dropping order: `keep` (or no priority) = 0, never dropped. */
 function priorityOf(node: WidgetNode): number {
@@ -61,17 +64,28 @@ function findText(node: WidgetNode): TextNode | null {
   return null
 }
 
-function stateSpecs(node: WidgetNode): readonly StateSpec[] {
+/** The flag a box is drawn by (`showIf`), when it has one: every container kind carries it, a leaf does not. */
+function gateOf(node: WidgetNode): string | null {
+  return 'showIf' in node && typeof node.showIf === 'string' ? node.showIf : null
+}
+
+function withGate(gates: readonly string[], node: WidgetNode): readonly string[] {
+  const gate = gateOf(node)
+  return gate === null ? gates : [...gates, gate]
+}
+
+function stateSpecs(node: WidgetNode, gates: readonly string[]): readonly StateSpec[] {
   const out: StateSpec[] = []
   for (const child of widgetNodeChildren(node)) {
     const priority = priorityOf(child)
-    if (child.kind === 'text' && child.bind !== undefined) out.push({ bind: child.bind, kind: 'text', unit: null, priority })
-    if (child.kind === 'value') out.push({ bind: child.bind, kind: 'value', unit: child.unit ?? null, priority })
+    const own = withGate(gates, child)
+    if (child.kind === 'text' && child.bind !== undefined) out.push({ bind: child.bind, kind: 'text', unit: null, priority, gates: own })
+    if (child.kind === 'value') out.push({ bind: child.bind, kind: 'value', unit: child.unit ?? null, priority, gates: own })
   }
   return out
 }
 
-function buttonSpec(node: Extract<WidgetNode, { kind: 'button' }>): ActionSpec | null {
+function buttonSpec(node: Extract<WidgetNode, { kind: 'button' }>, gates: readonly string[]): ActionSpec | null {
   if (node.bind === undefined) return null
   const icon = findIcon(node.child)
   const text = findText(node.child)
@@ -83,6 +97,7 @@ function buttonSpec(node: Extract<WidgetNode, { kind: 'button' }>): ActionSpec |
     label: text?.text ?? null,
     labelBind: text?.bind ?? null,
     priority: priorityOf(node),
+    gates,
   }
 }
 
@@ -96,7 +111,8 @@ export function parseRowDesign(design: WidgetDesign): RowSpec | null {
   let valueBind: string | null = null
   let state: readonly StateSpec[] = []
   const actions: ActionSpec[] = []
-  const visit = (node: WidgetNode): void => {
+  const visit = (node: WidgetNode, outer: readonly string[]): void => {
+    const gates = withGate(outer, node)
     switch (node.slot) {
       case 'icon':
         if (node.kind === 'icon') {
@@ -108,23 +124,24 @@ export function parseRowDesign(design: WidgetDesign): RowSpec | null {
         if (node.kind === 'text') nameBind = node.bind ?? null
         return
       case 'state':
-        state = stateSpecs(node)
+        state = stateSpecs(node, gates)
         return
       case 'value':
         if (node.kind === 'text') valueBind = node.bind ?? null
         return
       case 'action':
         if (node.kind === 'button') {
-          const spec = buttonSpec(node)
+          const spec = buttonSpec(node, gates)
           if (spec !== null) actions.push(spec)
         } else if (node.kind === 'controls') {
-          actions.push({ kind: 'controls', bind: node.bind, priority: priorityOf(node) })
+          actions.push({ kind: 'controls', bind: node.bind, priority: priorityOf(node), gates })
         }
         return
       default:
-        for (const child of widgetNodeChildren(node)) visit(child)
+        for (const child of widgetNodeChildren(node)) visit(child, gates)
     }
   }
-  for (const child of widgetNodeChildren(root)) visit(child)
+  const rootGates = withGate([], root)
+  for (const child of widgetNodeChildren(root)) visit(child, rootGates)
   return { iconKey, iconBind, nameBind, valueBind, state, actions }
 }

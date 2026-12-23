@@ -6,9 +6,21 @@ import { LEVEL_ACTION_ICONS, LEVEL_FALLBACK_ICON, type DeviceTile, type WidgetCo
 
 import type { ActionEffect, ActionView, LevelRowData, ReadValueResult, RowView, StatePart, StepperView } from './row-types.js'
 import type { ActionSpec, RowSpec } from './row-spec.js'
+import {
+  controlIdOf,
+  gatesOpen,
+  operandValue,
+  parseWireControl,
+  tileFlag,
+  tileText,
+  type WireButton,
+  type WireControl,
+} from './tile-wire.js'
 
 const SEPARATOR = ' · '
 const SECONDARY_PREFIX = 'tile.secondary.'
+/** What a value the tile does not carry is drawn as. */
+const PLACEHOLDER = '\u2014'
 
 function actionIcon(id: string): string {
   const icons: Readonly<Record<string, string>> = LEVEL_ACTION_ICONS
@@ -54,6 +66,7 @@ function stateText(data: LevelRowData, bind: string, unit: string | null): strin
 function stateParts(spec: RowSpec, data: LevelRowData): readonly StatePart[] {
   const out: StatePart[] = []
   for (const part of spec.state) {
+    if (!gatesOpen(data.tile, part.gates)) continue
     const text = stateText(data, part.bind, part.unit)
     if (text === null || text === '') continue
     if (out.some((p) => p.text.includes(text))) continue
@@ -89,6 +102,9 @@ function primaryAction(tile: DeviceTile, spec: Extract<ActionSpec, { kind: 'butt
     effect: opens ? { kind: 'open' } : { kind: 'run', action: primary.id },
     confirm: opens ? null : primary.confirm,
     priority: spec.priority,
+    selected: false,
+    disabled: false,
+    group: null,
   }
 }
 
@@ -100,6 +116,9 @@ function commandAction(key: string, command: WidgetCommand, spec: Extract<Action
     effect: effectOf(key, command),
     confirm: command.confirm ?? null,
     priority: spec.priority,
+    selected: false,
+    disabled: false,
+    group: null,
   }
 }
 
@@ -125,9 +144,56 @@ function stepperOf(id: string, control: WidgetControl, data: LevelRowData, prior
   return {
     id,
     action: control.command.action,
+    controlId: null,
     text: numberText(value, control.unit),
     minusTo: value <= control.min ? null : clampStep(value - move, control.min, control.max, control.step),
     plusTo: value >= control.max ? null : clampStep(value + move, control.min, control.max, control.step),
+    priority,
+  }
+}
+
+/** What a button of a hub control does: its own `control:<id>` with its own operand, none when it has no command. */
+function wireButtonAction(button: WireButton, group: string, tile: DeviceTile, priority: number): ActionView {
+  const controlId = button.command === undefined ? null : controlIdOf(button.command.action)
+  return {
+    id: button.id,
+    iconKey: button.icon ?? LEVEL_FALLBACK_ICON,
+    label: button.label ?? '',
+    effect:
+      controlId === null || button.command === undefined
+        ? { kind: 'open' }
+        : { kind: 'control', controlId, ...valueOf(operandValue(button.command.operand)) },
+    confirm: null,
+    priority,
+    selected: button.selectedBind !== undefined && tileFlag(tile, button.selectedBind),
+    disabled: controlId === null || (button.enabledBind !== undefined && !tileFlag(tile, button.enabledBind)),
+    group,
+  }
+}
+
+function valueOf(value: number | string | undefined): { readonly value?: number | string } {
+  return value === undefined ? {} : { value }
+}
+
+/** A stepper of intents: both steps run the same control, a step that is not enabled has no target. */
+function wireStepper(
+  id: string,
+  control: Extract<WireControl, { kind: 'stepper' }>,
+  tile: DeviceTile,
+  priority: number,
+): StepperView | null {
+  const minus = wireButtonAction(control.minus, id, tile, priority)
+  const plus = wireButtonAction(control.plus, id, tile, priority)
+  if (minus.effect.kind !== 'control' || plus.effect.kind !== 'control') return null
+  if (minus.effect.controlId !== plus.effect.controlId) return null
+  const text = control.valueBind === undefined ? control.value : (tileText(tile, control.valueBind) ?? PLACEHOLDER)
+  return {
+    id,
+    action: minus.effect.controlId,
+    controlId: minus.effect.controlId,
+    text,
+    minusTo: minus.disabled ? null : typeof minus.effect.value === 'number' ? minus.effect.value : null,
+    plusTo: plus.disabled ? null : typeof plus.effect.value === 'number' ? plus.effect.value : null,
     priority,
   }
 }
@@ -138,6 +204,7 @@ export function resolveRow(spec: RowSpec, data: LevelRowData, name: string | nul
   const actions: ActionView[] = []
   let stepper: StepperView | null = null
   for (const action of spec.actions) {
+    if (!gatesOpen(tile, action.gates)) continue
     if (action.kind === 'button') {
       const view = buttonAction(action, data)
       if (view !== null) actions.push(view)
@@ -145,7 +212,15 @@ export function resolveRow(spec: RowSpec, data: LevelRowData, name: string | nul
     }
     const key = action.bind.startsWith('controls.') ? action.bind.slice('controls.'.length) : null
     const control = key === null ? undefined : data.controls[key]
-    if (key !== null && control !== undefined && stepper === null) stepper = stepperOf(key, control, data, action.priority)
+    if (key === null || control === undefined) continue
+    const wire = parseWireControl(control)
+    if (wire?.kind === 'buttons') {
+      actions.push(...wire.buttons.map((button) => wireButtonAction(button, key, tile, action.priority)))
+    } else if (wire?.kind === 'stepper') {
+      if (stepper === null) stepper = wireStepper(key, wire, tile, action.priority)
+    } else if (stepper === null) {
+      stepper = stepperOf(key, control, data, action.priority)
+    }
   }
   const value = spec.valueBind === null ? null : stateText(data, spec.valueBind, null)
   return {

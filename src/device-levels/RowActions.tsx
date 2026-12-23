@@ -72,7 +72,7 @@ export function RowActions({
   const opacity = disabled ? DISABLED_OPACITY : pending ? PENDING_OPACITY : 1
   const fill = { backgroundColor: colors.surfaceHover, opacity }
   const joined = compact && actions.length > 1
-  const buttons = actions.map((action) => (
+  const button = (action: ActionView): React.JSX.Element => (
     <ActionButton
       key={action.id}
       deviceId={deviceId}
@@ -84,7 +84,8 @@ export function RowActions({
       look={!compact ? 'regular' : joined ? 'joined' : 'compact'}
       fill={fill}
     />
-  ))
+  )
+  const buttons = actions.map(button)
   const steps =
     stepper === null ? null : (
       <View style={[compact ? styles.stepperCompact : styles.stepper, fill]} testID={`device-row-stepper-${deviceId}`}>
@@ -102,7 +103,16 @@ export function RowActions({
   if (!compact) {
     return (
       <View style={styles.line} testID={`device-row-actions-${deviceId}`}>
-        {buttons}
+        {actionRuns(actions).map((run) =>
+          // The parts of one control (a fan's two oscillation switches) are drawn together and share one slot.
+          run[0]?.group == null ? (
+            run.map(button)
+          ) : (
+            <View key={run[0].group} style={[styles.together, { flex: run.length }]} testID={`device-row-group-${deviceId}-${run[0].group}`}>
+              {run.map(button)}
+            </View>
+          ),
+        )}
         {steps}
       </View>
     )
@@ -140,32 +150,56 @@ interface ActionFill {
   readonly opacity: number
 }
 
+/** The actions in order, those of one control side by side kept in one run. */
+function actionRuns(actions: readonly ActionView[]): readonly (readonly ActionView[])[] {
+  const runs: ActionView[][] = []
+  for (const action of actions) {
+    const last = runs[runs.length - 1]
+    if (action.group !== null && last !== undefined && last[0]?.group === action.group) last.push(action)
+    else runs.push([action])
+  }
+  return runs
+}
+
 function ActionButton({ deviceId, name, action, labels, blocked, onPress, look, fill }: ActionButtonProps): React.JSX.Element {
   const { colors } = useTheme()
   const { t } = useTranslation()
-  const icon = <CatalogIcon iconKey={action.iconKey} size={ICON.md} color={colors.foreground} />
+  const off = blocked || action.disabled
+  const ink = action.selected ? colors.primaryForeground : colors.foreground
+  // A switch that is on is painted in the primary colour; one the hub offers disabled is dimmed on its own.
+  const own = {
+    backgroundColor: action.selected ? colors.primary : fill.backgroundColor,
+    opacity: action.disabled ? DISABLED_OPACITY : fill.opacity,
+  }
+  // Joined buttons are painted by their group, so only a selected one paints a box of its own there.
+  const boxed = look === 'compact' || (look === 'joined' && action.selected)
+  const icon = <CatalogIcon iconKey={action.iconKey} size={ICON.md} color={ink} />
   return (
     <Pressable
-      disabled={blocked}
+      disabled={off}
       onPress={() => {
         hapticTap()
         onPress(action)
       }}
       accessibilityRole="button"
       accessibilityLabel={t('v2.deviceRow.actionFor', { action: action.label, device: name })}
-      accessibilityState={{ disabled: blocked }}
+      accessibilityState={{ disabled: off, selected: action.selected }}
       testID={`device-row-action-${deviceId}-${action.id}`}
-      style={look === 'regular' ? [styles.button, fill] : styles.touchCompact}
+      style={
+        look === 'regular'
+          ? [styles.button, own]
+          : [styles.touchCompact, look === 'joined' && action.disabled && !action.selected ? styles.stepOff : null]
+      }
     >
-      {look === 'compact' ? (
-        <View style={[styles.boxCompact, fill]} testID={`device-row-action-box-${deviceId}-${action.id}`}>
+      {boxed ? (
+        <View style={[styles.boxCompact, own]} testID={`device-row-action-box-${deviceId}-${action.id}`}>
           {icon}
         </View>
       ) : (
         icon
       )}
       {labels ? (
-        <Text numberOfLines={1} style={[styles.label, { color: colors.foreground }]}>
+        <Text numberOfLines={1} style={[styles.label, { color: ink }]}>
           {action.label}
         </Text>
       ) : null}
@@ -238,6 +272,7 @@ const styles = StyleSheet.create({
     borderRadius: COMPACT_RADIUS,
   },
   group: { flexDirection: 'row', alignItems: 'center', height: COMPACT_ACTION, borderRadius: COMPACT_RADIUS },
+  together: { flexDirection: 'row', gap: 1, minWidth: 0 },
   label: { fontSize: TYPOGRAPHY.size.sm, fontWeight: TYPOGRAPHY.weight.medium },
   valueCompact: { minWidth: COMPACT_VALUE_MIN_WIDTH, textAlign: 'center' },
   stepper: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: RADIUS.lg },

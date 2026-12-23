@@ -156,7 +156,11 @@ export const DeviceRow = memo(function DeviceRow({
     const { effect } = action
     arm.press(armKey(deviceId, action.id), action.confirm !== null, () => void runner.send(effect))
   }
-  const step = (stepper: StepperView, to: number): void => void runner.send({ kind: 'run', action: stepper.action }, to)
+  const step = (stepper: StepperView, to: number): void =>
+    void runner.send(
+      stepper.controlId === null ? { kind: 'run', action: stepper.action } : { kind: 'control', controlId: stepper.controlId },
+      to,
+    )
 
   const paint = tilePaint({ tone: view.tone, lit: view.lit, offline }, colors)
   const nameColor = offline ? colors.foregroundMuted : colors.foreground

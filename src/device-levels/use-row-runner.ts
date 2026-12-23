@@ -23,7 +23,7 @@ export interface RowRunner {
   readonly pending: boolean
   /** The last send's failure text, `null` when the last send worked or none was made. */
   readonly error: string | null
-  readonly send: (effect: ActionEffect, value?: number) => Promise<void>
+  readonly send: (effect: ActionEffect, value?: number | string) => Promise<void>
 }
 
 /**
@@ -48,8 +48,10 @@ export function useRowRunner(deviceId: number, tile: DeviceTile): RowRunner {
     return queryClient.invalidateQueries({ queryKey: LEVEL_TILES_ROOT })
   }, [queryClient])
   const send = useCallback(
-    async (effect: ActionEffect, value?: number): Promise<void> => {
+    async (effect: ActionEffect, given?: number | string): Promise<void> => {
       if (effect.kind === 'open') return
+      // A control's own operand (the hub's toggle word, a step's sign) wins over what the caller holds.
+      const value = effect.kind === 'control' && effect.value !== undefined ? effect.value : given
       setError(null)
       if (client === null) {
         setError(t('v2.deviceRow.runFailed'))
