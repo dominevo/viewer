@@ -161,18 +161,27 @@ function actionRuns(actions: readonly ActionView[]): readonly (readonly ActionVi
   return runs
 }
 
+/**
+ * What a disabled button inside a group adds to the group's own opacity so that the two together are the disabled
+ * look, once: nothing when the group is already that dim (an offline row), the rest otherwise.
+ */
+export function joinedDim(groupOpacity: number): number {
+  return groupOpacity <= DISABLED_OPACITY ? 1 : DISABLED_OPACITY / groupOpacity
+}
+
 function ActionButton({ deviceId, name, action, labels, blocked, onPress, look, fill }: ActionButtonProps): React.JSX.Element {
   const { colors } = useTheme()
   const { t } = useTranslation()
   const off = blocked || action.disabled
-  const ink = action.selected ? colors.primaryForeground : colors.foreground
-  // A switch that is on is painted in the primary colour; one the hub offers disabled is dimmed on its own.
+  // A switch that is on is painted in the primary colour, on the two-level row only: a compact row draws no switch
+  // (`onCompactRow`), so nothing there is ever painted selected.
+  const on = look === 'regular' && action.selected
+  const ink = on ? colors.primaryForeground : colors.foreground
+  // An action the hub offers disabled is dimmed once: its own dimming replaces the row's, it never multiplies it.
   const own = {
-    backgroundColor: action.selected ? colors.primary : fill.backgroundColor,
+    backgroundColor: on ? colors.primary : fill.backgroundColor,
     opacity: action.disabled ? DISABLED_OPACITY : fill.opacity,
   }
-  // Joined buttons are painted by their group, so only a selected one paints a box of its own there.
-  const boxed = look === 'compact' || (look === 'joined' && action.selected)
   const icon = <CatalogIcon iconKey={action.iconKey} size={ICON.md} color={ink} />
   return (
     <Pressable
@@ -188,10 +197,11 @@ function ActionButton({ deviceId, name, action, labels, blocked, onPress, look, 
       style={
         look === 'regular'
           ? [styles.button, own]
-          : [styles.touchCompact, look === 'joined' && action.disabled && !action.selected ? styles.stepOff : null]
+          : // Joined buttons are painted (and dimmed) by their group: a disabled one only brings the total to the disabled look.
+            [styles.touchCompact, look === 'joined' && action.disabled ? { opacity: joinedDim(fill.opacity) } : null]
       }
     >
-      {boxed ? (
+      {look === 'compact' ? (
         <View style={[styles.boxCompact, own]} testID={`device-row-action-box-${deviceId}-${action.id}`}>
           {icon}
         </View>

@@ -22,7 +22,7 @@ describe('rowDensity', () => {
 
 describe('compactRight', () => {
   // The hub's Row design: every button is `keep` (0), the stepper is droppable (10).
-  const KEEP = { priority: 0 }
+  const KEEP = { priority: 0, group: null }
   const STEPPER = { priority: 10 }
 
   it('keeps the stepper and the one button (light, fan, climate, speaker)', () => {
@@ -42,10 +42,24 @@ describe('compactRight', () => {
     expect(compactRight({ actions: [], stepper: STEPPER })).toEqual({ actions: [], stepper: true })
   })
   it('drops a droppable button before a more important stepper, by the hub priority', () => {
-    expect(compactRight({ actions: [KEEP, { priority: 20 }], stepper: STEPPER })).toEqual({ actions: [true, false], stepper: true })
+    expect(compactRight({ actions: [KEEP, { priority: 20, group: null }], stepper: STEPPER })).toEqual({ actions: [true, false], stepper: true })
   })
   it('never draws more than three buttons, the first ones in the hub order', () => {
     expect(compactRight({ actions: [KEEP, KEEP, KEEP, KEEP], stepper: null }).actions).toEqual([true, true, true, false])
+  })
+
+  // Grouped setting switches (a fan's two oscillation switches) are the device page's on a compact row (planning#1524).
+  const SWITCH = { priority: 0, group: 'osc.switches' }
+  it('never keeps a grouped switch, even one the hub never drops, and gives it no slot', () => {
+    expect(compactRight({ actions: [KEEP, SWITCH, SWITCH], stepper: STEPPER })).toEqual({ actions: [true, false, false], stepper: true })
+  })
+  it('never keeps a grouped switch the hub ranks above the stepper either', () => {
+    const early = { priority: 5, group: 'osc.switches' }
+    expect(compactRight({ actions: [KEEP, early, early], stepper: STEPPER })).toEqual({ actions: [true, false, false], stepper: true })
+  })
+  it('counts the three slots over the plain actions only, wherever the group sits among them', () => {
+    expect(compactRight({ actions: [SWITCH, SWITCH, KEEP, KEEP, KEEP, KEEP], stepper: null }).actions).toEqual([false, false, true, true, true, false])
+    expect(compactRight({ actions: [SWITCH, SWITCH], stepper: null })).toEqual({ actions: [false, false], stepper: false })
   })
 })
 

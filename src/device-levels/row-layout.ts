@@ -58,9 +58,24 @@ export interface Prioritised {
   readonly priority: number
 }
 
+/** An action of the Row as the compact row weighs it. */
+export interface CompactAction extends Prioritised {
+  /** The control whose parts are drawn together (grouped setting switches); `null` for a plain action. */
+  readonly group: string | null
+}
+
 export interface CompactControls {
-  readonly actions: readonly Prioritised[]
+  readonly actions: readonly CompactAction[]
   readonly stepper: Prioritised | null
+}
+
+/**
+ * Grouped setting switches are never on a compact row, whatever priority the hub gives them: a group cannot be cut
+ * in half by the slots, and its settings belong to the device page (operator decision, planning#1524). The two-level
+ * row keeps them, together.
+ */
+export function onCompactRow(action: CompactAction): boolean {
+  return action.group === null
 }
 
 export interface CompactRight {
@@ -73,17 +88,21 @@ export interface CompactRight {
  * What a compact row keeps at its right, decided by the priority the hub's Row design already carries and by
  * nothing else: the controls the hub never drops stay (the first {@link COMPACT_SLOTS} buttons at most), the
  * droppable ones stay while a slot is left. Today the hub keeps every button and lets the stepper go, so a light
- * draws its stepper and power, and a cover its three commands with the position left to the device page.
+ * draws its stepper and power, and a cover its three commands with the position left to the device page. An action
+ * that is not for a compact row ({@link onCompactRow}) is left out before anything is counted: it takes no slot.
  */
 export function compactRight(controls: CompactControls): CompactRight {
+  const eligible = controls.actions.map(onCompactRow)
+  const candidates = controls.actions.filter((_, i) => eligible[i] === true)
   const parts: readonly Fittable[] = [
-    ...controls.actions.map((a) => ({ width: 1, priority: a.priority })),
+    ...candidates.map((a) => ({ width: 1, priority: a.priority })),
     ...(controls.stepper === null ? [] : [{ width: COMPACT_STEPPER_SLOTS, priority: controls.stepper.priority }]),
   ]
   const shown = fitParts(parts, COMPACT_SLOTS)
-  const kept = controls.actions.map((_, i) => shown[i] === true)
-  const actions = kept.map((stays, i) => stays && kept.slice(0, i).filter(Boolean).length < COMPACT_SLOTS)
-  return { actions, stepper: controls.stepper !== null && shown[controls.actions.length] === true }
+  const kept = candidates.map((_, i) => shown[i] === true)
+  const stays = kept.map((keep, i) => keep && kept.slice(0, i).filter(Boolean).length < COMPACT_SLOTS)
+  const actions = controls.actions.map((_, i) => eligible[i] === true && stays[eligible.slice(0, i).filter(Boolean).length] === true)
+  return { actions, stepper: controls.stepper !== null && shown[candidates.length] === true }
 }
 
 export interface HeadMeasure {
