@@ -113,11 +113,14 @@ public enum WidgetCalendarPresets {
     #"{"kind":"column","pad":"\#(pad)","space":"xs","grow":true,"stretch":true,"children":[\#(children.joined(separator: ","))]}"#
   }
 
-  /// One event as a chip: the calendar's colour as a soft fill, the title cut with an ellipsis at one size.
-  private static let chip = """
-    {"kind":"row","grow":true,"fillBind":"$.color","soft":true,"shape":"rect","children":[
+  /// One event as a chip: the calendar's colour as a soft fill, the title cut with an ellipsis at one size. In the week it
+  /// opens its event; in the month the whole day cell is the link, and a link never nests in another.
+  private static func chip(linked: Bool) -> String {
+    """
+    {"kind":"row","grow":true,"fillBind":"$.color","soft":true,"shape":"rect"\(linked ? #","linkBind":"$.link""# : ""),"children":[
      \(text("$.title", size: "xxs", weight: "medium", extra: #","grow":true"#))]}
     """
+  }
 
   /// A day number; today is a filled circle in the accent.
   private static func dayHead(_ look: Look) -> String {
@@ -133,8 +136,8 @@ public enum WidgetCalendarPresets {
     column([
       header(compact: compact, look),
       """
-      {"kind":"list","of":"cal.rows","axis":"column","space":"xs","limit":\(limit),
-       "item":{"kind":"row","space":"xs","align":"center","children":[
+      {"kind":"list","of":"cal.rows","axis":"column","space":"xs","limit":\(limit),"dimWhileBusy":true,
+       "item":{"kind":"row","space":"xs","align":"center","linkBind":"$.link","children":[
          {"kind":"swatch","ink":"data","size":"xs"},
          \(text("$.when", size: "xs", ink: "muted")),
          \(text("$.title", size: "xs", weight: "medium"))]},
@@ -150,12 +153,13 @@ public enum WidgetCalendarPresets {
     column([
       header(compact: compact, look),
       """
-      {"kind":"list","of":"cal.days","axis":"row","space":"xs","limit":7,"grow":true,"stretch":true,
+      {"kind":"list","of":"cal.days","axis":"row","space":"xs","limit":7,"grow":true,"stretch":true,"dimWhileBusy":true,
        "item":{"kind":"column","space":"xs","align":"center","grow":true,"stretch":true,"children":[
-         \(text("$.weekday", size: "xxs", weight: "semibold", ink: "muted")),
-         \(dayHead(look)),
+         {"kind":"column","space":"xs","align":"center","linkBind":"$.link","children":[
+          \(text("$.weekday", size: "xxs", weight: "semibold", ink: "muted")),
+          \(dayHead(look))]},
          {"kind":"list","of":"$.events","axis":"column","space":"xs","limit":\(events),"grow":true,
-          "item":\(chip),"overflow":\(more())}]}}
+          "item":\(chip(linked: true)),"overflow":\(more())}]}}
       """,
       banner,
     ])
@@ -166,13 +170,13 @@ public enum WidgetCalendarPresets {
     column([
       header(compact: compact, look),
       """
-      {"kind":"list","of":"cal.allDay","axis":"column","space":"none","limit":\(allDay),
-       "item":{"kind":"row","space":"xs","align":"center","children":[
+      {"kind":"list","of":"cal.allDay","axis":"column","space":"none","limit":\(allDay),"dimWhileBusy":true,
+       "item":{"kind":"row","space":"xs","align":"center","linkBind":"$.link","children":[
          {"kind":"swatch","ink":"data","size":"xs"},
          \(text("$.title", size: "xs", weight: "medium"))]},
        "overflow":\(more())}
       """,
-      #"{"kind":"timeline","of":"cal.timeline","ticks":"cal.ticks","from":"cal.axisFrom","to":"cal.axisTo","now":"cal.axisNow","size":"xxs"}"#,
+      #"{"kind":"column","space":"none","dimWhileBusy":true,"children":[{"kind":"timeline","of":"cal.timeline","ticks":"cal.ticks","from":"cal.axisFrom","to":"cal.axisTo","now":"cal.axisNow","size":"xxs"}]}"#,
       banner,
     ])
   }
@@ -186,10 +190,10 @@ public enum WidgetCalendarPresets {
       """
     let days = """
       {"kind":"list","of":"$.days","axis":"row","space":"xs","limit":7,"grow":true,"stretch":true,
-       "item":{"kind":"column","space":"none","align":"center","dimUnless":"$.inPeriod","grow":true,"stretch":true,"children":[
+       "item":{"kind":"column","space":"none","align":"center","dimUnless":"$.inPeriod","linkBind":"$.link","grow":true,"stretch":true,"children":[
          \(dayHead(look)),
          {"kind":"list","of":"$.events","axis":"column","space":"none","limit":3,"grow":true,
-          "item":\(chip),"overflow":\(more())}]}}
+          "item":\(chip(linked: false)),"overflow":\(more())}]}}
       """
     // The number is centred vertically in its week: its box stretches to the row's height and centres what it holds. The
     // header's blank cell has the same padding and width, so the letters stay over the days.
@@ -205,7 +209,7 @@ public enum WidgetCalendarPresets {
       header(compact: false, look),
       #"{"kind":"row","space":"xs","children":[\#(headerCells.joined(separator: ","))]}"#,
       """
-      {"kind":"list","of":"cal.weeks","axis":"column","space":"xs","limit":6,"grow":true,"stretch":true,
+      {"kind":"list","of":"cal.weeks","axis":"column","space":"xs","limit":6,"grow":true,"stretch":true,"dimWhileBusy":true,
        "item":{"kind":"row","space":"xs","stretch":true,"children":[\(weekCells.joined(separator: ","))]}}
       """,
       banner,

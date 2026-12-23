@@ -36,6 +36,10 @@ public struct DrawBox: Equatable, Sendable {
   public var grow = false
   public var stretch = false
   public var dim = false
+  /// Where a tap on the box lands (`day:YYYY-MM-DD`, `event:<id>`), resolved from the bound item; nil is no link.
+  public var link: String?
+  /// The host dims the box while an intent of the widget runs (the calendar's events and grid under an arrow tap).
+  public var dimWhileBusy = false
   /// The children are an even list's rows or cells: each row is as tall as its tallest cell's content, rows are packed from
   /// the top, and the spare height stays empty below the last row. Only rows that do not fit share the height equally.
   public var even = false
@@ -393,6 +397,8 @@ public struct WidgetInterpreter {
     if let gate = box.fillIf, case .flag(true)? = field(gate, item: item) {} else if box.fillIf != nil { out.fill = nil }
     out.outline = box.outline.map { ink($0, item: item) }
     if let flag = box.dimUnless, case .flag(let on)? = field(flag, item: item) { out.dim = !on }
+    if let bind = box.linkBind, case .text(let target)? = field(bind, item: item), !target.isEmpty { out.link = target }
+    out.dimWhileBusy = box.dimWhileBusy
     return out
   }
 

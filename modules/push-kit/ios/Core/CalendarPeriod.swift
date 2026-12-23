@@ -66,6 +66,20 @@ public enum CalendarPeriods {
     [-1, 0, 1].map { period(kind: kind, now: now, offset: offset + $0, calendar: calendar) }
   }
 
+  /// How many periods on each side of the shown one the regular refresh keeps ready.
+  public static let readAheadRadius = 3
+
+  /// The periods around the shown one (itself included), nearest first, capped so a few widgets still fit the cache
+  /// (`CalendarCacheFile.maxRanges`): the radius is cut down until the periods are at most half of it.
+  public static func readAhead(kind: CalendarViewKind, now: Date, offset: Int, calendar: Calendar, radius: Int = readAheadRadius)
+    -> [CalendarPeriod]
+  {
+    let room = max(0, (CalendarCacheFile.maxRanges / 2 - 1) / 2)
+    let reach = min(max(radius, 0), room)
+    let steps = [0] + (1...max(reach, 1)).flatMap { [-$0, $0] }.prefix(2 * reach)
+    return steps.map { period(kind: kind, now: now, offset: offset + $0, calendar: calendar) }
+  }
+
   /// The header: "dicembre 2026" for a month, "14 – 20 dic" for a week or an agenda, "sabato 19 dicembre" for a day.
   public static func title(_ period: CalendarPeriod, calendar: Calendar, locale: Locale) -> String {
     func format(_ template: String, _ date: Date) -> String {

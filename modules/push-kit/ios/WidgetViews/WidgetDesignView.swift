@@ -204,6 +204,12 @@ struct WidgetDrawView: View {
   /// What a `button` node does: the host wraps the drawn child in its own control. The default draws the child alone
   /// (a surface with no interaction, like the watch complications).
   var action: (WidgetAction, WidgetCommand?, AnyView) -> AnyView = { _, _, child in child }
+  /// The URL a box's `link` target opens, from the widget that knows its scheme; nil draws no link (a small widget and the
+  /// lock screen take the widget URL only).
+  var landing: ((String) -> URL?)?
+  /// The boxes marked `dimWhileBusy` are invalidatable content: they dim while an intent of the widget runs. Off for a design
+  /// that also has a device button, which that dimming would catch too (`WidgetPendingLook`).
+  var dimsWhileBusy = false
   @Environment(\.colorScheme) private var colorScheme
 
   private var palette: Palette { (colorScheme == .light ? PaletteScheme.light : PaletteScheme.dark).palette }
@@ -346,6 +352,8 @@ struct WidgetDrawView: View {
       out = AnyView(out.overlay(shape(box.shape, box.corner).stroke(color(outline), lineWidth: 1)))
     }
     if box.dim { out = AnyView(out.opacity(0.4)) }
+    if box.dimWhileBusy, dimsWhileBusy, #available(iOS 17, macOS 14, *) { out = AnyView(out.invalidatableContent()) }
+    if let target = box.link, let url = landing?(target) { out = AnyView(Link(destination: url) { out }) }
     if let spoken = box.accessibility { out = AnyView(out.accessibilityElement(children: .ignore).accessibilityLabel(spoken)) }
     return out
   }

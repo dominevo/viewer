@@ -210,6 +210,10 @@ non-v2 refusal on preference save and library publish, `readValues` source routi
   Extra text props: `inkBind` (the ink a bound field carries), `grow` (takes the rest of its row), `align` (`start |
   center | end`, inside that room) and `width` (a reserved width in characters of the text's own size, so a header cell
   and a column of figures share one width). Extra size: `xxs` (8 pt), the lines inside a dense grid cell.
+- Calendar taps. Extra box props: `linkBind` (a text field of the bound item holding `day:YYYY-MM-DD` or `event:<id>`; the host
+  wraps the box in a link to the Calendar app, on medium and large only, and a link never nests in another) and `dimWhileBusy`
+  (the box is invalidatable content: it dims while an arrow's intent runs, only in a design with no device button). Both are
+  absent from a design saved before them, which then behaves as it did. Presets are built natively; the hub keeps no copy.
 - Devices widgets words (planning#1399, phase 1). `showIf` on a container (`row | column | grid | list`) or on a size
   tree's root: a flag field; false or absent leaves the node out of the draw (a hidden root draws nothing). A hidden node
   is not drawn but is still counted in the bound (the bound runs on the static tree). Inks `toneOn` (the ink the palette

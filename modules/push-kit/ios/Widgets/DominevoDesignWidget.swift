@@ -242,13 +242,15 @@ enum DesignTimeline {
     let calendars = design.sources.filter { $0.kind == .calendar }
     var expiry: Date?
     var offset = 0
+    var afterTap = false
     if let options = calendars.first?.calendar {
       let calendar = DesignCalendar.calendar(options)
       let lock = DesignCalendar.isLockScreen(sizeClass)
       let state = lock ? nil : offsets()?.effective(for: offsetKey, now: now, calendar: calendar)
       offset = state?.offset ?? 0
+      afterTap = state?.isTapReload(at: now) ?? false
       if offset != 0, let state, state.expiry(calendar: calendar) > now { expiry = state.expiry(calendar: calendar) }
-      loaded = await readCalendars(design, loaded: loaded, sizeClass: sizeClass, offset: offset, now: now)
+      loaded = await readCalendars(design, loaded: loaded, sizeClass: sizeClass, offset: offset, now: now, mode: afterTap ? .afterTap : .regular)
     }
     var entries = [entry(design, loaded: loaded, sizeClass: sizeClass, offset: offset, now: now, tap: tap, offsetKey: offsetKey)]
     // The widget snaps back to the current period by itself when the offset lapses.
@@ -259,6 +261,12 @@ enum DesignTimeline {
     if let options = calendars.first?.calendar {
       let calendar = DesignCalendar.calendar(options)
       if let midnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) { next = min(next, midnight) }
+    }
+    // A period drawn from an old cache (or a neighbour left unread) after an arrow tap is read by this reload, past the tap
+    // window so it is a regular, fresh one. Nothing runs after the timeline is returned: this is the refresh. WidgetKit
+    // may serve it later than asked (the reload budget is the system's).
+    if loaded.loads.values.contains(where: \.refreshPending) {
+      next = min(next, now.addingTimeInterval(CalendarOffsetState.followUpDelay))
     }
     return Timeline(entries: entries, policy: .after(next))
   }
@@ -284,7 +292,7 @@ enum DesignTimeline {
   /// The hub's and the phone's events for the periods a calendar source draws (the period shown and its neighbours, and
   /// the current one the widget snaps back to).
   private static func readCalendars(
-    _ design: WidgetDesign, loaded: DesignLoaded, sizeClass: WidgetSizeClass, offset: Int, now: Date
+    _ design: WidgetDesign, loaded: DesignLoaded, sizeClass: WidgetSizeClass, offset: Int, now: Date, mode: CalendarReadMode
   ) async -> DesignLoaded {
     var next = loaded
     // The widget being here is what makes the app ask for the phone's calendars, once.
@@ -296,12 +304,22 @@ enum DesignTimeline {
       guard let options = source.calendar else { continue }
       let calendar = DesignCalendar.calendar(options)
       let kind = DesignCalendar.kind(options, sizeClass: sizeClass)
-      var periods = CalendarPeriods.prefetch(kind: kind, now: now, offset: offset, calendar: calendar)
-      if offset != 0 { periods += CalendarPeriods.prefetch(kind: kind, now: now, offset: 0, calendar: calendar) }
-      var seen = Set<String>()
-      periods = periods.filter { seen.insert($0.rangeKey).inserted }
+      let shown = CalendarPeriods.period(kind: kind, now: now, offset: offset, calendar: calendar)
+      // The neighbours ahead, and the current period the widget snaps back to.
+      var others = CalendarPeriods.readAhead(kind: kind, now: now, offset: offset, calendar: calendar)
+      if offset != 0 { others.append(CalendarPeriods.period(kind: kind, now: now, offset: 0, calendar: calendar)) }
+      var seen = Set([shown.rangeKey])
+      others = others.filter { seen.insert($0.rangeKey).inserted }
       let hub = access.map { HubCalendarSource(credentials: $0.credentials, calendar: calendar, onCredentialRefused: $0.onRefused) }
-      next.loads[source.key] = await CalendarLoader.load(periods: periods, hub: hub, store: store, now: now)
+      let load = await CalendarLoader.load(shown: shown, others: others, mode: mode, hub: hub, store: store, now: now)
+      next.loads[source.key] = load
+      DesignHub.log.info(
+        "design widget calendar read",
+        [
+          "ms": load.stats.milliseconds, "cache": load.stats.cache, "hub": load.stats.hub, "missing": load.stats.missing,
+          "afterTap": mode == .afterTap, "pending": load.refreshPending,
+        ])
+      DesignHub.log.flush()
     }
     return next
   }
@@ -490,7 +508,12 @@ struct DesignEntryView: View {
         let interpreter = WidgetInterpreter(design: design, data: entry.data)
         let draw = interpreter.draw(entry.sizeClass)
         let accessory = DesignCalendar.isLockScreen(entry.sizeClass)
-        tapTarget(design, content: WidgetDrawView(draw: draw, action: arrow).padding(accessory ? 0 : inset))
+        let links = WidgetDeepLink.regionLinksAllowed(entry.sizeClass)
+        tapTarget(
+          design,
+          content: WidgetDrawView(
+            draw: draw, action: arrow, landing: links ? landing : nil, dimsWhileBusy: !accessory && WidgetPendingLook.calendarContentMayDim(design)
+          ).padding(accessory ? 0 : inset))
           .containerBackground(for: .widget) {
             WidgetBackdrop.view(interpreter: interpreter, draw: draw, scheme: colorScheme, accessory: accessory, sizeClass: entry.sizeClass)
           }
@@ -511,7 +534,14 @@ struct DesignEntryView: View {
     case .calendarToday: intent = MoveCalendarIntent(configKey: entry.offsetKey, delta: 0, today: true)
     case .deviceRun, .deviceOpen, .deviceRemote: return DeviceButton.wrap(action, command, child, owner: entry.design?.id ?? "none")
     }
-    return AnyView(Button(intent: intent) { child }.buttonStyle(.plain))
+    // The tapped arrow dims at once: the same pre-rendered pending look a device button has, on this control only.
+    return AnyView(Toggle(isOn: false, intent: intent) { child }.toggleStyle(PendingButtonStyle()))
+  }
+
+  /// The URL of a calendar box's target, on the widget's own sizes that can have a link.
+  private func landing(_ target: String) -> URL? {
+    let scheme = Bundle.main.object(forInfoDictionaryKey: WidgetDeepLink.schemeKey) as? String ?? ""
+    return WidgetDeepLink.url(forLanding: WidgetDeepLink.calendarAppId, target: target, scheme: scheme)
   }
 
   /// The tap: an App Intent button for a primary action a widget may run, the widget URL otherwise (which opens the

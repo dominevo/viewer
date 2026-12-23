@@ -21,6 +21,12 @@ import Foundation
 //           `cal.ticks`     the gridlines: at, label
 //   record  `cal.axisFrom`, `cal.axisTo` (numbers), `cal.axisNow` (number, only while the day shown is today)
 public enum WidgetCalendarSource {
+  /// Where a tap on an event lands: the hub event itself, else the day it is drawn on (a phone event's id means nothing to
+  /// the hub's calendar). `day` is the cell the event sits in, or the day it starts on when it has no cell.
+  static func link(_ item: CalendarEventItem, day: Date? = nil, calendar: Calendar) -> WidgetField {
+    .text(WidgetDeepLink.eventTarget(item) ?? WidgetDeepLink.dayTarget(day ?? item.start, calendar: calendar))
+  }
+
   /// The day view's axis: the hours the events span (at least four, from 8 to 18 when the day is empty), in minutes.
   static func daySource(snapshot: CalendarSnapshot, now: Date, calendar: Calendar) -> (
     timeline: [WidgetItem], allDay: [WidgetItem], ticks: [WidgetItem], axis: WidgetItem
@@ -39,7 +45,9 @@ public enum WidgetCalendarSource {
     }
     return (
       timed.map { ["title": .text($0.title), "start": .number(minutes($0.start)), "end": .number(minutes($0.end)), "color": .color($0.colorHex)] },
-      events.filter(\.allDay).map { ["title": .text($0.title), "color": .color($0.colorHex), "allDay": .flag(true)] },
+      events.filter(\.allDay).map {
+        ["title": .text($0.title), "color": .color($0.colorHex), "allDay": .flag(true), "link": link($0, day: day, calendar: calendar)]
+      },
       stride(from: first, to: last + 1, by: step).map { ["at": .number(Double($0 * 60)), "label": .text(String($0))] },
       axis
     )
@@ -63,8 +71,9 @@ public enum WidgetCalendarSource {
     key: String, snapshot: CalendarSnapshot, options: WidgetCalendarOptions, now: Date, calendar: Calendar,
     locale: Locale, languages: [String] = Locale.preferredLanguages
   ) -> (records: [String: WidgetItem], collections: [String: [WidgetItem]]) {
-    func event(_ item: CalendarEventItem) -> WidgetItem {
+    func event(_ item: CalendarEventItem, day: Date? = nil) -> WidgetItem {
       [
+        "link": link(item, day: day, calendar: calendar),
         "title": .text(item.title), "when": .text(CalendarText.when(item, calendar: calendar, locale: locale)),
         "color": .color(item.colorHex), "allDay": .flag(item.allDay),
         "whenNext": .text(CalendarText.upcoming(item, now: now, calendar: calendar, locale: locale, preferredLanguages: languages)),
@@ -88,7 +97,8 @@ public enum WidgetCalendarSource {
         "today": .flag(calendar.isDate(day, inSameDayAs: now)),
         "todayInk": .ink(calendar.isDate(day, inSameDayAs: now) ? .onAccent : .foreground),
         "inPeriod": .flag(day >= period.focusStart && day < period.focusEnd),
-        "events": .items(events.map(event)), "count": .number(Double(events.count)),
+        "link": .text(WidgetDeepLink.dayTarget(day, calendar: calendar)),
+        "events": .items(events.map { event($0, day: day) }), "count": .number(Double(events.count)),
       ]
     }
     let weeks: [WidgetItem] = stride(from: 0, to: days.count, by: 7).map { start in
@@ -114,10 +124,10 @@ public enum WidgetCalendarSource {
     head.merge(glance.record) { _, new in new }
     var collections: [String: [WidgetItem]] = [
       "\(key).timeline": day.timeline, "\(key).allDay": day.allDay, "\(key).ticks": day.ticks,
-      "\(key).rows": snapshot.events.map(event),
+      "\(key).rows": snapshot.events.map { event($0) },
       "\(key).weekdays": days.prefix(7).compactMap { $0["weekday"] }.map { ["label": $0] },
-      "\(key).days": days, "\(key).weeks": weeks, "\(key).upcoming": snapshot.upcoming.map(event),
-      "\(key).first": snapshot.upcoming.prefix(1).map(event), "\(key).second": snapshot.upcoming.dropFirst().prefix(1).map(event),
+      "\(key).days": days, "\(key).weeks": weeks, "\(key).upcoming": snapshot.upcoming.map { event($0) },
+      "\(key).first": snapshot.upcoming.prefix(1).map { event($0) }, "\(key).second": snapshot.upcoming.dropFirst().prefix(1).map { event($0) },
     ]
     for (name, items) in glance.collections { collections["\(key).\(name)"] = items }
     return ([key: head], collections)

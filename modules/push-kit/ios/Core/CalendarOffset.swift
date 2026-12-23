@@ -6,6 +6,12 @@ import Foundation
 public struct CalendarOffsetState: Codable, Equatable, Sendable {
   public static let lifetime: TimeInterval = 5 * 60
 
+  /// A timeline built this soon after a tap is the arrow's own reload: somebody is looking at the widget.
+  public static let tapWindow: TimeInterval = 15
+  /// When the period a tap drew from the cache (or without its neighbours) is read again: past the tap window, so that
+  /// refresh is a regular one.
+  public static let followUpDelay: TimeInterval = 20
+
   public let offset: Int
   public let tappedAt: Date
 
@@ -19,6 +25,8 @@ public struct CalendarOffsetState: Codable, Equatable, Sendable {
     let midnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: tappedAt)) ?? .distantFuture
     return min(tappedAt.addingTimeInterval(Self.lifetime), midnight)
   }
+
+  public func isTapReload(at now: Date) -> Bool { now.timeIntervalSince(tappedAt) < Self.tapWindow }
 
   public func isExpired(at now: Date, calendar: Calendar) -> Bool { now >= expiry(calendar: calendar) }
 

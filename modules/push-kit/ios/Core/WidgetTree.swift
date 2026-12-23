@@ -150,10 +150,17 @@ public struct WidgetBox: Equatable, Sendable {
   /// A flag field: the node is drawn only while it is true. False (or absent) leaves it out of the draw. A hidden node is
   /// not drawn but is still counted in the bound (the bound runs on the static tree).
   public var showIf: String?
+  /// A text field of the bound item that names where a tap on the node lands (`day:2026-12-19`, `event:<id>`): the host
+  /// wraps the node in a link. Absent in every design saved before it existed, which then links nothing.
+  public var linkBind: String?
+  /// The node's content is the part of a calendar that an arrow's intent replaces: the host draws it dimmed while one runs.
+  public var dimWhileBusy = false
 
   public init() {}
 
   init(_ container: KeyedDecodingContainer<WidgetNode.Key>) {
+    linkBind = container.optionalToken(.linkBind)
+    dimWhileBusy = container.token(.dimWhileBusy, false)
     showIf = container.optionalToken(.showIf)
     stretch = container.token(.stretch, false)
     fillIf = container.optionalToken(.fillIf)
@@ -328,7 +335,7 @@ public indirect enum WidgetNode: Equatable, Sendable {
   enum Key: String, CodingKey {
     case kind, children, space, align, cols, of, axis, limit, item, overflow, empty, text, bind, key, size, weight, ink, inkBind
     case lines, shrink, unit, style, center, action, child, pad, fill, fillBind, soft, outline, shape, grow, dimUnless
-    case ticks, from, to, now, stretch, fillIf, width, even, showIf, marker, scale, priority, keep, slot
+    case ticks, from, to, now, stretch, fillIf, width, even, showIf, marker, scale, priority, keep, slot, linkBind, dimWhileBusy
   }
 }
 
@@ -572,6 +579,8 @@ extension WidgetBox {
     if stretch { try container.encode(stretch, forKey: .stretch) }
     try container.encodeIfPresent(fillIf, forKey: .fillIf)
     try container.encodeIfPresent(showIf, forKey: .showIf)
+    try container.encodeIfPresent(linkBind, forKey: .linkBind)
+    if dimWhileBusy { try container.encode(dimWhileBusy, forKey: .dimWhileBusy) }
   }
 }
 

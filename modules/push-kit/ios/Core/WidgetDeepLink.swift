@@ -79,6 +79,15 @@ public enum WidgetDeepLink {
     event.source == .hub && !event.id.isEmpty ? "event:\(event.id)" : nil
   }
 
+  /// Whether a node of a widget of this size can be a link of its own. A small widget and the lock screen take one address
+  /// only (the widget URL); a Link there is ignored, so none is drawn.
+  public static func regionLinksAllowed(_ sizeClass: WidgetSizeClass) -> Bool {
+    switch sizeClass {
+    case .m, .l, .medium, .large: return true
+    default: return false
+    }
+  }
+
   private static func isLandingSegment(_ value: String) -> Bool {
     !value.isEmpty && value.first != "." && !value.contains("..") && value.unicodeScalars.allSatisfy { $0.isASCII && (CharacterSet.alphanumerics.contains($0) || "-_.".unicodeScalars.contains($0)) }
   }
