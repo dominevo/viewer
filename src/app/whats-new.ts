@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.209',
+    date: '2026-12-23',
+    notes: {
+      en: ['Reading aloud uses the best voice installed on the phone, Premium included.'],
+      it: ['La lettura usa la voce migliore installata sul telefono, anche Premium.'],
+    },
+  },
+  {
     version: '0.1.208',
     date: '2026-12-23',
     notes: {
