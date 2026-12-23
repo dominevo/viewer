@@ -4,6 +4,7 @@
 public struct Palette: Equatable {
   public let background: PaletteColor
   public let surface: PaletteColor
+  public let surfaceHover: PaletteColor
   public let border: PaletteColor
   public let foreground: PaletteColor
   public let foregroundMuted: PaletteColor
@@ -32,6 +33,7 @@ public struct Palette: Equatable {
   public init(
     background: PaletteColor,
     surface: PaletteColor,
+    surfaceHover: PaletteColor,
     border: PaletteColor,
     foreground: PaletteColor,
     foregroundMuted: PaletteColor,
@@ -59,6 +61,7 @@ public struct Palette: Equatable {
   ) {
     self.background = background
     self.surface = surface
+    self.surfaceHover = surfaceHover
     self.border = border
     self.foreground = foreground
     self.foregroundMuted = foregroundMuted
@@ -88,6 +91,7 @@ public struct Palette: Equatable {
   public static let dark = Palette(
     background: PaletteColor(0x0c0a09),
     surface: PaletteColor(0x1c1917),
+    surfaceHover: PaletteColor(0x292524),
     border: PaletteColor(0x292524),
     foreground: PaletteColor(0xfafaf9),
     foregroundMuted: PaletteColor(0xa8a29e),
@@ -117,6 +121,7 @@ public struct Palette: Equatable {
   public static let light = Palette(
     background: PaletteColor(0xfafaf9),
     surface: PaletteColor(0xf5f5f4),
+    surfaceHover: PaletteColor(0xe7e5e4),
     border: PaletteColor(0xd6d3d1),
     foreground: PaletteColor(0x1c1917),
     foregroundMuted: PaletteColor(0x57534e),

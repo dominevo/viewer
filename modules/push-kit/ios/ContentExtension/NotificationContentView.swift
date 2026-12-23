@@ -16,26 +16,36 @@ import SwiftUI
 /// The tree at the notification's width, zoomed by the Dynamic Type factor: the engine's fixed point scale does not follow
 /// the user's text size, so the host lays the tree out at `width / scale` and scales the result, which makes the text and the
 /// room around it grow together. The height is what the zoomed tree needs, capped by `NotificationContentLimits.maxHeight`.
+@available(iOS 16.0, *)
 struct ScaledFit: Layout {
   let scale: CGFloat
 
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
     guard let child = subviews.first else { return .zero }
-    let width = proposal.width ?? 320
-    let natural = child.sizeThatFits(ProposedViewSize(width: width / scale, height: nil)).height
-    let fit = NotificationContentLimits.height(natural: Double(natural), scale: Double(scale))
+    let width = CGFloat(NotificationContentLimits.layoutWidth(proposal.width.map(Double.init)))
+    let factor = CGFloat(NotificationContentLimits.textScale(Double(scale)))
+    let natural = child.sizeThatFits(ProposedViewSize(width: width / factor, height: nil)).height
+    let fit = NotificationContentLimits.height(natural: Double(natural), scale: Double(factor))
     return CGSize(width: width, height: CGFloat(fit.points))
   }
 
   func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    let factor = CGFloat(NotificationContentLimits.textScale(Double(scale)))
+    let width = CGFloat(NotificationContentLimits.layoutWidth(Double(bounds.width)))
     subviews.first?.place(
-      at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(width: bounds.width / scale, height: nil))
+      at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(width: width / factor, height: nil))
   }
 }
 
+@available(iOS 16.0, *)
 struct NotificationContentView: View {
   let draw: WidgetDraw
   @Environment(\.dynamicTypeSize) private var typeSize
+  @Environment(\.colorScheme) private var colorScheme
+
+  /// The card every content sits on, the same for every app: one raised surface step of the palette, continuous corners
+  /// that clip what is inside (a colour bar follows the corner). The tree holds only what is inside it.
+  static let cardCorner: CGFloat = 14
 
   private var scale: CGFloat { CGFloat(NotificationContentLimits.textScale(Self.factor(typeSize))) }
 
@@ -65,7 +75,8 @@ struct NotificationContentView: View {
         .fixedSize(horizontal: false, vertical: true)
         .scaleEffect(scale, anchor: .topLeading)
     }
-    .clipped()
+    .background((colorScheme == .light ? PaletteScheme.light : PaletteScheme.dark).palette.surfaceHover.swiftUI)
+    .clipShape(RoundedRectangle(cornerRadius: Self.cardCorner, style: .continuous))
   }
 }
 
@@ -74,6 +85,7 @@ struct NotificationContentView: View {
 
   /// The UIKit side of the area: a transparent hosting controller whose height for a width is what the view controller
   /// reserves. It reports whether the cap cut the area, so the view controller can log it once.
+  @available(iOS 16.0, *)
   @MainActor
   final class NotificationContentHost: UIHostingController<NotificationContentView> {
     init(draw: WidgetDraw) {

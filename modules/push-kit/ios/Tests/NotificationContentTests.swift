@@ -45,7 +45,7 @@ final class NotificationContentTests: XCTestCase {
   // MARK: accepted
 
   func testTheCalendarFixturesDecodeToADesignWithNoSourceAndTheirOwnData() throws {
-    for name in ["calendar-timed", "calendar-all-day", "calendar-digest"] {
+    for name in ["calendar-timed", "calendar-all-day", "calendar-digest", "calendar-timed-rtl", "calendar-digest-rtl"] {
       let content = try fixture(name)
       XCTAssertEqual(content.design.sources, [], name)
       XCTAssertNotNil(content.design.tree(for: .large), name)
@@ -89,7 +89,8 @@ final class NotificationContentTests: XCTestCase {
   }
 
   func testTheRendererAndVersionThisBuildReadsAreAccepted() {
-    XCTAssertNil(refusalOrNil(answer(minRenderer: WidgetDesign.rendererVersion)))
+    XCTAssertEqual(NotificationContentWire.rendererVersion, 1, "content renderers count from 1, apart from the widgets'")
+    XCTAssertNil(refusalOrNil(answer(minRenderer: NotificationContentWire.rendererVersion)))
   }
 
   private func refusalOrNil(_ body: Data) -> ContentRefusal? {
@@ -101,7 +102,7 @@ final class NotificationContentTests: XCTestCase {
 
   func testANewerVersionOrRendererIsRefused() {
     XCTAssertEqual(refusal(answer(v: 2)), .newerVersion)
-    XCTAssertEqual(refusal(answer(minRenderer: WidgetDesign.rendererVersion + 1)), .newerRenderer)
+    XCTAssertEqual(refusal(answer(minRenderer: NotificationContentWire.rendererVersion + 1)), .newerRenderer)
   }
 
   func testAnUnknownFieldTypeRefusesTheWholeContent() {
@@ -201,5 +202,162 @@ final class NotificationContentTests: XCTestCase {
     XCTAssertEqual(NotificationContentLimits.textScale(0.5), 1)
     XCTAssertEqual(NotificationContentLimits.textScale(1.3), 1.3)
     XCTAssertEqual(NotificationContentLimits.textScale(9), NotificationContentLimits.maxTextScale)
+  }
+
+  // MARK: a child that cannot be read refuses the content (never an area drawn with a hole)
+
+  func testAnElementTheDecoderCannotReadRefusesTheWholeContentInEveryPosition() {
+    let broken: [String: Any] = ["nokind": 1]
+    let cases: [(String, [String: Any])] = [
+      ("a child", column([leaf, broken])),
+      ("only child", column([broken])),
+      ("a nested child", column([column([leaf, broken])])),
+      ("a grid child", ["kind": "grid", "cols": 2, "children": [leaf, broken]]),
+      ("children that is not a list", ["kind": "column", "children": "text"]),
+      ("a child that is not an object", column([leaf, ["kind": 3]])),
+      ("a list item", ["kind": "list", "of": "r.rows", "item": broken]),
+      ("a list overflow", ["kind": "list", "of": "r.rows", "item": leaf, "overflow": broken]),
+      ("a list empty", ["kind": "list", "of": "r.rows", "item": leaf, "empty": broken]),
+      ("a gauge centre", ["kind": "gauge", "bind": "r.n", "center": broken]),
+    ]
+    for (name, tree) in cases { XCTAssertEqual(refusal(answer(tree: tree)), .badShape, name) }
+  }
+
+  func testAWellFormedTreeWithOptionalPartsAbsentOrNullIsStillRead() {
+    let tree = column([
+      ["kind": "list", "of": "r.rows", "item": leaf],
+      ["kind": "gauge", "bind": "r.n"],
+      ["kind": "column", "children": NSNull()],
+      ["kind": "column"],
+    ])
+    XCTAssertNil(refusalOrNil(answer(tree: tree)))
+  }
+
+  func testTheWidgetDecoderKeepsDroppingAnUnreadableChildAsItAlwaysDid() throws {
+    let body = Data(#"{"kind":"column","children":[{"kind":"text","text":"a"},{"nokind":1}]}"#.utf8)
+    let decoder = JSONDecoder.widget()
+    let node = try decoder.decode(WidgetNode.self, from: body)
+    guard case .stack(_, _, _, _, let children) = node else { return XCTFail("not a column") }
+    XCTAssertTrue(children.isEmpty)
+    XCTAssertEqual((decoder.userInfo[.widgetGuard] as? WidgetDecodeGuard)?.malformed, 1)
+  }
+
+  // MARK: the shape of the answer
+
+  func testAMissingOrWrongDataIsABadShapeAndOnlyAMissingTreeIsNoTree() {
+    let tree = #""tree":{"kind":"text","text":"a"}"#
+    let bodies = [
+      "{\"v\":1,\(tree)}", "{\"v\":1,\(tree),\"data\":1}", "{\"v\":1,\(tree),\"data\":{}}",
+      "{\"v\":1,\(tree),\"data\":{\"records\":{}}}", "{\"v\":1,\(tree),\"data\":{\"collections\":{}}}",
+      "{\"v\":1,\(tree),\"data\":{\"records\":[],\"collections\":{}}}",
+      "{\"v\":1,\(tree),\"data\":{\"records\":{},\"collections\":3}}",
+      "{\"v\":1,\"tree\":5,\"data\":{\"records\":{},\"collections\":{}}}",
+    ]
+    for body in bodies { XCTAssertEqual(refusal(Data(body.utf8)), .badShape, body) }
+    XCTAssertEqual(refusal(Data(#"{"v":1,"data":{}}"#.utf8)), .noTree)
+  }
+
+  // MARK: the card is the host's
+
+  func testTheRootDrawsNoCardOfItsOwn() {
+    let roots: [(String, [String: Any])] = [
+      ("fill", ["kind": "column", "fill": "foreground", "children": [leaf]]),
+      ("soft fill", ["kind": "row", "fill": "primary", "soft": true, "children": [leaf]]),
+      ("fillBind", ["kind": "column", "fillBind": "r.c", "children": [leaf]]),
+      ("outline", ["kind": "column", "outline": "muted", "children": [leaf]]),
+      ("shape", ["kind": "column", "shape": "circle", "children": [leaf]]),
+      ("a list root", ["kind": "list", "of": "r.rows", "fill": "muted", "item": leaf]),
+      ("a tagged root", ["kind": "column", "fill": "muted", "priority": 3, "children": [leaf]]),
+    ]
+    for (name, root) in roots { XCTAssertEqual(refusal(answer(tree: root)), .rootBox, name) }
+    XCTAssertNil(refusalOrNil(answer(tree: ["kind": "column", "pad": "l", "grow": true, "children": [leaf]])), "padding is the content's")
+    XCTAssertNil(refusalOrNil(answer(tree: column([["kind": "column", "fill": "muted", "children": [leaf]]]))), "a bar inside is fine")
+  }
+
+  // MARK: divider and divided
+
+  private func draws(_ draw: WidgetDraw) -> [String] {
+    switch draw {
+    case .stack(_, _, _, _, let children), .grid(_, _, _, let children): return children.flatMap(draws)
+    case .slot(_, let inner): return draws(inner)
+    case .text(let value, _, _, _, _, _): return [value]
+    case .divider(let axis): return ["--\(axis == .row ? "v" : "h")"]
+    default: return []
+    }
+  }
+
+  private func rows(_ count: Int) -> [[String: Any]] { (0..<count).map { ["n": text("r\($0)"), "on": ["t": "flag", "v": $0 != 1]] } }
+
+  private func divided(_ extra: [String: Any] = [:], rows data: [[String: Any]]) throws -> [String] {
+    var list: [String: Any] = ["kind": "list", "of": "r.rows", "limit": 3, "divided": true, "item": ["kind": "text", "bind": "$.n"]]
+    list.merge(extra) { _, new in new }
+    return draws(try NotificationContentWire.decode(answer(tree: list, collections: ["r.rows": data])).get().draw())
+  }
+
+  func testADividedListDrawsALineBetweenItemsAndNeverAtEitherEnd() throws {
+    XCTAssertEqual(try divided(rows: rows(1)), ["r0"])
+    XCTAssertEqual(try divided(rows: rows(2)), ["r0", "--h", "r1"])
+    XCTAssertEqual(try divided(rows: rows(3)), ["r0", "--h", "r1", "--h", "r2"])
+  }
+
+  func testNoLineForAnItemPastTheLimitOrHiddenAndNoneBeforeTheOverflowMark() throws {
+    XCTAssertEqual(try divided(rows: rows(5)), ["r0", "--h", "r1", "--h", "r2"], "two rows are beyond the limit")
+    let hidden = ["showIf": "$.on", "kind": "column", "children": [["kind": "text", "bind": "$.n"]]] as [String: Any]
+    XCTAssertEqual(try divided(["item": hidden], rows: rows(3)), ["r0", "--h", "r2"], "the hidden middle item leaves no line")
+    XCTAssertEqual(
+      try divided(["limit": 3, "overflow": ["kind": "text", "bind": "$.moreText"]], rows: rows(6)), ["r0", "--h", "r1", "+4"])
+    XCTAssertEqual(try divided(["divided": false], rows: rows(2)), ["r0", "r1"])
+  }
+
+  func testADividerIsAContentKindAndAWidgetStillReadsItAsUnknown() throws {
+    let tree = column([leaf, ["kind": "divider"], leaf])
+    XCTAssertEqual(draws(try NotificationContentWire.decode(answer(tree: tree)).get().draw()), ["hello", "--h", "hello"])
+    let row: [String: Any] = ["kind": "row", "children": [leaf, ["kind": "divider", "priority": 2], leaf]]
+    XCTAssertEqual(draws(try NotificationContentWire.decode(answer(tree: row)).get().draw()), ["hello", "--v", "hello"])
+    // The widget path: no content flag, so both are what an unknown kind and an unknown field always were.
+    let widget = try JSONDecoder.widget().decode(WidgetNode.self, from: JSONSerialization.data(withJSONObject: tree))
+    guard case .stack(_, _, _, _, let children) = widget else { return XCTFail("not a column") }
+    XCTAssertEqual(children[1], .unsupported("divider"))
+    let list: [String: Any] = ["kind": "list", "of": "r.rows", "divided": true, "item": leaf]
+    let plain = try JSONDecoder.widget().decode(WidgetNode.self, from: JSONSerialization.data(withJSONObject: list))
+    guard case .list(_, _, _, _, _, _, let box, _, _, _) = plain else { return XCTFail("not a list") }
+    XCTAssertFalse(box.divided)
+  }
+
+  func testADividerAddsNothingToWhatTheTreeRefuses() {
+    XCTAssertEqual(refusal(answer(tree: column([["kind": "divider"], ["kind": "button", "action": "calendar.next", "child": leaf]]))), .interactiveNode)
+  }
+
+  // MARK: limits that are not numbers
+
+  func testAHeightOrWidthThatIsNotAFinitePositiveNumberIsClampedNotPropagated() {
+    let none = NotificationContentLimits.Fit(points: 0, clipped: false)
+    for natural: Double in [.nan, 0, -5, -.infinity] {
+      XCTAssertEqual(NotificationContentLimits.height(natural: natural, scale: 1), none, "\(natural)")
+    }
+    XCTAssertEqual(NotificationContentLimits.height(natural: .infinity, scale: 1), .init(points: NotificationContentLimits.maxHeight, clipped: true))
+    for scale: Double in [.nan, -.infinity, 0, -3] {
+      XCTAssertEqual(NotificationContentLimits.height(natural: 100, scale: scale), .init(points: 100, clipped: false), "\(scale)")
+    }
+    XCTAssertEqual(NotificationContentLimits.height(natural: 100, scale: .infinity).points, 200)
+    XCTAssertEqual(NotificationContentLimits.textScale(.nan), 1)
+    XCTAssertEqual(NotificationContentLimits.textScale(.infinity), NotificationContentLimits.maxTextScale)
+    for width: Double in [.nan, 0, -1, .infinity, -.infinity] {
+      XCTAssertEqual(NotificationContentLimits.layoutWidth(width), NotificationContentLimits.fallbackWidth, "\(width)")
+    }
+    XCTAssertEqual(NotificationContentLimits.layoutWidth(nil), NotificationContentLimits.fallbackWidth)
+    XCTAssertEqual(NotificationContentLimits.layoutWidth(390), 390)
+  }
+
+  // MARK: depth
+
+  func testAVeryDeepTreeIsRefusedByTheBoundAndNeverReachesTheEngine() {
+    var deep: [String: Any] = leaf
+    for _ in 0..<200 { deep = column([deep]) }
+    XCTAssertEqual(refusal(answer(tree: deep)), .treeTooLarge)
+    // Past the JSON parser's own nesting limit the answer is not a document at all: refused, not a crash.
+    var absurd = String(repeating: #"{"kind":"column","children":["#, count: 5000)
+    absurd += String(repeating: "]}", count: 5000)
+    XCTAssertNotNil(refusalOrNil(Data(absurd.utf8)))
   }
 }

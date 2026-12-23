@@ -24,6 +24,8 @@ public enum ContentRefusal: String, Error, Equatable, Sendable {
   case unsupportedNode = "unsupported-node"
   case needsSource = "needs-source"
   case treeTooLarge = "tree-too-large"
+  /// The root draws a card, an outline, a shape or a background: the card is the host's, the same for every app.
+  case rootBox = "root-box"
   // The exchange.
   case gone
   case noAccess = "no-access"
@@ -52,13 +54,31 @@ public enum NotificationContentLimits {
   }
 
   /// The height the area takes for a natural height (at the scaled layout width) and the text scale.
+  /// A height or width that is not a finite number of points (NaN, infinite) reads as no room at all; a negative one too.
   public static func height(natural: Double, scale: Double) -> Fit {
-    let wanted = natural * scale
+    let factor = textScale(scale)
+    if natural == .infinity { return Fit(points: maxHeight, clipped: true) }
+    guard natural.isFinite, natural > 0 else { return Fit(points: 0, clipped: false) }
+    let wanted = natural * factor
     return wanted > maxHeight ? Fit(points: maxHeight, clipped: true) : Fit(points: wanted, clipped: false)
   }
 
-  /// The Dynamic Type factor the host zooms the drawn tree by: never below 1, never above `maxTextScale`.
-  public static func textScale(_ factor: Double) -> Double { min(max(factor, 1), maxTextScale) }
+  /// The Dynamic Type factor the host zooms the drawn tree by: never below 1, never above `maxTextScale`; a factor that is
+  /// not a number is the unscaled one.
+  public static func textScale(_ factor: Double) -> Double {
+    guard factor.isFinite else { return factor == .infinity ? maxTextScale : 1 }
+    return min(max(factor, 1), maxTextScale)
+  }
+
+  /// The width the tree is laid out at: the proposal when it is a finite positive one, the notification's usual width
+  /// otherwise (a host asked with no width, a zero one, NaN or infinity).
+  public static func layoutWidth(_ proposed: Double?) -> Double {
+    guard let proposed, proposed.isFinite, proposed > 0 else { return fallbackWidth }
+    return proposed
+  }
+
+  /// The width assumed when the system proposes none.
+  public static let fallbackWidth: Double = 320
 }
 
 public struct NotificationContent: Equatable, Sendable {
@@ -81,6 +101,9 @@ public struct NotificationContent: Equatable, Sendable {
 public enum NotificationContentWire {
   /// The answer version this build reads.
   public static let supportedVersion = 1
+  /// The content renderer this build is: what `minRenderer` of an answer counts. It is not the widgets' renderer version
+  /// (`WidgetDesign.rendererVersion`): content renderer 1 reads `divider` and `divided` as well as the widget vocabulary.
+  public static let rendererVersion = 1
   /// The head the content binds records under is reserved for the design itself (`design.name`...).
   static let reservedHead = "design"
 
@@ -89,8 +112,9 @@ public enum NotificationContentWire {
     guard (try? JSONSerialization.jsonObject(with: body)) != nil else { return .failure(.notJSON) }
     guard let head = try? JSONDecoder().decode(Head.self, from: body) else { return .failure(.badShape) }
     guard head.v == supportedVersion else { return .failure(head.v > supportedVersion ? .newerVersion : .badShape) }
-    if (head.minRenderer ?? 1) > WidgetDesign.rendererVersion { return .failure(.newerRenderer) }
+    if (head.minRenderer ?? 1) > rendererVersion { return .failure(.newerRenderer) }
     let decoder = JSONDecoder.widget()
+    decoder.userInfo[.widgetContent] = true
     guard let guardState = decoder.userInfo[.widgetGuard] as? WidgetDecodeGuard else { return .failure(.badShape) }
     let parsed: Parsed
     do {
@@ -98,10 +122,12 @@ public enum NotificationContentWire {
     } catch let refusal as ContentRefusal {
       return .failure(refusal)
     } catch {
-      return .failure(.noTree)
+      return .failure(.badShape)
     }
     if guardState.refused > 0 { return .failure(.treeTooLarge) }
-    if let refusal = audit(parsed.tree) { return .failure(refusal) }
+    // A child, an item, an overflow, an empty or a centre the decoder could not read: the area would be drawn with a hole.
+    if guardState.malformed > 0 { return .failure(.badShape) }
+    if let refusal = auditRoot(parsed.tree) ?? audit(parsed.tree) { return .failure(refusal) }
     let design = WidgetDesign(
       id: "notification-content", name: "notification-content", families: [NotificationContent.sizeClass], sources: [],
       sizes: [NotificationContent.sizeClass: parsed.tree])
@@ -112,6 +138,17 @@ public enum NotificationContentWire {
 
   /// Node kinds a notification never draws: a tap has nowhere to land in it.
   private static let interactiveKinds: Set<String> = ["button", "controls", "image", "link"]
+
+  /// The root draws no card of its own: the host paints it, the same for every app.
+  static func auditRoot(_ root: WidgetNode) -> ContentRefusal? {
+    let box: WidgetBox
+    switch root.untagged {
+    case .stack(_, _, _, let boxed, _), .grid(_, _, let boxed, _), .list(_, _, _, _, _, _, let boxed, _, _, _): box = boxed
+    default: return nil
+    }
+    return box.fill != nil || box.fillBind != nil || box.fillIf != nil || box.outline != nil || box.shape != .rect
+      ? .rootBox : nil
+  }
 
   /// The first thing in the tree that is not allowed, nil for a tree that is drawn whole. A node the decoder could not
   /// read (`unsupported`) refuses the content: the engine would draw a notice in its place.
@@ -130,7 +167,7 @@ public enum NotificationContentWire {
     case .unsupported(let kind):
       if kind == "limit" { return .treeTooLarge }
       return interactiveKinds.contains(kind) ? .interactiveNode : .unsupportedNode
-    case .spacer, .text, .icon, .swatch, .timeline: return nil
+    case .spacer, .divider, .text, .icon, .swatch, .timeline: return nil
     }
   }
 
@@ -151,10 +188,20 @@ public enum NotificationContentWire {
     init(from decoder: Decoder) throws {
       let container = try decoder.container(keyedBy: Key.self)
       guard container.contains(.tree) else { throw ContentRefusal.noTree }
-      tree = try container.decode(WidgetNode.self, forKey: .tree)
-      let inner = try container.nestedContainer(keyedBy: DataKey.self, forKey: .data)
-      let records = try inner.decode([String: [String: WireField]].self, forKey: .records)
-      let collections = try inner.decode([String: [[String: WireField]]].self, forKey: .collections)
+      // Whatever is present and unreadable is a document of the wrong shape, never a missing tree.
+      let inner: KeyedDecodingContainer<DataKey>
+      let records: [String: [String: WireField]]
+      let collections: [String: [[String: WireField]]]
+      do {
+        tree = try container.decode(WidgetNode.self, forKey: .tree)
+        inner = try container.nestedContainer(keyedBy: DataKey.self, forKey: .data)
+        records = try inner.decode([String: [String: WireField]].self, forKey: .records)
+        collections = try inner.decode([String: [[String: WireField]]].self, forKey: .collections)
+      } catch let refusal as ContentRefusal {
+        throw refusal
+      } catch {
+        throw ContentRefusal.badShape
+      }
       guard !records.keys.contains(NotificationContentWire.reservedHead),
         !collections.keys.contains(where: { $0.split(separator: ".").first.map(String.init) == NotificationContentWire.reservedHead })
       else { throw ContentRefusal.reservedHead }

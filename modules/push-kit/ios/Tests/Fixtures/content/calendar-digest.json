@@ -3,11 +3,8 @@
   "minRenderer": 1,
   "tree": {
     "kind": "column",
-    "space": "m",
+    "space": "none",
     "pad": "l",
-    "grow": true,
-    "fill": "foreground",
-    "soft": true,
     "children": [
       {
         "kind": "list",
@@ -40,7 +37,8 @@
               "ink": "muted"
             }
           ]
-        }
+        },
+        "divided": true
       }
     ]
   },

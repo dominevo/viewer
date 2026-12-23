@@ -7,6 +7,7 @@ import SwiftUI
 /// The Devices widgets' body (planning#1417): the cells of a `LevelGrid` at their fixed sizes. A cell is exactly its slot's width and
 /// height with its content packed from the top: nothing stretches, spare room stays empty, and the grid starts 10 pt below the
 /// widget's top edge (`LevelGrid.marginTop`) with 12 pt at the sides.
+@available(iOS 16.0, *)
 struct LevelGridView: View {
   let grid: LevelGrid
   let cells: [LevelGridCell]

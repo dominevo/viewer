@@ -155,6 +155,8 @@ public struct WidgetBox: Equatable, Sendable {
   public var linkBind: String?
   /// The node's content is the part of a calendar that an arrow's intent replaces: the host draws it dimmed while one runs.
   public var dimWhileBusy = false
+  /// A list only, notification content only: a line between the items actually shown (none at either end).
+  public var divided = false
 
   public init() {}
 
@@ -212,8 +214,13 @@ public final class WidgetDecodeGuard: @unchecked Sendable {
   /// Nodes the decoder was asked for, and the ones it refused (diagnostics and specs).
   public private(set) var visited = 0
   public private(set) var refused = 0
+  /// Elements a document had where a node, an item, an overflow, an empty or a centre could not be read: the widget path
+  /// drops them as it always did; a notification content (planning#1502) refuses the whole document when there is one.
+  public private(set) var malformed = 0
 
   public init() {}
+
+  func noteMalformed() { malformed += 1 }
 
   func reset() {
     depth = 0
@@ -239,6 +246,9 @@ extension CodingUserInfoKey {
   public static let widgetGuard = CodingUserInfoKey(rawValue: "dominevo.widget.decode.guard")!
   /// The `PushKitLog` a design writes its dropped-node warning to (the default log when absent).
   public static let widgetLog = CodingUserInfoKey(rawValue: "dominevo.widget.decode.log")!
+  /// Set (to `true`) by the notification content's decoder: the content-only vocabulary (`divider`, `divided`) is read.
+  /// Absent, a widget or watch design that spells either gets today's answer: an unknown kind, an unknown field.
+  public static let widgetContent = CodingUserInfoKey(rawValue: "dominevo.widget.decode.content")!
 }
 
 extension JSONDecoder {
@@ -322,6 +332,8 @@ public indirect enum WidgetNode: Equatable, Sendable {
   /// The item's control strip (`bind` to a `.controls` field), drawn in `size`.
   case controls(bind: String, size: WidgetSize)
   case swatch(ink: WidgetInk, size: WidgetSize)
+  /// A hairline across the parent's cross axis, notification content only: the renderer picks colour, thickness and inset.
+  case divider
   /// Items with a `start` and an `end` on one numeric axis (`from`...`to`, in the unit the source chose: minutes of a day,
   /// seconds of a run), laid out in lanes where they overlap, with gridline `ticks` (`at`, `label`) and a `now` marker.
   /// Every name is a bind path; nothing in it knows what the axis measures.
@@ -336,6 +348,7 @@ public indirect enum WidgetNode: Equatable, Sendable {
     case kind, children, space, align, cols, of, axis, limit, item, overflow, empty, text, bind, key, size, weight, ink, inkBind
     case lines, shrink, unit, style, center, action, child, pad, fill, fillBind, soft, outline, shape, grow, dimUnless
     case ticks, from, to, now, stretch, fillIf, width, even, showIf, marker, scale, priority, keep, slot, linkBind, dimWhileBusy
+    case divided
   }
 }
 
@@ -364,8 +377,21 @@ extension WidgetNode: Decodable {
     defer { if state != nil { state?.leave() } }
     let container = try decoder.container(keyedBy: Key.self)
     let kind = try container.decode(String.self, forKey: .kind)
-    func children() -> [WidgetNode] { (try? container.decode([WidgetNode].self, forKey: .children)) ?? [] }
-    func node(_ key: Key) -> WidgetNode? { (try? container.decodeIfPresent(WidgetNode.self, forKey: key)).flatMap { $0 } }
+    let forContent = decoder.userInfo[.widgetContent] as? Bool == true
+    // An element that cannot be read is dropped (the widget path), and counted so a content can refuse the whole document.
+    func children() -> [WidgetNode] {
+      guard container.contains(.children), !((try? container.decodeNil(forKey: .children)) ?? false) else { return [] }
+      do { return try container.decode([WidgetNode].self, forKey: .children) } catch {
+        state?.noteMalformed()
+        return []
+      }
+    }
+    func node(_ key: Key) -> WidgetNode? {
+      do { return try container.decodeIfPresent(WidgetNode.self, forKey: key) } catch {
+        state?.noteMalformed()
+        return nil
+      }
+    }
     let space: WidgetSpace = container.token(.space, .none)
     switch kind {
     case "row", "column":
@@ -381,11 +407,13 @@ extension WidgetNode: Decodable {
         self = .unsupported(kind)
         return
       }
+      var listBox = WidgetBox(container)
+      if forContent { listBox.divided = container.token(.divided, false) }
       self = .list(
         of: of, axis: container.token(.axis, WidgetAxis.column), space: space,
         limit: min(max(container.token(.limit, 1), 1), WidgetBounds.maxListLimit),
         cols: min(max(container.token(.cols, 1), 1), WidgetBounds.maxGridCols), even: container.token(.even, false),
-        box: WidgetBox(container), item: item, overflow: node(.overflow), empty: node(.empty))
+        box: listBox, item: item, overflow: node(.overflow), empty: node(.empty))
     case "spacer": self = .spacer
     case "text":
       self = .text(text: container.optionalToken(.text), bind: container.optionalToken(.bind), style: WidgetTextStyle(container))
@@ -448,6 +476,7 @@ extension WidgetNode: Decodable {
         return
       }
       self = .controls(bind: bind, size: container.token(.size, WidgetSize.s))
+    case "divider": self = forContent ? .divider : .unsupported(kind)
     case "swatch":
       self = .swatch(ink: container.token(.ink, WidgetInk.data), size: container.token(.size, WidgetSize.m))
     case "timeline":
@@ -581,6 +610,7 @@ extension WidgetBox {
     try container.encodeIfPresent(showIf, forKey: .showIf)
     try container.encodeIfPresent(linkBind, forKey: .linkBind)
     if dimWhileBusy { try container.encode(dimWhileBusy, forKey: .dimWhileBusy) }
+    if divided { try container.encode(divided, forKey: .divided) }
   }
 }
 
@@ -621,6 +651,7 @@ extension WidgetNode: Encodable {
       try container.encodeIfPresent(overflow, forKey: .overflow)
       try container.encodeIfPresent(empty, forKey: .empty)
     case .spacer: try container.encode("spacer", forKey: .kind)
+    case .divider: try container.encode("divider", forKey: .kind)
     case .text(let text, let bind, let style):
       try container.encode("text", forKey: .kind)
       try container.encodeIfPresent(text, forKey: .text)

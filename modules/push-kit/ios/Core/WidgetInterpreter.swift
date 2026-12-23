@@ -185,10 +185,20 @@ public indirect enum WidgetDraw: Equatable, Sendable {
   /// A device row's control strip, resolved: `tone` fills the selected chip, `toneOn` is the ink on it.
   case controls([DrawControl], size: WidgetSize, tone: DrawInk, toneOn: DrawInk)
   case swatch(ink: DrawInk, size: WidgetSize)
+  /// A hairline across `axis`'s cross direction (a column's divider is horizontal); notification content only.
+  case divider(axis: WidgetAxis)
   /// Items on an axis, already laid out: see `WidgetNode.timeline`.
   case timeline(items: [DrawTimelineItem], ticks: [DrawTick], from: Double, to: Double, now: Double?, size: WidgetSize)
   /// A node kind this build does not know, or a tree beyond the bounds.
   case notice(String)
+}
+
+extension WidgetDraw {
+  /// A divider placed in a stack of `axis` runs across it; every other draw is itself.
+  func dividing(along axis: WidgetAxis) -> WidgetDraw {
+    if case .divider = self { return .divider(axis: axis) }
+    return self
+  }
 }
 
 extension WidgetTrendWindow {
@@ -426,12 +436,15 @@ public struct WidgetInterpreter {
     switch node {
     case .tagged(_, let inner): return resolve(inner, item: item)
     case .stack(let axis, let space, let align, let boxed, let children):
-      return .stack(axis: axis, space: space, align: align, box: box(boxed, item: item), children: resolved(children, item: item))
+      return .stack(
+        axis: axis, space: space, align: align, box: box(boxed, item: item),
+        children: resolved(children, item: item).map { $0.dividing(along: axis) })
     case .grid(let cols, let space, let boxed, let children):
       return .grid(cols: cols, space: space, box: box(boxed, item: item), children: resolved(children, item: item))
     case .list(let of, let axis, let space, let limit, let cols, let even, let boxed, let template, let overflow, let empty):
       return list(of, axis, space, limit, cols, even, boxed, template, overflow, empty, item: item)
     case .spacer: return .spacer
+    case .divider: return .divider(axis: .column)
     case .text(let literal, let bind, let style):
       let color = ink(style.ink, bind: style.inkBind, item: item)
       if let bind, let timer = field(bind, item: item) {
@@ -694,7 +707,12 @@ public struct WidgetInterpreter {
     } else {
       shown = Array(rows.prefix(limit))
     }
-    let children = shown.filter { self.shown(template, item: $0) }.map { resolve(template, item: $0) } + (tail.map { [$0] } ?? [])
+    var children = shown.filter { self.shown(template, item: $0) }.map { resolve(template, item: $0) }
+    // A line between the items drawn, never at either end; the "+N" mark is not an item.
+    if boxed.divided, cols == 1 {
+      children = Array(children.enumerated().map { $0.offset == 0 ? [$0.element] : [.divider(axis: axis), $0.element] }.joined())
+    }
+    children += tail.map { [$0] } ?? []
     if cols > 1 { return .grid(cols: cols, space: space, box: framed, children: children) }
     return .stack(axis: axis, space: space, align: .start, box: framed, children: children)
   }

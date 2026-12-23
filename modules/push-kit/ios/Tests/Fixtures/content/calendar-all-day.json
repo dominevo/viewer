@@ -5,8 +5,6 @@
     "kind": "row",
     "space": "none",
     "grow": true,
-    "fill": "foreground",
-    "soft": true,
     "children": [
       {
         "kind": "column",
@@ -17,46 +15,59 @@
       },
       {
         "kind": "column",
-        "space": "s",
+        "space": "m",
         "pad": "l",
         "grow": true,
         "children": [
           {
-            "kind": "text",
-            "bind": "event.title",
-            "size": "xl",
-            "weight": "semibold",
-            "lines": 2
-          },
-          {
-            "kind": "text",
-            "bind": "event.when",
-            "size": "m",
-            "lines": 2
-          },
-          {
             "kind": "column",
-            "showIf": "event.hasPlace",
+            "space": "s",
             "children": [
               {
                 "kind": "text",
-                "bind": "event.place",
-                "size": "s",
-                "ink": "muted",
+                "bind": "event.title",
+                "size": "xl",
+                "weight": "semibold",
+                "lines": 2
+              },
+              {
+                "kind": "text",
+                "bind": "event.when",
+                "size": "m",
                 "lines": 2
               }
             ]
           },
           {
             "kind": "column",
-            "showIf": "event.hasNotes",
+            "space": "xs",
+            "showIf": "event.hasDetails",
             "children": [
               {
-                "kind": "text",
-                "bind": "event.notes",
-                "size": "s",
-                "ink": "muted",
-                "lines": 3
+                "kind": "column",
+                "showIf": "event.hasPlace",
+                "children": [
+                  {
+                    "kind": "text",
+                    "bind": "event.place",
+                    "size": "s",
+                    "ink": "muted",
+                    "lines": 2
+                  }
+                ]
+              },
+              {
+                "kind": "column",
+                "showIf": "event.hasNotes",
+                "children": [
+                  {
+                    "kind": "text",
+                    "bind": "event.notes",
+                    "size": "s",
+                    "ink": "muted",
+                    "lines": 3
+                  }
+                ]
               }
             ]
           },
@@ -104,6 +115,10 @@
         "notes": {
           "t": "text",
           "v": ""
+        },
+        "hasDetails": {
+          "t": "flag",
+          "v": false
         }
       }
     },

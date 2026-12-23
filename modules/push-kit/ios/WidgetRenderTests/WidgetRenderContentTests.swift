@@ -11,6 +11,7 @@ import Testing
 // checks always run.
 
 private let fixtures = ["calendar-timed", "calendar-all-day", "calendar-digest"]
+private let rightToLeftFixtures = ["calendar-timed-rtl", "calendar-digest-rtl"]
 private let notificationWidth: CGFloat = 358
 
 private func content(_ name: String) throws -> NotificationContent {
@@ -25,6 +26,7 @@ private struct Notification: View {
   let draw: WidgetDraw
   let scheme: ColorScheme
   var type: DynamicTypeSize = .large
+  var direction: LayoutDirection = .leftToRight
 
   var body: some View {
     NotificationContentView(draw: draw)
@@ -33,6 +35,7 @@ private struct Notification: View {
       .background((scheme == .light ? PaletteScheme.light : PaletteScheme.dark).palette.surface.swiftUI)
       .environment(\.colorScheme, scheme)
       .environment(\.dynamicTypeSize, type)
+      .environment(\.layoutDirection, direction)
   }
 }
 
@@ -80,6 +83,22 @@ struct WidgetRenderContentTests {
       }
       try writePNG(
         Notification(draw: draw, scheme: .dark, type: .accessibility3), to: directory.appendingPathComponent("\(name)-dark-large.png"))
+    }
+  }
+
+  @Test("right-to-left fixtures render, mirrored", .enabled(if: ProcessInfo.processInfo.environment["WIDGET_RENDER_OUT"] != nil))
+  @MainActor
+  func renderRightToLeft() throws {
+    guard let path = ProcessInfo.processInfo.environment["WIDGET_RENDER_OUT"] else { return }
+    let directory = URL(fileURLWithPath: path, isDirectory: true)
+    for name in rightToLeftFixtures {
+      let draw = try content(name).draw(locale: Locale(identifier: "he_IL"), languages: ["he"])
+      for scheme in [ColorScheme.dark, .light] {
+        let word = scheme == .dark ? "dark" : "light"
+        try writePNG(
+          Notification(draw: draw, scheme: scheme, direction: .rightToLeft),
+          to: directory.appendingPathComponent("\(name)-\(word).png"))
+      }
     }
   }
 }

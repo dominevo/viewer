@@ -23,6 +23,7 @@ export const PALETTE_FILE = path.join(ROOT, 'modules/push-kit/ios/Core/Palette.g
 export const TOKENS = [
   'background',
   'surface',
+  'surfaceHover',
   'border',
   'foreground',
   'foregroundMuted',

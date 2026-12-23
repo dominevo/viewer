@@ -162,6 +162,7 @@ enum WidgetScale {
 /// The rows of an even list (planning#1430): `cols` cells per row, every row as tall as its tallest cell's natural height and
 /// every cell of a row that tall and one column wide, packed from the top with `spacing`. The spare height stays empty below
 /// the last row; rows that do not fit share the height equally (`DrawBox.rowHeights`).
+@available(iOS 16.0, *)
 struct EvenRows: Layout {
   let cols: Int
   let spacing: CGFloat
@@ -199,6 +200,9 @@ struct EvenRows: Layout {
   }
 }
 
+/// iOS 16 and later: the engine's layouts (`Layout`, `AnyShape`) and `widgetAccentable` do not exist below it. The content
+/// extension, which targets older systems, checks for it before it builds one.
+@available(iOS 16.0, *)
 struct WidgetDrawView: View {
   let draw: WidgetDraw
   /// What a `button` node does: the host wraps the drawn child in its own control. The default draws the child alone
@@ -211,6 +215,7 @@ struct WidgetDrawView: View {
   /// that also has a device button, which that dimming would catch too (`WidgetPendingLook`).
   var dimsWhileBusy = false
   @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.displayScale) private var displayScale
 
   private var palette: Palette { (colorScheme == .light ? PaletteScheme.light : PaletteScheme.dark).palette }
 
@@ -289,6 +294,13 @@ struct WidgetDrawView: View {
       return AnyView(controlStrip(controls, size: size, tone: tone, toneOn: toneOn))
     case .swatch(let ink, let size):
       return AnyView(Capsule().fill(color(ink)).frame(width: 3, height: WidgetScale.text(size) + 2))
+    case .divider(let axis):
+      // The step the neutral fill takes on this surface, one device pixel thick, across the stack it sits in.
+      let line = Rectangle().fill(color(.neutralFill))
+      return AnyView(
+        axis == .row
+          ? AnyView(line.frame(width: 1 / displayScale).frame(maxHeight: .infinity))
+          : AnyView(line.frame(height: 1 / displayScale).frame(maxWidth: .infinity)))
     case .timeline(let items, let ticks, let from, let to, let now, let size):
       return AnyView(
         TimelineLeaf(
