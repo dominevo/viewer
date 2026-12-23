@@ -73,6 +73,8 @@ public struct PushPayload: Equatable {
   /// The catalog icon the sealed `open` object names for the header's open-in-app button (`OpenAppButton`); nil when
   /// `open` is absent or malformed, or names no icon.
   public let openIcon: String?
+  /// Where the sealed `open` object sends a tap; nil when it is absent or malformed (the `tap` then decides).
+  public let openDestination: OpenDestination?
 
   /// `decrypt` receives the sealed string and returns the plaintext JSON bytes.
   /// A payload with a sealed part that cannot be opened throws: the caller
@@ -125,7 +127,8 @@ public struct PushPayload: Equatable {
       hub: string(sensitive, "h"), capability: string(sensitive, "k"), more: string(sensitive, "more"),
       mediaHints: mediaHints(sensitive["media"]), sentAtMs: positive(sensitive["sentAt"]),
       ttlSeconds: positive(sensitive["ttl"]), eventKind: string(sensitive, "kind"), asleep: sensitive["asleep"] as? Bool,
-      deviceId: deviceId(sensitive["deviceId"]), openIcon: OpenAppButton.icon(inPayload: sensitive["open"]))
+      deviceId: deviceId(sensitive["deviceId"]), openIcon: OpenAppButton.icon(inPayload: sensitive["open"]),
+      openDestination: OpenAppButton.destination(inPayload: sensitive["open"]))
   }
 
   /// A whole number above zero, else nil: a string, a boolean, a fraction or 0 and below is "no device".
@@ -213,6 +216,14 @@ extension PushPayload {
     return more == nil ? "" : neutral
   }
 
+  /// The link the default action opens: the sealed `open` when it can be built, else the `tap` navigation. Both the plain
+  /// tap and the round button follow it, and so does every reader of `PushKitUserInfo.tapURL`.
+  public func tapDestination(scheme: String) -> String? {
+    if let openDestination, let link = OpenAppButton.link(for: openDestination, hub: hub, scheme: scheme) { return link }
+    if let tap = tapAction, case .navigate(let destination) = tap.resolve(hasToken: false) { return destination }
+    return nil
+  }
+
   /// This payload with whatever it lacks filled from `other`: the hub base and capability, and the delivery facts
   /// (`media` hints, `sentAt`, `ttl`, `kind`, `asleep`). What this payload carries wins.
   func inheritingHubAccess(from other: PushPayload) -> PushPayload {
@@ -225,7 +236,8 @@ extension PushPayload {
       hub: hubAccess ? other.hub : hub, capability: hubAccess ? other.capability : capability, more: more,
       mediaHints: mediaHints.isEmpty ? other.mediaHints : mediaHints, sentAtMs: sentAtMs ?? other.sentAtMs,
       ttlSeconds: ttlSeconds ?? other.ttlSeconds, eventKind: eventKind ?? other.eventKind, asleep: asleep ?? other.asleep,
-      deviceId: deviceId ?? other.deviceId, openIcon: openIcon ?? other.openIcon)
+      deviceId: deviceId ?? other.deviceId, openIcon: openIcon ?? other.openIcon,
+      openDestination: openDestination ?? other.openDestination)
   }
 
   /// nil means "deliver as a plain notification": the sender asked to skip the

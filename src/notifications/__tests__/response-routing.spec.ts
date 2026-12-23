@@ -126,6 +126,32 @@ describe('classifyNotificationUrl', () => {
     }
   })
 
+  it('a shell landing link (the sealed `open` of a push) is in-app, with its target and a saved hub kept', () => {
+    const known = (origin: string): boolean => origin === 'https://hub.example.com'
+    expect(routing.classifyNotificationUrl('dominevo://landing/viewer?t=camera%3A101@1766400000000')).toEqual({
+      kind: 'in-app',
+      path: '/landing/viewer?t=camera%3A101@1766400000000',
+    })
+    expect(
+      routing.classifyNotificationUrl('dominevo://landing/notifications?t=delivery%3Aabc&hub=https%3A%2F%2Fhub.example.com', known),
+    ).toEqual({ kind: 'in-app', path: '/landing/notifications?t=delivery%3Aabc&hub=https%3A%2F%2Fhub.example.com' })
+    expect(
+      routing.classifyNotificationUrl('dominevo://landing/viewer?t=camera%3A101&hub=https%3A%2F%2Fevil.test', known),
+    ).toEqual({ kind: 'in-app', path: '/landing/viewer?t=camera%3A101' })
+  })
+
+  it('a landing link cannot climb out of its family or smuggle a separator', () => {
+    for (const url of [
+      'dominevo://landing/../settings',
+      'dominevo://landing/%2e%2e/settings',
+      'dominevo://landing%2fx/viewer',
+      'https://viewer.dominevo.app/landing/..%5csettings',
+      'https://viewer.dominevo.app/landingx/viewer',
+    ]) {
+      expect(routing.classifyNotificationUrl(url).kind, url).toBe('ignore')
+    }
+  })
+
   it('anything that is not a web or own-scheme link is ignored', () => {
     for (const url of ['javascript:alert(1)', 'file:///etc/passwd', 'tel://5551234', 'not a url', '']) {
       expect(routing.classifyNotificationUrl(url).kind, url).toBe('ignore')

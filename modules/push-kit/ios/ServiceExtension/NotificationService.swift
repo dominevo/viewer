@@ -197,9 +197,8 @@ final class NotificationService: UNNotificationServiceExtension {
     for dropped in built.dropped {
       log.warning("an action was not shown", ["type": dropped.type.rawValue, "reason": dropped.reason])
     }
-    if let tap = payload.tapAction, case .navigate(let destination) = tap.resolve(hasToken: false) {
-      content.userInfo[PushKitUserInfo.tapURL] = destination
-    }
+    let scheme = Bundle.main.object(forInfoDictionaryKey: WidgetDeepLink.schemeKey) as? String ?? ""
+    if let destination = payload.tapDestination(scheme: scheme) { content.userInfo[PushKitUserInfo.tapURL] = destination }
     if let icon = payload.openIcon { content.userInfo[PushKitUserInfo.openIcon] = icon }
     let hasButtons = built.category != nil
     let center = UNUserNotificationCenter.current()

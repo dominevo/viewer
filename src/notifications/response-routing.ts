@@ -26,7 +26,9 @@ export const OWN_SCHEMES: readonly string[] = ['dominevo', 'dominevo.dev']
 
 /**
  * Route families a notification-originated link may open: the ones the hub mints
- * (`viewer-link-url.ts`: camera, events, notifications) plus read-only media and grids. A payload
+ * (`viewer-link-url.ts`: camera, events, notifications) plus read-only media and grids, and the shell's
+ * landing (`/landing/<app>?t=<kind>:<value>`, what a sealed `open` becomes): the shell resolves it against
+ * the hub's own app list and opens the app without a target when it cannot land it. A payload
  * must never reach pairing, add-server, enrolment, sign-in, account or settings.
  */
 export const NOTIFICATION_ROUTE_FAMILIES: readonly string[] = [
@@ -37,6 +39,7 @@ export const NOTIFICATION_ROUTE_FAMILIES: readonly string[] = [
   '/grid',
   '/grids',
   '/wall',
+  '/landing',
 ]
 
 /** Whether an origin is a hub this app already has saved. */

@@ -77,3 +77,58 @@ struct OpenAppPayloadTests {
     #expect(kept.tapAction?.type == .navigate)
   }
 }
+
+struct OpenDestinationTests {
+  private func payload(_ extra: [String: Any]) throws -> PushPayload {
+    try PushPayload.parse(userInfo: ["tit": "T"].merging(extra) { $1 }) { _ in Data() }
+  }
+
+  private let tap: [String: Any] = ["type": "navigate", "value": "https://viewer.example.com/camera/7"]
+
+  @Test func bothVariantsAreReadAndAnythingElseIsAbsent() {
+    #expect(OpenAppButton.destination(inPayload: ["app": "viewer", "target": "camera:101@1766400000000", "icon": "camera"])
+      == .landing(app: "viewer", target: "camera:101@1766400000000"))
+    #expect(OpenAppButton.destination(inPayload: ["url": "https://example.com/x"]) == .url("https://example.com/x"))
+    #expect(OpenAppButton.destination(inPayload: nil) == nil)
+    #expect(OpenAppButton.destination(inPayload: ["app": "viewer"]) == nil)
+    #expect(OpenAppButton.destination(inPayload: ["target": "camera:1"]) == nil)
+    #expect(OpenAppButton.destination(inPayload: ["url": 7]) == nil)
+  }
+
+  @Test func anAppOpensTheShellLandingLinkWithTheTargetEncoded() {
+    let link = OpenAppButton.link(for: .landing(app: "viewer", target: "camera:101@1766400000000"), hub: nil, scheme: "dominevo")
+    #expect(link == "dominevo://landing/viewer?t=camera%3A101@1766400000000")
+    #expect(OpenAppButton.link(for: .landing(app: "notifications", target: "delivery:abc"), hub: nil, scheme: "") == "dominevo://landing/notifications?t=delivery%3Aabc")
+  }
+
+  @Test func theHubTravelsWithALandingSoANonActiveHubStillOffersTheSwitch() {
+    let link = OpenAppButton.link(for: .landing(app: "viewer", target: "camera:101"), hub: "https://hub.example.com", scheme: "dominevo")
+    #expect(link == "dominevo://landing/viewer?t=camera%3A101&hub=https%3A%2F%2Fhub.example.com")
+  }
+
+  @Test func aUrlIsHandedOverAsItIs() {
+    #expect(OpenAppButton.link(for: .url("https://example.com/x?hub=https%3A%2F%2Fhub.example.com"), hub: "https://other.example.com", scheme: "dominevo")
+      == "https://example.com/x?hub=https%3A%2F%2Fhub.example.com")
+  }
+
+  @Test func aLandingThatCannotBeBuiltIsNoLink() {
+    #expect(OpenAppButton.link(for: .landing(app: "a/b", target: "camera:1"), hub: nil, scheme: "dominevo") == nil)
+    #expect(OpenAppButton.link(for: .landing(app: "viewer", target: "nokind"), hub: nil, scheme: "dominevo") == nil)
+    #expect(OpenAppButton.link(for: .landing(app: "..", target: "camera:1"), hub: nil, scheme: "dominevo") == nil)
+  }
+
+  @Test func openIsTheDefaultActionAndTapIsTheFallback() throws {
+    let open: [String: Any] = ["app": "viewer", "target": "camera:101"]
+    #expect(try payload(["open": open, "tap": tap]).tapDestination(scheme: "dominevo") == "dominevo://landing/viewer?t=camera%3A101")
+    #expect(try payload(["open": ["url": "https://example.com/x"], "tap": tap]).tapDestination(scheme: "dominevo") == "https://example.com/x")
+    #expect(try payload(["tap": tap]).tapDestination(scheme: "dominevo") == "https://viewer.example.com/camera/7")
+    #expect(try payload(["open": 5, "tap": tap]).tapDestination(scheme: "dominevo") == "https://viewer.example.com/camera/7")
+    #expect(try payload(["open": ["app": "viewer", "target": "nokind"], "tap": tap]).tapDestination(scheme: "dominevo") == "https://viewer.example.com/camera/7")
+    #expect(try payload([:]).tapDestination(scheme: "dominevo") == nil)
+  }
+
+  @Test func theLandingCarriesTheHubTheSealedPayloadNames() throws {
+    let parsed = try payload(["open": ["app": "viewer", "target": "camera:101"], "h": "https://hub.example.com"])
+    #expect(parsed.tapDestination(scheme: "dominevo") == "dominevo://landing/viewer?t=camera%3A101&hub=https%3A%2F%2Fhub.example.com")
+  }
+}
