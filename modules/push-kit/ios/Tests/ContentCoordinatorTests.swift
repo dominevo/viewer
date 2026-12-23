@@ -84,6 +84,25 @@ final class ContentCoordinatorTests: XCTestCase {
     XCTAssertEqual(lines(), [Line(message: "content shown", reason: nil, delivery: ref, clipped: true, ms: 200)])
   }
 
+  func testAChangedClippedFlagIsLoggedOnceWhenItChanges() throws {
+    let (coordinator, transport, clock, lines, _) = make()
+    coordinator.start(path: path, credentials: credentials, supported: true)
+    transport.answer(0, 200, try body())
+    coordinator.drawn(clipped: false)
+    coordinator.drawn(clipped: false)
+    clock.advance(ms: 50)
+    coordinator.drawn(clipped: true)
+    coordinator.drawn(clipped: true)
+    coordinator.drawn(clipped: false)
+    XCTAssertEqual(
+      lines().map { [$0.message, "\($0.clipped ?? false)"] },
+      [["content shown", "false"], ["content resized", "true"], ["content resized", "false"]])
+    coordinator.start(path: path, credentials: credentials, supported: true)
+    transport.answer(1, 200, try body())
+    coordinator.drawn(clipped: false)
+    XCTAssertEqual(lines().last?.message, "content shown", "a new read reports afresh")
+  }
+
   func testDrawnBeforeTheAnswerOrAfterAReplacementLogsNothing() throws {
     let (coordinator, transport, _, lines, _) = make()
     coordinator.start(path: path, credentials: credentials, supported: true)

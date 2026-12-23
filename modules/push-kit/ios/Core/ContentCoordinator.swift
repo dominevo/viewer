@@ -29,7 +29,8 @@ public final class ContentCoordinator {
   private let onMain: (@escaping () -> Void) -> Void
   private var delivery = ""
   private var startedAt = Date()
-  private var drawnReported = false
+  /// What the last report said: nil until the area is drawn, then the clipped flag it had.
+  private var reportedClipped: Bool?
 
   /// The display changed (an answer arrived): the layout may have.
   public var onChange: (() -> Void)?
@@ -57,7 +58,7 @@ public final class ContentCoordinator {
   public func start(
     path: String?, credentials: ApiCredentials?, supported: Bool, onCredentialRefused: CredentialRefusedHandler? = nil
   ) {
-    drawnReported = false
+    reportedClipped = nil
     startedAt = now()
     delivery = path.flatMap { NotificationContentClient.segments(of: $0)?[1] } ?? ""
     guard supported, let path else {
@@ -79,14 +80,16 @@ public final class ContentCoordinator {
   /// The notification on screen was replaced or went away: a read in flight is stale and the area is released.
   public func replaced() {
     load.replaced()
-    drawnReported = true
+    reportedClipped = nil
   }
 
-  /// The host drew the area (called by whoever measured it): the one line of a shown outcome. Once per read.
+  /// The host drew the area, and again after each measure (called by whoever measured it): the first call of a read is the
+  /// shown outcome; a later one is logged only when the clipped flag changed (a text size change while open).
   public func drawn(clipped: Bool) {
-    guard case .shown = load.phase, !drawnReported else { return }
-    drawnReported = true
-    log("content shown", ["delivery": delivery, "clipped": clipped, "ms": elapsedMs()])
+    guard case .shown = load.phase, reportedClipped != clipped else { return }
+    let first = reportedClipped == nil
+    reportedClipped = clipped
+    log(first ? "content shown" : "content resized", ["delivery": delivery, "clipped": clipped, "ms": elapsedMs()])
   }
 
   private func finish(_ ticket: NotificationContentLoad.Ticket, _ result: Result<NotificationContent, ContentRefusal>) {

@@ -63,6 +63,39 @@ public enum NotificationContentLimits {
     return wanted > maxHeight ? Fit(points: maxHeight, clipped: true) : Fit(points: wanted, clipped: false)
   }
 
+  /// The text scale an area is drawn at, and the height it takes there: one value for the size, the placement and the zoom.
+  public struct ScaleFit: Equatable, Sendable {
+    public let scale: Double
+    public let points: Double
+    /// The area is cut at the cap even at the lowest scale.
+    public let clipped: Bool
+    public init(scale: Double, points: Double, clipped: Bool) {
+      self.scale = scale
+      self.points = points
+      self.clipped = clipped
+    }
+  }
+
+  /// How many steps lie between the user's scale and the floor of 1: the search tries at most `scaleSteps + 1` scales.
+  public static let scaleSteps = 8
+
+  /// The user's text scale, lowered to the largest step at which the whole area fits `maxHeight`, never below 1. `measure`
+  /// is the natural height of the area at a scale, laid out at the notification's width over that scale (text wraps, so the
+  /// height is not proportional). Only an area too tall even at 1 is clipped, at the cap.
+  public static func fit(userScale: Double, measure: (Double) -> Double) -> ScaleFit {
+    let start = textScale(userScale)
+    let floor = min(1, start)
+    let steps = start > floor ? scaleSteps : 0
+    var last = ScaleFit(scale: floor, points: 0, clipped: false)
+    for index in 0...steps {
+      let scale = index == steps ? floor : start - (start - floor) * Double(index) / Double(steps)
+      let result = height(natural: measure(scale), scale: scale)
+      last = ScaleFit(scale: scale, points: result.points, clipped: result.clipped)
+      if !result.clipped { return last }
+    }
+    return last
+  }
+
   /// The Dynamic Type factor the host zooms the drawn tree by: never below 1, never above `maxTextScale`; a factor that is
   /// not a number is the unscaled one.
   public static func textScale(_ factor: Double) -> Double {

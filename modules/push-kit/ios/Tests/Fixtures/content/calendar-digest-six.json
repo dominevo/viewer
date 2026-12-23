@@ -1,0 +1,136 @@
+{
+  "v": 1,
+  "minRenderer": 1,
+  "tree": {
+    "kind": "column",
+    "space": "none",
+    "pad": "l",
+    "children": [
+      {
+        "kind": "list",
+        "of": "digest.items",
+        "axis": "column",
+        "space": "m",
+        "limit": 6,
+        "item": {
+          "kind": "row",
+          "space": "m",
+          "align": "center",
+          "children": [
+            {
+              "kind": "column",
+              "fillBind": "$.color",
+              "shape": "circle",
+              "pad": "s",
+              "children": []
+            },
+            {
+              "kind": "text",
+              "bind": "$.title",
+              "size": "m",
+              "grow": true
+            },
+            {
+              "kind": "text",
+              "bind": "$.when",
+              "size": "s",
+              "ink": "muted"
+            }
+          ]
+        },
+        "divided": true
+      }
+    ]
+  },
+  "data": {
+    "records": {},
+    "collections": {
+      "digest.items": [
+        {
+          "title": {
+            "t": "text",
+            "v": "Recycling pickup"
+          },
+          "when": {
+            "t": "text",
+            "v": "all day"
+          },
+          "color": {
+            "t": "color",
+            "v": "#4ade80"
+          }
+        },
+        {
+          "title": {
+            "t": "text",
+            "v": "Dentist"
+          },
+          "when": {
+            "t": "text",
+            "v": "10:00"
+          },
+          "color": {
+            "t": "color",
+            "v": "#60a5fa"
+          }
+        },
+        {
+          "title": {
+            "t": "text",
+            "v": "Team meeting"
+          },
+          "when": {
+            "t": "text",
+            "v": "15:30"
+          },
+          "color": {
+            "t": "color",
+            "v": "#c084fc"
+          }
+        },
+        {
+          "title": {
+            "t": "text",
+            "v": "Family dinner at the lake house"
+          },
+          "when": {
+            "t": "text",
+            "v": "18:00"
+          },
+          "color": {
+            "t": "color",
+            "v": "#fb923c"
+          }
+        },
+        {
+          "title": {
+            "t": "text",
+            "v": "Parent teacher conference"
+          },
+          "when": {
+            "t": "text",
+            "v": "19:15"
+          },
+          "color": {
+            "t": "color",
+            "v": "#f43f5e"
+          }
+        },
+        {
+          "title": {
+            "t": "text",
+            "v": "Evening run"
+          },
+          "when": {
+            "t": "text",
+            "v": "20:30"
+          },
+          "color": {
+            "t": "color",
+            "v": "#facc15"
+          }
+        }
+      ]
+    }
+  }
+}

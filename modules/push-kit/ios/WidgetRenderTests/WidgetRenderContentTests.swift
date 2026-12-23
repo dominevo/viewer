@@ -29,7 +29,8 @@ private struct Notification: View {
   var direction: LayoutDirection = .leftToRight
 
   var body: some View {
-    NotificationContentView(draw: draw)
+    NotificationContentView(
+      draw: draw, fit: NotificationContentFitter.fit(draw: draw, width: Double(notificationWidth), typeSize: type))
       .padding(14)
       .frame(width: notificationWidth + 28)
       .background((scheme == .light ? PaletteScheme.light : PaletteScheme.dark).palette.surface.swiftUI)
@@ -46,6 +47,27 @@ private func height(_ view: some View) -> CGFloat {
   return CGFloat(renderer.cgImage?.height ?? 0)
 }
 
+/// How many pixels of `hex` (within 3 per channel) the picture holds: a row's colour dot is drawn whole or it is not.
+private func pixels(of hex: String, in image: CGImage) -> Int {
+  let width = image.width
+  let height = image.height
+  var data = [UInt8](repeating: 0, count: width * height * 4)
+  guard
+    let context = CGContext(
+      data: &data, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+  else { return 0 }
+  context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+  let value = UInt32(hex.dropFirst(), radix: 16) ?? 0
+  let want = [Int((value >> 16) & 255), Int((value >> 8) & 255), Int(value & 255)]
+  var count = 0
+  for offset in stride(from: 0, to: data.count, by: 4)
+  where (0..<3).allSatisfy({ abs(Int(data[offset + $0]) - want[$0]) <= 3 }) { count += 1 }
+  return count
+}
+
+private let sixDots = ["#4ade80", "#60a5fa", "#c084fc", "#fb923c", "#f43f5e", "#facc15"]
+
 @Suite("Notification content render")
 struct WidgetRenderContentTests {
   @Test("every fixture has a height, and it never passes the cap")
@@ -59,14 +81,61 @@ struct WidgetRenderContentTests {
     }
   }
 
-  @Test("a larger text size makes the area taller, and the cap still holds")
+  @Test("a short event keeps the user's full large text scale")
   @MainActor
-  func largeTextGrowsTheAreaUntilTheCap() throws {
+  func aShortEventKeepsTheFullScale() throws {
     let draw = try content("calendar-timed").draw(locale: Locale(identifier: "en_US"), languages: ["en"])
     let normal = height(Notification(draw: draw, scheme: .light))
     let large = height(Notification(draw: draw, scheme: .light, type: .accessibility3))
+    let fit = NotificationContentFitter.fit(draw: draw, width: Double(notificationWidth), typeSize: .accessibility3)
+    #expect(fit.scale == NotificationContentLimits.textScale(NotificationContentFitter.factor(.accessibility3)), "not lowered")
+    #expect(!fit.clipped)
     #expect(large > normal * 1.2, "the zoom follows the text size: \(normal) -> \(large)")
-    #expect(large - 28 <= NotificationContentLimits.maxHeight)
+    #expect(abs(large - 28 - CGFloat(fit.points)) < 1, "the area is exactly what the fit says")
+  }
+
+  @Test("a long digest lowers the scale to fit the cap instead of losing rows")
+  @MainActor
+  func aLongDigestLowersTheScale() throws {
+    let draw = try content("calendar-digest-six").draw(locale: Locale(identifier: "en_US"), languages: ["en"])
+    let full = NotificationContentLimits.textScale(NotificationContentFitter.factor(.accessibility5))
+    let fit = NotificationContentFitter.fit(draw: draw, width: Double(notificationWidth), typeSize: .accessibility5)
+    #expect(fit.scale < full, "lowered from \(full) to \(fit.scale)")
+    #expect(fit.scale >= 1)
+    #expect(!fit.clipped)
+    #expect(fit.points <= NotificationContentLimits.maxHeight)
+    let asked = NotificationContentFitter.fit(draw: draw, width: Double(notificationWidth), typeSize: .large)
+    #expect(asked.scale == 1 && !asked.clipped, "the default size is never lowered")
+  }
+
+  /// The area is cut at the cap only when the content does not fit even at the floor scale: the six-row digest at the
+  /// largest sizes shrinks instead of losing rows, so every row's dot is whole (the same pixel count as the first).
+  @Test("a six-row digest keeps all its rows at every text size", arguments: [DynamicTypeSize.large, .accessibility3, .accessibility5])
+  @MainActor
+  func sixRowsAreNeverCut(type: DynamicTypeSize) throws {
+    let draw = try content("calendar-digest-six").draw(locale: Locale(identifier: "en_US"), languages: ["en"])
+    let renderer = ImageRenderer(content: Notification(draw: draw, scheme: .dark, type: type))
+    renderer.scale = 2
+    let image = try #require(renderer.cgImage)
+    #expect(CGFloat(image.height) / 2 - 28 <= NotificationContentLimits.maxHeight + 0.5)
+    let counts = sixDots.map { pixels(of: $0, in: image) }
+    let first = try #require(counts.first)
+    #expect(first > 20, "the dots are drawn: \(counts)")
+    for (index, count) in counts.enumerated() {
+      #expect(abs(count - first) * 20 <= first, "row \(index + 1) is whole at \(type): \(counts)")
+    }
+  }
+
+  @Test("the six-row digest renders to PNGs", .enabled(if: ProcessInfo.processInfo.environment["WIDGET_RENDER_OUT"] != nil))
+  @MainActor
+  func renderSixRows() throws {
+    guard let path = ProcessInfo.processInfo.environment["WIDGET_RENDER_OUT"] else { return }
+    let directory = URL(fileURLWithPath: path, isDirectory: true)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let draw = try content("calendar-digest-six").draw(locale: Locale(identifier: "en_US"), languages: ["en"])
+    for (word, type) in [("default", DynamicTypeSize.large), ("accessibility3", .accessibility3), ("accessibility5", .accessibility5)] {
+      try writePNG(Notification(draw: draw, scheme: .dark, type: type), to: directory.appendingPathComponent("six-\(word)-dark.png"))
+    }
   }
 
   @Test("the fixtures render to PNGs, light, dark and large text", .enabled(if: ProcessInfo.processInfo.environment["WIDGET_RENDER_OUT"] != nil))

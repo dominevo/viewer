@@ -7,6 +7,7 @@ import UIKit
 final class ContentSlot: UIView {
   private var host: UIViewController?
   private var measure: ((CGFloat) -> CGFloat)?
+  private var clipped: (() -> Bool)?
 
   /// The light/dark appearance or the text size changed: the area redraws itself, its height may have changed.
   var onTraitChange: (() -> Void)?
@@ -31,6 +32,7 @@ final class ContentSlot: UIView {
     hosting.didMove(toParent: parent)
     host = hosting
     measure = { [weak hosting] width in hosting?.height(for: width) ?? 0 }
+    clipped = { [weak hosting] in hosting?.isClipped ?? false }
     return true
   }
 
@@ -43,14 +45,15 @@ final class ContentSlot: UIView {
     }
     host = nil
     measure = nil
+    clipped = nil
     isHidden = true
   }
 
   /// The height the area takes at `width`, already capped; 0 when nothing is drawn.
   func height(forWidth width: CGFloat) -> CGFloat { measure?(width) ?? 0 }
 
-  /// Whether `height` is the cap: the area was cut.
-  static func isClipped(_ height: CGFloat) -> Bool { Double(height) >= NotificationContentLimits.maxHeight }
+  /// The area was cut at the cap in the last measure (even at the lowest text scale); the fit says so, nothing derives it.
+  var isClipped: Bool { clipped?() ?? false }
 
   override func traitCollectionDidChange(_ previous: UITraitCollection?) {
     super.traitCollectionDidChange(previous)

@@ -217,6 +217,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     if reviewCanvasHeight?.constant != canvasHeight { reviewCanvasHeight?.constant = canvasHeight }
     let areaHeight = contentSlot.isShowing ? contentSlot.height(forWidth: width) : 0
     contentSlot.isHidden = areaHeight <= 0
+    // Measured once per width and text size (the host keeps it); the coordinator logs the first and any change of the flag.
+    if areaHeight > 0 { contentRead?.drawn(clipped: contentSlot.isClipped) }
     if contentHeight?.constant != areaHeight { contentHeight?.constant = areaHeight }
     let barHeight = review?.isReady == true ? reviewBar.height(forWidth: width) : 0
     reviewBar.isHidden = review?.isReady != true
@@ -255,8 +257,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
 
   /// The content coordinator answered: the area is drawn when there is one, and the slot is empty on every other outcome.
   private func contentChanged() {
-    if case .shown(let area)? = contentRead?.display, contentSlot.show(area, in: self) {
-      contentRead?.drawn(clipped: ContentSlot.isClipped(contentSlot.height(forWidth: layoutWidth)))
+    if case .shown(let area)? = contentRead?.display {
+      contentSlot.show(area, in: self)
     } else {
       contentSlot.clear()
     }
