@@ -170,6 +170,8 @@ import { useTimelineActivity } from '../../../data/use-timeline-activity.js'
 import { clusterCardHeight } from './cluster-frame-box.js'
 import { memberSeekMs } from './cluster-members.js'
 import { type ObjectEvent, type PositionedCluster } from './event-cluster.js'
+import { isUnconfirmed } from '../../../../shared/events/events-discard.js'
+import { useEventsFilterStore } from '../../../store/events-filter-store.js'
 import { placeCards } from './core/timeline-placement.js'
 import {
   clipEndByCardId,
@@ -971,13 +973,15 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
     () => expandSelectionToServerClasses(classFilter, classToMacro),
     [classFilter, classToMacro],
   )
+  const showUnconfirmed = useEventsFilterStore((s) => s.filter.showUnconfirmed)
+  const setShowUnconfirmed = useEventsFilterStore((s) => s.setShowUnconfirmed)
   const tracksQuery = useDeviceTracks(
     scopeIds,
     timelineFromMs,
     dayWindow.to,
     timelineReady,
     zoneRect,
-    { pollLive: props.mode === 'live', classes: serverClasses },
+    { pollLive: props.mode === 'live', classes: serverClasses, showUnconfirmed },
   )
   const deviceTracks = tracksQuery.data ?? EMPTY_TRACKS
   // An unread day and a quiet camera used to be the same picture. `listTracks`
@@ -1525,7 +1529,9 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
         reason: null,
       },
       events: {
-        failed: tracksQuery.isError,
+        // A failed unconfirmed read is a fault of the events list too: it is
+        // never allowed to read as "nothing was discarded".
+        failed: tracksQuery.isError || tracksQuery.discardedFailed,
         fetching: tracksQuery.isFetching,
         reason: null,
       },
@@ -1534,7 +1540,7 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
       streamFailed, streamFetching, streamReason,
       coverageQuery.isError, coverageQuery.isFetching,
       activityQuery.failed, activityQuery.fetching,
-      tracksQuery.isError, tracksQuery.isFetching,
+      tracksQuery.isError, tracksQuery.discardedFailed, tracksQuery.isFetching,
     ],
   )
 
@@ -2124,7 +2130,8 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
   const showDetections = filterAll || filter.has('motion')
   const showAudioActivity = filterAll || filter.has('audio')
   const dayDetections = useMemo(
-    () => (showDetections ? filteredEvents : []),
+    // An unconfirmed detection has no segment on the time bar.
+    () => (showDetections ? filteredEvents.filter((e) => !isUnconfirmed(e)) : []),
     [showDetections, filteredEvents],
   )
 
@@ -2296,6 +2303,8 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
                   onSetClasses: activityFilter.onSetClasses,
                   onReset: activityFilter.onReset,
                   eventKinds: activityFilter.eventKinds,
+                  showUnconfirmed,
+                  onToggleUnconfirmed: setShowUnconfirmed,
                 },
               }}
               dateBinding={{

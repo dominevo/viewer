@@ -27,6 +27,7 @@ import {
   macroOf,
 } from './events-taxonomy'
 import type { EventsAttribute } from './events-share-url'
+import { parseDiscard, type DiscardView } from './events-discard'
 import { foldSearchText, searchVariants } from './search-normalize'
 
 /** Shared empty map — a caller with no taxonomy still filters on exact ids. */
@@ -139,6 +140,8 @@ export interface EventsTrackRow {
   readonly retrainStatus?: 'none' | 'staging' | 'trained'
   /** Stamped by the host after fetch — this client already analyzed the track. */
   readonly reviewed?: boolean
+  /** Present ONLY on an unconfirmed (discarded) detection — see `isUnconfirmed`. */
+  readonly discard?: DiscardView
 }
 
 /** Which operator-flag chips are on. All-off = no narrowing. Several-on = OR. */
@@ -261,6 +264,7 @@ export function toEventsTrackRow(
   const producingDeviceName = nonEmptyString(raw.producingDeviceName)
   const source = nonEmptyString(raw.source)
   const classes = stringArray(raw.classes)
+  const discard = parseDiscard(raw)
 
   return {
     trackId,
@@ -299,6 +303,7 @@ export function toEventsTrackRow(
       ? { hasUnassignedFace: true }
       : {}),
     ...(isAttributedTo(raw.subLabelMeta, PLATE_LABEL_STEP_IDS) ? { hasPlate: true } : {}),
+    ...(discard !== undefined ? { discard } : {}),
     ...(raw.debug === true ? { debug: true } : {}),
     ...(raw.markForTrain === true ? { markForTrain: true } : {}),
     ...(raw.favourited === true ? { favourited: true } : {}),

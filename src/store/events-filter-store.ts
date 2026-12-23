@@ -99,6 +99,9 @@ export interface EventsFilter {
   /** Parked (stationary-promoted) rows. Default off — they live on the
    *  registry, not in the passage feed. */
   readonly showStationary: boolean
+  /** Detections the pipeline discarded as too uncertain. Default off; the
+   *  notified ones are always shown. */
+  readonly showUnconfirmed: boolean
 }
 
 export const DEFAULTS: EventsFilter = Object.freeze({
@@ -110,6 +113,7 @@ export const DEFAULTS: EventsFilter = Object.freeze({
   filterTrain: false,
   filterFavourited: false,
   showStationary: false,
+  showUnconfirmed: false,
 })
 
 /**
@@ -153,6 +157,7 @@ export type EventsFilterLevel = 'account' | 'device' | 'ephemeral'
 /** Where each field lives. Exhaustive by type: a new field needs a decision. */
 export const EVENTS_FILTER_LEVELS: Readonly<Record<keyof EventsFilter, EventsFilterLevel>> = {
   showStationary: 'account',
+  showUnconfirmed: 'account',
   cameraIds: 'device',
   classes: 'device',
   attributes: 'device',
@@ -214,11 +219,11 @@ export function pruneEventsCameras(filter: EventsFilter, known: ReadonlySet<numb
 }
 
 /** The persisted (account) part of the filter. */
-export type EventsViewPrefs = Pick<EventsFilter, 'showStationary'>
+export type EventsViewPrefs = Pick<EventsFilter, 'showStationary' | 'showUnconfirmed'>
 
 /** The account part of a filter, as it is stored and synced. */
 export function eventsViewPrefsOf(filter: EventsFilter): EventsViewPrefs {
-  return { showStationary: filter.showStationary }
+  return { showStationary: filter.showStationary, showUnconfirmed: filter.showUnconfirmed }
 }
 
 /** A stored (or synced) value read as the account part; the rest is default. */
@@ -282,6 +287,7 @@ export function parseFilter(raw: unknown): EventsFilter {
     filterTrain: raw['filterTrain'] === true || legacyAll,
     filterFavourited: raw['filterFavourited'] === true || legacyAll,
     showStationary: raw['showStationary'] === true,
+    showUnconfirmed: raw['showUnconfirmed'] === true,
   }
 }
 
@@ -307,6 +313,7 @@ interface EventsFilterState {
   setFilterTrain: (on: boolean) => void
   setFilterFavourited: (on: boolean) => void
   setShowStationary: (on: boolean) => void
+  setShowUnconfirmed: (on: boolean) => void
   /** Back to the default preset — stored as ABSENT, re-resolved every read. */
   useDefaultClasses: () => void
   reset: () => void
@@ -399,6 +406,10 @@ export const useEventsFilterStore = create<EventsFilterState>((set, get) => ({
   },
   setShowStationary: (on) => {
     const filter = { ...get().filter, showStationary: on }
+    set({ filter }); persist(filter)
+  },
+  setShowUnconfirmed: (on) => {
+    const filter = { ...get().filter, showUnconfirmed: on }
     set({ filter }); persist(filter)
   },
   // Back to the defaults, both halves written as such — parked rows included,

@@ -38,9 +38,11 @@ describe('memory-only fields', () => {
     s.setLabel('MARK-memory-only')
     s.setFilterDebug(true)
     s.setShowStationary(true)
+    s.setShowUnconfirmed(true)
     await Promise.resolve()
     expect(await disk(scopedStorageKey(EVENTS_FILTER_STORAGE_KEY, 'hub-a'))).toEqual({
       showStationary: true,
+      showUnconfirmed: true,
       v: 2,
     })
     const device = await disk(scopedStorageKey(EVENTS_FILTER_DEVICE_STORAGE_KEY, 'hub-a'))

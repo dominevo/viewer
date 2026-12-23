@@ -36,6 +36,9 @@ import { RADIUS, SPACING, TABULAR } from '../../../theme/tokens.js'
 import { useKindPaint } from '../../../../shared/palette.js'
 import { EventThumb } from './EventThumb.js'
 import { ClusterPill } from './ClusterPill.js'
+import { UnconfirmedBadge, UnconfirmedSide } from '../../events/UnconfirmedMarks.js'
+import { isUnconfirmed } from '../../../../shared/events/events-discard.js'
+import { discardBadgeText } from '../../events/UnconfirmedMarks.js'
 import { ClipRowProgress } from './ClipRowProgress.js'
 import type { ClipRowPlayback } from '../../../clips/clip-row-playback.js'
 import { useEventKindResolver } from '../../../data/use-event-kind-resolver.js'
@@ -402,7 +405,7 @@ export const ClusterCard = memo(function ClusterCard({
           {clipLabel ?? formatHHMM(lead.timestamp)}
         </Text>
         <Text numberOfLines={1} ellipsizeMode="tail" style={[styles.denseWhat, { color: colors.foreground }]}>
-          {caption + more}
+          {(isUnconfirmed(shown) ? `${caption} · ${discardBadgeText(t, shown.discard)}` : caption) + more}
         </Text>
         <Text numberOfLines={1} ellipsizeMode="tail" style={[styles.denseCamera, { color: colors.foregroundMuted }]}>
           {cameraName}
@@ -448,7 +451,8 @@ export const ClusterCard = memo(function ClusterCard({
         width={itemWidth}
         height={paging ? CLUSTER_PANEL_ITEM_HEIGHT : clipThumbHeight + CLUSTER_CLIP_CAPTION_HEIGHT}
         centred={!paging}
-        holdEnabled={paging && (holdMenu || onLongPressEntry !== undefined)}
+        // The hold menu offers share / favourite / mark on a CONFIRMED track; none of it exists for an unconfirmed one.
+        holdEnabled={paging && !isUnconfirmed(event) && (holdMenu || onLongPressEntry !== undefined)}
         {...(onLongPressEntry === undefined ? {} : { onHold: () => onLongPressEntry(event) })}
         accessibilityLabel={`${formatHHMM(event.timestamp)} ${caption}`}
         selected={active}
@@ -467,10 +471,21 @@ export const ClusterCard = memo(function ClusterCard({
             borderColor: pillBorderColor[
               clusterPillBorder({ framed: clusterCardFrame({ paging, selected, playing, active }).pill, flat })
             ],
+            // Unconfirmed: the class border is DASHED, the thumbnail muted.
+            ...(isUnconfirmed(event) ? { borderStyle: 'dashed' as const } : {}),
           },
         ]}
       >
-        {renderThumb({ event, width: itemWidth, height: clipThumbHeight })}
+        {isUnconfirmed(event) ? (
+          <View style={styles.mutedThumb}>{renderThumb({ event, width: itemWidth, height: clipThumbHeight })}</View>
+        ) : (
+          renderThumb({ event, width: itemWidth, height: clipThumbHeight })
+        )}
+        {isUnconfirmed(event) ? (
+          <View style={styles.badgeSlot}>
+            <UnconfirmedBadge discard={event.discard} />
+          </View>
+        ) : null}
         <View style={[styles.caption, { backgroundColor: colors.background + 'E6' }]}>
           <View style={[styles.dot, { backgroundColor: accent }]} />
           <Text
@@ -511,7 +526,15 @@ export const ClusterCard = memo(function ClusterCard({
         },
       ]}
     >
-      {paging ? (
+      {paging && events.length === 1 && isUnconfirmed(events[0]!) ? (
+        // ONE unconfirmed event: the card has the room, so the verdict sits
+        // beside the thumbnail instead of behind a tap. Several events: the
+        // badge on each thumbnail is all there is.
+        <View style={styles.singleRow}>
+          {renderPill(events[0]!, 0, selectedIndex === 0)}
+          <UnconfirmedSide discard={events[0]!.discard} />
+        </View>
+      ) : paging ? (
         <FlatList
           horizontal
           data={events}
@@ -614,6 +637,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.md,
     paddingRight: 70,
   },
+  singleRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.md,
+    paddingHorizontal: SPACING.md,
+    paddingRight: 36,
+  },
+  mutedThumb: { position: 'absolute', top: 0, left: 0, right: 0, opacity: 0.55 },
+  badgeSlot: { position: 'absolute', top: SPACING.xs, left: SPACING.xs },
   clipBody: {
     flex: 1,
     alignItems: 'center',

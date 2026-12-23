@@ -64,6 +64,7 @@ describe('events-filter-store parseFilter', () => {
       filterTrain: false,
       filterFavourited: false,
       showStationary: false,
+      showUnconfirmed: false,
     })
   })
 
@@ -88,6 +89,7 @@ describe('events-filter-store parseFilter', () => {
       filterTrain: false,
       filterFavourited: false,
       showStationary: false,
+      showUnconfirmed: false,
     })
   })
 
@@ -121,6 +123,13 @@ describe('events-filter-store parseFilter', () => {
     expect(parseFilter({}).showStationary).toBe(false)
     expect(DEFAULTS.showStationary).toBe(false)
     expect(parseFilter({ showStationary: 'yes' }).showStationary).toBe(false)
+  })
+
+  it('showUnconfirmed defaults off and only an explicit true turns it on', () => {
+    expect(DEFAULTS.showUnconfirmed).toBe(false)
+    expect(parseFilter({}).showUnconfirmed).toBe(false)
+    expect(parseFilter({ showUnconfirmed: 'yes' }).showUnconfirmed).toBe(false)
+    expect(parseFilter({ showUnconfirmed: true }).showUnconfirmed).toBe(true)
   })
 
   it('accepts a stored showStationary true without turning the mark chips on', () => {

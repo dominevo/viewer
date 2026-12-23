@@ -34,6 +34,7 @@ import {
   type TimelineScope,
 } from '../components/camera/theater/timeline-scope-read.js'
 import { RECONCILE_MS } from './reconcile.js'
+import { mergeDiscardedTracks, useDiscardedTracks } from './use-discarded-tracks.js'
 import { toTrackSummary, type TrackSummary } from './track-events.js'
 import { notificationTextFields } from '../components/camera/theater/thumb-text.js'
 import type { ObjectEvent } from '../components/camera/theater/event-cluster.js'
@@ -207,6 +208,7 @@ export function trackToTimelineEvent(
       notificationSubtitle: track.notificationSubtitle,
       notificationBody: track.notificationBody,
     }),
+    ...(track.discard !== undefined ? { discard: track.discard } : {}),
     ...(track.audioLabels.length > 0 ? { audioLabels: track.audioLabels } : {}),
     ...(boxes.length > 0 ? { positionBoxes: boxes } : {}),
     ...(envelope !== null ? { normalizedEnvelope: envelope } : {}),
@@ -281,7 +283,7 @@ export async function collectTrackPages<T>(
   return { rows: out, hasMore: true, nextUntil: until }
 }
 
-function mapRawTrackRows(raw: unknown): { events: ObjectEvent[]; withEnvelope: number } {
+export function mapRawTrackRows(raw: unknown): { events: ObjectEvent[]; withEnvelope: number } {
   if (!Array.isArray(raw)) return { events: [], withEnvelope: 0 }
   const events: ObjectEvent[] = []
   let withEnvelope = 0
@@ -329,6 +331,7 @@ export function timelineEventToTrackSummary(
     zoneNames: [],
     audioLabels: ev.audioLabels !== undefined ? [...ev.audioLabels] : [],
     bestEventId: ev.id,
+    ...(ev.discard !== undefined ? { discard: ev.discard } : {}),
   }
 }
 
@@ -365,6 +368,8 @@ export function mergeDeviceTrackWindows(
 
 export interface DeviceTracksResult {
   readonly data: ObjectEvent[] | undefined
+  /** The unconfirmed read failed; the confirmed rows are unaffected. */
+  readonly discardedFailed: boolean
   readonly isError: boolean
   readonly isFetching: boolean
   readonly isLoading: boolean
@@ -619,9 +624,11 @@ export function useDeviceTracks(
      * filter — which is also what an unloaded macro map must produce.
      */
     readonly classes?: readonly string[] | null
+    /** The "Show unconfirmed" switch: asks for ALL discarded detections, not only the notified ones. */
+    readonly showUnconfirmed?: boolean
   } = {},
 ): DeviceTracksResult {
-  const { pollLive = true, classes = null } = opts
+  const { pollLive = true, classes = null, showUnconfirmed = false } = opts
   const { controller, state } = useConnection()
   const ask = planScopeAsk(scopeToIds(scope))
   const scoped = ask.asked.length > 1
@@ -764,6 +771,16 @@ export function useDeviceTracks(
     },
   })
 
+  const discarded = useDiscardedTracks(
+    ask.asked,
+    fromMs,
+    toMs,
+    ready,
+    showUnconfirmed,
+    classes,
+    pollLive && liveWindow,
+  )
+
   const historyEvents = useMemo(
     () => historyQuery.data?.pages.flatMap((page) => page.events),
     [historyQuery.data],
@@ -775,8 +792,16 @@ export function useDeviceTracks(
     if (hasMoreHistory && !isLoadingMoreHistory) void fetchNextHistoryPage()
   }, [hasMoreHistory, isLoadingMoreHistory, fetchNextHistoryPage])
 
+  const confirmed = mergeDeviceTrackWindows(historyEvents, tailQuery.data?.events)
+  const floorMs =
+    hasMoreHistory && confirmed !== undefined && confirmed.length > 0
+      ? confirmed.reduce((lo, e) => Math.min(lo, e.timestamp), Number.POSITIVE_INFINITY)
+      : null
+  const merged = mergeDiscardedTracks(confirmed, discarded.events, floorMs)
+
   return {
-    data: mergeDeviceTrackWindows(historyEvents, tailQuery.data?.events),
+    data: merged,
+    discardedFailed: discarded.failed,
     isError: historyQuery.isError || tailQuery.isError,
     isFetching: historyQuery.isFetching || tailQuery.isFetching,
     isLoading: historyQuery.isLoading || (liveWindow && tailQuery.isLoading),
@@ -785,7 +810,7 @@ export function useDeviceTracks(
       !historyQuery.isPlaceholderData &&
       (!liveWindow || (tailQuery.isSuccess && !tailQuery.isPlaceholderData)),
     refetch: async () => {
-      await Promise.all([historyQuery.refetch(), tailQuery.refetch()])
+      await Promise.all([historyQuery.refetch(), tailQuery.refetch(), discarded.refetch()])
     },
     hasMoreHistory,
     isLoadingMoreHistory,

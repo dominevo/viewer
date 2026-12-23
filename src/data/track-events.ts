@@ -14,6 +14,7 @@
  * `__tests__/track-events.spec.ts`.
  */
 import { notificationTextFields, type NotificationText } from '../components/camera/theater/thumb-text.js'
+import { parseDiscard, type DiscardView } from '../../shared/events/events-discard.js'
 import { parseTrackPlacement, type TrackPlacement } from './track-placement.js'
 
 // ─── Normalised track summary (feeds all 3 surfaces) ────────────────────────
@@ -125,6 +126,8 @@ export interface TrackSummary extends NotificationText {
   readonly openedPlacement?: TrackPlacement
   /** Where its last matched sighting was inferred. Absent ⇒ unknown. */
   readonly closedPlacement?: TrackPlacement
+  /** Present ONLY on an unconfirmed (discarded) detection — see `isUnconfirmed`. */
+  readonly discard?: DiscardView
 }
 
 /**
@@ -255,7 +258,13 @@ export function toTrackSummary(row: unknown, cameraName: string): TrackSummary |
     ...(typeof row.hasFace === 'boolean' ? { hasFace: row.hasFace } : {}),
     ...placementFields(row.openedPlacement, row.closedPlacement),
     ...notificationTextFields(row),
+    ...discardField(row),
   }
+}
+
+function discardField(row: unknown): Pick<TrackSummary, 'discard'> {
+  const discard = parseDiscard(row)
+  return discard === undefined ? {} : { discard }
 }
 
 /** The two placements, each spread only when the row names a node. */
@@ -302,6 +311,7 @@ export function trackSummaryFromRow(row: TrackRowFields): TrackSummary {
     ...(row.markForTrain === true ? { markForTrain: true } : {}),
     ...(row.debug === true ? { debug: true } : {}),
     ...(row.favourited === true ? { favourited: true } : {}),
+    ...(row.discard !== undefined ? { discard: row.discard } : {}),
   }
 }
 
@@ -310,7 +320,7 @@ export type TrackRowFields = Pick<
   TrackSummary,
   | 'trackId' | 'deviceId' | 'cameraName' | 'className' | 'label' | 'subLabel' | 'importance'
   | 'firstSeen' | 'lastSeen' | 'state' | 'active' | 'zonesVisited' | 'zoneNames' | 'audioLabels'
-  | 'bestEventId' | 'producingDeviceName' | 'markForTrain' | 'debug' | 'favourited'
+  | 'bestEventId' | 'producingDeviceName' | 'markForTrain' | 'debug' | 'favourited' | 'discard'
 > & { readonly classes: readonly string[] }
 
 // ─── Display labels ─────────────────────────────────────────────────────────

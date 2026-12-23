@@ -748,7 +748,8 @@
       "count_one": "{{count}} evento",
       "count_other": "{{count}} eventi",
       "countMore_one": "{{count}}+ evento",
-      "countMore_other": "{{count}}+ eventi"
+      "countMore_other": "{{count}}+ eventi",
+      "showUnconfirmed": "Mostra non confermati"
     },
     "settings": {
       "appIcon": "Icona dell'app",
@@ -5792,6 +5793,30 @@
       "decrease": "Diminuisci {{device}}",
       "increase": "Aumenta {{device}}",
       "actionFor": "{{action}}, {{device}}"
+    },
+    "discard": {
+      "filterTitle": "Mostra non confermati",
+      "filterHint": "Rilevamenti scartati perché troppo incerti. Quelli notificati si vedono sempre.",
+      "badge": "Non confermato",
+      "badgeShort": "Non conf.",
+      "notified": "Notificato",
+      "scoreOfBar": "{{score}}% su {{bar}}%",
+      "score": "{{score}}%",
+      "bar": "serviva {{bar}}%",
+      "reasonTitle": "Perché è stato scartato",
+      "scoreVsBar": "Punteggio {{score}}%, ne serviva {{bar}}%.",
+      "seenTimes": "Visto {{count}} volte in 10 minuti.",
+      "askTitle": "Era giusto scartarlo?",
+      "askHint": "La risposta aiuta a regolare le soglie.",
+      "wasReal": "Era vero",
+      "correctDiscard": "Scarto corretto",
+      "labelFailed": "Impossibile salvare la risposta",
+      "readFailed": "Non è stato possibile caricare i non confermati",
+      "reason": {
+        "scoredBelowThreshold": "Punteggio sotto la soglia",
+        "belowDetectorFloor": "Sotto il minimo del modello",
+        "unknown": "Scartato prima della conferma"
+      }
     }
   },
   "prototype": {

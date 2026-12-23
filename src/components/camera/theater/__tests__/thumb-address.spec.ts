@@ -19,6 +19,15 @@ describe('thumbMediaAddress — what a timeline thumb fetches', () => {
     })
   })
 
+  it('an unconfirmed detection is addressed under the discarded-track owner, never the track one', () => {
+    const ghost = { ...track, discard: { reason: 'x', notified: false, collapsedCount: 1 } }
+    expect(thumbMediaAddress(ghost, false)).toEqual({
+      kind: 'owner',
+      ownerType: 'discarded-track',
+      ownerId: 'tr-1',
+    })
+  })
+
   it('an explicit snapshot URL wins over every address', () => {
     expect(thumbMediaAddress(track, true)).toBeNull()
   })

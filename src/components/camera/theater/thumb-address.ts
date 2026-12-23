@@ -10,6 +10,7 @@
  */
 import type { MediaAddress } from '../../../data/use-event-media.js'
 import type { ObjectEvent } from './event-cluster.js'
+import { isUnconfirmed } from '../../../../shared/events/events-discard.js'
 
 /**
  * The address for `event`'s thumbnail, or null when there is nothing to fetch.
@@ -20,7 +21,13 @@ import type { ObjectEvent } from './event-cluster.js'
 export function thumbMediaAddress(event: ObjectEvent, hasSnapshot: boolean): MediaAddress | null {
   if (hasSnapshot) return null
   if (typeof event.trackId === 'string' && event.trackId.length > 0) {
-    return { kind: 'owner', ownerType: 'track', ownerId: event.trackId }
+    // A discarded detection's media is kept under its own owner type; asking
+    // the track namespace for it would 404 on every card.
+    return {
+      kind: 'owner',
+      ownerType: isUnconfirmed(event) ? 'discarded-track' : 'track',
+      ownerId: event.trackId,
+    }
   }
   return null
 }

@@ -260,12 +260,38 @@ describe('Filters in compact', () => {
           onToggleClass: vi.fn(),
           onSetClasses: vi.fn(),
           onReset: vi.fn(),
+          showUnconfirmed: false,
+          onToggleUnconfirmed: vi.fn(),
           onClose: vi.fn(),
         }),
       ),
     )
     fireEvent.click(screen.getByText(i18n.t('v2.theater.filter_motion')))
     expect(onToggleKind).toHaveBeenCalledWith('motion')
+  })
+
+  it('carries the Show unconfirmed switch with its sub-line, and it asks for the next value', () => {
+    const onToggleUnconfirmed = vi.fn()
+    render(
+      wrap(
+        React.createElement(TimelineFilterPanel, {
+          filter: new Set<TimelineBarKind>(['motion', 'audio']),
+          onToggleKind: vi.fn(),
+          classes: [],
+          classFilter: new Set<string>(),
+          onToggleClass: vi.fn(),
+          onSetClasses: vi.fn(),
+          onReset: vi.fn(),
+          showUnconfirmed: false,
+          onToggleUnconfirmed,
+          onClose: vi.fn(),
+        }),
+      ),
+    )
+    expect(screen.getByText(i18n.t('v2.discard.filterHint'))).toBeTruthy()
+    const host = screen.getByTestId('timeline-show-unconfirmed')
+    fireEvent.click(host.querySelector('input') ?? host)
+    expect(onToggleUnconfirmed).toHaveBeenCalledWith(true)
   })
 })
 

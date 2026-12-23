@@ -138,7 +138,7 @@ export function buildAccountSections(): readonly AccountSection[] {
       namespace: 'viewer.app',
       name: 'eventsView',
       store: useEventsFilterStore,
-      slice: (s) => s.filter.showStationary,
+      slice: (s) => `${s.filter.showStationary}|${s.filter.showUnconfirmed}`,
       scope: (s) => (s.hydrated ? s.serverId : null),
       read: (s) => eventsViewPrefsOf(s.filter),
       apply: (v) => useEventsFilterStore.getState().applyAccount(v),

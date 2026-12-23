@@ -93,6 +93,23 @@ describe('clusterByZoom', () => {
     expect(clusters[0].representative).toBe(e)
   })
 
+  it('a cluster is named after its CONFIRMED event, even when an unconfirmed one is newer and more important', () => {
+    const discard = { reason: 'scored-below-threshold', notified: false, collapsedCount: 1 }
+    const real = makeEvent({ id: 'real', trackId: 'tr-real', timestamp: BASE_MS - 80_000, importance: 0.1 })
+    const ghost = makeEvent({ id: 'ghost', trackId: 'tr-ghost', timestamp: BASE_MS - 60_000, importance: 0.99, discard })
+    const [cluster] = clusterByZoom([ghost, real], { topMs, zoomIndex, sizePx, gapPx })
+    expect(cluster.events).toHaveLength(2)
+    expect(cluster.representative.id).toBe('real')
+    expect(cluster.importantEvent.id).toBe('real')
+  })
+
+  it('a cluster of unconfirmed events alone is still drawn, named after one of them', () => {
+    const discard = { reason: 'scored-below-threshold', notified: false, collapsedCount: 1 }
+    const ghost = makeEvent({ id: 'ghost', timestamp: BASE_MS - 60_000, discard })
+    const [cluster] = clusterByZoom([ghost], { topMs, zoomIndex, sizePx, gapPx })
+    expect(cluster.representative.id).toBe('ghost')
+  })
+
   it('merges events that are within sizePx + gapPx vertically', () => {
     // Two events 20 s apart — very close in px at zoom 2
     const e1 = makeEvent({ id: 'e1', timestamp: BASE_MS - 60_000 })

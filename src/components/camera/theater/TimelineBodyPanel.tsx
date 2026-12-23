@@ -45,6 +45,9 @@ export interface TimelineFilterBinding {
   readonly onSetClasses: (classes: readonly string[]) => void
   readonly onReset: () => void
   readonly eventKinds?: readonly EventKindDescriptor[]
+  /** The "Show unconfirmed" switch (account level, shared with the Library). */
+  readonly showUnconfirmed: boolean
+  readonly onToggleUnconfirmed: (on: boolean) => void
 }
 
 /**
@@ -304,6 +307,8 @@ export function TimelineBodyPanel({
           onSetClasses={filterBinding.onSetClasses}
           onReset={filterBinding.onReset}
           eventKinds={filterBinding.eventKinds}
+          showUnconfirmed={filterBinding.showUnconfirmed}
+          onToggleUnconfirmed={filterBinding.onToggleUnconfirmed}
           onClose={onClose}
         />
       )

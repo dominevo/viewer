@@ -21,6 +21,7 @@ import { useTheme } from '../../../theme/theme-provider.js'
 import { RADIUS, SPACING } from '../../../theme/tokens.js'
 import { useKindPaint } from '../../../../shared/palette.js'
 import type { EventKindDescriptor } from '../../../data/event-kinds.js'
+import { ToggleRow } from '../../ui/ToggleRow.js'
 import { TimelinePanelHost } from './TimelinePanelHost.js'
 import { EventKindTreeSection } from '../../events/EventKindTree.js'
 import { ALL_BAR_KINDS, isFilterAll, type ActivityFilter, type TimelineBarKind } from './mock-data.js'
@@ -42,6 +43,9 @@ export interface TimelineFilterPanelProps {
   /** The hub's event-kind taxonomy for this camera — `undefined` while the
    *  query is still in flight (the tree section shows a loading row then). */
   readonly eventKinds?: readonly EventKindDescriptor[]
+  /** Show the detections the pipeline discarded; the notified ones show regardless. */
+  readonly showUnconfirmed: boolean
+  readonly onToggleUnconfirmed: (on: boolean) => void
   /** Hand the body back to the timeline. */
   readonly onClose: () => void
 }
@@ -55,6 +59,8 @@ export const TimelineFilterPanel = memo(function TimelineFilterPanel({
   onToggleClass,
   onReset,
   eventKinds,
+  showUnconfirmed,
+  onToggleUnconfirmed,
   onClose,
 }: TimelineFilterPanelProps) {
   const { t } = useTranslation()
@@ -117,6 +123,15 @@ export const TimelineFilterPanel = memo(function TimelineFilterPanel({
         })}
 
       </View>
+
+      <ToggleRow
+        label={t('v2.discard.filterTitle')}
+        description={t('v2.discard.filterHint')}
+        value={showUnconfirmed}
+        onValueChange={onToggleUnconfirmed}
+        last
+        switchTestID="timeline-show-unconfirmed"
+      />
 
       {/* The FULL taxonomy, the same tree the events page shows.
           It used to be a flat chip row built from the classes present in the

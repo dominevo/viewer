@@ -748,7 +748,8 @@
       "count_one": "{{count}} event",
       "count_other": "{{count}} events",
       "countMore_one": "{{count}}+ event",
-      "countMore_other": "{{count}}+ events"
+      "countMore_other": "{{count}}+ events",
+      "showUnconfirmed": "Show unconfirmed"
     },
     "settings": {
       "appIcon": "App icon",
@@ -5792,6 +5793,30 @@
       "decrease": "Decrease {{device}}",
       "increase": "Increase {{device}}",
       "actionFor": "{{action}}, {{device}}"
+    },
+    "discard": {
+      "filterTitle": "Show unconfirmed",
+      "filterHint": "Detections discarded as too uncertain. Notified ones always show.",
+      "badge": "Unconfirmed",
+      "badgeShort": "Unconf.",
+      "notified": "Notified",
+      "scoreOfBar": "{{score}}% of {{bar}}%",
+      "score": "{{score}}%",
+      "bar": "needs {{bar}}%",
+      "reasonTitle": "Why it was discarded",
+      "scoreVsBar": "Score {{score}}%, needed {{bar}}%.",
+      "seenTimes": "Seen {{count}} times in 10 minutes.",
+      "askTitle": "Was it right to discard it?",
+      "askHint": "Your answer helps tune the thresholds.",
+      "wasReal": "It was real",
+      "correctDiscard": "Correct discard",
+      "labelFailed": "Could not save the answer",
+      "readFailed": "Unconfirmed detections could not be loaded",
+      "reason": {
+        "scoredBelowThreshold": "Score below the threshold",
+        "belowDetectorFloor": "Below the model minimum",
+        "unknown": "Discarded before it could be confirmed"
+      }
     }
   },
   "prototype": {

@@ -7,6 +7,7 @@
 import { epochToOffset } from './timeline-geometry.js'
 import type { PixelRect, ZoneRect } from './zone-filter.js'
 import type { NotificationText } from './thumb-text.js'
+import { isUnconfirmed, type DiscardView } from '../../../../shared/events/events-discard.js'
 
 // ─── Types ────────────────────────────────────────────────────────────
 
@@ -81,6 +82,8 @@ export interface ObjectEvent extends NotificationText {
    *  dedupe (sequential same-class ranges = one subject split by the
    *  tracker). Absent → treated as a point event at `timestamp`. */
   readonly endTimestamp?: number
+  /** Present ONLY on an unconfirmed (discarded) detection — see `isUnconfirmed`. */
+  readonly discard?: DiscardView
 }
 
 export interface PositionedCluster {
@@ -427,7 +430,10 @@ export function clusterByZoom(
 
   function positionCluster(eventsToPosition: readonly ObjectEvent[]): PositionedCluster {
     const orderedEvents = [...eventsToPosition].sort((a, b) => b.timestamp - a.timestamp)
-    const rep = pickRepresentative(orderedEvents, priority)
+    // A card is named after what the system CONFIRMED: an unconfirmed
+    // detection only stands for the card when it holds nothing else.
+    const confirmed = orderedEvents.filter((e) => !isUnconfirmed(e))
+    const rep = pickRepresentative(confirmed.length > 0 ? confirmed : orderedEvents, priority)
     const classes = [...new Set(orderedEvents.map((e) => e.className))]
     const labels = [
       ...new Set(
@@ -447,7 +453,10 @@ export function clusterByZoom(
       representative: rep,
       anchorEvent,
       anchorMs,
-      importantEvent: pickImportantEvent(carouselEvents, rep),
+      importantEvent: pickImportantEvent(
+        carouselEvents.some((e) => !isUnconfirmed(e)) ? carouselEvents.filter((e) => !isUnconfirmed(e)) : carouselEvents,
+        rep,
+      ),
       classes,
       labels,
       startMs: Math.min(...timestamps),
