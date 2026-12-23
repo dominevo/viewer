@@ -17,9 +17,9 @@ const voice = (identifier: string, language: string, quality = 'Default', name =
 
 const AVA = voice('com.apple.voice.premium.en-US.Ava', 'en-US', 'Default', 'Ava (Premium)')
 const SAMANTHA = voice('com.apple.voice.compact.en-US.Samantha', 'en-US', 'Default', 'Samantha')
-const DANIEL = voice('com.apple.voice.enhanced.en-GB.Daniel', 'en-GB', 'Enhanced', 'Daniel')
+const BOB = voice('com.apple.voice.enhanced.en-GB.Bob', 'en-GB', 'Enhanced', 'Bob')
 const ANNA = voice('com.apple.voice.compact.de-DE.Anna', 'de-DE', 'Default', 'Anna')
-const INSTALLED = [SAMANTHA, AVA, DANIEL, ANNA]
+const INSTALLED = [SAMANTHA, AVA, BOB, ANNA]
 
 /** A sentence no id, name or tag contains: a line that carries it carries the spoken text. */
 const SECRET = 'the quick zebra jumps over 42 lazy quokkas'
@@ -104,7 +104,7 @@ describe('the installed-voices line', () => {
     expect(lines[0]?.message).toBe(
       'voices language=en total=3 listed=3 platform=ios ' +
         'com.apple.voice.compact.en-US.Samantha|en-US|Default, com.apple.voice.premium.en-US.Ava|en-US|Default, ' +
-        'com.apple.voice.enhanced.en-GB.Daniel|en-GB|Enhanced',
+        'com.apple.voice.enhanced.en-GB.Bob|en-GB|Enhanced',
     )
   })
 
@@ -219,7 +219,7 @@ describe('the engine writes one line per speak', () => {
   it('names each way the voice was chosen', async () => {
     const cases = [
       [{ language: 'en-US', voiceId: SAMANTHA.identifier }, 'chosen=asked-for voice=com.apple.voice.compact.en-US.Samantha'],
-      [{ language: 'en-GB' }, 'chosen=exact-region voice=com.apple.voice.enhanced.en-GB.Daniel'],
+      [{ language: 'en-GB' }, 'chosen=exact-region voice=com.apple.voice.enhanced.en-GB.Bob'],
       [{ language: 'en-AU' }, 'chosen=other-region voice=com.apple.voice.premium.en-US.Ava'],
       [{ language: 'fr-FR' }, 'chosen=system-default languageVoices=0'],
     ] as const
