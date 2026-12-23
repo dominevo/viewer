@@ -59,7 +59,7 @@ import { applySavedOrder } from '../data/device-order.js'
 import { useCameraPrefs } from '../data/use-camera-prefs.js'
 import { keyboardPaddingStyle } from '../components/ui/keyboard-inset.js'
 import { revealScrollerOf, useKeyboardReveal, type RevealScroller } from '../components/ui/KeyboardInset.js'
-import { switchWebThumb } from '../components/ui/switch-paint.js'
+import { switchWebPaint } from '../components/ui/switch-paint.js'
 import {
   applyArrangeDrag,
   arrangeIsDirty,
@@ -323,7 +323,7 @@ function ManageRow({
             trackColor={{ false: colors.border, true: colors.primary }}
             thumbColor={colors.backgroundElevated}
             ios_backgroundColor={colors.border}
-            {...switchWebThumb(colors, Platform.OS)}
+            {...switchWebPaint(colors, Platform.OS)}
           />
         )}
       </View>

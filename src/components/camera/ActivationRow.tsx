@@ -13,10 +13,11 @@
  * switch, the settings are simply shown.
  */
 import React from 'react'
-import { View, Text, Switch, StyleSheet } from 'react-native' // ui-check-ok: compact panel switch — ToggleRow's card paddings do not fit a popover
+import { Platform, View, Text, Switch, StyleSheet } from 'react-native' // ui-check-ok: compact panel switch — ToggleRow's card paddings do not fit a popover
 import { type LucideIcon } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { CONTROL, ICON, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
+import { switchWebPaint } from '../ui/switch-paint.js'
 
 /** Compact icon + label + switch row used inside floating panels/dialogs.
  *  (Distinct from `ui/ToggleRow`, whose card paddings/hairline don't fit a
@@ -43,6 +44,7 @@ export function PanelToggleRow({
         onValueChange={onValueChange}
         trackColor={{ false: colors.border, true: colors.primary }}
         thumbColor="#ffffff" /* ui-check-ok: native switch thumb is white in both themes */
+        {...switchWebPaint(colors, Platform.OS)}
       />
     </View>
   )

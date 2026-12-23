@@ -1,18 +1,47 @@
 /**
- * The paint a kit `Switch` needs on the web only.
+ * The paint every `Switch` of the viewer takes on the web, from one place.
  *
- * The browser `Switch` paints a switched-on thumb from its own `activeThumbColor`, whose default is a teal no
- * theme has; `thumbColor` reaches only the switched-off thumb there. On iOS and Android `thumbColor` covers both
- * states and `activeThumbColor` is not a prop, so nothing is passed and the native switch is untouched.
+ * The browser `Switch` has its own defaults: a teal switched-on thumb and track that no theme has, and a
+ * `thumbColor` that reaches only the switched-off thumb. So on the web the whole switch is named here: the accent
+ * track, the border track when off, and ONE knob for on, off and disabled. The knob is `onPicture`, the ink that is
+ * white in both themes: a knob in a theme's own raised layer melts into a dark card. A disabled switch keeps these
+ * colours and reads as disabled through opacity: its row's own (`ToggleRow`), or, where the row does not dim, the
+ * one a caller asks for here by passing `disabled`.
+ *
+ * On iOS and Android nothing is passed: `activeThumbColor` is not a prop there, and each call site keeps the
+ * `thumbColor` / `trackColor` it already gives the native switch.
  */
 import type { ColorTokens } from '../../theme/tokens.js'
 
-/** Spread onto a `Switch`: empty on iOS / Android. */
-export interface SwitchWebThumb {
-  readonly activeThumbColor?: string
+/** The two tracks of a switch. */
+export interface SwitchTrackPaint {
+  readonly false: string
+  readonly true: string
 }
 
-/** The switched-on thumb is the raised layer, the colour the kit's switched-off thumb already is. */
-export function switchWebThumb(colors: ColorTokens, os: string): SwitchWebThumb {
-  return os === 'web' ? { activeThumbColor: colors.backgroundElevated } : {}
+/** The opacity of a disabled switch whose row does not dim; a dimmed `DataListRow` uses the same value. */
+export const SWITCH_DISABLED_OPACITY = 0.55
+
+/** Layout-only style of a disabled switch. */
+export interface SwitchDisabledStyle {
+  readonly opacity: number
+}
+
+/** Spread onto a `Switch` AFTER its own colour props: empty on iOS / Android. */
+export interface SwitchWebPaint {
+  readonly trackColor?: SwitchTrackPaint
+  readonly thumbColor?: string
+  readonly activeThumbColor?: string
+  readonly style?: SwitchDisabledStyle
+}
+
+/** `disabled`: pass it only where nothing around the switch already dims a disabled one. */
+export function switchWebPaint(colors: ColorTokens, os: string, disabled = false): SwitchWebPaint {
+  if (os !== 'web') return {}
+  const paint = {
+    trackColor: { false: colors.border, true: colors.primary },
+    thumbColor: colors.onPicture,
+    activeThumbColor: colors.onPicture,
+  }
+  return disabled ? { ...paint, style: { opacity: SWITCH_DISABLED_OPACITY } } : paint
 }

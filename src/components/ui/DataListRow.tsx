@@ -14,7 +14,7 @@ import { kitIconFor } from '../../plugins/kit-shell.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING, TABULAR, TYPOGRAPHY, type ColorTokens } from '../../theme/tokens.js'
 import { rowBadges } from './data-list-table-model.js'
-import { switchWebThumb } from './switch-paint.js'
+import { switchWebPaint } from './switch-paint.js'
 import { ThumbnailImage } from './ThumbnailImage.js'
 import { DataListRowMenu, ROW_CONTROL_HIT, type DataListMenuItem } from './DataListRowMenu.js'
 
@@ -217,7 +217,7 @@ function RowSwitch({ control }: { readonly control: DataListRowControl }): React
         pointerEvents="none"
         trackColor={{ false: colors.border, true: colors.primary }}
         accessible={false}
-        {...switchWebThumb(colors, Platform.OS)}
+        {...switchWebPaint(colors, Platform.OS, control.disabled === true)}
       />
     </Pressable>
   )

@@ -29,7 +29,7 @@
  * not accept.
  */
 import React, { useState } from 'react'
-import { Pressable, Switch, Text, View } from 'react-native'
+import { Platform, Pressable, Switch, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { Pencil, Trash2 } from '../../lib/icons.js'
 import { hapticAction, hapticTap } from '../../lib/haptics.js'
@@ -37,6 +37,7 @@ import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING } from '../../theme/tokens.js'
 import { ncErrorKey } from '../../data/nc-errors.js'
 import { useConfirm } from '../ui/confirm.js'
+import { switchWebPaint } from '../ui/switch-paint.js'
 import type { RuleRowActions, RuleSnoozeSwitch } from './rule-row.js'
 import { CardControls } from './CardControls.js'
 
@@ -237,7 +238,13 @@ function SwitchWithLabel({ label, value, disabled, dimmed = false, onValueChange
   const { colors } = useTheme()
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACING.sm }}>
-      <Switch value={value} onValueChange={onValueChange} disabled={disabled} accessibilityLabel={label} />
+      <Switch
+        value={value}
+        onValueChange={onValueChange}
+        disabled={disabled}
+        accessibilityLabel={label}
+        {...switchWebPaint(colors, Platform.OS, disabled)}
+      />
       <Text
         style={{ color: dimmed ? colors.foregroundSubtle : colors.foreground, fontSize: 14, fontWeight: '500' }}
         numberOfLines={1}

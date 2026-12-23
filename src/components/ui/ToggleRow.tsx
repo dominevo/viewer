@@ -4,7 +4,7 @@ import { type LucideIcon } from '../../lib/icons.js'
 import { hapticAction, hapticTap } from '../../lib/haptics.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
-import { switchWebThumb } from './switch-paint.js'
+import { switchWebPaint } from './switch-paint.js'
 
 interface ToggleRowProps {
   /** Primary label on the left. */
@@ -129,7 +129,7 @@ export function ToggleRow({
         trackColor={{ false: colors.border, true: colors.primary }}
         thumbColor={colors.backgroundElevated}
         ios_backgroundColor={colors.border}
-        {...switchWebThumb(colors, Platform.OS)}
+        {...switchWebPaint(colors, Platform.OS)}
       />
     </View>
   )
