@@ -36,8 +36,8 @@ function statusParts(status: AiEngineSnapshot['status']): Part {
 }
 
 function consentParts(consent: AiConsentState): Part {
-  if (!consent.loaded) return consent.read
-  return [...consent.granted].sort((a, b) => AI_REACH_WIDTH[a] - AI_REACH_WIDTH[b])
+  const granted = [...consent.granted].sort((a, b) => AI_REACH_WIDTH[a] - AI_REACH_WIDTH[b])
+  return consent.loaded ? granted : [consent.read, granted]
 }
 
 export function aiFactsSignature(facts: AiShellFacts): string {

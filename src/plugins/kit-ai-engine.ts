@@ -146,7 +146,7 @@ export interface AiHubEngineSnapshot extends AiEngineSnapshotHead {
 }
 export type AiEngineSnapshot = AiDeviceEngineSnapshot | AiHubEngineSnapshot
 
-/** What the choice is told about an engine whose status cannot be read: it is not there. */
+/** What the choice is told about an engine whose status has never been readable: it is not there. */
 const FAILED: AiEngineUnavailable = { state: 'unavailable', reason: 'not-supported' }
 
 const isLanguageState = (value: unknown): boolean => value === 'ready' || value === 'missing' || value === 'preparing'
@@ -176,7 +176,8 @@ function wellFormedStatus(place: AiEnginePlace, status: unknown): boolean {
   return (
     isAiReach(reach) &&
     (reach === 'device') === (place === 'device') &&
-    parseAiLimits(field(status, 'limits')) !== null &&
+    // An engine that gives no output at all is not ready: a limit below one character is a broken status.
+    (parseAiLimits(field(status, 'limits'))?.maxOutputChars ?? 0) >= 1 &&
     wellFormedCapabilities(field(status, 'capabilities')) &&
     wellFormedLanguages(field(status, 'languages')) &&
     typeof field(status, 'oneRunAtATime') === 'boolean'
@@ -198,20 +199,40 @@ function read<TStatus>(place: AiEnginePlace, status: () => TStatus): TStatus | n
 
 export interface AiEngineReading {
   readonly snapshot: AiEngineSnapshot
-  /** Its status could not be read. The snapshot then says `unavailable: not-supported`, so another engine can serve. */
+  /** Its status could not be read. What the snapshot says then depends on the engine's past: see the reader. */
   readonly failed: boolean
 }
 
-export function readAiEngine<TSchema>(engine: AiEngine<TSchema>): AiEngineReading {
-  const tasks: readonly AiTask[] = [...(engine.model === null ? [] : ['generate' as const]), ...(engine.translator === null ? [] : ['translate' as const])]
-  if (engine.place === 'device') {
-    const status = read('device', () => engine.status())
-    return { snapshot: { id: engine.id, place: 'device', tasks, status: status ?? FAILED }, failed: status === null }
-  }
-  const status = read('hub', () => engine.status())
-  return { snapshot: { id: engine.id, place: 'hub', tasks, status: status ?? FAILED }, failed: status === null }
+/**
+ * Reads engines, and remembers which of them has EVER given a well-formed status since the shell started. One for
+ * the whole shell. What a failed read means depends on that:
+ * - never answered: `unavailable: not-supported`. Such an engine cannot have run anything, and it must not hide a
+ *   hub that is ready;
+ * - answered before: `unknown`. It may have just refused a text, and `unknown` stops the automatic walk, so the
+ *   retry of that text is not handed to the hub because one read failed. The next good read is taken as it is.
+ */
+export interface AiEngineReader {
+  read<TSchema>(engine: AiEngine<TSchema>): AiEngineReading
 }
 
-export function snapshotAiEngine<TSchema>(engine: AiEngine<TSchema>): AiEngineSnapshot {
-  return readAiEngine(engine).snapshot
+const NOT_KNOWN: AiEngineUnknown = { state: 'unknown' }
+
+export function createAiEngineReader(): AiEngineReader {
+  let answered: readonly AiEngineId[] = []
+  const settle = <TStatus>(id: AiEngineId, status: TStatus | null): TStatus | AiEngineUnavailable | AiEngineUnknown => {
+    if (status === null) return answered.includes(id) ? NOT_KNOWN : FAILED
+    if (!answered.includes(id)) answered = [...answered, id]
+    return status
+  }
+  return {
+    read(engine) {
+      const tasks: readonly AiTask[] = [...(engine.model === null ? [] : ['generate' as const]), ...(engine.translator === null ? [] : ['translate' as const])]
+      if (engine.place === 'device') {
+        const status = read('device', () => engine.status())
+        return { snapshot: { id: engine.id, place: 'device', tasks, status: settle(engine.id, status) }, failed: status === null }
+      }
+      const status = read('hub', () => engine.status())
+      return { snapshot: { id: engine.id, place: 'hub', tasks, status: settle(engine.id, status) }, failed: status === null }
+    },
+  }
 }

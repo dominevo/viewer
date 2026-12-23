@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { consentCovers, createAiConsent, parseAiConsent, requestAiConsent, withAiConsent, type AiConsent, type AiConsentAsk } from '../kit-ai-consent.js'
 import { chooseAiEngine, type AiChoice } from '../kit-ai-choice.js'
 import type { AiEngineSnapshot } from '../kit-ai-engine.js'
+import type { AiTimers } from '../kit-ai-timers.js'
 import type { AiAvailability, AiConsentAnswer, AiReach } from '../kit-ai-types.js'
+import { fakeAiTimers, type FakeAiTimers } from './kit-ai-fake-timers.js'
 import { fakeAiLog, fakeConsentStore, flush, hubReady, type FakeConsentStore } from './kit-ai-fakes.js'
 
 const PERSON = 'person-1@hub-1'
@@ -39,15 +41,18 @@ interface Rig {
   readonly storage: FakeConsentStore
   readonly changes: () => number
   readonly lines: readonly string[]
+  readonly time: FakeAiTimers
 }
 
 function rig(storage: FakeConsentStore = fakeConsentStore(), person = PERSON): Rig {
   let changes = 0
   const log = fakeAiLog()
-  const consent = createAiConsent({ store: storage.store, person, onChange: () => void (changes += 1), log: log.sink })
+  const time = fakeAiTimers()
+  const consent = createAiConsent({ store: storage.store, person, onChange: () => void (changes += 1), log: log.sink, timers: time.timers })
   return {
     consent,
     storage,
+    time,
     changes: () => changes,
     get lines() {
       return log.lines.map((line) => line.message)
@@ -83,20 +88,21 @@ describe('consent rules', () => {
 describe('consent of one person', () => {
   it('tells a read that failed from one that is still going, logs it once, and reads again', async () => {
     const r = rig()
-    expect(r.consent.state()).toEqual({ loaded: false, read: 'pending' })
+    expect(r.consent.state()).toEqual({ loaded: false, read: 'pending', granted: [] })
     r.storage.failReads(true)
     await r.consent.load()
-    expect(r.consent.state()).toEqual({ loaded: false, read: 'failed' })
+    expect(r.consent.state()).toEqual({ loaded: false, read: 'failed', granted: [] })
     expect(r.changes()).toBe(1)
     await r.consent.load()
-    expect(r.lines).toEqual(['ai-consent-read outcome=failed'])
+    expect(r.lines).toEqual(['ai-consent-read outcome=failed cause=error'])
     expect(r.changes()).toBe(1)
     r.storage.failReads(false)
     await r.consent.load()
     expect(r.storage.reads()).toBe(3)
     expect(r.consent.state()).toEqual({ loaded: true, granted: [] })
     expect(r.changes()).toBe(2)
-    expect(r.lines).toEqual(['ai-consent-read outcome=failed', 'ai-consent-read outcome=recovered'])
+    expect(r.lines).toEqual(['ai-consent-read outcome=failed cause=error', 'ai-consent-read outcome=recovered'])
+    expect(r.time.pending()).toBe(0)
   })
 
   it('a tap after a failed read reads again before it decides, and does not ask for what the store holds', async () => {
@@ -119,12 +125,29 @@ describe('consent of one person', () => {
     await r.consent.load()
     expect(await r.consent.request('device', yes)).toBe('granted')
     expect(r.storage.reads()).toBe(2)
-    expect(r.storage.writes).toEqual([])
-    expect(r.consent.state()).toEqual({ loaded: true, granted: ['device'] })
+    expect(r.storage.writeCalls()).toBe(0)
+    expect(r.consent.state()).toEqual({ loaded: false, read: 'failed', granted: ['device'] })
     expect(r.lines).toContain('ai-consent reach=device outcome=granted stored=false')
     r.storage.failReads(false)
     expect(await r.consent.request('hub-cloud', () => Promise.resolve('declined'))).toBe('granted')
-    expect(r.storage.writes).toEqual([{ person: PERSON, record: { version: 1, granted: ['device', 'hub-cloud'] } }])
+    await flush()
+    expect(r.consent.state()).toEqual({ loaded: true, granted: ['device', 'hub-cloud'] })
+    // The store already holds the wider reach: there is nothing to write.
+    expect(r.storage.writeCalls()).toBe(0)
+  })
+
+  it('writes a session answer the store did not hold once the store can be read', async () => {
+    const r = rig()
+    r.storage.put(PERSON, { version: 1, granted: ['device'] })
+    r.storage.failReads(true)
+    await r.consent.load()
+    expect(await r.consent.request('hub-local', yes)).toBe('granted')
+    expect(r.storage.writeCalls()).toBe(0)
+    r.storage.failReads(false)
+    await r.consent.load()
+    await flush()
+    expect(r.storage.writes).toEqual([{ person: PERSON, record: { version: 1, granted: ['hub-local'] } }])
+    expect(r.time.pending()).toBe(0)
   })
 
   it('does not reject and does not lose the answer when the log sink and the listener throw', async () => {
@@ -132,15 +155,23 @@ describe('consent of one person', () => {
     const broken = (): void => {
       throw new Error('not the shell’s code')
     }
-    const consent = createAiConsent({ store: storage.store, person: PERSON, onChange: broken, log: broken })
+    const timers = fakeAiTimers().timers
+    const consent = createAiConsent({ store: storage.store, person: PERSON, onChange: broken, log: broken, timers })
     await expect(consent.load()).resolves.toBeUndefined()
     await expect(consent.request('hub-local', yes)).resolves.toBe('granted')
     expect(consent.state()).toEqual({ loaded: true, granted: ['hub-local'] })
     expect(storage.writes).toHaveLength(1)
     storage.failReads(true)
-    const unread = createAiConsent({ store: storage.store, person: PERSON, onChange: broken, log: broken })
+    const unread = createAiConsent({ store: storage.store, person: PERSON, onChange: broken, log: broken, timers })
     await expect(unread.load()).resolves.toBeUndefined()
-    expect(unread.state()).toEqual({ loaded: false, read: 'failed' })
+    expect(unread.state()).toEqual({ loaded: false, read: 'failed', granted: [] })
+    const brokenTimers: AiTimers = {
+      set: () => {
+        throw new Error('no timers')
+      },
+    }
+    const untimed = createAiConsent({ store: storage.store, person: PERSON, onChange: broken, log: broken, timers: brokenTimers })
+    await expect(untimed.load()).resolves.toBeUndefined()
   })
 
   it('asks once per reach: the second request is answered without a sheet', async () => {

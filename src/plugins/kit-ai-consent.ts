@@ -4,18 +4,39 @@
  * - Asked once per person and reach. Agreeing to a reach covers every narrower one; a wider reach asks again.
  * - Stored on the device behind an injected port. The stored value is parsed here: it is never trusted.
  * - Until the stored answer has been read the state is "not loaded", and it says which: still reading, or the read
- *   FAILED. Neither is ever taken for "the person has not agreed"; the availability is `unknown` for both.
- * - A failed read is logged and read again by the next request (a tap re-reads before it decides). If it fails
- *   again the person is asked, the answer holds for this session, and NOTHING is written: a store that could not
- *   be read may hold a wider grant, and a write would replace it. The answer is written once a read succeeds.
+ *   FAILED. Neither is ever taken for "the person has not agreed": a reach the session does not hold is `unknown`,
+ *   not `consent-needed`, because the unread store may hold it. What was agreed in this session holds meanwhile.
+ * - A read that fails, or that has not answered within `AI_CONSENT_STORE_TIMEOUT_MS`, is logged and read again by
+ *   the next request (a tap re-reads before it decides). A good answer that arrives late is still taken. If the
+ *   read fails again the person is asked, the answer holds for this session, and NOTHING is written: a store that
+ *   could not be read may hold a wider grant, and a write would replace it. It is written once a read succeeds.
+ * - Writes go out one at a time, and what the store holds is tracked by what a write CONFIRMED. A write that fails
+ *   or does not answer in time is logged and made again at the next grant or load; none is started while an
+ *   earlier one is still out, so an older record never lands over a newer one.
  * - A refusal is not stored: the next tap may ask again.
  * - One sheet at a time. A request that arrives while a sheet is open waits for its answer and is not asked itself:
  *   it is granted when that answer covers its reach.
- * - Nothing here opens a sheet on its own. `request` is called from a tap, with the function that asks.
+ * - Nothing here opens a sheet on its own. `request` is called from a tap, with the function that asks, and it
+ *   always answers: every wait on the store is bounded.
  * - The log sink and the change listener are not the shell's: what they throw ends there.
+ *
+ * THERE MUST BE EXACTLY ONE CONSENT PER PERSON AND SHELL. A write is not preceded by a fresh read: it sends what
+ * this instance holds. Two instances for one person would each write their own list, and the second write would
+ * drop what the first one stored. Take them from ONE `createAiConsentRegistry` per shell, never from
+ * `createAiConsent` directly (it is exported for the registry and the specs).
  */
 import type { AiChoice } from './kit-ai-choice.js'
-import { aiConsentLogLine, aiConsentReadLogLine, aiLogWriter, quietly, type AiConsentLogFacts, type AiLogSink } from './kit-ai-log.js'
+import {
+  aiConsentLogLine,
+  aiConsentReadLogLine,
+  aiConsentSaveLogLine,
+  aiLogWriter,
+  quietly,
+  type AiConsentLogFacts,
+  type AiConsentStoreFault,
+  type AiLogSink,
+} from './kit-ai-log.js'
+import { AI_CONSENT_STORE_TIMEOUT_MS, promised, safeAiTimers, settledWithin, type AiTimers } from './kit-ai-timers.js'
 import type { AiConsentAnswer, AiReach } from './kit-ai-types.js'
 
 /** How far the text travels. A higher number is a wider reach. */
@@ -27,6 +48,8 @@ export interface AiConsentNotLoaded {
   readonly loaded: false
   /** `pending`: the stored answer is not read yet. `failed`: the read failed; the next request reads again. */
   readonly read: 'pending' | 'failed'
+  /** What was agreed in this session. The store may hold more. */
+  readonly granted: readonly AiReach[]
 }
 export interface AiConsentLoaded {
   readonly loaded: true
@@ -68,70 +91,104 @@ export type AiConsentAsk = (reach: AiReach) => Promise<AiConsentAnswer>
 
 export interface AiConsent {
   state(): AiConsentState
-  /** Reads the stored answer, unless it was read already. Never throws. */
+  /** Reads the stored answer, unless it was read already. Never throws, and never waits longer than the bound. */
   load(): Promise<void>
   /** Answers `granted` without asking when the reach is already covered. Never throws. */
   request(reach: AiReach, ask: AiConsentAsk): Promise<AiConsentAnswer>
 }
 
-export interface AiConsentDeps {
+/** What every consent of one shell shares. */
+export interface AiConsentShellDeps {
   readonly store: AiConsentStore
-  readonly person: string
   /** Called when the state changed, and only then. */
   readonly onChange: () => void
   readonly log: AiLogSink
+  readonly timers: AiTimers
+}
+
+export interface AiConsentDeps extends AiConsentShellDeps {
+  readonly person: string
 }
 
 export function createAiConsent(deps: AiConsentDeps): AiConsent {
   let read: 'pending' | 'failed' | 'ok' = 'pending'
   /** What the store holds, as far as it was read, plus what was agreed in this session. */
   let granted: readonly AiReach[] = []
-  /** An answer of this session that the store does not hold yet. */
-  let unsaved = false
+  /** What the store is KNOWN to hold: what a read gave back and what a write confirmed. */
+  let saved: readonly AiReach[] = []
   let reading: Promise<void> | null = null
+  let saving: Promise<void> | null = null
+  /** A write has been sent and has not answered, in time or not. */
+  let writeOut = false
   let sheet: Promise<AiConsentAnswer> | null = null
 
+  const timers = safeAiTimers(deps.timers)
   const write = aiLogWriter(deps.log)
   const say = (facts: AiConsentLogFacts): void => write(aiConsentLogLine(facts))
   const changed = (): void => quietly(deps.onChange)
-  const isLoaded = (): boolean => read === 'ok' || granted.length > 0
   const isRead = (): boolean => read === 'ok'
+  const needsSave = (): boolean => granted.some((reach) => !consentCovers(saved, reach))
 
-  const save = async (): Promise<boolean> => {
-    try {
-      await deps.store.write(deps.person, { version: 1, granted })
-      unsaved = false
-      return true
-    } catch {
-      return false
-    }
+  /** Sends what is held and not stored. One write at a time; the answer does not say whether it landed. */
+  const save = (): Promise<void> => {
+    if (saving !== null) return saving.then(save)
+    // Never into a store that was not read (it may hold a wider grant), and never past a write that is still out.
+    if (!isRead() || writeOut || !needsSave()) return Promise.resolve()
+    const writing = granted
+    writeOut = true
+    const landed = promised(() => deps.store.write(deps.person, { version: 1, granted: writing })).then(
+      () => {
+        writeOut = false
+        saved = writing.reduce(withAiConsent, saved)
+      },
+      () => {
+        writeOut = false
+        write(aiConsentSaveLogLine('error'))
+      },
+    )
+    const sent = settledWithin(timers, AI_CONSENT_STORE_TIMEOUT_MS, landed).then((inTime) => {
+      saving = null
+      if (!inTime) write(aiConsentSaveLogLine('timeout'))
+    })
+    saving = sent
+    return sent
+  }
+
+  const failRead = (cause: AiConsentStoreFault): void => {
+    // A late failure of an old read changes nothing once another read has answered.
+    if (read !== 'pending') return
+    read = 'failed'
+    write(aiConsentReadLogLine('failed', cause))
+    changed()
+  }
+
+  /** Takes a stored answer, whenever it arrives: in time, or after its read was given up as failed. */
+  const applyStored = (stored: unknown): void => {
+    const held = parseAiConsent(stored)
+    // An answer given while the store could not be read is kept, on top of what the store holds.
+    const merged = held.reduce(withAiConsent, granted)
+    if (read === 'failed') write(aiConsentReadLogLine('recovered', null))
+    const same = isRead() && merged === granted
+    read = 'ok'
+    granted = merged
+    saved = held.reduce(withAiConsent, saved)
+    if (!same) changed()
+    void save()
   }
 
   const readOnce = async (): Promise<void> => {
-    let stored: unknown
-    try {
-      stored = await deps.store.read(deps.person)
-    } catch {
-      if (read === 'failed') return
-      read = 'failed'
-      write(aiConsentReadLogLine('failed'))
-      changed()
-      return
-    }
-    const wasLoaded = isLoaded()
-    // An answer given while the store could not be read is kept, on top of what the store holds.
-    const merged = parseAiConsent(stored).reduce(withAiConsent, granted)
-    if (read === 'failed') write(aiConsentReadLogLine('recovered'))
-    const same = wasLoaded && merged === granted
-    read = 'ok'
-    granted = merged
-    if (unsaved) await save()
-    if (!same) changed()
+    const applied = promised(() => deps.store.read(deps.person)).then(applyStored, () => failRead('error'))
+    if (!(await settledWithin(timers, AI_CONSENT_STORE_TIMEOUT_MS, applied))) failRead('timeout')
   }
 
   const load = (): Promise<void> => {
-    if (isRead()) return Promise.resolve()
+    if (isRead()) {
+      // A grant that did not reach the store is sent again; the caller does not wait for it.
+      void save()
+      return Promise.resolve()
+    }
     if (reading === null) {
+      // Also after a read that failed or was given up: every load until a good answer reads again.
       reading = readOnce()
         .catch(() => undefined)
         .then(() => {
@@ -153,11 +210,9 @@ export function createAiConsent(deps: AiConsentDeps): AiConsent {
       return 'declined'
     }
     granted = withAiConsent(granted, reach)
-    unsaved = true
-    // Never into a store that was not read: it may hold a wider grant.
-    const stored = isRead() ? await save() : false
-    say({ reach, outcome: 'granted', stored })
     changed()
+    await save()
+    say({ reach, outcome: 'granted', stored: consentCovers(saved, reach) })
     return 'granted'
   }
 
@@ -184,24 +239,48 @@ export function createAiConsent(deps: AiConsentDeps): AiConsent {
   }
 
   return {
-    state: () => (isLoaded() ? { loaded: true, granted } : { loaded: false, read: read === 'failed' ? 'failed' : 'pending' }),
+    state: () => (isRead() ? { loaded: true, granted } : { loaded: false, read: read === 'failed' ? 'failed' : 'pending', granted }),
     load,
     request: (reach, ask) => request(reach, ask).catch((): AiConsentAnswer => 'declined'),
   }
 }
 
+export interface AiConsentRegistry {
+  /** The one consent of that person in this shell: the same object every time. */
+  of(person: string): AiConsent
+}
+
+interface RegisteredConsent {
+  readonly person: string
+  readonly consent: AiConsent
+}
+
+/** One per shell. It is what makes "one consent per person" hold without anyone having to remember it. */
+export function createAiConsentRegistry(deps: AiConsentShellDeps): AiConsentRegistry {
+  let made: readonly RegisteredConsent[] = []
+  return {
+    of(person) {
+      const known = made.find((entry) => entry.person === person)
+      if (known !== undefined) return known.consent
+      const consent = createAiConsent({ ...deps, person })
+      made = [...made, { person, consent }]
+      return consent
+    },
+  }
+}
+
 /**
- * `requestConsent` of the hook, called from a tap. `choose` reads the choice for the requirement as it is NOW: the
- * stored consent is read again first when it was not read, so the decision is made on what the store holds.
+ * `requestConsent` of the hook, called from a tap. `choose` reads the choice for the requirement as it is NOW.
+ * `consent.request` reads the stored answer again when it was not read, so no read is made here.
  */
 export async function requestAiConsent(choose: () => AiChoice, consent: AiConsent, ask: AiConsentAsk): Promise<AiConsentAnswer> {
   try {
-    if (!consent.state().loaded) await consent.load()
     const { availability, chosen } = choose()
     if (availability.state === 'available') return 'granted'
     if (availability.state === 'consent-needed') return await consent.request(availability.reach, ask)
-    // An engine is fixed and only the stored consent is missing (its read failed): ask, for this session.
-    if (availability.state === 'unknown' && chosen !== null && !consent.state().loaded) return await consent.request(chosen.reach, ask)
+    // An engine is fixed and what is missing is the STORED answer (not read, or its read failed): read it again,
+    // and ask, for this session, if it still cannot be read.
+    if (availability.state === 'unknown' && chosen !== null) return await consent.request(chosen.reach, ask)
     return 'declined'
   } catch {
     return 'declined'

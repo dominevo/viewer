@@ -1,12 +1,13 @@
 /** A run survives everything it does not own: the engine, the app's input, the log sink, a cancel that fails. */
 import { describe, expect, it } from 'vitest'
-import type { AiEngineRun, AiEngineTextRequest } from '../kit-ai-engine.js'
+import { createAiEngineReader, type AiEngineRun, type AiEngineTextRequest } from '../kit-ai-engine.js'
 import { createAiEngineSlots } from '../kit-ai-slots.js'
-import type { AiGenerateInput, AiTextResult, AiTranslateInput } from '../kit-ai-types.js'
+import type { AiGenerateInput, AiRequirement, AiTextResult, AiTranslateInput } from '../kit-ai-types.js'
 import { deviceReady, fakeDeviceEngine, flush, pretend, type FakeDeviceEngine } from './kit-ai-fakes.js'
 import { ALL_AGREED, GUT, OBJECT_SCHEMA, PROMPT, rig } from './kit-ai-run-rig.js'
 
 const ERROR = { status: 'error' }
+const GENERATE: AiRequirement = { task: 'generate', languages: ['de'] }
 const SECRET = 'Geheimnis'
 const SECRET_PROMPT: AiGenerateInput = { prompt: SECRET, languages: ['de'] }
 const ERROR_LINE = 'ai-run verb=generate engine=device-model reach=device outcome=error ms=0 inputChars=15 outputChars=0 batch=1'
@@ -160,13 +161,61 @@ describe('nothing a run meets makes it throw', () => {
 })
 
 describe('an engine whose status cannot be read', () => {
-  it('is a failed engine, not one that has not answered: automatic takes the hub that is ready', () => {
+  it('that never gave one cannot have run anything: automatic takes the hub that is ready', () => {
     const r = rig()
     r.device.breakStatus(true)
-    expect(r.runner.availability({ task: 'generate', languages: ['de'] })).toMatchObject({ state: 'available', reach: 'hub-local' })
+    expect(r.runner.availability(GENERATE)).toMatchObject({ state: 'available', reach: 'hub-local' })
     r.runner.generate(PROMPT)
     expect(r.hub.runs.generate).toHaveLength(1)
     expect(r.device.runs.total()).toBe(0)
+  })
+
+  it('that gave one before stops the automatic walk, and is taken again at its next good status', async () => {
+    const r = rig()
+    expect(r.runner.availability(GENERATE)).toMatchObject({ state: 'available', reach: 'device' })
+    r.device.breakStatus(true)
+    expect(r.runner.availability(GENERATE)).toEqual({ state: 'unknown' })
+    expect(await r.runner.generate(PROMPT).result).toEqual(ERROR)
+    r.device.breakStatus(false)
+    r.device.set(pretend({ state: 'working' }))
+    expect(r.runner.availability(GENERATE)).toEqual({ state: 'unknown' })
+    expect(r.hub.runs.total() + r.device.runs.total()).toBe(0)
+    r.device.set(deviceReady())
+    expect(r.runner.availability(GENERATE)).toMatchObject({ state: 'available', reach: 'device' })
+    // The person can still pick the hub themselves.
+    r.device.breakStatus(true)
+    r.set({ ...ALL_AGREED, engineChoice: 'hub' })
+    expect(r.runner.availability(GENERATE)).toMatchObject({ state: 'available', reach: 'hub-local' })
+  })
+
+  it('a text the device refused does not reach the hub when the retry meets one status read that throws', async () => {
+    const r = rig()
+    const first = r.runner.generate(SECRET_PROMPT)
+    r.device.runs.generate[0]?.finish({ status: 'refused', by: 'guardrail' })
+    expect(await first.result).toEqual({ status: 'refused', by: 'guardrail' })
+    r.device.breakStatus(true)
+    expect(await r.runner.generate(SECRET_PROMPT).result).toEqual(ERROR)
+    expect(r.hub.runs.total()).toBe(0)
+    r.device.breakStatus(false)
+    const again = r.runner.generate(SECRET_PROMPT)
+    expect(r.device.runs.generate).toHaveLength(2)
+    r.device.runs.generate[1]?.finish({ status: 'refused', by: 'guardrail' })
+    await again.result
+    expect(r.hub.runs.total()).toBe(0)
+    expect(r.messages().filter((message) => message.startsWith('ai-engine'))).toEqual([
+      'ai-engine engine=device-model status=failed',
+      'ai-engine engine=device-model status=answering',
+    ])
+  })
+
+  it('remembers a status across the runners of one shell when they share the reader', () => {
+    const reader = createAiEngineReader()
+    const device = fakeDeviceEngine('device-model', deviceReady(), { translator: false })
+    const one = rig({ device, reader })
+    const two = rig({ device, reader })
+    expect(one.runner.availability(GENERATE)).toMatchObject({ state: 'available', reach: 'device' })
+    device.breakStatus(true)
+    expect(two.runner.availability(GENERATE)).toEqual({ state: 'unknown' })
   })
 
   it('is not-supported when the person allows this device only', async () => {

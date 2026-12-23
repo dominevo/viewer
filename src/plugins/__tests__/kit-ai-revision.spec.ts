@@ -35,8 +35,8 @@ describe('revision', () => {
   it.each<readonly [string, AiShellFacts]>([
     ['a download ends', { ...base, engines: [{ id: 'device-model', place: 'device', tasks: ['generate'], status: deviceReady() }, SILENT_HUB] }],
     ['consent is given', { ...base, consent: { loaded: true, granted: ['device'] } }],
-    ['the stored consent is not read yet', { ...base, consent: { loaded: false, read: 'pending' } }],
-    ['the stored consent could not be read', { ...base, consent: { loaded: false, read: 'failed' } }],
+    ['the stored consent is not read yet', { ...base, consent: { loaded: false, read: 'pending', granted: [] } }],
+    ['the stored consent could not be read', { ...base, consent: { loaded: false, read: 'failed', granted: [] } }],
     ['the hub answers', { ...base, engines: [DOWNLOADING, hub(hubReady())] }],
     ['the hub connection drops', { ...base, engines: [DOWNLOADING, hub({ state: 'unavailable', reason: 'hub-unreachable' })] }],
     ['the feature is switched off', { ...base, enabled: false }],
@@ -46,8 +46,11 @@ describe('revision', () => {
   })
 
   it('rises when a read of the stored consent that was going turns out to have failed', () => {
-    const pending = advanceAiRevision(started, { ...base, consent: { loaded: false, read: 'pending' } })
-    expect(advanceAiRevision(pending, { ...base, consent: { loaded: false, read: 'failed' } }).revision).toBe(pending.revision + 1)
+    const pending = advanceAiRevision(started, { ...base, consent: { loaded: false, read: 'pending', granted: [] } })
+    const failed = advanceAiRevision(pending, { ...base, consent: { loaded: false, read: 'failed', granted: [] } })
+    expect(failed.revision).toBe(pending.revision + 1)
+    // An answer of the session, given while the store cannot be read, is a change too.
+    expect(advanceAiRevision(failed, { ...base, consent: { loaded: false, read: 'failed', granted: ['device'] } }).revision).toBe(failed.revision + 1)
   })
 
   it('sees a change inside a ready status: reach, limits, a capability, a language', () => {

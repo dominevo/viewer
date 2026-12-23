@@ -8,9 +8,10 @@
  *   refused ends there and is never sent to the hub (`kit-ai-run.ts`).
  * - Candidates are tried in order and the first that can serve is taken. One that is still downloading is passed
  *   over. One that has NOT ANSWERED stops the walk: the answer is `unknown`, because taking the hub while the device
- *   may be ready would break "device first", and `unknown` is never drawn as "not available". Only an engine that
- *   itself says `unknown` counts: one whose status cannot be READ arrives here as `unavailable: not-supported`
- *   (`kit-ai-engine.ts`), so automatic can still take a hub that is ready.
+ *   may be ready would break "device first", and `unknown` is never drawn as "not available". An engine whose status
+ *   cannot be READ arrives here already judged by the reader (`kit-ai-engine.ts`): `unavailable: not-supported` when
+ *   it never answered, so automatic can still take a hub that is ready; `unknown` when it answered before, so a
+ *   text it may just have refused is not walked on to the hub.
  * - A device engine serves only languages it declares. A hub that declares none is not restricted here: its model
  *   decides, and the hub answers for it.
  * - Consent is checked last, for the engine that was picked. A missing consent never moves the choice to another
@@ -132,10 +133,14 @@ const none = (availability: AiAvailability): AiChoice => ({ availability, chosen
 const unavailable = (reason: AiUnavailableReason): AiChoice => none({ state: 'unavailable', reason })
 
 function withConsent(chosen: AiChosenEngine, consent: AiConsentState): AiChoice {
-  // The engine is fixed; what is not known is the person's answer. The tap that asks needs the reach.
+  // What the person agreed to in this session holds, whether or not the store was read.
+  if (consentCovers(consent.granted, chosen.reach)) {
+    return { availability: { state: 'available', reach: chosen.reach, limits: chosen.limits, capabilities: chosen.capabilities }, chosen }
+  }
+  // The engine is fixed; what is not known is the person's stored answer: the unread store may hold this reach.
+  // The tap that asks needs the reach.
   if (!consent.loaded) return { availability: { state: 'unknown' }, chosen }
-  if (!consentCovers(consent.granted, chosen.reach)) return { availability: { state: 'consent-needed', reach: chosen.reach }, chosen }
-  return { availability: { state: 'available', reach: chosen.reach, limits: chosen.limits, capabilities: chosen.capabilities }, chosen }
+  return { availability: { state: 'consent-needed', reach: chosen.reach }, chosen }
 }
 
 export function chooseAiEngine(facts: AiChoiceFacts): AiChoice {

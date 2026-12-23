@@ -83,12 +83,20 @@ export function aiFailureDetail(failure: AiFailure): string | null {
   return null
 }
 
+export type AiRunEvent = 'cancel-failed' | 'late-result-dropped' | 'engine-freed-unsettled'
+
+/** The `detail` of a run the shell itself ended because it took too long. */
+export const AI_RUN_TIMED_OUT = 'timed-out'
+
 export interface AiRunEventFacts {
   readonly verb: AiVerb
   readonly engine: AiEngineId
   readonly reach: AiReach
-  /** `cancel-failed`: the engine's `cancel` threw. `late-result-dropped`: it answered after its run had ended. */
-  readonly event: 'cancel-failed' | 'late-result-dropped'
+  /**
+   * `cancel-failed`: the engine's `cancel` threw. `late-result-dropped`: it answered after its run had ended.
+   * `engine-freed-unsettled`: it was told to stop, did not settle within the bound, and was given to the next run.
+   */
+  readonly event: AiRunEvent
   /** For a dropped result, the word of what arrived (`kit-ai-parse.ts`, `outcomeWord`). */
   readonly late: string | null
 }
@@ -122,6 +130,14 @@ export function aiConsentLogLine(facts: AiConsentLogFacts): AiLogLine {
   return line('ai-consent', { reach: facts.reach, outcome: facts.outcome, stored: facts.stored })
 }
 
-export function aiConsentReadLogLine(outcome: 'failed' | 'recovered'): AiLogLine {
-  return line('ai-consent-read', { outcome })
+/** `error`: the store threw or rejected. `timeout`: it had not answered within the bound. */
+export type AiConsentStoreFault = 'error' | 'timeout'
+
+export function aiConsentReadLogLine(outcome: 'failed' | 'recovered', cause: AiConsentStoreFault | null): AiLogLine {
+  return line('ai-consent-read', { outcome, cause })
+}
+
+/** A grant that did not reach the device's storage. It holds for the session and is written again later. */
+export function aiConsentSaveLogLine(cause: AiConsentStoreFault): AiLogLine {
+  return line('ai-consent-save', { outcome: 'failed', cause })
 }

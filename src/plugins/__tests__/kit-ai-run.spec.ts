@@ -30,7 +30,7 @@ describe('a run answers a value', () => {
     expect(await r.runner.generate(PROMPT).result).toEqual({ status: 'unavailable', reason: 'switched-off' })
     r.set({ ...ALL_AGREED, consent: { loaded: true, granted: [] } })
     expect(await r.runner.generate(PROMPT).result).toEqual({ status: 'consent-needed', reach: 'device' })
-    r.set({ ...ALL_AGREED, consent: { loaded: false, read: 'pending' } })
+    r.set({ ...ALL_AGREED, consent: { loaded: false, read: 'pending', granted: [] } })
     expect(await r.runner.generate(PROMPT).result).toEqual({ status: 'error' })
     expect(r.device.runs.total() + r.hub.runs.total()).toBe(0)
   })

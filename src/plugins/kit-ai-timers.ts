@@ -1,0 +1,73 @@
+/**
+ * kit-ai-timers — the bounds of the shell's AI (planning#1520), and the timer they are measured with.
+ *
+ * Nothing the shell does not own may keep a person waiting for ever: an engine that never answers, a storage read
+ * that never comes back. The timer is injected so the specs drive time by hand; the hook passes the platform's.
+ */
+
+/** A run that has not settled after this long is ended as `error`, and its engine is told to stop. */
+export const AI_RUN_TIMEOUT_MS = 180_000
+/** After a cancel or a timeout, an engine that takes one run at a time is given this long to settle before it is freed. */
+export const AI_ENGINE_SETTLE_TIMEOUT_MS = 30_000
+/** A read or a write of the stored consent that has not settled after this long counts as failed. */
+export const AI_CONSENT_STORE_TIMEOUT_MS = 5_000
+
+/** Stops a timer. Calling it after the timer fired, or twice, does nothing. */
+export type AiTimerClear = () => void
+
+export interface AiTimers {
+  /** Calls `run` once, `ms` from now, unless the answer is called first. */
+  set(run: () => void, ms: number): AiTimerClear
+}
+
+const noop = (): void => undefined
+
+/** The promise of work that may throw before it has one. */
+export function promised<T>(start: () => Promise<T>): Promise<T> {
+  try {
+    return Promise.resolve(start())
+  } catch {
+    return Promise.reject(new Error('threw before it started'))
+  }
+}
+
+/**
+ * Whether `work` settled (either way) within `ms`. `false` is "not yet": the work goes on, and whoever started it
+ * still hears its answer through their own handlers. The timer is cleared when the work settles first.
+ */
+export function settledWithin(timers: AiTimers, ms: number, work: Promise<unknown>): Promise<boolean> {
+  return new Promise<boolean>((resolve) => {
+    const clear = timers.set(() => resolve(false), ms)
+    const settled = (): void => {
+      clear()
+      resolve(true)
+    }
+    work.then(settled, settled)
+  })
+}
+
+/** A timer source that survives itself: one that throws on `set` never fires, one that throws on clear is left. */
+export function safeAiTimers(timers: AiTimers): AiTimers {
+  return {
+    set(run, ms) {
+      try {
+        const clear = timers.set(() => {
+          try {
+            run()
+          } catch {
+            // A bound that fails to act must not throw into the platform's timer.
+          }
+        }, ms)
+        return () => {
+          try {
+            clear()
+          } catch {
+            // Nothing to do: the callback checks its own state when it fires.
+          }
+        }
+      } catch {
+        return noop
+      }
+    },
+  }
+}

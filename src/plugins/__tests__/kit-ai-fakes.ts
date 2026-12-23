@@ -210,17 +210,44 @@ export interface FakeConsentStore {
   put(person: string, value: unknown): void
   failReads(on: boolean): void
   failWrites(on: boolean): void
+  /** Reads, or writes, that start from now on do not answer until `release`. */
+  holdReads(on: boolean): void
+  holdWrites(on: boolean): void
+  /** Lets every held read and write go on, in the order they started. */
+  release(): void
   reads(): number
+  /** Writes that were started, whether or not they landed. */
+  writeCalls(): number
 }
 
 export function fakeConsentStore(): FakeConsentStore {
   let values: Readonly<Record<string, unknown>> = {}
   let readsFail = false
   let writesFail = false
+  let readsHeld = false
+  let writesHeld = false
+  let held: readonly (() => void)[] = []
   let reads = 0
+  let writeCalls = 0
   const writes: { readonly person: string; readonly record: AiConsentRecord }[] = []
+  const hold = (): Promise<void> =>
+    new Promise<void>((resolve) => {
+      held = [...held, resolve]
+    })
   return {
     writes,
+    holdReads(on) {
+      readsHeld = on
+    },
+    holdWrites(on) {
+      writesHeld = on
+    },
+    release() {
+      const going = held
+      held = []
+      for (const go of going) go()
+    },
+    writeCalls: () => writeCalls,
     put(person, value) {
       values = { ...values, [person]: value }
     },
@@ -234,10 +261,13 @@ export function fakeConsentStore(): FakeConsentStore {
     store: {
       async read(person) {
         reads += 1
+        if (readsHeld) await hold()
         if (readsFail) throw new Error('storage read failed')
         return values[person] ?? null
       },
       async write(person, record) {
+        writeCalls += 1
+        if (writesHeld) await hold()
         if (writesFail) throw new Error('storage write failed')
         writes.push({ person, record })
         values = { ...values, [person]: record }

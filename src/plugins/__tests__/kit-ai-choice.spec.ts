@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { chooseAiEngine, type AiChoiceFacts } from '../kit-ai-choice.js'
-import { readAiEngine, type AiDeviceEngineStatus, type AiEngineSnapshot, type AiHubEngineStatus } from '../kit-ai-engine.js'
+import { createAiEngineReader, type AiDeviceEngineStatus, type AiEngineSnapshot, type AiHubEngineStatus } from '../kit-ai-engine.js'
 import { aiLanguageMatches, aiLanguagesVerdict } from '../kit-ai-language.js'
 import type { AiRequirement } from '../kit-ai-types.js'
 import { CAPABILITIES, LIMITS, deviceReady, fakeDeviceEngine, hubReady, languages, pretend } from './kit-ai-fakes.js'
@@ -97,7 +97,7 @@ describe('engine choice: the person and the app', () => {
 
   it('answers switched-off before anything else', () => {
     const requirement: AiRequirement = { ...GENERATE_DE, reach: 'device-only' }
-    const choice = chooseAiEngine(facts({ enabled: false, engineChoice: 'hub', requirement, consent: { loaded: false, read: 'pending' } }))
+    const choice = chooseAiEngine(facts({ enabled: false, engineChoice: 'hub', requirement, consent: { loaded: false, read: 'pending', granted: [] } }))
     expect(choice).toEqual({ availability: { state: 'unavailable', reason: 'switched-off' }, chosen: null })
   })
 
@@ -129,10 +129,20 @@ describe('engine choice: consent', () => {
 
   it('is unknown while the stored consent has not been read', () => {
     for (const read of ['pending', 'failed'] as const) {
-      const choice = chooseAiEngine(facts({ consent: { loaded: false, read } }))
+      const choice = chooseAiEngine(facts({ consent: { loaded: false, read, granted: [] } }))
       expect(choice.availability).toEqual({ state: 'unknown' })
       // The engine is fixed all the same: the tap that asks needs its reach.
       expect(choice.chosen).toMatchObject({ id: 'device-model', reach: 'device' })
+    }
+  })
+
+  it('what the session agreed to holds while the store is unread; a wider reach is unknown, never consent-needed', () => {
+    for (const read of ['pending', 'failed'] as const) {
+      const consent = { loaded: false, read, granted: ['device'] } as const
+      expect(chooseAiEngine(facts({ consent })).availability).toMatchObject({ state: 'available', reach: 'device' })
+      const wider = chooseAiEngine(facts({ consent, engineChoice: 'hub' }))
+      expect(wider.availability).toEqual({ state: 'unknown' })
+      expect(wider.chosen).toMatchObject({ id: 'hub', reach: 'hub-local' })
     }
   })
 })
@@ -189,20 +199,46 @@ describe('engine choice: not ready and not known', () => {
     expect(chooseAiEngine(facts({ engines: hubSilent })).availability).toEqual({ state: 'unknown' })
   })
 
-  it('reads an engine whose status throws, or is not a status, as failed: not-supported, never unknown', () => {
+  it('reads an engine that never gave a status, and whose status throws or is not one, as not-supported: it does not hide the hub', () => {
+    const reader = createAiEngineReader()
     const device = fakeDeviceEngine('device-model', deviceReady(), { translator: false })
-    expect(readAiEngine(device.engine)).toMatchObject({ failed: false, snapshot: { status: { state: 'ready' } } })
     device.breakStatus(true)
-    const broken = readAiEngine(device.engine)
+    const broken = reader.read(device.engine)
     expect(broken).toEqual({ failed: true, snapshot: { id: 'device-model', place: 'device', tasks: ['generate'], status: { state: 'unavailable', reason: 'not-supported' } } })
     expect(chooseAiEngine(facts({ engines: [broken.snapshot, hub(hubReady())] })).chosen?.id).toBe('hub')
     device.breakStatus(false)
     for (const nonsense of [null, 'ready', { state: 'ready' }, { state: 'ready', reach: 'hub-local' }, { state: 'unavailable', reason: 'because' }, { ...deviceReady(), languages: [{ tag: 5 }] }]) {
       device.set(pretend(nonsense))
-      expect(readAiEngine(device.engine).failed).toBe(true)
+      expect(reader.read(device.engine)).toMatchObject({ failed: true, snapshot: { status: { state: 'unavailable', reason: 'not-supported' } } })
     }
     device.set({ state: 'unknown' })
-    expect(readAiEngine(device.engine)).toMatchObject({ failed: false, snapshot: { status: { state: 'unknown' } } })
+    expect(reader.read(device.engine)).toMatchObject({ failed: false, snapshot: { status: { state: 'unknown' } } })
+  })
+
+  it('reads an engine that HAS given a status as unknown when a read fails, so the hub is not taken, and takes its next good status', () => {
+    const reader = createAiEngineReader()
+    const device = fakeDeviceEngine('device-model', deviceReady(), { translator: false })
+    expect(reader.read(device.engine)).toMatchObject({ failed: false, snapshot: { status: { state: 'ready' } } })
+    device.breakStatus(true)
+    const broken = reader.read(device.engine)
+    expect(broken).toEqual({ failed: true, snapshot: { id: 'device-model', place: 'device', tasks: ['generate'], status: { state: 'unknown' } } })
+    expect(chooseAiEngine(facts({ engines: [broken.snapshot, hub(hubReady())] }))).toEqual({ availability: { state: 'unknown' }, chosen: null })
+    device.breakStatus(false)
+    device.set(pretend({ state: 'ready', reach: 'device' }))
+    expect(reader.read(device.engine)).toMatchObject({ failed: true, snapshot: { status: { state: 'unknown' } } })
+    device.set(deviceReady())
+    expect(reader.read(device.engine)).toMatchObject({ failed: false, snapshot: { status: { state: 'ready' } } })
+    // What another reader saw is not this one's: one reader serves the whole shell.
+    device.breakStatus(true)
+    expect(createAiEngineReader().read(device.engine).snapshot.status).toEqual({ state: 'unavailable', reason: 'not-supported' })
+  })
+
+  it.each([0, -1, 0.5])('does not take a status whose output limit is %s for a ready one', (maxOutputChars) => {
+    const reader = createAiEngineReader()
+    const device = fakeDeviceEngine('device-model', deviceReady({ limits: { ...LIMITS, maxOutputChars } }), { translator: false })
+    expect(reader.read(device.engine)).toMatchObject({ failed: true, snapshot: { status: { state: 'unavailable', reason: 'not-supported' } } })
+    device.set(deviceReady({ limits: { ...LIMITS, maxOutputChars: 1 } }))
+    expect(reader.read(device.engine).failed).toBe(false)
   })
 
   it('does not take the hub while the device has not answered: device first', () => {
