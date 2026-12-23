@@ -32,11 +32,19 @@ export function SegmentedTabs<T extends string>({ options, value, onChange, scro
   const [width, setWidth] = useState<number | null>(null)
   const closable = onClose !== undefined
   const scrollRef = useRef<ScrollViewInstance>(null)
-  const [activeX, setActiveX] = useState<number | null>(null)
-  // A closable strip keeps the selected tab (and its x) in view: a half-cut selection hides the control.
+  // A scrolling strip keeps the selected tab in view: a cut or hidden selection hides the control. Every tab's x is
+  // recorded, because a tab that becomes selected later does not lay out again.
+  const tabX = useRef(new Map<string, number>())
+  const reveal = (x: number): void => scrollRef.current?.scrollTo({ x: Math.max(0, x - SPACING.lg), animated: false })
   useEffect(() => {
-    if (activeX !== null) scrollRef.current?.scrollTo({ x: Math.max(0, activeX - SPACING.lg), animated: false })
-  }, [activeX, value])
+    const x = tabX.current.get(value)
+    if (x !== undefined) reveal(x)
+  }, [value])
+  const onTabLayout = (id: T) => (e: LayoutChangeEvent): void => {
+    const x = Math.round(e.nativeEvent.layout.x)
+    tabX.current.set(id, x)
+    if (id === value) reveal(x)
+  }
   const scroll = tabsScrollAt(options, width, closable ? true : scrollable)
   const icons = tabsShowIcons(options, width, scroll)
   const equal = !scroll && tabsEqualFit(options, width, icons)
@@ -55,6 +63,7 @@ export function SegmentedTabs<T extends string>({ options, value, onChange, scro
         accessibilityLabel={count !== null ? `${option.label}, ${count}` : option.label}
         accessibilityState={{ selected: active, disabled }}
         disabled={disabled}
+        onLayout={closable ? undefined : onTabLayout(option.id)}
         onPress={() => {
           if (!shouldEmitTab(options, value, option.id)) return
           hapticTap()
@@ -80,7 +89,7 @@ export function SegmentedTabs<T extends string>({ options, value, onChange, scro
     return (
       <View
         key={option.id}
-        onLayout={active ? (e: LayoutChangeEvent) => setActiveX(Math.round(e.nativeEvent.layout.x)) : undefined}
+        onLayout={onTabLayout(option.id)}
         style={[styles.closableTab, { backgroundColor: active ? colors.primary : 'transparent' }]}
       >
         {tab}
