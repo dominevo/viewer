@@ -120,7 +120,12 @@ export const ClusterDetailBody = memo(function ClusterDetailBody({
   // `useTrackById` the embed surfaces upgrade a clicked card with, and — since
   // `useSetTrackFlags` publishes its answer to that key — a write made right
   // here lands in the same cache this reads.
-  const { track: authoritative } = useTrackById(deviceId, selectedTrack?.trackId ?? null, '')
+  const { track: authoritative } = useTrackById(
+    deviceId,
+    selectedTrack?.trackId ?? null,
+    '',
+    selectedTrack?.discard !== undefined,
+  )
 
   // ONLY the flags are adopted, deliberately. The rest of `authoritative` is
   // "better" data, but this body's contract is that its hero is the EXACT shot

@@ -801,6 +801,11 @@ export const TrackDetailView = memo(function TrackDetailView({
               <EventThumb event={heroEvent} width={contentWidth} height={frameHeight} contentFit="contain" />
             </ZoomableImage>
           ) : null}
+          {unconfirmed ? (
+            // A dashed outline in the class colour: this picture is a detection the
+            // pipeline did not confirm. An overlay, so the picture keeps its full box.
+            <View pointerEvents="none" testID="unconfirmed-hero-outline" style={[styles.heroOutline, { borderColor: accent }]} />
+          ) : null}
         </View>
         )}
 
@@ -1238,6 +1243,7 @@ const styles = StyleSheet.create({
   labelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   heroSwitch: { width: 160, marginTop: SPACING.sm, marginBottom: SPACING.xs },
   hero: { width: '100%', aspectRatio: FRAME_ASPECT, borderRadius: RADIUS.md, overflow: 'hidden' },
+  heroOutline: { ...StyleSheet.absoluteFillObject, borderWidth: 2, borderStyle: 'dashed', borderRadius: RADIUS.md },
   clipBlock: { width: '100%', borderRadius: RADIUS.md, overflow: 'hidden' },
   frame: { width: '100%', borderRadius: RADIUS.md, overflow: 'hidden' },
   center: { alignItems: 'center', justifyContent: 'center' },

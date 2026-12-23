@@ -78,6 +78,15 @@ describe('detail of an unconfirmed detection', () => {
     expect(called('pipelineAnalytics.listTrackMedia')).toBe(0)
   })
 
+  it('outlines the picture with a dashed class-coloured border, only when unconfirmed', async () => {
+    const c = mount(track(DISCARD), hub(false))
+    await waitFor(() => expect(byId(c, 'unconfirmed-hero-outline')).not.toBeNull())
+    cleanup()
+    const plain = mount(track(undefined), hub(false))
+    await waitFor(() => expect(byId(plain, TRACK_DETAIL_DOWNLOAD_TEST_ID)).not.toBeNull())
+    expect(byId(plain, 'unconfirmed-hero-outline')).toBeNull()
+  })
+
   it('hides every action that cannot work, keeps "Go to this moment"', async () => {
     const c = mount(track(DISCARD), hub(true))
     await waitFor(() => expect(byId(c, 'discard-reason')).not.toBeNull())

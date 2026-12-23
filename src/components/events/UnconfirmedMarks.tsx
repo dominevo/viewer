@@ -30,6 +30,15 @@ export function discardScoreText(t: TFunction, discard: DiscardView): string | n
   return null
 }
 
+/** The score line of a one-event card: the numbers, then " · Seen N times" when
+ *  the record stands for several; the seen-times part alone when there is no score. */
+export function discardScoreLine(t: TFunction, discard: DiscardView): string | null {
+  const parts = [discardScoreText(t, discard)]
+  if (discard.collapsedCount > 1) parts.push(t('v2.discard.seenShort', { count: discard.collapsedCount }))
+  const shown = parts.filter((p): p is string => p !== null)
+  return shown.length > 0 ? shown.join(' · ') : null
+}
+
 /** The badge text: "Unconfirmed", plus " ×N" for a record that stands for several. */
 export function discardBadgeText(t: TFunction, discard: DiscardView, short = false): string {
   const label = t(short ? 'v2.discard.badgeShort' : 'v2.discard.badge')
@@ -64,7 +73,7 @@ export function UnconfirmedBadge({
 export function UnconfirmedSide({ discard }: { readonly discard: DiscardView }): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
-  const scoreText = discardScoreText(t, discard)
+  const scoreText = discardScoreLine(t, discard)
   return (
     <View testID={UNCONFIRMED_SIDE_TEST_ID} style={styles.side}>
       {discard.notified ? (

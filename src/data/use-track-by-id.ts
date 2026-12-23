@@ -41,7 +41,11 @@ export function useTrackById(
   deviceId: number | null,
   trackId: string | null,
   cameraName: string,
-): { track: TrackSummary | null; loading: boolean; failed: boolean } {
+  /** False when the caller knows the row is not an unconfirmed detection: a
+   *  confirmed track the hub no longer holds is then simply missing, without a
+   *  second `getDiscardedTrack` round trip. */
+  mayBeDiscarded = true,
+): { track: TrackSummary | null; loading: boolean; failed: boolean; refetch: () => void } {
   const { controller, state } = useConnection()
 
   const query = useQuery<TrackSummary | null>({
@@ -59,11 +63,12 @@ export function useTrackById(
       if (confirmed !== null) return confirmed
       // The hub knows no such track: a notification or link may point at a
       // detection that was discarded instead (the same id, kept separately).
-      return readDiscarded(client, deviceId, trackId, cameraName)
+      return mayBeDiscarded ? readDiscarded(client, deviceId, trackId, cameraName) : null
     },
   })
 
-  return { track: query.data ?? null, loading: query.isLoading, failed: query.isError }
+  const { refetch } = query
+  return { track: query.data ?? null, loading: query.isLoading, failed: query.isError, refetch: () => void refetch() }
 }
 
 /** `getDiscardedTrack`, or null when the hub has none (or no such method at all). */

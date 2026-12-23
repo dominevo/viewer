@@ -73,6 +73,15 @@ describe('an unconfirmed card', () => {
     expect(out.body).not.toContain('brand-new-code')
   })
 
+  it('a collapsed record continues the score line with the seen count, also without a score', () => {
+    const withScore = text([event('d1', { ...DISCARD, collapsedCount: 3 })])
+    expect(withScore.body).toContain('52% of 60% · Seen 3 times')
+    cleanup()
+    const bare = text([event('d1', { reason: 'below-detector-floor', notified: false, collapsedCount: 3 })])
+    expect(bare.body).toContain('Seen 3 times')
+    expect(bare.body).not.toContain(' · Seen')
+  })
+
   it('a collapsed record shows ×N on the badge', () => {
     const out = text([event('d1', { ...DISCARD, collapsedCount: 4 })])
     expect(out.body).toContain(`${i18n.t('v2.discard.badge')} ×4`)

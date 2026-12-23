@@ -208,9 +208,9 @@ export function useDiscardedFeed(input: DiscardedFeedInput): DiscardedFeed {
   }, [refresh])
   const refreshVoid = useCallback((): void => void refreshRef.current(), [])
   useEffect(() => {
-    if (!screenActive) return
+    if (!screenActive || !enabled) return
     return registerEventsFeed({ refresh: refreshVoid, reload: refreshVoid })
-  }, [screenActive, refreshVoid])
+  }, [screenActive, enabled, refreshVoid])
   const wasActive = useRef(screenActive)
   useEffect(() => {
     if (screenActive && !wasActive.current) refreshVoid()

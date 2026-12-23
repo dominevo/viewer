@@ -25,6 +25,7 @@
 import React, { useEffect, useMemo, useCallback, useState } from 'react'
 import { View, Text, StyleSheet } from 'react-native'
 import { useTranslation } from 'react-i18next'
+import { useNotice } from '../components/ui/confirm.js'
 import { useRouter, useLocalSearchParams } from 'expo-router'
 import { useTheme } from '../theme/theme-provider.js'
 import { SPACING } from '../theme/tokens.js'
@@ -63,6 +64,7 @@ const EMPTY_CLASSES: readonly string[] = []
 /** The Library's Events section: mounted inside `LibraryScreen`, whose scope bar spent the top inset. */
 export function EventsScreen() {
   const { t } = useTranslation()
+  const notice = useNotice()
   const { colors } = useTheme()
   const router = useRouter()
   const layout = useEventsLayout()
@@ -144,11 +146,18 @@ export function EventsScreen() {
   const linkTrackId = typeof linkParams.trackId === 'string' && linkParams.trackId.length > 0 ? linkParams.trackId : null
   const linkDeviceRaw = typeof linkParams.deviceId === 'string' ? Number(linkParams.deviceId) : Number.NaN
   const linkDeviceId = Number.isFinite(linkDeviceRaw) ? linkDeviceRaw : null
-  const { track: linkedTrack } = useTrackById(
+  const { track: linkedTrack, failed: linkFailed } = useTrackById(
     linkDeviceId,
     linkTrackId,
     linkDeviceId !== null ? cameraName(linkDeviceId) : '',
   )
+  // A link whose read FAILED is said (once), never left to look like a link that
+  // did nothing; the params are cleared so the same link can be opened again.
+  useEffect(() => {
+    if (!linkFailed || linkedTrack !== null) return
+    router.setParams({ trackId: undefined, deviceId: undefined, ts: undefined })
+    void notice({ title: t('v2.faceReview.openEvent'), message: t('v2.discard.trackLoadFailed') })
+  }, [linkFailed, linkedTrack, router, notice, t])
   useEffect(() => {
     if (linkedTrack !== null && selected === null) {
       setSelected(linkedTrack)

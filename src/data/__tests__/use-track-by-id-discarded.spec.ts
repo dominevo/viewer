@@ -98,4 +98,12 @@ describe('useTrackById — confirmed or discarded', () => {
     const { result } = open()
     await waitFor(() => expect(result.current.failed).toBe(true))
   })
+
+  it('a lookup that cannot be a discarded track never asks for one', async () => {
+    answers = { getTrack: async () => null, getDiscardedTrack: async () => GHOST }
+    const { result } = renderHook(() => useTrackById(101, 'g1', 'Kitchen', false), { wrapper: wrapper(client) })
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.track).toBeNull()
+    expect(calls).toEqual(['getTrack'])
+  })
 })

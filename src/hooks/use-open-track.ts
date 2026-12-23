@@ -42,7 +42,12 @@ export function useOpenTrack(): OpenTrack {
   const [opened, setOpened] = useState<TrackSummary | null>(null)
   const [intent, setIntent] = useState<OpenIntent | undefined>(undefined)
 
-  const { track: resolved } = useTrackById(opened?.deviceId ?? null, opened?.trackId ?? null, '')
+  const { track: resolved } = useTrackById(
+    opened?.deviceId ?? null,
+    opened?.trackId ?? null,
+    '',
+    opened?.discard !== undefined,
+  )
   const selected = useMemo<TrackSummary | null>(
     () =>
       opened !== null && resolved !== null && resolved.trackId === opened.trackId

@@ -105,6 +105,6 @@ const styles = StyleSheet.create({
   reason: { fontSize: TYPOGRAPHY.size.sm, fontWeight: TYPOGRAPHY.weight.medium },
   line: { fontSize: TYPOGRAPHY.size.xs },
   buttons: { flexDirection: 'row', gap: SPACING.sm, marginTop: SPACING.xs },
-  button: { flex: 1, alignItems: 'center', paddingVertical: SPACING.sm, borderRadius: RADIUS.md, borderWidth: 1 },
+  button: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingVertical: SPACING.sm, borderRadius: RADIUS.md, borderWidth: 1 },
   buttonText: { fontSize: TYPOGRAPHY.size.sm, fontWeight: TYPOGRAPHY.weight.bold },
 })
