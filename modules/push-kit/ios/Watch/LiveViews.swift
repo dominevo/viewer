@@ -77,10 +77,11 @@ private struct LiveOverlay: View {
   }
 }
 
-/// Full-screen live (planning#1342): the picture fills the screen (safe area ignored), the controls ride over it in
-/// the corners. The Digital Crown zooms (1x to 3x; above 1.5x the hub is asked for the larger picture); a drag
-/// pans a zoomed picture, clamped to its bounds and reset when the zoom returns to 1. The long look's Crown stays the
-/// system's; this screen takes it.
+/// Full-screen live (planning#1342): the picture is drawn under the system bars and the controls live IN them
+/// (planning#1350), so nothing of ours is laid out over the picture. At 1x the 16:9 picture sits centred between the
+/// bars; zoomed it fills the screen and the bars, which have no background, ride above it. The Digital Crown zooms
+/// (1x to 3x; above 1.5x the hub is asked for the larger picture); a drag pans a zoomed picture, clamped to its bounds
+/// and reset when the zoom returns to 1. The long look's Crown stays the system's; this screen takes it.
 struct LiveFullScreenView: View {
   @ObservedObject var live: WatchLiveModel
   @ObservedObject var talk: WatchTalkModel
@@ -95,54 +96,48 @@ struct LiveFullScreenView: View {
   @State private var panStart: WatchPan?
 
   var body: some View {
-    ZStack {
-      GeometryReader { proxy in
-        let width = Double(proxy.size.width)
-        let height = Double(proxy.size.height)
-        ZStack {
-          WatchPalette.background
-          LivePicture(image: live.frame, dimmed: live.phase != .playing)
-            .scaleEffect(zoom)
-            .offset(x: pan.x, y: pan.y)
-          LiveOverlay(live: live)
-        }
-        .frame(width: proxy.size.width, height: proxy.size.height)
-        .clipped()
-        .contentShape(Rectangle())
-        .gesture(
-          DragGesture(minimumDistance: 4)
-            .onChanged { drag in
-              guard zoom > 1 else { return }
-              let start = panStart ?? pan
-              panStart = start
-              pan = WatchPan.dragged(
-                from: start, translation: (Double(drag.translation.width), Double(drag.translation.height)), zoom: zoom,
-                width: width, height: height)
-            }
-            .onEnded { _ in panStart = nil }
-        )
-        .onChange(of: zoom) { _, value in
-          // The overflow shrinks with the zoom: an old offset is pulled back inside, and 1x resets it.
-          pan = pan.clamped(zoom: value, width: width, height: height)
-        }
+    GeometryReader { proxy in
+      let width = Double(proxy.size.width)
+      let height = Double(proxy.size.height)
+      ZStack {
+        WatchPalette.background
+        LivePicture(image: live.frame, dimmed: live.phase != .playing)
+          .scaleEffect(zoom)
+          .offset(x: pan.x, y: pan.y)
+        LiveOverlay(live: live)
       }
-      .ignoresSafeArea()
-      corners
+      .frame(width: proxy.size.width, height: proxy.size.height)
+      .clipped()
+      .contentShape(Rectangle())
+      .gesture(
+        DragGesture(minimumDistance: 4)
+          .onChanged { drag in
+            guard zoom > 1 else { return }
+            let start = panStart ?? pan
+            panStart = start
+            pan = WatchPan.dragged(
+              from: start, translation: (Double(drag.translation.width), Double(drag.translation.height)), zoom: zoom,
+              width: width, height: height)
+          }
+          .onEnded { _ in panStart = nil }
+      )
+      .onChange(of: zoom) { _, value in
+        // The overflow shrinks with the zoom: an old offset is pulled back inside, and 1x resets it.
+        pan = pan.clamped(zoom: value, width: width, height: height)
+      }
     }
+    .ignoresSafeArea()
     .focusable()
     .digitalCrownRotation($zoom, from: 1, through: WatchLiveWire.maxZoom, by: 0.05, sensitivity: .medium)
     .onChange(of: zoom) { _, value in live.zoomChanged(to: value) }
     .onTapGesture { if live.phase != .playing { live.tap() } }
     .modifier(LiveSceneForwarder(live: live, listen: listen))
-    // The view is a sheet, and a sheet's close button belongs to the system: it sits in the top-left corner beside the
-    // clock, above the safe area the corner controls are laid out in. Ours takes that slot, so it replaces the system's
-    // (there is one button, where the system puts it on every watch size); the bar stays clear over the picture.
-    .toolbar {
-      ToolbarItem(placement: .cancellationAction) {
-        CornerButton(icon: "chevron-left", label: WatchLiveText.text(.back)) { dismiss() }
-      }
+    .toolbar { bars }
+    .toolbarBackground(.hidden, for: .navigationBar, .bottomBar)
+    // watchOS has no `Menu`: the actions come up as a confirmation dialog.
+    .confirmationDialog(WatchRowText.text(.more), isPresented: $showingActions) {
+      Button(WatchLiveText.text(.resetZoom)) { zoom = 1 }
     }
-    .toolbarBackground(.hidden, for: .navigationBar)
     .onDisappear {
       talk.sceneEnded()
       listen.sceneEnded()
@@ -156,46 +151,50 @@ struct LiveFullScreenView: View {
     listen.sync(audio: live.audio, phase: live.phase, talking: talk.isActive)
   }
 
-  /// The controls sit in the corners (planning#1350), so nothing covers the middle of the picture: the actions menu
-  /// top-right under the clock (only when it has an action), listen bottom-left, talk bottom-right. Back is not here:
-  /// it is the sheet's toolbar button, in the corner beside the clock. A notice from the listen or talk session rides
-  /// the bottom edge between the two.
-  private var corners: some View {
-    let offersListen = live.audio != nil || listen.wanted
-    let offersTalk = WatchTalkText.offersTalk(
-      talk.phase, available: WatchTalkText.talkAvailable(tile: tileTalk, session: live.sessionTalk))
-    return VStack {
-      HStack(alignment: .top) {
-        Spacer(minLength: 0)
-        if zoom > 1 {
-          // watchOS has no `Menu`: the actions come up as a confirmation dialog.
-          CornerButton(icon: "ellipsis", label: WatchRowText.text(.more)) { showingActions = true }
-            .confirmationDialog(WatchRowText.text(.more), isPresented: $showingActions) {
-              Button(WatchLiveText.text(.resetZoom)) { zoom = 1 }
-            }
-        }
-      }
-      Spacer(minLength: 0)
-      HStack(alignment: .bottom) {
-        if offersListen { ListenButton(live: live, talk: talk, listen: listen) }
-        Spacer(minLength: 0)
-        VStack(spacing: 2) {
-          ForEach([talk.notice, listen.notice].compactMap { $0 }, id: \.self) { notice in
-            Text(notice).font(.system(size: 10)).foregroundStyle(WatchPalette.color(WatchPalette.palette.warning))
-              .multilineTextAlignment(.center)
-              .padding(.horizontal, 4).padding(.vertical, 2)
-              .background(WatchPalette.scrim, in: RoundedRectangle(cornerRadius: 6))
-          }
-        }
-        Spacer(minLength: 0)
-        if offersTalk { TalkButton(talk: talk) }
+  /// Every control is a system toolbar item. Top bar: back in the sheet's own close slot (ours replaces the system's
+  /// button, where the system puts it on every watch size) and, only while it has an action, the actions menu.
+  /// Bottom bar: listen on the left, talk on the right, a notice between them. Each button keeps its own disc, the
+  /// bars having no background.
+  @ToolbarContentBuilder private var bars: some ToolbarContent {
+    ToolbarItem(placement: .cancellationAction) {
+      CornerButton(icon: "chevron-left", label: WatchLiveText.text(.back)) { dismiss() }
+    }
+    if zoom > 1 {
+      ToolbarItem(placement: .topBarTrailing) {
+        CornerButton(icon: "ellipsis", label: WatchRowText.text(.more)) { showingActions = true }
       }
     }
-    .padding(.horizontal, 6)
+    ToolbarItemGroup(placement: .bottomBar) {
+      if live.audio != nil || listen.wanted { ListenButton(live: live, talk: talk, listen: listen) }
+      Spacer(minLength: 0)
+      notices
+      Spacer(minLength: 0)
+      if WatchTalkText.offersTalk(
+        talk.phase, available: WatchTalkText.talkAvailable(tile: tileTalk, session: live.sessionTalk))
+      {
+        TalkButton(talk: talk)
+      }
+    }
+  }
+
+  /// A notice from the talk or listen session, in the middle of the bottom bar: between the two buttons, off the
+  /// picture at 1x and far from the clock.
+  private var notices: some View {
+    VStack(spacing: 2) {
+      ForEach([talk.notice, listen.notice].compactMap { $0 }, id: \.self) { notice in
+        Text(notice).font(.system(size: 10)).foregroundStyle(WatchPalette.color(WatchPalette.palette.warning))
+          // The bar offers one line; the words take up to three and shrink before they are cut (40 mm).
+          .multilineTextAlignment(.center).lineLimit(3).minimumScaleFactor(0.7)
+          .fixedSize(horizontal: false, vertical: true)
+          .padding(.horizontal, 4).padding(.vertical, 2)
+          .background(WatchPalette.scrim, in: RoundedRectangle(cornerRadius: 6))
+      }
+    }
   }
 }
 
-/// A round control over the picture: a dim disc and a white glyph, 36 pt, so it stays legible on any frame.
+/// A round control that may sit over the picture: a dim disc and a white glyph, 36 pt, so it stays legible on any
+/// frame.
 struct CornerButton: View {
   let icon: String
   let label: String
@@ -223,7 +222,8 @@ struct CornerButton: View {
   }
 }
 
-/// The listen toggle, beside the talk button: shown only when the session has audio. Muted while talking.
+/// The listen toggle, across the bottom bar from the talk button: shown only when the session has audio. Muted while
+/// talking.
 struct ListenButton: View {
   @ObservedObject var live: WatchLiveModel
   @ObservedObject var talk: WatchTalkModel
