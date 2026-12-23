@@ -317,6 +317,27 @@ jobs:
           if [ -n "${SIGNING_KEYCHAIN:-}" ]; then security delete-keychain "$SIGNING_KEYCHAIN" || true; fi
           rm -f "$RUNNER_TEMP/dev-cert.p12"
 
+  testflight:
+    # An accepted upload is not an accepted build: Apple refuses some only while it processes them
+    # (planning#1497). Nothing depends on this job; red means testers do not get the build.
+    needs: [ios]
+    if: ${{ needs.ios.result == 'success' && !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Wait for Apple to accept the build
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+        run: node scripts/ci/wait-testflight-build.mjs
+
   release:
     # Android is the asset: publish whenever it succeeded, and say so when iOS did not.
     needs: [android, ios]

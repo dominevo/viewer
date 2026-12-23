@@ -27,6 +27,12 @@ const CAMERA_USAGE = "Dominevo uses the camera to scan the QR code that links th
 const SPEECH_RECOGNITION_USAGE =
   "Dominevo uses speech recognition to understand what you say in the speaking exercises in apps.";
 
+// No screen asks for the photo library, but linked libraries (expo-image, expo-file-system, react-native-video)
+// reference its API, and Apple refuses a build without the read text (ITMS-90683, planning#1497). The add text
+// is needed by "Save Image" in the share sheet.
+const PHOTO_LIBRARY_USAGE = "Dominevo uses your photo library only for the photos and videos you choose yourself.";
+const PHOTO_LIBRARY_ADD_USAGE = "Dominevo saves a picture or a clip to your photos when you ask for it.";
+
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name,
@@ -74,6 +80,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       // getUserMedia inside the WebView, which requires this usage string.
       NSMicrophoneUsageDescription: MICROPHONE_USAGE,
       NSSpeechRecognitionUsageDescription: SPEECH_RECOGNITION_USAGE,
+      NSPhotoLibraryUsageDescription: PHOTO_LIBRARY_USAGE,
+      NSPhotoLibraryAddUsageDescription: PHOTO_LIBRARY_ADD_USAGE,
       NSLocalNetworkUsageDescription:
         "Dominevo uses the local network to find your hub and reach it on Wi-Fi without going through the internet.",
       // The hub advertises `_dominevo._tcp`; iOS answers a Bonjour browse only
