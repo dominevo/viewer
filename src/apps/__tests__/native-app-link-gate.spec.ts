@@ -15,6 +15,7 @@ import { catalogOf, type AppCatalog } from '../app-catalog.js'
 import { LAUNCH_COVER_MAX_MS } from '../app-launch.js'
 import { useAppStore } from '../app-store.js'
 import { NativeAppLinkGate } from '../NativeAppLinkGate.js'
+import { useServerScopeStore } from '../../store/server-scope.js'
 import { resetStubConnection, setStubConnection } from '../../testing/connection-stub.js'
 import { mountScreen } from '../../testing/mount.js'
 import { resetRouterStub, routerCalls } from '../../testing/native-stubs/expo-router.js'
@@ -101,9 +102,25 @@ describe('NativeAppLinkGate', () => {
     act(() => void vi.advanceTimersByTime(2))
     expect(view.getByTestId('built-in')).toBeTruthy()
     expect(env.warn).toHaveBeenCalledWith('native-app-link', expect.any(String), expect.objectContaining({ appId: 'calendar' }))
+    setCatalog(answered(builtIn))
+    setCatalog({ status: 'pending' })
+    act(() => void vi.advanceTimersByTime(LAUNCH_COVER_MAX_MS * 2))
+    expect(env.warn).toHaveBeenCalledTimes(1)
     setCatalog(answered(bundle))
     expect(view.getByTestId('built-in')).toBeTruthy()
     expect(routerCalls()).toHaveLength(0)
+  })
+
+  it('a hub switch waits for the new hub catalog and applies its own kind', () => {
+    const view = mount('day:2026-12-21')
+    act(() => void vi.advanceTimersByTime(LAUNCH_COVER_MAX_MS + 1))
+    expect(view.getByTestId('built-in')).toBeTruthy()
+    setCatalog({ status: 'pending' })
+    act(() => useServerScopeStore.getState().bind('hub-b'))
+    expect(view.queryByTestId('built-in')).toBeNull()
+    setCatalog(answered(bundle))
+    expect(useAppStore.getState().entryPath).toBe('/?target=day%3A2026-12-21')
+    expect(routerCalls()).toEqual([{ kind: 'replace', target: '/cameras' }])
   })
 
   it('disconnected and pending: the built-in screen at once', () => {

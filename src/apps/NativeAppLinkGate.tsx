@@ -11,6 +11,7 @@ import { useGlobalSearchParams, useRouter } from 'expo-router'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { useAppCatalog } from '../data/use-apps.js'
 import { log } from '../lib/logger.js'
+import { useActiveServerId } from '../store/server-scope.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { LAUNCH_COVER_MAX_MS } from './app-launch.js'
 import { useAppStore } from './app-store.js'
@@ -24,7 +25,12 @@ export interface NativeAppLinkGateProps {
   readonly children: React.ReactNode
 }
 
-export function NativeAppLinkGate({ appId, children }: NativeAppLinkGateProps): React.JSX.Element {
+/** One gate per hub: a switch remounts it, so the new hub's first catalog is waited for and its own entry kind applies. */
+export function NativeAppLinkGate(props: NativeAppLinkGateProps): React.JSX.Element {
+  return <HubNativeAppLinkGate key={useActiveServerId() ?? ''} {...props} />
+}
+
+function HubNativeAppLinkGate({ appId, children }: NativeAppLinkGateProps): React.JSX.Element {
   const { catalog } = useAppCatalog()
   const params = useGlobalSearchParams<Record<string, string | string[]>>()
   const raw = params[NATIVE_TARGET_PARAM]
@@ -42,19 +48,20 @@ export function NativeAppLinkGate({ appId, children }: NativeAppLinkGateProps): 
   }, [pending, connected])
   const latchedNative = useRef(false)
   const live = nativeAppLinkDecision(catalog, appId, target, { connected, waitedOut })
-  const decision = latchedNative.current ? { kind: 'native' as const } : live
+  const kind = latchedNative.current ? 'native' : live.kind
+  const entryPath = live.kind === 'plugin' ? live.entryPath : null
   const opened = useRef(false)
   useEffect(() => {
-    if (decision.kind === 'native') {
+    if (kind === 'native') {
+      if (!latchedNative.current && pending) log.warn('native-app-link', 'catalog not loaded in time: the built-in screen is shown', { appId, target })
       latchedNative.current = true
-      if (pending) log.warn('native-app-link', 'catalog not loaded in time: the built-in screen is shown', { appId, target })
       return
     }
-    if (decision.kind !== 'plugin' || opened.current) return
+    if (kind !== 'plugin' || entryPath === null || opened.current) return
     opened.current = true
-    useAppStore.getState().open({ appId }, decision.entryPath)
+    useAppStore.getState().open({ appId }, entryPath)
     router.replace(VIEWER_HOME_ROUTE)
-  }, [decision, pending, appId, target, router])
-  if (decision.kind === 'native') return <>{children}</>
+  }, [kind, entryPath, pending, appId, target, router])
+  if (kind === 'native') return <>{children}</>
   return <View style={{ flex: 1, backgroundColor: colors.background }} />
 }

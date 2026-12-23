@@ -25,10 +25,10 @@ afterEach(cleanup)
 
 describe('useKitShellImmersive', () => {
   it('claims a plugin-prefixed owner while on and focused, and releases it', () => {
-    const view = render(<Immersive on />)
+    const view = render(React.createElement(Immersive, { on: true }))
     expect(useAppStore.getState().immersiveOwners.every((o) => o.startsWith('plugin:'))).toBe(true)
     expect(useAppStore.getState().immersiveOwners).toHaveLength(1)
-    view.rerender(<Immersive on={false} />)
+    view.rerender(React.createElement(Immersive, { on: false }))
     expect(useAppStore.getState().immersiveOwners).toHaveLength(0)
   })
 })

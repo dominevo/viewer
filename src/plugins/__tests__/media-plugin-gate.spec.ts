@@ -8,6 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import React from 'react'
 
 import { useAppStore } from '../../apps/app-store.js'
@@ -53,7 +54,7 @@ describe('MediaPluginGate', () => {
     expect(useAppStore.getState().entryPath).toBe('/movie/m1')
     expect(routerCalls()).toEqual([{ kind: 'replace', target: '/cameras' }])
     expect(view.queryByTestId('native-media')).toBeNull()
-    view.rerender(React.createElement(MediaPluginGate, null, React.createElement('div')))
+    act(() => void vi.advanceTimersByTime(LAUNCH_COVER_MAX_MS * 2))
     expect(routerCalls()).toHaveLength(1)
   })
 
@@ -80,7 +81,7 @@ describe('MediaPluginGate', () => {
 
 describe('the route group wraps the gate in the feature gate', () => {
   it('FeatureRouteGate is outside MediaPluginGate: a user without media never reaches it', () => {
-    const layout = readFileSync(new URL('../../../app/(app)/(active-app)/(viewer)/media/_layout.tsx', import.meta.url), 'utf8')
-    expect(layout).toMatch(/<FeatureRouteGate feature="media">\s*<MediaPluginGate>/)
+    const layout = readFileSync(path.join(process.cwd(), 'app/(app)/(active-app)/(viewer)/media/_layout.tsx'), 'utf8')
+    expect(layout).toMatch(/<FeatureRouteGate feature="media\.library">\s*<MediaPluginGate>/)
   })
 })
