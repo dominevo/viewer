@@ -15,6 +15,9 @@ struct RenderedChip: Equatable {
   let category: ControlCategory
   let rawState: String?
   let guarded: Bool
+  /// The device has something to run at all. Without it the cell is a reading (a sensor, a thermostat that is off with
+  /// no mode to return to): VoiceOver is told the text, never a button.
+  let hasAction: Bool
   let enabled: Bool
   /// Waiting for its second tap.
   let armed: Bool
@@ -107,7 +110,8 @@ private final class ControlCell: UIControl {
     let spoken = chip.busy ? ControlChips.text(.refreshing) : chip.actionLine
     accessibilityValue = [chip.temperature?.spoken, spoken, chip.guarded ? ControlChips.text(.protected) : nil]
       .compactMap { $0 }.joined(separator: ", ")
-    accessibilityTraits = isEnabled ? .button : [.button, .notEnabled]
+    if chip.hasAction { accessibilityTraits = isEnabled ? .button : [.button, .notEnabled] }
+    else { accessibilityTraits = .staticText }
   }
 
   /// Colours that depend on the appearance: resolved again when light/dark changes and when the cell lands in a window.

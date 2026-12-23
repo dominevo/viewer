@@ -15,7 +15,7 @@ final class PaletteCategoryTests: XCTestCase {
     let expected: [(String, ControlCategory)] = [
       ("light", .light), ("lock", .lock), ("gate", .lock), ("garage", .lock), ("alarm", .lock), ("cover", .cover),
       ("sensor-binary", .sensor), ("sensor-measurement", .sensor), ("switch", .plug), ("climate", .climate),
-      ("heater", .climate), ("camera", .camera), ("fan", .other), ("action", .other), ("never-heard-of", .other),
+      ("heater", .climate), ("water-heater", .climate), ("camera", .camera), ("fan", .other), ("action", .other), ("never-heard-of", .other),
     ]
     for (vocabulary, category) in expected { XCTAssertEqual(ControlCategory.of(vocabulary), category, vocabulary) }
   }

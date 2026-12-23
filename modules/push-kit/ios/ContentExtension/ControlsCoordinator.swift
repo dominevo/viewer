@@ -29,6 +29,9 @@ final class ControlsCoordinator {
   private var degraded = false
   /// The list version the chips were drawn from (cache or hub), and whether anything was drawn yet in this open.
   private var cachedVersion: String?
+  /// The state-free list the cache holds under that version: the hub's version does not move when a toggle changes
+  /// direction, so the stored list is compared, not only its version (`ControlsCacheStore`).
+  private var cachedEntries: [CameraControls.Entry]?
   private var drawn = ControlsDrawnRecord()
   /// The hub's own state has arrived in this open (a successful GET); until then a device chip is drawn, not tappable.
   private var stateAnswered = false
@@ -94,6 +97,7 @@ final class ControlsCoordinator {
     running = []
     degraded = false
     cachedVersion = nil
+    cachedEntries = nil
     drawn = ControlsDrawnRecord()
     stateAnswered = false
     armTimer?.cancel()
@@ -113,6 +117,7 @@ final class ControlsCoordinator {
     deviceID = preview.deviceID
     chips = ControlChips.chips(from: preview.entries)
     cachedVersion = preview.version
+    cachedEntries = preview.stateFree.entries
     drawn.drew()
     present()
   }
@@ -188,9 +193,10 @@ final class ControlsCoordinator {
           self.deviceID = preview.deviceID
           self.chips = ControlChips.chips(from: preview.entries)
           self.degraded = false
-          if let version = preview.version, version != self.cachedVersion {
+          if ControlsCacheStore.shouldStore(preview, storedVersion: self.cachedVersion, storedEntries: self.cachedEntries) {
             self.cache?.write(preview)
-            self.cachedVersion = version
+            self.cachedVersion = preview.version
+            self.cachedEntries = preview.stateFree.entries
           }
           self.log.info("controls listed", ["count": preview.entries.count, "chips": self.chips.count])
         case .failure(let failure):
@@ -307,7 +313,7 @@ final class ControlsCoordinator {
         key: chip.key, title: chip.title, temperature: chip.temperatureLine(), actionLine: line,
         paint: ControlChipPaint.paint(of: chip, icon: iconName(for: chip), busy: busy, enabled: enabled, armed: armed),
         category: ControlCategory.of(chip.family), rawState: chip.rawState,
-        guarded: chip.isGuarded, enabled: enabled, armed: armed, busy: busy)
+        guarded: chip.isGuarded, hasAction: chip.isEnabled, enabled: enabled, armed: armed, busy: busy)
     }
     row.render(rendered)
     showMessage()

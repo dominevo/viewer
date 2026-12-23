@@ -153,6 +153,9 @@ public enum ControlChips {
     case "siren.stop": return it ? "Ferma" : "Stop"
     case "switch.toggle": return it ? "Commuta" : "Toggle"
     case "button.press": return it ? "Premi" : "Press"
+    // A climate or water heater toggles between off and its last running mode: the hub picks that mode, the id is all.
+    case "climate.off", "waterHeater.off": return it ? "Spegni" : "Turn off"
+    case "climate.mode", "waterHeater.mode": return it ? "Accendi" : "Turn on"
     default: return control.label
     }
   }

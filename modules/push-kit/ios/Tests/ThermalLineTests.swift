@@ -73,7 +73,25 @@ final class ThermalLineTests: XCTestCase {
     XCTAssertEqual(shown(heat(current: 21.0, target: 19.5)), "21° → 19,5°")
     XCTAssertEqual(shown(heat(current: 20.94, target: 19.96)), "20,9° → 20°")
     XCTAssertEqual(shown(heat(current: 20.25, target: nil)), "20,3°", "a half rounds up, the way a thermostat shows it")
-    XCTAssertEqual(shown(heat(current: 1234.5, target: nil), locale: us), "1234.5°", "never a thousands separator")
+  }
+
+  func testAMagnitudeNoRoomOrTankReachesIsUnknown() {
+    XCTAssertEqual(shown(heat(current: 300, target: -100)), "300° → -100°", "the bounds themselves are readings")
+    XCTAssertEqual(shown(heat(current: 300.1, target: 19)), "→ 19°")
+    XCTAssertEqual(shown(heat(current: -100.1, target: 19)), "→ 19°")
+    XCTAssertEqual(shown(heat(current: 20.9, target: 1234.5)), "20,9°")
+    XCTAssertEqual(shown(heat(current: 20.9, target: -273.15)), "20,9°")
+    XCTAssertNil(shown(heat(current: 9999, target: -9999)), "nothing believable is no line")
+    XCTAssertEqual(shown(range(low: 19, high: 500)), "20,9°", "a range is known whole or not at all")
+    XCTAssertEqual(shown(range(low: -500, high: 24.5)), "20,9°")
+    XCTAssertEqual(shown(heat(current: 451, target: 66, unit: "°F")), "→ 66\(nbsp)°F", "the same bounds in either unit")
+  }
+
+  func testAValueThatIsNotANumberIsUnknown() {
+    XCTAssertEqual(shown(heat(current: .nan, target: 19)), "→ 19°")
+    XCTAssertEqual(shown(heat(current: 20.9, target: .infinity)), "20,9°")
+    XCTAssertEqual(shown(range(low: -.infinity, high: 24.5)), "20,9°")
+    XCTAssertNil(shown(heat(current: .nan, target: .nan)))
   }
 
   func testZeroIsAReadingAndANegativeKeepsItsSign() {
@@ -82,10 +100,25 @@ final class ThermalLineTests: XCTestCase {
     XCTAssertEqual(shown(heat(current: -0.04, target: nil), locale: us), "0°", "a rounded zero has no sign")
   }
 
-  func testAnyUnitButCelsiusIsWrittenInFull() {
+  func testFahrenheitIsWrittenInFull() {
     XCTAssertEqual(shown(heat(current: 69.8, target: 66, unit: "°F")), "69,8\(nbsp)°F → 66\(nbsp)°F")
     XCTAssertEqual(shown(range(current: 69.8, low: 66, high: 76.5, unit: "°F")), "69,8\(nbsp)°F → 66–\(wj)76,5\(nbsp)°F")
-    XCTAssertEqual(shown(heat(current: 294, target: nil, unit: "K")), "294\(nbsp)K")
+  }
+
+  func testOnlyCelsiusAndFahrenheitAreUnits() {
+    for unit in ["K", "C", "F", "°", "°c", "°K", "celsius", "%", "", "°C°F"] {
+      XCTAssertNil(shown(heat(current: 21, target: 19, unit: unit)), "\(unit) is not a unit a cell prints")
+    }
+  }
+
+  func testAUnitThatIsNotOneOfTheTwoDropsTheLineOnTheWire() throws {
+    let decoded = try entries([
+      device(#","thermal":{"current":294,"target":292,"targetRange":null,"unit":"K"}"#),
+      device(#","thermal":{"current":20.9,"target":19,"targetRange":null,"unit":"C"}"#),
+      device(#","thermal":{"current":69.8,"target":66,"targetRange":null,"unit":"°F"}"#),
+    ])
+    XCTAssertEqual(decoded.count, 3, "every tile is still there")
+    XCTAssertEqual(decoded.map { $0.thermal?.unit }, [nil, nil, "°F"])
   }
 
   // MARK: VoiceOver
@@ -181,7 +214,7 @@ final class ThermalLineTests: XCTestCase {
     let chips = ControlChips.chips(from: decoded.map(CameraControls.Entry.device), preferredLanguages: ["it"])
     XCTAssertEqual(chips[0].thermal, heat())
     XCTAssertEqual(chips[0].temperatureLine(locale: italy, preferredLanguages: ["it"])?.shown, "20,9° → 19°")
-    XCTAssertEqual(chips[0].actionLine, "Turn off", "the action line is today's")
+    XCTAssertEqual(chips[0].actionLine, "Spegni", "the action line is today's, in the phone's language")
     XCTAssertNil(chips[1].thermal)
     XCTAssertNil(chips[1].temperatureLine(locale: italy, preferredLanguages: ["it"]))
   }

@@ -70,7 +70,7 @@ public enum ControlCategory: Equatable {
     case "cover": return .cover
     case "sensor", "sensor-binary", "sensor-measurement": return .sensor
     case "switch", "plug", "outlet": return .plug
-    case "climate", "heater", "thermostat": return .climate
+    case "climate", "heater", "water-heater", "thermostat": return .climate
     case "camera": return .camera
     default: return .other
     }

@@ -163,6 +163,19 @@ public enum ControlsTapPolicy {
   }
 }
 
+/// Whether a list the hub just answered replaces what the cache holds. The hub's version does not move when only a
+/// toggle's direction changes (`climate.off` becomes `climate.mode`), so an equal version is not an equal list: the
+/// answer is stored again whenever its state-free form differs from the stored one, and only then (a poll that moved
+/// nothing but temperatures or state writes no file).
+public enum ControlsCacheStore {
+  public static func shouldStore(
+    _ answer: CameraControls.Preview, storedVersion: String?, storedEntries: [CameraControls.Entry]?
+  ) -> Bool {
+    guard let version = answer.version else { return false }
+    return version != storedVersion || answer.stateFree.entries != storedEntries
+  }
+}
+
 /// The state-free lists of the App Group media-cache folder, one small JSON file per (camera, list version): a version
 /// names one content for one camera, so there is no expiry; the set is bounded by least recently used (modification time, touched on read).
 public struct ControlsPreviewCache {

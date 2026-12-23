@@ -131,14 +131,13 @@ public enum CameraControls {
     init(from decoder: Decoder) throws { value = try? Wrapped(from: decoder) }
   }
 
-  /// `thermal` as the hub writes it. Anything that is not the contract (no unit, both a target and a range, a range
+  /// `thermal` as the hub writes it. Anything that is not the contract (a unit other than °C or °F, both a target and a range, a range
   /// upside down, a number sent as text) reads as no field at all: the cell loses its temperature line, never the tile.
   private struct WireThermal: Decodable {
     struct WireRange: Decodable {
       let low: Double
       let high: Double
     }
-    static let maxUnitLength = 8
     let current: Double?
     let target: Double?
     let targetRange: WireRange?
@@ -146,7 +145,7 @@ public enum CameraControls {
 
     var thermal: Thermal? {
       let unit = self.unit.trimmingCharacters(in: .whitespacesAndNewlines)
-      guard !unit.isEmpty, unit.count <= WireThermal.maxUnitLength, target == nil || targetRange == nil else { return nil }
+      guard ThermalLine.units.contains(unit), target == nil || targetRange == nil else { return nil }
       if let targetRange, targetRange.low > targetRange.high { return nil }
       return Thermal(
         current: current, target: target, targetRange: targetRange.map { Thermal.Range(low: $0.low, high: $0.high) }, unit: unit)
