@@ -17,25 +17,50 @@ export interface AssistantNoticeFacts {
   readonly hubChosen: boolean
   /** The app named the language that is missing. */
   readonly languageNamed: boolean
+  /**
+   * The hub was never a candidate: the person picked "Only this device" (`by-choice`, which the settings can change)
+   * or the app asked for a text that must not leave the device (`by-app`, which nothing here can change).
+   */
+  readonly deviceOnly: AssistantDeviceOnly | null
 }
+
+export type AssistantDeviceOnly = 'by-choice' | 'by-app'
 
 export interface AssistantNoticeText {
   readonly textKey: string
   readonly action: AssistantNoticeAction | null
+  /** The action's label; null exactly when there is no action. */
+  readonly actionKey: string | null
 }
 
-export const ASSISTANT_NOTICE_ACTION_KEYS: Readonly<Record<AssistantNoticeAction, string>> = {
+/** The download help points at the named language, or at "a language" when the app named none (the two differ in gender in some languages). */
+export const ASSISTANT_NOTICE_ACTION_KEYS = {
   'how-to-download': 'v2.assistant.notice.howToDownload',
+  'how-to-download-unnamed': 'v2.assistant.notice.howToDownloadUnnamed',
   'open-settings': 'v2.assistant.notice.openSettings',
-}
+} as const
 
-const say = (textKey: string, action: AssistantNoticeAction | null = null): AssistantNoticeText => ({ textKey, action })
+const say = (textKey: string): AssistantNoticeText => ({ textKey, action: null, actionKey: null })
+const offer = (textKey: string, action: AssistantNoticeAction, actionKey: string): AssistantNoticeText => ({ textKey, action, actionKey })
+const openSettings = (textKey: string): AssistantNoticeText => offer(textKey, 'open-settings', ASSISTANT_NOTICE_ACTION_KEYS['open-settings'])
+
+function notSupported(facts: AssistantNoticeFacts): AssistantNoticeText {
+  if (facts.hubChosen) return say('v2.assistant.notice.notSupportedHub')
+  switch (facts.deviceOnly) {
+    case 'by-choice':
+      return openSettings('v2.assistant.notice.notSupportedDevice')
+    case 'by-app':
+      return say('v2.assistant.notice.notSupportedDevice')
+    case null:
+      return say('v2.assistant.notice.notSupported')
+  }
+}
 
 export function assistantNoticeText(cause: AssistantNoticeCause, facts: AssistantNoticeFacts): AssistantNoticeText {
   if (cause.state === 'preparing') return say('v2.assistant.notice.preparing')
   switch (cause.reason) {
     case 'not-supported':
-      return say(facts.hubChosen ? 'v2.assistant.notice.notSupportedHub' : 'v2.assistant.notice.notSupported')
+      return notSupported(facts)
     case 'device-not-eligible':
       return say('v2.assistant.notice.deviceNotEligible')
     case 'system-setting-off':
@@ -43,7 +68,9 @@ export function assistantNoticeText(cause: AssistantNoticeCause, facts: Assistan
     case 'language-not-supported':
       return say('v2.assistant.notice.languageNotSupported')
     case 'language-missing':
-      return say(facts.languageNamed ? 'v2.assistant.notice.languageMissing' : 'v2.assistant.notice.languageMissingUnnamed', 'how-to-download')
+      return facts.languageNamed
+        ? offer('v2.assistant.notice.languageMissing', 'how-to-download', ASSISTANT_NOTICE_ACTION_KEYS['how-to-download'])
+        : offer('v2.assistant.notice.languageMissingUnnamed', 'how-to-download', ASSISTANT_NOTICE_ACTION_KEYS['how-to-download-unnamed'])
     case 'hub-not-configured':
       return say(facts.hubChosen ? 'v2.assistant.notice.hubNotConfiguredHub' : 'v2.assistant.notice.hubNotConfigured')
     case 'hub-not-permitted':
@@ -51,8 +78,8 @@ export function assistantNoticeText(cause: AssistantNoticeCause, facts: Assistan
     case 'hub-unreachable':
       return say('v2.assistant.notice.hubUnreachable')
     case 'excluded-by-choice':
-      return say('v2.assistant.notice.excludedByChoice', 'open-settings')
+      return openSettings('v2.assistant.notice.excludedByChoice')
     case 'switched-off':
-      return say('v2.assistant.notice.switchedOff', 'open-settings')
+      return openSettings('v2.assistant.notice.switchedOff')
   }
 }

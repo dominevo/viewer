@@ -5872,11 +5872,13 @@
         "switchedOff": "The assistant is off.",
         "notSupported": "Neither this {{device}} nor your hub can do this.",
         "notSupportedHub": "Your hub cannot do this.",
+        "notSupportedDevice": "This {{device}} can’t do this.",
         "deviceNotEligible": "This {{device}} cannot run the assistant.",
         "systemSettingOff": "The assistant of this {{device}} is off in the system settings.",
         "languageNotSupported": "The assistant does not support this language.",
         "excludedByChoice": "Your choice of where the assistant works does not allow it here.",
         "howToDownload": "How to download it",
+        "howToDownloadUnnamed": "How to download it",
         "openSettings": "Open settings"
       },
       "consent": {

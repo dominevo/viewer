@@ -51,9 +51,10 @@ export function Row({ label, description, value, icon: Icon, onPress, danger = f
   const pressable = typeof onPress === 'function' && !disabled
   const option = checked !== undefined
   const labelLines = wrap ? undefined : 1
-  // A fixed slot, so the labels of the options that are not chosen wrap where the chosen one's does.
+  // A fixed slot, so the labels of the options that are not chosen wrap where the chosen one's does. The check is the
+  // filled accent: the light theme's `primary` is too pale for a mark on a light card.
   const trailing = option ? (
-    <View style={{ width: ICON.lg, height: ICON.lg }}>{checked ? <Check size={ICON.lg} color={colors.primary} /> : null}</View>
+    <View style={{ width: ICON.lg, height: ICON.lg }}>{checked ? <Check size={ICON.lg} color={colors.primaryFill} /> : null}</View>
   ) : (
     right
   )
@@ -61,7 +62,7 @@ export function Row({ label, description, value, icon: Icon, onPress, danger = f
   const bottomLine = { borderBottomWidth: last ? 0 : 1, borderBottomColor: colors.borderSubtle } as const
   const line = (
     <View
-      testID={pressable || disabled || footnote ? undefined : testID}
+      testID={pressable || disabled || footnote || option ? undefined : testID}
       style={{
         backgroundColor: selected ? colors.surfaceHover : 'transparent',
         flexDirection: 'row',
@@ -98,7 +99,7 @@ export function Row({ label, description, value, icon: Icon, onPress, danger = f
     </View>
   )
   const content = footnote ? (
-    <View testID={pressable || disabled ? undefined : testID} style={bottomLine}>
+    <View testID={pressable || disabled || option ? undefined : testID} style={bottomLine}>
       {line}
       <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 16, paddingHorizontal: SPACING.xl, paddingBottom: SPACING.lg }}>{footnote}</Text>
     </View>
@@ -108,12 +109,26 @@ export function Row({ label, description, value, icon: Icon, onPress, danger = f
 
   if (disabled) {
     return (
-      <View testID={testID} accessible accessibilityRole="button" accessibilityState={{ disabled: true }} aria-disabled>
+      <View
+        testID={testID}
+        accessible
+        accessibilityRole={option ? 'radio' : 'button'}
+        accessibilityState={option ? { disabled: true, checked } : { disabled: true }}
+        {...(option ? { 'aria-checked': checked } : {})}
+        aria-disabled
+      >
         {content}
       </View>
     )
   }
-  if (!pressable) return content
+  if (!pressable) {
+    if (!option) return content
+    return (
+      <View testID={testID} accessible accessibilityRole="radio" accessibilityState={{ checked }} aria-checked={checked}>
+        {content}
+      </View>
+    )
+  }
 
   return (
     <Pressable

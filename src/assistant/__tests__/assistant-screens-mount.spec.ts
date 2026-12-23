@@ -43,6 +43,24 @@ describe('AssistantNotice', () => {
     fireEvent.click(view.getByRole('button', { name: 'Come scaricarlo' }))
     expect(onHowToDownload).toHaveBeenCalledTimes(1)
   })
+  it('writes the article of a name that starts with a silent h, and the help of an unnamed language in its gender', () => {
+    expect(mount({ cause: { state: 'unavailable', reason: 'language-missing' }, languageName: 'hindi' }).getByText('L’hindi non è scaricato su questo telefono.')).toBeTruthy()
+    cleanup()
+    const view = mount({ cause: { state: 'unavailable', reason: 'language-missing' }, onHowToDownload: vi.fn() })
+    expect(view.getByRole('button', { name: 'Come scaricarla' })).toBeTruthy()
+  })
+  it('speaks of the device alone when the hub was never asked, and offers the settings only for the person’s own choice', () => {
+    const cause = { state: 'unavailable', reason: 'not-supported' } as const
+    const onOpenSettings = vi.fn()
+    const own = mount({ cause, deviceOnly: 'by-choice', onOpenSettings })
+    expect(own.getByText('Questo telefono non può farlo.')).toBeTruthy()
+    fireEvent.click(own.getByRole('button', { name: 'Apri le impostazioni' }))
+    expect(onOpenSettings).toHaveBeenCalledTimes(1)
+    cleanup()
+    const app = mount({ cause, deviceOnly: 'by-app', onOpenSettings })
+    expect(app.getByText('Questo telefono non può farlo.')).toBeTruthy()
+    expect(app.queryByRole('button')).toBeNull()
+  })
   it('draws no action without its callback, and none for a cause that has no action', () => {
     expect(mount({ cause: { state: 'unavailable', reason: 'switched-off' } }).queryByRole('button')).toBeNull()
     cleanup()

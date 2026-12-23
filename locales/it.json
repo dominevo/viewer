@@ -5872,11 +5872,13 @@
         "switchedOff": "L’assistente è spento.",
         "notSupported": "Né questo {{device}} né il tuo hub possono farlo.",
         "notSupportedHub": "Il tuo hub non può farlo.",
+        "notSupportedDevice": "Questo {{device}} non può farlo.",
         "deviceNotEligible": "Questo {{device}} non può far funzionare l’assistente.",
         "systemSettingOff": "L’assistente del {{device}} è spento nelle impostazioni di sistema.",
         "languageNotSupported": "L’assistente non conosce questa lingua.",
         "excludedByChoice": "La tua scelta su dove lavora l’assistente non lo permette qui.",
         "howToDownload": "Come scaricarlo",
+        "howToDownloadUnnamed": "Come scaricarla",
         "openSettings": "Apri le impostazioni"
       },
       "consent": {

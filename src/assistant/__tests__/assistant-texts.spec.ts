@@ -51,10 +51,11 @@ const filled = (lang: Lang, key: string, noun: 'phone' | 'device'): string =>
 
 describe('the device noun', () => {
   it('is "phone" only on a phone', () => {
-    expect(assistantDeviceNoun({ os: 'ios', isPad: false })).toBe('phone')
-    expect(assistantDeviceNoun({ os: 'android', isPad: false })).toBe('phone')
-    expect(assistantDeviceNoun({ os: 'ios', isPad: true })).toBe('device')
-    for (const os of ['web', 'macos', 'windows']) expect(assistantDeviceNoun({ os, isPad: false })).toBe('device')
+    expect(assistantDeviceNoun({ os: 'ios', isTablet: false })).toBe('phone')
+    expect(assistantDeviceNoun({ os: 'android', isTablet: false })).toBe('phone')
+    expect(assistantDeviceNoun({ os: 'ios', isTablet: true })).toBe('device')
+    expect(assistantDeviceNoun({ os: 'android', isTablet: true })).toBe('device')
+    for (const os of ['web', 'macos', 'windows']) expect(assistantDeviceNoun({ os, isTablet: false })).toBe('device')
   })
   it('no text spells the noun out: off a phone nothing says "phone"', () => {
     for (const lang of ['en', 'it'] as const) {
@@ -69,10 +70,12 @@ describe('the device noun', () => {
 describe('the notice row', () => {
   const causes: readonly AssistantNoticeCause[] = [{ state: 'preparing', reach: 'device' }, ...REASONS.map((reason): AssistantNoticeCause => ({ state: 'unavailable', reason }))]
   const variants = [
-    { hubChosen: false, languageNamed: true },
-    { hubChosen: false, languageNamed: false },
-    { hubChosen: true, languageNamed: true },
-  ]
+    { hubChosen: false, languageNamed: true, deviceOnly: null },
+    { hubChosen: false, languageNamed: false, deviceOnly: null },
+    { hubChosen: true, languageNamed: true, deviceOnly: null },
+    { hubChosen: false, languageNamed: true, deviceOnly: 'by-choice' },
+    { hubChosen: false, languageNamed: true, deviceOnly: 'by-app' },
+  ] as const
 
   it('has a text for the preparing state and for every reason, in both languages, whatever the facts', () => {
     for (const lang of ['en', 'it'] as const) {
@@ -96,9 +99,32 @@ describe('the notice row', () => {
     expect(assistantNoticeText({ state: 'preparing', reach: 'device' }, variants[0]!).action).toBeNull()
     for (const key of Object.values(ASSISTANT_NOTICE_ACTION_KEYS)) for (const lang of ['en', 'it'] as const) text(lang, key)
   })
+  it('an action always has its label, and no label stands without an action', () => {
+    for (const facts of variants) for (const cause of causes) {
+      const notice = assistantNoticeText(cause, facts)
+      expect(notice.actionKey === null).toBe(notice.action === null)
+    }
+  })
+  it('speaks of the device alone when the hub was never a candidate', () => {
+    const cause: AssistantNoticeCause = { state: 'unavailable', reason: 'not-supported' }
+    const byChoice = assistantNoticeText(cause, { hubChosen: false, languageNamed: false, deviceOnly: 'by-choice' })
+    const byApp = assistantNoticeText(cause, { hubChosen: false, languageNamed: false, deviceOnly: 'by-app' })
+    expect(filled('it', byChoice.textKey, 'phone')).toBe('Questo telefono non può farlo.')
+    expect(filled('en', byApp.textKey, 'phone')).toBe('This phone can’t do this.')
+    for (const lang of ['en', 'it'] as const) expect(text(lang, byApp.textKey)).not.toMatch(/hub/i)
+    // The person's own choice can be changed in the settings; the app's limit cannot.
+    expect(byChoice.action).toBe('open-settings')
+    expect(byApp.action).toBeNull()
+    expect(assistantNoticeText(cause, { hubChosen: false, languageNamed: false, deviceOnly: null }).textKey).toBe('v2.assistant.notice.notSupported')
+  })
+  it('the download help agrees with what is missing: the named language, or "a language"', () => {
+    const cause: AssistantNoticeCause = { state: 'unavailable', reason: 'language-missing' }
+    expect(text('it', assistantNoticeText(cause, { hubChosen: false, languageNamed: true, deviceOnly: null }).actionKey ?? '')).toBe('Come scaricarlo')
+    expect(text('it', assistantNoticeText(cause, { hubChosen: false, languageNamed: false, deviceOnly: null }).actionKey ?? '')).toBe('Come scaricarla')
+  })
   it('does not speak for the device when the person picked the hub themselves', () => {
     for (const reason of ['hub-not-configured', 'not-supported'] as const) {
-      const key = assistantNoticeText({ state: 'unavailable', reason }, { hubChosen: true, languageNamed: false }).textKey
+      const key = assistantNoticeText({ state: 'unavailable', reason }, { hubChosen: true, languageNamed: false, deviceOnly: null }).textKey
       for (const lang of ['en', 'it'] as const) expect(text(lang, key)).not.toContain('{{device}}')
     }
   })
@@ -116,6 +142,7 @@ describe('a language as the subject of a sentence', () => {
   it('picks the form by the first sound of the name', () => {
     expect(languageSubjectForm('tedesco')).toBe('plain')
     expect(languageSubjectForm('inglese')).toBe('elided')
+    expect(languageSubjectForm('hindi')).toBe('elided')
     expect(languageSubjectForm('spagnolo')).toBe('cluster')
     expect(languageSubjectForm('svedese')).toBe('cluster')
     expect(languageSubjectForm('serbo')).toBe('plain')

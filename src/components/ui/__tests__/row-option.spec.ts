@@ -31,6 +31,16 @@ describe('Row as an option', () => {
     expect(other.getAttribute('aria-checked')).toBe('false')
     expect(other.querySelectorAll('[data-testid="stub-Svg"]')).toHaveLength(0)
   })
+  it('stays a radio with its checked state when it is disabled or cannot be pressed', () => {
+    const disabled = mount({ checked: true, disabled: true, onPress: vi.fn() }).getByTestId('row')
+    expect(disabled.getAttribute('role')).toBe('radio')
+    expect(disabled.getAttribute('aria-checked')).toBe('true')
+    expect(disabled.getAttribute('aria-disabled')).toBe('true')
+    cleanup()
+    const readOnly = mount({ checked: false }).getByTestId('row')
+    expect(readOnly.getAttribute('role')).toBe('radio')
+    expect(readOnly.getAttribute('aria-checked')).toBe('false')
+  })
   it('a row that opens something stays a button with its chevron', () => {
     const row = mount({ onPress: vi.fn() }).getByTestId('row')
     expect(row.getAttribute('role')).toBe('button')

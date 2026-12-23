@@ -10,12 +10,12 @@ export type AssistantDeviceNoun = 'phone' | 'device'
 export interface AssistantDeviceFacts {
   /** `Platform.OS`. */
   readonly os: string
-  /** An iOS tablet (`Platform.isPad`). */
-  readonly isPad: boolean
+  /** A tablet by its hardware class, on either mobile system. */
+  readonly isTablet: boolean
 }
 
 export function assistantDeviceNoun(facts: AssistantDeviceFacts): AssistantDeviceNoun {
-  if (facts.isPad) return 'device'
+  if (facts.isTablet) return 'device'
   return facts.os === 'ios' || facts.os === 'android' ? 'phone' : 'device'
 }
 
@@ -32,7 +32,8 @@ export const ASSISTANT_DEVICE_NOUN_KEYS: Readonly<Record<AssistantDeviceNoun, st
 export type LanguageSubjectForm = 'plain' | 'cluster' | 'elided'
 
 const CLUSTER_START = /^(s[^aeiou]|z|gn|ps|x|y)/i
-const VOWEL_START = /^[aeiouàèéìòù]/i
+// A silent h counts as the vowel after it ("l'hindi").
+const VOWEL_START = /^h?[aeiouàèéìòù]/i
 
 export function languageSubjectForm(name: string): LanguageSubjectForm {
   if (VOWEL_START.test(name)) return 'elided'
