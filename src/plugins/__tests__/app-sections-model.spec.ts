@@ -11,6 +11,7 @@ import {
   settingsBackTarget,
   settingsEntryVisible,
   settingsPlacement,
+  settingsPushedOverBar,
   toggleHidden,
   type SectionDecl,
 } from '../app-sections-model.js'
@@ -86,6 +87,12 @@ describe('the pushed Settings screen', () => {
     expect(settingsBackTarget({ returnTo: undefined, initial: 'b', sections: base })).toBe('b')
     expect(settingsBackTarget({ returnTo: 'gone', initial: undefined, sections: base })).toBe('a')
     expect(settingsBackTarget({ returnTo: SETTINGS_SECTION_ID, initial: undefined, sections: base })).toBe('a')
+  })
+  it('has nowhere to go back to when the app has no section', () => {
+    expect(settingsBackTarget({ returnTo: 'a', initial: 'a', sections: [] })).toBeUndefined()
+  })
+  it('is pushed over a bar only when the sections fill it', () => {
+    expect([0, 1, 2, 4, 5].map(settingsPushedOverBar)).toEqual([false, false, false, false, true])
   })
 })
 

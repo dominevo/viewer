@@ -532,6 +532,8 @@ describe('host API 26 (planning#1518)', () => {
     expect(doc).toContain('More than 5')
     expect(doc).not.toContain('1..4, bar order')
     expect(doc).not.toContain('More than 4')
+    // The bar is at the bottom at every width; the side list it once became on a wide window is gone.
+    expect(doc).not.toContain('side list')
     expect(read('../AppSections.tsx')).not.toMatch(/lists 1\.\.4 sections|\/\*\* 1\.\.4,/)
   })
 })

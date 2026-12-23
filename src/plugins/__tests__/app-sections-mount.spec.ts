@@ -14,7 +14,8 @@ import { ThemeProvider } from '../../theme/theme-provider.js'
 import '../../app/i18n.js'
 import { setTestViewport } from '../../testing/viewport-control.js'
 import { forgetActiveSections } from '../app-sections-model.js'
-import { runHostBack } from '../host-back.js'
+import { registerHostBack, runHostBack } from '../host-back.js'
+import { KitFrameContext } from '../kit-frame.js'
 
 vi.stubGlobal('__DEV__', true)
 let admin = false
@@ -27,7 +28,7 @@ vi.mock('../kit-settings-form.js', async () => {
 vi.mock('expo-modules-core', () => ({ requireOptionalNativeModule: () => null }))
 
 import { BOTTOM_NAV_MAX_WIDTH } from '../../navigation/bottom-nav-metrics.js'
-import { AppSections, useAppSectionsHidden, useAppSectionsSettingsAction, type KitAppSection } from '../AppSections.js'
+import { AppSections, useAppSectionsHidden, useAppSectionsSettingsAction, type KitAppSection, type KitAppSettings } from '../AppSections.js'
 
 const text = (s: string): React.ReactElement => React.createElement(Text, null, s)
 const sec = (id: string): KitAppSection => ({ id, label: id.toUpperCase(), icon: 'film', render: () => text(`body-${id}`) })
@@ -199,6 +200,111 @@ describe('AppSections with five sections and Settings (host API 26)', () => {
     sections({ sections: five(), settings })
     expect(screen.getByTestId('open-settings-b')).toBeTruthy()
     expect(screen.getByTestId('app-sections-bar')).toBeTruthy()
+  })
+
+  it('an app with Settings and no section left has nowhere to go back to: no Back handler, no toolbar Back', () => {
+    sections({ sections: [], settings })
+    expect(screen.getByText('app-rows')).toBeTruthy()
+    expect(screen.queryByTestId('toolbar-back')).toBeNull()
+    let went = true
+    act(() => {
+      went = runHostBack()
+    })
+    expect(went).toBe(false)
+    expect(screen.getByText('app-rows')).toBeTruthy()
+  })
+
+  it('when Settings vanishes while open, lands on the section it was opened from, says so, and does not reopen by itself', () => {
+    const onChange = vi.fn()
+    const tree = (s: KitAppSettings): React.ReactElement => React.createElement(ThemeProvider, null, React.createElement(AppSections, { sections: fiveStable, settings: s, onChange }))
+    const fiveStable = five()
+    const adminOnly = { schema: { addonId: 'x', cap: 'y' } }
+    admin = true
+    const view = render(tree(adminOnly))
+    fireEvent.click(screen.getByTestId('app-section-c'))
+    fireEvent.click(screen.getByTestId('open-settings-c'))
+    expect(screen.getByText('schema-form')).toBeTruthy()
+    admin = false
+    view.rerender(tree({ ...adminOnly }))
+    expect(screen.getByTestId('open-settings-c').textContent).toBe('no-action')
+    expect(screen.getByTestId('app-sections-bar')).toBeTruthy()
+    expect(onChange.mock.calls.map((c) => c[0])).toEqual(['c', 'settings', 'c'])
+    admin = true
+    view.rerender(tree({ ...adminOnly }))
+    expect(screen.queryByText('schema-form')).toBeNull()
+    expect(screen.getByTestId('open-settings-c').textContent).not.toBe('no-action')
+    expect(onChange).toHaveBeenCalledTimes(3)
+  })
+
+  it('registers its Back once per opening: a re-render does not put it above a sub-screen opened inside Settings', () => {
+    let subBacks = 0
+    const Sub = (): React.ReactElement => {
+      React.useEffect(
+        () =>
+          registerHostBack(() => {
+            subBacks += 1
+            return true
+          }),
+        [],
+      )
+      return text('sub-screen')
+    }
+    const Rows = (): React.ReactElement => {
+      const [open, setOpen] = React.useState(false)
+      return open ? React.createElement(Sub) : React.createElement('button', { 'data-testid': 'open-sub', onClick: () => setOpen(true) }, 'open-sub')
+    }
+    const stable = five()
+    const withSub = { render: () => React.createElement(Rows) }
+    const tree = (): React.ReactElement => React.createElement(ThemeProvider, null, React.createElement(AppSections, { sections: stable, settings: withSub, onChange: () => undefined }))
+    const view = render(tree())
+    fireEvent.click(screen.getByTestId('open-settings-a'))
+    fireEvent.click(screen.getByTestId('open-sub'))
+    view.rerender(tree())
+    act(() => {
+      runHostBack()
+    })
+    expect(subBacks).toBe(1)
+    expect(screen.getByText('sub-screen')).toBeTruthy()
+  })
+
+  it('takes no Back while its frame is hidden behind another app, and takes it again when shown', () => {
+    const tree = (visible: boolean): React.ReactElement =>
+      React.createElement(ThemeProvider, null, React.createElement(KitFrameContext.Provider, { value: { appId: 'x', visible } }, React.createElement(AppSections, { sections: stable, settings })))
+    const stable = five()
+    const view = render(tree(true))
+    fireEvent.click(screen.getByTestId('app-section-b'))
+    fireEvent.click(screen.getByTestId('open-settings-b'))
+    view.rerender(tree(false))
+    let went = true
+    act(() => {
+      went = runHostBack()
+    })
+    expect(went).toBe(false)
+    expect(screen.getByText('app-rows')).toBeTruthy()
+    view.rerender(tree(true))
+    act(() => {
+      went = runHostBack()
+    })
+    expect(went).toBe(true)
+    expect(screen.getByTestId('open-settings-b')).toBeTruthy()
+  })
+
+  it('keeps the persistent node mounted under a pushed Settings, with no bar footprint while it is open', async () => {
+    const { useBottomNavInset } = await import('../../navigation/bottom-nav-inset.js')
+    let mounts = 0
+    const Persistent = (): React.ReactElement => {
+      const [count] = React.useState(() => ++mounts)
+      return React.createElement(Text, { testID: 'persistent-inset' }, `${String(count)}:${String(useBottomNavInset())}`)
+    }
+    sections({ sections: five(), settings, persistent: React.createElement(Persistent) })
+    const inset = (): number => Number(screen.getByTestId('persistent-inset').textContent?.split(':')[1])
+    expect(inset()).toBeGreaterThanOrEqual(60)
+    fireEvent.click(screen.getByTestId('open-settings-a'))
+    expect(screen.getByText('app-rows')).toBeTruthy()
+    expect(inset()).toBe(0)
+    fireEvent.click(screen.getByTestId('toolbar-back'))
+    expect(inset()).toBeGreaterThanOrEqual(60)
+    expect(mounts).toBe(1)
   })
 
   it('a Settings remembered from a four-section bar still has its way back when the app comes back with five', () => {

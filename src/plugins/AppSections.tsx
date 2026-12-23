@@ -4,7 +4,7 @@
  * only when the app has something to show for this user and the bar has room (never more than five entries: with five sections, as with one, Settings is the toolbar action and a pushed screen), hides the selector while a pushed screen
  * is mounted (`useAppSectionsHidden`) and keeps the active section in memory per `stateKey` so a remount returns to it (lost on app restart; never written to disk).
  */
-import React, { createContext, useCallback, useContext, useEffect, useId, useMemo, useState } from 'react'
+import React, { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTranslation } from 'react-i18next'
@@ -31,6 +31,7 @@ import {
   settingsBackTarget,
   settingsEntryVisible,
   settingsPlacement,
+  settingsPushedOverBar,
   toggleHidden,
   type SectionDecl,
 } from './app-sections-model.js'
@@ -124,9 +125,22 @@ export function AppSections({ sections, initial, settings, onChange, stateKey = 
   // An app whose Settings is a toolbar action reaches it from there, so Settings is a destination there too.
   const destinations = settingsVisible ? [...kept.map((s) => s.id), SETTINGS_SECTION_ID] : kept.map((s) => s.id)
   const [active, setActive] = useState(() => resolveActive({ restored: restoreActiveSection(stateKey), initial, entries: destinations.map((id) => ({ id })) }))
-  const current = destinations.includes(active) ? active : resolveActive({ restored: undefined, initial, entries: destinations.map((id) => ({ id })) })
   // The section a pushed Settings was opened from: where its Back returns.
   const [returnTo, setReturnTo] = useState<string | undefined>(undefined)
+  const backTarget = settingsBackTarget({ returnTo, initial, sections: kept })
+  // A Settings pushed over the bar that stops having content (the user is no longer an admin) closes like its Back.
+  const closedUnderneath = active === SETTINGS_SECTION_ID && !settingsVisible && settingsPushedOverBar(kept.length) ? backTarget : undefined
+  const current = destinations.includes(active) ? active : (closedUnderneath ?? resolveActive({ restored: undefined, initial, entries: destinations.map((id) => ({ id })) }))
+  const latestOnChange = useRef(onChange)
+  useEffect(() => {
+    latestOnChange.current = onChange
+  })
+  // Settled in state, so Settings does not reopen by itself when it has content again; the app is told as for a Back.
+  useEffect(() => {
+    if (closedUnderneath === undefined) return
+    setActive(closedUnderneath)
+    latestOnChange.current?.(closedUnderneath)
+  }, [closedUnderneath])
 
   const select = useCallback(
     (id: string): void => {
@@ -152,15 +166,23 @@ export function AppSections({ sections, initial, settings, onChange, stateKey = 
 
   // Settings reached from the toolbar is a pushed screen: Back returns to the section it was opened from.
   const frameVisible = useFrameVisible()
-  const settingsPushed = chrome.settingsAsAction && settingsOpen
-  const leaveSettings = useCallback((): void => select(settingsBackTarget({ returnTo, initial, sections: kept })), [select, returnTo, initial, kept])
+  // With no section to return to (an app that kept none) there is no Back: the host's leaves the app.
+  const settingsPushed = chrome.settingsAsAction && settingsOpen && backTarget !== undefined
+  const leaveSettings = useCallback((): void => {
+    if (backTarget !== undefined) select(backTarget)
+  }, [select, backTarget])
+  // Registered once per opening, the latest callback through a ref (as `useHostBack`): a re-render must not move it above a sub-screen's own handler.
+  const latestLeave = useRef(leaveSettings)
+  useEffect(() => {
+    latestLeave.current = leaveSettings
+  })
   useEffect(() => {
     if (!settingsPushed || !frameVisible) return undefined
     return registerHostBack(() => {
-      leaveSettings()
+      latestLeave.current()
       return true
     })
-  }, [settingsPushed, frameVisible, leaveSettings])
+  }, [settingsPushed, frameVisible])
 
   const footprint = chrome.nav === 'bottom' ? bottomNavFootprint({ visible: true, insetBottom: insets.bottom }) : 0
   const section = kept.find((s) => s.id === current)

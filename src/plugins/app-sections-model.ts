@@ -98,11 +98,20 @@ export function chromeFor(input: AppChromeInput): AppChrome {
  * section instead. A one-section app keeps it, its Back has only one place to go.
  */
 export function remembersSection(input: SettingsPlacementInput & { readonly id: string }): boolean {
-  return !(input.id === SETTINGS_SECTION_ID && input.sectionCount > 1 && settingsPlacement(input) === 'action')
+  return !(input.id === SETTINGS_SECTION_ID && input.settingsVisible && settingsPushedOverBar(input.sectionCount))
 }
 
-/** Where Back leaves a pushed Settings: the section it was opened from, else `initial`, else the first. */
-export function settingsBackTarget(input: { readonly returnTo: string | undefined; readonly initial: string | undefined; readonly sections: readonly { readonly id: string }[] }): string {
+/** With this many sections Settings, when it has content, is a screen pushed over a bar (not an entry, not a one-section app's). */
+export function settingsPushedOverBar(sectionCount: number): boolean {
+  return sectionCount > 1 && settingsPlacement({ sectionCount, settingsVisible: true }) === 'action'
+}
+
+/**
+ * Where Back leaves a pushed Settings: the section it was opened from, else `initial`, else the first.
+ * `undefined` when the app has no section: there is nowhere to go back to, so no Back is offered.
+ */
+export function settingsBackTarget(input: { readonly returnTo: string | undefined; readonly initial: string | undefined; readonly sections: readonly { readonly id: string }[] }): string | undefined {
+  if (input.sections.length === 0) return undefined
   return resolveActive({ restored: input.returnTo, initial: input.initial, entries: input.sections })
 }
 
