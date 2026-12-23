@@ -48,6 +48,28 @@ describe('viewer device-name copy', () => {
     ).toBe('Porch motion sensor')
   })
 
+  it('does not lend the name of a device that is no longer a container, whatever pick it still carries', () => {
+    const pump = device({
+      id: 301,
+      name: 'Heat pump',
+      type: 'heat-pump',
+      stableId: 'hp',
+      parentDeviceId: null,
+      primaryChildEntityId: 'c1',
+    })
+    const circuit = device({
+      id: 302,
+      name: 'Circuit 1',
+      type: 'climate',
+      stableId: 'c1',
+      parentDeviceId: 301,
+      userNamed: true,
+    })
+    expect(
+      formatDeviceName(circuit, 'compact', { parent: pump, siblings: [circuit] }, NOUNS),
+    ).toBe('Heat pump · Circuit 1')
+  })
+
   it('keeps a siren under a camera as camera · noun', () => {
     const camera = device({
       id: 101,
