@@ -437,8 +437,9 @@ describe('CalendarScreen', () => {
         const view = mountScreen(React.createElement(CalendarScreen), { hub: withDentist() })
         fireEvent.click(await view.findByLabelText(/^Meeting,/))
         await waitFor(() => expect(titleOf(view)).toBe('Meeting'))
-        fireEvent.click(view.getByText('Cancel'))
+        // Stamped BEFORE the click: the screen stamps its own close during it, so the wait measured here is never the shorter one.
         const closedAt = Date.now()
+        fireEvent.click(view.getByText('Cancel'))
         await waitFor(() => expect(noForm(view)).toBe(true))
         tap(view)
         return { view, closedAt }
