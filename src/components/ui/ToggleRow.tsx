@@ -127,7 +127,7 @@ export function ToggleRow({
         onValueChange={onToggle}
         disabled={disabled}
         trackColor={{ false: colors.border, true: colors.primary }}
-        thumbColor={colors.backgroundElevated}
+        thumbColor={colors.onPicture}
         ios_backgroundColor={colors.border}
         {...switchWebPaint(colors, Platform.OS)}
       />

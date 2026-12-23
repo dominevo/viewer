@@ -104,6 +104,18 @@ describe('a kit switch on the web', () => {
     }
   }
 
+  // Off: the browser stand-in for the native switch applies `thumbColor` to the switched-off knob only.
+  for (const [name, draw] of [
+    ['ToggleRow', () => React.createElement(ToggleRow, { label: 'Push alerts', value: false, onValueChange: noop })],
+    ['PanelToggleRow', () => React.createElement(PanelToggleRow, { icon: Bell, label: 'Audio level', value: false, onValueChange: noop })],
+  ] as const) {
+    it(`${name} gives the phone's switch the light knob in the dark theme too`, () => {
+      setTestPlatform('ios')
+      mount('dark', draw())
+      expect(paintedBackgrounds()).toContain(rgb(THEME.dark.onPicture))
+    })
+  }
+
   for (const mode of ['light', 'dark'] as const) {
     it(`the rule action row's Enabled (on) and Snooze (off) switches take the same paint (${mode})`, () => {
       setTestPlatform('web')

@@ -8,8 +8,8 @@
  * colours and reads as disabled through opacity: its row's own (`ToggleRow`), or, where the row does not dim, the
  * one a caller asks for here by passing `disabled`.
  *
- * On iOS and Android nothing is passed: `activeThumbColor` is not a prop there, and each call site keeps the
- * `thumbColor` / `trackColor` it already gives the native switch.
+ * On iOS and Android nothing is passed: `activeThumbColor` is not a prop there. A call site that colours its native
+ * switch gives it the same light knob, `thumbColor={colors.onPicture}`, in both themes.
  */
 import type { ColorTokens } from '../../theme/tokens.js'
 

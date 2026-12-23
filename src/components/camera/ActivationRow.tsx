@@ -43,7 +43,7 @@ export function PanelToggleRow({
         value={value}
         onValueChange={onValueChange}
         trackColor={{ false: colors.border, true: colors.primary }}
-        thumbColor="#ffffff" /* ui-check-ok: native switch thumb is white in both themes */
+        thumbColor={colors.onPicture}
         {...switchWebPaint(colors, Platform.OS)}
       />
     </View>
