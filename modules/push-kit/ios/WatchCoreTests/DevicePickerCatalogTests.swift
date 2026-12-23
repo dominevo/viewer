@@ -92,7 +92,7 @@ final class DevicePickerCatalogTests: XCTestCase {
   }
 
   func testPickedIdsKeepTheirNameFromTheHub() async {
-    let hub = FakeHub([sections(devices: [4, 5]), tiles([(4, "Kitchen"), (5, "Living blind")])])
+    let hub = FakeHub([tiles([(5, "Living blind")])])
     let found = await DevicePickerCatalog.resolve(
       picked: ["hub-a:5"], credentials: credentials, slot: "hub-a", http: hub, cache: MemoryCache(), log: log, languages: ["en"])
     XCTAssertEqual(found, [DevicePick(slot: "hub-a", deviceId: 5): "Living blind"])
@@ -111,8 +111,9 @@ final class DevicePickerCatalogTests: XCTestCase {
       picked: ["hub-a:4", "hub-b:7"], credentials: nil, slot: "hub-a", http: FakeHub([]), cache: MemoryCache([], slot: "hub-b"),
       log: log, languages: ["en"])
     XCTAssertEqual(found, [:], "no name is known for either; the caller keeps the ids")
-    let line = lines().first { $0.message == "device picker picks unresolved" }
-    XCTAssertEqual(line?.metadata?["count"], "2")
+    let line = lines().first { $0.message == "device picker lookup" }
+    XCTAssertEqual(line?.metadata?["unresolved"], "2")
+    XCTAssertEqual(line?.level, "warn")
   }
 
   func testTheHubsDevicesAreOfferedByNameAndKeptForTheNextOffline() async {
@@ -283,7 +284,7 @@ final class DevicePickerCatalogTests: XCTestCase {
   }
 
   func testPicksOutsideTheFilterStillResolveByTheirName() async {
-    let hub = FakeHub([sections(devices: [1, 4]), tiles([(1, "Desk lamp"), (4, "Kitchen")])])
+    let hub = FakeHub([tiles([(1, "Desk lamp"), (4, "Kitchen")])])
     let found = await DevicePickerCatalog.resolve(
       picked: ["hub-a:1", "hub-a:4"], credentials: credentials, slot: "hub-a", http: hub, cache: MemoryCache(), log: log,
       languages: ["en"])

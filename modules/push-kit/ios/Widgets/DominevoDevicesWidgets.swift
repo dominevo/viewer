@@ -120,9 +120,22 @@ struct ContainerQuery: EntityQuery {
 
   private var server: String? { single?.server.id ?? multiple?.server.id ?? list?.server.id }
 
+  /// Asked before every timeline of a configured widget, so it is a lookup by id (`DevicePickerCatalog.resolveContainers`)
+  /// and never the read of the hub's whole list. Each id names its own hub.
   func entities(for identifiers: [String]) async throws -> [ContainerEntity] {
-    let known = await DevicePicker.containers(server: server)
-    return identifiers.map { id in known.first { $0.id == id } ?? ContainerEntity(id: id) }
+    var known: [DevicePick: DevicePickerContainer] = [:]
+    for (slot, picked) in DevicePicker.bySlot(identifiers) {
+      let (access, _) = DevicePicker.context(server: slot, trace: "container picker lookup")
+      known.merge(
+        await DevicePickerCatalog.resolveContainers(
+          picked: picked, credentials: access?.credentials, slot: access?.slot, http: URLSessionHTTP(), cache: DevicePickerStore.appGroup(),
+          log: DesignHub.log, memo: DevicePicker.memo)
+      ) { first, _ in first }
+    }
+    return identifiers.map { id in
+      guard let pick = DevicePick(id: id), let container = known[pick] else { return ContainerEntity(id: id) }
+      return ContainerEntity(pick: pick, name: container.name, iconPNG: DevicePickerIcon.png(key: container.icon, log: DesignHub.log))
+    }
   }
 
   func suggestedEntities() async throws -> [ContainerEntity] {
@@ -162,7 +175,20 @@ enum DevicePicker {
     }
   }
 
-  /// The containers that have children, with their catalogue icon, under the slot the widget reads under.
+  /// The picked ids by the hub each names, in the order first seen; a string that is not a pick is in none.
+  static func bySlot(_ identifiers: [String]) -> [(slot: String, picked: [String])] {
+    var order: [String] = []
+    var groups: [String: [String]] = [:]
+    for id in identifiers {
+      guard let slot = DevicePick(id: id)?.slot else { continue }
+      if groups[slot] == nil { order.append(slot) }
+      groups[slot, default: []].append(id)
+    }
+    return order.map { ($0, groups[$0] ?? []) }
+  }
+
+  /// The containers the picker offers (it is opened by a person: the list is refreshed past its freshness window): the
+  /// ones that have children, with their catalogue icon, under the slot the widget reads under.
   static func containers(server: String?) async -> [ContainerEntity] {
     let (access, slot) = context(server: server, trace: "container picker")
     guard let slot else { return [] }
@@ -203,13 +229,15 @@ struct DeviceQuery: EntityQuery, EntityStringQuery {
 
   /// Every picked id comes back, named when a list of the hub it was picked on knows it and by its id otherwise. Each pick
   /// names its own hub (`<slot>:<id>`), so widgets of two servers resolve against their own lists.
+  /// Asked before every timeline of a configured widget: a lookup by id (`DevicePickerCatalog.resolve`), which answers
+  /// from the list already held and never reads the hub's whole list.
   func entities(for identifiers: [String]) async throws -> [DeviceEntity] {
     var names: [DevicePick: String] = [:]
-    for slot in Set(identifiers.compactMap { DevicePick(id: $0)?.slot }) {
+    for (slot, picked) in DevicePicker.bySlot(identifiers) {
       let (access, _) = DevicePicker.context(server: slot, trace: "device picker lookup")
       names.merge(
         await DevicePickerCatalog.resolve(
-          picked: identifiers.filter { DevicePick(id: $0)?.slot == slot }, credentials: access?.credentials, slot: access?.slot, http: URLSessionHTTP(),
+          picked: picked, credentials: access?.credentials, slot: access?.slot, http: URLSessionHTTP(),
           cache: DevicePickerStore.appGroup(), log: DesignHub.log, memo: DevicePicker.memo)
       ) { first, _ in first }
     }

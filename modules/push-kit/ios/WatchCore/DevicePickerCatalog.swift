@@ -122,6 +122,41 @@ public final class DevicePickerMemo: @unchecked Sendable {
     files[slot] = file
     lock.unlock()
   }
+
+  /// What a lookup by id last learned of one device (`DevicePickerCatalog.lookup`): its tile's entry, or nil when the hub
+  /// named none or did not answer, each until `until`. Kept apart from `files`: a looked-up device is not the hub's list.
+  struct Looked {
+    let entry: DevicePickerEntry?
+    let until: Date
+  }
+
+  private var looked: [String: [Int: Looked]] = [:]
+  private var lookupLoggedAt: [String: Date] = [:]
+
+  /// What is still remembered of `id` at `now`; nil when it was never asked or the memory expired.
+  func looked(slot: String, id: Int, now: Date) -> Looked? {
+    lock.lock()
+    defer { lock.unlock() }
+    guard let found = looked[slot]?[id], now < found.until else { return nil }
+    return found
+  }
+
+  func remember(slot: String, looked found: [Int: Looked], now: Date) {
+    lock.lock()
+    defer { lock.unlock() }
+    var kept = (looked[slot] ?? [:]).filter { now < $0.value.until }
+    for (id, value) in found { kept[id] = value }
+    looked[slot] = kept
+  }
+
+  /// Whether a lookup that asked nothing of the hub may write its line: once per `window` and slot.
+  func lookupLineDue(slot: String, now: Date, window: TimeInterval) -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    if let last = lookupLoggedAt[slot], (0..<window).contains(now.timeIntervalSince(last)) { return false }
+    lookupLoggedAt[slot] = now
+    return true
+  }
 }
 
 /// Where the last list the hub gave is kept, so a picker opened offline still offers something.
@@ -164,8 +199,8 @@ public enum DevicePickerOrigin: String, Sendable {
 
 /// How a read may use what it already has.
 public enum DevicePickerPolicy: Sendable {
-  /// Opening the picker or resolving picks: a list younger than the freshness window is served; otherwise the hub is
-  /// read, and the last list is the fallback when it fails.
+  /// Opening the picker: a list younger than the freshness window is served; otherwise the hub is read, and the last
+  /// list is the fallback when it fails. Naming the picks of a configuration is not a read of the list (`lookup`).
   case refresh
   /// Typing in the search: the list already in memory or in the cache, whatever its age; the hub only when there is none.
   case search
@@ -201,7 +236,7 @@ public enum DevicePickerCatalog {
     languages: [String] = Locale.preferredLanguages, policy: DevicePickerPolicy = .refresh, memo: DevicePickerMemo? = nil,
     now: Date = Date()
   ) async -> DevicePickerResult {
-    if let held = held(slot: slot, cache: cache, memo: memo) {
+    if let held = held(slot: slot, cache: cache, memo: memo)?.file {
       switch policy {
       case .search where !held.entries.isEmpty:
         return DevicePickerResult(entries: held.entries, origin: .cache)
@@ -233,41 +268,14 @@ public enum DevicePickerCatalog {
     }
   }
 
-  /// The names of the picked devices of the signed-in hub. A pick no list knows (the hub is unreadable and the cache is
-  /// another hub's or empty, or the hub no longer lists it) is simply absent: the caller keeps its id, so the
-  /// configuration is never emptied. The cache is not rewritten by an unreadable hub.
-  public static func resolve(
-    picked: [String], credentials: ApiCredentials?, slot: String?, http: HTTPSending, cache: DevicePickerCache?,
-    log: PushKitLog?, languages: [String] = Locale.preferredLanguages, memo: DevicePickerMemo? = nil, now: Date = Date()
-  ) async -> [DevicePick: String] {
-    let result = await read(
-      credentials: credentials, slot: slot, http: http, cache: cache, log: log, languages: languages, memo: memo, now: now)
-    var names: [DevicePick: String] = [:]
-    if let slot { for entry in result.entries { names[DevicePick(slot: slot, deviceId: entry.id)] = entry.name } }
-    var found: [DevicePick: String] = [:]
-    var unresolved = 0
-    for id in picked {
-      guard let pick = DevicePick(id: id), let name = names[pick] else {
-        unresolved += 1
-        continue
-      }
-      found[pick] = name
-    }
-    if unresolved > 0 {
-      log?.warning("device picker picks unresolved", ["count": unresolved, "origin": result.origin.rawValue])
-      log?.flush()
-    }
-    return found
-  }
-
   /// The list already at hand under this slot, the process memo before the file; the file is remembered when it is read.
   /// Quiet: a list of another hub is the hub read's business to log.
-  private static func held(slot: String?, cache: DevicePickerCache?, memo: DevicePickerMemo?) -> DevicePickerFile? {
+  static func held(slot: String?, cache: DevicePickerCache?, memo: DevicePickerMemo?) -> (file: DevicePickerFile, fromMemo: Bool)? {
     guard let slot else { return nil }
-    if let remembered = memo?.file(slot: slot) { return remembered }
+    if let remembered = memo?.file(slot: slot) { return (remembered, true) }
     guard let file = cache?.load(), file.slot == slot else { return nil }
     memo?.remember(file)
-    return file
+    return (file, false)
   }
 
   /// The cached list, only when it was written under this slot; otherwise nothing, with the reason.
@@ -301,22 +309,59 @@ public enum DevicePickerCatalog {
     }
     var ids = sections.devices
     for container in sections.containers { for child in container.childIds where !ids.contains(child) { ids.append(child) } }
+    // The batches of one wave are asked together and judged in request order, so the read fails on the same batch, with
+    // the same reason, as when they were asked one at a time; a failed wave asks no further one.
+    let batches = WatchTilesWire.batches(ids)
+    let locale = WatchTilesWire.locale(preferredLanguages: languages)
     var tiles: [Int: WatchTile] = [:]
-    for batch in WatchTilesWire.batches(ids) {
-      guard
-        let request = WatchTilesWire.batchRequest(
-          hub: credentials.endpoint, token: credentials.token, deviceIds: batch,
-          locale: WatchTilesWire.locale(preferredLanguages: languages), ifChangedSince: nil),
-        let response = try? await http.exchange(request)
-      else { return .failed("tiles-unavailable") }
-      switch WatchTilesWire.decodeBatch(status: response.status, data: response.body, expected: batch.count) {
-      case .tiles(let answered, _):
-        for tile in answered.compactMap({ $0 }) { if case .device(let id) = tile.ref { tiles[id] = tile } }
-      case .unchanged, .unavailable: return .failed("tiles-unavailable")
-      case .unauthorized: return .failed("tiles-unauthorized")
+    var next = 0
+    while next < batches.count {
+      let wave = Array(batches[next..<min(next + concurrentBatches, batches.count)])
+      next += wave.count
+      let answered = await withTaskGroup(of: (Int, TileBatch).self) { group -> [Int: TileBatch] in
+        for (index, batch) in wave.enumerated() {
+          group.addTask { (index, await tileBatch(batch, credentials: credentials, http: http, locale: locale, timeout: 10)) }
+        }
+        var byIndex: [Int: TileBatch] = [:]
+        for await (index, answer) in group { byIndex[index] = answer }
+        return byIndex
+      }
+      for index in wave.indices {
+        switch answered[index] {
+        case .tiles(let found)?: tiles.merge(found) { first, _ in first }
+        case .failed(let reason)?: return .failed(reason)
+        case nil: return .failed("tiles-unavailable")
+        }
       }
     }
     return .entries(entries(sections: sections, tiles: tiles))
+  }
+
+  /// How many `getTiles` batches the full read has in flight at once.
+  public static let concurrentBatches = 4
+
+  enum TileBatch {
+    case tiles([Int: WatchTile])
+    case failed(String)
+  }
+
+  /// One `getTiles` batch (1 to `batchLimit` ids), by device id. A device the hub does not show is simply not in it.
+  static func tileBatch(
+    _ batch: [Int], credentials: ApiCredentials, http: HTTPSending, locale: String, timeout: TimeInterval
+  ) async -> TileBatch {
+    guard
+      let request = WatchTilesWire.batchRequest(
+        hub: credentials.endpoint, token: credentials.token, deviceIds: batch, locale: locale, ifChangedSince: nil, timeout: timeout),
+      let response = try? await http.exchange(request)
+    else { return .failed("tiles-unavailable") }
+    switch WatchTilesWire.decodeBatch(status: response.status, data: response.body, expected: batch.count) {
+    case .tiles(let answered, _):
+      var tiles: [Int: WatchTile] = [:]
+      for tile in answered.compactMap({ $0 }) { if case .device(let id) = tile.ref { tiles[id] = tile } }
+      return .tiles(tiles)
+    case .unchanged, .unavailable: return .failed("tiles-unavailable")
+    case .unauthorized: return .failed("tiles-unauthorized")
+    }
   }
 
   /// The offered entries: each listed device by its tile, and under a container its children, named after it. A device
