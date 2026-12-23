@@ -28,6 +28,7 @@ import { useTheme } from '../theme/theme-provider.js'
 import { SCREEN_GUTTER, SPACING } from '../theme/tokens.js'
 import { DataSection, DiagnosticsSection } from './settings/AdvancedSegment.js'
 import { AboutSection, GeneralSection, SettingsFooterNote } from './settings/AppSegment.js'
+import { AssistantPageHost } from './settings/AssistantPageHost.js'
 import { LaunchPreferenceRow } from './settings/LaunchPreferenceRow.js'
 import { ServerPage } from './settings/ServerPage.js'
 import { SettingsGrid } from './settings/SettingsGrid.js'
@@ -146,9 +147,8 @@ function SettingsPageBody({ page }: { readonly page: SettingsPage }): React.JSX.
         </SettingsGrid>
       )
     case 'assistant':
-      // Never reached while `ASSISTANT_PAGE_LISTED` is off (no route resolves to it). `AssistantPage` is mounted here
-      // once the assistant's hook exists to feed it.
-      return <></>
+      // Never reached while `ASSISTANT_PAGE_LISTED` is off (no route resolves to it).
+      return <AssistantPageHost />
     case 'watch':
       return <WatchPage />
     case 'widgets':

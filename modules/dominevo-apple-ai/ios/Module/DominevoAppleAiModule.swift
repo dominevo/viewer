@@ -9,6 +9,8 @@ import UIKit
 /// failure and are never logged.
 public final class DominevoAppleAiModule: Module {
   private var foreground: NSObjectProtocol?
+  /// This JavaScript side, for the engine that outlives it: closed in `OnDestroy`.
+  private let owner = AppleAiRunOwner()
 
   public func definition() -> ModuleDefinition {
     Name("DominevoAppleAi")
@@ -31,9 +33,10 @@ public final class DominevoAppleAiModule: Module {
     }
     // A reload of the JavaScript destroys this module and not the engine, which is the process's. Without this a
     // run started before the reload keeps the model taken (every new run answers `busy`) until it ends by itself,
-    // and the watcher and the observer keep a dead module's closure.
+    // and the watcher and the observer keep a dead module's closure. Closing the owner also covers the run that
+    // was dispatched just before this and reaches the engine only afterwards: it is cancelled without starting.
     OnDestroy {
-      AppleAiEngine.shared.cancelAll()
+      AppleAiEngine.shared.close(self.owner)
       self.stopWatching()
     }
 
@@ -44,12 +47,12 @@ public final class DominevoAppleAiModule: Module {
       await AppleAiEngine.shared.translatorStatus()
     }
     AsyncFunction("runModel") { (runId: String, request: [String: Any]) async -> [String: Any] in
-      await AppleAiEngine.shared.runModel(id: runId, request: request) { [weak self] text in
+      await AppleAiEngine.shared.runModel(id: runId, owner: self.owner, request: request) { [weak self] text in
         self?.sendEvent("onRunText", ["runId": runId, "text": text])
       }
     }
     AsyncFunction("translate") { (runId: String, request: [String: Any]) async -> [String: Any] in
-      await AppleAiEngine.shared.translate(id: runId, request: request)
+      await AppleAiEngine.shared.translate(id: runId, owner: self.owner, request: request)
     }
     AsyncFunction("cancelRun") { (runId: String) in
       AppleAiEngine.shared.cancel(id: runId)

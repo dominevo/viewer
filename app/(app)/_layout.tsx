@@ -30,6 +30,7 @@ import {
 import { OnDemandPlayerHost } from '../../src/components/camera/OnDemandPlayerHost';
 import { DeviceCardSheetHost } from '../../src/device-embed/DeviceCardSheetHost';
 import { AppHost } from '../../src/apps/AppHost';
+import { AssistantConsentHost } from '../../src/assistant/AssistantConsentHost';
 import { ShellLayout } from '../../src/apps/ShellLayout';
 import { LiveLogShipping } from '../../src/app/LiveLogShipping';
 import { DeviceEnrollmentProvider } from '../../src/device-cert/DeviceEnrollmentProvider';
@@ -226,6 +227,9 @@ export default function AppLayout() {
           <DeviceCardSheetHost />
           {/* Launch resolution and its cover. The framed apps themselves are a layer of the active-app base screen. */}
           <AppHost />
+          {/* The assistant's consent sheet, once for every app that asks (planning#1520). It draws nothing until an
+              app asks, loads nothing by being here, and its unmount is what ends the shell's AI engines. */}
+          <AssistantConsentHost />
           {/* THE hub-connection status, once for the whole app and over
               every route (after the player host in paint order). Screens
               keep their content and never render a connection state of their

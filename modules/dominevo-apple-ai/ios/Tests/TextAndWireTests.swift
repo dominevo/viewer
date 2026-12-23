@@ -136,4 +136,49 @@ final class RunRegistryTests: XCTestCase {
     let next = await registry.run(id: "later") { .text("ok", truncated: false) }
     XCTAssertEqual(next, .text("ok", truncated: false))
   }
+
+  /// The bridge may deliver a run AFTER the teardown of the side that dispatched it.
+  func testARunThatRegistersAfterItsSideWasClosedIsCancelledWithoutStarting() async {
+    let registry = AppleAiRunRegistry()
+    let gone = AppleAiRunOwner()
+    let ran = Flag()
+    registry.close(gone)
+    let late = await registry.run(id: "a", owner: gone) {
+      ran.set()
+      return .text("never", truncated: false)
+    }
+    XCTAssertEqual(late, .failed(.cancelled))
+    XCTAssertFalse(ran.isSet)
+    XCTAssertEqual(registry.count, 0)
+    // Every later one too, not only the first.
+    let later = await registry.run(id: "b", owner: gone) { .text("never", truncated: false) }
+    XCTAssertEqual(later, .failed(.cancelled))
+    // The next side has an owner of its own, and may reuse the id.
+    let next = await registry.run(id: "a", owner: AppleAiRunOwner()) { .text("ok", truncated: false) }
+    XCTAssertEqual(next, .text("ok", truncated: false))
+  }
+
+  func testClosingASideEndsItsLiveRunsAndLeavesTheOthers() async {
+    let registry = AppleAiRunRegistry()
+    let gone = AppleAiRunOwner()
+    let staying = AppleAiRunOwner()
+    let started = Counter()
+    let giveUp = Flag()
+    let hang: @Sendable () async -> AppleAiOutcome = {
+      started.add()
+      while !Task.isCancelled && !giveUp.isSet { try? await Task.sleep(nanoseconds: 2_000_000) }
+      return Task.isCancelled ? .failed(.cancelled) : .text("kept", truncated: false)
+    }
+    let ended = Task { await registry.run(id: "a", owner: gone, hang) }
+    let kept = Task { await registry.run(id: "b", owner: staying, hang) }
+    _ = await until { started.count == 2 }
+    registry.close(gone)
+    let left = await until { registry.count == 1 }
+    XCTAssertTrue(left, "the closed side's run did not end, or the other side's run ended with it")
+    giveUp.set()
+    let endedOutcome = await ended.value
+    let keptOutcome = await kept.value
+    XCTAssertEqual(endedOutcome, .failed(.cancelled))
+    XCTAssertEqual(keptOutcome, .text("kept", truncated: false))
+  }
 }

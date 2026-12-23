@@ -28,9 +28,16 @@ export interface AssistantSettingsScope {
   readonly userId: string
 }
 
-/** Each part percent-encoded, so a `:` inside an id is never read as the separator. */
+/**
+ * The person as the shell's AI knows them (`plugins/kit-ai-shell.ts`): the hub AND the user, so the same user on
+ * another hub is another person. Each part percent-encoded, so a `:` inside an id is never read as the separator.
+ */
+export function assistantPerson(scope: AssistantSettingsScope): string {
+  return [scope.serverId, scope.userId].map(encodeURIComponent).join(':')
+}
+
 export function assistantSettingsKey(scope: AssistantSettingsScope): string {
-  return `${ASSISTANT_SETTINGS_KEY_PREFIX}${[scope.serverId, scope.userId].map(encodeURIComponent).join(':')}`
+  return `${ASSISTANT_SETTINGS_KEY_PREFIX}${assistantPerson(scope)}`
 }
 
 function parseJson(raw: string): unknown {
@@ -61,9 +68,22 @@ export interface AssistantSettingsStore {
 }
 
 export function createAssistantSettingsStore(kv: KvStore, scope: AssistantSettingsScope): AssistantSettingsStore {
-  const key = assistantSettingsKey(scope)
+  const people = createAssistantSettingsPort(kv)
+  const person = assistantPerson(scope)
+  return { read: () => people.read(person), write: (settings) => people.write(person, settings) }
+}
+
+/** The choices of every person of this device, by `assistantPerson`: what the shell's AI owner reads and writes. */
+export interface AssistantSettingsPort {
+  /** Rejects when the storage does. */
+  read(person: string): Promise<AssistantSettings>
+  write(person: string, settings: AssistantSettings): Promise<void>
+}
+
+export function createAssistantSettingsPort(kv: KvStore): AssistantSettingsPort {
+  const key = (person: string): string => `${ASSISTANT_SETTINGS_KEY_PREFIX}${person}`
   return {
-    read: async () => parseAssistantSettings(await kv.getItem(key)),
-    write: async (settings) => kv.setItem(key, JSON.stringify({ enabled: settings.enabled, engineChoice: settings.engineChoice })),
+    read: async (person) => parseAssistantSettings(await kv.getItem(key(person))),
+    write: async (person, settings) => kv.setItem(key(person), JSON.stringify({ enabled: settings.enabled, engineChoice: settings.engineChoice })),
   }
 }

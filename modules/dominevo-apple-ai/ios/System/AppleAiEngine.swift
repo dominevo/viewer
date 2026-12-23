@@ -55,28 +55,37 @@ public final class AppleAiEngine: @unchecked Sendable {
     return ["state": "available", "languages": await translator.languages().map(\.wire)]
   }
 
-  public func runModel(id: String, request wire: [String: Any], onText: @escaping @Sendable (String) -> Void) async -> [String: Any] {
+  /// `owner`: the JavaScript side that asked. `nil` for a caller that is never torn down (the tests).
+  public func runModel(
+    id: String, owner: AppleAiRunOwner? = nil, request wire: [String: Any], onText: @escaping @Sendable (String) -> Void
+  ) async -> [String: Any] {
     guard let model else { return AppleAiOutcome.failed(.notSupported).wire }
     switch AppleAiModelRequest.parse(wire) {
     case .failure(let refusal):
       return AppleAiOutcome.failed(refusal.code).wire
     case .success(let request):
-      return await registry.run(id: id) { await model.run(request, onText: onText) }.wire
+      return await registry.run(id: id, owner: owner) { await model.run(request, onText: onText) }.wire
     }
   }
 
-  public func translate(id: String, request wire: [String: Any]) async -> [String: Any] {
+  public func translate(id: String, owner: AppleAiRunOwner? = nil, request wire: [String: Any]) async -> [String: Any] {
     guard let translator else { return AppleAiOutcome.failed(.notSupported).wire }
     guard let request = AppleAiTranslateRequest.parse(wire) else { return AppleAiOutcome.failed(.badRequest).wire }
-    return await registry.run(id: id) { await translator.translate(request) }.wire
+    return await registry.run(id: id, owner: owner) { await translator.translate(request) }.wire
   }
 
   public func cancel(id: String) {
     registry.cancel(id: id)
   }
 
-  /// The JavaScript side is gone (a reload, a teardown): nobody can hear an answer or cancel a run by its id, and
-  /// this instance outlives it. Every live run ends, so the next JavaScript does not find the model taken.
+  /// The JavaScript side behind `owner` is gone (a reload, a teardown): nobody can hear an answer or cancel a run
+  /// by its id, and this instance outlives it. Its live runs end, so the next JavaScript does not find the model
+  /// taken, and a run it dispatched just before, which registers only now, is cancelled without starting.
+  public func close(_ owner: AppleAiRunOwner) {
+    registry.close(owner)
+  }
+
+  /// Ends every run that is going, whoever started it.
   public func cancelAll() {
     registry.cancelAll()
   }

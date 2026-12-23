@@ -70,6 +70,41 @@ final class EngineTests: XCTestCase {
     XCTAssertEqual(next["text"] as? String, "again")
   }
 
+  /// The module's `OnDestroy`: a run it dispatched just before reaches the engine only afterwards.
+  func testARunThatArrivesAfterItsSideWasClosedOpensNoSessionAndTheNextSideRuns() async {
+    let (engine, backend) = engine(.snapshots(["never"]), .snapshots(["again"]))
+    let gone = AppleAiRunOwner()
+    engine.close(gone)
+    let late = await engine.runModel(id: "a", owner: gone, request: generate) { _ in }
+    XCTAssertEqual(late["code"] as? String, "cancelled")
+    XCTAssertTrue(backend.sessions.isEmpty)
+    XCTAssertEqual(engine.liveRuns, 0)
+    let next = await engine.runModel(id: "b", owner: AppleAiRunOwner(), request: generate) { _ in }
+    XCTAssertEqual(next["status"] as? String, "done")
+  }
+
+  /// The helper the tests above lean on: a cancel that never comes must fail a test, not hang the suite.
+  func testAHangingSessionThatIsNeverCancelledFailsInBoundedTime() async {
+    let bound = FakeSession.hangBound
+    let report = FakeSession.onNeverCancelled
+    let reported = Flag()
+    FakeSession.hangBound = 0.05
+    FakeSession.onNeverCancelled = { reported.set() }
+    defer {
+      FakeSession.hangBound = bound
+      FakeSession.onNeverCancelled = report
+    }
+    let (engine, _) = engine(.hangAfter("The"))
+    let request = generate
+    let began = Date()
+    let outcome = await engine.runModel(id: "a", request: request) { _ in }
+    XCTAssertTrue(reported.isSet, "the session did not report that no cancel came")
+    XCTAssertEqual(outcome["status"] as? String, "failed")
+    XCTAssertNotEqual(outcome["code"] as? String, "cancelled")
+    XCTAssertLessThan(Date().timeIntervalSince(began), 2)
+    XCTAssertEqual(engine.liveRuns, 0)
+  }
+
   func testTranslationGoesThroughTheTranslatorAndAMissingPairSaysSo() async {
     let translation = FakeTranslationBackend()
     translation.installed = ["en>it"]

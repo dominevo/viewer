@@ -1,8 +1,8 @@
-# Plugin host API (version 26)
+# Plugin host API (version 27)
 
 The contract between the viewer shell and an addon that ships a React Native app (planning#908).
 A change here that is not backwards compatible raises `HOST_API` (`src/plugins/host-registry.ts`).
-Versions 2 to 19 and 21 to 26 are additive over 1, and 20 renames one field (see its section): the host accepts bundles declaring `hostApi` 1 to 26 and refuses 27 with
+Versions 2 to 19 and 21 to 27 are additive over 1, and 20 renames one field (see its section): the host accepts bundles declaring `hostApi` 1 to 27 and refuses 28 with
 the "update the app" screen; a bundle declaring 10 on a host that only knows 9 is refused the same way. An app
 built for 4 keeps loading on a host at 5. API 4 adds kit exports only (below), no module id; API 5 adds the module id `react-native-webview`.
 
@@ -716,3 +716,42 @@ API 26 adds no module id: `AppSections` takes five sections where it took four (
 **`KIT_MAX_APP_SECTIONS: number`** (5): how many sections of its own an app may hand to `AppSections`. A host before API 26 has no such export and keeps the first four: a fifth section throws there in development and is logged and dropped in production. An app that cannot do without its fifth section declares `hostApi: 26`; an app that also runs on an older host reads the constant and hands over at most that many.
 
 **Five sections and Settings**: the bar never holds more than five entries. One to four sections behave as before, with the Settings entry appended after two to four. With five sections there is no Settings entry: when the user has something in Settings, `useAppSectionsSettingsAction()` returns the toolbar action, as it does for a one-section app, and `null` otherwise. Put it in the `ScreenToolbar` of each section. Settings then opens as a pushed screen: the bar is hidden while it is open, and Back (the host's and the toolbar's) returns to the section it was opened from. `onChange` is called with `settings` when it opens and with that section's id when it closes, by Back or because Settings stopped having content for the user while open (it does not reopen by itself afterwards). An open Settings is not kept between mounts for such an app: a remount shows the section it was opened from, with the bar, and `onChange` is NOT called for it, as for any mount; an app that mirrors the active section resets its copy when it mounts. An app left with no section at all shows Settings without a Back.
+
+## Host API 27
+
+API 27 adds no module id: it adds the kit export `useKitAi`, the shell's assistant (planning#1520). It is additive: **check the export exists (`typeof kit.useKitAi === 'function'`)** and offer nothing when it does not. An app that cannot do without it declares `hostApi: 27`.
+
+```
+useKitAi(): KitAi<KitAiSchema>
+
+KitAi = {
+  availability(requirement: AiRequirement): AiAvailability   // a read: asks nothing, downloads nothing, sends no text
+  revision: number                                           // rises when an answer of availability may have changed
+  requestConsent(requirement: AiRequirement): Promise<'granted' | 'declined'>   // only from a tap
+  generate(input: AiGenerateInput): AiRun<{ text: string; truncated: boolean }>
+  structured(input: AiStructuredInput<KitAiSchema>): AiRun<{ value: unknown }>   // the app still parses the value
+  stream(input: AiStreamInput): AiRun<{ text: string; truncated: boolean }>      // onText gets the whole text so far
+  translate(input: AiTranslateInput): AiRun<{ texts: readonly string[]; engine: 'translator' | 'model' }>   // all or nothing
+  openSettings(): void
+}
+AiRun<T> = { result: Promise<({ status: 'done'; reach: AiReach } & T) | AiFailure>; cancel(): void }
+AiRequirement = { task: 'generate'; languages: string[]; reach?: 'any' | 'device-only' } | { task: 'translate'; from: string; to: string; reach?: 'any' | 'device-only' }
+AiAvailability = { state: 'available'; reach; limits; capabilities } | { state: 'consent-needed'; reach } | { state: 'preparing'; reach } | { state: 'unavailable'; reason } | { state: 'unknown' }
+AiFailure = { status: 'cancelled' | 'busy' | 'error' | 'invalid-output' } | { status: 'refused'; by } | { status: 'too-long'; limits } | { status: 'limit-reached'; retryAfterMs } | { status: 'consent-needed'; reach } | { status: 'unavailable'; reason }
+KitAiSchema = Readonly<Record<string, unknown>>   // a JSON Schema object
+```
+The full types are exported from the kit (`AiGenerateInput`, `AiLimits`, `AiUnavailableReason`, ...).
+
+**Every outcome is a value.** Nothing here throws and no promise rejects. An app never names an engine or a model: it reads `reach`, where the text goes (`device`, `hub-local`, `hub-cloud`), and may narrow it with `reach: 'device-only'`.
+
+**One assistant for the whole shell.** Every app shares the same engines, the same consent and the person's one choice of where the assistant works. The device has one model: while another app's run holds it, a run answers `busy`. Calling the hook is what loads the engines; reading `availability` before they answered is `unknown`, which is a skeleton and then a retry, never "not available".
+
+**Availability.** Call it in render and read it again when `revision` rises (the object the hook returns changes with it). `unavailable` carries the reason, each with a different next step for the person: `not-supported` (no engine serves this here: the web, Android, an iOS build or system without the models, and a hub without the capability), `device-not-eligible`, `system-setting-off`, `language-not-supported`, `language-missing`, `hub-not-configured`, `hub-not-permitted`, `hub-unreachable`, `excluded-by-choice`, `switched-off`. Today only the system engines of iOS exist; the hub is not an engine yet, so a requirement only the hub could serve is `not-supported`.
+
+**Consent.** A text that stays on the device asks nothing. A text that goes to the hub needs the person's agreement, once per person and reach: `availability` says `consent-needed`, and the app calls `requestConsent` **only from a tap**. The shell shows its own sheet, one at a time; a second request while one is open joins it. Dismissing the sheet in any way is `declined`, and so is a request from an app that is hidden. A run that needs a consent the person has not given ends with `consent-needed`; it never opens the sheet by itself.
+
+**Runs end with their frame.** A run is `cancelled` when the app is hidden, the shell goes to the background, the component that called the hook unmounts, or the signed-in person or the hub changes. A hidden app starts nothing: its run answers `cancelled` at once. `cancel()` after the end does nothing. A device run that fails or is refused ends with that status; it is never sent to the hub instead.
+
+**`openSettings()`** opens the shell's Assistant page, where the person switches the assistant on or off and picks where it works. The page is not offered yet: until it is, the call opens nothing (it writes a diagnostic line and returns), because no route leads to the page and landing the person on a settings list without that row would mislead them. Do not build a flow that depends on the page opening; show the notice for the reason instead.
+
+**Logs.** The shell writes one line per run with the verb, the engine, the outcome, the duration and the lengths. It never writes a prompt, an instruction, an answer or a translated text, and an app must not log them either.

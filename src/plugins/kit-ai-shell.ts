@@ -1,0 +1,422 @@
+/**
+ * kit-ai-shell — the ONE owner of the shell's AI (planning#1520). Pure: no React, no native import, no storage of
+ * its own. `kit-ai.ts` makes the single instance and the hook `useKitAi()` over it.
+ *
+ * What is one per shell, and never per app or per mount: the engine reader, the engine slots (two apps share the
+ * device's one model: the second is told `busy`), the consent registry (one consent per person) and the engines.
+ *
+ * LIFETIMES
+ * - The owner lives as long as the JS runtime. Making it loads nothing.
+ * - The ENGINES are loaded by `start()`, which the hook calls from an effect and every verb calls first: until
+ *   then nothing native is touched and `availability` answers `unknown`. `stop()` (the shell host unmounting: sign
+ *   out, hub switch) cancels every run, closes the sheet as declined, stops listening and disposes them; the next
+ *   `start()` loads them again. Each app rebuilds its runner when the engines were loaded anew.
+ * - An APP (`attach()`, one per mounted hook) has its own runner over the shared parts. Its runs are cancelled
+ *   when it is hidden or in the background (`setActive(false)`), when its frame unmounts (`detach()`), and when
+ *   the person or the hub changes. While inactive or detached it starts nothing: a run answers `cancelled`.
+ * - The PERSON is an opaque key of hub AND user, so a hub switch is a person change. A change cancels every run,
+ *   declines an open consent sheet and reads the new person's choice and consent. Nothing is carried over: the
+ *   consent comes from the registry by person, and the choice is unread (`unknown`) until its own read answers.
+ *   A failed read is never the defaults; the next thing an app does reads again.
+ *
+ * CONSENT. A text that stays on the device asks nothing, so the `device` reach always counts as agreed; only the
+ * hub reaches open the sheet. One request at a time: `sheet()` is what the single host draws, and every way of
+ * closing it other than the agree button is `declined`. Where modals are native, a sheet is not presented while
+ * the previous one of this host is still being dismissed (`MODAL_DISMISS_SETTLE_MS`).
+ *
+ * The lines written here carry counts and closed words only: never a person, a prompt, an answer or a language.
+ */
+import { MODAL_DISMISS_SETTLE_MS, remainingDismissMs } from '../activity/present-after-dismiss.js'
+import type { AiShellSettings } from './kit-ai-choice.js'
+import { createAiConsentRegistry, requestAiConsent, withAiConsent, type AiConsentAsk, type AiConsentStore } from './kit-ai-consent.js'
+import { createAiEngineReader, type AiEngineSnapshot, type AiHubReach } from './kit-ai-engine.js'
+import type { AiShellEngines } from './kit-ai-engines.js'
+import { aiLogWriter, quietly, type AiLogData, type AiLogSink } from './kit-ai-log.js'
+import { aiFactsSignature } from './kit-ai-revision.js'
+import { createAiRunner, type AiRunner, type AiSchemaValidator } from './kit-ai-run.js'
+import { createAiEngineSlots } from './kit-ai-slots.js'
+import { AI_CONSENT_STORE_TIMEOUT_MS, promised, safeAiTimers, settledWithin, type AiTimerClear, type AiTimers } from './kit-ai-timers.js'
+import type { AiAvailability, AiConsentAnswer, AiDone, AiEngineChoice, AiFailure, AiRun, KitAi } from './kit-ai-types.js'
+
+/** What the person set on the Assistant page: the two fields `assistant-settings.ts` stores. */
+export type AiShellChoice = Pick<AiShellSettings, 'enabled' | 'engineChoice'>
+
+/** The stored choice of each person. `read` rejects when the storage does. */
+export interface AiShellSettingsPort {
+  read(person: string): Promise<AiShellChoice>
+  write(person: string, choice: AiShellChoice): Promise<void>
+}
+
+/** The consent sheet the host draws now. */
+export interface AiSheetRequest {
+  readonly id: number
+  readonly reach: AiHubReach
+  readonly engineChoice: AiEngineChoice
+}
+
+export interface AiShellDeps<TSchema> {
+  /** Called by `start()`, never before. May throw: the shell then has no engine. */
+  readonly loadEngines: () => AiShellEngines<TSchema>
+  readonly consentStore: AiConsentStore
+  readonly settings: AiShellSettingsPort
+  readonly validate: AiSchemaValidator<TSchema>
+  readonly now: () => number
+  readonly log: AiLogSink
+  readonly timers: AiTimers
+  /** The platform presents modals natively (not the web): a closing sheet must be waited out. */
+  readonly nativeModals: boolean
+}
+
+/** One mounted `useKitAi()`: the verbs of the contract, and what its frame tells the shell. */
+export interface AiShellApp<TSchema> extends Omit<KitAi<TSchema>, 'revision' | 'openSettings'> {
+  /** Visible and in the foreground. `false` cancels its runs. */
+  setActive(active: boolean): void
+  /** The frame unmounted. Final. */
+  detach(): void
+}
+
+export interface AiShell<TSchema> {
+  start(): void
+  stop(): void
+  /** `null`: nobody is signed in, or it is not known yet who. */
+  setPerson(person: string | null): void
+  attach(): AiShellApp<TSchema>
+  revision(): number
+  /** Told after the revision rose. */
+  subscribe(listener: () => void): () => void
+  /** The choice of the person, or `null` while it is unread. */
+  choice(): AiShellChoice | null
+  /** `false`: nothing was stored (unread choice, or the storage refused) and the choice is what it was. */
+  saveChoice(next: AiShellChoice): Promise<boolean>
+  /** The engines as the Assistant page shows them; empty before `start()`. */
+  snapshots(): readonly AiEngineSnapshot[]
+  sheet(): AiSheetRequest | null
+  subscribeSheet(listener: () => void): () => void
+  /** The answer of the sheet with that id; of any other, nothing. */
+  answerSheet(id: number, answer: AiConsentAnswer): void
+  /** Whether a host is mounted to draw the sheet. Without one, a request is declined. */
+  setSheetHost(present: boolean): void
+}
+
+interface LoadedEngines<TSchema> {
+  readonly made: AiShellEngines<TSchema>
+  readonly generation: number
+  readonly stop: () => void
+}
+
+interface BuiltRunner<TSchema> {
+  readonly generation: number
+  readonly runner: AiRunner<TSchema>
+}
+
+interface StoredChoice {
+  readonly state: 'pending' | 'failed' | 'read'
+  readonly value: AiShellChoice | null
+}
+
+interface AppEntry {
+  cancel(): void
+}
+
+interface PendingSheet {
+  readonly owner: AppEntry
+  readonly resolve: (answer: AiConsentAnswer) => void
+  /** Stops the wait for the previous sheet to finish closing. */
+  readonly clear: AiTimerClear
+  /** `null` while that wait goes on. */
+  readonly request: AiSheetRequest | null
+}
+
+const noop = (): void => undefined
+const UNKNOWN: AiAvailability = { state: 'unknown' }
+const UNREAD: StoredChoice = { state: 'pending', value: null }
+const ended = <T>(status: 'cancelled' | 'error'): AiRun<T> => ({ result: Promise.resolve<AiDone<T> | AiFailure>({ status }), cancel: noop })
+
+export function createAiShell<TSchema>(deps: AiShellDeps<TSchema>): AiShell<TSchema> {
+  const timers = safeAiTimers(deps.timers)
+  const write = aiLogWriter(deps.log)
+  // i18n-ok: diagnostic log lines, never shown to a person
+  const note = (event: string, data: AiLogData = {}): void => write({ message: `ai-shell event=${event}`, data: { event, ...data } })
+  const reader = createAiEngineReader()
+  const slots = createAiEngineSlots()
+
+  let loaded: LoadedEngines<TSchema> | null = null
+  let generation = 0
+  let person: string | null = null
+  let stored: StoredChoice = UNREAD
+  let reads = 0
+  let reading = false
+  let apps: readonly AppEntry[] = []
+  let revision = 0
+  let signature = ''
+  let listeners: readonly (() => void)[] = []
+  let sheetListeners: readonly (() => void)[] = []
+  let hostPresent = false
+  let pending: PendingSheet | null = null
+  let sheetClosedAt: number | null = null
+  let sheetIds = 0
+
+  /** Throws while the person or their choice is not known: the runner turns that into `unknown`, never a default. */
+  const settings = (): AiShellSettings => {
+    if (person === null || stored.value === null) throw new Error('the assistant choice is not read')
+    const consent = consents.of(person).state()
+    return { ...stored.value, consent: { ...consent, granted: withAiConsent(consent.granted, 'device') } }
+  }
+
+  const snapshots = (): readonly AiEngineSnapshot[] => (loaded === null ? [] : loaded.made.engines.map((engine) => reader.read(engine).snapshot))
+
+  const factsNow = (): string => {
+    const head = JSON.stringify([person, stored.state, loaded?.generation ?? 0])
+    try {
+      return `${head}${aiFactsSignature({ ...settings(), engines: snapshots() })}`
+    } catch {
+      return head
+    }
+  }
+
+  /** Raises the revision when an answer of `availability` may have changed, and only then. */
+  const refresh = (): void => {
+    const next = factsNow()
+    if (next === signature) return
+    signature = next
+    revision += 1
+    for (const listener of listeners) quietly(listener)
+  }
+
+  const consents = createAiConsentRegistry({ store: deps.consentStore, onChange: refresh, log: deps.log, timers })
+
+  const tellSheet = (): void => {
+    for (const listener of sheetListeners) quietly(listener)
+  }
+
+  const closeSheet = (answer: AiConsentAnswer): void => {
+    const open = pending
+    if (open === null) return
+    pending = null
+    quietly(open.clear)
+    if (open.request !== null) sheetClosedAt = deps.now()
+    open.resolve(answer)
+    if (open.request !== null) tellSheet()
+  }
+
+  const cancelEveryRun = (): void => {
+    for (const app of apps) app.cancel()
+  }
+
+  const readChoice = (reader_: string): void => {
+    reads += 1
+    const mine = reads
+    reading = true
+    const current = (): boolean => reads === mine && person === reader_
+    const failed = (cause: 'error' | 'timeout'): void => {
+      if (!current() || stored.state === 'read') return
+      reading = false
+      stored = { state: 'failed', value: null }
+      note('choice-read-failed', { cause })
+      refresh()
+    }
+    const work = promised(() => deps.settings.read(reader_))
+    work.then(
+      (value) => {
+        if (!current()) return
+        reading = false
+        stored = { state: 'read', value: { enabled: value.enabled, engineChoice: value.engineChoice } }
+        refresh()
+      },
+      () => failed('error'),
+    )
+    void settledWithin(timers, AI_CONSENT_STORE_TIMEOUT_MS, work).then((inTime) => {
+      if (!inTime) failed('timeout')
+    })
+  }
+
+  /** A choice whose read failed is read again by the next thing an app does. */
+  const readAgain = (): void => {
+    if (person !== null && stored.state === 'failed' && !reading) readChoice(person)
+  }
+
+  const start = (): void => {
+    if (loaded !== null) return
+    let made: AiShellEngines<TSchema> = { engines: [], subscribe: () => noop, dispose: noop }
+    try {
+      made = deps.loadEngines()
+    } catch {
+      note('engines-failed')
+    }
+    generation += 1
+    let stop = noop
+    quietly(() => {
+      stop = made.subscribe(refresh)
+    })
+    loaded = { made, generation, stop }
+    note('start', { engines: made.engines.length })
+    refresh()
+  }
+
+  const stop = (): void => {
+    const was = loaded
+    if (was === null) return
+    cancelEveryRun()
+    closeSheet('declined')
+    quietly(was.stop)
+    quietly(() => was.made.dispose())
+    loaded = null
+    note('stop')
+    refresh()
+  }
+
+  const ask =
+    (owner: AppEntry, asker: string): AiConsentAsk =>
+    (reach) =>
+      new Promise<AiConsentAnswer>((resolve) => {
+        if (reach === 'device') return resolve('granted')
+        const engineChoice = stored.value?.engineChoice
+        if (!hostPresent || pending !== null || person !== asker || engineChoice === undefined) return resolve('declined')
+        const show = (): void => {
+          if (pending?.resolve !== resolve) return
+          sheetIds += 1
+          pending = { owner, resolve, clear: noop, request: { id: sheetIds, reach, engineChoice } }
+          tellSheet()
+        }
+        // iOS drops a sheet presented while another is still being dismissed: wait out the rest of ours.
+        const wait = deps.nativeModals ? remainingDismissMs(sheetClosedAt, deps.now()) : 0
+        pending = { owner, resolve, clear: noop, request: null }
+        if (wait <= 0) return show()
+        pending = { owner, resolve, clear: timers.set(show, Math.min(wait, MODAL_DISMISS_SETTLE_MS)), request: null }
+      })
+
+  const attach = (): AiShellApp<TSchema> => {
+    let attached = true
+    let active = true
+    let built: BuiltRunner<TSchema> | null = null
+    const entry: AppEntry = { cancel: () => built?.runner.cancelAll() }
+    apps = [...apps, entry]
+
+    const runner = (): AiRunner<TSchema> | null => {
+      if (loaded === null) return null
+      if (built === null || built.generation !== loaded.generation) {
+        const fresh = createAiRunner<TSchema>({ engines: loaded.made.engines, settings, validate: deps.validate, now: deps.now, log: deps.log, timers, slots, reader })
+        built = { generation: loaded.generation, runner: fresh }
+      }
+      return built.runner
+    }
+    const usable = (): boolean => attached && active
+    const quiet = (): void => {
+      entry.cancel()
+      if (pending?.owner === entry) closeSheet('declined')
+    }
+    const run = <T>(launch: (from: AiRunner<TSchema>) => AiRun<T>): AiRun<T> => {
+      if (!usable()) return ended('cancelled')
+      try {
+        start()
+        readAgain()
+        const from = runner()
+        return from === null ? ended('error') : launch(from)
+      } catch {
+        return ended('error')
+      }
+    }
+
+    return {
+      availability(requirement) {
+        try {
+          return runner()?.availability(requirement) ?? UNKNOWN
+        } catch {
+          return UNKNOWN
+        }
+      },
+      async requestConsent(requirement) {
+        try {
+          if (!usable()) return 'declined'
+          start()
+          readAgain()
+          const asker = person
+          const from = runner()
+          if (asker === null || from === null) return 'declined'
+          return await requestAiConsent(() => from.choice(requirement), consents.of(asker), ask(entry, asker), () => person === asker && usable())
+        } catch {
+          return 'declined'
+        }
+      },
+      generate: (input) => run((from) => from.generate(input)),
+      structured: (input) => run((from) => from.structured(input)),
+      stream: (input) => run((from) => from.stream(input)),
+      translate: (input) => run((from) => from.translate(input)),
+      setActive(next) {
+        if (!attached || next === active) return
+        active = next
+        if (!next) quiet()
+      },
+      detach() {
+        if (!attached) return
+        quiet()
+        attached = false
+        apps = apps.filter((other) => other !== entry)
+      },
+    }
+  }
+
+  return {
+    start,
+    stop,
+    attach,
+    setPerson(next) {
+      if (next === person) return
+      cancelEveryRun()
+      closeSheet('declined')
+      person = next
+      stored = UNREAD
+      reads += 1
+      reading = false
+      note('person-changed', { signedIn: next !== null })
+      if (next !== null) {
+        readChoice(next)
+        void consents.of(next).load()
+      }
+      refresh()
+    },
+    revision: () => revision,
+    subscribe(listener) {
+      listeners = [...listeners, listener]
+      return () => {
+        listeners = listeners.filter((other) => other !== listener)
+      }
+    },
+    choice: () => stored.value,
+    async saveChoice(next) {
+      const owner = person
+      const before = stored
+      if (owner === null || before.value === null) return false
+      const kept: StoredChoice = { state: 'read', value: { enabled: next.enabled, engineChoice: next.engineChoice } }
+      stored = kept
+      if (!next.enabled) cancelEveryRun()
+      refresh()
+      try {
+        await deps.settings.write(owner, next)
+        return true
+      } catch {
+        note('choice-write-failed')
+        if (person === owner && stored === kept) {
+          stored = before
+          refresh()
+        }
+        return false
+      }
+    },
+    snapshots,
+    sheet: () => pending?.request ?? null,
+    subscribeSheet(listener) {
+      sheetListeners = [...sheetListeners, listener]
+      return () => {
+        sheetListeners = sheetListeners.filter((other) => other !== listener)
+      }
+    },
+    answerSheet(id, answer) {
+      if (pending?.request?.id === id) closeSheet(answer)
+    },
+    setSheetHost(present) {
+      hostPresent = present
+      if (!present) closeSheet('declined')
+    },
+  }
+}

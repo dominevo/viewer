@@ -356,3 +356,29 @@ export {
   type KitFileListResult,
   type KitFilesUsageResult,
 } from './kit-files-model.js'
+
+// Host API 27: the shell's assistant, one for every app; an older host has no such export (planning#1520).
+export { useKitAi } from './kit-ai.js'
+export type { KitAiSchema } from './kit-ai-hub.js'
+export type {
+  KitAi,
+  AiAvailability,
+  AiCapabilities,
+  AiConsentAnswer,
+  AiDone,
+  AiEngineChoice,
+  AiFailure,
+  AiGenerateInput,
+  AiLimits,
+  AiReach,
+  AiReachLimit,
+  AiRequirement,
+  AiRun,
+  AiStreamInput,
+  AiStructuredInput,
+  AiTextResult,
+  AiTranslateInput,
+  AiTranslateResult,
+  AiUnavailableReason,
+  AiValueResult,
+} from './kit-ai-types.js'

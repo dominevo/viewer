@@ -1,0 +1,225 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * `useKitAi()` in the tree (host API 27, planning#1520): the contract's shape, the one owner behind every mounted
+ * hook, and the frame's life (hidden, unmounted, another person) ending the runs of that frame.
+ */
+import { act, cleanup, renderHook } from '@testing-library/react'
+import React from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { shouldShip } from '../../lib/logger.js'
+import type { AiShellEngines } from '../kit-ai-engines.js'
+import type { KitAiSchema } from '../kit-ai-hub.js'
+import { AI_LOG_SCOPE, assistantPageOffered, kitAiShell, useKitAi } from '../kit-ai.js'
+import type { AiGenerateInput, AiRequirement } from '../kit-ai-types.js'
+import { KitFrameContext } from '../kit-frame.js'
+import { deviceReady, fakeDeviceEngine, flush, pretend, type FakeDeviceEngine } from './kit-ai-fakes.js'
+
+interface Signed {
+  readonly id: string
+}
+interface Control {
+  server: Signed | null
+  me: Signed | undefined
+  loads: number
+  made: AiShellEngines<KitAiSchema> | null
+  readonly data: Map<string, string>
+  readonly pushed: unknown[]
+}
+
+const ctl = vi.hoisted((): Control => ({ server: null, me: undefined, loads: 0, made: null, data: new Map(), pushed: [] }))
+
+vi.mock('../../app/ServerProvider.js', () => ({ useServer: () => ({ server: ctl.server }) }))
+vi.mock('../../data/use-me.js', () => ({ useMe: () => ({ data: ctl.me }) }))
+vi.mock('../../app/kv-async-storage.js', () => ({
+  asyncKvStore: {
+    getItem: async (k: string) => ctl.data.get(k) ?? null,
+    setItem: async (k: string, v: string) => void ctl.data.set(k, v),
+    removeItem: async (k: string) => void ctl.data.delete(k),
+  },
+}))
+vi.mock('expo-router', () => ({ router: { push: (href: unknown) => void ctl.pushed.push(href) } }))
+vi.mock('../kit-ai-engines.js', () => ({
+  assembleAiEngines: (): AiShellEngines<KitAiSchema> => {
+    ctl.loads += 1
+    return ctl.made ?? { engines: [], subscribe: () => () => undefined, dispose: () => undefined }
+  },
+}))
+
+const WANT: AiRequirement = { task: 'generate', languages: ['de'] }
+const ASK: AiGenerateInput = { prompt: 'Wo ist das Paket', languages: ['de'] }
+const MEMBERS = ['availability', 'generate', 'openSettings', 'requestConsent', 'revision', 'stream', 'structured', 'translate']
+
+let devices: readonly FakeDeviceEngine[] = []
+
+/**
+ * The owner is one for the whole file, and it keeps a one-at-a-time engine taken until the ENGINE's run settled:
+ * a cancelled fake run is settled here, or the next test would be told `busy`.
+ */
+function settleEngines(): void {
+  for (const device of devices) for (const run of device.runs.generate) run.finish({ status: 'cancelled' })
+  devices = []
+}
+
+function useDevice(): FakeDeviceEngine {
+  const device = fakeDeviceEngine('device-model', deviceReady())
+  devices = [...devices, device]
+  // The fake's schema type is its own; the engine never reads a schema here.
+  ctl.made = { engines: [pretend(device.engine)], subscribe: () => () => undefined, dispose: () => undefined }
+  return device
+}
+
+function signIn(server = 'hub-a', user = 'alice'): void {
+  ctl.server = { id: server }
+  ctl.me = { id: user }
+}
+
+interface FrameProps {
+  readonly children: React.ReactNode
+}
+
+function frame(visible: () => boolean) {
+  const Wrapper = ({ children }: FrameProps) => React.createElement(KitFrameContext.Provider, { value: { appId: 'p', visible: visible() } }, children)
+  Wrapper.displayName = 'InFrame'
+  return Wrapper
+}
+const shown = frame(() => true)
+
+async function settle(): Promise<void> {
+  await act(async () => {
+    await flush()
+  })
+}
+
+afterEach(async () => {
+  cleanup()
+  settleEngines()
+  await flush()
+  kitAiShell().stop()
+  kitAiShell().setPerson(null)
+  ctl.server = null
+  ctl.me = undefined
+  ctl.loads = 0
+  ctl.made = null
+  ctl.data.clear()
+  ctl.pushed.length = 0
+})
+
+describe('useKitAi', () => {
+  it('returns exactly the contract, and loads nothing until a hook is mounted', async () => {
+    expect(ctl.loads).toBe(0)
+    signIn()
+    const view = renderHook(() => useKitAi(), { wrapper: shown })
+    expect(Object.keys(view.result.current).sort()).toEqual(MEMBERS)
+    expect(typeof view.result.current.revision).toBe('number')
+    expect(ctl.loads).toBe(1)
+  })
+
+  it('never throws and offers nothing where no engine exists', async () => {
+    signIn()
+    const view = renderHook(() => useKitAi(), { wrapper: shown })
+    await settle()
+    const ai = view.result.current
+    expect(ai.availability(WANT)).toEqual({ state: 'unavailable', reason: 'not-supported' })
+    expect(await ai.generate(ASK).result).toEqual({ status: 'unavailable', reason: 'not-supported' })
+    expect(await ai.translate({ texts: ['Hallo'], from: 'de', to: 'it' }).result).toEqual({ status: 'unavailable', reason: 'not-supported' })
+    expect(await ai.requestConsent(WANT)).toBe('declined')
+  })
+
+  it('is unknown until the hub and the person are both known, then follows the revision', async () => {
+    useDevice()
+    ctl.server = { id: 'hub-a' }
+    const view = renderHook(() => useKitAi(), { wrapper: shown })
+    await settle()
+    expect(view.result.current.availability(WANT)).toEqual({ state: 'unknown' })
+    const before = view.result.current.revision
+    ctl.me = { id: 'alice' }
+    view.rerender()
+    await settle()
+    expect(view.result.current.revision).toBeGreaterThan(before)
+    expect(view.result.current.availability(WANT)).toMatchObject({ state: 'available', reach: 'device' })
+  })
+
+  it('has one owner for two apps: the engines load once and the second app is told busy', async () => {
+    const device = useDevice()
+    signIn()
+    const first = renderHook(() => useKitAi(), { wrapper: shown })
+    const second = renderHook(() => useKitAi(), { wrapper: shown })
+    await settle()
+    expect(ctl.loads).toBe(1)
+    const held = first.result.current.generate(ASK)
+    expect(await second.result.current.generate(ASK).result).toEqual({ status: 'busy' })
+    device.runs.generate[0]?.finish({ status: 'done', value: { text: 'Im Flur', truncated: false } })
+    expect(await held.result).toMatchObject({ status: 'done', reach: 'device' })
+  })
+
+  it('cancels the runs of a frame that is hidden, and a hidden frame starts none', async () => {
+    const device = useDevice()
+    signIn()
+    let visible = true
+    const view = renderHook(() => useKitAi(), { wrapper: frame(() => visible) })
+    await settle()
+    const run = view.result.current.generate(ASK)
+    visible = false
+    act(() => view.rerender())
+    expect(await run.result).toEqual({ status: 'cancelled' })
+    expect(device.runs.generate[0]?.cancels()).toBe(1)
+    expect(await view.result.current.generate(ASK).result).toEqual({ status: 'cancelled' })
+    expect(await view.result.current.requestConsent(WANT)).toBe('declined')
+    expect(device.runs.total()).toBe(1)
+  })
+
+  it('cancels the runs of a frame that unmounts, and what it left behind answers without throwing', async () => {
+    const device = useDevice()
+    signIn()
+    const view = renderHook(() => useKitAi(), { wrapper: shown })
+    await settle()
+    const ai = view.result.current
+    const run = ai.generate(ASK)
+    view.unmount()
+    expect(await run.result).toEqual({ status: 'cancelled' })
+    expect(device.runs.generate[0]?.cancels()).toBe(1)
+    expect(await ai.generate(ASK).result).toEqual({ status: 'cancelled' })
+    expect(ai.availability(WANT)).toEqual({ state: 'unknown' })
+    expect(await ai.requestConsent(WANT)).toBe('declined')
+  })
+
+  it('cancels every run when another person signs in or the hub changes', async () => {
+    for (const change of [() => signIn('hub-a', 'bob'), () => signIn('hub-b', 'alice')]) {
+      const device = useDevice()
+      signIn()
+      const view = renderHook(() => useKitAi(), { wrapper: shown })
+      await settle()
+      const run = view.result.current.generate(ASK)
+      change()
+      act(() => view.rerender())
+      expect(await run.result).toEqual({ status: 'cancelled' })
+      expect(device.runs.generate[0]?.cancels()).toBe(1)
+      view.unmount()
+      settleEngines()
+      await flush()
+      kitAiShell().stop()
+    }
+  })
+})
+
+describe('openSettings', () => {
+  it('opens nothing while the Assistant page is not offered', async () => {
+    signIn()
+    const view = renderHook(() => useKitAi(), { wrapper: shown })
+    expect(() => view.result.current.openSettings()).not.toThrow()
+    expect(ctl.pushed).toEqual([])
+  })
+
+  it('is offered only once the page is listed', () => {
+    expect(assistantPageOffered('ios', false)).toBe(false)
+    expect(assistantPageOffered('web', false)).toBe(false)
+    expect(assistantPageOffered('ios', true)).toBe(true)
+  })
+})
+
+it('the assistant scope ships at info with debug mode off', () => {
+  expect(AI_LOG_SCOPE).toBe('ai')
+  expect(shouldShip('info', AI_LOG_SCOPE, false)).toBe(true)
+})

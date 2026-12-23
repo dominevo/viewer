@@ -1,4 +1,5 @@
 import Foundation
+import XCTest
 
 @testable import DominevoAppleAiCore
 
@@ -90,11 +91,25 @@ final class FakeSession: AppleAiModelSession, @unchecked Sendable {
     self.instructions = instructions
   }
 
+  /// Waits for the cancel, as a model that is still writing. A cancel that never comes fails the test after
+  /// `hangBound` instead of keeping the whole suite waiting: the run then ends as a plain failure.
   private func hang() async throws {
-    while !Task.isCancelled { try? await Task.sleep(nanoseconds: 2_000_000) }
+    let deadline = Date().addingTimeInterval(Self.hangBound)
+    while !Task.isCancelled {
+      if Date() >= deadline {
+        Self.onNeverCancelled()
+        throw FakeFailure(code: .error)
+      }
+      try? await Task.sleep(nanoseconds: 2_000_000)
+    }
     stopped.set()
     throw CancellationError()
   }
+
+  /// Seconds a hanging session waits for its cancel. Far above what a cancel takes, far below a stuck suite.
+  /// Both are variables only for the test of the bound itself, which replaces them and puts them back.
+  static var hangBound: TimeInterval = 5
+  static var onNeverCancelled: () -> Void = { XCTFail("a hanging session was never cancelled") }
 
   func text(prompt: String, onSnapshot: (String) -> AppleAiStreamStep) async throws {
     asked.add()

@@ -114,6 +114,10 @@ const ALWAYS_SHIP_SCOPES: ReadonlySet<string> = new Set([
   // `speak`, plus the installed voices of a language when that list changes. The report it answers ("the app
   // speaks with another voice than the system") is filed with debug mode off. See `plugins/kit-speech-log.ts`.
   'speech',
+  // The shell's assistant (planning#1520): one line per run (verb, engine, outcome, duration, lengths), per consent
+  // answer and per start, stop or person change of its owner. "The assistant said it is not available" is filed
+  // with debug mode off. Never a prompt, an answer or a translated text: see `plugins/kit-ai-log.ts`.
+  'ai',
   // The watch diagnostics probe (planning#1242): the operator runs it once on a real watch and reads the answer
   // from the hub, debug mode or not. A few lines per run (one per probe result), nothing continuous.
   'watch:probe',

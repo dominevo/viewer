@@ -1,0 +1,167 @@
+/**
+ * kit-ai — the shell's AI hook `useKitAi()` (planning#1520, host API 27), over the ONE owner of `kit-ai-shell.ts`.
+ *
+ * The owner is a module singleton made on first use: one per shell, whatever the number of apps or mounts. Making
+ * it loads nothing native; the engines are loaded by the first hook that mounts, the first verb, or the Assistant
+ * page (`shell.start()`), and disposed when the shell's host (`assistant/AssistantConsentHost.tsx`) unmounts.
+ *
+ * What the hook adds to the owner is the frame's life:
+ * - the hook attaches one app handle while its component is mounted and detaches it on unmount;
+ * - `useKitFrameActive()` (the frame is the visible app, and the shell is not in the background) is passed on, so
+ *   a hidden or backgrounded app has its runs cancelled and starts none;
+ * - the person is the hub AND the signed-in user (`assistantPerson`): a change of either is told to the owner,
+ *   which cancels every run and declines an open consent sheet.
+ * Nothing returned here throws, also before the component is mounted or after it is gone.
+ *
+ * `openSettings()` goes to the shell's Assistant page ONLY while that page is offered (`ASSISTANT_PAGE_LISTED` and
+ * the platform lists it). While it is hidden no route resolves to it (`resolvePage` falls back to the settings
+ * list), so the call opens nothing and writes one line instead: sending the person to a list without the row they
+ * were promised would be worse than doing nothing.
+ */
+import { router } from 'expo-router'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { Platform } from 'react-native'
+
+import { asyncKvStore } from '../app/kv-async-storage.js'
+import { useServer } from '../app/ServerProvider.js'
+import { useMe } from '../data/use-me.js'
+import { log } from '../lib/logger.js'
+import { ASSISTANT_PAGE_LISTED, appPagesFor, pageHref } from '../screens/settings/settings-pages.js'
+import { createAssistantConsentStore } from '../store/assistant-consent-store.js'
+import { assistantPerson, createAssistantSettingsPort } from '../store/assistant-settings.js'
+import { loadAppleAiNative } from './kit-ai-apple.js'
+import { assembleAiEngines } from './kit-ai-engines.js'
+import { AI_HUB_SEAM, type KitAiSchema } from './kit-ai-hub.js'
+import type { AiLogSink } from './kit-ai-log.js'
+import { createAiShell, type AiShell, type AiShellApp } from './kit-ai-shell.js'
+import type { AiAvailability, AiDone, AiFailure, AiRun, KitAi } from './kit-ai-types.js'
+import { useKitFrameActive } from './kit-frame.js'
+
+/** The scope the assistant's lines are written under; shipped with debug mode off (`lib/logger.ts`). */
+export const AI_LOG_SCOPE = 'ai'
+
+const aiLog: AiLogSink = (message, data) => log.info(AI_LOG_SCOPE, message, data)
+
+const realTimers = {
+  set(run: () => void, ms: number): () => void {
+    const timer = setTimeout(run, ms)
+    return () => clearTimeout(timer)
+  },
+}
+
+/**
+ * Without the hub (`kit-ai-hub.ts`) the only model is the system's, which cannot emit anything outside the schema
+ * (`constrained`): there is nothing to check a second time.
+ */
+const acceptConstrained = (): boolean => true
+
+function createKitAiShell(): AiShell<KitAiSchema> {
+  return createAiShell<KitAiSchema>({
+    loadEngines: () => assembleAiEngines<KitAiSchema>({ os: Platform.OS, loadNative: () => loadAppleAiNative(), hub: AI_HUB_SEAM, log: aiLog }),
+    consentStore: createAssistantConsentStore(asyncKvStore),
+    settings: createAssistantSettingsPort(asyncKvStore),
+    validate: AI_HUB_SEAM?.validate ?? acceptConstrained,
+    now: () => Date.now(),
+    log: aiLog,
+    timers: realTimers,
+    nativeModals: Platform.OS !== 'web',
+  })
+}
+
+let owner: AiShell<KitAiSchema> | null = null
+
+/** The one owner of this shell. */
+export function kitAiShell(): AiShell<KitAiSchema> {
+  owner ??= createKitAiShell()
+  return owner
+}
+
+/** Whether the shell has an Assistant page to open. */
+export function assistantPageOffered(os: string = Platform.OS, listed: boolean = ASSISTANT_PAGE_LISTED): boolean {
+  return listed && appPagesFor(os, listed).includes('assistant')
+}
+
+export function openAssistantSettings(): void {
+  const offered = assistantPageOffered()
+  // i18n-ok: a diagnostic log line, never shown to a person
+  aiLog('ai-shell event=open-settings', { event: 'open-settings', offered })
+  if (offered) router.push(pageHref({ kind: 'app', id: 'assistant' }))
+}
+
+/**
+ * Tells the owner who is signed in on which hub; `null` until both are known. Every mounted hook, the consent host
+ * and the Assistant page call it with the same answer.
+ */
+export function useKitAiPerson(shell: AiShell<KitAiSchema> = kitAiShell()): string | null {
+  const { server } = useServer()
+  const { data: me } = useMe()
+  const serverId = server?.id ?? null
+  const userId = me?.id ?? null
+  const person = serverId !== null && userId !== null ? assistantPerson({ serverId, userId }) : null
+  useEffect(() => shell.setPerson(person), [shell, person])
+  return person
+}
+
+export function useKitAiRevision(shell: AiShell<KitAiSchema> = kitAiShell()): number {
+  return useSyncExternalStore(shell.subscribe, shell.revision, shell.revision)
+}
+
+const UNKNOWN: AiAvailability = { state: 'unknown' }
+const notMounted = <T>(): AiRun<T> => ({ result: Promise.resolve<AiDone<T> | AiFailure>({ status: 'cancelled' }), cancel: () => undefined })
+
+/** The app handle of one hook instance: attached by its mount effect, inert before and after. */
+interface KitAiFrame extends Omit<KitAi<KitAiSchema>, 'revision' | 'openSettings'> {
+  mount(): () => void
+  setActive(active: boolean): void
+}
+
+function createKitAiFrame(shell: AiShell<KitAiSchema>): KitAiFrame {
+  let app: AiShellApp<KitAiSchema> | null = null
+  let active = true
+  return {
+    mount() {
+      const mine = shell.attach()
+      mine.setActive(active)
+      app = mine
+      shell.start()
+      return () => {
+        mine.detach()
+        if (app === mine) app = null
+      }
+    },
+    setActive(next) {
+      active = next
+      app?.setActive(next)
+    },
+    availability: (requirement) => app?.availability(requirement) ?? UNKNOWN,
+    requestConsent: async (requirement) => (app === null ? 'declined' : app.requestConsent(requirement)),
+    generate: (input) => app?.generate(input) ?? notMounted(),
+    structured: (input) => app?.structured(input) ?? notMounted(),
+    stream: (input) => app?.stream(input) ?? notMounted(),
+    translate: (input) => app?.translate(input) ?? notMounted(),
+  }
+}
+
+/** The shell's assistant for a plugin app. Apps detect it with `typeof kit.useKitAi === 'function'`. */
+export function useKitAi(): KitAi<KitAiSchema> {
+  const shell = kitAiShell()
+  const active = useKitFrameActive()
+  const [frame] = useState(() => createKitAiFrame(shell))
+  useKitAiPerson(shell)
+  useEffect(() => frame.mount(), [frame])
+  useEffect(() => frame.setActive(active), [frame, active])
+  const revision = useKitAiRevision(shell)
+  return useMemo(
+    () => ({
+      availability: frame.availability,
+      revision,
+      requestConsent: frame.requestConsent,
+      generate: frame.generate,
+      structured: frame.structured,
+      stream: frame.stream,
+      translate: frame.translate,
+      openSettings: openAssistantSettings,
+    }),
+    [frame, revision],
+  )
+}
