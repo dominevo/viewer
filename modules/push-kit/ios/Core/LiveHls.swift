@@ -12,10 +12,15 @@ import Foundation
 public enum LiveHls {
   /// Who is watching, as the hub's logs name it; a new session of the same client on a camera supersedes the last.
   public static let client = "nce"
-  /// How long an open may go without a first picture before it falls back to the live page, seconds.
+  /// How long an open may go without a first picture before it falls back to the live page, seconds. A battery
+  /// camera that takes longer than this to wake lands on the page, which waits for it on its own terms.
   public static let firstPictureTimeout: TimeInterval = 8
-  /// Timeout of one session call, seconds. The open waits for the remux to start, so it is not a short one.
+  /// Timeout of one session call, seconds. The open waits for the remux to start, so it is not a short one; a wake
+  /// slower than this is a refused open (`network`) and lands on the page as well.
   public static let requestTimeout: TimeInterval = 6
+  /// How long a picture that was playing may stand still (paused by the system, or waiting for media) before the
+  /// view falls back to the live page, seconds.
+  public static let stallTimeout: TimeInterval = 10
   /// A pass with less life than this is renewed before HLS starts on it, when a fresh one can be had: the session
   /// ends with the token that opened it, so a pass about to expire would play for seconds and fall back.
   public static let minimumPassLife: TimeInterval = 60
@@ -255,11 +260,29 @@ public struct LiveHlsAttempt {
     /// `LiveHls.firstPictureTimeout` after the start.
     case deadline
     case keepalive(LiveHls.Keepalive)
+    /// What the player is doing, whenever it changes (and again when an interruption ends).
+    case playback(Playback)
+    /// `LiveHls.stallTimeout` after the picture stopped, unless it moved again.
+    case stallDeadline
     /// The pane went away (closed, collapsed, replaced).
     case closed
   }
 
+  /// The player's own word for its state. Nobody pauses this player: `paused` after the first picture is always the
+  /// system's doing (an audio session change, a call, Siri).
+  public enum Playback: Equatable {
+    case playing
+    case paused
+    /// Wants to play and has no media to show.
+    case waiting
+  }
+
   public enum Effect: Equatable {
+    /// Start the player again: it was paused and nobody asked for that.
+    case resume
+    /// Start the bounded wait for a picture that stopped; `stallDeadline` when it runs out.
+    case armStall(after: TimeInterval)
+    case disarmStall
     /// A line of the open timeline.
     case mark(step: String, detail: [String: String])
     case open
@@ -277,6 +300,7 @@ public struct LiveHlsAttempt {
   private var keepaliveEvery: TimeInterval = 0
   private var sawPlaylist = false
   private var sawFirstPart = false
+  private var stalled = false
 
   public init() {}
 
@@ -315,6 +339,22 @@ public struct LiveHlsAttempt {
       return fallBack(reason, failed: "hls-player", at: "player", sid: sid)
     case (.playing(let sid), .playerFailed(let reason)):
       return [.stopKeepalive] + fallBack(reason, failed: "hls-player", at: "playing", sid: sid)
+    // After the first picture the view is meant to play until it closes. A pause is undone at once, every time it
+    // is seen; a picture that does not come back within the bound falls back like any other failure. One wait
+    // covers the whole stall, however many times the player changes its mind inside it.
+    case (.playing, .playback(.playing)):
+      guard stalled else { return [] }
+      stalled = false
+      return [.disarmStall]
+    case (.playing, .playback(let state)):
+      var effects: [Effect] = state == .paused ? [.resume] : []
+      if !stalled {
+        stalled = true
+        effects.append(.armStall(after: LiveHls.stallTimeout))
+      }
+      return effects
+    case (.playing(let sid), .stallDeadline) where stalled:
+      return [.stopKeepalive] + fallBack("timeout-stall", failed: "hls-player", at: "playing", sid: sid)
     case (.playing(let sid), .keepalive(.gone(let reason))):
       // A refused token leaves the session alive on the hub until it idles out: it is closed like any other.
       return [.stopKeepalive] + fallBack(reason, failed: "hls-keepalive", at: "playing", sid: sid)

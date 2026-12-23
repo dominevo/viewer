@@ -57,6 +57,9 @@ public final class LiveTimeline {
   /// `hls` or `webrtc`, set only for an open the hub offered HLS for (planning#1359): what played, or was last tried.
   /// An open that was never offered HLS names none, as before.
   public var transport: String?
+  /// Why an open the hub offered HLS for went to the page without trying it (`fell-back`, `bad-offer`, …); such an
+  /// open names `webrtc` as its transport, so the two are told apart from one that was never offered HLS.
+  public var hlsSkipped: String?
 
   /// An open timed from the tap alone (the expand moment is unknown).
   public init(tapAt: Date, deviceId: Int? = nil) {
@@ -130,6 +133,7 @@ public final class LiveTimeline {
     metadata["origin"] = tapAt == nil ? "expand" : "tap"
     if let network { metadata["network"] = network }
     if let transport { metadata["transport"] = transport }
+    if let hlsSkipped { metadata["hls_skipped"] = hlsSkipped }
     if let lastStep { metadata["lastStep"] = lastStep }
     if let start = firsts.first(where: { $0.step == "pass-start" }), let end = firsts.first(where: { $0.step == "pass-end" }) {
       metadata["pass_ms"] = String(max(0, Int((end.at.timeIntervalSince(start.at) * 1000).rounded())))

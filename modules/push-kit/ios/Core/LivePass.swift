@@ -73,6 +73,12 @@ public struct LivePassCache {
     return pass
   }
 
+  /// Drops the pass of this notification: the hub refused it, so it must not be served again however long it says
+  /// it lives. The record stays, a later answer writes over it.
+  public func remove(id: String) {
+    try? store.remove(service: service(id))
+  }
+
   public func write(_ pass: LivePass, id: String, now: Date = Date()) {
     guard let data = try? Self.encoder.encode(pass), (try? store.write(data, service: service(id))) != nil else { return }
     var index = prune(loadIndex(), now: now)
@@ -134,6 +140,10 @@ public final class LivePassBroker {
     self.transport = transport
     self.now = now
   }
+
+  /// The hub refused the token of this notification's pass: it leaves the cache now, not when a fresh one arrives,
+  /// so a fresh exchange that fails does not leave the refused one to be served to the next ask.
+  public func forget(id: String) { cache?.remove(id: id) }
 
   /// The live pass of a notification (the live page). `fresh` skips the cached pass and asks the hub, which mints a
   /// token per GET: for a pass the hub already refused, or one about to expire (planning#1359). The answer replaces

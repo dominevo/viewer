@@ -321,7 +321,7 @@ public enum MediaCache {
 
 /// Short texts of the content extension, from the app's locale files through `NativeText`.
 public enum MediaText {
-  public enum Label: String { case live, gif, clip, audio, unavailable, gone, retry
+  public enum Label: String { case live, gif, clip, audio, unavailable, gone, retry, soundOn, soundOff
     var key: String { rawValue }
   }
 

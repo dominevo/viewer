@@ -489,4 +489,72 @@ final class LiveHlsTests: XCTestCase {
     XCTAssertEqual(LiveHls.fallBackLine(reason: asleep, intent: .play, deviceId: 12).level, .warning)
     XCTAssertEqual(LiveHls.fallBackLine(reason: asleep, intent: .play, deviceId: 12).deviceId, 12)
   }
+
+  // MARK: a picture that stops after it played (planning#1359, second review)
+
+  private func playing() -> LiveHlsAttempt {
+    var attempt = LiveHlsAttempt()
+    _ = attempt.handle(.start)
+    _ = attempt.handle(.opened(session))
+    _ = attempt.handle(.firstPicture(width: nil, height: nil))
+    return attempt
+  }
+
+  func testAPauseNobodyAskedForIsUndoneEveryTimeAndBoundedOnce() {
+    var attempt = playing()
+    XCTAssertEqual(attempt.handle(.playback(.playing)), [])
+    XCTAssertEqual(attempt.handle(.playback(.paused)), [.resume, .armStall(after: LiveHls.stallTimeout)])
+    // Still paused when the interruption ends: started again, the same wait runs on.
+    XCTAssertEqual(attempt.handle(.playback(.paused)), [.resume])
+    XCTAssertEqual(attempt.handle(.playback(.waiting)), [])
+    XCTAssertEqual(attempt.handle(.playback(.playing)), [.disarmStall])
+    // A wait that was disarmed and fires late changes nothing.
+    XCTAssertEqual(attempt.handle(.stallDeadline), [])
+    XCTAssertEqual(attempt.phase, .playing(sid: "s1"))
+  }
+
+  func testAPlayerWaitingForMediaIsLeftToItselfButBounded() {
+    var attempt = playing()
+    XCTAssertEqual(attempt.handle(.playback(.waiting)), [.armStall(after: LiveHls.stallTimeout)])
+  }
+
+  func testAPictureThatDoesNotComeBackFallsBackLikeAnyOtherFailure() {
+    var attempt = playing()
+    _ = attempt.handle(.playback(.paused))
+    let effects = attempt.handle(.stallDeadline)
+    XCTAssertEqual(effects.first, .stopKeepalive)
+    XCTAssertTrue(effects.contains(.releasePlayer))
+    XCTAssertTrue(effects.contains(.close(sid: "s1")))
+    XCTAssertEqual(effects.last, .fallBack(reason: "timeout-stall"))
+    XCTAssertEqual(attempt.phase, .over)
+    XCTAssertEqual(attempt.handle(.playback(.paused)), [])
+  }
+
+  func testBeforeTheFirstPictureThePlayersStateIsTheOpenDeadlinesBusiness() {
+    var attempt = LiveHlsAttempt()
+    _ = attempt.handle(.start)
+    _ = attempt.handle(.opened(session))
+    XCTAssertEqual(attempt.handle(.playback(.paused)), [])
+    XCTAssertEqual(attempt.handle(.playback(.waiting)), [])
+    XCTAssertEqual(attempt.handle(.stallDeadline), [])
+  }
+
+  func testAnOpenTheHubOfferedHlsForAndThePageTookNamesItsTransportAndWhy() {
+    let tap = Date(timeIntervalSince1970: 1_000)
+    let skipped = LiveTimeline(tapAt: tap, deviceId: 12)
+    skipped.transport = "webrtc"
+    skipped.hlsSkipped = "fell-back"
+    let summary = skipped.abandon(at: tap.addingTimeInterval(1))?.metadata
+    XCTAssertEqual(summary?["transport"], "webrtc")
+    XCTAssertEqual(summary?["hls_skipped"], "fell-back")
+    let plain = LiveTimeline(tapAt: tap, deviceId: 12)
+    XCTAssertNil(plain.abandon(at: tap.addingTimeInterval(1))?.metadata["hls_skipped"])
+  }
+
+  func testTheSpeakerButtonHasANameInBothLanguages() {
+    XCTAssertEqual(MediaText.text(.soundOn, preferredLanguages: ["en-US"]), "Turn sound on")
+    XCTAssertEqual(MediaText.text(.soundOff, preferredLanguages: ["en-US"]), "Turn sound off")
+    XCTAssertEqual(MediaText.text(.soundOn, preferredLanguages: ["it-IT"]), "Attiva audio")
+    XCTAssertEqual(MediaText.text(.soundOff, preferredLanguages: ["it-IT"]), "Disattiva audio")
+  }
 }

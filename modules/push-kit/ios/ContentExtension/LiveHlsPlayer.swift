@@ -27,6 +27,8 @@ final class LiveHlsPlayer {
   private var playlistTask: Task<Void, Never>?
   private var keepaliveTimer: Timer?
   private var deadline: DispatchWorkItem?
+  private var stall: DispatchWorkItem?
+  private var interruptionObserver: NSObjectProtocol?
 
   var isMuted: Bool { player?.isMuted ?? true }
 
@@ -64,10 +66,16 @@ final class LiveHlsPlayer {
 
   func setMuted(_ muted: Bool) { player?.isMuted = muted }
 
-  /// After the audio session changed under the player: the system may have stopped it, and nobody asked for a pause.
-  func resumeIfPaused() {
-    guard let player, player.currentItem != nil, player.timeControlStatus == .paused else { return }
-    player.play()
+  /// The player's state as the attempt reads it. Told on every change, which arrives when the player learns of it:
+  /// a pause the system caused is seen here even when it lands after the call that caused it returned.
+  private func reportPlayback() {
+    guard let player else { return }
+    switch player.timeControlStatus {
+    case .playing: handle(.playback(.playing))
+    case .paused: handle(.playback(.paused))
+    case .waitingToPlayAtSpecifiedRate: handle(.playback(.waiting))
+    @unknown default: break
+    }
   }
 
   func layout(_ bounds: CGRect) { playerLayer?.frame = bounds }
@@ -91,6 +99,15 @@ final class LiveHlsPlayer {
       keepaliveTimer = nil
     case .close(let sid): close(sid)
     case .releasePlayer: releasePlayer()
+    case .resume: player?.play()
+    case .armStall(let seconds):
+      stall?.cancel()
+      let item = DispatchWorkItem { [weak self] in self?.handle(.stallDeadline) }
+      stall = item
+      DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: item)
+    case .disarmStall:
+      stall?.cancel()
+      stall = nil
     case .fallBack(let reason):
       log(LiveHls.fallBackLine(reason: reason, intent: intent, deviceId: target.deviceID))
       onFallBack(reason)
@@ -151,6 +168,18 @@ final class LiveHlsPlayer {
         }
       },
     ]
+    observations.append(
+      player.observe(\.timeControlStatus, options: [.new]) { [weak self] _, _ in
+        DispatchQueue.main.async { self?.reportPlayback() }
+      })
+    // A call or Siri ended: the pause it left is reported again, so the player is started once it can be.
+    interruptionObserver = NotificationCenter.default.addObserver(
+      forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
+    ) { [weak self] note in
+      guard (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) == AVAudioSession.InterruptionType.ended.rawValue
+      else { return }
+      self?.reportPlayback()
+    }
     failureObserver = NotificationCenter.default.addObserver(
       forName: .AVPlayerItemFailedToPlayToEndTime, object: item, queue: .main
     ) { [weak self] _ in
@@ -206,6 +235,10 @@ final class LiveHlsPlayer {
     observations = []
     if let observer = failureObserver { NotificationCenter.default.removeObserver(observer) }
     failureObserver = nil
+    if let observer = interruptionObserver { NotificationCenter.default.removeObserver(observer) }
+    interruptionObserver = nil
+    stall?.cancel()
+    stall = nil
     player?.pause()
     player?.replaceCurrentItem(with: nil)
     player = nil

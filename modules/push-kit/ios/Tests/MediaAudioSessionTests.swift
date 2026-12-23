@@ -15,15 +15,14 @@ final class MediaAudioSessionTests: XCTestCase {
     XCTAssertEqual(MediaAudioSession.plan(kind: .live, audible: true, player: true), .playback)
     XCTAssertNotEqual(MediaAudioSession.plan(kind: .live, audible: false, player: true), .release)
     XCTAssertTrue(MediaAudioSession.needsApply(plan: .mixing, applied: .playback, maybeActive: true))
-    XCTAssertEqual(MediaAudioSession.unduck(applied: .playback), .deactivate)
-    XCTAssertEqual(MediaAudioSession.unduck(applied: .none), .nothing)
-    XCTAssertEqual(MediaAudioSession.unduck(applied: .mixing), .nothing)
   }
 
-  func testABusyDeactivationIsHandledAndAnyOtherErrorIsAFailure() {
-    XCTAssertEqual(MediaAudioSession.deactivation(errorCode: nil), .done)
-    XCTAssertEqual(MediaAudioSession.deactivation(errorCode: 560_030_580), .busy)
-    XCTAssertEqual(MediaAudioSession.deactivation(errorCode: 561_017_449), .failed)
+  func testAnOrdinarySessionLineIsInfoAndOnlyARefusedPlanWarns() {
+    XCTAssertFalse(MediaAudioSession.appliedLine(plan: .mixing).warning)
+    XCTAssertFalse(MediaAudioSession.appliedLine(plan: .release).warning)
+    XCTAssertFalse(MediaAudioSession.unchangedLine(plan: .release, applied: .none, maybeActive: false).warning)
+    XCTAssertTrue(MediaAudioSession.failedLine(plan: .playback, code: 561_017_449).warning)
+    XCTAssertEqual(MediaAudioSession.failedLine(plan: .playback, code: 7).message, "audio session plan playback failed: 7")
   }
 
   func testThePageKeepsItsOwnSessionOrderTalkBackIncluded() {

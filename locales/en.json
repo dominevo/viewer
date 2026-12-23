@@ -6047,6 +6047,8 @@
   "native": {
     "media": {
       "live": "LIVE",
+      "soundOn": "Turn sound on",
+      "soundOff": "Turn sound off",
       "gif": "GIF",
       "clip": "Clip",
       "audio": "Audio",

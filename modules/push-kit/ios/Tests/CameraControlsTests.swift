@@ -330,6 +330,24 @@ final class CameraControlsTests: XCTestCase {
     XCTAssertEqual(later?.pass?.shareToken, "TOKEN-2", "the fresh pass is the cached one now")
   }
 
+  func testARefusedPassLeavesTheCacheEvenWhenTheFreshExchangeFails() {
+    let transport = StubGrantTransport()
+    transport.answer = .init(status: 200, body: Data(passBody.utf8))
+    let broker = broker(transport, store: InMemorySecretStore())
+    broker.pass(id: "n1", path: path, credentials: creds) { _ in }
+    // The hub refused that token; the exchange for a fresh one does not get through.
+    broker.forget(id: "n1")
+    transport.answer = .init(status: nil, body: Data())
+    var fresh: LiveGrant.Outcome?
+    broker.pass(id: "n1", path: path, credentials: creds, fresh: true) { fresh = $0 }
+    XCTAssertNil(fresh?.liveURL)
+    var later: LiveGrant.Outcome?
+    broker.pass(id: "n1", path: path, credentials: creds) { later = $0 }
+    XCTAssertEqual(transport.posts, 3, "the refused pass is not served: the hub is asked again")
+    XCTAssertNil(later?.pass)
+    XCTAssertEqual(later?.fromCache, false)
+  }
+
   func testAnExpiredPassIsAskedForAgainByALaterProcess() {
     let store = InMemorySecretStore()
     let first = StubGrantTransport()

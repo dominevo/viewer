@@ -131,6 +131,12 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     strip.heightAnchor.constraint(equalToConstant: MediaStrip.height).isActive = true
     strip.isHidden = true
     strip.onSelect = { [weak self] id in self?.choose(id, userTapped: true) }
+    mediaView.onAudioLine = { [weak self] line in
+      guard let self else { return }
+      var metadata: [String: Any] = [:]
+      if let device = self.deliveryDeviceId { metadata["deviceId"] = device }
+      if line.warning { self.log.warning(line.message, metadata) } else { self.log.info(line.message, metadata) }
+    }
     strip.onRetry = { [weak self] id in self?.session?.retry(id) }
 
     controlsPlaceholder.translatesAutoresizingMaskIntoConstraints = false
@@ -632,6 +638,9 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     case .hls(let target): hls = target
     case .refresh: break
     case .page(let skipped?):
+      // The hub offered HLS and the page opens instead: the summary says so, with the reason.
+      open.transport = "webrtc"
+      open.hlsSkipped = skipped
       var metadata: [String: Any] = ["reason": skipped]
       if let device = deliveryDeviceId { metadata["deviceId"] = device }
       log.info("live hls offered but not used", metadata)
@@ -669,6 +678,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         // The open that fell back is over; the page of the fresh pass is a new one.
         self.abandonOpen()
         self.liveRequested = true
+        // Out of the cache now: should the fresh exchange fail, the refused pass is not what the next ask gets.
+        self.passBroker.forget(id: id)
         self.mediaView.showLoading(posterFileURL: self.posterFile())
         self.acquirePass(grant, id: id, announceFailure: true, fresh: true)
       case .reopen:

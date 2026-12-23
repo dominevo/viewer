@@ -32,6 +32,8 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
   private var playerCategoryHeld = false
   private var hlsLog: ((LiveHls.LogLine) -> Void)?
   private var hlsDevice: Int?
+  /// Every line about the audio session, with its level; the owner tags the camera. Set once, for every kind.
+  var onAudioLine: ((MediaAudioSession.LogLine) -> Void)?
   /// The HLS live view's speaker, where the page draws its own: bottom left, shown from the first picture.
   private var speaker: UIButton?
   private var liveOrigin: URL?
@@ -234,12 +236,14 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
   private func refreshSpeaker() {
     let muted = hlsPlayer?.isMuted ?? true
     speaker?.setImage(UIImage(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill"), for: .normal)
+    // The action the button performs, as the app's own controls name it.
+    speaker?.accessibilityLabel = MediaText.text(muted ? .soundOn : .soundOff)
   }
 
   /// The same order as the page's speaker: the session is taken before the sound starts, and no route means no
-  /// unmute. A mute goes back to the mixing session after the player went silent: the session is never released
-  /// under a running player, which would stop its picture. Either change may make the system stop the player, so
-  /// it is resumed after both.
+  /// unmute. A mute goes back to the mixing category after the player went silent: the session is never
+  /// deactivated under a running player, which would stop its picture. Should the system pause the player over
+  /// either change, the player's own state observer starts it again (`LiveHlsAttempt`).
   @objc private func toggleHlsSound() {
     guard kind == .live, let player = hlsPlayer, let device = hlsDevice else { return }
     if player.isMuted {
@@ -254,7 +258,6 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
       player.setMuted(true)
       setAudioSession(active: false)
     }
-    player.resumeIfPaused()
     hlsLog?(LiveHls.soundLine(muted: player.isMuted, deviceId: device))
     refreshSpeaker()
   }
@@ -409,7 +412,7 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
   private func applySession() -> Bool {
     let plan = MediaAudioSession.plan(kind: kind, audible: audible, talking: talking, player: playerLive)
     guard MediaAudioSession.needsApply(plan: plan, applied: appliedPlan, maybeActive: sessionMaybeActive) else {
-      liveLog?("audio session unchanged: plan \(plan), applied \(appliedPlan), maybe active \(sessionMaybeActive)")
+      onAudioLine?(MediaAudioSession.unchangedLine(plan: plan, applied: appliedPlan, maybeActive: sessionMaybeActive))
       return true
     }
     let session = AVAudioSession.sharedInstance()
@@ -425,36 +428,29 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
           .playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetooth, .duckOthers])
         try session.setActive(true)
       case .mixing:
-        try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+        // The category alone, never a deactivation: the player is running, and it would be stopped by one.
         playerCategoryHeld = true
-        if MediaAudioSession.unduck(applied: appliedPlan) == .deactivate {
-          var code: Int?
-          do { try session.setActive(false, options: .notifyOthersOnDeactivation) } catch { code = (error as NSError).code }
-          switch MediaAudioSession.deactivation(errorCode: code) {
-          case .done: break
-          case .busy:
-            // The player kept the session: active again under the category that ducks nobody.
-            liveLog?("audio session busy under the player: kept, now mixing")
-            try session.setActive(true)
-          case .failed: throw NSError(domain: NSOSStatusErrorDomain, code: code ?? 0)
-          }
-        }
+        try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
         // The player activates the session by playing: the release that ends the pane must still deactivate it.
         sessionMaybeActive = true
       case .release, .none:
+        // The category goes back whether or not the deactivation took: what follows a player (the live page)
+        // starts from the default session either way.
+        defer {
+          if playerCategoryHeld {
+            playerCategoryHeld = false
+            try? session.setCategory(.soloAmbient, mode: .default, options: [])
+          }
+        }
         try session.setActive(false, options: .notifyOthersOnDeactivation)
         sessionMaybeActive = false
-        if playerCategoryHeld {
-          playerCategoryHeld = false
-          try session.setCategory(.soloAmbient, mode: .default, options: [])
-        }
       }
       appliedPlan = plan
-      liveLog?("audio session plan \(plan) applied")
+      onAudioLine?(MediaAudioSession.appliedLine(plan: plan))
       return true
     } catch {
       appliedPlan = .none
-      liveLog?("audio session plan \(plan) failed: \((error as NSError).code)")
+      onAudioLine?(MediaAudioSession.failedLine(plan: plan, code: (error as NSError).code))
       return false
     }
   }

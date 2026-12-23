@@ -14,8 +14,10 @@ public enum MediaAudioSession {
     /// Release the session and notify the others so their audio comes back.
     case release
     /// `.playback` mixing with the others: a platform player runs MUTED in the live pane (planning#1359). A player
-    /// activates the session by playing, so the category must already be one that interrupts nobody; and going
-    /// back to it from `playback` is how the others' audio returns while the player keeps running.
+    /// activates the session by playing, so the category must already be one that interrupts nobody. Going back to
+    /// it from `playback` only changes the category: the session is never deactivated under a running player
+    /// (the player would be stopped, and learns of it late), so the others' audio is asked back by the category
+    /// alone and, at the latest, by the release that ends the pane.
     case mixing
   }
 
@@ -51,27 +53,23 @@ extension MediaAudioSession {
     }
   }
 
-  /// What going back to `mixing` does about a session this pane had activated to be heard.
-  public enum Unduck: Equatable {
-    /// Nothing was activated here: setting the category is all.
-    case nothing
-    /// Deactivate so the others come back, then let the player reactivate it as a mixing session.
-    case deactivate
+  /// One line about the audio session: what was done, and whether it is worth a warning. An applied or unchanged
+  /// plan is the ordinary course; only a plan the system refused is a warning.
+  public struct LogLine: Equatable {
+    public let message: String
+    public let warning: Bool
   }
 
-  public static func unduck(applied: Plan) -> Unduck { applied == .playback ? .deactivate : .nothing }
+  public static func unchangedLine(plan: Plan, applied: Plan, maybeActive: Bool) -> LogLine {
+    LogLine(message: "audio session unchanged: plan \(plan), applied \(applied), maybe active \(maybeActive)", warning: false)
+  }
 
-  /// What a deactivation under a running player answered. `busy` is the system saying audio is still running: the
-  /// session may have stayed active, so it is activated again under the mixing category (which ducks nobody), and
-  /// the player is resumed should the system have stopped it. Any other error is a failure.
-  public enum Deactivation: Equatable { case done, busy, failed }
+  public static func appliedLine(plan: Plan) -> LogLine {
+    LogLine(message: "audio session plan \(plan) applied", warning: false)
+  }
 
-  /// `AVAudioSession.ErrorCode.isBusy` ('!act'), spelled here so the decision is testable without AVFoundation.
-  public static let busyCode = 560_030_580
-
-  public static func deactivation(errorCode: Int?) -> Deactivation {
-    guard let errorCode else { return .done }
-    return errorCode == busyCode ? .busy : .failed
+  public static func failedLine(plan: Plan, code: Int) -> LogLine {
+    LogLine(message: "audio session plan \(plan) failed: \(code)", warning: true)
   }
 
 }
