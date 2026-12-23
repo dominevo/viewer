@@ -216,10 +216,12 @@ public enum WatchControlMath {
 extension WatchTilesWire {
   /// `getDetail`: the whole card of one device. `ifChangedSince` is the revision of the detail the page holds.
   public static func detailRequest(
-    hub: URL, token: String, deviceId: Int, locale: String, ifChangedSince: String?, timeout: TimeInterval = 10
+    hub: URL, token: String, deviceId: Int, locale: String, ifChangedSince: String?, choiceFrom: Int? = nil,
+    timeout: TimeInterval = 10
   ) -> URLRequest? {
     guard deviceId > 0 else { return nil }
     var input: [String: Any] = ["deviceId": deviceId, "locale": locale]
+    if let choiceFrom { input["choiceFrom"] = choiceFrom }
     if let ifChangedSince, !ifChangedSince.isEmpty { input["ifChangedSince"] = ifChangedSince }
     return query(hub: hub, token: token, procedure: "getDetail", input: input, timeout: timeout)
   }
@@ -229,10 +231,11 @@ extension WatchTilesWire {
   /// call the hub holds back answers `phone-locked`.
   public static func controlRequest(
     hub: URL, token: String, deviceId: Int, command: WatchControlCommand, unlocked: Bool, locale: String,
-    timeout: TimeInterval = 10
+    choiceFrom: Int? = nil, timeout: TimeInterval = 10
   ) -> URLRequest? {
     guard deviceId > 0, !command.controlId.isEmpty else { return nil }
     var input: [String: Any] = ["deviceId": deviceId, "controlId": command.controlId, "locale": locale]
+    if let choiceFrom { input["choiceFrom"] = choiceFrom }
     if let value = command.value { input["value"] = value.json }
     if unlocked { input["unlocked"] = true }
     guard let data = envelope(input),

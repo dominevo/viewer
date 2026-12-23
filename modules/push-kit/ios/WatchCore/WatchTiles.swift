@@ -166,6 +166,10 @@ public struct WatchTile: Equatable, Identifiable {
   public let state: String
   /// What the device is doing right now (`TileAnimation`): a moving cover or a running appliance. Absent is none.
   public let animation: WatchTileAnimation
+  /// The container this tile stands in for (planning#1420): the hub names it so the stored choice of the main value and
+  /// controls applies to the detail and the run as it did to the tile. Handed back UNCHANGED as `choiceFrom` on `getDetail`,
+  /// `run` and `runControl`; nil (absent) for a tile that stands in for nothing.
+  public let choiceFrom: Int?
 
   /// The additional actions the row offers, read only from `secondary`: one per mode other than the current one, and a
   /// Stop for a position that can stop, and one opener per continuous secondary when `canOpenDetail` (the surface has a
@@ -239,8 +243,10 @@ public struct WatchTile: Equatable, Identifiable {
   public init(
     ref: Ref, authority: Int, kind: String, name: String, stateText: String, value: String?, tone: WatchTileTone,
     guarded: Bool, primary: WatchTileAction?, primaryGated: Bool, secondary: [WatchTileSecondary] = [], talk: Bool = false, remote: Bool = false,
-    icon: String? = nil, activity: WatchTileActivity? = nil, state: String = "", animation: WatchTileAnimation = .none
+    icon: String? = nil, activity: WatchTileActivity? = nil, state: String = "", animation: WatchTileAnimation = .none,
+    choiceFrom: Int? = nil
   ) {
+    self.choiceFrom = choiceFrom
     self.activity = activity
     self.state = state
     self.animation = animation
@@ -497,9 +503,10 @@ public enum WatchTilesWire {
   /// hub checks the caller and the guard itself; `unlocked` is stated ONLY as the caller passes it, as for `run`.
   public static func runControlRequest(
     hub: URL, token: String, deviceId: Int, controlId: String, value: WatchRunValue?, unlocked: Bool, locale: String,
-    timeout: TimeInterval = 10
+    choiceFrom: Int? = nil, timeout: TimeInterval = 10
   ) -> URLRequest? {
     var input: [String: Any] = ["deviceId": deviceId, "controlId": controlId, "locale": locale]
+    if let choiceFrom { input["choiceFrom"] = choiceFrom }
     if let value { input["value"] = value.json }
     if unlocked { input["unlocked"] = true }
     guard let data = envelope(input),
@@ -522,6 +529,7 @@ public enum WatchTilesWire {
     case .action(let id): ref = ["kind": "action", "actionId": id]
     }
     var input: [String: Any] = ["deviceId": tile.authority, "ref": ref, "action": actionId, "locale": locale]
+    if let choiceFrom = tile.choiceFrom { input["choiceFrom"] = choiceFrom }
     if let value { input["value"] = value.json }
     if unlocked { input["unlocked"] = true }
     guard let data = envelope(input),
@@ -620,7 +628,7 @@ public enum WatchTilesWire {
       primaryGated: raw["primaryGated"] as? Bool ?? false,
       secondary: (raw["secondary"] as? [Any] ?? []).compactMap(decodeSecondary), talk: raw["talk"] as? Bool ?? false, remote: raw["remote"] as? Bool ?? false,
       icon: raw["icon"] as? String, activity: WatchTileActivity.decode(raw["activity"]), state: raw["state"] as? String ?? "",
-      animation: WatchTileAnimation.decode(raw["animation"]))
+      animation: WatchTileAnimation.decode(raw["animation"]), choiceFrom: int(raw["choiceFrom"]).flatMap { $0 >= 0 ? $0 : nil })
   }
 
   /// A request that did not reach a verdict on the camera is `unavailable`; a 401 is the credential's.

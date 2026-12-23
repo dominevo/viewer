@@ -61,9 +61,9 @@ enum LevelData {
     guard let primary = tile.primary, !tile.primaryGated, case .device(let id) = tile.ref else { return nil }
     if primary.confirm != nil || primary.needsInput || primary.local {
       let confirm = primary.confirm.flatMap(confirmWord)
-      return (.deviceOpen, WidgetCommand(ref: .device(id), action: openAction, slot: slot, confirm: confirm))
+      return (.deviceOpen, WidgetCommand(ref: .device(id), action: openAction, slot: slot, confirm: confirm, choiceFrom: tile.choiceFrom))
     }
-    return (.deviceRun, WidgetCommand(ref: .device(id), action: primary.id, guarded: tile.guarded, slot: slot))
+    return (.deviceRun, WidgetCommand(ref: .device(id), action: primary.id, guarded: tile.guarded, slot: slot, choiceFrom: tile.choiceFrom))
   }
 
   /// The `tile` record: `stateText`, `value`, `icon`, `tone`, `primary` (the command), `primary.id` (read as the glyph key of the
@@ -101,10 +101,12 @@ enum LevelData {
   /// The data a level design reads. Commands and controls are stamped with the hub the tile came from.
   static func data(_ device: LevelDevice) -> WidgetData {
     var data = WidgetData()
-    data.values = device.values
+    let from = device.tile.choiceFrom
+    data.values = device.values.mapValues { $0.choosing(from) }
     data.records["tile"] = tileRecord(device)
-    data.records["commands"] = device.commands.mapValues { .command($0.stamped(slot: device.slot)) }
-    data.records["controls"] = device.controls.mapValues { .controls([$0.stamped(slot: device.slot)]) }
+    // The design names no container: every command it carries takes the choice of the tile it is drawn with (planning#1420).
+    data.records["commands"] = device.commands.mapValues { .command($0.stamped(slot: device.slot).choosing(from)) }
+    data.records["controls"] = device.controls.mapValues { .controls([$0.stamped(slot: device.slot).choosing(from)]) }
     return data
   }
 }

@@ -81,6 +81,9 @@ public enum WatchRoute: Hashable {
   case device(Int)
   /// The device's page scrolled to its control of the `focus` kind (a secondary's swipe button).
   case deviceFocused(Int, focus: WatchSecondaryKind)
+  /// The page of a tile that stands in for a container (planning#1420): `from` is the tile's `choiceFrom`, handed back on the
+  /// page's own reads and runs. `focus` is as for `deviceFocused`.
+  case deviceChosen(Int, from: Int, focus: WatchSecondaryKind?)
   case linkedDevice(Int)
   case diagnostics
   case walkie
@@ -99,11 +102,13 @@ public enum WatchRoute: Hashable {
   /// primary child), and its name must then open the DEVICE's page, not the container page it is already on
   /// (planning#1382).
   public static func opening(
-    _ deviceId: Int, containers: [WatchContainer], focus: WatchSecondaryKind? = nil, from current: WatchRoute? = nil
+    _ deviceId: Int, containers: [WatchContainer], focus: WatchSecondaryKind? = nil, from current: WatchRoute? = nil,
+    choiceFrom: Int? = nil
   ) -> WatchRoute {
     if current != .container(deviceId), WatchContainers.container(deviceId, in: containers) != nil {
       return .container(deviceId)
     }
+    if let choiceFrom { return .deviceChosen(deviceId, from: choiceFrom, focus: focus) }
     return focus.map { .deviceFocused(deviceId, focus: $0) } ?? .device(deviceId)
   }
 }

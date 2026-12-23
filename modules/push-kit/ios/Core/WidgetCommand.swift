@@ -87,11 +87,16 @@ public struct WidgetCommand: Equatable, Sendable, Codable {
   /// The confirmation the hub asks before this runs (`unlock`, `disarm`, `garage-open`...), as its word. Only a command that
   /// opens the device carries one (planning#1417): the device's page asks, the widget never runs it.
   public let confirm: String?
+  /// The container the tile this command was drawn from stands in for (planning#1420), handed back unchanged on the hub call so
+  /// the stored choice of the main value and controls applies to the run as it did to the tile. nil for a tile that stands in
+  /// for nothing, and for a command written before the field existed.
+  public let choiceFrom: Int?
 
   public init(
     ref: WidgetCommandRef, action: String, operand: WidgetOperand = .none, guarded: Bool = false, slot: String? = nil,
-    confirm: String? = nil
+    confirm: String? = nil, choiceFrom: Int? = nil
   ) {
+    self.choiceFrom = choiceFrom
     self.confirm = confirm
     self.ref = ref
     self.action = action
@@ -102,7 +107,13 @@ public struct WidgetCommand: Equatable, Sendable, Codable {
 
   /// The same command, stamped with the hub it was read from.
   public func stamped(slot: String?) -> WidgetCommand {
-    WidgetCommand(ref: ref, action: action, operand: operand, guarded: guarded, slot: slot, confirm: confirm)
+    WidgetCommand(ref: ref, action: action, operand: operand, guarded: guarded, slot: slot, confirm: confirm, choiceFrom: choiceFrom)
+  }
+
+  /// The same command drawn from a tile that stands in for `choiceFrom` (nil: for nothing). A design's commands come from the
+  /// hub's state-free design, which names no container: the viewer takes it from the tile it draws the design with.
+  public func choosing(_ choiceFrom: Int?) -> WidgetCommand {
+    WidgetCommand(ref: ref, action: action, operand: operand, guarded: guarded, slot: slot, confirm: confirm, choiceFrom: choiceFrom)
   }
 
   /// The command as one string, the only shape an App Intent parameter carries it in.
@@ -116,7 +127,7 @@ public struct WidgetCommand: Equatable, Sendable, Codable {
     self = command
   }
 
-  private enum Key: String, CodingKey { case ref, action, operand, guarded, slot, confirm }
+  private enum Key: String, CodingKey { case ref, action, operand, guarded, slot, confirm, choiceFrom }
 
   public init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: Key.self)
@@ -126,6 +137,7 @@ public struct WidgetCommand: Equatable, Sendable, Codable {
     guarded = try container.decodeIfPresent(Bool.self, forKey: .guarded) ?? false
     slot = try container.decodeIfPresent(String.self, forKey: .slot)
     confirm = (try? container.decodeIfPresent(String.self, forKey: .confirm)) ?? nil
+    choiceFrom = (try? container.decodeIfPresent(Int.self, forKey: .choiceFrom)) ?? nil
   }
 
   public func encode(to encoder: Encoder) throws {
@@ -136,5 +148,6 @@ public struct WidgetCommand: Equatable, Sendable, Codable {
     try container.encode(guarded, forKey: .guarded)
     try container.encodeIfPresent(slot, forKey: .slot)
     try container.encodeIfPresent(confirm, forKey: .confirm)
+    try container.encodeIfPresent(choiceFrom, forKey: .choiceFrom)
   }
 }

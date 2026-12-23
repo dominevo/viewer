@@ -643,7 +643,7 @@ public struct WidgetInterpreter {
     func move(_ id: String, _ icon: String, _ delta: Double) -> DrawControlButton {
       let run = WidgetCommand(
         ref: command.ref, action: command.action, operand: .number(Swift.min(Swift.max(current + delta, min), max)),
-        guarded: command.guarded, slot: command.slot, confirm: command.confirm)
+        guarded: command.guarded, slot: command.slot, confirm: command.confirm, choiceFrom: command.choiceFrom)
       return DrawControlButton(id: id, icon: icon, label: nil, command: run, selected: false)
     }
     let number = WidgetFormatter.number(current, precision: nil, locale: locale)

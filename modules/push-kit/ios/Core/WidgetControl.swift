@@ -184,7 +184,26 @@ extension WidgetControlButton {
   }
 }
 
+extension WidgetControlButton {
+  /// The same button with its command drawn from a tile that stands in for `choiceFrom` (planning#1420).
+  public func choosing(_ choiceFrom: Int?) -> WidgetControlButton {
+    WidgetControlButton(id: id, icon: icon, label: label, command: command?.choosing(choiceFrom), selected: selected, selectedBind: selectedBind)
+  }
+}
+
 extension WidgetControl {
+  /// The same control with every command drawn from a tile that stands in for `choiceFrom` (planning#1420).
+  public func choosing(_ choiceFrom: Int?) -> WidgetControl {
+    switch self {
+    case .buttons(let buttons): return .buttons(buttons.map { $0.choosing(choiceFrom) })
+    case .stepper(let minus, let value, let plus): return .stepper(minus: minus.choosing(choiceFrom), value: value, plus: plus.choosing(choiceFrom))
+    case .chips(let chips, let selected, let selectedBind):
+      return .chips(chips.map { $0.choosing(choiceFrom) }, selected: selected, selectedBind: selectedBind)
+    case .slider(let valueBind, let min, let max, let step, let buttonStep, let unit, let command):
+      return .slider(valueBind: valueBind, min: min, max: max, step: step, buttonStep: buttonStep, unit: unit, command: command.choosing(choiceFrom))
+    }
+  }
+
   /// The same control with every command stamped for the hub it was read from (a command runs only under that slot).
   public func stamped(slot: String?) -> WidgetControl {
     switch self {

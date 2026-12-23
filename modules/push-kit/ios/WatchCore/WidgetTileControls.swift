@@ -42,7 +42,8 @@ public enum WidgetTileControls {
   }
 
   private static func command(_ tile: WatchTile, _ action: String, _ operand: WidgetOperand, guarded: Bool? = nil) -> WidgetCommand {
-    WidgetCommand(ref: ref(tile), action: action, operand: operand, guarded: guarded ?? tile.guarded)
+    WidgetCommand(
+      ref: ref(tile), action: action, operand: operand, guarded: guarded ?? tile.guarded, choiceFrom: tile.choiceFrom)
   }
 
   private static func ref(_ tile: WatchTile) -> WidgetCommandRef {

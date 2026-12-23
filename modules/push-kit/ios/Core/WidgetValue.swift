@@ -133,6 +133,13 @@ public struct WidgetValue: Codable, Equatable, Sendable {
       trend: trend)
   }
 
+  /// The same value, its command drawn from a tile that stands in for `choiceFrom` (planning#1420).
+  public func choosing(_ choiceFrom: Int?) -> WidgetValue {
+    WidgetValue(
+      value: value, quantity: quantity, display: display, reason: reason, series: series, command: command?.choosing(choiceFrom),
+      trend: trend)
+  }
+
   /// A read that produced nothing: drawn as "—", never as a zero.
   public static func missing(_ reason: WidgetValueReason = .noValue) -> WidgetValue {
     WidgetValue(value: nil, reason: reason)

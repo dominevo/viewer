@@ -11,8 +11,8 @@ struct WatchDeviceDetailView: View {
   private let focus: WatchSecondaryKind?
   @State private var focused = false
 
-  init(deviceId: Int, poolTile: WatchTile?, focus: WatchSecondaryKind? = nil, hub: WatchHubTarget = .active) {
-    _model = StateObject(wrappedValue: WatchDetailModel(deviceId: deviceId, poolTile: poolTile, hub: hub))
+  init(deviceId: Int, poolTile: WatchTile?, choiceFrom: Int? = nil, focus: WatchSecondaryKind? = nil, hub: WatchHubTarget = .active) {
+    _model = StateObject(wrappedValue: WatchDetailModel(deviceId: deviceId, poolTile: poolTile, choiceFrom: choiceFrom, hub: hub))
     self.focus = focus
   }
 

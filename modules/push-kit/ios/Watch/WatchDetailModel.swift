@@ -12,6 +12,9 @@ final class WatchDetailModel: ObservableObject {
   let deviceId: Int
   /// The tile the home already held: the hero while the first read is going.
   let poolTile: WatchTile?
+  /// The container the opening tile stood in for (planning#1420), handed back on every read and run of this page; nil for a
+  /// page that opens a device on its own (a notification).
+  let choiceFrom: Int?
   /// The hub the page reads and runs on: a device opened from a notification of another hub stays on that hub.
   let hub: WatchHubTarget
   let heroController = WatchRowController()
@@ -24,7 +27,8 @@ final class WatchDetailModel: ObservableObject {
   private var generation = 0
   private var runTasks: [String: Task<Void, Never>] = [:]
 
-  init(deviceId: Int, poolTile: WatchTile?, hub: WatchHubTarget = .active) {
+  init(deviceId: Int, poolTile: WatchTile?, choiceFrom: Int? = nil, hub: WatchHubTarget = .active) {
+    self.choiceFrom = choiceFrom
     self.deviceId = deviceId
     self.poolTile = poolTile
     self.hub = hub
@@ -85,8 +89,9 @@ final class WatchDetailModel: ObservableObject {
     let id = deviceId
     let locale = WatchTilesWire.locale()
     let since = state.ifChangedSince
+    let from = choiceFrom
     let result = await WatchHub.shared.authorized(hub: hub, maxBody: 256 * 1024, plane: .controls) { base, token in
-      WatchTilesWire.detailRequest(hub: base, token: token, deviceId: id, locale: locale, ifChangedSince: since)
+      WatchTilesWire.detailRequest(hub: base, token: token, deviceId: id, locale: locale, ifChangedSince: since, choiceFrom: from)
     }
     // An older read that lands after a newer one began must not overwrite it.
     guard !Task.isCancelled, mine == generation else { return }
@@ -135,10 +140,11 @@ final class WatchDetailModel: ObservableObject {
     let locale = WatchTilesWire.locale()
     let id = command.controlId
     let hub = hub
+    let from = choiceFrom
     runTasks[id] = Task { [weak self] in
       let result = await WatchHub.shared.authorized(hub: hub, maxBody: 64 * 1024, plane: .controls) { base, token in
         WatchTilesWire.controlRequest(
-          hub: base, token: token, deviceId: authority, command: command, unlocked: unlocked, locale: locale)
+          hub: base, token: token, deviceId: authority, command: command, unlocked: unlocked, locale: locale, choiceFrom: from)
       }
       guard let self, !Task.isCancelled else { return }
       self.runTasks[id] = nil

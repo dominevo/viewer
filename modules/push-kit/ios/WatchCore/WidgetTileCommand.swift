@@ -32,7 +32,10 @@ public enum WidgetTileCommand {
         controlId, deviceId: deviceId, command: command, unlocked: unlocked, credentials: credentials, http: http, log: log)
     }
     let tileStarted = Date()
-    guard let tile = await WidgetPrimaryAction.tile(deviceId: deviceId, credentials: credentials, http: http) else {
+    // A tile that stands in for a container is read through the container (planning#1420): the hub answers the stand-in
+    // tile, with the choice the widget drew, and only that read names `choiceFrom` for the run below.
+    let readId = command.choiceFrom ?? deviceId
+    guard let tile = await WidgetPrimaryAction.tile(deviceId: readId, credentials: credentials, http: http) else {
       return drop("tile-unreadable", .unavailable)
     }
     let tileMs = LevelDevicesRead.milliseconds(since: tileStarted)
@@ -89,7 +92,7 @@ public enum WidgetTileCommand {
     guard
       let send = WatchTilesWire.runControlRequest(
         hub: credentials.endpoint, token: credentials.token, deviceId: deviceId, controlId: controlId, value: value,
-        unlocked: unlocked, locale: WatchTilesWire.locale()),
+        unlocked: unlocked, locale: WatchTilesWire.locale(), choiceFrom: command.choiceFrom),
       let result = try? await http.exchange(send)
     else { return drop("request-failed", .unavailable) }
     switch WatchTilesWire.decodeRun(status: result.status, data: result.body) {
