@@ -100,12 +100,16 @@ public struct ActionModel: Equatable {
   public let minutes: Int?
   /// The code of a rule button (`c` on the wire): which grant the hub holds for it.
   public let ruleCode: String?
+  /// A Correct / Wrong answer about the detection (`verdict: true` on the wire). The app hides these buttons once it can
+  /// draw the review bar; any other app and the watch keep them. Default false: a button the sender did not mark is not one.
+  public let verdict: Bool
 
   public init(
     type: ActionType, value: String?, title: String? = nil, icon: String? = nil,
     destructive: Bool = false, authenticationRequired: Bool = false, typed: Bool = false, minutes: Int? = nil,
-    ruleCode: String? = nil
+    ruleCode: String? = nil, verdict: Bool = false
   ) {
+    self.verdict = verdict
     self.ruleCode = ruleCode
     self.typed = typed
     self.minutes = minutes
@@ -130,7 +134,8 @@ public struct ActionModel: Equatable {
       self.init(
         type: .rule, value: nil, title: title, icon: ActionModel.nonEmpty(raw["icon"] as? String),
         destructive: (raw["destructive"] as? Bool) ?? false,
-        authenticationRequired: (raw["authenticationRequired"] as? Bool) ?? false, ruleCode: code)
+        authenticationRequired: (raw["authenticationRequired"] as? Bool) ?? false, ruleCode: code,
+        verdict: (raw["verdict"] as? Bool) ?? false)
       return
     }
     if let name = raw["t"] as? String,
@@ -171,7 +176,7 @@ public struct ActionModel: Equatable {
         ?? (typed ? ActionTitles.title(for: type, minutes: minutes, language: language) : nil),
       icon: ActionModel.nonEmpty(raw["icon"] as? String),
       destructive: (raw["destructive"] as? Bool) ?? (typed && type == .delete),
-      authenticationRequired: flag, typed: typed, minutes: minutes)
+      authenticationRequired: flag, typed: typed, minutes: minutes, verdict: (raw["verdict"] as? Bool) ?? false)
   }
 
   /// Types the hub may send by name; their titles are local.

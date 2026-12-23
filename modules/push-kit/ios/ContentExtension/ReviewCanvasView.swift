@@ -1,0 +1,148 @@
+import UIKit
+
+/// The review frame with its boxes and zones drawn over it. The picture is shown as it came (aspect-fit); boxes and zones
+/// are drawn on top of it, never into its bytes, and are never moved or resized. A tap selects the smallest box under it.
+final class ReviewCanvasView: UIView {
+  private static let selectedWidth: CGFloat = 3
+  private static let otherWidth: CGFloat = 1.5
+  private static let zoneDash: [CGFloat] = [6, 4]
+
+  var onTapBox: ((String) -> Void)?
+
+  private var image: UIImage?
+  private var state: ReviewState?
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    backgroundColor = .black
+    clipsToBounds = true
+    addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped(_:))))
+  }
+
+  required init?(coder: NSCoder) { fatalError("not used") }
+
+  func show(image: UIImage?, state: ReviewState) {
+    self.image = image
+    update(state)
+  }
+
+  /// The state changed (selection, answers): the picture stays.
+  func update(_ state: ReviewState) {
+    self.state = state
+    setNeedsDisplay()
+    rebuildAccessibility()
+  }
+
+  /// The height the pane takes at `width`: the frame's own ratio, within the media pane's bounds.
+  func preferredHeight(forWidth width: CGFloat) -> CGFloat {
+    guard let frame = state?.review.frame else { return CGFloat(ContentSizing.fallbackPictureHeight) }
+    return CGFloat(ContentSizing.mediaHeight(kind: .image, width: Double(width), imageSize: (frame.width, frame.height)))
+  }
+
+  private func fitted() -> ReviewRect? {
+    guard let frame = state?.review.frame else { return nil }
+    let rect = ReviewGeometry.fitted(
+      imageWidth: frame.width, imageHeight: frame.height, viewWidth: Double(bounds.width), viewHeight: Double(bounds.height))
+    return rect.width > 0 ? rect : nil
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    setNeedsDisplay()
+    rebuildAccessibility()
+  }
+
+  override func traitCollectionDidChange(_ previous: UITraitCollection?) {
+    super.traitCollectionDidChange(previous)
+    setNeedsDisplay()
+  }
+
+  // MARK: drawing
+
+  override func draw(_ rect: CGRect) {
+    guard let state, let area = fitted() else { return }
+    image?.draw(in: CGRect(x: area.x, y: area.y, width: area.width, height: area.height))
+    for zone in state.review.zones { drawZone(zone, in: area) }
+    // The selected box last, so it is never hidden under another one.
+    let others = state.review.boxes.filter { $0.id != state.selectedBoxID }
+    for box in others + (state.selectedBox.map { [$0] } ?? []) {
+      drawBox(box, selected: box.id == state.selectedBoxID, state: state, in: area)
+    }
+  }
+
+  private func drawBox(_ box: ReviewBox, selected: Bool, state: ReviewState, in area: ReviewRect) {
+    let view = ReviewGeometry.viewRect(of: box.bbox, in: area)
+    let frame = CGRect(x: view.x, y: view.y, width: view.width, height: view.height)
+    let answered = state.isAnswered(box.id)
+    let color: UIColor = selected ? PaletteColors.primary : (answered ? PaletteColors.role(.success) : PaletteColors.onPicture)
+    let path = UIBezierPath(rect: frame)
+    path.lineWidth = selected ? Self.selectedWidth : Self.otherWidth
+    color.resolvedColor(with: traitCollection).setStroke()
+    path.stroke()
+    if selected, answered {
+      // Selected and answered: the thick primary edge keeps a success line inside it.
+      let inner = UIBezierPath(rect: frame.insetBy(dx: Self.selectedWidth, dy: Self.selectedWidth))
+      inner.lineWidth = Self.otherWidth
+      PaletteColors.role(.success).resolvedColor(with: traitCollection).setStroke()
+      inner.stroke()
+    }
+  }
+
+  private func drawZone(_ zone: ReviewZone, in area: ReviewRect) {
+    let points = zone.points.map { ReviewGeometry.viewPoint(of: $0, in: area) }
+    guard let first = points.first else { return }
+    let color = PaletteColors.role(.info).resolvedColor(with: traitCollection)
+    let path = UIBezierPath()
+    path.move(to: CGPoint(x: first.x, y: first.y))
+    for point in points.dropFirst() { path.addLine(to: CGPoint(x: point.x, y: point.y)) }
+    path.close()
+    path.lineWidth = 1.5
+    path.setLineDash(Self.zoneDash, count: Self.zoneDash.count, phase: 0)
+    color.setStroke()
+    path.stroke()
+    guard let name = zone.name, !name.isEmpty else { return }
+    let attributes: [NSAttributedString.Key: Any] = [
+      .font: UIFontMetrics(forTextStyle: .caption2).scaledFont(for: .systemFont(ofSize: 11, weight: .semibold)),
+      .foregroundColor: color,
+    ]
+    (name as NSString).draw(at: CGPoint(x: first.x + 4, y: first.y + 3), withAttributes: attributes)
+  }
+
+  // MARK: touch
+
+  @objc private func tapped(_ gesture: UITapGestureRecognizer) {
+    guard let state, let area = fitted() else { return }
+    let at = gesture.location(in: self)
+    if let id = ReviewGeometry.hit(ReviewPoint(x: Double(at.x), y: Double(at.y)), boxes: state.review.boxes, in: area) {
+      onTapBox?(id)
+    }
+  }
+
+  // MARK: VoiceOver
+
+  /// One element per box, in box order, framed where the box is drawn; activating one selects it.
+  private func rebuildAccessibility() {
+    guard let state, let area = fitted() else {
+      accessibilityElements = []
+      return
+    }
+    accessibilityElements = state.review.boxes.map { box in
+      let element = BoxElement(accessibilityContainer: self)
+      let view = ReviewGeometry.viewRect(of: box.bbox, in: area)
+      element.accessibilityFrameInContainerSpace = CGRect(x: view.x, y: view.y, width: view.width, height: view.height)
+      element.accessibilityLabel = ReviewText.accessibilityLabel(of: box, answered: state.answered(box.id))
+      element.accessibilityTraits = box.id == state.selectedBoxID ? [.button, .selected] : .button
+      element.onActivate = { [weak self] in self?.onTapBox?(box.id) }
+      return element
+    }
+  }
+}
+
+private final class BoxElement: UIAccessibilityElement {
+  var onActivate: (() -> Void)?
+
+  override func accessibilityActivate() -> Bool {
+    onActivate?()
+    return true
+  }
+}

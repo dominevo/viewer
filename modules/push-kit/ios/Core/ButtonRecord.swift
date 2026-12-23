@@ -25,7 +25,7 @@ public struct ButtonRecord: Equatable {
         destructive: (raw["destructive"] as? Bool) ?? false,
         authenticationRequired: (raw["authenticationRequired"] as? Bool) ?? false,
         typed: (raw["typed"] as? Bool) ?? false, minutes: (raw["minutes"] as? NSNumber)?.intValue,
-        ruleCode: raw["rule"] as? String))
+        ruleCode: raw["rule"] as? String, verdict: (raw["verdict"] as? Bool) ?? false))
   }
 
   public static func decode(userInfo: [AnyHashable: Any]) -> [ButtonRecord] {
@@ -62,8 +62,10 @@ extension ActionCategoryBuilder {
 
   /// The buttons the content extension puts on its own action bar, from the
   /// notification being shown (not from whichever category was registered last).
-  public static func notificationActions(for records: [ButtonRecord]) -> [UNNotificationAction] {
+  /// `hidingVerdicts`: the review bar answers for them, so the Correct / Wrong buttons are not drawn twice.
+  public static func notificationActions(for records: [ButtonRecord], hidingVerdicts: Bool = false) -> [UNNotificationAction] {
     records.compactMap { record in
+      guard !(hidingVerdicts && record.action.verdict) else { return nil }
       guard let title = record.action.title else { return nil }
       return notificationAction(identifier: record.identifier, title: title, action: record.action)
     }

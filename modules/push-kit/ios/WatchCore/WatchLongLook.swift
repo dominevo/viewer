@@ -95,7 +95,7 @@ public enum WatchTilePolicy {
   public static func isResizedByHub(_ kind: MediaTileKind) -> Bool {
     switch kind {
     case .still, .otherStill, .gif: return true
-    case .clip, .audio, .live: return false
+    case .clip, .audio, .live, .review: return false
     }
   }
 
@@ -147,7 +147,7 @@ public enum WatchTilePolicy {
     case .gif: return .gif
     case .clip: return .clip
     case .audio: return .audio
-    case .still, .otherStill: return nil
+    case .still, .otherStill, .review: return nil
     }
   }
 }

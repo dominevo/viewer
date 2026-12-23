@@ -52,6 +52,18 @@ final class MediaStrip: UIScrollView {
     }
   }
 
+  /// The review tile in front of the others, which keep their pictures and states.
+  func addReview(_ tile: MediaTile, picture: UIImage?) {
+    guard tiles[tile.id] == nil else { return }
+    let view = TileView(tile: tile)
+    view.onTap = { [weak self] id, failed in
+      if failed { self?.onRetry?(id) } else { self?.onSelect?(id) }
+    }
+    view.setPicture(picture)
+    tiles[tile.id] = view
+    row.insertArrangedSubview(view, at: 0)
+  }
+
   func setState(_ state: TileState, for id: String) { tiles[id]?.setState(state) }
   func setPicture(_ image: UIImage?, for id: String) { tiles[id]?.setPicture(image) }
 
@@ -86,6 +98,9 @@ private final class TileView: UIControl {
     picture.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     picture.isUserInteractionEnabled = false
     addSubview(picture)
+    if tile.kind == .review {
+      picture.contentMode = .scaleAspectFill
+    }
     if tile.kind == .live || tile.kind == .audio {
       picture.image = UIImage(systemName: tile.kind == .live ? "dot.radiowaves.left.and.right" : "waveform")
       picture.contentMode = .center
@@ -103,6 +118,7 @@ private final class TileView: UIControl {
     case .gif: badge.text = MediaText.text(.gif)
     case .clip: badge.text = MediaText.text(.clip)
     case .audio: badge.text = MediaText.text(.audio)
+    case .review: badge.text = ReviewText.text(.tile)
     case .still, .otherStill: badge.text = nil
     }
     badge.isHidden = badge.text == nil

@@ -241,7 +241,8 @@ final class NotificationService: UNNotificationServiceExtension {
     let keep = ExtensionCategory.needed(
       hasButtons: info[PushKitUserInfo.buttons] != nil, hasImage: !content.attachments.isEmpty,
       hasLive: info[PushKitUserInfo.liveURL] != nil, hasGrant: info[PushKitUserInfo.liveGrantPath] != nil,
-      hasMedia: info[PushKitUserInfo.media] != nil, hasControls: info[PushKitUserInfo.controlsGrantPath] != nil)
+      hasMedia: info[PushKitUserInfo.media] != nil, hasControls: info[PushKitUserInfo.controlsGrantPath] != nil,
+      hasReview: info[PushKitUserInfo.reviewPath] != nil)
     if !keep {
       content.categoryIdentifier = ""
       log.info("category dropped: nothing for the extension to show")
@@ -304,6 +305,13 @@ final class NotificationService: UNNotificationServiceExtension {
       log.info("controls grant handed over; the preview read is logged separately")
     } else if payload.attachments.contains(where: { $0.mediaType == ControlsGrant.mediaType }) {
       log.warning("controls grant refused: not a controls/<dlv> path")
+    }
+    // The review reference too: the content extension reads the set, the service extension never does.
+    if let review = ReviewHandOver.userInfoValue(for: payload) {
+      content.userInfo[PushKitUserInfo.reviewPath] = review
+      log.info("review reference handed over")
+    } else if payload.reviewIsMalformed {
+      log.warning("review reference refused: not a review/<dlv> path")
     }
     let live = payload.attachments.filter { $0.mediaType == AttachmentPolicy.liveMediaType }
     guard !live.isEmpty else { return }

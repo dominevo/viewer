@@ -75,6 +75,9 @@ public struct PushPayload: Equatable {
   public let openIcon: String?
   /// Where the sealed `open` object sends a tap; nil when it is absent or malformed (the `tap` then decides).
   public let openDestination: OpenDestination?
+  /// The sealed `review` value as sent (`review/<dlv>`), unchecked: `reviewPath` is the validated reading, and a value
+  /// that is present but fails it is logged by the service extension.
+  public let reviewValue: String?
 
   /// `decrypt` receives the sealed string and returns the plaintext JSON bytes.
   /// A payload with a sealed part that cannot be opened throws: the caller
@@ -128,7 +131,7 @@ public struct PushPayload: Equatable {
       mediaHints: mediaHints(sensitive["media"]), sentAtMs: positive(sensitive["sentAt"]),
       ttlSeconds: positive(sensitive["ttl"]), eventKind: string(sensitive, "kind"), asleep: sensitive["asleep"] as? Bool,
       deviceId: deviceId(sensitive["deviceId"]), openIcon: OpenAppButton.icon(inPayload: sensitive["open"]),
-      openDestination: OpenAppButton.destination(inPayload: sensitive["open"]))
+      openDestination: OpenAppButton.destination(inPayload: sensitive["open"]), reviewValue: string(sensitive, "review"))
   }
 
   /// A whole number above zero, else nil: a string, a boolean, a fraction or 0 and below is "no device".
@@ -237,7 +240,7 @@ extension PushPayload {
       mediaHints: mediaHints.isEmpty ? other.mediaHints : mediaHints, sentAtMs: sentAtMs ?? other.sentAtMs,
       ttlSeconds: ttlSeconds ?? other.ttlSeconds, eventKind: eventKind ?? other.eventKind, asleep: asleep ?? other.asleep,
       deviceId: deviceId ?? other.deviceId, openIcon: openIcon ?? other.openIcon,
-      openDestination: openDestination ?? other.openDestination)
+      openDestination: openDestination ?? other.openDestination, reviewValue: reviewValue ?? other.reviewValue)
   }
 
   /// nil means "deliver as a plain notification": the sender asked to skip the

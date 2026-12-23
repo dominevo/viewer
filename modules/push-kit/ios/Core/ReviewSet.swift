@@ -1,0 +1,217 @@
+import Foundation
+
+/// A point or a size in image fractions: 0 is the left / top edge of the frame, 1 the right / bottom.
+public struct ReviewPoint: Equatable {
+  public let x: Double
+  public let y: Double
+  public init(x: Double, y: Double) {
+    self.x = x
+    self.y = y
+  }
+}
+
+/// A box in image fractions, already clamped into the frame.
+public struct ReviewBBox: Equatable {
+  public let x: Double
+  public let y: Double
+  public let w: Double
+  public let h: Double
+  public init(x: Double, y: Double, w: Double, h: Double) {
+    self.x = x
+    self.y = y
+    self.w = w
+    self.h = h
+  }
+  public var area: Double { w * h }
+}
+
+public struct ReviewAnswerOption: Equatable {
+  public let id: String
+  /// In the recipient's language, drawn as received.
+  public let text: String
+  /// Put behind the "Something else" entry.
+  public let more: Bool
+  public init(id: String, text: String, more: Bool = false) {
+    self.id = id
+    self.text = text
+    self.more = more
+  }
+}
+
+/// The answer a box already has (a first answer stands): its id, and the hub's wording when it sent one.
+public struct ReviewAnswered: Equatable {
+  public let answerID: String
+  public let text: String?
+  public init(answerID: String, text: String? = nil) {
+    self.answerID = answerID
+    self.text = text
+  }
+}
+
+public struct ReviewBox: Equatable {
+  /// Opaque and local to the delivery.
+  public let id: String
+  public let className: String
+  public let label: String?
+  public let score: Double?
+  public let bbox: ReviewBBox
+  public let answers: [ReviewAnswerOption]
+  public let answered: ReviewAnswered?
+
+  public init(
+    id: String, className: String, label: String? = nil, score: Double? = nil, bbox: ReviewBBox,
+    answers: [ReviewAnswerOption], answered: ReviewAnswered? = nil
+  ) {
+    self.id = id
+    self.className = className
+    self.label = label
+    self.score = score
+    self.bbox = bbox
+    self.answers = answers
+    self.answered = answered
+  }
+
+  /// What the box is called on screen: the hub's label when it sent one, else the class.
+  public var title: String { label ?? className }
+
+  /// The wording of an answer of this box, when the box lists it.
+  public func text(ofAnswer answerID: String) -> String? { answers.first { $0.id == answerID }?.text }
+}
+
+public struct ReviewZone: Equatable {
+  public let id: String
+  public let name: String?
+  public let points: [ReviewPoint]
+  public init(id: String, name: String?, points: [ReviewPoint]) {
+    self.id = id
+    self.name = name
+    self.points = points
+  }
+}
+
+public struct ReviewFrame: Equatable {
+  /// `review/<dlv>/frame`.
+  public let path: String
+  public let width: Double
+  public let height: Double
+  public init(path: String, width: Double, height: Double) {
+    self.path = path
+    self.width = width
+    self.height = height
+  }
+}
+
+/// The frozen review set of one delivery (`GET review/<dlv>`).
+public struct ReviewSet: Equatable {
+  public let deviceID: Int?
+  public let frame: ReviewFrame
+  public let subjectBoxID: String?
+  public let boxes: [ReviewBox]
+  public let zones: [ReviewZone]
+
+  public init(deviceID: Int?, frame: ReviewFrame, subjectBoxID: String?, boxes: [ReviewBox], zones: [ReviewZone]) {
+    self.deviceID = deviceID
+    self.frame = frame
+    self.subjectBoxID = subjectBoxID
+    self.boxes = boxes
+    self.zones = zones
+  }
+
+  public func box(id: String) -> ReviewBox? { boxes.first { $0.id == id } }
+  public var subject: ReviewBox? { subjectBoxID.flatMap { box(id: $0) } }
+}
+
+/// Reads the hub's answer tolerantly: an unknown field is ignored, one bad box or zone is dropped alone, a coordinate
+/// outside the frame is clamped into it. Anything that makes the set unusable as a whole (not an object, a version other
+/// than 1, no frame to draw over) reads as nil: the review is then unavailable and nothing changes for the viewer.
+public enum ReviewSetDecoder {
+  public static let supportedVersion = 1
+  public static let maxBodyBytes = 262_144
+  public static let maxBoxes = 32
+  public static let maxZones = 16
+  public static let maxPointsPerZone = 64
+  public static let maxAnswersPerBox = 32
+  private static let maxText = 200
+
+  public static func decode(_ body: Data, reference: String) -> ReviewSet? {
+    guard body.count <= maxBodyBytes, let root = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any],
+      number(root["v"]) == Double(supportedVersion), let frame = frame(root["frame"], reference: reference)
+    else { return nil }
+    var seen = Set<String>()
+    let boxes = ((root["boxes"] as? [Any]) ?? []).compactMap { box($0) }.filter { seen.insert($0.id).inserted }.prefix(maxBoxes)
+    let zones = ((root["zones"] as? [Any]) ?? []).compactMap { zone($0) }.prefix(maxZones)
+    let subject = (root["subjectBoxId"] as? String).flatMap { id in boxes.contains { $0.id == id } ? id : nil }
+    return ReviewSet(
+      deviceID: number(root["deviceId"]).flatMap { Int(exactly: $0) }, frame: frame, subjectBoxID: subject,
+      boxes: Array(boxes), zones: Array(zones))
+  }
+
+  /// A JSON number, never a boolean (NSNumber bridges both).
+  private static func number(_ raw: Any?) -> Double? {
+    guard let value = raw as? NSNumber, CFGetTypeID(value) != CFBooleanGetTypeID(), value.doubleValue.isFinite
+    else { return nil }
+    return value.doubleValue
+  }
+
+  private static func text(_ raw: Any?) -> String? {
+    guard let value = (raw as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
+    return String(value.prefix(maxText))
+  }
+
+  private static func clamp(_ value: Double) -> Double { min(max(value, 0), 1) }
+
+  private static func frame(_ raw: Any?, reference: String) -> ReviewFrame? {
+    guard let object = raw as? [String: Any], let path = object["path"] as? String,
+      ReviewGrant.isFrame(path, of: reference), let width = number(object["width"]), let height = number(object["height"]),
+      width > 0, height > 0
+    else { return nil }
+    return ReviewFrame(path: path, width: width, height: height)
+  }
+
+  private static func box(_ raw: Any) -> ReviewBox? {
+    guard let object = raw as? [String: Any], let id = text(object["id"]), let className = text(object["class"]),
+      let bbox = bbox(object["bbox"])
+    else { return nil }
+    let answers = ((object["answers"] as? [Any]) ?? []).compactMap { answer($0) }
+    var seen = Set<String>()
+    let unique = answers.filter { seen.insert($0.id).inserted }.prefix(maxAnswersPerBox)
+    return ReviewBox(
+      id: id, className: className, label: text(object["label"]), score: number(object["score"]).map(clamp), bbox: bbox,
+      answers: Array(unique), answered: answered(object["answered"]))
+  }
+
+  private static func bbox(_ raw: Any?) -> ReviewBBox? {
+    guard let object = raw as? [String: Any], let x = number(object["x"]), let y = number(object["y"]),
+      let w = number(object["w"]), let h = number(object["h"])
+    else { return nil }
+    let left = clamp(x)
+    let top = clamp(y)
+    let width = min(clamp(w), 1 - left)
+    let height = min(clamp(h), 1 - top)
+    // A box with no area left after clamping cannot be seen or tapped.
+    guard width > 0, height > 0 else { return nil }
+    return ReviewBBox(x: left, y: top, w: width, h: height)
+  }
+
+  private static func answer(_ raw: Any) -> ReviewAnswerOption? {
+    guard let object = raw as? [String: Any], let id = text(object["id"]), let words = text(object["text"]) else { return nil }
+    return ReviewAnswerOption(id: id, text: words, more: (object["more"] as? Bool) ?? false)
+  }
+
+  private static func answered(_ raw: Any?) -> ReviewAnswered? {
+    guard let object = raw as? [String: Any], let id = text(object["answerId"]) else { return nil }
+    return ReviewAnswered(answerID: id, text: text(object["text"]))
+  }
+
+  private static func zone(_ raw: Any) -> ReviewZone? {
+    guard let object = raw as? [String: Any], let id = text(object["id"]), let pairs = object["points"] as? [Any],
+      pairs.count >= 3, pairs.count <= maxPointsPerZone
+    else { return nil }
+    var points: [ReviewPoint] = []
+    for pair in pairs {
+      guard let values = pair as? [Any], values.count == 2, let x = number(values[0]), let y = number(values[1]) else { return nil }
+      points.append(ReviewPoint(x: clamp(x), y: clamp(y)))
+    }
+    return ReviewZone(id: id, name: text(object["name"]), points: points)
+  }
+}

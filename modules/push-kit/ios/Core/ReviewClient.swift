@@ -1,0 +1,160 @@
+import Foundation
+
+/// The review set's calls, all with the device credential: `GET review/<dlv>`, `GET review/<dlv>/frame` and
+/// `POST review/<dlv>`. Nothing is minted and nothing is kept; the credential is never logged.
+public enum ReviewClient {
+  public static let timeout: TimeInterval = 8
+  /// The largest frame the phone holds in memory.
+  public static let maxFrameBytes = 6 * 1_024 * 1_024
+
+  public enum LoadFailure: Error, Equatable {
+    /// The credential was refused (a 401 is reported once to `onCredentialRefused`).
+    case unauthorized
+    /// 404 / 410: the delivery or its set is gone.
+    case gone
+    /// 403 `no-access` (the camera is not the caller's) or 409 `camera-gone` / `camera-disabled`: asking again changes nothing.
+    case refused(String)
+    /// Anything else (a 503 `unavailable`, the network, a bad body), as a log word; the only kind worth a retry.
+    case unavailable(String)
+
+    public var logReason: String {
+      switch self {
+      case .unauthorized: return "unauthorized"
+      case .gone: return "gone"
+      case .refused(let word): return word
+      case .unavailable(let word): return word
+      }
+    }
+  }
+
+  public static func setRequest(path: String, credentials: ApiCredentials) -> URLRequest? {
+    ReviewGrant.segments(of: path).flatMap {
+      HubRoute.request(.pipelineAnalytics, segments: $0, method: "GET", credentials: credentials, timeout: timeout)
+    }
+  }
+
+  public static func frameRequest(path: String, credentials: ApiCredentials) -> URLRequest? {
+    ReviewGrant.frameSegments(of: path).flatMap {
+      HubRoute.request(.pipelineAnalytics, segments: $0, method: "GET", credentials: credentials, timeout: timeout)
+    }
+  }
+
+  public static func submitRequest(path: String, answers: [ReviewAnswerChoice], credentials: ApiCredentials) -> URLRequest? {
+    guard !answers.isEmpty, let segments = ReviewGrant.segments(of: path),
+      var request = HubRoute.request(
+        .pipelineAnalytics, segments: segments, method: "POST", credentials: credentials, timeout: timeout)
+    else { return nil }
+    let body: [String: Any] = ["answers": answers.map { ["boxId": $0.boxID, "answerId": $0.answerID] }]
+    guard let data = try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys]) else { return nil }
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.httpBody = data
+    return request
+  }
+
+  private static func failure(_ response: LiveGrant.Response, credentials: ApiCredentials, handler: CredentialRefusedHandler?)
+    -> LoadFailure
+  {
+    guard let status = response.status else { return .unavailable("network") }
+    let refusal = HubRefusal.of(status: status, body: response.body)
+    switch refusal {
+    case .credential:
+      refusal.reportRefusal(token: credentials.token, to: handler)
+      return .unauthorized
+    case .gone: return .gone
+    case .failed(let status, let reason):
+      if status == 403 || status == 409 { return .refused(reason ?? "refused") }
+      return .unavailable(refusal.logReason)
+    }
+  }
+
+  private static func send(
+    _ request: URLRequest?, path: String, credentials: ApiCredentials, transport: CameraControls.Transport,
+    onCredentialRefused: CredentialRefusedHandler?, completion: @escaping (Swift.Result<Data, LoadFailure>) -> Void
+  ) {
+    guard let request else { return completion(.failure(.unavailable(HubRoute.unavailableReason(path: path, credentials: credentials)))) }
+    transport.send(request) { response in
+      guard response.status == 200 else {
+        return completion(.failure(failure(response, credentials: credentials, handler: onCredentialRefused)))
+      }
+      completion(.success(response.body))
+    }
+  }
+
+  /// The set; a body that does not read as a usable set of version 1 is `unavailable("bad-body")`.
+  public static func load(
+    path: String, credentials: ApiCredentials, transport: CameraControls.Transport,
+    onCredentialRefused: CredentialRefusedHandler? = nil, completion: @escaping (Swift.Result<ReviewSet, LoadFailure>) -> Void
+  ) {
+    send(
+      setRequest(path: path, credentials: credentials), path: path, credentials: credentials, transport: transport,
+      onCredentialRefused: onCredentialRefused
+    ) { result in
+      switch result {
+      case .failure(let found): completion(.failure(found))
+      case .success(let body):
+        completion(
+          ReviewSetDecoder.decode(body, reference: path).map { .success($0) } ?? .failure(.unavailable("bad-body")))
+      }
+    }
+  }
+
+  /// The frame's bytes, as sent: nothing is drawn on them.
+  public static func loadFrame(
+    path: String, credentials: ApiCredentials, transport: CameraControls.Transport,
+    onCredentialRefused: CredentialRefusedHandler? = nil, completion: @escaping (Swift.Result<Data, LoadFailure>) -> Void
+  ) {
+    send(
+      frameRequest(path: path, credentials: credentials), path: path, credentials: credentials, transport: transport,
+      onCredentialRefused: onCredentialRefused
+    ) { result in
+      switch result {
+      case .success(let body) where body.isEmpty || body.count > maxFrameBytes: completion(.failure(.unavailable("bad-body")))
+      default: completion(result)
+      }
+    }
+  }
+
+  public static func submit(
+    path: String, answers: [ReviewAnswerChoice], credentials: ApiCredentials, transport: CameraControls.Transport,
+    onCredentialRefused: CredentialRefusedHandler? = nil, completion: @escaping (ReviewSendOutcome) -> Void
+  ) {
+    send(
+      submitRequest(path: path, answers: answers, credentials: credentials), path: path, credentials: credentials,
+      transport: transport, onCredentialRefused: onCredentialRefused
+    ) { result in
+      switch result {
+      case .success(let body): completion(parseResults(body).map(ReviewSendOutcome.results) ?? .notSent)
+      case .failure(.unauthorized), .failure(.gone), .failure(.refused): completion(.unavailable)
+      case .failure(.unavailable): completion(.notSent)
+      }
+    }
+  }
+
+  /// The per-box results of a POST answer; nil when the body is not one. An entry this build cannot read is left out
+  /// (its box then counts as not answered by the hub), the others stand.
+  public static func parseResults(_ body: Data) -> [ReviewResultEntry]? {
+    guard body.count <= ReviewSetDecoder.maxBodyBytes,
+      let root = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any], let list = root["results"] as? [Any]
+    else { return nil }
+    return list.compactMap { entry in
+      guard let object = entry as? [String: Any], let box = text(object["boxId"]), let status = object["status"] as? String
+      else { return nil }
+      switch status {
+      case "saved": return ReviewResultEntry(boxID: box, result: .saved)
+      case "already": return ReviewResultEntry(boxID: box, result: .already(answered(object["answered"])))
+      case "refused": return ReviewResultEntry(boxID: box, result: .refused(text: text(object["text"])))
+      default: return nil
+      }
+    }
+  }
+
+  private static func text(_ raw: Any?) -> String? {
+    guard let value = (raw as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
+    return String(value.prefix(200))
+  }
+
+  private static func answered(_ raw: Any?) -> ReviewAnswered? {
+    guard let object = raw as? [String: Any], let id = text(object["answerId"]) else { return nil }
+    return ReviewAnswered(answerID: id, text: text(object["text"]))
+  }
+}

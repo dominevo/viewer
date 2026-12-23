@@ -1,0 +1,133 @@
+import XCTest
+
+@testable import PushKitCore
+
+final class ReviewGrantTests: XCTestCase {
+  private let ref = "dlv_AbCdEfGhIjKlMnOpQrStUv"
+  private lazy var path = "review/\(ref)"
+
+  private func parse(_ extra: [String: Any]) throws -> PushPayload {
+    // A plain (unsealed) push reads the same keys the sealed blob holds.
+    try PushPayload.parse(userInfo: ["enc": "x"], language: "en") { _ in
+      try JSONSerialization.data(withJSONObject: ["tit": "Driveway"].merging(extra) { $1 })
+    }
+  }
+
+  // MARK: parsing and hand-over
+
+  func testAWellFormedReferenceIsReadAndHandedOver() throws {
+    let payload = try parse(["review": path])
+    XCTAssertEqual(payload.reviewPath, path)
+    XCTAssertFalse(payload.reviewIsMalformed)
+    XCTAssertEqual(ReviewHandOver.userInfoValue(for: payload), path)
+    XCTAssertEqual(ReviewHandOver.path(fromUserInfo: [PushKitUserInfo.reviewPath: path]), path)
+  }
+
+  func testAMalformedReferenceIsIgnoredAndFlaggedForTheLog() throws {
+    for bad in ["review/7", "controls/\(ref)", "review/\(ref)/frame", "review/\(ref)/x", "/review/\(ref)", "review/\(ref)?a=1", "review/../\(ref)"] {
+      let payload = try parse(["review": bad])
+      XCTAssertNil(payload.reviewPath, bad)
+      XCTAssertTrue(payload.reviewIsMalformed, bad)
+      XCTAssertNil(ReviewHandOver.userInfoValue(for: payload), bad)
+    }
+    XCTAssertNil(ReviewHandOver.path(fromUserInfo: [PushKitUserInfo.reviewPath: "controls/\(ref)"]))
+    XCTAssertNil(ReviewHandOver.path(fromUserInfo: [PushKitUserInfo.reviewPath: 7]))
+  }
+
+  func testTheFullPayloadFetchedForATrimmedPushSuppliesTheReference() throws {
+    let trimmed = try parse(["more": "push/delivery/\(ref)"])
+    let full = try parse(["review": path])
+    XCTAssertEqual(trimmed.inheritingHubAccess(from: full).reviewPath, path)
+  }
+
+  func testTheFrameBelongsToTheDeliveryOfTheReference() {
+    XCTAssertTrue(ReviewGrant.isFrame("review/\(ref)/frame", of: path))
+    XCTAssertFalse(ReviewGrant.isFrame("review/dlv_ZZZZZZZZZZZZZZZZZZZZZZ/frame", of: path))
+    XCTAssertFalse(ReviewGrant.isFrame(path, of: path))
+    XCTAssertNil(ReviewGrant.frameSegments(of: "review/\(ref)/other"))
+  }
+
+  func testOnlyTheTwoReviewShapesAreRequestable() {
+    let credentials = ApiCredentials(endpoint: URL(string: "https://hub.example.com")!, token: "T")
+    XCTAssertEqual(HubRoute.unavailableReason(path: path, credentials: credentials), "bad-request")
+    XCTAssertEqual(HubRoute.unavailableReason(path: "review/\(ref)/frame", credentials: credentials), "bad-request")
+    XCTAssertEqual(HubRoute.unavailableReason(path: "review/\(ref)/other", credentials: credentials), "bad-path")
+    XCTAssertEqual(HubRoute.unavailableReason(path: "review/7", credentials: credentials), "bad-path")
+    XCTAssertEqual(HubRoute.unavailableReason(path: "review/\(ref)/frame/x", credentials: credentials), "bad-path")
+  }
+
+  func testAReviewReferenceAloneJustifiesTheExtensionCategory() throws {
+    XCTAssertTrue(ExtensionCategory.neededByPayload(try parse(["review": path]), hasButtons: false))
+    XCTAssertFalse(ExtensionCategory.neededByPayload(try parse([:]), hasButtons: false))
+  }
+
+  // MARK: the verdict marker
+
+  func testVerdictIsReadOnAnActionAndDefaultsToFalse() {
+    let typed = ActionModel(raw: ["t": "RULE", "c": "correct", "title": "Correct", "verdict": true], notificationId: nil)
+    XCTAssertEqual(typed?.verdict, true)
+    let plain = ActionModel(raw: ["t": "RULE", "c": "other", "title": "Mute"], notificationId: nil)
+    XCTAssertEqual(plain?.verdict, false)
+    let nav = ActionModel(raw: ["type": "NAVIGATE", "value": "app://x", "title": "Open", "verdict": true], notificationId: nil)
+    XCTAssertEqual(nav?.verdict, true)
+    XCTAssertEqual(ActionModel(raw: ["type": "NAVIGATE", "value": "app://x", "title": "Open", "verdict": "yes"], notificationId: nil)?.verdict, false)
+  }
+
+  func testTheMarkerSurvivesTheHandOverToTheContentExtension() throws {
+    let verdict = ActionModel(type: .rule, value: nil, title: "Correct", ruleCode: "c", verdict: true)
+    let other = ActionModel(type: .rule, value: nil, title: "Mute", ruleCode: "m")
+    let built = ActionCategoryBuilder.build(categoryId: "c", actions: [verdict, other], hasToken: false)
+    let stored = ActionCategoryBuilder.userInfoValue(for: built.buttons)
+    XCTAssertNil(stored[1]["verdict"], "a button that is not a verdict carries no field")
+    let records = ButtonRecord.decode(userInfo: [PushKitUserInfo.buttons: stored])
+    XCTAssertEqual(records.map(\.action.verdict), [true, false])
+  }
+
+  func testVerdictButtonsAreHiddenOnlyOnRequest() {
+    let records = [
+      ButtonRecord(identifier: "pk.0", action: ActionModel(type: .rule, value: nil, title: "Correct", ruleCode: "c", verdict: true)),
+      ButtonRecord(identifier: "pk.1", action: ActionModel(type: .rule, value: nil, title: "Mute", ruleCode: "m")),
+    ]
+    XCTAssertEqual(ActionCategoryBuilder.notificationActions(for: records).map(\.identifier), ["pk.0", "pk.1"])
+    XCTAssertEqual(
+      ActionCategoryBuilder.notificationActions(for: records, hidingVerdicts: false).map(\.identifier), ["pk.0", "pk.1"])
+    XCTAssertEqual(ActionCategoryBuilder.notificationActions(for: records, hidingVerdicts: true).map(\.identifier), ["pk.1"])
+  }
+
+  // MARK: no review reference = today
+
+  func testAPushWithoutAReviewReferenceBehavesAsBefore() throws {
+    let payload = try parse(["att": ["IMAGE:artifact:art_a", "VIDEO:artifact:art_b"]])
+    XCTAssertNil(payload.reviewPath)
+    XCTAssertFalse(payload.reviewIsMalformed)
+    XCTAssertNil(ReviewHandOver.userInfoValue(for: payload))
+    let model = MediaTileModel.build(items: MediaHandOver.items(for: payload), hasLive: true)
+    XCTAssertFalse(model.tiles.contains { $0.kind == .review })
+    XCTAssertEqual(model.defaultID, "m0", "the still, never the review tile")
+    XCTAssertEqual(model.tiles.map(\.id), ["live", "m0", "m1"])
+    let records = [ButtonRecord(identifier: "pk.0", action: ActionModel(type: .rule, value: nil, title: "Correct", ruleCode: "c", verdict: true))]
+    XCTAssertEqual(ActionCategoryBuilder.notificationActions(for: records).count, 1, "the buttons stay unless the bar hides them")
+  }
+
+  // MARK: the review tile
+
+  func testTheReviewTileIsFirstAndPreselectedAndTheOthersKeepTheirOrder() {
+    let items = [MediaItem(kind: .image, path: "artifact:a"), MediaItem(kind: .video, path: "artifact:b")]
+    let base = MediaTileModel.build(items: items, hasLive: true)
+    let with = base.addingReview()
+    XCTAssertEqual(with.tiles.map(\.id), ["review", "live", "m0", "m1"])
+    XCTAssertEqual(with.defaultID, "review")
+    XCTAssertEqual(with.tiles.first?.posterID, "m0")
+    XCTAssertEqual(with.fetchedAtOpen.map(\.id), ["m0"], "the review tile fetches nothing through the media session")
+    XCTAssertEqual(with.addingReview(), with)
+    XCTAssertTrue(MediaTileModel(tiles: []).addingReview().showsStrip == false)
+  }
+
+  func testAViewerPickIsNotStolenWhenTheSetArrives() {
+    let model = MediaTileModel.build(items: [MediaItem(kind: .image, path: "artifact:a")], hasLive: false).addingReview()
+    XCTAssertEqual(model.selectionAfterReview(current: "m0", viewerPicked: false), "review")
+    XCTAssertEqual(model.selectionAfterReview(current: "m0", viewerPicked: true), "m0")
+    let without = MediaTileModel.build(items: [MediaItem(kind: .image, path: "artifact:a")], hasLive: false)
+    XCTAssertEqual(without.selectionAfterReview(current: "m0", viewerPicked: false), "m0")
+  }
+}

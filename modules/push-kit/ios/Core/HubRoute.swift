@@ -156,6 +156,8 @@ public enum HubRoute {
     switch parts[0] {
     case "push" where parts.count == 3 && !isDeliveryRef(parts[2]): return "bad-path"
     case "live", "controls": if parts.count != 2 || !isDeliveryRef(parts[1]) { return "bad-path" }
+    // `review/<dlv>` and its frame `review/<dlv>/frame`, nothing else.
+    case "review": if ReviewGrant.segments(of: path) == nil && ReviewGrant.frameSegments(of: path) == nil { return "bad-path" }
     default: break
     }
     return "bad-request"

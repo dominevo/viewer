@@ -14,7 +14,7 @@ final class MediaSession {
     case gone
   }
 
-  let model: MediaTileModel
+  private(set) var model: MediaTileModel
   private(set) var selectedID: String?
   private(set) var states: [String: State] = [:]
   private let prefetcher: MediaPrefetcher
@@ -31,6 +31,12 @@ final class MediaSession {
     self.log = log
     self.selectedID = model.defaultID
     for (id, url) in preloaded { states[id] = .ready(url) }
+  }
+
+  /// The review tile joins the strip once its frame is there; the other tiles, their states and the selection stay.
+  func adoptReview() {
+    model = model.addingReview()
+    onStateChange?(MediaTileModel.reviewTileID)
   }
 
   func select(_ id: String) {

@@ -155,6 +155,8 @@ public enum MediaStripMetrics {
 
 public enum MediaTileKind: Equatable {
   case live, still, gif, clip, audio, otherStill
+  /// The review frame with its boxes: first in the strip, present only once the review set has loaded.
+  case review
 }
 
 public struct MediaTile: Equatable {
@@ -174,7 +176,7 @@ public struct MediaTileModel: Equatable {
   /// The still, never live: the extension never starts a live view on its own. A push whose only media is live
   /// has nothing else to show, so live is the default only then.
   public var defaultID: String? {
-    tiles.first { $0.kind == .still }?.id ?? tiles.first { $0.kind != .live }?.id ?? tiles.first?.id
+    tiles.first { $0.kind == .review }?.id ?? tiles.first { $0.kind == .still }?.id ?? tiles.first { $0.kind != .live }?.id ?? tiles.first?.id
   }
 
   /// The tiles fetched when the notification opens: the stills only. A GIF, a clip or audio is fetched when its tile is
@@ -187,6 +189,23 @@ public struct MediaTileModel: Equatable {
   public var showsStrip: Bool { tiles.count > 1 }
 
   public func tile(id: String) -> MediaTile? { tiles.first { $0.id == id } }
+
+  public static let reviewTileID = "review"
+
+  /// This model with the review tile in front, the other tiles and their order untouched; the same model when it already
+  /// has one. The tile takes the still as its poster until its own frame is there.
+  public func addingReview() -> MediaTileModel {
+    guard !tiles.contains(where: { $0.kind == .review }) else { return self }
+    let poster = tiles.first { $0.kind == .still }?.id
+    return MediaTileModel(tiles: [MediaTile(id: MediaTileModel.reviewTileID, kind: .review, item: nil, posterID: poster)] + tiles)
+  }
+
+  /// The tile the pane shows once the review set arrives: the review tile, unless the viewer already picked a tile
+  /// themselves (then their pick stays).
+  public func selectionAfterReview(current: String?, viewerPicked: Bool) -> String? {
+    guard !viewerPicked, tiles.contains(where: { $0.kind == .review }) else { return current }
+    return MediaTileModel.reviewTileID
+  }
 
   /// Order: live, the still, the GIF, the clip, the audio, then the other stills in hub order.
   public static func build(items: [MediaItem], hasLive: Bool) -> MediaTileModel {

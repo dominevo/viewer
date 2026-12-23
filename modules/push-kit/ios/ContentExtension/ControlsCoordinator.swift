@@ -53,6 +53,16 @@ final class ControlsCoordinator {
   /// A grant was given and the first list (or its failure) has not been drawn yet: the row's space is held.
   private(set) var isAwaitingFirstAnswer = false
 
+  /// The review bar is open: the row gives its place to it and comes back, as it was, when the bar closes.
+  private(set) var isSuppressed = false
+
+  func setSuppressed(_ value: Bool) {
+    guard value != isSuppressed else { return }
+    isSuppressed = value
+    if value { row.isHidden = true } else if !chips.isEmpty { present() }
+    onChange?()
+  }
+
   init(
     row: ControlGridView, transport: CameraControls.Transport = URLSessionControlsTransport(), log: PushKitLog,
     now: @escaping () -> Date = Date.init, isLocked: (() -> Bool)? = nil,
@@ -297,7 +307,7 @@ final class ControlsCoordinator {
     }
     row.render(rendered)
     showMessage()
-    row.isHidden = ControlsMessage.rowHidden(chipCount: rendered.count, message: ControlsMessage.text(flash: flashText, degraded: degraded))
+    row.isHidden = isSuppressed || ControlsMessage.rowHidden(chipCount: rendered.count, message: ControlsMessage.text(flash: flashText, degraded: degraded))
     isAwaitingFirstAnswer = false
     onChange?()
   }

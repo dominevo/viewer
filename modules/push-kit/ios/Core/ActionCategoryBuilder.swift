@@ -64,6 +64,7 @@ public enum ActionCategoryBuilder {
       if button.action.typed { entry["typed"] = true }
       if let minutes = button.action.minutes { entry["minutes"] = minutes }
       if let code = button.action.ruleCode { entry["rule"] = code }
+      if button.action.verdict { entry["verdict"] = true }
       return entry
     }
   }
@@ -96,10 +97,11 @@ public enum CategoryMerge {
 /// extension can show (an image, a LIVE or a LIVE_GRANT entry). A text-only
 /// notification gets none: the extension would open an empty view.
 public enum ExtensionCategory {
-  public static func needed(hasButtons: Bool, hasImage: Bool, hasLive: Bool, hasGrant: Bool, hasMedia: Bool = false, hasControls: Bool = false)
+  public static func needed(hasButtons: Bool, hasImage: Bool, hasLive: Bool, hasGrant: Bool, hasMedia: Bool = false, hasControls: Bool = false,
+    hasReview: Bool = false)
     -> Bool
   {
-    hasButtons || hasImage || hasLive || hasGrant || hasMedia || hasControls
+    hasButtons || hasImage || hasLive || hasGrant || hasMedia || hasControls || hasReview
   }
 
   /// What the payload promises, before any download: an attachment with a byte cap is an image.
@@ -110,7 +112,8 @@ public enum ExtensionCategory {
       hasLive: payload.liveURL != nil,
       hasGrant: LiveHandOver.grantUserInfoValue(for: payload) != nil,
       hasMedia: !MediaHandOver.items(for: payload).isEmpty,
-      hasControls: ControlsHandOver.userInfoValue(for: payload) != nil)
+      hasControls: ControlsHandOver.userInfoValue(for: payload) != nil,
+      hasReview: ReviewHandOver.userInfoValue(for: payload) != nil)
   }
 
   /// A category with no buttons; it only binds the extension.
