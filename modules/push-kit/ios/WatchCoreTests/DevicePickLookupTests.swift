@@ -17,6 +17,10 @@ private final class RoutedHub: HTTPSending, @unchecked Sendable {
   var failingBatch: Int?
   /// The batch whose first id is this one answers last.
   var slowBatch: Int?
+  /// Every `getTiles` takes this long (it stops when cancelled).
+  var tilesDelay: UInt64?
+  /// Every `getTiles` is refused.
+  var refusesTiles = false
 
   init(names: [Int: String], listed: [Int]? = nil, containers: String = "[]") {
     self.names = names
@@ -52,7 +56,8 @@ private final class RoutedHub: HTTPSending, @unchecked Sendable {
       return envelope(#"{"cameras":[],"devices":\#(listed),"locations":[],"containers":\#(containers)}"#)
     }
     // Long enough for the batches of one wave to overlap, so the peak says how many were asked at once.
-    try await Task.sleep(nanoseconds: ids.first == slowBatch ? 120_000_000 : 20_000_000)
+    try await Task.sleep(nanoseconds: tilesDelay ?? (ids.first == slowBatch ? 120_000_000 : 20_000_000))
+    if refusesTiles { return HTTPResponse(status: 401, body: Data()) }
     if ids.first == failingBatch { throw URLError(.timedOut) }
     let tiles = ids.map { id in names[id].map { tile(id, $0) } ?? "null" }.joined(separator: ",")
     return envelope(#"{"unchanged":false,"revision":"r","tiles":[\#(tiles)]}"#)
@@ -104,11 +109,11 @@ final class DevicePickLookupTests: XCTestCase {
 
   private func resolve(
     _ picked: [String], hub: RoutedHub, cache: MemoryCache, credentials: ApiCredentials? = nil, noCredential: Bool = false,
-    slot: String? = "hub-a", memo: DevicePickerMemo? = nil, now: Date? = nil
+    slot: String? = "hub-a", memo: DevicePickerMemo? = nil, now: Date? = nil, bound: TimeInterval = DevicePickerCatalog.lookupTimeout
   ) async -> [DevicePick: String] {
     await DevicePickerCatalog.resolve(
       picked: picked, credentials: noCredential ? nil : (credentials ?? self.credentials), slot: slot, http: hub, cache: cache,
-      log: log, languages: ["en"], memo: memo, now: now ?? t0.addingTimeInterval(3_600))
+      log: log, languages: ["en"], memo: memo, now: now ?? t0.addingTimeInterval(3_600), bound: bound)
   }
 
   private func pick(_ id: Int, slot: String = "hub-a") -> DevicePick { DevicePick(slot: slot, deviceId: id) }
@@ -181,6 +186,87 @@ final class DevicePickLookupTests: XCTestCase {
     hub.failingBatch = 102
     let found = await resolve(["hub-a:101", "hub-a:102"], hub: hub, cache: kitchen(at: t0))
     XCTAssertEqual(found, [pick(101): "Kitchen"])
+  }
+
+  // MARK: the bound, a refusal, the credential
+
+  func testASlowHubIsAnsweredAtTheBoundAndLeftAloneForTheRetryWindow() async {
+    let memo = DevicePickerMemo()
+    let hub = RoutedHub(names: [102: "Hall"])
+    hub.tilesDelay = 5_000_000_000
+    let cache = kitchen(at: t0)
+    let started = Date()
+    let found = await resolve(["hub-a:101", "hub-a:102"], hub: hub, cache: cache, memo: memo, now: t0, bound: 0.05)
+    XCTAssertLessThan(Date().timeIntervalSince(started), 1, "the timeline does not wait for the hub past the bound")
+    XCTAssertEqual(found, [pick(101): "Kitchen"], "the unanswered pick keeps its id, the held one its name")
+    hub.tilesDelay = nil
+    _ = await resolve(["hub-a:102"], hub: hub, cache: cache, memo: memo, now: t0.addingTimeInterval(DevicePickerCatalog.retryWindow - 1), bound: 0.05)
+    XCTAssertEqual(hub.requests.count, 1, "remembered as unanswered")
+    let later = await resolve(["hub-a:102"], hub: hub, cache: cache, memo: memo, now: t0.addingTimeInterval(DevicePickerCatalog.retryWindow + 1))
+    XCTAssertEqual(later, [pick(102): "Hall"])
+  }
+
+  func testARefusedLookupKeepsTheIdAndIsNotRepeatedOnEveryRedraw() async {
+    let memo = DevicePickerMemo()
+    let hub = RoutedHub(names: [102: "Hall"])
+    hub.refusesTiles = true
+    for seconds in [0.0, 1] {
+      let found = await resolve(["hub-a:102"], hub: hub, cache: kitchen(at: t0), memo: memo, now: t0.addingTimeInterval(seconds))
+      XCTAssertEqual(found, [:])
+    }
+    XCTAssertEqual(hub.requests.count, 1)
+  }
+
+  func testARefusedTileBatchFailsTheFullReadAndSaysSo() async {
+    let hub = RoutedHub(names: [101: "Kitchen"])
+    hub.refusesTiles = true
+    let cache = kitchen(at: nil)
+    let result = await DevicePickerCatalog.read(
+      credentials: credentials, slot: "hub-a", http: hub, cache: cache, log: log, languages: ["en"], policy: .refresh, now: t0)
+    XCTAssertEqual(result.origin, .cache)
+    XCTAssertEqual(cache.saves, 0)
+    XCTAssertEqual(lines("device picker hub not read").first?.metadata?["reason"], "tiles-unauthorized")
+  }
+
+  func testTheCredentialsLifeIsJudgedAtTheLookupsOwnTime() async {
+    let expiring = ApiCredentials(endpoint: URL(string: "https://hub.example.com")!, token: "tok", expiresAt: t0.addingTimeInterval(10))
+    let hub = RoutedHub(names: [102: "Hall"])
+    let late = await resolve(["hub-a:102"], hub: hub, cache: kitchen(at: t0), credentials: expiring, now: t0.addingTimeInterval(20))
+    XCTAssertEqual(late, [:])
+    XCTAssertTrue(hub.requests.isEmpty, "expired at the time of the lookup: nothing is asked")
+    let early = await resolve(["hub-a:102"], hub: hub, cache: kitchen(at: t0), credentials: expiring, now: t0)
+    XCTAssertEqual(early, [pick(102): "Hall"], "and a credential still alive then is used")
+  }
+
+  func testWithAnExpiredOrMissingCredentialTheHeldListStillNamesDevicesAndContainers() async {
+    let expired = ApiCredentials(endpoint: URL(string: "https://hub.example.com")!, token: "tok", expiresAt: t0)
+    let entries = [
+      DevicePickerEntry(id: 110, name: "Garden hub", icon: "sprout"),
+      DevicePickerEntry(id: 111, name: "Garden hub › Valve", containerId: 110, containerName: "Garden hub"),
+    ]
+    for credentials in [expired, nil] {
+      let hub = RoutedHub(names: [:])
+      let now = t0.addingTimeInterval(3_600)
+      let devices = await DevicePickerCatalog.resolve(
+        picked: ["hub-a:111", "hub-a:999"], credentials: credentials, slot: "hub-a", http: hub, cache: MemoryCache(entries, fetchedAt: t0),
+        log: log, languages: ["en"], now: now)
+      XCTAssertEqual(devices, [pick(111): "Garden hub › Valve"], "the pick's own slot reads the list; the credential only asks")
+      let containers = await DevicePickerCatalog.resolveContainers(
+        picked: ["hub-a:110"], credentials: credentials, slot: "hub-a", http: hub, cache: MemoryCache(entries, fetchedAt: t0), log: log,
+        languages: ["en"], now: now)
+      XCTAssertEqual(containers[pick(110)]?.name, "Garden hub")
+      let other = await DevicePickerCatalog.resolveContainers(
+        picked: ["hub-a:110"], credentials: credentials, slot: "hub-a", http: hub, cache: MemoryCache(entries, slot: "hub-b", fetchedAt: t0),
+        log: log, languages: ["en"], now: now)
+      XCTAssertEqual(other, [:], "another hub's list still names nothing")
+      XCTAssertTrue(hub.requests.isEmpty)
+    }
+  }
+
+  func testOnlyThePicksOwnHubsCredentialMayAsk() {
+    XCTAssertEqual(DevicePickerCatalog.askingCredentials(credentials, heldFor: "hub-a", pickSlot: "hub-a"), credentials)
+    XCTAssertNil(DevicePickerCatalog.askingCredentials(credentials, heldFor: "hub-b", pickSlot: "hub-a"), "never another hub's")
+    XCTAssertNil(DevicePickerCatalog.askingCredentials(nil, heldFor: nil, pickSlot: "hub-a"))
   }
 
   // MARK: another hub's list

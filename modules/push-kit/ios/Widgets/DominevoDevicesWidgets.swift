@@ -125,10 +125,10 @@ struct ContainerQuery: EntityQuery {
   func entities(for identifiers: [String]) async throws -> [ContainerEntity] {
     var known: [DevicePick: DevicePickerContainer] = [:]
     for (slot, picked) in DevicePicker.bySlot(identifiers) {
-      let (access, _) = DevicePicker.context(server: slot, trace: "container picker lookup")
       known.merge(
         await DevicePickerCatalog.resolveContainers(
-          picked: picked, credentials: access?.credentials, slot: access?.slot, http: URLSessionHTTP(), cache: DevicePickerStore.appGroup(),
+          picked: picked, credentials: DevicePicker.askingCredentials(slot: slot, trace: "container picker lookup"), slot: slot,
+          http: URLSessionHTTP(), cache: DevicePickerStore.appGroup(),
           log: DesignHub.log, memo: DevicePicker.memo)
       ) { first, _ in first }
     }
@@ -173,6 +173,14 @@ enum DevicePicker {
     return DevicePickerCatalog.groups(DevicePickerCatalog.entries(entries, in: containerId)).map { group in
       (group.title, group.entries.map { DeviceEntity(pick: DevicePick(slot: slot, deviceId: $0.id), name: $0.name, iconPNG: DevicePickerIcon.png(key: $0.icon, log: DesignHub.log)) })
     }
+  }
+
+  /// The credential a lookup of `slot`'s picks may ask with: that hub's own, or none (the held list still answers under
+  /// the pick's slot). A lookup runs before every timeline, so how the credential resolved is logged once per window.
+  static func askingCredentials(slot: String, trace: String) -> ApiCredentials? {
+    let due = HubLookupGate.process.due("access:\(trace):\(slot)", now: Date())
+    let access = DesignHub.access(preferredSlot: slot, trace: due ? trace : nil)
+    return DevicePickerCatalog.askingCredentials(access?.credentials, heldFor: access?.slot, pickSlot: slot)
   }
 
   /// The picked ids by the hub each names, in the order first seen; a string that is not a pick is in none.
@@ -234,10 +242,10 @@ struct DeviceQuery: EntityQuery, EntityStringQuery {
   func entities(for identifiers: [String]) async throws -> [DeviceEntity] {
     var names: [DevicePick: String] = [:]
     for (slot, picked) in DevicePicker.bySlot(identifiers) {
-      let (access, _) = DevicePicker.context(server: slot, trace: "device picker lookup")
       names.merge(
         await DevicePickerCatalog.resolve(
-          picked: picked, credentials: access?.credentials, slot: access?.slot, http: URLSessionHTTP(),
+          picked: picked, credentials: DevicePicker.askingCredentials(slot: slot, trace: "device picker lookup"), slot: slot,
+          http: URLSessionHTTP(),
           cache: DevicePickerStore.appGroup(), log: DesignHub.log, memo: DevicePicker.memo)
       ) { first, _ in first }
     }

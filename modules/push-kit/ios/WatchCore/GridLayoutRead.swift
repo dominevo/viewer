@@ -103,30 +103,51 @@ public enum GridLayoutRead {
   /// The grids a configuration names, by id (planning#1443). The system asks before every timeline of a configured widget,
   /// so the cache answers when it holds every one of them, whatever its age (the widget's own read of its grid keeps that
   /// copy current); the hub's list is read only for an id the cache does not hold.
+  /// That one read is bounded (`HubLookup.bounded`) and its outcome is remembered by the process (`gate`): a grid the hub
+  /// does not list is not asked again for `missWindow`, an unanswered read for `retryWindow`. A grid nothing names is
+  /// absent: the caller keeps its id.
   public static func lookup(
     ids: [String], credentials: ApiCredentials?, slot: String, cache: GridLayoutCache?, http: HTTPSending = URLSessionHTTP(),
-    log: PushKitLog? = nil
+    log: PushKitLog? = nil, gate: HubLookupGate? = nil, now: Date = Date(), bound: TimeInterval = HubLookup.bound
   ) async -> [String: SavedGrid] {
     let held = cache?.load(slot: slot) ?? [:]
-    if ids.allSatisfy({ held[$0] != nil }) { return held }
-    let listed = await list(credentials: credentials, slot: slot, cache: cache, http: http, log: log)
-    return Dictionary(listed.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    let key = { (id: String) in "grid:\(slot):\(id)" }
+    let pending = ids.filter { held[$0] == nil && !(gate?.holds(key($0), now: now) ?? false) }
+    guard !pending.isEmpty else { return held }
+    let answer = await HubLookup.bounded(bound) {
+      await listed(credentials: credentials, slot: slot, cache: cache, http: http, log: log, timeout: bound, now: now)
+    }
+    guard let layouts = answer ?? nil else {
+      for id in pending { gate?.hold(key(id), until: now.addingTimeInterval(HubLookup.retryWindow)) }
+      return held
+    }
+    let byId = Dictionary(layouts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    for id in pending where byId[id] == nil { gate?.hold(key(id), until: now.addingTimeInterval(HubLookup.missWindow)) }
+    return held.merging(byId) { _, fresh in fresh }
   }
 
   /// The grids the picker offers: the hub's list (kept in the cache), else the last ones it gave, else none.
   public static func list(
     credentials: ApiCredentials?, slot: String, cache: GridLayoutCache?, http: HTTPSending = URLSessionHTTP(), log: PushKitLog? = nil
   ) async -> [SavedGrid] {
+    if let layouts = await listed(credentials: credentials, slot: slot, cache: cache, http: http, log: log) { return layouts }
+    return (cache?.load(slot: slot) ?? [:]).values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+  }
+
+  /// The hub's own list, kept in the cache; nil when it was not asked (no usable credential) or did not answer.
+  static func listed(
+    credentials: ApiCredentials?, slot: String, cache: GridLayoutCache?, http: HTTPSending, log: PushKitLog?,
+    timeout: TimeInterval = 10, now: Date = Date()
+  ) async -> [SavedGrid]? {
     let readAt = Date()
-    let cached = { (cache?.load(slot: slot) ?? [:]).values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending } }
-    guard let credentials, !credentials.isExpired(at: Date()),
-      let request = GridLayoutWire.listRequest(hub: credentials.endpoint, token: credentials.token)
-    else { return cached() }
+    guard let credentials, !credentials.isExpired(at: now),
+      let request = GridLayoutWire.listRequest(hub: credentials.endpoint, token: credentials.token, timeout: timeout)
+    else { return nil }
     guard let response = try? await http.exchange(request),
       let answer = GridLayoutWire.decodeList(status: response.status, data: response.body)
     else {
-      log?.warning("grid layouts not listed", ["cached": cached().count])
-      return cached()
+      log?.warning("grid layouts not listed", ["cached": (cache?.load(slot: slot) ?? [:]).count])
+      return nil
     }
     if answer.unusable > 0 { log?.warning("grid layouts dropped", ["unusable": answer.unusable, "kept": answer.layouts.count]) }
     let layouts = answer.layouts.map(\.layout)

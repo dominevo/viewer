@@ -15,6 +15,15 @@ private final class FakeHub: HTTPSending, @unchecked Sendable {
   }
 }
 
+/// A hub that never answers in time (it stops when cancelled).
+private final class SlowHub: HTTPSending, @unchecked Sendable {
+  func send(_ request: URLRequest) async throws -> Int { try await exchange(request).status }
+  func exchange(_ request: URLRequest) async throws -> HTTPResponse {
+    try await Task.sleep(nanoseconds: 5_000_000_000)
+    return HTTPResponse(status: 200, body: Data())
+  }
+}
+
 /// Reading a saved grid (planning#1431): ONLY the hub's `{preset: null}` is a deleted grid. A failed read keeps the last good
 /// copy and follows the widgets' stale path; the cache is per server.
 final class GridLayoutReadTests: XCTestCase {
@@ -133,6 +142,54 @@ final class GridLayoutReadTests: XCTestCase {
     let listed = await GridLayoutRead.lookup(ids: ["grp_a", "grp_b"], credentials: credentials, slot: "hub-a", cache: cache, http: hub)
     XCTAssertEqual(listed["grp_b"]?.name, "Bath", "a pick the cache does not hold reads the hub's list")
     XCTAssertEqual(hub.requests.count, 1)
+  }
+
+  private let t0 = Date(timeIntervalSince1970: 1_000_000)
+
+  func testAGridTheHubNoLongerListsIsAskedOnceNotOnEveryRedraw() async throws {
+    let cache = GridLayoutCache(directory: directory)
+    let gate = HubLookupGate()
+    let list = reply(#"{"presets":[\#(preset("grp_b", name: "Bath"))]}"#)
+    let hub = FakeHub([list, list, list])
+    for seconds in [0.0, 5, HubLookup.missWindow - 1] {
+      let found = await GridLayoutRead.lookup(
+        ids: ["grp_gone"], credentials: credentials, slot: "hub-a", cache: cache, http: hub, gate: gate, now: t0.addingTimeInterval(seconds))
+      XCTAssertNil(found["grp_gone"], "absent: the caller keeps the pick's id")
+    }
+    XCTAssertEqual(hub.requests.count, 1, "the hub said it lists no such grid")
+    XCTAssertEqual(hub.requests.first?.timeoutInterval, HubLookup.bound)
+    _ = await GridLayoutRead.lookup(
+      ids: ["grp_gone"], credentials: credentials, slot: "hub-a", cache: cache, http: hub, gate: gate,
+      now: t0.addingTimeInterval(HubLookup.missWindow + 1))
+    XCTAssertEqual(hub.requests.count, 2, "but not forever")
+  }
+
+  func testAnUnansweredGridLookupIsLeftAloneForTheRetryWindow() async throws {
+    let cache = GridLayoutCache(directory: directory)
+    let gate = HubLookupGate()
+    let hub = FakeHub([])
+    for seconds in [0.0, 1, HubLookup.retryWindow - 1] {
+      _ = await GridLayoutRead.lookup(
+        ids: ["grp_a"], credentials: credentials, slot: "hub-a", cache: cache, http: hub, gate: gate, now: t0.addingTimeInterval(seconds))
+    }
+    XCTAssertEqual(hub.requests.count, 1)
+    let back = FakeHub([reply(#"{"presets":[\#(preset())]}"#)])
+    let found = await GridLayoutRead.lookup(
+      ids: ["grp_a"], credentials: credentials, slot: "hub-a", cache: cache, http: back, gate: gate,
+      now: t0.addingTimeInterval(HubLookup.retryWindow + 1))
+    XCTAssertEqual(found["grp_a"]?.name, "Kitchen")
+  }
+
+  func testASlowHubDoesNotHoldAGridLookupPastTheBound() async throws {
+    let hub = SlowHub()
+    let gate = HubLookupGate()
+    let started = Date()
+    let found = await GridLayoutRead.lookup(
+      ids: ["grp_a"], credentials: credentials, slot: "hub-a", cache: GridLayoutCache(directory: directory), http: hub, gate: gate, now: t0,
+      bound: 0.05)
+    XCTAssertTrue(found.isEmpty)
+    XCTAssertLessThan(Date().timeIntervalSince(started), 1)
+    XCTAssertTrue(gate.holds("grid:hub-a:grp_a", now: t0.addingTimeInterval(HubLookup.retryWindow - 1)))
   }
 
   func testTheListIsKeptAndFallsBackToTheLastOneOffline() async throws {

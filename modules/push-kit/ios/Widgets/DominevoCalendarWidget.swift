@@ -88,6 +88,12 @@ struct HubCalendarEntity: AppEntity {
     id = info.id
     name = info.name
   }
+
+  /// A pick the hub could not be asked about keeps its id, so a configuration is never silently emptied.
+  init(id: String) {
+    self.id = id
+    name = id
+  }
 }
 
 struct PhoneCalendarEntity: AppEntity {
@@ -111,10 +117,32 @@ enum CalendarCatalog {
   /// The calendars the picker offers: a hidden or disabled one is not.
   static func hub() async -> [CalendarInfo] { await allHub().filter(\.visible) }
 
-  /// The picked calendars, for a configuration's lookup: the list last read when it names them all, else the hub's.
-  static func hub(naming identifiers: [String]) async -> [CalendarInfo] {
-    if let held = CalendarStore.appGroup()?.load().heldCalendars(naming: identifiers) { return held.filter(\.visible) }
-    return await hub()
+  /// The picked calendars, for a configuration's lookup (`CalendarPickLookup`): the list last read when it names them all,
+  /// else one bounded read of the hub, whose outcome the process remembers. A pick the hub could not be asked about keeps
+  /// its id; one the hub's list does not hold, or hides, is not returned (as when the picker lists them).
+  static func picked(_ identifiers: [String]) async -> [HubCalendarEntity] {
+    let store = CalendarStore.appGroup()
+    let file = store?.load() ?? CalendarCacheFile()
+    let answer = await CalendarPickLookup.calendars(naming: identifiers, file: file, gate: .process) {
+      await readHub(store: store, slot: file.slot, trace: nil)
+    }
+    let known = Dictionary(answer.calendars.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    return identifiers.compactMap { id in
+      guard let info = known[id] else { return answer.complete ? nil : HubCalendarEntity(id: id) }
+      return info.visible ? HubCalendarEntity(info) : nil
+    }
+  }
+
+  /// The hub's calendars, kept in the store; nil when there is no credential or the hub did not answer.
+  private static func readHub(store: CalendarStore?, slot: String?, trace: String?) async -> [CalendarInfo]? {
+    guard let access = DesignHub.access(preferredSlot: slot, trace: trace) else { return nil }
+    let source = HubCalendarSource(credentials: access.credentials, calendar: .current, onCredentialRefused: access.onRefused)
+    let probe = await source.calendarsProbe()
+    DesignHub.log.info("calendar picker hub read", ["outcome": probe.outcome, "count": probe.calendars?.count ?? -1])
+    DesignHub.log.flush()
+    guard let fresh = probe.calendars else { return nil }
+    store?.update { var next = $0; next.calendars = fresh; next.calendarsUpdatedAt = Date(); return next }
+    return fresh
   }
 
   private static func allHub() async -> [CalendarInfo] {
@@ -123,16 +151,7 @@ enum CalendarCatalog {
     if store == nil { logPicker("calendar picker no app group") }
     let file = store?.load()
     if let file, file.slot == nil, file.calendars.isEmpty { logPicker("calendar picker file empty or unreadable") }
-    if let access = DesignHub.access(preferredSlot: file?.slot, trace: "calendar picker") {
-      let source = HubCalendarSource(credentials: access.credentials, calendar: .current, onCredentialRefused: access.onRefused)
-      let probe = await source.calendarsProbe()
-      DesignHub.log.info("calendar picker hub read", ["outcome": probe.outcome, "count": probe.calendars?.count ?? -1])
-      DesignHub.log.flush()
-      if let fresh = probe.calendars {
-        store?.update { var next = $0; next.calendars = fresh; next.calendarsUpdatedAt = Date(); return next }
-        return fresh
-      }
-    }
+    if let fresh = await readHub(store: store, slot: file?.slot, trace: "calendar picker") { return fresh }
     let cached = file?.calendars ?? []
     DesignHub.log.info("calendar picker cached fallback", ["count": cached.count, "hidden": cached.filter { !$0.visible }.count])
     DesignHub.log.flush()
@@ -149,7 +168,7 @@ enum CalendarCatalog {
 
 struct HubCalendarQuery: EntityQuery {
   func entities(for identifiers: [String]) async throws -> [HubCalendarEntity] {
-    await CalendarCatalog.hub(naming: identifiers).filter { identifiers.contains($0.id) }.map(HubCalendarEntity.init)
+    await CalendarCatalog.picked(identifiers)
   }
 
   func suggestedEntities() async throws -> [HubCalendarEntity] {

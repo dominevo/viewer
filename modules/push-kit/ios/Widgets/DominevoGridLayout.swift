@@ -87,12 +87,12 @@ enum GridLayoutHub {
     return layouts
   }
 
-  /// The grids `ids` name on `server`, by id: the cached ones when they hold them all, else the hub's list.
+  /// The grids `ids` name on `server` (the picks' own slot), by id: the cached ones when they hold them all, else one bounded
+  /// read of the hub's list, whose outcome the process remembers.
   static func lookup(ids: [String], server: String) async -> [String: SavedGrid] {
-    let (access, slot) = DevicePicker.context(server: server, trace: "layout lookup")
-    guard let slot else { return [:] }
     let layouts = await GridLayoutRead.lookup(
-      ids: ids, credentials: access?.credentials, slot: slot, cache: GridLayoutCache.appGroup(), http: URLSessionHTTP(), log: DesignHub.log)
+      ids: ids, credentials: DevicePicker.askingCredentials(slot: server, trace: "layout lookup"), slot: server,
+      cache: GridLayoutCache.appGroup(), http: URLSessionHTTP(), log: DesignHub.log, gate: .process)
     DesignHub.log.flush()
     return layouts
   }
