@@ -8,6 +8,7 @@ import WebKit
 /// original: a black stage, the media fitted inside it, system play/pause
 /// overlay supplied by the extension context.
 final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+  private static let speakerSide: CGFloat = 36
   /// The longest side of a still. An animated GIF is bounded by `GifDecodePlan` (frames, side, bytes).
   private static let maxPixels = 1024
   private static let gifQueue = DispatchQueue(label: "push-kit.gif-decode", qos: .userInitiated)
@@ -22,6 +23,10 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
   private var playerLayer: AVPlayerLayer?
   private var endObserver: NSObjectProtocol?
   private var webView: WKWebView?
+  /// The live view as low-latency HLS (planning#1359), instead of the page; never both, and never beside a clip's player.
+  private var hlsPlayer: LiveHlsPlayer?
+  /// The HLS live view's speaker, where the page draws its own: bottom left, shown from the first picture.
+  private var speaker: UIButton?
   private var liveOrigin: URL?
   private var liveLog: ((String) -> Void)?
   /// The timeline of the live open in progress (expand or tap, to first picture) and where its lines go (planning#1314).
@@ -131,8 +136,13 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
   /// The hub's watch-only live page, over the still image (when there is one)
   /// until the page has loaded. Non-persistent store: nothing the page keeps
   /// outlives the notification. A failed load leaves the still image visible.
+  ///
+  /// With `hls` the platform player opens that session in the same place instead (planning#1359), muted like the
+  /// page; any failure, or `LiveHls.firstPictureTimeout` without a picture, loads the page after all, once, on the
+  /// same timeline. `onHlsFallBack` is told the reason. Without `hls` nothing differs from the page alone.
   func showLive(
-    url: URL, stillFileURL: URL?, timeline open: LiveTimeline, log: @escaping (String) -> Void,
+    url: URL, stillFileURL: URL?, timeline open: LiveTimeline, hls: LiveHls.Target? = nil,
+    intent: LiveHls.Intent = .glance, onHlsFallBack: ((String) -> Void)? = nil, log: @escaping (String) -> Void,
     timing: @escaping (LiveTimeline.Line) -> Void
   ) {
     reset()
@@ -141,8 +151,29 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
     liveOrigin = url
     timingSink = timing
     timeline = open
-    mark("show-live")
+    if hls != nil { open.transport = "hls" }
+    mark("show-live", detail: hls == nil ? [:] : ["transport": "hls"])
     if let still = stillFileURL { imageView.image = MediaView.downsampled(still) }
+    guard let hls else { return loadLivePage(url) }
+    let player = LiveHlsPlayer(
+      target: hls, intent: intent, stage: self,
+      mark: { [weak self] step, detail in self?.mark(step, detail: detail) },
+      log: log,
+      onPicture: { [weak self] in self?.showSpeaker() },
+      onFallBack: { [weak self] reason in
+        guard let self, self.kind == .live else { return }
+        self.hlsPlayer = nil
+        self.removeSpeaker()
+        self.setAudioSession(active: false)
+        self.timeline?.transport = "webrtc"
+        onHlsFallBack?(reason)
+        self.loadLivePage(url)
+      })
+    hlsPlayer = player
+    player.start()
+  }
+
+  private func loadLivePage(_ url: URL) {
     let configuration = WKWebViewConfiguration()
     configuration.websiteDataStore = .nonPersistent()
     configuration.allowsInlineMediaPlayback = true
@@ -163,6 +194,43 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
     addSubview(web)
     webView = web
     web.load(URLRequest(url: url))
+  }
+
+  private func showSpeaker() {
+    let button = UIButton(type: .system)
+    button.tintColor = .white
+    button.backgroundColor = UIColor.black.withAlphaComponent(0.55)
+    button.layer.cornerRadius = MediaView.speakerSide / 2
+    button.addTarget(self, action: #selector(toggleHlsSound), for: .touchUpInside)
+    addSubview(button)
+    speaker = button
+    refreshSpeaker()
+    setNeedsLayout()
+  }
+
+  private func removeSpeaker() {
+    speaker?.removeFromSuperview()
+    speaker = nil
+  }
+
+  private func refreshSpeaker() {
+    let muted = hlsPlayer?.isMuted ?? true
+    speaker?.setImage(UIImage(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill"), for: .normal)
+  }
+
+  /// The same order as the page's speaker: the session is taken before the sound starts, and no route means no
+  /// unmute; a mute releases the session after the player went silent.
+  @objc private func toggleHlsSound() {
+    guard kind == .live, let player = hlsPlayer else { return }
+    if player.isMuted {
+      guard setAudioSession(active: true) else { return }
+      player.setMuted(false)
+    } else {
+      player.setMuted(true)
+      setAudioSession(active: false)
+    }
+    liveLog?("live hls sound \(player.isMuted ? "muted" : "unmuted")")
+    refreshSpeaker()
   }
 
   /// A black stage with a spinner, over `posterFileURL` when there is one: the file is on its way.
@@ -397,6 +465,9 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
   override func layoutSubviews() {
     super.layoutSubviews()
     playerLayer?.frame = bounds
+    hlsPlayer?.layout(bounds)
+    let side = MediaView.speakerSide
+    speaker?.frame = CGRect(x: 8, y: bounds.height - side - 8, width: side, height: side)
     controls?.frame = CGRect(x: 0, y: bounds.height - 44, width: bounds.width, height: 44)
     if notice.superview != nil {
       let size = notice.sizeThatFits(CGSize(width: bounds.width - 16, height: 24))
@@ -425,6 +496,10 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
     controls?.detach()
     controls?.removeFromSuperview()
     controls = nil
+    // Before the timeline is let go: closing writes no line, and the session is closed whatever the open reached.
+    hlsPlayer?.stop()
+    hlsPlayer = nil
+    removeSpeaker()
     if let open = timeline, let sink = timingSink, let line = open.abandon(at: Date()) { sink(line) }
     timeline = nil
     timingSink = nil

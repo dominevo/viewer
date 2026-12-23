@@ -3,7 +3,9 @@ import Foundation
 /// One live open, timed from the notification expand, or from the tap when live starts on a tap (planning#1314). Pure: the clock is passed in, so a spec drives it.
 ///
 /// The extension marks its own steps (the grant exchange, the web view's navigation) and merges what the live page
-/// posts to `dominevoLiveTiming` (offer, answer, ICE, first picture). Each mark is one `step` line; the open ends in
+/// posts to `dominevoLiveTiming` (offer, answer, ICE, first picture). An HLS open (planning#1359) marks its own on the
+/// same line: `hls-session-start`, `hls-session-end`, `hls-playlist`, `hls-first-part`, then the same `first-frame`,
+/// and `hls-fallback` with its reason when it gave way to the page. Each mark is one `step` line; the open ends in
 /// ONE `summary` line, with the first time of every step and the longest gap between two of them, so the operator
 /// reads where the time went. Lines carry step names, millisecond counts and candidate types: never a URL or a token.
 public final class LiveTimeline {
@@ -52,6 +54,9 @@ public final class LiveTimeline {
   private var finished = false
   /// `wifi`, `cellular`, `wired`, `other` or `offline`; set by the extension when its path monitor has answered.
   public var network: String?
+  /// `hls` or `webrtc`, set only for an open the hub offered HLS for (planning#1359): what played, or was last tried.
+  /// An open that was never offered HLS names none, as before.
+  public var transport: String?
 
   /// An open timed from the tap alone (the expand moment is unknown).
   public init(tapAt: Date, deviceId: Int? = nil) {
@@ -124,9 +129,15 @@ public final class LiveTimeline {
     if let tapAt, expandKnown { metadata["t_expand_to_tap"] = String(Int((tapAt.timeIntervalSince(expandAt) * 1000).rounded())) }
     metadata["origin"] = tapAt == nil ? "expand" : "tap"
     if let network { metadata["network"] = network }
+    if let transport { metadata["transport"] = transport }
     if let lastStep { metadata["lastStep"] = lastStep }
     if let start = firsts.first(where: { $0.step == "pass-start" }), let end = firsts.first(where: { $0.step == "pass-end" }) {
       metadata["pass_ms"] = String(max(0, Int((end.at.timeIntervalSince(start.at) * 1000).rounded())))
+    }
+    if let start = firsts.first(where: { $0.step == "hls-session-start" }),
+      let end = firsts.first(where: { $0.step == "hls-session-end" })
+    {
+      metadata["hls_session_ms"] = String(max(0, Int((end.at.timeIntervalSince(start.at) * 1000).rounded())))
     }
     metadata["failures"] = String(counts["failure", default: 0])
     metadata["retries"] = String(counts["retry", default: 0])

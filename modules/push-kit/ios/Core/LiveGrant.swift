@@ -3,7 +3,8 @@ import Foundation
 /// A LIVE_GRANT attachment: the hub path `live/<dlv>` the phone GETs, with its device credential,
 /// to be given a view-only live page (planning#1439). The hub answers a stateless token of ONE camera (600 s,
 /// `{deviceId, talk, token, expiresAt, embedUrl, hubBase}`), so a repeat within the window is harmless and nothing
-/// here is single-use; the token is never logged.
+/// here is single-use; the token is never logged. A rule whose live transport is HLS adds `liveTransport: "hls"`
+/// and `hls: {sessionPath, profile}` (`LiveHls`); the page is in the answer either way, as the fallback.
 public enum LiveGrant {
   /// The media type of the attachment; its value is the relative hub path.
   public static let mediaType = "LIVE_GRANT"
@@ -54,12 +55,15 @@ public enum LiveGrant {
     public let refusal: HubRefusal?
     /// The pass came from the keychain: no exchange happened (the open timeline names its source).
     public let fromCache: Bool
+    /// What the answer asked the live pane to play: the page, or the HLS session it offered.
+    public let transport: LiveHls.Decision
 
     public init(
       liveURL: URL?, failure: Failure?, logLine: String, pass: LivePass? = nil, warning: String? = nil,
-      refusal: HubRefusal? = nil, fromCache: Bool = false
+      refusal: HubRefusal? = nil, fromCache: Bool = false, transport: LiveHls.Decision = .page(skipped: nil)
     ) {
       self.fromCache = fromCache
+      self.transport = transport
       self.refusal = refusal
       self.liveURL = liveURL
       self.failure = failure
@@ -72,7 +76,8 @@ public enum LiveGrant {
     static func cached(_ pass: LivePass) -> Outcome {
       Outcome(
         liveURL: LiveGrant.liveURL(for: Session(embedURL: pass.embedURL, shareToken: pass.shareToken)),
-        failure: nil, logLine: "live pass from cache", pass: pass, fromCache: true)
+        failure: nil, logLine: "live pass from cache", pass: pass, fromCache: true,
+        transport: pass.hls.map { .hls($0) } ?? .page(skipped: nil))
     }
   }
 
@@ -86,8 +91,24 @@ public enum LiveGrant {
     let expiresAt: Double?
     let hubBase: String?
     let deviceId: Int?
+    let liveTransport: String?
+    let hls: Hls?
 
-    enum CodingKeys: String, CodingKey { case embedUrl, token, expiresAt, hubBase, deviceId }
+    /// Every field optional: an offer that is not whole is judged by `LiveHls.decision`, never a failed body.
+    struct Hls: Decodable {
+      let sessionPath: String?
+      let profile: String?
+
+      enum CodingKeys: String, CodingKey { case sessionPath, profile }
+
+      init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        sessionPath = try? c.decode(String.self, forKey: .sessionPath)
+        profile = try? c.decode(String.self, forKey: .profile)
+      }
+    }
+
+    enum CodingKeys: String, CodingKey { case embedUrl, token, expiresAt, hubBase, deviceId, liveTransport, hls }
 
     init(from decoder: Decoder) throws {
       let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -96,6 +117,8 @@ public enum LiveGrant {
       expiresAt = try? c.decode(Double.self, forKey: .expiresAt)
       hubBase = try? c.decode(String.self, forKey: .hubBase)
       deviceId = try? c.decode(Int.self, forKey: .deviceId)
+      liveTransport = try? c.decode(String.self, forKey: .liveTransport)
+      hls = try? c.decode(Hls.self, forKey: .hls)
     }
   }
 
@@ -152,19 +175,25 @@ public enum LiveGrant {
         let url = liveURL(for: Session(embedURL: embed, shareToken: token))
       {
         let hub = trustedHubBase(body?.hubBase, embed: url)
+        let transport = LiveHls.decision(
+          liveTransport: body?.liveTransport, sessionPath: body?.hls?.sessionPath, profile: body?.hls?.profile,
+          deviceId: body?.deviceId)
+        var offer: LiveHls.Offer?
+        if case .hls(let found) = transport { offer = found }
         let pass = hub.flatMap { hub in
           body?.deviceId.map { id in
             LivePass(
               shareToken: token, embedURL: embed,
               expiresAt: body?.expiresAt.map { Date(timeIntervalSince1970: $0 / 1000) }
                 ?? now.addingTimeInterval(defaultLifetime),
-              hubBase: hub, deviceID: id)
+              hubBase: hub, deviceID: id, hls: offer)
           }
         }
         let offOrigin = body?.hubBase != nil && hub == nil
         return Outcome(
           liveURL: url, failure: nil, logLine: "live grant exchanged: status=200", pass: pass,
-          warning: offOrigin ? "live grant: hub origin is not the live page's; controls off" : nil)
+          warning: offOrigin ? "live grant: hub origin is not the live page's; controls off" : nil,
+          transport: transport)
       }
       return Outcome(liveURL: nil, failure: .unavailable, logLine: "live grant exchange: status=200 error=bad-body")
     }

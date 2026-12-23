@@ -10,6 +10,20 @@ public struct LivePass: Codable, Equatable {
   public let hubBase: URL
   /// The camera the token is scoped to.
   public let deviceID: Int
+  /// The low-latency HLS session the same answer offered (planning#1359); nil for a rule that plays the live page,
+  /// and for a pass written by a build that did not know it.
+  public let hls: LiveHls.Offer?
+
+  public init(
+    shareToken: String, embedURL: String, expiresAt: Date, hubBase: URL, deviceID: Int, hls: LiveHls.Offer? = nil
+  ) {
+    self.shareToken = shareToken
+    self.embedURL = embedURL
+    self.expiresAt = expiresAt
+    self.hubBase = hubBase
+    self.deviceID = deviceID
+    self.hls = hls
+  }
 
   /// A token this close to its end is treated as gone: the call would race the expiry.
   public static let margin: TimeInterval = 5

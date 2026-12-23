@@ -76,6 +76,51 @@ final class LiveGrantTests: XCTestCase {
     XCTAssertEqual(LiveGrant.outcome(for: response(200, old)).failure, .unavailable)
   }
 
+  private func liveAnswer(_ extra: String) -> String {
+    #"{"deviceId":101,"talk":false,"token":"LIVE-TOKEN","expiresAt":1797069600000,"embedUrl":"https://hub.example.com/viewer/dominevo/embed/index.html?devices=101","hubBase":"https://hub.example.com"\#(extra)}"#
+  }
+
+  func testAnHlsAnswerCarriesItsOfferOnTheOutcomeAndThePassAndKeepsThePage() {
+    let offer = LiveHls.Offer(sessionPath: "/addon/stream-broker/live-hls/101/session", profile: "low")
+    let out = LiveGrant.outcome(
+      for: response(200, liveAnswer(#","liveTransport":"hls","hls":{"sessionPath":"/addon/stream-broker/live-hls/101/session","profile":"low"}"#)))
+    XCTAssertEqual(out.transport, .hls(offer))
+    XCTAssertEqual(out.pass?.hls, offer)
+    XCTAssertEqual(out.liveURL?.fragment, "t=LIVE-TOKEN")
+    // A second look answers from the keychain: the offer is still there.
+    XCTAssertEqual(LiveGrant.Outcome.cached(try! XCTUnwrap(out.pass)).transport, .hls(offer))
+  }
+
+  func testAnAnswerWithoutHlsIsExactlyTodaysOutcome() {
+    for extra in ["", #","liveTransport":"webrtc""#] {
+      let out = LiveGrant.outcome(for: response(200, liveAnswer(extra)))
+      XCTAssertEqual(out.transport, .page(skipped: nil), extra)
+      XCTAssertNil(out.pass?.hls)
+      XCTAssertEqual(out.liveURL?.fragment, "t=LIVE-TOKEN")
+      XCTAssertEqual(out.logLine, "live grant exchanged: status=200")
+    }
+  }
+
+  func testAnHlsAnswerThatCannotBeFollowedStillOpensThePageAndSaysWhy() {
+    let foreign = LiveGrant.outcome(
+      for: response(200, liveAnswer(#","liveTransport":"hls","hls":{"sessionPath":"/addon/stream-broker/live-hls/999/session","profile":"low"}"#)))
+    XCTAssertEqual(foreign.transport, .page(skipped: "bad-offer"))
+    XCTAssertNil(foreign.pass?.hls)
+    XCTAssertNotNil(foreign.liveURL)
+    let shapeless = LiveGrant.outcome(for: response(200, liveAnswer(#","liveTransport":"hls","hls":7"#)))
+    XCTAssertEqual(shapeless.transport, .page(skipped: "bad-offer"))
+    XCTAssertNotNil(shapeless.liveURL)
+  }
+
+  func testAPassWrittenBeforeHlsExistedStillReads() throws {
+    let old = #"{"shareToken":"T","embedURL":"https://hub.example.com/e","expiresAt":2000,"hubBase":"https://hub.example.com","deviceID":101}"#
+    let decoder = JSONDecoder()
+    decoder.dateDecodingStrategy = .secondsSince1970
+    let pass = try decoder.decode(LivePass.self, from: Data(old.utf8))
+    XCTAssertNil(pass.hls)
+    XCTAssertEqual(LiveGrant.Outcome.cached(pass).transport, .page(skipped: nil))
+  }
+
   func test200BuildsFragmentUrl() {
     let out = LiveGrant.outcome(
       for: response(200, #"{"embedUrl":"https://hub.example.com/embed/live?cam=1","token":"a b/c+d","expiresAt":1797069600000}"#))

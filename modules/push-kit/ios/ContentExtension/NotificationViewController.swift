@@ -72,6 +72,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private var openAttached = false
   /// The live pane was asked for (tap, or the live tile is the default): only then is an unfinished open reported.
   private var liveRequested = false
+  /// The HLS live view of this notification already gave way to the page: it is not tried again until another is shown.
+  private var hlsFellBack = false
   private var networkLabel: String?
   private let networkProbe = NetworkPathProbe()
   /// The hub slot that sent the notification on screen: the icon picks of THAT hub are the ones that apply.
@@ -343,6 +345,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     abandonOpen()
     expandAt = Date()
     liveTapAt = nil
+    hlsFellBack = false
     notificationID = id
     var attachment: (url: URL, kind: AttachmentPolicy.MediaKind)?
     if let first = content.attachments.first, first.url.startAccessingSecurityScopedResource() {
@@ -599,14 +602,27 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
 
   /// The live pane with its open timeline (planning#1314): timed from the tap, every step written to the log and
   /// the summary, and each failure, flushed at once because the process may be suspended right after.
-  private func showLive(_ url: URL, poster: URL?) {
+  ///
+  /// `outcome` is the exchange answer the page came from: when it offered an HLS session the platform player opens
+  /// that instead (planning#1359), and the page is what it falls back to. A plain LIVE page has no answer and no HLS.
+  private func showLive(_ url: URL, poster: URL?, outcome: LiveGrant.Outcome? = nil) {
     // A live view shown again is a new open: the old one ends where it was.
     if openAttached { abandonOpen() }
     let open = liveOpen()
     openAttached = true
     liveRequested = true
+    var hls: LiveHls.Target?
+    switch LiveHls.route(outcome?.transport ?? .page(skipped: nil), pass: outcome?.pass, fellBack: hlsFellBack) {
+    case .hls(let target): hls = target
+    case .page(let skipped?):
+      var metadata: [String: Any] = ["reason": skipped]
+      if let device = deliveryDeviceId { metadata["deviceId"] = device }
+      log.info("live hls offered but not used", metadata)
+    case .page(nil): break
+    }
     mediaView.showLive(
-      url: url, stillFileURL: poster, timeline: open,
+      url: url, stillFileURL: poster, timeline: open, hls: hls, intent: liveTapAt == nil ? .glance : .play,
+      onHlsFallBack: { [weak self] _ in self?.hlsFellBack = true },
       log: { [log] message in log.warning(message) },
       timing: { [weak self] line in self?.emit(line) })
   }
@@ -678,7 +694,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         if let live = outcome.liveURL {
           // The viewer chose another tile while the exchange ran: the live view waits for the next tap.
           guard MediaTileModel.liveAnswerIsShown(selected: self.session?.selectedID) else { return }
-          self.showLive(live, poster: self.posterFile())
+          self.showLive(live, poster: self.posterFile(), outcome: outcome)
           self.refreshSize()
         } else if let failure = outcome.failure, announceFailure, MediaTileModel.liveAnswerIsShown(selected: self.session?.selectedID) {
           // A failure of a live view the pane no longer shows is not written over what took its place.
