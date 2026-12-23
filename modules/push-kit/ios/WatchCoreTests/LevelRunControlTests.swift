@@ -134,6 +134,16 @@ final class LevelRunControlTests: XCTestCase {
     XCTAssertEqual(try body(hub.requests[1])["value"] as? String, "toggle")
   }
 
+  func testAnOscillationStepOfAnyCountButOneNotchIsRefusedNotClamped() async {
+    let hub = FakeHub([ok, ok, ok])
+    for count in [0, 2, -3] {
+      let command = WidgetCommand(ref: .device(104), action: "control:fan.oscillation.horizontal.to", operand: .step(count), slot: Self.hub)
+      let outcome = await run(command, hub: hub)
+      XCTAssertEqual(outcome, .needsApp, "step \(count)")
+    }
+    XCTAssertTrue(hub.requests.isEmpty)
+  }
+
   func testAnActionRefForAControlIsNotRun() async {
     let hub = FakeHub([ok])
     let command = WidgetCommand(ref: .action("7"), action: "control:cover.open", slot: Self.hub)

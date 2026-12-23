@@ -11,6 +11,8 @@ import {
   gatesOpen,
   operandValue,
   parseWireControl,
+  usesTileBinds,
+  warnOnce,
   tileFlag,
   tileText,
   type WireButton,
@@ -184,8 +186,14 @@ function wireStepper(
 ): StepperView | null {
   const minus = wireButtonAction(control.minus, id, tile, priority)
   const plus = wireButtonAction(control.plus, id, tile, priority)
-  if (minus.effect.kind !== 'control' || plus.effect.kind !== 'control') return null
-  if (minus.effect.controlId !== plus.effect.controlId) return null
+  if (minus.effect.kind !== 'control' || plus.effect.kind !== 'control') {
+    warnOnce(`stepper:${id}:command`, 'a stepper control is not drawn: a step has no control command', { control: id })
+    return null
+  }
+  if (minus.effect.controlId !== plus.effect.controlId) {
+    warnOnce(`stepper:${id}:split`, 'a stepper control is not drawn: minus and plus name different controls', { control: id })
+    return null
+  }
   const text = control.valueBind === undefined ? control.value : (tileText(tile, control.valueBind) ?? PLACEHOLDER)
   return {
     id,
@@ -214,6 +222,11 @@ export function resolveRow(spec: RowSpec, data: LevelRowData, name: string | nul
     const control = key === null ? undefined : data.controls[key]
     if (key === null || control === undefined) continue
     const wire = parseWireControl(control)
+    if (wire === null && (control.kind === 'buttons' || control.kind === 'stepper')) {
+      warnOnce(`control:${key}`, 'a control of the hub is not drawn: it does not read as a buttons or stepper control', { control: key })
+    }
+    // A buttons or stepper control with none of the fields this contract added is not the Row's: it draws as it always did.
+    if (wire !== null && !usesTileBinds(wire)) continue
     if (wire?.kind === 'buttons') {
       actions.push(...wire.buttons.map((button) => wireButtonAction(button, key, tile, action.priority)))
     } else if (wire?.kind === 'stepper') {

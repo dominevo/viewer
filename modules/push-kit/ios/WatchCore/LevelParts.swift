@@ -86,6 +86,14 @@ extension WidgetNode {
     }
   }
 
+  /// The `showIf` flag of a container, when it has one.
+  var gate: String? {
+    switch untagged {
+    case .stack(_, _, _, let box, _), .grid(_, _, let box, _): return box.showIf
+    default: return nil
+    }
+  }
+
   var literalText: String? {
     if case .text(let text?, _, _) = untagged { return text }
     return nil
@@ -119,7 +127,13 @@ extension LevelParts {
   private static func isExtra(_ node: WidgetNode) -> Bool {
     switch node.untagged {
     case .controls: return true
-    case .stack: return node.walk.contains { if case .controls = $0 { return true } else { return false } }
+    case .stack(.row, _, _, _, _): return node.walk.contains { if case .controls = $0 { return true } else { return false } }
+    // A column is an extra only when it holds controls AND a box gated by `showIf` (a fan's oscillation axes, whose groups come
+    // and go with the tile). Any other column with controls in it keeps the layout it had.
+    case .stack(.column, _, _, _, _):
+      let walked = node.walk
+      return walked.contains { if case .controls = $0 { return true } else { return false } }
+        && walked.contains { $0.gate != nil }
     default: return false
     }
   }

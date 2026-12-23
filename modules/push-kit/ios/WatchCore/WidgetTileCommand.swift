@@ -97,6 +97,8 @@ public enum WidgetTileCommand {
       // pick the angle from the limits as they are now). For any other control the value is absolute: a step would be read as
       // that number, so it has nothing to start from here and is left to the app.
       guard stepIsIntent(controlId) else { return drop("step-without-value", .needsApp) }
+      // The hub reads -1 / +1 as "one notch"; any other count is no intent it knows, so it is refused, never clamped.
+      guard count == -1 || count == 1 else { return drop("step-not-one-notch", .needsApp) }
       value = .number(Double(count))
     }
     guard

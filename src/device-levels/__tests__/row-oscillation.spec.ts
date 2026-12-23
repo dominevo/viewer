@@ -11,6 +11,7 @@ import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import '../../app/i18n.js'
+import { log } from '../../lib/logger.js'
 import { FIXTURE_DESIGNS, FIXTURE_TILES, KITCHEN_ID, type DesignFixture } from '../fixtures/row-fixtures.js'
 import { resolveRow } from '../row-resolve.js'
 import { parseRowDesign } from '../row-spec.js'
@@ -68,7 +69,7 @@ const switches: unknown = {
   })),
 }
 
-const noCommand: unknown = { kind: 'buttons', buttons: [{ id: 'idle', icon: 'move-vertical' }] }
+const noCommand: unknown = { kind: 'buttons', buttons: [{ id: 'idle', icon: 'move-vertical', selectedBind: 'tile.oscillation.on' }] }
 
 const gated = (showIf: string, bind: string): WidgetNode => ({
   kind: 'column',
@@ -222,5 +223,69 @@ describe('a mounted Row', () => {
     await screen.findByTestId(`device-row-${KITCHEN_ID}`)
     expect(screen.queryByTestId(`device-row-stepper-${KITCHEN_ID}`)).toBeNull()
     expect(nodeOf(`device-row-action-${KITCHEN_ID}-fan.oscillation.vertical`).getAttribute('aria-selected')).not.toBe('true')
+  })
+})
+
+describe('a Row design without the new fields', () => {
+  const plainButtons: unknown = {
+    kind: 'buttons',
+    buttons: [
+      { id: 'open', icon: 'arrow-up', command: { ref: REF, action: 'control:cover.open' } },
+      { id: 'stop', icon: 'square', command: { ref: REF, action: 'control:cover.stop' } },
+    ],
+  }
+  const plainStepper: unknown = {
+    kind: 'stepper',
+    minus: { id: 'm', icon: 'minus', command: { ref: REF, action: 'control:level', operand: { kind: 'step', value: -1 } } },
+    value: '3',
+    plus: { id: 'p', icon: 'plus', command: { ref: REF, action: 'control:level', operand: { kind: 'step', value: 1 } } },
+  }
+
+  it('draws no action from a cover or a switch buttons control that carries none of them', () => {
+    const view = viewOf(fanFixture(plainButtons), fanTile({ horizontal: AXIS }))
+    expect(view.actions.map((a) => a.id)).toEqual(['turnOff'])
+  })
+
+  it('draws no stepper from a stepper control that carries none of them', () => {
+    const fixture = fanFixture()
+    const plain = { ...fixture, controls: { ...fixture.controls, 'osc.from': asControl(plainStepper) } }
+    expect(viewOf(plain, fanTile({ horizontal: AXIS })).stepper).toBeNull()
+  })
+})
+
+describe('a bind the row cannot read', () => {
+  it('leaves a showIf outside tile. drawn, says so once, while a missing tile. flag still hides', () => {
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => undefined)
+    const fixture = fanFixture(switches, 'device.unreadable.flag')
+    expect(viewOf(fixture, fanTile(undefined)).state.length).toBeGreaterThan(0)
+    expect(viewOf(fixture, fanTile({ on: false })).state.length).toBeGreaterThan(0)
+    const said = warn.mock.calls.filter((c) => JSON.stringify(c).includes('device.unreadable.flag'))
+    expect(said).toHaveLength(1)
+    expect(viewOf(fanFixture(switches, 'tile.oscillation.on'), fanTile(undefined)).state).toEqual([])
+    warn.mockRestore()
+  })
+})
+
+describe('a stepper that is not drawn', () => {
+  it('says why, once, when minus and plus name different controls or carry no command', () => {
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => undefined)
+    const wire = JSON.parse(JSON.stringify(fromStepper))
+    const split = JSON.parse(JSON.stringify(wire))
+    split.plus.command.action = 'control:fan.oscillation.vertical.from'
+    const bare = JSON.parse(JSON.stringify(wire))
+    delete bare.minus.command
+    for (const [name, control] of [
+      ['split', split],
+      ['bare', bare],
+    ] as const) {
+      const base = fanFixture()
+      const fixture = { ...base, controls: { ...base.controls, 'osc.from': asControl(control) } }
+      expect(viewOf(fixture, fanTile({ horizontal: AXIS })).stepper).toBeNull()
+      viewOf(fixture, fanTile({ horizontal: AXIS }))
+    }
+    const said = warn.mock.calls.map((c) => String(c[1]))
+    expect(said.filter((m) => m.includes('different controls'))).toHaveLength(1)
+    expect(said.filter((m) => m.includes('no control command'))).toHaveLength(1)
+    warn.mockRestore()
   })
 })

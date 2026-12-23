@@ -12,13 +12,13 @@ final class LevelOscillationTests: XCTestCase {
   /// The fixture's device. `largeAsMedium` puts the design's Large tree (the axis blocks, with their `showIf` groups) where the
   /// Medium cell reads its tree, so the level cell is what draws it.
   static func fan(
-    largeAsMedium: Bool = false, tagGatedGroups: Bool = false, slot: String? = hub, file: StaticString = #filePath, editTile: (inout [String: Any]) -> Void = { _ in }
+    largeAsMedium: Bool = false, tagGatedGroups: Bool = false, ungated: Bool = false, slot: String? = hub, file: StaticString = #filePath, editTile: (inout [String: Any]) -> Void = { _ in }
   ) throws -> LevelDevice {
     let url = URL(fileURLWithPath: "\(file)").deletingLastPathComponent().deletingLastPathComponent()
       .appendingPathComponent("Tests/Fixtures/levels/fan-oscillation.json")
     var root = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
     if var design = root["design"] as? [String: Any], var sizes = design["sizes"] as? [String: Any], largeAsMedium {
-      sizes["m"] = tagGatedGroups ? Self.tagged(sizes["l"]) : sizes["l"]
+      sizes["m"] = tagGatedGroups ? Self.tagged(sizes["l"]) : ungated ? Self.ungated(sizes["l"]) : sizes["l"]
       design["sizes"] = sizes
       root["design"] = design
     }
@@ -42,6 +42,14 @@ final class LevelOscillationTests: XCTestCase {
       return dict
     }
     return node
+  }
+
+  /// The same tree with every `showIf` removed: a column with controls and no gated box in it.
+  private static func ungated(_ node: Any?) -> Any? {
+    guard var dict = node as? [String: Any] else { return node }
+    dict.removeValue(forKey: "showIf")
+    if let children = dict["children"] as? [Any] { dict["children"] = children.map { ungated($0) ?? $0 } }
+    return dict
   }
 
   private func draw(_ device: LevelDevice, _ cell: LevelCell = .mediumFull) -> WidgetDraw {
@@ -117,6 +125,25 @@ final class LevelOscillationTests: XCTestCase {
     XCTAssertEqual(shown.filter { $0 == "Angle" }.count, 1)
     let none = try Self.fan(largeAsMedium: true, tagGatedGroups: true) { $0.removeValue(forKey: "oscillation") }
     XCTAssertEqual(texts(draw(none)).filter { ["From", "To", "Angle"].contains($0) }, [])
+  }
+
+  func testAColumnWithControlsAndNoGatedBoxIsNotAnExtraAsBefore() throws {
+    let shown = texts(draw(try Self.fan(largeAsMedium: true, ungated: true)))
+    XCTAssertEqual(shown.filter { ["From", "To", "Angle"].contains($0) }, [], "only a column holding a gated box joins the extras")
+    XCTAssertEqual(texts(draw(try Self.fan(largeAsMedium: true))).filter { $0 == "From" }.count, 1)
+  }
+
+  /// A tree that uses none of the new fields: tagged and untagged nodes are shown and resolve alike, and a tagged node with no
+  /// `showIf` is shown whatever the data.
+  func testATreeWithoutShowIfDrawsTaggedAndUntaggedNodesAlike() throws {
+    let device = try Self.fan()
+    let interpreter = WidgetInterpreter(design: device.design, data: LevelData.data(device), locale: Locale(identifier: "en_US"), languages: ["en"])
+    let plain = WidgetNode.stack(axis: .column, space: .none, align: .start, box: WidgetBox(), children: [.text(text: "a", bind: nil, style: WidgetTextStyle())])
+    let tagged = WidgetNode.tagged(WidgetNodeMeta(priority: 1, keep: false, slot: nil), plain)
+    XCTAssertTrue(interpreter.shown(plain, item: nil))
+    XCTAssertTrue(interpreter.shown(tagged, item: nil))
+    XCTAssertEqual(interpreter.resolve(tagged, item: nil), interpreter.resolve(plain, item: nil))
+    XCTAssertEqual(try XCTUnwrap(tagged.visible(interpreter)).walk.count, tagged.walk.count)
   }
 
   func testAFlagThatReadsNothingHidesTheBoxAsFalseDoes() throws {
