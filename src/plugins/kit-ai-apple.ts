@@ -1,0 +1,304 @@
+/**
+ * kit-ai-apple — the two device engines of an Apple device: the system language model and the system translation
+ * engine (planning#1520). Neither is registered anywhere yet; nothing here is exported from the kit.
+ *
+ * - Without the module (Android, web, an older binary), without the function a verb needs, or with a module of
+ *   another protocol version, an engine answers `unavailable: not-supported` and a run answers the same. Nothing
+ *   throws.
+ * - `status()` is the cell of `kit-ai-apple-status.ts`: written only by a read of the system, never by a run.
+ * - A run's promise never rejects and settles when the native call does, also after a cancel: the runner keeps a
+ *   one-at-a-time engine taken until then.
+ * - Every answer is parsed by `kit-ai-apple-wire.ts`. A failure is one code word of the module.
+ * - The schema of `structured` crosses the bridge as JSON text. The native side maps it onto the system's guided
+ *   generation and REFUSES a construct it cannot map; it never drops one.
+ */
+import { optionalModule } from '../device-cert/optional-module.js'
+import type { DominevoAppleAiNative, DominevoAppleAiSubscription } from '../../modules/dominevo-apple-ai/src/index.js'
+import type {
+  AiDeviceEngine,
+  AiDeviceEngineStatus,
+  AiEngineOutcome,
+  AiEngineRun,
+  AiEngineTextRequest,
+  AiModelRuns,
+  AiTranslatorRuns,
+} from './kit-ai-engine.js'
+import { createAppleStatusCell, type AppleStatusCell } from './kit-ai-apple-status.js'
+import {
+  APPLE_AI_PROTOCOL,
+  cutAppleText,
+  parseAppleFailure,
+  parseAppleModelStatus,
+  parseAppleRunText,
+  parseAppleText,
+  parseAppleTranslations,
+  parseAppleTranslatorStatus,
+  parseAppleValue,
+  type AppleParsed,
+} from './kit-ai-apple-wire.js'
+import type { AiFailure, AiLimits } from './kit-ai-types.js'
+
+/** What the owner of an engine does besides running it. */
+export interface AppleAiEngineControls {
+  /** Asks the system for the status again. Never rejects. */
+  refresh(): Promise<void>
+  /** Called after `status()` changed. Returns the way to stop. */
+  subscribe(listener: () => void): () => void
+  /** Stops listening to the system. The engine keeps answering its last status. */
+  dispose(): void
+}
+export type AppleAiEngine<TSchema> = AiDeviceEngine<TSchema> & AppleAiEngineControls
+
+const ERROR: AiFailure = { status: 'error' }
+const ABSENT: AiFailure = { status: 'unavailable', reason: 'not-supported' }
+
+const settled = <T>(outcome: AiEngineOutcome<T>): AiEngineRun<T> => ({ result: Promise.resolve(outcome), cancel: () => undefined })
+
+let runs = 0
+/** Unique in this process, also across two engines and a reload that kept the native side alive. */
+function nextRunId(): string {
+  runs += 1
+  return `${Date.now().toString(36)}-${runs.toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+}
+
+/** The module when it speaks the protocol this adapter reads; otherwise there is no module. */
+function usable(native: DominevoAppleAiNative | null): DominevoAppleAiNative | null {
+  return native !== null && native.protocolVersion === APPLE_AI_PROTOCOL ? native : null
+}
+
+function listen(native: DominevoAppleAiNative | null, event: string, listener: (body: unknown) => void): DominevoAppleAiSubscription | null {
+  if (typeof native?.addListener !== 'function') return null
+  try {
+    return native.addListener(event, listener)
+  } catch {
+    return null
+  }
+}
+
+const limitsOf = (status: AiDeviceEngineStatus): AiLimits | null => (status.state === 'ready' ? status.limits : null)
+
+interface Started {
+  readonly runId: string
+  readonly answer: Promise<unknown>
+}
+
+interface EngineCore {
+  readonly cell: AppleStatusCell
+  readonly controls: AppleAiEngineControls
+  /** One run: the native call, its answer parsed, the cancel sent at most once. */
+  run<T>(start: (runId: string) => Promise<unknown>, parse: (wire: unknown) => AppleParsed<T>, onStart?: (runId: string) => void, onEnd?: (runId: string) => void): AiEngineRun<T>
+  /** A listener the engine drops on `dispose`. */
+  hold(subscription: DominevoAppleAiSubscription | null): void
+}
+
+function createCore(native: DominevoAppleAiNative | null, cell: AppleStatusCell): EngineCore {
+  const held: DominevoAppleAiSubscription[] = []
+  const hold = (subscription: DominevoAppleAiSubscription | null): void => {
+    if (subscription !== null) held.push(subscription)
+  }
+  // The system's availability moved, or the app came back from the settings: read again.
+  hold(listen(native, 'onStatusMayHaveChanged', () => void cell.refresh()))
+  void cell.refresh()
+
+  const begin = (start: (runId: string) => Promise<unknown>, onStart?: (runId: string) => void, onEnd?: (runId: string) => void): Started | null => {
+    const runId = nextRunId()
+    try {
+      onStart?.(runId)
+      // `Promise.resolve`: a native function of another build may answer something that is not a promise.
+      return { runId, answer: Promise.resolve(start(runId)) }
+    } catch {
+      onEnd?.(runId)
+      return null
+    }
+  }
+
+  return {
+    cell,
+    hold,
+    controls: {
+      refresh: () => cell.refresh(),
+      subscribe: (listener) => cell.subscribe(listener),
+      dispose() {
+        for (const subscription of held.splice(0)) {
+          try {
+            subscription.remove()
+          } catch {
+            // Already gone.
+          }
+        }
+      },
+    },
+    run<T>(start: (runId: string) => Promise<unknown>, parse: (wire: unknown) => AppleParsed<T>, onStart?: (runId: string) => void, onEnd?: (runId: string) => void): AiEngineRun<T> {
+      // The limits the run started with: a `too-long` answers these, also when the status moves meanwhile.
+      const limits = limitsOf(cell.current())
+      const started = begin(start, onStart, onEnd)
+      if (started === null) return settled<T>(ERROR)
+      const { runId, answer } = started
+      let over = false
+      let cancelSent = false
+      const finish = (wire: unknown): AiEngineOutcome<T> => {
+        const parsed = parse(wire)
+        if ('done' in parsed) return parsed.done
+        const { failure, rereadStatus } = parseAppleFailure(parsed.failed, limits)
+        if (rereadStatus) void cell.refresh()
+        return failure
+      }
+      const end = (): void => {
+        over = true
+        onEnd?.(runId)
+      }
+      const result = answer.then(
+        (wire): AiEngineOutcome<T> => {
+          end()
+          try {
+            return finish(wire)
+          } catch {
+            return ERROR
+          }
+        },
+        (): AiEngineOutcome<T> => {
+          // The rejection's text is not read: it may quote the prompt.
+          end()
+          return ERROR
+        },
+      )
+      return {
+        result,
+        cancel() {
+          if (over || cancelSent) return
+          cancelSent = true
+          if (typeof native?.cancelRun !== 'function') return
+          try {
+            void Promise.resolve(native.cancelRun(runId)).catch(() => undefined)
+          } catch {
+            // The run still settles through its own call.
+          }
+        },
+      }
+    },
+  }
+}
+
+/** The schema as JSON text of one object, or `null` when it cannot cross the bridge. */
+function schemaJson(schema: unknown): string | null {
+  if (typeof schema !== 'object' || schema === null || Array.isArray(schema)) return null
+  try {
+    const json: unknown = JSON.stringify(schema)
+    return typeof json === 'string' ? json : null
+  } catch {
+    return null
+  }
+}
+
+const validText = (request: AiEngineTextRequest): boolean =>
+  typeof request.prompt === 'string' &&
+  (request.instructions === null || typeof request.instructions === 'string') &&
+  Number.isSafeInteger(request.maxOutputChars) &&
+  request.maxOutputChars > 0
+
+function modelRuns<TSchema>(native: DominevoAppleAiNative, core: EngineCore): AiModelRuns<TSchema> {
+  const streams = new Map<string, (text: string) => void>()
+  core.hold(
+    listen(native, 'onRunText', (body) => {
+      const event = parseAppleRunText(body)
+      if (event === null) return
+      try {
+        streams.get(event.runId)?.(event.text)
+      } catch {
+        // An app's listener that throws does not end the run.
+      }
+    }),
+  )
+  const head = (request: AiEngineTextRequest) => ({ prompt: request.prompt, instructions: request.instructions, maxOutputChars: request.maxOutputChars })
+  return {
+    generate(request) {
+      const runModel = native.runModel
+      if (typeof runModel !== 'function') return settled(ABSENT)
+      if (!validText(request)) return settled(ERROR)
+      return core.run(
+        (runId) => runModel.call(native, runId, { verb: 'generate', ...head(request) }),
+        (wire) => parseAppleText(wire, request.maxOutputChars),
+      )
+    },
+    stream(request) {
+      const runModel = native.runModel
+      if (typeof runModel !== 'function') return settled(ABSENT)
+      if (!validText(request) || typeof request.onText !== 'function') return settled(ERROR)
+      const max = request.maxOutputChars
+      return core.run(
+        (runId) => runModel.call(native, runId, { verb: 'stream', ...head(request) }),
+        (wire) => parseAppleText(wire, max),
+        // Text so far is never longer than the answer may be: the native side cuts, and so does this one.
+        (runId) => streams.set(runId, (text) => request.onText(cutAppleText(text, max))),
+        // Nothing is delivered after the run ended.
+        (runId) => streams.delete(runId),
+      )
+    },
+    structured(request) {
+      const runModel = native.runModel
+      if (typeof runModel !== 'function') return settled(ABSENT)
+      if (!validText(request)) return settled(ERROR)
+      const json = schemaJson(request.schema)
+      if (json === null) return settled(ERROR)
+      return core.run(
+        (runId) => runModel.call(native, runId, { verb: 'structured', ...head(request), schemaJson: json }),
+        (wire) => parseAppleValue(wire, request.maxOutputChars),
+      )
+    },
+  }
+}
+
+function translatorRuns(native: DominevoAppleAiNative, core: EngineCore): AiTranslatorRuns {
+  return {
+    translate(request) {
+      const translate = native.translate
+      if (typeof translate !== 'function') return settled(ABSENT)
+      const texts = request.texts
+      if (!Array.isArray(texts) || !texts.every((text) => typeof text === 'string')) return settled(ERROR)
+      if (typeof request.from !== 'string' || typeof request.to !== 'string' || request.from === '' || request.to === '') return settled(ERROR)
+      // `context` is not sent: the system's translation engine takes none.
+      return core.run(
+        (runId) => translate.call(native, runId, { texts: [...texts], from: request.from, to: request.to }),
+        (wire) => parseAppleTranslations(wire, texts.length),
+      )
+    },
+  }
+}
+
+/** The system language model. `native`: the module, or `null` where there is none. */
+export function createAppleModelEngine<TSchema>(native: DominevoAppleAiNative | null): AppleAiEngine<TSchema> {
+  const module = usable(native)
+  const read = module !== null && typeof module.modelStatus === 'function' ? module.modelStatus.bind(module) : null
+  const cell = createAppleStatusCell(read === null ? null : () => read(), parseAppleModelStatus)
+  const core = createCore(module, cell)
+  return {
+    id: 'device-model',
+    place: 'device',
+    model: module === null ? null : modelRuns<TSchema>(module, core),
+    translator: null,
+    status: () => cell.current(),
+    ...core.controls,
+  }
+}
+
+/** The system translation engine, between languages already on the device. It never causes a download. */
+export function createAppleTranslatorEngine<TSchema>(native: DominevoAppleAiNative | null): AppleAiEngine<TSchema> {
+  const module = usable(native)
+  const read = module !== null && typeof module.translatorStatus === 'function' ? module.translatorStatus.bind(module) : null
+  const cell = createAppleStatusCell(read === null ? null : () => read(), parseAppleTranslatorStatus)
+  const core = createCore(module, cell)
+  return {
+    id: 'device-translator',
+    place: 'device',
+    model: null,
+    translator: module === null ? null : translatorRuns(module, core),
+    status: () => cell.current(),
+    ...core.controls,
+  }
+}
+
+/* eslint-disable @typescript-eslint/no-require-imports -- native-backed and may be absent from the binary */
+/** The module of this binary, or `null`. Never throws. */
+export const loadAppleAiNative = (): DominevoAppleAiNative | null =>
+  optionalModule<DominevoAppleAiNative | null>(() => require('../../modules/dominevo-apple-ai/src/index').default) ?? null
+/* eslint-enable @typescript-eslint/no-require-imports */
