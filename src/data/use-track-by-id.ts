@@ -18,6 +18,7 @@
  */
 import { useQuery } from '@tanstack/react-query'
 import { useConnection } from '../connection/ConnectionProvider.js'
+import { isMissingProcedureError } from '../auth/missing-procedure.js'
 import { capQuery } from './cap-query.js'
 import { toTrackSummary, type TrackSummary } from './track-events.js'
 
@@ -40,7 +41,7 @@ export function useTrackById(
   deviceId: number | null,
   trackId: string | null,
   cameraName: string,
-): { track: TrackSummary | null; loading: boolean } {
+): { track: TrackSummary | null; loading: boolean; failed: boolean } {
   const { controller, state } = useConnection()
 
   const query = useQuery<TrackSummary | null>({
@@ -51,10 +52,39 @@ export function useTrackById(
       const system = controller.getSystem()
       if (!system || deviceId === null || trackId === null) return null
       const client = system.trpcClient as Record<string, unknown>
-      const raw = await capQuery(client, 'pipelineAnalytics', 'getTrack', { deviceId, trackId })
-      return toTrackSummary(raw, cameraName)
+      // A FAILED read is not a missing track: it throws, so the caller can say
+      // "could not load" instead of "this track does not exist".
+      const raw = await capQuery(client, 'pipelineAnalytics', 'getTrack', { deviceId, trackId }, { rethrow: true })
+      const confirmed = toTrackSummary(raw, cameraName)
+      if (confirmed !== null) return confirmed
+      // The hub knows no such track: a notification or link may point at a
+      // detection that was discarded instead (the same id, kept separately).
+      return readDiscarded(client, deviceId, trackId, cameraName)
     },
   })
 
-  return { track: query.data ?? null, loading: query.isLoading }
+  return { track: query.data ?? null, loading: query.isLoading, failed: query.isError }
+}
+
+/** `getDiscardedTrack`, or null when the hub has none (or no such method at all). */
+async function readDiscarded(
+  client: Record<string, unknown>,
+  deviceId: number,
+  trackId: string,
+  cameraName: string,
+): Promise<TrackSummary | null> {
+  try {
+    const raw = await capQuery(
+      client,
+      'pipelineAnalytics',
+      'getDiscardedTrack',
+      { deviceId, trackId },
+      { rethrow: true },
+    )
+    const track = toTrackSummary(raw, cameraName)
+    return track !== null && track.discard !== undefined ? track : null
+  } catch (err) {
+    if (isMissingProcedureError(err)) return null
+    throw err
+  }
 }

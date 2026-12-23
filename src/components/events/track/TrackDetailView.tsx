@@ -85,6 +85,8 @@ import { TrackCopyLinkMenu } from './TrackCopyLinkMenu.js'
 import type { AnchorRect } from '../../ui/dropdown-placement.js'
 import type { ObjectEvent } from '../../camera/theater/event-cluster.js'
 import { SectionLabel } from '../../ui/SectionLabel.js'
+import { DiscardReasonBlock } from './DiscardReasonBlock.js'
+import { isUnconfirmed } from '../../../../shared/events/events-discard.js'
 import { SegmentedControl, type SegmentOption } from '../../ui/SegmentedControl.js'
 
 /** The Download button that opens the shared event menu. */
@@ -250,6 +252,10 @@ export const TrackDetailView = memo(function TrackDetailView({
     [token],
   )
   const accent = paint(track.className)
+  // A discarded detection has a keyFrame and nothing else: no clip, face, plate
+  // or path, and none of the actions that act on a confirmed track.
+  const discarded = isUnconfirmed(track) ? track.discard : null
+  const unconfirmed = discarded !== null
   // The tier-2 identity (`track.subLabel`) is a proper noun and stays
   // verbatim; the tier-1 sub-class (`track.label`) and the detection class are
   // TAXONOMY and go through the resolver. A SYNTHETIC (sensor-linked) track
@@ -338,18 +344,18 @@ export const TrackDetailView = memo(function TrackDetailView({
   // about the previous one onto this one.
   useEffect(() => { setFlagError(null) }, [track.trackId])
 
-  const media = useTrackDetailMedia(track.deviceId, track.bestEventId, track.trackId)
+  const media = useTrackDetailMedia(track.deviceId, track.bestEventId, track.trackId, unconfirmed)
 
   // A track's plate crop can live ONLY in the plate gallery (no `plateCrop`
   // event/track-media row). Fetch it and merge it into the gallery as a synthetic
   // `plateCrop` tile when no real one exists — so the pinned plate tile shows.
-  const { plate } = useTrackPlate(track.deviceId, track.trackId, true)
+  const { plate } = useTrackPlate(track.deviceId, track.trackId, !unconfirmed)
   // The face crop lives under its OWN media owner (`face-<trackId>`), exactly
   // like the plate — so on a hub whose `listTrackMedia` reads only the track
   // owner it is missing from the strip for the same reason. Same gallery row,
   // same media key, same synthetic tile. (This read also drives the Person
   // section further down; React Query serves both from one fetch.)
-  const { data: face = null } = useTrackFace(track.deviceId, track.trackId, true)
+  const { data: face = null } = useTrackFace(track.deviceId, track.trackId, !unconfirmed)
   const faceFallback = useMemo<FaceFallback | null>(() => {
     if (face === null) return null
     const mediaId = face.cropUrl !== undefined ? mediaIdFromCropUrl(face.cropUrl) : undefined
@@ -392,7 +398,7 @@ export const TrackDetailView = memo(function TrackDetailView({
   // pure track-trajectory module, drawn over the best stored FULL frame
   // (keyFrame — the clean full frame of the track's best detection; a crop
   // cannot host frame-normalised points). Both must exist for the tile to show.
-  const { geometry } = useTrackGeometry(track.deviceId, track.trackId)
+  const { geometry } = useTrackGeometry(track.deviceId, unconfirmed ? null : track.trackId)
   const trajectory = useMemo<TrackTrajectory | null>(
     () => (geometry !== null ? buildTrackTrajectory(geometry.positions, geometry.envelope) : null),
     [geometry],
@@ -411,7 +417,7 @@ export const TrackDetailView = memo(function TrackDetailView({
     [track.firstSeen, track.lastSeen],
   )
   const clipCoverage = useRecordingAvailability(
-    track.deviceId, requestedClip.startMs, requestedClip.endMs, true,
+    track.deviceId, requestedClip.startMs, requestedClip.endMs, !unconfirmed,
   )
   // The gate is HELD: a moving `lastSeen` re-keys the read, and neither the
   // in-flight read nor (while the Clip is open) its answer may drop or
@@ -668,6 +674,7 @@ export const TrackDetailView = memo(function TrackDetailView({
             shared body, so the events modal, the wide events pane, the reel,
             semantic search and the theater cluster detail all get them from
             one edit. */}
+        {unconfirmed ? null : (
         <TrackFlagButtons
           key={track.trackId}
           deviceId={track.deviceId}
@@ -678,6 +685,7 @@ export const TrackDetailView = memo(function TrackDetailView({
           {...(track.debugNote !== undefined ? { debugNote: track.debugNote } : {})}
           onError={setFlagError}
         />
+        )}
         <Pressable
           onPress={() => { hapticTap(); setMetaOpen(true) }}
           hitSlop={10}
@@ -799,6 +807,7 @@ export const TrackDetailView = memo(function TrackDetailView({
         {/* Share actions — copy an authenticated deep link into the viewer (opens
             this track's detail) + the Download button, which opens the shared event
             menu (share / save the media). */}
+        {unconfirmed ? null : (
         <View style={styles.shareRow}>
           <Pressable
             ref={copyRef}
@@ -839,6 +848,10 @@ export const TrackDetailView = memo(function TrackDetailView({
             onClose={() => setDownloadOpen(false)}
           />
         </View>
+        )}
+        {discarded !== null ? (
+          <DiscardReasonBlock deviceId={track.deviceId} trackId={track.trackId} discard={discarded} />
+        ) : null}
 
         {/* 2 — ALL media the pipeline stored for the track, ONE tile per LOGICAL
              kind (native+small variants collapsed). Only rendered when at least

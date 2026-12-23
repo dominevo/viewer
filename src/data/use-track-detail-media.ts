@@ -69,11 +69,14 @@ export function useTrackDetailMedia(
   deviceId: number,
   bestEventId: string | null,
   trackId: string | null,
+  /** A discarded detection: its media live under their own owner and only
+   *  keyFrame / keyFrameSmall exist, so the read goes to the discarded list. */
+  unconfirmed = false,
 ): TrackDetailMediaResult {
   const { controller, state } = useConnection()
 
   const query = useQuery<MediaBundle>({
-    queryKey: ['v2', 'analytics', 'track-detail-media', deviceId, bestEventId ?? 'none', trackId ?? 'none'],
+    queryKey: ['v2', 'analytics', 'track-detail-media', unconfirmed ? 'discarded' : 'track', deviceId, bestEventId ?? 'none', trackId ?? 'none'],
     enabled: state === 'connected' && trackId !== null,
     staleTime: 60_000,
     queryFn: async (): Promise<MediaBundle> => {
@@ -82,13 +85,9 @@ export function useTrackDetailMedia(
       const client = system.trpcClient as Record<string, unknown>
       // `rethrow`: a swallowed failure here is recorded by React Query as a
       // SUCCESS with an empty gallery — the exact lie this hook shipped once.
-      const raw = await capQuery(
-        client,
-        'pipelineAnalytics',
-        'listTrackMedia',
-        { trackId, deviceId },
-        { rethrow: true },
-      )
+      const raw = unconfirmed
+        ? await capQuery(client, 'pipelineAnalytics', 'listDiscardedTrackMedia', { trackId, deviceId }, { rethrow: true })
+        : await capQuery(client, 'pipelineAnalytics', 'listTrackMedia', { trackId, deviceId }, { rethrow: true })
       return { event: [], track: parseMediaManifest(raw) }
     },
   })
