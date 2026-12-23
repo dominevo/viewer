@@ -119,7 +119,7 @@ function Content({ view, on, fx }: { readonly view: UnconfirmedShotView; readonl
     );
   }
   if (view === "detail") {
-    return <View style={[styles.detail, { backgroundColor: colors.background }]}><TrackDetailView track={trackFor(on ? MANY : NOTIFIED)} onSeek={noop} onClose={noop} /></View>;
+    return <View style={[styles.detail, { backgroundColor: colors.background }]}><TrackDetailView track={trackFor(on ? { ...MANY, collapsedCount: 3 } : NOTIFIED)} onSeek={noop} onClose={noop} /></View>;
   }
   if (view === "library") {
     const rows = [libraryRow(1, "person"), libraryRow(2, "person", NOTIFIED), ...(on ? [libraryRow(3, "dog", MANY), libraryRow(4, "car", QUIET)] : []), libraryRow(5, "car")];
