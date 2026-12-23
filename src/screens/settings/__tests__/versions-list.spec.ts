@@ -20,7 +20,7 @@ vi.mock('../../../connection/ConnectionProvider.js', async () =>
 )
 
 const rows: readonly VersionRowModel[] = [
-  { id: 'viewer-bundle', label: 'Viewer bundle', sub: 'Delivered by the hub', installed: '0.1.91', available: '—', state: { kind: 'failed', reason: 'A file is missing on the hub' }, actions: ['check', 'redownload'] },
+  { id: 'viewer-bundle', label: 'Cameras bundle', sub: 'Delivered by the hub', installed: '0.1.91', available: '—', state: { kind: 'failed', reason: 'A file is missing on the hub' }, actions: ['check', 'redownload'] },
   { id: 'bench', label: 'Benchmark', sub: 'Hosted app', installed: '2.0.3', available: '—', state: { kind: 'none' }, actions: [] },
 ]
 
@@ -70,18 +70,18 @@ describe('VersionsList columns', () => {
 describe('the web build', () => {
   it('lists the hosted viewer app once: the same build as "This build" is not shown twice', () => {
     setTestViewport(IPHONE_PORTRAIT)
-    const hosted = { addonId: 'addon-viewer', app: { id: 'viewer', label: { key: 'apps.viewer', fallback: 'Viewer' }, icon: { kind: 'glyph', name: 'monitor' }, entry: { kind: 'web', path: VIEWER_WEB_MOUNT, auth: 'session-cookie' }, reach: { kind: 'hub' }, adminOnly: false, nav: [], settings: null } }
+    const hosted = { addonId: 'addon-viewer', app: { id: 'viewer', label: { key: 'apps.viewer', fallback: 'Cameras' }, icon: { kind: 'glyph', name: 'monitor' }, entry: { kind: 'web', path: VIEWER_WEB_MOUNT, auth: 'session-cookie' }, reach: { kind: 'hub' }, adminOnly: false, nav: [], settings: null } }
     const apps = parseAppInfos([hosted]) ?? []
     expect(apps).toHaveLength(1)
     mountScreen(React.createElement(WebVersionsSection, { catalog: { status: 'answered', apps }, onOpenApp: vi.fn() }), { hub: {} })
-    expect(screen.getAllByText('Viewer')).toHaveLength(1)
+    expect(screen.getAllByText('Cameras')).toHaveLength(1)
   })
 
   it('lists the viewer read-only: its installed version, no state, no actions', () => {
     setTestViewport(IPHONE_PORTRAIT)
     mountScreen(React.createElement(WebVersionsSection, { catalog: { status: 'answered', apps: [] }, onOpenApp: vi.fn() }), { hub: {} })
     const row = screen.getByTestId('about-app-app-web')
-    expect(within(row).getByText('Viewer')).toBeTruthy()
+    expect(within(row).getByText('Cameras')).toBeTruthy()
     expect(screen.queryByTestId('version-menu-app-web')).toBeNull()
   })
 })
