@@ -178,7 +178,8 @@ describe('push kit plugin options', () => {
       expect(service.name).not.toBe(content.name)
       expect(service.bundleSuffix).not.toBe(content.bundleSuffix)
       expect(service.folders).toEqual(['Core', 'ServiceExtension'])
-      expect(content.folders).toEqual(['Core', 'ContentExtension'])
+      expect(content.folders).toEqual(['Core', 'WidgetViews', 'ContentExtension'])
+      expect(content.linkFrameworks).toEqual(['UserNotificationsUI', 'UserNotifications'])
       // One entitlements shape for both: the app group and the kit keychain group, no wildcard.
       expect(extensionEntitlements(options)).toEqual({
         'com.apple.security.application-groups': ['group.app.example.viewer'],

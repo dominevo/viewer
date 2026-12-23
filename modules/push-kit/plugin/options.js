@@ -298,7 +298,9 @@ function extensionSpecs(options) {
     {
       name: options.contentExtensionName,
       bundleSuffix: options.contentExtensionBundleSuffix,
-      folders: ["Core", "ContentExtension"],
+      // `WidgetViews` is the engine's SwiftUI host: an app's own notification content is drawn by it (planning#1502).
+      // It imports WidgetKit only for `widgetAccentable`, which Swift auto-links; no framework is added by hand.
+      folders: ["Core", "WidgetViews", "ContentExtension"],
       infoPlist: contentExtensionInfoPlist(options),
       storyboard: { fileName: `${STORYBOARD_NAME}.storyboard`, contents: contentExtensionStoryboard(options) },
       // The expanded header's icon when the push has no bucket face: an extension bundles no AppIcon, so the app's

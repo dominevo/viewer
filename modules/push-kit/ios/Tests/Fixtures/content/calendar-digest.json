@@ -1,0 +1,96 @@
+{
+  "v": 1,
+  "minRenderer": 1,
+  "tree": {
+    "kind": "column",
+    "space": "m",
+    "pad": "l",
+    "grow": true,
+    "fill": "foreground",
+    "soft": true,
+    "children": [
+      {
+        "kind": "list",
+        "of": "digest.items",
+        "axis": "column",
+        "space": "m",
+        "limit": 6,
+        "item": {
+          "kind": "row",
+          "space": "m",
+          "align": "center",
+          "children": [
+            {
+              "kind": "column",
+              "fillBind": "$.color",
+              "shape": "circle",
+              "pad": "s",
+              "children": []
+            },
+            {
+              "kind": "text",
+              "bind": "$.title",
+              "size": "m",
+              "grow": true
+            },
+            {
+              "kind": "text",
+              "bind": "$.when",
+              "size": "s",
+              "ink": "muted"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "data": {
+    "records": {},
+    "collections": {
+      "digest.items": [
+        {
+          "title": {
+            "t": "text",
+            "v": "Recycling pickup"
+          },
+          "when": {
+            "t": "text",
+            "v": "all day"
+          },
+          "color": {
+            "t": "color",
+            "v": "#4ade80"
+          }
+        },
+        {
+          "title": {
+            "t": "text",
+            "v": "Dentist"
+          },
+          "when": {
+            "t": "text",
+            "v": "10:00"
+          },
+          "color": {
+            "t": "color",
+            "v": "#60a5fa"
+          }
+        },
+        {
+          "title": {
+            "t": "text",
+            "v": "Team meeting"
+          },
+          "when": {
+            "t": "text",
+            "v": "15:30"
+          },
+          "color": {
+            "t": "color",
+            "v": "#c084fc"
+          }
+        }
+      ]
+    }
+  }
+}

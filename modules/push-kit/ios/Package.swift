@@ -19,7 +19,14 @@ let package = Package(
     // The widgets' one SwiftUI host, compiled on macOS so the render harness can draw it; the widget extension compiles
     // the same folder next to `Core`.
     .target(name: "WidgetViews", dependencies: ["PushKitCore"], path: "WidgetViews"),
-    .testTarget(name: "WidgetRenderTests", dependencies: ["WidgetViews", "PushKitCore", "WatchCore"], path: "WidgetRenderTests"),
+    // The notification's content area: ONE file of the content extension (the rest is UIKit), compiled here so the render
+    // harness can draw the very view the extension shows.
+    .target(
+      name: "NotificationContentHost", dependencies: ["WidgetViews", "PushKitCore"], path: "ContentExtension",
+      sources: ["NotificationContentView.swift"]),
+    .testTarget(
+      name: "WidgetRenderTests", dependencies: ["WidgetViews", "NotificationContentHost", "PushKitCore", "WatchCore"],
+      path: "WidgetRenderTests"),
     .testTarget(name: "WatchCoreTests", dependencies: ["WatchCore", "PushKitCore"], path: "WatchCoreTests"),
     .testTarget(
       name: "PushKitCoreTests",

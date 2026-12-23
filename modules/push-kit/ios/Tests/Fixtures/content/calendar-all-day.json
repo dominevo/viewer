@@ -1,0 +1,112 @@
+{
+  "v": 1,
+  "minRenderer": 1,
+  "tree": {
+    "kind": "row",
+    "space": "none",
+    "grow": true,
+    "fill": "foreground",
+    "soft": true,
+    "children": [
+      {
+        "kind": "column",
+        "fillBind": "event.color",
+        "pad": "xs",
+        "stretch": true,
+        "children": []
+      },
+      {
+        "kind": "column",
+        "space": "s",
+        "pad": "l",
+        "grow": true,
+        "children": [
+          {
+            "kind": "text",
+            "bind": "event.title",
+            "size": "xl",
+            "weight": "semibold",
+            "lines": 2
+          },
+          {
+            "kind": "text",
+            "bind": "event.when",
+            "size": "m",
+            "lines": 2
+          },
+          {
+            "kind": "column",
+            "showIf": "event.hasPlace",
+            "children": [
+              {
+                "kind": "text",
+                "bind": "event.place",
+                "size": "s",
+                "ink": "muted",
+                "lines": 2
+              }
+            ]
+          },
+          {
+            "kind": "column",
+            "showIf": "event.hasNotes",
+            "children": [
+              {
+                "kind": "text",
+                "bind": "event.notes",
+                "size": "s",
+                "ink": "muted",
+                "lines": 3
+              }
+            ]
+          },
+          {
+            "kind": "text",
+            "bind": "event.calendar",
+            "size": "s",
+            "ink": "muted"
+          }
+        ]
+      }
+    ]
+  },
+  "data": {
+    "records": {
+      "event": {
+        "title": {
+          "t": "text",
+          "v": "Recycling pickup"
+        },
+        "when": {
+          "t": "text",
+          "v": "Tomorrow, all day"
+        },
+        "calendar": {
+          "t": "text",
+          "v": "Home"
+        },
+        "color": {
+          "t": "color",
+          "v": "#4ade80"
+        },
+        "hasPlace": {
+          "t": "flag",
+          "v": false
+        },
+        "hasNotes": {
+          "t": "flag",
+          "v": false
+        },
+        "place": {
+          "t": "text",
+          "v": ""
+        },
+        "notes": {
+          "t": "text",
+          "v": ""
+        }
+      }
+    },
+    "collections": {}
+  }
+}

@@ -1,0 +1,112 @@
+{
+  "v": 1,
+  "minRenderer": 1,
+  "tree": {
+    "kind": "row",
+    "space": "none",
+    "grow": true,
+    "fill": "foreground",
+    "soft": true,
+    "children": [
+      {
+        "kind": "column",
+        "fillBind": "event.color",
+        "pad": "xs",
+        "stretch": true,
+        "children": []
+      },
+      {
+        "kind": "column",
+        "space": "s",
+        "pad": "l",
+        "grow": true,
+        "children": [
+          {
+            "kind": "text",
+            "bind": "event.title",
+            "size": "xl",
+            "weight": "semibold",
+            "lines": 2
+          },
+          {
+            "kind": "text",
+            "bind": "event.when",
+            "size": "m",
+            "lines": 2
+          },
+          {
+            "kind": "column",
+            "showIf": "event.hasPlace",
+            "children": [
+              {
+                "kind": "text",
+                "bind": "event.place",
+                "size": "s",
+                "ink": "muted",
+                "lines": 2
+              }
+            ]
+          },
+          {
+            "kind": "column",
+            "showIf": "event.hasNotes",
+            "children": [
+              {
+                "kind": "text",
+                "bind": "event.notes",
+                "size": "s",
+                "ink": "muted",
+                "lines": 3
+              }
+            ]
+          },
+          {
+            "kind": "text",
+            "bind": "event.calendar",
+            "size": "s",
+            "ink": "muted"
+          }
+        ]
+      }
+    ]
+  },
+  "data": {
+    "records": {
+      "event": {
+        "title": {
+          "t": "text",
+          "v": "Dentist"
+        },
+        "when": {
+          "t": "text",
+          "v": "Today, 10:00 \u2013 11:00"
+        },
+        "calendar": {
+          "t": "text",
+          "v": "Family"
+        },
+        "color": {
+          "t": "color",
+          "v": "#60a5fa"
+        },
+        "hasPlace": {
+          "t": "flag",
+          "v": true
+        },
+        "hasNotes": {
+          "t": "flag",
+          "v": true
+        },
+        "place": {
+          "t": "text",
+          "v": "Room 2"
+        },
+        "notes": {
+          "t": "text",
+          "v": "Bring the insurance card"
+        }
+      }
+    },
+    "collections": {}
+  }
+}
