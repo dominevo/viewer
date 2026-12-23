@@ -223,9 +223,10 @@ describe('the tail says WHICH of the three things happened', () => {
       act(() => {
         observerCallbacks[observerCallbacks.length - 1]?.()
       })
-      // Three attempts, 300 ms + 900 ms apart, before a failure is admitted.
+      // Four attempts, ~1 s + ~2 s + ~4 s apart (page-retry.ts, jitter up to
+      // 1.2x: at most 7.6 s in all), before a failure is admitted.
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(3_000)
+        await vi.advanceTimersByTimeAsync(8_000)
       })
       await waitFor(() =>
         expect(document.querySelector('[data-testid="tail-error"]')).toBeTruthy(),

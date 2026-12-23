@@ -22,6 +22,8 @@ interface HostMessage {
   readonly [key: string]: unknown
 }
 
+const FIVE_MINUTES_MS = 5 * 60_000
+
 function track(trackId: string, deviceId: number, lastSeen: number): Record<string, unknown> {
   return {
     trackId,
@@ -226,7 +228,7 @@ describe('events embed wiring', () => {
       [
         null,
         {
-          tracks: [{ ...track('a', 101, 3_000) }],
+          tracks: [{ ...track('a', 101, Date.now() - FIVE_MINUTES_MS) }],
           nextCursor: null,
         },
       ],
@@ -241,7 +243,8 @@ describe('events embed wiring', () => {
     const camera = document.querySelector('[data-testid="card-camera"]')
     const time = document.querySelector('[data-testid="card-time"]')
     expect(camera?.textContent).toBe('Front Door')
-    expect(time?.textContent).toMatch(/\d{1,2}[:.]\d{2}/)
+    // The corner shows a compact AGE for a recent track (1b077c0e), not a clock.
+    expect(time?.textContent).toMatch(/^\d+m$/)
     // The clock must not be inside a clamped/hidden box.
     expect((time as HTMLElement).style.overflow).not.toBe('hidden')
   })
@@ -273,13 +276,13 @@ describe('events embed wiring', () => {
   it('shows the TIME on a reel card by default — native parity', async () => {
     // The operator reported the embed reel had no time. It was rendered, at a y
     // the host had already cut: the card was 96 px in a strip sized for 80.
-    const pages = new Map([[null, { tracks: [track('a', 101, 3_000)], nextCursor: null }]])
+    const pages = new Map([[null, { tracks: [track('a', 101, Date.now() - FIVE_MINUTES_MS)], nextCursor: null }]])
     render(createElement(Events, { client: fakeClient(pages), initialConfig: config() }))
     await waitFor(() => expect(document.querySelector('[data-track-id]')).toBeTruthy())
 
     const time = document.querySelector('[data-testid="card-time"]')
     expect(time).toBeTruthy()
-    expect(time?.textContent).toMatch(/\d{1,2}[:.]\d{2}/)
+    expect(time?.textContent).toMatch(/^\d+m$/)
   })
 
   it('shows the time on a GALLERY card too', async () => {
