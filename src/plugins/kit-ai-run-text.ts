@@ -1,0 +1,71 @@
+/**
+ * kit-ai-run-text — the parts of a run that are plain arithmetic on text (planning#1520): what a text verb asks of
+ * an engine, how an answer is cut, and what a run that cannot start answers. Used by `kit-ai-run.ts` only.
+ */
+import { isGenerateInput, parseAiText, parseOutputAsk } from './kit-ai-parse.js'
+import type { AiAvailability, AiFailure, AiGenerateInput, AiLimits, AiRequirement, AiTextResult } from './kit-ai-types.js'
+
+/** What a run did with the engine's answer: the payload for the app, or a failure. */
+export interface Accepted<T> {
+  readonly ok: true
+  readonly value: T
+  readonly outputChars: number
+}
+export interface Rejected {
+  readonly ok: false
+  readonly failure: AiFailure
+}
+export type Checked<T> = Accepted<T> | Rejected
+
+export const AI_ERROR: AiFailure = { status: 'error' }
+export const reject = (failure: AiFailure): Rejected => ({ ok: false, failure })
+
+/** What a run answers when the availability is not `available`. */
+export function refusalOf(availability: AiAvailability): AiFailure {
+  if (availability.state === 'consent-needed') return { status: 'consent-needed', reach: availability.reach }
+  if (availability.state === 'unavailable') return { status: 'unavailable', reason: availability.reason }
+  // Still preparing, or not known: the contract has no status for a run in that state. The app reads `availability`.
+  return AI_ERROR
+}
+
+/** The part of a text verb's plan that does not depend on the verb. */
+export interface TextPlan {
+  readonly requirement: AiRequirement
+  readonly inputChars: number
+  readonly batch: 1
+  readonly tooLong: (limits: AiLimits) => boolean
+  /** The output the engine is asked for: what the app wants, never more than the engine gives. */
+  readonly max: (limits: AiLimits) => number
+}
+
+/**
+ * `null`: the input is not what a text verb takes, or it asks for an output limit that is not a positive number.
+ * Such a limit is the app's mistake and is answered as one: it is never read as "no limit".
+ */
+export function textPlan(input: AiGenerateInput): TextPlan | null {
+  if (!isGenerateInput(input)) return null
+  const asked = parseOutputAsk(input.maxOutputChars)
+  if (asked === null) return null
+  const inputChars = (input.instructions?.length ?? 0) + input.prompt.length
+  return {
+    requirement: { task: 'generate', languages: input.languages, ...(input.reach === undefined ? {} : { reach: input.reach }) },
+    inputChars,
+    batch: 1,
+    tooLong: (limits) => inputChars > limits.maxInputChars,
+    max: (limits) => Math.min(asked ?? limits.maxOutputChars, limits.maxOutputChars),
+  }
+}
+
+/** Cut to `max` characters without leaving half of a surrogate pair at the end. */
+export function cut(text: string, max: number): string {
+  if (text.length <= max) return text
+  const last = text.charCodeAt(max - 1)
+  return text.slice(0, last >= 0xd800 && last <= 0xdbff ? max - 1 : max)
+}
+
+export function checkText(value: unknown, max: number): Checked<AiTextResult> {
+  const result = parseAiText(value)
+  if (result === null) return reject(AI_ERROR)
+  const text = cut(result.text, max)
+  return { ok: true, value: { text, truncated: result.truncated || text.length < result.text.length }, outputChars: text.length }
+}

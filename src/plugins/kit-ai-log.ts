@@ -1,9 +1,11 @@
 /**
  * kit-ai-log — what the shell says about an AI run, for a reader who has only the logs (planning#1520).
  *
- * One line per run, at its end, and one per consent answer. A line carries the verb, the engine, the reach, the
- * outcome, the duration and LENGTHS. No prompt, no input and no output ever enters this module: its facts have no
- * field that could hold one, and language tags are left out because the caller writes them.
+ * One line per run, at its end; one per consent answer and per read of the stored consent that failed; one when an
+ * engine's status read starts or stops failing; one for a cancel the engine refused and for a result that arrived
+ * after its run had ended. A line carries the verb, the engine, the reach, the outcome, the duration and LENGTHS.
+ * No prompt, no input and no output ever enters this module: its facts have no field that could hold one, every
+ * word in a line is one of the contract's own, and language tags are left out because the caller writes them.
  *
  * Every fact is in the message as `key=value` and again in the data object, as the speech log does.
  */
@@ -18,6 +20,20 @@ export interface AiLogLine {
   readonly data: AiLogData
 }
 
+/** Runs a listener the shell does not own. What it throws ends there: a broken sink never ends a run. */
+export function quietly(run: () => void): void {
+  try {
+    run()
+  } catch {
+    // Nothing to tell: the one place that could be told is the sink that may have thrown.
+  }
+}
+
+/** A writer that hands a line to the sink and survives it. */
+export function aiLogWriter(sink: AiLogSink): (line: AiLogLine) => void {
+  return (line) => quietly(() => sink(line.message, line.data))
+}
+
 /** `done`, or the status of the failure. */
 export type AiRunLogOutcome = 'done' | AiFailure['status']
 
@@ -27,7 +43,7 @@ export interface AiRunLogFacts {
   readonly engine: AiEngineId | null
   readonly reach: AiReach | null
   readonly outcome: AiRunLogOutcome
-  /** Who refused, why unavailable, or why the shell itself ended the run. */
+  /** Who refused, why unavailable, which reach lacks consent. */
   readonly detail: string | null
   readonly durationMs: number
   readonly inputChars: number
@@ -43,8 +59,10 @@ function pairs(data: AiLogData): string {
     .join(' ')
 }
 
+const line = (head: string, data: AiLogData): AiLogLine => ({ message: `${head} ${pairs(data)}`, data })
+
 export function aiRunLogLine(facts: AiRunLogFacts): AiLogLine {
-  const data: AiLogData = {
+  return line('ai-run', {
     verb: facts.verb,
     engine: facts.engine,
     reach: facts.reach,
@@ -54,11 +72,10 @@ export function aiRunLogLine(facts: AiRunLogFacts): AiLogLine {
     inputChars: facts.inputChars,
     outputChars: facts.outputChars,
     batch: facts.batch,
-  }
-  return { message: `ai-run ${pairs(data)}`, data }
+  })
 }
 
-/** The part of a failure worth a word in the log. */
+/** The part of a failure worth a word in the log. Every one is a word of the contract (`kit-ai-parse.ts`). */
 export function aiFailureDetail(failure: AiFailure): string | null {
   if (failure.status === 'refused') return failure.by
   if (failure.status === 'unavailable') return failure.reason
@@ -66,15 +83,45 @@ export function aiFailureDetail(failure: AiFailure): string | null {
   return null
 }
 
+export interface AiRunEventFacts {
+  readonly verb: AiVerb
+  readonly engine: AiEngineId
+  readonly reach: AiReach
+  /** `cancel-failed`: the engine's `cancel` threw. `late-result-dropped`: it answered after its run had ended. */
+  readonly event: 'cancel-failed' | 'late-result-dropped'
+  /** For a dropped result, the word of what arrived (`kit-ai-parse.ts`, `outcomeWord`). */
+  readonly late: string | null
+}
+
+export function aiRunEventLine(facts: AiRunEventFacts): AiLogLine {
+  return line('ai-run-event', { verb: facts.verb, engine: facts.engine, reach: facts.reach, event: facts.event, late: facts.late })
+}
+
+export interface AiEngineLogFacts {
+  readonly engine: AiEngineId
+  /** `failed`: reading its status throws or answers nonsense. `answering`: it reads again. */
+  readonly status: 'failed' | 'answering'
+}
+
+export function aiEngineLogLine(facts: AiEngineLogFacts): AiLogLine {
+  return line('ai-engine', { engine: facts.engine, status: facts.status })
+}
+
 export interface AiConsentLogFacts {
   readonly reach: AiReach
-  /** `covered`: already agreed, nothing was asked. */
-  readonly outcome: 'granted' | 'declined' | 'covered'
-  /** Whether the answer reached the device's storage; `null` when nothing was written. */
+  /**
+   * `covered`: already agreed, nothing was asked. `joined-…`: another sheet was open; this request waited for its
+   * answer and was not asked itself.
+   */
+  readonly outcome: 'granted' | 'declined' | 'covered' | 'joined-granted' | 'joined-declined'
+  /** Whether the answer reached the device's storage; `null` when nothing was to be written. */
   readonly stored: boolean | null
 }
 
 export function aiConsentLogLine(facts: AiConsentLogFacts): AiLogLine {
-  const data: AiLogData = { reach: facts.reach, outcome: facts.outcome, stored: facts.stored }
-  return { message: `ai-consent ${pairs(data)}`, data }
+  return line('ai-consent', { reach: facts.reach, outcome: facts.outcome, stored: facts.stored })
+}
+
+export function aiConsentReadLogLine(outcome: 'failed' | 'recovered'): AiLogLine {
+  return line('ai-consent-read', { outcome })
 }

@@ -1,16 +1,19 @@
 /**
  * kit-ai-run — every AI run of the shell goes through here (planning#1520). No engine is called from anywhere else.
  *
- * - A run never throws and its promise never rejects: an engine that throws, rejects or answers nonsense is `error`.
+ * - A run never throws and its promise never rejects, whatever the engine, the app, the log sink or the clock do:
+ *   an engine that throws, rejects, answers nothing or answers nonsense is `error`, and so is an input that is not
+ *   what the verb takes. What an engine answers is read field by field (`kit-ai-parse.ts`); none of its own text
+ *   reaches the app or the log.
  * - The engine is chosen ONCE, before the run starts (`kit-ai-choice.ts`). Whatever that engine answers is the
  *   answer: a refusal, a failure or a broken engine is never retried on another engine.
  * - `cancel()` settles the run as `cancelled` at once, tells the engine to stop once, and whatever the engine says
- *   afterwards is dropped. `cancelAll()` does it for every run of this runner: the hook calls it when the app is
- *   hidden, goes to the background or unmounts.
- * - An engine that takes one run at a time answers `busy` for a second one. The slot is given back when the run
- *   settles, a cancel included: an engine that is still winding down answers `busy` itself.
+ *   afterwards is dropped (and logged, without content). `cancelAll()` does it for every run of this runner: the
+ *   hook calls it when the app is hidden, goes to the background or unmounts.
+ * - An engine that takes one run at a time answers `busy` for a second one, until the ENGINE's result has settled:
+ *   a cancelled run is over for the app, not for an engine that could not stop (`kit-ai-slots.ts`).
  * - The input is measured before the engine is called (`too-long`, with the limits), and the output the app asks
- *   for is reduced to the engine's own limit.
+ *   for is reduced to the engine's own limit. An output limit that is not a positive number is `error`.
  * - A translation is all or nothing. A structured answer is checked on every engine by the injected validator: its
  *   schema type and rule belong to the hub's published types, which this module must not copy.
  * - Streaming snapshots reach the listener in the order the engine gave them, the last one is the final text, and
@@ -18,15 +21,17 @@
  * - The log gets the verb, the engine, the reach, the outcome, the duration and lengths. Never a text.
  */
 import { chooseAiEngine, type AiChoice, type AiChosenEngine, type AiShellSettings } from './kit-ai-choice.js'
-import { snapshotAiEngine, type AiEngine, type AiEngineId, type AiEngineRun } from './kit-ai-engine.js'
-import { aiFailureDetail, aiRunLogLine, type AiLogSink } from './kit-ai-log.js'
+import { readAiEngine, type AiEngine, type AiEngineId, type AiEngineReading, type AiEngineRun } from './kit-ai-engine.js'
+import { aiEngineLogLine, aiFailureDetail, aiLogWriter, aiRunEventLine, aiRunLogLine, type AiLogSink, type AiRunLogOutcome } from './kit-ai-log.js'
+import { field, isTranslateInput, outcomeWord, parseAiFailure, parseAiTranslation, parseAiValue } from './kit-ai-parse.js'
+import { AI_ERROR, checkText, cut, refusalOf, reject, textPlan, type Checked } from './kit-ai-run-text.js'
+import { createAiEngineSlots, type AiEngineSlots } from './kit-ai-slots.js'
 import type {
   AiAvailability,
   AiDone,
   AiFailure,
   AiGenerateInput,
   AiLimits,
-  AiReach,
   AiRequirement,
   AiRun,
   AiStreamInput,
@@ -41,31 +46,6 @@ import type {
 /** Whether a value fits a schema. The real one is the hub's, injected by the hook. */
 export type AiSchemaValidator<TSchema> = (schema: TSchema, value: unknown) => boolean
 
-/** Who is running on the engines that take one run at a time. One instance for the whole shell. */
-export interface AiEngineSlots {
-  held(engine: AiEngineId): boolean
-  /** Takes the engine; the answer gives it back, once. */
-  take(engine: AiEngineId): () => void
-}
-
-interface SlotHolder {
-  readonly engine: AiEngineId
-}
-
-export function createAiEngineSlots(): AiEngineSlots {
-  let holders: readonly SlotHolder[] = []
-  return {
-    held: (engine) => holders.some((holder) => holder.engine === engine),
-    take(engine) {
-      const holder: SlotHolder = { engine }
-      holders = [...holders, holder]
-      return () => {
-        holders = holders.filter((other) => other !== holder)
-      }
-    },
-  }
-}
-
 export interface AiRunnerDeps<TSchema> {
   readonly engines: readonly AiEngine<TSchema>[]
   /** Read at the start of every run and of every `availability`. */
@@ -79,6 +59,8 @@ export interface AiRunnerDeps<TSchema> {
 
 export interface AiRunner<TSchema> {
   availability(requirement: AiRequirement): AiAvailability
+  /** The choice behind `availability`, for `requestConsent`. Throws nothing: a broken read is `unknown`. */
+  choice(requirement: AiRequirement): AiChoice
   generate(input: AiGenerateInput): AiRun<AiTextResult>
   structured(input: AiStructuredInput<TSchema>): AiRun<AiValueResult>
   stream(input: AiStreamInput): AiRun<AiTextResult>
@@ -87,107 +69,99 @@ export interface AiRunner<TSchema> {
   cancelAll(): void
 }
 
-/** What a run did with the engine's answer: the payload for the app, or a failure. */
-interface Accepted<T> {
-  readonly ok: true
-  readonly value: T
-  readonly outputChars: number
-}
-interface Rejected {
-  readonly ok: false
-  readonly failure: AiFailure
-}
-type Checked<T> = Accepted<T> | Rejected
-
 interface RunPlan<TSchema, T> {
-  readonly verb: AiVerb
   readonly requirement: AiRequirement
   readonly inputChars: number
   readonly batch: number
   readonly tooLong: (limits: AiLimits) => boolean
   /** Starts the engine. `null`: this engine has no such run. `isOpen` is false once the run has settled. */
   readonly launch: (engine: AiEngine<TSchema>, chosen: AiChosenEngine, isOpen: () => boolean) => AiEngineRun<T> | null
-  /** Runs while the run is still open, before it settles. */
-  readonly check: (value: T, chosen: AiChosenEngine) => Checked<T>
+  /** Reads what the engine answered as its value. Runs while the run is still open, before it settles. */
+  readonly check: (value: unknown, chosen: AiChosenEngine) => Checked<T>
 }
 
-const ERROR: AiFailure = { status: 'error' }
+interface Prepared<TSchema, T> {
+  readonly plan: RunPlan<TSchema, T>
+  readonly choice: AiChoice
+}
+
+const ERROR = AI_ERROR
+const UNKNOWN: AiChoice = { availability: { state: 'unknown' }, chosen: null }
 const noop = (): void => undefined
-const reject = (failure: AiFailure): Rejected => ({ ok: false, failure })
-
-function requirementOf(input: AiGenerateInput): AiRequirement {
-  return { task: 'generate', languages: input.languages, ...(input.reach === undefined ? {} : { reach: input.reach }) }
-}
-
-function refusalOf(availability: AiAvailability): AiFailure {
-  if (availability.state === 'consent-needed') return { status: 'consent-needed', reach: availability.reach }
-  if (availability.state === 'unavailable') return { status: 'unavailable', reason: availability.reason }
-  // Still preparing, or not known: the contract has no status for a run in that state. The app reads `availability`.
-  return ERROR
-}
-
-/** The output the engine is asked for: what the app wants, never more than the engine gives. */
-function outputLimit(asked: number | undefined, limits: AiLimits): number {
-  if (asked === undefined || !Number.isFinite(asked) || asked < 1) return limits.maxOutputChars
-  return Math.min(Math.floor(asked), limits.maxOutputChars)
-}
-
-/** Cut to `max` characters without leaving half of a surrogate pair at the end. */
-function cut(text: string, max: number): string {
-  if (text.length <= max) return text
-  const last = text.charCodeAt(max - 1)
-  return text.slice(0, last >= 0xd800 && last <= 0xdbff ? max - 1 : max)
-}
-
-function checkText(result: AiTextResult, max: number): Checked<AiTextResult> {
-  const text = cut(result.text, max)
-  return { ok: true, value: { text, truncated: result.truncated || text.length < result.text.length }, outputChars: text.length }
-}
-
-const textLength = (input: AiGenerateInput): number => (input.instructions?.length ?? 0) + input.prompt.length
 
 export function createAiRunner<TSchema>(deps: AiRunnerDeps<TSchema>): AiRunner<TSchema> {
   const slots = deps.slots ?? createAiEngineSlots()
+  const write = aiLogWriter(deps.log)
   /** The `cancel` of every run that has not settled. */
   let live: readonly (() => void)[] = []
+  /** The engines whose status could not be read at the last look: a line is written when this changes. */
+  let failed: readonly AiEngineId[] = []
 
-  const choose = (requirement: AiRequirement): AiChoice => chooseAiEngine({ ...deps.settings(), engines: deps.engines.map(snapshotAiEngine), requirement })
-
-  function start<T>(plan: RunPlan<TSchema, T>): AiRun<T> {
-    const startedAt = deps.now()
-    const say = (outcome: AiDone<T> | AiFailure, engine: AiEngineId | null, reach: AiReach | null, outputChars: number, detail: string | null): void => {
-      const line = aiRunLogLine({
-        verb: plan.verb,
-        engine,
-        reach,
-        outcome: outcome.status,
-        detail,
-        durationMs: deps.now() - startedAt,
-        inputChars: plan.inputChars,
-        outputChars,
-        batch: plan.batch,
-      })
-      deps.log(line.message, line.data)
+  const clock = (): number => {
+    try {
+      const now = deps.now()
+      return Number.isFinite(now) ? now : 0
+    } catch {
+      return 0
     }
+  }
+
+  const noteFailed = (readings: readonly AiEngineReading[]): void => {
+    const now = readings.filter((reading) => reading.failed).map((reading) => reading.snapshot.id)
+    for (const engine of now) if (!failed.includes(engine)) write(aiEngineLogLine({ engine, status: 'failed' }))
+    for (const engine of failed) if (!now.includes(engine)) write(aiEngineLogLine({ engine, status: 'answering' }))
+    failed = now
+  }
+
+  const choose = (requirement: AiRequirement): AiChoice => {
+    const readings = deps.engines.map(readAiEngine)
+    noteFailed(readings)
+    return chooseAiEngine({ ...deps.settings(), engines: readings.map((reading) => reading.snapshot), requirement })
+  }
+
+  const choice = (requirement: AiRequirement): AiChoice => {
+    try {
+      return choose(requirement)
+    } catch {
+      return UNKNOWN
+    }
+  }
+
+  function start<T>(verb: AiVerb, build: () => RunPlan<TSchema, T> | null): AiRun<T> {
+    const startedAt = clock()
+    let inputChars = 0
+    let batch = 1
+    const say = (outcome: AiRunLogOutcome, chosen: AiChosenEngine | null, outputChars: number, detail: string | null): void =>
+      write(aiRunLogLine({ verb, engine: chosen?.id ?? null, reach: chosen?.reach ?? null, outcome, detail, durationMs: clock() - startedAt, inputChars, outputChars, batch }))
     const refuse = (failure: AiFailure, chosen: AiChosenEngine | null): AiRun<T> => {
-      say(failure, chosen?.id ?? null, chosen?.reach ?? null, 0, aiFailureDetail(failure))
+      say(failure.status, chosen, 0, aiFailureDetail(failure))
       return { result: Promise.resolve(failure), cancel: noop }
     }
 
-    let choice: AiChoice
-    try {
-      choice = choose(plan.requirement)
-    } catch {
-      return refuse(ERROR, null)
+    /** Everything that reads the app's input, the settings and the engines' statuses: any of it may throw. */
+    const prepare = (): Prepared<TSchema, T> | null => {
+      try {
+        const plan = build()
+        if (plan === null) return null
+        inputChars = plan.inputChars
+        batch = plan.batch
+        return { plan, choice: choose(plan.requirement) }
+      } catch {
+        return null
+      }
     }
-    const { chosen } = choice
-    if (choice.availability.state !== 'available' || chosen === null) return refuse(refusalOf(choice.availability), null)
+    const prepared = prepare()
+    if (prepared === null) return refuse(ERROR, null)
+    const { plan } = prepared
+    const { chosen, availability } = prepared.choice
+    if (availability.state !== 'available' || chosen === null) return refuse(refusalOf(availability), chosen)
     const engine = deps.engines.find((candidate) => candidate.id === chosen.id)
     if (engine === undefined) return refuse(ERROR, chosen)
     if (plan.tooLong(chosen.limits)) return refuse({ status: 'too-long', limits: chosen.limits }, chosen)
     if (chosen.oneRunAtATime && slots.held(chosen.id)) return refuse({ status: 'busy' }, chosen)
 
-    const release = chosen.oneRunAtATime ? slots.take(chosen.id) : noop
+    /** Gives the engine back. Called when the ENGINE is done with this run, which a cancel alone is not. */
+    const engineEnded = chosen.oneRunAtATime ? slots.take(chosen.id) : noop
     let open = true
     const isOpen = (): boolean => open
     let engineRun: AiEngineRun<T> | null = null
@@ -196,19 +170,21 @@ export function createAiRunner<TSchema>(deps: AiRunnerDeps<TSchema>): AiRunner<T
       resolve = settled
     })
 
+    const event = (what: 'cancel-failed' | 'late-result-dropped', late: string | null): void =>
+      write(aiRunEventLine({ verb, engine: chosen.id, reach: chosen.reach, event: what, late }))
     const stopEngine = (): void => {
       try {
         engineRun?.cancel()
       } catch {
-        // The run has settled; an engine that cannot stop is its own problem.
+        // The app's run has settled; the engine stays taken until its own result does.
+        event('cancel-failed', null)
       }
     }
     const settle = (outcome: AiDone<T> | AiFailure, outputChars: number, detail: string | null): void => {
       if (!open) return
       open = false
-      release()
       live = live.filter((other) => other !== cancel)
-      say(outcome, chosen.id, chosen.reach, outputChars, detail)
+      say(outcome.status, chosen, outputChars, detail)
       resolve(outcome)
     }
     const fail = (failure: AiFailure): void => settle(failure, 0, aiFailureDetail(failure))
@@ -217,141 +193,160 @@ export function createAiRunner<TSchema>(deps: AiRunnerDeps<TSchema>): AiRunner<T
       fail({ status: 'cancelled' })
       stopEngine()
     }
-    live = [...live, cancel]
-
-    try {
-      engineRun = plan.launch(engine, chosen, isOpen)
-    } catch {
+    /** The engine never started, or what it handed back is not a run: nothing is working, so it is free. */
+    const neverRan = (): AiRun<T> => {
+      engineEnded()
       fail(ERROR)
       return { result, cancel }
     }
-    if (engineRun === null) {
-      fail(ERROR)
-      return { result, cancel }
+    live = [...live, cancel]
+
+    let answered: Promise<unknown>
+    try {
+      engineRun = plan.launch(engine, chosen, isOpen)
+      if (engineRun === null || typeof field(field(engineRun, 'result'), 'then') !== 'function') return neverRan()
+      // `Promise.resolve` takes a broken thenable too: one whose `then` throws becomes a rejection.
+      answered = Promise.resolve(engineRun.result)
+    } catch {
+      return neverRan()
     }
     // Cancelled from inside the engine's own start (a listener called `cancel`): the engine was not told yet.
     if (!isOpen()) stopEngine()
-    engineRun.result.then(
-      (outcome) => {
-        if (!isOpen()) return
-        if (outcome.status !== 'done') return fail(outcome)
-        try {
-          const checked = plan.check(outcome.value, chosen)
-          if (!checked.ok) return fail(checked.failure)
-          settle({ status: 'done', reach: chosen.reach, ...checked.value }, checked.outputChars, null)
-        } catch {
-          fail(ERROR)
-        }
-      },
-      () => fail(ERROR),
-    )
+
+    const onAnswer = (outcome: unknown): void => {
+      engineEnded()
+      if (!isOpen()) {
+        // `cancelled` after a cancel is the engine doing as it was told: nothing was dropped.
+        const word = outcomeWord(outcome)
+        if (word !== 'cancelled') event('late-result-dropped', word)
+        return
+      }
+      try {
+        if (field(outcome, 'status') !== 'done') return fail(parseAiFailure(outcome, chosen.limits))
+        const checked = plan.check(field(outcome, 'value'), chosen)
+        if (!checked.ok) return fail(checked.failure)
+        settle({ status: 'done', reach: chosen.reach, ...checked.value }, checked.outputChars, null)
+      } catch {
+        fail(ERROR)
+      }
+    }
+    answered.then(onAnswer, () => {
+      engineEnded()
+      if (isOpen()) fail(ERROR)
+      else event('late-result-dropped', 'malformed')
+    })
     return { result, cancel }
   }
 
+  /** The last line of defence: whatever a verb throws before it has a run, the app gets a value. */
+  function run<T>(verb: AiVerb, build: () => RunPlan<TSchema, T> | null): AiRun<T> {
+    try {
+      return start(verb, build)
+    } catch {
+      return { result: Promise.resolve(ERROR), cancel: noop }
+    }
+  }
+
   return {
-    availability: (requirement) => {
-      try {
-        return choose(requirement).availability
-      } catch {
-        return { state: 'unknown' }
-      }
-    },
+    choice,
+    availability: (requirement) => choice(requirement).availability,
 
     generate: (input) =>
-      start<AiTextResult>({
-        verb: 'generate',
-        requirement: requirementOf(input),
-        inputChars: textLength(input),
-        batch: 1,
-        tooLong: (limits) => textLength(input) > limits.maxInputChars,
-        launch: (engine, chosen) =>
-          engine.model?.generate({
-            instructions: input.instructions ?? null,
-            prompt: input.prompt,
-            languages: input.languages,
-            maxOutputChars: outputLimit(input.maxOutputChars, chosen.limits),
-            reach: chosen.reach,
-          }) ?? null,
-        check: (value, chosen) => checkText(value, outputLimit(input.maxOutputChars, chosen.limits)),
+      run<AiTextResult>('generate', () => {
+        const text = textPlan(input)
+        if (text === null) return null
+        return {
+          ...text,
+          launch: (engine, chosen) =>
+            engine.model?.generate({
+              instructions: input.instructions ?? null,
+              prompt: input.prompt,
+              languages: input.languages,
+              maxOutputChars: text.max(chosen.limits),
+              reach: chosen.reach,
+            }) ?? null,
+          check: (value, chosen) => checkText(value, text.max(chosen.limits)),
+        }
       }),
 
     structured: (input) =>
-      start<AiValueResult>({
-        verb: 'structured',
-        requirement: requirementOf(input),
-        inputChars: textLength(input),
-        batch: 1,
-        tooLong: (limits) => textLength(input) > limits.maxInputChars,
-        launch: (engine, chosen) =>
-          engine.model?.structured({
-            instructions: input.instructions ?? null,
-            prompt: input.prompt,
-            languages: input.languages,
-            maxOutputChars: outputLimit(input.maxOutputChars, chosen.limits),
-            reach: chosen.reach,
-            schema: input.schema,
-          }) ?? null,
-        check: (value) => (deps.validate(input.schema, value.value) ? { ok: true, value, outputChars: 0 } : reject({ status: 'invalid-output' })),
+      run<AiValueResult>('structured', () => {
+        const text = textPlan(input)
+        if (text === null) return null
+        return {
+          ...text,
+          launch: (engine, chosen) =>
+            engine.model?.structured({
+              instructions: input.instructions ?? null,
+              prompt: input.prompt,
+              languages: input.languages,
+              maxOutputChars: text.max(chosen.limits),
+              reach: chosen.reach,
+              schema: input.schema,
+            }) ?? null,
+          check: (value) => {
+            const parsed = parseAiValue(value)
+            if (parsed === null) return reject(ERROR)
+            return deps.validate(input.schema, parsed.value) === true ? { ok: true, value: parsed, outputChars: 0 } : reject({ status: 'invalid-output' })
+          },
+        }
       }),
 
-    stream: (input) => {
-      /** The last snapshot the listener got; `null` before the first. */
-      let delivered: string | null = null
-      const deliver = (text: string): void => {
-        delivered = text
-        try {
-          input.onText(text)
-        } catch {
-          // A listener that throws loses that piece, not the run.
+    stream: (input) =>
+      run<AiTextResult>('stream', () => {
+        const text = textPlan(input)
+        if (text === null || typeof input.onText !== 'function') return null
+        /** The last snapshot the listener got; `null` before the first. */
+        let delivered: string | null = null
+        const deliver = (snapshot: string): void => {
+          delivered = snapshot
+          try {
+            input.onText(snapshot)
+          } catch {
+            // A listener that throws loses that piece, not the run.
+          }
         }
-      }
-      return start<AiTextResult>({
-        verb: 'stream',
-        requirement: requirementOf(input),
-        inputChars: textLength(input),
-        batch: 1,
-        tooLong: (limits) => textLength(input) > limits.maxInputChars,
-        launch: (engine, chosen, isOpen) => {
-          const max = outputLimit(input.maxOutputChars, chosen.limits)
-          return (
+        return {
+          ...text,
+          launch: (engine, chosen, isOpen) =>
             engine.model?.stream({
               instructions: input.instructions ?? null,
               prompt: input.prompt,
               languages: input.languages,
-              maxOutputChars: max,
+              maxOutputChars: text.max(chosen.limits),
               reach: chosen.reach,
               onText: (textSoFar) => {
-                if (isOpen()) deliver(cut(textSoFar, max))
+                if (isOpen() && typeof textSoFar === 'string') deliver(cut(textSoFar, text.max(chosen.limits)))
               },
-            }) ?? null
-          )
-        },
-        check: (value, chosen) => {
-          const checked = checkText(value, outputLimit(input.maxOutputChars, chosen.limits))
-          // The listener's last snapshot is the final text, also from an engine that gave it in one piece.
-          if (checked.ok && checked.value.text !== delivered) deliver(checked.value.text)
-          return checked
-        },
-      })
-    },
+            }) ?? null,
+          check: (value, chosen) => {
+            const checked = checkText(value, text.max(chosen.limits))
+            // The listener's last snapshot is the final text, also from an engine that gave it in one piece.
+            if (checked.ok && checked.value.text !== delivered) deliver(checked.value.text)
+            return checked
+          },
+        }
+      }),
 
-    translate: (input) => {
-      const chars = input.texts.reduce((sum, text) => sum + text.length, input.context?.length ?? 0)
-      return start<AiTranslateResult>({
-        verb: 'translate',
-        requirement: { task: 'translate', from: input.from, to: input.to, ...(input.reach === undefined ? {} : { reach: input.reach }) },
-        inputChars: chars,
-        batch: input.texts.length,
-        tooLong: (limits) => input.texts.length > limits.maxBatch || chars > limits.maxInputChars,
-        launch: (engine, chosen) =>
-          engine.translator?.translate({ texts: input.texts, from: input.from, to: input.to, context: input.context ?? null, reach: chosen.reach }) ?? null,
-        // One translation per text, or none at all.
-        check: (value) =>
-          value.texts.length === input.texts.length
-            ? { ok: true, value, outputChars: value.texts.reduce((sum, text) => sum + text.length, 0) }
-            : reject(ERROR),
-      })
-    },
+    translate: (input) =>
+      run<AiTranslateResult>('translate', () => {
+        if (!isTranslateInput(input)) return null
+        const chars = input.texts.reduce((sum, item) => sum + item.length, input.context?.length ?? 0)
+        return {
+          requirement: { task: 'translate', from: input.from, to: input.to, ...(input.reach === undefined ? {} : { reach: input.reach }) },
+          inputChars: chars,
+          batch: input.texts.length,
+          tooLong: (limits) => input.texts.length > limits.maxBatch || chars > limits.maxInputChars,
+          launch: (engine, chosen) =>
+            engine.translator?.translate({ texts: input.texts, from: input.from, to: input.to, context: input.context ?? null, reach: chosen.reach }) ?? null,
+          // One translation per text, or none at all.
+          check: (value) => {
+            const parsed = parseAiTranslation(value, input.texts.length)
+            if (parsed === null) return reject(ERROR)
+            return { ok: true, value: parsed, outputChars: parsed.texts.reduce((sum, item) => sum + item.length, 0) }
+          },
+        }
+      }),
 
     cancelAll: () => {
       for (const cancel of live) cancel()

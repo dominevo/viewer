@@ -1,0 +1,145 @@
+/**
+ * kit-ai-parse — nothing an engine or an app hands the runner is trusted (planning#1520).
+ *
+ * An engine is native code, a browser API or a hub of another version; an app is a bundle the shell did not build.
+ * Their values are read here field by field:
+ * - a failure is REBUILT from fields that are one of the contract's words. Anything else is `error`. No free text
+ *   of an engine (a message, a stack, a reason it made up) reaches the app or the log, because it may quote the
+ *   prompt;
+ * - a result is taken only when it has the shape of its verb;
+ * - a status that is not well formed is a failed engine (`kit-ai-engine.ts`);
+ * - an input that is not what the verb takes ends the run as `error` before any engine is called.
+ */
+import type {
+  AiFailure,
+  AiGenerateInput,
+  AiLimits,
+  AiPlainFailureStatus,
+  AiReach,
+  AiTextResult,
+  AiTranslateInput,
+  AiTranslateResult,
+  AiUnavailableReason,
+  AiValueResult,
+} from './kit-ai-types.js'
+
+type Words<T extends string> = Readonly<Record<T, true>>
+
+/** A guard for one of the contract's closed word lists. A word added to the type must be added to its table. */
+function oneOf<T extends string>(words: Words<T>): (value: unknown) => value is T {
+  return (value): value is T => typeof value === 'string' && Object.hasOwn(words, value)
+}
+
+export const isAiReach = oneOf<AiReach>({ device: true, 'hub-local': true, 'hub-cloud': true })
+
+export const isAiUnavailableReason = oneOf<AiUnavailableReason>({
+  'not-supported': true,
+  'device-not-eligible': true,
+  'system-setting-off': true,
+  'language-not-supported': true,
+  'language-missing': true,
+  'hub-not-configured': true,
+  'hub-not-permitted': true,
+  'hub-unreachable': true,
+  'excluded-by-choice': true,
+  'switched-off': true,
+})
+
+const isPlainFailure = oneOf<AiPlainFailureStatus>({ cancelled: true, busy: true, error: true, 'invalid-output': true })
+const isRefuser = oneOf<'guardrail' | 'model'>({ guardrail: true, model: true })
+const isTranslateEngine = oneOf<AiTranslateResult['engine']>({ translator: true, model: true })
+
+/** One field of a value that may be anything. */
+export function field(value: unknown, key: string): unknown {
+  return typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined
+}
+
+const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0
+const isStrings = (value: unknown): value is readonly string[] => Array.isArray(value) && value.every((item) => typeof item === 'string')
+
+/** `null`: not limits. */
+export function parseAiLimits(value: unknown): AiLimits | null {
+  const contextTokens = field(value, 'contextTokens')
+  const maxInputChars = field(value, 'maxInputChars')
+  const maxOutputChars = field(value, 'maxOutputChars')
+  const maxBatch = field(value, 'maxBatch')
+  if (contextTokens !== null && !isCount(contextTokens)) return null
+  if (!isCount(maxInputChars) || !isCount(maxOutputChars) || !isCount(maxBatch)) return null
+  return { contextTokens, maxInputChars, maxOutputChars, maxBatch }
+}
+
+const ERROR: AiFailure = { status: 'error' }
+
+/**
+ * The failure an engine answered, rebuilt. `ownLimits` are the limits the run started with: a `too-long` without
+ * readable limits of its own answers those.
+ */
+export function parseAiFailure(value: unknown, ownLimits: AiLimits): AiFailure {
+  const status = field(value, 'status')
+  if (isPlainFailure(status)) return { status }
+  if (status === 'refused') {
+    const by = field(value, 'by')
+    return isRefuser(by) ? { status, by } : ERROR
+  }
+  if (status === 'too-long') return { status, limits: parseAiLimits(field(value, 'limits')) ?? ownLimits }
+  if (status === 'limit-reached') {
+    const retryAfterMs = field(value, 'retryAfterMs')
+    return { status, retryAfterMs: isCount(retryAfterMs) ? retryAfterMs : null }
+  }
+  if (status === 'consent-needed') {
+    const reach = field(value, 'reach')
+    return isAiReach(reach) ? { status, reach } : ERROR
+  }
+  if (status === 'unavailable') {
+    const reason = field(value, 'reason')
+    return isAiUnavailableReason(reason) ? { status, reason } : ERROR
+  }
+  return ERROR
+}
+
+/** The word a log line may carry for whatever an engine answered. Never the answer's own text. */
+export function outcomeWord(value: unknown): string {
+  const status = field(value, 'status')
+  if (status === 'done') return 'done'
+  return isPlainFailure(status) || status === 'refused' || status === 'too-long' || status === 'limit-reached' || status === 'consent-needed' || status === 'unavailable'
+    ? status
+    : 'malformed'
+}
+
+/** `null`: not the result of a text verb. */
+export function parseAiText(value: unknown): AiTextResult | null {
+  const text = field(value, 'text')
+  const truncated = field(value, 'truncated')
+  return typeof text === 'string' && typeof truncated === 'boolean' ? { text, truncated } : null
+}
+
+/** `null`: the engine gave no value at all. Whether the value fits the schema is the validator's question. */
+export function parseAiValue(value: unknown): AiValueResult | null {
+  return typeof value === 'object' && value !== null && 'value' in value ? { value: value.value } : null
+}
+
+/** `null`: not a translation of exactly `count` texts. All or nothing. */
+export function parseAiTranslation(value: unknown, count: number): AiTranslateResult | null {
+  const texts = field(value, 'texts')
+  const engine = field(value, 'engine')
+  return isStrings(texts) && texts.length === count && isTranslateEngine(engine) ? { texts: [...texts], engine } : null
+}
+
+/** What the app asked the output to be cut at. `undefined`: it did not ask. `null`: it asked for nonsense. */
+export function parseOutputAsk(asked: unknown): number | undefined | null {
+  if (asked === undefined) return undefined
+  return typeof asked === 'number' && Number.isFinite(asked) && asked >= 1 ? Math.floor(asked) : null
+}
+
+export function isGenerateInput(input: AiGenerateInput): boolean {
+  const instructions: unknown = input.instructions
+  const prompt: unknown = input.prompt
+  return typeof prompt === 'string' && (instructions === undefined || typeof instructions === 'string') && isStrings(input.languages)
+}
+
+export function isTranslateInput(input: AiTranslateInput): boolean {
+  const context: unknown = input.context
+  const from: unknown = input.from
+  const to: unknown = input.to
+  return isStrings(input.texts) && typeof from === 'string' && typeof to === 'string' && (context === undefined || typeof context === 'string')
+}

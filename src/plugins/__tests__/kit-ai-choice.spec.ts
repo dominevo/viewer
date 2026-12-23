@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { chooseAiEngine, type AiChoiceFacts } from '../kit-ai-choice.js'
-import type { AiDeviceEngineStatus, AiEngineSnapshot, AiHubEngineStatus } from '../kit-ai-engine.js'
+import { readAiEngine, type AiDeviceEngineStatus, type AiEngineSnapshot, type AiHubEngineStatus } from '../kit-ai-engine.js'
 import { aiLanguageMatches, aiLanguagesVerdict } from '../kit-ai-language.js'
 import type { AiRequirement } from '../kit-ai-types.js'
-import { CAPABILITIES, LIMITS, deviceReady, hubReady, languages } from './kit-ai-fakes.js'
+import { CAPABILITIES, LIMITS, deviceReady, fakeDeviceEngine, hubReady, languages, pretend } from './kit-ai-fakes.js'
 
 const model = (status: AiDeviceEngineStatus): AiEngineSnapshot => ({ id: 'device-model', place: 'device', tasks: ['generate'], status })
 const translator = (status: AiDeviceEngineStatus): AiEngineSnapshot => ({ id: 'device-translator', place: 'device', tasks: ['translate'], status })
@@ -97,7 +97,7 @@ describe('engine choice: the person and the app', () => {
 
   it('answers switched-off before anything else', () => {
     const requirement: AiRequirement = { ...GENERATE_DE, reach: 'device-only' }
-    const choice = chooseAiEngine(facts({ enabled: false, engineChoice: 'hub', requirement, consent: { loaded: false } }))
+    const choice = chooseAiEngine(facts({ enabled: false, engineChoice: 'hub', requirement, consent: { loaded: false, read: 'pending' } }))
     expect(choice).toEqual({ availability: { state: 'unavailable', reason: 'switched-off' }, chosen: null })
   })
 
@@ -128,7 +128,12 @@ describe('engine choice: consent', () => {
   })
 
   it('is unknown while the stored consent has not been read', () => {
-    expect(chooseAiEngine(facts({ consent: { loaded: false } })).availability).toEqual({ state: 'unknown' })
+    for (const read of ['pending', 'failed'] as const) {
+      const choice = chooseAiEngine(facts({ consent: { loaded: false, read } }))
+      expect(choice.availability).toEqual({ state: 'unknown' })
+      // The engine is fixed all the same: the tap that asks needs its reach.
+      expect(choice.chosen).toMatchObject({ id: 'device-model', reach: 'device' })
+    }
   })
 })
 
@@ -161,6 +166,15 @@ describe('engine choice: languages', () => {
     expect(withState('preparing')).toEqual({ state: 'preparing', reach: 'device' })
   })
 
+  it('answers the reach of the hub, not the device, when it is a hub language that is being prepared', () => {
+    const preparing = (reach: 'hub-local' | 'hub-cloud') => hub(hubReady(reach, { languages: [{ tag: 'de', state: 'preparing' }] }))
+    const notEligible = model({ state: 'unavailable', reason: 'device-not-eligible' })
+    expect(chooseAiEngine(facts({ engines: [notEligible, preparing('hub-local')] })).availability).toEqual({ state: 'preparing', reach: 'hub-local' })
+    expect(chooseAiEngine(facts({ engineChoice: 'hub', engines: [preparing('hub-cloud')] })).availability).toEqual({ state: 'preparing', reach: 'hub-cloud' })
+    // Device first: when both are being made ready, the device's is the one the person waits for.
+    expect(chooseAiEngine(facts({ engines: [model({ state: 'preparing' }), preparing('hub-local')] })).availability).toEqual({ state: 'preparing', reach: 'device' })
+  })
+
   it('does not hand a Traditional Chinese request to an engine that declares Simplified', () => {
     const engines = [model(deviceReady({ languages: languages('zh-Hans') }))]
     const requirement: AiRequirement = { task: 'generate', languages: ['zh-Hant'] }
@@ -173,6 +187,22 @@ describe('engine choice: not ready and not known', () => {
     expect(chooseAiEngine(facts({ engines: [model({ state: 'unknown' })] })).availability).toEqual({ state: 'unknown' })
     const hubSilent = [model({ state: 'unavailable', reason: 'device-not-eligible' }), hub({ state: 'unknown' })]
     expect(chooseAiEngine(facts({ engines: hubSilent })).availability).toEqual({ state: 'unknown' })
+  })
+
+  it('reads an engine whose status throws, or is not a status, as failed: not-supported, never unknown', () => {
+    const device = fakeDeviceEngine('device-model', deviceReady(), { translator: false })
+    expect(readAiEngine(device.engine)).toMatchObject({ failed: false, snapshot: { status: { state: 'ready' } } })
+    device.breakStatus(true)
+    const broken = readAiEngine(device.engine)
+    expect(broken).toEqual({ failed: true, snapshot: { id: 'device-model', place: 'device', tasks: ['generate'], status: { state: 'unavailable', reason: 'not-supported' } } })
+    expect(chooseAiEngine(facts({ engines: [broken.snapshot, hub(hubReady())] })).chosen?.id).toBe('hub')
+    device.breakStatus(false)
+    for (const nonsense of [null, 'ready', { state: 'ready' }, { state: 'ready', reach: 'hub-local' }, { state: 'unavailable', reason: 'because' }, { ...deviceReady(), languages: [{ tag: 5 }] }]) {
+      device.set(pretend(nonsense))
+      expect(readAiEngine(device.engine).failed).toBe(true)
+    }
+    device.set({ state: 'unknown' })
+    expect(readAiEngine(device.engine)).toMatchObject({ failed: false, snapshot: { status: { state: 'unknown' } } })
   })
 
   it('does not take the hub while the device has not answered: device first', () => {

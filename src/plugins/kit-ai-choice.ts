@@ -8,7 +8,9 @@
  *   refused ends there and is never sent to the hub (`kit-ai-run.ts`).
  * - Candidates are tried in order and the first that can serve is taken. One that is still downloading is passed
  *   over. One that has NOT ANSWERED stops the walk: the answer is `unknown`, because taking the hub while the device
- *   may be ready would break "device first", and `unknown` is never drawn as "not available".
+ *   may be ready would break "device first", and `unknown` is never drawn as "not available". Only an engine that
+ *   itself says `unknown` counts: one whose status cannot be READ arrives here as `unavailable: not-supported`
+ *   (`kit-ai-engine.ts`), so automatic can still take a hub that is ready.
  * - A device engine serves only languages it declares. A hub that declares none is not restricted here: its model
  *   decides, and the hub answers for it.
  * - Consent is checked last, for the engine that was picked. A missing consent never moves the choice to another
@@ -56,7 +58,7 @@ export interface AiChosenEngine {
 
 export interface AiChoice {
   readonly availability: AiAvailability
-  /** Set when an engine is fixed, also while its consent is missing; `null` otherwise. */
+  /** Set when an engine is fixed, also while its consent is missing or not read yet; `null` otherwise. */
   readonly chosen: AiChosenEngine | null
 }
 
@@ -66,6 +68,8 @@ interface Usable {
 }
 interface Preparing {
   readonly kind: 'preparing'
+  /** The reach of the engine that is preparing. */
+  readonly reach: AiReach
 }
 interface NotAnswered {
   readonly kind: 'unknown'
@@ -101,21 +105,22 @@ function wantedLanguages(requirement: AiRequirement): readonly string[] {
   return requirement.task === 'generate' ? requirement.languages : [requirement.from, requirement.to]
 }
 
-function languageVerdict(place: AiEnginePlace, declared: readonly AiEngineLanguage[] | null, wanted: readonly string[]): Verdict | null {
-  if (declared === null) return place === 'device' ? { kind: 'unavailable', reason: 'language-not-supported' } : null
+function languageVerdict(reach: AiReach, declared: readonly AiEngineLanguage[] | null, wanted: readonly string[]): Verdict | null {
+  if (declared === null) return reach === 'device' ? { kind: 'unavailable', reason: 'language-not-supported' } : null
   const verdict = aiLanguagesVerdict(wanted, declared)
   if (verdict === 'not-supported') return { kind: 'unavailable', reason: 'language-not-supported' }
   if (verdict === 'missing') return { kind: 'unavailable', reason: 'language-missing' }
-  if (verdict === 'preparing') return { kind: 'preparing' }
+  if (verdict === 'preparing') return { kind: 'preparing', reach }
   return null
 }
 
 function verdictOf(engine: AiEngineSnapshot, requirement: AiRequirement): Verdict {
   const { status } = engine
   if (status.state === 'unknown') return { kind: 'unknown' }
-  if (status.state === 'preparing') return { kind: 'preparing' }
+  // Only a device engine has this state: its model is downloading.
+  if (status.state === 'preparing') return { kind: 'preparing', reach: 'device' }
   if (status.state === 'unavailable') return { kind: 'unavailable', reason: status.reason }
-  const language = languageVerdict(engine.place, status.languages, wantedLanguages(requirement))
+  const language = languageVerdict(status.reach, status.languages, wantedLanguages(requirement))
   if (language !== null) return language
   return {
     kind: 'usable',
@@ -127,7 +132,8 @@ const none = (availability: AiAvailability): AiChoice => ({ availability, chosen
 const unavailable = (reason: AiUnavailableReason): AiChoice => none({ state: 'unavailable', reason })
 
 function withConsent(chosen: AiChosenEngine, consent: AiConsentState): AiChoice {
-  if (!consent.loaded) return none({ state: 'unknown' })
+  // The engine is fixed; what is not known is the person's answer. The tap that asks needs the reach.
+  if (!consent.loaded) return { availability: { state: 'unknown' }, chosen }
   if (!consentCovers(consent.granted, chosen.reach)) return { availability: { state: 'consent-needed', reach: chosen.reach }, chosen }
   return { availability: { state: 'available', reach: chosen.reach, limits: chosen.limits, capabilities: chosen.capabilities }, chosen }
 }
@@ -140,14 +146,15 @@ export function chooseAiEngine(facts: AiChoiceFacts): AiChoice {
   const candidates = places.flatMap((place) => facts.engines.filter((engine) => engine.place === place && engine.tasks.includes(requirement.task)))
 
   let reasons: readonly AiUnavailableReason[] = []
-  let preparing = false
+  /** The first engine, in order, that is being made ready. */
+  let preparing: AiReach | null = null
   for (const engine of candidates) {
     const verdict = verdictOf(engine, requirement)
     if (verdict.kind === 'usable') return withConsent(verdict.chosen, facts.consent)
     if (verdict.kind === 'unknown') return none({ state: 'unknown' })
-    if (verdict.kind === 'preparing') preparing = true
+    if (verdict.kind === 'preparing') preparing = preparing ?? verdict.reach
     else reasons = [...reasons, verdict.reason]
   }
-  if (preparing) return none({ state: 'preparing', reach: 'device' })
+  if (preparing !== null) return none({ state: 'preparing', reach: preparing })
   return unavailable(REASON_ORDER.find((reason) => reasons.includes(reason)) ?? 'not-supported')
 }

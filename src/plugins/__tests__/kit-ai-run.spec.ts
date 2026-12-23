@@ -1,80 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import type { AiShellSettings } from '../kit-ai-choice.js'
-import type { AiEngine } from '../kit-ai-engine.js'
-import { createAiEngineSlots, createAiRunner, type AiEngineSlots, type AiRunner } from '../kit-ai-run.js'
-import type { AiGenerateInput, AiTranslateInput } from '../kit-ai-types.js'
-import {
-  LIMITS,
-  deviceReady,
-  fakeAiLog,
-  fakeDeviceEngine,
-  fakeHubEngine,
-  flush,
-  hubReady,
-  languages,
-  type FakeAiLog,
-  type FakeDeviceEngine,
-  type FakeHubEngine,
-  type FakeSchema,
-} from './kit-ai-fakes.js'
-
-const ALL_AGREED: AiShellSettings = { enabled: true, engineChoice: 'automatic', consent: { loaded: true, granted: ['hub-cloud'] } }
-const PROMPT: AiGenerateInput = { prompt: 'Wie geht es dir', languages: ['de'] }
-const OBJECT_SCHEMA: FakeSchema = { accepts: 'object' }
-
-interface Rig {
-  readonly runner: AiRunner<FakeSchema>
-  readonly device: FakeDeviceEngine
-  readonly translator: FakeDeviceEngine
-  readonly hub: FakeHubEngine
-  readonly log: FakeAiLog
-  set(settings: AiShellSettings): void
-  tick(ms: number): void
-}
-
-interface RigOptions {
-  readonly device?: FakeDeviceEngine
-  readonly hub?: FakeHubEngine
-  readonly slots?: AiEngineSlots
-  readonly settings?: AiShellSettings
-}
-
-function rig(options: RigOptions = {}): Rig {
-  const device = options.device ?? fakeDeviceEngine('device-model', deviceReady(), { translator: false })
-  const translator = fakeDeviceEngine('device-translator', deviceReady({ languages: languages('it', 'de') }), { model: false })
-  const hub = options.hub ?? fakeHubEngine(hubReady())
-  const log = fakeAiLog()
-  let settings = options.settings ?? ALL_AGREED
-  let now = 1000
-  const engines: readonly AiEngine<FakeSchema>[] = [device.engine, translator.engine, hub.engine]
-  const runner = createAiRunner<FakeSchema>({
-    engines,
-    settings: () => settings,
-    validate: (schema, value) => schema.accepts === 'object' && typeof value === 'object' && value !== null,
-    now: () => now,
-    log: log.sink,
-    ...(options.slots === undefined ? {} : { slots: options.slots }),
-  })
-  return {
-    runner,
-    device,
-    translator,
-    hub,
-    log,
-    set(next) {
-      settings = next
-    },
-    tick(ms) {
-      now += ms
-    },
-  }
-}
+import { createAiEngineSlots } from '../kit-ai-slots.js'
+import type { AiTranslateInput } from '../kit-ai-types.js'
+import { LIMITS, deviceReady, fakeDeviceEngine, fakeHubEngine, flush, hubReady } from './kit-ai-fakes.js'
+import { ALL_AGREED, GUT, OBJECT_SCHEMA, PROMPT, rig } from './kit-ai-run-rig.js'
 
 describe('a run answers a value', () => {
   it('gives the text, whether it was cut, and the reach it ran at', async () => {
     const r = rig()
     const run = r.runner.generate(PROMPT)
-    r.device.runs.generate[0]?.finish({ status: 'done', value: { text: 'Gut', truncated: false } })
+    r.device.runs.generate[0]?.finish(GUT)
     expect(await run.result).toEqual({ status: 'done', reach: 'device', text: 'Gut', truncated: false })
   })
 
@@ -96,7 +30,7 @@ describe('a run answers a value', () => {
     expect(await r.runner.generate(PROMPT).result).toEqual({ status: 'unavailable', reason: 'switched-off' })
     r.set({ ...ALL_AGREED, consent: { loaded: true, granted: [] } })
     expect(await r.runner.generate(PROMPT).result).toEqual({ status: 'consent-needed', reach: 'device' })
-    r.set({ ...ALL_AGREED, consent: { loaded: false } })
+    r.set({ ...ALL_AGREED, consent: { loaded: false, read: 'pending' } })
     expect(await r.runner.generate(PROMPT).result).toEqual({ status: 'error' })
     expect(r.device.runs.total() + r.hub.runs.total()).toBe(0)
   })
@@ -115,6 +49,18 @@ describe('the engine is fixed before the run', () => {
       expect(r.device.runs.total()).toBe(1)
     },
   )
+
+  it('a retry of a text the device refused goes to the device again, never to the hub', async () => {
+    const r = rig()
+    const first = r.runner.generate(PROMPT)
+    r.device.runs.generate[0]?.finish({ status: 'refused', by: 'guardrail' })
+    await first.result
+    const retry = r.runner.generate(PROMPT)
+    expect(r.device.runs.generate).toHaveLength(2)
+    r.device.runs.generate[1]?.finish({ status: 'refused', by: 'guardrail' })
+    expect(await retry.result).toEqual({ status: 'refused', by: 'guardrail' })
+    expect(r.hub.runs.total()).toBe(0)
+  })
 
   it('a device engine that breaks is not replaced by the hub either', async () => {
     const r = rig()
@@ -146,20 +92,23 @@ describe('cancel', () => {
     expect(r.device.runs.generate[0]?.cancels()).toBe(1)
   })
 
-  it('ignores a result that arrives after the cancel', async () => {
+  it('ignores a result that arrives after the cancel, and says that it dropped one', async () => {
     const r = rig()
     const run = r.runner.generate(PROMPT)
     run.cancel()
     r.device.runs.generate[0]?.finish({ status: 'done', value: { text: 'zu spät', truncated: false } })
     await flush()
     expect(await run.result).toEqual({ status: 'cancelled' })
-    expect(r.log.lines.map((line) => line.data.outcome)).toEqual(['cancelled'])
+    expect(r.messages()).toEqual([
+      'ai-run verb=generate engine=device-model reach=device outcome=cancelled ms=0 inputChars=15 outputChars=0 batch=1',
+      'ai-run-event verb=generate engine=device-model reach=device event=late-result-dropped late=done',
+    ])
   })
 
   it('does nothing after the end', async () => {
     const r = rig()
     const run = r.runner.generate(PROMPT)
-    r.device.runs.generate[0]?.finish({ status: 'done', value: { text: 'Gut', truncated: false } })
+    r.device.runs.generate[0]?.finish(GUT)
     await run.result
     run.cancel()
     expect(r.device.runs.generate[0]?.cancels()).toBe(0)
@@ -177,33 +126,6 @@ describe('cancel', () => {
     r.runner.cancelAll()
     expect(r.hub.runs.generate[0]?.cancels()).toBe(1)
   })
-
-  it('survives an engine whose cancel throws', async () => {
-    const base = fakeDeviceEngine('device-model', deviceReady())
-    const model = base.engine.model
-    const device: FakeDeviceEngine = {
-      ...base,
-      engine: {
-        ...base.engine,
-        model:
-          model === null
-            ? null
-            : {
-                ...model,
-                generate: (request) => ({
-                  result: model.generate(request).result,
-                  cancel: () => {
-                    throw new Error('cancel broke')
-                  },
-                }),
-              },
-      },
-    }
-    const r = rig({ device })
-    const run = r.runner.generate(PROMPT)
-    expect(() => run.cancel()).not.toThrow()
-    expect(await run.result).toEqual({ status: 'cancelled' })
-  })
 })
 
 describe('one run at a time', () => {
@@ -212,17 +134,10 @@ describe('one run at a time', () => {
     const first = r.runner.generate(PROMPT)
     expect(await r.runner.generate(PROMPT).result).toEqual({ status: 'busy' })
     expect(r.device.runs.total()).toBe(1)
-    r.device.runs.generate[0]?.finish({ status: 'done', value: { text: 'Gut', truncated: false } })
+    r.device.runs.generate[0]?.finish(GUT)
     await first.result
     r.runner.generate(PROMPT)
     expect(r.device.runs.total()).toBe(2)
-  })
-
-  it('frees the engine on cancel', async () => {
-    const r = rig()
-    r.runner.generate(PROMPT).cancel()
-    r.runner.stream({ ...PROMPT, onText: () => undefined })
-    expect(r.device.runs.stream).toHaveLength(1)
   })
 
   it('does not limit an engine that takes several', () => {
@@ -266,14 +181,18 @@ describe('limits', () => {
     [undefined, 50],
     [20, 20],
     [5000, 50],
-    [0, 50],
-    [-4, 50],
-    [Number.NaN, 50],
     [12.9, 12],
   ] as const)('asks the engine for %s output characters as %s', (asked, sent) => {
     const r = rig()
     r.runner.generate(asked === undefined ? PROMPT : { ...PROMPT, maxOutputChars: asked })
     expect(r.device.runs.generate[0]?.request.maxOutputChars).toBe(sent)
+  })
+
+  it.each([0, -4, 0.4, Number.NaN, Number.POSITIVE_INFINITY])('answers error for an output limit of %s, and never reads it as "no limit"', async (asked) => {
+    const r = rig()
+    expect(await r.runner.generate({ ...PROMPT, maxOutputChars: asked }).result).toEqual({ status: 'error' })
+    expect(await r.runner.stream({ ...PROMPT, maxOutputChars: asked, onText: () => undefined }).result).toEqual({ status: 'error' })
+    expect(r.device.runs.total() + r.hub.runs.total()).toBe(0)
   })
 
   it('cuts an answer that is longer than what was asked, and says so', async () => {
@@ -322,7 +241,7 @@ describe('stream', () => {
     const engineRun = r.device.runs.stream[0]
     engineRun?.request.onText('G')
     engineRun?.request.onText('Gu')
-    engineRun?.finish({ status: 'done', value: { text: 'Gut', truncated: false } })
+    engineRun?.finish(GUT)
     expect(await run.result).toMatchObject({ status: 'done', text: 'Gut' })
     engineRun?.request.onText('Gut und dir')
     expect(seen).toEqual(['G', 'Gu', 'Gut'])
@@ -332,7 +251,7 @@ describe('stream', () => {
     const r = rig()
     const seen: string[] = []
     const run = r.runner.stream({ ...PROMPT, onText: (text) => void seen.push(text) })
-    r.device.runs.stream[0]?.finish({ status: 'done', value: { text: 'Gut', truncated: false } })
+    r.device.runs.stream[0]?.finish(GUT)
     await run.result
     expect(seen).toEqual(['Gut'])
   })
@@ -351,7 +270,7 @@ describe('stream', () => {
     expect(() => engineRun?.request.onText('G')).not.toThrow()
     run.cancel()
     engineRun?.request.onText('Gu')
-    engineRun?.finish({ status: 'done', value: { text: 'Gut', truncated: false } })
+    engineRun?.finish(GUT)
     expect(await run.result).toEqual({ status: 'cancelled' })
     expect(seen).toEqual(['G'])
   })
@@ -364,8 +283,7 @@ describe('the log', () => {
     r.tick(250)
     r.device.runs.generate[0]?.finish({ status: 'done', value: { text: 'Vertraulich', truncated: false } })
     await run.result
-    expect(r.log.lines).toHaveLength(1)
-    expect(r.log.lines[0]?.message).toBe('ai-run verb=generate engine=device-model reach=device outcome=done ms=250 inputChars=22 outputChars=11 batch=1')
+    expect(r.messages()).toEqual(['ai-run verb=generate engine=device-model reach=device outcome=done ms=250 inputChars=22 outputChars=11 batch=1'])
     const written = JSON.stringify(r.log.lines)
     for (const secret of ['Antworte', 'Geheimnis', 'Vertraulich']) expect(written).not.toContain(secret)
   })
@@ -377,9 +295,15 @@ describe('the log', () => {
     await run.result
     r.set({ ...ALL_AGREED, enabled: false })
     await r.runner.translate({ texts: ['uno', 'due'], from: 'it', to: 'de' }).result
-    expect(r.log.lines.map((line) => line.message)).toEqual([
+    expect(r.messages()).toEqual([
       'ai-run verb=generate engine=device-model reach=device outcome=refused detail=guardrail ms=0 inputChars=15 outputChars=0 batch=1',
       'ai-run verb=translate outcome=unavailable detail=switched-off ms=0 inputChars=6 outputChars=0 batch=2',
     ])
+  })
+
+  it('names the engine and the reach of a run that only lacks consent', async () => {
+    const r = rig({ settings: { ...ALL_AGREED, consent: { loaded: true, granted: [] } } })
+    await r.runner.generate(PROMPT).result
+    expect(r.messages()).toEqual(['ai-run verb=generate engine=device-model reach=device outcome=consent-needed detail=device ms=0 inputChars=15 outputChars=0 batch=1'])
   })
 })

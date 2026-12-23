@@ -37,6 +37,17 @@ export function hubReady(reach: AiHubReach = 'hub-local', over: Partial<AiEngine
   return { state: 'ready', reach, limits: LIMITS, capabilities: { ...CAPABILITIES, offline: false }, languages: null, oneRunAtATime: false, ...over }
 }
 
+const always = <T>(_value: unknown): _value is T => true
+
+/**
+ * A value handed over as a type it does not have, the way an engine of another version or an app the shell did not
+ * build hands one over. The guard lies on purpose: that is what the runner must survive.
+ */
+export function pretend<T>(value: unknown): T {
+  if (always<T>(value)) return value
+  throw new Error('unreachable')
+}
+
 /** One run a fake engine was asked for. The spec ends it. */
 export interface FakeRun<TRequest, TResult> {
   readonly request: TRequest
@@ -52,7 +63,7 @@ interface FakeRuns<TRequest, TResult> {
   start(request: TRequest): AiEngineRun<TResult>
 }
 
-function fakeRuns<TRequest, TResult>(): FakeRuns<TRequest, TResult> {
+function fakeRuns<TRequest, TResult>(cancelThrows: boolean): FakeRuns<TRequest, TResult> {
   const started: FakeRun<TRequest, TResult>[] = []
   return {
     started,
@@ -69,6 +80,7 @@ function fakeRuns<TRequest, TResult>(): FakeRuns<TRequest, TResult> {
         result,
         cancel() {
           cancels += 1
+          if (cancelThrows) throw new Error('cancel broke')
         },
       }
     },
@@ -94,13 +106,16 @@ export interface FakeServes {
   readonly translator?: boolean
   /** `launch` itself throws, before any run exists. */
   readonly throwsOnStart?: boolean
+  /** The engine's `cancel` throws, and its run goes on. */
+  readonly cancelThrows?: boolean
 }
 
 function fakeParts(serves: FakeServes): FakeParts {
-  const generate = fakeRuns<AiEngineTextRequest, AiTextResult>()
-  const structured = fakeRuns<AiEngineStructuredRequest<FakeSchema>, AiValueResult>()
-  const stream = fakeRuns<AiEngineStreamRequest, AiTextResult>()
-  const translate = fakeRuns<AiEngineTranslateRequest, AiTranslateResult>()
+  const cancelThrows = serves.cancelThrows === true
+  const generate = fakeRuns<AiEngineTextRequest, AiTextResult>(cancelThrows)
+  const structured = fakeRuns<AiEngineStructuredRequest<FakeSchema>, AiValueResult>(cancelThrows)
+  const stream = fakeRuns<AiEngineStreamRequest, AiTextResult>(cancelThrows)
+  const translate = fakeRuns<AiEngineTranslateRequest, AiTranslateResult>(cancelThrows)
   const guard = (): void => {
     if (serves.throwsOnStart === true) throw new Error('engine threw on start')
   }
@@ -126,16 +141,31 @@ export interface FakeDeviceEngine {
   readonly engine: AiDeviceEngine<FakeSchema>
   readonly runs: FakeEngineRuns
   set(status: AiDeviceEngineStatus): void
+  /** Reading the status throws. */
+  breakStatus(on: boolean): void
 }
 
 export function fakeDeviceEngine(id: AiEngineId, status: AiDeviceEngineStatus, serves: FakeServes = {}): FakeDeviceEngine {
   let current = status
+  let broken = false
   const parts = fakeParts(serves)
   return {
-    engine: { id, place: 'device', model: parts.model, translator: parts.translator, status: () => current },
+    engine: {
+      id,
+      place: 'device',
+      model: parts.model,
+      translator: parts.translator,
+      status: () => {
+        if (broken) throw new Error('status broke')
+        return current
+      },
+    },
     runs: parts,
     set(next) {
       current = next
+    },
+    breakStatus(on) {
+      broken = on
     },
   }
 }

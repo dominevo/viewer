@@ -8,7 +8,16 @@
  *   languages it declares, and whether it takes one run at a time.
  * - A run answers a value and can be stopped. An engine that throws or rejects is the runner's problem
  *   (`kit-ai-run.ts`), not the app's.
+ *
+ * RULE FOR AN IMPLEMENTER: a refusal or a failure of ONE text must never change what `status()` answers. `status()`
+ * describes the engine, not its last run. If a device engine answered "unavailable" after refusing a text, the
+ * app's retry of the same text would, in automatic mode, be chosen for the hub: the text the device refused would
+ * leave the device without the person having asked for it. A refused text is refused again by the same engine.
+ * (`kit-ai-run.spec.ts` holds the runner's side of this: a retry after a device refusal goes to the device.)
+ *
+ * A one-at-a-time engine's result must settle after a cancel too: the runner keeps the engine taken until it does.
  */
+import { field, isAiReach, isAiUnavailableReason, parseAiLimits } from './kit-ai-parse.js'
 import type {
   AiCapabilities,
   AiFailure,
@@ -137,19 +146,72 @@ export interface AiHubEngineSnapshot extends AiEngineSnapshotHead {
 }
 export type AiEngineSnapshot = AiDeviceEngineSnapshot | AiHubEngineSnapshot
 
-const UNKNOWN: AiEngineUnknown = { state: 'unknown' }
+/** What the choice is told about an engine whose status cannot be read: it is not there. */
+const FAILED: AiEngineUnavailable = { state: 'unavailable', reason: 'not-supported' }
 
-/** A status read that throws has not answered. */
-function read<TStatus>(status: () => TStatus): TStatus | AiEngineUnknown {
+const isLanguageState = (value: unknown): boolean => value === 'ready' || value === 'missing' || value === 'preparing'
+
+function wellFormedLanguages(languages: unknown): boolean {
+  if (languages === null) return true
+  return Array.isArray(languages) && languages.every((language) => typeof field(language, 'tag') === 'string' && isLanguageState(field(language, 'state')))
+}
+
+function wellFormedCapabilities(capabilities: unknown): boolean {
+  const structured = field(capabilities, 'structured')
+  return (
+    (structured === 'constrained' || structured === 'validated') &&
+    typeof field(capabilities, 'incremental') === 'boolean' &&
+    typeof field(capabilities, 'offline') === 'boolean'
+  )
+}
+
+/** Whether a status is one the choice and the runner can rely on, for an engine of that place. */
+function wellFormedStatus(place: AiEnginePlace, status: unknown): boolean {
+  const state = field(status, 'state')
+  if (state === 'unknown') return true
+  if (state === 'preparing') return place === 'device'
+  if (state === 'unavailable') return isAiUnavailableReason(field(status, 'reason'))
+  if (state !== 'ready') return false
+  const reach = field(status, 'reach')
+  return (
+    isAiReach(reach) &&
+    (reach === 'device') === (place === 'device') &&
+    parseAiLimits(field(status, 'limits')) !== null &&
+    wellFormedCapabilities(field(status, 'capabilities')) &&
+    wellFormedLanguages(field(status, 'languages')) &&
+    typeof field(status, 'oneRunAtATime') === 'boolean'
+  )
+}
+
+/**
+ * The status of an engine, or `null` when reading it FAILED: `status()` threw, or answered something that is not
+ * a status. That is a broken engine, not one that "does not know yet" — only the engine itself may say `unknown`.
+ */
+function read<TStatus>(place: AiEnginePlace, status: () => TStatus): TStatus | null {
   try {
-    return status()
+    const answered = status()
+    return wellFormedStatus(place, answered) ? answered : null
   } catch {
-    return UNKNOWN
+    return null
   }
 }
 
-export function snapshotAiEngine<TSchema>(engine: AiEngine<TSchema>): AiEngineSnapshot {
+export interface AiEngineReading {
+  readonly snapshot: AiEngineSnapshot
+  /** Its status could not be read. The snapshot then says `unavailable: not-supported`, so another engine can serve. */
+  readonly failed: boolean
+}
+
+export function readAiEngine<TSchema>(engine: AiEngine<TSchema>): AiEngineReading {
   const tasks: readonly AiTask[] = [...(engine.model === null ? [] : ['generate' as const]), ...(engine.translator === null ? [] : ['translate' as const])]
-  if (engine.place === 'device') return { id: engine.id, place: 'device', tasks, status: read(() => engine.status()) }
-  return { id: engine.id, place: 'hub', tasks, status: read(() => engine.status()) }
+  if (engine.place === 'device') {
+    const status = read('device', () => engine.status())
+    return { snapshot: { id: engine.id, place: 'device', tasks, status: status ?? FAILED }, failed: status === null }
+  }
+  const status = read('hub', () => engine.status())
+  return { snapshot: { id: engine.id, place: 'hub', tasks, status: status ?? FAILED }, failed: status === null }
+}
+
+export function snapshotAiEngine<TSchema>(engine: AiEngine<TSchema>): AiEngineSnapshot {
+  return readAiEngine(engine).snapshot
 }

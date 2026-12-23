@@ -73,10 +73,13 @@ export interface AiConsentNeeded {
   readonly state: 'consent-needed'
   readonly reach: AiReach
 }
-/** A model or a language is downloading; it resolves alone. */
+/**
+ * A model or a language is being made ready; it resolves alone. The reach is that of the engine that is preparing:
+ * `device` for a download on this device, the hub's own when the hub says a language of its model is not ready yet.
+ */
 export interface AiPreparing {
   readonly state: 'preparing'
-  readonly reach: 'device'
+  readonly reach: AiReach
 }
 export interface AiUnavailable {
   readonly state: 'unavailable'
