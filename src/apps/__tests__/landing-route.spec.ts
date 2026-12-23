@@ -21,10 +21,11 @@ vi.mock('../../connection/ConnectionProvider.js', async () => (await import('../
 vi.mock('../../data/use-apps.js', () => ({ useAppCatalog: () => ({ catalog: env.catalog, refetch: () => undefined }) }))
 vi.mock('../../lib/logger.js', () => ({ log: { warn: env.warn, info: vi.fn(), debug: vi.fn(), error: vi.fn() } }))
 
-const wire = (id: string, entry: object): object => ({ addonId: `addon-${id}`, app: { id, label: { key: `apps.${id}`, fallback: id }, entry } })
+/** The hub's shape: `acceptsTargets` sits beside `entry`, not inside it. */
+const wire = (id: string, entry: object, acceptsTargets?: readonly string[]): object => ({ addonId: `addon-${id}`, app: { id, label: { key: `apps.${id}`, fallback: id }, entry, ...(acceptsTargets !== undefined ? { acceptsTargets } : {}) } })
 const answered = (...apps: object[]): AppCatalog => catalogOf({ status: 'success', data: apps })
-const calendar = wire('calendar', { kind: 'native', route: '/calendar', acceptsTargets: ['day', 'event'] })
-const notes = wire('notes', { kind: 'rn-plugin', native: 'n.js', web: 'w.js', hostApi: 10, version: '1', acceptsTargets: ['note'] })
+const calendar = wire('calendar', { kind: 'native', route: '/calendar' }, ['day', 'event'])
+const notes = wire('notes', { kind: 'rn-plugin', native: 'n.js', web: 'w.js', hostApi: 10, version: '1' }, ['note'])
 
 const replaces = (): unknown[] => routerCalls().filter((c) => c.kind === 'replace').map((c) => c.target)
 

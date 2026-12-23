@@ -6,12 +6,15 @@
  * `appId` is the id `apps.listApps` returns (not the addon id). The target is a `<kind>:<value>` string the APP parses;
  * the shell only checks the kind against what the app accepts. A native app takes the target as the `target` param of
  * its route (`/calendar?target=day:2026-12-21`); a plugin takes it as the `target` launch param of its entry path.
+ * The Viewer itself is drawn by the shell, so the shell parses its one kind: `camera:<deviceId>[@<epochMs>]`.
  * Whatever cannot be landed (app absent, kind refused) opens the app without a target, or the Viewer home: never a crash.
  */
 import type { ConnState } from '../connection/recheck-policy.js'
+import { cameraRoute } from '../navigation/last-camera.js'
 import type { AppCatalog, AppInfo } from './app-catalog.js'
 import { TARGET_KIND_SYNTAX } from './accepts-targets.js'
-import { nativeRouteOf } from './app-catalog.js'
+import { isHostedEntry, nativeRouteOf } from './app-catalog.js'
+import { VIEWER_HOME_ROUTE } from './native-route.js'
 import { pluginEntryPath } from './app-launch-link.js'
 
 export const LANDING_FAMILY = '/landing'
@@ -39,7 +42,7 @@ export function landingPath(appId: string, target?: string): string {
   return target === undefined ? base : `${base}?${LANDING_TARGET_PARAM}=${encodeURIComponent(target)}`
 }
 
-/** The kinds the app declares (`entry.acceptsTargets`); no declaration accepts none, for every app kind. */
+/** The kinds the app declares (`acceptsTargets`); no declaration accepts none, for every app kind. */
 function acceptedKinds(info: AppInfo): readonly string[] {
   return info.app.acceptsTargets ?? []
 }
@@ -61,6 +64,26 @@ export interface LandingContext {
   readonly waitedOut: boolean
 }
 
+/** `<deviceId>[@<epochMs>]`: the camera page, at that recorded moment when one is given; `null` for anything else. */
+function cameraRouteOf(value: string): string | null {
+  const match = /^([1-9]\d*)(?:@([1-9]\d*))?$/.exec(value)
+  if (match === null) return null
+  const deviceId = Number(match[1])
+  const atMs = match[2] === undefined ? null : Number(match[2])
+  if (!Number.isSafeInteger(deviceId) || (atMs !== null && !Number.isSafeInteger(atMs))) return null
+  return atMs === null ? cameraRoute(deviceId) : `${cameraRoute(deviceId)}?at=${atMs}`
+}
+
+/** The Viewer's own landing: its camera page, else its home with the reason. */
+function viewerDecision(rawTarget: string | null): LandingDecision {
+  if (rawTarget === null || rawTarget === '') return { kind: 'native', route: VIEWER_HOME_ROUTE }
+  const parsed = parseLandingTarget(rawTarget)
+  if (parsed === null) return { kind: 'native', route: VIEWER_HOME_ROUTE, refusal: 'bad-target' }
+  if (parsed.kind !== 'camera') return { kind: 'native', route: VIEWER_HOME_ROUTE, refusal: 'kind-not-accepted' }
+  const route = cameraRouteOf(parsed.value)
+  return route === null ? { kind: 'native', route: VIEWER_HOME_ROUTE, refusal: 'bad-target' } : { kind: 'native', route }
+}
+
 function withTarget(route: string, target: string): string {
   return `${route}${route.includes('?') ? '&' : '?'}${NATIVE_TARGET_PARAM}=${encodeURIComponent(target)}`
 }
@@ -70,6 +93,7 @@ export function landingDecision(catalog: AppCatalog, appId: string, rawTarget: s
   if (catalog.status === 'unknown') return { kind: 'home', refusal: 'catalog-unreadable' }
   const info = catalog.apps.find((candidate) => candidate.app.id === appId)
   if (info === undefined) return { kind: 'home', refusal: 'app-not-found' }
+  if (isHostedEntry(info.app.entry)) return viewerDecision(rawTarget)
   const route = nativeRouteOf(info.app.entry)
   const plugin = info.app.entry.kind === 'rn-plugin'
   if (route === null && !plugin) return { kind: 'home', refusal: 'not-landable' }

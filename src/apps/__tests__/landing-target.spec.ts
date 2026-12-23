@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
 import { parseAcceptsTargets } from '../accepts-targets.js'
-import { catalogOf, type AppCatalog } from '../app-catalog.js'
+import { catalogOf, VIEWER_WEB_MOUNT, type AppCatalog } from '../app-catalog.js'
 import { landingDecision, landingPath, parseLandingTarget } from '../landing-target.js'
 
-const wire = (id: string, entry: object): object => ({ addonId: `addon-${id}`, app: { id, label: { key: `apps.${id}`, fallback: id }, entry } })
+/** The hub's shape: `acceptsTargets` sits beside `entry`, not inside it. */
+const wire = (id: string, entry: object, acceptsTargets?: readonly string[]): object => ({ addonId: `addon-${id}`, app: { id, label: { key: `apps.${id}`, fallback: id }, entry, ...(acceptsTargets !== undefined ? { acceptsTargets } : {}) } })
 const plugin = { kind: 'rn-plugin', native: 'n.js', web: 'w.js', hostApi: 10, version: '1' }
 const catalog = (...apps: object[]): AppCatalog => catalogOf({ status: 'success', data: apps })
 const up = { connection: 'connected', waitedOut: false } as const
@@ -29,7 +30,7 @@ describe('landing target syntax', () => {
 })
 
 describe('landingDecision', () => {
-  const cal = wire('calendar', { kind: 'native', route: '/calendar', acceptsTargets: ['day', 'event'] })
+  const cal = wire('calendar', { kind: 'native', route: '/calendar' }, ['day', 'event'])
   it('hands a native app that declares the kind its target as the route param', () => {
     expect(landingDecision(catalog(cal), 'calendar', 'day:2026-12-21', up)).toEqual({ kind: 'native', route: '/calendar?target=day%3A2026-12-21' })
   })
@@ -38,7 +39,7 @@ describe('landingDecision', () => {
     expect(landingDecision(catalog(bare), 'calendar', 'day:2026-12-21', up)).toEqual({ kind: 'native', route: '/calendar', refusal: 'no-targets-declared' })
   })
   it('a declared list is the whole truth', () => {
-    const only = wire('calendar', { kind: 'native', route: '/calendar', acceptsTargets: ['event'] })
+    const only = wire('calendar', { kind: 'native', route: '/calendar' }, ['event'])
     expect(landingDecision(catalog(only), 'calendar', 'day:2026-12-21', up)).toEqual({ kind: 'native', route: '/calendar', refusal: 'kind-not-accepted' })
     expect(landingDecision(catalog(only), 'calendar', 'event:101', up)).toEqual({ kind: 'native', route: '/calendar?target=event%3A101' })
   })
@@ -48,7 +49,7 @@ describe('landingDecision', () => {
     expect(landingDecision(catalog(wire('p', plugin)), 'p', 'day:2026-12-21', up)).toEqual({ kind: 'plugin', entryPath: '/', refusal: 'no-targets-declared' })
   })
   it('a plugin that accepts the kind gets it as the launch param', () => {
-    const p = wire('p', { ...plugin, acceptsTargets: ['note'] })
+    const p = wire('p', { ...plugin }, ['note'])
     expect(landingDecision(catalog(p), 'p', 'note:7', up)).toEqual({ kind: 'plugin', entryPath: '/?target=note%3A7' })
     expect(landingDecision(catalog(p), 'p', null, up)).toEqual({ kind: 'plugin', entryPath: '/' })
   })
@@ -58,5 +59,23 @@ describe('landingDecision', () => {
     expect(landingDecision({ status: 'unknown' }, 'calendar', null, up)).toEqual({ kind: 'home', refusal: 'catalog-unreadable' })
     expect(landingDecision(catalog(cal), 'ghost', 'day:2026-12-21', up)).toEqual({ kind: 'home', refusal: 'app-not-found' })
     expect(landingDecision(catalog(wire('w', { kind: 'web', path: '/x' })), 'w', null, up)).toEqual({ kind: 'home', refusal: 'not-landable' })
+  })
+  it('ignores a list written inside the entry: the hub declares it on the app', () => {
+    const inside = wire('calendar', { kind: 'native', route: '/calendar', acceptsTargets: ['day'] })
+    expect(landingDecision(catalog(inside), 'calendar', 'day:2026-12-21', up)).toEqual({ kind: 'native', route: '/calendar', refusal: 'no-targets-declared' })
+  })
+})
+
+describe('landingDecision on the Viewer itself', () => {
+  const viewer = catalog(wire('viewer', { kind: 'web', path: VIEWER_WEB_MOUNT }))
+  it('opens the camera, at the moment when one is given', () => {
+    expect(landingDecision(viewer, 'viewer', 'camera:101@1766400000000', up)).toEqual({ kind: 'native', route: '/camera/101?at=1766400000000' })
+    expect(landingDecision(viewer, 'viewer', 'camera:101', up)).toEqual({ kind: 'native', route: '/camera/101' })
+  })
+  it('opens the home without a target, and with the reason for one it cannot parse', () => {
+    expect(landingDecision(viewer, 'viewer', null, up)).toEqual({ kind: 'native', route: '/cameras' })
+    expect(landingDecision(viewer, 'viewer', 'day:2026-12-21', up)).toEqual({ kind: 'native', route: '/cameras', refusal: 'kind-not-accepted' })
+    for (const bad of ['camera:kitchen', 'camera:0', 'camera:101@', 'camera:101@soon', 'camera:101/edit', 'camera:99999999999999999999'])
+      expect(landingDecision(viewer, 'viewer', bad, up)).toEqual({ kind: 'native', route: '/cameras', refusal: 'bad-target' })
   })
 })

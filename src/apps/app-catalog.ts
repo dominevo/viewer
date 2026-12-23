@@ -50,7 +50,7 @@ export type ShellAppEntry = AppEntry | RnPluginEntry
 export type AppDeclaration = Omit<WireAppDeclaration, 'icon' | 'takesSharedSearch' | 'entry'> & {
   readonly icon: AppIcon
   readonly entry: ShellAppEntry
-  /** The landing target kinds the app parses (`entry.acceptsTargets`, planning#1441). Absent: none declared. */
+  /** The landing target kinds the app parses (planning#1441). Absent: none declared. */
   readonly acceptsTargets?: readonly string[]
 }
 export interface AppInfo {
@@ -180,7 +180,7 @@ function parseDeclaration(raw: unknown): AppDeclaration | null {
   const settingsRaw = raw.settings
   const settingsPath = isRecord(settingsRaw) ? str(settingsRaw.path) : null
   const settingsLabel = isRecord(settingsRaw) ? parseLabel(settingsRaw.label) : null
-  const acceptsTargets = parseAcceptsTargets(raw.entry)
+  const acceptsTargets = parseAcceptsTargets(raw)
   return {
     id,
     label,
