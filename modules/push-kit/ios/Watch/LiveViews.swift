@@ -77,8 +77,8 @@ private struct LiveOverlay: View {
   }
 }
 
-/// Full-screen live (planning#1342): the picture full width at the top (safe area ignored), a fixed bar under it with
-/// only Listen and Talk. The Digital Crown zooms (1x to 3x; above 1.5x the hub is asked for the larger picture); a drag
+/// Full-screen live (planning#1342): the picture fills the screen (safe area ignored), the controls ride over it in
+/// the corners. The Digital Crown zooms (1x to 3x; above 1.5x the hub is asked for the larger picture); a drag
 /// pans a zoomed picture, clamped to its bounds and reset when the zoom returns to 1. The long look's Crown stays the
 /// system's; this screen takes it.
 struct LiveFullScreenView: View {
@@ -134,8 +134,15 @@ struct LiveFullScreenView: View {
     .onChange(of: zoom) { _, value in live.zoomChanged(to: value) }
     .onTapGesture { if live.phase != .playing { live.tap() } }
     .modifier(LiveSceneForwarder(live: live, listen: listen))
-    // The view is a sheet: the system would add its own close button next to the corner back button.
-    .toolbar(.hidden, for: .navigationBar)
+    // The view is a sheet, and a sheet's close button belongs to the system: it sits in the top-left corner beside the
+    // clock, above the safe area the corner controls are laid out in. Ours takes that slot, so it replaces the system's
+    // (there is one button, where the system puts it on every watch size); the bar stays clear over the picture.
+    .toolbar {
+      ToolbarItem(placement: .cancellationAction) {
+        CornerButton(icon: "chevron-left", label: WatchLiveText.text(.back)) { dismiss() }
+      }
+    }
+    .toolbarBackground(.hidden, for: .navigationBar)
     .onDisappear {
       talk.sceneEnded()
       listen.sceneEnded()
@@ -149,16 +156,16 @@ struct LiveFullScreenView: View {
     listen.sync(audio: live.audio, phase: live.phase, talking: talk.isActive)
   }
 
-  /// The controls sit in the four corners (planning#1350), so nothing covers the middle of the picture: back top-left,
-  /// the actions menu top-right (only when it has an action), listen bottom-left, talk bottom-right. A notice from the
-  /// listen or talk session rides the bottom edge between the two.
+  /// The controls sit in the corners (planning#1350), so nothing covers the middle of the picture: the actions menu
+  /// top-right under the clock (only when it has an action), listen bottom-left, talk bottom-right. Back is not here:
+  /// it is the sheet's toolbar button, in the corner beside the clock. A notice from the listen or talk session rides
+  /// the bottom edge between the two.
   private var corners: some View {
     let offersListen = live.audio != nil || listen.wanted
     let offersTalk = WatchTalkText.offersTalk(
       talk.phase, available: WatchTalkText.talkAvailable(tile: tileTalk, session: live.sessionTalk))
     return VStack {
       HStack(alignment: .top) {
-        CornerButton(icon: "chevron-left", label: WatchLiveText.text(.back)) { dismiss() }
         Spacer(minLength: 0)
         if zoom > 1 {
           // watchOS has no `Menu`: the actions come up as a confirmation dialog.
