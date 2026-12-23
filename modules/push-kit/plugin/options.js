@@ -215,6 +215,9 @@ function extensionInfoPlist(options) {
       NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).NotificationService",
     },
     ...(options.communication ? { NSUserActivityTypes: [INTENT_ACTIVITY] } : {}),
+    // The URL scheme the sealed `open` landing link is built on (`WidgetDeepLink.schemeKey`, read by the service
+    // extension); absent when the app has none, and the link then takes the production scheme.
+    ...(options.scheme ? { WidgetTargetScheme: options.scheme } : {}),
   };
 }
 

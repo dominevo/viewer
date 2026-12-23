@@ -100,6 +100,12 @@ describe('push kit plugin options', () => {
     expect(extensionInfoPlist(options)).not.toHaveProperty('NSUserActivityTypes')
   })
 
+  it("gives the service extension the app's URL scheme, which the open landing link is built on", () => {
+    expect(extensionInfoPlist(resolveOptions({ ios, scheme: 'dominevo.dev' })).WidgetTargetScheme).toBe('dominevo.dev')
+    expect(extensionInfoPlist(resolveOptions({ ios, scheme: 'dominevo' }, { scheme: 'other' })).WidgetTargetScheme).toBe('other')
+    expect(extensionInfoPlist(resolveOptions({ ios }))).not.toHaveProperty('WidgetTargetScheme')
+  })
+
   it('gives the extension its own group only, with the intent type declared', () => {
     const options = resolveOptions({ ios })
     expect(extensionEntitlements(options)['keychain-access-groups']).toEqual([
