@@ -72,8 +72,13 @@ public enum WidgetTileCommand {
     action.hasPrefix(controlPrefix) && action.count > controlPrefix.count ? String(action.dropFirst(controlPrefix.count)) : nil
   }
 
+  /// The controls whose `step` operand names an intent for the hub to resolve (never an angle computed here).
+  static let stepIntentPrefix = "fan.oscillation."
+
+  static func stepIsIntent(_ controlId: String) -> Bool { controlId.hasPrefix(stepIntentPrefix) }
+
   /// A control of a level design, run by its id through `runControl`. No tile is read: the hub resolves the control and applies
-  /// the same guards and refusals as `run`. A relative step has nothing to start from here, so it is left to the app.
+  /// the same guards and refusals as `run`. A relative step is sent only for the controls the hub reads as an intent (`stepIsIntent`); for any other it has nothing to start from here, so it is left to the app.
   private static func runControl(
     _ controlId: String, deviceId: Int, command: WidgetCommand, unlocked: Bool, credentials: ApiCredentials, http: HTTPSending,
     log: PushKitLog?
@@ -87,7 +92,12 @@ public enum WidgetTileCommand {
     case .none: value = nil
     case .number(let number): value = .number(number)
     case .text(let text): value = .text(text)
-    case .step: return drop("step-without-value", .needsApp)
+    case .step(let count):
+      // A step is the intent "one notch" only for a control the hub resolves as one (the oscillation controls take -1 / +1 and
+      // pick the angle from the limits as they are now). For any other control the value is absolute: a step would be read as
+      // that number, so it has nothing to start from here and is left to the app.
+      guard stepIsIntent(controlId) else { return drop("step-without-value", .needsApp) }
+      value = .number(Double(count))
     }
     guard
       let send = WatchTilesWire.runControlRequest(

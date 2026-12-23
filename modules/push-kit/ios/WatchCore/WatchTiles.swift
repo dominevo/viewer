@@ -170,6 +170,8 @@ public struct WatchTile: Equatable, Identifiable {
   /// controls applies to the detail and the run as it did to the tile. Handed back UNCHANGED as `choiceFrom` on `getDetail`,
   /// `run` and `runControl`; nil (absent) for a tile that stands in for nothing.
   public let choiceFrom: Int?
+  /// A fan's oscillation state (planning#1407); nil for a tile that carries none.
+  public let oscillation: WatchTileOscillation?
 
   /// The additional actions the row offers, read only from `secondary`: one per mode other than the current one, and a
   /// Stop for a position that can stop, and one opener per continuous secondary when `canOpenDetail` (the surface has a
@@ -244,8 +246,9 @@ public struct WatchTile: Equatable, Identifiable {
     ref: Ref, authority: Int, kind: String, name: String, stateText: String, value: String?, tone: WatchTileTone,
     guarded: Bool, primary: WatchTileAction?, primaryGated: Bool, secondary: [WatchTileSecondary] = [], talk: Bool = false, remote: Bool = false,
     icon: String? = nil, activity: WatchTileActivity? = nil, state: String = "", animation: WatchTileAnimation = .none,
-    choiceFrom: Int? = nil
+    choiceFrom: Int? = nil, oscillation: WatchTileOscillation? = nil
   ) {
+    self.oscillation = oscillation
     self.choiceFrom = choiceFrom
     self.activity = activity
     self.state = state
@@ -628,7 +631,8 @@ public enum WatchTilesWire {
       primaryGated: raw["primaryGated"] as? Bool ?? false,
       secondary: (raw["secondary"] as? [Any] ?? []).compactMap(decodeSecondary), talk: raw["talk"] as? Bool ?? false, remote: raw["remote"] as? Bool ?? false,
       icon: raw["icon"] as? String, activity: WatchTileActivity.decode(raw["activity"]), state: raw["state"] as? String ?? "",
-      animation: WatchTileAnimation.decode(raw["animation"]), choiceFrom: int(raw["choiceFrom"]).flatMap { $0 >= 0 ? $0 : nil })
+      animation: WatchTileAnimation.decode(raw["animation"]), choiceFrom: int(raw["choiceFrom"]).flatMap { $0 >= 0 ? $0 : nil },
+      oscillation: WatchTileOscillation.decode(raw["oscillation"]))
   }
 
   /// A request that did not reach a verdict on the camera is `unavailable`; a 401 is the credential's.

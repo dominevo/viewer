@@ -155,7 +155,7 @@ final class ChoiceFromTests: XCTestCase {
   private func commands(of control: WidgetControl) -> [WidgetCommand] {
     switch control {
     case .buttons(let buttons): return buttons.compactMap(\.command)
-    case .stepper(let minus, _, let plus): return [minus, plus].compactMap(\.command)
+    case .stepper(let minus, _, let plus, _): return [minus, plus].compactMap(\.command)
     case .chips(let chips, _, _): return chips.compactMap(\.command)
     case .slider(_, _, _, _, _, _, let command): return [command]
     }

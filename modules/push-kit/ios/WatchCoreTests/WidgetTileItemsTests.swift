@@ -30,7 +30,7 @@ final class WidgetTileItemsTests: XCTestCase {
     let kitchen = tile(secondary: [.level(value: 60, step: 10)])
     let item = WidgetTileItems.item(kitchen, density: .extended, languages: ["en"])
     XCTAssertEqual(controls(item).count, 1)
-    guard case .stepper(_, let value, _)? = controls(item).first else { return XCTFail("a dimmable light draws its level stepper") }
+    guard case .stepper(_, let value, _, _)? = controls(item).first else { return XCTFail("a dimmable light draws its level stepper") }
     XCTAssertEqual(value, "60 %")
     guard case .command(let command)? = item["primary"] else { return XCTFail("no primary command") }
     XCTAssertEqual(command.action, "turnOff")
@@ -109,7 +109,7 @@ final class WidgetTileItemsTests: XCTestCase {
     let item = WidgetTileItems.item(kitchen, density: .extended, languages: ["en"], slot: "hub-a")
     guard case .command(let primary)? = item["primary"] else { return XCTFail("no primary command") }
     XCTAssertEqual(primary.slot, "hub-a")
-    guard case .stepper(let minus, _, let plus)? = controls(item).first else { return XCTFail("no stepper") }
+    guard case .stepper(let minus, _, let plus, _)? = controls(item).first else { return XCTFail("no stepper") }
     XCTAssertEqual(minus.command?.slot, "hub-a")
     XCTAssertEqual(plus.command?.slot, "hub-a")
     let unstamped = WidgetTileItems.item(kitchen, density: .extended, languages: ["en"])

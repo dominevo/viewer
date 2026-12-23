@@ -91,7 +91,26 @@ enum LevelData {
       case .modes(let current, _): if let current { record["secondary.modes.current"] = .text(current) }
       }
     }
+    if let oscillation = tile.oscillation { oscillationFields(&record, oscillation) }
     return record
+  }
+
+  /// `oscillation.on`, then per axis `oscillation.<axis>.on|sweeping|fixed|span|from|to|angle` and `oscillation.<axis>.can.<step>`:
+  /// the flags and the hub's own words. A word the hub sent as null is no field (the control draws the dash, a chip unselected), and
+  /// an axis the tile does not carry has none, so a group gated on it stays hidden.
+  private static func oscillationFields(_ record: inout WidgetItem, _ oscillation: WatchTileOscillation) {
+    if let on = oscillation.on { record["oscillation.on"] = .flag(on) }
+    for (name, axis) in [("horizontal", oscillation.horizontal), ("vertical", oscillation.vertical)] {
+      guard let axis else { continue }
+      let key = "oscillation.\(name)"
+      if let on = axis.on { record["\(key).on"] = .flag(on) }
+      record["\(key).sweeping"] = .flag(axis.sweeping)
+      record["\(key).fixed"] = .flag(axis.fixed)
+      for (field, word) in [("span", axis.span), ("from", axis.from), ("to", axis.to), ("angle", axis.angle)] {
+        if let word { record["\(key).\(field)"] = .text(word) }
+      }
+      for (step, flag) in axis.can { record["\(key).can.\(step)"] = .flag(flag) }
+    }
   }
 
   private static func number(_ record: inout WidgetItem, _ type: String, _ value: Double?) {

@@ -64,7 +64,7 @@ final class WidgetTileControlsTests: XCTestCase {
   func testASetpointIsAStepperWithRelativeSteps() {
     let hall = tile(
       "climate", primary: nil, secondary: [.setpoint(value: 21, unit: "°C", min: 10, max: 30, step: 0.5)])
-    guard case .stepper(let minus, let value, let plus)? = WidgetTileControls.controls(hall, languages: ["en"]).first else {
+    guard case .stepper(let minus, let value, let plus, _)? = WidgetTileControls.controls(hall, languages: ["en"]).first else {
       return XCTFail("expected a stepper")
     }
     XCTAssertEqual(value, "21 °C")
@@ -82,7 +82,7 @@ final class WidgetTileControlsTests: XCTestCase {
   func testLevelAndSpeedAreSteppers() {
     let lamp = tile("light", primary: nil, secondary: [.level(value: 40, step: 10), .speed(value: 50, steps: 4)])
     let controls = WidgetTileControls.controls(lamp, languages: ["en"])
-    guard controls.count == 2, case .stepper(let lm, let lv, let lp) = controls[0], case .stepper(let sm, let sv, _) = controls[1]
+    guard controls.count == 2, case .stepper(let lm, let lv, let lp, _) = controls[0], case .stepper(let sm, let sv, _, _) = controls[1]
     else { return XCTFail("expected two steppers") }
     XCTAssertEqual(lv, "40 %")
     XCTAssertEqual(lm.command?.action, "setLevel")

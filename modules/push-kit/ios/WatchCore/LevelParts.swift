@@ -71,6 +71,21 @@ extension WidgetNode {
     }
   }
 
+  /// The tree a level reads: every box whose `showIf` flag is not true (or reads nothing) is gone with everything in it. The rule
+  /// is the generic tree's own (`WidgetInterpreter.shown`), asked of the same data, so a level and a generic tree never disagree.
+  /// A hidden root is no tree. A button's face is not walked: it is the button's, and carries no gate.
+  func visible(_ interpreter: WidgetInterpreter) -> WidgetNode? {
+    guard interpreter.shown(self, item: nil) else { return nil }
+    func keep(_ children: [WidgetNode]) -> [WidgetNode] { children.compactMap { $0.visible(interpreter) } }
+    switch self {
+    case .tagged(let meta, let inner): return inner.visible(interpreter).map { .tagged(meta, $0) }
+    case .stack(let axis, let space, let align, let box, let children):
+      return .stack(axis: axis, space: space, align: align, box: box, children: keep(children))
+    case .grid(let cols, let space, let box, let children): return .grid(cols: cols, space: space, box: box, children: keep(children))
+    default: return self
+    }
+  }
+
   var literalText: String? {
     if case .text(let text?, _, _) = untagged { return text }
     return nil
@@ -79,7 +94,7 @@ extension WidgetNode {
 
 extension LevelParts {
   static func read(_ device: LevelDevice, cell: LevelCell, interpreter: WidgetInterpreter) -> LevelParts {
-    let tree = device.design.tree(for: cell.tree)
+    let tree = device.design.tree(for: cell.tree).flatMap { $0.visible(interpreter) }
     let hasValue = tree?.contains(bind: "tile.value") ?? false
     let tile = device.tile
     return LevelParts(
@@ -99,12 +114,12 @@ extension LevelParts {
       groups: (tree?.childNodes ?? []).compactMap { group($0, device, interpreter) }.sorted { ($0.meta.priority ?? 0) < ($1.meta.priority ?? 0) })
   }
 
-  /// A root child of an M tree that is neither the header nor a group: a controls node, or a detail row's toggle (the control's
-  /// name, a spacer and its on / off pair).
+  /// A root child of an M tree that is neither the header nor a group: a controls node, a detail row's toggle (the control's
+  /// name, a spacer and its on / off pair), or a column of such rows (a fan's oscillation axes, whose groups come and go by `showIf`).
   private static func isExtra(_ node: WidgetNode) -> Bool {
     switch node.untagged {
     case .controls: return true
-    case .stack(.row, _, _, _, _): return node.walk.contains { if case .controls = $0 { return true } else { return false } }
+    case .stack: return node.walk.contains { if case .controls = $0 { return true } else { return false } }
     default: return false
     }
   }

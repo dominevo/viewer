@@ -1,0 +1,1123 @@
+{
+ "tile": {
+  "v": 1,
+  "ref": {
+   "kind": "device",
+   "deviceId": 7
+  },
+  "authority": 7,
+  "kind": "fan",
+  "role": "fan",
+  "shape": "square",
+  "state": "on",
+  "tone": "warning",
+  "animation": "none",
+  "glyph": "fan",
+  "icon": "fan",
+  "iconOverridden": false,
+  "name": "Test fan",
+  "stateText": {
+   "key": "vocab:test.On",
+   "params": {},
+   "text": "On"
+  },
+  "stateAssumed": false,
+  "primary": {
+   "id": "turnOff",
+   "label": {
+    "key": "vocab:test.Turn-off",
+    "params": {},
+    "text": "Turn off"
+   },
+   "confirm": null,
+   "needsInput": false,
+   "local": false
+  },
+  "primaryGated": false,
+  "secondary": [
+   {
+    "type": "speed",
+    "value": 60,
+    "steps": 3
+   }
+  ],
+  "guarded": false,
+  "talk": false,
+  "at": 1700000000000,
+  "oscillation": {
+   "on": true,
+   "horizontal": {
+    "on": true,
+    "sweeping": true,
+    "fixed": false,
+    "span": "90",
+    "from": "-45°",
+    "to": "+45°",
+    "angle": null,
+    "can": {
+     "fromMinus": true,
+     "fromPlus": true,
+     "toMinus": true,
+     "toPlus": true,
+     "angleMinus": false,
+     "anglePlus": false
+    }
+   },
+   "vertical": {
+    "on": false,
+    "sweeping": false,
+    "fixed": true,
+    "span": null,
+    "from": null,
+    "to": null,
+    "angle": "0°",
+    "can": {
+     "fromMinus": false,
+     "fromPlus": false,
+     "toMinus": false,
+     "toPlus": false,
+     "angleMinus": true,
+     "anglePlus": true
+    }
+   }
+  }
+ },
+ "design": {
+  "version": 2,
+  "id": "device-7",
+  "name": "Test fan",
+  "place": "home",
+  "families": [
+   "s",
+   "m",
+   "l",
+   "row"
+  ],
+  "sources": [
+   {
+    "key": "tile",
+    "kind": "device-tiles",
+    "deviceIds": [
+     7
+    ],
+    "limit": 1
+   }
+  ],
+  "style": {
+   "category": "fan"
+  },
+  "sizes": {
+   "s": {
+    "kind": "column",
+    "pad": "s",
+    "space": "xs",
+    "children": [
+     {
+      "kind": "row",
+      "align": "center",
+      "space": "s",
+      "children": [
+       {
+        "kind": "icon",
+        "bind": "tile.icon",
+        "size": "l",
+        "ink": "tone",
+        "keep": true
+       },
+       {
+        "kind": "spacer",
+        "keep": true
+       },
+       {
+        "kind": "button",
+        "action": "device.run",
+        "bind": "tile.primary",
+        "pad": "s",
+        "child": {
+         "kind": "row",
+         "space": "xs",
+         "align": "center",
+         "children": [
+          {
+           "kind": "icon",
+           "bind": "tile.primary.id",
+           "size": "m",
+           "keep": true
+          },
+          {
+           "kind": "text",
+           "bind": "tile.primary.label",
+           "size": "s",
+           "lines": 1,
+           "keep": true
+          }
+         ]
+        },
+        "keep": true
+       }
+      ],
+      "keep": true
+     },
+     {
+      "kind": "text",
+      "bind": "tile.stateText",
+      "size": "m",
+      "weight": "semibold",
+      "lines": 1,
+      "shrink": true,
+      "keep": true
+     },
+     {
+      "kind": "value",
+      "bind": "tile.secondary.speed.value",
+      "unit": "%",
+      "size": "s",
+      "ink": "muted",
+      "priority": 1
+     },
+     {
+      "kind": "controls",
+      "bind": "controls.extra.speed",
+      "size": "s",
+      "priority": 10
+     },
+     {
+      "kind": "text",
+      "bind": "design.name",
+      "size": "s",
+      "weight": "medium",
+      "lines": 1,
+      "shrink": true
+     }
+    ]
+   },
+   "m": {
+    "kind": "column",
+    "pad": "m",
+    "space": "s",
+    "children": [
+     {
+      "kind": "row",
+      "align": "center",
+      "space": "s",
+      "children": [
+       {
+        "kind": "icon",
+        "bind": "tile.icon",
+        "size": "l",
+        "ink": "tone",
+        "keep": true
+       },
+       {
+        "kind": "column",
+        "grow": true,
+        "children": [
+         {
+          "kind": "text",
+          "bind": "design.name",
+          "size": "s",
+          "weight": "medium",
+          "lines": 1,
+          "shrink": true
+         },
+         {
+          "kind": "text",
+          "bind": "tile.stateText",
+          "size": "m",
+          "weight": "semibold",
+          "lines": 1,
+          "shrink": true,
+          "keep": true
+         }
+        ],
+        "keep": true
+       },
+       {
+        "kind": "button",
+        "action": "device.run",
+        "bind": "tile.primary",
+        "pad": "s",
+        "child": {
+         "kind": "row",
+         "space": "xs",
+         "align": "center",
+         "children": [
+          {
+           "kind": "icon",
+           "bind": "tile.primary.id",
+           "size": "m",
+           "keep": true
+          },
+          {
+           "kind": "text",
+           "bind": "tile.primary.label",
+           "size": "s",
+           "lines": 1,
+           "keep": true
+          }
+         ]
+        },
+        "keep": true
+       }
+      ],
+      "keep": true
+     },
+     {
+      "kind": "controls",
+      "bind": "controls.extra.speed",
+      "size": "s",
+      "priority": 1
+     },
+     {
+      "kind": "controls",
+      "bind": "controls.extra.oscillation",
+      "size": "s",
+      "priority": 2
+     }
+    ]
+   },
+   "l": {
+    "kind": "column",
+    "pad": "m",
+    "space": "s",
+    "children": [
+     {
+      "kind": "row",
+      "align": "center",
+      "space": "s",
+      "children": [
+       {
+        "kind": "icon",
+        "bind": "tile.icon",
+        "size": "l",
+        "ink": "tone",
+        "keep": true
+       },
+       {
+        "kind": "column",
+        "grow": true,
+        "children": [
+         {
+          "kind": "text",
+          "bind": "design.name",
+          "size": "s",
+          "weight": "medium",
+          "lines": 1,
+          "shrink": true
+         },
+         {
+          "kind": "text",
+          "bind": "tile.stateText",
+          "size": "xl",
+          "weight": "semibold",
+          "lines": 1,
+          "shrink": true,
+          "keep": true
+         }
+        ],
+        "keep": true
+       }
+      ],
+      "keep": true
+     },
+     {
+      "kind": "row",
+      "space": "s",
+      "children": [
+       {
+        "kind": "button",
+        "action": "device.run",
+        "bind": "tile.primary",
+        "pad": "s",
+        "child": {
+         "kind": "row",
+         "space": "xs",
+         "align": "center",
+         "children": [
+          {
+           "kind": "icon",
+           "bind": "tile.primary.id",
+           "size": "m",
+           "keep": true
+          },
+          {
+           "kind": "text",
+           "bind": "tile.primary.label",
+           "size": "s",
+           "lines": 1,
+           "keep": true
+          }
+         ]
+        },
+        "keep": true
+       }
+      ],
+      "keep": true
+     },
+     {
+      "kind": "controls",
+      "bind": "controls.extra.speed",
+      "size": "m",
+      "priority": 1
+     },
+     {
+      "kind": "column",
+      "space": "s",
+      "children": [
+       {
+        "kind": "column",
+        "space": "xs",
+        "children": [
+         {
+          "kind": "row",
+          "space": "s",
+          "align": "center",
+          "children": [
+           {
+            "kind": "text",
+            "text": "Horizontal",
+            "size": "s",
+            "lines": 1,
+            "shrink": true,
+            "keep": true
+           },
+           {
+            "kind": "spacer",
+            "keep": true
+           },
+           {
+            "kind": "controls",
+            "bind": "controls.osc.horizontal.toggle",
+            "size": "m",
+            "keep": true
+           }
+          ]
+         },
+         {
+          "kind": "column",
+          "space": "xs",
+          "showIf": "tile.oscillation.horizontal.sweeping",
+          "children": [
+           {
+            "kind": "controls",
+            "bind": "controls.osc.horizontal.spans",
+            "size": "m"
+           },
+           {
+            "kind": "row",
+            "space": "s",
+            "align": "center",
+            "children": [
+             {
+              "kind": "text",
+              "text": "From",
+              "size": "s",
+              "ink": "muted",
+              "lines": 1,
+              "keep": true
+             },
+             {
+              "kind": "spacer",
+              "keep": true
+             },
+             {
+              "kind": "controls",
+              "bind": "controls.osc.horizontal.from",
+              "size": "m",
+              "keep": true
+             }
+            ]
+           },
+           {
+            "kind": "row",
+            "space": "s",
+            "align": "center",
+            "children": [
+             {
+              "kind": "text",
+              "text": "To",
+              "size": "s",
+              "ink": "muted",
+              "lines": 1,
+              "keep": true
+             },
+             {
+              "kind": "spacer",
+              "keep": true
+             },
+             {
+              "kind": "controls",
+              "bind": "controls.osc.horizontal.to",
+              "size": "m",
+              "keep": true
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "kind": "column",
+          "space": "xs",
+          "showIf": "tile.oscillation.horizontal.fixed",
+          "children": [
+           {
+            "kind": "row",
+            "space": "s",
+            "align": "center",
+            "children": [
+             {
+              "kind": "text",
+              "text": "Angle",
+              "size": "s",
+              "ink": "muted",
+              "lines": 1,
+              "keep": true
+             },
+             {
+              "kind": "spacer",
+              "keep": true
+             },
+             {
+              "kind": "controls",
+              "bind": "controls.osc.horizontal.angle",
+              "size": "m",
+              "keep": true
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "kind": "column",
+        "space": "xs",
+        "children": [
+         {
+          "kind": "row",
+          "space": "s",
+          "align": "center",
+          "children": [
+           {
+            "kind": "text",
+            "text": "Vertical",
+            "size": "s",
+            "lines": 1,
+            "shrink": true,
+            "keep": true
+           },
+           {
+            "kind": "spacer",
+            "keep": true
+           },
+           {
+            "kind": "controls",
+            "bind": "controls.osc.vertical.toggle",
+            "size": "m",
+            "keep": true
+           }
+          ]
+         },
+         {
+          "kind": "column",
+          "space": "xs",
+          "showIf": "tile.oscillation.vertical.sweeping",
+          "children": [
+           {
+            "kind": "controls",
+            "bind": "controls.osc.vertical.spans",
+            "size": "m"
+           },
+           {
+            "kind": "row",
+            "space": "s",
+            "align": "center",
+            "children": [
+             {
+              "kind": "text",
+              "text": "From",
+              "size": "s",
+              "ink": "muted",
+              "lines": 1,
+              "keep": true
+             },
+             {
+              "kind": "spacer",
+              "keep": true
+             },
+             {
+              "kind": "controls",
+              "bind": "controls.osc.vertical.from",
+              "size": "m",
+              "keep": true
+             }
+            ]
+           },
+           {
+            "kind": "row",
+            "space": "s",
+            "align": "center",
+            "children": [
+             {
+              "kind": "text",
+              "text": "To",
+              "size": "s",
+              "ink": "muted",
+              "lines": 1,
+              "keep": true
+             },
+             {
+              "kind": "spacer",
+              "keep": true
+             },
+             {
+              "kind": "controls",
+              "bind": "controls.osc.vertical.to",
+              "size": "m",
+              "keep": true
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "kind": "column",
+          "space": "xs",
+          "showIf": "tile.oscillation.vertical.fixed",
+          "children": [
+           {
+            "kind": "row",
+            "space": "s",
+            "align": "center",
+            "children": [
+             {
+              "kind": "text",
+              "text": "Angle",
+              "size": "s",
+              "ink": "muted",
+              "lines": 1,
+              "keep": true
+             },
+             {
+              "kind": "spacer",
+              "keep": true
+             },
+             {
+              "kind": "controls",
+              "bind": "controls.osc.vertical.angle",
+              "size": "m",
+              "keep": true
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "priority": 2
+     }
+    ]
+   },
+   "row": {
+    "kind": "row",
+    "align": "center",
+    "space": "s",
+    "pad": "s",
+    "children": [
+     {
+      "kind": "icon",
+      "bind": "tile.icon",
+      "size": "m",
+      "ink": "tone",
+      "keep": true,
+      "slot": "icon"
+     },
+     {
+      "kind": "column",
+      "grow": true,
+      "children": [
+       {
+        "kind": "text",
+        "bind": "design.name",
+        "size": "s",
+        "weight": "medium",
+        "lines": 1,
+        "shrink": true,
+        "slot": "name"
+       },
+       {
+        "kind": "row",
+        "space": "xs",
+        "slot": "state",
+        "keep": true,
+        "children": [
+         {
+          "kind": "text",
+          "bind": "tile.stateText",
+          "size": "s",
+          "ink": "muted",
+          "lines": 1,
+          "keep": true
+         },
+         {
+          "kind": "value",
+          "bind": "tile.secondary.speed.value",
+          "unit": "%",
+          "size": "s",
+          "ink": "muted",
+          "priority": 1
+         }
+        ]
+       }
+      ],
+      "keep": true
+     },
+     {
+      "kind": "button",
+      "action": "device.run",
+      "bind": "tile.primary",
+      "pad": "s",
+      "child": {
+       "kind": "row",
+       "space": "xs",
+       "align": "center",
+       "children": [
+        {
+         "kind": "icon",
+         "bind": "tile.primary.id",
+         "size": "m",
+         "keep": true
+        },
+        {
+         "kind": "text",
+         "bind": "tile.primary.label",
+         "size": "s",
+         "lines": 1,
+         "keep": true
+        }
+       ]
+      },
+      "slot": "action",
+      "keep": true
+     },
+     {
+      "kind": "controls",
+      "bind": "controls.extra.speed",
+      "size": "s",
+      "priority": 10,
+      "slot": "action"
+     }
+    ]
+   }
+  },
+  "tap": "open-device",
+  "minRenderer": 1
+ },
+ "commands": {},
+ "controls": {
+  "extra.oscillation": {
+   "kind": "buttons",
+   "buttons": [
+    {
+     "id": "fan.oscillation.horizontal",
+     "icon": "move-horizontal",
+     "command": {
+      "ref": {
+       "kind": "device",
+       "deviceId": 7
+      },
+      "action": "control:fan.oscillation.horizontal",
+      "operand": {
+       "kind": "text",
+       "value": "toggle"
+      }
+     },
+     "selectedBind": "tile.oscillation.horizontal.on"
+    },
+    {
+     "id": "fan.oscillation.vertical",
+     "icon": "move-vertical",
+     "command": {
+      "ref": {
+       "kind": "device",
+       "deviceId": 7
+      },
+      "action": "control:fan.oscillation.vertical",
+      "operand": {
+       "kind": "text",
+       "value": "toggle"
+      }
+     },
+     "selectedBind": "tile.oscillation.vertical.on"
+    }
+   ]
+  },
+  "osc.horizontal.toggle": {
+   "kind": "buttons",
+   "buttons": [
+    {
+     "id": "fan.oscillation.horizontal",
+     "icon": "move-horizontal",
+     "command": {
+      "ref": {
+       "kind": "device",
+       "deviceId": 7
+      },
+      "action": "control:fan.oscillation.horizontal",
+      "operand": {
+       "kind": "text",
+       "value": "toggle"
+      }
+     },
+     "selectedBind": "tile.oscillation.horizontal.on"
+    }
+   ]
+  },
+  "osc.horizontal.spans": {
+   "kind": "chips",
+   "chips": [
+    {
+     "id": "60",
+     "label": "60°",
+     "command": {
+      "ref": {
+       "kind": "device",
+       "deviceId": 7
+      },
+      "action": "control:fan.oscillation.horizontal.span",
+      "operand": {
+       "kind": "text",
+       "value": "60"
+      }
+     }
+    },
+    {
+     "id": "90",
+     "label": "90°",
+     "command": {
+      "ref": {
+       "kind": "device",
+       "deviceId": 7
+      },
+      "action": "control:fan.oscillation.horizontal.span",
+      "operand": {
+       "kind": "text",
+       "value": "90"
+      }
+     }
+    },
+    {
+     "id": "120",
+     "label": "120°",
+     "command": {
+      "ref": {
+       "kind": "device",
+       "deviceId": 7
+      },
+      "action": "control:fan.oscillation.horizontal.span",
+      "operand": {
+       "kind": "text",
+       "value": "120"
+      }
+     }
+    }
+   ],
+   "selectedBind": "tile.oscillation.horizontal.span"
+  },
+  "osc.horizontal.from": {
+   "kind": "stepper",
+   "minus": {
+    "id": "fan.oscillation.horizontal.from.minus",
+    "icon": "minus",
+    "command": {
+     "ref": {
+      "kind": "device",
+      "deviceId": 7
+     },
+     "action": "control:fan.oscillation.horizontal.from",
+     "operand": {
+      "kind": "step",
+      "value": -1
+     }
+    },
+    "enabledBind": "tile.oscillation.horizontal.can.fromMinus"
+   },
+   "value": "—",
+   "valueBind": "tile.oscillation.horizontal.from",
+   "plus": {
+    "id": "fan.oscillation.horizontal.from.plus",
+    "icon": "plus",
+    "command": {
+     "ref": {
+      "kind": "device",
+      "deviceId": 7
+     },
+     "action": "control:fan.oscillation.horizontal.from",
+     "operand": {
+      "kind": "step",
+      "value": 1
+     }
+    },
+    "enabledBind": "tile.oscillation.horizontal.can.fromPlus"
+   }
+  },
+  "osc.horizontal.to": {
+   "kind": "stepper",
+   "minus": {
+    "id": "fan.oscillation.horizontal.to.minus",
+    "icon": "minus",
+    "command": {
+     "ref": {
+      "kind": "device",
+      "deviceId": 7
+     },
+     "action": "control:fan.oscillation.horizontal.to",
+     "operand": {
+      "kind": "step",
+      "value": -1
+     }
+    },
+    "enabledBind": "tile.oscillation.horizontal.can.toMinus"
+   },
+   "value": "—",
+   "valueBind": "tile.oscillation.horizontal.to",
+   "plus": {
+    "id": "fan.oscillation.horizontal.to.plus",
+    "icon": "plus",
+    "command": {
+     "ref": {
+      "kind": "device",
+      "deviceId": 7
+     },
+     "action": "control:fan.oscillation.horizontal.to",
+     "operand": {
+      "kind": "step",
+      "value": 1
+     }
+    },
+    "enabledBind": "tile.oscillation.horizontal.can.toPlus"
+   }
+  },
+  "osc.horizontal.angle": {
+   "kind": "stepper",
+   "minus": {
+    "id": "fan.oscillation.horizontal.angle.minus",
+    "icon": "minus",
+    "command": {
+     "ref": {
+      "kind": "device",
+      "deviceId": 7
+     },
+     "action": "control:fan.oscillation.horizontal.angle",
+     "operand": {
+      "kind": "step",
+      "value": -1
+     }
+    },
+    "enabledBind": "tile.oscillation.horizontal.can.angleMinus"
+   },
+   "value": "—",
+   "valueBind": "tile.oscillation.horizontal.angle",
+   "plus": {
+    "id": "fan.oscillation.horizontal.angle.plus",
+    "icon": "plus",
+    "command": {
+     "ref": {
+      "kind": "device",
+      "deviceId": 7
+     },
+     "action": "control:fan.oscillation.horizontal.angle",
+     "operand": {
+      "kind": "step",
+      "value": 1
+     }
+    },
+    "enabledBind": "tile.oscillation.horizontal.can.anglePlus"
+   }
+  },
+  "osc.vertical.toggle": {
+   "kind": "buttons",
+   "buttons": [
+    {
+     "id": "fan.oscillation.vertical",
+     "icon": "move-vertical",
+     "command": {
+      "ref": {
+       "kind": "device",
+       "deviceId": 7
+      },
+      "action": "control:fan.oscillation.vertical",
+      "operand": {
+       "kind": "text",
+       "value": "toggle"
+      }
+     },
+     "selectedBind": "tile.oscillation.vertical.on"
+    }
+   ]
+  },
+  "osc.vertical.spans": {
+   "kind": "chips",
+   "chips": [
+    {
+     "id": "60",
+     "label": "60°",
+     "command": {
+      "ref": {
+       "kind": "device",
+       "deviceId": 7
+      },
+      "action": "control:fan.oscillation.vertical.span",
+      "operand": {
+       "kind": "text",
+       "value": "60"
+      }
+     }
+    },
+    {
+     "id": "90",
+     "label": "90°",
+     "command": {
+      "ref": {
+       "kind": "device",
+       "deviceId": 7
+      },
+      "action": "control:fan.oscillation.vertical.span",
+      "operand": {
+       "kind": "text",
+       "value": "90"
+      }
+     }
+    },
+    {
+     "id": "120",
+     "label": "120°",
+     "command": {
+      "ref": {
+       "kind": "device",
+       "deviceId": 7
+      },
+      "action": "control:fan.oscillation.vertical.span",
+      "operand": {
+       "kind": "text",
+       "value": "120"
+      }
+     }
+    }
+   ],
+   "selectedBind": "tile.oscillation.vertical.span"
+  },
+  "osc.vertical.from": {
+   "kind": "stepper",
+   "minus": {
+    "id": "fan.oscillation.vertical.from.minus",
+    "icon": "minus",
+    "command": {
+     "ref": {
+      "kind": "device",
+      "deviceId": 7
+     },
+     "action": "control:fan.oscillation.vertical.from",
+     "operand": {
+      "kind": "step",
+      "value": -1
+     }
+    },
+    "enabledBind": "tile.oscillation.vertical.can.fromMinus"
+   },
+   "value": "—",
+   "valueBind": "tile.oscillation.vertical.from",
+   "plus": {
+    "id": "fan.oscillation.vertical.from.plus",
+    "icon": "plus",
+    "command": {
+     "ref": {
+      "kind": "device",
+      "deviceId": 7
+     },
+     "action": "control:fan.oscillation.vertical.from",
+     "operand": {
+      "kind": "step",
+      "value": 1
+     }
+    },
+    "enabledBind": "tile.oscillation.vertical.can.fromPlus"
+   }
+  },
+  "osc.vertical.to": {
+   "kind": "stepper",
+   "minus": {
+    "id": "fan.oscillation.vertical.to.minus",
+    "icon": "minus",
+    "command": {
+     "ref": {
+      "kind": "device",
+      "deviceId": 7
+     },
+     "action": "control:fan.oscillation.vertical.to",
+     "operand": {
+      "kind": "step",
+      "value": -1
+     }
+    },
+    "enabledBind": "tile.oscillation.vertical.can.toMinus"
+   },
+   "value": "—",
+   "valueBind": "tile.oscillation.vertical.to",
+   "plus": {
+    "id": "fan.oscillation.vertical.to.plus",
+    "icon": "plus",
+    "command": {
+     "ref": {
+      "kind": "device",
+      "deviceId": 7
+     },
+     "action": "control:fan.oscillation.vertical.to",
+     "operand": {
+      "kind": "step",
+      "value": 1
+     }
+    },
+    "enabledBind": "tile.oscillation.vertical.can.toPlus"
+   }
+  },
+  "osc.vertical.angle": {
+   "kind": "stepper",
+   "minus": {
+    "id": "fan.oscillation.vertical.angle.minus",
+    "icon": "minus",
+    "command": {
+     "ref": {
+      "kind": "device",
+      "deviceId": 7
+     },
+     "action": "control:fan.oscillation.vertical.angle",
+     "operand": {
+      "kind": "step",
+      "value": -1
+     }
+    },
+    "enabledBind": "tile.oscillation.vertical.can.angleMinus"
+   },
+   "value": "—",
+   "valueBind": "tile.oscillation.vertical.angle",
+   "plus": {
+    "id": "fan.oscillation.vertical.angle.plus",
+    "icon": "plus",
+    "command": {
+     "ref": {
+      "kind": "device",
+      "deviceId": 7
+     },
+     "action": "control:fan.oscillation.vertical.angle",
+     "operand": {
+      "kind": "step",
+      "value": 1
+     }
+    },
+    "enabledBind": "tile.oscillation.vertical.can.anglePlus"
+   }
+  }
+ }
+}

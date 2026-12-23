@@ -399,9 +399,10 @@ public struct WidgetInterpreter {
   // MARK: Resolve
 
   /// Whether a node is drawn: a container with a `showIf` flag that is not true (or not there) is dropped entirely.
-  private func shown(_ node: WidgetNode, item: WidgetItem?) -> Bool {
+  public func shown(_ node: WidgetNode, item: WidgetItem?) -> Bool {
     let box: WidgetBox
     switch node {
+    case .tagged(_, let inner): return shown(inner, item: item)
     case .stack(_, _, _, let boxed, _), .grid(_, _, let boxed, _), .list(_, _, _, _, _, _, let boxed, _, _, _): box = boxed
     default: return true
     }
@@ -593,12 +594,23 @@ public struct WidgetInterpreter {
   /// The control strip of an item. A field that is not there is a row with no controls (a compact row): nothing is drawn.
   /// A field of another type, or a button with neither a known icon nor a label, cannot be drawn: it is logged.
   private func controls(_ bind: String, _ size: WidgetSize, item: WidgetItem?) -> WidgetDraw {
+    func enabled(_ source: WidgetControlButton) -> Bool {
+      guard let flag = source.enabledBind else { return true }
+      if case .flag(true)? = field(flag, item: item) { return true }
+      return false
+    }
     func button(_ source: WidgetControlButton, selected: Bool = false) -> DrawControlButton {
       let known = source.icon.flatMap { CatalogIcons.paths[$0] != nil ? $0 : nil }
       if known == nil && source.label == nil && WidgetLogOnce.first("emptyControl|\(design.id)|\(bind)|\(source.id)") {
         log.warning("widget control without an icon or a label is drawn empty", ["bind": bind, "id": source.id])
       }
-      return DrawControlButton(id: source.id, icon: known, label: source.label, command: source.command, selected: selected)
+      // A button whose enabledBind is not true carries no command: the host draws it dimmed and nothing can run from it.
+      return DrawControlButton(id: source.id, icon: known, label: source.label, command: enabled(source) ? source.command : nil, selected: selected)
+    }
+    func stepperValue(_ literal: String, _ bind: String?) -> String {
+      guard let bind else { return literal }
+      if case .text(let text)? = field(bind, item: item), !text.isEmpty { return text }
+      return WidgetFormatter.dash
     }
     var drawn: [DrawControl] = []
     switch field(bind, item: item) {
@@ -612,7 +624,8 @@ public struct WidgetInterpreter {
               if let flag = source.selectedBind, case .flag(true)? = field(flag, item: item) { on = true }
               return button(source, selected: on)
             })
-        case .stepper(let minus, let value, let plus): return .stepper(minus: button(minus), value: value, plus: button(plus))
+        case .stepper(let minus, let value, let plus, let valueBind):
+          return .stepper(minus: button(minus), value: stepperValue(value, valueBind), plus: button(plus))
         case .chips(let chips, let selected, let selectedBind):
           let current = selectedBind.flatMap { field($0, item: item) }.flatMap { value -> String? in
             if case .text(let word) = value { return word }

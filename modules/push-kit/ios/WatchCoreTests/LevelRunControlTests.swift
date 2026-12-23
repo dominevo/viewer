@@ -123,6 +123,17 @@ final class LevelRunControlTests: XCTestCase {
     XCTAssertEqual(stepped, .needsApp)
   }
 
+  func testAnOscillationStepTravelsAsTheHubsIntentAndNothingIsComputedHere() async throws {
+    let minus = WidgetCommand(ref: .device(104), action: "control:fan.oscillation.horizontal.from", operand: .step(-1), slot: Self.hub)
+    let toggle = WidgetCommand(ref: .device(104), action: "control:fan.oscillation.vertical", operand: .text("toggle"), slot: Self.hub)
+    let hub = FakeHub([ok, ok])
+    let stepped = await run(minus, hub: hub)
+    _ = await run(toggle, hub: hub)
+    XCTAssertEqual(stepped, .done)
+    XCTAssertEqual(try body(hub.requests[0])["value"] as? Double, -1)
+    XCTAssertEqual(try body(hub.requests[1])["value"] as? String, "toggle")
+  }
+
   func testAnActionRefForAControlIsNotRun() async {
     let hub = FakeHub([ok])
     let command = WidgetCommand(ref: .action("7"), action: "control:cover.open", slot: Self.hub)
