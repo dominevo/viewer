@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.208',
+    date: '2026-12-23',
+    notes: {
+      en: [
+        'Events: "Show unconfirmed" also lists the detections the system discarded.',
+        'An unconfirmed detection shows why it was discarded.',
+        'Tab bars scroll to the selected tab.',
+      ],
+      it: [
+        'Eventi: "Mostra non confermati" elenca anche le rilevazioni scartate.',
+        'Una rilevazione non confermata mostra perché è stata scartata.',
+        'Le barre a schede scorrono fino alla scheda selezionata.',
+      ],
+    },
+  },
+  {
     version: '0.1.207',
     date: '2026-12-23',
     notes: {
