@@ -47,12 +47,38 @@ export const MAX_SPEECH_RATE = 2
 const WATCHDOG_FLOOR_MS = 5000
 const WATCHDOG_MS_PER_CHAR = 150
 
+/**
+ * How good a voice sounds, best first. The package's label knows one step ("Enhanced") and files
+ * a downloaded premium voice under "Default", so the family is read from the voice id, which
+ * names it on the systems that have families: `<vendor>.voice.premium.<tag>.<name>`,
+ * `….voice.enhanced.…`, `….eloquence.…` (formant synthesis) and `….speech.synthesis.voice.<name>`
+ * (novelty voices). An id with no family, which is every id on Android, ranks by the label alone.
+ */
+const VOICE_RANK_PREMIUM = 3
+const VOICE_RANK_ENHANCED = 2
+const VOICE_RANK_ORDINARY = 1
+const VOICE_RANK_SYNTHETIC = 0
+
+const PREMIUM_VOICE_ID = /\.voice\.premium\./i
+const ENHANCED_VOICE_ID = /\.voice\.enhanced\./i
+const SYNTHETIC_VOICE_ID = /\.eloquence\.|\.speech\.synthesis\.voice\./i
+
+function voiceRank(voice: PackageVoice): number {
+  if (PREMIUM_VOICE_ID.test(voice.identifier)) return VOICE_RANK_PREMIUM
+  if (SYNTHETIC_VOICE_ID.test(voice.identifier)) return VOICE_RANK_SYNTHETIC
+  if (voice.quality.toLowerCase() === 'enhanced' || ENHANCED_VOICE_ID.test(voice.identifier)) {
+    return VOICE_RANK_ENHANCED
+  }
+  return VOICE_RANK_ORDINARY
+}
+
+/** Premium is reported as `enhanced`: the kit's quality has two steps, and both mean "better than ordinary". */
 export function toSpeechVoice(voice: PackageVoice): SpeechVoice {
   return {
     id: voice.identifier,
     name: voice.name,
     language: voice.language,
-    quality: voice.quality.toLowerCase() === 'enhanced' ? 'enhanced' : 'default',
+    quality: voiceRank(voice) >= VOICE_RANK_ENHANCED ? 'enhanced' : 'default',
   }
 }
 
@@ -72,13 +98,17 @@ function sameTag(a: string, b: string): boolean {
 
 /**
  * The best installed voice for a tag: the exact region first, then any region of the same
- * language; an enhanced voice wins inside each tier.
+ * language. Inside each tier: premium, then enhanced, then ordinary, then synthetic and novelty
+ * voices; the list order decides between equals.
  */
 export function pickVoice(voices: readonly PackageVoice[], tag: string): PackageVoice | null {
   const language = primaryLanguage(tag)
   if (language === '') return null
   const byQuality = (list: readonly PackageVoice[]) =>
-    list.find((v) => v.quality.toLowerCase() === 'enhanced') ?? list[0] ?? null
+    list.reduce<PackageVoice | null>(
+      (best, v) => (best === null || voiceRank(v) > voiceRank(best) ? v : best),
+      null,
+    )
   const exact = voices.filter((v) => sameTag(v.language, tag))
   if (exact.length > 0) return byQuality(exact)
   return byQuality(voices.filter((v) => primaryLanguage(v.language) === language))

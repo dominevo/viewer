@@ -40,6 +40,55 @@ describe('output model', () => {
     expect(pickVoice(voices, 'fr-FR')).toBeNull()
   })
 
+  it('ranks a premium voice over an enhanced one, and both over an ordinary one', () => {
+    const list = [
+      voice('com.apple.voice.compact.en-US.Samantha', 'en-US'),
+      voice('com.apple.voice.enhanced.en-US.Samantha', 'en-US', 'Enhanced'),
+      // The package labels only the enhanced tier: a premium voice arrives as "Default".
+      voice('com.apple.voice.premium.en-US.Ava', 'en-US'),
+    ]
+    expect(pickVoice(list, 'en-US')?.identifier).toBe('com.apple.voice.premium.en-US.Ava')
+    expect(pickVoice(list.slice(0, 2), 'en-US')?.identifier).toBe('com.apple.voice.enhanced.en-US.Samantha')
+    expect(pickVoice([...list].reverse(), 'en-US')?.identifier).toBe('com.apple.voice.premium.en-US.Ava')
+  })
+
+  it('takes a synthetic or novelty voice only when nothing else speaks the region', () => {
+    const eddy = voice('com.apple.eloquence.en-US.Eddy', 'en-US')
+    const zarvox = voice('com.apple.speech.synthesis.voice.Zarvox', 'en-US')
+    const samantha = voice('com.apple.voice.super-compact.en-US.Samantha', 'en-US')
+    expect(pickVoice([eddy, zarvox, samantha], 'en-US')?.identifier).toBe(samantha.identifier)
+    expect(pickVoice([zarvox, eddy], 'en-US')?.identifier).toBe(zarvox.identifier)
+  })
+
+  it('keeps the region ahead of the quality, and the list order between equals', () => {
+    const list = [
+      voice('com.apple.eloquence.en-GB.Eddy', 'en-GB'),
+      voice('com.apple.voice.premium.en-US.Ava', 'en-US'),
+      voice('com.apple.voice.compact.en-AU.Karen', 'en-AU'),
+      voice('com.apple.voice.compact.en-AU.Lee', 'en-AU'),
+    ]
+    expect(pickVoice(list, 'en-GB')?.identifier).toBe('com.apple.eloquence.en-GB.Eddy')
+    expect(pickVoice(list, 'en-AU')?.identifier).toBe('com.apple.voice.compact.en-AU.Karen')
+    expect(pickVoice(list, 'en-IE')?.identifier).toBe('com.apple.voice.premium.en-US.Ava')
+  })
+
+  it('Android voice names carry no family: the enhanced label, then the list order, as before', () => {
+    const list = [
+      voice('en-us-x-sfg#male_1-local', 'en-US'),
+      voice('en-us-x-tpf-network', 'en-US', 'Enhanced'),
+      voice('en-us-x-iom-network', 'en-US', 'Enhanced'),
+    ]
+    expect(pickVoice(list, 'en-US')?.identifier).toBe('en-us-x-tpf-network')
+    expect(pickVoice(list.slice(0, 1), 'en-US')?.identifier).toBe('en-us-x-sfg#male_1-local')
+  })
+
+  it('reports a premium voice as enhanced', () => {
+    expect(toSpeechVoice(voice('com.apple.voice.premium.en-US.Ava', 'en-US')).quality).toBe('enhanced')
+    expect(toSpeechVoice(voice('com.apple.voice.enhanced.en-US.Samantha', 'en-US')).quality).toBe('enhanced')
+    expect(toSpeechVoice(voice('com.apple.voice.compact.en-US.Samantha', 'en-US')).quality).toBe('default')
+    expect(toSpeechVoice(voice('com.apple.eloquence.en-US.Eddy', 'en-US')).quality).toBe('default')
+  })
+
   it('Android takes the bare language plus a voice id from the region tag', () => {
     expect(speakOptions('android', 'de-DE', 1, voices)).toEqual({ language: 'de', voice: 'de-b', rate: 1 })
   })
