@@ -117,6 +117,24 @@ final class GridLayoutReadTests: XCTestCase {
     XCTAssertFalse(String(describing: lines).contains("Secret Name"))
   }
 
+  /// A configuration's lookup (planning#1443) is asked before every timeline: the cached grids answer when they hold every
+  /// picked id, and only a grid they do not hold reads the hub's list. A cache of another server holds nothing.
+  func testALookupAnswersFromTheCacheAndReadsTheHubOnlyForAGridItDoesNotHold() async throws {
+    let cache = GridLayoutCache(directory: directory)
+    _ = await read(FakeHub([reply(#"{"preset":\#(preset())}"#)]), cache: cache)
+    let hub = FakeHub([reply(#"{"presets":[\#(preset("grp_a", name: "Renamed")),\#(preset("grp_b", name: "Bath"))]}"#)])
+    let held = await GridLayoutRead.lookup(ids: ["grp_a"], credentials: credentials, slot: "hub-a", cache: cache, http: hub)
+    XCTAssertEqual(held["grp_a"]?.name, "Kitchen")
+    XCTAssertTrue(hub.requests.isEmpty, "the cache holds the pick: the hub is not asked")
+    let other = FakeHub([reply(#"{"presets":[]}"#)])
+    let foreign = await GridLayoutRead.lookup(ids: ["grp_a"], credentials: credentials, slot: "hub-b", cache: cache, http: other)
+    XCTAssertTrue(foreign.isEmpty, "hub-a's grid is not hub-b's")
+    XCTAssertEqual(other.requests.count, 1)
+    let listed = await GridLayoutRead.lookup(ids: ["grp_a", "grp_b"], credentials: credentials, slot: "hub-a", cache: cache, http: hub)
+    XCTAssertEqual(listed["grp_b"]?.name, "Bath", "a pick the cache does not hold reads the hub's list")
+    XCTAssertEqual(hub.requests.count, 1)
+  }
+
   func testTheListIsKeptAndFallsBackToTheLastOneOffline() async throws {
     let cache = GridLayoutCache(directory: directory)
     let live = await GridLayoutRead.list(

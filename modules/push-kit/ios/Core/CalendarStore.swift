@@ -25,6 +25,15 @@ public struct CalendarCacheFile: Codable, Equatable, Sendable {
   /// file means "the first usable credential", which could be another hub's (the no-cross-hub rule).
   public func cleared() -> CalendarCacheFile { CalendarCacheFile(slot: slot) }
 
+  /// The calendars last read, when the hub answered at least once and they name every one of `identifiers`; nil otherwise.
+  /// A configuration's lookup is asked before every timeline (planning#1443): it answers from this, and reads the hub
+  /// only for a calendar the file does not hold. The timeline's own read keeps the list current.
+  public func heldCalendars(naming identifiers: [String]) -> [CalendarInfo]? {
+    guard calendarsUpdatedAt != nil else { return nil }
+    let known = Set(calendars.map(\.id))
+    return identifiers.allSatisfy(known.contains) ? calendars : nil
+  }
+
   /// The most ranges the file keeps: the three periods of the widget, with room for a few widgets and a few steps.
   public static let maxRanges = 24
 

@@ -100,6 +100,19 @@ public enum GridLayoutRead {
     }
   }
 
+  /// The grids a configuration names, by id (planning#1443). The system asks before every timeline of a configured widget,
+  /// so the cache answers when it holds every one of them, whatever its age (the widget's own read of its grid keeps that
+  /// copy current); the hub's list is read only for an id the cache does not hold.
+  public static func lookup(
+    ids: [String], credentials: ApiCredentials?, slot: String, cache: GridLayoutCache?, http: HTTPSending = URLSessionHTTP(),
+    log: PushKitLog? = nil
+  ) async -> [String: SavedGrid] {
+    let held = cache?.load(slot: slot) ?? [:]
+    if ids.allSatisfy({ held[$0] != nil }) { return held }
+    let listed = await list(credentials: credentials, slot: slot, cache: cache, http: http, log: log)
+    return Dictionary(listed.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+  }
+
   /// The grids the picker offers: the hub's list (kept in the cache), else the last ones it gave, else none.
   public static func list(
     credentials: ApiCredentials?, slot: String, cache: GridLayoutCache?, http: HTTPSending = URLSessionHTTP(), log: PushKitLog? = nil

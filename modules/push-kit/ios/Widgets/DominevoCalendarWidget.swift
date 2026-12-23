@@ -111,6 +111,12 @@ enum CalendarCatalog {
   /// The calendars the picker offers: a hidden or disabled one is not.
   static func hub() async -> [CalendarInfo] { await allHub().filter(\.visible) }
 
+  /// The picked calendars, for a configuration's lookup: the list last read when it names them all, else the hub's.
+  static func hub(naming identifiers: [String]) async -> [CalendarInfo] {
+    if let held = CalendarStore.appGroup()?.load().heldCalendars(naming: identifiers) { return held.filter(\.visible) }
+    return await hub()
+  }
+
   private static func allHub() async -> [CalendarInfo] {
     let store = CalendarStore.appGroup()
     // Each silent way to an empty list says why (a reason only, never a name): no shared container, no stamped file.
@@ -143,7 +149,7 @@ enum CalendarCatalog {
 
 struct HubCalendarQuery: EntityQuery {
   func entities(for identifiers: [String]) async throws -> [HubCalendarEntity] {
-    await CalendarCatalog.hub().filter { identifiers.contains($0.id) }.map(HubCalendarEntity.init)
+    await CalendarCatalog.hub(naming: identifiers).filter { identifiers.contains($0.id) }.map(HubCalendarEntity.init)
   }
 
   func suggestedEntities() async throws -> [HubCalendarEntity] {

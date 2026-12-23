@@ -15,6 +15,21 @@ final class CalendarStoreTests: XCTestCase {
     XCTAssertNil(cleared.calendarsUpdatedAt)
   }
 
+  /// A configuration's lookup (planning#1443) answers from the list last read only when the hub answered once and the
+  /// list names every picked calendar; anything else is the hub's to answer.
+  func testTheHeldCalendarsAnswerALookupOnlyWhenTheyNameEveryPick() {
+    let calendars = [
+      CalendarInfo(id: "home", name: "Home", colorHex: "#FF0000", source: .hub),
+      CalendarInfo(id: "work", name: "Work", colorHex: "#00FF00", source: .hub, visible: false),
+    ]
+    let answered = CalendarCacheFile(slot: "hub-a", calendars: calendars, calendarsUpdatedAt: Date(timeIntervalSince1970: 1))
+    XCTAssertEqual(answered.heldCalendars(naming: ["home", "work"]), calendars, "however old the list is")
+    XCTAssertEqual(answered.heldCalendars(naming: []), calendars)
+    XCTAssertNil(answered.heldCalendars(naming: ["home", "garden"]), "a pick the list does not hold: the hub is asked")
+    XCTAssertNil(CalendarCacheFile(slot: "hub-a", calendars: calendars).heldCalendars(naming: ["home"]), "never answered by a hub")
+    XCTAssertNil(answered.cleared().heldCalendars(naming: ["home"]), "a signed-out file holds nothing")
+  }
+
   func testACacheWrittenBeforeVisibleAndTruncatedExistedStillReads() throws {
     let old = Data(
       ##"{"calendars":[{"id":"c","name":"C","colorHex":"#FF0000","source":"hub"}],"ranges":{"r":{"events":[],"updatedAt":1}}}"##.utf8)

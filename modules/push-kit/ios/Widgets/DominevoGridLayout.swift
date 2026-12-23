@@ -46,7 +46,9 @@ struct GridLayoutQuery: EntityQuery {
 
   private var server: String? { multiple?.server.id }
 
+  /// Asked before every timeline of a configured widget: the cached grids answer first (`GridLayoutRead.lookup`).
   func entities(for identifiers: [String]) async throws -> [GridLayoutEntity] {
+    let picks = identifiers.compactMap { GridLayoutPick(id: $0) }
     var known: [String: [String: SavedGrid]] = [:]
     var out: [GridLayoutEntity] = []
     for id in identifiers {
@@ -59,8 +61,7 @@ struct GridLayoutQuery: EntityQuery {
         continue
       }
       if known[pick.slot] == nil {
-        let layouts = await GridLayoutHub.layouts(server: pick.slot, trace: "layout lookup")
-        known[pick.slot] = Dictionary(layouts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        known[pick.slot] = await GridLayoutHub.lookup(ids: picks.filter { $0.slot == pick.slot }.map(\.gridId), server: pick.slot)
       }
       out.append(known[pick.slot]?[pick.gridId].map { GridLayoutEntity(pick: pick, layout: $0) } ?? GridLayoutEntity(id: id))
     }
@@ -82,6 +83,16 @@ enum GridLayoutHub {
     guard let slot else { return [] }
     let layouts = await GridLayoutRead.list(
       credentials: access?.credentials, slot: slot, cache: GridLayoutCache.appGroup(), http: URLSessionHTTP(), log: DesignHub.log)
+    DesignHub.log.flush()
+    return layouts
+  }
+
+  /// The grids `ids` name on `server`, by id: the cached ones when they hold them all, else the hub's list.
+  static func lookup(ids: [String], server: String) async -> [String: SavedGrid] {
+    let (access, slot) = DevicePicker.context(server: server, trace: "layout lookup")
+    guard let slot else { return [:] }
+    let layouts = await GridLayoutRead.lookup(
+      ids: ids, credentials: access?.credentials, slot: slot, cache: GridLayoutCache.appGroup(), http: URLSessionHTTP(), log: DesignHub.log)
     DesignHub.log.flush()
     return layouts
   }
