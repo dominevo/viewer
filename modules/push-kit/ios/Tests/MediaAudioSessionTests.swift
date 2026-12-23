@@ -20,7 +20,6 @@ final class MediaAudioSessionTests: XCTestCase {
   func testAnOrdinarySessionLineIsInfoAndOnlyARefusedPlanWarns() {
     XCTAssertFalse(MediaAudioSession.appliedLine(plan: .mixing).warning)
     XCTAssertFalse(MediaAudioSession.appliedLine(plan: .release).warning)
-    XCTAssertFalse(MediaAudioSession.unchangedLine(plan: .release, applied: .none, maybeActive: false).warning)
     XCTAssertTrue(MediaAudioSession.failedLine(plan: .playback, code: 561_017_449).warning)
     XCTAssertEqual(MediaAudioSession.failedLine(plan: .playback, code: 7).message, "audio session plan playback failed: 7")
   }

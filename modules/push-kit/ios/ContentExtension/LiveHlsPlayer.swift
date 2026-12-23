@@ -28,6 +28,7 @@ final class LiveHlsPlayer {
   private var keepaliveTimer: Timer?
   private var deadline: DispatchWorkItem?
   private var stall: DispatchWorkItem?
+  private var steady: DispatchWorkItem?
   private var interruptionObserver: NSObjectProtocol?
 
   var isMuted: Bool { player?.isMuted ?? true }
@@ -94,6 +95,8 @@ final class LiveHlsPlayer {
       deadline = nil
       startKeepalive(every: interval)
       onPicture()
+      // Changes are only reported from now on: a player already waiting at its first picture is bounded too.
+      reportPlayback()
     case .stopKeepalive:
       keepaliveTimer?.invalidate()
       keepaliveTimer = nil
@@ -108,6 +111,14 @@ final class LiveHlsPlayer {
     case .disarmStall:
       stall?.cancel()
       stall = nil
+    case .armSteady(let seconds):
+      steady?.cancel()
+      let item = DispatchWorkItem { [weak self] in self?.handle(.steady) }
+      steady = item
+      DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: item)
+    case .disarmSteady:
+      steady?.cancel()
+      steady = nil
     case .fallBack(let reason):
       log(LiveHls.fallBackLine(reason: reason, intent: intent, deviceId: target.deviceID))
       onFallBack(reason)
@@ -239,6 +250,8 @@ final class LiveHlsPlayer {
     interruptionObserver = nil
     stall?.cancel()
     stall = nil
+    steady?.cancel()
+    steady = nil
     player?.pause()
     player?.replaceCurrentItem(with: nil)
     player = nil

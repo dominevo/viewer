@@ -500,17 +500,57 @@ final class LiveHlsTests: XCTestCase {
     return attempt
   }
 
-  func testAPauseNobodyAskedForIsUndoneEveryTimeAndBoundedOnce() {
+  func testAPauseNobodyAskedForIsUndoneAndTheStallEndsOnceThePictureHasHeld() {
     var attempt = playing()
     XCTAssertEqual(attempt.handle(.playback(.playing)), [])
     XCTAssertEqual(attempt.handle(.playback(.paused)), [.resume, .armStall(after: LiveHls.stallTimeout)])
     // Still paused when the interruption ends: started again, the same wait runs on.
     XCTAssertEqual(attempt.handle(.playback(.paused)), [.resume])
     XCTAssertEqual(attempt.handle(.playback(.waiting)), [])
-    XCTAssertEqual(attempt.handle(.playback(.playing)), [.disarmStall])
+    XCTAssertEqual(attempt.handle(.playback(.playing)), [.armSteady(after: LiveHls.steadyAfter)])
+    XCTAssertEqual(attempt.handle(.steady), [.disarmStall])
     // A wait that was disarmed and fires late changes nothing.
     XCTAssertEqual(attempt.handle(.stallDeadline), [])
+    XCTAssertEqual(attempt.handle(.steady), [])
     XCTAssertEqual(attempt.phase, .playing(sid: "s1"))
+  }
+
+  func testInterruptionsFarApartEachRecoverWithTheirOwnBound() {
+    var attempt = playing()
+    for _ in 0..<5 {
+      XCTAssertEqual(attempt.handle(.playback(.paused)), [.resume, .armStall(after: LiveHls.stallTimeout)])
+      XCTAssertEqual(attempt.handle(.playback(.playing)), [.armSteady(after: LiveHls.steadyAfter)])
+      XCTAssertEqual(attempt.handle(.steady), [.disarmStall])
+    }
+    XCTAssertEqual(attempt.phase, .playing(sid: "s1"))
+  }
+
+  func testAPlayerThatStartsAndStopsInTurnsIsStillBoundedAndFallsBack() {
+    var attempt = playing()
+    XCTAssertEqual(attempt.handle(.playback(.paused)), [.resume, .armStall(after: LiveHls.stallTimeout)])
+    // It never holds: every start is taken back before `steady`, and none of them ends the stall's bound.
+    for _ in 0..<20 {
+      XCTAssertEqual(attempt.handle(.playback(.playing)), [.armSteady(after: LiveHls.steadyAfter)])
+      XCTAssertEqual(attempt.handle(.playback(.paused)), [.disarmSteady, .resume])
+    }
+    let effects = attempt.handle(.stallDeadline)
+    XCTAssertEqual(effects.last, .fallBack(reason: "timeout-stall"))
+    XCTAssertEqual(attempt.phase, .over)
+  }
+
+  func testAPictureBackWhenTheBoundRunsOutGetsOneChanceToHold() {
+    var attempt = playing()
+    _ = attempt.handle(.playback(.paused))
+    _ = attempt.handle(.playback(.playing))
+    XCTAssertEqual(attempt.handle(.stallDeadline), [], "playing right now: not a fallback yet")
+    var held = attempt
+    XCTAssertEqual(held.handle(.steady), [.disarmStall])
+    XCTAssertEqual(held.phase, .playing(sid: "s1"))
+    // It stops again instead: that was the chance.
+    let effects = attempt.handle(.playback(.paused))
+    XCTAssertEqual(effects.first, .disarmSteady)
+    XCTAssertEqual(effects.last, .fallBack(reason: "timeout-stall"))
+    XCTAssertEqual(attempt.phase, .over)
   }
 
   func testAPlayerWaitingForMediaIsLeftToItselfButBounded() {

@@ -53,15 +53,12 @@ extension MediaAudioSession {
     }
   }
 
-  /// One line about the audio session: what was done, and whether it is worth a warning. An applied or unchanged
-  /// plan is the ordinary course; only a plan the system refused is a warning.
+  /// One line about the audio session: what was done, and whether it is worth a warning. An applied plan is the
+  /// ordinary course; only a plan the system refused is a warning. A plan that needed nothing writes no line: that
+  /// is every pane change of every notification.
   public struct LogLine: Equatable {
     public let message: String
     public let warning: Bool
-  }
-
-  public static func unchangedLine(plan: Plan, applied: Plan, maybeActive: Bool) -> LogLine {
-    LogLine(message: "audio session unchanged: plan \(plan), applied \(applied), maybe active \(maybeActive)", warning: false)
   }
 
   public static func appliedLine(plan: Plan) -> LogLine {

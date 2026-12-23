@@ -412,7 +412,6 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
   private func applySession() -> Bool {
     let plan = MediaAudioSession.plan(kind: kind, audible: audible, talking: talking, player: playerLive)
     guard MediaAudioSession.needsApply(plan: plan, applied: appliedPlan, maybeActive: sessionMaybeActive) else {
-      onAudioLine?(MediaAudioSession.unchangedLine(plan: plan, applied: appliedPlan, maybeActive: sessionMaybeActive))
       return true
     }
     let session = AVAudioSession.sharedInstance()

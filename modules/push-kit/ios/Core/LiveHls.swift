@@ -21,6 +21,9 @@ public enum LiveHls {
   /// How long a picture that was playing may stand still (paused by the system, or waiting for media) before the
   /// view falls back to the live page, seconds.
   public static let stallTimeout: TimeInterval = 10
+  /// How long a picture must keep playing after a stall before the stall is over, seconds. A player that plays for
+  /// less and stops again is still in the same stall, so pause and resume cannot take turns for ever.
+  public static let steadyAfter: TimeInterval = 2
   /// A pass with less life than this is renewed before HLS starts on it, when a fresh one can be had: the session
   /// ends with the token that opened it, so a pass about to expire would play for seconds and fall back.
   public static let minimumPassLife: TimeInterval = 60
@@ -264,6 +267,8 @@ public struct LiveHlsAttempt {
     case playback(Playback)
     /// `LiveHls.stallTimeout` after the picture stopped, unless it moved again.
     case stallDeadline
+    /// `LiveHls.steadyAfter` of unbroken playing after a stall.
+    case steady
     /// The pane went away (closed, collapsed, replaced).
     case closed
   }
@@ -283,6 +288,9 @@ public struct LiveHlsAttempt {
     /// Start the bounded wait for a picture that stopped; `stallDeadline` when it runs out.
     case armStall(after: TimeInterval)
     case disarmStall
+    /// Start the wait that proves the picture is back; `steady` when it runs out.
+    case armSteady(after: TimeInterval)
+    case disarmSteady
     /// A line of the open timeline.
     case mark(step: String, detail: [String: String])
     case open
@@ -301,6 +309,10 @@ public struct LiveHlsAttempt {
   private var sawPlaylist = false
   private var sawFirstPart = false
   private var stalled = false
+  /// Playing again inside a stall, not yet for long enough to end it.
+  private var holding = false
+  /// The stall's bound ran out while the picture was playing again: one more stop ends it.
+  private var overdue = false
 
   public init() {}
 
@@ -341,20 +353,38 @@ public struct LiveHlsAttempt {
       return [.stopKeepalive] + fallBack(reason, failed: "hls-player", at: "playing", sid: sid)
     // After the first picture the view is meant to play until it closes. A pause is undone at once, every time it
     // is seen; a picture that does not come back within the bound falls back like any other failure. One wait
-    // covers the whole stall, however many times the player changes its mind inside it.
+    // covers the whole stall, however many times the player changes its mind inside it: playing again ends the
+    // stall only once it has HELD for `steadyAfter`, so a player that starts and stops in turns is still bounded.
     case (.playing, .playback(.playing)):
-      guard stalled else { return [] }
-      stalled = false
-      return [.disarmStall]
-    case (.playing, .playback(let state)):
-      var effects: [Effect] = state == .paused ? [.resume] : []
+      guard stalled, !holding else { return [] }
+      holding = true
+      return [.armSteady(after: LiveHls.steadyAfter)]
+    case (.playing(let sid), .playback(let state)):
+      var effects: [Effect] = []
+      if holding {
+        holding = false
+        effects.append(.disarmSteady)
+      }
+      // The bound already ran out while it seemed to be back: it was not.
+      if overdue { return effects + stallFallBack(sid) }
+      if state == .paused { effects.append(.resume) }
       if !stalled {
         stalled = true
         effects.append(.armStall(after: LiveHls.stallTimeout))
       }
       return effects
     case (.playing(let sid), .stallDeadline) where stalled:
-      return [.stopKeepalive] + fallBack("timeout-stall", failed: "hls-player", at: "playing", sid: sid)
+      // Playing at this very moment: it gets its chance to hold, and no second one.
+      if holding {
+        overdue = true
+        return []
+      }
+      return stallFallBack(sid)
+    case (.playing, .steady) where stalled && holding:
+      stalled = false
+      holding = false
+      overdue = false
+      return [.disarmStall]
     case (.playing(let sid), .keepalive(.gone(let reason))):
       // A refused token leaves the session alive on the hub until it idles out: it is closed like any other.
       return [.stopKeepalive] + fallBack(reason, failed: "hls-keepalive", at: "playing", sid: sid)
@@ -370,6 +400,10 @@ public struct LiveHlsAttempt {
     default:
       return []
     }
+  }
+
+  private mutating func stallFallBack(_ sid: String) -> [Effect] {
+    [.stopKeepalive, .disarmSteady] + fallBack("timeout-stall", failed: "hls-player", at: "playing", sid: sid)
   }
 
   private mutating func fallBack(_ reason: String, failed step: String, at: String, sid: String?) -> [Effect] {
