@@ -13,7 +13,10 @@
 #   2. npm run ts-check
 #   3. npm run test:v2  (full suite = CI; --changed-tests scopes to nearby specs)
 #   4. embed web+ota build — when embed/ changes
-#   5. ui:check on changed UI sources (done-gate; not a CI job)
+#   5. npm run test:embed — when embed/, shared/ or a src/ folder the embed
+#      imports from changes (the embed has its own vitest config, so test:v2
+#      never runs its specs)
+#   6. ui:check on changed UI sources (done-gate; not a CI job)
 #
 # Changed set = committed diff from the merge-base with origin/main PLUS the
 # working tree (staged, unstaged, untracked), minus package-lock.json.
@@ -138,9 +141,37 @@ function nearbySpecs(changed) {
   return [...out].sort()
 }
 
+// The embed suite (test:embed, embed/vitest.config.ts) covers embed/**
+// and shared/**, and the specs render components that import from src/. A src/
+// change counts when it sits in a folder the embed imports from (read from the
+// embed sources, so the list cannot rot).
+function embedSrcDirs() {
+  const dirs = new Set()
+  const walk = (d) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const full = path.join(d, e.name)
+      if (e.isDirectory()) {
+        if (e.name !== 'node_modules') walk(full)
+      } else if (/\.tsx?$/.test(e.name)) {
+        for (const m of fs.readFileSync(full, 'utf8').matchAll(/from \x27(?:\.\.\/)+(src\/[^\x27]+)\x27/g)) {
+          dirs.add(path.dirname(m[1]))
+        }
+      }
+    }
+  }
+  if (fs.existsSync('embed/src')) walk('embed/src')
+  return [...dirs]
+}
+const embedDirs = embedSrcDirs()
+const isEmbedTested = (f) =>
+  isEmbed(f) ||
+  f.startsWith('shared/') ||
+  (f.startsWith('src/') && embedDirs.some((d) => path.dirname(f) === d || path.dirname(f).startsWith(d + '/')))
+
 console.log(
   JSON.stringify({
     skip: null,
+    embedTests: effective.some(isEmbedTested),
     count: files.length,
     native: effective.some(isNative),
     embed: effective.some(isEmbed),
@@ -159,6 +190,7 @@ fi
 # Bash 3.2 (macOS /bin/bash) has no mapfile — lists live in temp files above.
 NATIVE=$(node -e "const j=JSON.parse(process.argv[1]); process.stdout.write(j.native?'1':'0')" "$CLASSIFY")
 EMBED=$(node -e "const j=JSON.parse(process.argv[1]); process.stdout.write(j.embed?'1':'0')" "$CLASSIFY")
+EMBED_TESTS=$(node -e "const j=JSON.parse(process.argv[1]); process.stdout.write(j.embedTests?'1':'0')" "$CLASSIFY")
 COUNT=$(node -e "const j=JSON.parse(process.argv[1]); process.stdout.write(String(j.count))" "$CLASSIFY")
 node -e "JSON.parse(process.argv[1]).ui.forEach(f=>console.log(f))" "$CLASSIFY" >"$UI_LIST"
 node -e "JSON.parse(process.argv[1]).specs.forEach(f=>console.log(f))" "$CLASSIFY" >"$SPEC_LIST"
@@ -171,6 +203,7 @@ NATIVE_RESULT="skipped"
 TC_RESULT="skipped"
 TEST_RESULT="skipped"
 EMBED_RESULT="skipped"
+EMBED_TEST_RESULT="skipped"
 UI_RESULT="skipped"
 RC=0
 
@@ -225,6 +258,16 @@ if [[ "$EMBED" == "1" ]]; then
   fi
 fi
 
+if [[ "$EMBED_TESTS" == "1" ]]; then
+  echo "verify:push: embed unit tests (test:embed)"
+  if npm run test:embed; then
+    EMBED_TEST_RESULT="ok"
+  else
+    EMBED_TEST_RESULT="RED"
+    RC=1
+  fi
+fi
+
 if [[ "$UI_COUNT" -gt 0 ]]; then
   echo "verify:push: ui:check — $UI_COUNT file(s)"
   # shellcheck disable=SC2046
@@ -237,5 +280,5 @@ if [[ "$UI_COUNT" -gt 0 ]]; then
 fi
 
 if [[ $RC -eq 0 ]]; then VERDICT=GREEN; else VERDICT=RED; fi
-echo "verify:push $VERDICT — native: $NATIVE_RESULT, ts-check: $TC_RESULT, tests: $TEST_RESULT, embed: $EMBED_RESULT, ui:check: $UI_RESULT"
+echo "verify:push $VERDICT — native: $NATIVE_RESULT, ts-check: $TC_RESULT, tests: $TEST_RESULT, embed: $EMBED_RESULT, embed tests: $EMBED_TEST_RESULT, ui:check: $UI_RESULT"
 exit $RC
