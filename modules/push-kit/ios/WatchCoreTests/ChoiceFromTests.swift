@@ -232,6 +232,43 @@ final class ChoiceFromTests: XCTestCase {
     XCTAssertEqual(try body(fake.calls("run").first)["choiceFrom"] as? Int, 300)
   }
 
+  // MARK: a stand-in that changed after the widget was drawn
+
+  private func answer(_ json: String) -> HTTPResponse {
+    HTTPResponse(status: 200, body: Data(#"{"result":{"data":{"json":{"unchanged":false,"tiles":[\#(json)],"revision":"r"}}}}"#.utf8))
+  }
+
+  private func drawnForChild101() -> WidgetCommand {
+    WidgetCommand(ref: .device(101), action: "turnOff", slot: Self.slot, choiceFrom: 300)
+  }
+
+  private func assertStaleWithoutARun(_ reread: String, file: StaticString = #filePath, line: UInt = #line) async {
+    let fake = FakeHub([answer(reread), okRun])
+    let outcome = await WidgetTileCommand.run(
+      command: drawnForChild101(), unlocked: true, credentials: credentials, http: fake, signedInSlot: Self.slot)
+    XCTAssertEqual(outcome, .refused(.stale), file: file, line: line)
+    XCTAssertTrue(fake.calls("run").isEmpty, "a stale command sends nothing", file: file, line: line)
+    XCTAssertTrue(fake.calls("runControl").isEmpty, file: file, line: line)
+  }
+
+  func testAContainerNowStandingInAnotherChildIsStaleAndRunsNothing() async {
+    await assertStaleWithoutARun(
+      tileJSON(choiceFrom: #","choiceFrom":300"#).replacingOccurrences(of: #""deviceId":101"#, with: #""deviceId":102"#)
+        .replacingOccurrences(of: #""authority":101"#, with: #""authority":102"#))
+  }
+
+  func testAContainerThatNoLongerStandsInIsStaleAndRunsNothing() async {
+    // The container's own tile: its own ref, and no choiceFrom.
+    await assertStaleWithoutARun(
+      tileJSON().replacingOccurrences(of: #""deviceId":101"#, with: #""deviceId":300"#)
+        .replacingOccurrences(of: #""authority":101"#, with: #""authority":300"#))
+  }
+
+  func testAStandInThatBecameGuardedIsStaleAndRunsNothing() async {
+    await assertStaleWithoutARun(
+      tileJSON(choiceFrom: #","choiceFrom":300"#).replacingOccurrences(of: #""guarded":false"#, with: #""guarded":true"#))
+  }
+
   // MARK: the watch's detail page
 
   func testTheDetailRouteCarriesTheChoiceFromOfTheTileItOpenedFrom() {
