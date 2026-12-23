@@ -99,6 +99,14 @@ public struct ReviewFrame: Equatable {
     self.width = width
     self.height = height
   }
+
+  /// The frame as the decoded picture draws it: the picture's own size, and whether the hub's declared aspect disagreed
+  /// (by more than 1%). A picture with no size leaves the declared one.
+  public func reconciled(imageWidth: Double, imageHeight: Double) -> (frame: ReviewFrame, disagrees: Bool) {
+    guard imageWidth > 0, imageHeight > 0 else { return (self, false) }
+    let disagrees = abs(imageWidth / imageHeight - width / height) > 0.01 * (width / height)
+    return (ReviewFrame(path: path, width: imageWidth, height: imageHeight), disagrees)
+  }
 }
 
 /// The frozen review set of one delivery (`GET review/<dlv>`).
@@ -117,6 +125,12 @@ public struct ReviewSet: Equatable {
     self.zones = zones
   }
 
+  /// The same set over a frame whose size is the picture's own. Boxes are fractions of the picture, so they stay where the
+  /// hub put them whatever size the hub declared.
+  public func with(frame: ReviewFrame) -> ReviewSet {
+    ReviewSet(deviceID: deviceID, frame: frame, subjectBoxID: subjectBoxID, boxes: boxes, zones: zones)
+  }
+
   public func box(id: String) -> ReviewBox? { boxes.first { $0.id == id } }
   public var subject: ReviewBox? { subjectBoxID.flatMap { box(id: $0) } }
 }
@@ -132,6 +146,8 @@ public enum ReviewSetDecoder {
   public static let maxPointsPerZone = 64
   public static let maxAnswersPerBox = 32
   private static let maxText = 200
+  /// An id goes back to the hub in a POST: one longer than this is never sent, and never cut to fit.
+  public static let maxIDLength = 64
 
   public static func decode(_ body: Data, reference: String) -> ReviewSet? {
     guard body.count <= maxBodyBytes, let root = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any],
@@ -158,6 +174,14 @@ public enum ReviewSetDecoder {
     return String(value.prefix(maxText))
   }
 
+  /// An identifier as the hub wrote it: trimmed like any text, but one that is too long is refused, not truncated.
+  private static func identifier(_ raw: Any?) -> String? {
+    guard let value = (raw as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty,
+      value.count <= maxIDLength
+    else { return nil }
+    return value
+  }
+
   private static func clamp(_ value: Double) -> Double { min(max(value, 0), 1) }
 
   private static func frame(_ raw: Any?, reference: String) -> ReviewFrame? {
@@ -169,15 +193,18 @@ public enum ReviewSetDecoder {
   }
 
   private static func box(_ raw: Any) -> ReviewBox? {
-    guard let object = raw as? [String: Any], let id = text(object["id"]), let className = text(object["class"]),
+    guard let object = raw as? [String: Any], let id = identifier(object["id"]), let className = text(object["class"]),
       let bbox = bbox(object["bbox"])
     else { return nil }
     let answers = ((object["answers"] as? [Any]) ?? []).compactMap { answer($0) }
     var seen = Set<String>()
     let unique = answers.filter { seen.insert($0.id).inserted }.prefix(maxAnswersPerBox)
+    let settled = answered(object["answered"])
+    // A box with nothing to tap and nothing already answered is no box: the bar would hide the buttons for nothing.
+    guard !unique.isEmpty || settled != nil else { return nil }
     return ReviewBox(
       id: id, className: className, label: text(object["label"]), score: number(object["score"]).map(clamp), bbox: bbox,
-      answers: Array(unique), answered: answered(object["answered"]))
+      answers: Array(unique), answered: settled)
   }
 
   private static func bbox(_ raw: Any?) -> ReviewBBox? {
@@ -194,12 +221,12 @@ public enum ReviewSetDecoder {
   }
 
   private static func answer(_ raw: Any) -> ReviewAnswerOption? {
-    guard let object = raw as? [String: Any], let id = text(object["id"]), let words = text(object["text"]) else { return nil }
+    guard let object = raw as? [String: Any], let id = identifier(object["id"]), let words = text(object["text"]) else { return nil }
     return ReviewAnswerOption(id: id, text: words, more: (object["more"] as? Bool) ?? false)
   }
 
   private static func answered(_ raw: Any?) -> ReviewAnswered? {
-    guard let object = raw as? [String: Any], let id = text(object["answerId"]) else { return nil }
+    guard let object = raw as? [String: Any], let id = identifier(object["answerId"]) else { return nil }
     return ReviewAnswered(answerID: id, text: text(object["text"]))
   }
 

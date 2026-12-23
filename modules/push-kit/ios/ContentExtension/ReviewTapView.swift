@@ -41,17 +41,13 @@ final class ReviewTapView: UIControl {
     accessibilityLabel = text
     accessibilityTraits = enabled ? .button : [.button, .notEnabled]
     refreshColors()
+    registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: ReviewTapView, _) in view.refreshColors() }
   }
 
   required init?(coder: NSCoder) { fatalError("not used") }
 
   override var isHighlighted: Bool {
     didSet { alpha = isEnabled ? (isHighlighted ? 0.6 : 1) : 0.45 }
-  }
-
-  override func traitCollectionDidChange(_ previous: UITraitCollection?) {
-    super.traitCollectionDidChange(previous)
-    refreshColors()
   }
 
   private func refreshColors() {

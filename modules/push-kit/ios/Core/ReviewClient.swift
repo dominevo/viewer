@@ -62,7 +62,8 @@ public enum ReviewClient {
       return .unauthorized
     case .gone: return .gone
     case .failed(let status, let reason):
-      if status == 403 || status == 409 { return .refused(reason ?? "refused") }
+      // 403 / 409 say the camera is not reachable for this caller; 400 / 413 say our own POST was refused as malformed.
+      if status == 403 || status == 409 || status == 400 || status == 413 { return .refused(reason ?? "refused") }
       return .unavailable(refusal.logReason)
     }
   }

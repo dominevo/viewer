@@ -17,6 +17,7 @@ final class ReviewCanvasView: UIView {
     backgroundColor = .black
     clipsToBounds = true
     addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped(_:))))
+    registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: ReviewCanvasView, _) in view.setNeedsDisplay() }
   }
 
   required init?(coder: NSCoder) { fatalError("not used") }
@@ -50,11 +51,6 @@ final class ReviewCanvasView: UIView {
     super.layoutSubviews()
     setNeedsDisplay()
     rebuildAccessibility()
-  }
-
-  override func traitCollectionDidChange(_ previous: UITraitCollection?) {
-    super.traitCollectionDidChange(previous)
-    setNeedsDisplay()
   }
 
   // MARK: drawing

@@ -60,6 +60,14 @@ extension ActionCategoryBuilder {
     return UNNotificationAction(identifier: identifier, title: title, options: options(for: action))
   }
 
+  /// What the action bar is set to, or nil to leave the category's own buttons: nothing stored means a notification this kit
+  /// did not decorate. Hiding the verdicts may leave none, and then the bar is empty, not the category's.
+  public static func actionsToShow(for records: [ButtonRecord], hidingVerdicts: Bool) -> [UNNotificationAction]? {
+    let actions = notificationActions(for: records, hidingVerdicts: hidingVerdicts)
+    guard !records.isEmpty, hidingVerdicts || !actions.isEmpty else { return nil }
+    return actions
+  }
+
   /// The buttons the content extension puts on its own action bar, from the
   /// notification being shown (not from whichever category was registered last).
   /// `hidingVerdicts`: the review bar answers for them, so the Correct / Wrong buttons are not drawn twice.

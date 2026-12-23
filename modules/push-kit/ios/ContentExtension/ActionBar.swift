@@ -9,10 +9,7 @@ enum ActionBar {
   /// buttons. Called again when it does, and the buttons it hides come back only on a new notification.
   static func apply(userInfo: [AnyHashable: Any], to context: NSExtensionContext?, hidingVerdicts: Bool = false) {
     let records = ButtonRecord.decode(userInfo: userInfo)
-    let actions = ActionCategoryBuilder.notificationActions(for: records, hidingVerdicts: hidingVerdicts)
-    // Nothing stored (a notification this kit did not decorate): leave the category's own buttons.
-    // Hiding verdicts may legitimately leave none: then the bar is empty, not the category's.
-    guard !records.isEmpty, hidingVerdicts || !actions.isEmpty else { return }
+    guard let actions = ActionCategoryBuilder.actionsToShow(for: records, hidingVerdicts: hidingVerdicts) else { return }
     context?.notificationActions = actions
   }
 }

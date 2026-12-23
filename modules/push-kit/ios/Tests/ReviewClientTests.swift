@@ -103,6 +103,8 @@ final class ReviewClientTests: XCTestCase {
     XCTAssertEqual(submit(401, #"{"reason":"revoked"}"#), .unavailable)
     XCTAssertEqual(submit(403, #"{"reason":"no-access"}"#), .unavailable)
     XCTAssertEqual(submit(409, #"{"reason":"camera-gone"}"#), .unavailable)
+    XCTAssertEqual(submit(400, #"{"reason":"failed"}"#), .unavailable, "a malformed POST is refused, never retried")
+    XCTAssertEqual(submit(413), .unavailable)
     XCTAssertEqual(submit(503, #"{"reason":"unavailable"}"#), .notSent)
   }
 }

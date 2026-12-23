@@ -78,8 +78,8 @@ final class ReviewSetTests: XCTestCase {
   func testCoordinatesOutsideTheFrameAreClampedAndAFlatBoxIsDropped() throws {
     let json = #"""
       {"v":1,"frame":{"path":"review/dlv_AbCdEfGhIjKlMnOpQrStUv/frame","width":10,"height":10},"boxes":[
-       {"id":"a","class":"c","bbox":{"x":-0.2,"y":0.75,"w":0.5,"h":0.5},"answers":[]},
-       {"id":"b","class":"c","bbox":{"x":1.4,"y":0.1,"w":0.2,"h":0.2},"answers":[]}],
+       {"id":"a","class":"c","bbox":{"x":-0.2,"y":0.75,"w":0.5,"h":0.5},"answers":[{"id":"x","text":"X"}]},
+       {"id":"b","class":"c","bbox":{"x":1.4,"y":0.1,"w":0.2,"h":0.2},"answers":[{"id":"x","text":"X"}]}],
        "zones":[{"id":"z","points":[[-1,0.5],[2,0.5],[0.5,3]]}]}
       """#
     let set = try XCTUnwrap(decode(json))
@@ -94,7 +94,7 @@ final class ReviewSetTests: XCTestCase {
     XCTAssertNil(try XCTUnwrap(decode(json)).subjectBoxID)
     let dup = #"""
       {"v":1,"frame":{"path":"review/dlv_AbCdEfGhIjKlMnOpQrStUv/frame","width":1,"height":1},"subjectBoxId":null,"boxes":[
-       {"id":"a","class":"first","bbox":{"x":0,"y":0,"w":0.1,"h":0.1}},{"id":"a","class":"second","bbox":{"x":0,"y":0,"w":0.1,"h":0.1}}]}
+       {"id":"a","class":"first","bbox":{"x":0,"y":0,"w":0.1,"h":0.1},"answers":[{"id":"x","text":"X"}]},{"id":"a","class":"second","bbox":{"x":0,"y":0,"w":0.1,"h":0.1},"answers":[{"id":"x","text":"X"}]}]}
       """#
     XCTAssertEqual(try XCTUnwrap(decode(dup)).boxes.map(\.className), ["first"])
   }

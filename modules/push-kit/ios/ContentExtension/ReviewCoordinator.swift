@@ -6,7 +6,7 @@ import UIKit
 /// the notification exactly as it was. The frame's bytes are shown as they came; boxes are drawn over them.
 @MainActor
 final class ReviewCoordinator {
-  private static let maxFramePixels = 1280
+  private nonisolated static let maxFramePixels = 1280
 
   private let canvas: ReviewCanvasView
   private let bar: ReviewBarView
@@ -16,7 +16,7 @@ final class ReviewCoordinator {
   private var credentials: ApiCredentials?
   private var onCredentialRefused: CredentialRefusedHandler?
   /// Bumped on every `reset`: an answer for a previous notification is dropped.
-  private var generation = 0
+  private var generation = StaleGuard()
 
   private(set) var state: ReviewState?
 
@@ -42,7 +42,7 @@ final class ReviewCoordinator {
   }
 
   func reset() {
-    generation += 1
+    generation.advance()
     state = nil
     path = nil
     credentials = nil
@@ -54,11 +54,11 @@ final class ReviewCoordinator {
     self.path = path
     self.credentials = credentials
     self.onCredentialRefused = onCredentialRefused
-    let token = generation
+    let token = generation.current
     let transport = self.transport
     ReviewClient.load(path: path, credentials: credentials, transport: transport, onCredentialRefused: onCredentialRefused) { [weak self] result in
       DispatchQueue.main.async {
-        guard let self, token == self.generation else { return }
+        guard let self, self.generation.isCurrent(token) else { return }
         switch result {
         case .failure(let failure): self.log.info("review unavailable", ["reason": failure.logReason])
         case .success(let set) where set.boxes.isEmpty: self.log.info("review unavailable", ["reason": "no-boxes"])
@@ -77,11 +77,14 @@ final class ReviewCoordinator {
         Self.picture(from: data).map { .success($0) } ?? .failure(.unavailable("bad-image"))
       }
       DispatchQueue.main.async {
-        guard let self, token == self.generation else { return }
+        guard let self, self.generation.isCurrent(token) else { return }
         switch decoded {
         case .failure(let failure): self.log.info("review unavailable", ["reason": failure.logReason])
         case .success(let image):
-          let initial = ReviewState(review: set)
+          // Boxes are fractions of the picture: the picture's own aspect lays them out, whatever the hub declared.
+          let drawn = set.frame.reconciled(imageWidth: Double(image.size.width), imageHeight: Double(image.size.height))
+          if drawn.disagrees { self.log.warning("review frame size disagrees with the picture") }
+          let initial = ReviewState(review: set.with(frame: drawn.frame))
           self.state = initial
           self.canvas.show(image: image, state: initial)
           self.bar.render(initial)
@@ -93,7 +96,7 @@ final class ReviewCoordinator {
     }
   }
 
-  private static func picture(from data: Data) -> UIImage? {
+  private nonisolated static func picture(from data: Data) -> UIImage? {
     guard let source = CGImageSourceCreateWithData(data as CFData, nil),
       let image = CGImageSourceCreateThumbnailAtIndex(
         source, 0,
@@ -124,13 +127,13 @@ final class ReviewCoordinator {
   private func send() {
     guard let current = state, let path, let credentials, let begun = current.beginningSend() else { return }
     set(begun.state)
-    let token = generation
+    let token = generation.current
     let count = begun.answers.count
     ReviewClient.submit(
       path: path, answers: begun.answers, credentials: credentials, transport: transport, onCredentialRefused: onCredentialRefused
     ) { [weak self] outcome in
       DispatchQueue.main.async {
-        guard let self, token == self.generation, let latest = self.state else { return }
+        guard let self, self.generation.isCurrent(token), let latest = self.state else { return }
         self.log.info("review sent", ["answers": count, "outcome": Self.word(outcome)])
         self.set(latest.finishing(outcome))
       }
