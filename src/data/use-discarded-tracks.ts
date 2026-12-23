@@ -18,7 +18,8 @@ import { RECONCILE_MS } from './reconcile.js'
 import { BULK_QUERY_DEADLINE_MS, capQuery } from './cap-query.js'
 import { isUnconfirmed } from '../../shared/events/events-discard.js'
 import type { ObjectEvent } from '../components/camera/theater/event-cluster.js'
-import { mapRawTrackRows } from './use-device-tracks.js'
+import { mapRawTrackRows, toServerTrackZone, type ServerTrackZone } from './use-device-tracks.js'
+import type { ZoneShape } from '../components/camera/theater/zone-filter.js'
 
 /** Rows asked per page; a scope walks at most {@link DISCARDED_MAX_PAGES}. */
 export const DISCARDED_PAGE_SIZE = 500
@@ -29,6 +30,8 @@ export interface DiscardedWindowRequest {
   readonly since: number
   readonly until: number
   readonly classes?: readonly string[]
+  /** The drawn zone, for ONE camera only: like the confirmed read, a scope carries none. */
+  readonly zone?: ServerTrackZone
   /** True while the switch is OFF: only the detections that were notified. */
   readonly notifiedOnly: boolean
 }
@@ -48,6 +51,7 @@ function inputBase(req: DiscardedWindowRequest): {
   until: number
   limit: number
   classes?: string[]
+  zone?: ServerTrackZone
   notifiedOnly?: true
 } {
   return {
@@ -55,6 +59,7 @@ function inputBase(req: DiscardedWindowRequest): {
     until: req.until,
     limit: DISCARDED_PAGE_SIZE,
     ...(req.classes !== undefined && req.classes.length > 0 ? { classes: [...req.classes] } : {}),
+    ...(req.zone !== undefined && req.deviceIds.length === 1 ? { zone: req.zone } : {}),
     ...(req.notifiedOnly ? { notifiedOnly: true as const } : {}),
   }
 }
@@ -75,6 +80,14 @@ export async function fetchDiscardedWindow(
       )
       // A typed client that has no such method answers null: an older hub.
       if (raw === null) return { kind: 'unsupported' }
+      // The method has no cursor and no way to ask for more than one page: a full
+      // page may hide older rows, and the timeline cannot say so — leave a trace.
+      if (raw.length >= DISCARDED_PAGE_SIZE) {
+        log.warn('discarded-tracks', 'listDiscardedTracks returned a full page; older rows may be missing', {
+          deviceId: req.deviceIds[0],
+          count: raw.length,
+        })
+      }
       return { kind: 'rows', events: mapDiscardedRows(raw) }
     }
     const events: ObjectEvent[] = []
@@ -152,12 +165,14 @@ export function useDiscardedTracks(
   showUnconfirmed: boolean,
   classes: readonly string[] | null,
   live: boolean,
+  zone: ZoneShape | null,
 ): DiscardedTracksResult {
   const { controller, state } = useConnection()
   const idsKey = ids.join(',')
+  const serverZone = toServerTrackZone(zone)
   const classesKey = classes === null ? '' : [...classes].sort().join(',')
   const query = useQuery<DiscardedRead>({
-    queryKey: ['v2', 'analytics', 'discarded-tracks', { idsKey, fromMs, toMs, classesKey, all: showUnconfirmed }],
+    queryKey: ['v2', 'analytics', 'discarded-tracks', { idsKey, fromMs, toMs, classesKey, all: showUnconfirmed, zone }],
     enabled: enabled && state === 'connected' && ids.length > 0,
     staleTime: RECONCILE_MS,
     refetchInterval: live ? RECONCILE_MS : false,
@@ -170,6 +185,7 @@ export function useDiscardedTracks(
         since: fromMs,
         until: toMs,
         ...(classes !== null && classes.length > 0 ? { classes } : {}),
+        ...(serverZone !== null ? { zone: serverZone } : {}),
         notifiedOnly: !showUnconfirmed,
       })
     },

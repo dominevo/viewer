@@ -779,6 +779,7 @@ export function useDeviceTracks(
     showUnconfirmed,
     classes,
     pollLive && liveWindow,
+    zone,
   )
 
   const historyEvents = useMemo(

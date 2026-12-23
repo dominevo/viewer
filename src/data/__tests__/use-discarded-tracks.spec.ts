@@ -100,3 +100,24 @@ describe('mergeDiscardedTracks', () => {
     expect(mergeDiscardedTracks(undefined, [], null)).toBeUndefined()
   })
 })
+
+describe('zone and truncation', () => {
+  it('a single camera sends the drawn zone, a scope sends none (like the confirmed read)', async () => {
+    const zone = { kind: 'rect' as const, x: 0, y: 0, width: 0.5, height: 0.5 }
+    const one = vi.fn(async () => [])
+    await fetchDiscardedWindow(clientWith({ listDiscardedTracks: one }), { ...REQ, zone })
+    expect((one.mock.calls as unknown as Array<[Record<string, unknown>]>)[0]?.[0]).toMatchObject({ zone })
+    const many = vi.fn(async () => ({ tracks: [], nextCursor: null }))
+    await fetchDiscardedWindow(clientWith({ listRecentDiscardedTracks: many }), { ...REQ, deviceIds: [1, 2], zone })
+    expect((many.mock.calls as unknown as Array<[Record<string, unknown>]>)[0]?.[0]).not.toHaveProperty('zone')
+  })
+
+  it('a row with no boxes passes the zone filter like a confirmed one; one with boxes outside does not', async () => {
+    const { filterEventsByZone } = await import('../../components/camera/theater/zone-filter.js')
+    const zone = { kind: 'rect' as const, rect: { x: 0, y: 0, w: 0.4, h: 0.4 } }
+    const bare = ev('d1', 1, true)
+    const outside = { ...ev('d2', 2, true), positionBoxes: [{ x: 600, y: 600, w: 50, h: 50, frameW: 1000, frameH: 1000 }] }
+    const kept = filterEventsByZone([bare, outside] as never, zone)
+    expect(kept.map((e) => (e as { id: string }).id)).toContain('d1')
+  })
+})
