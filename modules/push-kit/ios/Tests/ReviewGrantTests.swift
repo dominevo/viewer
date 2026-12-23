@@ -117,7 +117,7 @@ final class ReviewGrantTests: XCTestCase {
     let with = base.addingReview()
     XCTAssertEqual(with.tiles.map(\.id), ["review", "live", "m0", "m1"])
     XCTAssertEqual(with.defaultID, "review")
-    XCTAssertEqual(with.tiles.first?.posterID, "m0")
+    XCTAssertNil(with.tiles.first?.posterID, "a still landing later must not cover the review frame")
     XCTAssertEqual(with.fetchedAtOpen.map(\.id), ["m0"], "the review tile fetches nothing through the media session")
     XCTAssertEqual(with.addingReview(), with)
     XCTAssertTrue(MediaTileModel(tiles: []).addingReview().showsStrip == false)
@@ -169,7 +169,7 @@ final class ReviewGrantTests: XCTestCase {
     XCTAssertEqual(after.tile(id: "attachment")?.kind, .still)
     XCTAssertNil(after.tile(id: "attachment")?.item, "it is on disk already: nothing is fetched for it")
     XCTAssertEqual(after.fetchedAtOpen, [])
-    XCTAssertEqual(after.tile(id: "review")?.posterID, "attachment")
+    XCTAssertNil(after.tile(id: "review")?.posterID)
     XCTAssertEqual(after.addingReview(attachment: .still), after)
 
     let withLive = MediaTileModel.build(items: [], hasLive: true).addingReview(attachment: .clip)

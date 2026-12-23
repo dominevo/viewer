@@ -53,9 +53,10 @@ public enum OpenAppButton {
   /// `src/notifications/response-routing.ts`, which a spec there holds to this list).
   public static let ownSchemes: Set<String> = ["dominevo", "dominevo.dev"]
 
-  /// Whether the app does anything with a URL a tap hands it (`classifyNotificationUrl`): it must read as
+  /// Whether a URL has a scheme the app handles on a tap (the scheme half of `classifyNotificationUrl`): it must read as
   /// `<scheme>://...` with a web scheme (opened outside) or one of the app's own (routed inside). A bare path such as
-  /// `/camera/7`, or any other scheme, is ignored there, so it must not win over a `tap` that works.
+  /// `/camera/7`, or any other scheme, is ignored there, so it must not win over a `tap` that works. The route itself is
+  /// not checked: the app still ignores an own-scheme URL whose path it does not know.
   public static func isRoutable(_ url: String, scheme: String) -> Bool {
     let text = url.trimmingCharacters(in: .whitespacesAndNewlines)
     guard let end = text.range(of: "://"), end.lowerBound > text.startIndex else { return false }

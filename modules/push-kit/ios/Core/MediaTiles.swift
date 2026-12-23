@@ -208,7 +208,7 @@ public struct MediaTileModel: Equatable {
   }
 
   /// This model with the review tile in front, the other tiles and their order untouched; the same model when it already
-  /// has one. The tile takes the still as its poster until its own frame is there.
+  /// has one. The tile is added with its frame in hand, so it borrows no poster: a still that lands later would cover it.
   ///
   /// `attachment` is the notification's own attachment when the pane was showing it without a tile (a push with no media
   /// list): the review frame takes the pane, so the attachment gets a tile, where the still would be, and stays one tap
@@ -220,8 +220,7 @@ public struct MediaTileModel: Equatable {
       let own = MediaTile(id: MediaTileModel.attachmentTileID, kind: attachment, item: nil, posterID: nil)
       rest.insert(own, at: rest.firstIndex { $0.kind != .live } ?? rest.count)
     }
-    let poster = rest.first { $0.kind == .still }?.id
-    return MediaTileModel(tiles: [MediaTile(id: MediaTileModel.reviewTileID, kind: .review, item: nil, posterID: poster)] + rest)
+    return MediaTileModel(tiles: [MediaTile(id: MediaTileModel.reviewTileID, kind: .review, item: nil, posterID: nil)] + rest)
   }
 
   /// Whether an answer of the live exchange (the pass, or its failure) still has a place on screen: only while the live
