@@ -87,7 +87,8 @@ describe('the words come from the labels', () => {
       network: { kind: 'offline', strengthPct: null, label: null },
     })
     render(<TileDeviceInfo info={info} labels={resolveTileLabels({ offline: 'Non in linea' })} />)
-    expect(screen.getByTestId('tile-device-info-network').textContent).toBe('Non in linea')
+    // The network indicator is icon-only (45be46f6): the word is its accessible name.
+    expect(screen.getByTestId('tile-device-info-network').getAttribute('aria-label')).toBe('Non in linea')
   })
 
   it('no English default is written inside the indicators or the stack', () => {

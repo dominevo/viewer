@@ -81,11 +81,13 @@ describe('a card the host told nothing', () => {
   it('draws the English pills that shipped', () => {
     const { container } = renderCard(FLAGGED_ROW)
     const drawn = titles(container)
-    expect(drawn).toContain(DEFAULT_EVENTS_LABELS.unassignedFace)
     expect(drawn).toContain(DEFAULT_EVENTS_LABELS.reviewed)
     expect(drawn).toContain(DEFAULT_EVENTS_LABELS.train)
     expect(drawn).toContain(DEFAULT_EVENTS_LABELS.favourite)
     expect(drawn).toContain(DEFAULT_EVENTS_LABELS.active)
+    // The face-assignment marker left the embed (1b077c0e): an unassigned face
+    // draws no pill, so its word must not appear even though the row says so.
+    expect(drawn).not.toContain(DEFAULT_EVENTS_LABELS.unassignedFace)
   })
 
   it('including the debug pill, which only a NOT-reviewed track draws', () => {
@@ -107,7 +109,6 @@ describe('a card the host DID tell', () => {
   it('draws the host words on every pill, and no English is left behind', () => {
     const { container } = renderCard(FLAGGED_ROW, IT)
     const drawn = titles(container)
-    expect(drawn).toContain('volto non assegnato')
     expect(drawn).toContain('analizzata')
     expect(drawn).toContain('addestramento')
     expect(drawn).toContain('preferito')
@@ -116,5 +117,6 @@ describe('a card the host DID tell', () => {
     expect(drawn).not.toContain(DEFAULT_EVENTS_LABELS.favourite)
     expect(drawn).not.toContain(DEFAULT_EVENTS_LABELS.active)
     expect(drawn).not.toContain(DEFAULT_EVENTS_LABELS.reviewed)
+    expect(drawn).not.toContain('volto non assegnato')
   })
 })
