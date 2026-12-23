@@ -80,7 +80,7 @@ public enum NotificationContentClient {
   public static func outcome(for response: LiveGrant.Response) -> Result<NotificationContent, ContentRefusal> {
     guard let status = response.status else { return .failure(.unavailable) }
     switch status {
-    case 200: return NotificationContentWire.decode(response.body)
+    case 200: return response.overCap ? .failure(.tooLarge) : NotificationContentWire.decode(response.body)
     case 401: return .failure(.unauthorized)
     case 403: return .failure(.noAccess)
     case 404, 410: return .failure(.gone)
@@ -96,7 +96,8 @@ public enum NotificationContentClient {
     completion: @escaping (Result<NotificationContent, ContentRefusal>) -> Void
   ) {
     guard let request = request(path: path, credentials: credentials) else { return completion(.failure(.unavailable)) }
-    transport.send(request) { response in
+    // The transfer is cut at the cap the decoder would refuse the body at anyway.
+    transport.send(request, maxBodyBytes: NotificationContentLimits.maxBytes) { response in
       if response.status == 401 {
         HubRefusal.of(status: 401, body: response.body).reportRefusal(token: credentials.token, to: onCredentialRefused)
       }

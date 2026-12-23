@@ -8,12 +8,51 @@ final class ReviewClientTests: XCTestCase {
 
   private final class Stub: CameraControls.Transport {
     var requests: [URLRequest] = []
+    var caps: [Int] = []
     let response: LiveGrant.Response
-    init(_ status: Int?, _ body: String = "") { response = LiveGrant.Response(status: status, body: Data(body.utf8)) }
+    init(_ status: Int?, _ body: String = "", overCap: Bool = false) {
+      response = LiveGrant.Response(status: status, body: Data(body.utf8), overCap: overCap)
+    }
     func send(_ request: URLRequest, completion: @escaping (LiveGrant.Response) -> Void) {
       requests.append(request)
       completion(response)
     }
+    func send(_ request: URLRequest, maxBodyBytes: Int, completion: @escaping (LiveGrant.Response) -> Void) {
+      caps.append(maxBodyBytes)
+      send(request, completion: completion)
+    }
+  }
+
+  func testEveryCallNamesTheCapTheTransferIsCutAt() {
+    let stub = Stub(200, "x")
+    ReviewClient.load(path: path, credentials: credentials, transport: stub) { _ in }
+    ReviewClient.loadFrame(path: "\(path)/frame", credentials: credentials, transport: stub) { _ in }
+    ReviewClient.submit(
+      path: path, answers: [ReviewAnswerChoice(boxID: "b1", answerID: "correct")], credentials: credentials, transport: stub
+    ) { _ in }
+    XCTAssertEqual(stub.caps, [ReviewSetDecoder.maxBodyBytes, ReviewClient.maxFrameBytes, ReviewSetDecoder.maxBodyBytes])
+  }
+
+  func testAnAnswerCutAtTheCapIsTooLargeAndNeverRead() {
+    var frame: Swift.Result<Data, ReviewClient.LoadFailure>?
+    ReviewClient.loadFrame(path: "\(path)/frame", credentials: credentials, transport: Stub(200, overCap: true)) { frame = $0 }
+    XCTAssertEqual(frame, .failure(.unavailable("too-large")))
+    var set: Swift.Result<ReviewSet, ReviewClient.LoadFailure>?
+    ReviewClient.load(path: path, credentials: credentials, transport: Stub(200, overCap: true)) { set = $0 }
+    XCTAssertEqual(set, .failure(.unavailable("too-large")))
+    var gone: Swift.Result<ReviewSet, ReviewClient.LoadFailure>?
+    ReviewClient.load(path: path, credentials: credentials, transport: Stub(404, overCap: true)) { gone = $0 }
+    XCTAssertEqual(gone, .failure(.gone), "the status of a refusal still decides")
+  }
+
+  func testAFrameIsDecodedOnlyWhenItsDeclaredSizeIsACamerasOwn() {
+    XCTAssertTrue(ReviewClient.frameFits(pixelWidth: 1920, pixelHeight: 1080))
+    XCTAssertTrue(ReviewClient.frameFits(pixelWidth: 7680, pixelHeight: 4320))
+    XCTAssertFalse(ReviewClient.frameFits(pixelWidth: 8193, pixelHeight: 10))
+    XCTAssertFalse(ReviewClient.frameFits(pixelWidth: 10, pixelHeight: 8193))
+    XCTAssertFalse(ReviewClient.frameFits(pixelWidth: 8192, pixelHeight: 8192), "each side fits, the picture does not")
+    XCTAssertFalse(ReviewClient.frameFits(pixelWidth: 0, pixelHeight: 1080))
+    XCTAssertFalse(ReviewClient.frameFits(pixelWidth: 1920, pixelHeight: -1))
   }
 
   func testTheRequestsCarryTheDeviceCredentialOnTheReviewRoutes() throws {
@@ -103,8 +142,8 @@ final class ReviewClientTests: XCTestCase {
     XCTAssertEqual(submit(401, #"{"reason":"revoked"}"#), .unavailable)
     XCTAssertEqual(submit(403, #"{"reason":"no-access"}"#), .unavailable)
     XCTAssertEqual(submit(409, #"{"reason":"camera-gone"}"#), .unavailable)
-    XCTAssertEqual(submit(400, #"{"reason":"failed"}"#), .unavailable, "a malformed POST is refused, never retried")
-    XCTAssertEqual(submit(413), .unavailable)
+    XCTAssertEqual(submit(400, #"{"reason":"failed"}"#), .refused, "a POST the hub would not take is not an expired set")
+    XCTAssertEqual(submit(413), .refused)
     XCTAssertEqual(submit(503, #"{"reason":"unavailable"}"#), .notSent)
   }
 }

@@ -138,6 +138,20 @@ final class ReviewStateTests: XCTestCase {
     XCTAssertFalse(gone.canSend)
   }
 
+  func testARequestTheHubWouldNotTakeSaysNotSavedAndLeavesTheBarUsable() throws {
+    let started = try XCTUnwrap(state().selecting("b1").choosing("correct").beginningSend())
+    let refused = started.state.finishing(.refused)
+    XCTAssertFalse(refused.expired, "the set is still there")
+    XCTAssertFalse(refused.sending)
+    XCTAssertFalse(refused.notSent, "it reached the hub: this is not the network's line")
+    XCTAssertEqual(refused.results["b1"], .refused(text: nil))
+    XCTAssertEqual(ReviewText.resultLine(.refused(text: nil), preferredLanguages: ["en"]), "Not saved")
+    XCTAssertTrue(refused.canSend)
+    XCTAssertEqual(refused.sendable, [ReviewAnswerChoice(boxID: "b1", answerID: "correct")], "the choice stays")
+    XCTAssertNil(refused.choosing("correct").results["b1"], "changing the choice takes the line away")
+    XCTAssertNotNil(refused.beginningSend())
+  }
+
   func testAnAnswerForTheWrongPhaseIsIgnored() {
     XCTAssertEqual(state().finishing(.notSent), state(), "a result with no send running changes nothing")
   }

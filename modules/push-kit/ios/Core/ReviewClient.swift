@@ -6,6 +6,16 @@ public enum ReviewClient {
   public static let timeout: TimeInterval = 8
   /// The largest frame the phone holds in memory.
   public static let maxFrameBytes = 6 * 1_024 * 1_024
+  /// The largest picture the frame may be before it is decoded: a camera's own frame fits (8K is 7680 x 4320), a
+  /// picture built to exhaust the extension's memory does not.
+  public static let maxFrameSide = 8_192
+  public static let maxFramePixels = 36_000_000
+
+  /// Whether a frame of this declared size is decoded at all.
+  public static func frameFits(pixelWidth: Int, pixelHeight: Int) -> Bool {
+    guard pixelWidth > 0, pixelHeight > 0, pixelWidth <= maxFrameSide, pixelHeight <= maxFrameSide else { return false }
+    return pixelWidth * pixelHeight <= maxFramePixels
+  }
 
   public enum LoadFailure: Error, Equatable {
     /// The credential was refused (a 401 is reported once to `onCredentialRefused`).
@@ -14,6 +24,9 @@ public enum ReviewClient {
     case gone
     /// 403 `no-access` (the camera is not the caller's) or 409 `camera-gone` / `camera-disabled`: asking again changes nothing.
     case refused(String)
+    /// 400 / 413: the hub would not take THIS request as it was written. The set is still there and the caller may ask
+    /// again; nothing was saved.
+    case rejected(String)
     /// Anything else (a 503 `unavailable`, the network, a bad body), as a log word; the only kind worth a retry.
     case unavailable(String)
 
@@ -22,6 +35,7 @@ public enum ReviewClient {
       case .unauthorized: return "unauthorized"
       case .gone: return "gone"
       case .refused(let word): return word
+      case .rejected(let word): return word
       case .unavailable(let word): return word
       }
     }
@@ -62,21 +76,25 @@ public enum ReviewClient {
       return .unauthorized
     case .gone: return .gone
     case .failed(let status, let reason):
-      // 403 / 409 say the camera is not reachable for this caller; 400 / 413 say our own POST was refused as malformed.
-      if status == 403 || status == 409 || status == 400 || status == 413 { return .refused(reason ?? "refused") }
+      // 403 / 409 say the camera is not reachable for this caller; 400 / 413 say this one request was not taken.
+      if status == 403 || status == 409 { return .refused(reason ?? "refused") }
+      if status == 400 || status == 413 { return .rejected(reason ?? "rejected") }
       return .unavailable(refusal.logReason)
     }
   }
 
+  /// `maxBodyBytes` is the transport's to enforce: the transfer stops there, and the answer is `too-large`.
   private static func send(
-    _ request: URLRequest?, path: String, credentials: ApiCredentials, transport: CameraControls.Transport,
-    onCredentialRefused: CredentialRefusedHandler?, completion: @escaping (Swift.Result<Data, LoadFailure>) -> Void
+    _ request: URLRequest?, path: String, maxBodyBytes: Int = ReviewSetDecoder.maxBodyBytes, credentials: ApiCredentials,
+    transport: CameraControls.Transport, onCredentialRefused: CredentialRefusedHandler?,
+    completion: @escaping (Swift.Result<Data, LoadFailure>) -> Void
   ) {
     guard let request else { return completion(.failure(.unavailable(HubRoute.unavailableReason(path: path, credentials: credentials)))) }
-    transport.send(request) { response in
+    transport.send(request, maxBodyBytes: maxBodyBytes) { response in
       guard response.status == 200 else {
         return completion(.failure(failure(response, credentials: credentials, handler: onCredentialRefused)))
       }
+      if response.overCap { return completion(.failure(.unavailable("too-large"))) }
       completion(.success(response.body))
     }
   }
@@ -105,8 +123,8 @@ public enum ReviewClient {
     onCredentialRefused: CredentialRefusedHandler? = nil, completion: @escaping (Swift.Result<Data, LoadFailure>) -> Void
   ) {
     send(
-      frameRequest(path: path, credentials: credentials), path: path, credentials: credentials, transport: transport,
-      onCredentialRefused: onCredentialRefused
+      frameRequest(path: path, credentials: credentials), path: path, maxBodyBytes: maxFrameBytes, credentials: credentials,
+      transport: transport, onCredentialRefused: onCredentialRefused
     ) { result in
       switch result {
       case .success(let body) where body.isEmpty || body.count > maxFrameBytes: completion(.failure(.unavailable("bad-body")))
@@ -126,6 +144,8 @@ public enum ReviewClient {
       switch result {
       case .success(let body): completion(parseResults(body).map(ReviewSendOutcome.results) ?? .notSent)
       case .failure(.unauthorized), .failure(.gone), .failure(.refused): completion(.unavailable)
+      // Never sent again on its own; the bar says the answers were not saved and stays usable.
+      case .failure(.rejected): completion(.refused)
       case .failure(.unavailable): completion(.notSent)
       }
     }

@@ -102,6 +102,26 @@ final class NotificationContentLoadTests: XCTestCase {
     XCTAssertEqual(reason, .notJSON, "a 200 whose body is not content names why")
   }
 
+  func testTheReadIsCutAtTheContentCapAndACutAnswerIsTooLarge() {
+    final class Capped: CameraControls.Transport {
+      var caps: [Int] = []
+      func send(_ request: URLRequest, completion: @escaping (LiveGrant.Response) -> Void) { XCTFail("the read names its cap") }
+      func send(_ request: URLRequest, maxBodyBytes: Int, completion: @escaping (LiveGrant.Response) -> Void) {
+        caps.append(maxBodyBytes)
+        completion(LiveGrant.Response(status: 200, body: Data(), overCap: true))
+      }
+    }
+    let transport = Capped()
+    var got: Result<NotificationContent, ContentRefusal>?
+    NotificationContentClient.load(path: path, credentials: credentials, transport: transport) { got = $0 }
+    XCTAssertEqual(transport.caps, [NotificationContentLimits.maxBytes])
+    guard case .failure(let reason)? = got else { return XCTFail() }
+    XCTAssertEqual(reason, .tooLarge)
+    guard case .failure(let refused) = NotificationContentClient.outcome(for: LiveGrant.Response(status: 403, body: Data(), overCap: true))
+    else { return XCTFail() }
+    XCTAssertEqual(refused, .noAccess, "the status of a refusal still decides")
+  }
+
   func testTheCallReadsThroughTheTransportAndReportsOnly401ToTheCredentialSlot() throws {
     struct Fake: CameraControls.Transport {
       let answer: LiveGrant.Response

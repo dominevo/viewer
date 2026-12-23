@@ -6,7 +6,7 @@ import UIKit
 /// the notification exactly as it was. The frame's bytes are shown as they came; boxes are drawn over them.
 @MainActor
 final class ReviewCoordinator {
-  private nonisolated static let maxFramePixels = 1280
+  private nonisolated static let maxDrawnSide = 1280
 
   private let canvas: ReviewCanvasView
   private let bar: ReviewBarView
@@ -73,9 +73,7 @@ final class ReviewCoordinator {
     ReviewClient.loadFrame(path: set.frame.path, credentials: credentials, transport: transport, onCredentialRefused: onCredentialRefused) {
       [weak self] result in
       // Decoded off the main thread, bounded: the extension has little memory.
-      let decoded: Swift.Result<UIImage, ReviewClient.LoadFailure> = result.flatMap { data in
-        Self.picture(from: data).map { .success($0) } ?? .failure(.unavailable("bad-image"))
-      }
+      let decoded: Swift.Result<UIImage, ReviewClient.LoadFailure> = result.flatMap { Self.picture(from: $0) }
       DispatchQueue.main.async {
         guard let self, self.generation.isCurrent(token) else { return }
         switch decoded {
@@ -96,17 +94,24 @@ final class ReviewCoordinator {
     }
   }
 
-  private nonisolated static func picture(from data: Data) -> UIImage? {
+  /// The picture's declared size is read from its header and judged before a pixel is decoded.
+  private nonisolated static func picture(from data: Data) -> Swift.Result<UIImage, ReviewClient.LoadFailure> {
     guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+      let header = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+      let width = (header[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue,
+      let height = (header[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue
+    else { return .failure(.unavailable("bad-image")) }
+    guard ReviewClient.frameFits(pixelWidth: width, pixelHeight: height) else { return .failure(.unavailable("image-too-large")) }
+    guard
       let image = CGImageSourceCreateThumbnailAtIndex(
         source, 0,
         [
           kCGImageSourceCreateThumbnailFromImageAlways: true,
           kCGImageSourceCreateThumbnailWithTransform: true,
-          kCGImageSourceThumbnailMaxPixelSize: maxFramePixels,
+          kCGImageSourceThumbnailMaxPixelSize: maxDrawnSide,
         ] as CFDictionary)
-    else { return nil }
-    return UIImage(cgImage: image)
+    else { return .failure(.unavailable("bad-image")) }
+    return .success(UIImage(cgImage: image))
   }
 
   // MARK: state
@@ -144,6 +149,7 @@ final class ReviewCoordinator {
     switch outcome {
     case .results: return "results"
     case .notSent: return "not-sent"
+    case .refused: return "refused"
     case .unavailable: return "unavailable"
     }
   }

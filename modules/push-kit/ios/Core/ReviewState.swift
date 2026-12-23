@@ -42,6 +42,8 @@ public enum ReviewSendOutcome: Equatable {
   case results([ReviewResultEntry])
   /// The request did not reach the hub or came back unreadable: nothing is known to be saved; a repeat is safe.
   case notSent
+  /// The hub would not take this request (400 / 413): nothing was saved, the set is still there and the bar stays usable.
+  case refused
   /// The set is gone (expired) or the credential was refused: asking again changes nothing.
   case unavailable
 }
@@ -164,6 +166,8 @@ public struct ReviewState: Equatable {
     switch outcome {
     case .notSent: next.notSent = true
     case .unavailable: next.expired = true
+    // Every box that was sent says it was not saved, in the words a box the hub refused already uses; the choices stay.
+    case .refused: for sent in inFlight { next.results[sent.boxID] = .refused(text: nil) }
     case .results(let entries):
       for sent in inFlight {
         switch entries.first(where: { $0.boxID == sent.boxID })?.result {

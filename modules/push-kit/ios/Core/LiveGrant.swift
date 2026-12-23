@@ -27,9 +27,12 @@ public enum LiveGrant {
   public struct Response {
     public let status: Int?
     public let body: Data
-    public init(status: Int?, body: Data) {
+    /// The body was declared or received over the cap the caller named and the transfer was cut: `body` is empty.
+    public let overCap: Bool
+    public init(status: Int?, body: Data, overCap: Bool = false) {
       self.status = status
       self.body = body
+      self.overCap = overCap
     }
   }
 

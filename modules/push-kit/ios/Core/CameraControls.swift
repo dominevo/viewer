@@ -254,7 +254,14 @@ public enum CameraControls {
 
   public protocol Transport {
     func send(_ request: URLRequest, completion: @escaping (LiveGrant.Response) -> Void)
+    /// The same exchange with the caller's own cap on the body: the transfer is cut the moment the body is declared or
+    /// received over it, and the answer says so (`overCap`, no body). A transport that cannot cut (a test's) hands the
+    /// whole body over, and the caller's own size check still stands.
+    func send(_ request: URLRequest, maxBodyBytes: Int, completion: @escaping (LiveGrant.Response) -> Void)
   }
+
+  /// The most a body may be when the caller names no cap: every answer of these routes but a picture is small JSON.
+  public static let maxBodyBytes = 256 * 1024
 
   /// 401 and 403 are the token; everything else that is not a 200 is "not now".
   public static func failure(for response: LiveGrant.Response) -> Failure? {
@@ -282,18 +289,100 @@ public enum CameraControls {
   }
 }
 
-/// `URLSession` transport: no cookies, no cache, no redirect (the bearer must not follow one).
+extension CameraControls.Transport {
+  public func send(_ request: URLRequest, maxBodyBytes: Int, completion: @escaping (LiveGrant.Response) -> Void) {
+    send(request, completion: completion)
+  }
+}
+
+/// A body received under a cap: it says "stop" the moment the declared length or the bytes received pass the cap, and
+/// holds nothing from then on. The transport cuts the transfer on that word, so an oversized answer is never buffered.
+public struct CappedBody: Equatable {
+  public let limit: Int
+  public private(set) var data = Data()
+  public private(set) var isOver = false
+
+  public init(limit: Int) { self.limit = max(0, limit) }
+
+  /// The response head: `declared` is the Content-Length, negative when the server named none. False = stop now.
+  public mutating func accepts(declaredLength declared: Int64) -> Bool {
+    if declared > Int64(limit) { exceed() }
+    return !isOver
+  }
+
+  /// One chunk of the body. False = stop now.
+  public mutating func accepts(_ chunk: Data) -> Bool {
+    guard !isOver else { return false }
+    if data.count + chunk.count > limit { exceed() } else { data.append(chunk) }
+    return !isOver
+  }
+
+  private mutating func exceed() {
+    isOver = true
+    data = Data()
+  }
+}
+
+/// `URLSession` transport: no cookies, no cache, no redirect (the bearer must not follow one), and no body over the cap:
+/// the transfer is cancelled when the declared or received size passes it.
 public struct URLSessionControlsTransport: CameraControls.Transport {
-  public init() {}
+  /// Extra URL protocols, first in line: a test serves the answer through one.
+  private let protocolClasses: [AnyClass]
+
+  public init() { protocolClasses = [] }
+  init(protocolClasses: [AnyClass]) { self.protocolClasses = protocolClasses }
 
   public func send(_ request: URLRequest, completion: @escaping (LiveGrant.Response) -> Void) {
+    send(request, maxBodyBytes: CameraControls.maxBodyBytes, completion: completion)
+  }
+
+  public func send(_ request: URLRequest, maxBodyBytes: Int, completion: @escaping (LiveGrant.Response) -> Void) {
     let configuration = URLSessionConfiguration.ephemeral
     configuration.timeoutIntervalForRequest = CameraControls.timeout
     configuration.timeoutIntervalForResource = CameraControls.timeout
-    let session = URLSession(configuration: configuration, delegate: NoRedirectDelegate(), delegateQueue: nil)
-    session.dataTask(with: request) { data, response, _ in
-      session.finishTasksAndInvalidate()
-      completion(LiveGrant.Response(status: (response as? HTTPURLResponse)?.statusCode, body: data ?? Data()))
-    }.resume()
+    if !protocolClasses.isEmpty { configuration.protocolClasses = protocolClasses + (configuration.protocolClasses ?? []) }
+    let session = URLSession(
+      configuration: configuration, delegate: CappedBodyDelegate(limit: maxBodyBytes, completion: completion), delegateQueue: nil)
+    session.dataTask(with: request).resume()
+  }
+}
+
+/// Receives one answer chunk by chunk on the session's serial queue and cancels the task on `CappedBody`'s word.
+private final class CappedBodyDelegate: NSObject, URLSessionDataDelegate {
+  private var body: CappedBody
+  private var status: Int?
+  private var completion: ((LiveGrant.Response) -> Void)?
+
+  init(limit: Int, completion: @escaping (LiveGrant.Response) -> Void) {
+    body = CappedBody(limit: limit)
+    self.completion = completion
+  }
+
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void
+  ) {
+    completionHandler(nil)
+  }
+
+  func urlSession(
+    _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
+  ) {
+    status = (response as? HTTPURLResponse)?.statusCode
+    completionHandler(body.accepts(declaredLength: response.expectedContentLength) ? .allow : .cancel)
+  }
+
+  func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+    if !body.accepts(data) { dataTask.cancel() }
+  }
+
+  func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+    session.finishTasksAndInvalidate()
+    let call = completion
+    completion = nil
+    // A transfer that failed half way has no usable body; one this delegate cut keeps its status and says why.
+    let failed = error != nil && !body.isOver
+    call?(LiveGrant.Response(status: status, body: failed ? Data() : body.data, overCap: body.isOver))
   }
 }
