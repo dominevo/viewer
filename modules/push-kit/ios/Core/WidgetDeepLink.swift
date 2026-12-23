@@ -80,7 +80,7 @@ public enum WidgetDeepLink {
   }
 
   private static func isLandingSegment(_ value: String) -> Bool {
-    !value.isEmpty && value.first != "." && value.unicodeScalars.allSatisfy { $0.isASCII && (CharacterSet.alphanumerics.contains($0) || "-_.".unicodeScalars.contains($0)) }
+    !value.isEmpty && value.first != "." && !value.contains("..") && value.unicodeScalars.allSatisfy { $0.isASCII && (CharacterSet.alphanumerics.contains($0) || "-_.".unicodeScalars.contains($0)) }
   }
 
   private static func isLandingTarget(_ value: String) -> Bool {

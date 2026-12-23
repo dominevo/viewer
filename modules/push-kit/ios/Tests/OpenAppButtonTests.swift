@@ -115,6 +115,8 @@ struct OpenDestinationTests {
     #expect(OpenAppButton.link(for: .landing(app: "a/b", target: "camera:1"), hub: nil, scheme: "dominevo") == nil)
     #expect(OpenAppButton.link(for: .landing(app: "viewer", target: "nokind"), hub: nil, scheme: "dominevo") == nil)
     #expect(OpenAppButton.link(for: .landing(app: "..", target: "camera:1"), hub: nil, scheme: "dominevo") == nil)
+    // The app refuses any ".." in a link, so such an id must fall back to `tap` here instead of dying there.
+    #expect(OpenAppButton.link(for: .landing(app: "a..b", target: "camera:1"), hub: nil, scheme: "dominevo") == nil)
   }
 
   @Test func openIsTheDefaultActionAndTapIsTheFallback() throws {
