@@ -18,6 +18,10 @@
  * the platform lists it). While it is hidden no route resolves to it (`resolvePage` falls back to the settings
  * list), so the call opens nothing and writes one line instead: sending the person to a list without the row they
  * were promised would be worse than doing nothing.
+ *
+ * The same answer gates the engines (`kitAiEngines`): while the page is not offered the person has nowhere to turn
+ * the assistant off, so the shell assembles no engine, the native module is not looked for, and every app is told
+ * `unavailable: not-supported`. Listing the page is the one change that turns both on.
  */
 import { router } from 'expo-router'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
@@ -31,7 +35,7 @@ import { ASSISTANT_PAGE_LISTED, appPagesFor, pageHref } from '../screens/setting
 import { createAssistantConsentStore } from '../store/assistant-consent-store.js'
 import { assistantPerson, createAssistantSettingsPort } from '../store/assistant-settings.js'
 import { loadAppleAiNative } from './kit-ai-apple.js'
-import { assembleAiEngines } from './kit-ai-engines.js'
+import { assembleAiEngines, type AiShellEngines } from './kit-ai-engines.js'
 import { AI_HUB_SEAM, type KitAiSchema } from './kit-ai-hub.js'
 import type { AiLogSink } from './kit-ai-log.js'
 import { createAiShell, type AiShell, type AiShellApp } from './kit-ai-shell.js'
@@ -56,9 +60,26 @@ const realTimers = {
  */
 const acceptConstrained = (): boolean => true
 
+const stopNothing = (): void => undefined
+const NO_ENGINES: AiShellEngines<KitAiSchema> = { engines: [], subscribe: () => stopNothing, dispose: stopNothing }
+
+/** Whether the shell has an Assistant page to open. */
+export function assistantPageOffered(os: string = Platform.OS, listed: boolean = ASSISTANT_PAGE_LISTED): boolean {
+  return listed && appPagesFor(os, listed).includes('assistant')
+}
+
+/**
+ * The engines of this shell: none while the Assistant page is not offered, since an assistant the person cannot
+ * turn off must not run. Asked at every start, so nothing is assembled or loaded before the page is listed.
+ */
+export function kitAiEngines(offered: boolean = assistantPageOffered()): AiShellEngines<KitAiSchema> {
+  if (!offered) return NO_ENGINES
+  return assembleAiEngines<KitAiSchema>({ os: Platform.OS, loadNative: () => loadAppleAiNative(), hub: AI_HUB_SEAM, log: aiLog })
+}
+
 function createKitAiShell(): AiShell<KitAiSchema> {
   return createAiShell<KitAiSchema>({
-    loadEngines: () => assembleAiEngines<KitAiSchema>({ os: Platform.OS, loadNative: () => loadAppleAiNative(), hub: AI_HUB_SEAM, log: aiLog }),
+    loadEngines: () => kitAiEngines(),
     consentStore: createAssistantConsentStore(asyncKvStore),
     settings: createAssistantSettingsPort(asyncKvStore),
     validate: AI_HUB_SEAM?.validate ?? acceptConstrained,
@@ -75,11 +96,6 @@ let owner: AiShell<KitAiSchema> | null = null
 export function kitAiShell(): AiShell<KitAiSchema> {
   owner ??= createKitAiShell()
   return owner
-}
-
-/** Whether the shell has an Assistant page to open. */
-export function assistantPageOffered(os: string = Platform.OS, listed: boolean = ASSISTANT_PAGE_LISTED): boolean {
-  return listed && appPagesFor(os, listed).includes('assistant')
 }
 
 export function openAssistantSettings(): void {

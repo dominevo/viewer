@@ -62,7 +62,7 @@ describe('the Assistant page is drawn and not offered yet (planning#1520)', () =
   it('is declared right after General', () => {
     expect(APP_PAGES.indexOf('assistant')).toBe(APP_PAGES.indexOf('general') + 1)
   })
-  it('the constant is off: no engine exists, and a switch that does nothing must not ship', () => {
+  it('the constant is off: the page is not offered, and the assistant runs no engine without it', () => {
     expect(ASSISTANT_PAGE_LISTED).toBe(false)
   })
   it('off: in no list on any platform, and no route opens it', () => {

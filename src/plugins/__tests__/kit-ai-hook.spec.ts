@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { shouldShip } from '../../lib/logger.js'
 import type { AiShellEngines } from '../kit-ai-engines.js'
 import type { KitAiSchema } from '../kit-ai-hub.js'
-import { AI_LOG_SCOPE, assistantPageOffered, kitAiShell, useKitAi } from '../kit-ai.js'
+import { AI_LOG_SCOPE, assistantPageOffered, kitAiEngines, kitAiShell, useKitAi } from '../kit-ai.js'
 import type { AiGenerateInput, AiRequirement } from '../kit-ai-types.js'
 import { KitFrameContext } from '../kit-frame.js'
 import { deviceReady, fakeDeviceEngine, flush, pretend, type FakeDeviceEngine } from './kit-ai-fakes.js'
@@ -23,12 +23,14 @@ interface Control {
   server: Signed | null
   me: Signed | undefined
   loads: number
+  /** What the shipped constant `ASSISTANT_PAGE_LISTED` reads as. */
+  listed: boolean
   made: AiShellEngines<KitAiSchema> | null
   readonly data: Map<string, string>
   readonly pushed: unknown[]
 }
 
-const ctl = vi.hoisted((): Control => ({ server: null, me: undefined, loads: 0, made: null, data: new Map(), pushed: [] }))
+const ctl = vi.hoisted((): Control => ({ server: null, me: undefined, loads: 0, listed: true, made: null, data: new Map(), pushed: [] }))
 
 vi.mock('../../app/ServerProvider.js', () => ({ useServer: () => ({ server: ctl.server }) }))
 vi.mock('../../data/use-me.js', () => ({ useMe: () => ({ data: ctl.me }) }))
@@ -40,6 +42,13 @@ vi.mock('../../app/kv-async-storage.js', () => ({
   },
 }))
 vi.mock('expo-router', () => ({ router: { push: (href: unknown) => void ctl.pushed.push(href) } }))
+// The page is listed in this file unless a test says otherwise: the frame's life needs an assistant that runs.
+vi.mock('../../screens/settings/settings-pages.js', async (original) => ({
+  ...(await original<typeof import('../../screens/settings/settings-pages.js')>()),
+  get ASSISTANT_PAGE_LISTED() {
+    return ctl.listed
+  },
+}))
 vi.mock('../kit-ai-engines.js', () => ({
   assembleAiEngines: (): AiShellEngines<KitAiSchema> => {
     ctl.loads += 1
@@ -101,6 +110,7 @@ afterEach(async () => {
   ctl.server = null
   ctl.me = undefined
   ctl.loads = 0
+  ctl.listed = true
   ctl.made = null
   ctl.data.clear()
   ctl.pushed.length = 0
@@ -218,8 +228,43 @@ describe('useKitAi', () => {
   })
 })
 
+describe('while the Assistant page is not offered', () => {
+  it('assembles no engine and tells an app nothing is supported, even on a device that has a ready model', async () => {
+    ctl.listed = false
+    useDevice()
+    signIn()
+    const view = renderHook(() => useKitAi(), { wrapper: shown })
+    await settle()
+    const ai = view.result.current
+    expect(ctl.loads).toBe(0)
+    expect(kitAiShell().snapshots()).toEqual([])
+    expect(ai.availability(WANT)).toEqual({ state: 'unavailable', reason: 'not-supported' })
+    expect(await ai.generate(ASK).result).toEqual({ status: 'unavailable', reason: 'not-supported' })
+    expect(await ai.requestConsent(WANT)).toBe('declined')
+    expect(devices[0]?.runs.generate).toEqual([])
+  })
+
+  it('the same device answers once the page is listed', async () => {
+    useDevice()
+    signIn()
+    const view = renderHook(() => useKitAi(), { wrapper: shown })
+    await settle()
+    expect(ctl.loads).toBe(1)
+    expect(kitAiShell().snapshots()).toHaveLength(1)
+    expect(view.result.current.availability(WANT).state).not.toBe('unavailable')
+  })
+
+  it('the gate is the answer the page gives', () => {
+    expect(kitAiEngines(false).engines).toEqual([])
+    expect(ctl.loads).toBe(0)
+    kitAiEngines(true)
+    expect(ctl.loads).toBe(1)
+  })
+})
+
 describe('openSettings', () => {
   it('opens nothing while the Assistant page is not offered', async () => {
+    ctl.listed = false
     signIn()
     const view = renderHook(() => useKitAi(), { wrapper: shown })
     expect(() => view.result.current.openSettings()).not.toThrow()
