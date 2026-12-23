@@ -4,7 +4,16 @@ import Foundation
 import DominevoAppleAiCore
 #endif
 
-#if canImport(Translation)
+// `canImport(Translation)` is not enough: the framework exists since iOS 17.4, and the initializer this file is
+// built on arrived with the 26 SDK. `@available` cannot help, it is about the system the app RUNS on, and an older
+// SDK does not know the symbol at all. The 26 SDK ships with the Swift 6.2 toolchain, so the compiler version is
+// the test: an older toolchain leaves translation out (the engine answers `unsupported-os`) and says so below,
+// where it would otherwise stop the whole app's build on "no such initializer".
+#if canImport(Translation) && !compiler(>=6.2)
+#warning("dominevo-apple-ai: the Translation SDK here is older than 26; on-device translation is left out of this build.")
+#endif
+
+#if canImport(Translation) && compiler(>=6.2)
 import Translation
 
 /// The system translation engine behind the core's protocol, through the one initializer that works with no view

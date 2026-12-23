@@ -46,10 +46,39 @@ final class ModelRunnerTests: XCTestCase {
     XCTAssertEqual(outcome, .text("Meeting", truncated: false))
   }
 
-  func testTheTokenBoundLeavesRoomToSeeATruncation() async {
-    let backend = FakeModelBackend(.snapshots(["ok"]))
-    _ = await AppleAiModelRunner(backend: backend).run(textRequest(max: 100)) { _ in }
-    XCTAssertEqual(backend.sessions[0].maxResponseTokens, 101)
+  /// The cap counts UTF-16 units and cuts on a whole character: an emoji (two units) is kept or left out.
+  func testACapInsideAnEmojiLeavesTheEmojiOutAndSaysTruncated() async {
+    let smiles = String(repeating: "\u{1F600}", count: 30)
+    let backend = FakeModelBackend(.snapshots([String(smiles.prefix(11)), smiles]))
+    let outcome = await AppleAiModelRunner(backend: backend).run(textRequest(max: 41)) { _ in }
+    XCTAssertEqual(outcome, .text(String(repeating: "\u{1F600}", count: 20), truncated: true))
+    XCTAssertTrue(backend.sessions[0].stopped.isSet)
+  }
+
+  /// The only stop that is not the cap is the context window, and it is never silent.
+  func testATextTheContextWindowStoppedIsWhatWasWrittenMarkedTruncated() async {
+    let backend = FakeModelBackend(.snapshotsThenThrow(["Meet", "Meeting at"], FakeFailure(code: .tooLong)))
+    let outcome = await AppleAiModelRunner(backend: backend).run(textRequest(max: 1000)) { _ in }
+    XCTAssertEqual(outcome, .text("Meeting at", truncated: true))
+  }
+
+  func testAnInputThatDoesNotFitIsTooLongAndADocumentTheWindowCutIsInvalid() async {
+    let nothing = FakeModelBackend(.snapshotsThenThrow([], FakeFailure(code: .tooLong)))
+    let unread = await AppleAiModelRunner(backend: nothing).run(textRequest()) { _ in }
+    XCTAssertEqual(unread, .failed(.tooLong))
+    let half = FakeModelBackend(.snapshotsThenThrow(["{\"room\":"], FakeFailure(code: .tooLong)))
+    let cut = await AppleAiModelRunner(backend: half).run(textRequest(.structured(kitchenSchema))) { _ in }
+    XCTAssertEqual(cut, .failed(.invalidOutput))
+    let none = FakeModelBackend(.snapshotsThenThrow([], FakeFailure(code: .tooLong)))
+    let refusedInput = await AppleAiModelRunner(backend: none).run(textRequest(.structured(kitchenSchema))) { _ in }
+    XCTAssertEqual(refusedInput, .failed(.tooLong))
+  }
+
+  /// A failure that is not the context window keeps its own code, also after text was written.
+  func testAGuardrailAfterSomeTextIsARefusalNotAShortAnswer() async {
+    let backend = FakeModelBackend(.snapshotsThenThrow(["Meet"], FakeFailure(code: .refusedGuardrail)))
+    let outcome = await AppleAiModelRunner(backend: backend).run(textRequest()) { _ in }
+    XCTAssertEqual(outcome, .failed(.refusedGuardrail))
   }
 
   func testACancelDuringAGenerateStopsTheModelAndAnswersCancelledOnce() async {
@@ -119,7 +148,8 @@ final class ModelRunnerTests: XCTestCase {
   }
 
   func testAFailureCarriesTheBackendsCodeAndFreesTheEngine() async {
-    for code in [AppleAiFailureCode.refusedGuardrail, .refusedModel, .tooLong, .languageNotSupported, .limitReached, .assetsUnavailable, .error] {
+    // `.tooLong` after some text is the context window ending the answer: its own tests, above.
+    for code in [AppleAiFailureCode.refusedGuardrail, .refusedModel, .languageNotSupported, .limitReached, .assetsUnavailable, .error] {
       let backend = FakeModelBackend(.snapshotsThenThrow(["The Kitch"], FakeFailure(code: code)), .snapshots(["again"]))
       let runner = AppleAiModelRunner(backend: backend)
       let outcome = await runner.run(textRequest()) { _ in }

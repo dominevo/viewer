@@ -102,9 +102,9 @@ public struct AppleAiStructuredSnapshot: Equatable, Sendable {
 /// One conversation with the model. Both methods deliver SNAPSHOTS (the whole answer so far), stop when the
 /// listener says so, and throw `CancellationError` promptly when their task is cancelled.
 public protocol AppleAiModelSession: AnyObject {
-  func text(prompt: String, maxResponseTokens: Int, onSnapshot: (String) -> AppleAiStreamStep) async throws
+  func text(prompt: String, onSnapshot: (String) -> AppleAiStreamStep) async throws
   func structured(
-    prompt: String, schema: AppleAiSchema, maxResponseTokens: Int, onSnapshot: (AppleAiStructuredSnapshot) -> AppleAiStreamStep
+    prompt: String, schema: AppleAiSchema, onSnapshot: (AppleAiStructuredSnapshot) -> AppleAiStreamStep
   ) async throws
 }
 
@@ -175,14 +175,15 @@ public final class AppleAiModelRunner: @unchecked Sendable {
     if Task.isCancelled { return .failed(.cancelled) }
     let session = backend.openSession(instructions: request.instructions)
     let maxUnits = request.maxOutputChars
-    let tokens = limits.responseTokens(forChars: maxUnits)
+    // Kept outside the `do`: a session that fails after it has written is answered from what it wrote.
+    var text = ""
+    var truncated = false
+    var wrote = false
     do {
       switch request.verb {
       case .generate, .stream:
         let streams = request.verb == .stream
-        var text = ""
-        var truncated = false
-        try await session.text(prompt: request.prompt, maxResponseTokens: tokens) { snapshot in
+        try await session.text(prompt: request.prompt) { snapshot in
           let cut = AppleAiText.cut(snapshot, maxUnits: maxUnits)
           text = cut.text
           truncated = cut.truncated
@@ -195,7 +196,8 @@ public final class AppleAiModelRunner: @unchecked Sendable {
         var json = ""
         var complete = false
         var oversized = false
-        try await session.structured(prompt: request.prompt, schema: schema, maxResponseTokens: tokens) { snapshot in
+        try await session.structured(prompt: request.prompt, schema: schema) { snapshot in
+          wrote = true
           json = snapshot.json
           complete = snapshot.isComplete
           oversized = json.utf16.count > maxUnits
@@ -210,7 +212,12 @@ public final class AppleAiModelRunner: @unchecked Sendable {
       }
     } catch {
       if Task.isCancelled || error is CancellationError { return .failed(.cancelled) }
-      return .failed(backend.classify(error))
+      let code = backend.classify(error)
+      // The context window filled while the model was WRITING: the input fitted, the answer did not. A text is
+      // what was written, marked as cut; half a document is no answer. With nothing written the input is too long.
+      if code == .tooLong, !text.isEmpty { return .text(text, truncated: true) }
+      if code == .tooLong, wrote { return .failed(.invalidOutput) }
+      return .failed(code)
     }
   }
 }

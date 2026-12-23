@@ -45,7 +45,6 @@ export function fakeAppleNative(omit: readonly string[] = [], protocolVersion: u
   const all: Required<Omit<DominevoAppleAiNative, 'protocolVersion'>> = {
     modelStatus: () => call('modelStatus', []),
     translatorStatus: () => call('translatorStatus', []),
-    translatorPairState: (from, to) => call('translatorPairState', [from, to]),
     runModel: (runId, request) => call('runModel', [runId, request]),
     translate: (runId, request) => call('translate', [runId, request]),
     cancelRun: (runId) => call('cancelRun', [runId]),

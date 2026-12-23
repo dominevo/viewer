@@ -2,6 +2,14 @@ import Foundation
 
 /// What a run may take and give, derived from the context size the model reports for this device. Nothing here is
 /// a fixed number of characters: a device with a larger context gets larger limits.
+///
+/// "Characters" are UTF-16 code units everywhere in this module, the unit a JavaScript string's `length` counts:
+/// the cap a run is given, the cut and the limits here are all in that unit, on both sides of the bridge.
+///
+/// There is NO token bound for an answer. A token is not a known number of characters (an emoji takes several
+/// tokens for two units), so a token bound derived from a character cap ends some answers early without a sign.
+/// The character cap is what cuts (the stream is stopped at the first snapshot past it), and the context window
+/// is the only other stop: the system reports that one, and the run answers what it has as truncated.
 public struct AppleAiLimits: Equatable, Sendable {
   public let contextTokens: Int
   public let maxInputChars: Int
@@ -21,12 +29,5 @@ public struct AppleAiLimits: Equatable, Sendable {
       maxInputChars: input * charsPerToken,
       maxOutputChars: (context - input) * charsPerToken
     )
-  }
-
-  /// The token bound handed to the model for an answer of at most `chars` characters. One more than the
-  /// characters: a token is at least one character, so a text that stops at this bound is longer than `chars` and
-  /// the cut that follows reports `truncated`. A lower bound would end the answer early without saying so.
-  public func responseTokens(forChars chars: Int) -> Int {
-    max(1, min(max(0, chars) + 1, max(1, contextTokens)))
   }
 }

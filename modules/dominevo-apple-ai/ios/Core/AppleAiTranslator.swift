@@ -70,7 +70,7 @@ public final class AppleAiTranslator: @unchecked Sendable {
   }
 
   /// Every language the engine knows. One is `ready` when it is half of at least one installed pair. Which pair
-  /// exactly is asked per run, with `pairState`.
+  /// exactly is asked by the run itself, which answers `language-missing`.
   public func languages() async -> [AppleAiTranslatorLanguage] {
     let tags = Array(Set(await backend.supportedLanguages())).sorted()
     var ready: Set<String> = []
@@ -83,10 +83,6 @@ public final class AppleAiTranslator: @unchecked Sendable {
       }
     }
     return tags.map { AppleAiTranslatorLanguage(tag: $0, ready: ready.contains($0)) }
-  }
-
-  public func pairState(from: String, to: String) async -> AppleAiPairState {
-    await backend.pairState(from: from, to: to)
   }
 
   public func translate(_ request: AppleAiTranslateRequest) async -> AppleAiOutcome {

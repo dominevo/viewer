@@ -27,9 +27,14 @@ public final class DominevoAppleAiModule: Module {
       ) { _ in changed() }
     }
     OnStopObserving {
-      AppleAiEngine.shared.unwatch()
-      if let foreground = self.foreground { NotificationCenter.default.removeObserver(foreground) }
-      self.foreground = nil
+      self.stopWatching()
+    }
+    // A reload of the JavaScript destroys this module and not the engine, which is the process's. Without this a
+    // run started before the reload keeps the model taken (every new run answers `busy`) until it ends by itself,
+    // and the watcher and the observer keep a dead module's closure.
+    OnDestroy {
+      AppleAiEngine.shared.cancelAll()
+      self.stopWatching()
     }
 
     AsyncFunction("modelStatus") { () -> [String: Any] in
@@ -37,9 +42,6 @@ public final class DominevoAppleAiModule: Module {
     }
     AsyncFunction("translatorStatus") { () async -> [String: Any] in
       await AppleAiEngine.shared.translatorStatus()
-    }
-    AsyncFunction("translatorPairState") { (from: String, to: String) async -> String in
-      await AppleAiEngine.shared.translatorPairState(from: from, to: to)
     }
     AsyncFunction("runModel") { (runId: String, request: [String: Any]) async -> [String: Any] in
       await AppleAiEngine.shared.runModel(id: runId, request: request) { [weak self] text in
@@ -52,5 +54,11 @@ public final class DominevoAppleAiModule: Module {
     AsyncFunction("cancelRun") { (runId: String) in
       AppleAiEngine.shared.cancel(id: runId)
     }
+  }
+
+  private func stopWatching() {
+    AppleAiEngine.shared.unwatch()
+    if let foreground { NotificationCenter.default.removeObserver(foreground) }
+    foreground = nil
   }
 }

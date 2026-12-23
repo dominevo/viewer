@@ -61,6 +61,16 @@ public final class AppleAiRunRegistry: @unchecked Sendable {
     task?.cancel()
   }
 
+  /// Ends every run that is going. For the moment nobody is left to hear an answer (the JavaScript side was
+  /// torn down): a run nobody waits for must not keep the model taken. Remembered early cancels go too.
+  public func cancelAll() {
+    lock.lock()
+    let live = Array(tasks.values)
+    cancelledEarly.removeAll()
+    lock.unlock()
+    for task in live { task.cancel() }
+  }
+
   public var count: Int {
     lock.lock()
     defer { lock.unlock() }

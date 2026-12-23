@@ -99,10 +99,21 @@ export function parseAppleTranslatorStatus(wire: unknown): AiDeviceEngineStatus 
  */
 const STATUS_CODES: ReadonlySet<string> = new Set(['assets-unavailable', 'device-not-eligible', 'setting-off', 'preparing', 'not-supported', 'language-missing'])
 
+/**
+ * The module's codes the contract has no word for: the app is told `error`, and without these a reader of the
+ * logs could not tell a schema the system refused from a model still downloading. A closed list: a code outside
+ * it is never repeated, because a module could put anything in that field.
+ */
+const NATIVE_REASONS = ['schema-refused', 'preparing', 'assets-unavailable', 'bad-request'] as const
+export type AppleNativeReason = (typeof NATIVE_REASONS)[number]
+const nativeReasonOf = (code: string): AppleNativeReason | null => NATIVE_REASONS.find((reason) => reason === code) ?? null
+
 export interface AppleFailure {
   readonly failure: AiFailure
   /** The status should be read again from the system. The failure itself never becomes the status. */
   readonly rereadStatus: boolean
+  /** For the log only, and only behind a bare `error`: why the module failed the run. */
+  readonly nativeReason: AppleNativeReason | null
 }
 
 /**
@@ -111,8 +122,9 @@ export interface AppleFailure {
  */
 export function parseAppleFailure(wire: unknown, limits: AiLimits | null): AppleFailure {
   const code = field(wire, 'status') === 'failed' ? field(wire, 'code') : undefined
-  if (typeof code !== 'string') return { failure: ERROR, rereadStatus: false }
-  return { failure: failureOf(code, limits), rereadStatus: STATUS_CODES.has(code) }
+  if (typeof code !== 'string') return { failure: ERROR, rereadStatus: false, nativeReason: null }
+  const failure = failureOf(code, limits)
+  return { failure, rereadStatus: STATUS_CODES.has(code), nativeReason: failure.status === 'error' ? nativeReasonOf(code) : null }
 }
 
 function failureOf(code: string, limits: AiLimits | null): AiFailure {
@@ -147,7 +159,13 @@ function failureOf(code: string, limits: AiLimits | null): AiFailure {
   }
 }
 
-/** Cut to `max` UTF-16 units without leaving half of a surrogate pair at the end. */
+/**
+ * Cut to `max` UTF-16 units without leaving half of a surrogate pair at the end.
+ *
+ * The unit of every character count of these engines is the UTF-16 code unit, a string's `length`: the cap a run
+ * sends (`maxOutputChars`), the limits of a status, and the cut the native side makes (`AppleAiText.cut`, which
+ * also keeps a whole character such as a joined emoji). This is the second cut, for a native side that did none.
+ */
 export function cutAppleText(text: string, max: number): string {
   if (text.length <= max) return text
   const last = text.charCodeAt(max - 1)

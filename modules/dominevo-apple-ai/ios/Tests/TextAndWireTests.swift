@@ -87,10 +87,14 @@ final class RunRegistryTests: XCTestCase {
   func testASecondRunUnderALiveIdIsRefusedAndTheFirstStaysCancellable() async {
     let registry = AppleAiRunRegistry()
     let started = Flag()
+    let ended = Flag()
+    // The test's own way out: without the rule the cancel below reaches the wrong run, and this one must still end.
+    let giveUp = Flag()
     let first = Task {
       await registry.run(id: "a") {
         started.set()
-        while !Task.isCancelled { try? await Task.sleep(nanoseconds: 2_000_000) }
+        while !Task.isCancelled && !giveUp.isSet { try? await Task.sleep(nanoseconds: 2_000_000) }
+        if Task.isCancelled { ended.set() }
         return .failed(.cancelled)
       }
     }
@@ -98,7 +102,38 @@ final class RunRegistryTests: XCTestCase {
     let second = await registry.run(id: "a") { .text("never", truncated: false) }
     XCTAssertEqual(second, .failed(.badRequest))
     registry.cancel(id: "a")
+    let cancelled = await until { ended.isSet }
+    XCTAssertTrue(cancelled, "the cancel did not reach the first run")
+    giveUp.set()
     let outcome = await first.value
     XCTAssertEqual(outcome, .failed(.cancelled))
+  }
+
+  func testCancelAllEndsEveryLiveRunAndForgetsEarlyCancels() async {
+    let registry = AppleAiRunRegistry()
+    let started = Counter()
+    let giveUp = Flag()
+    let runs = ["a", "b"].map { id in
+      Task {
+        await registry.run(id: id) {
+          started.add()
+          while !Task.isCancelled && !giveUp.isSet { try? await Task.sleep(nanoseconds: 2_000_000) }
+          return Task.isCancelled ? .failed(.cancelled) : .failed(.error)
+        }
+      }
+    }
+    _ = await until { started.count == 2 }
+    registry.cancel(id: "later")
+    registry.cancelAll()
+    let emptied = await until { registry.count == 0 }
+    giveUp.set()
+    XCTAssertTrue(emptied)
+    for run in runs {
+      let outcome = await run.value
+      XCTAssertEqual(outcome, .failed(.cancelled))
+    }
+    // The cancel remembered for a run that never came was for the side that is gone.
+    let next = await registry.run(id: "later") { .text("ok", truncated: false) }
+    XCTAssertEqual(next, .text("ok", truncated: false))
   }
 }

@@ -28,7 +28,8 @@ public final class AppleAiEngine: @unchecked Sendable {
       #else
       model = nil
       #endif
-      #if canImport(Translation)
+      // The same condition as the backend's file: see there.
+      #if canImport(Translation) && compiler(>=6.2)
       translator = AppleAiTranslator(backend: AppleTranslationBackend())
       #else
       translator = nil
@@ -54,12 +55,6 @@ public final class AppleAiEngine: @unchecked Sendable {
     return ["state": "available", "languages": await translator.languages().map(\.wire)]
   }
 
-  /// `ready`, `missing` or `unsupported`.
-  public func translatorPairState(from: String, to: String) async -> String {
-    guard let translator else { return AppleAiPairState.unsupported.rawValue }
-    return await translator.pairState(from: from, to: to).rawValue
-  }
-
   public func runModel(id: String, request wire: [String: Any], onText: @escaping @Sendable (String) -> Void) async -> [String: Any] {
     guard let model else { return AppleAiOutcome.failed(.notSupported).wire }
     switch AppleAiModelRequest.parse(wire) {
@@ -79,6 +74,15 @@ public final class AppleAiEngine: @unchecked Sendable {
   public func cancel(id: String) {
     registry.cancel(id: id)
   }
+
+  /// The JavaScript side is gone (a reload, a teardown): nobody can hear an answer or cancel a run by its id, and
+  /// this instance outlives it. Every live run ends, so the next JavaScript does not find the model taken.
+  public func cancelAll() {
+    registry.cancelAll()
+  }
+
+  /// Runs that are going. For tests.
+  public var liveRuns: Int { registry.count }
 
   /// Calls `onChange` when the system's answer about the model may have changed. One watcher at a time.
   public func watch(_ onChange: @escaping @Sendable () -> Void) {

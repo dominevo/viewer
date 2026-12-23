@@ -83,7 +83,6 @@ final class FakeSession: AppleAiModelSession, @unchecked Sendable {
   /// The listener asked to stop, or the task was cancelled.
   let stopped = Flag()
   let asked = Counter()
-  private(set) var maxResponseTokens: Int?
   private(set) var schema: AppleAiSchema?
 
   init(script: Script, instructions: String?) {
@@ -97,9 +96,8 @@ final class FakeSession: AppleAiModelSession, @unchecked Sendable {
     throw CancellationError()
   }
 
-  func text(prompt: String, maxResponseTokens: Int, onSnapshot: (String) -> AppleAiStreamStep) async throws {
+  func text(prompt: String, onSnapshot: (String) -> AppleAiStreamStep) async throws {
     asked.add()
-    self.maxResponseTokens = maxResponseTokens
     started.set()
     switch script {
     case .snapshots(let snapshots):
@@ -122,7 +120,7 @@ final class FakeSession: AppleAiModelSession, @unchecked Sendable {
   }
 
   func structured(
-    prompt: String, schema: AppleAiSchema, maxResponseTokens: Int, onSnapshot: (AppleAiStructuredSnapshot) -> AppleAiStreamStep
+    prompt: String, schema: AppleAiSchema, onSnapshot: (AppleAiStructuredSnapshot) -> AppleAiStreamStep
   ) async throws {
     asked.add()
     self.schema = schema
@@ -133,7 +131,8 @@ final class FakeSession: AppleAiModelSession, @unchecked Sendable {
         stopped.set()
         return
       }
-    case .snapshotsThenThrow(_, let error):
+    case .snapshotsThenThrow(let snapshots, let error):
+      for snapshot in snapshots { _ = onSnapshot(AppleAiStructuredSnapshot(json: snapshot, isComplete: false)) }
       throw error
     case .hangAfter:
       try await hang()

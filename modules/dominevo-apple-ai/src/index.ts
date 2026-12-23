@@ -36,7 +36,6 @@ export interface DominevoAppleAiNative {
   readonly protocolVersion?: unknown
   modelStatus?(): Promise<unknown>
   translatorStatus?(): Promise<unknown>
-  translatorPairState?(from: string, to: string): Promise<unknown>
   /** Settles once, also after `cancelRun`. Text so far arrives as `onRunText` events `{ runId, text }`. */
   runModel?(runId: string, request: DominevoAppleAiModelRequest): Promise<unknown>
   translate?(runId: string, request: DominevoAppleAiTranslateRequest): Promise<unknown>

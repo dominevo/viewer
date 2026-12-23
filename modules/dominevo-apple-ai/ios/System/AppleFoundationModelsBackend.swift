@@ -74,8 +74,10 @@ final class AppleFoundationModelsSession: AppleAiModelSession {
     session = LanguageModelSession(model: SystemLanguageModel.default, instructions: instructions)
   }
 
-  func text(prompt: String, maxResponseTokens: Int, onSnapshot: (String) -> AppleAiStreamStep) async throws {
-    let stream = session.streamResponse(to: prompt, options: GenerationOptions(maximumResponseTokens: maxResponseTokens))
+  func text(prompt: String, onSnapshot: (String) -> AppleAiStreamStep) async throws {
+    // No `maximumResponseTokens`: that bound ends an answer without throwing, so a text stopped by it cannot be
+    // told from a finished one. The listener stops the stream at the character cap; the context window throws.
+    let stream = session.streamResponse(to: prompt)
     // Leaving the loop ends the generation; the check makes a cancel count at the next snapshot.
     for try await snapshot in stream {
       try Task.checkCancellation()
@@ -85,10 +87,10 @@ final class AppleFoundationModelsSession: AppleAiModelSession {
   }
 
   func structured(
-    prompt: String, schema: AppleAiSchema, maxResponseTokens: Int, onSnapshot: (AppleAiStructuredSnapshot) -> AppleAiStreamStep
+    prompt: String, schema: AppleAiSchema, onSnapshot: (AppleAiStructuredSnapshot) -> AppleAiStreamStep
   ) async throws {
     let guided = try GenerationSchema(root: AppleGuidedSchema.map(schema, name: "answer"), dependencies: [])
-    let stream = session.streamResponse(to: prompt, schema: guided, options: GenerationOptions(maximumResponseTokens: maxResponseTokens))
+    let stream = session.streamResponse(to: prompt, schema: guided)
     for try await snapshot in stream {
       try Task.checkCancellation()
       let content = snapshot.rawContent
@@ -116,9 +118,11 @@ enum AppleGuidedSchema {
       }
       return DynamicGenerationSchema(name: name, description: description, properties: mapped)
     case .string(_, let constant, _):
-      // A longest length has no construct here. A bounded-repeat `.pattern` guide was tried on the 26.2 system
-      // model: one spelling is refused as an unsupported guide and the other never finishes. The bound is told to
-      // the model on the property (`describe`) and checked on the finished answer in Core.
+      // A longest length has no construct here, so nothing ENFORCES it while the model writes. A bounded-repeat
+      // `.pattern` guide was tried on the 26.2 system model: one spelling is refused as an unsupported guide and
+      // the other never finishes. The bound is only TOLD to the model, in the description of the nearest property
+      // (`describe`: the property itself, or the array whose items carry it), and the finished answer is checked
+      // in Core: an answer past the bound is `invalid-output`, never retried here.
       guard let constant else { return DynamicGenerationSchema(type: String.self) }
       return DynamicGenerationSchema(type: String.self, guides: [.constant(constant)])
     case .choice(let description, let values):
@@ -140,18 +144,36 @@ enum AppleGuidedSchema {
     }
   }
 
-  /// A field's description travels on the property: the typed constructs have no place for one.
-  private static func describe(_ schema: AppleAiSchema) -> String? {
+  /// A field's description travels on the property: the typed constructs have no place for one. An array's items
+  /// are not properties, so what must be said about an item (its own description, its longest length) is said on
+  /// the array.
+  static func describe(_ schema: AppleAiSchema) -> String? {
     switch schema {
     case .string(let description, _, let maxLength):
-      // The model is told the bound; the finished answer is checked against it.
-      guard let maxLength else { return description }
-      let bound = "At most \(maxLength) characters."
-      return description.map { "\($0) \(bound)" } ?? bound
+      return joined(description, maxLength.map { "At most \($0) characters." })
+    case .array(let description, let items, _, _):
+      return joined(description, describeItem(items))
     case .object(let description, _), .choice(let description, _), .integer(let description, _, _),
-      .number(let description, _, _), .boolean(let description), .array(let description, _, _, _):
+      .number(let description, _, _), .boolean(let description):
       return description
     }
+  }
+
+  private static func describeItem(_ items: AppleAiSchema) -> String? {
+    switch items {
+    case .string(let description, _, let maxLength):
+      return joined(description.map { "Each item: \($0)" }, maxLength.map { "Each item is at most \($0) characters." })
+    case .array(_, let inner, _, _):
+      return describeItem(inner)
+    case .object, .choice, .integer, .number, .boolean:
+      // An object carries its own description and its properties theirs; the rest have no bound to tell.
+      return nil
+    }
+  }
+
+  private static func joined(_ first: String?, _ second: String?) -> String? {
+    let parts = [first, second].compactMap { $0 }
+    return parts.isEmpty ? nil : parts.joined(separator: " ")
   }
 }
 #endif

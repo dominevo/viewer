@@ -14,6 +14,7 @@ let package = Package(
   targets: [
     .target(name: "DominevoAppleAiCore", path: "Core"),
     .target(name: "DominevoAppleAiSystem", dependencies: ["DominevoAppleAiCore"], path: "System"),
-    .testTarget(name: "DominevoAppleAiCoreTests", dependencies: ["DominevoAppleAiCore"], path: "Tests"),
+    // One test target for both: the tests of `System` reuse the fakes of `Core`.
+    .testTarget(name: "DominevoAppleAiCoreTests", dependencies: ["DominevoAppleAiCore", "DominevoAppleAiSystem"], path: "Tests"),
   ]
 )

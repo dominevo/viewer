@@ -17,6 +17,7 @@ import type { DominevoAppleAiNative, DominevoAppleAiSubscription } from '../../m
 import type {
   AiDeviceEngine,
   AiDeviceEngineStatus,
+  AiEngineId,
   AiEngineOutcome,
   AiEngineRun,
   AiEngineTextRequest,
@@ -34,9 +35,20 @@ import {
   parseAppleTranslations,
   parseAppleTranslatorStatus,
   parseAppleValue,
+  type AppleNativeReason,
   type AppleParsed,
 } from './kit-ai-apple-wire.js'
+import { aiLogWriter, type AiLogLine, type AiLogSink } from './kit-ai-log.js'
 import type { AiFailure, AiLimits } from './kit-ai-types.js'
+
+/**
+ * The one line these engines write: a run the app was told `error` for, with the module's reason. Both words are
+ * of closed lists (an engine id, an `AppleNativeReason`); nothing of the request or the answer can reach it.
+ */
+function appleRunLogLine(engine: AiEngineId, reason: AppleNativeReason): AiLogLine {
+  // i18n-ok: a diagnostic log line, never shown to a person
+  return { message: `ai-apple-run engine=${engine} reason=${reason}`, data: { engine, reason } }
+}
 
 /** What the owner of an engine does besides running it. */
 export interface AppleAiEngineControls {
@@ -91,7 +103,8 @@ interface EngineCore {
   hold(subscription: DominevoAppleAiSubscription | null): void
 }
 
-function createCore(native: DominevoAppleAiNative | null, cell: AppleStatusCell): EngineCore {
+function createCore(native: DominevoAppleAiNative | null, cell: AppleStatusCell, id: AiEngineId, log: AiLogSink | null): EngineCore {
+  const write = log === null ? null : aiLogWriter(log)
   const held: DominevoAppleAiSubscription[] = []
   const hold = (subscription: DominevoAppleAiSubscription | null): void => {
     if (subscription !== null) held.push(subscription)
@@ -139,8 +152,10 @@ function createCore(native: DominevoAppleAiNative | null, cell: AppleStatusCell)
       const finish = (wire: unknown): AiEngineOutcome<T> => {
         const parsed = parse(wire)
         if ('done' in parsed) return parsed.done
-        const { failure, rereadStatus } = parseAppleFailure(parsed.failed, limits)
+        const { failure, rereadStatus, nativeReason } = parseAppleFailure(parsed.failed, limits)
         if (rereadStatus) void cell.refresh()
+        // The app's outcome stays `error`; only the log learns why.
+        if (nativeReason !== null) write?.(appleRunLogLine(id, nativeReason))
         return failure
       }
       const end = (): void => {
@@ -265,12 +280,15 @@ function translatorRuns(native: DominevoAppleAiNative, core: EngineCore): AiTran
   }
 }
 
-/** The system language model. `native`: the module, or `null` where there is none. */
-export function createAppleModelEngine<TSchema>(native: DominevoAppleAiNative | null): AppleAiEngine<TSchema> {
+/**
+ * The system language model. `native`: the module, or `null` where there is none. `log`: where the reason behind
+ * a bare `error` is written (`appleRunLogLine`); the shell's own sink, or none.
+ */
+export function createAppleModelEngine<TSchema>(native: DominevoAppleAiNative | null, log: AiLogSink | null = null): AppleAiEngine<TSchema> {
   const module = usable(native)
   const read = module !== null && typeof module.modelStatus === 'function' ? module.modelStatus.bind(module) : null
   const cell = createAppleStatusCell(read === null ? null : () => read(), parseAppleModelStatus)
-  const core = createCore(module, cell)
+  const core = createCore(module, cell, 'device-model', log)
   return {
     id: 'device-model',
     place: 'device',
@@ -282,11 +300,11 @@ export function createAppleModelEngine<TSchema>(native: DominevoAppleAiNative | 
 }
 
 /** The system translation engine, between languages already on the device. It never causes a download. */
-export function createAppleTranslatorEngine<TSchema>(native: DominevoAppleAiNative | null): AppleAiEngine<TSchema> {
+export function createAppleTranslatorEngine<TSchema>(native: DominevoAppleAiNative | null, log: AiLogSink | null = null): AppleAiEngine<TSchema> {
   const module = usable(native)
   const read = module !== null && typeof module.translatorStatus === 'function' ? module.translatorStatus.bind(module) : null
   const cell = createAppleStatusCell(read === null ? null : () => read(), parseAppleTranslatorStatus)
-  const core = createCore(module, cell)
+  const core = createCore(module, cell, 'device-translator', log)
   return {
     id: 'device-translator',
     place: 'device',
@@ -298,7 +316,12 @@ export function createAppleTranslatorEngine<TSchema>(native: DominevoAppleAiNati
 }
 
 /* eslint-disable @typescript-eslint/no-require-imports -- native-backed and may be absent from the binary */
-/** The module of this binary, or `null`. Never throws. */
-export const loadAppleAiNative = (): DominevoAppleAiNative | null =>
-  optionalModule<DominevoAppleAiNative | null>(() => require('../../modules/dominevo-apple-ai/src/index').default) ?? null
+const requireAppleAiNative = (): DominevoAppleAiNative | null | undefined => require('../../modules/dominevo-apple-ai/src/index').default
 /* eslint-enable @typescript-eslint/no-require-imports */
+
+/**
+ * The module of this binary, or `null`: when the binary has none (the loader answers nothing) and when loading
+ * throws. Never throws. `load` is a parameter for the specs.
+ */
+export const loadAppleAiNative = (load: () => DominevoAppleAiNative | null | undefined = requireAppleAiNative): DominevoAppleAiNative | null =>
+  optionalModule(load) ?? null

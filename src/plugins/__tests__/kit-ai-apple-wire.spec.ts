@@ -119,9 +119,18 @@ describe('a failure of the Apple module', () => {
   it.each([undefined, null, 'failed', {}, { status: 'failed' }, { status: 'failed', code: 7 }, { status: 'done', code: 'busy' }, { code: 'busy' }])(
     'is an error for the malformed answer %j',
     (wire) => {
-      expect(parseAppleFailure(wire, LIMITS)).toEqual({ failure: { status: 'error' }, rereadStatus: false })
+      expect(parseAppleFailure(wire, LIMITS)).toEqual({ failure: { status: 'error' }, rereadStatus: false, nativeReason: null })
     },
   )
+
+  it('names the native reason behind a bare error, from a closed list', () => {
+    const reason = (code: unknown) => parseAppleFailure({ status: 'failed', code }, LIMITS).nativeReason
+    expect(['schema-refused', 'preparing', 'assets-unavailable', 'bad-request'].map(reason)).toEqual(['schema-refused', 'preparing', 'assets-unavailable', 'bad-request'])
+    // A word outside the list is not repeated: a module could put anything there.
+    expect(['error', 'a-word-of-a-newer-module', 'Alice is in the Kitchen', 'busy', 'refused-guardrail', 'too-long'].map(reason)).toEqual([null, null, null, null, null, null])
+    // The app's outcome is the same with or without the reason.
+    expect(parseAppleFailure({ status: 'failed', code: 'schema-refused' }, LIMITS).failure).toEqual({ status: 'error' })
+  })
 
   it('asks for the status again only for a code about the engine, never for a refusal', () => {
     const reread = (code: string): boolean => parseAppleFailure({ status: 'failed', code }, LIMITS).rereadStatus

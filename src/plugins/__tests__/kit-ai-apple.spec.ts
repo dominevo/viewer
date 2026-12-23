@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createAppleModelEngine, createAppleTranslatorEngine } from '../kit-ai-apple.js'
+import { createAppleModelEngine, createAppleTranslatorEngine, loadAppleAiNative } from '../kit-ai-apple.js'
 import { createAiEngineReader, type AiEngine, type AiEngineReading, type AiEngineTextRequest } from '../kit-ai-engine.js'
 import { createAiRunner } from '../kit-ai-run.js'
 import { createAiEngineSlots } from '../kit-ai-slots.js'
@@ -33,6 +33,33 @@ async function readyTranslator(fake: FakeAppleNative = fakeAppleNative()) {
   return { fake, engine, translator: engine.translator! }
 }
 const idOf = (fake: FakeAppleNative, fn = 'runModel'): unknown => fake.of(fn).at(-1)?.args[0]
+
+describe('loading the Apple native module', () => {
+  it('is null when the module is missing from the binary', () => {
+    // What `requireOptionalNativeModule` answers on a binary without it.
+    expect(loadAppleAiNative(() => null)).toBeNull()
+    expect(loadAppleAiNative(() => undefined)).toBeNull()
+  })
+
+  it('is null when loading throws', () => {
+    expect(
+      loadAppleAiNative(() => {
+        throw new Error('Cannot find native module')
+      }),
+    ).toBeNull()
+  })
+
+  it('is the module when there is one', () => {
+    const fake = fakeAppleNative()
+    expect(loadAppleAiNative(() => fake.native)).toBe(fake.native)
+  })
+
+  it('is null in this test runtime, which has no native side, and the engines then answer not-supported', () => {
+    const native = loadAppleAiNative()
+    expect(native).toBeNull()
+    expect(createAppleTranslatorEngine<Schema>(native).status()).toEqual(ABSENT)
+  })
+})
 
 describe('an Apple engine without its native module', () => {
   it('answers not-supported at once, serves no task and never throws', () => {
@@ -222,11 +249,66 @@ describe('a run of the Apple model', () => {
     await expect(run.result).resolves.toEqual({ status: 'done', value: { text: 'In de', truncated: true } })
   })
 
-  it('answers too-long with the limits of the status the run started with', async () => {
-    const { fake, model } = await readyModel()
+  it('answers too-long with the limits of the status the run started with, also when the status moved meanwhile', async () => {
+    const { fake, engine, model } = await readyModel()
     const run = model.generate(ASK)
+    // The system now reports another context while the run is going.
+    fake.answer('modelStatus', { ...MODEL_AVAILABLE, contextTokens: 8192, maxInputChars: 12288, maxOutputChars: 12288 })
+    await engine.refresh()
+    const moved = engine.status()
+    expect(moved.state === 'ready' && moved.limits.contextTokens).toBe(8192)
     fake.of('runModel')[0]!.resolve({ status: 'failed', code: 'too-long' })
     await expect(run.result).resolves.toEqual({ status: 'too-long', limits: { contextTokens: 4096, maxInputChars: 6144, maxOutputChars: 6144, maxBatch: 1 } })
+  })
+
+  it('is an error, not a too-long with later limits, for a run started before the status answered', async () => {
+    const fake = fakeAppleNative()
+    const engine = createAppleModelEngine<Schema>(fake.native)
+    const run = engine.model!.generate(ASK)
+    fake.of('modelStatus')[0]!.resolve(MODEL_AVAILABLE)
+    await flush()
+    expect(engine.status().state).toBe('ready')
+    fake.of('runModel')[0]!.resolve({ status: 'failed', code: 'too-long' })
+    await expect(run.result).resolves.toEqual({ status: 'error' })
+  })
+
+  it.each(['schema-refused', 'preparing', 'assets-unavailable', 'bad-request'])('answers a bare error for %s and names the reason in the log, never the prompt', async (code) => {
+    const fake = fakeAppleNative()
+    fake.answer('modelStatus', MODEL_AVAILABLE)
+    const log = fakeAiLog()
+    const engine = createAppleModelEngine<Schema>(fake.native, log.sink)
+    await flush()
+    const run = engine.model!.generate(ASK)
+    fake.of('runModel')[0]!.resolve({ status: 'failed', code, message: 'Wo ist Alice' })
+    await expect(run.result).resolves.toEqual({ status: 'error' })
+    expect(log.lines).toEqual([{ message: `ai-apple-run engine=device-model reason=${code}`, data: { engine: 'device-model', reason: code } }])
+    expect(JSON.stringify(log.lines)).not.toContain('Alice')
+  })
+
+  it('logs nothing for a failure the contract already names, nor for a word outside the list', async () => {
+    const fake = fakeAppleNative()
+    fake.answer('modelStatus', MODEL_AVAILABLE)
+    const log = fakeAiLog()
+    const engine = createAppleModelEngine<Schema>(fake.native, log.sink)
+    await flush()
+    for (const code of ['refused-guardrail', 'busy', 'cancelled', 'error', 'Wo ist Alice']) {
+      const run = engine.model!.generate(ASK)
+      fake.of('runModel').at(-1)!.resolve({ status: 'failed', code })
+      await run.result
+    }
+    expect(log.lines).toEqual([])
+  })
+
+  it('settles the run when the log sink throws', async () => {
+    const fake = fakeAppleNative()
+    fake.answer('modelStatus', MODEL_AVAILABLE)
+    const engine = createAppleModelEngine<Schema>(fake.native, () => {
+      throw new Error('sink')
+    })
+    await flush()
+    const run = engine.model!.generate(ASK)
+    fake.of('runModel')[0]!.resolve({ status: 'failed', code: 'schema-refused' })
+    await expect(run.result).resolves.toEqual({ status: 'error' })
   })
 
   it.each([
