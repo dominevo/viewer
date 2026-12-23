@@ -11,7 +11,7 @@ import { CatalogIcon } from '../components/CatalogIcon.js'
 import { hapticTap } from '../lib/haptics.js'
 import { Minus, Plus } from '../lib/icons.js'
 import { useTheme } from '../theme/theme-provider.js'
-import { controlHitSlop, ICON, RADIUS, SPACING, TYPOGRAPHY } from '../theme/tokens.js'
+import { ICON, RADIUS, SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 import type { ActionView, StepperView } from './row-types.js'
 
 export const ACTION_HEIGHT = 30
@@ -28,9 +28,18 @@ const STEP_WIDTH = 34
 const PENDING_OPACITY = 0.6
 const DISABLED_OPACITY = 0.4
 
-const { top: SLOP_TOP, bottom: SLOP_BOTTOM } = controlHitSlop(COMPACT_ACTION)
-/** Up and down only, to the platform's touch floor: the neighbours sit 6 pt away, or touch, at the sides. */
-const COMPACT_HIT_SLOP = { top: SLOP_TOP, bottom: SLOP_BOTTOM } as const
+/**
+ * What a compact control takes of a touch: taller than the 36 pt it paints. It is a real size, not a `hitSlop` (the
+ * web build has none, and a parent as tall as the paint would clip one); the overhang is taken back with a negative
+ * margin, so nothing drawn moves, and it stays inside the 52 pt row.
+ */
+const COMPACT_TOUCH_HEIGHT = 44
+const COMPACT_TOUCH_OVERHANG = (COMPACT_TOUCH_HEIGHT - COMPACT_ACTION) / 2
+/**
+ * A step also takes half the gap on its outer side, never more: the other half is the neighbour's. Inwards it ends
+ * at the value, and buttons joined in a group touch, so those stay 36 wide.
+ */
+const COMPACT_STEP_REACH = ACTION_GAP / 2
 
 export interface RowActionsProps {
   readonly deviceId: number
@@ -72,8 +81,8 @@ export function RowActions({
       labels={labels && !compact}
       blocked={blocked}
       onPress={onPress}
-      style={compact ? [styles.buttonCompact, joined ? null : [styles.roundCompact, fill]] : [styles.button, fill]}
-      hitSlop={compact ? COMPACT_HIT_SLOP : undefined}
+      look={!compact ? 'regular' : joined ? 'joined' : 'compact'}
+      fill={fill}
     />
   ))
   const steps =
@@ -101,7 +110,13 @@ export function RowActions({
   return (
     <View style={styles.lineCompact} testID={`device-row-actions-${deviceId}`}>
       {steps}
-      {joined ? <View style={[styles.group, fill]}>{buttons}</View> : buttons}
+      {joined ? (
+        <View style={[styles.group, fill]} testID={`device-row-action-group-${deviceId}`}>
+          {buttons}
+        </View>
+      ) : (
+        buttons
+      )}
     </View>
   )
 }
@@ -113,13 +128,22 @@ interface ActionButtonProps {
   readonly labels: boolean
   readonly blocked: boolean
   readonly onPress: (action: ActionView) => void
-  readonly style: React.ComponentProps<typeof Pressable>['style']
-  readonly hitSlop: React.ComponentProps<typeof Pressable>['hitSlop']
+  /** `compact` paints its own 36 pt box inside its touch area; `joined` is painted by the group around it. */
+  readonly look: ActionLook
+  readonly fill: ActionFill
 }
 
-function ActionButton({ deviceId, name, action, labels, blocked, onPress, style, hitSlop }: ActionButtonProps): React.JSX.Element {
+type ActionLook = 'regular' | 'compact' | 'joined'
+
+interface ActionFill {
+  readonly backgroundColor: string
+  readonly opacity: number
+}
+
+function ActionButton({ deviceId, name, action, labels, blocked, onPress, look, fill }: ActionButtonProps): React.JSX.Element {
   const { colors } = useTheme()
   const { t } = useTranslation()
+  const icon = <CatalogIcon iconKey={action.iconKey} size={ICON.md} color={colors.foreground} />
   return (
     <Pressable
       disabled={blocked}
@@ -127,14 +151,19 @@ function ActionButton({ deviceId, name, action, labels, blocked, onPress, style,
         hapticTap()
         onPress(action)
       }}
-      hitSlop={hitSlop}
       accessibilityRole="button"
       accessibilityLabel={t('v2.deviceRow.actionFor', { action: action.label, device: name })}
       accessibilityState={{ disabled: blocked }}
       testID={`device-row-action-${deviceId}-${action.id}`}
-      style={style}
+      style={look === 'regular' ? [styles.button, fill] : styles.touchCompact}
     >
-      <CatalogIcon iconKey={action.iconKey} size={ICON.md} color={colors.foreground} />
+      {look === 'compact' ? (
+        <View style={[styles.boxCompact, fill]} testID={`device-row-action-box-${deviceId}-${action.id}`}>
+          {icon}
+        </View>
+      ) : (
+        icon
+      )}
       {labels ? (
         <Text numberOfLines={1} style={[styles.label, { color: colors.foreground }]}>
           {action.label}
@@ -167,12 +196,14 @@ function StepButton({ deviceId, name, direction, stepper, blocked, compact, onSt
         hapticTap()
         if (to !== null) onStep(stepper, to)
       }}
-      hitSlop={compact ? COMPACT_HIT_SLOP : undefined}
       accessibilityRole="button"
       accessibilityLabel={t(direction === 'minus' ? 'v2.deviceRow.decrease' : 'v2.deviceRow.increase', { device: name })}
       accessibilityState={{ disabled }}
       testID={`device-row-stepper-${direction}-${deviceId}`}
-      style={[compact ? styles.stepCompact : styles.step, disabled ? styles.stepOff : null]}
+      style={[
+        compact ? [styles.stepCompact, direction === 'minus' ? styles.stepReachLeft : styles.stepReachRight] : styles.step,
+        disabled ? styles.stepOff : null,
+      ]}
     >
       <Glyph size={ICON.md} color={colors.foreground} />
     </Pressable>
@@ -192,14 +223,35 @@ const styles = StyleSheet.create({
     paddingHorizontal: ACTION_PAD,
     borderRadius: RADIUS.lg,
   },
-  buttonCompact: { width: COMPACT_ACTION, height: COMPACT_ACTION, alignItems: 'center', justifyContent: 'center' },
-  roundCompact: { borderRadius: COMPACT_RADIUS },
-  group: { flexDirection: 'row', borderRadius: COMPACT_RADIUS },
+  touchCompact: {
+    width: COMPACT_ACTION,
+    height: COMPACT_TOUCH_HEIGHT,
+    marginVertical: -COMPACT_TOUCH_OVERHANG,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  boxCompact: {
+    width: COMPACT_ACTION,
+    height: COMPACT_ACTION,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: COMPACT_RADIUS,
+  },
+  group: { flexDirection: 'row', alignItems: 'center', height: COMPACT_ACTION, borderRadius: COMPACT_RADIUS },
   label: { fontSize: TYPOGRAPHY.size.sm, fontWeight: TYPOGRAPHY.weight.medium },
   valueCompact: { minWidth: COMPACT_VALUE_MIN_WIDTH, textAlign: 'center' },
   stepper: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: RADIUS.lg },
   stepperCompact: { minHeight: COMPACT_ACTION, flexDirection: 'row', alignItems: 'center', borderRadius: COMPACT_RADIUS },
   step: { width: STEP_WIDTH, height: ACTION_HEIGHT, alignItems: 'center', justifyContent: 'center' },
-  stepCompact: { width: COMPACT_STEP_WIDTH, height: COMPACT_ACTION, alignItems: 'center', justifyContent: 'center' },
+  stepCompact: {
+    width: COMPACT_STEP_WIDTH + COMPACT_STEP_REACH,
+    height: COMPACT_TOUCH_HEIGHT,
+    marginVertical: -COMPACT_TOUCH_OVERHANG,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  // The reach is padding, so the glyph stays in the middle of the 28 pt it had, and a margin takes it back.
+  stepReachLeft: { marginLeft: -COMPACT_STEP_REACH, paddingLeft: COMPACT_STEP_REACH },
+  stepReachRight: { marginRight: -COMPACT_STEP_REACH, paddingRight: COMPACT_STEP_REACH },
   stepOff: { opacity: DISABLED_OPACITY },
 })

@@ -237,11 +237,20 @@ export interface LevelsClientOptions {
   /** What readValues does: answer (default), never answer, or reject. */
   readonly readings?: "ok" | "hang" | "reject";
   /** What run / runControl answer. */
-  readonly runResult?: "ok" | "refused" | "pending" | "throw";
+  readonly runResult?: "ok" | "refused" | "pending" | "throw" | "hang";
 }
 
-function runAnswer(result: LevelsClientOptions["runResult"]): { status: string; tile: null; pending: boolean; reason?: string } {
+interface RunAnswer {
+  readonly status: string;
+  readonly tile: null;
+  readonly pending: boolean;
+  readonly reason?: string;
+}
+
+function runAnswer(result: LevelsClientOptions["runResult"]): RunAnswer | Promise<RunAnswer> {
   if (result === "throw") throw new Error("socket hang up");
+  // A send the hub has not answered yet: the row stays in its pending look.
+  if (result === "hang") return new Promise(() => undefined);
   if (result === "refused") return { status: "refused", reason: "stale", tile: null, pending: false };
   return { status: "ok", tile: null, pending: result === "pending" };
 }

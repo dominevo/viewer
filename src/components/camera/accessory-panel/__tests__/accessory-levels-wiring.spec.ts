@@ -16,7 +16,7 @@ import { useCameraPrefsStore } from '../../../../store/camera-prefs-store.js'
 import { hubCalls } from '../../../../testing/hub-stub.js'
 import { mountScreen } from '../../../../testing/mount.js'
 import { routerCalls } from '../../../../testing/native-stubs/expo-router.js'
-import { measureRowLists } from '../../../../testing/row-list-layout.js'
+import { measureRowLists, ROW_LIST_PHONE } from '../../../../testing/row-list-layout.js'
 import { AccessoryDeviceList } from '../AccessoryDeviceList.js'
 
 vi.mock('../../../../device-levels/level-retry.js', () => ({ LEVEL_RETRY: { retry: 1, retryDelay: () => 1 } }))
@@ -97,6 +97,37 @@ describe('the Devices panel in view mode', () => {
     mountScreen(panel(levels(), { editing: true }), { hub: HUB })
     await screen.findByLabelText('Rename Faretto')
     expect(screen.queryByTestId('device-row-900')).toBeNull()
+  })
+
+  it('draws the one-line row at a phone\'s width', async () => {
+    mountScreen(panel(levels()), { hub: HUB })
+    await measureRowLists(ROW_LIST_PHONE)
+    const row = await screen.findByTestId('device-row-900')
+    // One line: the actions sit in the row itself, beside the text, with no words on the button.
+    expect(screen.getByTestId('device-row-actions-900').parentElement).toBe(row)
+    expect(screen.getByTestId('device-row-open-900').parentElement).toBe(row)
+    expect(screen.getByTestId('device-row-actions-900').textContent).toBe('')
+    expect(screen.getByTestId('device-row-name-900').textContent).toBe('Faretto')
+  })
+
+  it('comes back from Edit drawn at the width it had, without waiting for a new measure', async () => {
+    const flip: { toggle: () => void } = { toggle: () => undefined }
+    const hub = levels()
+    function Host(): React.ReactElement {
+      const [editing, setEditing] = React.useState(false)
+      flip.toggle = () => setEditing((now) => !now)
+      return panel(hub, { editing })
+    }
+    mountScreen(React.createElement(Host), { hub: HUB })
+    await measureRowLists(ROW_LIST_PHONE)
+    await screen.findByTestId('device-row-900')
+    act(() => flip.toggle())
+    await screen.findByLabelText('Rename Faretto')
+    expect(screen.queryByTestId('device-row-list')).toBeNull()
+    act(() => flip.toggle())
+    // jsdom delivers no layout: the row is there only because the host remembered the width, and it is the same Row.
+    await screen.findByTestId('device-row-900')
+    expect(screen.getByTestId('device-row-actions-900').textContent).toBe('')
   })
 
   it('does not ask the present rows\' model for a device whose first designs answer is pending', async () => {

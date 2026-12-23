@@ -27,7 +27,7 @@
  * an empty one — D315), then the empty sentence, which in edit mode carries
  * the "+" so a camera with nothing linked is exactly where adding starts.
  */
-import React, { useCallback, useState } from 'react'
+import React, { useCallback, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { useRouter } from 'expo-router'
@@ -82,6 +82,9 @@ export function AccessoryDeviceList({
   const levels = useLevelData(editing ? NO_IDS : rows.map((r) => r.device.id))
   const fallbackIds = editing ? NO_IDS : rows.filter((r) => levels.stateOf(r.device.id) === 'legacy').map((r) => r.device.id)
   const rowModels = useHeroRowModels(fallbackIds, canActuate)
+  // Edit unmounts the Row list and Done mounts it again: it comes back at the width it had, drawn at once, so the
+  // sheet around it never sees an empty list for a frame (and keeps its scroll offset).
+  const rowListWidth = useRef<number | null>(null)
   const [adding, setAdding] = useState(false)
   const [iconTarget, setIconTarget] = useState<IconTarget | null>(null)
 
@@ -204,6 +207,7 @@ export function AccessoryDeviceList({
         <DeviceRowList
           items={rows.map((row): LevelListItem => itemOf(row))}
           data={levels}
+          widthMemory={rowListWidth}
           renderFallback={(item) => {
             const index = rows.findIndex((r) => r.device.id === item.deviceId)
             const row = rows[index]

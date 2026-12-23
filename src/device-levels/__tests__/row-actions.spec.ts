@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import '../../app/i18n.js'
 import { ARM_WINDOW_MS } from '../../hero/tile-press.js'
+import { deliverLayoutTo } from '../../testing/layout-control.js'
 import { BLIND_ID, DOOR_ID, designOf, FIXTURE_DESIGNS, FIXTURE_TILES, KITCHEN_ID } from '../fixtures/row-fixtures.js'
 import type { LevelListItem } from '../DeviceRowList.js'
 import {
@@ -245,6 +246,107 @@ describe('the compact row (one column)', () => {
     fireEvent.click(nodeOf(`device-row-stepper-plus-${LIGHT_ID}`))
     await waitFor(() => expect(hub.calls.runs).toHaveLength(1))
     expect(hub.calls.runs[0]).toMatchObject({ value: 70 })
+  })
+
+  const px = (testId: string, property: 'height' | 'width' | 'minHeight'): string => getComputedStyle(nodeOf(testId))[property]
+  const opacityOf = (testId: string): string => getComputedStyle(nodeOf(testId)).opacity
+
+  it('gives every control a 44 pt tall touch area around its 36 pt painted box', async () => {
+    await drawn(LIGHT_ID)
+    expect(px(`device-row-action-${LIGHT_ID}-turnOff`, 'height')).toBe('44px')
+    expect(px(`device-row-action-${LIGHT_ID}-turnOff`, 'width')).toBe('36px')
+    expect(px(`device-row-action-box-${LIGHT_ID}-turnOff`, 'height')).toBe('36px')
+    expect(px(`device-row-action-box-${LIGHT_ID}-turnOff`, 'width')).toBe('36px')
+    expect(px(`device-row-stepper-${LIGHT_ID}`, 'minHeight')).toBe('36px')
+    for (const direction of ['minus', 'plus']) {
+      // 28 pt painted, widened by half the gap to the neighbour on its outer side.
+      expect(px(`device-row-stepper-${direction}-${LIGHT_ID}`, 'height')).toBe('44px')
+      expect(px(`device-row-stepper-${direction}-${LIGHT_ID}`, 'width')).toBe('31px')
+    }
+    cleanup()
+    await drawn(COVER_ID)
+    expect(px(`device-row-action-${COVER_ID}-primary.cover.stop`, 'height')).toBe('44px')
+    expect(px(`device-row-action-group-${COVER_ID}`, 'height')).toBe('36px')
+  })
+
+  it('dims the stepper and the button while a send is on its way, and takes no second tap', async () => {
+    const hub = mount([phoneItem(LIGHT_ID)], { ...phone, runResult: 'hang' }, PHONE_LIST)
+    await screen.findByTestId(`device-row-${LIGHT_ID}`)
+    const button = `device-row-action-${LIGHT_ID}-turnOff`
+    expect(opacityOf(`device-row-action-box-${LIGHT_ID}-turnOff`)).toBe('1')
+    fireEvent.click(nodeOf(button))
+    await waitFor(() => expect(opacityOf(`device-row-action-box-${LIGHT_ID}-turnOff`)).toBe('0.6'))
+    expect(opacityOf(`device-row-stepper-${LIGHT_ID}`)).toBe('0.6')
+    expect(nodeOf(button).getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(nodeOf(button))
+    fireEvent.click(nodeOf(`device-row-stepper-plus-${LIGHT_ID}`))
+    expect(hub.calls.runs).toHaveLength(1)
+  })
+
+  it('dims the joined group as one while a cover command is on its way', async () => {
+    const hub = mount([phoneItem(COVER_ID)], { ...phone, runResult: 'hang' }, PHONE_LIST)
+    await screen.findByTestId(`device-row-${COVER_ID}`)
+    fireEvent.click(nodeOf(`device-row-action-${COVER_ID}-primary.cover.stop`))
+    await waitFor(() => expect(opacityOf(`device-row-action-group-${COVER_ID}`)).toBe('0.6'))
+    fireEvent.click(nodeOf(`device-row-action-${COVER_ID}-primary.cover.open`))
+    expect(hub.calls.controls).toHaveLength(1)
+  })
+
+  it('says the failure where the state was', async () => {
+    mount([phoneItem(LIGHT_ID)], { ...phone, runResult: 'refused' }, PHONE_LIST)
+    await screen.findByTestId(`device-row-${LIGHT_ID}`)
+    fireEvent.click(nodeOf(`device-row-action-${LIGHT_ID}-turnOff`))
+    await waitFor(() => expect(nodeOf(`device-row-state-${LIGHT_ID}`).textContent).toBe('Could not send the command'))
+  })
+
+  it('forgets "tap again" after 3 s and reads the state again', async () => {
+    mount([phoneItem(LOCK_ID)], phone, PHONE_LIST)
+    await screen.findByTestId(`device-row-${LOCK_ID}`)
+    const state = `device-row-state-${LOCK_ID}`
+    vi.useFakeTimers()
+    fireEvent.click(nodeOf(`device-row-action-${LOCK_ID}-unlock`))
+    act(() => void vi.advanceTimersByTime(ARM_WINDOW_MS - 1))
+    expect(nodeOf(state).textContent).toBe('Tap again to unlock')
+    act(() => void vi.advanceTimersByTime(2))
+    expect(nodeOf(state).textContent).toBe('Chiusa a chiave')
+  })
+
+  it('stops the stepper at its ends: no minus at the minimum, no plus at the maximum', async () => {
+    const disabled = (direction: string, id: number): string | null => nodeOf(`device-row-stepper-${direction}-${id}`).getAttribute('aria-disabled')
+    const light = PHONE_TILES[LIGHT_ID]!
+    const withLevel = (value: number): typeof PHONE_TILES => ({
+      ...PHONE_TILES,
+      [LIGHT_ID]: { ...light, secondary: light.secondary.map((s) => (s.type === 'level' ? { ...s, value } : s)) },
+    })
+    const low = mount([phoneItem(LIGHT_ID)], { designs: PHONE_DESIGNS, tiles: withLevel(0) }, PHONE_LIST)
+    await screen.findByTestId(`device-row-${LIGHT_ID}`)
+    expect(disabled('minus', LIGHT_ID)).toBe('true')
+    expect(disabled('plus', LIGHT_ID)).not.toBe('true')
+    fireEvent.click(nodeOf(`device-row-stepper-minus-${LIGHT_ID}`))
+    expect(low.calls.runs).toHaveLength(0)
+    cleanup()
+    const high = mount([phoneItem(LIGHT_ID)], { designs: PHONE_DESIGNS, tiles: withLevel(100) }, PHONE_LIST)
+    await screen.findByTestId(`device-row-${LIGHT_ID}`)
+    expect(disabled('plus', LIGHT_ID)).toBe('true')
+    expect(disabled('minus', LIGHT_ID)).not.toBe('true')
+    fireEvent.click(nodeOf(`device-row-stepper-plus-${LIGHT_ID}`))
+    expect(high.calls.runs).toHaveLength(0)
+  })
+
+  it('drops "tap again" when the list narrows and the armed button is no longer drawn', async () => {
+    const GATE_ID = 231
+    const commands = [...COVER_COMMANDS, { key: 'primary.cover.vent', icon: 'wind', label: 'Vent' }]
+    const designs = { ...FIXTURE_DESIGNS, [GATE_ID]: designOf(GATE_ID, 'Gate', { commands }, { confirmKeys: ['primary.cover.vent'] }) }
+    const tiles = { ...FIXTURE_TILES, [GATE_ID]: FIXTURE_TILES[BLIND_ID]! }
+    mount([itemOf(GATE_ID, vi.fn())], { designs, tiles })
+    await screen.findByTestId(`device-row-${GATE_ID}`)
+    const state = (): string => nodeOf(`device-row-state-${GATE_ID}`).textContent ?? ''
+    const resting = state()
+    fireEvent.click(nodeOf(`device-row-action-${GATE_ID}-primary.cover.vent`))
+    expect(state()).not.toBe(resting)
+    deliverLayoutTo(nodeOf('device-row-list'), { width: PHONE_LIST, height: 300 })
+    await waitFor(() => expect(screen.queryByTestId(`device-row-action-${GATE_ID}-primary.cover.vent`)).toBeNull())
+    expect(state()).toBe(resting)
   })
 })
 

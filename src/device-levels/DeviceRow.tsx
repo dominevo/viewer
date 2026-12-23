@@ -9,7 +9,9 @@
  *
  * `compact` (a list of one column, a phone) draws the same content on one line: a smaller tile, the name with the
  * state always under it, and at the right the stepper and the buttons with their icon only. It keeps what
- * `compactRight` keeps of the hub's controls (the rest is on the device page) and grows with the text size.
+ * `compactRight` keeps of the hub's controls (the rest is on the device page) and grows with the text size. The
+ * buttons the hub marks as never dropped come first; the stepper is kept when they leave it room (it takes two of
+ * the three places), so a cover's three commands draw without their position stepper.
  *
  * An action that needs a confirmation arms on the first tap (the state text says "tap again", in the warning
  * colour) and runs on the second (`row-arm.ts`); one that needs an input, or runs locally, opens the device.
@@ -113,7 +115,11 @@ export const DeviceRow = memo(function DeviceRow({
     [],
   )
 
-  const armedAction = armedActionOf(arm, deviceId)
+  const kept = compact ? compactRight(view) : null
+  const drawnActions = kept === null ? view.actions : view.actions.filter((_, i) => kept.actions[i] === true)
+  // "Tap again" is said only beside the button it speaks of: a row narrowed to compact may no longer draw it.
+  const listArmed = armedActionOf(arm, deviceId)
+  const armedAction = drawnActions.some((a) => a.id === listArmed) ? listArmed : null
   const armed = armedAction === null ? null : t(armCaptionKey(armedAction === 'unlock' ? 'lock.unlock' : armedAction))
   const parts: readonly ShownPart[] =
     armed !== null
@@ -201,8 +207,7 @@ export const DeviceRow = memo(function DeviceRow({
     <RowMeasure deviceId={deviceId} name={view.name} parts={parts.map((p) => p.text)} strong={strong} actions={view.actions} onMeasure={measure} />
   )
 
-  if (compact) {
-    const kept = compactRight(view)
+  if (kept !== null) {
     return (
       <View style={[styles.cardCompact, cardColors]} testID={`device-row-${deviceId}`}>
         {tile}
@@ -220,7 +225,7 @@ export const DeviceRow = memo(function DeviceRow({
         <RowActions
           deviceId={deviceId}
           name={view.name}
-          actions={view.actions.filter((_, i) => kept.actions[i] === true)}
+          actions={drawnActions}
           stepper={kept.stepper ? view.stepper : null}
           labels={false}
           compact

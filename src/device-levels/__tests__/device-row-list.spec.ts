@@ -182,6 +182,27 @@ describe('density', () => {
     await screen.findByTestId(row)
   })
 
+  it('reads a width of 0 (a hidden panel) as not measured: it keeps the row it had, and draws none at first', async () => {
+    const zero = (): void => deliverLayoutTo(nodeOf('device-row-list'), { width: 0, height: 0 })
+    mount([itemOf(KITCHEN_ID, vi.fn())], {}, null)
+    await waitFor(() => expect(nodeOf('device-row-list')).toBeTruthy())
+    zero()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(screen.queryByTestId(row)).toBeNull()
+    deliverLayoutTo(nodeOf('device-row-list'), { width: WIDE_LIST, height: 300 })
+    await screen.findByTestId(row)
+    const twoLevel = classOf(row)
+    zero()
+    expect(classOf(row)).toBe(twoLevel)
+    expect(nodeOf(action).textContent).toBe('Off')
+    deliverLayoutTo(nodeOf('device-row-list'), { width: 390, height: 300 })
+    await waitFor(() => expect(classOf(row)).not.toBe(twoLevel))
+    const compact = classOf(row)
+    zero()
+    expect(classOf(row)).toBe(compact)
+    expect(nodeOf(action).textContent).toBe('')
+  })
+
   it('draws the placeholder at the height of the row it stands for', async () => {
     const pending = `device-row-pending-${KITCHEN_ID}`
     mount([itemOf(KITCHEN_ID, vi.fn())], { designsHang: true }, PHONE_LIST)

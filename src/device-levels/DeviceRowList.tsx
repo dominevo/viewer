@@ -34,10 +34,27 @@ export interface DeviceRowListProps {
   readonly data: LevelData
   /** The present row of a device the hub has no drawable design for (yet). */
   readonly renderFallback: (item: LevelListItem) => React.ReactNode
+  /**
+   * The host's memory of this list's width. A host that unmounts the list and mounts it again in the same place
+   * (Edit, then Done) passes one, so the list comes back drawn instead of empty for the frame its width takes.
+   */
+  readonly widthMemory?: RowListWidthMemory
 }
 
-export function DeviceRowList({ items, data, renderFallback }: DeviceRowListProps): React.JSX.Element {
-  const [width, setWidth] = useState<number | null>(null)
+export interface RowListWidthMemory {
+  current: number | null
+}
+
+export function DeviceRowList({ items, data, renderFallback, widthMemory }: DeviceRowListProps): React.JSX.Element {
+  const [width, setWidth] = useState<number | null>(() => widthMemory?.current ?? null)
+  // A width of 0 is a list that is not laid out (its panel hidden while a detail is open in place), not a narrow
+  // one: it is not a measure, and the list keeps the Row it had.
+  const onLayout = (event: LayoutChangeEvent): void => {
+    const measured = event.nativeEvent.layout.width
+    if (measured <= 0) return
+    if (widthMemory !== undefined) widthMemory.current = measured
+    setWidth(measured)
+  }
   const arm = useArmedConfirm()
   const density = rowDensity(width)
   const cell = width === null || listColumns(width) === 1 ? styles.full : { width: (width - ROW_LIST_GAP) / 2 }
@@ -46,7 +63,7 @@ export function DeviceRowList({ items, data, renderFallback }: DeviceRowListProp
   const drawn = density === null ? [] : items
   return (
     <ListArmContext.Provider value={arm}>
-      <View style={styles.list} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)} testID="device-row-list">
+      <View style={styles.list} onLayout={onLayout} testID="device-row-list">
         {drawn.map((item) => {
           const state = data.stateOf(item.deviceId)
           const row = state === 'ready' ? data.rowOf(item.deviceId) : null
