@@ -16,6 +16,8 @@
  *   timer is set leaves that wait unbounded): a run that has not settled within `AI_RUN_TIMEOUT_MS` is ended
  *   as `error` and its engine told to stop; an engine told to stop that has not settled within
  *   `AI_ENGINE_SETTLE_TIMEOUT_MS` is given to the next run. Every timer is cleared when what it bounds settles.
+ *   A CHAT is ended the same way, by two bounds: `AI_RUN_TIMEOUT_MS` without a piece of the answer (a text or a
+ *   phase of the model's work, never a mere sign of life), and `AI_CHAT_CEILING_MS` for all of it.
  * - The input is measured before the engine is called (`too-long`, with the limits), and the output the app asks
  *   for is reduced to the engine's own limit. An output limit that is not a positive number is `error`.
  * - A translation is all or nothing. A structured answer is checked on every engine by the injected validator: its
@@ -40,6 +42,7 @@ import type {
   AiDone,
   AiFailure,
   AiGenerateInput,
+  AiReach,
   AiRequirement,
   AiRun,
   AiStreamInput,
@@ -187,6 +190,7 @@ export function createAiRunner<TSchema>(deps: AiRunnerDeps<TSchema>): AiRunner<T
     let engineDone = false
     /** Stop the bound on the run, and the bound on the engine's settling after it was told to stop. */
     let clearRunBound: AiTimerClear = noop
+    let clearCeiling: AiTimerClear = noop
     let clearFreeBound: AiTimerClear = noop
     let resolve: (outcome: AiDone<T> | AiFailure) => void = noop
     const result = new Promise<AiDone<T> | AiFailure>((settled) => {
@@ -216,12 +220,14 @@ export function createAiRunner<TSchema>(deps: AiRunnerDeps<TSchema>): AiRunner<T
         event('engine-freed-unsettled', null)
       }, AI_ENGINE_SETTLE_TIMEOUT_MS)
     }
-    const settle = (outcome: AiDone<T> | AiFailure, outputChars: number, detail: string | null): void => {
+    /** `reach`: where the text went. The choice's, unless the engine said another with its answer. */
+    const settle = (outcome: AiDone<T> | AiFailure, outputChars: number, detail: string | null, reach: AiReach = chosen.reach): void => {
       if (!open) return
       open = false
       clearRunBound()
+      clearCeiling()
       live = live.filter((other) => other !== cancel)
-      say(outcome.status, chosen, outputChars, detail)
+      say(outcome.status, { ...chosen, reach }, outputChars, detail)
       resolve(outcome)
     }
     const fail = (failure: AiFailure): void => settle(failure, 0, aiFailureDetail(failure))
@@ -239,9 +245,23 @@ export function createAiRunner<TSchema>(deps: AiRunnerDeps<TSchema>): AiRunner<T
     }
     live = [...live, cancel]
 
+    const timedOut = (): void => {
+      if (!isOpen()) return
+      settle(ERROR, 0, AI_RUN_TIMED_OUT)
+      abandon()
+    }
+    const bound = (): void => {
+      clearRunBound()
+      clearRunBound = timers.set(timedOut, AI_RUN_TIMEOUT_MS)
+    }
+    /** A piece of the answer came. Before the launch is over there is no wait to start again: it starts below. */
+    const heard = (): void => {
+      if (plan.ceilingMs !== undefined && launched && isOpen()) bound()
+    }
+
     let answered: Promise<unknown>
     try {
-      engineRun = plan.launch(engine, chosen, isOpen)
+      engineRun = plan.launch(engine, chosen, isOpen, heard)
       if (engineRun === null || typeof field(field(engineRun, 'result'), 'then') !== 'function') return neverRan()
       // `Promise.resolve` takes a broken thenable too: one whose `then` throws becomes a rejection.
       answered = Promise.resolve(engineRun.result)
@@ -251,11 +271,8 @@ export function createAiRunner<TSchema>(deps: AiRunnerDeps<TSchema>): AiRunner<T
     launched = true
     if (!isOpen()) abandon()
     else {
-      clearRunBound = timers.set(() => {
-        if (!isOpen()) return
-        settle(ERROR, 0, AI_RUN_TIMED_OUT)
-        abandon()
-      }, AI_RUN_TIMEOUT_MS)
+      bound()
+      if (plan.ceilingMs !== undefined) clearCeiling = timers.set(timedOut, plan.ceilingMs)
     }
 
     const onAnswer = (outcome: unknown): void => {
@@ -270,7 +287,8 @@ export function createAiRunner<TSchema>(deps: AiRunnerDeps<TSchema>): AiRunner<T
         if (field(outcome, 'status') !== 'done') return fail(parseAiFailure(outcome, chosen.limits))
         const checked = plan.check(field(outcome, 'value'), chosen)
         if (!checked.ok) return fail(checked.failure)
-        settle({ status: 'done', reach: chosen.reach, ...checked.value }, checked.outputChars, null)
+        const reach = checked.reach ?? chosen.reach
+        settle({ status: 'done', reach, ...checked.value }, checked.outputChars, null, reach)
       } catch {
         fail(ERROR)
       }

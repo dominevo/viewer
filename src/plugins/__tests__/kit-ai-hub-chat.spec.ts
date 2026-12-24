@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest'
 
 import type { AiEngineChatRequest, AiEngineChatTurn, AiHubChat } from '../kit-ai-engine.js'
-import { AI_HUB_CHAT_SILENCE_MS, runHubChat, type AiChatPhotoSource, type HubChatEnd } from '../kit-ai-hub-chat.js'
+import { AI_HUB_CHAT_SILENCE_MS, runHubChat, type AiChatPhotoSource, type HubChatEnd, type HubChatReply } from '../kit-ai-hub-chat.js'
+import { HUB_CHAT_LINE_BYTES } from '../kit-ai-hub-chat-wire.js'
 import { AI_HUB_BOUNDS } from '../kit-ai-hub-wire.js'
 import { fakeAiTimers } from './kit-ai-fake-timers.js'
 import { LIMITS, PHOTO_GRANT, TEXT_GRANT, flush, hubChat } from './kit-ai-fakes.js'
@@ -28,6 +29,8 @@ async function started({ request = {}, offer = hubChat(), photos = ALBUM }: Opti
   const hub = fakeHubCalls()
   const time = fakeAiTimers()
   const seen: string[] = []
+  /** One entry per `onHeard`: how many texts had been shown by then. */
+  const phases: number[] = []
   const run = runHubChat(
     { send: (body, signal) => hub.calls.chat(CLIENT, body, signal), photos, timers: time.timers },
     'run-1',
@@ -39,6 +42,7 @@ async function started({ request = {}, offer = hubChat(), photos = ALBUM }: Opti
       reach: 'hub-local',
       agreed: { text: TEXT_GRANT, images: PHOTO_GRANT },
       onText: (text) => void seen.push(text),
+      onHeard: () => void phases.push(seen.length),
       ...request,
     },
     offer,
@@ -49,7 +53,7 @@ async function started({ request = {}, offer = hubChat(), photos = ALBUM }: Opti
     if (only === undefined) throw new Error('nothing was sent')
     return only
   }
-  return { hub, time, seen, run, sent }
+  return { hub, time, seen, phases, run, sent }
 }
 
 /** How a run ends that must not have been sent. */
@@ -73,8 +77,30 @@ describe('the answer', () => {
     sent().write({ type: 'citation', of: 'a later hub' })
     sent().write({ type: 'text', delta: 't' })
     sent().write({ ...DONE_LINE, truncated: true })
-    expect(await run.result).toEqual({ outcome: { status: 'done', value: { text: 'Gut', truncated: true } }, moved: null })
+    expect(await run.result).toEqual({ outcome: { status: 'done', value: { text: 'Gut', truncated: true, reach: 'hub-local' } }, moved: null })
     expect(seen).toEqual(['Gu', 'Gut'])
+  })
+
+  it('tells of each phase of the model’s work, and never of a mere sign of life', async () => {
+    const { run, sent, phases } = await started()
+    sent().begin()
+    sent().write({ type: 'phase', phase: 'thinking' })
+    for (const nothing of [{ type: 'ping' }, '\n', { type: 'citation' }, { type: 'text', delta: '' }]) sent().write(nothing)
+    sent().write({ type: 'text', delta: 'Gut' })
+    sent().write({ type: 'phase', phase: 'writing' })
+    await flush()
+    expect(phases).toEqual([0, 1])
+    sent().write(DONE_LINE)
+    await run.result
+    expect(phases).toEqual([0, 1])
+  })
+
+  it('says which of the two destinations it really used', async () => {
+    const agreed = { text: TEXT_GRANT, images: { ...PHOTO_GRANT, reach: 'hub-cloud' } } as const
+    const { run, sent } = await started({ request: { agreed, turns: [person('Was', ['a'])], reach: 'hub-cloud' } })
+    sent().begin()
+    sent().write(DONE_LINE)
+    expect((await run.result).outcome).toMatchObject({ value: { reach: 'hub-local' } })
   })
 
   it('may arrive cut inside a character, and end without a line end', async () => {
@@ -83,7 +109,7 @@ describe('the answer', () => {
     sent().begin()
     for (const byte of all) sent().write(new Uint8Array([byte]))
     sent().close()
-    expect((await run.result).outcome).toEqual({ status: 'done', value: { text: 'Grüße 🏠', truncated: false } })
+    expect((await run.result).outcome).toEqual({ status: 'done', value: { text: 'Grüße 🏠', truncated: false, reach: 'hub-local' } })
     expect(seen).toEqual(['Grüße 🏠'])
   })
 
@@ -113,6 +139,17 @@ describe('the answer', () => {
       sent().write(line)
       expect((await run.result).outcome).toEqual({ status: 'error' })
     }
+  })
+
+  it('is an error when a line is longer than any of the hub’s, and the rest is not read', async () => {
+    const { run, sent, seen } = await started()
+    sent().begin()
+    sent().write(new Uint8Array(HUB_CHAT_LINE_BYTES + 1).fill(0x61))
+    sent().write(`\n${JSON.stringify({ type: 'text', delta: 'late' })}\n${JSON.stringify(DONE_LINE)}\n`)
+    expect((await run.result).outcome).toEqual({ status: 'error' })
+    expect(sent().signal.aborted).toBe(true)
+    await flush()
+    expect(seen).toEqual([])
   })
 
   it('says nothing more once it ended, and the request is closed', async () => {
@@ -182,6 +219,32 @@ describe('a stop', () => {
     }
   })
 
+  it('before an answer that begins all the same: it is not read, and no timer is left', async () => {
+    const time = fakeAiTimers()
+    let answer: (reply: HubChatReply) => void = () => undefined
+    let reads = 0
+    const reply: HubChatReply = {
+      status: 200,
+      read: async () => {
+        reads += 1
+        return null
+      },
+    }
+    const run = runHubChat(
+      { send: () => new Promise((resolve) => void (answer = resolve)), photos: null, timers: time.timers },
+      'run-1',
+      { instructions: null, turns: [person('Hallo')], languages: ['de'], maxOutputChars: 40, reach: 'hub-local', agreed: { text: TEXT_GRANT, images: null }, onText: () => undefined, onHeard: () => undefined },
+      hubChat(),
+    )
+    await flush()
+    run.cancel()
+    answer(reply)
+    await flush()
+    expect((await run.result).outcome).toEqual({ status: 'cancelled' })
+    expect(reads).toBe(0)
+    expect(time.pending()).toBe(0)
+  })
+
   it('while the photos are read sends nothing', async () => {
     let give: (bytes: Uint8Array) => void = () => undefined
     const slow: AiChatPhotoSource = { bytes: () => new Promise((resolve) => void (give = resolve)) }
@@ -196,7 +259,7 @@ describe('a stop', () => {
 
 describe('where it goes', () => {
   const CLOUD = { ...PHOTO_GRANT, reach: 'hub-cloud' } as const
-  const offer = hubChat({ images: { destination: CLOUD, ability: { maxPerRun: 2, maxBytes: 1000 }, maxTotalBytes: 1500 } })
+  const offer = hubChat({ images: { destination: { ...CLOUD, provider: null }, ability: { maxPerRun: 2, maxBytes: 1000 }, maxTotalBytes: 1500 } })
 
   it('a photo takes it to the destination for photos, wherever in the conversation it is; without one, to the text’s', async () => {
     const agreed = { text: TEXT_GRANT, images: CLOUD }
@@ -254,7 +317,7 @@ describe('a refusal of the hub', () => {
     const text = await started()
     text.sent().begin()
     text.sent().write({ type: 'error', ...MOVED })
-    expect(await text.run.result).toEqual({ outcome: { status: 'consent-needed', reach: 'hub-cloud' }, moved: { destinationId: 'model-n', reach: 'hub-cloud', images: false } })
+    expect(await text.run.result).toEqual({ outcome: { status: 'consent-needed', reach: 'hub-cloud' }, moved: { destinationId: 'model-n', reach: 'hub-cloud', images: false, provider: 'Online' } })
     const photo = await started({ request: { turns: [person('Was', ['a'])] } })
     photo.sent().begin(403)
     photo.sent().write(JSON.stringify(MOVED))
@@ -270,6 +333,37 @@ describe('a refusal of the hub', () => {
       await flush()
       sent()[end]()
       expect((await run.result).outcome).toEqual({ status: 'unavailable', reason: 'hub-not-permitted' })
+    }
+  })
+
+  it('is not read past the longest the hub could write, however short its lines: the status speaks', async () => {
+    const { run, sent } = await started()
+    sent().begin(403)
+    // Together a JSON that says `busy`, in short lines, longer than any body of the hub.
+    sent().write('{"failure":"busy","x":[')
+    const lines = new TextEncoder().encode(`${'1,'.repeat(500)}\n`.repeat(300))
+    for (let sentBytes = 0; sentBytes <= HUB_CHAT_LINE_BYTES * 2; sentBytes += lines.byteLength) sent().write(lines)
+    sent().write('1]}')
+    sent().close()
+    expect((await run.result).outcome).toEqual({ status: 'unavailable', reason: 'hub-not-permitted' })
+  })
+
+  it('401 is a sign-in to renew whatever its body says, 403 is what this person may not do; nothing is sent again', async () => {
+    const answered = async (status: number, body: string) => {
+      const { run, sent, hub } = await started()
+      sent().begin(status)
+      sent().write(body)
+      sent().close()
+      const { outcome } = await run.result
+      await flush()
+      expect(hub.chat).toHaveLength(1)
+      expect(sent().signal.aborted).toBe(true)
+      return outcome
+    }
+    const said = JSON.stringify({ failure: 'hub-not-permitted' })
+    for (const body of ['', said]) {
+      expect(await answered(401, body)).toEqual({ status: 'unavailable', reason: 'hub-session-renewing' })
+      expect(await answered(403, body)).toEqual({ status: 'unavailable', reason: 'hub-not-permitted' })
     }
   })
 

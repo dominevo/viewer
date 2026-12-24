@@ -142,8 +142,8 @@ export function useKitAiPerson(shell: AiShell<KitAiSchema> = kitAiShell()): stri
   const serverUrl = system?.serverUrl ?? server?.serverUrl ?? null
   // Before the link: an engine told of a hub can already be asked for a chat. A renewed token changes only this.
   useEffect(() => {
-    const known = assistantPageOffered() && isAiHubClient(client) && serverUrl !== null
-    aiHubAccess.set(known ? { client, serverUrl, token } : null)
+    if (!assistantPageOffered() || !isAiHubClient(client) || serverUrl === null) return undefined
+    return aiHubAccess.hold({ client, serverUrl, token })
   }, [client, serverUrl, token])
   useEffect(() => aiHubLink.set(aiHubLinkOf({ offered: assistantPageOffered(), state, client, person })), [state, client, person])
   return person

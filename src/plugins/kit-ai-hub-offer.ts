@@ -4,7 +4,7 @@
  * A hub without the field is an older one and serves no chat. An offer that is not of this shape is taken the same
  * way, and the rest of that hub still works.
  */
-import type { AiChatGrant } from './kit-ai-consent.js'
+import type { AiChatDestination } from './kit-ai-consent.js'
 import type { AiHubChat, AiHubReach } from './kit-ai-engine.js'
 import { field } from './kit-ai-parse.js'
 import type { AiLimits } from './kit-ai-types.js'
@@ -16,11 +16,21 @@ export const isAiHubReach = (value: unknown): value is AiHubReach => value === '
 
 const atLeastOne = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 1
 
+/** A longer word is not the name of a kind of provider, and would push the rest of the sheet away. */
+const PROVIDER_CHARS = 40
+
+/** The kind of provider, as a person reads it on the sheet. `null` when there is none to show: the chat works without. */
+function parseProvider(value: unknown): string | null {
+  const provider = typeof value === 'string' ? value.trim() : ''
+  return provider !== '' && provider.length <= PROVIDER_CHARS && !/\p{Cc}/u.test(provider) ? provider : null
+}
+
 /** Where the hub would send a chat, with (`images`) or without photos. */
-export function parseDestination(value: unknown, images: boolean): AiChatGrant | null {
+export function parseDestination(value: unknown, images: boolean): AiChatDestination | null {
   const reach = field(value, 'reach')
   const destinationId = field(value, 'destinationId')
-  return isAiHubReach(reach) && typeof destinationId === 'string' && destinationId !== '' ? { destinationId, reach, images } : null
+  if (!isAiHubReach(reach) || typeof destinationId !== 'string' || destinationId === '') return null
+  return { destinationId, reach, images, provider: parseProvider(field(value, 'provider')) }
 }
 
 /** `null` for a hub that takes no photos, whatever its reason, and for an offer this build cannot use. */

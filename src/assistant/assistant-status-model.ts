@@ -52,6 +52,8 @@ export function assistantStateKey(row: AssistantStatusRow, availability: AiAvail
           return 'v2.assistant.state.hubNotConfigured'
         case 'hub-not-permitted':
           return 'v2.assistant.state.hubNotPermitted'
+        case 'hub-session-renewing':
+          return 'v2.assistant.state.hubSessionRenewing'
         case 'hub-unreachable':
           return 'v2.assistant.state.hubUnreachable'
         case 'images-not-supported':

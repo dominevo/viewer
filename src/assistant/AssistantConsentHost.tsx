@@ -40,6 +40,7 @@ export function AssistantConsentHost(): React.JSX.Element | null {
       visible={request !== null}
       reach={drawn.reach}
       photos={drawn.photos}
+      provider={drawn.provider}
       engineChoice={drawn.engineChoice}
       onAnswer={(answer) => shell.answerSheet(drawn.id, answer)}
       testID="assistant-consent"

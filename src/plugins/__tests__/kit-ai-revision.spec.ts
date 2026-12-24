@@ -3,7 +3,7 @@ import type { AiShellFacts } from '../kit-ai-choice.js'
 import type { AiConsentItem } from '../kit-ai-consent.js'
 import type { AiEngineSnapshot, AiHubChat, AiHubEngineStatus } from '../kit-ai-engine.js'
 import { advanceAiRevision, AI_REVISION_START, aiFactsSignature } from '../kit-ai-revision.js'
-import { CAPABILITIES, EYES, LIMITS, PHOTO_GRANT, TEXT_GRANT, deviceReady, hubChat, hubReady, languages } from './kit-ai-fakes.js'
+import { CAPABILITIES, EYES, LIMITS, PHOTO_DESTINATION, PHOTO_GRANT, TEXT_DESTINATION, TEXT_GRANT, deviceReady, hubChat, hubReady, languages } from './kit-ai-fakes.js'
 
 const DOWNLOADING: AiEngineSnapshot = { id: 'device-model', place: 'device', tasks: ['generate'], status: { state: 'preparing' } }
 const hub = (status: AiHubEngineStatus): AiEngineSnapshot => ({ id: 'hub', place: 'hub', tasks: ['generate', 'translate'], status })
@@ -15,10 +15,12 @@ const CHATS: readonly AiHubChat[] = [
   hubChat({ images: null }),
   hubChat({ maxTurns: 39 }),
   hubChat({ limits: { ...LIMITS, maxInputChars: 99 } }),
-  hubChat({ text: { ...TEXT_GRANT, destinationId: 'model-x' } }),
-  hubChat({ text: { ...TEXT_GRANT, reach: 'hub-cloud' } }),
-  hubChat({ images: { destination: { ...PHOTO_GRANT, destinationId: 'model-x' }, ability: EYES, maxTotalBytes: 1500 } }),
-  hubChat({ images: { destination: PHOTO_GRANT, ability: EYES, maxTotalBytes: 1501 } }),
+  hubChat({ text: { ...TEXT_DESTINATION, destinationId: 'model-x' } }),
+  hubChat({ text: { ...TEXT_DESTINATION, reach: 'hub-cloud' } }),
+  // Only what the sheet would show.
+  hubChat({ text: { ...TEXT_DESTINATION, provider: 'Online' } }),
+  hubChat({ images: { destination: { ...PHOTO_DESTINATION, destinationId: 'model-x' }, ability: EYES, maxTotalBytes: 1500 } }),
+  hubChat({ images: { destination: PHOTO_DESTINATION, ability: EYES, maxTotalBytes: 1501 } }),
 ]
 
 const base: AiShellFacts = {

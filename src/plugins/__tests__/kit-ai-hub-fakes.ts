@@ -195,6 +195,8 @@ export interface HubRig {
   readonly log: FakeAiLog
   /** How many times the engine said its status changed. */
   told(): number
+  /** How many times the engine asked for the sign-in to be renewed. */
+  renewals(): number
   /** Moves the engine's clock and its timers together. */
   pass(ms: number): void
   /** Subscribes, and says the person's choice lets a run go to the hub. */
@@ -217,6 +219,7 @@ export function hubRig(options: HubRigOptions = {}): HubRig {
   const log = fakeAiLog()
   let now = 1_000
   let told = 0
+  let renewals = 0
   let ids = options.ids ?? ['run-1', 'run-2', 'run-3']
   const engine = createAiHubEngine({
     link,
@@ -231,6 +234,9 @@ export function hubRig(options: HubRigOptions = {}): HubRig {
     },
     log: log.sink,
     photos: options.photos ?? null,
+    renewSession: () => {
+      renewals += 1
+    },
   })
   const start = (): void => {
     engine.subscribe(() => {
@@ -249,6 +255,7 @@ export function hubRig(options: HubRigOptions = {}): HubRig {
     time,
     log,
     told: () => told,
+    renewals: () => renewals,
     pass,
     start,
     async ready(answer = hubAvailable()) {

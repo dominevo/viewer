@@ -17,7 +17,7 @@
  *
  * A one-at-a-time engine's result must settle after a cancel too: the runner keeps the engine taken until it does.
  */
-import type { AiChatGrant } from './kit-ai-consent.js'
+import type { AiChatDestination, AiChatGrant } from './kit-ai-consent.js'
 import { field, isAiReach, isAiUnavailableReason, isImageAbility, parseAiLimits } from './kit-ai-parse.js'
 import type {
   AiCapabilities,
@@ -88,12 +88,12 @@ export interface AiHubChat {
   /** The most turns a request may have. */
   readonly maxTurns: number
   /** Where a chat without photos goes. */
-  readonly text: AiChatGrant
+  readonly text: AiChatDestination
   /** Where a chat with photos goes, and how many it takes. `null`: the hub cannot look at photos. */
   readonly images: AiHubChatPhotos | null
 }
 export interface AiHubChatPhotos {
-  readonly destination: AiChatGrant
+  readonly destination: AiChatDestination
   readonly ability: AiImageAbility
   /** The most bytes of all the photos of one request. */
   readonly maxTotalBytes: number
@@ -148,6 +148,16 @@ export interface AiEngineChatRequest {
   /** `null` for an engine on the device: nothing leaves it. */
   readonly agreed: AiChatAgreed | null
   readonly onText: (textSoFar: string) => void
+  /**
+   * The model is at work on this answer and has no new text to show. It keeps the run from being given up, so it is
+   * never called for a mere sign of life. An engine that cannot tell the two apart never calls it.
+   */
+  readonly onHeard: () => void
+}
+/** The answer to a chat. */
+export interface AiEngineChatResult extends AiTextResult {
+  /** Where the text really went, when the engine has more than one place for a chat. Absent: the reach of its status. */
+  readonly reach?: AiReach
 }
 
 export interface AiEngineDone<T> {
@@ -176,7 +186,7 @@ export interface AiTranslatorRuns {
 export interface AiChatRuns {
   /** `false`: this engine never takes photos, whatever its status. `true`: its ready status says how many. */
   readonly takesImages: boolean
-  chat(request: AiEngineChatRequest): AiEngineRun<AiTextResult>
+  chat(request: AiEngineChatRequest): AiEngineRun<AiEngineChatResult>
 }
 
 interface AiEngineRuns<TSchema> {
@@ -238,6 +248,8 @@ function wellFormedCapabilities(capabilities: unknown): boolean {
 
 function wellFormedDestination(destination: unknown, images: boolean): boolean {
   const reach = field(destination, 'reach')
+  const provider = field(destination, 'provider')
+  if (provider !== null && typeof provider !== 'string') return false
   return typeof field(destination, 'destinationId') === 'string' && isAiReach(reach) && reach !== 'device' && field(destination, 'images') === images
 }
 

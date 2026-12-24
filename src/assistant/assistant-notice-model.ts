@@ -84,6 +84,8 @@ export function assistantNoticeText(cause: AssistantNoticeCause, facts: Assistan
       return say(facts.hubChosen ? 'v2.assistant.notice.hubNotConfiguredHub' : 'v2.assistant.notice.hubNotConfigured')
     case 'hub-not-permitted':
       return say('v2.assistant.notice.hubNotPermitted')
+    case 'hub-session-renewing':
+      return say('v2.assistant.notice.hubSessionRenewing')
     case 'hub-unreachable':
       return say('v2.assistant.notice.hubUnreachable')
     case 'images-not-supported':

@@ -12,11 +12,14 @@
  * - THE ANSWER ends with a line that says so. One that stops without it is a broken connection: the run is
  *   `unavailable: hub-unreachable`, the text shown so far stays with the app, and nothing is ever sent again.
  * - The hub writes something every ten seconds. After `AI_HUB_CHAT_SILENCE_MS` without a byte the connection counts
- *   as broken. The time before the first byte is bounded by the runner (`AI_RUN_TIMEOUT_MS`).
+ *   as broken. A `ping` is such a byte and no more: how long the MODEL may take is the runner's to bound, before the
+ *   first byte and after it. A phase of its work is told on (`onHeard`), like its text, and a `ping` is not.
+ * - 401 is a sign-in that ran out, whatever the body says: the hub cannot know what somebody it does not recognise may
+ *   do. The run ends as `hub-session-renewing`; who has it renewed is `kit-ai-hub-engine.ts`.
  * - `cancel()` settles the run at once and closes the request; closing it is what stops the model on the hub.
  */
-import type { AiChatGrant } from './kit-ai-consent.js'
-import type { AiEngineChatRequest, AiEngineOutcome, AiHubChat } from './kit-ai-engine.js'
+import type { AiChatDestination, AiChatGrant } from './kit-ai-consent.js'
+import type { AiEngineChatRequest, AiEngineChatResult, AiEngineOutcome, AiHubChat } from './kit-ai-engine.js'
 import {
   hubChatBody,
   hubChatFailureOfStatus,
@@ -32,7 +35,7 @@ import { AI_HUB_BOUNDS, hubReachCovered, isHubLanguageTag } from './kit-ai-hub-w
 import { quietly } from './kit-ai-log.js'
 import { field } from './kit-ai-parse.js'
 import { promised, type AiTimerClear, type AiTimers } from './kit-ai-timers.js'
-import type { AiFailure, AiTextResult } from './kit-ai-types.js'
+import type { AiFailure } from './kit-ai-types.js'
 
 /** Three of the hub's signs of life missed in a row. */
 export const AI_HUB_CHAT_SILENCE_MS = 30_000
@@ -60,9 +63,9 @@ export interface HubChatDeps {
 }
 
 export interface HubChatEnd {
-  readonly outcome: AiEngineOutcome<AiTextResult>
+  readonly outcome: AiEngineOutcome<AiEngineChatResult>
   /** Where the hub says this chat would go now, when that is not what the person agreed to. */
-  readonly moved: AiChatGrant | null
+  readonly moved: AiChatDestination | null
 }
 
 export interface HubChatRun {
@@ -110,7 +113,7 @@ export function runHubChat(deps: HubChatDeps, requestId: string, request: AiEngi
   const result = new Promise<HubChatEnd>((done) => {
     resolve = done
   })
-  const end = (outcome: AiEngineOutcome<AiTextResult>, moved: AiChatGrant | null = null): void => {
+  const end = (outcome: AiEngineOutcome<AiEngineChatResult>, moved: AiChatDestination | null = null): void => {
     if (!open) return
     open = false
     clearSilence()
@@ -149,6 +152,8 @@ export function runHubChat(deps: HubChatDeps, requestId: string, request: AiEngi
     switch (said.kind) {
       case 'alive':
         return
+      case 'phase':
+        return quietly(request.onHeard)
       case 'text':
         if (said.delta === '') return
         soFar += said.delta
@@ -156,7 +161,7 @@ export function runHubChat(deps: HubChatDeps, requestId: string, request: AiEngi
         return
       case 'done':
         // A text that went further than the person accepted is not handed over as if nothing had happened.
-        return end(hubReachCovered(agreed.reach, said.reach) ? { status: 'done', value: { text: soFar, truncated: said.truncated } } : ERROR)
+        return end(hubReachCovered(agreed.reach, said.reach) ? { status: 'done', value: { text: soFar, truncated: said.truncated, reach: said.reach } } : ERROR)
       case 'failed':
         return end(said.failure, said.destination === null ? null : { ...said.destination, images: agreed.images })
     }
@@ -193,6 +198,7 @@ export function runHubChat(deps: HubChatDeps, requestId: string, request: AiEngi
       if (!isOpen()) return
       heard()
       if (reply.status === 200) return await follow(reply, agreed)
+      if (reply.status === 401) return end(hubChatFailureOfStatus(reply.status, offer.limits))
       const said = hubChatJson(await refusal(reply).catch(() => ''))
       if (field(said, 'failure') === undefined) end(hubChatFailureOfStatus(reply.status, offer.limits))
       else fail(said, agreed)

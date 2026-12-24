@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AiConsentItem } from '../kit-ai-consent.js'
 import type { AiChatInput, AiChatProgress, AiChatTurn } from '../kit-ai-types.js'
-import { LIMITS, PHOTO_GRANT, TEXT_GRANT, deviceReady, fakeDeviceEngine, fakeHubEngine, flush, hubChat, hubReady, pretend } from './kit-ai-fakes.js'
+import { EYES, LIMITS, PHOTO_DESTINATION, PHOTO_GRANT, TEXT_DESTINATION, TEXT_GRANT, deviceReady, fakeDeviceEngine, fakeHubEngine, flush, hubChat, hubReady, pretend } from './kit-ai-fakes.js'
 import { ALL_AGREED, GUT, rig, type RigOptions } from './kit-ai-run-rig.js'
 
 const person = (text: string, images?: readonly string[]): AiChatTurn => ({ role: 'person', text, ...(images === undefined ? {} : { images }) })
@@ -40,6 +40,42 @@ describe('a chat run', () => {
     })
     r.device.runs.chat[0]?.finish(GUT)
     expect(await run.result).toEqual({ status: 'done', reach: 'device', text: 'Gut', truncated: false, droppedTurns: 0 })
+  })
+
+  it('answers and logs where the text really went, narrower or wider than the first choice, and refuses a place that is not one', async () => {
+    const photos = { destination: { ...PHOTO_DESTINATION, reach: 'hub-cloud' }, ability: EYES, maxTotalBytes: 1500 } as const
+    const granted = [TEXT_GRANT, { ...PHOTO_GRANT, reach: 'hub-cloud' }] as const
+    const started = () => {
+      const r = chatRig({
+        hub: fakeHubEngine(hubReady('hub-local', { chat: hubChat({ images: photos }) }), { chat: true, takesImages: true }),
+        settings: { ...ALL_AGREED, consent: { loaded: true, granted } },
+      })
+      return { r, run: r.runner.chat(chat([person('Was', ['photo-1']), assistant('Haus'), person('Und dann')]).input) }
+    }
+    const narrower = started()
+    expect(narrower.r.hub.runs.chat[0]?.request.reach).toBe('hub-cloud')
+    // The photo is left out with its exchange: what is asked again goes where a text goes.
+    narrower.r.hub.runs.chat[0]?.finish({ status: 'too-long', limits: LIMITS })
+    await flush()
+    narrower.r.hub.runs.chat[1]?.finish({ status: 'done', value: { text: 'Gut', truncated: false, reach: 'hub-local' } })
+    expect(await narrower.run.result).toEqual({ status: 'done', reach: 'hub-local', text: 'Gut', truncated: false, droppedTurns: 2 })
+    expect(narrower.r.messages().at(-1)).toContain('reach=hub-local outcome=done')
+
+    const unsaid = started()
+    unsaid.r.hub.runs.chat[0]?.finish(GUT)
+    expect(await unsaid.run.result).toMatchObject({ status: 'done', reach: 'hub-cloud' })
+
+    const nowhere = started()
+    nowhere.r.hub.runs.chat[0]?.finish({ status: 'done', value: pretend({ text: 'Gut', truncated: false, reach: 'the moon' }) })
+    expect(await nowhere.run.result).toEqual({ status: 'error' })
+
+    const wider = chatRig({
+      hub: fakeHubEngine(hubReady('hub-local', { chat: hubChat({ text: { ...TEXT_DESTINATION, reach: 'hub-cloud' } }) }), { chat: true, takesImages: true }),
+      settings: { ...ALL_AGREED, consent: { loaded: true, granted: [PHOTO_GRANT, { ...TEXT_GRANT, reach: 'hub-cloud' }] } },
+    })
+    const run = wider.runner.chat(chat([person('Was', ['photo-1'])]).input)
+    wider.hub.runs.chat[0]?.finish({ status: 'done', value: { text: 'Gut', truncated: false, reach: 'hub-cloud' } })
+    expect(await run.result).toMatchObject({ reach: 'hub-cloud' })
   })
 
   it('a chat the device fails or refuses is never sent to the hub', async () => {

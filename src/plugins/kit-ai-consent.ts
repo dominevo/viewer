@@ -64,12 +64,23 @@ export interface AiChatGrant {
   readonly images: boolean
 }
 
-/** What a person agrees to: a reach, for a text or a translation; a destination, for a chat on the hub. */
+/** A destination as the hub offers it and as the sheet shows it. */
+export interface AiChatDestination extends AiChatGrant {
+  /** The kind of provider behind it, in the hub's words. For the sheet only: not compared, not stored, not logged. */
+  readonly provider: string | null
+}
+
+/** What a person agreed to: a reach, for a text or a translation; a destination, for a chat on the hub. */
 export type AiConsentItem = AiReach | AiChatGrant
+/** What a person is asked about. */
+export type AiConsentNeed = AiReach | AiChatDestination
 
 const isReach = (item: AiConsentItem): item is AiReach => typeof item === 'string'
 export const consentReach = (item: AiConsentItem): AiReach => (isReach(item) ? item : item.reach)
 export const consentHasPhotos = (item: AiConsentItem): boolean => !isReach(item) && item.images
+export const consentProvider = (need: AiConsentNeed): string | null => (typeof need === 'string' ? null : need.provider)
+/** What a yes to this destination is: the destination without what was only shown. */
+export const grantOf = ({ destinationId, reach, images }: AiChatGrant): AiChatGrant => ({ destinationId, reach, images })
 
 export interface AiConsentNotLoaded {
   readonly loaded: false
@@ -102,7 +113,7 @@ export function consentCovers(granted: readonly AiConsentItem[], need: AiConsent
 
 /** The same list when `item` was already covered, so a caller can see that nothing changed. */
 export function withAiConsent(granted: readonly AiConsentItem[], item: AiConsentItem): readonly AiConsentItem[] {
-  return consentCovers(granted, item) ? granted : [...granted, item]
+  return consentCovers(granted, item) ? granted : [...granted, isReach(item) ? item : grantOf(item)]
 }
 
 export interface AiConsentRecord {
@@ -135,7 +146,7 @@ export interface AiConsentStore {
 }
 
 /** Shows the shell's sheet for one agreement. */
-export type AiConsentAsk = (need: AiConsentItem) => Promise<AiConsentAnswer>
+export type AiConsentAsk = (need: AiConsentNeed) => Promise<AiConsentAnswer>
 
 /** Whether whoever asked is still there: the same person signed in, the app still mounted. */
 export type AiConsentStillWanted = () => boolean
@@ -149,7 +160,7 @@ export interface AiConsent {
    * `stillWanted` is read after the wait for the stored answer and again before a grant is recorded: when it says
    * no (or throws), no sheet is opened, nothing is granted, and the answer is `declined`.
    */
-  request(need: AiConsentItem, ask: AiConsentAsk, stillWanted?: AiConsentStillWanted): Promise<AiConsentAnswer>
+  request(need: AiConsentNeed, ask: AiConsentAsk, stillWanted?: AiConsentStillWanted): Promise<AiConsentAnswer>
 }
 
 const always: AiConsentStillWanted = () => true
@@ -279,7 +290,7 @@ export function createAiConsent(deps: AiConsentDeps): AiConsent {
     return 'declined'
   }
 
-  const askOnce = async (need: AiConsentItem, ask: AiConsentAsk, wanted: () => boolean): Promise<AiConsentAnswer> => {
+  const askOnce = async (need: AiConsentNeed, ask: AiConsentAsk, wanted: () => boolean): Promise<AiConsentAnswer> => {
     let answer: AiConsentAnswer
     try {
       answer = await ask(need)
@@ -299,7 +310,7 @@ export function createAiConsent(deps: AiConsentDeps): AiConsent {
     return 'granted'
   }
 
-  const request = async (need: AiConsentItem, ask: AiConsentAsk, stillWanted: AiConsentStillWanted): Promise<AiConsentAnswer> => {
+  const request = async (need: AiConsentNeed, ask: AiConsentAsk, stillWanted: AiConsentStillWanted): Promise<AiConsentAnswer> => {
     const wanted = (): boolean => {
       try {
         return stillWanted() === true

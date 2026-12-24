@@ -121,6 +121,7 @@ describe('a chat on the Apple model', () => {
     reach: 'device',
     agreed: null,
     onText: () => undefined,
+    onHeard: () => undefined,
   }
 
   it('hands the whole conversation over as turns, and gives the text so far, cut, until the end', async () => {

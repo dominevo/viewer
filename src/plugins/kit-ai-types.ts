@@ -38,6 +38,8 @@ export type AiUnavailableReason =
   | 'hub-not-configured'
   /** The person does not hold the feature on the hub. */
   | 'hub-not-permitted'
+  /** A chat found the sign-in to the hub run out. The shell renews it; the person asks again. Never an availability. */
+  | 'hub-session-renewing'
   /** The hub is the engine and it is not connected. */
   | 'hub-unreachable'
   /** The chat has a photo and no engine that may answer it can look at photos. Without the photo it could run. */

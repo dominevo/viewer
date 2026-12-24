@@ -4,6 +4,7 @@ import type {
   AiDeviceEngine,
   AiDeviceEngineStatus,
   AiEngineChatRequest,
+  AiEngineChatResult,
   AiEngineId,
   AiEngineLanguage,
   AiEngineOutcome,
@@ -19,7 +20,7 @@ import type {
   AiHubReady,
   AiHubChat,
 } from '../kit-ai-engine.js'
-import type { AiChatGrant, AiConsentRecord, AiConsentStore } from '../kit-ai-consent.js'
+import type { AiChatDestination, AiChatGrant, AiConsentRecord, AiConsentStore } from '../kit-ai-consent.js'
 import type { AiLogData, AiLogSink } from '../kit-ai-log.js'
 import type { AiCapabilities, AiImageAbility, AiLimits, AiTextResult, AiTranslateResult, AiValueResult } from '../kit-ai-types.js'
 
@@ -43,9 +44,13 @@ export function deviceReady(over: Partial<AiEngineReady<'device'>> = {}): AiEngi
 export const TEXT_GRANT: AiChatGrant = { destinationId: 'model-t', reach: 'hub-local', images: false }
 export const PHOTO_GRANT: AiChatGrant = { destinationId: 'model-p', reach: 'hub-local', images: true }
 
+/** The same two as the hub offers them, with what is only shown. */
+export const TEXT_DESTINATION: AiChatDestination = { ...TEXT_GRANT, provider: 'Local' }
+export const PHOTO_DESTINATION: AiChatDestination = { ...PHOTO_GRANT, provider: 'Local' }
+
 /** The offer of a hub that chats, and looks at photos. */
 export function hubChat(over: Partial<AiHubChat> = {}): AiHubChat {
-  return { limits: LIMITS, maxTurns: 40, text: TEXT_GRANT, images: { destination: PHOTO_GRANT, ability: EYES, maxTotalBytes: 1500 }, ...over }
+  return { limits: LIMITS, maxTurns: 40, text: TEXT_DESTINATION, images: { destination: PHOTO_DESTINATION, ability: EYES, maxTotalBytes: 1500 }, ...over }
 }
 
 /** A hub that says nothing of chat, unless told. */
@@ -108,7 +113,7 @@ export interface FakeEngineRuns {
   readonly structured: FakeRun<AiEngineStructuredRequest<FakeSchema>, AiValueResult>[]
   readonly stream: FakeRun<AiEngineStreamRequest, AiTextResult>[]
   readonly translate: FakeRun<AiEngineTranslateRequest, AiTranslateResult>[]
-  readonly chat: FakeRun<AiEngineChatRequest, AiTextResult>[]
+  readonly chat: FakeRun<AiEngineChatRequest, AiEngineChatResult>[]
   /** Every run this engine was asked for, of any verb. */
   total(): number
 }
@@ -139,7 +144,7 @@ function fakeParts(serves: FakeServes): FakeParts {
   const structured = fakeRuns<AiEngineStructuredRequest<FakeSchema>, AiValueResult>(cancelThrows)
   const stream = fakeRuns<AiEngineStreamRequest, AiTextResult>(cancelThrows)
   const translate = fakeRuns<AiEngineTranslateRequest, AiTranslateResult>(cancelThrows)
-  const chat = fakeRuns<AiEngineChatRequest, AiTextResult>(cancelThrows)
+  const chat = fakeRuns<AiEngineChatRequest, AiEngineChatResult>(cancelThrows)
   const guard = (): void => {
     if (serves.throwsOnStart === true) throw new Error('engine threw on start')
   }

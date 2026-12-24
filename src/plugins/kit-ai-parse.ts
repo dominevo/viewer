@@ -42,6 +42,7 @@ export const isAiUnavailableReason = oneOf<AiUnavailableReason>({
   'language-missing': true,
   'hub-not-configured': true,
   'hub-not-permitted': true,
+  'hub-session-renewing': true,
   'hub-unreachable': true,
   'images-not-supported': true,
   'excluded-by-choice': true,

@@ -27,7 +27,7 @@
  *
  * CONSENT. A text that stays on the device asks nothing; that rule lives in ONE place, `consentCovers` of
  * `kit-ai-consent.ts`, and nothing here repeats it. Only the hub reaches open the sheet, and it says when photos
- * go too. One request at a time: `sheet()` is what the single host draws, and every way of
+ * go too and which kind of provider a chat goes to. One request at a time: `sheet()` is what the single host draws, and every way of
  * closing it other than the agree button is `declined`. Where modals are native, a sheet is not presented while
  * the previous one of this host is still being dismissed (`MODAL_DISMISS_SETTLE_MS`).
  *
@@ -35,7 +35,7 @@
  */
 import { MODAL_DISMISS_SETTLE_MS, remainingDismissMs } from '../activity/present-after-dismiss.js'
 import { aiPlacesInUse, type AiShellSettings } from './kit-ai-choice.js'
-import { createAiConsentRegistry, requestAiConsent, consentHasPhotos, consentReach, type AiConsentAsk, type AiConsentStore } from './kit-ai-consent.js'
+import { createAiConsentRegistry, requestAiConsent, consentHasPhotos, consentProvider, consentReach, type AiConsentAsk, type AiConsentStore } from './kit-ai-consent.js'
 import { createAiEngineReader, type AiEngineSnapshot, type AiHubReach } from './kit-ai-engine.js'
 import type { AiShellEngines } from './kit-ai-engines.js'
 import { aiLogWriter, quietly, type AiLogData, type AiLogSink } from './kit-ai-log.js'
@@ -60,6 +60,8 @@ export interface AiSheetRequest {
   readonly reach: AiHubReach
   /** The text goes with photos, and the sheet must say so. */
   readonly photos: boolean
+  /** The kind of provider a chat would go to: two online destinations must not look the same. `null`: not known. */
+  readonly provider: string | null
   readonly engineChoice: AiEngineChoice
 }
 
@@ -315,7 +317,7 @@ export function createAiShell<TSchema>(deps: AiShellDeps<TSchema>): AiShell<TSch
         const show = (): void => {
           if (pending?.resolve !== resolve) return
           sheetIds += 1
-          pending = { owner, resolve, clear: noop, request: { id: sheetIds, reach, photos: consentHasPhotos(need), engineChoice } }
+          pending = { owner, resolve, clear: noop, request: { id: sheetIds, reach, photos: consentHasPhotos(need), provider: consentProvider(need), engineChoice } }
           tellSheet()
         }
         // iOS drops a sheet presented while another is still being dismissed: wait out the rest of ours.

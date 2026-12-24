@@ -7,7 +7,7 @@
  * does not rise when the facts were rebuilt and say the same thing: the comparison is on a signature of their
  * content, never on object identity or on the order engines and reaches are listed in.
  */
-import { consentHasPhotos, consentReach, AI_REACH_WIDTH, type AiChatGrant, type AiConsentItem, type AiConsentState } from './kit-ai-consent.js'
+import { consentHasPhotos, consentReach, AI_REACH_WIDTH, type AiChatDestination, type AiChatGrant, type AiConsentItem, type AiConsentState } from './kit-ai-consent.js'
 import type { AiShellFacts } from './kit-ai-choice.js'
 import type { AiEngineSnapshot, AiHubChat } from './kit-ai-engine.js'
 
@@ -22,14 +22,15 @@ export const AI_REVISION_START: AiRevision = { revision: 0, signature: '' }
 type Part = string | number | boolean | null | readonly Part[]
 
 const grantParts = (grant: AiChatGrant): Part => [grant.destinationId, grant.reach, grant.images]
+const destinationParts = (destination: AiChatDestination): Part => [grantParts(destination), destination.provider]
 
 function chatParts(chat: AiHubChat | null): Part {
   if (chat === null) return null
   const { limits, images } = chat
   return [
     [limits.contextTokens, limits.maxInputChars, limits.maxOutputChars, limits.maxBatch, chat.maxTurns],
-    grantParts(chat.text),
-    images === null ? null : [grantParts(images.destination), images.ability.maxPerRun, images.ability.maxBytes, images.maxTotalBytes],
+    destinationParts(chat.text),
+    images === null ? null : [destinationParts(images.destination), images.ability.maxPerRun, images.ability.maxBytes, images.maxTotalBytes],
   ]
 }
 

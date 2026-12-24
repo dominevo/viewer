@@ -24,7 +24,7 @@
  * - Consent is checked last, for the engine that was picked. A missing consent never moves the choice to another
  *   engine.
  */
-import { consentCovers, type AiChatGrant, type AiConsentItem, type AiConsentState } from './kit-ai-consent.js'
+import { consentCovers, grantOf, type AiChatGrant, type AiConsentItem, type AiConsentNeed, type AiConsentState } from './kit-ai-consent.js'
 import type { AiChatAgreed, AiEngineId, AiEngineLanguage, AiEnginePlace, AiEngineSnapshot, AiHubChat, AiHubReady } from './kit-ai-engine.js'
 import { aiLanguagesVerdict } from './kit-ai-language.js'
 import type {
@@ -63,7 +63,7 @@ export interface AiChosenEngine {
   readonly capabilities: AiCapabilities
   readonly oneRunAtATime: boolean
   /** What the person must have agreed to for this run. */
-  readonly consent: AiConsentItem
+  readonly consent: AiConsentNeed
   /** What they did agree to, for a chat on the hub; `null` for every other run. */
   readonly chatAgreed: AiChatAgreed | null
 }
@@ -195,7 +195,7 @@ const none = (availability: AiAvailability): AiChoice => ({ availability, chosen
 const unavailable = (reason: AiUnavailableReason): AiChoice => none({ state: 'unavailable', reason })
 
 function chatAgreed(offer: AiHubChat, granted: readonly AiConsentItem[]): AiChatAgreed {
-  const held = (grant: AiChatGrant | null): AiChatGrant | null => (grant !== null && consentCovers(granted, grant) ? grant : null)
+  const held = (grant: AiChatGrant | null): AiChatGrant | null => (grant !== null && consentCovers(granted, grant) ? grantOf(grant) : null)
   return { text: held(offer.text), images: held(offer.images?.destination ?? null) }
 }
 

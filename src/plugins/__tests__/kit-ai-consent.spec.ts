@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { consentCovers, createAiConsent, parseAiConsent, requestAiConsent, withAiConsent, type AiChatGrant, type AiConsent, type AiConsentAsk, type AiConsentItem } from '../kit-ai-consent.js'
+import {
+  consentCovers,
+  consentProvider,
+  createAiConsent,
+  parseAiConsent,
+  requestAiConsent,
+  withAiConsent,
+  type AiChatDestination,
+  type AiChatGrant,
+  type AiConsent,
+  type AiConsentAsk,
+  type AiConsentItem,
+  type AiConsentNeed,
+} from '../kit-ai-consent.js'
 import { chooseAiEngine, type AiChoice } from '../kit-ai-choice.js'
 import type { AiEngineSnapshot } from '../kit-ai-engine.js'
 import type { AiTimers } from '../kit-ai-timers.js'
@@ -105,6 +118,27 @@ describe('consent rules', () => {
 describe('consent to a chat on the hub', () => {
   const TEXT: AiChatGrant = { destinationId: 'model-a', reach: 'hub-local', images: false }
   const PHOTOS: AiChatGrant = { ...TEXT, images: true }
+  /** The same two as the hub offers them. */
+  const offered = (grant: AiChatGrant, provider: string | null = 'Local'): AiChatDestination => ({ ...grant, provider })
+
+  it('shows the kind of provider and keeps none of it: it is no part of what was agreed to', async () => {
+    const storage = fakeConsentStore()
+    const r = rig(storage)
+    const shown: AiConsentNeed[] = []
+    const ask: AiConsentAsk = async (need) => {
+      shown.push(need)
+      return 'granted'
+    }
+    await r.consent.request(offered(TEXT), ask)
+    expect(shown.map(consentProvider)).toEqual(['Local'])
+    expect(r.consent.state()).toEqual({ loaded: true, granted: [TEXT] })
+    expect(storage.writes.at(-1)?.record).toEqual({ version: 1, granted: [TEXT] })
+    // Another word for the same destination is no new question.
+    await r.consent.request(offered(TEXT, 'Renamed'), ask)
+    expect(shown).toHaveLength(1)
+    expect(r.lines.join()).not.toContain('Local')
+    expect(consentProvider('hub-cloud')).toBeNull()
+  })
 
   it('a yes to the text never covers a photo; a yes to photos covers the text that goes with them', () => {
     expect(consentCovers([TEXT], TEXT)).toBe(true)
@@ -128,11 +162,11 @@ describe('consent to a chat on the hub', () => {
     const first = rig(storage)
     await first.consent.load()
     expect(await first.consent.request('hub-local', yes)).toBe('granted')
-    expect(await first.consent.request(TEXT, yes)).toBe('granted')
+    expect(await first.consent.request(offered(TEXT), yes)).toBe('granted')
     expect(storage.writes.at(-1)?.record).toEqual({ version: 1, granted: ['hub-local', TEXT] })
     const again = rig(storage)
     const sheet = asker()
-    expect(await again.consent.request(TEXT, sheet.ask)).toBe('granted')
+    expect(await again.consent.request(offered(TEXT), sheet.ask)).toBe('granted')
     expect(sheet.asked).toEqual([])
     const broken = [{ ...TEXT, destinationId: '' }, { ...TEXT, reach: 'device' }, { ...TEXT, images: 'yes' }, { reach: 'hub-local', images: true }, null]
     expect(parseAiConsent({ version: 1, granted: [...broken, PHOTOS, 'hub-local'] })).toEqual(['hub-local', PHOTOS])
@@ -140,8 +174,8 @@ describe('consent to a chat on the hub', () => {
 
   it('says in the log whether photos were asked about, and never the destination', async () => {
     const r = rig()
-    await r.consent.request(PHOTOS, yes)
-    await r.consent.request(TEXT, yes)
+    await r.consent.request(offered(PHOTOS), yes)
+    await r.consent.request(offered(TEXT), yes)
     expect(r.lines).toEqual([
       'ai-consent reach=hub-local chat=photos outcome=granted stored=true',
       'ai-consent reach=hub-local chat=text outcome=covered',

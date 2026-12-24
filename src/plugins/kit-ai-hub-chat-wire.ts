@@ -9,7 +9,7 @@
  * - A line of a kind this build does not know is ignored: that is how the hub adds kinds. A line that is not JSON
  *   is not one of the hub's, and the run is an `error`.
  */
-import type { AiChatGrant } from './kit-ai-consent.js'
+import type { AiChatDestination, AiChatGrant } from './kit-ai-consent.js'
 import type { AiEngineChatTurn, AiHubReach } from './kit-ai-engine.js'
 import { HUB_CHAT_PHOTO_TYPE, isAiHubReach, parseDestination } from './kit-ai-hub-offer.js'
 import { hubFailure, isHubRunReason } from './kit-ai-hub-wire.js'
@@ -111,10 +111,12 @@ export function hubLineReader(): HubLineReader {
   }
   return {
     push(piece) {
-      let lines: readonly string[] = []
+      const lines: string[] = []
       let from = 0
       for (let at = piece.indexOf(LINE_END); at !== -1; at = piece.indexOf(LINE_END, from)) {
-        lines = [...lines, takeHeld(piece.subarray(from, at))]
+        // Before it is put together: a line whose end is already here is no shorter for it.
+        if (heldBytes + (at - from) > HUB_CHAT_LINE_BYTES) return null
+        lines.push(takeHeld(piece.subarray(from, at)))
         from = at + 1
       }
       const left = piece.slice(from)
@@ -141,14 +143,19 @@ export interface HubChatFailed {
   readonly kind: 'failed'
   readonly failure: AiFailure
   /** Where the hub would send this chat now, when that is what the person has not agreed to. */
-  readonly destination: Omit<AiChatGrant, 'images'> | null
+  readonly destination: Omit<AiChatDestination, 'images'> | null
 }
-/** Says only that the hub is there: a `ping`, a `phase`, an empty line, a kind of a later hub. */
+/** The model is at work on this answer: it counts as a piece of it, with no text. Which phase it is, is not used. */
+export interface HubChatPhase {
+  readonly kind: 'phase'
+}
+/** Says only that the hub is there: a `ping`, an empty line, a kind of a later hub. */
 export interface HubChatAlive {
   readonly kind: 'alive'
 }
-export type HubChatLine = HubChatText | HubChatDone | HubChatFailed | HubChatAlive
+export type HubChatLine = HubChatText | HubChatDone | HubChatFailed | HubChatPhase | HubChatAlive
 
+const PHASE: HubChatPhase = { kind: 'phase' }
 const ALIVE: HubChatAlive = { kind: 'alive' }
 const BROKEN: HubChatFailed = { kind: 'failed', failure: { status: 'error' }, destination: null }
 
@@ -157,8 +164,8 @@ export function parseHubChatFailure(value: unknown, limits: AiLimits): HubChatFa
   const word = field(value, 'failure')
   if (word === 'images-not-supported' || isHubRunReason(word)) return { kind: 'failed', failure: { status: 'unavailable', reason: word }, destination: null }
   const failure = hubFailure({ status: word, by: field(value, 'by'), reason: field(value, 'reason'), limits: field(value, 'limits'), retryAfterMs: field(value, 'retryAfterMs'), reach: field(value, 'reach') }, limits)
-  const grant = failure.status === 'consent-needed' ? parseDestination(value, false) : null
-  return { kind: 'failed', failure, destination: grant === null ? null : { destinationId: grant.destinationId, reach: grant.reach } }
+  const now = failure.status === 'consent-needed' ? parseDestination(value, false) : null
+  return { kind: 'failed', failure, destination: now === null ? null : { destinationId: now.destinationId, reach: now.reach, provider: now.provider } }
 }
 
 function parsed(text: string): unknown {
@@ -189,6 +196,8 @@ export function parseHubChatLine(line: string, limits: AiLimits): HubChatLine {
     }
     case 'error':
       return parseHubChatFailure(value, limits)
+    case 'phase':
+      return PHASE
     default:
       return ALIVE
   }
@@ -197,7 +206,9 @@ export function parseHubChatLine(line: string, limits: AiLimits): HubChatLine {
 /** What a refused request is when its body does not say it in the hub's words. */
 export function hubChatFailureOfStatus(status: number, limits: AiLimits): AiFailure {
   switch (status) {
+    // The sign-in ran out, as it does after a sleep. It says nothing about what this person may do.
     case 401:
+      return { status: 'unavailable', reason: 'hub-session-renewing' }
     case 403:
       return { status: 'unavailable', reason: 'hub-not-permitted' }
     // No such route: the hub changed under the reading that offered it.

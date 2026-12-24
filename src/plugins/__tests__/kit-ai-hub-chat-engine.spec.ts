@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 import { chooseAiEngine, type AiShellSettings } from '../kit-ai-choice.js'
 import type { AiChatGrant, AiConsentItem } from '../kit-ai-consent.js'
-import { createAiEngineReader } from '../kit-ai-engine.js'
+import { createAiEngineReader, type AiEngineChatRequest } from '../kit-ai-engine.js'
 import type { AiChatPhotoSource } from '../kit-ai-hub-chat.js'
 import { createAiRunner } from '../kit-ai-run.js'
 import { createAiEngineSlots } from '../kit-ai-slots.js'
@@ -66,7 +66,7 @@ describe('a hub that chats', () => {
     expect(other.runner.availability(WANT)).toEqual({ state: 'consent-needed', reach: 'hub-local' })
     expect(await other.runner.chat(ask()).result).toEqual({ status: 'consent-needed', reach: 'hub-local' })
     const text = await scene([TEXT, 'hub-cloud'])
-    expect(text.toAsk(WANT_PHOTOS)).toEqual(PHOTOS)
+    expect(text.toAsk(WANT_PHOTOS)).toEqual({ ...PHOTOS, provider: 'Online' })
     expect(await text.runner.chat(ask(['a'])).result).toEqual({ status: 'consent-needed', reach: 'hub-cloud' })
     expect(other.rig.hub.runs() + text.rig.hub.runs()).toBe(0)
   })
@@ -92,19 +92,19 @@ describe('a hub that would send the chat elsewhere', () => {
     const run = s.runner.chat(ask(images))
     await flush()
     s.rig.hub.chat[0]?.begin()
-    s.rig.hub.chat[0]?.write({ type: 'error', failure: 'consent-needed', reach: 'hub-cloud', destinationId: 'model-n', provider: 'Online' })
+    s.rig.hub.chat[0]?.write({ type: 'error', failure: 'consent-needed', reach: 'hub-cloud', destinationId: 'model-n', provider: 'Another online' })
     expect(await run.result).toEqual({ status: 'consent-needed', reach: 'hub-cloud' })
     return s
   }
 
   it('is asked about by its new name at once, the text and the photos apart, and is read again', async () => {
     const text = await refused()
-    expect(text.toAsk(WANT)).toEqual({ destinationId: 'model-n', reach: 'hub-cloud', images: false })
-    expect(text.toAsk(WANT_PHOTOS)).toEqual(PHOTOS)
+    expect(text.toAsk(WANT)).toEqual({ destinationId: 'model-n', reach: 'hub-cloud', images: false, provider: 'Another online' })
+    expect(text.toAsk(WANT_PHOTOS)).toEqual({ ...PHOTOS, provider: 'Online' })
     expect(text.rig.hub.availability).toHaveLength(2)
     const photo = await refused(['a'])
-    expect(photo.toAsk(WANT)).toEqual(TEXT)
-    expect(photo.toAsk(WANT_PHOTOS)).toEqual({ destinationId: 'model-n', reach: 'hub-cloud', images: true })
+    expect(photo.toAsk(WANT)).toEqual({ ...TEXT, provider: 'Local' })
+    expect(photo.toAsk(WANT_PHOTOS)).toEqual({ destinationId: 'model-n', reach: 'hub-cloud', images: true, provider: 'Another online' })
     // Nothing is sent again by itself.
     expect(text.rig.hub.chat).toHaveLength(1)
   })
@@ -119,8 +119,74 @@ describe('a hub that would send the chat elsewhere', () => {
     s.rig.hub.chat[0]?.begin()
     s.rig.hub.chat[0]?.write({ type: 'error', failure: 'consent-needed', reach: 'hub-cloud', destinationId: 'model-n' })
     await flush()
-    expect(s.toAsk(WANT)).toEqual(TEXT)
+    expect(s.toAsk(WANT)).toEqual({ ...TEXT, provider: 'Local' })
     expect(s.rig.hub.availability).toHaveLength(2)
+  })
+})
+
+describe('a sign-in that ran out', () => {
+  const REFUSED = { status: 'unavailable', reason: 'hub-session-renewing' }
+
+  it('asks the app to renew it once, says so, and leaves sending again to the person', async () => {
+    const s = await scene([TEXT])
+    const run = s.runner.chat(ask())
+    await flush()
+    s.rig.hub.chat[0]?.begin(401)
+    s.rig.hub.chat[0]?.close()
+    expect(await run.result).toEqual(REFUSED)
+    await flush()
+    expect(s.rig.renewals()).toBe(1)
+    expect(s.rig.hub.chat).toHaveLength(1)
+    // It says nothing about what the hub offers: the next tap can go.
+    expect(s.runner.availability(WANT)).toMatchObject({ state: 'available' })
+    expect(s.rig.hub.availability).toHaveLength(1)
+  })
+
+  it('renews nothing for a 403, nor for a hub that is no longer the one in use', async () => {
+    const forbidden = await scene([TEXT])
+    const run = forbidden.runner.chat(ask())
+    await flush()
+    forbidden.rig.hub.chat[0]?.begin(403)
+    forbidden.rig.hub.chat[0]?.close()
+    expect(await run.result).toEqual({ status: 'unavailable', reason: 'hub-not-permitted' })
+    expect(forbidden.rig.renewals()).toBe(0)
+
+    const gone = await scene([TEXT])
+    const late = gone.runner.chat(ask())
+    await flush()
+    gone.rig.link.set({ client: OTHER_CLIENT, connected: true, person: 'person-b' })
+    gone.rig.hub.chat[0]?.begin(401)
+    gone.rig.hub.chat[0]?.close()
+    expect(await late.result).toEqual(REFUSED)
+    expect(gone.rig.renewals()).toBe(0)
+  })
+})
+
+describe('a chat asked for while what the hub offers is not known', () => {
+  const request: AiEngineChatRequest = {
+    instructions: null,
+    turns: [{ role: 'person', text: 'A short question', images: [] }],
+    languages: ['en'],
+    maxOutputChars: 40,
+    reach: 'hub-local',
+    agreed: { text: TEXT, images: null },
+    onText: () => undefined,
+    onHeard: () => undefined,
+  }
+
+  it('right after the connection moved is not "not supported": it answers as every run that cannot know yet', async () => {
+    const s = await scene([TEXT])
+    s.rig.link.set({ client: OTHER_CLIENT, connected: true, person: 'person-a' })
+    expect(s.rig.engine.status()).toEqual({ state: 'unknown' })
+    expect(await s.rig.engine.chat?.chat(request).result).toEqual({ status: 'error' })
+    expect(s.rig.hub.runs()).toBe(0)
+  })
+
+  it('says what the hub said once it did: its own reason, or that it serves no chat', async () => {
+    const older = await scene([TEXT], null, hubAvailable())
+    expect(await older.rig.engine.chat?.chat(request).result).toEqual({ status: 'unavailable', reason: 'not-supported' })
+    const refused = await scene([TEXT], null, { state: 'unavailable', reason: 'hub-not-configured' })
+    expect(await refused.rig.engine.chat?.chat(request).result).toEqual({ status: 'unavailable', reason: 'hub-not-configured' })
   })
 })
 

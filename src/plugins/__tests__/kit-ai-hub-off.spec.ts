@@ -10,6 +10,7 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { setUnauthorizedHandler } from '../../auth/unauthorized-signal.js'
 import { aiHubAccess } from '../kit-ai-hub-access.js'
 import { aiHubLink, NO_AI_HUB_LINK } from '../kit-ai-hub-link.js'
 import { aiHubLinkOf, kitAiShell, useKitAi } from '../kit-ai.js'
@@ -17,7 +18,7 @@ import type { KitAi } from '../kit-ai-types.js'
 import type { KitAiSchema } from '../kit-ai-hub.js'
 import { KitFrameContext } from '../kit-frame.js'
 import { flush } from './kit-ai-fakes.js'
-import { hubAvailable } from './kit-ai-hub-fakes.js'
+import { HUB_CHAT_OFFER, hubAvailable } from './kit-ai-hub-fakes.js'
 
 interface Signed {
   readonly id: string
@@ -60,7 +61,7 @@ vi.mock('../../connection/ConnectionProvider.js', () => ({
 }))
 
 const ANSWERS: Readonly<Record<string, unknown>> = {
-  'aiAssist.getAvailability': hubAvailable(),
+  'aiAssist.getAvailability': hubAvailable('hub-local', HUB_CHAT_OFFER),
   'aiAssist.generate': { status: 'done', reach: 'hub-local', result: { kind: 'text', text: 'An answer', truncated: false } },
   'aiAssist.translate': { status: 'done', reach: 'hub-local', texts: ['primo'], engine: 'model' },
   'aiAssist.cancel': undefined,
@@ -132,7 +133,6 @@ afterEach(async () => {
   ctl.listed = false
   ctl.server = null
   ctl.me = undefined
-  aiHubAccess.set(null)
   ctl.state = 'connected'
   ctl.token = 'first'
   ctl.data.clear()
@@ -168,6 +168,39 @@ describe('the same tree once the page is listed', () => {
     expect(aiHubAccess.address(ctl.client, '/x')?.headers).toEqual({ Authorization: 'Bearer renewed' })
     expect(aiHubLink.current()).toEqual(link)
     expect(ctl.called).toEqual(['aiAssist.getAvailability'])
+  })
+
+  it('keeps no token once the last of its screens is gone, as after a sign-out', async () => {
+    ctl.listed = true
+    signIn('person-a', PICKED_HUB)
+    const first = renderHook(() => useKitAi(), { wrapper: Shown })
+    const second = renderHook(() => useKitAi(), { wrapper: Shown })
+    await settle()
+    second.unmount()
+    expect(aiHubAccess.address(ctl.client, '/x')?.headers).toEqual({ Authorization: 'Bearer first' })
+    first.unmount()
+    expect(aiHubAccess.address(ctl.client, '/x')).toBeNull()
+  })
+
+  it('a chat whose sign-in ran out starts the app’s own renewal and is not sent again', async () => {
+    ctl.listed = true
+    const renew = vi.fn()
+    const fetch = vi.fn(async () => new Response(null, { status: 401 }))
+    setUnauthorizedHandler(renew)
+    vi.stubGlobal('fetch', fetch)
+    // Somebody no other test signed in: the shell reads a person's stored agreement once.
+    signIn('person-c', PICKED_HUB)
+    ctl.data.set('dominevo.v2.assistant-consent.hub-a:person-c', JSON.stringify({ version: 1, granted: [{ destinationId: 'model-t', reach: 'hub-local', images: false }] }))
+    const view = renderHook(() => useKitAi(), { wrapper: Shown })
+    await settle()
+    const run = view.result.current.chat({ turns: [{ role: 'person', text: 'A short question' }], languages: ['en'], onProgress: () => undefined })
+    await settle()
+    expect(await run.result).toEqual({ status: 'unavailable', reason: 'hub-session-renewing' })
+    await settle()
+    expect(renew).toHaveBeenCalledTimes(1)
+    expect(fetch).toHaveBeenCalledTimes(1)
+    setUnauthorizedHandler(null)
+    vi.unstubAllGlobals()
   })
 
   it('reads what the hub offers and sends each verb through the typed helpers', async () => {

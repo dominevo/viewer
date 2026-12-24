@@ -177,9 +177,13 @@ export function hubTranslateOutcome(answer: unknown, accepted: AiHubReach, limit
   return strings.length === count ? { status: 'done', value: { texts: strings, engine: 'model' } } : ERROR
 }
 
-/** Whether a run's outcome says the hub's facts are not what the engine last read: it reads them again. */
+/**
+ * Whether a run's outcome says the hub's facts are not what the engine last read: it reads them again. A sign-in
+ * that ran out says nothing of them, and a read with the same token would be refused too.
+ */
 export function hubOutcomeIsNews(outcome: AiEngineOutcome<unknown>): boolean {
-  return outcome.status === 'consent-needed' || outcome.status === 'unavailable'
+  if (outcome.status === 'unavailable') return outcome.reason !== 'hub-session-renewing'
+  return outcome.status === 'consent-needed'
 }
 
 /** The hub's fixed bounds on the input of a run, in UTF-16 units as the hub counts them. */

@@ -20,6 +20,7 @@ const EVERY_REASON: Readonly<Record<AiUnavailableReason, true>> = {
   'language-missing': true,
   'hub-not-configured': true,
   'hub-not-permitted': true,
+  'hub-session-renewing': true,
   'hub-unreachable': true,
   'images-not-supported': true,
   'excluded-by-choice': true,
@@ -144,6 +145,7 @@ describe('the notice row', () => {
   it('says the approved sentences', () => {
     const say = (reason: AiUnavailableReason): string => filled('it', assistantNoticeText({ state: 'unavailable', reason }, variants[0]!).textKey, 'phone')
     expect(say('hub-not-permitted')).toBe('Il tuo account non può usare l’assistente dell’hub. Chiedi a un amministratore.')
+    expect(say('hub-session-renewing')).toBe('L’accesso all’hub si sta rinnovando. Riprova tra poco.')
     expect(say('hub-not-configured')).toBe('Questo telefono non ha un assistente e l’hub non ne ha uno configurato.')
     expect(say('hub-unreachable')).toBe('Non sei collegato all’hub.')
     expect(say('switched-off')).toBe('L’assistente è spento.')

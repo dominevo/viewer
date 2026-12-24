@@ -9,13 +9,17 @@
  *   alone does not fit, the run is `too-long`.
  * - Characters are the shell's measure, tokens the engine's. An engine that finds the conversation too long before
  *   it wrote anything is asked again without the oldest exchange. It is always the SAME engine: a conversation
- *   never moves to another one because it was long. The run's own time bound covers all of it.
+ *   never moves to another one because it was long.
+ * - TIME. A text, or a phase of the model's work, starts the wait for the next piece again. Asking again does not:
+ *   it is the shell's doing and no sign that the model works. One ceiling covers every attempt.
+ * - `done` says where the text really went: without its photos a chat may go to another place than the one chosen.
  * - The listener hears `thinking` once, when the run starts, then the whole text so far, and nothing after the end.
  */
 import type { AiChatRuns, AiEngineChatRequest, AiEngineChatTurn, AiEngineRun } from './kit-ai-engine.js'
 import { quietly } from './kit-ai-log.js'
-import { field, parseChatTurns, parseOutputAsk } from './kit-ai-parse.js'
-import { checkText, cut, type RunPlan } from './kit-ai-run-text.js'
+import { field, isAiReach, parseChatTurns, parseOutputAsk } from './kit-ai-parse.js'
+import { AI_ERROR, checkText, cut, reject, type RunPlan } from './kit-ai-run-text.js'
+import { AI_CHAT_CEILING_MS } from './kit-ai-timers.js'
 import type { AiCapabilities, AiChatInput, AiChatProgress, AiChatResult, AiLimits } from './kit-ai-types.js'
 
 /** A turn of the person and the answers it got. A conversation that starts with an answer has it alone, first. */
@@ -42,14 +46,16 @@ function fit(exchanges: readonly Exchange[], instructionChars: number, limits: A
 interface ChatAttempts {
   readonly runs: AiChatRuns
   readonly kept: readonly Exchange[]
-  readonly request: Omit<AiEngineChatRequest, 'turns' | 'onText'>
+  readonly request: Omit<AiEngineChatRequest, 'turns' | 'onText' | 'onHeard'>
   readonly onText: (textSoFar: string) => void
+  /** A piece of the answer came: a text, or a phase of the model's work. */
+  readonly heard: () => void
   /** The exchanges the engine is being asked with, each time it is asked. */
   readonly onAsk: (kept: readonly Exchange[]) => void
 }
 
 /** The engine's runs of one chat, as one run: asked again with less while it says `too-long` and wrote nothing. */
-function chatAttempts({ runs, kept, request, onText, onAsk }: ChatAttempts): AiEngineRun<unknown> {
+function chatAttempts({ runs, kept, request, onText, heard, onAsk }: ChatAttempts): AiEngineRun<unknown> {
   let stopped = false
   let wrote = false
   const ask = (exchanges: readonly Exchange[]): AiEngineRun<unknown> => {
@@ -62,7 +68,11 @@ function chatAttempts({ runs, kept, request, onText, onAsk }: ChatAttempts): AiE
         // A word of an attempt that has ended is not part of the next one's answer.
         if (over || typeof textSoFar !== 'string' || textSoFar === '') return
         wrote = true
+        heard()
         onText(textSoFar)
+      },
+      onHeard: () => {
+        if (!over) heard()
       },
     })
     return {
@@ -118,7 +128,8 @@ export function chatPlan<TSchema>(input: AiChatInput): RunPlan<TSchema, AiChatRe
     inputChars: instructionChars + charsOf(turns),
     batch: 1,
     tooLong: (limits, capabilities) => fit(exchanges, instructionChars, limits, capabilities) === null,
-    launch: (engine, chosen, isOpen) => {
+    ceilingMs: AI_CHAT_CEILING_MS,
+    launch: (engine, chosen, isOpen, heard) => {
       const kept = fit(exchanges, instructionChars, chosen.limits, chosen.capabilities)
       if (engine.chat === null || kept === null) return null
       deliver({ phase: 'thinking', text: '' })
@@ -131,6 +142,7 @@ export function chatPlan<TSchema>(input: AiChatInput): RunPlan<TSchema, AiChatRe
         onText: (textSoFar) => {
           if (isOpen()) deliver({ phase: 'writing', text: cut(textSoFar, max(chosen.limits)) })
         },
+        heard,
         onAsk: (left) => {
           droppedTurns = turns.length - left.flat().length
         },
@@ -139,9 +151,12 @@ export function chatPlan<TSchema>(input: AiChatInput): RunPlan<TSchema, AiChatRe
     check: (value, chosen) => {
       const checked = checkText(value, max(chosen.limits))
       if (!checked.ok) return checked
+      const went = field(value, 'reach')
+      // A place that is not one: nobody could say where the text has been.
+      if (went !== undefined && !isAiReach(went)) return reject(AI_ERROR)
       // The last progress is the answer, also from an engine that gave it in one piece.
       if (checked.value.text !== delivered) deliver({ phase: 'writing', text: checked.value.text })
-      return { ...checked, value: { ...checked.value, droppedTurns } }
+      return { ...checked, value: { ...checked.value, droppedTurns }, ...(went === undefined ? {} : { reach: went }) }
     },
     chatFacts: () => ({ turns: turns.length, droppedTurns, images }),
   }

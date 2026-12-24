@@ -26,6 +26,8 @@ export interface AssistantConsentSheetProps {
   readonly reach: AssistantConsentReach
   /** Photos go with the text: the sheet says so. Required, so no caller can forget to say it. */
   readonly photos: boolean
+  /** The kind of provider the text goes to, on a line of its own; `null` when the hub did not say it. */
+  readonly provider: string | null
   /** What the person picked on the Assistant page: with "Your hub" the sheet does not say this device cannot. */
   readonly engineChoice: AiEngineChoice
   /** Called once per closing: `granted` from Continue, `declined` from anything else. */
@@ -35,7 +37,7 @@ export interface AssistantConsentSheetProps {
   readonly testID?: string
 }
 
-export function AssistantConsentSheet({ visible, reach, photos, engineChoice, onAnswer, device, testID }: AssistantConsentSheetProps): React.JSX.Element {
+export function AssistantConsentSheet({ visible, reach, photos, provider, engineChoice, onAnswer, device, testID }: AssistantConsentSheetProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
@@ -55,6 +57,7 @@ export function AssistantConsentSheet({ visible, reach, photos, engineChoice, on
     >
       <SheetHeader title={title} />
       <Text style={[styles.text, { color: colors.foregroundMuted }]}>{body}</Text>
+      {provider !== null && <Text style={[styles.text, { color: colors.foregroundMuted }]}>{t('v2.assistant.consent.provider', { provider })}</Text>}
       <Text style={[styles.text, { color: colors.foregroundMuted }]}>{t(text.logKey)}</Text>
       <View style={styles.buttons}>
         <Button

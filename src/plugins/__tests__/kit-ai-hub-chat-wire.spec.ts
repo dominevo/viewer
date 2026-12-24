@@ -23,9 +23,16 @@ describe('what the hub offers for a chat', () => {
     expect(offer()).toEqual({
       limits: { contextTokens: HUB_LIMITS.contextTokens, maxInputChars: 1000, maxOutputChars: 500, maxBatch: 1 },
       maxTurns: 40,
-      text: { destinationId: 'model-t', reach: 'hub-local', images: false },
-      images: { destination: { destinationId: 'model-p', reach: 'hub-cloud', images: true }, ability: { maxPerRun: 4, maxBytes: 2048 }, maxTotalBytes: 4096 },
+      text: { destinationId: 'model-t', reach: 'hub-local', images: false, provider: 'Local' },
+      images: { destination: { destinationId: 'model-p', reach: 'hub-cloud', images: true, provider: 'Online' }, ability: { maxPerRun: 4, maxBytes: 2048 }, maxTotalBytes: 4096 },
     })
+  })
+
+  it('has the kind of provider only as a short word of one line, and is an offer without it', () => {
+    const provider = (value: unknown) => offer({ text: { reach: 'hub-local', destinationId: 'model-t', provider: value } })?.text.provider
+    expect(provider('  Online  ')).toBe('Online')
+    expect(provider('x'.repeat(40))).toBe('x'.repeat(40))
+    for (const value of [undefined, null, 7, '', '   ', 'x'.repeat(41), 'one\ntwo']) expect(provider(value)).toBeNull()
   })
 
   it('is in the status, and nothing there for an older hub', () => {
@@ -158,6 +165,19 @@ describe('the bytes of the answer cut into lines', () => {
     expect(endless.push(new Uint8Array(HUB_CHAT_LINE_BYTES))).toEqual([])
     expect(endless.push(new Uint8Array(1))).toBeNull()
   })
+
+  it('refuses a line that is too long also when its end is already there, in one piece or in two', () => {
+    const lineOf = (length: number): Uint8Array => {
+      const line = new Uint8Array(length + 1).fill(0x61)
+      line[length] = 0x0a
+      return line
+    }
+    expect(hubLineReader().push(lineOf(HUB_CHAT_LINE_BYTES))?.map((line) => line.length)).toEqual([HUB_CHAT_LINE_BYTES])
+    expect(hubLineReader().push(lineOf(HUB_CHAT_LINE_BYTES + 1))).toBeNull()
+    const inTwo = hubLineReader()
+    expect(inTwo.push(new Uint8Array(HUB_CHAT_LINE_BYTES).fill(0x61))).toEqual([])
+    expect(inTwo.push(lineOf(1))).toBeNull()
+  })
 })
 
 describe('one line', () => {
@@ -168,8 +188,12 @@ describe('one line', () => {
     expect(line({ type: 'done', truncated: true, reach: 'hub-cloud', usage: { input: 3 } })).toEqual({ kind: 'done', truncated: true, reach: 'hub-cloud' })
   })
 
-  it('only says the hub is there for a ping, a phase, an empty line and every kind of a later hub', () => {
-    for (const value of [{ type: 'ping' }, { type: 'phase', phase: 'thinking' }, { type: 'tool-call', name: 'x' }, {}]) expect(line(value)).toEqual({ kind: 'alive' })
+  it('says the model is at work for a phase', () => {
+    for (const phase of ['thinking', 'writing', 'a phase of a later hub']) expect(line({ type: 'phase', phase })).toEqual({ kind: 'phase' })
+  })
+
+  it('only says the hub is there for a ping, an empty line and every kind of a later hub', () => {
+    for (const value of [{ type: 'ping' }, { type: 'tool-call', name: 'x' }, {}]) expect(line(value)).toEqual({ kind: 'alive' })
     expect(parseHubChatLine('', LIMITS)).toEqual({ kind: 'alive' })
     expect(parseHubChatLine('\r', LIMITS)).toEqual({ kind: 'alive' })
   })
@@ -191,6 +215,8 @@ describe('a failure in the hub’s words', () => {
     ['busy', { status: 'busy' }],
     ['cancelled', { status: 'cancelled' }],
     ['a word of a later hub', { status: 'error' }],
+    // The shell's own reading of a 401, never a word of the hub.
+    ['hub-session-renewing', { status: 'error' }],
   ])('%s', (word, expected) => {
     expect(failure({ failure: word })).toEqual({ kind: 'failed', failure: expected, destination: null })
   })
@@ -205,7 +231,7 @@ describe('a failure in the hub’s words', () => {
     expect(failure({ failure: 'consent-needed', reach: 'hub-cloud', destinationId: 'model-n', provider: 'Online' })).toEqual({
       kind: 'failed',
       failure: { status: 'consent-needed', reach: 'hub-cloud' },
-      destination: { destinationId: 'model-n', reach: 'hub-cloud' },
+      destination: { destinationId: 'model-n', reach: 'hub-cloud', provider: 'Online' },
     })
     expect(failure({ failure: 'consent-needed', reach: 'hub-cloud' })).toMatchObject({ failure: { status: 'consent-needed' }, destination: null })
   })
@@ -215,8 +241,9 @@ describe('a failure in the hub’s words', () => {
       const said = hubChatFailureOfStatus(status, LIMITS)
       return said.status === 'unavailable' ? said.reason : said.status
     }
+    // 401: the sign-in ran out, which is no word about what this person may do. 403 is.
     expect([401, 403, 404, 413, 429, 502, 503, 504, 400, 500].map(word)).toEqual([
-      'hub-not-permitted',
+      'hub-session-renewing',
       'hub-not-permitted',
       'not-supported',
       'too-long',
