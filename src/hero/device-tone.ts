@@ -24,7 +24,12 @@ export function tileTone(tile: Pick<DeviceTile, 'tone' | 'state' | 'lit'>): Devi
 /** The states of a hero row that read as lit: its model carries no `lit` of its own. */
 const LIT_ROW_STATES: readonly HeroRowModel['state'][] = ['on', 'running', 'alert']
 
+/** Whether a hero row in this state is drawn lit. */
+export function rowLit(state: HeroRowModel['state']): boolean {
+  return LIT_ROW_STATES.includes(state)
+}
+
 /** The tone of a hero row, or of a fact on it, which is read by the state of its row. */
 export function rowTone(raw: string | null | undefined, state: HeroRowModel['state']): DeviceTone {
-  return deviceTone(raw, LIT_ROW_STATES.includes(state))
+  return deviceTone(raw, rowLit(state))
 }

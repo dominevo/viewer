@@ -29,7 +29,7 @@
  * an empty one — D315), then the empty sentence, which in edit mode carries
  * the "+" so a camera with nothing linked is exactly where adding starts.
  */
-import React, { useCallback, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { useRouter } from 'expo-router'
@@ -42,6 +42,7 @@ import { useCanActuate } from '../../../hooks/use-user-scope.js'
 import { useHeroRowModels } from '../../../hero/use-hero.js'
 import { COMPACT_GLYPH, compactRow } from '../../../device-levels/compact-row.js'
 import { DeviceRowList, ROW_LIST_GAP, type LevelListItem } from '../../../device-levels/DeviceRowList.js'
+import { useLevelClient } from '../../../device-levels/level-client.js'
 import type { RemoteTarget } from '../../../device-levels/row-types.js'
 import { useLevelData } from '../../../device-levels/use-level-data.js'
 import { rowModelFor } from '../../../hero/hero-view.js'
@@ -55,8 +56,6 @@ import { AccessoryRow } from './AccessoryRow.js'
 import { openAccessory } from './open-accessory.js'
 import { AccessoryAddSheet } from './AccessoryAddSheet.js'
 import { AccessoryIconSheet } from './AccessoryIconSheet.js'
-
-const NO_IDS: readonly number[] = []
 
 export interface AccessoryDeviceListProps {
   readonly deviceId: number
@@ -84,11 +83,19 @@ export function AccessoryDeviceList({
   // ONE request for every row of the list (the hub's hero model, projected).
   const canActuate = useCanActuate()
   const router = useRouter()
-  // Both modes draw the hub's Row level. In view mode a device without a drawable design (yet) keeps the present row,
-  // whose hero model is asked only for those.
+  // Both modes draw the hub's Row level, and both fall back to the hero model for a device without a drawable design
+  // (yet): view mode as the present row, edit mode as the state under the name. It is asked only for those.
   const levels = useLevelData(rows.map((r) => r.device.id))
-  const fallbackIds = editing ? NO_IDS : rows.filter((r) => levels.stateOf(r.device.id) === 'legacy').map((r) => r.device.id)
+  const fallbackIds = rows.filter((r) => levels.stateOf(r.device.id) === 'legacy').map((r) => r.device.id)
   const rowModels = useHeroRowModels(fallbackIds, canActuate)
+  // The present row reads its power live beside the model; the edit row has only the model, which may be minutes old:
+  // it is read again on entering edit.
+  const { connected } = useLevelClient()
+  const { refetch: rereadModels } = rowModels
+  const rereads = editing && connected && fallbackIds.length > 0
+  useEffect(() => {
+    if (rereads) void rereadModels({ cancelRefetch: false })
+  }, [rereads, rereadModels])
   // Edit unmounts the Row list and Done mounts it again: it comes back at the width it had, drawn at once, so the
   // sheet around it never sees an empty list for a frame (and keeps its scroll offset).
   const rowListWidth = useRef<number | null>(null)
@@ -158,6 +165,8 @@ export function AccessoryDeviceList({
       key={row.device.id}
       row={row}
       data={levels}
+      model={rowModelFor(rowModels.data?.byId, row.device.id)}
+      modelPending={rowModels.isPending}
       customIcon={prefs.byId[row.device.id]?.icon ?? null}
       first={index === 0}
       last={index === rows.length - 1}

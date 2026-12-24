@@ -5,6 +5,8 @@
  * the list's own commands at the right instead of the device's. No device command can be sent from it, what can be
  * tapped wears a dashed mark, and a state that is not known is never drawn as off.
  */
+import type { HeroAction, HeroControl, HeroRowModel } from '@dominevo/types'
+import { NOT_REPORTED } from '@dominevo/types/client'
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -14,10 +16,10 @@ import { designOf, levelsClient, type LevelsClientOptions } from '../../../../de
 import { LevelsFixtureHub } from '../../../../device-levels/level-client.js'
 import { cameraAccessoryPrefs, useCameraPrefsStore } from '../../../../store/camera-prefs-store.js'
 import { resetStubConnection, setStubConnection } from '../../../../testing/connection-stub.js'
-import { hubCalls } from '../../../../testing/hub-stub.js'
+import { hubCalls, type HubHandler } from '../../../../testing/hub-stub.js'
 import { mountScreen } from '../../../../testing/mount.js'
 import { measureRowLists, ROW_LIST_PHONE } from '../../../../testing/row-list-layout.js'
-import { THEME } from '../../../../theme/tokens.js'
+import { accentInk, THEME } from '../../../../theme/tokens.js'
 import { tileOf } from '../../../../widgets/grid-presets/fixtures/fixture-tiles.js'
 import { AccessoryDeviceList } from '../AccessoryDeviceList.js'
 
@@ -25,6 +27,11 @@ vi.mock('../../../../device-levels/level-retry.js', () => ({ LEVEL_RETRY: { retr
 vi.mock('../../../../connection/ConnectionProvider.js', async () =>
   (await import('../../../../testing/connection-stub.js')).connectionStubModule(),
 )
+// The glyph's key and colour, which the svg stub drops.
+vi.mock('../../../CatalogIcon.js', async (original) => ({
+  ...(await original<typeof import('../../../CatalogIcon.js')>()),
+  CatalogIcon: ({ iconKey }: { readonly iconKey: string | null | undefined }) => React.createElement('span', { 'data-icon': iconKey }),
+}))
 
 const CAMERA = 101
 const LAMP = 102
@@ -37,6 +44,45 @@ const FLEET = [
   { id: PLUG, name: 'Room 2', type: 'switch', online: true, features: ['switch'], location: null, parentDeviceId: null },
   { id: BLIND, name: 'Room 3', type: 'cover', online: true, features: ['cover'], location: null, parentDeviceId: null },
 ]
+
+/** The hub's answer for a device it has no drawable design for: the model view mode draws. */
+function heroRow(deviceId: number, over: Partial<HeroRowModel> = {}): HeroRowModel {
+  return {
+    deviceId,
+    name: 'Hub name',
+    type: 'switch',
+    state: 'on',
+    stateAssumed: false,
+    look: { icon: 'fan', tone: 'primary', background: 'plain', animation: 'none' },
+    scene: { id: 'generic', mode: null, level: null },
+    statusLine: [{ en: 'On', it: 'Acceso' }],
+    primary: null,
+    timedRun: null,
+    trailing: null,
+    ...over,
+  }
+}
+const OFF: Partial<HeroRowModel> = {
+  state: 'off',
+  look: { icon: 'fan', tone: 'muted', background: 'plain', animation: 'none' },
+  statusLine: [{ en: 'Off', it: 'Spento' }],
+}
+
+const power = (on: boolean | null): HeroControl => {
+  const action = (id: string): HeroAction => ({ id, label: { en: id, it: id }, icon: 'power', call: { cap: 'switch', method: id, args: {} }, emphasis: 'normal', confirm: null })
+  return { kind: 'toggle', id: 'own-power', label: { en: 'Power', it: 'Accensione' }, on, turnOn: action('turnOn'), turnOff: action('turnOff') }
+}
+
+type HeroRows = Readonly<Record<number, HeroRowModel>>
+
+/** `getRowModels` over a map: one entry per asked id, `null` for a device the hub has no row for. */
+const answers = (rows: () => HeroRows): HubHandler => (input) => {
+  const ids: unknown = typeof input === 'object' && input !== null && 'deviceIds' in input ? input.deviceIds : []
+  return Array.isArray(ids) ? ids.map((id) => (typeof id === 'number' ? rows()[id] : null) ?? null) : []
+}
+
+/** Every design is known but the lamp's. */
+const NO_LAMP_DESIGN: LevelsClientOptions = { designs: { [PLUG]: designOf(PLUG, 'Room 2', { primary: true }) }, tiles: {} }
 
 function hubOf(linked: readonly number[], offline: readonly number[] = []): Record<string, unknown> {
   const fleet = FLEET.map((d) => ({ ...d, online: !offline.includes(d.id) }))
@@ -77,6 +123,8 @@ function mount(options: {
   readonly offline?: readonly number[]
   readonly levels?: LevelsClientOptions
   readonly editing?: boolean
+  /** What `getRowModels` answers; absent = a hub whose call fails. */
+  readonly rowModels?: HubHandler
 }): Mounted {
   const client = levelsClient(options.levels ?? LEVELS)
   const flip: { toggle: () => void; drop: () => void } = { toggle: () => undefined, drop: () => undefined }
@@ -92,7 +140,12 @@ function mount(options: {
       React.createElement(AccessoryDeviceList, { deviceId: CAMERA, cameraName: 'Garden', editing }),
     )
   }
-  mountScreen(React.createElement(Host), { hub: hubOf(options.linked ?? [LAMP, PLUG], options.offline) })
+  mountScreen(React.createElement(Host), {
+    hub: {
+      ...hubOf(options.linked ?? [LAMP, PLUG], options.offline),
+      ...(options.rowModels === undefined ? {} : { 'heroLayout.getRowModels': options.rowModels }),
+    },
+  })
   return {
     calls: client.calls,
     toggle: () => act(() => flip.toggle()),
@@ -113,6 +166,9 @@ const rgb = (hex: string): string => {
   return probe.style.backgroundColor
 }
 const tileColour = (id: number): string => getComputedStyle(screen.getByTestId(`device-edit-tile-${id}`)).backgroundColor
+const tileIcon = (id: number): string | null | undefined =>
+  screen.getByTestId(`device-edit-tile-${id}`).querySelector('[data-icon]')?.getAttribute('data-icon')
+const asksRowModels = (): boolean => hubCalls().some((c) => c.path === 'heroLayout.getRowModels')
 const LIT = [THEME.light.primaryFill, THEME.dark.primaryFill].map(rgb)
 const NEUTRAL = [THEME.light.surfaceHover, THEME.dark.surfaceHover].map(rgb)
 
@@ -146,15 +202,68 @@ describe('a state that is not known is never drawn as off', () => {
     expect(stateText(LAMP).trim()).toBe('')
   })
 
-  it.each([
-    ['a failed read', { designsReject: true }],
-    ['a device with no design yet', { designs: { [PLUG]: designOf(PLUG, 'Room 2', { primary: true }) }, tiles: LEVELS.tiles }],
-  ] as const)('says the state is unknown after %s, on a neutral tile', async (_why, levels) => {
-    mount({ levels })
+  it('claims nothing while the read of a device without a design is running', async () => {
+    mount({ levels: NO_LAMP_DESIGN, rowModels: () => new Promise(() => undefined) })
+    await waitFor(() => expect(asksRowModels()).toBe(true))
+    expect(stateText(LAMP).trim()).toBe('')
+  })
+
+  it.each<readonly [string, HubHandler | undefined]>([
+    ['the read of its row failed', undefined],
+    ['the hub has no row for it', () => [null]],
+    ['the hub does not know the state', answers(() => ({ [LAMP]: heroRow(LAMP, { state: 'unknown', statusLine: [NOT_REPORTED], primary: power(null) }) }))],
+  ])('says the state is unknown when there is no design and %s, on a neutral tile', async (_why, rowModels) => {
+    mount({ levels: NO_LAMP_DESIGN, rowModels })
     await waitFor(() => expect(stateText(LAMP)).toBe('State unknown'))
     expect(NEUTRAL).toContain(tileColour(LAMP))
     // The list's own commands do not depend on the hub's drawing.
     expect(screen.getByLabelText('Hide Kitchen')).toBeTruthy()
+  })
+})
+
+describe('a device without a drawable design keeps the state view mode shows', () => {
+  it('says On, on the lit tile, with the hub\'s icon', async () => {
+    mount({ levels: NO_LAMP_DESIGN, rowModels: answers(() => ({ [LAMP]: heroRow(LAMP) })) })
+    await waitFor(() => expect(stateText(LAMP)).toBe('On'))
+    expect(LIT).toContain(tileColour(LAMP))
+    expect(tileIcon(LAMP)).toBe('fan')
+  })
+
+  it('does so for every row when all the designs fail to be read', async () => {
+    mount({ levels: { designsReject: true }, rowModels: answers(() => ({ [LAMP]: heroRow(LAMP), [PLUG]: heroRow(PLUG, OFF) })) })
+    await waitFor(() => expect([stateText(LAMP), stateText(PLUG)]).toEqual(['On', 'Off']))
+    expect(LIT).toContain(tileColour(LAMP))
+    expect(NEUTRAL).toContain(tileColour(PLUG))
+  })
+
+  it('takes on and off from the power control when the hub sends no words', async () => {
+    mount({ levels: NO_LAMP_DESIGN, rowModels: answers(() => ({ [LAMP]: heroRow(LAMP, { statusLine: [], primary: power(true) }) })) })
+    await waitFor(() => expect(stateText(LAMP)).toBe('On'))
+  })
+
+  it('says unknown first and keeps what else the hub measured', async () => {
+    const row = heroRow(LAMP, { state: 'unknown', statusLine: [NOT_REPORTED, { en: '40 %', it: '40 %' }] })
+    mount({ levels: NO_LAMP_DESIGN, rowModels: answers(() => ({ [LAMP]: row })) })
+    await waitFor(() => expect(stateText(LAMP)).toBe('State unknown · 40 %'))
+  })
+
+  it('reads the state again on entering edit, so what changed since is not shown', async () => {
+    let row = heroRow(LAMP)
+    const { toggle } = mount({ levels: NO_LAMP_DESIGN, editing: false, rowModels: answers(() => ({ [LAMP]: row })) })
+    await measureRowLists(ROW_LIST_PHONE)
+    await screen.findByTestId(`hero-row-${LAMP}`)
+    row = heroRow(LAMP, OFF)
+    toggle()
+    await waitFor(() => expect(stateText(LAMP)).toBe('Off'))
+    expect(NEUTRAL).toContain(tileColour(LAMP))
+  })
+
+  it('claims no state from before a lost connection', async () => {
+    const { disconnect } = mount({ levels: NO_LAMP_DESIGN, rowModels: answers(() => ({ [LAMP]: heroRow(LAMP) })) })
+    await waitFor(() => expect(stateText(LAMP)).toBe('On'))
+    disconnect()
+    await waitFor(() => expect(stateText(LAMP)).toBe('State unknown'))
+    expect(NEUTRAL).toContain(tileColour(LAMP))
   })
 })
 
@@ -251,6 +360,31 @@ describe('the marks that say what can be tapped', () => {
       expect(style.borderTopStyle, id).toBe('dashed')
       expect(parseFloat(style.borderTopWidth), id).toBeGreaterThan(0)
     }
+  })
+
+  it('the marks of the icon and the name are drawn in the accent ink', async () => {
+    mount({})
+    await screen.findByLabelText('Rename Kitchen')
+    const inks = [accentInk('light'), accentInk('dark')].map(rgb)
+    for (const id of [`device-edit-tile-mark-${LAMP}`, `device-edit-name-mark-${LAMP}`]) {
+      expect(inks, id).toContain(getComputedStyle(screen.getByTestId(id)).borderTopColor)
+    }
+  })
+
+  it('the name can be tapped over the whole text column, not only on its letters', async () => {
+    mount({})
+    const field = await screen.findByLabelText('Rename Kitchen')
+    const { position, left, right } = getComputedStyle(field)
+    expect({ position, left, right }).toEqual({ position: 'absolute', left: '0px', right: '0px' })
+    // What it is stretched over is the column itself: the box that also holds the state line.
+    expect(field.parentElement).toBe(screen.getByTestId(`device-edit-state-${LAMP}`).parentElement)
+  })
+
+  it('an icon picked on this phone wins over the hub\'s, with and without a design', async () => {
+    seed({ byId: { [LAMP]: { icon: 'bell' }, [PLUG]: { icon: 'heart' } } })
+    mount({ levels: { ...LEVELS, designs: { [PLUG]: designOf(PLUG, 'Room 2', { primary: true }) } }, rowModels: answers(() => ({ [LAMP]: heroRow(LAMP) })) })
+    await waitFor(() => expect([stateText(LAMP), stateText(PLUG)]).toEqual(['On', expect.stringContaining('Off')]))
+    expect([tileIcon(LAMP), tileIcon(PLUG)]).toEqual(['bell', 'heart'])
   })
 
   it('the state under the name is not part of the marked name', async () => {

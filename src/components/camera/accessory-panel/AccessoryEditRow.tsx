@@ -3,9 +3,10 @@
  * Row (tile, colour, name, state under it) with the list's own commands at the right: up, down, hide or show, and a
  * bin for a device added on this phone. A server-linked device has no bin: the viewer does not write the hub's links.
  *
- * It draws the hub's answers and holds no runner, so no device command can be sent from it. A state that is not known
- * is said so, never drawn as off: nothing while the hub has not answered, "State unknown" after a failed read or for a
- * device the hub has no drawable design for.
+ * It draws the hub's answers and holds no runner, so no device command can be sent from it. A device the hub has no
+ * drawable design for (or whose design could not be read) keeps the state view mode shows for it, from the same hero row
+ * model (`fallback-view.ts`). A state that is not known is said so, never drawn as off: nothing while the hub has not
+ * answered, "State unknown" when that second read failed too, or answered that the hub does not know.
  *
  * What can be tapped here and not in view mode wears a dashed mark: the icon (choose another) and the name. The name
  * is a field in the row, not a dialog: two hosts of the panel are native modals, and on iOS a second one over them is
@@ -14,6 +15,7 @@
 import React, { memo, useCallback, useState } from 'react'
 import { Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
+import type { HeroRowModel } from '@dominevo/types'
 
 import type { AccessoryPanelRow } from '../../../accessories/accessory-panel-rows.js'
 import { useLevelClient } from '../../../device-levels/level-client.js'
@@ -35,17 +37,23 @@ import { RowMeasure } from '../../../device-levels/RowMeasure.js'
 import { tilePaint } from '../../../device-levels/row-paint.js'
 import { resolveRow } from '../../../device-levels/row-resolve.js'
 import type { LevelData } from '../../../device-levels/use-level-data.js'
+import { heroLocale } from '../../../hero/hero-view.js'
 import { hapticTap } from '../../../lib/haptics.js'
 import { ArrowDown, ArrowUp, Eye, EyeOff, Trash2 } from '../../../lib/icons.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { accentInk, TYPOGRAPHY } from '../../../theme/tokens.js'
 import { CatalogIcon } from '../../CatalogIcon.js'
 import { isDeviceOffline } from '../../device/device-reachability.js'
+import { fallbackView } from './fallback-view.js'
 
 export interface AccessoryEditRowProps {
   readonly row: AccessoryPanelRow
   /** The hub's answers for the list (`useLevelData`), the same ones view mode draws. */
   readonly data: LevelData
+  /** The hub's hero row model for a device without a drawable design, the one view mode falls back to; `null` = none. */
+  readonly model: HeroRowModel | null
+  /** That model is still being read, so its absence says nothing yet. */
+  readonly modelPending: boolean
   readonly first: boolean
   readonly last: boolean
   /** An icon the operator picked on this phone, if any. */
@@ -65,6 +73,8 @@ const NO_ACTIONS = [] as const
 export const AccessoryEditRow = memo(function AccessoryEditRow({
   row,
   data,
+  model,
+  modelPending,
   first,
   last,
   customIcon,
@@ -74,7 +84,7 @@ export const AccessoryEditRow = memo(function AccessoryEditRow({
   onToggleHidden,
   onRemove,
 }: AccessoryEditRowProps): React.JSX.Element {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { colors, mode } = useTheme()
   const connected = useLevelClient().connected
   const { widths, column, measure, measureColumn } = useRowWidths()
@@ -82,10 +92,19 @@ export const AccessoryEditRow = memo(function AccessoryEditRow({
   const answer = data.stateOf(id)
   const held = data.rowOf(id)
   const resolved = held === null ? null : resolveRow(held.spec, held.data, row.label, null)
+  const fallback =
+    resolved !== null || model === null
+      ? null
+      : fallbackView(model, heroLocale(i18n.language), {
+          on: t('v2.accessories.on'),
+          off: t('v2.accessories.off'),
+          offline: t('v2.common.offline'),
+          unknown: t('v2.accessories.stateUnknown'),
+        })
   // A device the hub has an answer for says it, its own "unknown" or "jammed" included. What is merely held from
   // before a lost connection is no claim about now: it only names the icon.
-  const answered = answer === 'ready' || (connected && held !== null)
-  const view = answered ? resolved : null
+  const view = answer === 'ready' || connected ? (resolved ?? fallback) : null
+  const waiting = answer === 'pending' || (connected && modelPending)
   const offline = isDeviceOffline(row.device.online)
   const vars = { device: row.label }
 
@@ -93,7 +112,7 @@ export const AccessoryEditRow = memo(function AccessoryEditRow({
     row.origin === 'local' ? t('v2.accessoryPanel.localBadge') : null,
     row.hidden ? t('v2.accessoryPanel.hiddenBadge') : null,
   ].filter((badge): badge is string => badge !== null)
-  const unknown = answer === 'legacy' && !answered && !offline ? [{ text: t('v2.accessories.stateUnknown'), priority: 0, kind: 'text' as const }] : []
+  const unknown = view === null && !waiting && !offline ? [{ text: t('v2.accessories.stateUnknown'), priority: 0, kind: 'text' as const }] : []
   const said = [...unknown, ...restingParts({ view, offline: offline ? t('v2.common.offline') : null, badges })]
   const parts = said.length === 0 ? [EMPTY_LINE] : said
   const shown =
@@ -115,7 +134,7 @@ export const AccessoryEditRow = memo(function AccessoryEditRow({
         testID={`device-edit-tile-${id}`}
         style={[compactRow.tile, { backgroundColor: paint.background }]}
       >
-        <CatalogIcon iconKey={customIcon ?? resolved?.iconKey ?? row.iconKey} size={COMPACT_GLYPH} color={paint.foreground} />
+        <CatalogIcon iconKey={customIcon ?? resolved?.iconKey ?? fallback?.iconKey ?? row.iconKey} size={COMPACT_GLYPH} color={paint.foreground} />
         <View pointerEvents="none" style={[styles.tileMark, { borderColor: mark }]} testID={`device-edit-tile-mark-${id}`} />
       </Pressable>
       <View style={compactRow.text} onLayout={measureColumn}>
