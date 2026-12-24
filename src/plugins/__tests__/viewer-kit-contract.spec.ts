@@ -435,6 +435,28 @@ describe('host API 23 (planning#1466)', () => {
   })
 })
 
+describe('speech input readiness (planning#1532): a reason beside the status, no new API number', () => {
+  const doc = read('../../../docs/plugin-host-api.md')
+  const kit = read('../viewer-kit.ts')
+  const model = read('../kit-speech-input-model.ts')
+
+  it('adds no status: the availability union is the one an older app bundle switches on', () => {
+    const output = read('../kit-speech-output-model.ts')
+    expect(output).toContain("export type SpeechOutputAvailability = 'available' | 'language-missing' | 'not-supported'\n")
+    expect(output).toContain("export type SpeechAvailability = SpeechOutputAvailability | 'permission-denied'\n")
+    expect(model).toContain("export type SpeechInputAvailability = SpeechAvailability | 'permission-needed'")
+    expect(model).toContain("export type SpeechInputReason = 'not-ready'")
+    expect(model).toMatch(/readonly reason\?: SpeechInputReason/)
+  })
+
+  it('exports the types and documents the field, the feature check and why the number did not move', () => {
+    expect(kit).toMatch(/type SpeechInputReadiness, type SpeechInputReason/)
+    for (const name of ["reason?: 'not-ready'", 'availabilityDetail', "typeof input.availabilityDetail === 'function'", 'no new API number', 'never a status of its own', 'input-availability', 'What was heard and the `hints` are never written']) {
+      expect(doc).toContain(name)
+    }
+  })
+})
+
 describe('host API 24 (planning#1475)', () => {
   const doc = read('../../../docs/plugin-host-api.md')
   const kit = read('../viewer-kit.ts')

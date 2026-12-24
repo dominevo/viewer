@@ -7,7 +7,7 @@
  * Importing this file loads no speech package: they are read on first use and a binary without them answers
  * `not-supported`. Browsers speak through their own voice and never recognise.
  */
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { Linking, Platform } from 'react-native'
 
 import { configureForPlayback } from '../live/audio-session.js'
@@ -19,6 +19,7 @@ import {
   createSpeechEngine,
   loadRecognitionPackage,
   loadSpeechPackage,
+  type RecognizeCancelReason,
   type RecognizeInput,
   type RecognizeResult,
   type SpeakInput,
@@ -26,14 +27,15 @@ import {
   type SpeechOwner,
 } from './kit-speech-engine.js'
 import { browserSynthesis, createWebSpeechOutput, type WebSpeechOutput } from './kit-speech-web.js'
-import { createSpeechLog, type SpeechLog } from './kit-speech-log.js'
+import { createSpeechLog, type RecognizeEndReason, type SpeechLog } from './kit-speech-log.js'
 import { normalizeSpeechRate } from './kit-speech-output-model.js'
 import type { SpeakStatus, SpeechAvailability, SpeechOutputAvailability, SpeechVoice } from './kit-speech-output-model.js'
-import type { SpeechInputAvailability } from './kit-speech-input-model.js'
-import { useKitFrameActive } from './kit-frame.js'
+import type { SpeechInputAvailability, SpeechInputReadiness, SpeechInputReason } from './kit-speech-input-model.js'
+import { KitFrameContext, useKitFrameActive } from './kit-frame.js'
 
 export type { SpeakInput, RecognizeInput, RecognizeResult }
 export type { SpeakStatus, SpeechAvailability, SpeechOutputAvailability, SpeechVoice, SpeechInputAvailability }
+export type { SpeechInputReadiness, SpeechInputReason }
 
 export interface KitSpeechOutput {
   /** Goes up each time the frame comes back to the screen; ask `availability` again then. */
@@ -48,6 +50,11 @@ export interface KitSpeechInput {
   readonly revision: number
   /** Never asks for the microphone. */
   availability(language: string): Promise<SpeechInputAvailability>
+  /**
+   * The same answer with its `reason` (planning#1532). Absent on a shell that predates it: check
+   * `typeof input.availabilityDetail === 'function'`. Never asks for the microphone, and reads the phone on every call.
+   */
+  availabilityDetail(language: string): Promise<SpeechInputReadiness>
   recognizeOnce(input: RecognizeInput): Promise<RecognizeResult>
   cancel(): void
   /** Opens the system settings page of this app, where a refused permission is changed. Nothing happens in a browser. */
@@ -87,6 +94,30 @@ function refuseHidden(input: SpeakInput): SpeakStatus {
     durationMs: 0,
   })
   return 'stopped'
+}
+
+/** A hidden app does not listen and a browser never does; the refusal is written like every other end of a `recognizeOnce`. */
+function refuseRecognition(input: RecognizeInput, appId: string | null, result: RecognizeResult, end: RecognizeEndReason): RecognizeResult {
+  speechLog().recognize({
+    status: result.status,
+    reason: undefined,
+    end,
+    error: null,
+    code: null,
+    detail: null,
+    language: input.language,
+    locale: null,
+    probe: null,
+    durationMs: 0,
+    appId,
+  })
+  return result
+}
+
+/** A browser never recognises. Written once per app and language, like every other availability answer. */
+function webInputReadiness(language: string, appId: string | null): SpeechInputReadiness {
+  speechLog().inputAvailability({ status: 'not-supported', reason: undefined, language, probe: null, appId })
+  return { status: 'not-supported' }
 }
 
 let engine: SpeechEngine | null = null
@@ -138,8 +169,8 @@ function stopOutput(owner: SpeechOwner): void {
   else engine?.stop(owner)
 }
 
-function cancelRecognition(owner: SpeechOwner): void {
-  engine?.cancel(owner)
+function cancelRecognition(owner: SpeechOwner, why: RecognizeCancelReason): void {
+  engine?.cancel(owner, why)
 }
 
 /**
@@ -191,22 +222,27 @@ export function useSpeechInput(): KitSpeechInput {
   const revision = useRevision(active)
   const cell = useActivityCell(active)
   const [owner] = useState<SpeechOwner>(() => ({}))
+  // Names the asking app in the log; it changes nothing else.
+  const { appId } = useContext(KitFrameContext)
 
   useEffect(() => {
-    if (!active) cancelRecognition(owner)
+    if (!active) cancelRecognition(owner, 'frame-left')
   }, [active, owner])
-  useEffect(() => () => cancelRecognition(owner), [owner])
+  useEffect(() => () => cancelRecognition(owner, 'unmounted'), [owner])
 
-  return useMemo(
-    () => ({
+  return useMemo(() => {
+    const readiness = async (language: string): Promise<SpeechInputReadiness> =>
+      Platform.OS === 'web' ? webInputReadiness(language, appId) : nativeEngine().inputAvailability(language, appId)
+    return {
       revision,
-      availability: async (language) => (Platform.OS === 'web' ? 'not-supported' : nativeEngine().inputAvailability(language)),
+      availability: async (language) => (await readiness(language)).status,
+      availabilityDetail: readiness,
       recognizeOnce: async (input) => {
-        if (Platform.OS === 'web') return { status: 'not-supported' }
-        if (!cell.isActive()) return { status: 'cancelled' }
-        return nativeEngine().recognizeOnce(input, owner)
+        if (Platform.OS === 'web') return refuseRecognition(input, appId, { status: 'not-supported' }, 'no-engine')
+        if (!cell.isActive()) return refuseRecognition(input, appId, { status: 'cancelled' }, 'frame-hidden')
+        return nativeEngine().recognizeOnce(input, owner, appId)
       },
-      cancel: () => cancelRecognition(owner),
+      cancel: () => cancelRecognition(owner, 'cancel-called'),
       openPermissionSettings: async () => {
         if (Platform.OS === 'web' || typeof Linking.openSettings !== 'function') return
         try {
@@ -215,7 +251,6 @@ export function useSpeechInput(): KitSpeechInput {
           log.warn('speech', 'could not open the system settings', { error })
         }
       },
-    }),
-    [revision, cell, owner],
-  )
+    }
+  }, [revision, cell, owner, appId])
 }

@@ -611,10 +611,11 @@ useSpeechOutput(): {
 useSpeechInput(): {
   revision: number
   availability(language): Promise<'available' | 'language-missing' | 'not-supported' | 'permission-denied' | 'permission-needed'>   // never asks for the microphone
+  availabilityDetail?(language): Promise<{ status: <as availability>, reason?: 'not-ready' }>   // newer shells only: check that it is a function
   recognizeOnce({ language, maxAlternatives?, timeoutMs?, hints? }): Promise<
       { status: 'heard', transcript, alternatives: string[] }
     | { status: 'nothing-heard' | 'cancelled' | 'busy' | 'error' }
-    | { status: 'language-missing' | 'not-supported' | 'permission-denied' } >
+    | { status: 'language-missing' | 'not-supported' | 'permission-denied', reason?: 'not-ready' } >
   cancel(): void
   openPermissionSettings(): Promise<void>                       // the system page of this app; nothing in a browser
 }
@@ -628,11 +629,19 @@ useSpeechInput(): {
 - `speak`: `done` it finished; `stopped` another `speak`, `stop()`, leaving the app screen, or `recognizeOnce` ended it (exactly one result per call); `busy` see below; `error` an empty or over-long text (4000 characters), an unknown `voiceId`, a failed engine, or an engine that never answered (a timer ends it).
 - `recognizeOnce`: `nothing-heard` silence or the timeout with nothing said (`timeoutMs` default 10 s, at most 60 s; the last partial result is kept when the timer ends the run); `cancelled` `cancel()` or the app left the screen; `busy` below; `error` anything else the system reported.
 
+**`reason: 'not-ready'`** (planning#1532, no new API number): the language is one the system recognises and this phone is not ready for it now. The person can change that in the system settings and try again, without restarting anything: the phone is read again on every `availability`, `availabilityDetail` and `recognizeOnce`, and `revision` goes up when the app comes back from the settings.
+- It is a field BESIDE the status, never a status of its own, and the set of statuses has not changed. An app bundle written before it reads `status` and behaves exactly as it did; a status that bundle does not know would have fallen through its `switch`. That is why the host API number did not move: nothing an older app reads has changed, and an app that wants the reason needs no newer shell to load.
+- Read it as `result.reason === 'not-ready'` on a `recognizeOnce` result, and from `availabilityDetail(language)` before the microphone is offered. `availabilityDetail` is missing on an older shell: check `typeof input.availabilityDetail === 'function'` and fall back to `availability`. A shell without it never sends `reason` either.
+- iOS sends it with `not-supported`: dictation is switched off, the language's model is not on the phone, or the recognizer is not available. Android sends it with `language-missing`: the model is supported and not downloaded.
+- Offer the way to the settings and a second try, and keep the way to skip: see the next list for why it is not a promise.
+
 **What cannot be told apart**
-- iOS input cannot tell "model missing" from "never supported": it answers `not-supported`, never `language-missing`. Output and Android input can.
-- `not-allowed` from the recognizer with the microphone granted is `not-supported` on iOS (on-device recognition unavailable) and `error` on Android.
+- iOS has no "installed languages" answer: the system lists the languages it recognises at all and says, per language, whether a recognizer works on the device now. A listed language whose recognizer says no is answered `not-supported` with `reason: 'not-ready'`, and that covers both a model that is not on the phone yet (or dictation switched off) and a phone that will never recognise that language without the network. A language the system does not list is plain `not-supported`. iOS never answers `language-missing`. Output and Android input can tell a missing model from an unsupported language.
+- On iOS a recognition that fails because assets are not installed, because Siri or dictation is disabled, or because the recognizer is unavailable arrives as one error word; all three are `not-ready` and which one it was is not known. The line in the log carries the system's sentence, which separates the unavailable recognizer from the other two and not those two from each other.
+- `not-allowed` from the recognizer with the microphone granted is `not-supported` with `reason: 'not-ready'` on iOS (most likely on-device recognition unavailable for the language; the recognizer says the same word for a start that failed and for a request the system did not authorise) and `error` on Android.
 - Voice `quality` is best effort; a premium voice is reported as `enhanced`. With no `voiceId`, `speak` takes the best voice of the exact region, else of the language: premium, enhanced, ordinary, then synthetic and novelty voices. A voice list can be empty while the engine starts; it is read once more before output says `not-supported`.
 - Every `speak` leaves one line in the app log (scope `speech`, sent to the hub at `info`): the voice that spoke, why that one, the status and its reason, the text's length and never the text. The voices installed for a language are written when that list changes.
+- Every `recognizeOnce` leaves one line too (`recognize …`), a start refused before the system was asked included: `status`, `reason`, `end` (how it ended: `final-result`, `engine-end`, `engine-error`, `timeout`, `cancel-called`, `frame-left`, `unmounted`, `frame-hidden`, `audio-held`, `audio-taken`, `recognizing`, `not-available`, `permission-refused`, `no-engine`, `setup-failed`, `start-threw`), `error` and `code` (the recognizer's own word and Android's number), `language` asked and `locale` handed to the system, `permission`, `microphone`, `speech`, `onDevice`, `listed`, `installed`, `serviceAvailable`, `ms`, `app` and the recognizer's sentence as `detail`. What was heard and the `hints` are never written. An input availability answer is written (`input-availability …`) when it differs from the last one written for that app and language, so an app that never offers the microphone still leaves the reason.
 - Recognition is on the device only. Android below 13 (API 33) answers `not-supported`: there the system may use the network. `hints` bias recognition on iOS and are ignored on Android; a hint never forces a match.
 
 **`busy`**: a live view or grid with sound, an intercom call, a call, the walkie, or a video with sound owns the audio. Speech never takes it, and a claim that appears while speaking or listening stops it at once (`busy`) and leaves the audio session to the new owner. A ringing, unanswered call has no signal yet. `recognizeOnce` stops the app's own speech first; `speak` while a recognition runs is `busy`.

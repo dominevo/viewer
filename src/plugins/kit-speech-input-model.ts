@@ -8,6 +8,20 @@ import type { SpeechAvailability, SpeechPlatform } from './kit-speech-output-mod
 /** Input adds one answer: the permission was never asked, so asking is the next step. */
 export type SpeechInputAvailability = SpeechAvailability | 'permission-needed'
 
+/**
+ * Said beside a status, never in place of one (planning#1532): the language is one the system recognises, and this
+ * phone is not ready for it now. The person can change that in the system settings (dictation switched on, the
+ * language's model downloaded) and try again. It rides on `not-supported` on iOS and on `language-missing` on Android,
+ * so an app that reads only `status` behaves as before.
+ */
+export type SpeechInputReason = 'not-ready'
+
+/** An availability answer with what the kit knows beyond the status. */
+export interface SpeechInputReadiness {
+  readonly status: SpeechInputAvailability
+  readonly reason?: SpeechInputReason
+}
+
 export type MicPermission = 'granted' | 'denied' | 'undetermined'
 
 /** Recognition runs on the device only; below this Android level that is not certain. */
@@ -25,6 +39,11 @@ export interface InputAvailabilityFacts {
   readonly permission: MicPermission
   readonly supported: SupportedLocales
   readonly tag: string
+  /**
+   * iOS: `supportsOnDeviceRecognition` of a recognizer built for this tag at the moment of the question.
+   * Android: `SpeechRecognizer.isOnDeviceRecognitionAvailable`; the rule reads the lists there, not this.
+   */
+  readonly onDevice: boolean
 }
 
 function primaryLanguage(tag: string): string {
@@ -43,26 +62,61 @@ export function listsLocale(list: readonly string[], tag: string): boolean {
   return language !== '' && list.some((entry) => primaryLanguage(entry) === language)
 }
 
+/** The tag itself is in the list, whatever its separator and case. iOS builds a recognizer for the exact tag only. */
+export function listsExactLocale(list: readonly string[], tag: string): boolean {
+  const wanted = normalizeTag(tag)
+  return list.some((entry) => normalizeTag(entry) === wanted)
+}
+
+const NOT_READY: SpeechInputReadiness = { status: 'not-supported', reason: 'not-ready' }
+const MODEL_MISSING: SpeechInputReadiness = { status: 'language-missing', reason: 'not-ready' }
+
 /**
- * Not-supported comes before permission: asking for the microphone is pointless where nothing can
- * run. iOS cannot tell a missing model from a never-supported language, so it never answers
- * `language-missing`; Android can, from the installed list.
+ * iOS, with the permission out of the way. The system answers two questions and the package a third:
+ * - the languages it recognises at all, on the device or through its servers (`SFSpeechRecognizer.supportedLocales()`);
+ * - whether a recognizer for this tag can work on the device now (`supportsOnDeviceRecognition`);
+ * - the "installed" list, which the package fills with a copy of the first and so says nothing.
+ *
+ * A listed language whose recognizer says "not on the device" is answered `not-ready`. THAT ANSWER COVERS TWO CASES
+ * THIS CODE CANNOT TELL APART: the model is not on the phone yet (or dictation is switched off), which the person can
+ * change, and a phone that will never recognise this language without the network, which nobody can. `not-ready` is
+ * said for both because only the first has anything to try; an app must word it as something to check, not a promise.
  */
-export function inputAvailability(facts: InputAvailabilityFacts): SpeechInputAvailability {
-  if (facts.platform === 'android' && facts.apiLevel < MIN_ANDROID_ON_DEVICE_API) return 'not-supported'
-  if (facts.permission === 'undetermined') return 'permission-needed'
-  if (facts.permission === 'denied') return 'permission-denied'
-  if (!listsLocale(facts.supported.locales, facts.tag)) return 'not-supported'
-  if (facts.platform === 'android' && !listsLocale(facts.supported.installedLocales, facts.tag)) {
-    return 'language-missing'
-  }
-  return 'available'
+function iosReadiness(facts: InputAvailabilityFacts): SpeechInputReadiness {
+  if (facts.onDevice) return { status: 'available' }
+  return listsExactLocale(facts.supported.locales, facts.tag) ? NOT_READY : { status: 'not-supported' }
+}
+
+/**
+ * The permission is answered before the language (an app treats "not asked yet" as usable, and `recognizeOnce`
+ * answers the language before it asks). Android tells a missing model from an unsupported language by its
+ * installed list; iOS cannot, see `iosReadiness`.
+ */
+export function inputReadiness(facts: InputAvailabilityFacts): SpeechInputReadiness {
+  if (facts.platform === 'android' && facts.apiLevel < MIN_ANDROID_ON_DEVICE_API) return { status: 'not-supported' }
+  if (facts.permission === 'undetermined') return { status: 'permission-needed' }
+  if (facts.permission === 'denied') return { status: 'permission-denied' }
+  if (facts.platform === 'ios') return iosReadiness(facts)
+  if (!listsLocale(facts.supported.locales, facts.tag)) return { status: 'not-supported' }
+  if (!listsLocale(facts.supported.installedLocales, facts.tag)) return MODEL_MISSING
+  return { status: 'available' }
+}
+
+/** What the lists say about a tag, for the log. `installed` is null on iOS: that list is a copy of the other. */
+export interface LocaleAnswers {
+  readonly listed: boolean
+  readonly installed: boolean | null
+}
+
+export function localeAnswers(platform: SpeechPlatform, supported: SupportedLocales, tag: string): LocaleAnswers {
+  if (platform === 'ios') return { listed: listsExactLocale(supported.locales, tag), installed: null }
+  return { listed: listsLocale(supported.locales, tag), installed: listsLocale(supported.installedLocales, tag) }
 }
 
 /** What a recognition that did not hear anything ends as. */
 export type RecognizeFailure =
   | { readonly status: 'nothing-heard' | 'cancelled' | 'busy' | 'error' }
-  | { readonly status: SpeechInputAvailability }
+  | SpeechInputReadiness
 
 export interface RecognitionErrorFacts {
   readonly platform: SpeechPlatform
@@ -80,18 +134,33 @@ const ANDROID_LANGUAGE_NOT_DOWNLOADED = 13
  * `language-not-supported` carries two causes on Android and only the numeric code tells them
  * apart; without it the answer is the safe one.
  */
-function languageFailure(facts: RecognitionErrorFacts): SpeechInputAvailability {
-  if (facts.platform === 'android' && facts.code === ANDROID_LANGUAGE_NOT_DOWNLOADED) return 'language-missing'
-  return 'not-supported'
+function languageFailure(facts: RecognitionErrorFacts): SpeechInputReadiness {
+  if (facts.platform === 'android' && facts.code === ANDROID_LANGUAGE_NOT_DOWNLOADED) return MODEL_MISSING
+  return { status: 'not-supported' }
 }
 
 /**
- * `not-allowed` is also raised when the device cannot recognise on its own, so a granted microphone does not
- * make it `permission-denied`: on iOS that is on-device recognition being unavailable, on Android it stays an error.
+ * `not-allowed` with a granted microphone. On iOS the package says it for four things (line numbers are of
+ * `expo-speech-recognition` 58.2.0, `ios/ExpoSpeechRecognitionModule.swift` unless named):
+ * - the recognizer of this locale cannot work on the device (`ExpoSpeechRecognizer.swift:229`, mapped at 582-583);
+ * - anything thrown while the start was prepared, a recognizer that could not be built included (299-307);
+ * - the system refusing the request as not authorised, code 1700 (623);
+ * - a missing microphone or speech permission (241-250, 576-579), which the engine has ruled out before it starts.
+ * The event carries the word and a sentence, never which of them it was. The availability question was answered
+ * "on the device" a moment earlier, so the first is the likely one and the answer is `not-ready`; it is the least
+ * certain `not-ready` of all. Android says `not-allowed` only for a missing permission, so there it stays an error.
  */
 function notAllowed(facts: RecognitionErrorFacts): RecognizeFailure {
   if (facts.microphone === 'denied') return { status: 'permission-denied' }
-  return { status: facts.platform === 'ios' ? 'not-supported' : 'error' }
+  return facts.platform === 'ios' ? NOT_READY : { status: 'error' }
+}
+
+/**
+ * The package errors after which the next iOS start must not reuse the recognizer the package kept: both describe
+ * the phone's readiness, which the person may have changed since.
+ */
+export function isReadinessError(error: string): boolean {
+  return error === 'service-not-allowed' || error === 'not-allowed'
 }
 
 export function recognitionFailure(facts: RecognitionErrorFacts): RecognizeFailure {
@@ -106,10 +175,14 @@ export function recognitionFailure(facts: RecognitionErrorFacts): RecognizeFailu
     case 'interrupted':
       return { status: 'busy' }
     case 'language-not-supported':
-      return { status: languageFailure(facts) }
+      return languageFailure(facts)
     case 'service-not-allowed':
-      // Android: the service lacks permission. iOS: assets not installed or dictation switched off.
-      return { status: facts.platform === 'android' ? 'permission-denied' : 'not-supported' }
+      // Android: the recognition service lacks a permission (ERROR_INSUFFICIENT_PERMISSIONS, ExpoSpeechService.kt:836).
+      // iOS: the recognizer is not available (ExpoSpeechRecognizer.swift:223, mapped at ExpoSpeechRecognitionModule.swift
+      // 580-581), or the system said "assets are not installed" (102) or "Siri or Dictation is disabled" (201), which the
+      // package folds into this one word with one sentence for both (616-617). Which of the three it was is not knowable
+      // here; all three are the phone not being ready.
+      return facts.platform === 'android' ? { status: 'permission-denied' } : NOT_READY
     case 'not-allowed':
       return notAllowed(facts)
     default:

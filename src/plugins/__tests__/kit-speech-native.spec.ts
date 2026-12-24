@@ -8,6 +8,7 @@ import { act, cleanup, render, renderHook } from '@testing-library/react'
 import React, { useEffect } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { log } from '../../lib/logger.js'
 import { KitFrameContext } from '../kit-frame.js'
 import type { RecognizeResult, SpeakInput } from '../kit-speech-engine.js'
 import type { SpeakStatus } from '../kit-speech-output-model.js'
@@ -21,15 +22,23 @@ const engine = vi.hoisted(() => {
   const speaks: Pending<SpeakStatus>[] = []
   const hears: Pending<RecognizeResult>[] = []
   const calls = { speak: 0, recognize: 0 }
+  /** What the hook handed over beside the input: the app it runs in and why it cancelled. */
+  const seen: { apps: (string | null | undefined)[]; cancels: (string | undefined)[] } = { apps: [], cancels: [] }
+  const readiness: { answer: { status: string; reason?: string } } = { answer: { status: 'available' } }
   return {
     speaks,
     hears,
     calls,
+    seen,
+    readiness,
     reset() {
       speaks.length = 0
       hears.length = 0
       calls.speak = 0
       calls.recognize = 0
+      seen.apps.length = 0
+      seen.cancels.length = 0
+      readiness.answer = { status: 'available' }
     },
     api: {
       outputAvailability: () => Promise.resolve('available'),
@@ -41,12 +50,17 @@ const engine = vi.hoisted(() => {
       stop(owner?: object) {
         for (const run of speaks.filter((s) => owner === undefined || s.owner === owner)) run.resolve('stopped')
       },
-      inputAvailability: () => Promise.resolve('available'),
-      recognizeOnce(_input: unknown, owner?: object) {
+      inputAvailability: (_language: string, appId?: string | null) => {
+        seen.apps.push(appId)
+        return Promise.resolve(readiness.answer)
+      },
+      recognizeOnce(_input: unknown, owner?: object, appId?: string | null) {
         calls.recognize++
+        seen.apps.push(appId)
         return new Promise<RecognizeResult>((resolve) => hears.push({ owner, resolve }))
       },
-      cancel(owner?: object) {
+      cancel(owner?: object, why?: string) {
+        if (hears.some((h) => owner === undefined || h.owner === owner)) seen.cancels.push(why)
         for (const run of hears.filter((h) => owner === undefined || h.owner === owner)) run.resolve({ status: 'cancelled' })
       },
       stopAll() {},
@@ -215,5 +229,43 @@ describe('input hook lifetime', () => {
     expect(settled).toBe(false)
     b.result.current.cancel()
     expect(await pendingB).toEqual({ status: 'cancelled' })
+  })
+
+  it('the engine is told which app asks and why a run was cancelled', async () => {
+    const frame = inFrame(() => useSpeechInput())
+    const hidden = frame.result.current.recognizeOnce(hear)
+    await act(() => Promise.resolve())
+    frame.show(false)
+    await hidden
+    frame.show(true)
+    const called = frame.result.current.recognizeOnce(hear)
+    await act(() => Promise.resolve())
+    frame.result.current.cancel()
+    await called
+    const unmounted = frame.result.current.recognizeOnce(hear)
+    await act(() => Promise.resolve())
+    frame.unmount()
+    await unmounted
+    expect(engine.seen.apps).toEqual(['p', 'p', 'p'])
+    expect(engine.seen.cancels).toEqual(['frame-left', 'cancel-called', 'unmounted'])
+  })
+
+  it('availability keeps answering the bare status; availabilityDetail adds the reason', async () => {
+    engine.readiness.answer = { status: 'not-supported', reason: 'not-ready' }
+    const frame = inFrame(() => useSpeechInput())
+    expect(await frame.result.current.availability('de-DE')).toBe('not-supported')
+    expect(await frame.result.current.availabilityDetail('de-DE')).toEqual({ status: 'not-supported', reason: 'not-ready' })
+    expect(engine.seen.apps).toEqual(['p', 'p'])
+  })
+
+  it('a recognition asked for by a hidden frame leaves a line, and the engine is never asked', async () => {
+    const info = vi.spyOn(log, 'info').mockImplementation(() => undefined)
+    const frame = inFrame(() => useSpeechInput(), false)
+    expect(await frame.result.current.recognizeOnce(hear)).toEqual({ status: 'cancelled' })
+    expect(engine.calls.recognize).toBe(0)
+    const lines = info.mock.calls.filter(([scope, message]) => scope === 'speech' && String(message).startsWith('recognize '))
+    expect(lines).toHaveLength(1)
+    expect(lines[0]?.[1]).toBe('recognize status=cancelled end=frame-hidden language=de-DE ms=0 app=p platform=ios')
+    info.mockRestore()
   })
 })

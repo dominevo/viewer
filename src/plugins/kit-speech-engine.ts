@@ -34,19 +34,19 @@ import {
   type SpeechVoice,
   type VoiceChoice,
 } from './kit-speech-output-model.js'
-import type { SpeakEndReason, SpeechLog } from './kit-speech-log.js'
+import type { RecognitionProbeFacts, RecognizeEndReason, SpeakEndReason, SpeechLog } from './kit-speech-log.js'
 import {
   heardFrom,
-  inputAvailability,
+  inputReadiness,
+  isReadinessError,
   recognitionFailure,
   recognitionHints,
   type Heard,
-  type InputAvailabilityFacts,
-  type MicPermission,
   type RecognizeFailure,
-  type SpeechInputAvailability,
+  type SpeechInputReadiness,
   type SupportedLocales,
 } from './kit-speech-input-model.js'
+import { permissionOf, probeLogFacts, probeRuleFacts, readRecognitionProbe } from './kit-speech-recognition-probe.js'
 
 /** What the engine needs from the text-to-speech package (`expo-speech`). */
 export interface SpeechPackageOptions {
@@ -78,6 +78,10 @@ export interface RecognitionPackage {
   requestPermissionsAsync(): Promise<RecognitionPermission>
   getSupportedLocales(options: { androidRecognitionServicePackage?: string }): Promise<SupportedLocales>
   supportsOnDeviceRecognition(): boolean
+  /** The three below are read for the log only: the availability rule never depends on them. */
+  getMicrophonePermissionsAsync?(): Promise<RecognitionPermission>
+  getSpeechRecognizerPermissionsAsync?(): Promise<RecognitionPermission>
+  isRecognitionAvailable?(): boolean
   setAudioSessionActiveIOS(value: boolean, options?: { notifyOthersOnDeactivation: boolean }): void
   addListener(event: 'result', listener: (event: ExpoSpeechRecognitionResultEvent) => void): RecognitionSubscription
   addListener(event: 'error', listener: (event: ExpoSpeechRecognitionErrorEvent) => void): RecognitionSubscription
@@ -113,7 +117,7 @@ export interface SpeechEngineDeps {
   readonly configureForPlayback: () => Promise<void>
   readonly clock: SpeechClock
   readonly warn: (message: string, detail?: unknown) => void
-  /** One line per `speak` and the installed voices when they change (`kit-speech-log.ts`). */
+  /** One line per `speak` and per `recognizeOnce`, the voices and the input availability when they change (`kit-speech-log.ts`). */
   readonly speechLog: SpeechLog
 }
 
@@ -133,16 +137,20 @@ export interface RecognizeInput {
 
 export type RecognizeResult = Heard | RecognizeFailure
 
+/** Who ended a recognition from outside: the app, the frame leaving the screen, or the hook unmounting. */
+export type RecognizeCancelReason = 'cancel-called' | 'frame-left' | 'unmounted'
+
 export interface SpeechEngine {
   outputAvailability(language: string): Promise<SpeechOutputAvailability>
   voices(language: string): Promise<readonly SpeechVoice[]>
   speak(input: SpeakInput, owner?: SpeechOwner): Promise<SpeakStatus>
   /** With an owner, only speech that owner started is stopped; without one, any. */
   stop(owner?: SpeechOwner): void
-  inputAvailability(language: string): Promise<SpeechInputAvailability>
-  recognizeOnce(input: RecognizeInput, owner?: SpeechOwner): Promise<RecognizeResult>
+  /** Reads the phone every time; `appId` only names the asking app in the log. */
+  inputAvailability(language: string, appId?: string | null): Promise<SpeechInputReadiness>
+  recognizeOnce(input: RecognizeInput, owner?: SpeechOwner, appId?: string | null): Promise<RecognizeResult>
   /** With an owner, only a recognition that owner started is cancelled; without one, any. */
-  cancel(owner?: SpeechOwner): void
+  cancel(owner?: SpeechOwner, why?: RecognizeCancelReason): void
   /** Stops speech and recognition: the frame left or the app went away. */
   stopAll(): void
 }
@@ -160,12 +168,7 @@ export const MAX_ALTERNATIVES = 5
  */
 export const END_DRAIN_MS = 1500
 
-const NOT_SUPPORTED: RecognizeFailure = { status: 'not-supported' }
-
-function permissionOf(status: string): MicPermission {
-  if (status === 'granted') return 'granted'
-  return status === 'denied' ? 'denied' : 'undetermined'
-}
+const NOT_SUPPORTED: SpeechInputReadiness = { status: 'not-supported' }
 
 function clamp(value: number | undefined, fallback: number, min: number, max: number): number {
   if (value === undefined || !Number.isFinite(value)) return fallback
@@ -190,10 +193,33 @@ interface SpeakOutcome {
   readonly heldBy?: string
 }
 
+/** What the recognition package said when it reported an error, word for word. */
+interface PackageError {
+  readonly word: string
+  readonly code: number | null
+  readonly detail: string | null
+}
+
+/** How one run ended. */
+interface RecognizeEnd {
+  readonly result: RecognizeResult
+  readonly end: RecognizeEndReason
+  readonly error?: PackageError
+  readonly heldBy?: string
+}
+
+/** How one `recognizeOnce` ended, with what the log line needs. */
+interface RecognizeOutcome extends RecognizeEnd {
+  /** `null` when it ended before the phone was asked. */
+  readonly probe: RecognitionProbeFacts | null
+  /** The locale handed to the system; `null` when the system was never asked to start. */
+  readonly locale: string | null
+}
+
 /** One recognition run; `settle` restores the session unless `interrupted` (a new owner holds it). */
 interface RecognizeRun {
   readonly owner: SpeechOwner | undefined
-  settle(result: RecognizeResult, restoreSession: boolean): void
+  settle(end: RecognizeEnd, restoreSession: boolean): void
   abortNow(): void
 }
 
@@ -207,6 +233,8 @@ export function createSpeechEngine(deps: SpeechEngineDeps): SpeechEngine {
   let generationMovedBy: 'replaced' | 'stop-called' = 'replaced'
   /** Runs that settled before the package said `end`: that event is still on its way. */
   const draining = new Set<Promise<void>>()
+  /** iOS: the last run ended on an error about the phone's readiness, so the next start builds a new recognizer. */
+  let rebuildRecognizer = false
 
   const sleep = (ms: number): Promise<void> => new Promise((resolve) => deps.clock.after(resolve, ms))
 
@@ -386,36 +414,21 @@ export function createSpeechEngine(deps: SpeechEngineDeps): SpeechEngine {
     if (pkg !== null) void stopPackageSpeech(pkg)
   }
 
-  /** The inputs of the pure availability rule, read from the packages; the permission is only read. */
-  async function inputFacts(
-    pkg: RecognitionPackage,
-    language: string,
-    permission: MicPermission,
-  ): Promise<InputAvailabilityFacts> {
-    if (deps.platform === 'ios') {
-      const onDevice = await deps.support.onDeviceRecognitionSupported(language)
-      const supported: SupportedLocales = onDevice
-        ? { locales: [language], installedLocales: [language] }
-        : { locales: [], installedLocales: [] }
-      return { platform: 'ios', apiLevel: 0, permission, supported, tag: language }
+  /** The answer is read from the phone on every call: nothing is remembered between two questions. */
+  async function readInputAvailability(language: string, appId: string | null = null): Promise<SpeechInputReadiness> {
+    const answer = (readiness: SpeechInputReadiness, probe: RecognitionProbeFacts | null): SpeechInputReadiness => {
+      deps.speechLog.inputAvailability({ status: readiness.status, reason: readiness.reason, language, probe, appId })
+      return readiness
     }
-    const apiLevel = deps.apiLevel
-    const onDevice = pkg.supportsOnDeviceRecognition()
-    const supported: SupportedLocales = onDevice
-      ? await pkg.getSupportedLocales({})
-      : { locales: [], installedLocales: [] }
-    return { platform: 'android', apiLevel, permission, supported, tag: language }
-  }
-
-  async function readInputAvailability(language: string): Promise<SpeechInputAvailability> {
     const pkg = deps.recognitionPackage()
-    if (pkg === null) return 'not-supported'
+    if (pkg === null) return answer(NOT_SUPPORTED, null)
     try {
-      const permission = permissionOf((await pkg.getPermissionsAsync()).status)
-      return inputAvailability(await inputFacts(pkg, language, permission))
+      const probe = await readRecognitionProbe(deps, pkg, language)
+      const readiness = inputReadiness(probeRuleFacts(deps, probe, language, probe.permission))
+      return answer(readiness, probeLogFacts(deps.platform, probe, language))
     } catch (error) {
       deps.warn('[speech] input availability failed', error)
-      return 'not-supported'
+      return answer(NOT_SUPPORTED, null)
     }
   }
 
@@ -466,51 +479,97 @@ export function createSpeechEngine(deps: SpeechEngineDeps): SpeechEngine {
     }, END_DRAIN_MS)
   }
 
-  async function recognizeOnce(input: RecognizeInput, owner?: SpeechOwner): Promise<RecognizeResult> {
+  /**
+   * The locale handed to the package. iOS keeps the recognizer of the last start and builds a new one only when the
+   * locale it is asked for differs from the kept one's identifier (`ios/ExpoSpeechRecognitionModule.swift:207-226`),
+   * and it accepts a tag written with an underscore, resolving it to the dashed locale (458-472). So after a run that
+   * ended on a readiness error the same language is asked with an underscore: the comparison fails and the package
+   * builds a recognizer anew. Whether a kept recognizer would have gone on reporting the old state is not known; this
+   * takes the question away, so a retry after the person changed a setting never meets an older recognizer.
+   */
+  function startLocale(language: string): string {
+    if (deps.platform !== 'ios' || !rebuildRecognizer) return language
+    rebuildRecognizer = false
+    return language.replace(/-/g, '_')
+  }
+
+  async function recognizeOnce(input: RecognizeInput, owner?: SpeechOwner, appId: string | null = null): Promise<RecognizeResult> {
+    const startedAt = deps.clock.now()
+    const outcome = await runRecognize(input, owner)
+    // Only the status and the reason leave the result: what was heard never reaches the log.
+    deps.speechLog.recognize({
+      status: outcome.result.status,
+      reason: 'reason' in outcome.result ? outcome.result.reason : undefined,
+      end: outcome.end,
+      error: outcome.error?.word ?? null,
+      code: outcome.error?.code ?? null,
+      detail: outcome.error?.detail ?? null,
+      language: input.language,
+      locale: outcome.locale,
+      probe: outcome.probe,
+      durationMs: deps.clock.now() - startedAt,
+      appId,
+      ...(outcome.heldBy === undefined ? {} : { heldBy: outcome.heldBy }),
+    })
+    return outcome.result
+  }
+
+  async function runRecognize(input: RecognizeInput, owner?: SpeechOwner): Promise<RecognizeOutcome> {
+    const unasked = (result: RecognizeResult, end: RecognizeEndReason, held?: string): RecognizeOutcome => ({
+      result,
+      end,
+      probe: null,
+      locale: null,
+      ...(held === undefined ? {} : { heldBy: held }),
+    })
     const pkg = deps.recognitionPackage()
-    if (pkg === null) return NOT_SUPPORTED
-    if (recognizing !== null) return { status: 'busy' }
+    if (pkg === null) return unasked(NOT_SUPPORTED, 'no-engine')
+    if (recognizing !== null) return unasked({ status: 'busy' }, 'recognizing')
     // Our own speech goes first; `busy` stays for what the app plays or captures.
     stop()
-    if (audioHeld()) return { status: 'busy' }
+    if (audioHeld()) return unasked({ status: 'busy' }, 'audio-held', heldBy())
 
-    let cancelledEarly = false
+    /** Set when the run is cancelled while it still prepares: who cancelled it. */
+    const early: { end: RecognizeEndReason | null } = { end: null }
     const earlyRun: RecognizeRun = {
       owner,
-      settle: () => {
-        cancelledEarly = true
+      settle: (end) => {
+        early.end = end.end
       },
-      abortNow: () => {
-        cancelledEarly = true
-      },
+      abortNow: () => undefined,
     }
     recognizing = earlyRun
-    const leaveEarly = (result: RecognizeResult): RecognizeResult => {
+    let asked: RecognitionProbeFacts | null = null
+    const leaveEarly = (result: RecognizeResult, end: RecognizeEndReason, held?: string): RecognizeOutcome => {
       if (recognizing === earlyRun) recognizing = null
-      return result
+      return { ...unasked(result, end, held), probe: asked }
     }
     try {
-      // Not-supported and missing models are answered before any permission dialog.
-      const permissionNow = permissionOf((await pkg.getPermissionsAsync()).status)
-      const facts = await inputFacts(pkg, input.language, 'granted')
-      const base = inputAvailability(facts)
-      if (base !== 'available') return leaveEarly({ status: base })
-      let permission = permissionNow
+      // Not-supported, not-ready and missing models are answered before any permission dialog.
+      const probe = await readRecognitionProbe(deps, pkg, input.language)
+      asked = probeLogFacts(deps.platform, probe, input.language)
+      const base = inputReadiness(probeRuleFacts(deps, probe, input.language, 'granted'))
+      if (base.status !== 'available') return leaveEarly(base, 'not-available')
+      let permission = probe.permission
       if (permission !== 'granted') {
         permission = permissionOf((await pkg.requestPermissionsAsync()).status)
+        // The log's `permission` is the answer to the question just asked; its two parts were read before it.
+        asked = probeLogFacts(deps.platform, probe, input.language, permission)
       }
-      if (permission !== 'granted') return leaveEarly({ status: 'permission-denied' })
+      if (permission !== 'granted') return leaveEarly({ status: 'permission-denied' }, 'permission-refused')
     } catch (error) {
       deps.warn('[speech] recognition setup failed', error)
-      return leaveEarly({ status: 'error' })
+      return leaveEarly({ status: 'error' }, 'setup-failed')
     }
     // The previous run's `end` goes first, so it cannot settle this one.
     if (draining.size > 0) await Promise.all([...draining])
-    if (cancelledEarly) return leaveEarly({ status: 'cancelled' })
-    if (audioHeld()) return leaveEarly({ status: 'busy' })
-    if (recognizing !== earlyRun) return leaveEarly({ status: 'error' })
+    if (early.end !== null) return leaveEarly({ status: 'cancelled' }, early.end)
+    if (audioHeld()) return leaveEarly({ status: 'busy' }, 'audio-held', heldBy())
+    if (recognizing !== earlyRun) return leaveEarly({ status: 'error' }, 'setup-failed')
 
-    return new Promise<RecognizeResult>((resolve) => {
+    const probe = asked
+    const locale = startLocale(input.language)
+    return new Promise<RecognizeOutcome>((resolve) => {
       let done = false
       let sawEnd = false
       let last: ExpoSpeechRecognitionResultEvent['results'] = []
@@ -519,7 +578,7 @@ export function createSpeechEngine(deps: SpeechEngineDeps): SpeechEngine {
       let unsubscribe: () => void = () => undefined
       const run: RecognizeRun = {
         owner,
-        settle(result, restore) {
+        settle(end, restore) {
           if (done) return
           done = true
           if (!sawEnd) drainEnd(pkg)
@@ -527,8 +586,9 @@ export function createSpeechEngine(deps: SpeechEngineDeps): SpeechEngine {
           unsubscribe()
           for (const subscription of subscriptions) subscription.remove()
           if (recognizing === run) recognizing = null
-          if (restore) void restoreSession(pkg).then(() => resolve(result))
-          else resolve(result)
+          const outcome: RecognizeOutcome = { ...end, probe, locale }
+          if (restore) void restoreSession(pkg).then(() => resolve(outcome))
+          else resolve(outcome)
         },
         abortNow() {
           try {
@@ -544,42 +604,47 @@ export function createSpeechEngine(deps: SpeechEngineDeps): SpeechEngine {
         pkg.addListener('result', (event) => {
           if (done) return
           last = event.results
-          if (event.isFinal) run.settle(heard(), true)
+          if (event.isFinal) run.settle({ result: heard(), end: 'final-result' }, true)
         }),
         pkg.addListener('error', (event) => {
           // Only our own abort says `aborted`, and every run it can matter to has settled already.
           if (done || event.error === 'aborted') return
+          if (deps.platform === 'ios' && isReadinessError(event.error)) rebuildRecognizer = true
           run.settle(
-            recognitionFailure({
-              platform: deps.platform,
-              error: event.error,
-              ...(event.code === undefined ? {} : { code: event.code }),
-              microphone: 'granted',
-            }),
+            {
+              result: recognitionFailure({
+                platform: deps.platform,
+                error: event.error,
+                ...(event.code === undefined ? {} : { code: event.code }),
+                microphone: 'granted',
+              }),
+              end: 'engine-error',
+              error: { word: event.error, code: event.code ?? null, detail: typeof event.message === 'string' ? event.message : null },
+            },
             true,
           )
         }),
         pkg.addListener('end', () => {
           sawEnd = true
-          if (!done) run.settle(heard(), true)
+          if (!done) run.settle({ result: heard(), end: 'engine-end' }, true)
         }),
       )
       unsubscribe = deps.owners.subscribe(() => {
         if (!deps.owners.isBusy()) return
         // A new owner holds the audio and its session: no restore.
         run.abortNow()
-        run.settle({ status: 'busy' }, false)
+        run.settle({ result: { status: 'busy' }, end: 'audio-taken', heldBy: heldBy() }, false)
       })
       const timeoutMs = clamp(input.timeoutMs, DEFAULT_RECOGNIZE_MS, 1000, MAX_RECOGNIZE_MS)
       cancelTimer = deps.clock.after(() => {
         // Also the only end of a run a phone call left without any event; the last interim result is kept.
         run.abortNow()
-        run.settle(heard(), true)
+        run.settle({ result: heard(), end: 'timeout' }, true)
       }, timeoutMs)
       const hints = recognitionHints(input.hints)
       try {
         pkg.start({
-          lang: input.language,
+          lang: locale,
           interimResults: true,
           maxAlternatives: clamp(input.maxAlternatives, DEFAULT_ALTERNATIVES, 1, MAX_ALTERNATIVES),
           requiresOnDeviceRecognition: true,
@@ -587,16 +652,16 @@ export function createSpeechEngine(deps: SpeechEngineDeps): SpeechEngine {
         })
       } catch (error) {
         deps.warn('[speech] start threw', error)
-        run.settle({ status: 'error' }, true)
+        run.settle({ result: { status: 'error' }, end: 'start-threw' }, true)
       }
     })
   }
 
-  function cancel(owner?: SpeechOwner): void {
+  function cancel(owner?: SpeechOwner, why: RecognizeCancelReason = 'cancel-called'): void {
     const run = recognizing
     if (run === null || (owner !== undefined && run.owner !== owner)) return
     run.abortNow()
-    run.settle({ status: 'cancelled' }, true)
+    run.settle({ result: { status: 'cancelled' }, end: why }, true)
   }
 
   return {

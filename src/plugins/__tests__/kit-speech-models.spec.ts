@@ -10,7 +10,9 @@ import {
 } from '../kit-speech-output-model.js'
 import {
   heardFrom,
-  inputAvailability,
+  inputReadiness,
+  isReadinessError,
+  localeAnswers,
   recognitionFailure,
   recognitionHints,
   type InputAvailabilityFacts,
@@ -121,55 +123,95 @@ const facts = (over: Partial<InputAvailabilityFacts> = {}): InputAvailabilityFac
   permission: 'granted',
   supported: { locales: ['de-DE'], installedLocales: ['de-DE'] },
   tag: 'de-DE',
+  onDevice: true,
   ...over,
 })
 
 describe('input availability', () => {
   it('is available when granted, listed and installed', () => {
-    expect(inputAvailability(facts())).toBe('available')
+    expect(inputReadiness(facts())).toEqual({ status: 'available' })
   })
   it('Android below 33 is not-supported even with a permission question open', () => {
-    expect(inputAvailability(facts({ apiLevel: 32, permission: 'undetermined' }))).toBe('not-supported')
+    expect(inputReadiness(facts({ apiLevel: 32, permission: 'undetermined' }))).toEqual({ status: 'not-supported' })
   })
   it('not asked yet is permission-needed; refused is permission-denied', () => {
-    expect(inputAvailability(facts({ permission: 'undetermined' }))).toBe('permission-needed')
-    expect(inputAvailability(facts({ permission: 'denied' }))).toBe('permission-denied')
+    expect(inputReadiness(facts({ permission: 'undetermined' }))).toEqual({ status: 'permission-needed' })
+    expect(inputReadiness(facts({ permission: 'denied' }))).toEqual({ status: 'permission-denied' })
   })
-  it('Android separates a missing model from an unsupported language', () => {
-    expect(inputAvailability(facts({ supported: { locales: ['de-DE'], installedLocales: [] } }))).toBe('language-missing')
-    expect(inputAvailability(facts({ tag: 'fr-FR' }))).toBe('not-supported')
+  it('Android separates a missing model, which is not-ready, from an unsupported language', () => {
+    expect(inputReadiness(facts({ supported: { locales: ['de-DE'], installedLocales: [] } }))).toEqual({
+      status: 'language-missing',
+      reason: 'not-ready',
+    })
+    expect(inputReadiness(facts({ tag: 'fr-FR' }))).toEqual({ status: 'not-supported' })
   })
-  it('iOS never answers language-missing', () => {
-    const ios = facts({ platform: 'ios', apiLevel: 0, supported: { locales: ['de-DE'], installedLocales: [] } })
-    expect(inputAvailability(ios)).toBe('available')
-    expect(inputAvailability({ ...ios, tag: 'fr-FR' })).toBe('not-supported')
+
+  const ios = (over: Partial<InputAvailabilityFacts> = {}): InputAvailabilityFacts =>
+    facts({ platform: 'ios', apiLevel: 0, supported: { locales: ['de-DE', 'en-US'], installedLocales: ['de-DE', 'en-US'] }, ...over })
+
+  it('iOS: a recognizer that works on the device is available, whatever the lists say', () => {
+    expect(inputReadiness(ios())).toEqual({ status: 'available' })
+    expect(inputReadiness(ios({ supported: { locales: [], installedLocales: [] } }))).toEqual({ status: 'available' })
+  })
+  it('iOS: a language the system recognises, with no on-device answer, is not-supported with the reason not-ready', () => {
+    expect(inputReadiness(ios({ onDevice: false }))).toEqual({ status: 'not-supported', reason: 'not-ready' })
+    expect(inputReadiness(ios({ onDevice: false, tag: 'de_DE' }))).toEqual({ status: 'not-supported', reason: 'not-ready' })
+  })
+  it('iOS: a language the system does not list is plain not-supported, another region of it included', () => {
+    expect(inputReadiness(ios({ onDevice: false, tag: 'xx-XX' }))).toEqual({ status: 'not-supported' })
+    expect(inputReadiness(ios({ onDevice: false, tag: 'de-AT' }))).toEqual({ status: 'not-supported' })
+    expect(inputReadiness(ios({ onDevice: false, supported: { locales: [], installedLocales: [] } }))).toEqual({ status: 'not-supported' })
+  })
+  it('iOS never answers language-missing, and the permission still comes first', () => {
+    expect(inputReadiness(ios({ supported: { locales: ['de-DE'], installedLocales: [] } }))).toEqual({ status: 'available' })
+    expect(inputReadiness(ios({ onDevice: false, permission: 'undetermined' }))).toEqual({ status: 'permission-needed' })
+  })
+  it('the log is told what the lists say; iOS has no installed answer', () => {
+    const lists = { locales: ['de-DE'], installedLocales: [] }
+    expect(localeAnswers('android', lists, 'de-DE')).toEqual({ listed: true, installed: false })
+    expect(localeAnswers('ios', lists, 'de-DE')).toEqual({ listed: true, installed: null })
+    expect(localeAnswers('ios', lists, 'de-AT')).toEqual({ listed: false, installed: null })
   })
 })
 
 describe('recognition failures', () => {
   const base = { platform: 'android', microphone: 'granted' } as const
+  const NOT_READY = { status: 'not-supported', reason: 'not-ready' }
   it('maps silence, abort and busy', () => {
     expect(recognitionFailure({ ...base, error: 'no-speech' })).toEqual({ status: 'nothing-heard' })
     expect(recognitionFailure({ ...base, error: 'speech-timeout' })).toEqual({ status: 'nothing-heard' })
     expect(recognitionFailure({ ...base, error: 'aborted' })).toEqual({ status: 'cancelled' })
     expect(recognitionFailure({ ...base, error: 'busy' })).toEqual({ status: 'busy' })
   })
-  it('the Android numeric code separates unsupported from not downloaded', () => {
-    expect(recognitionFailure({ ...base, error: 'language-not-supported', code: 13 })).toEqual({ status: 'language-missing' })
+  it('the Android numeric code separates unsupported from not downloaded, which is not-ready', () => {
+    expect(recognitionFailure({ ...base, error: 'language-not-supported', code: 13 })).toEqual({ status: 'language-missing', reason: 'not-ready' })
     expect(recognitionFailure({ ...base, error: 'language-not-supported', code: 12 })).toEqual({ status: 'not-supported' })
     expect(recognitionFailure({ ...base, error: 'language-not-supported', code: -1 })).toEqual({ status: 'not-supported' })
     expect(recognitionFailure({ platform: 'ios', microphone: 'granted', error: 'language-not-supported', code: 13 })).toEqual({
       status: 'not-supported',
     })
   })
-  it('not-allowed with the microphone granted is not permission-denied', () => {
+  it('not-allowed with the microphone granted is not permission-denied: iOS is not-ready, Android an error', () => {
     expect(recognitionFailure({ ...base, error: 'not-allowed' })).toEqual({ status: 'error' })
-    expect(recognitionFailure({ ...base, platform: 'ios', error: 'not-allowed' })).toEqual({ status: 'not-supported' })
+    expect(recognitionFailure({ ...base, platform: 'ios', error: 'not-allowed' })).toEqual(NOT_READY)
     expect(recognitionFailure({ ...base, microphone: 'denied', error: 'not-allowed' })).toEqual({ status: 'permission-denied' })
   })
-  it('service-not-allowed differs per system', () => {
+  it('service-not-allowed differs per system: a permission on Android, the phone not ready on iOS', () => {
     expect(recognitionFailure({ ...base, error: 'service-not-allowed' })).toEqual({ status: 'permission-denied' })
-    expect(recognitionFailure({ ...base, platform: 'ios', error: 'service-not-allowed' })).toEqual({ status: 'not-supported' })
+    expect(recognitionFailure({ ...base, platform: 'ios', error: 'service-not-allowed' })).toEqual(NOT_READY)
+  })
+  it('every status an older app bundle switches on is still one it knows', () => {
+    const known = ['available', 'language-missing', 'not-supported', 'permission-denied', 'permission-needed', 'nothing-heard', 'cancelled', 'busy', 'error']
+    for (const platform of ['ios', 'android'] as const) {
+      for (const error of ['service-not-allowed', 'not-allowed', 'language-not-supported', 'network', 'audio-capture', 'no-speech']) {
+        expect(known).toContain(recognitionFailure({ platform, microphone: 'granted', error, code: 13 }).status)
+      }
+    }
+  })
+  it('names the errors after which the next iOS start rebuilds the recognizer', () => {
+    expect(isReadinessError('service-not-allowed')).toBe(true)
+    expect(isReadinessError('not-allowed')).toBe(true)
+    expect(isReadinessError('no-speech')).toBe(false)
   })
   it('everything else is an error', () => {
     expect(recognitionFailure({ ...base, error: 'network' })).toEqual({ status: 'error' })

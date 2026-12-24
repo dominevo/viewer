@@ -276,13 +276,13 @@ const result = (transcript: string, isFinal: boolean) => ({ isFinal, results: [{
 describe('speech engine: input', () => {
   it('a missing package answers not-supported', async () => {
     const h = harness({ noRecognitionPackage: true })
-    expect(await h.engine.inputAvailability('de-DE')).toBe('not-supported')
+    expect(await h.engine.inputAvailability('de-DE')).toEqual({ status: 'not-supported' })
     expect(await h.engine.recognizeOnce(hear)).toEqual({ status: 'not-supported' })
   })
 
   it('availability never asks for the permission', async () => {
     const h = harness({ permission: 'undetermined' })
-    expect(await h.engine.inputAvailability('de-DE')).toBe('permission-needed')
+    expect(await h.engine.inputAvailability('de-DE')).toEqual({ status: 'permission-needed' })
     expect(h.rec.requested.count).toBe(0)
   })
 
@@ -304,9 +304,9 @@ describe('speech engine: input', () => {
     expect(h.rec.requested.count).toBe(0)
   })
 
-  it('iOS without on-device recognition is not-supported before any prompt', async () => {
+  it('iOS without on-device recognition for a listed language is not-ready before any prompt', async () => {
     const h = harness({ onDevice: false, permission: 'undetermined' })
-    expect(await h.engine.recognizeOnce(hear)).toEqual({ status: 'not-supported' })
+    expect(await h.engine.recognizeOnce(hear)).toEqual({ status: 'not-supported', reason: 'not-ready' })
     expect(h.rec.requested.count).toBe(0)
   })
 
@@ -514,7 +514,7 @@ describe('speech engine: input', () => {
     const pending = h.engine.recognizeOnce(hear)
     await flush()
     h.rec.emit('error', { error: 'language-not-supported', message: 'x', code: 13 })
-    expect(await pending).toEqual({ status: 'language-missing' })
+    expect(await pending).toEqual({ status: 'language-missing', reason: 'not-ready' })
   })
 
   it("stop(owner) and cancel(owner) leave another owner's speech and recognition alone", async () => {

@@ -251,7 +251,7 @@ export { ProgressRing, type ProgressRingProps } from '../components/ui/ProgressR
 export { OptionRow, type OptionRowProps, type OptionState } from '../components/ui/OptionRow.js'
 export { useKitNetwork, type KitNetwork } from './kit-network.js'
 // Host API 23: a voice and ears for an app. No speech package is loaded here; each is read on first use (planning#1466).
-export { useSpeechOutput, useSpeechInput, type KitSpeechOutput, type KitSpeechInput, type SpeakInput, type RecognizeInput, type RecognizeResult, type SpeakStatus, type SpeechAvailability, type SpeechOutputAvailability, type SpeechInputAvailability, type SpeechVoice } from './kit-speech.js'
+export { useSpeechOutput, useSpeechInput, type KitSpeechOutput, type KitSpeechInput, type SpeakInput, type RecognizeInput, type RecognizeResult, type SpeakStatus, type SpeechAvailability, type SpeechOutputAvailability, type SpeechInputAvailability, type SpeechInputReadiness, type SpeechInputReason, type SpeechVoice } from './kit-speech.js'
 
 /** The viewer's language setting: the stored preference (`system` | `en` | `it`) and what it resolves to now. Re-renders on change. */
 export function useKitLanguage(): { preference: string; resolved: string } {
