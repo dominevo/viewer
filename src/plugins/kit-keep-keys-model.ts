@@ -5,8 +5,8 @@
  * The shell's `holdKeys` (bridge API 4) REPLACES its list on every call and knows nothing of callers,
  * so the page keeps the claims and declares their union: a caller that leaves takes only its own keys
  * with it. The shell drops the hold by itself when the window loses the keyboard, navigates, reloads
- * or crashes, and accepts nothing on macOS or while the window does not have the keyboard; its answer
- * is the only thing reported as held.
+ * or crashes, and accepts nothing on macOS or while the window does not have the keyboard; its last
+ * answer is the only thing reported as held, and it can be out of date while the keyboard is in a frame.
  *
  * No React and no `window` here: the hook (`kit-keep-keys.ts`) wires both.
  */
