@@ -345,7 +345,9 @@ public enum DevicePickerCatalog {
     case failed(String)
   }
 
-  /// One `getTiles` batch (1 to `batchLimit` ids), by device id. A device the hub does not show is simply not in it.
+  /// One `getTiles` batch (1 to `batchLimit` ids), by the id ASKED (the answer keeps the request's order and length). Never
+  /// by the tile's own `ref`: a container answers with the tile of the child it stands for, so its ref is that child's
+  /// (planning#1546). A device the hub does not show is simply not in it.
   static func tileBatch(
     _ batch: [Int], credentials: ApiCredentials, http: HTTPSending, locale: String, timeout: TimeInterval
   ) async -> TileBatch {
@@ -357,7 +359,10 @@ public enum DevicePickerCatalog {
     switch WatchTilesWire.decodeBatch(status: response.status, data: response.body, expected: batch.count) {
     case .tiles(let answered, _):
       var tiles: [Int: WatchTile] = [:]
-      for tile in answered.compactMap({ $0 }) { if case .device(let id) = tile.ref { tiles[id] = tile } }
+      for (id, tile) in zip(batch, answered) {
+        guard let tile, case .device = tile.ref else { continue }
+        tiles[id] = tile
+      }
       return .tiles(tiles)
     case .unchanged, .unavailable: return .failed("tiles-unavailable")
     case .unauthorized: return .failed("tiles-unauthorized")
