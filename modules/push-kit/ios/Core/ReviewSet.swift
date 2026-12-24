@@ -116,27 +116,33 @@ public struct ReviewSet: Equatable {
   public let subjectBoxID: String?
   public let boxes: [ReviewBox]
   public let zones: [ReviewZone]
+  /// Where the subject came from, oldest point first, the last one at its box. Empty when the hub sent none, else at least
+  /// two points.
+  public let path: [ReviewPoint]
 
-  public init(deviceID: Int?, frame: ReviewFrame, subjectBoxID: String?, boxes: [ReviewBox], zones: [ReviewZone]) {
+  public init(
+    deviceID: Int?, frame: ReviewFrame, subjectBoxID: String?, boxes: [ReviewBox], zones: [ReviewZone], path: [ReviewPoint] = []
+  ) {
     self.deviceID = deviceID
     self.frame = frame
     self.subjectBoxID = subjectBoxID
     self.boxes = boxes
     self.zones = zones
+    self.path = path
   }
 
-  /// The same set over a frame whose size is the picture's own. Boxes are fractions of the picture, so they stay where the
-  /// hub put them whatever size the hub declared.
+  /// The same set over a frame whose size is the picture's own. Boxes, zones and path are fractions of the picture, so they
+  /// stay where the hub put them whatever size the hub declared.
   public func with(frame: ReviewFrame) -> ReviewSet {
-    ReviewSet(deviceID: deviceID, frame: frame, subjectBoxID: subjectBoxID, boxes: boxes, zones: zones)
+    ReviewSet(deviceID: deviceID, frame: frame, subjectBoxID: subjectBoxID, boxes: boxes, zones: zones, path: path)
   }
 
   public func box(id: String) -> ReviewBox? { boxes.first { $0.id == id } }
   public var subject: ReviewBox? { subjectBoxID.flatMap { box(id: $0) } }
 }
 
-/// Reads the hub's answer tolerantly: an unknown field is ignored, one bad box or zone is dropped alone, a coordinate
-/// outside the frame is clamped into it. Anything that makes the set unusable as a whole (not an object, a version other
+/// Reads the hub's answer tolerantly: an unknown field is ignored, one bad box, zone or path point is dropped alone, a
+/// coordinate outside the frame is clamped into it. Anything that makes the set unusable as a whole (not an object, a version other
 /// than 1, no frame to draw over) reads as nil: the review is then unavailable and nothing changes for the viewer.
 public enum ReviewSetDecoder {
   public static let supportedVersion = 1
@@ -144,6 +150,7 @@ public enum ReviewSetDecoder {
   public static let maxBoxes = 32
   public static let maxZones = 16
   public static let maxPointsPerZone = 64
+  public static let maxPathPoints = 64
   public static let maxAnswersPerBox = 32
   private static let maxText = 200
   /// An id goes back to the hub in a POST: one longer than this is never sent, and never cut to fit.
@@ -159,7 +166,7 @@ public enum ReviewSetDecoder {
     let subject = (root["subjectBoxId"] as? String).flatMap { id in boxes.contains { $0.id == id } ? id : nil }
     return ReviewSet(
       deviceID: number(root["deviceId"]).flatMap { Int(exactly: $0) }, frame: frame, subjectBoxID: subject,
-      boxes: Array(boxes), zones: Array(zones))
+      boxes: Array(boxes), zones: Array(zones), path: path(root["path"]))
   }
 
   /// A JSON number, never a boolean (NSNumber bridges both).
@@ -230,14 +237,27 @@ public enum ReviewSetDecoder {
     return ReviewAnswered(answerID: id, text: text(object["text"]))
   }
 
+  private static func point(_ raw: Any) -> ReviewPoint? {
+    guard let values = raw as? [Any], values.count == 2, let x = number(values[0]), let y = number(values[1]) else { return nil }
+    return ReviewPoint(x: clamp(x), y: clamp(y))
+  }
+
+  /// The usable points, thinned evenly down to the bound with the first and the last kept.
+  private static func path(_ raw: Any?) -> [ReviewPoint] {
+    let points = ((raw as? [Any]) ?? []).compactMap { point($0) }
+    guard points.count >= 2 else { return [] }
+    guard points.count > maxPathPoints else { return points }
+    return (0..<maxPathPoints).map { points[$0 * (points.count - 1) / (maxPathPoints - 1)] }
+  }
+
   private static func zone(_ raw: Any) -> ReviewZone? {
     guard let object = raw as? [String: Any], let id = text(object["id"]), let pairs = object["points"] as? [Any],
       pairs.count >= 3, pairs.count <= maxPointsPerZone
     else { return nil }
     var points: [ReviewPoint] = []
     for pair in pairs {
-      guard let values = pair as? [Any], values.count == 2, let x = number(values[0]), let y = number(values[1]) else { return nil }
-      points.append(ReviewPoint(x: clamp(x), y: clamp(y)))
+      guard let point = point(pair) else { return nil }
+      points.append(point)
     }
     return ReviewZone(id: id, name: text(object["name"]), points: points)
   }

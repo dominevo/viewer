@@ -1,10 +1,14 @@
 import UIKit
 
-/// The review frame with its boxes and zones drawn over it. The picture is shown as it came (aspect-fit); boxes and zones
-/// are drawn on top of it, never into its bytes, and are never moved or resized. A tap selects the smallest box under it.
+/// The review frame with its boxes, zones and the subject's path drawn over it. The picture is shown as it came
+/// (aspect-fit); they are drawn on top of it, never into its bytes, and are never moved or resized. A tap selects
+/// the smallest box under it.
 final class ReviewCanvasView: UIView {
   private static let selectedWidth: CGFloat = 3
   private static let otherWidth: CGFloat = 1.5
+  /// The path is thinner than its box, and thinner still when another box is selected.
+  private static let selectedPathWidth = 2.0
+  private static let otherPathWidth = 1.5
   private static let zoneDash: [CGFloat] = [6, 4]
 
   var onTapBox: ((String) -> Void)?
@@ -68,6 +72,7 @@ final class ReviewCanvasView: UIView {
     guard let state, let area = fitted() else { return }
     image?.draw(in: CGRect(x: area.x, y: area.y, width: area.width, height: area.height))
     for zone in state.review.zones { drawZone(zone, in: area) }
+    drawPath(state, in: area)
     // The selected box last, so it is never hidden under another one.
     let others = state.review.boxes.filter { $0.id != state.selectedBoxID }
     for box in others + (state.selectedBox.map { [$0] } ?? []) {
@@ -75,14 +80,26 @@ final class ReviewCanvasView: UIView {
     }
   }
 
+  private func color(of box: ReviewBox, state: ReviewState) -> UIColor {
+    if box.id == state.selectedBoxID { return PaletteColors.primary }
+    return state.isAnswered(box.id) ? PaletteColors.role(.success) : PaletteColors.onPicture
+  }
+
+  /// The path belongs to the subject: it wears that box's colour, whichever box is selected.
+  private func drawPath(_ state: ReviewState, in area: ReviewRect) {
+    guard let subject = state.review.subject, let context = UIGraphicsGetCurrentContext() else { return }
+    ReviewPathDrawing.draw(
+      state.review.path, in: area, color: color(of: subject, state: state).resolvedColor(with: traitCollection).cgColor,
+      width: subject.id == state.selectedBoxID ? Self.selectedPathWidth : Self.otherPathWidth, context: context)
+  }
+
   private func drawBox(_ box: ReviewBox, selected: Bool, state: ReviewState, in area: ReviewRect) {
     let view = ReviewGeometry.viewRect(of: box.bbox, in: area)
     let frame = CGRect(x: view.x, y: view.y, width: view.width, height: view.height)
     let answered = state.isAnswered(box.id)
-    let color: UIColor = selected ? PaletteColors.primary : (answered ? PaletteColors.role(.success) : PaletteColors.onPicture)
     let path = UIBezierPath(rect: frame)
     path.lineWidth = selected ? Self.selectedWidth : Self.otherWidth
-    color.resolvedColor(with: traitCollection).setStroke()
+    color(of: box, state: state).resolvedColor(with: traitCollection).setStroke()
     path.stroke()
     if selected, answered {
       // Selected and answered: the thick primary edge keeps a success line inside it.

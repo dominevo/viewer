@@ -170,7 +170,8 @@ private struct ReviewProblemView: View {
   }
 }
 
-/// The part of the frame around one object: its box in the accent, the others white, the zones dashed.
+/// The part of the frame around one object: its box in the accent, the others white, the zones dashed, and the path of the
+/// notified object in its own box's colour.
 private struct ReviewCropView: View {
   let picture: CGImage
   let review: ReviewSet
@@ -192,6 +193,15 @@ private struct ReviewCropView: View {
         context.stroke(
           Self.path(of: zone, in: frame), with: .color(WatchPalette.color(WatchPalette.palette.info)),
           style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+      }
+      if let subject = review.subject {
+        let asked = subject.id == box.id
+        let ink = asked ? WatchPalette.palette.primary : WatchPalette.palette.onPicture
+        context.withCGContext { cgContext in
+          ReviewPathDrawing.draw(
+            review.path, in: frame, color: CGColor(srgbRed: ink.red, green: ink.green, blue: ink.blue, alpha: 1), width: asked ? 1.5 : 1,
+            context: cgContext)
+        }
       }
       for other in review.boxes where other.id != box.id {
         context.stroke(
