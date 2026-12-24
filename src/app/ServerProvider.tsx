@@ -32,12 +32,13 @@ import {
   holdsUnsettledCopies,
   notePersonLeaving,
   personSignedOut,
+  settleArrival,
   settleNobody,
   settlePerson,
 } from './person-handover.js'
 import { isSyncBaseFromAnotherTab } from '../account/sync-base-seen.js'
 import { startAgainForOtherTabsPerson } from './person-from-other-tab.js'
-import { forgetPersonalDevice, settleArrival } from './personal-device-handover.js'
+import { forgetPersonalDevice } from './personal-device-handover.js'
 import { useMemoryOwner } from './use-memory-owner.js'
 import { usePersonClient } from './use-person-client.js'
 import { freshenStoredSession, planStoredSession } from '../auth/freshen-session.js'
@@ -529,7 +530,6 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
         })
       })
       // Late, with only local steps left before the screens go: they would read the emptied registration as a new phone.
-      await forgetPersonalDevice(server.id)
       await personSignedOut(server)
       // A screen still mounted may have renewed since: that must not outlive the sign-out either.
       await renewer.forget(server.id)
@@ -615,7 +615,6 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
           message: err instanceof Error ? err.message : String(err),
         })
       })
-      await forgetPersonalDevice(targetId)
       await personSignedOut(target)
       await refreshServers()
       return ended
@@ -701,7 +700,9 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
     if (server === null) return
     await renewer.forget(server.id)
     // A browser cannot report, so there is no registration of the new person to lose.
-    await startAgainForOtherTabsPerson(server, () => forgetPersonalDevice(server.id))
+    await startAgainForOtherTabsPerson(server, async () => {
+      await forgetPersonalDevice(server.id)
+    })
   }, [renewer, server])
 
   // Silent renewal (D812): the live token changes; `sessionToken` does not, so

@@ -6,18 +6,18 @@
  *
  * Not part of `forgetPersonData`: that also runs where nobody is proven to have
  * left. A session the hub ended keeps the positions for the same person, and
- * only somebody else's arrival deletes them.
+ * only somebody else's arrival deletes them. A session that named nobody has no
+ * same person: its positions go when it ends (`settleNobody`).
  */
 import { log } from '../lib/logger.js'
 import { clearPersonalDeviceForSignOut } from '../personal-device/sign-out.js'
-import type { PersonServer } from './person-data.js'
-import { holdsUnsettledCopies, settlePerson } from './person-handover.js'
 
 /** The most a sign-out or a sign-in waits. Nothing old is sent or written from the call on, so going on is safe. */
 const CLEAR_WAIT_MS = 2_000
 
-/** Never throws, and never holds anybody up: what is left is deleted before the next read of this hub's settings. */
-export async function forgetPersonalDevice(serverId: string): Promise<void> {
+/** Answers whether all of it is gone. Never throws, and never holds anybody up: what is left is deleted before the
+ *  next read of this hub's settings. */
+export async function forgetPersonalDevice(serverId: string): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const waited = new Promise<boolean>((resolve) => {
     timer = setTimeout(() => resolve(false), CLEAR_WAIT_MS)
@@ -25,14 +25,8 @@ export async function forgetPersonalDevice(serverId: string): Promise<void> {
   try {
     const cleared = await Promise.race([clearPersonalDeviceForSignOut(serverId), waited])
     if (!cleared) log.warn('server-store', 'What the phone reported for the person is not all deleted yet: tried again', { serverId })
+    return cleared
   } finally {
     clearTimeout(timer)
   }
-}
-
-/** `settlePerson` for a session that was not signed in here just now (a start, a switch). The phone first: once the
- *  note is gone nothing says any more that the positions are somebody else's. */
-export async function settleArrival(server: PersonServer, token: string): Promise<void> {
-  if (await holdsUnsettledCopies(server.id, token)) await forgetPersonalDevice(server.id)
-  await settlePerson(server, token)
 }

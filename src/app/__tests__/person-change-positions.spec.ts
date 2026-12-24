@@ -133,11 +133,24 @@ async function storedSession(server: typeof HUB, token: string): Promise<void> {
   await store.setSession(server.id, signInWrite({ token, refreshToken: 'refresh' }))
 }
 
-async function signedInAsA(): Promise<void> {
-  await storedSession(HUB, A)
+async function signedInAs(token: string): Promise<void> {
+  await storedSession(HUB, token)
   await store.setActive(HUB.id)
   await mount()
   await positionWaits(HUB.id)
+}
+
+const signedInAsA = (): Promise<void> => signedInAs(A)
+const noteLeft = (): Promise<string | null> => AsyncStorage.getItem(scopedStorageKey(PERSON_LEFT_STORAGE_KEY, HUB.id))
+
+/** The app starts with no session stored, and the certificate on this phone opens `token`. */
+async function startWithCertificateOf(token: string): Promise<void> {
+  expect(live().token).toBeNull()
+  cleanup()
+  seen.server = null
+  world.reopened = token
+  await mount()
+  expect(live().token).toBe(token)
 }
 
 const signIn = (token: string): Promise<void> => act(() => live().save(HUB, { token, refreshToken: 'refresh-new' }))
@@ -252,6 +265,31 @@ describe('the positions of a person who leaves', () => {
     await gone(HUB.id)
   })
 
+  it('a session of nobody readable ended, and a certificate opens another person’s at a later start: never sent', async () => {
+    await signedInAs('opaque-token')
+    await hubEndsTheSession()
+    await gone(HUB.id)
+    expect(await noteLeft()).toBeNull()
+    await startWithCertificateOf(B)
+    await gone(HUB.id)
+    expect(await reportsNow()).not.toContain(String(LATITUDE_OF_A))
+  })
+
+  it('the same when they could not be deleted at once: the note stays with them, and the next start deletes both', async () => {
+    await signedInAs('opaque-token')
+    const remove = AsyncStorage.removeItem.bind(AsyncStorage)
+    vi.spyOn(AsyncStorage, 'removeItem').mockImplementation((key) =>
+      key === trailKey(HUB.id) ? Promise.reject(new Error('locked')) : remove(key),
+    )
+    await hubEndsTheSession()
+    expect(await noteLeft()).toBe(JSON.stringify({ userId: null }))
+    vi.restoreAllMocks()
+    await startWithCertificateOf(B)
+    await gone(HUB.id)
+    expect(await noteLeft()).toBeNull()
+    expect(await reportsNow()).not.toContain(String(LATITUDE_OF_A))
+  })
+
   it('a certificate opens another person’s session', async () => {
     await signedInAsA()
     world.reopened = B
@@ -313,6 +351,14 @@ describe('the positions of a person who comes back', () => {
     await hubEndsTheSession()
     expect(live().token).toBe(A_AGAIN)
     await kept(HUB.id)
+  })
+
+  it('the hub ended his session, and his certificate opens it at a later start', async () => {
+    await signedInAsA()
+    await hubEndsTheSession()
+    await startWithCertificateOf(A_AGAIN)
+    await kept(HUB.id)
+    expect(await reportsNow()).toContain(String(LATITUDE_OF_A))
   })
 
   it('he starts the app again', async () => {

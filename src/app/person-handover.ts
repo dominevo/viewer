@@ -19,6 +19,7 @@ import { isOtherTokenUser, isSameTokenUser, userIdOf } from '../auth/session-tok
 import { log } from '../lib/logger.js'
 import { scopedStorageKey } from '../store/server-scope.js'
 import { forgetPersonData, type PersonServer } from './person-data.js'
+import { forgetPersonalDevice } from './personal-device-handover.js'
 
 export const PERSON_LEFT_STORAGE_KEY = 'dominevo.v2.person-left'
 
@@ -125,9 +126,25 @@ export async function settlePerson(server: PersonServer, token: string): Promise
   return true
 }
 
-/** Nobody is signed in any more: what cannot be told to be anyone's goes now. */
+/** `settlePerson` for a session that was not signed in here just now (a start, a switch). The phone first: once the
+ *  note is gone nothing says any more that the positions are somebody else's. */
+export async function settleArrival(server: PersonServer, token: string): Promise<void> {
+  if (await holdsUnsettledCopies(server.id, token)) await forgetPersonalDevice(server.id)
+  await settlePerson(server, token)
+}
+
+const namesNobody = async (serverId: string): Promise<boolean> => (await readPersonLeft(serverId))?.userId === null
+
+/** The note naming nobody goes last, and only once the phone holds nothing of his:
+ *  otherwise it stays as it is, and the next start tries again. */
+async function forgetNobody(server: PersonServer, phoneCleared: boolean): Promise<void> {
+  if (phoneCleared) await forgetPerson(server)
+  else await forgetPersonData(server, 'everything')
+}
+
+/** Nobody is signed in any more: what cannot be told to be anyone's goes now, positions included. */
 export async function settleNobody(server: PersonServer): Promise<void> {
-  if ((await readPersonLeft(server.id))?.userId === null) await forgetPerson(server)
+  if (await namesNobody(server.id)) await forgetNobody(server, await forgetPersonalDevice(server.id))
 }
 
 /**
@@ -135,6 +152,7 @@ export async function settleNobody(server: PersonServer): Promise<void> {
  * exists nowhere else waits, under his name, for him or for the next person.
  */
 export async function personSignedOut(server: PersonServer): Promise<void> {
+  const phoneCleared = await forgetPersonalDevice(server.id)
   await forgetPersonData(server, 'synced')
-  await settleNobody(server)
+  if (await namesNobody(server.id)) await forgetNobody(server, phoneCleared)
 }
