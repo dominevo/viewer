@@ -113,7 +113,8 @@ final class ContentWiringTests: XCTestCase {
     XCTAssertTrue(controls.contains("self.kept.keep(preview, readWith: credentials, in: self.cache)"))
     XCTAssertFalse(controls.contains(".write("))
     let media = try code("ContentExtension/MediaPrefetcher.swift")
-    XCTAssertTrue(media.contains("MediaCache.keep( downloaded.fileURL, as: MediaCache.fileName(for: item), in: directory, readAt: credentials.loadedAt)"))
+    XCTAssertTrue(media.contains("MediaCache.keep( downloaded.fileURL, as: MediaCache.fileName(for: item), in: directory, of: slot, readAt: credentials.loadedAt)"))
+    XCTAssertTrue(try code("ContentExtension/NotificationViewController.swift").contains("MediaPrefetcher( appGroup: config?.appGroup, slot: slot, credentials: hubCredentials,"))
     XCTAssertFalse(media.contains(".moveItem") || media.contains(".copyItem"))
   }
 }

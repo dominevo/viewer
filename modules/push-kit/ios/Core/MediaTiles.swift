@@ -277,13 +277,13 @@ public enum MediaCache {
   }
 
   /// Moves a finished download into the cache as `name`; the download's own folder goes in every case. Nil, and no file, when
-  /// any slot was purged since `readAt`, the moment the credential of the download was loaded: the name does not tell the slot.
-  public static func keep(_ download: URL, as name: String, in directory: URL, readAt: Date) throws -> URL? {
+  /// `slot`, the hub it came from, was purged since `readAt`, the moment the credential of the download was loaded.
+  public static func keep(_ download: URL, as name: String, in directory: URL, of slot: PushSlot, readAt: Date) throws -> URL? {
     let manager = FileManager.default
     defer { try? manager.removeItem(at: download.deletingLastPathComponent()) }
     let destination = directory.appendingPathComponent(name)
     var moved: Result<URL, Error>?
-    SlotCaches.writeMediaCache(directory, purgeOf: nil, readAt: readAt) {
+    SlotCaches.writeMediaCache(directory, purgeOf: slot, readAt: readAt) {
       moved = Result {
         try manager.createDirectory(
           at: directory, withIntermediateDirectories: true,

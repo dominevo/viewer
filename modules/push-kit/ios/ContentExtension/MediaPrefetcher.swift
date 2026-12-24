@@ -7,10 +7,13 @@ import Foundation
 final class MediaPrefetcher: @unchecked Sendable {
   private let directory: URL
   private let log: PushKitLog
+  private let slot: PushSlot
   private let credentials: ApiCredentials?
   private let onCredentialRefused: CredentialRefusedHandler?
 
-  init(appGroup: String?, credentials: ApiCredentials?, onCredentialRefused: CredentialRefusedHandler?, log: PushKitLog) {
+  /// `slot` is the hub the notification came from: the one `credentials` belong to.
+  init(appGroup: String?, slot: PushSlot, credentials: ApiCredentials?, onCredentialRefused: CredentialRefusedHandler?, log: PushKitLog) {
+    self.slot = slot
     self.onCredentialRefused = onCredentialRefused
     self.credentials = credentials
     let base =
@@ -48,7 +51,7 @@ final class MediaPrefetcher: @unchecked Sendable {
   }
 
   /// The cached file, or a download into the cache. Throws what `Downloader` throws (over the cap, bad status),
-  /// and `notKept` when a hub was signed out since the credential was loaded.
+  /// and `notKept` when this notification's hub was signed out since the credential was loaded.
   func fetch(_ item: MediaItem) async throws -> URL {
     if let hit = cachedFile(for: item) { return hit }
     guard let credentials = credentials else { throw MediaFetchError.noCredentials }
@@ -64,13 +67,13 @@ final class MediaPrefetcher: @unchecked Sendable {
       throw error
     }
     guard let kept = try MediaCache.keep(
-      downloaded.fileURL, as: MediaCache.fileName(for: item), in: directory, readAt: credentials.loadedAt)
+      downloaded.fileURL, as: MediaCache.fileName(for: item), in: directory, of: slot, readAt: credentials.loadedAt)
     else { throw MediaFetchError.notKept }
     return kept
   }
 }
 
-/// Why a media fetch never left the phone, or (`notKept`) why its file was dropped: a hub was signed out meanwhile.
+/// Why a media fetch never left the phone, or (`notKept`) why its file was dropped: its hub was signed out meanwhile.
 enum MediaFetchError: Error {
   case noCredentials
   case badPath

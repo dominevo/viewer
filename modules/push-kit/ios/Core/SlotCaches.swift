@@ -30,8 +30,12 @@ public enum SlotCaches {
   /// When `slot` was last purged from the cache at `file`; nil when never. Call it inside the file's coordination.
   static func purgedAt(slot: String, file: URL) -> TimeInterval? { stamps(for: file)[slot] }
 
+  /// The stamps that can be compared with a read: one later than now was left by a clock that was ahead and has been put right
+  /// since. It would refuse every read until that moment comes, so it is ignored.
   private static func stamps(for file: URL) -> [String: Double] {
-    (try? Data(contentsOf: purgeStamps(for: file))).flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Double] ?? [:]
+    let stored = (try? Data(contentsOf: purgeStamps(for: file))).flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Double]
+    let now = Date().timeIntervalSince1970
+    return (stored ?? [:]).filter { $0.value <= now }
   }
 
   /// Stamps the purge of `slot` next to the cache at `file`; the kind of failure, or nil. Call it inside the file's coordination.

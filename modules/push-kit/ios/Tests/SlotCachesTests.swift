@@ -220,18 +220,41 @@ final class SlotCachesTests: XCTestCase {
   func testAPictureWhoseDownloadBeganBeforeThePurgeLeavesNoFile() throws {
     let loadedAt = Date().addingTimeInterval(-5)
     let file = try download("late")
-    // The name does not tell the server: a purge of any slot counts.
-    SlotCaches.purge(slot: other, directory: directory)
-    XCTAssertNil(try MediaCache.keep(file, as: picture, in: media, readAt: loadedAt))
+    SlotCaches.purge(slot: mine, directory: directory)
+    XCTAssertNil(try MediaCache.keep(file, as: picture, in: media, of: mine, readAt: loadedAt))
     XCTAssertEqual(mediaFiles(), [])
     XCTAssertFalse(FileManager.default.fileExists(atPath: file.deletingLastPathComponent().path), "the download goes too")
+  }
+
+  /// The notification on screen is another server's: its credential still holds, so its picture is there to show.
+  func testAPictureOfAServerThatWasNotSignedOutIsKept() throws {
+    let loadedAt = Date().addingTimeInterval(-5)
+    let file = try download("theirs")
+    SlotCaches.purge(slot: mine, directory: directory)
+    let kept = try XCTUnwrap(MediaCache.keep(file, as: picture, in: media, of: other, readAt: loadedAt))
+    XCTAssertEqual(try String(contentsOf: kept, encoding: .utf8), "theirs")
+  }
+
+  /// The phone's clock was a day ahead at the sign-out and was put right since: that stamp says nothing about a read of now.
+  func testAPurgeStampedLaterThanNowIsIgnored() throws {
+    let body = try Fixtures.data("content/calendar-timed.json")
+    SlotCaches.purge(slot: mine, directory: directory, now: Date().addingTimeInterval(24 * 60 * 60))
+    XCTAssertNotNil(try MediaCache.keep(download("now"), as: picture, in: media, of: mine, readAt: Date()), "a picture")
+    XCTAssertTrue(contents.write(body, slot: mine, path: contentPath, readAt: Date()), "a content")
+    lists.write(list(101), readAt: Date())
+    XCTAssertEqual(mediaFiles().filter { $0.hasPrefix("controls-") }.count, 1, "a controls list")
+    for name in SlotCacheFiles.all {
+      SlotSectionFile(directory: directory, fileName: name).save(
+        slot: mine.id, entries: ["102": ["name": "Hall"]], readAt: Date(), retention: 3600, what: "test", count: "entries")
+      XCTAssertEqual(sections(name), [mine.id], name)
+    }
   }
 
   func testAPictureDownloadedAfterThePurgeIsKeptAndReplacesTheOldOne() throws {
     SlotCaches.purge(slot: mine, directory: directory, now: Date().addingTimeInterval(-10))
     for bytes in ["one", "two"] {
       let file = try download(bytes)
-      let kept = try XCTUnwrap(MediaCache.keep(file, as: picture, in: media, readAt: Date().addingTimeInterval(-5)))
+      let kept = try XCTUnwrap(MediaCache.keep(file, as: picture, in: media, of: mine, readAt: Date().addingTimeInterval(-5)))
       XCTAssertEqual(try String(contentsOf: kept, encoding: .utf8), bytes)
       XCTAssertFalse(FileManager.default.fileExists(atPath: file.deletingLastPathComponent().path))
     }
