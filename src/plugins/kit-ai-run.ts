@@ -16,6 +16,8 @@
  *   timer is set leaves that wait unbounded): a run that has not settled within `AI_RUN_TIMEOUT_MS` is ended
  *   as `error` and its engine told to stop; an engine told to stop that has not settled within
  *   `AI_ENGINE_SETTLE_TIMEOUT_MS` is given to the next run. Every timer is cleared when what it bounds settles.
+ *   A CHAT is ended the same way, by two bounds: `AI_RUN_TIMEOUT_MS` without a piece of the answer (a text or a
+ *   phase of the model's work, never a mere sign of life), and `AI_CHAT_CEILING_MS` for all of it.
  * - The input is measured before the engine is called (`too-long`, with the limits), and the output the app asks
  *   for is reduced to the engine's own limit. An output limit that is not a positive number is `error`.
  * - A translation is all or nothing. A structured answer is checked on every engine by the injected validator: its
@@ -24,20 +26,23 @@
  *   none arrives after the end.
  * - The log gets the verb, the engine, the reach, the outcome, the duration and lengths. Never a text.
  */
+import { chatPlan } from './kit-ai-chat.js'
 import { chooseAiEngine, type AiChoice, type AiChosenEngine, type AiShellSettings } from './kit-ai-choice.js'
 import type { AiEngine, AiEngineId, AiEngineReader, AiEngineReading, AiEngineRun } from './kit-ai-engine.js'
 import { AI_RUN_TIMED_OUT, aiEngineLogLine, aiFailureDetail, aiLogWriter, aiRunEventLine, aiRunLogLine } from './kit-ai-log.js'
-import type { AiLogSink, AiRunEvent, AiRunLogOutcome } from './kit-ai-log.js'
+import type { AiChatLogFacts, AiLogSink, AiRunEvent, AiRunLogOutcome } from './kit-ai-log.js'
 import { field, isTranslateInput, outcomeWord, parseAiFailure, parseAiTranslation, parseAiValue } from './kit-ai-parse.js'
-import { AI_ERROR, checkText, cut, refusalOf, reject, textPlan, type Checked } from './kit-ai-run-text.js'
+import { AI_ERROR, checkText, cut, refusalOf, reject, textPlan, type RunPlan } from './kit-ai-run-text.js'
 import type { AiEngineSlots } from './kit-ai-slots.js'
 import { AI_ENGINE_SETTLE_TIMEOUT_MS, AI_RUN_TIMEOUT_MS, safeAiTimers, type AiTimerClear, type AiTimers } from './kit-ai-timers.js'
 import type {
   AiAvailability,
+  AiChatInput,
+  AiChatResult,
   AiDone,
   AiFailure,
   AiGenerateInput,
-  AiLimits,
+  AiReach,
   AiRequirement,
   AiRun,
   AiStreamInput,
@@ -74,21 +79,11 @@ export interface AiRunner<TSchema> {
   structured(input: AiStructuredInput<TSchema>): AiRun<AiValueResult>
   stream(input: AiStreamInput): AiRun<AiTextResult>
   translate(input: AiTranslateInput): AiRun<AiTranslateResult>
+  chat(input: AiChatInput): AiRun<AiChatResult>
   /** Ends every run this runner started. */
   cancelAll(): void
   /** How many runs of this runner have not settled. */
   running(): number
-}
-
-interface RunPlan<TSchema, T> {
-  readonly requirement: AiRequirement
-  readonly inputChars: number
-  readonly batch: number
-  readonly tooLong: (limits: AiLimits) => boolean
-  /** Starts the engine. `null`: this engine has no such run. `isOpen` is false once the run has settled. */
-  readonly launch: (engine: AiEngine<TSchema>, chosen: AiChosenEngine, isOpen: () => boolean) => AiEngineRun<T> | null
-  /** Reads what the engine answered as its value. Runs while the run is still open, before it settles. */
-  readonly check: (value: unknown, chosen: AiChosenEngine) => Checked<T>
 }
 
 interface Prepared<TSchema, T> {
@@ -143,8 +138,22 @@ export function createAiRunner<TSchema>(deps: AiRunnerDeps<TSchema>): AiRunner<T
     const startedAt = clock()
     let inputChars = 0
     let batch = 1
+    let chatFacts: () => AiChatLogFacts | null = () => null
     const say = (outcome: AiRunLogOutcome, chosen: AiChosenEngine | null, outputChars: number, detail: string | null): void =>
-      write(aiRunLogLine({ verb, engine: chosen?.id ?? null, reach: chosen?.reach ?? null, outcome, detail, durationMs: clock() - startedAt, inputChars, outputChars, batch }))
+      write(
+        aiRunLogLine({
+          verb,
+          engine: chosen?.id ?? null,
+          reach: chosen?.reach ?? null,
+          outcome,
+          detail,
+          durationMs: clock() - startedAt,
+          inputChars,
+          outputChars,
+          batch,
+          chat: chatFacts(),
+        }),
+      )
     const refuse = (failure: AiFailure, chosen: AiChosenEngine | null): AiRun<T> => {
       say(failure.status, chosen, 0, aiFailureDetail(failure))
       return { result: Promise.resolve(failure), cancel: noop }
@@ -157,6 +166,7 @@ export function createAiRunner<TSchema>(deps: AiRunnerDeps<TSchema>): AiRunner<T
         if (plan === null) return null
         inputChars = plan.inputChars
         batch = plan.batch
+        chatFacts = plan.chatFacts ?? chatFacts
         return { plan, choice: choose(plan.requirement) }
       } catch {
         return null
@@ -169,17 +179,18 @@ export function createAiRunner<TSchema>(deps: AiRunnerDeps<TSchema>): AiRunner<T
     if (availability.state !== 'available' || chosen === null) return refuse(refusalOf(availability), chosen)
     const engine = deps.engines.find((candidate) => candidate.id === chosen.id)
     if (engine === undefined) return refuse(ERROR, chosen)
-    if (plan.tooLong(chosen.limits)) return refuse({ status: 'too-long', limits: chosen.limits }, chosen)
+    if (plan.tooLong(chosen.limits, chosen.capabilities)) return refuse({ status: 'too-long', limits: chosen.limits }, chosen)
     if (chosen.oneRunAtATime && slots.held(chosen.id)) return refuse({ status: 'busy' }, chosen)
 
     const release = chosen.oneRunAtATime ? slots.take(chosen.id) : noop
     let open = true
     const isOpen = (): boolean => open
-    let engineRun: AiEngineRun<T> | null = null
+    let engineRun: AiEngineRun<unknown> | null = null
     let launched = false
     let engineDone = false
     /** Stop the bound on the run, and the bound on the engine's settling after it was told to stop. */
     let clearRunBound: AiTimerClear = noop
+    let clearCeiling: AiTimerClear = noop
     let clearFreeBound: AiTimerClear = noop
     let resolve: (outcome: AiDone<T> | AiFailure) => void = noop
     const result = new Promise<AiDone<T> | AiFailure>((settled) => {
@@ -209,12 +220,14 @@ export function createAiRunner<TSchema>(deps: AiRunnerDeps<TSchema>): AiRunner<T
         event('engine-freed-unsettled', null)
       }, AI_ENGINE_SETTLE_TIMEOUT_MS)
     }
-    const settle = (outcome: AiDone<T> | AiFailure, outputChars: number, detail: string | null): void => {
+    /** `reach`: where the text went. The choice's, unless the engine said another with its answer. */
+    const settle = (outcome: AiDone<T> | AiFailure, outputChars: number, detail: string | null, reach: AiReach = chosen.reach): void => {
       if (!open) return
       open = false
       clearRunBound()
+      clearCeiling()
       live = live.filter((other) => other !== cancel)
-      say(outcome.status, chosen, outputChars, detail)
+      say(outcome.status, { ...chosen, reach }, outputChars, detail)
       resolve(outcome)
     }
     const fail = (failure: AiFailure): void => settle(failure, 0, aiFailureDetail(failure))
@@ -232,9 +245,23 @@ export function createAiRunner<TSchema>(deps: AiRunnerDeps<TSchema>): AiRunner<T
     }
     live = [...live, cancel]
 
+    const timedOut = (): void => {
+      if (!isOpen()) return
+      settle(ERROR, 0, AI_RUN_TIMED_OUT)
+      abandon()
+    }
+    const bound = (): void => {
+      clearRunBound()
+      clearRunBound = timers.set(timedOut, AI_RUN_TIMEOUT_MS)
+    }
+    /** A piece of the answer came. Before the launch is over there is no wait to start again: it starts below. */
+    const heard = (): void => {
+      if (plan.ceilingMs !== undefined && launched && isOpen()) bound()
+    }
+
     let answered: Promise<unknown>
     try {
-      engineRun = plan.launch(engine, chosen, isOpen)
+      engineRun = plan.launch(engine, chosen, isOpen, heard)
       if (engineRun === null || typeof field(field(engineRun, 'result'), 'then') !== 'function') return neverRan()
       // `Promise.resolve` takes a broken thenable too: one whose `then` throws becomes a rejection.
       answered = Promise.resolve(engineRun.result)
@@ -244,11 +271,8 @@ export function createAiRunner<TSchema>(deps: AiRunnerDeps<TSchema>): AiRunner<T
     launched = true
     if (!isOpen()) abandon()
     else {
-      clearRunBound = timers.set(() => {
-        if (!isOpen()) return
-        settle(ERROR, 0, AI_RUN_TIMED_OUT)
-        abandon()
-      }, AI_RUN_TIMEOUT_MS)
+      bound()
+      if (plan.ceilingMs !== undefined) clearCeiling = timers.set(timedOut, plan.ceilingMs)
     }
 
     const onAnswer = (outcome: unknown): void => {
@@ -263,7 +287,8 @@ export function createAiRunner<TSchema>(deps: AiRunnerDeps<TSchema>): AiRunner<T
         if (field(outcome, 'status') !== 'done') return fail(parseAiFailure(outcome, chosen.limits))
         const checked = plan.check(field(outcome, 'value'), chosen)
         if (!checked.ok) return fail(checked.failure)
-        settle({ status: 'done', reach: chosen.reach, ...checked.value }, checked.outputChars, null)
+        const reach = checked.reach ?? chosen.reach
+        settle({ status: 'done', reach, ...checked.value }, checked.outputChars, null, reach)
       } catch {
         fail(ERROR)
       }
@@ -281,7 +306,7 @@ export function createAiRunner<TSchema>(deps: AiRunnerDeps<TSchema>): AiRunner<T
     try {
       return start(verb, build)
     } catch {
-      write(aiRunLogLine({ verb, engine: null, reach: null, outcome: 'error', detail: null, durationMs: 0, inputChars: 0, outputChars: 0, batch: 1 }))
+      write(aiRunLogLine({ verb, engine: null, reach: null, outcome: 'error', detail: null, durationMs: 0, inputChars: 0, outputChars: 0, batch: 1, chat: null }))
       return { result: Promise.resolve(ERROR), cancel: noop }
     }
   }
@@ -386,6 +411,8 @@ export function createAiRunner<TSchema>(deps: AiRunnerDeps<TSchema>): AiRunner<T
           },
         }
       }),
+
+    chat: (input) => run<AiChatResult>('chat', () => chatPlan<TSchema>(input)),
 
     cancelAll: () => {
       for (const cancel of live) cancel()

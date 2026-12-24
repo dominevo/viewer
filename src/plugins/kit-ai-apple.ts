@@ -17,6 +17,7 @@
 import { optionalModule } from '../device-cert/optional-module.js'
 import type { DominevoAppleAiNative, DominevoAppleAiSubscription } from '../../modules/dominevo-apple-ai/src/index.js'
 import type {
+  AiChatRuns,
   AiDeviceEngine,
   AiDeviceEngineStatus,
   AiEngineId,
@@ -208,23 +209,20 @@ function schemaJson(schema: unknown): string | null {
   }
 }
 
-const validText = (request: AiEngineTextRequest): boolean =>
-  typeof request.prompt === 'string' &&
-  (request.instructions === null || typeof request.instructions === 'string') &&
-  Number.isSafeInteger(request.maxOutputChars) &&
-  request.maxOutputChars > 0
+const validHead = (request: Pick<AiEngineTextRequest, 'instructions' | 'maxOutputChars'>): boolean =>
+  (request.instructions === null || typeof request.instructions === 'string') && Number.isSafeInteger(request.maxOutputChars) && request.maxOutputChars > 0
+const validText = (request: AiEngineTextRequest): boolean => typeof request.prompt === 'string' && validHead(request)
 
-function modelRuns<TSchema>(
-  native: DominevoAppleAiNative,
-  core: EngineCore,
-  document: AiSchemaDocument<TSchema> | null,
-  fit: AiSchemaFit<TSchema> | null,
-): AiModelRuns<TSchema> {
-  /** The system counts a string's length its own way: the answer is brought to the schema's count (`fit`). */
-  const fitted = (parsed: AppleParsed<AiValueResult>, schema: TSchema): AppleParsed<AiValueResult> => {
-    if (fit === null || !('done' in parsed) || parsed.done.status !== 'done') return parsed
-    return { done: { status: 'done', value: { value: fit(schema, parsed.done.value.value) } } }
-  }
+/** The text so far of the runs that asked for it. */
+interface TextListeners {
+  /** Never longer than the answer may be: the native side cuts, and so does this one. */
+  listen(runId: string, max: number, onText: (textSoFar: string) => void): void
+  /** Nothing is delivered after the run ended. */
+  forget(runId: string): void
+}
+
+/** The one listener of `onRunText`, for every verb of the model. */
+function textListeners(native: DominevoAppleAiNative, core: EngineCore): TextListeners {
   const streams = new Map<string, (text: string) => void>()
   core.hold(
     listen(native, 'onRunText', (body) => {
@@ -237,6 +235,45 @@ function modelRuns<TSchema>(
       }
     }),
   )
+  return {
+    listen: (runId, max, onText) => void streams.set(runId, (text) => onText(cutAppleText(text, max))),
+    forget: (runId) => void streams.delete(runId),
+  }
+}
+
+function chatRuns(native: DominevoAppleAiNative, core: EngineCore, texts: TextListeners): AiChatRuns {
+  return {
+    // Photos in a conversation need the iOS 27 SDK (planning#1286).
+    takesImages: false,
+    chat(request) {
+      const runModel = native.runModel
+      if (typeof runModel !== 'function') return settled(ABSENT)
+      // The runner sends no photo here; one that came anyway is not left out in silence.
+      if (!validHead(request) || request.turns.some((turn) => turn.images.length > 0)) return settled(ERROR)
+      const max = request.maxOutputChars
+      const turns = request.turns.map(({ role, text }) => ({ role, text }))
+      return core.run(
+        (runId) => runModel.call(native, runId, { verb: 'chat', turns, instructions: request.instructions, maxOutputChars: max }),
+        (wire) => parseAppleText(wire, max),
+        (runId) => texts.listen(runId, max, request.onText),
+        texts.forget,
+      )
+    },
+  }
+}
+
+function modelRuns<TSchema>(
+  native: DominevoAppleAiNative,
+  core: EngineCore,
+  texts: TextListeners,
+  document: AiSchemaDocument<TSchema> | null,
+  fit: AiSchemaFit<TSchema> | null,
+): AiModelRuns<TSchema> {
+  /** The system counts a string's length its own way: the answer is brought to the schema's count (`fit`). */
+  const fitted = (parsed: AppleParsed<AiValueResult>, schema: TSchema): AppleParsed<AiValueResult> => {
+    if (fit === null || !('done' in parsed) || parsed.done.status !== 'done') return parsed
+    return { done: { status: 'done', value: { value: fit(schema, parsed.done.value.value) } } }
+  }
   const head = (request: AiEngineTextRequest) => ({ prompt: request.prompt, instructions: request.instructions, maxOutputChars: request.maxOutputChars })
   return {
     generate(request) {
@@ -256,10 +293,8 @@ function modelRuns<TSchema>(
       return core.run(
         (runId) => runModel.call(native, runId, { verb: 'stream', ...head(request) }),
         (wire) => parseAppleText(wire, max),
-        // Text so far is never longer than the answer may be: the native side cuts, and so does this one.
-        (runId) => streams.set(runId, (text) => request.onText(cutAppleText(text, max))),
-        // Nothing is delivered after the run ended.
-        (runId) => streams.delete(runId),
+        (runId) => texts.listen(runId, max, request.onText),
+        texts.forget,
       )
     },
     structured(request) {
@@ -309,11 +344,13 @@ export function createAppleModelEngine<TSchema>(
   const read = module !== null && typeof module.modelStatus === 'function' ? module.modelStatus.bind(module) : null
   const cell = createAppleStatusCell(read === null ? null : () => read(), parseAppleModelStatus)
   const core = createCore(module, cell, 'device-model', log)
+  const texts = module === null ? null : textListeners(module, core)
   return {
     id: 'device-model',
     place: 'device',
-    model: module === null ? null : modelRuns<TSchema>(module, core, document, fit),
+    model: module === null || texts === null ? null : modelRuns<TSchema>(module, core, texts, document, fit),
     translator: null,
+    chat: module === null || texts === null ? null : chatRuns(module, core, texts),
     status: () => cell.current(),
     ...core.controls,
   }
@@ -329,6 +366,7 @@ export function createAppleTranslatorEngine<TSchema>(native: DominevoAppleAiNati
     id: 'device-translator',
     place: 'device',
     model: null,
+    chat: null,
     translator: module === null ? null : translatorRuns(module, core),
     status: () => cell.current(),
     ...core.controls,

@@ -1,5 +1,5 @@
 /**
- * AssistantConsentSheet — asks once before a text leaves the device (planning#1520): to the hub, or to the hub and
+ * AssistantConsentSheet — asks once before a text, or a text and its photos, leaves the device (planning#1520): to the hub, or to the hub and
  * from there to an online service. The kit's sheet: a bottom sheet on a phone, a centred dialog on the web.
  *
  * Only Continue agrees. Every other way out (Not now, the backdrop, Esc, the back gesture) answers "declined", which
@@ -24,6 +24,10 @@ import { useAssistantDeviceWord } from './use-assistant-device.js'
 export interface AssistantConsentSheetProps {
   readonly visible: boolean
   readonly reach: AssistantConsentReach
+  /** Photos go with the text: the sheet says so. Required, so no caller can forget to say it. */
+  readonly photos: boolean
+  /** The kind of provider the text goes to, on a line of its own; `null` when the hub did not say it. */
+  readonly provider: string | null
   /** What the person picked on the Assistant page: with "Your hub" the sheet does not say this device cannot. */
   readonly engineChoice: AiEngineChoice
   /** Called once per closing: `granted` from Continue, `declined` from anything else. */
@@ -33,12 +37,12 @@ export interface AssistantConsentSheetProps {
   readonly testID?: string
 }
 
-export function AssistantConsentSheet({ visible, reach, engineChoice, onAnswer, device, testID }: AssistantConsentSheetProps): React.JSX.Element {
+export function AssistantConsentSheet({ visible, reach, photos, provider, engineChoice, onAnswer, device, testID }: AssistantConsentSheetProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
   const deviceWord = useAssistantDeviceWord(device)
-  const text = assistantConsentText(reach, engineChoice)
+  const text = assistantConsentText(reach, engineChoice, photos)
   const title = t(text.titleKey)
   const body = text.leadKey === null ? t(text.bodyKey) : `${t(text.leadKey, { device: deviceWord })} ${t(text.bodyKey)}`
   const decline = (): void => onAnswer('declined')
@@ -53,6 +57,7 @@ export function AssistantConsentSheet({ visible, reach, engineChoice, onAnswer, 
     >
       <SheetHeader title={title} />
       <Text style={[styles.text, { color: colors.foregroundMuted }]}>{body}</Text>
+      {provider !== null && <Text style={[styles.text, { color: colors.foregroundMuted }]}>{t('v2.assistant.consent.provider', { provider })}</Text>}
       <Text style={[styles.text, { color: colors.foregroundMuted }]}>{t(text.logKey)}</Text>
       <View style={styles.buttons}>
         <Button

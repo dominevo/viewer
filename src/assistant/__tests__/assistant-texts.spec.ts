@@ -20,14 +20,16 @@ const EVERY_REASON: Readonly<Record<AiUnavailableReason, true>> = {
   'language-missing': true,
   'hub-not-configured': true,
   'hub-not-permitted': true,
+  'hub-session-renewing': true,
   'hub-unreachable': true,
+  'images-not-supported': true,
   'excluded-by-choice': true,
   'switched-off': true,
 }
 const REASONS = Object.keys(EVERY_REASON).filter((key): key is AiUnavailableReason => key in EVERY_REASON)
 
 const LIMITS = { contextTokens: null, maxInputChars: 1, maxOutputChars: 1, maxBatch: 1 }
-const CAPABILITIES = { structured: 'validated', incremental: false, offline: false } as const
+const CAPABILITIES = { structured: 'validated', incremental: false, offline: false, images: null } as const
 const ANSWERED: readonly AiAvailability[] = [
   { state: 'available', reach: 'device', limits: LIMITS, capabilities: CAPABILITIES },
   { state: 'consent-needed', reach: 'hub-local' },
@@ -117,6 +119,18 @@ describe('the notice row', () => {
     expect(byApp.action).toBeNull()
     expect(assistantNoticeText(cause, { hubChosen: false, languageNamed: false, deviceOnly: null }).textKey).toBe('v2.assistant.notice.notSupported')
   })
+  it('names who cannot look at photos: only this device, the hub that was picked, or the assistant as a whole', () => {
+    const cause: AssistantNoticeCause = { state: 'unavailable', reason: 'images-not-supported' }
+    const notice = (hubChosen: boolean, deviceOnly: 'by-choice' | 'by-app' | null) => assistantNoticeText(cause, { hubChosen, languageNamed: false, deviceOnly })
+    expect(filled('en', notice(false, 'by-app').textKey, 'phone')).toBe('The assistant of this phone can’t look at photos.')
+    expect(filled('it', notice(false, 'by-choice').textKey, 'phone')).toBe('L’assistente di questo telefono non può guardare le foto.')
+    // With "only this device" the hub is asked nothing: nobody knows whether changing it would help.
+    for (const [hubChosen, deviceOnly] of [[false, 'by-choice'], [false, 'by-app'], [true, null], [false, null]] as const) expect(notice(hubChosen, deviceOnly).action).toBeNull()
+    for (const lang of ['en', 'it'] as const) {
+      expect(text(lang, notice(true, null).textKey)).toMatch(/hub/)
+      for (const key of [notice(true, null).textKey, notice(false, null).textKey]) expect(text(lang, key)).not.toContain('{{device}}')
+    }
+  })
   it('the download help agrees with what is missing: the named language, or "a language"', () => {
     const cause: AssistantNoticeCause = { state: 'unavailable', reason: 'language-missing' }
     expect(text('it', assistantNoticeText(cause, { hubChosen: false, languageNamed: true, deviceOnly: null }).actionKey ?? '')).toBe('Come scaricarlo')
@@ -131,6 +145,7 @@ describe('the notice row', () => {
   it('says the approved sentences', () => {
     const say = (reason: AiUnavailableReason): string => filled('it', assistantNoticeText({ state: 'unavailable', reason }, variants[0]!).textKey, 'phone')
     expect(say('hub-not-permitted')).toBe('Il tuo account non può usare l’assistente dell’hub. Chiedi a un amministratore.')
+    expect(say('hub-session-renewing')).toBe('L’accesso all’hub si sta rinnovando. Riprova tra poco.')
     expect(say('hub-not-configured')).toBe('Questo telefono non ha un assistente e l’hub non ne ha uno configurato.')
     expect(say('hub-unreachable')).toBe('Non sei collegato all’hub.')
     expect(say('switched-off')).toBe('L’assistente è spento.')
@@ -190,8 +205,8 @@ describe('the state word of a row', () => {
 
 describe('the consent sheet', () => {
   it('has a hub version and an online-service version', () => {
-    const hub = assistantConsentText('hub-local', 'automatic')
-    const cloud = assistantConsentText('hub-cloud', 'automatic')
+    const hub = assistantConsentText('hub-local', 'automatic', false)
+    const cloud = assistantConsentText('hub-cloud', 'automatic', false)
     expect(text('it', hub.titleKey)).toBe('Mandare il testo al tuo hub?')
     expect(`${filled('it', hub.leadKey ?? '', 'phone')} ${text('it', hub.bodyKey)}`).toBe(
       'Questo telefono non può farlo da solo. Il testo viene mandato al tuo hub, che risponde con un suo modello.',
@@ -202,9 +217,21 @@ describe('the consent sheet', () => {
     for (const lang of ['en', 'it'] as const) for (const key of [cloud.titleKey, cloud.bodyKey, cloud.logKey, hub.titleKey, hub.bodyKey, hub.logKey]) text(lang, key)
   })
   it('leaves "this phone cannot do it on its own" out when the person picked the hub themselves', () => {
-    expect(assistantConsentText('hub-local', 'hub').leadKey).toBeNull()
-    expect(assistantConsentText('hub-cloud', 'hub').leadKey).toBeNull()
-    expect(assistantConsentText('hub-local', 'automatic').leadKey).not.toBeNull()
-    expect(assistantConsentText('hub-cloud', 'automatic').leadKey).not.toBeNull()
+    for (const photos of [false, true]) {
+      expect(assistantConsentText('hub-local', 'hub', photos).leadKey).toBeNull()
+      expect(assistantConsentText('hub-cloud', 'hub', photos).leadKey).toBeNull()
+      expect(assistantConsentText('hub-local', 'automatic', photos).leadKey).not.toBeNull()
+      expect(assistantConsentText('hub-cloud', 'automatic', photos).leadKey).not.toBeNull()
+    }
+  })
+  it('names the photos in every sentence when they are sent, and in none when they are not', () => {
+    const word = { en: /photo/i, it: /foto/i } as const
+    for (const reach of ['hub-local', 'hub-cloud'] as const) {
+      for (const photos of [false, true]) {
+        const { titleKey, bodyKey, logKey } = assistantConsentText(reach, 'automatic', photos)
+        for (const lang of ['en', 'it'] as const) for (const key of [titleKey, bodyKey, logKey]) expect(word[lang].test(text(lang, key))).toBe(photos)
+      }
+    }
+    expect(assistantConsentText('hub-cloud', 'hub', true)).not.toEqual(assistantConsentText('hub-local', 'hub', true))
   })
 })

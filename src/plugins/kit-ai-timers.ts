@@ -8,8 +8,13 @@
  * nothing (`safeAiTimers`), so that wait is not bounded and ends only when the work itself settles.
  */
 
-/** A run that has not settled after this long is ended as `error`, and its engine is told to stop. */
+/**
+ * A run that has not settled after this long is ended as `error`, and its engine is told to stop. For a chat it is
+ * the longest wait for the NEXT piece of the answer, the first included: a slow model that is writing is not cut.
+ */
 export const AI_RUN_TIMEOUT_MS = 180_000
+/** The whole of a chat, however steadily it is written. */
+export const AI_CHAT_CEILING_MS = 600_000
 /** After a cancel or a timeout, an engine that takes one run at a time is given this long to settle before it is freed. */
 export const AI_ENGINE_SETTLE_TIMEOUT_MS = 30_000
 /** A read or a write of the stored consent that has not settled after this long counts as failed. */

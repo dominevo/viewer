@@ -17,10 +17,13 @@
  *
  * A one-at-a-time engine's result must settle after a cancel too: the runner keeps the engine taken until it does.
  */
-import { field, isAiReach, isAiUnavailableReason, parseAiLimits } from './kit-ai-parse.js'
+import type { AiChatDestination, AiChatGrant } from './kit-ai-consent.js'
+import { field, isAiReach, isAiUnavailableReason, isImageAbility, parseAiLimits } from './kit-ai-parse.js'
 import type {
   AiCapabilities,
+  AiChatTurn,
   AiFailure,
+  AiImageAbility,
   AiLimits,
   AiReach,
   AiTask,
@@ -76,7 +79,30 @@ export type AiDeviceEngineStatus = AiEngineReady<'device'> | AiEnginePreparing |
 export interface AiEngineNotInUse {
   readonly state: 'not-in-use'
 }
-export type AiHubEngineStatus = AiEngineReady<AiHubReach> | AiEngineUnavailable | AiEngineUnknown | AiEngineNotInUse
+/**
+ * What the hub offers for a chat. It is separate from the ready status, which describes a text run: a chat, and a
+ * chat with photos, may each go to another model, with its own reach and limits.
+ */
+export interface AiHubChat {
+  readonly limits: AiLimits
+  /** The most turns a request may have. */
+  readonly maxTurns: number
+  /** Where a chat without photos goes. */
+  readonly text: AiChatDestination
+  /** Where a chat with photos goes, and how many it takes. `null`: the hub cannot look at photos. */
+  readonly images: AiHubChatPhotos | null
+}
+export interface AiHubChatPhotos {
+  readonly destination: AiChatDestination
+  readonly ability: AiImageAbility
+  /** The most bytes of all the photos of one request. */
+  readonly maxTotalBytes: number
+}
+export interface AiHubReady extends AiEngineReady<AiHubReach> {
+  /** `null`: this hub serves no chat. */
+  readonly chat: AiHubChat | null
+}
+export type AiHubEngineStatus = AiHubReady | AiEngineUnavailable | AiEngineUnknown | AiEngineNotInUse
 
 export interface AiEngineTextRequest {
   readonly instructions: string | null
@@ -100,6 +126,39 @@ export interface AiEngineTranslateRequest {
   readonly context: string | null
   readonly reach: AiReach
 }
+export interface AiEngineChatTurn {
+  readonly role: AiChatTurn['role']
+  readonly text: string
+  /** Kit image ids, opaque here: the engine that takes photos resolves them. Empty on a turn without photos. */
+  readonly images: readonly string[]
+}
+/** What the person agreed to for the hub's two destinations of a chat; `null` where they did not. */
+export interface AiChatAgreed {
+  readonly text: AiChatGrant | null
+  readonly images: AiChatGrant | null
+}
+export interface AiEngineChatRequest {
+  readonly instructions: string | null
+  /** Oldest first, already fitted to the limits of the status; the last one is the person's. */
+  readonly turns: readonly AiEngineChatTurn[]
+  readonly languages: readonly string[]
+  /** Already reduced to the engine's limit. */
+  readonly maxOutputChars: number
+  readonly reach: AiReach
+  /** `null` for an engine on the device: nothing leaves it. */
+  readonly agreed: AiChatAgreed | null
+  readonly onText: (textSoFar: string) => void
+  /**
+   * The model is at work on this answer and has no new text to show. It keeps the run from being given up, so it is
+   * never called for a mere sign of life. An engine that cannot tell the two apart never calls it.
+   */
+  readonly onHeard: () => void
+}
+/** The answer to a chat. */
+export interface AiEngineChatResult extends AiTextResult {
+  /** Where the text really went, when the engine has more than one place for a chat. Absent: the reach of its status. */
+  readonly reach?: AiReach
+}
 
 export interface AiEngineDone<T> {
   readonly status: 'done'
@@ -120,6 +179,15 @@ export interface AiModelRuns<TSchema> {
 export interface AiTranslatorRuns {
   translate(request: AiEngineTranslateRequest): AiEngineRun<AiTranslateResult>
 }
+/**
+ * An engine that counts better than characters answers `too-long` BEFORE it writes anything: the runner then asks
+ * the same engine again without the oldest exchange (`kit-ai-chat.ts`).
+ */
+export interface AiChatRuns {
+  /** `false`: this engine never takes photos, whatever its status. `true`: its ready status says how many. */
+  readonly takesImages: boolean
+  chat(request: AiEngineChatRequest): AiEngineRun<AiEngineChatResult>
+}
 
 interface AiEngineRuns<TSchema> {
   readonly id: AiEngineId
@@ -127,6 +195,8 @@ interface AiEngineRuns<TSchema> {
   readonly model: AiModelRuns<TSchema> | null
   /** `null`: this engine does not serve `translate`. */
   readonly translator: AiTranslatorRuns | null
+  /** `null`: this engine does not serve `chat`. */
+  readonly chat: AiChatRuns | null
 }
 export interface AiDeviceEngine<TSchema> extends AiEngineRuns<TSchema> {
   readonly place: 'device'
@@ -138,10 +208,13 @@ export interface AiHubEngine<TSchema> extends AiEngineRuns<TSchema> {
 }
 export type AiEngine<TSchema> = AiDeviceEngine<TSchema> | AiHubEngine<TSchema>
 
+/** What an engine serves by its nature, before its status is read. `chat-images`: a chat with photos in it. */
+export type AiEngineTask = AiTask | 'chat-images'
+
 /** One engine as the pure choice sees it. */
 interface AiEngineSnapshotHead {
   readonly id: AiEngineId
-  readonly tasks: readonly AiTask[]
+  readonly tasks: readonly AiEngineTask[]
 }
 export interface AiDeviceEngineSnapshot extends AiEngineSnapshotHead {
   readonly place: 'device'
@@ -168,7 +241,28 @@ function wellFormedCapabilities(capabilities: unknown): boolean {
   return (
     (structured === 'constrained' || structured === 'validated') &&
     typeof field(capabilities, 'incremental') === 'boolean' &&
-    typeof field(capabilities, 'offline') === 'boolean'
+    typeof field(capabilities, 'offline') === 'boolean' &&
+    isImageAbility(field(capabilities, 'images'))
+  )
+}
+
+function wellFormedDestination(destination: unknown, images: boolean): boolean {
+  const reach = field(destination, 'reach')
+  const provider = field(destination, 'provider')
+  if (provider !== null && typeof provider !== 'string') return false
+  return typeof field(destination, 'destinationId') === 'string' && isAiReach(reach) && reach !== 'device' && field(destination, 'images') === images
+}
+
+function wellFormedHubChat(chat: unknown): boolean {
+  if (chat === null) return true
+  const images = field(chat, 'images')
+  const ability = field(images, 'ability')
+  return (
+    (parseAiLimits(field(chat, 'limits'))?.maxOutputChars ?? 0) >= 1 &&
+    typeof field(chat, 'maxTurns') === 'number' &&
+    wellFormedDestination(field(chat, 'text'), false) &&
+    (images === null ||
+      (wellFormedDestination(field(images, 'destination'), true) && ability !== null && isImageAbility(ability) && typeof field(images, 'maxTotalBytes') === 'number'))
   )
 }
 
@@ -188,7 +282,8 @@ function wellFormedStatus(place: AiEnginePlace, status: unknown): boolean {
     (parseAiLimits(field(status, 'limits'))?.maxOutputChars ?? 0) >= 1 &&
     wellFormedCapabilities(field(status, 'capabilities')) &&
     wellFormedLanguages(field(status, 'languages')) &&
-    typeof field(status, 'oneRunAtATime') === 'boolean'
+    typeof field(status, 'oneRunAtATime') === 'boolean' &&
+    (place === 'device' || wellFormedHubChat(field(status, 'chat')))
   )
 }
 
@@ -234,7 +329,12 @@ export function createAiEngineReader(): AiEngineReader {
   }
   return {
     read(engine) {
-      const tasks: readonly AiTask[] = [...(engine.model === null ? [] : ['generate' as const]), ...(engine.translator === null ? [] : ['translate' as const])]
+      const tasks: readonly AiEngineTask[] = [
+        ...(engine.model === null ? [] : ['generate' as const]),
+        ...(engine.translator === null ? [] : ['translate' as const]),
+        ...(engine.chat === null ? [] : ['chat' as const]),
+        ...(engine.chat?.takesImages === true ? ['chat-images' as const] : []),
+      ]
       if (engine.place === 'device') {
         const status = read('device', () => engine.status())
         return { snapshot: { id: engine.id, place: 'device', tasks, status: settle(engine.id, status) }, failed: status === null }

@@ -186,9 +186,9 @@ describe('a request nobody wants any more', () => {
     const r = rig()
     r.storage.holdReads(true)
     let here = true
-    const asked: string[] = []
-    const ask: AiConsentAsk = (reach) => {
-      asked.push(reach)
+    const asked: unknown[] = []
+    const ask: AiConsentAsk = (need) => {
+      asked.push(need)
       return Promise.resolve('granted')
     }
     const tap = r.consent.request('hub-local', ask, () => here)
@@ -227,7 +227,7 @@ describe('a request nobody wants any more', () => {
       throw new Error('check broke')
     }
     expect(await r.consent.request('hub-local', yes, broken)).toBe('declined')
-    const needs = (): AiChoice => ({ availability: { state: 'consent-needed', reach: 'hub-local' }, chosen: null })
+    const needs = (): AiChoice => chooseAiEngine({ enabled: true, engineChoice: 'hub', consent: r.consent.state(), engines: [HUB], requirement: { task: 'generate', languages: ['de'] } })
     expect(await requestAiConsent(needs, r.consent, yes, () => false)).toBe('declined')
     expect(r.consent.state()).toEqual({ loaded: true, granted: [] })
     expect(await requestAiConsent(needs, r.consent, yes, () => true)).toBe('granted')

@@ -9,8 +9,8 @@
 import type { AiDeviceEngineStatus, AiEngineLanguage, AiEngineOutcome } from './kit-ai-engine.js'
 import type { AiCapabilities, AiFailure, AiLimits, AiTextResult, AiTranslateResult, AiValueResult } from './kit-ai-types.js'
 
-/** The answer shape this adapter was written for (`protocolVersion` of the module). */
-export const APPLE_AI_PROTOCOL = 1
+/** The answer shape this adapter was written for (`protocolVersion` of the module). A module with another number is not used. */
+export const APPLE_AI_PROTOCOL = 2
 
 /**
  * The translation engine has no context window. These bound one request of the shell, so one run stays short and
@@ -18,8 +18,9 @@ export const APPLE_AI_PROTOCOL = 1
  */
 export const APPLE_TRANSLATOR_LIMITS: AiLimits = { contextTokens: null, maxInputChars: 8000, maxOutputChars: 16000, maxBatch: 32 }
 
-const MODEL_CAPABILITIES: AiCapabilities = { structured: 'constrained', incremental: true, offline: true }
-const TRANSLATOR_CAPABILITIES: AiCapabilities = { structured: 'validated', incremental: false, offline: true }
+// `images: null`: photos in a conversation need the iOS 27 SDK (planning#1286); this module is built with 26.
+const MODEL_CAPABILITIES: AiCapabilities = { structured: 'constrained', incremental: true, offline: true, images: null }
+const TRANSLATOR_CAPABILITIES: AiCapabilities = { structured: 'validated', incremental: false, offline: true, images: null }
 
 const ERROR: AiFailure = { status: 'error' }
 

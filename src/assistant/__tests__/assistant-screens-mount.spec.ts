@@ -30,7 +30,7 @@ const READY: AiAvailability = {
   state: 'available',
   reach: 'device',
   limits: { contextTokens: null, maxInputChars: 1, maxOutputChars: 1, maxBatch: 1 },
-  capabilities: { structured: 'validated', incremental: false, offline: true },
+  capabilities: { structured: 'validated', incremental: false, offline: true, images: null },
 }
 
 describe('AssistantNotice', () => {
@@ -83,7 +83,7 @@ describe('AssistantNotice', () => {
 
 describe('AssistantConsentSheet', () => {
   const mount = (props: Partial<AssistantConsentSheetProps>, onAnswer: (answer: AiConsentAnswer) => void) =>
-    themed(React.createElement(AssistantConsentSheet, { visible: true, reach: 'hub-local', engineChoice: 'automatic', onAnswer, testID: 'consent', ...props }))
+    themed(React.createElement(AssistantConsentSheet, { visible: true, reach: 'hub-local', photos: false, provider: null, engineChoice: 'automatic', onAnswer, testID: 'consent', ...props }))
 
   it('only Continue agrees', () => {
     const onAnswer = vi.fn()
@@ -124,9 +124,22 @@ describe('AssistantConsentSheet', () => {
     expect(view.getByText('Il testo viene mandato al tuo hub, che risponde con un suo modello.')).toBeTruthy()
     expect(view.queryByText(/non può farlo da solo/)).toBeNull()
   })
+  it('says that photos are sent when they are, in the title, the text and the line about the logs', () => {
+    const view = mount({ photos: true, reach: 'hub-cloud', engineChoice: 'hub' }, vi.fn())
+    expect(view.getByText('Mandare il testo e le foto a un servizio online?')).toBeTruthy()
+    expect(view.getByText('Il testo e le foto vengono mandati al tuo hub e da lì a un servizio online.')).toBeTruthy()
+    expect(view.getByText('Il tuo hub non salva il testo né le foto nei registri.')).toBeTruthy()
+  })
   it('says the online-service version', () => {
     const view = mount({ reach: 'hub-cloud' }, vi.fn())
     expect(view.getByText(/Il testo viene mandato al tuo hub e da lì a un servizio online\./)).toBeTruthy()
+    expect(view.queryByText(/Fornitore/)).toBeNull()
+  })
+  it('names the kind of provider on a line of its own, and leaves the approved texts as they are', () => {
+    const view = mount({ reach: 'hub-cloud', engineChoice: 'hub', provider: 'Online & co' }, vi.fn())
+    expect(view.getByText('Fornitore: Online & co')).toBeTruthy()
+    expect(view.getByText('Mandare il testo a un servizio online?')).toBeTruthy()
+    expect(view.getByText('Il tuo hub non salva il testo nei registri.')).toBeTruthy()
   })
 })
 

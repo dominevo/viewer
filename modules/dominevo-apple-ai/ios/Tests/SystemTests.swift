@@ -211,6 +211,46 @@ final class GuidedSchemaTests: XCTestCase {
   }
 }
 
+/// The conversation as the framework's own entries. No model is asked.
+@available(iOS 26.0, macOS 26.0, *)
+final class TranscriptTests: XCTestCase {
+  /// One line per entry: who, and what.
+  private func lines(_ entries: some Sequence<Transcript.Entry>) -> [String] {
+    func text(_ segments: [Transcript.Segment]) -> String {
+      segments.map { segment in
+        if case .text(let part) = segment { return part.content }
+        return "?"
+      }.joined(separator: "|")
+    }
+    return entries.map { entry in
+      switch entry {
+      case .instructions(let value): return "instructions: \(text(value.segments))"
+      case .prompt(let value): return "prompt: \(text(value.segments))"
+      case .response(let value): return "response: \(text(value.segments))"
+      default: return "?"
+      }
+    }
+  }
+
+  func testEachTurnIsItsEntryInOrderAfterTheInstructions() {
+    XCTAssertEqual(
+      lines(AppleChatTranscript.entries(instructions: "Be short.", history: kitchenTalk)),
+      ["instructions: Be short.", "prompt: Which room is tidy?", "response: The Kitchen."])
+    XCTAssertEqual(lines(AppleChatTranscript.entries(instructions: nil, history: [])), [])
+  }
+
+  func testTheCountedInputEndsWithTheTurnToAnswer() {
+    XCTAssertEqual(
+      lines(AppleChatTranscript.entries(instructions: "Be short.", history: kitchenTalk, prompt: "And the Hall?")),
+      ["instructions: Be short.", "prompt: Which room is tidy?", "response: The Kitchen.", "prompt: And the Hall?"])
+  }
+
+  func testTheSessionStartsWithTheConversation() {
+    let session = AppleFoundationModelsSession(instructions: "Be short.", history: kitchenTalk)
+    XCTAssertEqual(lines(session.transcript), ["instructions: Be short.", "prompt: Which room is tidy?", "response: The Kitchen."])
+  }
+}
+
 @available(iOS 26.0, macOS 26.0, *)
 final class ModelClassifyTests: XCTestCase {
   func testEachGenerationErrorHasItsCode() {

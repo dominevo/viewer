@@ -56,6 +56,15 @@ function notSupported(facts: AssistantNoticeFacts): AssistantNoticeText {
   }
 }
 
+/**
+ * The chat has a photo. No way to the settings, also for "Only this device": while that is the choice the hub is
+ * asked nothing, so nobody knows whether it could look at photos, and the button might lead to nothing.
+ */
+function imagesNotSupported(facts: AssistantNoticeFacts): AssistantNoticeText {
+  if (facts.hubChosen) return say('v2.assistant.notice.imagesNotSupportedHub')
+  return say(facts.deviceOnly === null ? 'v2.assistant.notice.imagesNotSupported' : 'v2.assistant.notice.imagesNotSupportedDevice')
+}
+
 export function assistantNoticeText(cause: AssistantNoticeCause, facts: AssistantNoticeFacts): AssistantNoticeText {
   if (cause.state === 'preparing') return say('v2.assistant.notice.preparing')
   switch (cause.reason) {
@@ -75,8 +84,12 @@ export function assistantNoticeText(cause: AssistantNoticeCause, facts: Assistan
       return say(facts.hubChosen ? 'v2.assistant.notice.hubNotConfiguredHub' : 'v2.assistant.notice.hubNotConfigured')
     case 'hub-not-permitted':
       return say('v2.assistant.notice.hubNotPermitted')
+    case 'hub-session-renewing':
+      return say('v2.assistant.notice.hubSessionRenewing')
     case 'hub-unreachable':
       return say('v2.assistant.notice.hubUnreachable')
+    case 'images-not-supported':
+      return imagesNotSupported(facts)
     case 'excluded-by-choice':
       return openSettings('v2.assistant.notice.excludedByChoice')
     case 'switched-off':

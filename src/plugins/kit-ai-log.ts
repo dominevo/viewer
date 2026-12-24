@@ -50,6 +50,18 @@ export interface AiRunLogFacts {
   readonly outputChars: number
   /** Texts in a `translate`; 1 otherwise. */
   readonly batch: number
+  /** The size of a chat; `null` for every other verb, whose line then has no such words. */
+  readonly chat: AiChatLogFacts | null
+}
+
+/** Counts only: no text of a turn and no image id. */
+export interface AiChatLogFacts {
+  /** Turns the app sent. */
+  readonly turns: number
+  /** Of these, the oldest ones the engine did not get. */
+  readonly droppedTurns: number
+  /** Photos in the whole conversation. */
+  readonly images: number
 }
 
 function pairs(data: AiLogData): string {
@@ -72,6 +84,7 @@ export function aiRunLogLine(facts: AiRunLogFacts): AiLogLine {
     inputChars: facts.inputChars,
     outputChars: facts.outputChars,
     batch: facts.batch,
+    ...(facts.chat === null ? {} : { turns: facts.chat.turns, droppedTurns: facts.chat.droppedTurns, images: facts.chat.images }),
   })
 }
 
@@ -117,6 +130,8 @@ export function aiEngineLogLine(facts: AiEngineLogFacts): AiLogLine {
 
 export interface AiConsentLogFacts {
   readonly reach: AiReach
+  /** What of a chat was asked about; `null` for every other text, whose line then has no such word. */
+  readonly chat: 'text' | 'photos' | null
   /**
    * `covered`: already agreed, nothing was asked. `joined-…`: another sheet was open; this request waited for its
    * answer and was not asked itself. `withdrawn`: whoever asked was gone before the sheet opened or before its
@@ -128,7 +143,7 @@ export interface AiConsentLogFacts {
 }
 
 export function aiConsentLogLine(facts: AiConsentLogFacts): AiLogLine {
-  return line('ai-consent', { reach: facts.reach, outcome: facts.outcome, stored: facts.stored })
+  return line('ai-consent', { reach: facts.reach, ...(facts.chat === null ? {} : { chat: facts.chat }), outcome: facts.outcome, stored: facts.stored })
 }
 
 /** `error`: the store threw or rejected. `timeout`: it had not answered within the bound. */

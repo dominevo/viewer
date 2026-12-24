@@ -25,6 +25,7 @@ const nativeAliases = [
   { find: /^expo-linear-gradient$/, replacement: stub('expo-linear-gradient.tsx') },
   { find: /^expo-status-bar$/, replacement: stub('expo-status-bar.tsx') },
   { find: /^expo-symbols$/, replacement: stub('expo-symbols.tsx') },
+  { find: /^expo\/fetch$/, replacement: stub('expo-fetch.ts') },
   { find: /^expo-constants$/, replacement: stub('expo-constants.ts') },
   { find: /^expo-updates$/, replacement: stub('expo-updates.ts') },
   { find: /^expo-localization$/, replacement: stub('expo-localization.ts') },

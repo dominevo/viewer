@@ -193,6 +193,45 @@ final class ModelRunnerTests: XCTestCase {
     XCTAssertEqual(fits, .text("never", truncated: false))
   }
 
+  func testAChatOpensASessionWithWhatWasSaidAsksTheLastTurnAndStreams() async {
+    let pieces = Texts()
+    let backend = FakeModelBackend(.snapshots(["The", "The Hall too."]), .snapshots(["one"]))
+    let runner = AppleAiModelRunner(backend: backend)
+    let outcome = await runner.run(chatRequest(instructions: "Be short.")) { pieces.add($0) }
+    XCTAssertEqual(outcome, .text("The Hall too.", truncated: false))
+    XCTAssertEqual(pieces.all, ["The", "The Hall too."])
+    XCTAssertEqual(backend.sessions[0].instructions, "Be short.")
+    XCTAssertEqual(backend.sessions[0].history, kitchenTalk)
+    XCTAssertEqual(backend.sessions[0].prompt, "And the Hall?")
+    // The next run has a session of its own, with nothing of this conversation.
+    _ = await runner.run(textRequest()) { _ in }
+    XCTAssertEqual(backend.sessions.count, 2)
+    XCTAssertEqual(backend.sessions[1].history, [])
+  }
+
+  func testTheWholeConversationIsCountedNotOnlyItsLastTurn() async {
+    let backend = FakeModelBackend(.snapshots(["ok"]))
+    // Each part counts on its own: leaving any of them out would fit.
+    backend.count = { instructions, history, prompt in (instructions == nil ? 0 : 1000) + history.count * 1000 + (prompt.isEmpty ? 0 : 1096) }
+    let runner = AppleAiModelRunner(backend: backend)
+    let full = await runner.run(chatRequest(instructions: "Be short.")) { _ in }
+    XCTAssertEqual(full, .failed(.tooLong))
+    XCTAssertTrue(backend.sessions.isEmpty)
+    let fits = await runner.run(chatRequest()) { _ in }
+    XCTAssertEqual(fits, .text("ok", truncated: false))
+  }
+
+  func testAChatKeepsARefusalAndAFullContextApart() async {
+    for code in [AppleAiFailureCode.refusedGuardrail, .refusedModel, .tooLong] {
+      let backend = FakeModelBackend(.snapshotsThenThrow([], FakeFailure(code: code)))
+      let outcome = await AppleAiModelRunner(backend: backend).run(chatRequest()) { _ in }
+      XCTAssertEqual(outcome, .failed(code))
+    }
+    let filled = FakeModelBackend(.snapshotsThenThrow(["The Hall"], FakeFailure(code: .tooLong)))
+    let cut = await AppleAiModelRunner(backend: filled).run(chatRequest()) { _ in }
+    XCTAssertEqual(cut, .text("The Hall", truncated: true))
+  }
+
   func testAStructuredAnswerIsTheCompleteDocument() async {
     let backend = FakeModelBackend(.structured([.init(json: "{\"room\":", isComplete: false), .init(json: "{\"room\":\"Kitchen\"}", isComplete: true)]))
     let outcome = await AppleAiModelRunner(backend: backend).run(textRequest(.structured(kitchenSchema))) { _ in }

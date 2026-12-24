@@ -589,13 +589,14 @@ describe('host API 27 (planning#1520)', () => {
     const hook = read('../kit-ai.ts')
     const returned = /return useMemo\(\s*\(\) => \(\{([^}]*)\}\)/.exec(hook)?.[1] ?? ''
     const members = [...returned.matchAll(/^\s*(\w+)\b/gm)].map((match) => match[1])
-    expect(members).toEqual(['availability', 'revision', 'requestConsent', 'generate', 'structured', 'stream', 'translate', 'openSettings'])
+    expect(members).toEqual(['availability', 'revision', 'requestConsent', 'generate', 'structured', 'stream', 'translate', 'chat', 'openSettings'])
   })
 
   it('the doc says how to detect it, names every member, and says what openSettings does while the page is hidden', () => {
     expect(doc).toContain("typeof kit.useKitAi === 'function'")
     for (const name of ['availability', 'revision', 'requestConsent', 'generate', 'structured', 'stream', 'translate', 'openSettings']) expect(doc, name).toContain(name)
     for (const word of ['consent-needed', 'not-supported', 'busy', 'cancelled', 'only from a tap', 'opens nothing']) expect(doc, word).toContain(word)
+    for (const word of ['chat(input: AiChatInput)', 'images-not-supported', 'droppedTurns', "typeof ai.chat === 'function'", 'The hub answers a chat in pieces', 'a yes to text never covers a photo']) expect(doc, word).toContain(word)
   })
 
   it('has the hub engine in the seam, and one module where the hub is called', async () => {
@@ -607,7 +608,7 @@ describe('host API 27 (planning#1520)', () => {
     for (const name of modules) {
       const source = read(`../${name}`)
       expect(source, name).not.toMatch(/Untyped\(/)
-      if (name !== 'kit-ai-hub-calls.ts') expect(source, name).not.toMatch(/from '..\/data\/cap-query|\.(query|mutate)\(/)
+      if (name !== 'kit-ai-hub-calls.ts') expect(source, name).not.toMatch(/from '..\/data\/cap-query|\.(query|mutate)\(|from 'expo\/fetch'|\bfetch\(/)
     }
     expect(read('../kit-ai-hub-calls.ts')).toMatch(/capQuery\(client, 'aiAssist', 'getAvailability'/)
   })

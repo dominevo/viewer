@@ -31,14 +31,17 @@ public struct AppleFoundationModelsBackend: AppleAiModelBackend {
     }
   }
 
-  public func openSession(instructions: String?) -> AppleAiModelSession {
-    AppleFoundationModelsSession(instructions: instructions)
+  public func openSession(instructions: String?, history: [AppleAiChatTurn]) -> AppleAiModelSession {
+    AppleFoundationModelsSession(instructions: instructions, history: history)
   }
 
-  public func inputTokens(instructions: String?, prompt: String) async -> Int? {
+  public func inputTokens(instructions: String?, history: [AppleAiChatTurn], prompt: String) async -> Int? {
     guard #available(iOS 26.4, macOS 26.4, *) else { return nil }
     let model = SystemLanguageModel.default
     do {
+      if !history.isEmpty {
+        return try await model.tokenCount(for: AppleChatTranscript.entries(instructions: instructions, history: history, prompt: prompt))
+      }
       var total = try await model.tokenCount(for: prompt)
       if let instructions { total += try await model.tokenCount(for: Instructions(instructions)) }
       return total
@@ -66,13 +69,40 @@ public struct AppleFoundationModelsBackend: AppleAiModelBackend {
   }
 }
 
+/// A conversation as the framework's own transcript entries.
+@available(iOS 26.0, macOS 26.0, *)
+enum AppleChatTranscript {
+  /// `prompt` only to count the input: a session is given the turn to answer when it is asked, not before.
+  static func entries(instructions: String?, history: [AppleAiChatTurn], prompt: String? = nil) -> [Transcript.Entry] {
+    let head = instructions.map { Transcript.Entry.instructions(Transcript.Instructions(segments: segments($0), toolDefinitions: [])) }
+    let turns = history.map { turn -> Transcript.Entry in
+      switch turn.role {
+      case .person: return .prompt(Transcript.Prompt(segments: segments(turn.text)))
+      case .assistant: return .response(Transcript.Response(assetIDs: [], segments: segments(turn.text)))
+      }
+    }
+    let last = prompt.map { Transcript.Entry.prompt(Transcript.Prompt(segments: segments($0))) }
+    return [head].compactMap { $0 } + turns + [last].compactMap { $0 }
+  }
+
+  private static func segments(_ text: String) -> [Transcript.Segment] {
+    [.text(Transcript.TextSegment(content: text))]
+  }
+}
+
 @available(iOS 26.0, macOS 26.0, *)
 final class AppleFoundationModelsSession: AppleAiModelSession {
   private let session: LanguageModelSession
 
-  init(instructions: String?) {
-    session = LanguageModelSession(model: SystemLanguageModel.default, instructions: instructions)
+  init(instructions: String?, history: [AppleAiChatTurn]) {
+    let model = SystemLanguageModel.default
+    session =
+      history.isEmpty
+      ? LanguageModelSession(model: model, instructions: instructions)
+      : LanguageModelSession(model: model, transcript: Transcript(entries: AppleChatTranscript.entries(instructions: instructions, history: history)))
   }
+
+  var transcript: Transcript { session.transcript }
 
   func text(prompt: String, onSnapshot: (String) -> AppleAiStreamStep) async throws {
     // No `maximumResponseTokens`: that bound ends an answer without throwing, so a text stopped by it cannot be

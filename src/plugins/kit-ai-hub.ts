@@ -19,6 +19,7 @@ import { AiSchema, toJsonSchema, validateAgainstAiSchema } from '@dominevo/types
 import type { AiSchema as AiSchemaShape } from '@dominevo/types'
 import * as ExpoCrypto from 'expo-crypto'
 
+import { signalUnauthorized } from '../auth/unauthorized-signal.js'
 import { log } from '../lib/logger.js'
 import { aiHubCalls } from './kit-ai-hub-calls.js'
 import type { AiHubEngine } from './kit-ai-engine.js'
@@ -90,6 +91,9 @@ export const AI_HUB_SEAM: AiHubSeam<KitAiSchema> = {
     newRequestId,
     // The scope of `kit-ai.ts` (`AI_LOG_SCOPE`); named here because that module imports this one.
     log: (message, data) => log.info('ai', message, data),
+    // The shell keeps no photos of a chat yet, so this engine takes none, whatever the hub could look at.
+    photos: null,
+    renewSession: signalUnauthorized,
   }),
   validate,
   document,

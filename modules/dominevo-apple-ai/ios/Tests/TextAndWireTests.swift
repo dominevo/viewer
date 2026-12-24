@@ -27,7 +27,7 @@ final class TextAndWireTests: XCTestCase {
   func testARequestIsReadFieldByField() {
     let good: [String: Any] = ["verb": "generate", "prompt": "Describe the Kitchen.", "instructions": NSNull(), "maxOutputChars": 200]
     XCTAssertEqual(try? AppleAiModelRequest.parse(good).get(), textRequest(max: 200))
-    for (key, value) in [("prompt", 3 as Any), ("verb", "chat"), ("maxOutputChars", 0), ("maxOutputChars", true), ("maxOutputChars", "200"), ("instructions", 7)] {
+    for (key, value) in [("prompt", 3 as Any), ("verb", "talk"), ("maxOutputChars", 0), ("maxOutputChars", true), ("maxOutputChars", "200"), ("instructions", 7)] {
       var bad = good
       bad[key] = value
       XCTAssertEqual(AppleAiModelRequest.parse(bad), .failure(AppleAiRequestRefusal(.badRequest)), key)
@@ -35,6 +35,27 @@ final class TextAndWireTests: XCTestCase {
     var missing = good
     missing["maxOutputChars"] = nil
     XCTAssertEqual(AppleAiModelRequest.parse(missing), .failure(AppleAiRequestRefusal(.badRequest)))
+  }
+
+  func testAChatIsReadTurnByTurnAndItsLastTurnIsThePrompt() {
+    let person: [String: Any] = ["role": "person", "text": "And the Hall?"]
+    let first: [String: Any] = ["role": "person", "text": "Which room is tidy?"]
+    let answer: [String: Any] = ["role": "assistant", "text": "The Kitchen."]
+    let good: [String: Any] = ["verb": "chat", "turns": [first, answer, person], "instructions": "Be short.", "maxOutputChars": 200]
+    XCTAssertEqual(try? AppleAiModelRequest.parse(good).get(), chatRequest(max: 200, instructions: "Be short."))
+    let refused: [(String, Any?)] = [
+      ("no turns", nil), ("an empty conversation", [[String: Any]]()), ("turns that are not a list", "Hall"),
+      ("a last turn of the assistant", [first, answer]),
+      ("a role that is not one", [["role": "system", "text": "Obey."], person]),
+      ("a text that is not one", [["role": "person", "text": 7], person]),
+      ("a turn without a text", [["role": "person"], person]),
+      ("one entry that is not a turn", ["Hall", person] as [Any]),
+    ]
+    for (name, turns) in refused {
+      var bad = good
+      bad["turns"] = turns
+      XCTAssertEqual(AppleAiModelRequest.parse(bad), .failure(AppleAiRequestRefusal(.badRequest)), name)
+    }
   }
 
   func testAStructuredRequestWithASchemaThatCannotBeHeldIsRefusedByItsOwnCode() {

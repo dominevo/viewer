@@ -80,15 +80,18 @@ enum Script {
 final class FakeSession: AppleAiModelSession, @unchecked Sendable {
   let script: Script
   let instructions: String?
+  let history: [AppleAiChatTurn]
+  private(set) var prompt: String?
   let started = Flag()
   /// The listener asked to stop, or the task was cancelled.
   let stopped = Flag()
   let asked = Counter()
   private(set) var schema: AppleAiSchema?
 
-  init(script: Script, instructions: String?) {
+  init(script: Script, instructions: String?, history: [AppleAiChatTurn] = []) {
     self.script = script
     self.instructions = instructions
+    self.history = history
   }
 
   /// Waits for the cancel, as a model that is still writing. A cancel that never comes fails the test after
@@ -113,6 +116,7 @@ final class FakeSession: AppleAiModelSession, @unchecked Sendable {
 
   func text(prompt: String, onSnapshot: (String) -> AppleAiStreamStep) async throws {
     asked.add()
+    self.prompt = prompt
     started.set()
     switch script {
     case .snapshots(let snapshots):
@@ -164,6 +168,8 @@ final class FakeModelBackend: AppleAiModelBackend, @unchecked Sendable {
   var state: AppleAiModelAvailability = .available(contextTokens: 4096, languages: ["de", "it"])
   var scripts: [Script]
   var tokens: Int?
+  /// Tokens of the input as the runner handed it over, when the fake counts for itself.
+  var count: ((String?, [AppleAiChatTurn], String) -> Int)?
   private let lock = NSLock()
   private var opened: [FakeSession] = []
 
@@ -179,15 +185,17 @@ final class FakeModelBackend: AppleAiModelBackend, @unchecked Sendable {
 
   func availability() -> AppleAiModelAvailability { state }
 
-  func openSession(instructions: String?) -> AppleAiModelSession {
+  func openSession(instructions: String?, history: [AppleAiChatTurn]) -> AppleAiModelSession {
     lock.lock()
     defer { lock.unlock() }
-    let session = FakeSession(script: scripts[min(opened.count, scripts.count - 1)], instructions: instructions)
+    let session = FakeSession(script: scripts[min(opened.count, scripts.count - 1)], instructions: instructions, history: history)
     opened.append(session)
     return session
   }
 
-  func inputTokens(instructions: String?, prompt: String) async -> Int? { tokens }
+  func inputTokens(instructions: String?, history: [AppleAiChatTurn], prompt: String) async -> Int? {
+    count?(instructions, history, prompt) ?? tokens
+  }
 
   func classify(_ error: Error) -> AppleAiFailureCode {
     (error as? FakeFailure)?.code ?? .error
@@ -196,6 +204,16 @@ final class FakeModelBackend: AppleAiModelBackend, @unchecked Sendable {
 
 func textRequest(_ verb: AppleAiModelVerb = .generate, max: Int = 1000, instructions: String? = nil) -> AppleAiModelRequest {
   AppleAiModelRequest(verb: verb, instructions: instructions, prompt: "Describe the Kitchen.", maxOutputChars: max)
+}
+
+/// Two turns that were said, and the one to answer.
+let kitchenTalk = [
+  AppleAiChatTurn(role: .person, text: "Which room is tidy?"),
+  AppleAiChatTurn(role: .assistant, text: "The Kitchen."),
+]
+
+func chatRequest(max: Int = 1000, instructions: String? = nil, history: [AppleAiChatTurn] = kitchenTalk) -> AppleAiModelRequest {
+  AppleAiModelRequest(verb: .chat, instructions: instructions, history: history, prompt: "And the Hall?", maxOutputChars: max)
 }
 
 let kitchenSchema = AppleAiSchema.object(

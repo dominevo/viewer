@@ -27,12 +27,13 @@ describe('the hub availability answer', () => {
       state: 'ready',
       reach: 'hub-cloud',
       limits: HUB_LIMITS,
-      capabilities: { structured: 'constrained', incremental: false, offline: false },
+      capabilities: { structured: 'constrained', incremental: false, offline: false, images: null },
       languages: [
         { tag: 'en', state: 'ready' },
         { tag: 'it', state: 'ready' },
       ],
       oneRunAtATime: false,
+      chat: null,
     })
     expect(parseHubAvailability(hubAvailable())).toMatchObject({ state: 'ready', reach: 'hub-local', languages: null })
   })

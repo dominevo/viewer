@@ -1,15 +1,21 @@
 /**
  * kit-ai-run-text — the parts of a run that are plain arithmetic on text (planning#1520): what a text verb asks of
- * an engine, how an answer is cut, and what a run that cannot start answers. Used by `kit-ai-run.ts` only.
+ * an engine, how an answer is cut, and what a run that cannot start answers. Used by `kit-ai-run.ts` and
+ * `kit-ai-chat.ts` only.
  */
+import type { AiChosenEngine } from './kit-ai-choice.js'
+import type { AiEngine, AiEngineRun } from './kit-ai-engine.js'
+import type { AiChatLogFacts } from './kit-ai-log.js'
 import { isGenerateInput, parseAiText, parseOutputAsk } from './kit-ai-parse.js'
-import type { AiAvailability, AiFailure, AiGenerateInput, AiLimits, AiRequirement, AiTextResult } from './kit-ai-types.js'
+import type { AiAvailability, AiCapabilities, AiFailure, AiGenerateInput, AiLimits, AiReach, AiRequirement, AiTextResult } from './kit-ai-types.js'
 
 /** What a run did with the engine's answer: the payload for the app, or a failure. */
 export interface Accepted<T> {
   readonly ok: true
   readonly value: T
   readonly outputChars: number
+  /** Where the text really went, when the engine said it. Absent: where the choice said it would go. */
+  readonly reach?: AiReach
 }
 export interface Rejected {
   readonly ok: false
@@ -26,6 +32,28 @@ export function refusalOf(availability: AiAvailability): AiFailure {
   if (availability.state === 'unavailable') return { status: 'unavailable', reason: availability.reason }
   // Still preparing, or not known: the contract has no status for a run in that state. The app reads `availability`.
   return AI_ERROR
+}
+
+/** One verb's run, as the runner drives it. */
+export interface RunPlan<TSchema, T> {
+  readonly requirement: AiRequirement
+  readonly inputChars: number
+  readonly batch: number
+  readonly tooLong: (limits: AiLimits, capabilities: AiCapabilities) => boolean
+  /**
+   * Set for an answer that comes in pieces: the most all of it may take. `AI_RUN_TIMEOUT_MS` is then the longest
+   * wait for the next piece. Absent: `AI_RUN_TIMEOUT_MS` bounds the whole run.
+   */
+  readonly ceilingMs?: number
+  /**
+   * Starts the engine. `null`: this engine has no such run. `isOpen` is false once the run has settled. `heard` says
+   * that a piece of the answer came; it counts only for a plan with a `ceilingMs`.
+   */
+  readonly launch: (engine: AiEngine<TSchema>, chosen: AiChosenEngine, isOpen: () => boolean, heard: () => void) => AiEngineRun<unknown> | null
+  /** Reads what the engine answered as its value. Runs while the run is still open, before it settles. */
+  readonly check: (value: unknown, chosen: AiChosenEngine) => Checked<T>
+  /** A chat's counts for the log, as they stand when the line is written. */
+  readonly chatFacts?: () => AiChatLogFacts
 }
 
 /** The part of a text verb's plan that does not depend on the verb. */

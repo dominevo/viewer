@@ -10,7 +10,7 @@ import type { AiDeviceEngineStatus } from '../kit-ai-engine.js'
 import { createAiEngineReader } from '../kit-ai-engine.js'
 import { createAiRunner, type AiRunner } from '../kit-ai-run.js'
 import { createAiEngineSlots } from '../kit-ai-slots.js'
-import type { AiGenerateInput, AiTranslateInput } from '../kit-ai-types.js'
+import type { AiChatInput, AiGenerateInput, AiTranslateInput } from '../kit-ai-types.js'
 import { deviceReady, fakeDeviceEngine, flush, languages, pretend, type FakeDeviceEngine } from './kit-ai-fakes.js'
 import { hubAvailable, hubRig, type HubRig } from './kit-ai-hub-fakes.js'
 
@@ -85,6 +85,20 @@ describe('automatic: the device first, and a device run is never sent on to the 
     const turn = s.runner.translate(TURN)
     s.rig.hub.translate[0]?.answer({ status: 'done', reach: 'hub-local', texts: ['primo', 'secondo'], engine: 'model' })
     expect(await turn.result).toEqual({ status: 'done', reach: 'hub-local', texts: ['primo', 'secondo'], engine: 'model' })
+  })
+})
+
+describe('a chat, on a hub that says nothing about chat', () => {
+  const CHAT: AiChatInput = { turns: [{ role: 'person', text: 'A short question' }], languages: ['en'], onProgress: () => undefined }
+
+  it.each(['automatic', 'hub'] as const)('is not supported there, and nothing is sent (%s)', async (engineChoice) => {
+    const s = await scene({ ...AGREED, engineChoice }, NO_DEVICE)
+    expect(s.runner.availability({ task: 'chat', languages: ['en'] })).toEqual({ state: 'unavailable', reason: 'not-supported' })
+    expect(await s.runner.chat(CHAT).result).toEqual({ status: 'unavailable', reason: 'not-supported' })
+    await flush()
+    expect(s.rig.hub.runs()).toBe(0)
+    // The same hub still generates.
+    expect(s.runner.availability({ task: 'generate', languages: ['en'] }).state).toBe('available')
   })
 })
 

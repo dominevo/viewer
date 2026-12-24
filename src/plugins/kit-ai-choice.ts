@@ -14,11 +14,18 @@
  *   text it may just have refused is not walked on to the hub.
  * - A device engine serves only languages it declares. A hub that declares none is not restricted here: its model
  *   decides, and the hub answers for it.
+ * - A chat with a photo is served only by an engine that can look at photos. One that cannot is passed over whatever
+ *   its status, so a device that never takes photos and has not answered yet does not hold up another engine. One
+ *   that did not say so and has not answered stops the walk, as above.
+ * - `images-not-supported` promises that the chat runs without the photo, so it is said only when an engine that
+ *   cannot look at photos would run it. When none would, the reason is the one that holds without the photo too.
+ * - The hub says for a chat where it goes, apart from its other runs: a chat has the reach, the limits and the photos
+ *   of that offer. A hub that offers none is an older one, and serves no chat.
  * - Consent is checked last, for the engine that was picked. A missing consent never moves the choice to another
  *   engine.
  */
-import { consentCovers, type AiConsentState } from './kit-ai-consent.js'
-import type { AiEngineId, AiEngineLanguage, AiEnginePlace, AiEngineSnapshot } from './kit-ai-engine.js'
+import { consentCovers, grantOf, type AiChatGrant, type AiConsentItem, type AiConsentNeed, type AiConsentState } from './kit-ai-consent.js'
+import type { AiChatAgreed, AiEngineId, AiEngineLanguage, AiEnginePlace, AiEngineSnapshot, AiHubChat, AiHubReady } from './kit-ai-engine.js'
 import { aiLanguagesVerdict } from './kit-ai-language.js'
 import type {
   AiAvailability,
@@ -55,6 +62,10 @@ export interface AiChosenEngine {
   readonly limits: AiLimits
   readonly capabilities: AiCapabilities
   readonly oneRunAtATime: boolean
+  /** What the person must have agreed to for this run. */
+  readonly consent: AiConsentNeed
+  /** What they did agree to, for a chat on the hub; `null` for every other run. */
+  readonly chatAgreed: AiChatAgreed | null
 }
 
 export interface AiChoice {
@@ -65,7 +76,9 @@ export interface AiChoice {
 
 interface Usable {
   readonly kind: 'usable'
-  readonly chosen: AiChosenEngine
+  readonly chosen: Omit<AiChosenEngine, 'chatAgreed'>
+  /** What the hub offers for this chat; `null` for every other run. */
+  readonly offer: AiHubChat | null
 }
 interface Preparing {
   readonly kind: 'preparing'
@@ -90,6 +103,8 @@ const REASON_ORDER: readonly AiUnavailableReason[] = [
   'system-setting-off',
   'hub-unreachable',
   'hub-not-permitted',
+  // Before "the hub has none": an engine that cannot look at photos is there, and serves the chat without them.
+  'images-not-supported',
   'hub-not-configured',
   'language-not-supported',
   'device-not-eligible',
@@ -119,7 +134,14 @@ export function aiPlacesInUse(choice: AiPlacesChoice | null): readonly AiEngineP
 }
 
 function wantedLanguages(requirement: AiRequirement): readonly string[] {
-  return requirement.task === 'generate' ? requirement.languages : [requirement.from, requirement.to]
+  return requirement.task === 'translate' ? [requirement.from, requirement.to] : requirement.languages
+}
+
+/** It said that it cannot look at photos: never, or not with the model it has now. */
+function cannotSee({ status, tasks }: AiEngineSnapshot): boolean {
+  if (!tasks.includes('chat-images')) return true
+  if (status.state !== 'ready') return false
+  return status.reach === 'device' ? status.capabilities.images === null : status.chat === null || status.chat.images === null
 }
 
 function languageVerdict(reach: AiReach, declared: readonly AiEngineLanguage[] | null, wanted: readonly string[]): Verdict | null {
@@ -131,34 +153,71 @@ function languageVerdict(reach: AiReach, declared: readonly AiEngineLanguage[] |
   return null
 }
 
+/** A chat on the hub, by the hub's own offer. A photo the hub cannot look at is `cannotSee`. */
+function hubChatVerdict(id: AiEngineId, status: AiHubReady, withPhoto: boolean): Verdict {
+  const offer = status.chat
+  if (offer === null) return { kind: 'unavailable', reason: 'not-supported' }
+  const destination = withPhoto && offer.images !== null ? offer.images.destination : offer.text
+  return {
+    kind: 'usable',
+    chosen: {
+      id,
+      reach: destination.reach,
+      limits: offer.limits,
+      capabilities: { structured: status.capabilities.structured, incremental: true, offline: false, images: offer.images?.ability ?? null },
+      oneRunAtATime: status.oneRunAtATime,
+      consent: destination,
+    },
+    offer,
+  }
+}
+
+/** Everything but the photos of a chat: those are `cannotSee`. */
 function verdictOf(engine: AiEngineSnapshot, requirement: AiRequirement): Verdict {
   const { status } = engine
+  // The hub was not asked because the choice sends nothing there; a run that still names it is told so.
+  if (status.state === 'not-in-use') return { kind: 'unavailable', reason: 'excluded-by-choice' }
   if (status.state === 'unknown') return { kind: 'unknown' }
   // Only a device engine has this state: its model is downloading.
   if (status.state === 'preparing') return { kind: 'preparing', reach: 'device' }
-  // The hub was not asked because the choice sends nothing there; a run that still names it is told so.
-  if (status.state === 'not-in-use') return { kind: 'unavailable', reason: 'excluded-by-choice' }
   if (status.state === 'unavailable') return { kind: 'unavailable', reason: status.reason }
   const language = languageVerdict(status.reach, status.languages, wantedLanguages(requirement))
   if (language !== null) return language
+  if (requirement.task === 'chat' && status.reach !== 'device') return hubChatVerdict(engine.id, status, requirement.images === true)
   return {
     kind: 'usable',
-    chosen: { id: engine.id, reach: status.reach, limits: status.limits, capabilities: status.capabilities, oneRunAtATime: status.oneRunAtATime },
+    chosen: { id: engine.id, reach: status.reach, limits: status.limits, capabilities: status.capabilities, oneRunAtATime: status.oneRunAtATime, consent: status.reach },
+    offer: null,
   }
 }
 
 const none = (availability: AiAvailability): AiChoice => ({ availability, chosen: null })
 const unavailable = (reason: AiUnavailableReason): AiChoice => none({ state: 'unavailable', reason })
 
-function withConsent(chosen: AiChosenEngine, consent: AiConsentState): AiChoice {
+function chatAgreed(offer: AiHubChat, granted: readonly AiConsentItem[]): AiChatAgreed {
+  const held = (grant: AiChatGrant | null): AiChatGrant | null => (grant !== null && consentCovers(granted, grant) ? grantOf(grant) : null)
+  return { text: held(offer.text), images: held(offer.images?.destination ?? null) }
+}
+
+function withConsent(verdict: Usable, consent: AiConsentState): AiChoice {
+  const chosen: AiChosenEngine = { ...verdict.chosen, chatAgreed: verdict.offer === null ? null : chatAgreed(verdict.offer, consent.granted) }
   // What the person agreed to in this session holds, whether or not the store was read.
-  if (consentCovers(consent.granted, chosen.reach)) {
+  if (consentCovers(consent.granted, chosen.consent)) {
     return { availability: { state: 'available', reach: chosen.reach, limits: chosen.limits, capabilities: chosen.capabilities }, chosen }
   }
-  // The engine is fixed; what is not known is the person's stored answer: the unread store may hold this reach.
-  // The tap that asks needs the reach.
+  // The engine is fixed; what is not known is the person's stored answer: the unread store may hold this agreement.
+  // The tap that asks needs to know what to ask for.
   if (!consent.loaded) return { availability: { state: 'unknown' }, chosen }
   return { availability: { state: 'consent-needed', reach: chosen.reach }, chosen }
+}
+
+/**
+ * What the engines that cannot look at photos add to the reasons. One of them would run without the photo: the
+ * photo is the reason, and what stops the others is not named, because removing it would not make them see.
+ */
+function reasonsWithoutPhoto(verdicts: readonly Verdict[]): readonly AiUnavailableReason[] {
+  if (verdicts.some((verdict) => verdict.kind === 'usable' || verdict.kind === 'preparing')) return ['images-not-supported']
+  return verdicts.flatMap((verdict) => (verdict.kind === 'unavailable' ? [verdict.reason] : []))
 }
 
 export function chooseAiEngine(facts: AiChoiceFacts): AiChoice {
@@ -168,16 +227,24 @@ export function chooseAiEngine(facts: AiChoiceFacts): AiChoice {
   if (places.length === 0) return unavailable('excluded-by-choice')
   const candidates = places.flatMap((place) => facts.engines.filter((engine) => engine.place === place && engine.tasks.includes(requirement.task)))
 
+  const withPhoto = requirement.task === 'chat' && requirement.images === true
+
   let reasons: readonly AiUnavailableReason[] = []
   /** The first engine, in order, that is being made ready. */
   let preparing: AiReach | null = null
+  /** What the engines that cannot look at photos would say to this chat without them. */
+  let withoutPhoto: readonly Verdict[] = []
   for (const engine of candidates) {
     const verdict = verdictOf(engine, requirement)
-    if (verdict.kind === 'usable') return withConsent(verdict.chosen, facts.consent)
-    if (verdict.kind === 'unknown') return none({ state: 'unknown' })
-    if (verdict.kind === 'preparing') preparing = preparing ?? verdict.reach
+    if (withPhoto && cannotSee(engine)) withoutPhoto = [...withoutPhoto, verdict]
+    else if (verdict.kind === 'usable') return withConsent(verdict, facts.consent)
+    else if (verdict.kind === 'unknown') return none({ state: 'unknown' })
+    else if (verdict.kind === 'preparing') preparing = preparing ?? verdict.reach
     else reasons = [...reasons, verdict.reason]
   }
   if (preparing !== null) return none({ state: 'preparing', reach: preparing })
-  return unavailable(REASON_ORDER.find((reason) => reasons.includes(reason)) ?? 'not-supported')
+  const named = [...reasons, ...reasonsWithoutPhoto(withoutPhoto)]
+  // Whether the chat would run without the photo is not known yet, so neither is the reason.
+  if (!named.includes('images-not-supported') && withoutPhoto.some((verdict) => verdict.kind === 'unknown')) return none({ state: 'unknown' })
+  return unavailable(REASON_ORDER.find((reason) => named.includes(reason)) ?? 'not-supported')
 }

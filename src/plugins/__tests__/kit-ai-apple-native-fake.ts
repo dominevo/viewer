@@ -29,7 +29,7 @@ export const TRANSLATOR_AVAILABLE = {
   ],
 }
 
-export function fakeAppleNative(omit: readonly string[] = [], protocolVersion: unknown = 1): FakeAppleNative {
+export function fakeAppleNative(omit: readonly string[] = [], protocolVersion: unknown = 2): FakeAppleNative {
   const calls: FakeCall[] = []
   const answers = new Map<string, unknown>()
   const listeners = new Map<string, Set<(body: unknown) => void>>()

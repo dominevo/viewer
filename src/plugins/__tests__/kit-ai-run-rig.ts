@@ -13,13 +13,15 @@ import {
   fakeHubEngine,
   hubReady,
   languages,
+  PHOTO_GRANT,
+  TEXT_GRANT,
   type FakeAiLog,
   type FakeDeviceEngine,
   type FakeHubEngine,
   type FakeSchema,
 } from './kit-ai-fakes.js'
 
-export const ALL_AGREED: AiShellSettings = { enabled: true, engineChoice: 'automatic', consent: { loaded: true, granted: ['hub-cloud'] } }
+export const ALL_AGREED: AiShellSettings = { enabled: true, engineChoice: 'automatic', consent: { loaded: true, granted: ['hub-cloud', TEXT_GRANT, PHOTO_GRANT] } }
 export const PROMPT: AiGenerateInput = { prompt: 'Wie geht es dir', languages: ['de'] }
 export const OBJECT_SCHEMA: FakeSchema = { accepts: 'object' }
 export const GUT = { status: 'done', value: { text: 'Gut', truncated: false } } as const

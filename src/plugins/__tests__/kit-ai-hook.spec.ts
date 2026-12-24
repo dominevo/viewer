@@ -14,7 +14,7 @@ import type { KitAiSchema } from '../kit-ai-hub.js'
 import { AI_LOG_SCOPE, assistantPageOffered, kitAiEngines, kitAiShell, useKitAi } from '../kit-ai.js'
 import type { AiGenerateInput, AiRequirement } from '../kit-ai-types.js'
 import { KitFrameContext } from '../kit-frame.js'
-import { deviceReady, fakeDeviceEngine, flush, pretend, type FakeDeviceEngine } from './kit-ai-fakes.js'
+import { deviceReady, fakeDeviceEngine, flush, pretend, type FakeDeviceEngine, type FakeServes } from './kit-ai-fakes.js'
 
 interface Signed {
   readonly id: string
@@ -58,7 +58,7 @@ vi.mock('../kit-ai-engines.js', () => ({
 
 const WANT: AiRequirement = { task: 'generate', languages: ['de'] }
 const ASK: AiGenerateInput = { prompt: 'Wo ist das Paket', languages: ['de'] }
-const MEMBERS = ['availability', 'generate', 'openSettings', 'requestConsent', 'revision', 'stream', 'structured', 'translate']
+const MEMBERS = ['availability', 'chat', 'generate', 'openSettings', 'requestConsent', 'revision', 'stream', 'structured', 'translate']
 
 let devices: readonly FakeDeviceEngine[] = []
 
@@ -71,8 +71,8 @@ function settleEngines(): void {
   devices = []
 }
 
-function useDevice(): FakeDeviceEngine {
-  const device = fakeDeviceEngine('device-model', deviceReady())
+function useDevice(serves: FakeServes = {}): FakeDeviceEngine {
+  const device = fakeDeviceEngine('device-model', deviceReady(), serves)
   devices = [...devices, device]
   // The fake's schema type is its own; the engine never reads a schema here.
   ctl.made = { engines: [pretend(device.engine)], subscribe: () => () => undefined, use: () => undefined, dispose: () => undefined }
@@ -176,6 +176,22 @@ describe('useKitAi', () => {
     expect(await second.result.current.generate(ASK).result).toEqual({ status: 'busy' })
     device.runs.generate[0]?.finish({ status: 'done', value: { text: 'Im Flur', truncated: false } })
     expect(await held.result).toMatchObject({ status: 'done', reach: 'device' })
+  })
+
+  it('hands a chat to the engine’s chat, its words to the listener and its answer to the app', async () => {
+    const device = useDevice({ chat: true })
+    signIn()
+    const view = renderHook(() => useKitAi(), { wrapper: shown })
+    await settle()
+    const heard: string[] = []
+    const turns = [{ role: 'person' as const, text: 'Wo ist das Paket' }]
+    const run = view.result.current.chat({ turns, languages: ['de'], onProgress: (progress) => void heard.push(`${progress.phase}:${progress.text}`) })
+    expect(device.runs.chat).toHaveLength(1)
+    expect(device.runs.total()).toBe(1)
+    device.runs.chat[0]?.request.onText('Im')
+    device.runs.chat[0]?.finish({ status: 'done', value: { text: 'Im Flur', truncated: false } })
+    expect(await run.result).toEqual({ status: 'done', reach: 'device', text: 'Im Flur', truncated: false, droppedTurns: 0 })
+    expect(heard).toEqual(['thinking:', 'writing:Im', 'writing:Im Flur'])
   })
 
   it('cancels the runs of a frame that is hidden, and a hidden frame starts none', async () => {
