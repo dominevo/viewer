@@ -120,9 +120,6 @@ jobs:
           security set-keychain-settings -lut 21600 "$KEYCHAIN"
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
           security import "$P12" -k "$KEYCHAIN" -P "$IOS_DEV_CERT_PASSWORD" -A -t cert -f pkcs12
-          # Apple's public intermediate: GitHub's images carry it, a new user on our own
-          # Mac does not, and codesign then fails (no chain, errSecInternalComponent).
-          security import scripts/ci/apple-wwdr-g3.cer -k "$KEYCHAIN" -t cert
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
           # This machine is kept between builds: remember the search list, to restore it.
           security list-keychains -d user | tr -d '"' > "$RUNNER_TEMP/keychains.before"
@@ -130,8 +127,17 @@ jobs:
           rm -f "$P12"
           echo "SIGNING_KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
           security find-identity -v -p codesigning "$KEYCHAIN" | tail -n 1
-          security find-identity -v -p codesigning "$KEYCHAIN" | grep -q ' 0 valid' && {
-            echo "::error::the signing certificate has no valid chain"; exit 1; } || true
+          # The runner is a LaunchDaemon: codesign there finds an intermediate only in
+          # the SYSTEM keychain, where an administrator puts it once (planning#1286).
+          # Sign a small file now, so a broken chain fails here and not after the compile.
+          IDENTITY=$(security find-identity -v -p codesigning "$KEYCHAIN" | awk '/^ *1\)/ {print $2}')
+          cp /usr/bin/true "$RUNNER_TEMP/sign-probe"
+          if [ -z "$IDENTITY" ] || ! codesign --force --sign "$IDENTITY" "$RUNNER_TEMP/sign-probe" 2> "$RUNNER_TEMP/sign-probe.log"; then
+            grep -oE 'errSec[A-Za-z]+|unable to build chain' "$RUNNER_TEMP/sign-probe.log" || true
+            echo "::error::this Mac cannot sign: add scripts/ci/apple-wwdr-g3.cer to /Library/Keychains/System.keychain (sudo security add-certificates -k /Library/Keychains/System.keychain <file>)"
+            exit 1
+          fi
+          rm -f "$RUNNER_TEMP/sign-probe" "$RUNNER_TEMP/sign-probe.log"
       - name: Archive with automatic signing
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
