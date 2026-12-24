@@ -31,6 +31,34 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.214',
+    date: '2026-12-24',
+    notes: {
+      en: [
+        'The camera app is now called Cameras.',
+        'Expanded notifications can show content drawn by the app that sent them.',
+        'Review a detection from the expanded notification.',
+        'Thermostat controls in a notification show the temperatures.',
+        'Live video in a notification starts from the hub\'s fast stream when it is available.',
+        'Watch: live view controls are in the system bars.',
+        'Calendar widget: a tap on a day or an event opens it.',
+        'Fans: oscillation controls on widgets and device pages.',
+        'Widgets show a device that stands in for its group.',
+      ],
+      it: [
+        'L\'app delle telecamere ora si chiama Cameras.',
+        'Le notifiche espanse possono mostrare contenuti disegnati dall\'app che le invia.',
+        'Puoi rivedere un rilevamento dalla notifica espansa.',
+        'I controlli del termostato in una notifica mostrano le temperature.',
+        'Il video in diretta nella notifica usa lo stream veloce dell\'hub, se disponibile.',
+        'Watch: i comandi della diretta sono nelle barre di sistema.',
+        'Widget calendario: tocca un giorno o un evento per aprirlo.',
+        'Ventilatori: controlli di oscillazione nei widget e nelle pagine dispositivo.',
+        'I widget mostrano il dispositivo che rappresenta il suo gruppo.',
+      ],
+    },
+  },
+  {
     version: '0.1.213',
     date: '2026-12-24',
     notes: {
