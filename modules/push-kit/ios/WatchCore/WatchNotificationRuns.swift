@@ -1,4 +1,5 @@
 import Foundation
+import UserNotifications
 
 #if canImport(PushKitCore)
   import PushKitCore
@@ -47,10 +48,17 @@ public struct WatchNotificationRuns: Equatable {
   }
 
   /// The one way a button runs on the watch: the notification's own capability, no stored credential.
-  public static func run(_ button: ButtonRecord, userInfo: [AnyHashable: Any], http: HTTPSending) async -> ActionOutcome {
-    await ActionExecutor(intents: nil, http: http, credentials: nil).execute(
+  /// `delivered` is the system's id of a notification still in the watch's list: an accepted mute takes it off, as the
+  /// system's own button did. The page passes none, the tap that opened it already took it off.
+  public static func run(
+    _ button: ButtonRecord, userInfo: [AnyHashable: Any], http: HTTPSending, delivered: String? = nil,
+    removeDelivered: ([String]) -> Void = { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: $0) }
+  ) async -> ActionOutcome {
+    let outcome = await ActionExecutor(intents: nil, http: http, credentials: nil).execute(
       button.action, notificationId: ActionExecutor.notificationId(userInfo), tapURL: nil,
       pushAction: PushActionAccess(userInfo: userInfo))
+    if let delivered, outcome == .completed, MuteGroup.isDuration(button.action) { removeDelivered([delivered]) }
+    return outcome
   }
 }
 
@@ -77,12 +85,14 @@ public struct WatchLongLookButtons: Equatable {
   }
 
   /// Only what the watch can send itself: the push must carry the hub's address, its capability and the delivery, and still be
-  /// alive. A single duration is not grouped.
+  /// alive. One that asks for an unlock stays with the system, which is what enforces it. A single duration is not grouped.
   private static func bodyDurations(of system: [String], userInfo: [AnyHashable: Any], missed: Bool) -> [ButtonRecord] {
     guard !missed, PushActionAccess(userInfo: userInfo) != nil,
       let delivery = ActionExecutor.notificationId(userInfo), HubRoute.isDeliveryRef(delivery)
     else { return [] }
-    let records = ButtonRecord.decode(userInfo: userInfo).filter { system.contains($0.identifier) }
+    let records = ButtonRecord.decode(userInfo: userInfo).filter {
+      system.contains($0.identifier) && !$0.action.authenticationRequired
+    }
     return MuteGroup.isGrouped(records) ? records.filter { MuteGroup.isDuration($0.action) } : []
   }
 }

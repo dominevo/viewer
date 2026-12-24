@@ -5,10 +5,11 @@ import XCTest
 
 private final class RecordingHTTP: HTTPSending {
   private(set) var requests: [URLRequest] = []
+  var status = 200
   func send(_ request: URLRequest) async throws -> Int { try await exchange(request).status }
   func exchange(_ request: URLRequest) async throws -> HTTPResponse {
     requests.append(request)
-    return HTTPResponse(status: 200, body: Data(#"{"ok":true}"#.utf8))
+    return HTTPResponse(status: status, body: Data(#"{"ok":true}"#.utf8))
   }
 }
 
@@ -131,6 +132,27 @@ final class WatchNotificationRunsTests: XCTestCase {
     XCTAssertTrue(one.durations.isEmpty)
   }
 
+  /// Only the system can ask for the unlock, so the body never offers such a duration.
+  func testADurationThatNeedsAnUnlockStaysASystemButton() throws {
+    func locked(_ ids: Set<String>) throws -> [AnyHashable: Any] {
+      var userInfo = info(3)
+      let buttons = try XCTUnwrap(userInfo[PushKitUserInfo.buttons] as? [[String: Any]])
+      userInfo[PushKitUserInfo.buttons] = buttons.map { button in
+        ids.contains(button["id"] as? String ?? "") ? button.merging(["authenticationRequired": true]) { $1 } : button
+      }
+      return userInfo
+    }
+    let given = ["pk.0", "pk.1", "pk.2", "pk.3", "pk.8"]
+    let one = plan(given, try locked(["pk.2"]))
+    XCTAssertEqual(one.shown, ["pk.0", "pk.2", "pk.8"])
+    XCTAssertEqual(one.durations.map(\.identifier), ["pk.1", "pk.3"])
+    for ids: Set<String> in [["pk.1", "pk.2"], ["pk.1", "pk.2", "pk.3"]] {
+      let rest = plan(given, try locked(ids))
+      XCTAssertEqual(rest.shown, given)
+      XCTAssertTrue(rest.durations.isEmpty)
+    }
+  }
+
   /// Every duration is a system button or in the body, whatever happens between two deliveries.
   func testASecondDeliveryLosesNoDuration() {
     let first = plan(system, info())
@@ -147,6 +169,79 @@ final class WatchNotificationRunsTests: XCTestCase {
   }
 
   // MARK: the request
+
+  func testOnlyAnAcceptedMuteLeavesTheWatchsList() async {
+    func removed(_ button: ButtonRecord, status: Int = 200, delivered: String? = "r1") async -> [String] {
+      let http = RecordingHTTP()
+      http.status = status
+      var ids: [String] = []
+      _ = await WatchNotificationRuns.run(button, userInfo: info(), http: http, delivered: delivered) { ids += $0 }
+      return ids
+    }
+    let accepted = await removed(mute("pk.1", 30))
+    let refused = await removed(mute("pk.1", 30), status: 403)
+    let other = await removed(postpone)
+    let page = await removed(mute("pk.1", 30), delivered: nil)
+    XCTAssertEqual([accepted, refused, other, page], [["r1"], [], [], []])
+  }
+
+  // MARK: the time to finish
+
+  /// The system's side: the block on a queue of its own, `returned` once it has given the time back.
+  private func asking(_ returned: XCTestExpectation) -> WatchFinishingTime.Ask {
+    { block in
+      DispatchQueue.global().async {
+        block(false)
+        returned.fulfill()
+      }
+    }
+  }
+
+  func testTheTimeIsHeldUntilTheRequestEndsWhateverItsOutcome() async {
+    for status in [200, 500] {
+      let (early, returned) = (expectation(description: "held"), expectation(description: "given back"))
+      early.isInverted = true
+      let http = RecordingHTTP()
+      http.status = status
+      let outcome = await WatchFinishingTime.hold(
+        ask: { block in
+          DispatchQueue.global().async {
+            block(false)
+            early.fulfill()
+            returned.fulfill()
+          }
+        },
+        work: {
+          await self.fulfillment(of: [early], timeout: 0.2)
+          return await WatchNotificationRuns.run(self.mute("pk.1", 30), userInfo: self.info(), http: http)
+        })
+      XCTAssertEqual(outcome, status == 200 ? .completed : .failed("http-500"))
+      await fulfillment(of: [returned], timeout: 5)
+    }
+  }
+
+  func testTheTimeIsGivenBackWhenItRunsOutAndTheWorkGoesOn() async {
+    let returned = expectation(description: "given back")
+    let ask = asking(returned)
+    let finished = await WatchFinishingTime.hold(
+      ask: { block in
+        ask(block)
+        DispatchQueue.global().async { block(true) }
+      },
+      work: {
+        await self.fulfillment(of: [returned], timeout: 5)
+        return true
+      })
+    XCTAssertTrue(finished)
+  }
+
+  func testWithNoTimeAtAllTheRequestIsStillSent() async {
+    let http = RecordingHTTP()
+    let outcome = await WatchFinishingTime.hold(
+      ask: { $0(true) }, work: { await WatchNotificationRuns.run(self.mute("pk.1", 30), userInfo: self.info(), http: http) })
+    XCTAssertEqual(outcome, .completed)
+    XCTAssertEqual(http.requests.count, 1)
+  }
 
   func testTheLongLookAndThePageSendWhatThePhoneSends() async throws {
     let userInfo = info()

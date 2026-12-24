@@ -16,6 +16,7 @@ final class NotificationActionsModel: ObservableObject {
   @Published private var choosingMute = false
   private var userInfo: [AnyHashable: Any] = [:]
   private var delivery: String?
+  private var delivered: String?
   private var tasks: [String: Task<Void, Never>] = [:]
 
   /// What the list shows: the buttons, with the mute durations behind one.
@@ -35,13 +36,15 @@ final class NotificationActionsModel: ObservableObject {
 
   /// The same notification delivered again keeps what is open and what is running; another one starts clean, and what still
   /// runs for the first finishes without touching it.
-  func load(_ buttons: [ButtonRecord], userInfo: [AnyHashable: Any]) {
+  /// `delivered`: the notification is still in the watch's list, under this id.
+  func load(_ buttons: [ButtonRecord], userInfo: [AnyHashable: Any], delivered: String? = nil) {
     let delivery = ActionExecutor.notificationId(userInfo)
     if delivery != self.delivery {
       (runs, tasks, confirming, choosingMute) = (WatchNotificationRuns(), [:], nil, false)
       self.delivery = delivery
     }
     self.userInfo = userInfo
+    self.delivered = delivered
     self.buttons = buttons
   }
 
@@ -56,9 +59,11 @@ final class NotificationActionsModel: ObservableObject {
     confirming = nil
     let id = button.identifier
     guard runs.begin(id) else { return }
-    let (userInfo, delivery) = (userInfo, delivery)
+    let (userInfo, delivery, delivered) = (userInfo, delivery, delivered)
     tasks[id] = Task { [weak self] in
-      let outcome = await WatchNotificationRuns.run(button, userInfo: userInfo, http: URLSessionHTTP())
+      let outcome = await WatchFinishingTime.hold(
+        ask: { ProcessInfo.processInfo.performExpiringActivity(withReason: "notification-action", using: $0) },
+        work: { await WatchNotificationRuns.run(button, userInfo: userInfo, http: URLSessionHTTP(), delivered: delivered) })
       guard let self, !Task.isCancelled, delivery == self.delivery else { return }
       self.tasks[id] = nil
       self.runs.finish(button, outcome: outcome)

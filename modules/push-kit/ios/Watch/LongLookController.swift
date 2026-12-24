@@ -26,7 +26,7 @@ final class LongLookController: WKUserNotificationHostingController<LongLookView
     let (delivery, missed) = LongLookModel.facts(of: snapshot)
     let buttons = setButtons(snapshot, missed: missed)
     Task { @MainActor [model, actions] in
-      actions.load(buttons.durations, userInfo: snapshot.userInfo)
+      actions.load(buttons.durations, userInfo: snapshot.userInfo, delivered: snapshot.requestId)
       // The long look is interactive, so a tap never opens the app by itself: the choice is recorded against this
       // notification, then the system's default action opens the app, whose delegate takes the choice once.
       model.onOpen = { [weak self] link in
