@@ -17,24 +17,28 @@ import { createPersonalDeviceIdentity } from '../notifications/registration/devi
 import { createHubPushApi } from '../notifications/registration/hub-push-calls.js'
 import { defaultDeviceName } from '../device-cert/runtime.js'
 import { getBoundHubClient, getBoundHubServerId } from '../notifications/registration/runtime.js'
+import { withQueryDeadline } from '../data/query-deadline.js'
 import { log } from '../lib/logger.js'
 import { useServerScopeStore } from '../store/server-scope.js'
 import { isPaused, reportGate, spacingWaitMs, type ReportTrigger } from './cadence.js'
 import { countCrossing, countDropped, countFixes, countReport } from './delivery-log.js'
 import { toPersonalFix, type RawFix } from './fix.js'
-import { createPersonalDeviceHubApi, type PersonalDeviceHubApi } from './hub-calls.js'
-import { PERSONAL_DEVICE_REGION_TASK, PERSONAL_DEVICE_TASK } from './task.js'
+import { createPersonalDeviceHubApi, REPORT_DEADLINE_MS, type HubPlace, type PersonalDeviceHubApi } from './hub-calls.js'
 import { readLocationSnapshot } from './location-permission.js'
-import { planBackgroundDelivery, regionsFor, regionsKey, resolveBackgroundLocation, type MonitoredRegion, type Origin } from './background-location.js'
-import { loadLocation, loadLocationNext, loadSignificantLocation, personalDeviceSupported } from './native.js'
+import { planBackgroundDelivery, resolveBackgroundLocation, type DeliveryPlan } from './background-location.js'
+import { lineUpDelivery, type DeliveryState } from './delivery-sync.js'
+import { createEnvelopeRecord } from './envelope-proof.js'
+import { personalDeviceSupported } from './native.js'
 import { positionAccessOf } from './position-access.js'
 import { collectReadings, readFix } from './readings.js'
 import { createReportLoop } from './report-loop.js'
 import { runReport, type ReportOutcome, type ReporterDeps } from './reporter.js'
 import {
+  loadedSettingsOf,
   loadPersonalDeviceSettings,
   patchPersonalDeviceSettings,
   readActiveHubPointer,
+  settingsEpoch,
   usePersonalDeviceStore,
 } from './settings-store.js'
 import { registerThisDevice, type RegistrationDeps } from './registration.js'
@@ -96,57 +100,74 @@ function trailOn(serverId: string, deviceId: number): TrailPort {
   return trailFor(serverId, deviceId, (count) => void countDropped(serverId, count))
 }
 
-/** The settings of `serverId`, or null once another hub's are loaded: nothing of one hub is written to another. */
-function settingsOf(serverId: string): PersonalDeviceSettings | null {
-  const state = usePersonalDeviceStore.getState()
-  return state.serverId === serverId ? state.settings : null
+/**
+ * The settings of `serverId` for work begun at `epoch`: null once another hub's are loaded (nothing of one hub is
+ * written to another) and once the person signed out (nothing of theirs is written for the next one).
+ */
+function settingsSince(serverId: string, epoch: number): PersonalDeviceSettings | null {
+  return settingsEpoch(serverId) === epoch ? loadedSettingsOf(serverId) : null
 }
 
-async function registerAgain(settings: PersonalDeviceSettings): Promise<number | null> {
-  const deps = registrationDeps()
+/** Bounded like a report: a call that never answers would hold the loop, and every later position, until a restart. */
+async function registerAgain(serverId: string, settings: PersonalDeviceSettings): Promise<number | null> {
+  const deps = boundHubMatches(getBoundHubServerId(), serverId) ? registrationDeps() : null
   if (deps === null) return null
-  const outcome = await registerThisDevice(deps, settings.deviceName !== '' ? settings.deviceName : defaultDeviceName())
-  if (outcome.kind === 'registered') return outcome.deviceId
-  log.warn('personal-device', 'could not register again', { reason: outcome.reason })
+  const name = settings.deviceName !== '' ? settings.deviceName : defaultDeviceName()
+  try {
+    const outcome = await withQueryDeadline(registerThisDevice(deps, name), 'personalDeviceApp.register', REPORT_DEADLINE_MS)
+    if (outcome.kind === 'registered') return outcome.deviceId
+    log.warn('personal-device', 'could not register again', { reason: outcome.reason })
+  } catch (error: unknown) {
+    log.warn('personal-device', 'could not register again', { reason: errorText(error) })
+  }
   return null
 }
 
-function reporterDepsFor(serverId: string): ReporterDeps {
+/** What the reports of the running loop taught about the report itself (`envelope-proof.ts`). */
+let envelope = createEnvelopeRecord()
+
+function reporterDepsFor(serverId: string, epoch: number): ReporterDeps {
   return {
     now: () => Date.now(),
-    settings: () => settingsOf(serverId),
+    settings: () => settingsSince(serverId, epoch),
     patch: async (patch) => {
-      if (settingsOf(serverId) !== null) await patchPersonalDeviceSettings(patch)
+      if (settingsSince(serverId, epoch) !== null) await patchPersonalDeviceSettings(patch)
     },
+    envelope,
     installationId: () => identity.installationId(),
     collect: collectReadings,
     positionAccess: async (settings) => positionAccessOf(settings, await readLocationSnapshot()),
     hub: hubForReport,
     trail: (deviceId) => trailOn(serverId, deviceId),
-    register: registerAgain,
+    register: (settings) => registerAgain(serverId, settings),
     log: reporterLog,
   }
 }
 
 async function reportOnce(trigger: ReportTrigger): Promise<ReportOutcome> {
-  const { serverId, settings } = usePersonalDeviceStore.getState()
+  const { serverId, settings, loaded } = usePersonalDeviceStore.getState()
   if (serverId === null) return { kind: 'gated', reason: 'no-device' }
-  const outcome = await runReport(reporterDepsFor(serverId), trigger).catch((error: unknown): ReportOutcome => {
+  if (!loaded) return { kind: 'gated', reason: 'settings-unknown' }
+  const epoch = settingsEpoch(serverId)
+  const outcome = await runReport(reporterDepsFor(serverId, epoch), trigger).catch((error: unknown): ReportOutcome => {
     log.warn('personal-device', 'report threw', { error: errorText(error) })
     return { kind: 'failed', reason: 'exception', retry: false }
   })
-  await countReport(serverId, settings.deviceId, outcome)
+  if (settingsEpoch(serverId) === epoch) await countReport(serverId, settings.deviceId, outcome)
   return outcome
 }
 
 /** Positions of the hub on screen are waiting on disk. */
 async function trailWaiting(): Promise<boolean> {
-  const { serverId, settings } = usePersonalDeviceStore.getState()
-  if (serverId === null || settings.deviceId === null || !settings.enabled || !settings.location) return false
+  const { serverId, settings, loaded } = usePersonalDeviceStore.getState()
+  if (serverId === null || !loaded || settings.deviceId === null || !settings.enabled || !settings.location) return false
   return (await trailOn(serverId, settings.deviceId).read()).fixes.length > 0
 }
 
 const requestReport = createReportLoop({
+  begin: () => {
+    envelope = createEnvelopeRecord()
+  },
   run: reportOnce,
   spacing: async () => {
     const wait = spacingWaitMs(usePersonalDeviceStore.getState().settings, Date.now())
@@ -163,22 +184,29 @@ export function reportNow(trigger: ReportTrigger): Promise<ReportOutcome> {
   })
 }
 
-/** The hub a wake works for: the one on screen, else the last one used. Its settings are loaded. */
+/** The hub a wake works for: the one on screen, else the last one used. Null when its settings are not known. */
 async function hubOfWake(): Promise<string | null> {
   const serverId = useServerScopeStore.getState().serverId ?? (await readActiveHubPointer())
-  if (serverId === null) log.info('personal-device', 'position not kept: no hub known on this phone')
-  else await loadPersonalDeviceSettings(serverId)
-  return serverId
+  if (serverId === null) {
+    log.info('personal-device', 'position not kept: no hub known on this phone')
+    return null
+  }
+  // A failed read is logged there, and read again by the next wake.
+  return (await loadPersonalDeviceSettings(serverId)) === null ? null : serverId
 }
 
 /**
  * Write the positions to the trail of the hub they belong to, before any attempt to send. `true` = done with them:
- * on disk, or not wanted (reporting off or paused, not a position). `false` = the caller keeps its own copy.
+ * on disk, or not wanted (reporting off or paused, not a position). `false` = the caller keeps its own copy: not
+ * written, or not known whether they are wanted. After a sign-out nothing is wanted; an EXPIRED session keeps the
+ * settings, so the positions go on being kept for the same person.
  */
 export async function keepFixes(raw: readonly RawFix[]): Promise<boolean> {
   const serverId = await hubOfWake()
   if (serverId === null) return false
-  const { settings } = usePersonalDeviceStore.getState()
+  const epoch = settingsEpoch(serverId)
+  const settings = loadedSettingsOf(serverId)
+  if (settings === null) return false
   const now = Date.now()
   if (!settings.enabled || !settings.location || settings.deviceId === null || isPaused(settings, now)) return true
   const fixes = raw.flatMap((fix) => toPersonalFix(fix, now) ?? [])
@@ -189,7 +217,7 @@ export async function keepFixes(raw: readonly RawFix[]): Promise<boolean> {
     log.warn('personal-device', 'position not saved on the phone', { error: errorText(error) })
     return false
   }
-  await countFixes(serverId, fixes.length)
+  if (settingsEpoch(serverId) === epoch) await countFixes(serverId, fixes.length)
   return true
 }
 
@@ -232,98 +260,40 @@ export async function handleRegionEvent(crossing: 'enter' | 'exit', placeId: str
 
 /** Reporting or the position switched off: positions not sent yet are not sent later either. */
 async function forgetUnwantedTrail(): Promise<void> {
-  const { serverId, settings } = usePersonalDeviceStore.getState()
-  if (serverId === null || (settings.enabled && settings.location)) return
+  const { serverId, settings, loaded } = usePersonalDeviceStore.getState()
+  // Settings that could not be read are not "switched off".
+  if (serverId === null || !loaded || (settings.enabled && settings.location)) return
   await forgetTrail(serverId).catch((error: unknown) => log.warn('personal-device', 'unsent positions could not be deleted', { error: errorText(error) }))
 }
 
-/** Per process: the updates handle a previous build started ran the continuous profile; restart it once. */
-let updatesVerified = false
-/** The regions last handed to the OS in this process, as a key. */
-let registeredRegions: string | null = null
-
-async function syncUpdates(next: NonNullable<ReturnType<typeof loadLocationNext>>, wanted: boolean): Promise<void> {
-  const handle = new next.LocationUpdatesHandle(PERSONAL_DEVICE_TASK)
-  const running = await handle.hasStarted()
-  if (running && (!wanted || !updatesVerified)) await handle.stop()
-  if (wanted && (!running || !updatesVerified)) await handle.withProfile(next.LocationProfile.LOW_POWER).start()
-  updatesVerified = true
+async function currentPlan(): Promise<DeliveryPlan | null> {
+  const snapshot = await readLocationSnapshot()
+  const { settings, loaded } = usePersonalDeviceStore.getState()
+  return loaded ? planBackgroundDelivery(settings, snapshot, Date.now()) : null
 }
 
-async function syncSignificant(native: NonNullable<ReturnType<typeof loadSignificantLocation>>, wanted: boolean): Promise<void> {
-  const on = await native.isMonitoring()
-  if (wanted && !on) await native.start()
-  if (!wanted && on) await native.stop()
-}
-
-async function nearOrigin(Location: NonNullable<ReturnType<typeof loadLocation>>): Promise<Origin | null> {
-  const last = await Location.getLastKnownPositionAsync().catch(() => null)
-  return last === null ? null : { latitude: last.coords.latitude, longitude: last.coords.longitude }
-}
-
-async function syncRegions(Location: NonNullable<ReturnType<typeof loadLocation>>, wanted: boolean): Promise<void> {
-  const started = await Location.hasStartedGeofencingAsync(PERSONAL_DEVICE_REGION_TASK)
-  if (!wanted) {
-    if (started) await Location.stopGeofencingAsync(PERSONAL_DEVICE_REGION_TASK)
-    registeredRegions = null
-    return
-  }
+async function hubPlaces(): Promise<readonly HubPlace[] | null> {
   const hub = currentHubApi()
   const places = hub === null ? null : await hub.places()
-  if (places === null || !places.ok) {
-    // Keep what is registered: a missing hub connection is not "the places are gone".
-    log.info('personal-device', 'places not read, region monitoring left as it is', { reason: places === null ? 'no-hub' : places.reason, started })
-    return
-  }
-  const { regions, dropped } = regionsFor(places.value, await nearOrigin(Location))
-  if (dropped > 0) log.info('personal-device', 'more places than regions the phone can watch', { monitored: regions.length, dropped })
-  await applyRegions(Location, regions, started)
-}
-
-async function applyRegions(Location: NonNullable<ReturnType<typeof loadLocation>>, regions: readonly MonitoredRegion[], started: boolean): Promise<void> {
-  if (regions.length === 0) {
-    if (started) await Location.stopGeofencingAsync(PERSONAL_DEVICE_REGION_TASK)
-    registeredRegions = null
-    return
-  }
-  const key = regionsKey(regions)
-  if (started && key === registeredRegions) return
-  await Location.startGeofencingAsync(PERSONAL_DEVICE_REGION_TASK, [...regions])
-  registeredRegions = key
+  if (places !== null && places.ok) return places.value
+  // Keep what is registered: a missing hub connection is not "the places are gone".
+  log.info('personal-device', 'places not read, region monitoring left as it is', { reason: places === null ? 'no-hub' : places.reason })
+  return null
 }
 
 /**
  * Start or stop the background delivery to match the settings and the permission. Called after any change of
  * either, and on every foreground. With the switch off (the default) nothing runs while the app is closed.
  */
-export async function syncBackgroundDelivery(): Promise<'running' | 'stopped'> {
-  const next = loadLocationNext()
-  const Location = loadLocation()
+export async function syncBackgroundDelivery(): Promise<DeliveryState> {
   await forgetUnwantedTrail()
-  if (next === null || Location === null || !personalDeviceSupported()) return 'stopped'
-  const plan = planBackgroundDelivery(usePersonalDeviceStore.getState().settings, await readLocationSnapshot(), Date.now())
-  try {
-    // iOS with the native monitor: significant-change delivery replaces the low-power updates (never both).
-    const significant = loadSignificantLocation()
-    await syncUpdates(next, significant === null && plan.updates)
-    if (significant !== null) await syncSignificant(significant, plan.updates)
-  } catch (error: unknown) {
-    log.warn('personal-device', 'background position delivery could not be changed', { wanted: plan.updates, error: errorText(error) })
-    return 'stopped'
-  }
-  try {
-    await syncRegions(Location, plan.regions)
-  } catch (error: unknown) {
-    log.warn('personal-device', 'place monitoring could not be changed', { wanted: plan.regions, error: errorText(error) })
-  }
-  return plan.updates ? 'running' : 'stopped'
+  return lineUpDelivery(currentPlan, hubPlaces)
 }
 
 /** A document from before the switch existed gets its value once: ON only where "Always" was already reporting. */
-async function migrateBackgroundLocation(): Promise<void> {
-  const settings = usePersonalDeviceStore.getState().settings
+async function migrateBackgroundLocation(serverId: string, epoch: number, settings: PersonalDeviceSettings): Promise<void> {
   const resolved = resolveBackgroundLocation(settings, await readLocationSnapshot())
-  if (resolved !== null && settings.backgroundLocation === null) {
+  if (resolved !== null && settings.backgroundLocation === null && settingsSince(serverId, epoch) !== null) {
     log.info('personal-device', 'position with the app closed decided for an older install', { on: resolved })
     await patchPersonalDeviceSettings({ backgroundLocation: resolved })
   }
@@ -333,7 +303,9 @@ async function migrateBackgroundLocation(): Promise<void> {
 export async function onForeground(serverId: string): Promise<void> {
   if (!personalDeviceSupported()) return
   const settings = await loadPersonalDeviceSettings(serverId)
-  await migrateBackgroundLocation()
+  // Unknown: nothing is started, stopped, sent or forgotten; the next foreground reads again.
+  if (settings === null) return
+  await migrateBackgroundLocation(serverId, settingsEpoch(serverId), settings)
   if (!settings.enabled || settings.deviceId === null) {
     await forgetUnwantedTrail()
     return

@@ -15,9 +15,12 @@ vi.mock('../../notifications/registration/runtime.js', () => ({
   getBoundHubServerId: () => boundServer,
 }))
 vi.mock('../reporter.js', () => ({ runReport: async (...a: unknown[]) => runReportSpy(...a) }))
+const settings = { enabled: true, location: true, deviceId: 7, pausedUntil: null, lastAttemptAt: null, lastAcceptedAt: null }
 vi.mock('../settings-store.js', () => ({
-  usePersonalDeviceStore: { getState: () => ({ serverId: 'hub-a', settings: { enabled: true, location: true, deviceId: 7, pausedUntil: null, lastAttemptAt: null, lastAcceptedAt: null } }) },
-  loadPersonalDeviceSettings: async () => ({}),
+  usePersonalDeviceStore: { getState: () => ({ serverId: 'hub-a', settings, loaded: true }) },
+  loadPersonalDeviceSettings: async () => settings,
+  loadedSettingsOf: () => settings,
+  settingsEpoch: () => 0,
   patchPersonalDeviceSettings: async () => ({}),
   readActiveHubPointer: async () => 'hub-a',
 }))

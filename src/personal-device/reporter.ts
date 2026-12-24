@@ -5,11 +5,13 @@
  * carry are all lines a person can find, never silence (a branch that drops work logs it).
  *
  * A position leaves the disk only when the hub ACCEPTED a report that carried it (planning#1317). Any other answer, or
- * none, keeps it; the one exception is a fix the hub refused as malformed on its own.
+ * none, keeps it; the one exception is a fix the hub refused as malformed on its own while it took the same report
+ * without that fix (`envelope-proof.ts`).
  * Pure over its deps: the clock, the readings, the hub, the trail and the settings are passed in.
  */
 import { buildFixReport, buildReport, type RawReadings } from './build-report.js'
 import { reportGate, type GateRefusal, type ReportTrigger } from './cadence.js'
+import { allowsDeletion, type EnvelopeRecord } from './envelope-proof.js'
 import { isCurrent, toPersonalFix, type PersonalFix } from './fix.js'
 import type { PersonalDeviceHubApi, ReportFailureReason, ReportInput } from './hub-calls.js'
 import type { PositionAccess } from './position-access.js'
@@ -20,13 +22,16 @@ import type { TrailPort } from './trail-store.js'
 export type ReportOutcome =
   /** `left`: fixes still on disk. `carried`: fixes in this report. `longestWaitMs`: age of the oldest of them. */
   | { readonly kind: 'sent'; readonly left: number; readonly carried: number; readonly longestWaitMs: number }
-  /** `hub-changed`: the settings of another hub were loaded meanwhile; this report belongs to none of them. */
-  | { readonly kind: 'gated'; readonly reason: GateRefusal | 'hub-changed' }
+  /**
+   * `hub-changed`: another hub's settings were loaded meanwhile, or the person signed out; this report belongs to
+   * nobody any more. `settings-unknown`: the phone could not read them.
+   */
+  | { readonly kind: 'gated'; readonly reason: GateRefusal | 'hub-changed' | 'settings-unknown' }
   | { readonly kind: 'empty' }
   | { readonly kind: 'no-hub' }
   /** The hub answered that it did not take the report: everything is kept. */
   | { readonly kind: 'refused'; readonly reason: string }
-  /** The hub refused a batch as malformed: a smaller one goes next, `dropped` fixes were deleted. */
+  /** The hub refused a batch as malformed: a smaller one, or one without positions, goes next; `dropped` were deleted. */
   | { readonly kind: 'split'; readonly dropped: number }
   /** The registration was another person's or another installation's; this phone has its own now. */
   | { readonly kind: 'registered-again' }
@@ -40,7 +45,7 @@ export interface ReporterLog {
 
 export interface ReporterDeps {
   readonly now: () => number
-  /** The settings this report belongs to; null once another hub's settings are loaded. */
+  /** The settings this report belongs to; null once another hub's settings are loaded or the person signed out. */
   readonly settings: () => PersonalDeviceSettings | null
   readonly patch: (patch: Partial<PersonalDeviceSettings>) => Promise<unknown>
   readonly installationId: () => Promise<string>
@@ -52,6 +57,8 @@ export interface ReporterDeps {
   readonly trail: (deviceId: number) => TrailPort
   /** Register this phone again; the hub's id for it, or null when that failed. */
   readonly register: (settings: PersonalDeviceSettings) => Promise<number | null>
+  /** One for all the reports of a loop run. */
+  readonly envelope: EnvelopeRecord
   readonly log: ReporterLog
 }
 
@@ -112,7 +119,7 @@ export async function runReport(deps: ReporterDeps, trigger: ReportTrigger): Pro
 
   const trail = deps.trail(deviceId)
   const readings = await readSensors(deps, trail, trigger, settings)
-  const batch: TrailBatch = settings.location ? nextBatch(await trail.read()) : { fixes: [], alone: false }
+  const batch = await chooseBatch(deps, settings, trail)
   const report = await compose(deps, now, readings, batch)
   if (report === null) {
     deps.log.info('report not sent: nothing to carry', { trigger })
@@ -122,6 +129,8 @@ export async function runReport(deps: ReporterDeps, trigger: ReportTrigger): Pro
   // Remember the attempt before the answer so a slow call is not repeated.
   const sentAt = deps.now()
   await deps.patch({ lastAttemptAt: sentAt })
+  // The person may have signed out since the readings were taken: then this is not to be sent any more.
+  if (deps.settings() === null) return SIGNED_OUT
   const answer = await hub.report(report)
   if (!answer.ok) return notTaken(deps, trigger, now, trail, batch, answer.reason)
   if (!answer.value.accepted) {
@@ -133,9 +142,25 @@ export async function runReport(deps: ReporterDeps, trigger: ReportTrigger): Pro
   }
   // The hub counts its spacing from the moment it accepted.
   await deps.patch({ lastAcceptedAt: deps.now() })
-  const left = settings.location ? (await trail.accepted(batch)).fixes.length : 0
   const oldest = batch.fixes[0]
+  // Only a report sent the way a lone fix is sent proves anything about that one.
+  if (batch.alone) deps.envelope.set(oldest === undefined ? 'fix-free' : 'with-fixes')
+  const left = settings.location ? (await (isProbe(batch) ? trail.read() : trail.accepted(batch))).fixes.length : 0
   return { kind: 'sent', left, carried: batch.fixes.length, longestWaitMs: oldest === undefined ? 0 : Math.max(0, sentAt - oldest.fixAt) }
+}
+
+const SIGNED_OUT: ReportOutcome = { kind: 'gated', reason: 'hub-changed' }
+const NO_FIXES: TrailBatch = { fixes: [], alone: false }
+/** Asks the hub about the report itself: no readings, no positions. */
+const PROBE: TrailBatch = { fixes: [], alone: true }
+
+function isProbe(batch: TrailBatch): boolean {
+  return batch.alone && batch.fixes.length === 0
+}
+
+async function chooseBatch(deps: ReporterDeps, settings: PersonalDeviceSettings, trail: TrailPort): Promise<TrailBatch> {
+  if (!settings.location) return NO_FIXES
+  return deps.envelope.get() === 'wanted' ? PROBE : nextBatch(await trail.read())
 }
 
 async function compose(deps: ReporterDeps, { settings, deviceId }: Ready, readings: RawReadings, batch: TrailBatch): Promise<ReportInput | null> {
@@ -147,7 +172,33 @@ async function compose(deps: ReporterDeps, { settings, deviceId }: Ready, readin
   return built.report
 }
 
-/** The call failed. Nothing is deleted, except the one fix the hub refused as malformed on its own. */
+/**
+ * The hub called the report malformed. Is it a position? The first refusal asks for a report without any; if that one
+ * is refused too it was never about the positions, and all of them stay.
+ */
+async function malformed(deps: ReporterDeps, trail: TrailPort, batch: TrailBatch): Promise<ReportOutcome> {
+  const proof = deps.envelope.get()
+  if (batch.fixes.length === 0) {
+    deps.envelope.set('none')
+    if (batch.alone) deps.log.warn('the hub refuses even a report without positions: every position is kept')
+    return { kind: 'failed', reason: 'invalid', retry: false }
+  }
+  if (proof === 'none') deps.envelope.set('wanted')
+  if (!isSingledOut(batch)) {
+    await trail.refused(batch)
+    return { kind: 'split', dropped: 0 }
+  }
+  if (proof === 'none') return { kind: 'split', dropped: 0 }
+  if (!allowsDeletion(proof)) {
+    deps.log.warn('one position after the other is refused: the rest is kept')
+    return { kind: 'failed', reason: 'invalid', retry: false }
+  }
+  await trail.refused(batch)
+  if (proof === 'fix-free') deps.envelope.set('spent')
+  return { kind: 'split', dropped: 1 }
+}
+
+/** The call failed. Nothing is deleted, except the one fix proved to be malformed. */
 async function notTaken(
   deps: ReporterDeps,
   trigger: ReportTrigger,
@@ -160,13 +211,12 @@ async function notTaken(
   if (reason === 'unreachable') deps.log.info('report failed', { trigger, reason })
   else deps.log.warn('report failed', { trigger, reason, fixes: batch.fixes.length })
 
-  if (reason === 'invalid' && batch.fixes.length > 0) {
-    const singledOut = isSingledOut(batch)
-    await trail.refused(batch)
-    return { kind: 'split', dropped: singledOut ? 1 : 0 }
-  }
+  if (reason === 'invalid') return malformed(deps, trail, batch)
   if (reason === 'not-mine') {
+    // Signed out meanwhile: this phone is not registered again under the name of the person who left.
+    if (deps.settings() === null) return SIGNED_OUT
     const id = await deps.register(settings)
+    if (deps.settings() === null) return SIGNED_OUT
     if (id !== null && id !== deviceId) {
       // The trail was taken under the old registration, maybe by another person: the first read under the new id
       // deletes it (`trail-store.ts`).

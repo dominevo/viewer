@@ -71,9 +71,13 @@ export interface FixReportInput {
   readonly locations: readonly PersonalFix[]
 }
 
-/** Positions and nothing else: what goes while a malformed one is being looked for (`trail.ts`). */
+/**
+ * Positions and nothing else: what goes while a malformed one is being looked for (`trail.ts`). With none it is the
+ * bare envelope, which asks the hub whether the report itself is good (`envelope-proof.ts`).
+ */
 export function buildFixReport({ deviceId, installationId, at, locations }: FixReportInput): PersonalDeviceReport {
-  return { deviceId, installationId, at, locations: [...locations] }
+  // The hub takes 1..500 positions or no field at all, never an empty list.
+  return locations.length === 0 ? { deviceId, installationId, at } : { deviceId, installationId, at, locations: [...locations] }
 }
 
 export function buildReport({ deviceId, installationId, settings, readings, locations, access }: BuildReportInput): BuiltReport {

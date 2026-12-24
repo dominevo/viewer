@@ -34,8 +34,10 @@ vi.mock('../../notifications/registration/runtime.js', () => ({ getBoundHubClien
 vi.mock('../../device-cert/runtime.js', () => ({ defaultDeviceName: () => 'phone' }))
 vi.mock('../../store/server-scope.js', () => ({ useServerScopeStore: { getState: () => ({ serverId: 'hub-a' }) } }))
 vi.mock('../settings-store.js', () => ({
-  usePersonalDeviceStore: { getState: () => ({ serverId: 'hub-a', settings: world.settings }) },
+  usePersonalDeviceStore: { getState: () => ({ serverId: 'hub-a', settings: world.settings, loaded: true }) },
   loadPersonalDeviceSettings: async () => world.settings,
+  loadedSettingsOf: () => world.settings,
+  settingsEpoch: () => 0,
   patchPersonalDeviceSettings: async (patch: Partial<PersonalDeviceSettings>) => {
     native.events.push(`patch:${JSON.stringify(patch)}`)
     world.settings = { ...world.settings, ...patch }

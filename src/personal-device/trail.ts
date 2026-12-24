@@ -82,7 +82,8 @@ export function isSingledOut(batch: TrailBatch): boolean {
 
 /**
  * The hub refused `batch` as malformed (nothing of it was applied). Half of it goes next time, so one bad fix among
- * 500 is found in about nine reports instead of 500 (they are 10 s apart); only a fix refused on its own is deleted.
+ * 500 is found in about nine reports instead of 500 (they are 10 s apart); only a fix refused on its own is deleted,
+ * and for that one the caller must know that the report around it is good (`envelope-proof.ts`).
  */
 export function batchRefused(trail: Trail, batch: TrailBatch): Trail {
   if (batch.fixes.length === 0) return trail

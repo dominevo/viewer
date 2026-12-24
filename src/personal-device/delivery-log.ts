@@ -31,6 +31,11 @@ export function countDropped(serverId: string, count: number): Promise<void> {
   return change(serverId, (tally) => ({ ...tally, dropped: tally.dropped + count }))
 }
 
+/** The person signed out: the next one's line does not tell about this one's days. */
+export function forgetDeliveryCount(serverId: string): Promise<void> {
+  return document.clear(serverId, EMPTY_TALLY)
+}
+
 export async function countReport(serverId: string, deviceId: number | null, outcome: ReportOutcome): Promise<void> {
   const now = Date.now()
   const lines: DeliveryTally[] = []

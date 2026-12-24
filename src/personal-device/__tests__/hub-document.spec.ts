@@ -12,6 +12,10 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
       if (disk.failWrite) throw new Error('full')
       disk.values.set(key, value)
     },
+    removeItem: async (key: string) => {
+      if (disk.failWrite) throw new Error('full')
+      disk.values.delete(key)
+    },
   },
 }))
 vi.mock('../../lib/logger.js', () => ({ log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
@@ -47,5 +51,25 @@ describe('a document per hub', () => {
     disk.failWrite = false
     await doc.update('a', put(1))
     expect(disk.values.get('doc@a')).toBe('[1]')
+  })
+  it('cleared, it is gone from the disk AND from memory, even when it cannot be read', async () => {
+    const doc = list()
+    await doc.update('a', put(1))
+    await doc.clear('a', [])
+    expect(disk.values.has('doc@a')).toBe(false)
+    expect(await doc.update('a', put(2))).toEqual([2])
+
+    const unread = list()
+    disk.failRead = true
+    await unread.clear('a', [])
+    expect(disk.values.has('doc@a')).toBe(false)
+    expect(await unread.read('a')).toEqual([])
+  })
+  it('a clear that could not delete says so, and memory is empty all the same', async () => {
+    const doc = list()
+    await doc.update('a', put(1))
+    disk.failWrite = true
+    await expect(doc.clear('a', [])).rejects.toThrow('full')
+    expect(await doc.read('a')).toEqual([])
   })
 })

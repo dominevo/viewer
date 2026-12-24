@@ -1,9 +1,10 @@
 /**
  * One report at a time, and nothing that arrives meanwhile is lost (planning#1317).
  *
- * A position or a crossing that comes in during a report asks for ONE more afterwards, however many come in. The same
- * loop sends the rest of a trail that needs several batches, and tries a report again that the hub did not take.
- * Between two reports it waits out the hub's spacing. It is bounded: what is left is on disk and goes at the next wake.
+ * A position, a crossing or a setup that comes in during a report asks for ONE more afterwards, however many come in.
+ * The same loop sends the rest of a trail that needs several batches, and tries a report again that the hub did not
+ * take. Between two reports it waits out the hub's spacing. It is bounded: what is left is on disk and goes at the
+ * next wake.
  */
 import type { ReportTrigger } from './cadence.js'
 import type { ReportOutcome } from './reporter.js'
@@ -13,6 +14,8 @@ export const MAX_FOLLOW_UPS = 12
 export const MAX_RETRIES = 2
 
 export interface ReportLoopDeps {
+  /** A loop starts: what the reports of the last one taught no longer counts. */
+  readonly begin: () => void
   readonly run: (trigger: ReportTrigger) => Promise<ReportOutcome>
   /** Resolves once the hub's spacing allows another report. */
   readonly spacing: () => Promise<void>
@@ -20,9 +23,14 @@ export interface ReportLoopDeps {
   readonly waiting: () => Promise<boolean>
 }
 
-/** These bring news of their own; a foreground or a setup is served by the report already running. */
-function bringsNews(trigger: ReportTrigger): boolean {
-  return trigger === 'location-update' || trigger === 'region'
+/**
+ * These bring news of their own, the higher the more it asks for; the others are served by the report already running.
+ * A setup is the operator's own switch: it reads where the phone is now, which also covers a crossing.
+ */
+function newsRank(trigger: ReportTrigger | null): number {
+  if (trigger === 'setup') return 3
+  if (trigger === 'region') return 2
+  return trigger === 'location-update' ? 1 : 0
 }
 
 function isRetryable(outcome: ReportOutcome): boolean {
@@ -36,8 +44,8 @@ export function createReportLoop(deps: ReportLoopDeps): (trigger: ReportTrigger)
   async function nextTrigger(outcome: ReportOutcome, retries: number): Promise<ReportTrigger | null> {
     const arrived = news
     news = null
-    // A crossing always gets its own report: it is the arrive / leave moment.
-    if (arrived === 'region') return 'region'
+    // Always their own report: the arrive / leave moment, and the choice the operator just made.
+    if (arrived === 'region' || arrived === 'setup') return arrived
     // The old registration's positions are gone: read where the phone is now for the new one.
     if (outcome.kind === 'registered-again') return 'setup'
     if (outcome.kind === 'split') return 'rest-of-trail'
@@ -49,7 +57,8 @@ export function createReportLoop(deps: ReportLoopDeps): (trigger: ReportTrigger)
   }
 
   async function loop(first: ReportTrigger): Promise<ReportOutcome> {
-    if (bringsNews(first)) await deps.spacing()
+    deps.begin()
+    if (newsRank(first) > 0) await deps.spacing()
     let outcome = await deps.run(first)
     let retries = 0
     for (let i = 0; i < MAX_FOLLOW_UPS; i += 1) {
@@ -64,7 +73,7 @@ export function createReportLoop(deps: ReportLoopDeps): (trigger: ReportTrigger)
 
   return (trigger) => {
     if (running !== null) {
-      if (bringsNews(trigger) && news !== 'region') news = trigger
+      if (newsRank(trigger) > newsRank(news)) news = trigger
       return running
     }
     news = null

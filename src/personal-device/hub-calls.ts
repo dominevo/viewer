@@ -28,7 +28,7 @@ export type ReportResult =
   | { readonly ok: false; readonly reason: ReportFailureReason; readonly message: string }
 
 /** The socket client never gives up by itself: away from home a report on a dead route would hold every later one. */
-const REPORT_DEADLINE_MS = 20_000
+export const REPORT_DEADLINE_MS = 20_000
 
 export type HubPlace = CapOutput<'places', 'list'>[number]
 

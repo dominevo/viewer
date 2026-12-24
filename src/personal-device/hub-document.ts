@@ -12,6 +12,8 @@ export interface HubDocument<T> {
   readonly read: (serverId: string) => Promise<T>
   /** Resolves with the new document once it is on disk; rejects when it could not be read or written. */
   readonly update: (serverId: string, change: (current: T) => T) => Promise<T>
+  /** Makes it `empty`, in memory too, and deletes it from the disk; it need not be readable. Rejects when it is still there. */
+  readonly clear: (serverId: string, empty: T) => Promise<void>
 }
 
 export function createHubDocument<T>(storageKey: string, parse: (raw: unknown) => T): HubDocument<T> {
@@ -48,6 +50,13 @@ export function createHubDocument<T>(storageKey: string, parse: (raw: unknown) =
         await AsyncStorage.setItem(scopedStorageKey(storageKey, serverId), JSON.stringify(next))
         unsaved.delete(serverId)
         return next
+      }),
+    clear: (serverId, empty) =>
+      inOrder(async () => {
+        held.set(serverId, empty)
+        unsaved.add(serverId)
+        await AsyncStorage.removeItem(scopedStorageKey(storageKey, serverId))
+        unsaved.delete(serverId)
       }),
   }
 }

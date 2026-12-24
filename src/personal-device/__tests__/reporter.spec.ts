@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { RawReadings } from '../build-report.js'
+import { createEnvelopeRecord } from '../envelope-proof.js'
 import type { PersonalDeviceHubApi, ReportInput, ReportResult } from '../hub-calls.js'
 import { runReport, type ReporterDeps } from '../reporter.js'
 import { DEFAULT_SETTINGS, type PersonalDeviceSettings } from '../settings.js'
@@ -39,6 +40,7 @@ function setup(settings = ready, answer: ReportResult = { ok: true, value: { acc
       refused: (batch) => change(batchRefused(trail, batch)),
     }),
     register: async () => null,
+    envelope: createEnvelopeRecord(),
     hub: async (): Promise<PersonalDeviceHubApi> => ({
       listMine: async () => ({ ok: true, value: [] }),
       adopt: async (id) => ({ ok: true, value: id }),

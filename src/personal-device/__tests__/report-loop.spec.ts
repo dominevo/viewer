@@ -10,7 +10,9 @@ function setup(outcomes: readonly ReportOutcome[], waiting = true) {
   const queue = [...outcomes]
   const release: (() => void)[] = []
   let held = false
+  const begin = vi.fn()
   const request = createReportLoop({
+    begin,
     run: async (trigger: ReportTrigger) => {
       order.push(trigger)
       if (held) await new Promise<void>((resolve) => release.push(resolve))
@@ -21,7 +23,7 @@ function setup(outcomes: readonly ReportOutcome[], waiting = true) {
     },
     waiting: async () => waiting,
   })
-  return { request, order, hold: () => (held = true), free: () => { held = false; release.splice(0).forEach((go) => go()) } }
+  return { request, order, begin, hold: () => (held = true), free: () => { held = false; release.splice(0).forEach((go) => go()) } }
 }
 
 describe('the report loop', () => {
@@ -47,14 +49,39 @@ describe('the report loop', () => {
     expect(t.order).toEqual(['foreground'])
   })
 
-  it('a foreground or a setup joins the report already running', async () => {
+  it('a foreground joins the report already running', async () => {
     const t = setup([])
+    t.hold()
+    const first = t.request('location-update')
+    void t.request('foreground')
+    t.free()
+    await first
+    expect(t.order).toEqual(['wait', 'location-update'])
+  })
+
+  it('a setup during a report gets its own afterwards, even with nothing waiting, and wins over a crossing', async () => {
+    const t = setup([], false)
     t.hold()
     const first = t.request('foreground')
     void t.request('setup')
+    void t.request('region')
     t.free()
     await first
-    expect(t.order).toEqual(['foreground'])
+    expect(t.order).toEqual(['foreground', 'wait', 'setup'])
+  })
+
+  it('a setup right after a report waits the spacing out instead of being refused', async () => {
+    const t = setup([])
+    await t.request('setup')
+    expect(t.order).toEqual(['wait', 'setup'])
+  })
+
+  it('says when a run begins, once for all its reports', async () => {
+    const t = setup([sent(20)])
+    await t.request('foreground')
+    expect(t.begin).toHaveBeenCalledTimes(1)
+    await t.request('foreground')
+    expect(t.begin).toHaveBeenCalledTimes(2)
   })
 
   it('sends the rest of a long trail, the smaller batches of a refused one, and a new registration at once', async () => {
@@ -87,7 +114,7 @@ describe('the report loop', () => {
 
   it('runs again after a run that threw', async () => {
     const run = vi.fn(async (): Promise<ReportOutcome> => sent()).mockRejectedValueOnce(new Error('x'))
-    const request = createReportLoop({ run, spacing: async () => undefined, waiting: async () => false })
+    const request = createReportLoop({ begin: () => undefined, run, spacing: async () => undefined, waiting: async () => false })
     await expect(request('foreground')).rejects.toThrow('x')
     expect(await request('foreground')).toEqual(sent())
   })

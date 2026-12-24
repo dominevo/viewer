@@ -19,17 +19,31 @@ export interface TrailPort {
 
 const document = createHubDocument<Trail>(TRAIL_STORAGE_KEY, parseTrail)
 
-/** `onDropped`: how many fixes were deleted without being sent (over the bounds, or another registration's). */
+/** How often each hub's trail was forgotten in this process. */
+const forgets = new Map<string, number>()
+
+function forgetCount(serverId: string): number {
+  return forgets.get(serverId) ?? 0
+}
+
+/**
+ * `onDropped`: how many fixes were deleted without being sent (over the bounds, or another registration's).
+ * A port made before the trail was forgotten changes nothing any more: a report in flight cannot bring it back.
+ */
 export function trailFor(serverId: string, deviceId: number, onDropped: (count: number) => void): TrailPort {
+  const madeAt = forgetCount(serverId)
   const change = async (next: (own: Trail) => Trail): Promise<Trail> => {
+    if (forgetCount(serverId) !== madeAt) return trailOf(EMPTY_TRAIL, deviceId)
     let dropped = 0
     const written = await document.update(serverId, (stored) => {
+      if (forgetCount(serverId) !== madeAt) return stored
       const own = trailOf(stored, deviceId)
       const changed = next(own)
       const bounded = boundTrail(changed, Date.now())
       dropped = (own === stored ? 0 : stored.fixes.length) + changed.fixes.length - bounded.fixes.length
       return bounded
     })
+    if (forgetCount(serverId) !== madeAt) return trailOf(EMPTY_TRAIL, deviceId)
     if (dropped > 0) onDropped(dropped)
     return written
   }
@@ -41,7 +55,8 @@ export function trailFor(serverId: string, deviceId: number, onDropped: (count: 
   }
 }
 
-/** The operator switched the position off: what was not sent yet is not sent later either. */
-export async function forgetTrail(serverId: string): Promise<void> {
-  await document.update(serverId, (stored) => (stored.fixes.length === 0 ? stored : EMPTY_TRAIL))
+/** The position was switched off, or the person signed out: what was not sent yet is not sent later either. */
+export function forgetTrail(serverId: string): Promise<void> {
+  forgets.set(serverId, forgetCount(serverId) + 1)
+  return document.clear(serverId, EMPTY_TRAIL)
 }
