@@ -84,7 +84,7 @@ final class ControlsPreviewTests: XCTestCase {
   func testTheCacheRoundTripsByVersionWithNoExpiry() {
     let cache = ControlsPreviewCache(directory: tempDirectory())
     XCTAssertNil(cache.read(deviceID: 101, version: "AbCd-_1234x"))
-    cache.write(preview())
+    cache.write(preview(), readAt: Date())
     let hit = cache.read(deviceID: 101, version: "AbCd-_1234x")
     XCTAssertEqual(hit?.deviceID, 101)
     XCTAssertEqual(hit?.entries.count, 2)
@@ -99,7 +99,7 @@ final class ControlsPreviewTests: XCTestCase {
       if case .device(let d) = entry { return d.state }
       return nil
     }, ["on"], "the fixture carries a state")
-    cache.write(preview())
+    cache.write(preview(), readAt: Date())
     let files = try FileManager.default.contentsOfDirectory(atPath: directory.path)
     let text = try String(contentsOf: directory.appendingPathComponent(files[0]), encoding: .utf8)
     XCTAssertFalse(text.contains("\"state\""))
@@ -124,13 +124,13 @@ final class ControlsPreviewTests: XCTestCase {
     XCTAssertNil(cache.read(deviceID: 101, version: "AbCd-_1234x"), "an old file is not a list")
     XCTAssertNil(cache.entryCount(deviceID: 101, version: "AbCd-_1234x"))
     XCTAssertFalse(FileManager.default.fileExists(atPath: old.path), "and it is cleaned up")
-    cache.write(preview())
+    cache.write(preview(), readAt: Date())
     XCTAssertEqual(cache.read(deviceID: 101, version: "AbCd-_1234x")?.entries.count, 2, "a file in the new format is used")
   }
 
   func testAListWithoutAVersionIsNotWritten() throws {
     let directory = tempDirectory()
-    ControlsPreviewCache(directory: directory).write(preview(version: nil))
+    ControlsPreviewCache(directory: directory).write(preview(version: nil), readAt: Date())
     XCTAssertTrue(((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []).isEmpty)
   }
 
@@ -139,14 +139,14 @@ final class ControlsPreviewTests: XCTestCase {
     let cache = ControlsPreviewCache(directory: directory)
     let max = ControlsPreviewCache.maxLists
     for index in 0..<max {
-      cache.write(preview(version: "v\(index)"))
+      cache.write(preview(version: "v\(index)"), readAt: Date())
       let when = Date(timeIntervalSince1970: 1_000_000 + Double(index))
       try FileManager.default.setAttributes(
         [.modificationDate: when],
         ofItemAtPath: directory.appendingPathComponent(ControlsPreviewCache.fileName(deviceID: 101, version: "v\(index)")).path)
     }
     XCTAssertNotNil(cache.read(deviceID: 101, version: "v0"), "a read marks the list as just used")
-    cache.write(preview(version: "v\(max)"))
+    cache.write(preview(version: "v\(max)"), readAt: Date())
     XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path).count, max)
     XCTAssertNotNil(cache.read(deviceID: 101, version: "v0"))
     XCTAssertNil(cache.read(deviceID: 101, version: "v1"), "the least recently used one went")
@@ -165,8 +165,8 @@ final class ControlsPreviewTests: XCTestCase {
     let cache = ControlsPreviewCache(directory: directory)
     let other = CameraControls.Preview(
       deviceID: 202, entries: preview().entries, listedAt: now, version: "AbCd-_1234x")
-    cache.write(preview())
-    cache.write(other)
+    cache.write(preview(), readAt: Date())
+    cache.write(other, readAt: Date())
     XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path).count, 2)
     XCTAssertEqual(cache.read(deviceID: 101, version: "AbCd-_1234x")?.deviceID, 101)
     XCTAssertEqual(cache.read(deviceID: 202, version: "AbCd-_1234x")?.deviceID, 202)
@@ -180,7 +180,7 @@ final class ControlsPreviewTests: XCTestCase {
 
   func testAPushWithNoCameraCountsAsUncached() {
     let cache = ControlsPreviewCache(directory: tempDirectory())
-    cache.write(preview())
+    cache.write(preview(), readAt: Date())
     let stub = Stub(response(200, okBody))
     var result: ControlsPreview.Result?
     ControlsPreview.fetch(path: path, version: "AbCd-_1234x", credentials: credentials, transport: stub, cache: cache) { result = $0 }
@@ -230,7 +230,7 @@ final class ControlsPreviewTests: XCTestCase {
 
   func testAVersionAlreadyCachedMakesNoRequest() {
     let cache = ControlsPreviewCache(directory: tempDirectory())
-    cache.write(preview())
+    cache.write(preview(), readAt: Date())
     let stub = Stub(response(200, okBody))
     var result: ControlsPreview.Result?
     ControlsPreview.fetch(path: path, version: "AbCd-_1234x", deviceID: 101, credentials: credentials, transport: stub, cache: cache) { result = $0 }

@@ -27,7 +27,7 @@ final class ControlsReservationTests: XCTestCase {
     addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
     let cache = ControlsPreviewCache(directory: dir)
     XCTAssertNil(cache.entryCount(deviceID: 9, version: "AbCd-_1234x"))
-    cache.write(CameraControls.Preview(deviceID: 9, entries: [], listedAt: Date(), version: "AbCd-_1234x"))
+    cache.write(CameraControls.Preview(deviceID: 9, entries: [], listedAt: Date(), version: "AbCd-_1234x"), readAt: Date())
     XCTAssertEqual(cache.entryCount(deviceID: 9, version: "AbCd-_1234x"), 0)
   }
 }

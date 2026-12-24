@@ -201,8 +201,8 @@ final class ClimateControlsTests: XCTestCase {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent("climate-\(UUID().uuidString)")
     addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
     let cache = ControlsPreviewCache(directory: directory)
-    cache.write(preview(control: "climate.off"))
-    cache.write(preview(control: "climate.mode", state: "off"))
+    cache.write(preview(control: "climate.off"), readAt: Date())
+    cache.write(preview(control: "climate.mode", state: "off"), readAt: Date())
     guard case .device(let read)? = cache.read(deviceID: 101, version: "AbCd-_1234x")?.entries.first else { return XCTFail("cached") }
     XCTAssertEqual(read.control?.actionID, "climate.mode")
   }

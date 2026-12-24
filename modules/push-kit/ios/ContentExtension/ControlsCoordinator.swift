@@ -178,6 +178,7 @@ final class ControlsCoordinator {
     }
     listing = true
     let current = generation
+    let readAt = Date()
     ControlsPreview.list(
       path: path, credentials: credentials, transport: transport, onCredentialRefused: onCredentialRefused
     ) { [weak self] result in
@@ -194,7 +195,7 @@ final class ControlsCoordinator {
           self.chips = ControlChips.chips(from: preview.entries)
           self.degraded = false
           if ControlsCacheStore.shouldStore(preview, storedVersion: self.cachedVersion, storedEntries: self.cachedEntries) {
-            self.cache?.write(preview)
+            self.cache?.write(preview, readAt: readAt)
             self.cachedVersion = preview.version
             self.cachedEntries = preview.stateFree.entries
           }

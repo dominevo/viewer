@@ -3,7 +3,7 @@ import XCTest
 @testable import PushKitCore
 
 /// The content area read when the push arrives and kept for the opening (planning#1502): what is stored, under which name,
-/// what a refusal leaves behind, and that the delivery never waits.
+/// what a refusal leaves behind, and how long the delivery waits.
 final class NotificationContentPrefetchTests: XCTestCase {
   private let ref = "dlv_AbCdEfGhIjKlMnOpQrStUv"
   private lazy var path = "content/\(ref)"
@@ -44,7 +44,7 @@ final class NotificationContentPrefetchTests: XCTestCase {
     var got: NotificationContentPrefetch.Report?
     NotificationContentPrefetch.start(
       path: path, slot: mine, credentials: credentials, elapsed: elapsed, transport: transport,
-      cache: NotificationContentCache(directory: directory), bound: bound
+      cache: NotificationContentCache(directory: directory), grace: DeliveryGrace(), bound: bound
     ) {
       got = $0
       done.fulfill()
@@ -58,7 +58,7 @@ final class NotificationContentPrefetchTests: XCTestCase {
   func testTheHubsOwnBytesAreKeptAndReadBack() throws {
     let cache = NotificationContentCache(directory: directory)
     XCTAssertNil(cache.read(slot: mine, path: path))
-    XCTAssertTrue(cache.write(try body(), slot: mine, path: path))
+    XCTAssertTrue(cache.write(try body(), slot: mine, path: path, readAt: Date()))
     XCTAssertEqual(try Data(contentsOf: url(mine, path)), try body())
     XCTAssertEqual(cache.read(slot: mine, path: path), try content(body()))
   }
@@ -66,9 +66,9 @@ final class NotificationContentPrefetchTests: XCTestCase {
   func testTheSameDeliveryReferenceOfTwoHubsIsTwoContents() throws {
     let cache = NotificationContentCache(directory: directory)
     let theirs = try Fixtures.data("content/paged-two-lists.json")
-    cache.write(try body(), slot: mine, path: path)
+    cache.write(try body(), slot: mine, path: path, readAt: Date())
     XCTAssertNil(cache.read(slot: other, path: path), "a hub never draws another hub's content")
-    cache.write(theirs, slot: other, path: path)
+    cache.write(theirs, slot: other, path: path, readAt: Date())
     XCTAssertEqual(cache.read(slot: mine, path: path), try content(body()))
     XCTAssertEqual(cache.read(slot: other, path: path), try content(theirs))
   }
@@ -78,7 +78,7 @@ final class NotificationContentPrefetchTests: XCTestCase {
     XCTAssertFalse(name.contains(ref) || name.contains(mine.id))
     for wrong in ["controls/\(ref)", "content/\(ref)/answers", "content/../x", ref] {
       XCTAssertNil(NotificationContentCache.fileName(slot: mine, path: wrong), wrong)
-      XCTAssertFalse(NotificationContentCache(directory: directory).write(try body(), slot: mine, path: wrong), wrong)
+      XCTAssertFalse(NotificationContentCache(directory: directory).write(try body(), slot: mine, path: wrong, readAt: Date()), wrong)
     }
     XCTAssertEqual(files(), [])
   }
@@ -87,7 +87,7 @@ final class NotificationContentPrefetchTests: XCTestCase {
     let cache = NotificationContentCache(directory: directory)
     let half = try body().prefix(200)
     for bad in [Data(half), Data(), Data(#"{"v":99}"#.utf8), Data(count: NotificationContentLimits.maxBytes + 1)] {
-      cache.write(try body(), slot: mine, path: path)
+      cache.write(try body(), slot: mine, path: path, readAt: Date())
       try bad.write(to: url(mine, path))
       XCTAssertNil(cache.read(slot: mine, path: path))
       XCTAssertEqual(files(), [], "\(bad.count) bytes")
@@ -99,7 +99,7 @@ final class NotificationContentPrefetchTests: XCTestCase {
     // Valid JSON of a drawable content, over the cap only because of its trailing spaces.
     let padded = try body() + Data(repeating: 0x20, count: NotificationContentLimits.maxBytes)
     for bad in [Data("no".utf8), Data(#"{"v":1}"#.utf8), padded] {
-      XCTAssertFalse(cache.write(bad, slot: mine, path: path))
+      XCTAssertFalse(cache.write(bad, slot: mine, path: path, readAt: Date()))
     }
     XCTAssertEqual(files(), [])
   }
@@ -111,14 +111,14 @@ final class NotificationContentPrefetchTests: XCTestCase {
     let cache = NotificationContentCache(directory: directory, now: { clock })
     let paths = (0...NotificationContentCache.maxFiles).map { "content/dlv_\(String(format: "%022d", $0))" }
     for (index, each) in paths.dropLast().enumerated() {
-      XCTAssertTrue(cache.write(try body(), slot: mine, path: each))
+      XCTAssertTrue(cache.write(try body(), slot: mine, path: each, readAt: Date()))
       try FileManager.default.setAttributes([.modificationDate: clock.addingTimeInterval(Double(index) - 1000)], ofItemAtPath: url(mine, each).path)
     }
     let foreign = directory.appendingPathComponent("controls-x.json")
     try Data("{}".utf8).write(to: foreign)
     XCTAssertNotNil(cache.read(slot: mine, path: paths[0]), "an opening marks it as just used")
     clock = clock.addingTimeInterval(1)
-    cache.write(try body(), slot: mine, path: paths[NotificationContentCache.maxFiles])
+    cache.write(try body(), slot: mine, path: paths[NotificationContentCache.maxFiles], readAt: Date())
     XCTAssertEqual(files().filter { $0.hasPrefix("content-") }.count, NotificationContentCache.maxFiles)
     XCTAssertNil(cache.read(slot: mine, path: paths[1]), "the least recently used went")
     XCTAssertNotNil(cache.read(slot: mine, path: paths[0]))
@@ -130,9 +130,9 @@ final class NotificationContentPrefetchTests: XCTestCase {
     let start = Date(timeIntervalSince1970: 2_000_000)
     let cache = NotificationContentCache(directory: directory, now: { start })
     let later = "content/dlv_\(String(repeating: "Z", count: 22))"
-    cache.write(try body(), slot: mine, path: path)
+    cache.write(try body(), slot: mine, path: path, readAt: Date())
     try FileManager.default.setAttributes([.modificationDate: start.addingTimeInterval(-MediaCache.maxAge - 1)], ofItemAtPath: url(mine, path).path)
-    cache.write(try body(), slot: mine, path: later)
+    cache.write(try body(), slot: mine, path: later, readAt: Date())
     XCTAssertEqual(files(), [try url(mine, later).lastPathComponent])
   }
 
@@ -178,8 +178,61 @@ final class NotificationContentPrefetchTests: XCTestCase {
     XCTAssertEqual(files(), [])
   }
 
-  /// The transport holds its caller, as a stuck connection could: the delivery goes on all the same.
-  func testTheDeliveryNeverWaitsForTheRead() {
+  // MARK: the delivery
+
+  /// Answers `delay` after it was asked, or never.
+  private final class Slow: CameraControls.Transport {
+    let answer: LiveGrant.Response
+    let delay: TimeInterval?
+    private(set) var pending: ((LiveGrant.Response) -> Void)?
+    init(_ answer: LiveGrant.Response, after delay: TimeInterval?) {
+      self.answer = answer
+      self.delay = delay
+    }
+    func send(_ request: URLRequest, completion: @escaping (LiveGrant.Response) -> Void) {
+      pending = completion
+      guard let delay else { return }
+      DispatchQueue.global().asyncAfter(deadline: .now() + delay) { [answer] in completion(answer) }
+    }
+  }
+
+  /// A delivery with one content read: how long it waited, and what had been reported and kept when it went on.
+  private func delivery(_ transport: Slow) async -> (waited: TimeInterval, outcome: String?, files: Int) {
+    let grace = DeliveryGrace()
+    var outcome: String?
+    NotificationContentPrefetch.start(
+      path: path, slot: mine, credentials: credentials, elapsed: 1, transport: transport,
+      cache: NotificationContentCache(directory: directory), grace: grace
+    ) { outcome = $0.outcome }
+    let before = Date()
+    await grace.join(extensionElapsed: 1)
+    return (Date().timeIntervalSince(before), outcome, files().count)
+  }
+
+  func testAReadThatLandsInsideTheGraceIsStoredBeforeTheDelivery() async throws {
+    let got = await delivery(Slow(LiveGrant.Response(status: 200, body: try body()), after: 0.2))
+    XCTAssertEqual(got.outcome, "stored")
+    XCTAssertEqual(got.files, 1)
+    XCTAssertLessThan(got.waited, 0.8, "a landed read ends the wait")
+  }
+
+  func testAReadThatFailedEndsTheWaitAtOnce() async throws {
+    let got = await delivery(Slow(LiveGrant.Response(status: 500, body: Data()), after: 0.1))
+    XCTAssertEqual(got.outcome, "unavailable")
+    XCTAssertLessThan(got.waited, 0.8)
+  }
+
+  func testAReadPastTheGraceIsDroppedAndTheDeliveryGoesOn() async throws {
+    let transport = Slow(LiveGrant.Response(status: nil, body: Data()), after: nil)
+    let got = await delivery(transport)
+    XCTAssertEqual(got.outcome, "not-awaited")
+    XCTAssertLessThan(got.waited, ControlsPreview.Budget.joinGrace * 1.5)
+    transport.pending?(LiveGrant.Response(status: 200, body: try body()))
+    XCTAssertEqual(files(), [])
+  }
+
+  /// The transport holds its caller, as a stuck connection could: preparing the notification goes on all the same.
+  func testStartingTheReadNeverHoldsTheCaller() {
     final class Stuck: CameraControls.Transport {
       let gate = DispatchSemaphore(value: 0)
       let left = DispatchSemaphore(value: 0)
@@ -193,7 +246,7 @@ final class NotificationContentPrefetchTests: XCTestCase {
     var reported = false
     NotificationContentPrefetch.start(
       path: path, slot: mine, credentials: credentials, elapsed: 1, transport: stuck,
-      cache: NotificationContentCache(directory: directory)
+      cache: NotificationContentCache(directory: directory), grace: DeliveryGrace()
     ) { _ in reported = true }
     XCTAssertLessThan(Date().timeIntervalSince(before), 1)
     XCTAssertFalse(reported)

@@ -103,7 +103,9 @@ final class NotificationService: UNNotificationServiceExtension {
         }, log: log)
     }
     content.userInfo[PushKitUserInfo.slot] = slot.id
-    startContentPrefetch(payload, config: config, slot: slot, credentials: hubCredentials, started: started)
+    // The delivery waits once, for a bounded moment, for the content and the controls read together.
+    let grace = DeliveryGrace()
+    startContentPrefetch(payload, config: config, slot: slot, credentials: hubCredentials, started: started, grace: grace)
     log.info(LogRedaction.summary(of: payload))
     if payload.droppedActionCount > 0 {
       log.warning("actions with an unknown type were dropped", ["count": payload.droppedActionCount])
@@ -126,10 +128,10 @@ final class NotificationService: UNNotificationServiceExtension {
         http: URLSessionHTTP(session: URLSessionHTTP.makeSession(request: BucketImageFetch.timeout, resource: BucketImageFetch.timeout)),
         log: log)
     }
-    // The chips' read runs beside the still, so it adds nothing to the banner's wait beyond a short grace.
-    let preview = startControlsPreview(payload, config: config, credentials: hubCredentials, started: started)
+    // The chips' read runs beside the still, so it adds nothing to the banner's wait beyond the shared grace.
+    startControlsPreview(payload, config: config, credentials: hubCredentials, started: started, grace: grace)
     await attachFirstMedia(payload, credentials: hubCredentials, onCredentialRefused: onCredentialRefused, to: content)
-    await preview?.join(extensionElapsed: Date().timeIntervalSince(started), log: log)
+    await grace.join(extensionElapsed: Date().timeIntervalSince(started))
     dropCategoryIfEmpty(content)
 
     if payload.bucketId != nil, bucket == nil {
@@ -254,11 +256,12 @@ final class NotificationService: UNNotificationServiceExtension {
   // MARK: content prefetch
 
   /// The content area of the delivery (`GET content/<dlv>`), kept for the expanded notification to draw at once. It is
-  /// started as soon as the reference is known, runs beside everything below and is never joined: what it does changes
-  /// neither the notification nor when it is delivered. iOS may suspend this process once the notification is delivered;
-  /// a read cut that way leaves no file and no line, and the opening asks the hub.
+  /// started as soon as the reference is known, runs beside everything below: what it does never changes the
+  /// notification. iOS may suspend this process once the notification is delivered, so the delivery waits for the read
+  /// inside `grace`; past it the read is dropped (`not-awaited`) and the opening asks the hub.
   private func startContentPrefetch(
-    _ payload: PushPayload, config: PushKitConfig, slot: PushSlot, credentials: ApiCredentials?, started: Date
+    _ payload: PushPayload, config: PushKitConfig, slot: PushSlot, credentials: ApiCredentials?, started: Date,
+    grace: DeliveryGrace
   ) {
     guard #available(iOS 16.0, *), let path = ContentHandOver.userInfoValue(for: payload) else { return }
     guard let cache = NotificationContentCache(appGroup: config.appGroup) else {
@@ -268,10 +271,10 @@ final class NotificationService: UNNotificationServiceExtension {
     let delivery = NotificationContentClient.segments(of: path)?[1] ?? ""
     NotificationContentPrefetch.start(
       path: path, slot: slot, credentials: credentials, elapsed: Date().timeIntervalSince(started),
-      transport: URLSessionControlsTransport(), cache: cache
+      transport: URLSessionControlsTransport(), cache: cache, grace: grace
     ) { [log] report in
       log.info("content prefetch", ["delivery": delivery, "outcome": report.outcome, "bytes": report.bytes, "ms": report.ms])
-      // The delivery may already have written the log: this line would wait for the next push.
+      // A write that ends just past the grace reports after the delivery wrote the log: this line would wait for the next push.
       log.flush()
     }
   }
@@ -281,10 +284,10 @@ final class NotificationService: UNNotificationServiceExtension {
   /// The linked-device chips of the delivery (`GET controls/<dlv>`, read-only: nothing is minted, nothing is kept in the
   /// keychain), stored for the expanded notification to draw at once. Started beside the still rather than after it: the
   /// call is small and bounded by `ControlsPreview.timeout`, and running it first in line would add to the banner's wait.
-  /// The delivery then waits at most `joinGrace` for it. A branch that does not run says why.
+  /// The delivery then waits for it inside `grace`. A branch that does not run says why.
   private func startControlsPreview(
-    _ payload: PushPayload, config: PushKitConfig, credentials: ApiCredentials?, started: Date
-  ) -> ControlsPreviewRead? {
+    _ payload: PushPayload, config: PushKitConfig, credentials: ApiCredentials?, started: Date, grace: DeliveryGrace
+  ) {
     let decision = ControlsPreview.Budget.decide(
       controlsPath: payload.controlsGrantPath, hasCredentials: credentials != nil,
       elapsed: Date().timeIntervalSince(started))
@@ -292,14 +295,14 @@ final class NotificationService: UNNotificationServiceExtension {
       if case .skip(let reason) = decision, reason != "no-controls-reference" {
         log.info("controls preview skipped", ["reason": reason])
       }
-      return nil
+      return
     }
     guard let cache = ControlsPreviewCache(appGroup: config.appGroup) else {
       log.info("controls preview skipped", ["reason": "no-app-group"])
-      return nil
+      return
     }
-    let read = ControlsPreviewRead()
     let log = self.log
+    let finish = grace.begin { wait in log.info("controls preview not awaited", ["waitMs": Int(wait * 1000)]) }
     ControlsPreview.fetch(
       path: path, version: payload.controlsGrantVersion, deviceID: payload.deviceId, credentials: credentials, transport: URLSessionControlsTransport(),
       cache: cache
@@ -309,9 +312,8 @@ final class NotificationService: UNNotificationServiceExtension {
       case .stored(let entries): log.info("controls preview stored", ["entries": entries])
       case .skipped(let reason): log.info("controls preview skipped", ["reason": reason])
       }
-      read.finish()
+      finish()
     }
-    return read
   }
 
   // MARK: media
@@ -433,46 +435,6 @@ final class NotificationService: UNNotificationServiceExtension {
         attachment: try UNNotificationAttachment(identifier: "media", url: named, options: nil),
         fileExtension: fileExtension)
     } catch { throw AttachmentFailure.attachmentInit("\(error)") }
-  }
-}
-
-/// A controls read in flight: the delivery joins it for a bounded moment and goes on without it.
-private final class ControlsPreviewRead {
-  private let lock = NSLock()
-  private let startedAt = Date()
-  private var done = false
-  private var waiter: CheckedContinuation<Void, Never>?
-
-  func finish() {
-    lock.lock()
-    done = true
-    let pending = waiter
-    waiter = nil
-    lock.unlock()
-    pending?.resume()
-  }
-
-  func join(extensionElapsed: TimeInterval, log: PushKitLog) async {
-    let wait = ControlsPreview.Budget.joinWait(
-      readElapsed: Date().timeIntervalSince(startedAt), extensionElapsed: extensionElapsed)
-    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-      lock.lock()
-      if done || wait <= 0 {
-        lock.unlock()
-        if !done { log.info("controls preview not awaited", ["waitMs": Int(wait * 1000)]) }
-        return continuation.resume()
-      }
-      waiter = continuation
-      lock.unlock()
-      DispatchQueue.global().asyncAfter(deadline: .now() + wait) { [self] in
-        lock.lock()
-        let pending = waiter
-        waiter = nil
-        lock.unlock()
-        if pending != nil { log.info("controls preview not awaited", ["waitMs": Int(wait * 1000)]) }
-        pending?.resume()
-      }
-    }
   }
 }
 

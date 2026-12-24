@@ -28,16 +28,23 @@ public enum SlotCaches {
   static func purgeStamps(for file: URL) -> URL { file.appendingPathExtension("purged") }
 
   /// When `slot` was last purged from the cache at `file`; nil when never. Call it inside the file's coordination.
-  static func purgedAt(slot: String, file: URL) -> TimeInterval? {
-    guard let data = try? Data(contentsOf: purgeStamps(for: file)),
-      let stamps = (try? JSONSerialization.jsonObject(with: data)) as? [String: Double]
-    else { return nil }
-    return stamps[slot]
+  static func purgedAt(slot: String, file: URL) -> TimeInterval? { stamps(for: file)[slot] }
+
+  private static func stamps(for file: URL) -> [String: Double] {
+    (try? Data(contentsOf: purgeStamps(for: file))).flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Double] ?? [:]
+  }
+
+  /// Stamps the purge of `slot` next to the cache at `file`; the kind of failure, or nil. Call it inside the file's coordination.
+  private static func stamp(slot: PushSlot, file: URL, now: Date) -> String? {
+    let stamps = stamps(for: file).merging([slot.id: now.timeIntervalSince1970]) { $1 }
+    guard let data = try? JSONSerialization.data(withJSONObject: stamps) else { return "serialize" }
+    do { try data.write(to: purgeStamps(for: file), options: .atomic) } catch { return "write" }
+    return nil
   }
 
   /// Removes `slot`'s section from every cache file in `directory`, leaving the other servers' sections as they are, stamps the
   /// moment next to the file (a save that read before it is skipped, even when the file did not exist yet), and deletes the
-  /// device picker's list when it was read under this slot. The read-modify-write runs under the same file coordinator the
+  /// device picker's list when it was read under this slot, the content areas of this slot and the controls lists. The read-modify-write runs under the same file coordinator the
   /// caches write with. A failure is logged with its kind (no slot, no name) and never thrown: the credential is already
   /// gone, which is what matters.
   public static func purge(slot: PushSlot, directory: URL, now: Date = Date(), log: PushKitLog? = nil) {
@@ -46,14 +53,7 @@ public enum SlotCaches {
       var error: NSError?
       var failure: String?
       NSFileCoordinator().coordinate(writingItemAt: url, options: .forMerging, error: &error) { target in
-        let stampURL = purgeStamps(for: target)
-        var stamps = ((try? Data(contentsOf: stampURL)).flatMap { try? JSONSerialization.jsonObject(with: $0) }) as? [String: Double] ?? [:]
-        stamps[slot.id] = now.timeIntervalSince1970
-        guard let stampData = try? JSONSerialization.data(withJSONObject: stamps) else {
-          failure = "serialize"
-          return
-        }
-        do { try stampData.write(to: stampURL, options: .atomic) } catch { failure = "write" }
+        failure = stamp(slot: slot, file: target, now: now)
         guard let data = try? Data(contentsOf: target),
           var root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], root[slot.id] != nil
         else { return }
@@ -68,6 +68,36 @@ public enum SlotCaches {
       if let failure { log?.warning("slot cache not purged", ["file": name, "reason": failure]) }
     }
     purgeDevicePicker(slot: slot, directory: directory, log: log)
+    purgeMediaCache(slot: slot, directory: directory.appendingPathComponent(MediaCache.relativeDirectory, isDirectory: true), now: now, log: log)
+  }
+
+  /// The media-cache folder keeps a file per content area, named after its slot (`NotificationContentCache`): this slot's go.
+  /// The controls lists do not tell their slot (`ControlsPreviewCache`): all go, they are only a cache. The stamp is kept
+  /// beside the folder, where no prune of its files reaches it.
+  private static func purgeMediaCache(slot: PushSlot, directory: URL, now: Date, log: PushKitLog?) {
+    var error: NSError?
+    var failure: String?
+    NSFileCoordinator().coordinate(writingItemAt: directory, options: .forMerging, error: &error) { target in
+      try? FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+      failure = stamp(slot: slot, file: target, now: now)
+      let names = (try? FileManager.default.contentsOfDirectory(atPath: target.path)) ?? []
+      for name in names where NotificationContentCache.isContent(name, of: slot) || ControlsPreviewCache.isList(name) {
+        do { try FileManager.default.removeItem(at: target.appendingPathComponent(name)) } catch { failure = "remove" }
+      }
+    }
+    if error != nil { failure = "coordinate" }
+    if let failure { log?.warning("slot cache not purged", ["file": "media-cache", "reason": failure]) }
+  }
+
+  /// Runs `write` on the media-cache folder, under the coordination `purge` takes, unless `slot` (any slot when nil) was
+  /// purged at or after `readAt`: what that read got is of a signed-out hub, and writing it would bring it back.
+  static func writeMediaCache(_ directory: URL, purgeOf slot: PushSlot?, readAt: Date, _ write: () -> Void) {
+    var error: NSError?
+    NSFileCoordinator().coordinate(writingItemAt: directory, options: .forMerging, error: &error) { target in
+      let purged = slot.map { purgedAt(slot: $0.id, file: target) } ?? stamps(for: target).values.max()
+      if let purged, purged >= readAt.timeIntervalSince1970 { return }
+      write()
+    }
   }
 
   /// `device-picker.json` holds ONE slot's list of device names: gone when it is this slot's, left alone when it is another's.

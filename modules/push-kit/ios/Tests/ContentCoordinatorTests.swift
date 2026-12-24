@@ -126,7 +126,7 @@ final class ContentCoordinatorTests: XCTestCase {
 
   func testAKeptFileIsDrawnAtOnceWithoutARequestOrACredential() throws {
     let cache = cache()
-    cache.write(try body(), slot: slot, path: path)
+    cache.write(try body(), slot: slot, path: path, readAt: Date())
     for credentials in [credentials, nil] {
       let (coordinator, transport, clock, lines, changes) = make(cache: cache)
       coordinator.start(path: path, slot: slot, credentials: credentials, supported: true)
@@ -142,7 +142,7 @@ final class ContentCoordinatorTests: XCTestCase {
 
   func testAnotherHubsFileIsNotDrawn() throws {
     let cache = cache()
-    cache.write(try body(), slot: PushSlot.hub(key: "b"), path: path)
+    cache.write(try body(), slot: PushSlot.hub(key: "b"), path: path, readAt: Date())
     let (coordinator, transport, _, _, _) = make(cache: cache)
     coordinator.start(path: path, slot: slot, credentials: credentials, supported: true)
     XCTAssertEqual(coordinator.display, .loading)
@@ -173,7 +173,7 @@ final class ContentCoordinatorTests: XCTestCase {
 
   func testABuildThatCannotDrawTheAreaDoesNotDrawTheFileEither() throws {
     let cache = cache()
-    cache.write(try body(), slot: slot, path: path)
+    cache.write(try body(), slot: slot, path: path, readAt: Date())
     let (coordinator, _, _, lines, _) = make(cache: cache)
     coordinator.start(path: path, slot: slot, credentials: credentials, supported: false)
     XCTAssertEqual(coordinator.display, .none)

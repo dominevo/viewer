@@ -23,33 +23,42 @@ public struct NotificationContentCache {
     self.init(directory: base.appendingPathComponent(MediaCache.relativeDirectory, isDirectory: true))
   }
 
-  /// `content-<hash of the slot and the delivery>.json`; nil when `path` is not a content reference. The slot is part of
-  /// the name because two hubs may use the same delivery reference.
+  /// `content-<hash of the slot>-<hash of the delivery>.json`; nil when `path` is not a content reference. The slot has its
+  /// own part of the name: two hubs may use the same delivery reference, and a purge finds the files of one slot by it.
   public static func fileName(slot: PushSlot, path: String) -> String? {
-    NotificationContentClient.segments(of: path).map { "\(prefix)\(MediaCache.key(for: "\(slot.id):\($0[1])")).json" }
+    NotificationContentClient.segments(of: path).map { "\(slotPrefix(slot))\(MediaCache.key(for: $0[1])).json" }
   }
+
+  private static func slotPrefix(_ slot: PushSlot) -> String { "\(prefix)\(MediaCache.key(for: slot.id))-" }
+
+  /// Whether a file of the media-cache folder is a content of `slot` (`SlotCaches.purge`).
+  static func isContent(_ name: String, of slot: PushSlot) -> Bool { name.hasPrefix(slotPrefix(slot)) }
 
   private func file(slot: PushSlot, path: String) -> URL? {
     Self.fileName(slot: slot, path: path).map(directory.appendingPathComponent)
   }
 
-  /// Keeps an answer of the hub. False, and nothing is written, when it is over the cap, when this build would not draw it,
-  /// or when the write failed. The write is atomic: a reader finds a whole file or none.
+  /// Keeps an answer of the hub to a read begun at `readAt`. False, and nothing is written, when it is over the cap, when
+  /// this build would not draw it, when the slot was purged since `readAt`, or when the write failed. The write is atomic: a reader finds a whole file or none.
   @discardableResult
-  public func write(_ body: Data, slot: PushSlot, path: String) -> Bool {
+  public func write(_ body: Data, slot: PushSlot, path: String, readAt: Date) -> Bool {
     guard let file = file(slot: slot, path: path), body.count <= NotificationContentLimits.maxBytes,
       case .success = NotificationContentWire.decode(body)
     else { return false }
-    do {
-      try FileManager.default.createDirectory(
-        at: directory, withIntermediateDirectories: true,
-        attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
-      try body.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-    } catch {
-      return false
+    var written = false
+    SlotCaches.writeMediaCache(directory, purgeOf: slot, readAt: readAt) {
+      do {
+        try FileManager.default.createDirectory(
+          at: directory, withIntermediateDirectories: true,
+          attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
+        try body.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+      } catch {
+        return
+      }
+      prune(keeping: file.lastPathComponent)
+      written = true
     }
-    prune(keeping: file.lastPathComponent)
-    return true
+    return written
   }
 
   /// The kept content of a delivery, marked as just used; nil when there is none. A file that cannot be read or that the

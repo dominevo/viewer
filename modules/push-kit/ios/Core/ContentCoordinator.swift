@@ -83,9 +83,10 @@ public final class ContentCoordinator {
       if case .refused(let reason) = load.phase { logOutcome("content unavailable", reason: reason.rawValue) }
       return
     }
+    let readAt = startedAt
     NotificationContentClient.load(
       path: path, credentials: credentials, transport: transport, onCredentialRefused: onCredentialRefused,
-      store: { [cache] in cache?.write($0, slot: slot, path: path) }
+      store: { [cache] in cache?.write($0, slot: slot, path: path, readAt: readAt) }
     ) { [weak self] result in
       self?.onMain { self?.finish(ticket, result) }
     }

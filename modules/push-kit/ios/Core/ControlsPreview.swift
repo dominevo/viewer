@@ -52,7 +52,7 @@ public enum ControlsPreview {
     public static let extensionBudget: TimeInterval = 30
     /// Below this much left, nothing new is started.
     public static let reserve: TimeInterval = 8
-    /// After the still, the banner waits for a read still running at most this long.
+    /// After the still, the banner waits at most this long for the reads still running, all of them together (`DeliveryGrace`).
     public static let joinGrace: TimeInterval = 1
 
     public enum Decision: Equatable {
@@ -88,12 +88,13 @@ public enum ControlsPreview {
     if let version, let deviceID, cache?.touch(deviceID: deviceID, version: version) == true { return completion(.cached) }
     guard let request = request(path: path, credentials: credentials) else { return completion(.skipped(reason: "bad-request")) }
     let once = Once(completion)
+    let startedAt = Date()
     DispatchQueue.global().asyncAfter(deadline: .now() + bound) { once.fire(.skipped(reason: "timeout")) }
     transport.send(request) { response in
       switch outcome(for: response) {
       case .preview(let preview):
         guard preview.version != nil else { return once.fire(.skipped(reason: "unversioned")) }
-        cache?.write(preview)
+        cache?.write(preview, readAt: startedAt)
         once.fire(.stored(entries: preview.entries.count))
       case .gone: once.fire(.skipped(reason: "gone"))
       case .unsupported: once.fire(.skipped(reason: "unsupported-hub"))
@@ -212,19 +213,25 @@ public struct ControlsPreviewCache {
     directory.appendingPathComponent(Self.fileName(deviceID: deviceID, version: version))
   }
 
-  /// Stores the list under its own version, state-free. A list without a version is not stored.
-  public func write(_ preview: CameraControls.Preview) {
+  /// Whether a file of the media-cache folder is a list. Its name does not tell the slot, so a purge of any slot removes them all.
+  static func isList(_ name: String) -> Bool { name.hasPrefix(prefix) }
+
+  /// Stores the list a read begun at `readAt` got, under its own version, state-free. A list without a version is not
+  /// stored, nor one read before the last purge of any slot: it may be the purged one's.
+  public func write(_ preview: CameraControls.Preview, readAt: Date) {
     guard let version = preview.version, ControlsGrant.isVersion(version) else { return }
     let list = preview.stateFree
     let encoder = JSONEncoder()
     encoder.dateEncodingStrategy = .secondsSince1970
     guard let data = try? encoder.encode(Stored(format: Self.format, deviceID: list.deviceID, listedAt: list.listedAt, entries: list.entries))
     else { return }
-    try? FileManager.default.createDirectory(
-      at: directory, withIntermediateDirectories: true,
-      attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
-    try? data.write(to: url(deviceID: list.deviceID, version: version), options: .atomic)
-    evict()
+    SlotCaches.writeMediaCache(directory, purgeOf: nil, readAt: readAt) {
+      try? FileManager.default.createDirectory(
+        at: directory, withIntermediateDirectories: true,
+        attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
+      try? data.write(to: url(deviceID: list.deviceID, version: version), options: .atomic)
+      evict()
+    }
   }
 
   /// The cached list of a camera's version, marked as just used; nil when absent, unreadable, empty or stored for
