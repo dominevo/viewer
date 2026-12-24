@@ -7,7 +7,8 @@
  */
 import { AppState } from 'react-native'
 import { log } from '../lib/logger.js'
-import type { RawFix, RawReadings } from './build-report.js'
+import type { RawReadings } from './build-report.js'
+import type { RawFix } from './fix.js'
 import {
   loadBattery,
   loadFileSystem,
@@ -145,15 +146,14 @@ async function readFreeStorage(): Promise<number | undefined> {
 }
 
 /**
- * `takenAt` is the moment the readings are gathered; `fix` is a position the OS handed over (a background wake),
- * which then keeps its own timestamp.
+ * `takenAt` is the moment the readings are gathered; the position is read only when `wantPosition` (a wake that came
+ * with one has it on disk already) and keeps its own timestamp.
  */
-export async function collectReadings(settings: PersonalDeviceSettings, takenAt: number, fix: RawFix | null): Promise<RawReadings> {
+export async function collectReadings(settings: PersonalDeviceSettings, takenAt: number, wantPosition: boolean): Promise<RawReadings> {
   const foreground = AppState.currentState === 'active'
   const locationGranted = (await soft('location permission', async () => (await loadLocation()?.getForegroundPermissionsAsync())?.granted === true)) ?? false
-  const wantLocation = settings.location
   const [position, battery, link, steps, pressure, lux, free] = await Promise.all([
-    wantLocation ? (fix !== null ? fix : await soft('position', () => readFix(foreground))) : undefined,
+    wantPosition ? soft('position', () => readFix(foreground)) : undefined,
     settings.battery ? soft('battery', readBattery) : undefined,
     settings.network ? soft('network', () => readLink(settings.wifiName, locationGranted)) : undefined,
     settings.steps ? soft('steps', readSteps) : undefined,

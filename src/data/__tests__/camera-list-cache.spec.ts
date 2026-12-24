@@ -17,11 +17,16 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
     setItem: async (k: string, v: string) => {
       store.set(k, v)
     },
+    removeItem: async (k: string) => {
+      store.delete(k)
+    },
   },
 }))
 
 const {
   cameraListCacheKey,
+  cameraListCacheTicket,
+  forgetCameraListCache,
   readCameraListCache,
   writeCameraListCache,
   hydrateCameraList,
@@ -127,6 +132,19 @@ describe('refusing to store or serve nonsense', () => {
 
   it('returns null for a hub it has never seen', async () => {
     expect(await readCameraListCache('https://new')).toBeNull()
+  })
+})
+
+describe('the person signs out', () => {
+  it('drops the list, and an answer asked for before does not bring it back', async () => {
+    await writeCameraListCache('https://hub', [cam(1)])
+    const ticket = cameraListCacheTicket()
+    await forgetCameraListCache('https://hub')
+    await writeCameraListCache('https://hub', [cam(1)], Date.now(), ticket)
+    expect(await readCameraListCache('https://hub')).toBeNull()
+    // The next person's own answer is kept.
+    await writeCameraListCache('https://hub', [cam(2)], Date.now(), cameraListCacheTicket())
+    expect(await readCameraListCache('https://hub')).toHaveLength(1)
   })
 })
 

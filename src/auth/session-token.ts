@@ -59,16 +59,43 @@ export function refreshDelayMs(token: string, now: number = Date.now()): number 
   return Math.max(MIN_REFRESH_DELAY_MS, Math.min(MAX_REFRESH_DELAY_MS, target))
 }
 
+/** A text claim of a token; `null` when it is absent, empty, or the token is opaque or malformed. */
+function textClaimOf(token: string, claim: string): string | null {
+  const body = token.split('.')[1]
+  if (body === undefined || body === '') return null
+  try {
+    const payload: unknown = JSON.parse(Buffer.from(body, 'base64').toString('utf8'))
+    if (typeof payload !== 'object' || payload === null) return null
+    const value: unknown = Reflect.get(payload, claim)
+    return typeof value === 'string' && value.length > 0 ? value : null
+  } catch {
+    return null
+  }
+}
+
+/** The user a token names; `null` when it names nobody. */
+export function userIdOf(token: string): string | null {
+  return textClaimOf(token, 'userId')
+}
+
+/** The sign-in name of the user a token names, or `null`. */
+export function usernameOf(token: string): string | null {
+  return textClaimOf(token, 'username')
+}
+
+/** Are both tokens PROVEN to be the same user's? A token that names nobody proves nothing. */
+export function isSameTokenUser(a: string | null, b: string): boolean {
+  const user = a === null ? null : userIdOf(a)
+  return user !== null && user === userIdOf(b)
+}
+
+/** Are the tokens PROVEN to be two different users'? Not the negation of {@link isSameTokenUser}. */
+export function isOtherTokenUser(a: string | null, b: string): boolean {
+  const [first, second] = [a === null ? null : userIdOf(a), userIdOf(b)]
+  return first !== null && second !== null && first !== second
+}
+
 /** Does the token belong to a session opened by a device certificate (D855: the `cid` claim)? */
 export function hasCredentialClaim(token: string): boolean {
-  const parts = token.split('.')
-  if (parts.length < 2 || !parts[1]) return false
-  try {
-    const payload: unknown = JSON.parse(Buffer.from(parts[1], 'base64').toString('utf8'))
-    if (typeof payload !== 'object' || payload === null) return false
-    const cid: unknown = Reflect.get(payload, 'cid')
-    return typeof cid === 'string' && cid.length > 0
-  } catch {
-    return false
-  }
+  return textClaimOf(token, 'cid') !== null
 }

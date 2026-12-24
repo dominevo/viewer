@@ -37,6 +37,21 @@ describe('freshenStoredSession — a stored session on cold start or a switch', 
     })
   })
 
+  it('a session signed out or replaced meanwhile is neither installed nor ended', async () => {
+    const renew = async (): Promise<RenewOutcome> => ({ status: 'superseded' })
+    expect(await freshenStoredSession({ token: 'expired', hasRefreshToken: true, isTokenUsable: usable, renew })).toEqual({
+      status: 'superseded',
+    })
+  })
+
+  it('a session another person stored meanwhile is the one to install', async () => {
+    const renew = async (): Promise<RenewOutcome> => ({ status: 'replaced', token: 'theirs' })
+    expect(await freshenStoredSession({ token: 'expired', hasRefreshToken: true, isTokenUsable: usable, renew })).toEqual({
+      status: 'ready',
+      token: 'theirs',
+    })
+  })
+
   it('an unreachable hub keeps the session: the renewal is retried once connected', async () => {
     const renew = async (): Promise<RenewOutcome> => ({ status: 'failed', message: 'offline' })
     expect(await freshenStoredSession({ token: 'expired', hasRefreshToken: true, isTokenUsable: usable, renew })).toEqual({

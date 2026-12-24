@@ -36,12 +36,17 @@ export interface SwitchDeps {
   readonly isTokenUsable: (token: string) => boolean
 }
 
-/** Drop every answer the previous hub gave, the addresses it had elected for
- *  the sign-in included. Cancel first, so an in-flight fetch cannot land its
- *  result after the clear. */
-export async function dropPreviousHubCache(queryCache: SwitchQueryCache): Promise<void> {
+/** Drop every answer a client holds. Cancel first, so an in-flight fetch cannot
+ *  land its result after the clear. */
+export async function dropQueryAnswers(queryCache: SwitchQueryCache): Promise<void> {
   await queryCache.cancelQueries()
   queryCache.clear()
+}
+
+/** Drop every answer the previous hub gave, the addresses it had elected for
+ *  the sign-in included. */
+export async function dropPreviousHubCache(queryCache: SwitchQueryCache): Promise<void> {
+  await dropQueryAnswers(queryCache)
   clearElectedOrigins()
 }
 

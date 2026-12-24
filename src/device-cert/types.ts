@@ -33,6 +33,8 @@ export interface DeviceCertRecord {
   readonly issuedAt: number
   /** The account the certificate signs in as. */
   readonly username: string
+  /** That account's user id; absent on a record from before it was kept, until its next sign-in. */
+  readonly userId?: string
   /** Consecutive DEFINITIVE refusals seen so far (D855 §7). */
   readonly definitiveRefusals: number
   /**

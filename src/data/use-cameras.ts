@@ -2,7 +2,7 @@ import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import type { DeviceInfo } from '@dominevo/sdk'
 import { useConnection } from '../connection/ConnectionProvider.js'
-import { hydrateCameraList, writeCameraListCache } from './camera-list-cache.js'
+import { cameraListCacheTicket, hydrateCameraList, writeCameraListCache } from './camera-list-cache.js'
 import { useCameraPrefs } from './use-camera-prefs.js'
 import { applySavedOrder } from './device-order.js'
 import {
@@ -187,6 +187,7 @@ function useCamerasQuery(): UseQueryResult<CameraInfo[]> {
       // permanent skeleton, and the camera list is the query the whole app
       // chains behind. A deadline here means a sick hub costs a retry and the
       // CACHED list (painted above), not a dead app.
+      const ticket = cameraListCacheTicket()
       const all = await withQueryDeadline(
         system.trpcClient.deviceManager.listAll.query({
           isCamera: true,
@@ -201,7 +202,7 @@ function useCamerasQuery(): UseQueryResult<CameraInfo[]> {
       const cameras = all.filter((d) => d.isCamera).map(toCamera)
       // Persist for the NEXT cold launch. Best-effort and not awaited — the
       // screen must never wait on a cache write.
-      if (hubUrl.length > 0) void writeCameraListCache(hubUrl, cameras)
+      if (hubUrl.length > 0) void writeCameraListCache(hubUrl, cameras, Date.now(), ticket)
       markBoot('camerasLive', { count: cameras.length })
       return cameras
     },

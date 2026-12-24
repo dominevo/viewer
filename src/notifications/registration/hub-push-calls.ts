@@ -83,7 +83,8 @@ function messageOf(error: unknown): string {
     : ''
 }
 
-function codeOf(error: unknown): string | null {
+/** The tRPC code of an answer the hub gave; null when there was no answer. */
+export function codeOf(error: unknown): string | null {
   if (typeof error !== 'object' || error === null) return null
   const data: unknown = Reflect.get(error, 'data')
   const code = typeof data === 'object' && data !== null ? Reflect.get(data, 'code') : null

@@ -18,7 +18,7 @@ import { appFlowErrorKey, redeemBoundHandoffCode } from '../device-cert/app-logi
 import { useSessionNotice } from '../auth/session-notice-store.js'
 import { useDeviceNotice } from '../device-cert/device-notice-store.js'
 import { renewInBackground } from '../device-cert/device-sign-in.js'
-import { loginWithCertificate, setAutoLogin } from '../device-cert/device-session.js'
+import { loginWithCertificate, setAutoLoginAfterSignIn } from '../device-cert/device-session.js'
 import { deviceTarget, isSecureHub } from '../device-cert/transport.js'
 import { fetchLoginMethods, primaryBrowserArms, type BrowserArm, type LoginMethodView } from '../device-cert/login-methods.js'
 import { deviceCertDeps, deviceCertificatesSupported } from '../device-cert/deps.js'
@@ -346,8 +346,9 @@ export function LoginScreen({
     useDeviceNotice.getState().setDisconnected(false)
     useSessionNotice.getState().clear()
     if (options.offerDevice) {
-      // Signing in on purpose with a password (or any web method) lifts the pause a sign-out put on the certificate.
-      void setAutoLogin(deviceCertDeps, hubKey, true).catch(() => undefined)
+      // Signing in on purpose with a password (or any web method) lifts the pause a sign-out put on the
+      // person's OWN certificate; somebody else's stays paused.
+      void setAutoLoginAfterSignIn(deviceCertDeps, hubKey, session.token).catch(() => undefined)
       // After any login: offer "Keep this device signed in" once, in the signed-in app.
       useDeviceNotice.getState().setEnrollOfferPending(true)
     }

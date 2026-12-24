@@ -8,27 +8,34 @@
  * other bridges, inside the connection provider because the port needs the
  * session.
  *
- *   bind     the engine follows the bound hub (`store/server-scope.ts`)
+ *   bind     the engine follows the bound hub (`store/server-scope.ts`), and
+ *            stays off while the hub's copies may be another person's
+ *            (`accountUnsettled`, planning#1558)
  *   poll     on every return to the foreground, and every 60 s while there
  *   flush    pending pushes go out when the app leaves the foreground
  */
 import { useEffect, useMemo } from 'react'
 import { AppState } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
+import { useServer } from '../app/ServerProvider.js'
 import { useConnection } from '../connection/ConnectionProvider.js'
+import { log } from '../lib/logger.js'
 import { useServerScopeStore } from '../store/server-scope.js'
 import { createAccountSettingsSync } from './account-settings-sync.js'
 import { buildAccountSections } from './account-sections.js'
 import { createHubAccountPort, type PreferencesClient } from './hub-account-port.js'
 import { createInstallIdReader } from './install-id.js'
-import { useAccountSyncStore } from './account-sync-store.js'
+import { LOCAL_ONLY_STATUS, useAccountSyncStore } from './account-sync-store.js'
 
 /** How often a foreground app asks the hub what changed. */
 export const ACCOUNT_POLL_MS = 60_000
 
 export function AccountSyncBridge(): null {
   const { controller } = useConnection()
-  const serverId = useServerScopeStore((s) => s.serverId)
+  const { server, accountUnsettled } = useServer()
+  const boundTo = useServerScopeStore((s) => s.serverId)
+  // The stores may still be bound to the hub left behind, which the flag does not describe.
+  const serverId = accountUnsettled || boundTo !== server?.id ? null : boundTo
 
   const sync = useMemo(
     () =>
@@ -53,8 +60,18 @@ export function AccountSyncBridge(): null {
     }
   }, [sync])
 
+  const unsettledHub = accountUnsettled ? (server?.id ?? null) : null
   useEffect(() => {
-    if (serverId === null) return undefined
+    if (unsettledHub === null) return
+    useAccountSyncStore.getState().setStatus(LOCAL_ONLY_STATUS)
+    log.warn('prefs', 'account sync stays off: copies of another person could not be cleared yet', { serverId: unsettledHub })
+  }, [sync, unsettledHub])
+
+  useEffect(() => {
+    if (serverId === null) {
+      sync.stop()
+      return undefined
+    }
     void sync.start(serverId)
     let timer: ReturnType<typeof setInterval> | null = null
     const startPolling = (): void => {

@@ -41,6 +41,10 @@ export type RenewOutcome =
   | { readonly status: 'unavailable' }
   /** Transient (network, rate limit, a hub hiccup): try again later. */
   | { readonly status: 'failed'; readonly message: string }
+  /** The session was signed out, or replaced by a new sign-in, while this was in flight: nothing was kept. */
+  | { readonly status: 'superseded' }
+  /** The stored session is ANOTHER person's (web: a sign-in in another tab); `token` is his. */
+  | { readonly status: 'replaced'; readonly token: string }
 
 /**
  * The two handoff procedures, reached through a documented structural

@@ -18,6 +18,9 @@ import { postHubAuthMutation, type FetchLike, type HubAuthOutcome } from './hub-
 /** Must match the server's EXCHANGE_SESSION_HEADER (auth.router.ts). */
 export const EXCHANGE_SESSION_HEADER = 'x-dominevo-exchange'
 
+/** How long a sign-out waits for the hub to clear the shared cookie. */
+export const CLEAR_HUB_SESSION_WAIT_MS = 5_000
+
 /** Fallback prefix when the build-time base path is unavailable — the hub
  *  mounts the viewer under `/viewer/dominevo/` (EXPO_PUBLIC_WEB_BASE_PATH=/viewer). */
 const HUB_VIEWER_PATH_PREFIX = '/viewer/'
@@ -123,18 +126,24 @@ export async function exchangeHubSession(
  * cookie (`DELETE /api/auth/session`) so the boot bootstrap cannot silently
  * re-provision from it — without this, signing out of the viewer was a
  * no-op (instant auto re-login) and the admin-ui stayed logged in too.
- * Best-effort: a network failure must never block the local sign-out.
+ * Best-effort: neither a network failure nor a hub that takes the request and
+ * never answers it may block the local sign-out.
  */
 export async function clearHubSession(origin: string, fetchFn?: FetchLike): Promise<boolean> {
   const doFetch = fetchFn ?? fetch
+  const waiting = new AbortController()
+  const timer = setTimeout(() => waiting.abort(), CLEAR_HUB_SESSION_WAIT_MS)
   try {
     const res = await doFetch(`${origin.replace(/\/+$/, '')}/api/auth/session`, {
       method: 'DELETE',
       credentials: 'include',
+      signal: waiting.signal,
     })
     return res.ok
   } catch {
     return false
+  } finally {
+    clearTimeout(timer)
   }
 }
 

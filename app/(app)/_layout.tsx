@@ -122,6 +122,7 @@ export default function AppLayout() {
     attachSystem,
     getLiveToken,
     refreshCredential,
+    personEpoch,
   } = useServer();
   const serverUrl = server?.serverUrl;
 
@@ -166,11 +167,13 @@ export default function AppLayout() {
 
   // KEYED by server: a switch to another saved hub unmounts the whole
   // connected subtree — the controller and its WebSocket, every live player,
-  // every bridge — and mounts it fresh against the new hub. The query cache was
-  // emptied before the switch took effect (src/connection/server-switch.ts).
+  // every bridge — and mounts it fresh against the new hub. And by PERSON:
+  // another sign-in on the same hub comes with a query client of its own
+  // (src/app/use-person-client.ts), and a mounted query keeps the client it
+  // started with. A token renewal changes neither.
   return (
     <ConnectionProvider
-      key={server.id}
+      key={`${server.id}:${String(personEpoch)}`}
       config={config}
       onUnauthorized={() => void renewSession('unauthorized')}
       attachSystem={attachSystem}

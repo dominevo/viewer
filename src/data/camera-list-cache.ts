@@ -81,12 +81,29 @@ export async function readCameraListCache(hubUrl: string): Promise<readonly Came
   }
 }
 
+/** Moves on every {@link forgetCameraListCache}: a list asked for before it belongs to the previous person. */
+let forgotten = 0
+
+/** Read BEFORE asking the hub, and handed to {@link writeCameraListCache} with the answer. */
+export function cameraListCacheTicket(): number {
+  return forgotten
+}
+
+/** The person this list was answered to is no longer signed in to `hubUrl` (planning#1558). */
+export async function forgetCameraListCache(hubUrl: string): Promise<void> {
+  forgotten += 1
+  await AsyncStorage.removeItem(cameraListCacheKey(hubUrl))
+}
+
 export async function writeCameraListCache(
   hubUrl: string,
   cameras: readonly CameraInfo[],
   now: number = Date.now(),
+  ticket: number = forgotten,
 ): Promise<void> {
   try {
+    // An answer that was still on its way when the person signed out.
+    if (ticket !== forgotten) return
     // An empty list is not written: a hub answering `[]` during a restart
     // would otherwise persist "you have no cameras" over a good list.
     if (cameras.length === 0) return

@@ -117,6 +117,11 @@ export interface ActivityState {
   readonly hydrated: boolean
   /** Point the store at a server and load its persisted list. Idempotent. */
   bind: (serverId: string | null) => Promise<void>
+  /**
+   * The person this server's list belongs to signed out: empty it, on disk and here, and drop the jobs still
+   * waiting (their session is over). The app update stays: it is about the device.
+   */
+  forget: (serverId: string) => Promise<void>
   add: (item: ActivityItem) => void
   remove: (id: string) => void
   /** Fold the hub's export records into the list. */
@@ -259,6 +264,20 @@ export function createActivityStore(kv: ActivityKv, clock: ActivityClock = syste
         const merged = get().items.reduce<ActivityList>((acc, item) => addItem(acc, item), stored)
         set({ items: merged, hydrated: true, hubAck: parseAck(ackRaw) })
         persist(serverId, merged)
+      },
+      forget: async (serverId) => {
+        if (get().serverId === serverId) {
+          runners.clear()
+          // Unbound, so the next person's `bind` reads again and a read still in flight is dropped as stale.
+          set({
+            serverId: null,
+            items: get().items.filter((item) => item.kind === 'app-update'),
+            hydrated: false,
+            hubAck: NO_ACK,
+          })
+        }
+        await kv.setItem(activityStorageKey(serverId), serializeActivity([]))
+        await kv.setItem(hubAckStorageKey(serverId), JSON.stringify(NO_ACK))
       },
       add: (item) => commit(addItem(get().items, item)),
       remove: (id) => commit(removeItem(get().items, id)),

@@ -71,7 +71,7 @@ async function mountConnected(): Promise<void> {
   await store.upsertServer(HUB)
   await store.setSession(HUB.id, signInWrite({ token: LIVE, refreshToken: 'csr_1' }))
   await store.setActive(HUB.id)
-  mountScreen(React.createElement(Layout))
+  mountScreen(React.createElement(Layout), { abovePersonScope: true })
   await vi.waitFor(() => expect(isConnected).toBe(true))
   // The link this session started with is on screen and spent; only what the sign-out does next is under test.
   _resetPendingDeepLink()

@@ -1,23 +1,28 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { RawReadings } from '../build-report.js'
-import type { PersonalDeviceHubApi } from '../hub-calls.js'
+import { createEnvelopeRecord } from '../envelope-proof.js'
+import type { PersonalDeviceHubApi, ReportInput, ReportResult } from '../hub-calls.js'
 import { runReport, type ReporterDeps } from '../reporter.js'
 import { DEFAULT_SETTINGS, type PersonalDeviceSettings } from '../settings.js'
+import { addFixes, batchAccepted, batchRefused, EMPTY_TRAIL, trailOf, type Trail } from '../trail.js'
 
 const NOW = 1_800_000_000_000
 const ready: PersonalDeviceSettings = { ...DEFAULT_SETTINGS, enabled: true, deviceId: 9 }
 const readings: RawReadings = {
   takenAt: NOW,
-  location: { latitude: 45, longitude: 7, timestamp: NOW - 1000 },
+  location: { latitude: 10, longitude: 20, timestamp: NOW - 1000 },
   batteryLevel: 0.5,
   charging: false,
   linkType: 'cellular',
   appState: 'background',
 }
 
-function setup(settings = ready, answer: Awaited<ReturnType<PersonalDeviceHubApi['report']>> = { ok: true, value: { accepted: true } }) {
+function setup(settings = ready, answer: ReportResult = { ok: true, value: { accepted: true } }) {
   let current = settings
-  const report = vi.fn(async () => answer)
+  let trail: Trail = trailOf(EMPTY_TRAIL, 9)
+  const change = async (next: Trail): Promise<Trail> => (trail = next)
+  const report = vi.fn(async (_input: ReportInput) => answer)
+  const collect = vi.fn(async (_s: PersonalDeviceSettings, _t: number, wantPosition: boolean) => (wantPosition ? readings : { ...readings, location: null }))
   const log = { debug: vi.fn(), info: vi.fn(), warn: vi.fn() }
   const deps: ReporterDeps = {
     now: () => NOW,
@@ -26,7 +31,16 @@ function setup(settings = ready, answer: Awaited<ReturnType<PersonalDeviceHubApi
       current = { ...current, ...p }
     },
     installationId: async () => 'inst',
-    collect: async () => readings,
+    collect,
+    positionAccess: async () => null,
+    trail: () => ({
+      read: async () => trail,
+      add: (fixes) => change(addFixes(trail, fixes)),
+      accepted: (batch) => change(batchAccepted(trail, batch)),
+      refused: (batch) => change(batchRefused(trail, batch)),
+    }),
+    register: async () => null,
+    envelope: createEnvelopeRecord(),
     hub: async (): Promise<PersonalDeviceHubApi> => ({
       listMine: async () => ({ ok: true, value: [] }),
       adopt: async (id) => ({ ok: true, value: id }),
@@ -36,13 +50,13 @@ function setup(settings = ready, answer: Awaited<ReturnType<PersonalDeviceHubApi
     }),
     log,
   }
-  return { deps, report, log, state: () => current }
+  return { deps, report, collect, log, state: () => current, trail: () => trail.fixes.map((f) => f.fixAt), seed: (times: readonly number[]) => change(addFixes(trail, times.map((fixAt) => ({ latitude: 10, longitude: 20, fixAt })))) }
 }
 
 describe('runReport', () => {
   it('sends one report and records the attempt and the acceptance', async () => {
     const t = setup()
-    expect(await runReport(t.deps, 'location-update')).toEqual({ kind: 'sent' })
+    expect(await runReport(t.deps, 'location-update')).toEqual({ kind: 'sent', left: 0, carried: 1, longestWaitMs: 1000 })
     expect(t.report).toHaveBeenCalledWith(expect.objectContaining({ deviceId: 9, installationId: 'inst', at: NOW }))
     expect(t.state()).toMatchObject({ lastAttemptAt: NOW, lastAcceptedAt: NOW })
   })
@@ -54,17 +68,51 @@ describe('runReport', () => {
     expect(t.log.debug).toHaveBeenCalled()
   })
 
-  it('logs a hub refusal (too-soon) at warn and does not mark it accepted', async () => {
-    const t = setup(ready, { ok: true, value: { accepted: false, reason: 'too-soon' } })
-    expect(await runReport(t.deps, 'location-update')).toEqual({ kind: 'refused', reason: 'too-soon' })
-    expect(t.log.warn).toHaveBeenCalledWith('report refused by the hub', expect.objectContaining({ reason: 'too-soon' }))
-    expect(t.state().lastAcceptedAt).toBeNull()
+  it('keeps the positions after any refusal; "too-soon" is ordinary, another reason is a warning', async () => {
+    for (const [reason, level] of [['too-soon', 'info'], ['trail-not-recorded', 'warn']] as const) {
+      const t = setup(ready, { ok: true, value: { accepted: false, reason } })
+      expect(await runReport(t.deps, 'location-update')).toEqual({ kind: 'refused', reason })
+      expect(t.log[level]).toHaveBeenCalledWith('report refused by the hub', expect.objectContaining({ reason }))
+      expect(t.state().lastAcceptedAt).toBeNull()
+      expect(t.trail()).toEqual([NOW - 1000])
+    }
   })
 
-  it('logs a failed call at warn', async () => {
-    const t = setup(ready, { ok: false, reason: 'unreachable', message: 'down' })
-    expect(await runReport(t.deps, 'foreground')).toEqual({ kind: 'failed', reason: 'unreachable' })
-    expect(t.log.warn).toHaveBeenCalled()
+  it('no connection is not a warning each time; another failure is', async () => {
+    const away = setup(ready, { ok: false, reason: 'unreachable', message: 'down' })
+    expect(await runReport(away.deps, 'foreground')).toEqual({ kind: 'failed', reason: 'unreachable', retry: true })
+    expect(away.log.warn).not.toHaveBeenCalled()
+    expect(away.log.info).toHaveBeenCalled()
+    const refused = setup(ready, { ok: false, reason: 'unauthorized', message: 'no' })
+    expect(await runReport(refused.deps, 'foreground')).toEqual({ kind: 'failed', reason: 'unauthorized', retry: false })
+    expect(refused.log.warn).toHaveBeenCalled()
+    expect(refused.trail()).toEqual([NOW - 1000])
+  })
+
+  it('a fresh position goes after the trail, never alone before it', async () => {
+    const t = setup()
+    await t.seed([NOW - 3_000_000, NOW - 2_000_000])
+    await runReport(t.deps, 'foreground')
+    expect(t.report.mock.calls[0]?.[0].locations?.map((f) => f.fixAt)).toEqual([NOW - 3_000_000, NOW - 2_000_000, NOW - 1000])
+  })
+
+  it('reads the position again only when the newest fix on disk does not say where the phone is now', async () => {
+    const t = setup()
+    await t.seed([NOW - 5000])
+    await runReport(t.deps, 'location-update')
+    expect(t.collect.mock.calls[0]?.[2]).toBe(false)
+    const old = setup()
+    await old.seed([NOW - 60 * 60_000])
+    await runReport(old.deps, 'location-update')
+    expect(old.collect.mock.calls[0]?.[2]).toBe(true)
+  })
+
+  it('stops when another hub was opened while it waited for the connection', async () => {
+    const t = setup()
+    let calls = 0
+    const deps: ReporterDeps = { ...t.deps, settings: () => ((calls += 1) === 1 ? ready : null) }
+    expect(await runReport(deps, 'foreground')).toEqual({ kind: 'gated', reason: 'hub-changed' })
+    expect(t.report).not.toHaveBeenCalled()
   })
 
   it('does not send an empty report', async () => {

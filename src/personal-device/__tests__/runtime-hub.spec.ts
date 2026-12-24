@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const warn = vi.fn()
 import type { ReportOutcome } from '../reporter.js'
 
-const runReportSpy = vi.fn(async (..._a: unknown[]): Promise<ReportOutcome> => ({ kind: 'sent' }))
+const SENT: ReportOutcome = { kind: 'sent', left: 0, carried: 1, longestWaitMs: 0 }
+const runReportSpy = vi.fn(async (..._a: unknown[]): Promise<ReportOutcome> => SENT)
+const added = vi.hoisted(() => vi.fn(async (_fixes: readonly unknown[]) => ({ fixes: [] })))
 let boundClient: Record<string, unknown> | null = {}
 let boundServer: string | null = 'hub-b'
 
@@ -13,19 +15,26 @@ vi.mock('../../notifications/registration/runtime.js', () => ({
   getBoundHubServerId: () => boundServer,
 }))
 vi.mock('../reporter.js', () => ({ runReport: async (...a: unknown[]) => runReportSpy(...a) }))
+const settings = { enabled: true, location: true, deviceId: 7, pausedUntil: null, lastAttemptAt: null, lastAcceptedAt: null }
 vi.mock('../settings-store.js', () => ({
-  usePersonalDeviceStore: { getState: () => ({ serverId: 'hub-a', settings: {} }) },
-  loadPersonalDeviceSettings: async () => ({}),
+  usePersonalDeviceStore: { getState: () => ({ serverId: 'hub-a', settings, loaded: true }) },
+  loadPersonalDeviceSettings: async () => settings,
+  loadedSettingsOf: () => settings,
+  settingsEpoch: () => 0,
   patchPersonalDeviceSettings: async () => ({}),
   readActiveHubPointer: async () => 'hub-a',
 }))
+vi.mock('../trail-store.js', () => ({ trailFor: () => ({ read: async () => ({ fixes: [] }), add: added }), forgetTrail: async () => undefined }))
+vi.mock('../delivery-log.js', () => ({ countFixes: async () => undefined, countDropped: async () => undefined, countCrossing: async () => undefined, countReport: async () => undefined }))
+vi.mock('../../device-cert/runtime.js', () => ({ defaultDeviceName: () => 'phone' }))
 vi.mock('../../store/server-scope.js', () => ({ useServerScopeStore: { getState: () => ({ serverId: null }) } }))
 
-const { boundHubMatches, handleBackgroundFix } = await import('../runtime.js')
+const { boundHubMatches, handleBackgroundFix, keepFixes } = await import('../runtime.js')
 
 beforeEach(() => {
   warn.mockClear()
   runReportSpy.mockClear()
+  added.mockClear()
   boundClient = {}
   boundServer = 'hub-b'
 })
@@ -38,31 +47,24 @@ describe('a report goes only to the hub its settings belong to', () => {
     expect(boundHubMatches('a', null)).toBe(false)
   })
 
-  it('a background fix is refused when another hub is connected, and the log carries no coordinates', async () => {
-    // bindHubForWake() === false: not settled, the queued fixes stay
-    expect(await handleBackgroundFix({ latitude: 45.123456, longitude: 7.654321, timestamp: 1 })).toBe(false)
+  it('another hub is connected: the fix is kept for its own hub, not sent, and the log carries no coordinates', async () => {
+    await handleBackgroundFix({ latitude: 10.123456, longitude: 20.654321, timestamp: 1 })
+    expect(added).toHaveBeenCalledTimes(1)
     expect(runReportSpy).not.toHaveBeenCalled()
     expect(warn).toHaveBeenCalledTimes(1)
-    expect(JSON.stringify(warn.mock.calls)).not.toMatch(/45\.123|7\.654/)
+    expect(JSON.stringify(warn.mock.calls)).not.toMatch(/10\.123|20\.654/)
   })
 
   it('goes on when the connected hub is the settings hub', async () => {
     boundServer = 'hub-a'
-    expect(await handleBackgroundFix({ latitude: 45.123456, longitude: 7.654321, timestamp: 1 })).toBe(true)
+    await handleBackgroundFix({ latitude: 10, longitude: 20, timestamp: 1 })
+    expect(runReportSpy).toHaveBeenCalledTimes(1)
     expect(warn).not.toHaveBeenCalled()
   })
 
-  const outcomes: ReadonlyArray<readonly [string, ReportOutcome, boolean]> = [
-    ['sent', { kind: 'sent' }, true],
-    ['gated (spacing)', { kind: 'gated', reason: 'spacing' }, true],
-    ['refused', { kind: 'refused', reason: 'x' }, true],
-    ['empty', { kind: 'empty' }, true],
-    ['failed', { kind: 'failed', reason: 'offline' }, false],
-    ['no-hub', { kind: 'no-hub' }, false],
-  ]
-  it.each(outcomes)('a %s report settles the fix: %s -> %s (planning#1317)', async (_name, outcome, settled) => {
-    boundServer = 'hub-a'
-    runReportSpy.mockResolvedValueOnce(outcome)
-    expect(await handleBackgroundFix({ latitude: 45, longitude: 7, timestamp: 1 })).toBe(settled)
+  it('a fix that could not be written is not settled: the native queue keeps it (planning#1317)', async () => {
+    expect(await keepFixes([{ latitude: 10, longitude: 20, timestamp: 1 }])).toBe(true)
+    added.mockRejectedValueOnce(new Error('disk full'))
+    expect(await keepFixes([{ latitude: 10, longitude: 20, timestamp: 1 }])).toBe(false)
   })
 })

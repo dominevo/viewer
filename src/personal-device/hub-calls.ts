@@ -5,24 +5,37 @@
  * vocabulary of the push calls (`hubFailureReason`) so one place classifies a refusal.
  */
 import { capMutateOrThrow, capQuery } from '../data/cap-query.js'
-import type { CapInput, CapOutput } from '../data/cap-types.js'
-import { hubFailureReason } from '../notifications/registration/hub-push-calls.js'
+import type { CapOutput } from '../data/cap-types.js'
+import { withQueryDeadline } from '../data/query-deadline.js'
+import { codeOf, domainCodeOf, hubFailureReason } from '../notifications/registration/hub-push-calls.js'
 import type { PushRegistrationFailureReason } from '../notifications/registration/provider.js'
+import type { PersonalDeviceReport } from './build-report.js'
 
 export type PersonalHubResult<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly reason: PushRegistrationFailureReason; readonly message: string }
 
 export type OwnDevice = CapOutput<'personalDeviceApp', 'listMine'>[number]
-export type ReportInput = CapInput<'personalDeviceApp', 'report'>
+export type ReportInput = PersonalDeviceReport
 export type ReportAnswer = { readonly accepted: true } | { readonly accepted: false; readonly reason: string }
+/**
+ * `invalid`: the whole call was refused as malformed, nothing of it applied. `not-mine`: the registration belongs to
+ * another person or another installation. Every other reason may pass by itself.
+ */
+export type ReportFailureReason = PushRegistrationFailureReason | 'invalid' | 'not-mine'
+export type ReportResult =
+  | { readonly ok: true; readonly value: ReportAnswer }
+  | { readonly ok: false; readonly reason: ReportFailureReason; readonly message: string }
+
+/** The socket client never gives up by itself: away from home a report on a dead route would hold every later one. */
+export const REPORT_DEADLINE_MS = 20_000
 
 export type HubPlace = CapOutput<'places', 'list'>[number]
 
 export interface PersonalDeviceHubApi {
   listMine(): Promise<PersonalHubResult<readonly OwnDevice[]>>
   adopt(deviceId: number, installationId: string): Promise<PersonalHubResult<number>>
-  report(input: ReportInput): Promise<PersonalHubResult<ReportAnswer>>
+  report(input: ReportInput): Promise<ReportResult>
   /** The hub's places (`places.list`, open to every signed-in user): the circles background monitoring watches. */
   places(): Promise<PersonalHubResult<readonly HubPlace[]>>
   /** A device that is already gone is removed: `ok`. */
@@ -37,6 +50,14 @@ function messageOf(error: unknown): string {
 
 function failure(error: unknown): { readonly ok: false; readonly reason: PushRegistrationFailureReason; readonly message: string } {
   return { ok: false, reason: hubFailureReason(error), message: messageOf(error) }
+}
+
+const NOT_MINE: ReadonlySet<string> = new Set(['personal-device.not-owner', 'personal-device.installation-mismatch'])
+
+function reportFailureReason(error: unknown): ReportFailureReason {
+  const domain = domainCodeOf(error)
+  if (domain !== null) return NOT_MINE.has(domain) ? 'not-mine' : 'rejected'
+  return codeOf(error) === 'BAD_REQUEST' ? 'invalid' : hubFailureReason(error)
 }
 
 const BAD_ANSWER = { ok: false, reason: 'rejected', message: 'the hub answered something unexpected' } as const // i18n-ok: log detail, never shown
@@ -84,11 +105,11 @@ export function createPersonalDeviceHubApi(client: Client): PersonalDeviceHubApi
     },
     async report(input) {
       try {
-        const answer = await capMutateOrThrow(client, 'personalDeviceApp', 'report', input)
+        const answer = await withQueryDeadline(capMutateOrThrow(client, 'personalDeviceApp', 'report', input), 'personalDeviceApp.report', REPORT_DEADLINE_MS)
         if (typeof answer.accepted !== 'boolean') return BAD_ANSWER
         return { ok: true, value: answer.accepted ? { accepted: true } : { accepted: false, reason: answer.reason ?? 'unspecified' } }
       } catch (error: unknown) {
-        return failure(error)
+        return { ok: false, reason: reportFailureReason(error), message: messageOf(error) }
       }
     },
     async places() {

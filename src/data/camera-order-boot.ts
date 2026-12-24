@@ -59,11 +59,16 @@ export function subscribeCameraOrderBoot(listener: () => void): () => void {
   }
 }
 
-/** Tests only — a process has one boot. */
+/** Back to "nothing read yet". */
 export function resetCameraOrderBoot(): void {
   generation += 1
   state = { phase: 'idle', serverId: null, prefs: resetCameraPrefsEntry() }
   emit()
+}
+
+/** The person this arrangement belongs to signed out of `serverId`: the next one's read starts over. */
+export function forgetCameraOrderBoot(serverId: string): void {
+  if (state.serverId === serverId) resetCameraOrderBoot()
 }
 
 /** True when the document carries an arrangement worth painting. */

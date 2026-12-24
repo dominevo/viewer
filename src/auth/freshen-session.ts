@@ -14,6 +14,8 @@ import type { RenewOutcome } from './refresh-session.js'
 export type FreshenedSession =
   | { readonly status: 'ready'; readonly token: string }
   | { readonly status: 'signed-out' }
+  /** Signed out or replaced meanwhile: the slot is no longer this session's to install, or to clear. */
+  | { readonly status: 'superseded' }
 
 export interface FreshenInput {
   readonly token: string
@@ -36,8 +38,10 @@ export async function freshenStoredSession(input: FreshenInput): Promise<Freshen
   })
   try {
     const outcome = await Promise.race([input.renew(), timeout])
-    if (outcome?.status === 'renewed') return { status: 'ready', token: outcome.token }
+    // `replaced`: the stored session is another person's, and as good as any.
+    if (outcome?.status === 'renewed' || outcome?.status === 'replaced') return { status: 'ready', token: outcome.token }
     if (outcome?.status === 'refused') return { status: 'signed-out' }
+    if (outcome?.status === 'superseded') return { status: 'superseded' }
     return { status: 'ready', token: input.token }
   } finally {
     if (timer !== undefined) clearTimeout(timer)
