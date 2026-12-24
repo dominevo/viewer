@@ -91,6 +91,8 @@ public enum WatchRoute: Hashable {
   case talk(WalkieTarget)
   /// A notification's page (planning#1467), by the notification's identifier.
   case notification(String)
+  /// The detection review of a notification (planning#1499), by the notification's identifier.
+  case notificationReview(String)
   /// A device opened from a notification: its page on the notification's own hub.
   case notifiedDevice(Int, hub: WatchHubTarget)
 

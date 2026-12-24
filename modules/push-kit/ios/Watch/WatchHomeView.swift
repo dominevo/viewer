@@ -124,6 +124,7 @@ struct WatchHomeView: View {
           case .talk(let target): WalkieTargetPage(target: target)
           // Keyed by the notification: a second one never shows the first's content.
           case .notification(let id): NotificationPage(id: id).id(id)
+          case .notificationReview(let id): ReviewPage(id: id).id(id)
           case .notifiedDevice(let id, let hub): WatchDeviceDetailView(deviceId: id, poolTile: nil, hub: hub)
           }
         }

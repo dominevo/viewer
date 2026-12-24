@@ -13,6 +13,8 @@ public enum WatchNotificationChoice: String, Equatable {
   case device
   /// "Open notification": the notification's own page in the app.
   case page
+  /// "Review": the detection review, over the notification's own page.
+  case review
 }
 
 /// One notification and what was chosen for it. `kind` is what the long look knew about the device when it was tapped;
@@ -52,9 +54,14 @@ public enum WatchNotificationOpen {
   /// "Open device" is shown only when the notification names a device.
   public static func offersDevice(deviceId: Int?) -> Bool { (deviceId ?? 0) > 0 }
 
+  /// "Review" is shown only when the push carried a well-formed review reference.
+  public static func offersReview(userInfo: [AnyHashable: Any]) -> Bool { ReviewHandOver.path(fromUserInfo: userInfo) != nil }
+
   /// Where the app goes.
   public enum Opening: Equatable {
     case page(String)
+    /// The review; Back leads to the notification's page.
+    case review(String)
     /// A camera: the live view full screen.
     case live(device: Int, hub: WatchHubTarget)
     /// Any other device: its page.
@@ -64,6 +71,7 @@ public enum WatchNotificationOpen {
   }
 
   public static func opening(_ link: WatchNotificationLink) -> Opening {
+    if link.choice == .review { return .review(link.notificationId) }
     guard link.choice == .device, offersDevice(deviceId: link.deviceId), let device = link.deviceId else {
       return .page(link.notificationId)
     }
@@ -148,6 +156,7 @@ public enum WatchNotificationOpen {
   public static func plan(_ opening: Opening, liveUp: Bool) -> Plan {
     switch opening {
     case .page(let id): return Plan(endsLive: liveUp, path: [.notification(id)], live: nil)
+    case .review(let id): return Plan(endsLive: liveUp, path: [.notification(id), .notificationReview(id)], live: nil)
     case .device(let id, let hub): return Plan(endsLive: liveUp, path: [.notifiedDevice(id, hub: hub)], live: nil)
     case .live(let device, let hub): return Plan(endsLive: liveUp, path: [], live: Plan.Live(device: device, hub: hub))
     case .lookup: return Plan(endsLive: false, path: nil, live: nil)

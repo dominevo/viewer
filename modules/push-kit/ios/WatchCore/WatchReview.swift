@@ -1,0 +1,244 @@
+import Foundation
+
+#if canImport(PushKitCore)
+  import PushKitCore
+#endif
+
+/// The watch's detection review as a value (planning#1499): one object at a time, one tap sends at once. It is the shared
+/// `ReviewState` seen through a small screen; every change returns a new value and the views only draw it. "Saved" is
+/// reached from one place only, the hub's own answer for that object.
+public struct WatchReview: Equatable {
+  /// What a hub call came back with, apart from the transport that made it.
+  public enum Reply: Equatable {
+    case response(status: Int, body: Data)
+    case unpaired
+    case unreachable
+    case oversize
+
+    fileprivate var body: Swift.Result<Data, Problem> {
+      switch self {
+      case .unpaired: return .failure(.unpaired)
+      case .unreachable: return .failure(.unreachable)
+      case .oversize: return .failure(.failed)
+      case .response(let status, let data):
+        return ReviewClient.body(of: LiveGrant.Response(status: status, body: data)).mapError(Problem.init)
+      }
+    }
+  }
+
+  /// Why there is no review to show. Only a cause that may pass is worth asking again.
+  public enum Problem: Error, Equatable, CaseIterable {
+    case expired, credential, noAccess, cameraGone, cameraDisabled, unpaired, unreachable, noPicture, failed, nothing
+
+    public var retries: Bool { self == .unreachable || self == .noPicture || self == .failed }
+
+    init(_ failure: ReviewClient.LoadFailure) {
+      switch failure {
+      case .unauthorized: self = .credential
+      case .gone: self = .expired
+      case .refused("camera-gone"): self = .cameraGone
+      case .refused("camera-disabled"): self = .cameraDisabled
+      case .refused: self = .noAccess
+      case .rejected, .unavailable: self = .failed
+      }
+    }
+  }
+
+  /// Why the last answer is not saved; the object stays on screen with its answers.
+  public enum Trouble: Equatable {
+    case unreachable
+    case notSent
+    /// The hub's own wording when it sent one.
+    case refused(String?)
+  }
+
+  public enum Screen: Equatable {
+    case loading
+    case problem(Problem)
+    /// The object and its answers.
+    case question
+    /// "Something else": which object it is.
+    case other
+    /// The object has an answer: `saved` when this watch's was just taken, false when somebody answered first.
+    case done(saved: Bool)
+  }
+
+  public enum Option: Hashable {
+    case answer(String)
+    case other
+  }
+
+  private enum Stage: Equatable {
+    case loading
+    case problem(Problem)
+    case ready(ReviewState)
+  }
+
+  private static let objectPrefix = "wrong-as:"
+
+  private var stage = Stage.loading
+  private var asksOther = false
+  public private(set) var trouble: Trouble?
+
+  public init() {}
+
+  // MARK: loading
+
+  public static func readSet(_ reply: Reply, reference: String) -> Swift.Result<ReviewSet, Problem> {
+    reply.body.flatMap { ReviewClient.set(from: .success($0), reference: reference).mapError(Problem.init) }
+  }
+
+  /// A frame that is not there is named as such; a refusal keeps its own reason.
+  public static func readFrame(_ reply: Reply) -> Swift.Result<Data, Problem> {
+    reply.body.flatMap { ReviewClient.frame(from: .success($0)).mapError(Problem.init) }
+      .mapError { $0 == .failed ? .noPicture : $0 }
+  }
+
+  /// The set and its picture are in. Without the picture nothing can be answered, so `failed(.noPicture)` instead.
+  public func ready(_ set: ReviewSet) -> WatchReview {
+    guard !set.boxes.isEmpty else { return failed(.nothing) }
+    var next = WatchReview()
+    next.stage = .ready(ReviewState(review: set))
+    return next
+  }
+
+  public func failed(_ problem: Problem) -> WatchReview {
+    var next = WatchReview()
+    next.stage = .problem(problem)
+    return next
+  }
+
+  /// Loading again after a problem that may pass, or nil.
+  public func reloading() -> WatchReview? {
+    guard case .problem(let problem) = stage, problem.retries else { return nil }
+    return WatchReview()
+  }
+
+  // MARK: reading
+
+  public var state: ReviewState? {
+    if case .ready(let state) = stage { return state }
+    return nil
+  }
+
+  public var box: ReviewBox? { state?.selectedBox }
+
+  public var screen: Screen {
+    switch stage {
+    case .loading: return .loading
+    case .problem(let problem): return .problem(problem)
+    case .ready(let state):
+      guard let box = state.selectedBox, state.isAnswered(box.id) else { return asksOther ? .other : .question }
+      if case .saved? = state.results[box.id] { return .done(saved: true) }
+      return .done(saved: false)
+    }
+  }
+
+  /// The notified object first, then the others as the hub listed them.
+  private var order: [ReviewBox] {
+    guard let review = state?.review else { return [] }
+    return [review.subject].compactMap { $0 } + review.boxes.filter { $0.id != review.subject?.id }
+  }
+
+  /// "1 of 2"; nil for a single object.
+  public var position: (index: Int, count: Int)? {
+    let order = order
+    guard order.count > 1, let index = order.firstIndex(where: { $0.id == box?.id }) else { return nil }
+    return (index + 1, order.count)
+  }
+
+  /// The next object with no answer yet, in order and round to the start.
+  public var nextBox: ReviewBox? {
+    let order = order
+    guard let state, let index = order.firstIndex(where: { $0.id == box?.id }) else { return nil }
+    return (order[(index + 1)...] + order[..<index]).first { !state.isAnswered($0.id) }
+  }
+
+  /// The object's answers as the screen lists them: right, nothing there, the other objects behind one button, an
+  /// imprecise box, then anything this build does not know.
+  public var options: [Option] {
+    guard let ids = box?.answers.map(\.id) else { return [] }
+    let known = ["correct", "wrong", "box-off"]
+    var options = ids.filter { $0 == "correct" }.map(Option.answer) + ids.filter { $0 == "wrong" }.map(Option.answer)
+    if !objects.isEmpty { options.append(.other) }
+    options += ids.filter { $0 == "box-off" }.map(Option.answer)
+    return options + ids.filter { !known.contains($0) && !$0.hasPrefix(Self.objectPrefix) }.map(Option.answer)
+  }
+
+  /// The answers that name another object.
+  public var objects: [String] { box?.answers.map(\.id).filter { $0.hasPrefix(Self.objectPrefix) } ?? [] }
+
+  /// The class an "it is something else" answer names.
+  static func objectClass(of answerID: String) -> String? {
+    answerID.hasPrefix(objectPrefix) ? String(answerID.dropFirst(objectPrefix.count)) : nil
+  }
+
+  public var isSending: Bool { state?.sending ?? false }
+
+  /// The answer on its way, for the button that shows it.
+  public var sendingAnswer: String? { isSending ? heldAnswer : nil }
+
+  private var heldAnswer: String? { box.flatMap { state?.choices[$0.id] } }
+
+  // MARK: changes
+
+  public func choosingOther() -> WatchReview {
+    guard screen == .question, !isSending, !objects.isEmpty else { return self }
+    var next = self
+    next.asksOther = true
+    return next
+  }
+
+  public func leavingOther() -> WatchReview {
+    guard !isSending else { return self }
+    var next = self
+    next.asksOther = false
+    return next
+  }
+
+  /// The one tap: what to POST with the state that says so. nil while a send runs (a double tap) and for an object that
+  /// has its answer.
+  public func answering(_ answerID: String) -> (review: WatchReview, answers: [ReviewAnswerChoice])? {
+    guard let started = state?.answering(answerID) else { return nil }
+    var next = self
+    next.stage = .ready(started.state)
+    next.trouble = nil
+    return (next, started.answers)
+  }
+
+  /// The same answer again after a send that did not arrive. The first answer stands at the hub, so a repeat is safe.
+  public func resending() -> (review: WatchReview, answers: [ReviewAnswerChoice])? {
+    guard trouble == .unreachable || trouble == .notSent else { return nil }
+    return heldAnswer.flatMap { answering($0) }
+  }
+
+  public func finishing(_ reply: Reply) -> WatchReview {
+    guard let state, state.sending, let boxID = state.selectedBoxID else { return self }
+    if case .failure(let problem) = reply.body, !problem.retries { return failed(problem) }
+    let finished = state.finishing(Self.outcome(reply))
+    var next = self
+    next.stage = .ready(finished)
+    next.asksOther = false
+    if case .refused(let text)? = finished.results[boxID] {
+      next.trouble = .refused(text)
+    } else if finished.notSent {
+      next.trouble = reply == .unreachable ? .unreachable : .notSent
+    }
+    return next
+  }
+
+  /// The next object with no answer, or the same value when none is left.
+  public func next() -> WatchReview {
+    guard let state, !state.sending, let target = nextBox else { return self }
+    var next = self
+    next.stage = .ready(state.selecting(target.id))
+    next.asksOther = false
+    next.trouble = nil
+    return next
+  }
+
+  private static func outcome(_ reply: Reply) -> ReviewSendOutcome {
+    guard case .response(let status, let data) = reply else { return .notSent }
+    return ReviewClient.outcome(from: ReviewClient.body(of: LiveGrant.Response(status: status, body: data)))
+  }
+}

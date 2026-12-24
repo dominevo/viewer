@@ -47,6 +47,8 @@ final class LongLookModel: ObservableObject {
   /// False on the page, which draws no linked-device rows and so asks the hub for none.
   var wantsRows = true
   @Published private(set) var missed = false
+  /// The push carried a detection review.
+  @Published private(set) var offersReview = false
   /// What the hub said about the delivery; `asleep` decides what the Live tile offers before any tap.
   private(set) var delivery = DeliveryFacts.unknown
   /// The Live tile's session and the camera's talk, present only when the payload carried a live grant and a camera was
@@ -107,6 +109,7 @@ final class LongLookModel: ObservableObject {
     self.delivery = delivery
     requestId = snapshot.requestId
     userInfo = snapshot.userInfo
+    offersReview = WatchNotificationOpen.offersReview(userInfo: snapshot.userInfo)
     hub = WatchHub.shared.resolvedTarget(forBase: snapshot.userInfo[PushKitUserInfo.hub] as? String)
     let model = WatchLongLook.model(userInfo: snapshot.userInfo)
     tiles = model
@@ -186,6 +189,13 @@ final class LongLookModel: ObservableObject {
       listen?.sceneEnded()
       live?.stop()
     }
+  }
+
+  /// Another page is over this one and Back returns here: the streams stop, the stills keep loading.
+  func covered() {
+    live?.stop()
+    listen?.sceneEnded()
+    talk?.sceneEnded()
   }
 
   func sceneEnded() {

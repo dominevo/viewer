@@ -17,8 +17,9 @@ struct LongLookView: View {
   }
 }
 
-/// The two full-width buttons under the media: "Open device" (only when the notification names a device) and, in the
-/// long look, "Open notification". Both only ask the host to open the app; nothing runs.
+/// The full-width buttons under the media: "Open device" (only when the notification names a device), "Review" (only when
+/// the push carries a review) and, in the long look, "Open notification". They only ask the host to open the app; nothing
+/// runs.
 struct NotificationOpenButtons: View {
   @ObservedObject var model: LongLookModel
   let offersNotification: Bool
@@ -28,6 +29,11 @@ struct NotificationOpenButtons: View {
       if WatchNotificationOpen.offersDevice(deviceId: model.deviceId) {
         button(WatchText.text(.openDevice), glyph: "external-link", fill: WatchPalette.primaryFill, ink: WatchPalette.primaryOn) {
           model.requestOpen(.device)
+        }
+      }
+      if model.offersReview {
+        button(ReviewText.text(.title), glyph: "scan-search", fill: WatchPalette.neutralFill, ink: WatchPalette.neutralOn) {
+          model.requestOpen(.review)
         }
       }
       if offersNotification {
