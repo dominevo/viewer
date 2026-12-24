@@ -70,10 +70,11 @@ final class WatchTilesTests: XCTestCase {
     XCTAssertEqual(WatchTilePalette.color(of: .danger, in: p), p.danger)
     XCTAssertEqual(WatchTilePalette.color(of: .primary, in: p), p.primary)
     XCTAssertEqual(WatchTilePalette.color(of: .info, in: p), p.info)
+    XCTAssertEqual(WatchTilePalette.color(of: .heat, in: p), p.heat)
     XCTAssertEqual(WatchTilePalette.color(of: .muted, in: p), p.foregroundMuted)
   }
 
-  func testUnknownToneAndUnknownFieldsAreIgnored() throws {
+  func testUnknownToneWithNoLitAndUnknownFieldsAreIgnored() throws {
     let decoded = try tile(tileJSON(tone: "sparkly", extra: #","futureField":{"a":1},"state":"zzz""#))
     XCTAssertEqual(decoded.tone, .muted)
     XCTAssertEqual(decoded.name, "Porch door")

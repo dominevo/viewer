@@ -18,6 +18,14 @@ describe('the native palette generator', () => {
     expect(expectedSource(palettes)).toContain('foregroundSubtle: PaletteColor(0x78716c)')
   })
 
+  it('carries the heat ink and its fill pair in both modes (planning#1422)', () => {
+    const palettes = readPalettes()
+    const triple = (mode: 'dark' | 'light'): string[] => ['heat', 'heatFill', 'heatOn'].map((token) => palettes[mode].get(token))
+    expect(triple('dark')).toEqual(['#ef6a4a', '#ef6a4a', '#0c0a09'])
+    expect(triple('light')).toEqual(['#c93a17', '#c93a17', '#ffffff'])
+    for (const token of ['heat', 'heatFill', 'heatOn']) expect(expectedSource(palettes)).toContain(`public let ${token}: PaletteColor`)
+  })
+
   it('refuses a token that is missing or not an opaque #rrggbb', () => {
     const source = "const dark: ColorTokens = {\n  background: '#0c0a09',\n  scrim: '#00000099',\n}\nconst light: ColorTokens = {\n}\n"
     expect([...readMode(source, 'dark').keys()]).toEqual(['background'])

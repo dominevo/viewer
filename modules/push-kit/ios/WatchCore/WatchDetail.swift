@@ -248,8 +248,6 @@ extension WatchTilesWire {
     return request
   }
 
-  private static func tone(_ value: Any?) -> WatchTileTone { WatchTileTone.decode(value) }
-
   private static func icon(_ value: Any?) -> String? {
     guard let key = value as? String, !key.isEmpty else { return nil }
     return key
@@ -284,11 +282,12 @@ extension WatchTilesWire {
     }
   }
 
-  private static func decodeRow(_ value: Any?) -> WatchDetailRow? {
+  /// `lit`: the tile's own; a pill, a fact and a badge carry none, so a tone this build does not know reads by the device's.
+  private static func decodeRow(_ value: Any?, lit: Bool?) -> WatchDetailRow? {
     guard let raw = value as? [String: Any], let id = raw["id"] as? String, !id.isEmpty else { return nil }
     let pills: [WatchDetailPill] = (raw["pills"] as? [Any] ?? []).compactMap { entry in
       guard let pill = entry as? [String: Any], let words = text(pill["text"]) else { return nil }
-      return WatchDetailPill(icon: icon(pill["icon"]), text: words, tone: tone(pill["tone"]))
+      return WatchDetailPill(icon: icon(pill["icon"]), text: words, tone: WatchTileTone.decode(pill["tone"], lit: lit))
     }
     return WatchDetailRow(
       id: id, icon: icon(raw["icon"]) ?? "circle", label: text(raw["label"]), status: text(raw["status"]), pills: pills,
@@ -299,15 +298,18 @@ extension WatchTilesWire {
     guard let raw = value as? [String: Any], let tile = decodeTile(raw["tile"]) else { return nil }
     let facts: [WatchDetailFact] = (raw["facts"] as? [Any] ?? []).compactMap { entry in
       guard let fact = entry as? [String: Any], let id = fact["id"] as? String, let words = text(fact["text"]) else { return nil }
-      return WatchDetailFact(id: id, icon: icon(fact["icon"]), text: words, tone: tone(fact["tone"]))
+      return WatchDetailFact(id: id, icon: icon(fact["icon"]), text: words, tone: WatchTileTone.decode(fact["tone"], lit: tile.lit))
     }
     let badges: [WatchDetailBadge] = (raw["badges"] as? [Any] ?? []).compactMap { entry in
       guard let badge = entry as? [String: Any], let id = badge["id"] as? String, let key = icon(badge["icon"]),
         let words = text(badge["label"])
       else { return nil }
-      return WatchDetailBadge(id: id, icon: key, tone: tone(badge["tone"]), value: double(badge["value"]), label: words)
+      return WatchDetailBadge(
+        id: id, icon: key, tone: WatchTileTone.decode(badge["tone"], lit: tile.lit), value: double(badge["value"]), label: words)
     }
-    return WatchDetail(tile: tile, facts: facts, badges: badges, rows: (raw["rows"] as? [Any] ?? []).compactMap(decodeRow))
+    return WatchDetail(
+      tile: tile, facts: facts, badges: badges,
+      rows: (raw["rows"] as? [Any] ?? []).compactMap { decodeRow($0, lit: tile.lit) })
   }
 
   /// `getDetail`'s answer. A null (the device is not readable by this credential) is `missing`; a 401 on the controls

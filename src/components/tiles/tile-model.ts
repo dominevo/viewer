@@ -25,9 +25,10 @@ export const TILE_PRESSED_OPACITY = 0.85
 
 export type TileColors = Pick<
   ColorTokens,
-  | 'foregroundMuted' | 'foregroundSubtle' | 'success' | 'warning' | 'danger' | 'info' | 'primary'
+  | 'foregroundMuted' | 'foregroundSubtle' | 'success' | 'warning' | 'danger' | 'info' | 'primary' | 'heat'
   | 'successFill' | 'successOn' | 'warningFill' | 'warningOn' | 'dangerFill' | 'dangerOn'
   | 'infoFill' | 'infoOn' | 'primaryFill' | 'primaryOn' | 'neutralFill' | 'neutralOn'
+  | 'heatFill' | 'heatOn'
 >
 
 export interface GlyphPaint {
@@ -52,6 +53,7 @@ function tonePalette(colors: TileColors, tone: TileTone): TonePalette {
     case 'danger': return { fill: colors.dangerFill, on: colors.dangerOn, ink: colors.danger }
     case 'info': return { fill: colors.infoFill, on: colors.infoOn, ink: colors.info }
     case 'primary': return { fill: colors.primaryFill, on: colors.primaryOn, ink: colors.primary }
+    case 'heat': return { fill: colors.heatFill, on: colors.heatOn, ink: colors.heat }
     case 'muted': return { fill: colors.neutralFill, on: colors.neutralOn, ink: colors.foregroundMuted }
   }
 }

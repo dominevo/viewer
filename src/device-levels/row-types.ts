@@ -3,9 +3,9 @@
  * All of them come from the hub's own contract; nothing here names a device kind.
  */
 import type { DeviceTile, TileConfirm, WidgetCommand, WidgetControl, WidgetDesign } from '@dominevo/types/client'
-import type { HeroTone } from '@dominevo/types'
 
 import type { CapOutput } from '../data/cap-types.js'
+import type { DeviceTone } from '../hero/device-tone.js'
 
 export type ReadValueResult = CapOutput<'deviceTiles', 'readValues'>['items'][number]
 
@@ -68,7 +68,7 @@ export interface StepperView {
 
 export interface RowView {
   readonly iconKey: string
-  readonly tone: HeroTone
+  readonly tone: DeviceTone
   readonly lit: boolean
   readonly name: string
   readonly state: readonly StatePart[]

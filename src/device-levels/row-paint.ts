@@ -1,6 +1,5 @@
 /** The Row's icon tile colours: lit while the device is on, the tone's colour otherwise. */
-import type { HeroTone } from '@dominevo/types'
-
+import type { DeviceTone } from '../hero/device-tone.js'
 import { toneColor } from '../hero/hero-view.js'
 import type { ColorTokens } from '../theme/tokens.js'
 
@@ -9,7 +8,7 @@ export interface TilePaint {
   readonly foreground: string
 }
 
-function litPaint(tone: HeroTone, colors: ColorTokens): TilePaint | null {
+function litPaint(tone: DeviceTone, colors: ColorTokens): TilePaint | null {
   switch (tone) {
     case 'success':
       return { background: colors.successFill, foreground: colors.successOn }
@@ -21,12 +20,14 @@ function litPaint(tone: HeroTone, colors: ColorTokens): TilePaint | null {
       return { background: colors.infoFill, foreground: colors.infoOn }
     case 'primary':
       return { background: colors.primaryFill, foreground: colors.primaryOn }
+    case 'heat':
+      return { background: colors.heatFill, foreground: colors.heatOn }
     case 'muted':
       return null
   }
 }
 
-export function tilePaint(input: { readonly tone: HeroTone; readonly lit: boolean; readonly offline: boolean }, colors: ColorTokens): TilePaint {
+export function tilePaint(input: { readonly tone: DeviceTone; readonly lit: boolean; readonly offline: boolean }, colors: ColorTokens): TilePaint {
   if (input.offline) return { background: colors.surfaceHover, foreground: colors.foregroundDisabled }
   const lit = input.lit ? litPaint(input.tone, colors) : null
   return lit ?? { background: colors.surfaceHover, foreground: toneColor(input.tone, colors) }

@@ -5,7 +5,7 @@
  * these props, and the components only draw them.
  */
 
-export type TileTone = 'success' | 'warning' | 'danger' | 'info' | 'primary' | 'muted'
+export type TileTone = 'success' | 'warning' | 'danger' | 'info' | 'primary' | 'heat' | 'muted'
 export type TileFill = 'solid' | 'outline' | 'dashed'
 export type TileBadge = 'lock' | 'alert'
 

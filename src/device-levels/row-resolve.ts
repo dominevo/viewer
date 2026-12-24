@@ -4,6 +4,7 @@
  */
 import { LEVEL_ACTION_ICONS, LEVEL_FALLBACK_ICON, type DeviceTile, type WidgetCommand, type WidgetControl } from '@dominevo/types/client'
 
+import { tileTone } from '../hero/device-tone.js'
 import type { ActionEffect, ActionView, LevelRowData, ReadValueResult, RowView, StatePart, StepperView } from './row-types.js'
 import type { ActionSpec, RowSpec } from './row-spec.js'
 import { numberText, stepTargets } from './row-steps.js'
@@ -243,7 +244,7 @@ export function resolveRow(spec: RowSpec, data: LevelRowData, name: string | nul
   const { actions, stepper } = units ?? design
   return {
     iconKey: tile.icon,
-    tone: tile.tone,
+    tone: tileTone(tile),
     lit: tile.state === 'on',
     name: name ?? data.design.name,
     state: stateParts(strip, data),

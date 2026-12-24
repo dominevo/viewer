@@ -14,13 +14,14 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { Pressable } from 'react-native'
 import { useTranslation } from 'react-i18next'
-import type { HeroRowModel, HeroTone } from '@dominevo/types'
+import type { HeroRowModel } from '@dominevo/types'
 import {
   useCoverStatus, useLockStatus, useSwitchStatus, useCapMutator,
 } from '../data/use-accessory-controls.js'
 import { useCanActuate } from '../hooks/use-user-scope.js'
 import { hapticAction, hapticTap } from '../lib/haptics.js'
 import type { AccessoryControlKind } from '../components/camera/accessory-controls/control-registry.js'
+import type { DeviceTone } from './device-tone.js'
 import { controlView, type ControlView } from './hero-view.js'
 import { HeroSceneTile } from './HeroSceneTile.js'
 import { useRowArm } from './row-arm.js'
@@ -40,7 +41,7 @@ export interface QuickActionTileProps {
   readonly model?: HeroRowModel | null
   readonly icon: string
   /** The tone the icon wears when active, and before its state is read. */
-  readonly tone: HeroTone
+  readonly tone: DeviceTone
   /** The hub's own verdict that the icon rests muted (offline or unknown). */
   readonly muted?: boolean
   readonly testID?: string

@@ -321,6 +321,7 @@ extension PaletteRole {
     case "danger": return .danger
     case "info": return .info
     case "primary": return .primary
+    case "heat": return .heat
     case "live": return .live
     case "favourite": return .favourite
     default: return nil
@@ -335,6 +336,7 @@ extension PaletteRole {
     case .danger: return .danger
     case .info: return .info
     case .primary: return .primary
+    case .heat: return .heat
     case .live: return .live
     case .favourite: return .favourite
     }

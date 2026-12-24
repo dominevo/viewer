@@ -1,10 +1,16 @@
 import Foundation
 
-/// How a device reads, the hub's `HeroTone`. An unknown tone is muted.
+/// How a device reads, the hub's `HeroTone`.
 public enum GlyphTone: String, Equatable {
-  case success, warning, danger, primary, info, muted
+  case success, warning, danger, primary, info, heat, muted
 
-  public static func decode(_ raw: Any?) -> GlyphTone { (raw as? String).flatMap(GlyphTone.init(rawValue:)) ?? .muted }
+  /// The hub's word as a tone (planning#1422). A word this build does not know is `primary` on a lit tile and `muted` on any
+  /// other, so a running device never looks off; no word at all is muted. `lit` is the hub's own verdict on the tile the word
+  /// belongs to, nil when it said nothing. The app has the same rule in `src/hero/device-tone.ts`.
+  public static func decode(_ raw: Any?, lit: Bool?) -> GlyphTone {
+    guard let word = raw as? String, !word.isEmpty else { return .muted }
+    return GlyphTone(rawValue: word) ?? (lit == true ? .primary : .muted)
+  }
 
   /// The tone a category role is drawn in (`live` reads as the info pair, `favourite` as the danger pair, exactly like
   /// `PaletteRole.fillPair`).
@@ -15,6 +21,7 @@ public enum GlyphTone: String, Equatable {
     case .danger, .favourite: self = .danger
     case .info, .live: self = .info
     case .primary: self = .primary
+    case .heat: self = .heat
     }
   }
 
@@ -26,6 +33,7 @@ public enum GlyphTone: String, Equatable {
     case .danger: return palette.danger
     case .primary: return palette.primary
     case .info: return palette.info
+    case .heat: return palette.heat
     case .muted: return palette.foregroundMuted
     }
   }
@@ -38,6 +46,7 @@ public enum GlyphTone: String, Equatable {
     case .danger: return (palette.dangerFill, palette.dangerOn)
     case .primary: return (palette.primaryFill, palette.primaryOn)
     case .info: return (palette.infoFill, palette.infoOn)
+    case .heat: return (palette.heatFill, palette.heatOn)
     case .muted: return (palette.surface, palette.foregroundMuted)
     }
   }

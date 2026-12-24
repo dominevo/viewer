@@ -21,7 +21,7 @@ public enum WatchTilePalette {
     if tile.state == GlyphRule.unknownState || tile.state == GlyphRule.offlineState { return .info }
     switch tile.tone {
     case .danger, .warning: return .danger
-    case .success, .primary, .info, .muted: return .success
+    case .success, .primary, .info, .heat, .muted: return .success
     }
   }
 }

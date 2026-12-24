@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next'
 
 import { CatalogIcon } from '../components/CatalogIcon.js'
 import { SkeletonBox } from '../components/ui/SkeletonBox.js'
+import { tileTone } from '../hero/device-tone.js'
 import { toneColor } from '../hero/hero-view.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { RADIUS, SPACING, TYPOGRAPHY } from '../theme/tokens.js'
@@ -51,7 +52,7 @@ export function TilePreview({ read, name, others }: TilePreviewProps): React.JSX
   return (
     <View style={[styles.tile, { backgroundColor: colors.surface, borderColor: colors.border }]} pointerEvents="none" testID="tile-preview">
       <View style={styles.head}>
-        <CatalogIcon iconKey={tile?.icon} size={ICON_SIZE} color={tile === null ? colors.foregroundMuted : toneColor(tile.tone, colors)} />
+        <CatalogIcon iconKey={tile?.icon} size={ICON_SIZE} color={tile === null ? colors.foregroundMuted : toneColor(tileTone(tile), colors)} />
         <View style={styles.texts}>
           <Text numberOfLines={1} style={[styles.name, { color: colors.foreground }]}>
             {tile?.name ?? name}

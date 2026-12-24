@@ -24,6 +24,9 @@ public struct Palette: Equatable {
   public let info: PaletteColor
   public let infoFill: PaletteColor
   public let infoOn: PaletteColor
+  public let heat: PaletteColor
+  public let heatFill: PaletteColor
+  public let heatOn: PaletteColor
   public let live: PaletteColor
   public let favourite: PaletteColor
   public let onPicture: PaletteColor
@@ -53,6 +56,9 @@ public struct Palette: Equatable {
     info: PaletteColor,
     infoFill: PaletteColor,
     infoOn: PaletteColor,
+    heat: PaletteColor,
+    heatFill: PaletteColor,
+    heatOn: PaletteColor,
     live: PaletteColor,
     favourite: PaletteColor,
     onPicture: PaletteColor,
@@ -81,6 +87,9 @@ public struct Palette: Equatable {
     self.info = info
     self.infoFill = infoFill
     self.infoOn = infoOn
+    self.heat = heat
+    self.heatFill = heatFill
+    self.heatOn = heatOn
     self.live = live
     self.favourite = favourite
     self.onPicture = onPicture
@@ -111,6 +120,9 @@ public struct Palette: Equatable {
     info: PaletteColor(0x60a5fa),
     infoFill: PaletteColor(0x60a5fa),
     infoOn: PaletteColor(0x0c0a09),
+    heat: PaletteColor(0xef6a4a),
+    heatFill: PaletteColor(0xef6a4a),
+    heatOn: PaletteColor(0x0c0a09),
     live: PaletteColor(0x22d3ee),
     favourite: PaletteColor(0xff4d6d),
     onPicture: PaletteColor(0xffffff),
@@ -141,6 +153,9 @@ public struct Palette: Equatable {
     info: PaletteColor(0x2563eb),
     infoFill: PaletteColor(0x2563eb),
     infoOn: PaletteColor(0xffffff),
+    heat: PaletteColor(0xc93a17),
+    heatFill: PaletteColor(0xc93a17),
+    heatOn: PaletteColor(0xffffff),
     live: PaletteColor(0x0891b2),
     favourite: PaletteColor(0xff4d6d),
     onPicture: PaletteColor(0xffffff),

@@ -19,6 +19,7 @@ public enum WidgetTileItems {
     case .danger: return .danger
     case .primary: return .primary
     case .info: return .info
+    case .heat: return .heat
     case .muted: return .muted
     }
   }

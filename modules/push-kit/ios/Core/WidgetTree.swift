@@ -80,7 +80,7 @@ public enum WidgetBackground: String, Codable, Sendable { case surface, accent, 
 /// The palette roles a node may be inked with, and the three inks that come from the data (`accent`: the design's role,
 /// `tone`: the bound tile's tone, `data`: a colour the bound item carries).
 public enum WidgetInk: String, Codable, Sendable {
-  case foreground, muted, subtle, primary, success, warning, danger, info, live, favourite, onPicture
+  case foreground, muted, subtle, primary, success, warning, danger, info, heat, live, favourite, onPicture
   case accent, tone, data
   /// The ink on the calendar's accent circle: white on the primary accent, the role's `on` ink on any other.
   case onAccent
@@ -113,6 +113,7 @@ extension WidgetInk {
     case .warning: return .warning
     case .danger: return .danger
     case .info: return .info
+    case .heat: return .heat
     case .live: return .live
     case .favourite: return .favourite
     default: return nil

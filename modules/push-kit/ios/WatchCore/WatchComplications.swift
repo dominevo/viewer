@@ -133,6 +133,8 @@ public struct WatchDeviceSnapshot: Codable, Equatable {
   public let name: String
   public let stateText: String
   public let value: String?
+  /// The tone as it was READ: a word the hub sent and this build does not know was already settled by the tile's `lit`, so
+  /// this is a word of `WatchTileTone`, except in a file a newer build wrote (`drawnTone`).
   public let tone: WatchTileTone.RawValue
   /// The tile's catalog icon key. A snapshot written before the key existed has none and draws the neutral circle.
   public let icon: String?
@@ -163,6 +165,9 @@ public struct WatchDeviceSnapshot: Codable, Equatable {
       deviceId: id, kind: tile.kind, name: tile.name, stateText: tile.stateText, value: tile.value,
       tone: tile.tone.rawValue, icon: tile.icon, activity: tile.activity, readAt: readAt)
   }
+
+  /// The stored tone as a colour. The file says nothing of `lit`, so a word this build does not know claims nothing: muted.
+  var drawnTone: WatchTileTone { WatchTileTone.decode(tone, lit: nil) }
 
   /// The same facts, ignoring when they were read: what decides whether a complication has to redraw.
   func sameState(as other: WatchDeviceSnapshot) -> Bool {
@@ -445,7 +450,7 @@ public struct WatchComplicationLook: Equatable {
     }
     return WatchComplicationLook(
       icon: WatchTileIcon.key(entry.icon), title: entry.name, stateLine: line(of: entry),
-      tone: WatchTileTone(rawValue: entry.tone) ?? .muted, unknown: false)
+      tone: entry.drawnTone, unknown: false)
   }
 
   private static func unknownLook(title: String?, icon: String?, preferredLanguages: [String]) -> WatchComplicationLook {

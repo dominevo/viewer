@@ -15,11 +15,11 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated'
-import type { HeroTone } from '@dominevo/types'
 import { CatalogIcon } from '../components/CatalogIcon.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { MOTION_EASE } from '../theme/motion.js'
 import { RADIUS, SPACING, withAlpha } from '../theme/tokens.js'
+import type { DeviceTone } from './device-tone.js'
 import { toneColor } from './hero-view.js'
 
 export const SCENE_TILE_MINI = 44
@@ -27,7 +27,7 @@ export const SCENE_TILE_HERO = 120
 
 export interface HeroSceneTileProps {
   readonly icon: string
-  readonly tone: HeroTone
+  readonly tone: DeviceTone
   readonly size?: number
   /** 0..1 — volume, position, progress; drawn as a thin bar at the foot. */
   readonly level?: number | null

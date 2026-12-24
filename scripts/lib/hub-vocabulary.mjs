@@ -21,6 +21,7 @@ export const TONE_TOKENS = {
   warning: { ink: 'warning', fill: 'warningFill', on: 'warningOn' },
   danger: { ink: 'danger', fill: 'dangerFill', on: 'dangerOn' },
   info: { ink: 'info', fill: 'infoFill', on: 'infoOn' },
+  heat: { ink: 'heat', fill: 'heatFill', on: 'heatOn' },
   muted: { ink: 'foregroundMuted', fill: 'neutralFill', on: 'neutralOn' },
 }
 

@@ -270,7 +270,7 @@ final class WatchActivityTests: XCTestCase {
   // MARK: tone and palette
 
   func testTheLookKeepsTheHubToneAndEachToneHasItsOwnPaletteColour() {
-    for tone in ["success", "warning", "danger", "primary", "info", "muted"] {
+    for tone in ["success", "warning", "danger", "primary", "info", "heat", "muted"] {
       XCTAssertEqual(look(WatchTileActivity(running: true, startedAt: now - 1), .since, tone: tone).tone.rawValue, tone)
     }
     let palette = Palette.dark

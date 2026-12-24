@@ -1,6 +1,7 @@
 /**
  * The semantic palette roles of the app (planning#1353): the names the native renderer's `PaletteRole` knows
- * (`modules/push-kit/ios/Core/PaletteCategory.swift`) minus the favourite star, each one a key of `ColorTokens`.
+ * (`modules/push-kit/ios/Core/PaletteCategory.swift`) minus the favourite star and `heat`, which is a device's own tone
+ * and not a colour a person picks. Each one is a key of `ColorTokens`.
  * One list, so the swatch picker, the widget preview and the specs that pin them against the Swift renderer name
  * the same roles.
  */

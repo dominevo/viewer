@@ -19,6 +19,8 @@ export interface ColorTokens {
   warning: string
   danger: string
   info: string
+  /** A climate unit that is heating (planning#1422): between the accent and the alarm red, never either of them. */
+  heat: string
   /** Filled status chip: opaque background (`*Fill`) and the text put ON it (`*On`), >= 4.5:1. */
   successFill: string
   successOn: string
@@ -28,6 +30,8 @@ export interface ColorTokens {
   dangerOn: string
   infoFill: string
   infoOn: string
+  heatFill: string
+  heatOn: string
   primaryFill: string
   primaryOn: string
   neutralFill: string
@@ -88,6 +92,7 @@ const dark: ColorTokens = {
   warning: '#fbbf24',
   danger: '#f87171',
   info: '#60a5fa',
+  heat: '#ef6a4a',
   successFill: '#4ade80',
   successOn: '#0c0a09',
   warningFill: '#fbbf24',
@@ -96,6 +101,8 @@ const dark: ColorTokens = {
   dangerOn: '#0c0a09',
   infoFill: '#60a5fa',
   infoOn: '#0c0a09',
+  heatFill: '#ef6a4a',
+  heatOn: '#0c0a09',
   primaryFill: '#f59e42',
   primaryOn: '#0c0a09',
   neutralFill: '#44403c',
@@ -141,6 +148,7 @@ const light: ColorTokens = {
   warning: '#d97706',
   danger: '#dc2626',
   info: '#2563eb',
+  heat: '#c93a17',
   successFill: '#15803d',
   successOn: '#ffffff',
   warningFill: '#b45309',
@@ -149,6 +157,8 @@ const light: ColorTokens = {
   dangerOn: '#ffffff',
   infoFill: '#2563eb',
   infoOn: '#ffffff',
+  heatFill: '#c93a17',
+  heatOn: '#ffffff',
   primaryFill: '#c2410c',
   primaryOn: '#ffffff',
   neutralFill: '#57534e',

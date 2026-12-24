@@ -13,8 +13,8 @@ import Foundation
 
 // MARK: Tile
 
-/// How a tile reads, the hub's `HeroTone`; an unknown tone is muted. Defined in `Core` beside the glyph rule both the
-/// watch and the phone's notification extension draw from.
+/// How a tile reads, the hub's `HeroTone`; an unknown tone follows the tile's `lit` (`GlyphTone.decode`). Defined in `Core`
+/// beside the glyph rule both the watch and the phone's notification extension draw from.
 public typealias WatchTileTone = GlyphTone
 
 /// The hub's `TileAnimation`: what a tile's glyph does while the device runs. An unknown value is none.
@@ -660,7 +660,7 @@ public enum WatchTilesWire {
     }
     return WatchTile(
       ref: ref, authority: authority, kind: raw["kind"] as? String ?? "generic", name: name, stateText: stateText,
-      value: text(raw["value"]).flatMap { $0.isEmpty ? nil : $0 }, tone: WatchTileTone.decode(raw["tone"]),
+      value: text(raw["value"]).flatMap { $0.isEmpty ? nil : $0 }, tone: WatchTileTone.decode(raw["tone"], lit: raw["lit"] as? Bool),
       // A guard the hub forgot is the safe reading.
       guarded: raw["guarded"] as? Bool ?? true, primary: action(raw["primary"]),
       primaryGated: raw["primaryGated"] as? Bool ?? false,

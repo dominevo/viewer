@@ -12,9 +12,10 @@
  * this, each device type drew its own: a switch a pill, a media player a text
  * label ("Acceso"), a climate control a filled "Spento" pill that read as active.
  */
-import type { HeroAction, HeroControl, HeroFact, HeroRowModel, HeroText, HeroTone } from '@dominevo/types'
+import type { HeroAction, HeroControl, HeroFact, HeroRowModel, HeroText } from '@dominevo/types'
 import { isNotReported } from '@dominevo/types/client'
 import type { ColorTokens } from '../theme/tokens.js'
+import { rowTone, type DeviceTone } from './device-tone.js'
 import { DEFAULT_APP_LOCALE, appLocaleOf, type AppLocale } from '../../shared/app-locales.js'
 
 export type HeroLocale = AppLocale
@@ -40,8 +41,8 @@ export function statusLineText(parts: readonly HeroText[], locale: HeroLocale): 
     .join(' · ')
 }
 
-/** The theme colour a model tone is drawn with. */
-export function toneColor(tone: HeroTone, colors: ColorTokens): string {
+/** The theme colour a device tone is drawn with; the hub's word becomes one through `device-tone`. */
+export function toneColor(tone: DeviceTone, colors: ColorTokens): string {
   switch (tone) {
     case 'success':
       return colors.success
@@ -53,6 +54,8 @@ export function toneColor(tone: HeroTone, colors: ColorTokens): string {
       return colors.primary
     case 'info':
       return colors.info
+    case 'heat':
+      return colors.heat
     case 'muted':
       return colors.foregroundSubtle
   }
@@ -217,14 +220,15 @@ export interface RowView {
   readonly name: string
   readonly status: string
   readonly icon: string
-  readonly tone: HeroTone
+  readonly tone: DeviceTone
   readonly muted: boolean
   readonly control: ControlView | null
-  readonly trailing: { readonly text: string; readonly icon: string | null; readonly tone: HeroTone } | null
+  readonly trailing: { readonly text: string; readonly icon: string | null; readonly tone: DeviceTone } | null
 }
 
-function trailingView(fact: HeroFact | null, locale: HeroLocale): RowView['trailing'] {
-  return fact === null || isNotReported(fact.text) ? null : { text: heroText(fact.text, locale), icon: fact.icon, tone: fact.tone }
+function trailingView(fact: HeroFact | null, state: HeroRowModel['state'], locale: HeroLocale): RowView['trailing'] {
+  if (fact === null || isNotReported(fact.text)) return null
+  return { text: heroText(fact.text, locale), icon: fact.icon, tone: rowTone(fact.tone, state) }
 }
 
 /** A row model reduced to what the row draws. `offline` and `unknown` states are muted, never accented. */
@@ -234,10 +238,10 @@ export function rowView(model: HeroRowModel, locale: HeroLocale): RowView {
     name: model.name,
     status: statusLineText(model.statusLine, locale),
     icon: model.look.icon,
-    tone: model.look.tone,
+    tone: rowTone(model.look.tone, model.state),
     muted: model.state === 'offline',
     control: model.primary === null ? null : controlView(model.primary),
-    trailing: trailingView(model.trailing, locale),
+    trailing: trailingView(model.trailing, model.state, locale),
   }
 }
 

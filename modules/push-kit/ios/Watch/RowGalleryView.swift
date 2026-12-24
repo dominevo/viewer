@@ -161,7 +161,7 @@
       case 106: return make(106, kind: "cover", name: "Bedroom shutter", text: "Opening", state: "moving", tone: .info, icon: "blinds", primary: action("stop", "Stop"), animation: .spin, value: nil, secondary: [.position(value: 40, canStop: true)])
       case 107:
         return make(
-          107, kind: "climate", name: "Hallway thermostat", text: "Heating", state: "heat", tone: .warning, icon: "thermometer",
+          107, kind: "climate", name: "Hallway thermostat", text: "Heating", state: "heat", tone: .heat, icon: "thermometer",
           primary: action("turnOff", "Turn off"), value: "21°",
           secondary: [
             .modes(current: "heat", options: [WatchTileModeOption(value: "heat", label: "Heat"), WatchTileModeOption(value: "cool", label: "Cool")]),

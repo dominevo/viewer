@@ -11,6 +11,12 @@ describe('resolveGlyphPaint', () => {
     expect(resolveGlyphPaint(c, 'success', 'solid')).toMatchObject({ background: c.successFill, iconColor: c.successOn, borderWidth: 0 })
     expect(resolveGlyphPaint(c, 'muted', 'solid')).toMatchObject({ background: c.neutralFill, iconColor: c.neutralOn })
   })
+  it('paints heat in its own fill and ink, in both themes', () => {
+    for (const colors of [THEME.dark, THEME.light]) {
+      expect(resolveGlyphPaint(colors, 'heat', 'solid')).toMatchObject({ background: colors.heatFill, iconColor: colors.heatOn })
+      expect(resolveGlyphPaint(colors, 'heat', 'outline')).toMatchObject({ borderColor: colors.heat, iconColor: colors.heat })
+    }
+  })
   it('paints an outline glyph as a tone ring, no fill; muted rings stay subtle', () => {
     const warn = resolveGlyphPaint(c, 'warning', 'outline')
     expect(warn).toMatchObject({ background: 'transparent', borderColor: c.warning, iconColor: c.warning, borderStyle: 'solid' })

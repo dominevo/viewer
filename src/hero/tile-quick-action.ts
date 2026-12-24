@@ -15,8 +15,8 @@
  *
  * A read-only session never gets an action (`canActuate`).
  */
-import type { HeroTone } from '@dominevo/types'
 import type { AccessoryControlKind } from '../components/camera/accessory-controls/control-registry.js'
+import type { DeviceTone } from './device-tone.js'
 
 export type TileQuickKind = 'switch' | 'cover' | 'lock' | 'hero-power' | 'none'
 
@@ -128,13 +128,13 @@ export interface TileTintInput {
   /** The last send failed. */
   readonly failed: boolean
   /** The tone the hub (or the row) gives the icon when active. */
-  readonly activeTone: HeroTone
+  readonly activeTone: DeviceTone
   /** The tone the icon wears before the state is read (the hub's own look). */
-  readonly restingTone: HeroTone
+  readonly restingTone: DeviceTone
 }
 
 export interface TileTint {
-  readonly tone: HeroTone
+  readonly tone: DeviceTone
   /** Offline: drawn with the disabled foreground, not the muted one. */
   readonly disabled: boolean
 }

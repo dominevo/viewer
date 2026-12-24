@@ -12,6 +12,7 @@ import { CatalogIcon } from '../../components/CatalogIcon.js'
 import { SkeletonBox } from '../../components/ui/SkeletonBox.js'
 import { ChevronDown, ChevronUp, Minus, Plus, Square } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
+import { tileTone } from '../../hero/device-tone.js'
 import { toneColor } from '../../hero/hero-view.js'
 import { ICON, RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 import { gridShapeOf, rowsOf, shownName, type GridItem } from './grid-preset-model.js'
@@ -115,7 +116,7 @@ function FilledCell({
       testID={`grid-cell-${cell.slot}`}
     >
       <View style={stacked ? styles.headStacked : styles.head}>
-        <CatalogIcon iconKey={tile?.icon} size={ICON.lg} color={tile === undefined ? colors.foregroundMuted : toneColor(tile.tone, colors)} />
+        <CatalogIcon iconKey={tile?.icon} size={ICON.lg} color={tile === undefined ? colors.foregroundMuted : toneColor(tileTone(tile), colors)} />
         <View style={styles.texts}>
           {waiting && cell.label === undefined ? (
             <SkeletonBox style={styles.nameSkeleton} />

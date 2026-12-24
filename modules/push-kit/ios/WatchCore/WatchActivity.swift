@@ -133,7 +133,7 @@ public struct WatchRunningLook: Equatable {
         icon: icon, title: entry.name, tone: .muted, phase: .unknown, primary: .text(t(.unknown)), endText: nil, progress: nil,
         energyText: nil)
     }
-    let tone = WatchTileTone(rawValue: entry.tone) ?? .muted
+    let tone = entry.drawnTone
     func time(_ at: Double, estimate: Bool = false) -> String {
       (estimate ? "~" : "") + WatchRunningText.clock(at, timeZone: timeZone, preferredLanguages: preferredLanguages)
     }

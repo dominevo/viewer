@@ -569,6 +569,7 @@ struct WidgetDrawView: View {
     case .warning: return .role(.warning)
     case .danger: return .role(.danger)
     case .info: return .role(.info)
+    case .heat: return .role(.heat)
     case .live: return .role(.live)
     case .favourite: return .role(.favourite)
     case .subtle: return .subtle
