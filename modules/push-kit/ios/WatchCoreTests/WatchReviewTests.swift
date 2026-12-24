@@ -199,6 +199,27 @@ final class WatchReviewTests: XCTestCase {
     XCTAssertNil(done.nextBox)
   }
 
+  func testTheReviewIsCompleteWhenTheLastAnswerIsSavedAndNothingIsLeftToAsk() throws {
+    let one = [box("b1", "person")]
+    XCTAssertTrue(try sent(ready(one)).finishing(results("saved")).isComplete)
+    func already(_ answer: String) throws -> WatchReview {
+      try sent(ready(one)).finishing(results("already", more: #","answered":{"answerId":"\#(answer)"}"#))
+    }
+    XCTAssertTrue(try already("correct").isComplete, "the same answer, sent again after a lost reply")
+    XCTAssertFalse(try already("wrong").isComplete, "somebody else's answer stands: it is there to be read")
+    XCTAssertEqual(try already("wrong").screen, .done(saved: false))
+    XCTAssertFalse(try sent(ready(one)).finishing(results("already")).isComplete, "the hub did not say which")
+    XCTAssertFalse(try sent(ready(one)).isComplete, "still on its way")
+    for failed in [WatchReview.Reply.unreachable, reply(500), reply(404), results("refused")] {
+      XCTAssertFalse(try sent(ready(one)).finishing(failed).isComplete)
+    }
+    let first = try sent().finishing(results("saved"))
+    XCTAssertFalse(first.isComplete, "another object still waits for its answer")
+    XCTAssertFalse(first.next().isComplete)
+    XCTAssertTrue(try sent(first.next(), "wrong").finishing(results("saved", box: "b0")).isComplete)
+    XCTAssertFalse(ready([box("b1", "person", answered: ReviewAnswered(answerID: "correct"))]).isComplete, "opened answered: it is read, not sent")
+  }
+
   func testAnObjectAlreadyAnsweredWhenItOpensShowsItsAnswerAndTheNextOne() {
     let review = ready([box("b1", "person", answered: ReviewAnswered(answerID: "correct")), box("b2", "animal")])
     XCTAssertEqual(review.screen, .done(saved: false))
@@ -212,6 +233,7 @@ final class WatchReviewTests: XCTestCase {
     XCTAssertEqual(WatchReviewText.name(of: box("b", "person"), preferredLanguages: italian), "Persona")
     XCTAssertEqual(WatchReviewText.name(of: box("b", "person"), preferredLanguages: ["en"]), "Person")
     XCTAssertEqual(WatchReviewText.name(of: box("b", "person", label: "Alice"), preferredLanguages: italian), "Alice")
+    XCTAssertEqual(WatchReviewText.name(of: box("b", "animal", label: "dog"), preferredLanguages: italian), "Cane", "as on the phone")
     XCTAssertEqual(WatchReviewText.name(of: box("b", "hovercraft"), preferredLanguages: italian), "hovercraft")
     let subject = box("b", "person")
     func answer(_ id: String) -> String { WatchReviewText.answer(id, of: subject, preferredLanguages: italian) }

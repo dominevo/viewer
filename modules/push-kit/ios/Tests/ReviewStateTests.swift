@@ -11,12 +11,9 @@ final class ReviewStateTests: XCTestCase {
 
   // MARK: start
 
-  func testTheSubjectIsSelectedAndTheBarStartsClosed() {
-    let start = state()
-    XCTAssertEqual(start.selectedBoxID, "b1")
-    XCTAssertFalse(start.isOpen)
-    XCTAssertFalse(start.showsList)
-    XCTAssertEqual(start.summaryBox?.id, "b1")
+  func testTheSubjectIsSelected() {
+    XCTAssertEqual(state().selectedBoxID, "b1")
+    XCTAssertEqual(state(subject: "b2").selectedBoxID, "b2")
   }
 
   func testWithoutASubjectTheFirstUnansweredBoxIsSelected() {
@@ -31,24 +28,10 @@ final class ReviewStateTests: XCTestCase {
 
   // MARK: selecting
 
-  func testATapOnTheStartingBoxOpensTheBarWithoutTheList() {
-    let tapped = state().selecting("b1")
-    XCTAssertTrue(tapped.isOpen)
-    XCTAssertFalse(tapped.showsList)
-  }
-
-  func testTheListAppearsOnlyOnceASecondBoxIsTappedAndStays() {
-    let second = state().toggled().selecting("b2")
-    XCTAssertEqual(second.selectedBoxID, "b2")
-    XCTAssertTrue(second.showsList)
-    XCTAssertTrue(second.selecting("b1").showsList)
-    XCTAssertTrue(state().selecting("b2").isOpen, "a box tapped while closed opens the bar on it")
+  func testATapSelectsAnyBoxOfTheSetAndOnlyThose() {
+    XCTAssertEqual(state().selecting("b2").selectedBoxID, "b2")
+    XCTAssertEqual(state().selecting("b2").selecting("b1").selectedBoxID, "b1")
     XCTAssertEqual(state().selecting("nope").selectedBoxID, "b1")
-  }
-
-  func testASingleBoxNeverShowsAList() {
-    let one = ReviewState(review: ReviewFixtures.set([ReviewFixtures.box("b1")], subject: "b1"))
-    XCTAssertFalse(one.selecting("b1").showsList)
   }
 
   // MARK: choosing
@@ -134,14 +117,29 @@ final class ReviewStateTests: XCTestCase {
   func testAnExpiredSetStopsSending() throws {
     let started = try XCTUnwrap(state().selecting("b1").choosing("correct").beginningSend())
     let gone = started.state.finishing(.unavailable)
-    XCTAssertTrue(gone.expired)
+    XCTAssertEqual(gone.ended, .expired)
     XCTAssertFalse(gone.canSend)
   }
 
-  func testARequestTheHubWouldNotTakeSaysNotSavedAndLeavesTheBarUsable() throws {
+  func testARefusedCredentialStopsSendingWithWordsOfItsOwn() throws {
+    let started = try XCTUnwrap(state().selecting("b1").choosing("correct").beginningSend())
+    let denied = started.state.finishing(.credentialRefused)
+    XCTAssertEqual(denied.ended, .credentialRefused)
+    XCTAssertFalse(denied.canSend)
+    XCTAssertEqual(denied.choosing("wrong"), denied)
+    XCTAssertNil(denied.answering("correct"))
+    XCTAssertEqual(ReviewText.ended(.expired, preferredLanguages: ["en"]), "This review is no longer available")
+    XCTAssertEqual(ReviewText.ended(.credentialRefused, preferredLanguages: ["en"]), "Not saved. The hub doesn't let this device answer.")
+    XCTAssertEqual(
+      ReviewText.ended(.credentialRefused, preferredLanguages: ["it"]), "Non salvato. L'hub non permette a questo dispositivo di rispondere.")
+    XCTAssertEqual(ReviewText.text(.notAllowed, preferredLanguages: ["en"]), "Not allowed")
+    XCTAssertEqual(ReviewText.text(.notAllowed, preferredLanguages: ["it"]), "Non consentito")
+  }
+
+  func testARequestTheHubWouldNotTakeSaysNotSavedAndLeavesThePanelUsable() throws {
     let started = try XCTUnwrap(state().selecting("b1").choosing("correct").beginningSend())
     let refused = started.state.finishing(.refused)
-    XCTAssertFalse(refused.expired, "the set is still there")
+    XCTAssertNil(refused.ended, "the set is still there")
     XCTAssertFalse(refused.sending)
     XCTAssertFalse(refused.notSent, "it reached the hub: this is not the network's line")
     XCTAssertEqual(refused.results["b1"], .refused(text: nil))
@@ -165,9 +163,26 @@ final class ReviewStateTests: XCTestCase {
 
 final class ReviewTextTests: XCTestCase {
   func testTheSummaryHasTheClassAndTheScore() {
-    XCTAssertEqual(ReviewText.summary(of: ReviewFixtures.box("b1"), preferredLanguages: ["en"]), "person 87%")
+    XCTAssertEqual(ReviewText.summary(of: ReviewFixtures.box("b1"), preferredLanguages: ["en"]), "Person 87%")
     let unscored = ReviewBox(id: "x", className: "dog", bbox: ReviewBBox(x: 0, y: 0, w: 1, h: 1), answers: [])
-    XCTAssertEqual(ReviewText.summary(of: unscored, preferredLanguages: ["en"]), "dog")
+    XCTAssertEqual(ReviewText.summary(of: unscored, preferredLanguages: ["en"]), "Dog")
+  }
+
+  func testAKnownClassIsSaidInTheReadersLanguageAndAnyOtherLabelAsReceived() {
+    func name(_ className: String, _ label: String? = nil, _ language: String = "it") -> String {
+      let box = ReviewBox(id: "x", className: className, label: label, score: 0.71, bbox: ReviewBBox(x: 0, y: 0, w: 1, h: 1), answers: [])
+      return ReviewText.name(of: box, preferredLanguages: [language])
+    }
+    XCTAssertEqual(name("dog"), "Cane")
+    XCTAssertEqual(name("dog", nil, "en"), "Dog")
+    XCTAssertEqual(name("dog", "Dog"), "Cane", "the class itself, written with a capital")
+    XCTAssertEqual(name("animal", "dog"), "Cane", "the finer class is a class too")
+    XCTAssertEqual(name("person", "Alice"), "Alice")
+    XCTAssertEqual(name("person", "Bear"), "Bear", "a name that happens to be a class is a name")
+    XCTAssertEqual(name("hovercraft"), "hovercraft")
+    let dog = ReviewBox(id: "x", className: "dog", score: 0.71, bbox: ReviewBBox(x: 0, y: 0, w: 1, h: 1), answers: [])
+    XCTAssertEqual(ReviewText.summary(of: dog, preferredLanguages: ["it"]), "Cane 71%")
+    XCTAssertEqual(ReviewText.accessibilityLabel(of: dog, answered: nil, preferredLanguages: ["it"]), "Cane, 71 per cento")
   }
 
   func testTheSendButtonCountsMoreThanOneAnswer() {
@@ -183,10 +198,10 @@ final class ReviewTextTests: XCTestCase {
 
   func testBoxesAreNamedForVoiceOver() {
     let box = ReviewFixtures.box("b1")
-    XCTAssertEqual(ReviewText.accessibilityLabel(of: box, answered: nil, preferredLanguages: ["en"]), "person, 87 percent")
+    XCTAssertEqual(ReviewText.accessibilityLabel(of: box, answered: nil, preferredLanguages: ["en"]), "Person, 87 percent")
     XCTAssertEqual(
       ReviewText.accessibilityLabel(of: box, answered: ReviewAnswered(answerID: "correct", text: "Correct"), preferredLanguages: ["en"]),
-      "person, answered: Correct")
+      "Person, answered: Correct")
   }
 
   func testAnAnswerTheSetDoesNotListIsDrawnByItsTextNeverItsId() {

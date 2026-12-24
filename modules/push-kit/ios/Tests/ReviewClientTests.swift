@@ -139,7 +139,7 @@ final class ReviewClientTests: XCTestCase {
     XCTAssertEqual(submit(500), .notSent)
     XCTAssertEqual(submit(200, "oops"), .notSent)
     XCTAssertEqual(submit(404, #"{"reason":"expired"}"#), .unavailable)
-    XCTAssertEqual(submit(401, #"{"reason":"revoked"}"#), .unavailable)
+    XCTAssertEqual(submit(401, #"{"reason":"scope"}"#), .credentialRefused)
     XCTAssertEqual(submit(403, #"{"reason":"no-access"}"#), .unavailable)
     XCTAssertEqual(submit(409, #"{"reason":"camera-gone"}"#), .unavailable)
     XCTAssertEqual(submit(400, #"{"reason":"failed"}"#), .refused, "a POST the hub would not take is not an expired set")

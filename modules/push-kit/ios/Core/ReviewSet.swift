@@ -71,9 +71,6 @@ public struct ReviewBox: Equatable {
     self.answered = answered
   }
 
-  /// What the box is called on screen: the hub's label when it sent one, else the class.
-  public var title: String { label ?? className }
-
   /// The wording of an answer of this box, when the box lists it.
   public func text(ofAnswer answerID: String) -> String? { answers.first { $0.id == answerID }?.text }
 }
@@ -207,7 +204,7 @@ public enum ReviewSetDecoder {
     var seen = Set<String>()
     let unique = answers.filter { seen.insert($0.id).inserted }.prefix(maxAnswersPerBox)
     let settled = answered(object["answered"])
-    // A box with nothing to tap and nothing already answered is no box: the bar would hide the buttons for nothing.
+    // A box with nothing to tap and nothing already answered is no box: the review would hide the buttons for nothing.
     guard !unique.isEmpty || settled != nil else { return nil }
     return ReviewBox(
       id: id, className: className, label: text(object["label"]), score: number(object["score"]).map(clamp), bbox: bbox,

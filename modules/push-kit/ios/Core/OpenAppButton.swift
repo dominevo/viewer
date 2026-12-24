@@ -89,8 +89,8 @@ public enum ControlsMessage {
   public static func rowHidden(chipCount: Int, message: String?) -> Bool { chipCount == 0 && message == nil }
 }
 
-/// Whether the controls row is on screen. The open review bar takes its place (`setSuppressed`), and what the row was
-/// showing is kept meanwhile, so it comes back as it was when the bar closes: its cells, or its one line alone.
+/// Whether the controls row is on screen. The review panel takes its place (`setSuppressed`), and what the row was
+/// showing is kept meanwhile, so it comes back as it was when the general panel is back: its cells, or its one line alone.
 public struct ControlsRowVisibility: Equatable {
   private var chipCount = 0
   private var message: String?

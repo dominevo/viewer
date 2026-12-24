@@ -1,5 +1,4 @@
 import SwiftUI
-import os
 
 /// The notification's page in the app (planning#1467): the same body as the long look (header, text, pane, strip), the
 /// "Open device" button, then the buttons the watch can run itself under "Actions". Back goes to the app's home. It
@@ -29,13 +28,23 @@ struct NotificationPage: View {
     .onAppear {
       start()
       model.sceneActive()
+      // Muted while the review was over this page.
+      closeIfDone()
     }
+    .onChange(of: actions.closes(liveUp: model.liveUp)) { closeIfDone() }
     .onDisappear {
       // The review is over this page and Back returns here: what it was loading or running goes on.
       if WatchNotificationOpen.isUnderReview(id, path: path) { return model.covered() }
       model.sceneEnded()
       actions.sceneEnded()
     }
+  }
+
+  /// A mute the hub accepted closes the notification.
+  private func closeIfDone() {
+    let rest = WatchNotificationOpen.closingPage(
+      id, path: path, runs: actions.runs, liveUp: model.liveUp, confirming: actions.confirming != nil)
+    if let rest { path = rest }
   }
 
   private func start() {
@@ -46,105 +55,5 @@ struct NotificationPage: View {
     model.onOpen = { link in WatchNotificationInbox.shared.offer(link) }
     model.received(snapshot, missed: missed, delivery: delivery)
     actions.load(userInfo: snapshot.userInfo, missed: missed)
-  }
-}
-
-/// The page's buttons: the typed actions of the notification, each run once at a time with the notification's own
-/// capability against its own hub. A destructive one asks first. Opening the page never runs one.
-@MainActor
-final class NotificationActionsModel: ObservableObject {
-  enum Phase: Equatable { case idle, running, done, failed }
-
-  private let log = Logger(subsystem: "watch", category: "notification-open")
-  @Published private(set) var buttons: [ButtonRecord] = []
-  /// Buttons of the notification that only the phone can run; one muted line says so.
-  @Published private(set) var leftToPhone = 0
-  @Published private(set) var phases: [String: Phase] = [:]
-  @Published var confirming: ButtonRecord?
-  private var userInfo: [AnyHashable: Any] = [:]
-  private var tasks: [String: Task<Void, Never>] = [:]
-
-  func load(userInfo: [AnyHashable: Any], missed: Bool) {
-    self.userInfo = userInfo
-    let split = WatchNotificationOpen.split(
-      ButtonRecord.decode(userInfo: userInfo), missed: missed, hasAccess: PushActionAccess(userInfo: userInfo) != nil)
-    buttons = split.run
-    leftToPhone = split.leftToPhone
-    if split.leftToPhone > 0 { log.notice("notification actions left to the phone: \(split.leftToPhone, privacy: .public)") }
-  }
-
-  func tap(_ button: ButtonRecord) {
-    guard phases[button.identifier] != .running else { return }
-    if button.action.destructive { confirming = button } else { run(button) }
-  }
-
-  func run(_ button: ButtonRecord) {
-    confirming = nil
-    let id = button.identifier
-    phases[id] = .running
-    let userInfo = userInfo
-    tasks[id] = Task { [weak self] in
-      let executor = ActionExecutor(intents: nil, http: URLSessionHTTP(), credentials: nil)
-      let outcome = await executor.execute(
-        button.action, notificationId: ActionExecutor.notificationId(userInfo), tapURL: nil,
-        pushAction: PushActionAccess(userInfo: userInfo))
-      guard let self, !Task.isCancelled else { return }
-      self.tasks[id] = nil
-      if case .completed = outcome { self.phases[id] = .done } else { self.phases[id] = .failed }
-      self.log.notice("notification action finished ok=\(self.phases[id] == .done, privacy: .public)")
-    }
-  }
-
-  func sceneEnded() {
-    tasks.values.forEach { $0.cancel() }
-    tasks = [:]
-  }
-}
-
-private struct NotificationActionsList: View {
-  @ObservedObject var model: NotificationActionsModel
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      if !model.buttons.isEmpty {
-        Text(WatchText.text(.actions)).font(.caption2).foregroundStyle(WatchPalette.muted).padding(.top, 4)
-      }
-      ForEach(model.buttons, id: \.identifier) { button in
-        let phase = model.phases[button.identifier] ?? .idle
-        Button { model.tap(button) } label: {
-          HStack(spacing: 6) {
-            glyph(for: button, phase: phase)
-            Text(button.action.title ?? "").font(.footnote.weight(.semibold)).lineLimit(2)
-          }
-          .foregroundStyle(WatchPalette.neutralOn)
-          .frame(maxWidth: .infinity, minHeight: 40)
-          .background(WatchPalette.neutralFill, in: Capsule())
-          .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .disabled(phase == .running)
-      }
-      if model.leftToPhone > 0 {
-        Text(WatchText.text(.otherActionsOnPhone)).font(.caption2).foregroundStyle(WatchPalette.muted)
-      }
-    }
-    .confirmationDialog(
-      model.confirming?.action.title ?? "",
-      isPresented: Binding(get: { model.confirming != nil }, set: { if !$0 { model.confirming = nil } }),
-      titleVisibility: .visible
-    ) {
-      if let button = model.confirming {
-        Button(button.action.title ?? "", role: .destructive) { model.run(button) }
-      }
-    }
-  }
-
-  @ViewBuilder private func glyph(for button: ButtonRecord, phase: NotificationActionsModel.Phase) -> some View {
-    switch phase {
-    case .running: ProgressView()
-    case .done: CatalogGlyph(key: "check", side: 16).foregroundStyle(WatchPalette.success)
-    case .failed: CatalogGlyph(key: "triangle-alert", side: 16).foregroundStyle(WatchPalette.warning)
-    case .idle: CatalogGlyph(key: WatchNotificationOpen.actionGlyph(for: button.action.type), side: 16)
-    }
   }
 }

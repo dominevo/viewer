@@ -9,6 +9,8 @@ final class MediaStrip: UIScrollView {
     case idle, loading, ready, failed
     /// The hub says the media is gone (404/410): the tile says so and a tap does not retry.
     case gone
+    /// The hub refused this device's credential: the tile says so and a tap does not retry.
+    case denied
   }
 
   static let height: CGFloat = 64
@@ -25,7 +27,7 @@ final class MediaStrip: UIScrollView {
     row.axis = .horizontal
     row.spacing = CGFloat(MediaStripMetrics.spacing)
     row.isLayoutMarginsRelativeArrangement = true
-    row.layoutMargins = UIEdgeInsets(top: 4, left: CGFloat(MediaStripMetrics.margin), bottom: 4, right: CGFloat(MediaStripMetrics.margin))
+    row.layoutMargins = UIEdgeInsets(top: 4, left: CGFloat(PanelMargins.side), bottom: 4, right: CGFloat(PanelMargins.side))
     row.translatesAutoresizingMaskIntoConstraints = false
     addSubview(row)
     NSLayoutConstraint.activate([
@@ -50,21 +52,6 @@ final class MediaStrip: UIScrollView {
       tiles[tile.id] = view
       row.addArrangedSubview(view)
     }
-  }
-
-  /// The review tile in front of the others, which keep their pictures and states.
-  func addReview(_ tile: MediaTile, picture: UIImage?) { insert(tile, at: 0, picture: picture) }
-
-  /// One more tile at `index` of the row; the others keep their pictures and states.
-  func insert(_ tile: MediaTile, at index: Int, picture: UIImage?) {
-    guard tiles[tile.id] == nil else { return }
-    let view = TileView(tile: tile)
-    view.onTap = { [weak self] id, failed in
-      if failed { self?.onRetry?(id) } else { self?.onSelect?(id) }
-    }
-    view.setPicture(picture)
-    tiles[tile.id] = view
-    row.insertArrangedSubview(view, at: min(max(index, 0), row.arrangedSubviews.count))
   }
 
   func setState(_ state: TileState, for id: String) { tiles[id]?.setState(state) }
@@ -101,13 +88,16 @@ private final class TileView: UIControl {
     picture.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     picture.isUserInteractionEnabled = false
     addSubview(picture)
-    if tile.kind == .review {
-      picture.contentMode = .scaleAspectFill
-    }
     if tile.kind == .live || tile.kind == .audio {
       picture.image = UIImage(systemName: tile.kind == .live ? "dot.radiowaves.left.and.right" : "waveform")
       picture.contentMode = .center
       picture.tintColor = .label
+    }
+    if tile.id == MediaTileModel.pictureTileID {
+      // Until the review brings the picture.
+      picture.image = CatalogIconImage.image(for: "image", side: 24)
+      picture.contentMode = .center
+      picture.tintColor = .secondaryLabel
     }
     badge.font = .systemFont(ofSize: 10, weight: .bold)
     badge.textColor = .white
@@ -133,6 +123,11 @@ private final class TileView: UIControl {
     errorLabel.numberOfLines = 2
     errorLabel.isHidden = true
     errorLabel.isUserInteractionEnabled = false
+    if tile.kind == .review {
+      // "Not available" and "Retry" both fit above the badge, in every language.
+      errorLabel.adjustsFontSizeToFitWidth = true
+      errorLabel.minimumScaleFactor = 0.7
+    }
     addSubview(errorLabel)
     spinner.hidesWhenStopped = true
     spinner.isUserInteractionEnabled = false
@@ -150,23 +145,27 @@ private final class TileView: UIControl {
     errorLabel.frame = bounds.insetBy(dx: 4, dy: 4)
     let size = badge.sizeThatFits(CGSize(width: bounds.width, height: 16))
     badge.frame = CGRect(x: 4, y: bounds.height - 18, width: size.width + 8, height: 14)
+    if tile.kind == .review { errorLabel.frame = CGRect(x: 4, y: 4, width: bounds.width - 8, height: badge.frame.minY - 6) }
   }
 
   func setPicture(_ image: UIImage?) {
     guard tile.kind != .live, tile.kind != .audio else { return }
+    picture.contentMode = .scaleAspectFill
     picture.image = image
   }
 
   func setState(_ state: MediaStrip.TileState) {
     failed = state == .failed
     if state == .loading { spinner.startAnimating() } else { spinner.stopAnimating() }
-    errorLabel.isHidden = state != .failed && state != .gone
     switch state {
     case .failed: errorLabel.text = "\(MediaText.text(.unavailable))\n\(MediaText.text(.retry))"
     case .gone: errorLabel.text = MediaText.text(.gone)
-    default: errorLabel.text = nil
+    case .denied: errorLabel.text = ReviewText.text(.notAllowed)
+    case .idle, .loading, .ready: errorLabel.text = nil
     }
-    picture.alpha = state == .failed || state == .gone ? 0.3 : 1
+    errorLabel.isHidden = errorLabel.text == nil
+    picture.alpha = errorLabel.isHidden ? 1 : 0.3
+    accessibilityValue = errorLabel.text
   }
 
   func setSelected(_ selected: Bool) {

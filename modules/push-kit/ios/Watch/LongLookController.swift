@@ -6,8 +6,14 @@ import WatchKit
 /// category keeps its own controller, `ProbeNotificationController`.
 final class LongLookController: WKUserNotificationHostingController<LongLookView> {
   private let model = LongLookModel()
+  private let actions = NotificationActionsModel()
+  /// The system's buttons as they came with the notification, and what was made of them.
+  private var given: [UNNotificationAction] = []
+  private var buttons: WatchLongLookButtons?
 
-  override var body: LongLookView { LongLookView(model: model) }
+  override var body: LongLookView {
+    LongLookView(model: model, actions: actions) { [weak self] in self?.performDismissAction() }
+  }
 
   /// Without this the system forwards every tap in the long look to the app (it opens), and the strip, retry, rows
   /// and Live tile never see it.
@@ -18,9 +24,9 @@ final class LongLookController: WKUserNotificationHostingController<LongLookView
     // The service extension copied the hub's send time and lifetime into `userInfo`; a hub that sends neither leaves
     // the notification "not missed".
     let (delivery, missed) = LongLookModel.facts(of: snapshot)
-    let dropped = WatchLongLook.droppedActionIdentifiers(userInfo: snapshot.userInfo, missed: missed)
-    if !dropped.isEmpty { notificationActions = notificationActions.filter { !dropped.contains($0.identifier) } }
-    Task { @MainActor [model] in
+    let buttons = setButtons(snapshot, missed: missed)
+    Task { @MainActor [model, actions] in
+      actions.load(buttons.durations, userInfo: snapshot.userInfo, delivered: snapshot.requestId)
       // The long look is interactive, so a tap never opens the app by itself: the choice is recorded against this
       // notification, then the system's default action opens the app, whose delegate takes the choice once.
       model.onOpen = { [weak self] link in
@@ -30,6 +36,17 @@ final class LongLookController: WKUserNotificationHostingController<LongLookView
       }
       model.received(snapshot, missed: missed, delivery: delivery)
     }
+  }
+
+  /// Set once per delivery and not touched again: what the person opens in the body never changes the system's list.
+  private func setButtons(_ snapshot: LongLookSnapshot, missed: Bool) -> WatchLongLookButtons {
+    let found = notificationActions
+    let next = WatchLongLookButtons.plan(
+      given: found.map(\.identifier), previous: buttons, request: snapshot.requestId, userInfo: snapshot.userInfo, missed: missed)
+    if next.all == found.map(\.identifier) { given = found }
+    buttons = next
+    if next.shown != found.map(\.identifier) { notificationActions = given.filter { next.shown.contains($0.identifier) } }
+    return next
   }
 
   override func willActivate() {

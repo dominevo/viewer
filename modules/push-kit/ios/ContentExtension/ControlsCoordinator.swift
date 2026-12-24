@@ -53,9 +53,8 @@ final class ControlsCoordinator {
   /// A grant was given and the first list (or its failure) has not been drawn yet: the row's space is held.
   private(set) var isAwaitingFirstAnswer = false
 
-  /// The review bar is open: the row gives its place to it and comes back, as it was, when the bar closes.
+  /// The review panel is shown: the row gives its place to it and comes back, as it was, with the general panel.
   private var visibility = ControlsRowVisibility()
-  var isSuppressed: Bool { visibility.isSuppressed }
 
   func setSuppressed(_ value: Bool) {
     guard visibility.setSuppressed(value) else { return }

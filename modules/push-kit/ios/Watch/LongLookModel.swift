@@ -48,6 +48,8 @@ final class LongLookModel: ObservableObject {
   let content = WatchContentLoader()
   /// False on the page, which draws no linked-device rows and so asks the hub for none.
   var wantsRows = true
+  /// The live view is up full screen over the notification.
+  @Published var liveFullScreen = false
   @Published private(set) var missed = false
   /// The push carried a detection review.
   @Published private(set) var offersReview = false
@@ -81,6 +83,9 @@ final class LongLookModel: ObservableObject {
   private var upgrading: Set<String> = []
 
   var scene: WatchSceneState { WatchLongLook.scene(tiles: tiles.tiles, states: board.states) }
+
+  /// With the tiles gone the pane that holds the sheet is gone too.
+  var liveUp: Bool { liveFullScreen && scene != .noLongerAvailable }
 
   func state(of id: String) -> WatchTileState { board.state(of: id) }
 

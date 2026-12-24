@@ -6187,6 +6187,10 @@
       "gone": "No longer available",
       "retry": "Retry"
     },
+    "mute": {
+      "open": "Mute",
+      "back": "Back"
+    },
     "review": {
       "tile": "Review",
       "title": "Review",
@@ -6195,16 +6199,16 @@
       "send": "Send",
       "sendMany": "Send {{count}} answers",
       "sending": "Sending…",
-      "hint": "Tap another box to correct that one too",
       "notSent": "Not sent. Your choices are kept.",
       "retry": "Try again",
       "saved": "Saved",
       "already": "Already answered",
       "refused": "Not saved",
       "expired": "This review is no longer available",
+      "credentialRefused": "Not saved. The hub doesn't let this device answer.",
+      "notAllowed": "Not allowed",
+      "alreadyAs": "Already answered: {{answer}}",
       "answeredAs": "Answered: {{answer}}",
-      "open": "Open the review",
-      "close": "Close the review",
       "box": "{{name}}, {{score}} percent",
       "boxPlain": "{{name}}",
       "boxAnswered": "{{name}}, answered: {{answer}}",

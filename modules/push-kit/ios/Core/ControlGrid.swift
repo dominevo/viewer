@@ -1,5 +1,17 @@
 import Foundation
 
+/// The edges everything under the picture shares (planning#1499): the header, the strip, and the two panels below it.
+public enum PanelMargins {
+  /// Left and right, and under the last row on the card.
+  public static let side: Double = 14
+  /// Between the strip and the first row.
+  public static let top: Double = 4
+  /// What a panel leaves under its last row: with the room the sizing already keeps under the last part, the side margin.
+  public static let belowLastRow: Double = side - ContentSizing.bottomPadding
+  /// Above and below a panel's rows.
+  public static let vertical: Double = top + belowLastRow
+}
+
 /// The wrapping grid of the control cells under the tile strip: how many columns fit, how tall it gets.
 /// Pure arithmetic, so the extension's height can be computed before any layout pass runs.
 public enum ControlGrid {
@@ -14,8 +26,6 @@ public enum ControlGrid {
   public static func clampedRowHeight(scaled: Double) -> Double {
     min(max(scaled, rowHeight), rowHeight * maxRowScale)
   }
-  public static let horizontalPadding: Double = 14
-  public static let verticalPadding: Double = 4
 
   /// Always two columns: a label gets room for up to three lines instead of a third cell squeezing it to one.
   public static let columnCount = 2
@@ -24,38 +34,65 @@ public enum ControlGrid {
 
   /// Width of one cell: the columns share the usable width after the gaps.
   public static func cellWidth(width: Double, columns: Int) -> Double {
-    let usable = width - 2 * horizontalPadding - columnGap * Double(columns - 1)
+    let usable = width - 2 * PanelMargins.side - columnGap * Double(columns - 1)
     return max(0, usable / Double(columns))
   }
 
   /// The height of each row when a cell's own text may need more than the base row (planning#1382: the whole name is
   /// shown, never cut): a row is as tall as its tallest cell, never below `minimum`. `cellHeights` is in cell order.
-  public static func rowHeights(cellHeights: [Double], width: Double, minimum: Double) -> [Double] {
-    let perRow = columns(width: width)
+  public static func rowHeights(
+    cellHeights: [Double], width: Double, minimum: Double, columns: Int = ControlGrid.columnCount
+  ) -> [Double] {
+    let perRow = columns
     return stride(from: 0, to: cellHeights.count, by: perRow).map { start in
       max(minimum, cellHeights[start..<min(start + perRow, cellHeights.count)].max() ?? minimum)
+    }
+  }
+
+  /// Where each cell goes, in cell order, for rows of the given heights. The device grid and the review panel's objects
+  /// are both laid out by this, which is what keeps their edges and gaps the same.
+  public static func cellFrames(
+    rowHeights: [Double], count: Int, width: Double, columns: Int = ControlGrid.columnCount, top: Double = PanelMargins.top
+  ) -> [ReviewRect] {
+    let cell = cellWidth(width: width, columns: columns)
+    let tops = rowHeights.indices.map { top + rowHeights[..<$0].reduce(0, +) + Double($0) * rowGap }
+    return (0..<count).map { index in
+      ReviewRect(
+        x: PanelMargins.side + Double(index % columns) * (cell + columnGap), y: tops[index / columns], width: cell,
+        height: rowHeights[index / columns])
     }
   }
 
   /// Height of a grid whose rows have the given heights; 0 when there are none.
   public static func height(rowHeights: [Double]) -> Double {
     guard !rowHeights.isEmpty else { return 0 }
-    return rowHeights.reduce(0, +) + Double(rowHeights.count - 1) * rowGap + 2 * verticalPadding
+    return rowHeights.reduce(0, +) + Double(rowHeights.count - 1) * rowGap + PanelMargins.vertical
   }
 
-  /// The line under the cells (or alone, when there are none) is this tall; alone it also keeps the grid's vertical padding.
+  /// One block across the whole of a panel `height` tall, inside its margins: the placeholder of either panel.
+  public static func blockFrame(width: Double, height: Double) -> ReviewRect {
+    ReviewRect(x: PanelMargins.side, y: PanelMargins.top, width: cellWidth(width: width, columns: 1), height: max(0, height - PanelMargins.vertical))
+  }
+
+  /// The line under the cells (or alone, when there are none) is this tall.
   public static let messageLineHeight: Double = 18
 
+  /// What the line adds to the grid: the margin under the last row moves below it.
   public static func messageHeight(shown: Bool, hasCells: Bool) -> Double {
     guard shown else { return 0 }
-    return hasCells ? messageLineHeight : messageLineHeight + 2 * verticalPadding
+    return messageLineHeight + (hasCells ? PanelMargins.top : PanelMargins.vertical)
+  }
+
+  /// Where the line starts, under a grid of `gridHeight` (0 without cells).
+  public static func messageTop(gridHeight: Double) -> Double {
+    gridHeight > 0 ? gridHeight - PanelMargins.belowLastRow + PanelMargins.top : PanelMargins.top
   }
 
   /// Height of the grid for `count` cells; 0 when there are none (the grid is hidden then).
   public static func height(count: Int, width: Double, rowHeight: Double = ControlGrid.rowHeight) -> Double {
     guard count > 0 else { return 0 }
     let rows = (count + columns(width: width) - 1) / columns(width: width)
-    return Double(rows) * rowHeight + Double(rows - 1) * rowGap + 2 * verticalPadding
+    return Double(rows) * rowHeight + Double(rows - 1) * rowGap + PanelMargins.vertical
   }
 }
 

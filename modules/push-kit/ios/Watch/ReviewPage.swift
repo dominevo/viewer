@@ -5,6 +5,7 @@ import SwiftUI
 /// has no navigation bar for the way back and the count.
 struct ReviewPage: View {
   let id: String
+  @Binding var path: [WatchRoute]
   @StateObject private var model = WatchReviewModel()
   @Environment(\.dismiss) private var dismiss
 
@@ -25,6 +26,9 @@ struct ReviewPage: View {
       .onChange(of: model.review.box?.id) { proxy.scrollTo(Self.top, anchor: .top) }
       .onChange(of: model.review.trouble) { _, trouble in
         if trouble != nil { proxy.scrollTo(Self.top, anchor: .top) }
+      }
+      .onChange(of: model.review.isComplete) { _, complete in
+        if let rest = WatchNotificationOpen.closingReview(id, path: path, complete: complete) { path = rest }
       }
     }
     .navigationTitle("")

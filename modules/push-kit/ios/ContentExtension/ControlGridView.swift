@@ -29,10 +29,7 @@ struct RenderedChip: Equatable {
 /// Lit, the tile takes its category's colour (planning#1350); the palette is the shared one in `Core`.
 private final class ControlCell: UIControl {
   private static let glyphSize: CGFloat = 36
-  private static let leadingInset: CGFloat = 10
-  private static let trailingInset: CGFloat = 8
   private static let textGap: CGFloat = 10
-  private static let verticalInset: CGFloat = 8
   /// The category colour over the surface when lit, and at what alpha its border draws.
   private static let litFill = 0.22
   private static let litBorderAlpha: CGFloat = 0.55
@@ -41,13 +38,12 @@ private final class ControlCell: UIControl {
   private let nameLabel = UILabel()
   private let temperatureLabel = UILabel()
   private let actionLabel = UILabel()
-  private static let lineSpacing: CGFloat = 1
 
   override init(frame: CGRect) {
     super.init(frame: frame)
-    layer.cornerRadius = 12
-    layer.borderWidth = 1
-    nameLabel.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: 13, weight: .semibold))
+    layer.cornerRadius = GridCellStyle.cornerRadius
+    layer.borderWidth = GridCellStyle.borderWidth
+    nameLabel.font = GridCellStyle.nameFont
     nameLabel.adjustsFontForContentSizeCategory = true
     nameLabel.textColor = PaletteColors.foreground
     // The whole name, never cut: it wraps within the width left beside the glyph.
@@ -60,25 +56,25 @@ private final class ControlCell: UIControl {
     temperatureLabel.textColor = PaletteColors.foreground
     temperatureLabel.numberOfLines = 0
     temperatureLabel.isHidden = true
-    actionLabel.font = UIFontMetrics(forTextStyle: .caption2).scaledFont(for: .systemFont(ofSize: 11))
+    actionLabel.font = GridCellStyle.lineFont
     actionLabel.adjustsFontForContentSizeCategory = true
     // "Tap again to confirm" and the unlock line are shown whole too; the grid grows its row for them.
     actionLabel.numberOfLines = 0
 
     let texts = UIStackView(arrangedSubviews: [nameLabel, temperatureLabel, actionLabel])
     texts.axis = .vertical
-    texts.spacing = ControlCell.lineSpacing
+    texts.spacing = GridCellStyle.lineSpacing
     texts.isUserInteractionEnabled = false
     for item in [glyph, texts] as [UIView] {
       item.translatesAutoresizingMaskIntoConstraints = false
       addSubview(item)
     }
     NSLayoutConstraint.activate([
-      glyph.leadingAnchor.constraint(equalTo: leadingAnchor, constant: ControlCell.leadingInset),
+      glyph.leadingAnchor.constraint(equalTo: leadingAnchor, constant: GridCellStyle.leadingInset),
       glyph.centerYAnchor.constraint(equalTo: centerYAnchor),
-      texts.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: ControlCell.verticalInset),
+      texts.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: GridCellStyle.verticalInset),
       texts.leadingAnchor.constraint(equalTo: glyph.trailingAnchor, constant: ControlCell.textGap),
-      texts.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -ControlCell.trailingInset),
+      texts.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -GridCellStyle.trailingInset),
       texts.centerYAnchor.constraint(equalTo: centerYAnchor),
     ])
   }
@@ -140,14 +136,14 @@ private final class ControlCell: UIControl {
   /// climate device, the action line), whichever is taller, with a little air above and below. The grid takes the
   /// tallest cell of a row (never below its base row), so the cells of one row are always the same height.
   func requiredHeight(width: CGFloat) -> CGFloat {
-    let textWidth = max(0, width - ControlCell.leadingInset - ControlCell.glyphSize - ControlCell.textGap - ControlCell.trailingInset)
+    let textWidth = max(0, width - GridCellStyle.leadingInset - ControlCell.glyphSize - ControlCell.textGap - GridCellStyle.trailingInset)
     let room = CGSize(width: textWidth, height: .greatestFiniteMagnitude)
     fitTemperature(textWidth: textWidth)
     var text = nameLabel.sizeThatFits(room).height
     for label in [temperatureLabel, actionLabel] where !label.isHidden {
-      text += ControlCell.lineSpacing + label.sizeThatFits(room).height
+      text += GridCellStyle.lineSpacing + label.sizeThatFits(room).height
     }
-    return ceil(max(text, ControlCell.glyphSize) + 2 * ControlCell.verticalInset)
+    return ceil(max(text, ControlCell.glyphSize) + 2 * GridCellStyle.verticalInset)
   }
 
   /// A temperature line a few points wider than the cell is drawn slightly smaller on one line (a range on a narrow
@@ -166,7 +162,7 @@ private final class ControlCell: UIControl {
 
   override func layoutSubviews() {
     fitTemperature(
-      textWidth: max(0, bounds.width - ControlCell.leadingInset - ControlCell.glyphSize - ControlCell.textGap - ControlCell.trailingInset))
+      textWidth: max(0, bounds.width - GridCellStyle.leadingInset - ControlCell.glyphSize - ControlCell.textGap - GridCellStyle.trailingInset))
     super.layoutSubviews()
   }
 
@@ -211,7 +207,7 @@ final class ControlGridView: UIView {
 
   /// A short line under the cells (a refusal); nil clears it.
   func setMessage(_ text: String?) {
-    messageLabel.text = text.map { "  " + $0 }
+    messageLabel.text = text
     messageLabel.isHidden = text == nil
     invalidateIntrinsicContentSize()
     setNeedsLayout()
@@ -231,11 +227,7 @@ final class ControlGridView: UIView {
     setNeedsLayout()
   }
 
-  /// 64 pt at the default text size, scaled with Dynamic Type up to the cap in `ControlGrid`.
-  private var rowHeight: Double {
-    ControlGrid.clampedRowHeight(
-      scaled: Double(UIFontMetrics(forTextStyle: .footnote).scaledValue(for: CGFloat(ControlGrid.rowHeight), compatibleWith: traitCollection)))
-  }
+  private var rowHeight: Double { GridCellStyle.rowHeight(compatibleWith: traitCollection) }
 
   /// One row of chips: the space held for the row while the linked devices are still being listed.
   func reservedHeight(width: CGFloat) -> Double {
@@ -266,26 +258,13 @@ final class ControlGridView: UIView {
 
   override func layoutSubviews() {
     super.layoutSubviews()
-    let width = Double(bounds.width)
-    let columns = ControlGrid.columns(width: width)
-    let cellWidth = CGFloat(ControlGrid.cellWidth(width: width, columns: columns))
-    let heights = measuredRowHeights(width: bounds.width)
-    var rowTop = CGFloat(ControlGrid.verticalPadding)
-    var rowTops: [CGFloat] = []
-    for height in heights {
-      rowTops.append(rowTop)
-      rowTop += CGFloat(height + ControlGrid.rowGap)
-    }
-    for (index, cell) in cells.enumerated() {
-      let row = index / columns, column = index % columns
-      cell.frame = CGRect(
-        x: CGFloat(ControlGrid.horizontalPadding) + CGFloat(column) * (cellWidth + CGFloat(ControlGrid.columnGap)),
-        y: rowTops[row], width: cellWidth, height: CGFloat(heights[row]))
-    }
-    // Alone (no cells) the line keeps the grid's own vertical padding.
-    let top = cells.isEmpty ? CGFloat(ControlGrid.verticalPadding) : gridHeight(width: bounds.width)
+    let frames = ControlGrid.cellFrames(
+      rowHeights: measuredRowHeights(width: bounds.width), count: cells.count, width: Double(bounds.width))
+    for (cell, frame) in zip(cells, frames) { cell.frame = CGRect(frame) }
+    let top = CGFloat(ControlGrid.messageTop(gridHeight: Double(gridHeight(width: bounds.width))))
     messageLabel.frame = CGRect(
-      x: CGFloat(ControlGrid.horizontalPadding) - 4, y: top, width: bounds.width, height: CGFloat(ControlGrid.messageLineHeight))
+      x: CGFloat(PanelMargins.side), y: top,
+      width: CGFloat(ControlGrid.cellWidth(width: Double(bounds.width), columns: 1)), height: CGFloat(ControlGrid.messageLineHeight))
   }
 
   /// Height for the proposed width: the stack and the extension's own sizing both ask here.
@@ -299,5 +278,24 @@ final class ControlGridView: UIView {
   override var intrinsicContentSize: CGSize {
     let width = bounds.width > 0 ? bounds.width : UIScreen.main.bounds.width
     return CGSize(width: UIView.noIntrinsicMetric, height: gridHeight(width: width) + messageHeight)
+  }
+}
+
+/// The neutral block that holds the device controls' place, inside the margins their cells will have.
+final class GridPlaceholderView: UIView {
+  private let block = UIView()
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    block.backgroundColor = GridCellStyle.placeholderFill
+    block.layer.cornerRadius = GridCellStyle.cornerRadius
+    addSubview(block)
+  }
+
+  required init?(coder: NSCoder) { fatalError("not used") }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    block.frame = CGRect(ControlGrid.blockFrame(width: Double(bounds.width), height: Double(bounds.height)))
   }
 }

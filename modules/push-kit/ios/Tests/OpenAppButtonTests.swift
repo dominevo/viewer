@@ -52,7 +52,7 @@ struct ControlsMessageTests {
     #expect(!ControlsMessage.rowHidden(chipCount: 2, message: nil))
   }
 
-  @Test func theRowComesBackAsItWasWhenTheReviewBarCloses() {
+  @Test func theRowComesBackAsItWasWhenTheReviewPanelGoes() {
     var line = ControlsRowVisibility()
     line.holds(chipCount: 0, message: "Controls unavailable")
     #expect(!line.isHidden)
@@ -68,7 +68,7 @@ struct ControlsMessageTests {
     var cells = ControlsRowVisibility()
     cells.setSuppressed(true)
     cells.holds(chipCount: 2, message: nil)
-    #expect(cells.isHidden, "a list that arrives under the open bar waits for it")
+    #expect(cells.isHidden, "a list that arrives under the review panel waits for it")
     cells.setSuppressed(false)
     #expect(!cells.isHidden)
 
@@ -78,10 +78,10 @@ struct ControlsMessageTests {
     #expect(empty.isHidden, "nothing was ever there")
   }
 
-  @Test func aLoneLineKeepsThePaddingAndALineUnderCellsDoesNot() {
+  @Test func aLineKeepsTheMarginUnderItAloneOrUnderCells() {
     #expect(ControlGrid.messageHeight(shown: false, hasCells: true) == 0)
-    #expect(ControlGrid.messageHeight(shown: true, hasCells: true) == 18)
-    #expect(ControlGrid.messageHeight(shown: true, hasCells: false) == 26)
+    #expect(ControlGrid.messageHeight(shown: true, hasCells: true) == 4 + 18, "under the cells' own margin, moved below the line")
+    #expect(ControlGrid.messageHeight(shown: true, hasCells: false) == 4 + 18 + 6)
   }
 }
 

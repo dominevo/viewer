@@ -17,7 +17,7 @@ final class ControlGridTests: XCTestCase {
     let heights = ControlGrid.rowHeights(cellHeights: [40, 120, 64, 70, 200], width: 390, minimum: 64)
     XCTAssertEqual(heights, [120, 70, 200])
     XCTAssertEqual(ControlGrid.rowHeights(cellHeights: [10, 20], width: 390, minimum: 64), [64])
-    XCTAssertEqual(ControlGrid.height(rowHeights: [120, 70, 200]), 390 + 2 * 6 + 8)
+    XCTAssertEqual(ControlGrid.height(rowHeights: [120, 70, 200]), 390 + 2 * 6 + 4 + 6)
     // With every cell within the minimum the measured grid is exactly the fixed one: nothing jumps.
     XCTAssertEqual(
       ControlGrid.height(rowHeights: ControlGrid.rowHeights(cellHeights: [30, 50, 64], width: 390, minimum: 64)),
@@ -27,9 +27,9 @@ final class ControlGridTests: XCTestCase {
 
   func testHeightCountsWrappedRows() {
     XCTAssertEqual(ControlGrid.height(count: 0, width: 390), 0)
-    XCTAssertEqual(ControlGrid.height(count: 2, width: 390), 64 + 8)
-    XCTAssertEqual(ControlGrid.height(count: 3, width: 390), 2 * 64 + 6 + 8, "two columns wrap the third cell")
-    XCTAssertEqual(ControlGrid.height(count: 4, width: 390), 2 * 64 + 6 + 8)
+    XCTAssertEqual(ControlGrid.height(count: 2, width: 390), 64 + 4 + 6)
+    XCTAssertEqual(ControlGrid.height(count: 3, width: 390), 2 * 64 + 6 + 4 + 6, "two columns wrap the third cell")
+    XCTAssertEqual(ControlGrid.height(count: 4, width: 390), 2 * 64 + 6 + 4 + 6)
   }
 
   func testActiveStates() {
@@ -59,7 +59,7 @@ final class ControlGridTests: XCTestCase {
   }
 
   func testRowHeightIsAParameterAndClamped() {
-    XCTAssertEqual(ControlGrid.height(count: 4, width: 390, rowHeight: 70), 2 * 70 + 6 + 8)
+    XCTAssertEqual(ControlGrid.height(count: 4, width: 390, rowHeight: 70), 2 * 70 + 6 + 4 + 6)
     XCTAssertEqual(ControlGrid.clampedRowHeight(scaled: 40), 64)
     XCTAssertEqual(ControlGrid.clampedRowHeight(scaled: 70), 70)
     XCTAssertEqual(ControlGrid.clampedRowHeight(scaled: 200), 64 * 1.6, accuracy: 0.001)
