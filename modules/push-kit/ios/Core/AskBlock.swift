@@ -65,7 +65,7 @@ public enum AskLimits {
 }
 
 /// Reads `ask` strictly: a key the contract does not have, a value of another type, a length over its limit, an empty
-/// or blank prompt, subject, label or choice, a duplicate
+/// or blank text, a duplicate
 /// id, a `correct` that is not one of the choices or a wrong number of end titles is no block at all. The caller then
 /// refuses the whole content (`bad-ask`), so the notification shows title and text rather than half a question.
 public enum AskBlockWire {
@@ -81,7 +81,7 @@ public enum AskBlockWire {
     else { return nil }
     let steps = rawSteps.compactMap(step)
     guard steps.count == rawSteps.count, Set(steps.map(\.id)).count == steps.count else { return nil }
-    let titles = rawTitles.compactMap { text($0, AskLimits.endTitle) }
+    let titles = rawTitles.compactMap { words($0, AskLimits.endTitle) }
     let scored = steps.contains { $0.correct != nil }
     guard titles.count == rawTitles.count, titles.count == (scored ? steps.count + 1 : 1) else { return nil }
     guard let open = optional(end["open"], AskLimits.openLabel) else { return nil }
@@ -134,17 +134,18 @@ public enum AskBlockWire {
   }
 
   /// A text a person must be able to read: within its limit and not empty once the space around it is taken away
-  /// (the hub's schema refuses the same). Used for a prompt, a subject, a button label and a choice.
+  /// (the hub's schema refuses the same). Every text of the block is one: the required ones, and an optional one
+  /// that is sent.
   private static func words(_ raw: Any?, _ limit: Int) -> String? {
     guard let value = text(raw, limit), !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
     return value
   }
 
-  /// An optional text: absent reads as a present answer of nil, present and wrong (null included) as no answer.
+  /// An optional value: absent reads as a present answer of nil, present and wrong (null or blank included) as no answer.
   private struct Absentable { let value: String? }
 
   private static func optional(_ raw: Any?, _ limit: Int) -> Absentable? {
     guard let raw else { return Absentable(value: nil) }
-    return text(raw, limit).map { Absentable(value: $0) }
+    return words(raw, limit).map { Absentable(value: $0) }
   }
 }

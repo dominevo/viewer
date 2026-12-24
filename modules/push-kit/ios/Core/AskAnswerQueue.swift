@@ -49,8 +49,11 @@ public struct AskAnswerQueue {
 
   /// Holds one answer until the hub takes it. True when it is held after the call: written now, or already there (the
   /// first answer of a step stands, here as on the hub). False when it cannot be an answer or the write failed.
+  ///
+  /// With `prune` off this is one small file written whole and nothing else: no folder is listed and no other file is
+  /// read, so a tap may call it where it stands. The bounds are then applied by the next read (`entries`).
   @discardableResult
-  public func enqueue(slot: String, delivery: String, answer: AskAnswer, now: Date = Date()) -> Bool {
+  public func enqueue(slot: String, delivery: String, answer: AskAnswer, now: Date = Date(), prune: Bool = true) -> Bool {
     guard let file = file(slot: slot, delivery: delivery, step: answer.step), answer.isWellFormed else { return false }
     if FileManager.default.fileExists(atPath: file.path) { return true }
     let record: [String: Any] = [
@@ -65,7 +68,7 @@ public struct AskAnswerQueue {
     } catch {
       return false
     }
-    _ = entries(now: now)
+    if prune { _ = entries(now: now) }
     return true
   }
 

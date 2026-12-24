@@ -224,11 +224,13 @@ extension AskAnswerSender {
 /// as it would open fresh, for the view to hold its place. Without a credential the block opens fresh at once and its
 /// answers wait in the queue: the app sends them when it stores a credential for the slot or comes to the foreground.
 ///
-/// Answering: the state is marked at once (a second tap finds the step answered), the answer is written to the queue,
-/// then the queue's answers of THIS delivery are sent. Other deliveries' leftovers go when the block opens, this
+/// Answering: the state is marked at once (a second tap finds the step answered), the answer is written to the queue
+/// before the tap returns, then the queue's answers of THIS delivery are sent. Other deliveries' leftovers go when the block opens, this
 /// delivery first. `already` puts the choice that stands on screen in place of the tapped one.
 ///
-/// The state is touched on the main thread only; the queue's files only on `io`.
+/// The state is touched on the main thread only. The queue's folder is read only on `io`; the one thing done to it on
+/// the main thread is the tap's own file, written whole. A pass belongs to the sender, which keeps itself alive until
+/// it ends: releasing the coordinator skips the marking, never the POST.
 public final class AskCoordinator {
   /// How long the block waits for the hub's state before it opens fresh.
   public static let restoreDeadline: TimeInterval = 1.5
@@ -335,19 +337,18 @@ public final class AskCoordinator {
     guard let made = chosen.answer else { return }
     let moment = now()
     let answer = AskAnswer(step: made.step, choice: made.choice, at: Int64((moment.timeIntervalSince1970 * 1000).rounded()))
-    // Marked before anything is written: the next tap finds the step answered, whatever the disk is doing.
     set(chosen.state)
-    let target = self.target
-    let token = generation.current
-    io { [weak self, queue, sender, log] in
-      if queue?.enqueue(slot: target.slot, delivery: target.delivery, answer: answer, now: moment) == true {
-        self?.send(.delivery(target), shown: target, token: token)
-      } else {
-        // Nowhere to hold it (no container, a failed write): it is still sent, once.
-        log("ask answer not queued", ["delivery": target.delivery])
-        sender.post(slot: target.slot, delivery: target.delivery, answers: [answer]) { outcome in
-          self?.onMain { self?.mark(outcome, token: token) }
-        }
+    // Written here, before this call returns: the system may end the extension the moment the notification is put
+    // away, and an answer shown as marked must already be on disk. It is one small file and no folder is read; the
+    // bounds are applied by the pass that follows, on the queue's own thread.
+    if queue?.enqueue(slot: target.slot, delivery: target.delivery, answer: answer, now: moment, prune: false) == true {
+      send(.delivery(target), shown: target, token: generation.current)
+    } else {
+      // Nowhere to hold it (no container, a failed write): it is still sent, once.
+      log("ask answer not queued", ["delivery": target.delivery])
+      let token = generation.current
+      sender.post(slot: target.slot, delivery: target.delivery, answers: [answer]) { [weak self, onMain] outcome in
+        onMain { self?.mark(outcome, token: token) }
       }
     }
   }
@@ -379,8 +380,8 @@ public final class AskCoordinator {
 
   /// One pass of the sender; what it reports about the delivery on screen is marked, if that is still on screen.
   private func send(_ scope: AskAnswerSender.Scope, shown: AskAnswerSender.Target, token: Int) {
-    sender.flush(scope) { [weak self] reports in
-      self?.onMain {
+    sender.flush(scope) { [weak self, onMain] reports in
+      onMain {
         for report in reports where report.slot == shown.slot && report.delivery == shown.delivery {
           self?.mark(report.outcome, token: token)
         }

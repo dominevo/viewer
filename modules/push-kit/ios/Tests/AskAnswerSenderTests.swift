@@ -173,4 +173,85 @@ final class AskAnswerSenderTests: XCTestCase {
       for secret in ["secret-step", "example.net", "TOKEN"] { XCTAssertFalse(text.contains(secret), text) }
     }
   }
+
+  /// A transport that answers from another thread, as the real one does, and takes every answer it is sent.
+  private final class ThreadedTransport: CameraControls.Transport {
+    private let lock = NSLock()
+    private var sent: [String] = []
+    private var inFlight = 0
+    private var overlapped = false
+    /// Run once, on the first request, before it is answered: the place a test asks for something in mid-run.
+    var onFirstRequest: (() -> Void)?
+
+    var posted: [String] { lock.lock(); defer { lock.unlock() }; return sent }
+    var sawTwoRequestsAtOnce: Bool { lock.lock(); defer { lock.unlock() }; return overlapped }
+
+    func send(_ request: URLRequest, completion: @escaping (LiveGrant.Response) -> Void) {
+      let delivery = request.url?.pathComponents.dropLast().last ?? ""
+      let root = request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
+      let steps = (root?["answers"] as? [[String: Any]] ?? []).compactMap { $0["step"] as? String }
+      lock.lock()
+      let isFirst = sent.isEmpty
+      sent.append(contentsOf: steps.map { "\(delivery)/\($0)" })
+      inFlight += 1
+      if inFlight > 1 { overlapped = true }
+      let hook = isFirst ? onFirstRequest : nil
+      lock.unlock()
+      DispatchQueue.global().async { [self] in
+        hook?()
+        let results = steps.map { #"{"step":"\#($0)","status":"saved"}"# }.joined(separator: ",")
+        lock.lock()
+        inFlight -= 1
+        lock.unlock()
+        completion(LiveGrant.Response(status: 200, body: Data(#"{"results":[\#(results)]}"#.utf8)))
+      }
+    }
+    func send(_ request: URLRequest, maxBodyBytes: Int, completion: @escaping (LiveGrant.Response) -> Void) {
+      send(request, completion: completion)
+    }
+  }
+
+  /// The real arrangement: the queue's files on a serial queue of their own, the hub answering from another thread,
+  /// and passes asked for from many threads at once, one of them in the middle of a run.
+  func testConcurrentPassesOnARealSerialQueueSendEveryAnswerOnceAndAllEnd() {
+    let transport = ThreadedTransport()
+    let queue = AskAnswerQueue(directory: directory)
+    let storage = DispatchQueue(label: "ask-sender-spec")
+    let sender = AskAnswerSender(
+      queue: queue, transport: transport,
+      credentials: { slot in ApiCredentials(endpoint: URL(string: "https://\(slot).example.net")!, token: "TOKEN-\(slot)", expiresAt: nil) },
+      log: { _, _ in }, now: { [time] in time }, io: { storage.async(execute: $0) })
+    for index in 0..<12 { hold(queue, slotA, first, "a\(index)", at: Double(index)) }
+    for index in 0..<3 { hold(queue, slotB, second, "b\(index)", at: Double(index)) }
+
+    let callers = 8
+    let ended = expectation(description: "every pass asked for reports its end")
+    ended.expectedFulfillmentCount = callers + 1
+    ended.assertForOverFulfill = true
+    // Asked for while the first request is in the air: the answer written here is on disk before the run ends, so a
+    // pass that were dropped instead of run afterwards would leave it unsent.
+    transport.onFirstRequest = { [self] in
+      hold(queue, slotB, second, "late")
+      sender.flush { _ in ended.fulfill() }
+    }
+    DispatchQueue.concurrentPerform(iterations: callers) { index in
+      let scope: AskAnswerSender.Scope =
+        index % 2 == 0 ? .everything(first: nil) : .delivery(AskAnswerSender.Target(slot: slotA, delivery: first))
+      sender.flush(scope) { _ in ended.fulfill() }
+    }
+    wait(for: [ended], timeout: 10)
+
+    let expected = (0..<12).map { "\(first)/a\($0)" } + (0..<3).map { "\(second)/b\($0)" } + ["\(second)/late"]
+    XCTAssertEqual(transport.posted.sorted(), expected.sorted(), "every answer once, none twice")
+    XCTAssertFalse(transport.sawTwoRequestsAtOnce, "one request at a time")
+    XCTAssertEqual(storage.sync { queue.entries(now: time) }, [])
+
+    // Nothing is left holding the sender: a pass asked for now still runs and ends.
+    let again = expectation(description: "a later pass ends")
+    hold(queue, slotA, first, "after")
+    sender.flush { _ in again.fulfill() }
+    wait(for: [again], timeout: 10)
+    XCTAssertEqual(transport.posted.filter { $0 == "\(first)/after" }.count, 1)
+    XCTAssertEqual(storage.sync { queue.entries(now: time) }, [])
+  }
 }

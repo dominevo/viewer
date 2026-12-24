@@ -232,6 +232,24 @@ final class AskBlockDecodeTests: XCTestCase {
     }
   }
 
+  func testAnEmptyOrBlankEndTitleRefuses() {
+    for blank in blanks { XCTAssertEqual(refusal(ask(titles: ["0 right", blank])), .badAsk, "[\(blank.count)]") }
+  }
+
+  func testAnEmptyOrBlankOpenLabelRefuses() {
+    for blank in blanks {
+      XCTAssertEqual(refusal(ask { $0["end"] = ["titles": ["0 right", "1 right"], "open": blank] }), .badAsk, "[\(blank.count)]")
+    }
+  }
+
+  func testAnEmptyOrBlankProgressRefuses() {
+    for blank in blanks { XCTAssertEqual(refusal(ask(steps: [step { $0["progress"] = blank }])), .badAsk, "[\(blank.count)]") }
+  }
+
+  func testAnEmptyOrBlankRevealRefuses() {
+    for blank in blanks { XCTAssertEqual(refusal(ask(steps: [step { $0["reveal"] = blank }])), .badAsk, "[\(blank.count)]") }
+  }
+
   func testATextWithSpaceAroundItIsKeptAsSent() throws {
     let content = try NotificationContentWire.decode(body(ask(steps: [step { $0["subject"] = " das Haus " }]))).get()
     XCTAssertEqual(content.ask?.steps.first?.subject, " das Haus ")

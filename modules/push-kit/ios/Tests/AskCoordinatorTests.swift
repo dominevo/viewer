@@ -49,7 +49,9 @@ final class AskCoordinatorTests: XCTestCase {
     try XCTUnwrap(NotificationContentWire.decode(try Fixtures.data("content/ask-word-and-preposition.json")).get().ask)
   }
 
-  private func make(queued: Bool = true) -> (AskCoordinator, Transport, World, AskAnswerQueue) {
+  private func make(
+    queued: Bool = true, io: @escaping AskAnswerSender.Executor = { $0() }
+  ) -> (AskCoordinator, Transport, World, AskAnswerQueue) {
     let transport = Transport()
     let world = World()
     let queue = AskAnswerQueue(directory: directory)
@@ -65,7 +67,7 @@ final class AskCoordinatorTests: XCTestCase {
       },
       onCredentialRefused: { slot in { _, _ in world.refused.append(slot) } },
       log: { world.lines.append(($0, $1)) }, now: { world.time }, onMain: { $0() },
-      after: { _, work in world.timers.append(work) }, io: { $0() })
+      after: { _, work in world.timers.append(work) }, io: io)
     coordinator.onChange = { world.changes += 1 }
     return (coordinator, transport, world, queue)
   }
@@ -238,6 +240,34 @@ final class AskCoordinatorTests: XCTestCase {
     transport.answer(2, 200, #"{"results":[{"step":"p:warten-auf","status":"saved","choice":"a"}]}"#)
     XCTAssertEqual(queue.entries(now: world.time), [])
     XCTAssertEqual(transport.requests.count, 3)
+  }
+
+  func testTheAnswerIsOnDiskWhenTheTapReturnsAndIsPostedEvenIfTheBlockIsReleased() throws {
+    // The queue's thread is held back: nothing it is asked to do runs until the test says so.
+    var held: [() -> Void] = []
+    func runHeld() { while !held.isEmpty { held.removeFirst()() } }
+    var coordinator: AskCoordinator?
+    let (transport, world, queue): (Transport, World, AskAnswerQueue) = {
+      let made = make(io: { held.append($0) })
+      coordinator = made.0
+      return (made.1, made.2, made.3)
+    }()
+    coordinator?.start(block: try block(), contentPath: path, slot: .legacy)
+    runHeld()
+    transport.answer(0, 200, #"{"v":1,"answers":[]}"#)
+    runHeld()
+    coordinator?.choose("b")
+    XCTAssertEqual(queue.entries(now: world.time).map(\.answer.step), ["w:haus"], "written by the tap itself, not by work still waiting")
+    XCTAssertEqual(transport.requests.count, 1, "nothing sent yet: the pass has not run")
+    weak var released = coordinator
+    coordinator = nil
+    XCTAssertNil(released, "the notification was put away")
+    runHeld()
+    XCTAssertEqual(transport.requests.last?.httpMethod, "POST")
+    XCTAssertEqual(transport.posted(1).compactMap { $0["step"] as? String }, ["w:haus"])
+    transport.answer(1, 200, #"{"results":[{"step":"w:haus","status":"saved","choice":"b"}]}"#)
+    runHeld()
+    XCTAssertEqual(queue.entries(now: world.time), [])
   }
 
   func testWithoutAQueueTheAnswerIsStillPosted() throws {
