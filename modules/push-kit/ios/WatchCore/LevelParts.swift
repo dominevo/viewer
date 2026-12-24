@@ -179,7 +179,7 @@ extension LevelParts {
   }
 
   /// Both directions of a tile whose state is not known (planning#1465), where its one primary button would be: two buttons,
-  /// neither the primary (so neither is filled), each with the hub's label and the glyph of its action, and each run as a
+  /// neither the primary (so neither is filled), each with the hub's label and its own glyph (`LevelPairIcons`), and each run as a
   /// primary would be, its confirmation kept. A tile with no pair draws none, as before.
   private static func pair(_ tile: WatchTile, _ meta: WidgetNodeMeta, slot: String?) -> [LevelAction] {
     guard tile.primary == nil else { return [] }
@@ -187,7 +187,7 @@ extension LevelParts {
       LevelData.command(direction, tile, slot: slot).map { run in
         LevelAction(
           meta: meta, action: run.action, command: run.command,
-          icon: .icon(key: LevelActionIcons.key(direction.id), size: .xs, ink: .foreground), label: direction.label)
+          icon: .icon(key: LevelPairIcons.key(direction.id), size: .xs, ink: .foreground), label: direction.label)
       }
     }
   }

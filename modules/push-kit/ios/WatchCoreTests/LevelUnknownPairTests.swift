@@ -42,13 +42,15 @@ final class LevelUnknownPairTests: XCTestCase {
     let command: WidgetCommand?
     let box: DrawBox
     let texts: [String]
+    let icon: String?
   }
 
   private func faces(_ draw: WidgetDraw) -> [Face] {
     nodes(draw).compactMap { node in
       guard case .button(let action, let command, let face) = node, case .stack(_, _, _, let box, _) = face else { return nil }
       let texts = nodes(face).compactMap { item -> String? in if case .text(let text, _, _, _, _, _) = item { return text } else { return nil } }
-      return Face(action: action, command: command, box: box, texts: texts)
+      let icon = nodes(face).lazy.compactMap { item -> String? in if case .icon(let key, _, _) = item { return key } else { return nil } }.first
+      return Face(action: action, command: command, box: box, texts: texts, icon: icon)
     }
   }
 
@@ -67,6 +69,7 @@ final class LevelUnknownPairTests: XCTestCase {
     XCTAssertTrue(found.allSatisfy { $0.action == .deviceRun })
     XCTAssertTrue(found.allSatisfy { $0.texts.isEmpty && $0.box.width == LevelRowCell.buttonWidth })
     XCTAssertEqual(found.map(\.box.accessibility), ["Turn on", "Turn off"])
+    XCTAssertEqual(found.map(\.icon), ["power", "power-off"], "the two directions are told apart by eye")
     XCTAssertTrue(found.allSatisfy { $0.box.fill == .neutralFill && !$0.box.dim }, "neither direction is selected, neither is dimmed")
   }
 

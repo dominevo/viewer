@@ -5,7 +5,7 @@
 import { LEVEL_ACTION_ICONS, LEVEL_FALLBACK_ICON } from '@dominevo/types/client'
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error plain .mjs script
-import { STEPPER_FILE, STEPPER_ICONS, catalogGaps, drift, expectedSource, readCatalogKeys, stepperSource } from '../generate-level-action-icons.mjs'
+import { PAIR_FILE, PAIR_ICONS, STEPPER_FILE, STEPPER_ICONS, catalogGaps, drift, expectedSource, pairGlyphs, pairSource, readCatalogKeys, stepperSource } from '../generate-level-action-icons.mjs'
 
 const catalog: Set<string> = readCatalogKeys()
 
@@ -46,5 +46,32 @@ describe('the level action icon generator', () => {
     expect(drift(stepperSource(), STEPPER_FILE)).toBeNull()
     expect(drift(stepperSource({ minus: 'minus', plus: 'plus-circle' }), STEPPER_FILE)).toBe('stale')
     expect(catalogGaps(STEPPER_ICONS, LEVEL_FALLBACK_ICON, catalog)).toEqual([])
+  })
+
+  it('the pair glyphs are the committed file, and in the catalog', () => {
+    expect(drift(pairSource(), PAIR_FILE)).toBeNull()
+    expect(drift(pairSource({ turnOff: 'power' }), PAIR_FILE)).toBe('stale')
+    expect(catalogGaps(PAIR_ICONS, LEVEL_FALLBACK_ICON, catalog)).toEqual([])
+    const without = new Set(catalog)
+    without.delete('power-off')
+    expect(catalogGaps(PAIR_ICONS, LEVEL_FALLBACK_ICON, without)).toHaveLength(1)
+  })
+
+  // The directions the hub offers together while a state is unknown (its look table): no two of one pair share a glyph.
+  it.each([
+    [['turnOn', 'turnOff']],
+    [['open', 'stop', 'close']],
+    [['start', 'dock']],
+    [['sound', 'silence']],
+    [['lock', 'unlock']],
+    [['armAway', 'armHome', 'armNight', 'disarm']],
+    [['play', 'pause']],
+  ])('the pair %j draws a different glyph per direction', (pair: string[]) => {
+    const glyphs: Record<string, string> = pairGlyphs(LEVEL_ACTION_ICONS)
+    const drawn = pair.map((action) => glyphs[action])
+    expect(drawn.every((glyph) => typeof glyph === 'string')).toBe(true)
+    expect(new Set(drawn).size).toBe(pair.length)
+    // Without the pair's own glyphs the power pair is one glyph twice: the single toggle button keeps that.
+    if (pair[0] === 'turnOn') expect(new Set(pair.map((action) => pairGlyphs(LEVEL_ACTION_ICONS, {})[action])).size).toBe(1)
   })
 })
