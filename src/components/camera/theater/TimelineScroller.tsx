@@ -590,8 +590,8 @@ export const TimelineScroller = memo(
             <View style={[styles.liveEdgeLine, { backgroundColor: paintKind(palette, 'live') }]} />
             <View style={[styles.liveEdgeDot, styles.liveEdgeOrigin, { backgroundColor: paintKind(palette, 'live') }]} />
             <View style={[styles.liveEdgeCap, { backgroundColor: paintKind(palette, 'live') }]}>
-              <View style={[styles.liveEdgeDot, { backgroundColor: colors.primaryForeground }]} />
-              <Text style={[styles.liveEdgeLabel, { color: colors.primaryForeground }]}>
+              <View style={[styles.liveEdgeDot, { backgroundColor: colors.infoOn }]} />
+              <Text style={[styles.liveEdgeLabel, { color: colors.infoOn }]}>
                 {t('v2.theater.live')}
               </Text>
             </View>

@@ -18,7 +18,7 @@ import { hapticTap } from '../lib/haptics.js'
 import { Layers, PanelLeftClose, PanelLeftOpen, Settings } from '../lib/icons.js'
 import { selectRailExpanded, useShellRailStore } from '../store/shell-rail-store.js'
 import { useTheme } from '../theme/theme-provider.js'
-import { RADIUS, SPACING, TYPOGRAPHY, withAlpha, type ColorTokens } from '../theme/tokens.js'
+import { accentInk, RADIUS, SPACING, TYPOGRAPHY, withAlpha, type ColorTokens } from '../theme/tokens.js'
 import { AppIconView } from './AppIconView.js'
 import { useEditAppsStore } from './edit-apps-store.js'
 import { moveVisibleApp } from './app-prefs.js'
@@ -61,9 +61,9 @@ interface RailEntryProps {
 
 /** One rail entry: the icon alone when collapsed, icon beside name when expanded. */
 function RailEntry({ testID, label, accessibilityLabel, expanded, selected, role, onPress, onLongPress, icon, mark, onLayout, onNode, onPointerDown, onContextMenu, liftedBy, shiftBy }: RailEntryProps): React.JSX.Element {
-  const { colors } = useTheme()
+  const { colors, mode } = useTheme()
   const styles = useMemo(() => createStyles(colors), [colors])
-  const color = selected ? colors.primaryFill : colors.foregroundMuted
+  const color = selected ? accentInk(mode) : colors.foregroundMuted
   const ref = useRef<React.ComponentRef<typeof Pressable>>(null)
   useEffect(() => {
     // A right click is a DOM event the native View props do not carry: hear it on the node itself.
@@ -277,7 +277,7 @@ const createStyles = (colors: ColorTokens) =>
       paddingHorizontal: SPACING.md,
       borderRadius: RADIUS.xl,
     },
-    // The bottom bar's lit state: a wash of the accent, with the `primaryFill` face.
+    // The bottom bar's lit state: a wash of the accent, with the `accentInk` face.
     lit: { backgroundColor: withAlpha(colors.primary, 0.2) },
     // The carried entry looks as it does at rest (its selection kept, same width and inset, so the rail never clips it) and rides above its neighbours on a soft shadow (`mediaBlack`, the drop-shadow token).
     lifted: { zIndex: 10, boxShadow: `0 4px 10px ${withAlpha(colors.mediaBlack, 0.35)}` },

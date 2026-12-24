@@ -24,7 +24,7 @@ final class DeviceToneTests: XCTestCase {
   func testHeatHasItsOwnInkAndFillInBothThemes() throws {
     let tone = try tile(tone: "heat", lit: true).tone
     XCTAssertEqual(tone.rawValue, "heat")
-    for (palette, ink, on) in [(Palette.dark, UInt32(0xef6a4a), UInt32(0x0c0a09)), (Palette.light, 0xc93a17, 0xffffff)] {
+    for (palette, ink, on) in [(Palette.dark, UInt32(0xf06ac0), UInt32(0x0c0a09)), (Palette.light, 0xc01a78, 0xffffff)] {
       XCTAssertEqual(tone.color(in: palette), PaletteColor(ink))
       XCTAssertEqual(tone.fillPair(in: palette).fill, PaletteColor(ink))
       XCTAssertEqual(tone.fillPair(in: palette).on, PaletteColor(on))
@@ -33,17 +33,17 @@ final class DeviceToneTests: XCTestCase {
 
   func testALitHeatingCellIsFilledWithHeatAndAnUnlitOneIsRingedInIt() throws {
     let lit = LevelLook(try tile(tone: "heat", lit: true))
-    XCTAssertEqual(lit.fill?.tonePair(in: .dark).fill, PaletteColor(0xef6a4a))
-    XCTAssertEqual(lit.fill?.tonePair(in: .light).on, PaletteColor(0xffffff))
+    XCTAssertEqual(lit.fill?.fillPair(in: .dark).fill, PaletteColor(0xf06ac0))
+    XCTAssertEqual(lit.fill?.fillPair(in: .light).on, PaletteColor(0xffffff))
     let unlit = LevelLook(try tile(tone: "heat", lit: false))
     XCTAssertNil(unlit.fill)
-    XCTAssertEqual(unlit.role?.color(in: .light), PaletteColor(0xc93a17))
+    XCTAssertEqual(unlit.role?.color(in: .light), PaletteColor(0xc01a78))
   }
 
   func testHeatIsAnInkOfAWidgetTreeAndARoleOfADesign() throws {
     XCTAssertEqual(WidgetTileItems.ink(try tile(tone: "heat", lit: true).tone).rawValue, "heat")
     XCTAssertEqual(PaletteRole.named("heat")?.ink.rawValue, "heat")
-    XCTAssertEqual(PaletteRole.named("heat")?.color(in: .dark), PaletteColor(0xef6a4a))
+    XCTAssertEqual(PaletteRole.named("heat")?.color(in: .dark), PaletteColor(0xf06ac0))
   }
 
   func testAGlyphOfAHeatingDeviceIsSolidInHeat() throws {
@@ -51,7 +51,7 @@ final class DeviceToneTests: XCTestCase {
       state: "heat", tone: try tile(tone: "heat", lit: true).tone, hasPrimary: true, icon: "thermometer", guarded: false,
       busy: false, actionable: true)
     XCTAssertEqual(paint.fill, .solid)
-    XCTAssertEqual(GlyphRule.colors(of: paint, in: .dark).background, PaletteColor(0xef6a4a))
+    XCTAssertEqual(GlyphRule.colors(of: paint, in: .dark).background, PaletteColor(0xf06ac0))
   }
 
   func testThePersonsCalendarTintsDoNotOfferHeat() {
@@ -60,18 +60,18 @@ final class DeviceToneTests: XCTestCase {
 
   // MARK: the lit primary
 
-  /// A lit device in the primary tone is the amber with a dark glyph; the app's own primary buttons and the calendar tint a
-  /// person picks keep `primaryFill`.
-  func testALitPrimaryDeviceIsAmberAndThePrimaryButtonsAreNot() throws {
+  /// A lit device in the primary tone is the amber with a dark glyph, and so are the app's own primary buttons and the
+  /// calendar tint a person picks.
+  func testALitPrimaryDeviceAndThePrimaryButtonsAreAmberWithADarkInk() throws {
     let tone = try tile(tone: "primary", lit: true).tone
     let paint = GlyphRule.paint(
       state: "on", tone: tone, hasPrimary: true, icon: "lightbulb", guarded: false, busy: false, actionable: true)
     for (palette, fill) in [(Palette.dark, UInt32(0xf59e42)), (Palette.light, 0xe67e22)] {
       XCTAssertEqual(GlyphRule.colors(of: paint, in: palette).background, PaletteColor(fill))
       XCTAssertEqual(GlyphRule.colors(of: paint, in: palette).ink, PaletteColor(0x0c0a09))
+      XCTAssertEqual(PaletteRole.primary.fillPair(in: palette).fill, PaletteColor(fill))
+      XCTAssertEqual(PaletteRole.primary.fillPair(in: palette).on, PaletteColor(0x0c0a09))
     }
-    XCTAssertEqual(PaletteRole.primary.fillPair(in: .light).fill, PaletteColor(0xc2410c))
-    XCTAssertEqual(PaletteRole.primary.fillPair(in: .light).on, PaletteColor(0xffffff))
   }
 
   // MARK: unknown and missing

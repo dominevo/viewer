@@ -169,7 +169,7 @@ export const TimelineCompactBar = memo(function TimelineCompactBar({
         accessibilityState={{ disabled: isLive }}
         accessibilityLabel={isLive ? t('v2.theater.live') : t('v2.theater.goToLive')}
       >
-        <Text numberOfLines={1} style={[styles.wordText, { color: colors.primaryForeground }]}>
+        <Text numberOfLines={1} style={[styles.wordText, { color: isLive ? colors.infoOn : colors.dangerOn }]}>
           {t('v2.theater.live')}
         </Text>
       </Pressable>

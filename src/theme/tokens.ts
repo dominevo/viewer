@@ -19,7 +19,7 @@ export interface ColorTokens {
   warning: string
   danger: string
   info: string
-  /** A climate unit that is heating (planning#1422): between the accent and the alarm red, never either of them. */
+  /** A climate unit that is heating (planning#1422): a magenta, apart from the accent amber and from the alarm red. */
   heat: string
   /** Filled status chip: opaque background (`*Fill`) and the text put ON it (`*On`), >= 4.5:1. */
   successFill: string
@@ -32,10 +32,8 @@ export interface ColorTokens {
   infoOn: string
   heatFill: string
   heatOn: string
-  /** A LIT device in the `primary` tone (planning#1422): the accent itself with a dark glyph, so in light it stays apart from
-   *  `heatFill`. Only a device's own tone is painted with it; the app's buttons, switches and chips keep `primaryFill`. */
-  primaryToneFill: string
-  primaryToneOn: string
+  /** The accent amber as a fill (planning#1422), with a dark ink on it: a button, a lit device. In light it is too pale to
+   *  be read as a word, a glyph or a thin mark: those take {@link accentInk}. */
   primaryFill: string
   primaryOn: string
   neutralFill: string
@@ -96,7 +94,7 @@ const dark: ColorTokens = {
   warning: '#fbbf24',
   danger: '#f87171',
   info: '#60a5fa',
-  heat: '#ef6a4a',
+  heat: '#f06ac0',
   successFill: '#4ade80',
   successOn: '#0c0a09',
   warningFill: '#fbbf24',
@@ -105,10 +103,8 @@ const dark: ColorTokens = {
   dangerOn: '#0c0a09',
   infoFill: '#60a5fa',
   infoOn: '#0c0a09',
-  heatFill: '#ef6a4a',
+  heatFill: '#f06ac0',
   heatOn: '#0c0a09',
-  primaryToneFill: '#f59e42',
-  primaryToneOn: '#0c0a09',
   primaryFill: '#f59e42',
   primaryOn: '#0c0a09',
   neutralFill: '#44403c',
@@ -139,7 +135,7 @@ const dark: ColorTokens = {
 
 const light: ColorTokens = {
   primary: '#e67e22',
-  primaryForeground: '#ffffff',
+  primaryForeground: '#0c0a09',
   background: '#fafaf9',
   backgroundElevated: '#ffffff',
   surface: '#f5f5f4',
@@ -154,7 +150,7 @@ const light: ColorTokens = {
   warning: '#d97706',
   danger: '#dc2626',
   info: '#2563eb',
-  heat: '#c93a17',
+  heat: '#c01a78',
   successFill: '#15803d',
   successOn: '#ffffff',
   warningFill: '#b45309',
@@ -163,12 +159,10 @@ const light: ColorTokens = {
   dangerOn: '#ffffff',
   infoFill: '#2563eb',
   infoOn: '#ffffff',
-  heatFill: '#c93a17',
+  heatFill: '#c01a78',
   heatOn: '#ffffff',
-  primaryToneFill: '#e67e22',
-  primaryToneOn: '#0c0a09',
-  primaryFill: '#c2410c',
-  primaryOn: '#ffffff',
+  primaryFill: '#e67e22',
+  primaryOn: '#0c0a09',
   neutralFill: '#57534e',
   neutralOn: '#ffffff',
   live: '#0891b2',
@@ -344,6 +338,15 @@ export const TYPOGRAPHY = {
 export const TABULAR: Pick<TextStyle, 'fontVariant'> = { fontVariant: ['tabular-nums'] }
 
 export const THEME: Record<ThemeMode, ColorTokens> = { dark, light }
+
+/**
+ * The accent as INK (planning#1422): a lit tab, an active glyph on glass, a text action, a check mark, a small dot. The
+ * light amber is about 2.8:1 on a light page, so there it is the palette's deep amber, `warningFill` (5:1 on white);
+ * the dark amber reads on dark as it is.
+ */
+export function accentInk(mode: ThemeMode): string {
+  return mode === 'light' ? light.warningFill : dark.primaryFill
+}
 
 /** The logo's own artwork colours (the splash animation) — brand art, the same in both themes. */
 export const LOGO_ART = {

@@ -2,9 +2,8 @@
  * Button / ConfirmFooter — THE text button of the viewer and the Cancel +
  * primary pair that closes an editor or a form.
  *
- * The primary fill is the filled-accent pair `primaryFill` / `primaryOn`, not `primary` / `primaryForeground`: the
- * light accent is too pale under a white label (about 3:1), the filled pair holds 4.5:1. Both pairs are the same
- * two colours in the dark theme.
+ * The primary fill is the filled-accent pair `primaryFill` / `primaryOn`: amber under a near-black label, in both
+ * themes. The accent as TEXT is `accentInk`, never this fill.
  *
  * `Button` was the sign-in forms' `PanelButton`; the rule, summary, timelapse
  * and alarm editors each drew their own copy of the same Cancel / Save pair

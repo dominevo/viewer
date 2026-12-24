@@ -19,7 +19,7 @@ function litPaint(tone: DeviceTone, colors: ColorTokens): TilePaint | null {
     case 'info':
       return { background: colors.infoFill, foreground: colors.infoOn }
     case 'primary':
-      return { background: colors.primaryToneFill, foreground: colors.primaryToneOn }
+      return { background: colors.primaryFill, foreground: colors.primaryOn }
     case 'heat':
       return { background: colors.heatFill, foreground: colors.heatOn }
     case 'muted':

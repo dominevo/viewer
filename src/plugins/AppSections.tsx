@@ -259,7 +259,7 @@ function SectionsBottomBar({ entries, sections, active, insetBottom, onSelect }:
             <TabFace icon={kitIconFor(entry.icon)} label={entry.label} active={entry.id === active} />
             {badge === undefined || badge === false ? null : (
               <View style={[styles.badge, { backgroundColor: colors.danger }]} testID={`app-section-${entry.id}-badge`}>
-                {typeof badge === 'number' ? <Text style={[styles.badgeText, { color: colors.primaryForeground }]}>{badge > 99 ? '99+' : String(badge)}</Text> : null}
+                {typeof badge === 'number' ? <Text style={[styles.badgeText, { color: colors.dangerOn }]}>{badge > 99 ? '99+' : String(badge)}</Text> : null}
               </View>
             )}
           </Pressable>

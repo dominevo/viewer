@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { Pressable, Text, View, type LayoutChangeEvent } from 'react-native'
 import { hapticTap } from '../../lib/haptics.js'
 import { useTheme } from '../../theme/theme-provider.js'
-import { SPACING, RADIUS, TYPOGRAPHY } from '../../theme/tokens.js'
+import { accentInk, SPACING, RADIUS, TYPOGRAPHY } from '../../theme/tokens.js'
 import { MenuGlassFill } from './GlassPanel.js'
 import { SlidingGlassPill } from './SlidingGlassPill.js'
 import { segmentPillTarget } from './segment-pill.js'
@@ -42,7 +42,7 @@ export function SegmentedControl<T extends string>({
   variant = 'solid',
   size = 'md',
 }: SegmentedControlProps<T>) {
-  const { colors } = useTheme()
+  const { colors, mode } = useTheme()
   const glass = variant === 'glass'
   const [trackWidth, setTrackWidth] = useState(0)
   const onLayout = (e: LayoutChangeEvent): void => setTrackWidth(e.nativeEvent.layout.width)
@@ -101,7 +101,7 @@ export function SegmentedControl<T extends string>({
             <Text
               numberOfLines={1}
               style={{
-                color: active ? (glass ? colors.primaryFill : colors.primaryForeground) : colors.foregroundMuted,
+                color: active ? (glass ? accentInk(mode) : colors.primaryForeground) : colors.foregroundMuted,
                 fontSize: size === 'sm' ? TYPOGRAPHY.size.sm : TYPOGRAPHY.size.md,
                 fontWeight: active ? TYPOGRAPHY.weight.bold : TYPOGRAPHY.weight.regular,
               }}

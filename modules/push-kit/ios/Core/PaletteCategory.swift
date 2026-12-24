@@ -46,7 +46,8 @@ public enum PaletteRole: Equatable, Sendable {
     }
   }
 
-  /// Opaque fill and the ink put on it (a filled chip): `live` has no pair of its own and reads as the info pair.
+  /// Opaque fill and the ink put on it (a filled chip, a lit device's icon tile, a background a person picked): `live` has no
+  /// pair of its own and reads as the info pair.
   public func fillPair(in palette: Palette) -> (fill: PaletteColor, on: PaletteColor) {
     switch self {
     case .warning: return (palette.warningFill, palette.warningOn)
@@ -57,10 +58,6 @@ public enum PaletteRole: Equatable, Sendable {
     case .heat: return (palette.heatFill, palette.heatOn)
     }
   }
-
-  /// The pair of a LIT device whose tone is this role (`GlyphTone.fillPair`): its icon tile, its primary button, its selected
-  /// chip. `fillPair` is for what is not a device: a background or an accent a person picked.
-  public func tonePair(in palette: Palette) -> (fill: PaletteColor, on: PaletteColor) { GlyphTone(role: self).fillPair(in: palette) }
 }
 
 /// What a device is, for colour: derived from the two vocabularies the native side already receives, a control chip's

@@ -10,7 +10,7 @@ import { StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 
 import { useTheme } from '../../theme/theme-provider.js'
-import { SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
+import { accentInk, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 import type { Orientation } from '../../grid/wall-spans.js'
 import { GlassButton } from '../ui/GlassButton.js'
 import { GlassSurface } from '../ui/GlassSurface.js'
@@ -30,7 +30,7 @@ export interface SpanEditBarProps {
 
 export function SpanEditBar({ orientation, canReset, onReset, onCancel, onDone, top }: SpanEditBarProps): React.JSX.Element {
   const { t } = useTranslation()
-  const { colors } = useTheme()
+  const { colors, mode } = useTheme()
   const where = t(orientation === 'portrait' ? 'v2.wallEdit.portrait' : 'v2.wallEdit.landscape')
   return (
     <View pointerEvents="box-none" style={[styles.layer, { top: top + SPACING.sm }]}>
@@ -51,7 +51,7 @@ export function SpanEditBar({ orientation, canReset, onReset, onCancel, onDone, 
             <Text style={[styles.pillText, { color: colors.foreground }]}>{t('v2.wallEdit.cancel')}</Text>
           </GlassButton>
           <GlassButton shape="pill" label={t('v2.wallEdit.done')} onPress={onDone} active contentStyle={styles.pill}>
-            <Text style={[styles.pillText, { color: colors.primaryForeground }]}>{t('v2.wallEdit.done')}</Text>
+            <Text style={[styles.pillText, { color: accentInk(mode) }]}>{t('v2.wallEdit.done')}</Text>
           </GlassButton>
         </View>
       </GlassSurface>

@@ -148,10 +148,10 @@ struct WidgetDevicesWordsTests {
     #expect(ink == .onTone(.success))
     for scheme in [PaletteScheme.light, PaletteScheme.dark] {
       let palette = scheme.palette
-      #expect(PaletteRole.success.tonePair(in: palette).on == palette.successOn)
+      #expect(PaletteRole.success.fillPair(in: palette).on == palette.successOn)
       // The chip's fill is the tone's ink: the amber, which wants the dark glyph in both schemes.
-      #expect(PaletteRole.primary.tonePair(in: palette).on == palette.primaryToneOn)
-      #expect(PaletteRole.primary.tonePair(in: palette).fill == palette.primary)
+      #expect(PaletteRole.primary.fillPair(in: palette).on == PaletteColor(0x0c0a09))
+      #expect(PaletteRole.primary.fillPair(in: palette).fill == palette.primary)
     }
   }
 
@@ -168,7 +168,7 @@ struct WidgetDevicesWordsTests {
     }
   }
 
-  /// The chip is filled with the accent itself, so its label is the ink made for that fill, not the one of the app's buttons.
+  /// The chip is filled with the accent itself, so its label is the ink made for that fill.
   @Test("a selected chip with no tone of its own is readable on the accent, in both schemes")
   func selectedChipOnTheAccent() throws {
     let modes: [WidgetControl] = [.chips([chip("home", "Home")], selected: "home")]
@@ -185,7 +185,7 @@ struct WidgetDevicesWordsTests {
     #expect(fill == .primary && on == .primary)
     for scheme in [PaletteScheme.light, PaletteScheme.dark] {
       let palette = scheme.palette
-      #expect(contrast(fill.color(in: palette), on.tonePair(in: palette).on) >= 4.5)
+      #expect(contrast(fill.color(in: palette), on.fillPair(in: palette).on) >= 4.5)
     }
   }
 

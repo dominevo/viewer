@@ -20,7 +20,7 @@ import { hapticTap } from '../../lib/haptics.js'
 import type { LucideIcon } from '../../lib/icons.js'
 import { springTo, usePopTransitions, useReducedMotion } from '../../theme/motion.js'
 import { useTheme } from '../../theme/theme-provider.js'
-import { withAlpha } from '../../theme/tokens.js'
+import { accentInk, withAlpha } from '../../theme/tokens.js'
 import { GlassSurface } from './GlassSurface.js'
 import { GLASS_PRESS, glassPressTarget } from './glass-press.js'
 
@@ -121,7 +121,7 @@ export interface GlassButtonProps {
   readonly label: string
   /** Receives the press event, so a button nested in a pressable card can stop it bubbling. */
   readonly onPress?: (event: GestureResponderEvent) => void
-  /** An active state: washed with the `primary` tint, glyph on `primaryFill`. */
+  /** An active state: washed with the `primary` tint, glyph in `accentInk`. */
   readonly active?: boolean
   readonly disabled?: boolean
   readonly size?: number
@@ -164,10 +164,10 @@ export function GlassButton({
   tint,
   dense = false,
 }: GlassButtonProps): React.JSX.Element {
-  const { colors } = useTheme()
+  const { colors, mode } = useTheme()
   const press = useGlassPressAnimation(disabled)
   const popped = usePopTransitions()
-  const glyph = active ? colors.primaryFill : colors.foreground
+  const glyph = active ? accentInk(mode) : colors.foreground
   const round = shape === 'round'
   return (
     <Animated.View style={press.style} entering={pop ? popped.entering : undefined} exiting={pop ? popped.exiting : undefined}>

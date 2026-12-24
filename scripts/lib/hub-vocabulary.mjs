@@ -16,7 +16,7 @@ const require = createRequire(import.meta.url)
  * `tonePalette` in `src/components/tiles/tile-model.ts`; `check-kind-palette` fails when the two disagree.
  */
 export const TONE_TOKENS = {
-  primary: { ink: 'primary', fill: 'primaryToneFill', on: 'primaryToneOn' },
+  primary: { ink: 'primary', fill: 'primaryFill', on: 'primaryOn' },
   success: { ink: 'success', fill: 'successFill', on: 'successOn' },
   warning: { ink: 'warning', fill: 'warningFill', on: 'warningOn' },
   danger: { ink: 'danger', fill: 'dangerFill', on: 'dangerOn' },

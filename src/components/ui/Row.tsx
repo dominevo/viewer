@@ -2,7 +2,7 @@ import React from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { Check, ChevronRight, type LucideIcon } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
-import { ICON, RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
+import { accentInk, ICON, RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 
 export interface RowProps {
   /** Primary label on the left. */
@@ -52,7 +52,7 @@ export interface RowProps {
  *  left, an optional muted value / custom right slot, and a chevron when the row
  *  is pressable. Themed; draws a bottom hairline unless `last`. */
 export function Row({ label, description, value, icon: Icon, onPress, danger = false, right, last = false, leading, selected = false, disabled = false, action = false, footnote, checked, multiple = false, badge, wrap = false, testID }: RowProps) {
-  const { colors } = useTheme()
+  const { colors, mode } = useTheme()
   const labelColor = disabled ? colors.foregroundSubtle : danger ? colors.danger : colors.foreground
   const iconColor = disabled ? colors.foregroundSubtle : danger ? colors.danger : colors.foregroundMuted
   const pressable = typeof onPress === 'function' && !disabled
@@ -60,8 +60,8 @@ export function Row({ label, description, value, icon: Icon, onPress, danger = f
   const optionRole = multiple ? 'checkbox' : 'radio'
   const labelLines = wrap ? undefined : 1
   // A fixed slot, so the labels of the options that are not chosen wrap where the chosen one's does. The check is the
-  // filled accent: the light theme's `primary` is too pale for a mark on a light card.
-  const check = <View style={{ width: ICON.lg, height: ICON.lg }}>{checked ? <Check size={ICON.lg} color={colors.primaryFill} /> : null}</View>
+  // accent's ink: the light theme's amber is too pale for a mark on a light card.
+  const check = <View style={{ width: ICON.lg, height: ICON.lg }}>{checked ? <Check size={ICON.lg} color={accentInk(mode)} /> : null}</View>
   const trailing = option ? (
     badge === undefined ? (
       check

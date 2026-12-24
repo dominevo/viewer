@@ -21,18 +21,17 @@ describe('the native palette generator', () => {
   it('carries the heat ink and its fill pair in both modes (planning#1422)', () => {
     const palettes = readPalettes()
     const triple = (mode: 'dark' | 'light'): string[] => ['heat', 'heatFill', 'heatOn'].map((token) => palettes[mode].get(token))
-    expect(triple('dark')).toEqual(['#ef6a4a', '#ef6a4a', '#0c0a09'])
-    expect(triple('light')).toEqual(['#c93a17', '#c93a17', '#ffffff'])
+    expect(triple('dark')).toEqual(['#f06ac0', '#f06ac0', '#0c0a09'])
+    expect(triple('light')).toEqual(['#c01a78', '#c01a78', '#ffffff'])
     for (const token of ['heat', 'heatFill', 'heatOn']) expect(expectedSource(palettes)).toContain(`public let ${token}: PaletteColor`)
   })
 
-  it('carries the pair of a lit device in the primary tone, apart from the button pair (planning#1422)', () => {
+  it('carries ONE amber pair, for a button and for a lit device (planning#1422)', () => {
     const palettes = readPalettes()
-    const values = (mode: 'dark' | 'light'): string[] =>
-      ['primaryToneFill', 'primaryToneOn', 'primaryFill', 'primaryOn'].map((token) => palettes[mode].get(token))
-    expect(values('dark')).toEqual(['#f59e42', '#0c0a09', '#f59e42', '#0c0a09'])
-    expect(values('light')).toEqual(['#e67e22', '#0c0a09', '#c2410c', '#ffffff'])
-    for (const token of ['primaryToneFill', 'primaryToneOn']) expect(expectedSource(palettes)).toContain(`public let ${token}: PaletteColor`)
+    const values = (mode: 'dark' | 'light'): string[] => ['primaryFill', 'primaryOn'].map((token) => palettes[mode].get(token))
+    expect(values('dark')).toEqual(['#f59e42', '#0c0a09'])
+    expect(values('light')).toEqual(['#e67e22', '#0c0a09'])
+    expect(expectedSource(palettes)).not.toContain('primaryTone')
   })
 
   it('refuses a token that is missing or not an opaque #rrggbb', () => {

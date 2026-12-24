@@ -119,14 +119,14 @@ describe('TimelineFloatingTools', () => {
     // the pills render with every flag on.
     mount({ filterActive: true, zoneActive: true, clipsActive: true })
     const src = readFileSync(join(__dirname, '..', 'TimelineFloatingTools.tsx'), 'utf8')
-    // The bar's item is lit with the standard `primaryFill` tone and exposes `selected`
+    // The bar's item is lit with the standard `accentInk` tone and exposes `selected`
     // (asserted on the bar's own pressable, once, for every item).
     for (const flag of ['active: filterActive', 'active: zoneActive', 'active: clipsActive']) {
       expect(src).toContain(flag)
     }
     const bar = readFileSync(join(__dirname, '..', '..', '..', 'ui', 'GlassActionBar.tsx'), 'utf8')
     expect(bar).toContain('selected={active}')
-    expect(bar).toContain('colors.primaryFill')
+    expect(bar).toContain('accentInk(mode)')
   })
 
   it('the clip pill toggles clips mode', () => {

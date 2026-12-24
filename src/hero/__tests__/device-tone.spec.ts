@@ -16,8 +16,8 @@ import { rowView, toneColor } from '../hero-view.js'
 import { tileTint } from '../tile-quick-action.js'
 
 const HEAT = {
-  dark: { ink: '#ef6a4a', fill: '#ef6a4a', on: '#0c0a09' },
-  light: { ink: '#c93a17', fill: '#c93a17', on: '#ffffff' },
+  dark: { ink: '#f06ac0', fill: '#f06ac0', on: '#0c0a09' },
+  light: { ink: '#c01a78', fill: '#c01a78', on: '#ffffff' },
 } as const
 
 /** WCAG contrast of two `#rrggbb` colours. */
@@ -91,10 +91,6 @@ describe('a lit device in the primary tone', () => {
       }
     })
   }
-
-  it('leaves the app`s own primary buttons as they are', () => {
-    expect([THEME.light.primaryFill, THEME.light.primaryOn]).toEqual(['#c2410c', '#ffffff'])
-  })
 })
 
 describe('a tone this build does not know', () => {

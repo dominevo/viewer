@@ -13,7 +13,7 @@ import { StyleSheet, Text, View, type GestureResponderEvent, type ViewInstance }
 
 import type { LucideIcon } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
-import { GLASS_BAR, GLASS_BAR_COMPACT, glassBarSegment, RADIUS, SPACING, TYPOGRAPHY, withAlpha } from '../../theme/tokens.js'
+import { accentInk, GLASS_BAR, GLASS_BAR_COMPACT, glassBarSegment, RADIUS, SPACING, TYPOGRAPHY, withAlpha } from '../../theme/tokens.js'
 import { GlassPressable } from './GlassButton.js'
 import { GlassSurface } from './GlassSurface.js'
 
@@ -127,7 +127,7 @@ export function GlassActionBar({
   flush = false,
   shadow = false,
 }: GlassActionBarProps): React.JSX.Element {
-  const { colors } = useTheme()
+  const { colors, mode } = useTheme()
   const compact = segment === 'compact'
   const segmentWidth = compact ? GLASS_BAR_COMPACT.segment : glassBarSegment(height, segment === 'dense')
   const captionPad = compact ? { paddingHorizontal: GLASS_BAR_COMPACT.captionPadX } : null
@@ -157,7 +157,7 @@ export function GlassActionBar({
           )
         }
         const active = item.active === true
-        const tone = active && item.activeInk !== undefined ? item.activeInk : active || item.accent === true ? colors.primaryFill : colors.foreground
+        const tone = active && item.activeInk !== undefined ? item.activeInk : active || item.accent === true ? accentInk(mode) : colors.foreground
         const wordOnly = item.appearance === 'badge' && item.caption !== undefined
         const Icon = item.icon
         return (
@@ -183,7 +183,7 @@ export function GlassActionBar({
                 <View
                   testID={item.badgeTestID}
                   pointerEvents="none"
-                  style={[styles.dot, { backgroundColor: colors.primaryFill }]}
+                  style={[styles.dot, { backgroundColor: accentInk(mode) }]}
                 />
               ) : null}
             </GlassPressable>

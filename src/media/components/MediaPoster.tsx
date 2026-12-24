@@ -64,7 +64,7 @@ export const MediaPoster = React.memo(function MediaPoster({
       ) : null}
       {watchedLabel !== undefined ? (
         <View accessible accessibilityLabel={watchedLabel} style={[styles.watched, { backgroundColor: colors.success }]}>
-          <Check size={WATCHED_ICON} color={colors.primaryForeground} />
+          <Check size={WATCHED_ICON} color={colors.successOn} />
         </View>
       ) : null}
       {caption !== undefined ? (

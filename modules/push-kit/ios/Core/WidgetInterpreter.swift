@@ -15,7 +15,7 @@ public enum DrawInk: Equatable, Sendable {
   case cellFace
   /// The fill of a level's button and group box: the palette's neutral fill, solid. Its text takes `foreground`.
   case neutralFill
-  /// The solid fill of a lit device's icon tile and primary button (`PaletteRole.tonePair`, planning#1422). The ink put on it
+  /// The solid fill of a lit device's icon tile and primary button (`PaletteRole.fillPair`, planning#1422). The ink put on it
   /// is `onTone`.
   case toneFill(PaletteRole)
   /// The ink put on a device's tone or on the design's accent: a lit tile, its primary button, the selected chip of its

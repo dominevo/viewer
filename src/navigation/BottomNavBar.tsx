@@ -29,6 +29,7 @@ import { useTranslation } from 'react-i18next'
 
 import { hapticTap } from '../lib/haptics.js'
 import { useTheme } from '../theme/theme-provider.js'
+import { accentInk } from '../theme/tokens.js'
 import { activeNavSegment, navItems, navPressAction, type NavItem } from './nav-items.js'
 import { MOTION, timingTo, useReducedMotion } from '../theme/motion.js'
 import { tabPillTarget } from './tab-pill.js'
@@ -166,8 +167,8 @@ export function BottomNavBar({
             >
               {/* The lit entry's pill is the ONE sliding `SlidingGlassPill` behind the
                   row; here only the glyph and label cross-fade between the
-                  muted face and `primaryFill`, the token that holds >= 4.5:1
-                  on the glass (`primary` itself does not). */}
+                  muted face and `accentInk`, the accent that stays readable
+                  on light glass (`primary` itself does not). */}
               <TabFace icon={Icon} label={t(`nav.${key}`)} active={isActive} />
             </NavItemLink>
           </Wrapper>
@@ -187,7 +188,7 @@ export function TabFace({
   readonly label: string
   readonly active: boolean
 }): React.JSX.Element {
-  const { colors } = useTheme()
+  const { colors, mode } = useTheme()
   const lit = useSharedValue<number>(active ? 1 : 0)
   const reduced = useReducedMotion()
   const litStyle = useAnimatedStyle(() => ({ opacity: lit.get() }))
@@ -207,7 +208,7 @@ export function TabFace({
     <View style={pillStyles.face}>
       {layer(colors.foregroundMuted)}
       <Animated.View style={[StyleSheet.absoluteFill, pillStyles.face, litStyle]} pointerEvents="none">
-        {layer(colors.primaryFill)}
+        {layer(accentInk(mode))}
       </Animated.View>
     </View>
   )

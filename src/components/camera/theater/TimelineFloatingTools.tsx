@@ -13,7 +13,7 @@
  * layer — the scrub handle and the cards beside the bar — stays reachable. The
  * list reserves {@link floatingToolsBottomInset} at the bottom so the last
  * cards can scroll above the bar. Idle segments read `foreground` on glass;
- * an engaged one reads `primaryFill`, like every glass bar.
+ * an engaged one reads `accentInk`, like every glass bar.
  *
  * The range label opens Auto + presets; `−` / `+` step the same ladder
  * (`timeline-zoom-step.ts`) and disable at the ends.

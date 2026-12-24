@@ -14,7 +14,7 @@
 import React, { useCallback, useEffect, useMemo, useRef } from 'react'
 import { View, Text, StyleSheet } from 'react-native'
 import { type LucideIcon } from '../../lib/icons.js'
-import { SPACING } from '../../theme/tokens.js'
+import { accentInk, SPACING } from '../../theme/tokens.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import Animated from 'react-native-reanimated'
 import { useControlsTransitions } from '../../theme/motion.js'
@@ -89,7 +89,7 @@ export interface OverlayDiscButtonProps {
 
 /**
  * One round glass button (`GlassButton`: glyph on a glass disc; an active one is
- * washed with the `primary` tint and its glyph takes `primaryFill`). Exported
+ * washed with the `primary` tint and its glyph takes `accentInk`). Exported
  * for the robot's `DriveOverlay`, whose four buttons are this chrome and not
  * a second one — but which cannot be `items` of the group: they must outlive
  * auto-hide while the joystick beside them is held (2026-09-06).
@@ -102,8 +102,8 @@ export function OverlayDiscButton({
   badge,
   size = OVERLAY_DISC_SIZE,
 }: OverlayDiscButtonProps) {
-  const { colors } = useTheme()
-  const glyph = active ? colors.primaryFill : colors.foreground
+  const { colors, mode } = useTheme()
+  const glyph = active ? accentInk(mode) : colors.foreground
   return (
     // `dense`: every disc mounts under TWO fades (the group's `entering` and its
     // own `pop`), inside a `GlassGroup`; iOS does not always draw a native glass

@@ -133,11 +133,11 @@ export function TimelineFaultNotice({
           accessibilityState={{ disabled: retrying }}
           accessibilityLabel={`${t('v2.timeline.loadRetry')} — ${message}`}
         >
-          <RefreshCw size={ui.icon.sm} color={colors.primaryForeground} />
+          <RefreshCw size={ui.icon.sm} color={colors.dangerOn} />
           <Text
             style={[
               styles.chipStrong,
-              { color: colors.primaryForeground, fontSize: ui.font.xs },
+              { color: colors.dangerOn, fontSize: ui.font.xs },
             ]}
           >
             {retrying ? t('v2.timeline.loadRetrying') : t('v2.timeline.loadRetry')}

@@ -236,8 +236,8 @@ struct WidgetDrawView: View {
     // face is the border half-way to the surface and a button is the border itself, the foreground staying readable on both.
     case .cellFace: return (palette == .light ? palette.border.mixed(over: palette.surface, amount: 0.45) : palette.border).swiftUI
     case .neutralFill: return (palette == .light ? palette.border : palette.neutralFill).swiftUI
-    case .toneFill(let role): return role.tonePair(in: palette).fill.swiftUI
-    case .onTone(let role): return role.tonePair(in: palette).on.swiftUI
+    case .toneFill(let role): return role.fillPair(in: palette).fill.swiftUI
+    case .onTone(let role): return role.fillPair(in: palette).on.swiftUI
     case .surface: return palette.surface.swiftUI
     }
   }

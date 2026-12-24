@@ -12,7 +12,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { hapticTap } from '../lib/haptics.js'
 import { useTheme } from '../theme/theme-provider.js'
-import { CONTROL, RADIUS, SPACING, TYPOGRAPHY } from '../theme/tokens.js'
+import { accentInk, CONTROL, RADIUS, SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 import { assistantNoticeText, type AssistantDeviceOnly, type AssistantNoticeAction, type AssistantNoticeCause } from './assistant-notice-model.js'
 import { LANGUAGE_SUBJECT_KEYS, languageSubjectForm, type AssistantDeviceNoun } from './assistant-wording.js'
 import { useAssistantDeviceWord } from './use-assistant-device.js'
@@ -36,7 +36,7 @@ export interface AssistantNoticeProps {
 
 export function AssistantNotice({ cause, languageName, hubChosen = false, deviceOnly, onHowToDownload, onOpenSettings, device, testID }: AssistantNoticeProps): React.JSX.Element {
   const { t } = useTranslation()
-  const { colors } = useTheme()
+  const { colors, mode } = useTheme()
   const deviceWord = useAssistantDeviceWord(device)
   const named = languageName !== undefined && languageName.trim() !== ''
   const notice = assistantNoticeText(cause, { hubChosen, languageNamed: named, deviceOnly: deviceOnly ?? null })
@@ -64,8 +64,8 @@ export function AssistantNotice({ cause, languageName, hubChosen = false, device
           }}
           style={styles.action}
         >
-          {/* The filled accent, not `primary`: the light accent is too pale for text on a light card. */}
-          <Text style={[styles.actionText, { color: colors.primaryFill }]}>{actionLabel}</Text>
+          {/* The accent's ink, not `primary`: amber is too pale for text on a light card. */}
+          <Text style={[styles.actionText, { color: accentInk(mode) }]}>{actionLabel}</Text>
         </Pressable>
       )}
     </View>

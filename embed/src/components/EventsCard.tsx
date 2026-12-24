@@ -146,7 +146,7 @@ export const EventsCard = memo(function EventsCard({
   const themeColors = THEME[palette.colorScheme]
   const imageScrim = mediaScrim({ background: palette.background })
   const onImageText = palette.text
-  const onAccentFill = THEME.light.primaryForeground
+  const onAccentFill = THEME.light.onPicture
   const flagPill: CSSProperties = {
     ...FLAG_PILL_BASE,
     background: imageScrim,

@@ -27,8 +27,6 @@ public struct Palette: Equatable {
   public let heat: PaletteColor
   public let heatFill: PaletteColor
   public let heatOn: PaletteColor
-  public let primaryToneFill: PaletteColor
-  public let primaryToneOn: PaletteColor
   public let live: PaletteColor
   public let favourite: PaletteColor
   public let onPicture: PaletteColor
@@ -61,8 +59,6 @@ public struct Palette: Equatable {
     heat: PaletteColor,
     heatFill: PaletteColor,
     heatOn: PaletteColor,
-    primaryToneFill: PaletteColor,
-    primaryToneOn: PaletteColor,
     live: PaletteColor,
     favourite: PaletteColor,
     onPicture: PaletteColor,
@@ -94,8 +90,6 @@ public struct Palette: Equatable {
     self.heat = heat
     self.heatFill = heatFill
     self.heatOn = heatOn
-    self.primaryToneFill = primaryToneFill
-    self.primaryToneOn = primaryToneOn
     self.live = live
     self.favourite = favourite
     self.onPicture = onPicture
@@ -126,11 +120,9 @@ public struct Palette: Equatable {
     info: PaletteColor(0x60a5fa),
     infoFill: PaletteColor(0x60a5fa),
     infoOn: PaletteColor(0x0c0a09),
-    heat: PaletteColor(0xef6a4a),
-    heatFill: PaletteColor(0xef6a4a),
+    heat: PaletteColor(0xf06ac0),
+    heatFill: PaletteColor(0xf06ac0),
     heatOn: PaletteColor(0x0c0a09),
-    primaryToneFill: PaletteColor(0xf59e42),
-    primaryToneOn: PaletteColor(0x0c0a09),
     live: PaletteColor(0x22d3ee),
     favourite: PaletteColor(0xff4d6d),
     onPicture: PaletteColor(0xffffff),
@@ -147,8 +139,8 @@ public struct Palette: Equatable {
     foregroundMuted: PaletteColor(0x57534e),
     foregroundSubtle: PaletteColor(0x78716c),
     primary: PaletteColor(0xe67e22),
-    primaryFill: PaletteColor(0xc2410c),
-    primaryOn: PaletteColor(0xffffff),
+    primaryFill: PaletteColor(0xe67e22),
+    primaryOn: PaletteColor(0x0c0a09),
     success: PaletteColor(0x16a34a),
     successFill: PaletteColor(0x15803d),
     successOn: PaletteColor(0xffffff),
@@ -161,11 +153,9 @@ public struct Palette: Equatable {
     info: PaletteColor(0x2563eb),
     infoFill: PaletteColor(0x2563eb),
     infoOn: PaletteColor(0xffffff),
-    heat: PaletteColor(0xc93a17),
-    heatFill: PaletteColor(0xc93a17),
+    heat: PaletteColor(0xc01a78),
+    heatFill: PaletteColor(0xc01a78),
     heatOn: PaletteColor(0xffffff),
-    primaryToneFill: PaletteColor(0xe67e22),
-    primaryToneOn: PaletteColor(0x0c0a09),
     live: PaletteColor(0x0891b2),
     favourite: PaletteColor(0xff4d6d),
     onPicture: PaletteColor(0xffffff),
