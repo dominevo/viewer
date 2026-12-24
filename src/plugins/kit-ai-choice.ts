@@ -93,6 +93,8 @@ const REASON_ORDER: readonly AiUnavailableReason[] = [
   'hub-not-configured',
   'language-not-supported',
   'device-not-eligible',
+  // An engine the owner was told not to use: it was asked nothing, so it has no reason of its own.
+  'excluded-by-choice',
   'not-supported',
 ]
 
@@ -134,6 +136,8 @@ function verdictOf(engine: AiEngineSnapshot, requirement: AiRequirement): Verdic
   if (status.state === 'unknown') return { kind: 'unknown' }
   // Only a device engine has this state: its model is downloading.
   if (status.state === 'preparing') return { kind: 'preparing', reach: 'device' }
+  // The hub was not asked because the choice sends nothing there; a run that still names it is told so.
+  if (status.state === 'not-in-use') return { kind: 'unavailable', reason: 'excluded-by-choice' }
   if (status.state === 'unavailable') return { kind: 'unavailable', reason: status.reason }
   const language = languageVerdict(status.reach, status.languages, wantedLanguages(requirement))
   if (language !== null) return language

@@ -197,6 +197,36 @@ describe('a person whose choice keeps the hub out, with the page listed and the 
   })
 })
 
+describe('the person turns away from the hub while a run is on it', () => {
+  const afterChoice = (): readonly string[] => ctl.called.slice(ctl.called.indexOf('aiAssist.generate') + 1)
+
+  it.each([
+    ['only this device', { enabled: true, engineChoice: 'device' }],
+    ['the switch off', { enabled: false, engineChoice: 'hub' }],
+  ] as const)('%s: the run is cancelled at once and the one cancel is the only call after it', async (_name, choice) => {
+    ctl.listed = true
+    ctl.hold = true
+    signIn('person-a', PICKED_HUB)
+    const view = renderHook(() => useKitAi(), { wrapper: Shown })
+    await settle()
+    const heard: string[] = []
+    const run = view.result.current.stream({ prompt: 'A short question', languages: ['en'], onText: (text) => void heard.push(text) })
+    await settle()
+    expect(ctl.held).toHaveLength(1)
+
+    await act(async () => {
+      await kitAiShell().saveChoice(choice)
+    })
+    expect(await run.result).toEqual({ status: 'cancelled' })
+    ctl.held[0]?.(ANSWERS['aiAssist.generate'])
+    await settle()
+    view.result.current.availability({ task: 'generate', languages: ['en'] })
+    await everyVerb(view.result.current)
+    expect(heard).toEqual([])
+    expect(afterChoice()).toEqual(['aiAssist.cancel'])
+  })
+})
+
 describe('another person signs in while a run is on the hub', () => {
   it('the run is cancelled, the hub is told to stop it once, and its late answer reaches nobody', async () => {
     ctl.listed = true

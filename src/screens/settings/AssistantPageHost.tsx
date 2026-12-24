@@ -19,7 +19,7 @@ import type { AiShell } from '../../plugins/kit-ai-shell.js'
 import { AssistantPage } from './AssistantPage.js'
 
 /** The rows as the engines are at that revision: the number is what makes a later read a new one. */
-const rowsAt = (shell: AiShell<KitAiSchema>, _revision: number): AssistantEngineRows => assistantEngineRows(shell.snapshots())
+const rowsAt = (shell: AiShell<KitAiSchema>, _revision: number, enabled: boolean): AssistantEngineRows => assistantEngineRows(shell.snapshots(), enabled)
 
 export function AssistantPageHost(): React.JSX.Element | null {
   const shell = kitAiShell()
@@ -28,7 +28,8 @@ export function AssistantPageHost(): React.JSX.Element | null {
   useEffect(() => shell.start(), [shell])
   const revision = useKitAiRevision(shell)
   const settings = useSyncExternalStore(shell.subscribe, shell.choice, shell.choice)
-  const rows = useMemo(() => rowsAt(shell, revision), [shell, revision])
+  const enabled = settings?.enabled ?? false
+  const rows = useMemo(() => rowsAt(shell, revision, enabled), [shell, revision, enabled])
   if (settings === null) return null
   return (
     <AssistantPage

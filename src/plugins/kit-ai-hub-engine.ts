@@ -5,7 +5,9 @@
  * to nothing; the shell's owner subscribes when it starts (`kit-ai-shell.ts`), and it never starts while the
  * Assistant page is not offered (`kit-ai.ts`). A subscribed engine still reads nothing until the owner says the
  * person's choice lets a run go to the hub: with the assistant switched off, or "only this device", the hub is not
- * asked anything, and the status is `unknown`. `dispose()` makes it quiet again.
+ * asked anything, and the status is `not-in-use`, which is not `unknown`: no answer is on its way. A run that is
+ * on the hub when the choice turns away from it is cancelled then, and the hub is told to stop it: that cancel
+ * is the only call made after the choice. `dispose()` makes it quiet again.
  *
  * STATUS. `status()` is a snapshot of the last read of `getAvailability`, a query with an empty input: no text
  * can travel in it. The read is made when the engine is subscribed and wanted, when the link changes (connected, another
@@ -32,8 +34,10 @@
  * A RUN THE CONNECTION DROPPED. The transport fails a call in flight the moment its socket closes, BEFORE the
  * connection state says so, and never sends it again. Such a rejection carries no answer of the hub and is
  * `unavailable: hub-unreachable` whatever the link says at that instant. The hub may still be working on it, so
- * its id is kept (`AI_HUB_ORPHANS_KEPT` at most) and the hub is told to stop it, once, by the first read it
- * answers to the same person. The run itself is NEVER sent again.
+ * its id is kept (`AI_HUB_ORPHANS_KEPT` at most), and so is the id of a run cancelled while the hub could not be
+ * told. The hub is told to stop each, once it was told, when the connection is there again for the same person
+ * (or at the first read it answers, on a connection whose state never moved). That does not wait for the hub to be
+ * in use again. The run itself is NEVER sent again.
  *
  * WHAT IS NOT SENT. What the hub would refuse by the shape of its input is answered here, as the contract's value
  * and with no call (`hubTextRefusal`, `hubTranslateRefusal`): a text over the hub's fixed bound is `too-long`, a
@@ -95,7 +99,7 @@ export interface AiHubEngineControls {
   subscribe(listener: () => void): () => void
   /**
    * Whether the person's choice lets a run go to the hub. `false` (also the answer before anyone said): the hub
-   * is asked nothing and the status is `unknown`.
+   * is asked nothing and the status is `not-in-use`. Turning to `false` cancels the runs that are on the hub.
    */
   want(wanted: boolean): void
   /** Stops listening and reading. The engine answers `unknown` until it is subscribed again. */
@@ -116,6 +120,7 @@ interface Orphan {
 }
 
 const UNKNOWN: AiHubEngineStatus = { state: 'unknown' }
+const NOT_IN_USE: AiHubEngineStatus = { state: 'not-in-use' }
 const UNREAD: Reading = { status: UNKNOWN, at: null }
 const ERROR: AiFailure = { status: 'error' }
 const NO_LIMITS: AiLimits = { contextTokens: null, maxInputChars: 0, maxOutputChars: 0, maxBatch: 0 }
@@ -132,6 +137,8 @@ export function createAiHubEngine(deps: AiHubEngineDeps): AiHubShellEngine {
   let stopLink: (() => void) | null = null
   let wanted = false
   let orphans: readonly Orphan[] = []
+  /** The way to cancel every run that has not ended. */
+  let live: readonly (() => void)[] = []
   /** The link the reading belongs to. */
   let seen: AiHubLinkState | null = null
   let reading = UNREAD
@@ -167,13 +174,28 @@ export function createAiHubEngine(deps: AiHubEngineDeps): AiHubShellEngine {
     failures = 0
   }
 
-  /** The hub answers this person again: the runs the connection dropped are stopped there, each told once. */
+  const keep = (orphan: Orphan): void => {
+    if (orphans.some((other) => other.requestId === orphan.requestId)) return
+    orphans = [...orphans, orphan].slice(-AI_HUB_ORPHANS_KEPT)
+  }
+
+  /** Tells the hub to stop a run. One that could not be told is kept, to be told when the hub is there again. */
+  const stopOnHub = (client: AiHubClient, orphan: Orphan): void => {
+    promised(() => deps.calls.cancel(client, orphan.requestId)).then(
+      (told) => {
+        if (told !== true) keep(orphan)
+      },
+      () => keep(orphan),
+    )
+  }
+
+  /** The hub is there for this person again: the runs it could not be told to stop are stopped, each told once. */
   const stopOrphans = (): void => {
     const state = link()
-    if (orphans.length === 0 || !reachable(state)) return
+    if (stopLink === null || orphans.length === 0 || !reachable(state)) return
     const mine = orphans.filter((orphan) => orphan.person === state.person)
     orphans = []
-    for (const orphan of mine) promised(() => deps.calls.cancel(state.client, orphan.requestId)).then(noop, noop)
+    for (const orphan of mine) stopOnHub(state.client, orphan)
   }
 
   const take = (status: AiHubEngineStatus | null): void => {
@@ -218,6 +240,8 @@ export function createAiHubEngine(deps: AiHubEngineDeps): AiHubShellEngine {
     if (seen !== null && sameAiHubLink(seen, next)) return
     seen = next
     forget()
+    // Not a read: the runs left on the hub are stopped whether or not the hub is in use.
+    stopOrphans()
     read()
     tell()
   }
@@ -231,7 +255,8 @@ export function createAiHubEngine(deps: AiHubEngineDeps): AiHubShellEngine {
   }
 
   const status = (): AiHubEngineStatus => {
-    if (stopLink === null || !wanted) return UNKNOWN
+    if (stopLink === null) return UNKNOWN
+    if (!wanted) return NOT_IN_USE
     const state = link()
     if (!reachable(state)) return HUB_UNREACHABLE
     // The link moved and its listener has not run yet: what was read belongs to another hub or person.
@@ -271,7 +296,11 @@ export function createAiHubEngine(deps: AiHubEngineDeps): AiHubShellEngine {
     } catch {
       return settled(ERROR)
     }
+    const orphan: Orphan = { person: state.person, requestId }
+    const client = state.client
     let open = true
+    /** The hub was asked to stop this run; whether it heard is the business of `stopOnHub`. */
+    let stopAsked = false
     let resolve: (value: AiEngineOutcome<T>) => void = noop
     const result = new Promise<AiEngineOutcome<T>>((done) => {
       resolve = done
@@ -279,8 +308,10 @@ export function createAiHubEngine(deps: AiHubEngineDeps): AiHubShellEngine {
     const end = (value: AiEngineOutcome<T>): void => {
       if (!open) return
       open = false
+      live = live.filter((other) => other !== cancel)
       resolve(value)
-      if (!hubOutcomeIsNews(value)) return
+      // Nothing is read for a hub that is no longer in use.
+      if (!wanted || !hubOutcomeIsNews(value)) return
       // The hub's reach, policy or permission is not what was read: ask again, whatever the age of the reading.
       reading = { status: reading.status, at: null }
       read()
@@ -295,19 +326,21 @@ export function createAiHubEngine(deps: AiHubEngineDeps): AiHubShellEngine {
     promised(() => send(state.client, requestId, asked)).then(
       (answer) => end(read_(answer)),
       (error: unknown) => {
-        // Kept whether or not the run was cancelled first: that cancel may have gone down with the same socket.
-        if (isHubUnanswered(error)) orphans = [...orphans, { person: state.person, requestId }].slice(-AI_HUB_ORPHANS_KEPT)
+        // A run that was cancelled first is not kept here: its cancel says by itself whether the hub heard it.
+        if (isHubUnanswered(error) && !stopAsked) keep(orphan)
         end(hubFailureOfError(error, reachable(link())))
       },
     )
-    return {
-      result,
-      cancel() {
-        if (!open) return
-        end({ status: 'cancelled' })
-        promised(() => deps.calls.cancel(state.client, requestId)).then(noop, noop)
-      },
+    function cancel(): void {
+      if (!open) return
+      end({ status: 'cancelled' })
+      stopAsked = true
+      // Without a connection there is nobody to tell now: the id waits for one.
+      if (reachable(link())) stopOnHub(client, orphan)
+      else keep(orphan)
     }
+    live = [...live, cancel]
+    return { result, cancel }
   }
 
   const text = (request: AiEngineTextRequest, schema: AiSchemaShape | null): ((client: AiHubClient, requestId: string, accepted: AiHubReach) => Promise<unknown>) => {
@@ -379,6 +412,8 @@ export function createAiHubEngine(deps: AiHubEngineDeps): AiHubShellEngine {
     want(next) {
       if (wanted === next) return
       wanted = next
+      // The choice turned away from the hub: what is running there is stopped, and nothing else is called.
+      if (!next) for (const cancel of live) quietly(cancel)
       forget()
       read()
       tell()
@@ -390,6 +425,7 @@ export function createAiHubEngine(deps: AiHubEngineDeps): AiHubShellEngine {
       seen = null
       wanted = false
       orphans = []
+      live = []
       forget()
       if (stop !== null) quietly(stop)
     },

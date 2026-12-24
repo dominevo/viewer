@@ -22,15 +22,14 @@ export interface AiHubCalls {
   availability(client: AiHubClient): Promise<unknown>
   generate(client: AiHubClient, input: AiHubGenerateCall): Promise<unknown>
   translate(client: AiHubClient, input: AiHubTranslateCall): Promise<unknown>
-  /** Stops the caller's own run on the hub. Never rejects. */
-  cancel(client: AiHubClient, requestId: string): Promise<void>
+  /** Stops the caller's own run on the hub. Never rejects; `false`: the hub was not told (the call failed). */
+  cancel(client: AiHubClient, requestId: string): Promise<boolean>
 }
 
 export const aiHubCalls: AiHubCalls = {
   availability: (client) => capQuery(client, 'aiAssist', 'getAvailability', {}, { rethrow: true }),
   generate: (client, input) => capMutateOrThrow(client, 'aiAssist', 'generate', input),
   translate: (client, input) => capMutateOrThrow(client, 'aiAssist', 'translate', input),
-  cancel: async (client, requestId) => {
-    await capMutate(client, 'aiAssist', 'cancel', { requestId })
-  },
+  // The method answers nothing; the helper's `null` is its word for a call that failed.
+  cancel: async (client, requestId) => (await capMutate(client, 'aiAssist', 'cancel', { requestId })) !== null,
 }

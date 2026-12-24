@@ -5,7 +5,7 @@ import { AI_HUB_ORPHANS_KEPT, AI_HUB_STATUS_ATTEMPTS, AI_HUB_STATUS_FRESH_MS, AI
 import { AI_HUB_BOUNDS } from '../kit-ai-hub-wire.js'
 import { field } from '../kit-ai-parse.js'
 import { flush, pretend } from './kit-ai-fakes.js'
-import { BROKEN, SOCKET_CLOSED, CLIENT, FORBIDDEN, HUB_LIMITS, NO_PROCEDURE, NO_PROVIDER, OTHER_CLIENT, hubAvailable, hubRig, textRequest, translateRequest } from './kit-ai-hub-fakes.js'
+import { BROKEN, SOCKET_CLOSED, UNREADABLE_ANSWER, CLIENT, FORBIDDEN, HUB_LIMITS, NO_PROCEDURE, NO_PROVIDER, OTHER_CLIENT, hubAvailable, hubRig, textRequest, translateRequest } from './kit-ai-hub-fakes.js'
 
 const UNREACHABLE = { state: 'unavailable', reason: 'hub-unreachable' }
 const DONE_TEXT = { status: 'done', reach: 'hub-local', result: { kind: 'text', text: 'An answer', truncated: false } }
@@ -277,10 +277,11 @@ describe('a run', () => {
     expect(await run?.result).toEqual({ status: 'unavailable', reason: 'hub-unreachable' })
     expect(rig.hub.cancels).toEqual([])
     rig.link.set({ client: CLIENT, connected: false, person: 'person-a' })
+    expect(rig.hub.cancels).toEqual([])
     rig.link.set({ client: CLIENT, connected: true, person: 'person-a' })
     await flush()
-    // Not while the hub has not answered anything on the new connection.
-    expect(rig.hub.cancels).toEqual([])
+    // Told when the connection is there again; it does not wait for a read to be answered.
+    expect(rig.hub.cancels).toEqual(['run-1'])
     rig.hub.availability.at(-1)?.answer(hubAvailable())
     await flush()
     expect(rig.hub.cancels).toEqual(['run-1'])
@@ -412,17 +413,20 @@ describe('a run', () => {
 })
 
 describe('what the hub would refuse by its shape is answered here, with no call', () => {
-  const TOO_LONG = { status: 'too-long', limits: HUB_LIMITS }
+  /** The bound that was passed, in place of the policy's figure for the same thing. */
+  const over = (passed: Partial<typeof HUB_LIMITS>): unknown => ({ status: 'too-long', limits: { ...HUB_LIMITS, ...passed } })
   const NO_LANGUAGE = { status: 'unavailable', reason: 'language-not-supported' }
 
   it('instructions or a prompt over the hub’s fixed bound are too long', async () => {
     const rig = hubRig()
     await rig.ready()
     const instructions = 'i'.repeat(AI_HUB_BOUNDS.instructionsChars + 1)
-    expect(await rig.engine.model?.generate(textRequest({ instructions })).result).toEqual(TOO_LONG)
-    expect(await rig.engine.model?.stream({ ...textRequest({ instructions }), onText: () => undefined }).result).toEqual(TOO_LONG)
-    expect(await rig.engine.model?.structured({ ...textRequest({ instructions }), schema: pretend(SCHEMA) }).result).toEqual(TOO_LONG)
-    expect(await rig.engine.model?.generate(textRequest({ prompt: 'p'.repeat(AI_HUB_BOUNDS.promptChars + 1) })).result).toEqual(TOO_LONG)
+    const instructionsBound = over({ maxInputChars: AI_HUB_BOUNDS.instructionsChars })
+    expect(HUB_LIMITS.maxInputChars).not.toBe(AI_HUB_BOUNDS.instructionsChars)
+    expect(await rig.engine.model?.generate(textRequest({ instructions })).result).toEqual(instructionsBound)
+    expect(await rig.engine.model?.stream({ ...textRequest({ instructions }), onText: () => undefined }).result).toEqual(instructionsBound)
+    expect(await rig.engine.model?.structured({ ...textRequest({ instructions }), schema: pretend(SCHEMA) }).result).toEqual(instructionsBound)
+    expect(await rig.engine.model?.generate(textRequest({ prompt: 'p'.repeat(AI_HUB_BOUNDS.promptChars + 1) })).result).toEqual(over({ maxInputChars: AI_HUB_BOUNDS.promptChars }))
     expect(rig.hub.runs()).toBe(0)
     // At the bound it is sent.
     rig.engine.model?.generate(textRequest({ instructions: 'i'.repeat(AI_HUB_BOUNDS.instructionsChars) }))
@@ -446,9 +450,10 @@ describe('what the hub would refuse by its shape is answered here, with no call'
   it('a translation over the hub’s bounds is too long', async () => {
     const rig = hubRig()
     await rig.ready()
-    expect(await rig.engine.translator?.translate(translateRequest({ context: 'c'.repeat(AI_HUB_BOUNDS.contextChars + 1) })).result).toEqual(TOO_LONG)
-    expect(await rig.engine.translator?.translate(translateRequest({ texts: ['t'.repeat(AI_HUB_BOUNDS.textChars + 1)] })).result).toEqual(TOO_LONG)
-    expect(await rig.engine.translator?.translate(translateRequest({ texts: Array.from({ length: AI_HUB_BOUNDS.texts + 1 }, () => 'a') })).result).toEqual(TOO_LONG)
+    expect(await rig.engine.translator?.translate(translateRequest({ context: 'c'.repeat(AI_HUB_BOUNDS.contextChars + 1) })).result).toEqual(over({ maxInputChars: AI_HUB_BOUNDS.contextChars }))
+    expect(await rig.engine.translator?.translate(translateRequest({ texts: ['t'.repeat(AI_HUB_BOUNDS.textChars + 1)] })).result).toEqual(over({ maxInputChars: AI_HUB_BOUNDS.textChars }))
+    // Too many texts names the count, and leaves the length as the policy has it.
+    expect(await rig.engine.translator?.translate(translateRequest({ texts: Array.from({ length: AI_HUB_BOUNDS.texts + 1 }, () => 'a') })).result).toEqual(over({ maxBatch: AI_HUB_BOUNDS.texts }))
     expect(rig.hub.runs()).toBe(0)
   })
 
@@ -485,10 +490,11 @@ describe('a hub the person’s choice does not use', () => {
     const rig = hubRig()
     rig.link.set({ client: CLIENT, connected: true, person: 'person-a' })
     rig.engine.subscribe(() => undefined)
-    expect(rig.engine.status()).toEqual({ state: 'unknown' })
+    // Not `unknown`: no answer is on its way.
+    expect(rig.engine.status()).toEqual({ state: 'not-in-use' })
     rig.link.set({ client: OTHER_CLIENT, connected: true, person: 'person-a' })
     rig.pass(AI_HUB_STATUS_FRESH_MS * 2)
-    expect(rig.engine.status()).toEqual({ state: 'unknown' })
+    expect(rig.engine.status()).toEqual({ state: 'not-in-use' })
     expect(await rig.engine.model?.generate(textRequest()).result).toEqual({ status: 'unavailable', reason: 'hub-unreachable' })
     expect(rig.hub.availability).toHaveLength(0)
     expect(rig.hub.runs()).toBe(0)
@@ -503,7 +509,7 @@ describe('a hub the person’s choice does not use', () => {
     const told = rig.told()
     rig.engine.want(false)
     expect(rig.told()).toBe(told + 1)
-    expect(rig.engine.status()).toEqual({ state: 'unknown' })
+    expect(rig.engine.status()).toEqual({ state: 'not-in-use' })
     rig.pass(AI_HUB_STATUS_FRESH_MS * 2)
     rig.engine.status()
     rig.link.set({ client: OTHER_CLIENT, connected: true, person: 'person-a' })
@@ -524,6 +530,89 @@ describe('a hub the person’s choice does not use', () => {
     rig.engine.want(false)
     rig.pass(AI_HUB_STATUS_RETRY_MS)
     expect(rig.hub.availability).toHaveLength(2)
+  })
+})
+
+describe('a run that is on the hub when the choice turns away from it', () => {
+  it('is cancelled at once, the hub is told to stop it once, and nothing else is called', async () => {
+    const rig = hubRig()
+    await rig.ready()
+    const text = rig.engine.model?.generate(textRequest())
+    const turned = rig.engine.translator?.translate(translateRequest())
+    rig.engine.want(false)
+    expect(await text?.result).toEqual({ status: 'cancelled' })
+    expect(await turned?.result).toEqual({ status: 'cancelled' })
+    expect(rig.hub.cancels).toEqual(['run-1', 'run-2'])
+    // Its own cancel, and the hub's late answer, change nothing and call nothing.
+    text?.cancel()
+    rig.hub.generate[0]?.answer(DONE_TEXT)
+    rig.hub.translate[0]?.reject(SOCKET_CLOSED)
+    await flush()
+    rig.pass(AI_HUB_STATUS_FRESH_MS * 2)
+    rig.engine.status()
+    rig.link.set({ client: CLIENT, connected: false, person: 'person-a' })
+    rig.link.set({ client: CLIENT, connected: true, person: 'person-a' })
+    await flush()
+    expect(rig.hub.cancels).toEqual(['run-1', 'run-2'])
+    expect(rig.hub.availability).toHaveLength(1)
+    expect(rig.hub.runs()).toBe(2)
+    expect(rig.time.pending()).toBe(0)
+  })
+
+  it('with the connection down, is stopped once when it is back, without the hub being in use again', async () => {
+    const rig = hubRig()
+    await rig.ready()
+    const run = rig.engine.model?.generate(textRequest())
+    rig.link.set({ client: CLIENT, connected: false, person: 'person-a' })
+    rig.engine.want(false)
+    expect(await run?.result).toEqual({ status: 'cancelled' })
+    expect(rig.hub.cancels).toEqual([])
+    rig.hub.generate[0]?.reject(SOCKET_CLOSED)
+    await flush()
+    rig.link.set({ client: CLIENT, connected: true, person: 'person-a' })
+    await flush()
+    expect(rig.hub.cancels).toEqual(['run-1'])
+    rig.link.set({ client: CLIENT, connected: false, person: 'person-a' })
+    rig.link.set({ client: CLIENT, connected: true, person: 'person-a' })
+    await flush()
+    expect(rig.hub.cancels).toEqual(['run-1'])
+    // Still not asked what it offers, and not in use.
+    expect(rig.hub.availability).toHaveLength(1)
+    expect(rig.engine.status()).toEqual({ state: 'not-in-use' })
+  })
+
+  it('a cancel that did not reach the hub is told again when the connection is back, and not for another person', async () => {
+    const rig = hubRig()
+    await rig.ready()
+    const first = rig.engine.model?.generate(textRequest())
+    const second = rig.engine.model?.generate(textRequest())
+    rig.hub.loseCancels(true)
+    rig.engine.want(false)
+    await first?.result
+    await second?.result
+    await flush()
+    expect(rig.hub.cancels).toEqual(['run-1', 'run-2'])
+    rig.hub.loseCancels(false)
+    rig.link.set({ client: CLIENT, connected: false, person: 'person-a' })
+    rig.link.set({ client: CLIENT, connected: true, person: 'person-a' })
+    await flush()
+    expect(rig.hub.cancels).toEqual(['run-1', 'run-2', 'run-1', 'run-2'])
+    rig.link.set({ client: CLIENT, connected: true, person: 'person-b' })
+    rig.link.set({ client: CLIENT, connected: true, person: 'person-a' })
+    await flush()
+    expect(rig.hub.cancels).toHaveLength(4)
+  })
+
+  it('an answer this side could not read is an error, and no run is left to stop', async () => {
+    const rig = hubRig()
+    await rig.ready()
+    const run = rig.engine.model?.generate(textRequest())
+    rig.hub.generate[0]?.reject(UNREADABLE_ANSWER)
+    expect(await run?.result).toEqual({ status: 'error' })
+    rig.link.set({ client: CLIENT, connected: false, person: 'person-a' })
+    rig.link.set({ client: CLIENT, connected: true, person: 'person-a' })
+    await flush()
+    expect(rig.hub.cancels).toEqual([])
   })
 })
 

@@ -14,7 +14,9 @@ import {
   isHubUnanswered,
   parseHubAvailability,
 } from '../kit-ai-hub-wire.js'
-import { BROKEN, SOCKET_CLOSED, FORBIDDEN, HUB_LIMITS, NO_PROCEDURE, NO_PROVIDER, hubAvailable } from './kit-ai-hub-fakes.js'
+import { TRPCClientError } from '@trpc/client'
+
+import { BROKEN, SOCKET_CLOSED, UNREADABLE_ANSWER, FORBIDDEN, HUB_LIMITS, NO_PROCEDURE, NO_PROVIDER, hubAvailable } from './kit-ai-hub-fakes.js'
 
 const OWN = { contextTokens: null, maxInputChars: 7, maxOutputChars: 7, maxBatch: 1 }
 
@@ -86,9 +88,26 @@ describe('a call the transport failed', () => {
     expect(hubFailureOfError(SOCKET_CLOSED, false)).toEqual({ status: 'unavailable', reason: 'hub-unreachable' })
   })
 
+  it('is every way the transport says its socket went: the close event, the error event, and its own closed error', () => {
+    class TRPCWebSocketClosedError extends Error {
+      override name = 'TRPCWebSocketClosedError'
+    }
+    for (const cause of [{ type: 'close' }, { type: 'error' }, new TRPCWebSocketClosedError('WebSocket closed'), new TRPCWebSocketClosedError('Closed before connection was established')]) {
+      expect(isHubUnanswered(TRPCClientError.from(cause))).toBe(true)
+    }
+  })
+
   it('is not an error the hub answered, nor one made on this side', () => {
-    for (const error of [BROKEN, FORBIDDEN, NO_PROCEDURE, { name: 'TRPCClientError', shape: { data: { code: 'BAD_REQUEST' } } }, new Error('aiAssist is not available'), null]) {
+    const coded = { name: 'TRPCClientError', cause: { type: 'close' }, shape: { data: { code: 'BAD_REQUEST' } } }
+    for (const error of [BROKEN, FORBIDDEN, NO_PROCEDURE, coded, new Error('aiAssist is not available'), { type: 'close' }, null]) {
       expect(isHubUnanswered(error)).toBe(false)
+    }
+  })
+
+  it('an answer this side could not read has no code either, and is an error, not a hub out of reach', () => {
+    for (const error of [UNREADABLE_ANSWER, TRPCClientError.from(new TypeError('cannot serialise')), TRPCClientError.from(Object.assign(new Error('x'), { type: 'close' }))]) {
+      expect(isHubUnanswered(error)).toBe(false)
+      expect(hubFailureOfError(error, true)).toEqual({ status: 'error' })
     }
   })
 })

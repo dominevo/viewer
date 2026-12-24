@@ -69,7 +69,14 @@ export interface AiEngineUnknown {
   readonly state: 'unknown'
 }
 export type AiDeviceEngineStatus = AiEngineReady<'device'> | AiEnginePreparing | AiEngineUnavailable | AiEngineUnknown
-export type AiHubEngineStatus = AiEngineReady<AiHubReach> | AiEngineUnavailable | AiEngineUnknown
+/**
+ * The hub was not asked, because the person's choice sends no run there (the assistant is off, or "only this
+ * device"). It is NOT `unknown`: nothing is on its way, and no answer will come while the choice stands.
+ */
+export interface AiEngineNotInUse {
+  readonly state: 'not-in-use'
+}
+export type AiHubEngineStatus = AiEngineReady<AiHubReach> | AiEngineUnavailable | AiEngineUnknown | AiEngineNotInUse
 
 export interface AiEngineTextRequest {
   readonly instructions: string | null
@@ -170,6 +177,7 @@ function wellFormedStatus(place: AiEnginePlace, status: unknown): boolean {
   const state = field(status, 'state')
   if (state === 'unknown') return true
   if (state === 'preparing') return place === 'device'
+  if (state === 'not-in-use') return place === 'hub'
   if (state === 'unavailable') return isAiUnavailableReason(field(status, 'reason'))
   if (state !== 'ready') return false
   const reach = field(status, 'reach')

@@ -19,7 +19,9 @@ export const FORBIDDEN = { message: 'refused', data: { code: 'FORBIDDEN' } }
 export const NO_PROCEDURE = { message: 'refused', data: { code: 'NOT_FOUND' } }
 export const NO_PROVIDER = { message: 'refused', data: { code: 'PRECONDITION_FAILED', capRouteReason: 'no-provider' } }
 /** What the transport rejects a call in flight with when its socket closes: its own error, no answer of the hub. */
-export const SOCKET_CLOSED = TRPCClientError.from(new Error('WebSocket closed'))
+export const SOCKET_CLOSED = TRPCClientError.from({ type: 'close', code: 1006, reason: '', wasClean: false })
+/** The same transport's error for an answer it could not read: a failure on this side, with no code either. */
+export const UNREADABLE_ANSWER = TRPCClientError.from(new Error('Unable to transform response from server'))
 export const BROKEN = { message: 'the call broke', data: { code: 'INTERNAL_SERVER_ERROR' } }
 
 /** One call the engine made. The spec answers it. */
@@ -37,6 +39,8 @@ export interface FakeHubCalls {
   readonly translate: FakeHubCall[]
   /** The ids the engine told the hub to stop. */
   readonly cancels: string[]
+  /** While on, a cancel is asked for and does not reach the hub. */
+  loseCancels(on: boolean): void
   /** Every call that could carry a person's text. */
   runs(): number
 }
@@ -46,6 +50,7 @@ export function fakeHubCalls(): FakeHubCalls {
   const generate: FakeHubCall[] = []
   const translate: FakeHubCall[] = []
   const cancels: string[] = []
+  const lost = { on: false }
   const record = (into: FakeHubCall[], client: AiHubClient, input: unknown): Promise<unknown> =>
     new Promise<unknown>((answer, reject) => {
       into.push({ client, input, answer, reject })
@@ -55,12 +60,18 @@ export function fakeHubCalls(): FakeHubCalls {
     generate,
     translate,
     cancels,
+    loseCancels(on) {
+      lost.on = on
+    },
     runs: () => generate.length + translate.length,
     calls: {
       availability: (client) => record(availability, client, {}),
       generate: (client, input) => record(generate, client, input),
       translate: (client, input) => record(translate, client, input),
-      cancel: async (_client, requestId) => void cancels.push(requestId),
+      cancel: async (_client, requestId) => {
+        cancels.push(requestId)
+        return !lost.on
+      },
     },
   }
 }

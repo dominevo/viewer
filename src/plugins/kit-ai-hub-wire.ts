@@ -104,11 +104,23 @@ export function hubStatusOfError(error: unknown): AiHubEngineStatus | null {
 }
 
 /**
- * The call ended with no answer of the hub in it. The transport fails every call in flight when its socket closes,
- * with its own error and before the connection state changes; an answer of the hub always carries a code.
+ * What the transport's error was made FROM when a socket went: the socket's own `close` or `error` event, or the
+ * transport's error for a socket that closed or never opened. Any other cause is a failure on this side (an
+ * answer the transformer could not read, a message that could not be written), which is an `error`.
+ */
+function isSocketGone(cause: unknown): boolean {
+  if (field(cause, 'name') === 'TRPCWebSocketClosedError') return true
+  const type = field(cause, 'type')
+  return !(cause instanceof Error) && (type === 'close' || type === 'error')
+}
+
+/**
+ * The call ended with no answer of the hub in it, because its socket went. The transport fails every call in
+ * flight when the socket closes, before the connection state changes, with its own error whose cause is that
+ * close. An answer of the hub always carries a code and is never this.
  */
 export function isHubUnanswered(error: unknown): boolean {
-  return field(error, 'name') === 'TRPCClientError' && trpcErrorCode(error) === null
+  return field(error, 'name') === 'TRPCClientError' && trpcErrorCode(error) === null && isSocketGone(field(error, 'cause'))
 }
 
 /** How a run ends when its call was rejected. `connected` is the link as it is NOW. */
@@ -178,21 +190,27 @@ const NO_LANGUAGE: AiFailure = { status: 'unavailable', reason: 'language-not-su
 /** Whether the hub can read this as a language: `en`, `pt-BR`, `zh-Hant-TW`. */
 export const isHubLanguageTag = (tag: unknown): boolean => typeof tag === 'string' && tag.length <= AI_HUB_BOUNDS.tagChars && HUB_LANGUAGE_TAG.test(tag)
 
+/**
+ * `too-long` by a fixed bound of the hub. It names the bound that was passed, in place of the policy's figure for
+ * the same thing: the policy's is far below it and was not what refused this input.
+ */
+const tooLong = (limits: AiLimits, passed: Partial<Pick<AiLimits, 'maxInputChars' | 'maxBatch'>>): AiFailure => ({ status: 'too-long', limits: { ...limits, ...passed } })
+
 /** What a text run is answered WITHOUT being sent, or `null` when the hub would take it. */
 export function hubTextRefusal(request: AiEngineTextRequest, limits: AiLimits): AiFailure | null {
   if (!request.languages.every(isHubLanguageTag)) return NO_LANGUAGE
-  const tooLong = (request.instructions?.length ?? 0) > AI_HUB_BOUNDS.instructionsChars || request.prompt.length > AI_HUB_BOUNDS.promptChars
-  return tooLong ? { status: 'too-long', limits } : null
+  if ((request.instructions?.length ?? 0) > AI_HUB_BOUNDS.instructionsChars) return tooLong(limits, { maxInputChars: AI_HUB_BOUNDS.instructionsChars })
+  if (request.prompt.length > AI_HUB_BOUNDS.promptChars) return tooLong(limits, { maxInputChars: AI_HUB_BOUNDS.promptChars })
+  return null
 }
 
 /** What a translation is answered WITHOUT being sent, or `null` when the hub would take it. */
 export function hubTranslateRefusal(request: AiEngineTranslateRequest, limits: AiLimits): AiFailure | null {
   if (!isHubLanguageTag(request.from) || !isHubLanguageTag(request.to)) return NO_LANGUAGE
-  const tooLong =
-    request.texts.length > AI_HUB_BOUNDS.texts ||
-    (request.context?.length ?? 0) > AI_HUB_BOUNDS.contextChars ||
-    request.texts.some((text) => text.length > AI_HUB_BOUNDS.textChars)
-  return tooLong ? { status: 'too-long', limits } : null
+  if (request.texts.length > AI_HUB_BOUNDS.texts) return tooLong(limits, { maxBatch: AI_HUB_BOUNDS.texts })
+  if ((request.context?.length ?? 0) > AI_HUB_BOUNDS.contextChars) return tooLong(limits, { maxInputChars: AI_HUB_BOUNDS.contextChars })
+  if (request.texts.some((text) => text.length > AI_HUB_BOUNDS.textChars)) return tooLong(limits, { maxInputChars: AI_HUB_BOUNDS.textChars })
+  return null
 }
 
 /** The translations of the texts that were sent, back at the places of the texts asked; an empty text stays empty. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { chooseAiEngine, type AiChoiceFacts } from '../kit-ai-choice.js'
-import { createAiEngineReader, type AiDeviceEngineStatus, type AiEngineSnapshot, type AiHubEngineStatus } from '../kit-ai-engine.js'
+import { createAiEngineReader, type AiDeviceEngineStatus, type AiEngine, type AiEngineSnapshot, type AiHubEngineStatus } from '../kit-ai-engine.js'
 import { aiLanguageMatches, aiLanguagesVerdict } from '../kit-ai-language.js'
 import type { AiRequirement } from '../kit-ai-types.js'
 import { CAPABILITIES, LIMITS, deviceReady, fakeDeviceEngine, hubReady, languages, pretend } from './kit-ai-fakes.js'
@@ -276,5 +276,22 @@ describe('engine choice: not ready and not known', () => {
       state: 'unavailable',
       reason: 'system-setting-off',
     })
+  })
+})
+
+describe('a hub that was not asked', () => {
+  it('is excluded by the choice for a run that names it, and never the unknown that stops the walk', () => {
+    const asked = chooseAiEngine(facts({ engines: [hub({ state: 'not-in-use' })], engineChoice: 'hub' }))
+    expect(asked.availability).toEqual({ state: 'unavailable', reason: 'excluded-by-choice' })
+    // A reason another engine has is the one shown.
+    const both = chooseAiEngine(facts({ engines: [model({ state: 'unavailable', reason: 'device-not-eligible' }), hub({ state: 'not-in-use' })] }))
+    expect(both.availability).toEqual({ state: 'unavailable', reason: 'device-not-eligible' })
+    const reader = createAiEngineReader()
+    const device = fakeDeviceEngine('device-model', deviceReady(), { translator: false })
+    const asHub: AiEngine<unknown> = { id: 'hub', place: 'hub', model: null, translator: null, status: () => ({ state: 'not-in-use' }) }
+    device.set(pretend({ state: 'not-in-use' }))
+    expect(reader.read(asHub)).toMatchObject({ failed: false, snapshot: { status: { state: 'not-in-use' } } })
+    // Only the hub has this state.
+    expect(reader.read(device.engine)).toMatchObject({ failed: true, snapshot: { status: { state: 'unavailable', reason: 'not-supported' } } })
   })
 })
