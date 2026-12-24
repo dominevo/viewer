@@ -44,6 +44,9 @@ function bridge(open: DesktopViewerBridge['openAuthSession'], prepare?: DesktopV
     closeAppView: vi.fn<DesktopViewerBridge['closeAppView']>(),
     onAppViewState: vi.fn<DesktopViewerBridge['onAppViewState']>(),
     // The self-update and certificate methods (bridge API 3) are not part of sign-in either.
+    // Neither are the download and key-hold methods (bridge API 4).
+    downloadHubFile: vi.fn<DesktopViewerBridge['downloadHubFile']>(),
+    holdKeys: vi.fn<DesktopViewerBridge['holdKeys']>(),
     // Spread, not listed: CI resolves a published @dominevo/types that may predate them.
     ...API3_METHODS,
   }

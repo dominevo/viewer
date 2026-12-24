@@ -981,12 +981,24 @@ export const NcTargetOverrideSchema = z.object({
   attachment: NcTargetAttachmentSchema.optional(),
   /** `false` = no buttons for this target; `true` is the same as absent. */
   actions: z.boolean().optional(),
+  /** Mirror of the hub's `debugTools` (planning#1499): the correction tools, for this target. Unmirrored, a phone save would drop it. */
+  debugTools: z.boolean().optional(),
 })
 export type NcTargetOverride = z.infer<typeof NcTargetOverrideSchema>
 
 /** Per-target settings keyed by target id (#487). */
 export const NcTargetOverridesSchema = z.record(z.string(), NcTargetOverrideSchema)
 export type NcTargetOverrides = z.infer<typeof NcTargetOverridesSchema>
+
+/** Mirror of the hub's `NcReplacesSchema` (planning#1481): the rules this one covers. Carried through an edit; the app does not author it yet. */
+export const NcReplacesSchema = z.object({
+  ruleIds: z.array(z.string().min(1)).min(1).max(20),
+  /** How long a covered match waits for this rule to fire. Absent = the hub's default. */
+  waitSec: z.number().int().min(1).max(120).optional(),
+  /** After this rule fired, covered matches on that camera are not sent for this long. */
+  silenceSec: z.number().int().min(0).max(3600).optional(),
+})
+export type NcReplaces = z.infer<typeof NcReplacesSchema>
 
 /** Client-supplied rule fields (server stamps id/createdBy/createdAt/updatedAt). */
 /**
@@ -1023,6 +1035,8 @@ export const NcRuleInputSchema = z.object({
   targetUsers: z.array(z.string()).optional(),
   /** Per-target settings (#487): carried through an edit, never dropped. */
   targetOverrides: NcTargetOverridesSchema.optional(),
+  /** Mirror of the hub's `replaces` (planning#1481). Unmirrored, a phone save would drop it. */
+  replaces: NcReplacesSchema.optional(),
   media: NcMediaPolicySchema.default({}),
   throttle: NcThrottleSchema.default({ cooldownSec: 60, scope: 'rule-device' }),
   template: NcRuleTemplateSchema.optional(),
@@ -1122,6 +1136,8 @@ export const NcRulePatchSchema = z.object({
   targets: z.array(NcRuleTargetSchema).optional(),
   targetUsers: z.array(z.string()).optional(),
   targetOverrides: NcTargetOverridesSchema.optional(),
+  /** Mirror of the hub's `replaces` (planning#1481). Unmirrored, a phone save would drop it. */
+  replaces: NcReplacesSchema.optional(),
   media: NcMediaPolicySchema.optional(),
   throttle: NcThrottleSchema.optional(),
   template: NcRuleTemplateSchema.optional(),
@@ -1163,6 +1179,7 @@ export const NcRuleClearableKeySchema = z.enum([
   'confirm',
   'groupIdleSec',
   'groupingSec',
+  'replaces',
 ])
 export type NcRuleClearableKey = z.infer<typeof NcRuleClearableKeySchema>
 
