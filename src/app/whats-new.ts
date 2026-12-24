@@ -31,6 +31,26 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.221',
+    date: '2026-12-24',
+    notes: {
+      en: [
+        'Home widgets: one flat list of all your devices, with search and their room.',
+        'Home widgets: the device you pick is the one the widget shows.',
+        'Cameras, Devices tab: editing the list keeps the look of the rows.',
+        'Cameras: Restart and Power off have neutral icons and both ask to confirm.',
+        'The amber of the light theme is back; heating is now magenta.',
+      ],
+      it: [
+        'Widget nella Home: un solo elenco di tutti i dispositivi, con ricerca e stanza.',
+        'Widget nella Home: il dispositivo scelto è quello che il widget mostra.',
+        'Cameras, scheda Dispositivi: la modifica mantiene l\'aspetto delle righe.',
+        'Cameras: Riavvia e Spegni hanno icone neutre e chiedono entrambi conferma.',
+        'Torna l\'ambra del tema chiaro; il riscaldamento ora è magenta.',
+      ],
+    },
+  },
+  {
     version: '0.1.220',
     date: '2026-12-24',
     notes: {
