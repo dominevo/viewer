@@ -45,6 +45,28 @@ describe('resolveRow slots', () => {
   })
 })
 
+describe('lit', () => {
+  function litOf(id: number, over: Partial<Pick<DeviceTile, 'state' | 'lit'>>): boolean {
+    const { lit: _lit, ...tile } = FIXTURE_TILES[id]!
+    return viewOf(id, { ...tile, ...over }).lit
+  }
+
+  it('is what the hub says of the tile, whatever word the state is', () => {
+    expect(litOf(BLIND_ID, { state: 'open', lit: true })).toBe(true)
+    expect(litOf(HALL_ID, { state: 'heat', lit: true })).toBe(true)
+    expect(litOf(HALL_ID, { state: 'playing', lit: true })).toBe(true)
+    expect(litOf(KITCHEN_ID, { state: 'on', lit: true })).toBe(true)
+    expect(litOf(KITCHEN_ID, { state: 'off', lit: false })).toBe(false)
+    expect(litOf(KITCHEN_ID, { state: 'on', lit: false })).toBe(false)
+  })
+
+  it('is the state `on` with an older hub that does not say', () => {
+    expect(litOf(KITCHEN_ID, { state: 'on' })).toBe(true)
+    expect(litOf(KITCHEN_ID, { state: 'off' })).toBe(false)
+    expect(litOf(BLIND_ID, { state: 'open' })).toBe(false)
+  })
+})
+
 describe('cover', () => {
   it('draws the three commands, each a control', () => {
     const view = viewOf(BLIND_ID)

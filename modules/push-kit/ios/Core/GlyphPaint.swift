@@ -172,7 +172,7 @@ public enum ControlChipPaint {
   /// one). `busy`: a run is in flight or settling. `enabled`: the cell can be tapped at all.
   public static func paint(of chip: ControlChip, icon: String, busy: Bool, enabled: Bool, armed: Bool = false) -> GlyphPaint {
     let category = ControlCategory.of(chip.family)
-    let lit = category.isLit(state: chip.rawState)
+    let lit = category.isChipLit(state: chip.rawState)
     return GlyphRule.paint(
       state: chip.rawState ?? "", tone: lit ? GlyphTone(role: category.role(state: chip.rawState)) : .muted,
       hasPrimary: chip.isEnabled, icon: icon, guarded: chip.isGuarded, busy: busy, actionable: enabled && !busy,

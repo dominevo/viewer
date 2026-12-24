@@ -118,7 +118,7 @@ private final class ControlCell: UIControl {
   private func refreshColors() {
     guard let chip else { return }
     let role = chip.category.role(state: chip.rawState)
-    let lit = chip.category.isLit(state: chip.rawState)
+    let lit = chip.category.isChipLit(state: chip.rawState)
     let fill: UIColor
     let border: UIColor
     if chip.armed {

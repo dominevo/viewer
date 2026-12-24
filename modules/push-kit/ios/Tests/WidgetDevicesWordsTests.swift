@@ -164,8 +164,38 @@ struct WidgetDevicesWordsTests {
         Issue.record("not a text")
         return
       }
-      #expect(ink == .onFill(.warning, muted: false))
+      #expect(ink == .onTone(.warning))
     }
+  }
+
+  /// The chip is filled with the accent itself, so its label is the ink made for that fill, not the one of the app's buttons.
+  @Test("a selected chip with no tone of its own is readable on the accent, in both schemes")
+  func selectedChipOnTheAccent() throws {
+    let modes: [WidgetControl] = [.chips([chip("home", "Home")], selected: "home")]
+    let data = WidgetData(collections: ["main.items": [["controls": .controls(modes)]]])
+    let list = try node(#"{"kind":"list","of":"main.items","item":{"kind":"controls","bind":"$.controls","size":"s"}}"#)
+    guard case .stack(_, _, _, _, let children) = draw(list, data), case .controls(_, _, let tone, let toneOn)? = children.first else {
+      Issue.record("no controls drawn")
+      return
+    }
+    guard case .role(let fill) = tone, case .onTone(let on) = toneOn else {
+      Issue.record("the chip is not a tone pair: \(tone) \(toneOn)")
+      return
+    }
+    #expect(fill == .primary && on == .primary)
+    for scheme in [PaletteScheme.light, PaletteScheme.dark] {
+      let palette = scheme.palette
+      #expect(contrast(fill.color(in: palette), on.tonePair(in: palette).on) >= 4.5)
+    }
+  }
+
+  /// WCAG contrast of two opaque colours.
+  private func contrast(_ first: PaletteColor, _ second: PaletteColor) -> Double {
+    let levels = [first, second].map { color -> Double in
+      let linear = [color.red, color.green, color.blue].map { $0 <= 0.04045 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
+      return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+    }.sorted()
+    return (levels[1] + 0.05) / (levels[0] + 0.05)
   }
 
   // MARK: button bind and commands

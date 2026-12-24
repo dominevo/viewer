@@ -145,7 +145,7 @@ final class ClimateControlsTests: XCTestCase {
     XCTAssertNil(chip.target, "and nothing to send")
     XCTAssertFalse(chip.isEnabled, "the cell is not a button: VoiceOver is told so")
     XCTAssertEqual(chip.actionLine, "Spento", "the state word a control-less device has always shown")
-    XCTAssertFalse(ControlCategory.of(chip.family).isLit(state: chip.rawState))
+    XCTAssertFalse(ControlCategory.of(chip.family).isChipLit(state: chip.rawState))
   }
 
   // MARK: the family

@@ -109,7 +109,7 @@ describe('palette roles', () => {
     // The words the choices store resolve in Swift: a named role, or a category word.
     expect(design.includes('case "live": return .live')).toBe(true)
     expect(palette.includes('case "sensor", "sensor-binary", "sensor-measurement": return .sensor')).toBe(true)
-    expect(palette.includes('case "lock", "gate", "garage", "alarm": return .lock')).toBe(true)
+    expect(palette.includes('case "lock", "alarm": return .lock')).toBe(true)
     expect(palette.includes('case "light": return .light')).toBe(true)
     expect(palette.includes('case .sensor: return .info')).toBe(true)
     // The yellow choice is a colour a person picked: it stays yellow although a light that is on is the accent (planning#1422).

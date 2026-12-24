@@ -72,8 +72,8 @@ public enum ControlCategory: Equatable {
   public static func of(_ vocabulary: String) -> ControlCategory {
     switch vocabulary {
     case "light": return .light
-    case "lock", "gate", "garage", "alarm": return .lock
-    case "cover": return .cover
+    case "lock", "alarm": return .lock
+    case "cover", "gate", "garage": return .cover
     case "sensor", "sensor-binary", "sensor-measurement": return .sensor
     case "switch", "plug", "outlet": return .plug
     case "climate", "heater", "water-heater", "thermostat": return .climate
@@ -88,8 +88,10 @@ public enum ControlCategory: Equatable {
   /// The modes of a climate device or water heater that say what it does: these alone have a colour of their own.
   static let heatingStates: Set<String> = ["heat", "heating"]
   static let coolingStates: Set<String> = ["cool", "cooling"]
-  /// What a climate device or water heater reads when it is not running. Its other states are modes, and the hub's list of
-  /// them is open (a water heater names its own), so running is "none of these".
+  /// The words that say a climate device runs, for a surface that can be handed any text (a widget's first value).
+  static let climateRunningStates: Set<String> = heatingStates.union(coolingStates).union(["heat_cool", "auto", "dry", "fan_only"])
+  /// What a climate control chip reads when the device is not running. A chip's other states are modes, and the hub's list
+  /// of them is open (a water heater names its own), so on a chip running is "none of these" (`isChipLit`).
   static let climateRestStates: Set<String> = ["", GlyphRule.offState, "idle", GlyphRule.unknownState, GlyphRule.offlineState]
 
   /// The colour role (planning#1422): whatever is simply on or open is the accent. Only a device with several modes keeps the
@@ -111,18 +113,26 @@ public enum ControlCategory: Equatable {
     }
   }
 
-  /// A blind or shutter that is open or part way: lit. Closed is the resting state and never lit, and its colour is never
+  /// A blind, shutter, garage door or gate that is open or part way: lit. Closed is the resting state and never lit, and its colour is never
   /// a verdict (an open blind is not an alarm).
   static let coverLitStates: Set<String> = ["open", "opening", "partial", "partially-open"]
 
   /// Whether the tile is lit in the category colour. A lock-like device is lit in either known state (its colour
-  /// already says secured or exposed); a cover is lit while open or partly open; a climate device in any running mode;
+  /// already says secured or exposed); a cover is lit while open or partly open; a climate device in a known running
+  /// mode;
   /// everything else is lit while engaged.
   public func isLit(state: String?) -> Bool {
     if self == .lock, let state { return ControlGlyph.isActive(state: state) || ControlCategory.securedStates.contains(state) }
     if self == .cover { return state.map(ControlCategory.coverLitStates.contains) ?? false }
-    if self == .climate { return state.map { !ControlCategory.climateRestStates.contains($0) } ?? false }
+    if self == .climate, let state, ControlCategory.climateRunningStates.contains(state) { return true }
     return ControlGlyph.isActive(state: state)
+  }
+
+  /// Whether a notification control chip is lit. Its state is always the device's own mode, never a free text, so a climate
+  /// device or water heater is lit in a mode this build has no word for too.
+  public func isChipLit(state: String?) -> Bool {
+    guard self == .climate, let state else { return isLit(state: state) }
+    return !ControlCategory.climateRestStates.contains(state)
   }
 
   /// The home sections of the watch, and a room's own block: fixed tokens, not derived from a device.

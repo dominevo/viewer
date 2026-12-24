@@ -1,4 +1,4 @@
-/** The Row's icon tile colours: lit while the device is on, the tone's colour otherwise. */
+/** The Row's icon tile colours: the solid fill while the device is lit, the tone's colour otherwise. */
 import type { DeviceTone } from '../hero/device-tone.js'
 import { toneColor } from '../hero/hero-view.js'
 import type { ColorTokens } from '../theme/tokens.js'

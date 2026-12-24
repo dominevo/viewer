@@ -18,7 +18,8 @@ public enum DrawInk: Equatable, Sendable {
   /// The solid fill of a lit device's icon tile and primary button (`PaletteRole.tonePair`, planning#1422). The ink put on it
   /// is `onTone`.
   case toneFill(PaletteRole)
-  /// The ink put on a device's tone: a lit tile, its primary button, the selected chip of its controls.
+  /// The ink put on a device's tone or on the design's accent: a lit tile, its primary button, the selected chip of its
+  /// controls.
   case onTone(PaletteRole)
   /// The widget's own surface: the face of an icon tile that is not lit, a step below the cell it sits on.
   case surface
@@ -375,11 +376,12 @@ public struct WidgetInterpreter {
     case .subtle: return data.backdrop.map { .onFill($0, muted: true) } ?? .subtle
     case .onPicture: return .onPicture
     case .onAccent: return data.accent.map { .onFill($0, muted: false) } ?? .onPicture
-    // The ink the palette pairs with the fill of the tone / the accent: a selected chip's label, never a guessed white.
+    // The ink the palette pairs with the fill of the tone / the accent: a selected chip's label, never a guessed white. The
+    // fill is the role's own colour in both cases, so the accent takes the same pair as a tone, not the app buttons' one.
     case .toneOn:
       if case .ink(let tone)? = item?["tone"], let role = tone.paletteRole { return .onTone(role) }
-      return .onFill(accentRole, muted: false)
-    case .accentOn: return .onFill(accentRole, muted: false)
+      return .onTone(accentRole)
+    case .accentOn: return .onTone(accentRole)
     case .primary: return .role(.primary)
     case .success: return .role(.success)
     case .warning: return .role(.warning)

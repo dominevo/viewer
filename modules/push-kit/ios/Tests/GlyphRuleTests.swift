@@ -113,7 +113,7 @@ final class ControlChipPaintTests: XCTestCase {
   }
 
   func testEverythingOnOrOpenIsTheAccent() {
-    for (family, state) in [("light", "on"), ("switch", "on"), ("fan", "on"), ("media", "on"), ("cover", "open")] {
+    for (family, state) in [("light", "on"), ("switch", "on"), ("fan", "on"), ("media", "on"), ("cover", "open"), ("garage", "open"), ("water-heater", "eco")] {
       let lit = paint(chip(family: family, state: state))
       XCTAssertEqual(lit.fill, .solid, family)
       XCTAssertEqual(lit.tone, .primary, family)

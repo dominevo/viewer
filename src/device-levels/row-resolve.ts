@@ -245,7 +245,8 @@ export function resolveRow(spec: RowSpec, data: LevelRowData, name: string | nul
   return {
     iconKey: tile.icon,
     tone: tileTone(tile),
-    lit: tile.state === 'on',
+    // The hub's own word: an open cover or a heating thermostat is lit too. An older hub does not send it.
+    lit: tile.lit ?? tile.state === 'on',
     name: name ?? data.design.name,
     state: stateParts(strip, data),
     value,

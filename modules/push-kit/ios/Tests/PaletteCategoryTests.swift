@@ -13,7 +13,7 @@ final class PaletteCategoryTests: XCTestCase {
 
   func testCategoryOfTheTwoVocabularies() {
     let expected: [(String, ControlCategory)] = [
-      ("light", .light), ("lock", .lock), ("gate", .lock), ("garage", .lock), ("alarm", .lock), ("cover", .cover),
+      ("light", .light), ("lock", .lock), ("gate", .cover), ("garage", .cover), ("alarm", .lock), ("cover", .cover),
       ("sensor-binary", .sensor), ("sensor-measurement", .sensor), ("switch", .plug), ("climate", .climate),
       ("heater", .climate), ("water-heater", .climate), ("camera", .camera), ("fan", .other), ("action", .other), ("never-heard-of", .other),
     ]
@@ -48,12 +48,38 @@ final class PaletteCategoryTests: XCTestCase {
     }
   }
 
-  func testAClimateDeviceIsLitInEveryRunningMode() {
+  /// A control chip's state is always the device's own mode, and a water heater names its own: any running word is lit.
+  func testAClimateChipIsLitInEveryRunningMode() {
     for state in ["heat", "cool", "auto", "heat_cool", "fan_only", "dry", "eco", "electric", "on"] {
-      XCTAssertTrue(ControlCategory.climate.isLit(state: state), state)
+      XCTAssertTrue(ControlCategory.climate.isChipLit(state: state), state)
     }
     for state in ["off", "idle", "unknown", "offline", "", nil] {
-      XCTAssertFalse(ControlCategory.climate.isLit(state: state), state ?? "nil")
+      XCTAssertFalse(ControlCategory.climate.isChipLit(state: state), state ?? "nil")
+    }
+    for category in [ControlCategory.light, .plug, .cover, .lock, .sensor, .other] {
+      for state in ["on", "off", "open", "closed", "locked", "eco", nil] {
+        XCTAssertEqual(category.isChipLit(state: state), category.isLit(state: state), "only climate differs")
+      }
+    }
+  }
+
+  /// A widget's first value can be any text of the device, so only the words known to mean running light it.
+  func testAClimateWidgetIsLitOnlyByAKnownWord() {
+    let style = WidgetStyle(category: "climate")
+    for state in ["heat", "cool", "heat_cool", "auto", "dry", "fan_only", "heating", "cooling", "on", "open", "active", "unlocked"] {
+      XCTAssertTrue(style.isLit(state: state), state)
+    }
+    for state in ["Good", "unavailable", "eco", "off", "idle", "unknown", "", nil] {
+      XCTAssertFalse(style.isLit(state: state), state ?? "nil")
+    }
+  }
+
+  func testAnOpenGarageOrGateIsTheAccentAndLit() {
+    for family in ["garage", "gate"] {
+      let category = ControlCategory.of(family)
+      XCTAssertEqual(category.role(state: "open"), .primary, family)
+      XCTAssertTrue(category.isLit(state: "open"), family)
+      XCTAssertFalse(category.isLit(state: "closed"), family)
     }
   }
 
