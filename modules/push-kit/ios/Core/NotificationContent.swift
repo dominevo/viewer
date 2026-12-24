@@ -36,6 +36,8 @@ public enum ContentRefusal: String, Error, Equatable, Sendable {
   case unsupportedHub = "unsupported-hub"
   case unavailable
   case noCredentials = "no-credentials"
+  /// The watch only: the content asks a question, and those are answered on the phone.
+  case askOnPhone = "ask-on-phone"
 }
 
 /// The bounds of the area, each a named constant.

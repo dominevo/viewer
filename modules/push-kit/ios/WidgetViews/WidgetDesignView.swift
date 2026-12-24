@@ -233,6 +233,8 @@ struct WidgetDrawView: View {
   /// The page each paged list is on, and what an arrow of its pager does. Only the notification's area has paged lists.
   var pageBook = ListPageBook()
   var turnPage: ((DrawPages, Int) -> Void)?
+  /// The fewest lines a text may take before it is cut, whatever its node says: a narrow host raises it (the watch).
+  var leastLines = 1
   @Environment(\.colorScheme) private var colorScheme
   @Environment(\.displayScale) private var displayScale
 
@@ -277,8 +279,9 @@ struct WidgetDrawView: View {
       }
       // A stretched box that is centred centres its content in the room it is given, never leaves it at the top.
       if axis == .row {
+        let line = HStack(alignment: vertical(align), spacing: spacing) { ForEach(inner.indices, id: \.self) { inner[$0] } }
         return boxed(
-          AnyView(HStack(alignment: vertical(align), spacing: spacing) { ForEach(inner.indices, id: \.self) { inner[$0] } }),
+          leastLines > 1 ? wrappingRow(children, inner, line: line, align: align, spacing: spacing) : AnyView(line),
           box, stretched: Alignment(horizontal: .leading, vertical: align == .center ? .center : .top))
       }
       return boxed(
@@ -296,7 +299,7 @@ struct WidgetDrawView: View {
     case .text(let value, let size, let weight, let ink, let lines, let shrink):
       return AnyView(
         Text(value).font(.system(size: WidgetScale.text(size), weight: WidgetScale.weight(weight)))
-          .foregroundStyle(color(ink)).lineLimit(lines).minimumScaleFactor(shrink ? 0.5 : 1))
+          .foregroundStyle(color(ink)).lineLimit(max(lines, leastLines)).minimumScaleFactor(shrink ? 0.5 : 1))
     case .timer(let date, _, let size, let weight, let ink):
       return AnyView(
         Text(date, style: .timer).font(.system(size: WidgetScale.text(size), weight: WidgetScale.weight(weight)).monospacedDigit())
@@ -332,6 +335,26 @@ struct WidgetDrawView: View {
     case .notice(let text):
       return AnyView(Text(text).font(.footnote).foregroundStyle(palette.foregroundMuted.swiftUI))
     }
+  }
+
+  /// A row of a narrow host, where texts wrap: a stack offers its children equal shares, so a word beside a short name would
+  /// wrap with room to spare. When everything fits on one line the texts beside the growing one keep their own width; when it
+  /// does not, the shares decide and a wrapped word stays against its edge.
+  private func wrappingRow(_ children: [WidgetDraw], _ inner: [AnyView], line: some View, align: WidgetAlign, spacing: CGFloat) -> AnyView {
+    let grows = children.map { child -> Bool in
+      if case .slot(let slot, _) = child { return slot.grow }
+      return false
+    }
+    guard grows.contains(true) else { return AnyView(line) }
+    return AnyView(
+      ViewThatFits(in: .horizontal) {
+        HStack(alignment: vertical(align), spacing: spacing) {
+          ForEach(inner.indices, id: \.self) { inner[$0].layoutPriority(grows[$0] ? 0 : 1) }
+        }
+        HStack(alignment: vertical(align), spacing: spacing) {
+          ForEach(inner.indices, id: \.self) { inner[$0].multilineTextAlignment(grows[$0] ? .leading : .trailing) }
+        }
+      })
   }
 
   /// One page of a list over its pager. Every page is laid out in the same place and only the current one is seen, so the list

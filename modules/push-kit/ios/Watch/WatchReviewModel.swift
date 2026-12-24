@@ -109,12 +109,7 @@ final class WatchReviewModel: ObservableObject {
       request?.timeoutInterval = Self.timeout
       return request
     }
-    switch result {
-    case .unpaired: return .unpaired
-    case .unreachable: return .unreachable
-    case .oversize: return .oversize
-    case .response(let data, let http): return .response(status: http.statusCode, body: data)
-    }
+    return result.reply
   }
 
   nonisolated private static func decode(_ data: Data) async -> Swift.Result<CGImage, ReviewClient.LoadFailure> {

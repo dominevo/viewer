@@ -44,6 +44,8 @@ final class LongLookModel: ObservableObject {
   @Published private(set) var bodyText = ""
   /// The notification's own text, whatever the media: the page shows it, the long look only when it has no media.
   private(set) var fullText = ""
+  /// The area the notification's own app describes, when the push carries one; its pages live as long as this model.
+  let content = WatchContentLoader()
   /// False on the page, which draws no linked-device rows and so asks the hub for none.
   var wantsRows = true
   @Published private(set) var missed = false
@@ -121,6 +123,7 @@ final class LongLookModel: ObservableObject {
     detail = [snapshot.subtitle, age].filter { !$0.isEmpty }.joined(separator: " · ")
     bodyText = model.tiles.isEmpty ? snapshot.body : ""
     fullText = snapshot.body
+    content.start(userInfo: snapshot.userInfo, hub: hub)
     // The camera is the sealed device id (vetoed only by a device list that says it is not one), else the answer of
     // the live grant's exchange; with neither the Live tile is dropped rather than left dead.
     let known = WatchHub.shared.complicationStore(for: hub)?.load()
@@ -198,11 +201,15 @@ final class LongLookModel: ObservableObject {
     talk?.sceneEnded()
   }
 
+  /// On screen again: a read of the content that `sceneEnded` cut starts over. Safe to call at every appearance.
+  func sceneActive() { content.sceneActive() }
+
   func sceneEnded() {
     live?.stop()
     listen?.sceneEnded()
     talk?.sceneEnded()
     rows?.sceneEnded()
+    content.sceneEnded()
     task?.cancel()
     task = nil
     cameraTask?.cancel()

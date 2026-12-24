@@ -26,7 +26,10 @@ struct NotificationPage: View {
       .padding(.horizontal, 4)
     }
     .navigationTitle("")
-    .onAppear { start() }
+    .onAppear {
+      start()
+      model.sceneActive()
+    }
     .onDisappear {
       // The review is over this page and Back returns here: what it was loading or running goes on.
       if WatchNotificationOpen.isUnderReview(id, path: path) { return model.covered() }

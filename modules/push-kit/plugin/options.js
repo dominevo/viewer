@@ -326,7 +326,8 @@ function watchSpec(options) {
     name: options.watchName,
     bundleSuffix: options.watchBundleSuffix,
     // `Core` is the phone's own shared core: the watch builds its media strip from the same tile model.
-    folders: ["Core", "WatchCore", "WatchUI", "Walkie", "Watch"],
+    // `WidgetViews` is the engine's SwiftUI host: an app's own notification content is drawn by it (planning#1550).
+    folders: ["Core", "WatchCore", "WatchUI", "WidgetViews", "Walkie", "Watch"],
     // Bundled media of the diagnostics probe (planning#1242): plain resources of the watch target.
     resourceFolders: ["WatchProbeResources"],
     infoPlist: watchInfoPlist(options),

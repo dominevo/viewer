@@ -1,0 +1,306 @@
+{
+  "v": 1,
+  "minRenderer": 1,
+  "tree": {
+    "kind": "column",
+    "space": "xl",
+    "pad": "l",
+    "children": [
+      {
+        "kind": "column",
+        "space": "m",
+        "children": [
+          {
+            "kind": "row",
+            "children": [
+              {
+                "kind": "text",
+                "bind": "incident.title",
+                "size": "s",
+                "grow": true,
+                "ink": "muted"
+              },
+              {
+                "kind": "text",
+                "bind": "incident.count",
+                "size": "s",
+                "ink": "muted"
+              }
+            ],
+            "space": "m",
+            "align": "center"
+          },
+          {
+            "kind": "list",
+            "of": "incident.items",
+            "axis": "column",
+            "space": "m",
+            "limit": 6,
+            "divided": true,
+            "paged": true,
+            "item": {
+              "kind": "row",
+              "space": "m",
+              "align": "center",
+              "children": [
+                {
+                  "kind": "column",
+                  "fillBind": "$.dot",
+                  "shape": "circle",
+                  "pad": "s",
+                  "children": []
+                },
+                {
+                  "kind": "text",
+                  "bind": "$.name",
+                  "size": "m",
+                  "grow": true
+                },
+                {
+                  "kind": "text",
+                  "bind": "$.note",
+                  "size": "s",
+                  "ink": "muted"
+                }
+              ]
+            },
+            "overflow": {
+              "kind": "text",
+              "bind": "$.moreText",
+              "size": "s",
+              "ink": "muted"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data": {
+    "records": {
+      "incident": {
+        "title": {
+          "t": "text",
+          "v": "Ha fatto scattare"
+        },
+        "count": {
+          "t": "text",
+          "v": "15+"
+        }
+      }
+    },
+    "collections": {
+      "incident.items": [
+        {
+          "name": {
+            "t": "text",
+            "v": "Camera uno"
+          },
+          "dot": {
+            "t": "ink",
+            "v": "danger"
+          },
+          "note": {
+            "t": "text",
+            "v": "02:14"
+          }
+        },
+        {
+          "name": {
+            "t": "text",
+            "v": "Sensore 2"
+          },
+          "dot": {
+            "t": "ink",
+            "v": "danger"
+          },
+          "note": {
+            "t": "text",
+            "v": "02:15"
+          }
+        },
+        {
+          "name": {
+            "t": "text",
+            "v": "Sensore 3"
+          },
+          "dot": {
+            "t": "ink",
+            "v": "danger"
+          },
+          "note": {
+            "t": "text",
+            "v": "02:15"
+          }
+        },
+        {
+          "name": {
+            "t": "text",
+            "v": "Sensore 4"
+          },
+          "dot": {
+            "t": "ink",
+            "v": "danger"
+          },
+          "note": {
+            "t": "text",
+            "v": "02:15"
+          }
+        },
+        {
+          "name": {
+            "t": "text",
+            "v": "Sensore 5"
+          },
+          "dot": {
+            "t": "ink",
+            "v": "danger"
+          },
+          "note": {
+            "t": "text",
+            "v": "02:15"
+          }
+        },
+        {
+          "name": {
+            "t": "text",
+            "v": "Sensore 6"
+          },
+          "dot": {
+            "t": "ink",
+            "v": "danger"
+          },
+          "note": {
+            "t": "text",
+            "v": "02:15"
+          }
+        },
+        {
+          "name": {
+            "t": "text",
+            "v": "Sensore 7"
+          },
+          "dot": {
+            "t": "ink",
+            "v": "danger"
+          },
+          "note": {
+            "t": "text",
+            "v": "02:15"
+          }
+        },
+        {
+          "name": {
+            "t": "text",
+            "v": "Sensore 8"
+          },
+          "dot": {
+            "t": "ink",
+            "v": "danger"
+          },
+          "note": {
+            "t": "text",
+            "v": "02:15"
+          }
+        },
+        {
+          "name": {
+            "t": "text",
+            "v": "Sensore 9"
+          },
+          "dot": {
+            "t": "ink",
+            "v": "danger"
+          },
+          "note": {
+            "t": "text",
+            "v": "02:15"
+          }
+        },
+        {
+          "name": {
+            "t": "text",
+            "v": "Sensore 10"
+          },
+          "dot": {
+            "t": "ink",
+            "v": "danger"
+          },
+          "note": {
+            "t": "text",
+            "v": "02:15"
+          }
+        },
+        {
+          "name": {
+            "t": "text",
+            "v": "Sensore 11"
+          },
+          "dot": {
+            "t": "ink",
+            "v": "danger"
+          },
+          "note": {
+            "t": "text",
+            "v": "02:15"
+          }
+        },
+        {
+          "name": {
+            "t": "text",
+            "v": "Sensore 12"
+          },
+          "dot": {
+            "t": "ink",
+            "v": "danger"
+          },
+          "note": {
+            "t": "text",
+            "v": "02:15"
+          }
+        },
+        {
+          "name": {
+            "t": "text",
+            "v": "Sensore 13"
+          },
+          "dot": {
+            "t": "ink",
+            "v": "danger"
+          },
+          "note": {
+            "t": "text",
+            "v": "02:15"
+          }
+        },
+        {
+          "name": {
+            "t": "text",
+            "v": "Sensore 14"
+          },
+          "dot": {
+            "t": "ink",
+            "v": "danger"
+          },
+          "note": {
+            "t": "text",
+            "v": "02:15"
+          }
+        },
+        {
+          "name": {
+            "t": "text",
+            "v": "Sensore 15"
+          },
+          "dot": {
+            "t": "ink",
+            "v": "danger"
+          },
+          "note": {
+            "t": "text",
+            "v": "02:15"
+          }
+        }
+      ]
+    }
+  }
+}

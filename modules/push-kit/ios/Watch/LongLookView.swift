@@ -13,6 +13,7 @@ struct LongLookView: View {
       // Below the media, reached with the Crown; nothing is drawn until the tiles query answered.
       if let rows = model.rows, model.scene != .noLongerAvailable { LongLookRows(model: rows) }
     }
+    .onAppear { model.sceneActive() }
     .onDisappear { model.sceneEnded() }
   }
 }
@@ -60,12 +61,20 @@ struct NotificationOpenButtons: View {
   }
 }
 
-/// Header, text, the pane (the selected tile) and the strip: what the long look and the notification's page share. The
+/// Header, text, the pane (the selected tile), the strip and the area the app describes: what the long look and the notification's page share. The
 /// strip and a swipe on the pane select the tile; the Digital Crown stays the system's and only scrolls.
 struct NotificationBody: View {
-  @ObservedObject var model: LongLookModel
+  @ObservedObject private var model: LongLookModel
+  @ObservedObject private var content: WatchContentLoader
   /// The page shows the notification's text beside its media; the long look only when it has none.
-  var showsFullText = false
+  private let showsFullText: Bool
+  @State private var textOpened = false
+
+  init(model: LongLookModel, showsFullText: Bool = false) {
+    self.model = model
+    content = model.content
+    self.showsFullText = showsFullText
+  }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
@@ -73,13 +82,16 @@ struct NotificationBody: View {
       if !model.detail.isEmpty {
         Text(model.detail).font(.caption2).foregroundStyle(model.missed ? WatchPalette.warning : WatchPalette.muted).lineLimit(1)
       }
-      let text = showsFullText ? model.fullText : model.bodyText
-      if !text.isEmpty { Text(text).font(.footnote) }
+      let text = WatchContent.text(
+        whole: model.fullText, asBefore: showsFullText ? model.fullText : model.bodyText, phase: content.phase,
+        offersRest: showsFullText, opened: textOpened)
+      WatchBodyText(text: text, muted: WatchPalette.muted) { textOpened = true }
       sceneBanner
       if !model.tiles.tiles.isEmpty, model.scene != .noLongerAvailable {
         pane
         if model.tiles.showsStrip { LongLookStrip(model: model) }
       }
+      if let draw = content.draw { WatchContentView(draw: draw, pages: content.pages).padding(.top, 4) }
     }
   }
 

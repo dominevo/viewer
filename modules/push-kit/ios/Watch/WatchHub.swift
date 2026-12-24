@@ -74,6 +74,16 @@ enum WatchHubResult {
   case unreachable(WatchNetFailure? = nil)
   /// A 2xx whose body is past the cap the caller named: it was not read.
   case oversize
+
+  /// The answer as the pure half reads it (`WatchReview`, `WatchContent`).
+  var reply: WatchReview.Reply {
+    switch self {
+    case .unpaired: return .unpaired
+    case .unreachable: return .unreachable
+    case .oversize: return .oversize
+    case .response(let data, let http): return .response(status: http.statusCode, body: data)
+    }
+  }
 }
 
 extension WatchNetFailure {

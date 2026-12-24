@@ -1,0 +1,124 @@
+{
+  "v": 1,
+  "minRenderer": 1,
+  "tree": {
+    "kind": "column",
+    "space": "xl",
+    "pad": "l",
+    "children": [
+      {
+        "kind": "column",
+        "space": "m",
+        "children": [
+          {
+            "kind": "row",
+            "children": [
+              {
+                "kind": "text",
+                "bind": "open.title",
+                "size": "s",
+                "grow": true,
+                "ink": "muted"
+              },
+              {
+                "kind": "text",
+                "bind": "open.count",
+                "size": "s",
+                "ink": "muted"
+              }
+            ],
+            "space": "m",
+            "align": "center"
+          },
+          {
+            "kind": "list",
+            "of": "open.items",
+            "axis": "column",
+            "space": "m",
+            "limit": 6,
+            "divided": true,
+            "paged": true,
+            "item": {
+              "kind": "row",
+              "space": "m",
+              "align": "center",
+              "children": [
+                {
+                  "kind": "column",
+                  "fillBind": "$.dot",
+                  "shape": "circle",
+                  "pad": "s",
+                  "children": []
+                },
+                {
+                  "kind": "text",
+                  "bind": "$.name",
+                  "size": "m",
+                  "grow": true
+                },
+                {
+                  "kind": "text",
+                  "bind": "$.note",
+                  "size": "s",
+                  "ink": "muted"
+                }
+              ]
+            },
+            "overflow": {
+              "kind": "text",
+              "bind": "$.moreText",
+              "size": "s",
+              "ink": "muted"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data": {
+    "records": {
+      "open": {
+        "title": {
+          "t": "text",
+          "v": "Aperti"
+        },
+        "count": {
+          "t": "text",
+          "v": "2"
+        }
+      }
+    },
+    "collections": {
+      "open.items": [
+        {
+          "name": {
+            "t": "text",
+            "v": "Finestra uno"
+          },
+          "dot": {
+            "t": "ink",
+            "v": "warning"
+          },
+          "note": {
+            "t": "text",
+            "v": "aperta"
+          }
+        },
+        {
+          "name": {
+            "t": "text",
+            "v": "Porta due"
+          },
+          "dot": {
+            "t": "ink",
+            "v": "warning"
+          },
+          "note": {
+            "t": "text",
+            "v": "aperta"
+          }
+        }
+      ]
+    }
+  }
+}

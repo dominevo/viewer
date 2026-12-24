@@ -32,6 +32,11 @@ final class LongLookController: WKUserNotificationHostingController<LongLookView
     }
   }
 
+  override func willActivate() {
+    super.willActivate()
+    Task { @MainActor [model] in model.sceneActive() }
+  }
+
   override func didDeactivate() {
     super.didDeactivate()
     Task { @MainActor [model] in model.sceneEnded() }
