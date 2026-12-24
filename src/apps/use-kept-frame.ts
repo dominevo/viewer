@@ -1,7 +1,7 @@
 /** Runs `kept-frame-model.ts` for the app host: the slot, the 10-minute release and the memory-warning release. */
 import { useCallback, useEffect, useState } from 'react'
-import { AppState } from 'react-native'
 
+import { subscribeMemoryWarning } from '../lib/memory-warning.js'
 import { useKeepAliveStore } from './kept-frame-store.js'
 import { advanceSlot, EMPTY_SLOT, KEPT_FRAME_TTL_MS, releaseSlot, type KeptSlot } from './kept-frame-model.js'
 
@@ -31,10 +31,10 @@ export function useKeptFrame(activeId: string | null, freshEntry: boolean, sessi
   useEffect(() => {
     if (kept === null) return undefined
     const timer = setTimeout(release, KEPT_FRAME_TTL_MS)
-    const warning = AppState.addEventListener('memoryWarning', release)
+    const stopWarning = subscribeMemoryWarning(release)
     return () => {
       clearTimeout(timer)
-      warning.remove()
+      stopWarning()
     }
   }, [kept, release])
   return { slot, release }

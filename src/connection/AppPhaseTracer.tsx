@@ -46,6 +46,7 @@ import { traceAppPhase } from './lifecycle-trace.js'
 import { classifyPresence } from './background-suspend.js'
 import { useConnection } from './ConnectionProvider.js'
 import { RETURN_SETTLE_MS, returnLedger, traceReturn } from './return-ledger.js'
+import { subscribeMemoryWarning } from '../lib/memory-warning.js'
 import { useSnapshotRefreshStore } from '../store/snapshot-refresh-store.js'
 
 export function AppPhaseTracer(): null {
@@ -114,10 +115,10 @@ export function AppPhaseTracer(): null {
       returnLedger.noteDeparture()
     }
     const sub = AppState.addEventListener('change', onChange)
-    const warning = AppState.addEventListener('memoryWarning', () => returnLedger.noteMemoryWarning())
+    const stopWarning = subscribeMemoryWarning(() => returnLedger.noteMemoryWarning())
     return () => {
       sub.remove()
-      warning.remove()
+      stopWarning()
       if (pending !== null) clearTimeout(pending.timer)
     }
   }, [controller])

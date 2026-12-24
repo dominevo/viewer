@@ -95,7 +95,9 @@ export const AppState = {
   addEventListener(
     type: string,
     handler: TestAppStateHandler,
-  ): { remove: () => void } {
+  ): { remove: () => void } | undefined {
+    // What react-native-web does with any event but `change`: it answers nothing.
+    if (type !== 'change' && currentTestPlatform() === 'web') return undefined
     if (type === 'memoryWarning') return { remove: subscribeTestMemoryWarning(() => handler('active')) }
     if (type !== 'change') return { remove: (): void => undefined }
     const unsubscribe = subscribeTestAppState(handler)

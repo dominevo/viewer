@@ -3,7 +3,8 @@
  * memory warning — whichever comes first. A document on screen is not dropped.
  */
 import { useEffect, useRef } from 'react'
-import { AppState } from 'react-native'
+
+import { subscribeMemoryWarning } from '../lib/memory-warning.js'
 
 /** How long a hidden device-card document is kept. */
 export const DEVICE_CARD_DOCUMENT_TTL_MS = 5 * 60 * 1000
@@ -28,10 +29,10 @@ export function useDropHiddenDocument(hidden: boolean, onDrop: () => void): void
     if (!hidden) return
     const fire = (): void => onDropRef.current()
     const timer = setTimeout(fire, DEVICE_CARD_DOCUMENT_TTL_MS)
-    const sub = AppState.addEventListener('memoryWarning', fire)
+    const stopWarning = subscribeMemoryWarning(fire)
     return () => {
       clearTimeout(timer)
-      sub.remove()
+      stopWarning()
     }
   }, [hidden])
 }
