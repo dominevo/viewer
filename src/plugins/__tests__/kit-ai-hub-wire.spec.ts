@@ -33,6 +33,7 @@ describe('the hub availability answer', () => {
         { tag: 'it', state: 'ready' },
       ],
       oneRunAtATime: false,
+      chat: null,
     })
     expect(parseHubAvailability(hubAvailable())).toMatchObject({ state: 'ready', reach: 'hub-local', languages: null })
   })

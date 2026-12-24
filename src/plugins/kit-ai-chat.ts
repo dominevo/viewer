@@ -127,7 +127,7 @@ export function chatPlan<TSchema>(input: AiChatInput): RunPlan<TSchema, AiChatRe
       return chatAttempts({
         runs: engine.chat,
         kept,
-        request: { instructions: instructions ?? null, languages, maxOutputChars: max(chosen.limits), reach: chosen.reach },
+        request: { instructions: instructions ?? null, languages, maxOutputChars: max(chosen.limits), reach: chosen.reach, agreed: chosen.chatAgreed },
         onText: (textSoFar) => {
           if (isOpen()) deliver({ phase: 'writing', text: cut(textSoFar, max(chosen.limits)) })
         },

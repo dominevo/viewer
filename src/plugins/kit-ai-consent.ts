@@ -4,6 +4,9 @@
  * - A text that stays on the device asks nothing: the `device` reach is always covered (`consentCovers`, the one
  *   place for that rule), is granted without a sheet and is never stored. The question is about the hub reaches.
  * - Asked once per person and hub reach. Agreeing to a reach covers every narrower one; a wider reach asks again.
+ * - A CHAT is asked about apart: per destination, the model the hub would hand it to, and for photos apart from text.
+ *   A yes to photos covers the text at that destination, never the reverse; a yes to a reach covers no chat, and a
+ *   yes to a chat covers no other text. A destination that has become wider asks again.
  * - Stored on the device behind an injected port. The stored value is parsed here: it is never trusted.
  * - Until the stored answer has been read the state is "not loaded", and it says which: still reading, or the read
  *   FAILED. Neither is ever taken for "the person has not agreed": a reach the session does not hold is `unknown`,
@@ -17,7 +20,7 @@
  *   earlier one is still out, so an older record never lands over a newer one.
  * - A refusal is not stored: the next tap may ask again.
  * - One sheet at a time. A request that arrives while a sheet is open waits for its answer and is not asked itself:
- *   it is granted when that answer covers its reach.
+ *   it is granted when that answer covers what it asked for.
  * - Nothing here opens a sheet on its own. `request` is called from a tap, with the function that asks, and it
  *   always answers: every wait on the store is bounded (EXCEPT under a timer source that throws when a timer is
  *   set: then a wait ends only when the store itself answers). The caller may pass a "still wanted" check for the
@@ -32,6 +35,7 @@
  * `createAiConsent` directly (it is exported for the registry and the specs).
  */
 import type { AiChoice } from './kit-ai-choice.js'
+import type { AiHubReach } from './kit-ai-engine.js'
 import {
   aiConsentLogLine,
   aiConsentReadLogLine,
@@ -43,6 +47,7 @@ import {
   type AiLogSink,
 } from './kit-ai-log.js'
 import { AI_CONSENT_STORE_TIMEOUT_MS, promised, safeAiTimers, settledWithin, type AiTimers } from './kit-ai-timers.js'
+import { field } from './kit-ai-parse.js'
 import type { AiConsentAnswer, AiReach } from './kit-ai-types.js'
 
 /** How far the text travels. A higher number is a wider reach. */
@@ -50,16 +55,32 @@ export const AI_REACH_WIDTH: Readonly<Record<AiReach, number>> = { device: 0, 'h
 
 const REACHES: readonly AiReach[] = ['device', 'hub-local', 'hub-cloud']
 
+/** One destination a chat on the hub may go to. */
+export interface AiChatGrant {
+  /** The hub's own name for the model a chat goes to. Opaque: compared, never shown and never logged. */
+  readonly destinationId: string
+  readonly reach: AiHubReach
+  /** Photos may go there too. A yes to text alone never covers a photo. */
+  readonly images: boolean
+}
+
+/** What a person agrees to: a reach, for a text or a translation; a destination, for a chat on the hub. */
+export type AiConsentItem = AiReach | AiChatGrant
+
+const isReach = (item: AiConsentItem): item is AiReach => typeof item === 'string'
+export const consentReach = (item: AiConsentItem): AiReach => (isReach(item) ? item : item.reach)
+export const consentHasPhotos = (item: AiConsentItem): boolean => !isReach(item) && item.images
+
 export interface AiConsentNotLoaded {
   readonly loaded: false
   /** `pending`: the stored answer is not read yet. `failed`: the read failed; the next request reads again. */
   readonly read: 'pending' | 'failed'
   /** What was agreed in this session. The store may hold more. */
-  readonly granted: readonly AiReach[]
+  readonly granted: readonly AiConsentItem[]
 }
 export interface AiConsentLoaded {
   readonly loaded: true
-  readonly granted: readonly AiReach[]
+  readonly granted: readonly AiConsentItem[]
 }
 export type AiConsentState = AiConsentNotLoaded | AiConsentLoaded
 
@@ -68,28 +89,43 @@ export type AiConsentState = AiConsentNotLoaded | AiConsentLoaded
  * `device` is covered whatever was granted, so the choice never answers `consent-needed` for it, a request for it
  * is granted without a sheet, and it is never added to the stored list.
  */
-export function consentCovers(granted: readonly AiReach[], reach: AiReach): boolean {
-  if (reach === 'device') return true
-  return granted.some((held) => AI_REACH_WIDTH[held] >= AI_REACH_WIDTH[reach])
+export function consentCovers(granted: readonly AiConsentItem[], need: AiConsentItem): boolean {
+  if (need === 'device') return true
+  return granted.some((held) => {
+    // Agreeing that texts go to the hub says nothing about a chat, and the reverse.
+    if (isReach(held) !== isReach(need)) return false
+    if (AI_REACH_WIDTH[consentReach(held)] < AI_REACH_WIDTH[consentReach(need)]) return false
+    if (isReach(held) || isReach(need)) return true
+    return held.destinationId === need.destinationId && (held.images || !need.images)
+  })
 }
 
-/** The same list when `reach` was already covered, so a caller can see that nothing changed. */
-export function withAiConsent(granted: readonly AiReach[], reach: AiReach): readonly AiReach[] {
-  return consentCovers(granted, reach) ? granted : [...granted, reach]
+/** The same list when `item` was already covered, so a caller can see that nothing changed. */
+export function withAiConsent(granted: readonly AiConsentItem[], item: AiConsentItem): readonly AiConsentItem[] {
+  return consentCovers(granted, item) ? granted : [...granted, item]
 }
 
 export interface AiConsentRecord {
   readonly version: 1
-  readonly granted: readonly AiReach[]
+  readonly granted: readonly AiConsentItem[]
 }
 
-/** What the store gave back, reduced to the reaches this build knows. Anything else is "nothing agreed". */
-export function parseAiConsent(stored: unknown): readonly AiReach[] {
+function parseGrant(value: unknown): AiChatGrant | null {
+  const destinationId = field(value, 'destinationId')
+  const reach = field(value, 'reach')
+  const images = field(value, 'images')
+  if (typeof destinationId !== 'string' || destinationId === '' || typeof images !== 'boolean') return null
+  return reach === 'hub-local' || reach === 'hub-cloud' ? { destinationId, reach, images } : null
+}
+
+/** What the store gave back, reduced to what this build knows. Anything else is "nothing agreed". */
+export function parseAiConsent(stored: unknown): readonly AiConsentItem[] {
   if (typeof stored !== 'object' || stored === null || !('granted' in stored)) return []
   const granted: unknown = stored.granted
   if (!Array.isArray(granted)) return []
   const held: readonly unknown[] = granted
-  return REACHES.filter((reach) => held.includes(reach))
+  const grants = held.flatMap((item) => parseGrant(item) ?? [])
+  return [...REACHES.filter((reach) => held.includes(reach)), ...grants]
 }
 
 /** The storage of one device. `person` is an opaque id of the signed-in person on their hub. */
@@ -98,8 +134,8 @@ export interface AiConsentStore {
   write(person: string, record: AiConsentRecord): Promise<void>
 }
 
-/** Shows the shell's sheet for one reach. */
-export type AiConsentAsk = (reach: AiReach) => Promise<AiConsentAnswer>
+/** Shows the shell's sheet for one agreement. */
+export type AiConsentAsk = (need: AiConsentItem) => Promise<AiConsentAnswer>
 
 /** Whether whoever asked is still there: the same person signed in, the app still mounted. */
 export type AiConsentStillWanted = () => boolean
@@ -109,14 +145,20 @@ export interface AiConsent {
   /** Reads the stored answer, unless it was read already. Never throws, and never waits longer than the bound. */
   load(): Promise<void>
   /**
-   * Answers `granted` without asking when the reach is already covered. Never throws.
+   * Answers `granted` without asking when `need` is already covered. Never throws.
    * `stillWanted` is read after the wait for the stored answer and again before a grant is recorded: when it says
    * no (or throws), no sheet is opened, nothing is granted, and the answer is `declined`.
    */
-  request(reach: AiReach, ask: AiConsentAsk, stillWanted?: AiConsentStillWanted): Promise<AiConsentAnswer>
+  request(need: AiConsentItem, ask: AiConsentAsk, stillWanted?: AiConsentStillWanted): Promise<AiConsentAnswer>
 }
 
 const always: AiConsentStillWanted = () => true
+
+/** The words of a log line. The destination is left out: it is the hub's, not a word of the contract. */
+const logged = (need: AiConsentItem): Pick<AiConsentLogFacts, 'reach' | 'chat'> => ({
+  reach: consentReach(need),
+  chat: isReach(need) ? null : need.images ? 'photos' : 'text',
+})
 
 /** What every consent of one shell shares. */
 export interface AiConsentShellDeps {
@@ -134,9 +176,9 @@ export interface AiConsentDeps extends AiConsentShellDeps {
 export function createAiConsent(deps: AiConsentDeps): AiConsent {
   let read: 'pending' | 'failed' | 'ok' = 'pending'
   /** What the store holds, as far as it was read, plus what was agreed in this session. */
-  let granted: readonly AiReach[] = []
+  let granted: readonly AiConsentItem[] = []
   /** What the store is KNOWN to hold: what a read gave back and what a write confirmed. */
-  let saved: readonly AiReach[] = []
+  let saved: readonly AiConsentItem[] = []
   let reading: Promise<void> | null = null
   let saving: Promise<void> | null = null
   /** A write has been sent and has not answered, in time or not. */
@@ -148,7 +190,7 @@ export function createAiConsent(deps: AiConsentDeps): AiConsent {
   const say = (facts: AiConsentLogFacts): void => write(aiConsentLogLine(facts))
   const changed = (): void => quietly(deps.onChange)
   const isRead = (): boolean => read === 'ok'
-  const needsSave = (): boolean => granted.some((reach) => !consentCovers(saved, reach))
+  const needsSave = (): boolean => granted.some((item) => !consentCovers(saved, item))
 
   /**
    * Sends what is held and not stored. One write at a time; the answer does not say whether it landed.
@@ -232,32 +274,32 @@ export function createAiConsent(deps: AiConsentDeps): AiConsent {
     return reading
   }
 
-  const withdrawn = (reach: AiReach): AiConsentAnswer => {
-    say({ reach, outcome: 'withdrawn', stored: null })
+  const withdrawn = (need: AiConsentItem): AiConsentAnswer => {
+    say({ ...logged(need), outcome: 'withdrawn', stored: null })
     return 'declined'
   }
 
-  const askOnce = async (reach: AiReach, ask: AiConsentAsk, wanted: () => boolean): Promise<AiConsentAnswer> => {
+  const askOnce = async (need: AiConsentItem, ask: AiConsentAsk, wanted: () => boolean): Promise<AiConsentAnswer> => {
     let answer: AiConsentAnswer
     try {
-      answer = await ask(reach)
+      answer = await ask(need)
     } catch {
       answer = 'declined'
     }
     if (answer !== 'granted') {
-      say({ reach, outcome: 'declined', stored: null })
+      say({ ...logged(need), outcome: 'declined', stored: null })
       return 'declined'
     }
     // The sheet was open for as long as the person took: whoever asked may be gone. Nothing is recorded then.
-    if (!wanted()) return withdrawn(reach)
-    granted = withAiConsent(granted, reach)
+    if (!wanted()) return withdrawn(need)
+    granted = withAiConsent(granted, need)
     changed()
     await save()
-    say({ reach, outcome: 'granted', stored: consentCovers(saved, reach) })
+    say({ ...logged(need), outcome: 'granted', stored: consentCovers(saved, need) })
     return 'granted'
   }
 
-  const request = async (reach: AiReach, ask: AiConsentAsk, stillWanted: AiConsentStillWanted): Promise<AiConsentAnswer> => {
+  const request = async (need: AiConsentItem, ask: AiConsentAsk, stillWanted: AiConsentStillWanted): Promise<AiConsentAnswer> => {
     const wanted = (): boolean => {
       try {
         return stillWanted() === true
@@ -267,18 +309,18 @@ export function createAiConsent(deps: AiConsentDeps): AiConsent {
     }
     if (!isRead()) await load()
     // The read may have taken up to its bound: no sheet opens for a person or an app that is no longer there.
-    if (!wanted()) return withdrawn(reach)
-    if (consentCovers(granted, reach)) {
-      say({ reach, outcome: 'covered', stored: null })
+    if (!wanted()) return withdrawn(need)
+    if (consentCovers(granted, need)) {
+      say({ ...logged(need), outcome: 'covered', stored: null })
       return 'granted'
     }
     if (sheet !== null) {
       await sheet
-      const covered = consentCovers(granted, reach)
-      say({ reach, outcome: covered ? 'joined-granted' : 'joined-declined', stored: null })
+      const covered = consentCovers(granted, need)
+      say({ ...logged(need), outcome: covered ? 'joined-granted' : 'joined-declined', stored: null })
       return covered ? 'granted' : 'declined'
     }
-    const open = askOnce(reach, ask, wanted)
+    const open = askOnce(need, ask, wanted)
       .catch((): AiConsentAnswer => 'declined')
       .then((answer) => {
         sheet = null
@@ -291,7 +333,7 @@ export function createAiConsent(deps: AiConsentDeps): AiConsent {
   return {
     state: () => (isRead() ? { loaded: true, granted } : { loaded: false, read: read === 'failed' ? 'failed' : 'pending', granted }),
     load,
-    request: (reach, ask, stillWanted = always) => request(reach, ask, stillWanted).catch((): AiConsentAnswer => 'declined'),
+    request: (need, ask, stillWanted = always) => request(need, ask, stillWanted).catch((): AiConsentAnswer => 'declined'),
   }
 }
 
@@ -332,10 +374,10 @@ export async function requestAiConsent(
   try {
     const { availability, chosen } = choose()
     if (availability.state === 'available') return 'granted'
-    if (availability.state === 'consent-needed') return await consent.request(availability.reach, ask, stillWanted)
+    if (availability.state === 'consent-needed') return chosen === null ? 'declined' : await consent.request(chosen.consent, ask, stillWanted)
     // An engine is fixed and what is missing is the STORED answer (not read, or its read failed): read it again,
     // and ask, for this session, if it still cannot be read.
-    if (availability.state === 'unknown' && chosen !== null) return await consent.request(chosen.reach, ask, stillWanted)
+    if (availability.state === 'unknown' && chosen !== null) return await consent.request(chosen.consent, ask, stillWanted)
     return 'declined'
   } catch {
     return 'declined'

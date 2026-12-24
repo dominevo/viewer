@@ -119,6 +119,7 @@ describe('a chat on the Apple model', () => {
     languages: ['de'],
     maxOutputChars: 5,
     reach: 'device',
+    agreed: null,
     onText: () => undefined,
   }
 

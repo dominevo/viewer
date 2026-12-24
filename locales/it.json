@@ -5932,6 +5932,12 @@
         "cloudBody": "Il testo viene mandato al tuo hub e da lì a un servizio online.",
         "hubLog": "Il testo non viene salvato nei registri.",
         "cloudLog": "Il tuo hub non salva il testo nei registri.",
+        "hubPhotosTitle": "Mandare il testo e le foto al tuo hub?",
+        "cloudPhotosTitle": "Mandare il testo e le foto a un servizio online?",
+        "hubPhotosBody": "Il testo e le foto vengono mandati al tuo hub, che risponde con un suo modello.",
+        "cloudPhotosBody": "Il testo e le foto vengono mandati al tuo hub e da lì a un servizio online.",
+        "hubPhotosLog": "Il testo e le foto non vengono salvati nei registri.",
+        "cloudPhotosLog": "Il tuo hub non salva il testo né le foto nei registri.",
         "continue": "Continua",
         "notNow": "Non ora"
       }

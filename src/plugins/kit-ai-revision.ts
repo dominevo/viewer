@@ -7,9 +7,9 @@
  * does not rise when the facts were rebuilt and say the same thing: the comparison is on a signature of their
  * content, never on object identity or on the order engines and reaches are listed in.
  */
-import { AI_REACH_WIDTH, type AiConsentState } from './kit-ai-consent.js'
+import { consentHasPhotos, consentReach, AI_REACH_WIDTH, type AiChatGrant, type AiConsentItem, type AiConsentState } from './kit-ai-consent.js'
 import type { AiShellFacts } from './kit-ai-choice.js'
-import type { AiEngineSnapshot } from './kit-ai-engine.js'
+import type { AiEngineSnapshot, AiHubChat } from './kit-ai-engine.js'
 
 export interface AiRevision {
   readonly revision: number
@@ -20,6 +20,18 @@ export interface AiRevision {
 export const AI_REVISION_START: AiRevision = { revision: 0, signature: '' }
 
 type Part = string | number | boolean | null | readonly Part[]
+
+const grantParts = (grant: AiChatGrant): Part => [grant.destinationId, grant.reach, grant.images]
+
+function chatParts(chat: AiHubChat | null): Part {
+  if (chat === null) return null
+  const { limits, images } = chat
+  return [
+    [limits.contextTokens, limits.maxInputChars, limits.maxOutputChars, limits.maxBatch, chat.maxTurns],
+    grantParts(chat.text),
+    images === null ? null : [grantParts(images.destination), images.ability.maxPerRun, images.ability.maxBytes, images.maxTotalBytes],
+  ]
+}
 
 function statusParts(status: AiEngineSnapshot['status']): Part {
   if (status.state === 'unavailable') return [status.state, status.reason]
@@ -32,11 +44,13 @@ function statusParts(status: AiEngineSnapshot['status']): Part {
     [capabilities.structured, capabilities.incremental, capabilities.offline, capabilities.images === null ? null : [capabilities.images.maxPerRun, capabilities.images.maxBytes]],
     status.oneRunAtATime,
     status.languages === null ? null : status.languages.map((language) => `${language.tag.toLowerCase()}:${language.state}`).sort(),
+    status.reach === 'device' ? null : chatParts(status.chat),
   ]
 }
 
 function consentParts(consent: AiConsentState): Part {
-  const granted = [...consent.granted].sort((a, b) => AI_REACH_WIDTH[a] - AI_REACH_WIDTH[b])
+  const key = (item: AiConsentItem): string => `${typeof item === 'string' ? 0 : 1}${AI_REACH_WIDTH[consentReach(item)]}${typeof item === 'string' ? '' : `${consentHasPhotos(item)}${item.destinationId}`}`
+  const granted = [...consent.granted].sort((a, b) => key(a).localeCompare(key(b))).map((item): Part => (typeof item === 'string' ? item : grantParts(item)))
   return consent.loaded ? granted : [consent.read, granted]
 }
 

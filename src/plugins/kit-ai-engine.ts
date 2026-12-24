@@ -17,11 +17,13 @@
  *
  * A one-at-a-time engine's result must settle after a cancel too: the runner keeps the engine taken until it does.
  */
+import type { AiChatGrant } from './kit-ai-consent.js'
 import { field, isAiReach, isAiUnavailableReason, isImageAbility, parseAiLimits } from './kit-ai-parse.js'
 import type {
   AiCapabilities,
   AiChatTurn,
   AiFailure,
+  AiImageAbility,
   AiLimits,
   AiReach,
   AiTask,
@@ -77,7 +79,30 @@ export type AiDeviceEngineStatus = AiEngineReady<'device'> | AiEnginePreparing |
 export interface AiEngineNotInUse {
   readonly state: 'not-in-use'
 }
-export type AiHubEngineStatus = AiEngineReady<AiHubReach> | AiEngineUnavailable | AiEngineUnknown | AiEngineNotInUse
+/**
+ * What the hub offers for a chat. It is separate from the ready status, which describes a text run: a chat, and a
+ * chat with photos, may each go to another model, with its own reach and limits.
+ */
+export interface AiHubChat {
+  readonly limits: AiLimits
+  /** The most turns a request may have. */
+  readonly maxTurns: number
+  /** Where a chat without photos goes. */
+  readonly text: AiChatGrant
+  /** Where a chat with photos goes, and how many it takes. `null`: the hub cannot look at photos. */
+  readonly images: AiHubChatPhotos | null
+}
+export interface AiHubChatPhotos {
+  readonly destination: AiChatGrant
+  readonly ability: AiImageAbility
+  /** The most bytes of all the photos of one request. */
+  readonly maxTotalBytes: number
+}
+export interface AiHubReady extends AiEngineReady<AiHubReach> {
+  /** `null`: this hub serves no chat. */
+  readonly chat: AiHubChat | null
+}
+export type AiHubEngineStatus = AiHubReady | AiEngineUnavailable | AiEngineUnknown | AiEngineNotInUse
 
 export interface AiEngineTextRequest {
   readonly instructions: string | null
@@ -107,6 +132,11 @@ export interface AiEngineChatTurn {
   /** Kit image ids, opaque here: the engine that takes photos resolves them. Empty on a turn without photos. */
   readonly images: readonly string[]
 }
+/** What the person agreed to for the hub's two destinations of a chat; `null` where they did not. */
+export interface AiChatAgreed {
+  readonly text: AiChatGrant | null
+  readonly images: AiChatGrant | null
+}
 export interface AiEngineChatRequest {
   readonly instructions: string | null
   /** Oldest first, already fitted to the limits of the status; the last one is the person's. */
@@ -115,6 +145,8 @@ export interface AiEngineChatRequest {
   /** Already reduced to the engine's limit. */
   readonly maxOutputChars: number
   readonly reach: AiReach
+  /** `null` for an engine on the device: nothing leaves it. */
+  readonly agreed: AiChatAgreed | null
   readonly onText: (textSoFar: string) => void
 }
 
@@ -204,6 +236,24 @@ function wellFormedCapabilities(capabilities: unknown): boolean {
   )
 }
 
+function wellFormedDestination(destination: unknown, images: boolean): boolean {
+  const reach = field(destination, 'reach')
+  return typeof field(destination, 'destinationId') === 'string' && isAiReach(reach) && reach !== 'device' && field(destination, 'images') === images
+}
+
+function wellFormedHubChat(chat: unknown): boolean {
+  if (chat === null) return true
+  const images = field(chat, 'images')
+  const ability = field(images, 'ability')
+  return (
+    (parseAiLimits(field(chat, 'limits'))?.maxOutputChars ?? 0) >= 1 &&
+    typeof field(chat, 'maxTurns') === 'number' &&
+    wellFormedDestination(field(chat, 'text'), false) &&
+    (images === null ||
+      (wellFormedDestination(field(images, 'destination'), true) && ability !== null && isImageAbility(ability) && typeof field(images, 'maxTotalBytes') === 'number'))
+  )
+}
+
 /** Whether a status is one the choice and the runner can rely on, for an engine of that place. */
 function wellFormedStatus(place: AiEnginePlace, status: unknown): boolean {
   const state = field(status, 'state')
@@ -220,7 +270,8 @@ function wellFormedStatus(place: AiEnginePlace, status: unknown): boolean {
     (parseAiLimits(field(status, 'limits'))?.maxOutputChars ?? 0) >= 1 &&
     wellFormedCapabilities(field(status, 'capabilities')) &&
     wellFormedLanguages(field(status, 'languages')) &&
-    typeof field(status, 'oneRunAtATime') === 'boolean'
+    typeof field(status, 'oneRunAtATime') === 'boolean' &&
+    (place === 'device' || wellFormedHubChat(field(status, 'chat')))
   )
 }
 

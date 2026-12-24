@@ -16,8 +16,10 @@ import type {
   AiHubEngine,
   AiHubEngineStatus,
   AiHubReach,
+  AiHubReady,
+  AiHubChat,
 } from '../kit-ai-engine.js'
-import type { AiConsentRecord, AiConsentStore } from '../kit-ai-consent.js'
+import type { AiChatGrant, AiConsentRecord, AiConsentStore } from '../kit-ai-consent.js'
 import type { AiLogData, AiLogSink } from '../kit-ai-log.js'
 import type { AiCapabilities, AiImageAbility, AiLimits, AiTextResult, AiTranslateResult, AiValueResult } from '../kit-ai-types.js'
 
@@ -37,8 +39,18 @@ export function deviceReady(over: Partial<AiEngineReady<'device'>> = {}): AiEngi
   return { state: 'ready', reach: 'device', limits: LIMITS, capabilities: CAPABILITIES, languages: languages('de', 'it', 'en'), oneRunAtATime: true, ...over }
 }
 
-export function hubReady(reach: AiHubReach = 'hub-local', over: Partial<AiEngineReady<AiHubReach>> = {}): AiEngineReady<AiHubReach> {
-  return { state: 'ready', reach, limits: LIMITS, capabilities: { ...CAPABILITIES, offline: false }, languages: null, oneRunAtATime: false, ...over }
+/** Where the fake hub sends a chat, and a chat with photos: two models, so an agreement to one is not the other's. */
+export const TEXT_GRANT: AiChatGrant = { destinationId: 'model-t', reach: 'hub-local', images: false }
+export const PHOTO_GRANT: AiChatGrant = { destinationId: 'model-p', reach: 'hub-local', images: true }
+
+/** The offer of a hub that chats, and looks at photos. */
+export function hubChat(over: Partial<AiHubChat> = {}): AiHubChat {
+  return { limits: LIMITS, maxTurns: 40, text: TEXT_GRANT, images: { destination: PHOTO_GRANT, ability: EYES, maxTotalBytes: 1500 }, ...over }
+}
+
+/** A hub that says nothing of chat, unless told. */
+export function hubReady(reach: AiHubReach = 'hub-local', over: Partial<AiHubReady> = {}): AiHubReady {
+  return { state: 'ready', reach, limits: LIMITS, capabilities: { ...CAPABILITIES, offline: false }, languages: null, oneRunAtATime: false, chat: null, ...over }
 }
 
 const always = <T>(_value: unknown): _value is T => true
@@ -111,7 +123,7 @@ interface FakeParts {
 export interface FakeServes {
   readonly model?: boolean
   readonly translator?: boolean
-  /** Off unless asked for, as on the hub today. */
+  /** Off unless asked for. */
   readonly chat?: boolean
   /** With `chat`: this engine may take photos. */
   readonly takesImages?: boolean

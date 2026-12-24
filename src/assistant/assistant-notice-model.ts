@@ -56,17 +56,13 @@ function notSupported(facts: AssistantNoticeFacts): AssistantNoticeText {
   }
 }
 
-/** The chat has a photo. "Only this device" can be changed, and then a hub that sees photos may answer. */
+/**
+ * The chat has a photo. No way to the settings, also for "Only this device": while that is the choice the hub is
+ * asked nothing, so nobody knows whether it could look at photos, and the button might lead to nothing.
+ */
 function imagesNotSupported(facts: AssistantNoticeFacts): AssistantNoticeText {
   if (facts.hubChosen) return say('v2.assistant.notice.imagesNotSupportedHub')
-  switch (facts.deviceOnly) {
-    case 'by-choice':
-      return openSettings('v2.assistant.notice.imagesNotSupportedDevice')
-    case 'by-app':
-      return say('v2.assistant.notice.imagesNotSupportedDevice')
-    case null:
-      return say('v2.assistant.notice.imagesNotSupported')
-  }
+  return say(facts.deviceOnly === null ? 'v2.assistant.notice.imagesNotSupported' : 'v2.assistant.notice.imagesNotSupportedDevice')
 }
 
 export function assistantNoticeText(cause: AssistantNoticeCause, facts: AssistantNoticeFacts): AssistantNoticeText {

@@ -1,12 +1,25 @@
 import { describe, expect, it } from 'vitest'
 import type { AiShellFacts } from '../kit-ai-choice.js'
-import type { AiEngineSnapshot, AiHubEngineStatus } from '../kit-ai-engine.js'
+import type { AiConsentItem } from '../kit-ai-consent.js'
+import type { AiEngineSnapshot, AiHubChat, AiHubEngineStatus } from '../kit-ai-engine.js'
 import { advanceAiRevision, AI_REVISION_START, aiFactsSignature } from '../kit-ai-revision.js'
-import { CAPABILITIES, EYES, deviceReady, hubReady, languages } from './kit-ai-fakes.js'
+import { CAPABILITIES, EYES, LIMITS, PHOTO_GRANT, TEXT_GRANT, deviceReady, hubChat, hubReady, languages } from './kit-ai-fakes.js'
 
 const DOWNLOADING: AiEngineSnapshot = { id: 'device-model', place: 'device', tasks: ['generate'], status: { state: 'preparing' } }
 const hub = (status: AiHubEngineStatus): AiEngineSnapshot => ({ id: 'hub', place: 'hub', tasks: ['generate', 'translate'], status })
 const SILENT_HUB = hub({ state: 'unknown' })
+
+/** Offers of a chat that differ in one thing each. */
+const CHATS: readonly AiHubChat[] = [
+  hubChat(),
+  hubChat({ images: null }),
+  hubChat({ maxTurns: 39 }),
+  hubChat({ limits: { ...LIMITS, maxInputChars: 99 } }),
+  hubChat({ text: { ...TEXT_GRANT, destinationId: 'model-x' } }),
+  hubChat({ text: { ...TEXT_GRANT, reach: 'hub-cloud' } }),
+  hubChat({ images: { destination: { ...PHOTO_GRANT, destinationId: 'model-x' }, ability: EYES, maxTotalBytes: 1500 } }),
+  hubChat({ images: { destination: PHOTO_GRANT, ability: EYES, maxTotalBytes: 1501 } }),
+]
 
 const base: AiShellFacts = {
   enabled: true,
@@ -30,6 +43,13 @@ describe('revision', () => {
   it('does not rise when a reach that was already covered is agreed again in another order', () => {
     const one = advanceAiRevision(started, { ...base, consent: { loaded: true, granted: ['device', 'hub-local'] } })
     expect(advanceAiRevision(one, { ...base, consent: { loaded: true, granted: ['hub-local', 'device'] } })).toBe(one)
+  })
+
+  it('rises when a chat is agreed to, and again for its photos; the order of the answers is no change', () => {
+    const agreed = (granted: readonly AiConsentItem[]): AiShellFacts => ({ ...base, consent: { loaded: true, granted } })
+    const signatures = [[], [TEXT_GRANT], [PHOTO_GRANT], [{ ...TEXT_GRANT, images: true }], [TEXT_GRANT, PHOTO_GRANT]].map((granted) => aiFactsSignature(agreed(granted)))
+    expect(new Set(signatures).size).toBe(signatures.length)
+    expect(aiFactsSignature(agreed([PHOTO_GRANT, 'hub-local', TEXT_GRANT]))).toBe(aiFactsSignature(agreed(['hub-local', TEXT_GRANT, PHOTO_GRANT])))
   })
 
   it.each<readonly [string, AiShellFacts]>([
@@ -67,6 +87,7 @@ describe('revision', () => {
       hubReady('hub-local', { languages: languages('de') }),
       hubReady('hub-local', { languages: [{ tag: 'de', state: 'missing' }] }),
       hubReady('hub-local', { oneRunAtATime: true }),
+      ...CHATS.map((chat) => hubReady('hub-local', { chat })),
     ]
     const signatures = changed.map((status) => aiFactsSignature(ready(status)))
     expect(new Set([at.signature, ...signatures]).size).toBe(changed.length + 1)

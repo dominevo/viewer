@@ -23,10 +23,12 @@
  *   and is tried again by itself after `AI_HUB_STATUS_RETRY_MS`. After `AI_HUB_STATUS_ATTEMPTS` failures in a row
  *   it is `unavailable: hub-unreachable` and the engine stops trying until it is asked again: nobody waits for
  *   ever on a hub that does not answer, and nothing polls one.
- * A run never changes the status by itself: only a read does (the engine rule of `kit-ai-engine.ts`).
+ * A run never changes the status by itself: only a read does (the engine rule of `kit-ai-engine.ts`). The one
+ * exception is a chat the hub refuses, unrun, naming where it would go now (`consent-needed`): that destination
+ * replaces the one that was read, at once, because the person's next tap must ask about it and not the old one.
  *
  * RUNS. Each carries an id made here and the reach the person accepted; the hub refuses, unrun, when its reach is
- * wider. `stream` is `generate`: the hub answers in one piece and the runner hands that piece to the listener.
+ * wider. `stream` is `generate`: the hub answers a text in one piece and the runner hands that piece to the listener.
  * Every outcome is a value: a rejected call is read by its error (`kit-ai-hub-wire.ts`), never thrown on.
  * `cancel()` settles the run as `cancelled` at once and tells the hub to stop that id, once. How long a run may
  * take is the runner's bound (`AI_RUN_TIMEOUT_MS`), which ends it through this same `cancel()`.
@@ -39,6 +41,10 @@
  * (or at the first read it answers, on a connection whose state never moved). That does not wait for the hub to be
  * in use again. The run itself is NEVER sent again.
  *
+ * A CHAT (planning#1563) is another road: a plain HTTP request whose answer is streamed (`kit-ai-hub-chat.ts`).
+ * Closing the request is what stops it on the hub, so a chat has no `cancel` call and leaves no id behind. A hub
+ * whose availability says nothing of chat is an older one: `not-supported`, with no call.
+ *
  * WHAT IS NOT SENT. What the hub would refuse by the shape of its input is answered here, as the contract's value
  * and with no call (`hubTextRefusal`, `hubTranslateRefusal`): a text over the hub's fixed bound is `too-long`, a
  * language tag the hub cannot read is `language-not-supported`. An empty text needs no translation: it is not
@@ -49,9 +55,12 @@
 import { AiSchema } from '@dominevo/types/client'
 import type { AiSchema as AiSchemaShape } from '@dominevo/types'
 
-import type { AiEngineOutcome, AiEngineRun, AiEngineTextRequest, AiHubEngine, AiHubEngineStatus, AiHubReach } from './kit-ai-engine.js'
+import type { AiChatGrant } from './kit-ai-consent.js'
+import type { AiEngineChatRequest, AiEngineOutcome, AiEngineRun, AiEngineTextRequest, AiHubEngine, AiHubEngineStatus, AiHubReach } from './kit-ai-engine.js'
 import type { AiHubCalls } from './kit-ai-hub-calls.js'
+import { runHubChat, type AiChatPhotoSource } from './kit-ai-hub-chat.js'
 import { sameAiHubLink, type AiHubClient, type AiHubLink, type AiHubLinkState } from './kit-ai-hub-link.js'
+import { isAiHubReach } from './kit-ai-hub-offer.js'
 import {
   HUB_UNREACHABLE,
   hubFailureOfError,
@@ -64,13 +73,12 @@ import {
   hubTranslateRefusal,
   hubTranslationsInPlace,
   hubValueOutcome,
-  isAiHubReach,
   parseHubAvailability,
   HUB_NOT_SUPPORTED,
 } from './kit-ai-hub-wire.js'
 import { aiLogWriter, quietly, type AiLogSink } from './kit-ai-log.js'
 import { promised, safeAiTimers, type AiTimerClear, type AiTimers } from './kit-ai-timers.js'
-import type { AiFailure, AiLimits, AiTranslateResult } from './kit-ai-types.js'
+import type { AiFailure, AiLimits, AiTextResult, AiTranslateResult } from './kit-ai-types.js'
 
 /** A read of the hub's availability that has not answered after this long counts as failed. */
 export const AI_HUB_STATUS_TIMEOUT_MS = 8_000
@@ -91,6 +99,8 @@ export interface AiHubEngineDeps {
   /** A UUID for one run; the hub's `cancel` names it. May throw: the run is then `error` and nothing is sent. */
   readonly newRequestId: () => string
   readonly log: AiLogSink | null
+  /** Where the photos of a chat are read from. `null`: this engine takes no photos. */
+  readonly photos: AiChatPhotoSource | null
 }
 
 /** What the owner of the engine does besides running it. */
@@ -130,7 +140,12 @@ const settled = <T>(outcome: AiEngineOutcome<T>): AiEngineRun<T> => ({ result: P
 
 const statusWord = (status: AiHubEngineStatus): string => (status.state === 'unavailable' ? status.reason : status.state === 'ready' ? status.reach : status.state)
 
+/** A hub that looks at photos is of no use to an engine that has none to send: the status must not promise it. */
+const withoutPhotos = (status: AiHubEngineStatus | null): AiHubEngineStatus | null =>
+  status?.state === 'ready' && status.chat !== null ? { ...status, chat: { ...status.chat, images: null } } : status
+
 export function createAiHubEngine(deps: AiHubEngineDeps): AiHubShellEngine {
+  const parse = (answer: unknown): AiHubEngineStatus | null => (deps.photos === null ? withoutPhotos(parseHubAvailability(answer)) : parseHubAvailability(answer))
   const timers = safeAiTimers(deps.timers)
   const write = deps.log === null ? null : aiLogWriter(deps.log)
   let listeners: readonly (() => void)[] = []
@@ -230,7 +245,7 @@ export function createAiHubEngine(deps: AiHubEngineDeps): AiHubShellEngine {
     clearReadBound = timers.set(() => finish(null), AI_HUB_STATUS_TIMEOUT_MS)
     promised(() => deps.calls.availability(state.client)).then(
       // `null` is the helper's word for a client with no such router.
-      (answer) => finish(answer === null ? HUB_NOT_SUPPORTED : parseHubAvailability(answer)),
+      (answer) => finish(answer === null ? HUB_NOT_SUPPORTED : parse(answer)),
       (error: unknown) => finish(hubStatusOfError(error)),
     )
   }
@@ -266,6 +281,50 @@ export function createAiHubEngine(deps: AiHubEngineDeps): AiHubShellEngine {
   }
 
   const limits = (): AiLimits => (reading.status.state === 'ready' ? reading.status.limits : NO_LIMITS)
+
+  /** The hub's reach, policy or permission is not what was read: ask again, whatever the age of the reading. */
+  const readAgainAfter = (outcome: AiEngineOutcome<unknown>): void => {
+    // Nothing is read for a hub that is no longer in use.
+    if (!wanted || !hubOutcomeIsNews(outcome)) return
+    reading = { status: reading.status, at: null }
+    read()
+  }
+
+  /** The hub named where a chat goes now: the next question to the person is about that. */
+  const move = (to: AiChatGrant): void => {
+    const now = reading.status
+    if (now.state !== 'ready' || now.chat === null) return
+    const { chat } = now
+    const images = to.images && chat.images !== null ? { ...chat.images, destination: to } : chat.images
+    reading = { ...reading, status: { ...now, chat: { ...chat, images, text: to.images ? chat.text : to } } }
+    tell()
+  }
+
+  const startChat = (request: AiEngineChatRequest): AiEngineRun<AiTextResult> => {
+    const state = link()
+    if (stopLink === null || !wanted || !reachable(state)) return settled({ status: 'unavailable', reason: 'hub-unreachable' })
+    const offer = reading.status.state === 'ready' ? reading.status.chat : null
+    if (offer === null) return settled({ status: 'unavailable', reason: 'not-supported' })
+    let requestId: string
+    try {
+      requestId = deps.newRequestId()
+    } catch {
+      return settled(ERROR)
+    }
+    const { client } = state
+    const chat = runHubChat({ send: (body, signal) => deps.calls.chat(client, body, signal), photos: deps.photos, timers }, requestId, request, offer)
+    live = [...live, chat.cancel]
+    const result = chat.result.then(({ outcome, moved }) => {
+      live = live.filter((other) => other !== chat.cancel)
+      // What was read for another hub or person since is not this run's to change.
+      if (seen !== null && sameAiHubLink(seen, state)) {
+        if (moved !== null) move(moved)
+        readAgainAfter(outcome)
+      }
+      return outcome
+    })
+    return { result, cancel: chat.cancel }
+  }
 
   /**
    * One run on the hub. `before` answers what needs no call (a refusal by the hub's fixed bounds, or a result
@@ -310,11 +369,7 @@ export function createAiHubEngine(deps: AiHubEngineDeps): AiHubShellEngine {
       open = false
       live = live.filter((other) => other !== cancel)
       resolve(value)
-      // Nothing is read for a hub that is no longer in use.
-      if (!wanted || !hubOutcomeIsNews(value)) return
-      // The hub's reach, policy or permission is not what was read: ask again, whatever the age of the reading.
-      reading = { status: reading.status, at: null }
-      read()
+      readAgainAfter(value)
     }
     const read_ = (answer: unknown): AiEngineOutcome<T> => {
       try {
@@ -361,8 +416,8 @@ export function createAiHubEngine(deps: AiHubEngineDeps): AiHubShellEngine {
     id: 'hub',
     place: 'hub',
     status,
-    // The hub's contract has no chat yet: this engine is no candidate for one, and nothing is asked of the hub.
-    chat: null,
+    // Whether this hub serves one is in its status: a candidate whose offer is `null` says `not-supported`.
+    chat: { takesImages: deps.photos !== null, chat: startChat },
     model: {
       generate: (request) => run(request.reach, (own) => hubTextRefusal(request, own), text(request, null), hubTextOutcome),
       stream: (request) => run(request.reach, (own) => hubTextRefusal(request, own), text(request, null), hubTextOutcome),

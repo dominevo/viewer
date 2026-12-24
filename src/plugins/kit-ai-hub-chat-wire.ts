@@ -1,0 +1,218 @@
+/**
+ * kit-ai-hub-chat-wire — the hub's chat as it travels (planning#1563): the body of the request and the
+ * lines of the answer. What the hub offers is `kit-ai-hub-offer.ts`. Pure: nothing is called, nothing is logged.
+ *
+ * - THE REQUEST is `multipart/form-data` built here from bytes in memory: the runtime's own form data takes files
+ *   by address, and the photos of a chat are not files the hub could be pointed at.
+ * - THE ANSWER is one JSON object per line. It is cut at the line end BYTE, which is never part of another
+ *   character in UTF-8, and only a whole line is decoded: a chunk may end in the middle of a line or a character.
+ * - A line of a kind this build does not know is ignored: that is how the hub adds kinds. A line that is not JSON
+ *   is not one of the hub's, and the run is an `error`.
+ */
+import type { AiChatGrant } from './kit-ai-consent.js'
+import type { AiEngineChatTurn, AiHubReach } from './kit-ai-engine.js'
+import { HUB_CHAT_PHOTO_TYPE, isAiHubReach, parseDestination } from './kit-ai-hub-offer.js'
+import { hubFailure, isHubRunReason } from './kit-ai-hub-wire.js'
+import { field } from './kit-ai-parse.js'
+import type { AiFailure, AiLimits } from './kit-ai-types.js'
+
+/** A line longer than this is not one of the hub's. */
+export const HUB_CHAT_LINE_BYTES = 1024 * 1024
+
+const LINE_END = 0x0a
+
+/** One photo of a turn, read. */
+export interface HubChatPhoto {
+  /** The turn it belongs to, by its place in the conversation. */
+  readonly turn: number
+  readonly bytes: Uint8Array
+}
+
+export interface HubChatAsk {
+  readonly requestId: string
+  readonly instructions: string | null
+  readonly turns: readonly AiEngineChatTurn[]
+  readonly languages: readonly string[]
+  readonly maxOutputChars: number
+  /** Where the person agreed this chat may go. */
+  readonly agreed: AiChatGrant
+  readonly photos: readonly HubChatPhoto[]
+}
+
+export interface HubChatBody {
+  readonly contentType: string
+  readonly bytes: Uint8Array<ArrayBuffer>
+}
+
+function joined(parts: readonly Uint8Array[]): Uint8Array<ArrayBuffer> {
+  const all = new Uint8Array(parts.reduce((sum, part) => sum + part.byteLength, 0))
+  let at = 0
+  for (const part of parts) {
+    all.set(part, at)
+    at += part.byteLength
+  }
+  return all
+}
+
+const photoName = (index: number): string => `photo-${index + 1}`
+
+/** The request as the hub reads it: strict, so nothing is in it that the contract does not name. */
+function requestOf(ask: HubChatAsk): Readonly<Record<string, unknown>> {
+  const turns = ask.turns.map((turn, place) => {
+    const names = ask.photos.flatMap((photo, index) => (photo.turn === place ? [photoName(index)] : []))
+    return { role: turn.role, text: turn.text, ...(names.length === 0 ? {} : { images: names }) }
+  })
+  return {
+    requestId: ask.requestId,
+    ...(ask.instructions === null ? {} : { instructions: ask.instructions }),
+    turns,
+    languages: [...ask.languages],
+    ...(ask.maxOutputChars >= 1 ? { maxOutputChars: ask.maxOutputChars } : {}),
+    acceptedReach: ask.agreed.reach,
+    ...(ask.agreed.reach === 'hub-cloud' ? { acceptedDestinationId: ask.agreed.destinationId } : {}),
+  }
+}
+
+/** The body: the part `request`, then one part per photo, named by the turn that uses it. */
+export function hubChatBody(ask: HubChatAsk): HubChatBody {
+  const encoder = new TextEncoder()
+  // The id is a fresh UUID: it is in no photo, and in the request part only as a JSON value, never after a dash line.
+  const boundary = `dominevo-chat-${ask.requestId}`
+  const head = (name: string, extra: string, type: string): Uint8Array =>
+    encoder.encode(`--${boundary}\r\nContent-Disposition: form-data; name="${name}"${extra}\r\nContent-Type: ${type}\r\n\r\n`)
+  const end = encoder.encode('\r\n')
+  const photos = ask.photos.flatMap((photo, index) => {
+    const name = photoName(index)
+    return [head(name, `; filename="${name}.jpg"`, HUB_CHAT_PHOTO_TYPE), photo.bytes, end]
+  })
+  return {
+    contentType: `multipart/form-data; boundary=${boundary}`,
+    bytes: joined([head('request', '', 'application/json'), encoder.encode(JSON.stringify(requestOf(ask))), end, ...photos, encoder.encode(`--${boundary}--\r\n`)]),
+  }
+}
+
+/** Cuts the bytes of an answer into whole lines, whatever the pieces they arrive in. */
+export interface HubLineReader {
+  /** The lines that ended in this piece. `null`: a line is longer than any of the hub's. */
+  push(piece: Uint8Array): readonly string[] | null
+  /** What came after the last line end: an answer may end without one. `null`: nothing. */
+  rest(): string | null
+}
+
+export function hubLineReader(): HubLineReader {
+  const decoder = new TextDecoder()
+  let held: readonly Uint8Array[] = []
+  let heldBytes = 0
+  const takeHeld = (last: Uint8Array): string => {
+    const line = decoder.decode(joined([...held, last]))
+    held = []
+    heldBytes = 0
+    return line
+  }
+  return {
+    push(piece) {
+      let lines: readonly string[] = []
+      let from = 0
+      for (let at = piece.indexOf(LINE_END); at !== -1; at = piece.indexOf(LINE_END, from)) {
+        lines = [...lines, takeHeld(piece.subarray(from, at))]
+        from = at + 1
+      }
+      const left = piece.slice(from)
+      if (left.byteLength > 0) held = [...held, left]
+      heldBytes += left.byteLength
+      return heldBytes > HUB_CHAT_LINE_BYTES ? null : lines
+    },
+    rest() {
+      return held.length === 0 ? null : takeHeld(new Uint8Array(0))
+    },
+  }
+}
+
+export interface HubChatText {
+  readonly kind: 'text'
+  readonly delta: string
+}
+export interface HubChatDone {
+  readonly kind: 'done'
+  readonly truncated: boolean
+  readonly reach: AiHubReach
+}
+export interface HubChatFailed {
+  readonly kind: 'failed'
+  readonly failure: AiFailure
+  /** Where the hub would send this chat now, when that is what the person has not agreed to. */
+  readonly destination: Omit<AiChatGrant, 'images'> | null
+}
+/** Says only that the hub is there: a `ping`, a `phase`, an empty line, a kind of a later hub. */
+export interface HubChatAlive {
+  readonly kind: 'alive'
+}
+export type HubChatLine = HubChatText | HubChatDone | HubChatFailed | HubChatAlive
+
+const ALIVE: HubChatAlive = { kind: 'alive' }
+const BROKEN: HubChatFailed = { kind: 'failed', failure: { status: 'error' }, destination: null }
+
+/** The failure of an `error` line, or of the body of a refused request. */
+export function parseHubChatFailure(value: unknown, limits: AiLimits): HubChatFailed {
+  const word = field(value, 'failure')
+  if (word === 'images-not-supported' || isHubRunReason(word)) return { kind: 'failed', failure: { status: 'unavailable', reason: word }, destination: null }
+  const failure = hubFailure({ status: word, by: field(value, 'by'), reason: field(value, 'reason'), limits: field(value, 'limits'), retryAfterMs: field(value, 'retryAfterMs'), reach: field(value, 'reach') }, limits)
+  const grant = failure.status === 'consent-needed' ? parseDestination(value, false) : null
+  return { kind: 'failed', failure, destination: grant === null ? null : { destinationId: grant.destinationId, reach: grant.reach } }
+}
+
+function parsed(text: string): unknown {
+  try {
+    const value: unknown = JSON.parse(text)
+    return value
+  } catch {
+    return undefined
+  }
+}
+
+/** The JSON of a refused request's body; `undefined` when it is not JSON. */
+export const hubChatJson = parsed
+
+export function parseHubChatLine(line: string, limits: AiLimits): HubChatLine {
+  if (line.trim() === '') return ALIVE
+  const value = parsed(line)
+  if (typeof value !== 'object' || value === null) return BROKEN
+  switch (field(value, 'type')) {
+    case 'text': {
+      const delta = field(value, 'delta')
+      return typeof delta === 'string' ? { kind: 'text', delta } : BROKEN
+    }
+    case 'done': {
+      const truncated = field(value, 'truncated')
+      const reach = field(value, 'reach')
+      return typeof truncated === 'boolean' && isAiHubReach(reach) ? { kind: 'done', truncated, reach } : BROKEN
+    }
+    case 'error':
+      return parseHubChatFailure(value, limits)
+    default:
+      return ALIVE
+  }
+}
+
+/** What a refused request is when its body does not say it in the hub's words. */
+export function hubChatFailureOfStatus(status: number, limits: AiLimits): AiFailure {
+  switch (status) {
+    case 401:
+    case 403:
+      return { status: 'unavailable', reason: 'hub-not-permitted' }
+    // No such route: the hub changed under the reading that offered it.
+    case 404:
+      return { status: 'unavailable', reason: 'not-supported' }
+    case 413:
+      return { status: 'too-long', limits }
+    case 429:
+      return { status: 'limit-reached', retryAfterMs: null }
+    // A proxy in front of the hub that did not reach it.
+    case 502:
+    case 503:
+    case 504:
+      return { status: 'unavailable', reason: 'hub-unreachable' }
+    default:
+      return { status: 'error' }
+  }
+}

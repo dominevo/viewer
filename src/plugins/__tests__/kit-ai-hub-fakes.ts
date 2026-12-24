@@ -3,6 +3,8 @@ import { TRPCClientError } from '@trpc/client'
 
 import type { AiEngineTextRequest, AiEngineTranslateRequest } from '../kit-ai-engine.js'
 import type { AiHubCalls } from '../kit-ai-hub-calls.js'
+import type { AiChatPhotoSource, HubChatReply } from '../kit-ai-hub-chat.js'
+import type { HubChatBody } from '../kit-ai-hub-chat-wire.js'
 import { createAiHubEngine, type AiHubShellEngine } from '../kit-ai-hub-engine.js'
 import { createAiHubLinkStore, type AiHubClient, type AiHubLinkStore } from '../kit-ai-hub-link.js'
 import { fakeAiTimers, type FakeAiTimers } from './kit-ai-fake-timers.js'
@@ -10,9 +12,107 @@ import { fakeAiLog, type FakeAiLog } from './kit-ai-fakes.js'
 
 export const HUB_LIMITS = { contextTokens: 4096, maxInputChars: 100, maxOutputChars: 50, maxBatch: 3 }
 
-/** What `getAvailability` answers for a hub that has a model. */
-export function hubAvailable(reach: 'hub-local' | 'hub-cloud' = 'hub-local'): unknown {
-  return { state: 'available', reach, limits: HUB_LIMITS, capabilities: { structured: 'validated', incremental: false, offline: false }, languages: null }
+/** What `getAvailability` answers for a hub that has a model. Without `chat` it is an older hub. */
+export function hubAvailable(reach: 'hub-local' | 'hub-cloud' = 'hub-local', chat?: unknown): unknown {
+  return {
+    state: 'available',
+    reach,
+    limits: HUB_LIMITS,
+    capabilities: { structured: 'validated', incremental: false, offline: false },
+    languages: null,
+    ...(chat === undefined ? {} : { chat }),
+  }
+}
+
+/** The `chat` of the availability, as the contract writes it. */
+export const HUB_CHAT_OFFER = {
+  maxTurns: 40,
+  maxTotalChars: 1000,
+  maxOutputChars: 500,
+  text: { reach: 'hub-local', destinationId: 'model-t', provider: 'Local' },
+  images: { maxPerRun: 4, maxBytes: 2048, maxTotalBytes: 4096, mimeTypes: ['image/jpeg'], reach: 'hub-cloud', destinationId: 'model-p', provider: 'Online' },
+  tools: [],
+} as const
+
+const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text)
+
+/** A chat the engine sent. The spec answers it, piece by piece. */
+export interface FakeHubChat {
+  readonly client: AiHubClient
+  readonly body: HubChatBody
+  readonly signal: AbortSignal
+  /** The body as text: a photo's bytes are not text, so only a spec that knows them should look. */
+  text(): string
+  /** The part `request`, parsed. */
+  request(): unknown
+  /** The answer begins. */
+  begin(status?: number): void
+  /** The next bytes of the answer: a text is written as it is, an object as one line. */
+  write(piece: string | Uint8Array | Readonly<Record<string, unknown>>): void
+  /** The body ends. */
+  close(): void
+  /** The connection breaks: before the answer began, or in the middle of it. */
+  drop(): void
+}
+
+interface Waiting {
+  readonly resolve: (piece: Uint8Array | null) => void
+  readonly reject: (error: Error) => void
+}
+
+function fakeHubChat(client: AiHubClient, body: HubChatBody, signal: AbortSignal): { readonly chat: FakeHubChat; readonly reply: Promise<HubChatReply> } {
+  let pieces: readonly (Uint8Array | null)[] = []
+  let waiting: Waiting | null = null
+  let broken = false
+  let answer: (reply: HubChatReply) => void = () => undefined
+  let refuse: (error: Error) => void = () => undefined
+  const reply = new Promise<HubChatReply>((resolve, reject) => {
+    answer = resolve
+    refuse = reject
+  })
+  const push = (piece: Uint8Array | null): void => {
+    const reader = waiting
+    waiting = null
+    if (reader === null) pieces = [...pieces, piece]
+    else reader.resolve(piece)
+  }
+  const drop = (): void => {
+    broken = true
+    refuse(new Error('connection lost'))
+    waiting?.reject(new Error('connection lost'))
+    waiting = null
+  }
+  signal.addEventListener('abort', drop)
+  const read = (): Promise<Uint8Array | null> => {
+    const [next, ...rest] = pieces
+    if (next !== undefined) {
+      pieces = rest
+      return Promise.resolve(next)
+    }
+    if (broken) return Promise.reject(new Error('connection lost'))
+    return new Promise((resolve, reject) => {
+      waiting = { resolve, reject }
+    })
+  }
+  const text = (): string => new TextDecoder().decode(body.bytes)
+  return {
+    reply,
+    chat: {
+      client,
+      body,
+      signal,
+      text,
+      request: () => {
+        const part = text().split('\r\n\r\n')[1]?.split('\r\n')[0]
+        const value: unknown = JSON.parse(part ?? '')
+        return value
+      },
+      begin: (status = 200) => answer({ status, read }),
+      write: (piece) => push(piece instanceof Uint8Array ? piece : bytesOf(typeof piece === 'string' ? piece : `${JSON.stringify(piece)}\n`)),
+      close: () => push(null),
+      drop,
+    },
+  }
 }
 
 export const FORBIDDEN = { message: 'refused', data: { code: 'FORBIDDEN' } }
@@ -37,6 +137,7 @@ export interface FakeHubCalls {
   readonly availability: FakeHubCall[]
   readonly generate: FakeHubCall[]
   readonly translate: FakeHubCall[]
+  readonly chat: FakeHubChat[]
   /** The ids the engine told the hub to stop. */
   readonly cancels: string[]
   /** While on, a cancel is asked for and does not reach the hub. */
@@ -49,6 +150,7 @@ export function fakeHubCalls(): FakeHubCalls {
   const availability: FakeHubCall[] = []
   const generate: FakeHubCall[] = []
   const translate: FakeHubCall[] = []
+  const chat: FakeHubChat[] = []
   const cancels: string[] = []
   const lost = { on: false }
   const record = (into: FakeHubCall[], client: AiHubClient, input: unknown): Promise<unknown> =>
@@ -59,12 +161,18 @@ export function fakeHubCalls(): FakeHubCalls {
     availability,
     generate,
     translate,
+    chat,
     cancels,
     loseCancels(on) {
       lost.on = on
     },
-    runs: () => generate.length + translate.length,
+    runs: () => generate.length + translate.length + chat.length,
     calls: {
+      chat: (client, body, signal) => {
+        const made = fakeHubChat(client, body, signal)
+        chat.push(made.chat)
+        return made.reply
+      },
       availability: (client) => record(availability, client, {}),
       generate: (client, input) => record(generate, client, input),
       translate: (client, input) => record(translate, client, input),
@@ -98,6 +206,8 @@ export interface HubRig {
 export interface HubRigOptions {
   /** Ids handed to the runs, in order. A missing one makes `newRequestId` throw. */
   readonly ids?: readonly string[]
+  /** None unless given, as in the shell today. */
+  readonly photos?: AiChatPhotoSource
 }
 
 export function hubRig(options: HubRigOptions = {}): HubRig {
@@ -120,6 +230,7 @@ export function hubRig(options: HubRigOptions = {}): HubRig {
       return next
     },
     log: log.sink,
+    photos: options.photos ?? null,
   })
   const start = (): void => {
     engine.subscribe(() => {

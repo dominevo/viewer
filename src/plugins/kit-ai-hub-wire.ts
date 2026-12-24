@@ -22,13 +22,14 @@ import { isMissingProcedureError, trpcErrorCode } from '../auth/missing-procedur
 import type {
   AiEngineLanguage,
   AiEngineOutcome,
-  AiEngineReady,
   AiEngineTextRequest,
   AiEngineTranslateRequest,
   AiEngineUnavailable,
   AiHubEngineStatus,
   AiHubReach,
+  AiHubReady,
 } from './kit-ai-engine.js'
+import { isAiHubReach, parseHubChat } from './kit-ai-hub-offer.js'
 import { field, parseAiFailure, parseAiLimits, parseAiText } from './kit-ai-parse.js'
 import type { AiFailure, AiLimits, AiTextResult, AiTranslateResult, AiValueResult } from './kit-ai-types.js'
 
@@ -38,15 +39,13 @@ export const HUB_NOT_SUPPORTED: AiEngineUnavailable = { state: 'unavailable', re
 export const HUB_NOT_PERMITTED: AiEngineUnavailable = { state: 'unavailable', reason: 'hub-not-permitted' }
 export const HUB_UNREACHABLE: AiEngineUnavailable = { state: 'unavailable', reason: 'hub-unreachable' }
 
-export const isAiHubReach = (value: unknown): value is AiHubReach => value === 'hub-local' || value === 'hub-cloud'
-
 /** Whether a text the person agreed to send as far as `accepted` may travel `actual`. Cloud covers local. */
 export const hubReachCovered = (accepted: AiHubReach, actual: AiHubReach): boolean => accepted === 'hub-cloud' || actual === 'hub-local'
 
 /** The reasons the hub's read may give. Every other reason of the contract belongs to the shell. */
 const isStatusReason = (value: unknown): value is 'hub-not-configured' | 'hub-not-permitted' => value === 'hub-not-configured' || value === 'hub-not-permitted'
 /** The reasons a run of the hub may end with. */
-const isRunReason = (value: unknown): value is 'hub-not-configured' | 'hub-not-permitted' | 'language-not-supported' =>
+export const isHubRunReason = (value: unknown): value is 'hub-not-configured' | 'hub-not-permitted' | 'language-not-supported' =>
   isStatusReason(value) || value === 'language-not-supported'
 
 function hubLanguages(value: unknown): readonly AiEngineLanguage[] | null | undefined {
@@ -71,16 +70,17 @@ export function parseHubAvailability(value: unknown): AiHubEngineStatus | null {
   const languages = hubLanguages(field(value, 'languages'))
   if (!isAiHubReach(reach) || limits === null || limits.maxOutputChars < 1 || languages === undefined) return null
   if (structured !== 'constrained' && structured !== 'validated') return null
-  const ready: AiEngineReady<AiHubReach> = {
+  const ready: AiHubReady = {
     state: 'ready',
     reach,
     limits,
     // The hub answers a run in one piece and is never there without a connection, whatever it says of itself.
-    // Photos go with the chat, which the hub's contract does not have yet.
+    // Photos go with a chat, which has an offer of its own (`chat`).
     capabilities: { structured, incremental: false, offline: false, images: null },
     languages,
     // The hub bounds its own runs per person and answers `busy` as a value.
     oneRunAtATime: false,
+    chat: parseHubChat(field(value, 'chat'), limits),
   }
   return ready
 }
@@ -133,9 +133,9 @@ export function hubFailureOfError(error: unknown, connected: boolean): AiFailure
 }
 
 /** A failure the hub answered, rebuilt from the hub's own words. A word that is the shell's to say is `error`. */
-function hubFailure(answer: unknown, limits: AiLimits): AiFailure {
+export function hubFailure(answer: unknown, limits: AiLimits): AiFailure {
   const failure = parseAiFailure(answer, limits)
-  if (failure.status === 'unavailable') return isRunReason(failure.reason) ? failure : ERROR
+  if (failure.status === 'unavailable') return isHubRunReason(failure.reason) ? failure : ERROR
   if (failure.status === 'consent-needed') return isAiHubReach(failure.reach) ? failure : ERROR
   return failure
 }

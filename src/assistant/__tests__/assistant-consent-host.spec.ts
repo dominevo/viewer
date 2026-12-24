@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createAiShell, type AiShell } from '../../plugins/kit-ai-shell.js'
 import type { AiRequirement } from '../../plugins/kit-ai-types.js'
 import { fakeAiTimers } from '../../plugins/__tests__/kit-ai-fake-timers.js'
-import { fakeAiLog, fakeConsentStore, fakeHubEngine, flush, hubReady, type FakeSchema } from '../../plugins/__tests__/kit-ai-fakes.js'
+import { fakeAiLog, fakeConsentStore, fakeHubEngine, flush, hubChat, hubReady, type FakeSchema } from '../../plugins/__tests__/kit-ai-fakes.js'
 import type { AssistantConsentSheetProps } from '../AssistantConsentSheet.js'
 import { AssistantConsentHost } from '../AssistantConsentHost.js'
 
@@ -65,7 +65,7 @@ function rig(): Rig {
   const log = fakeAiLog()
   const clock = fakeAiTimers()
   const consent = fakeConsentStore()
-  const hub = fakeHubEngine(hubReady('hub-cloud'))
+  const hub = fakeHubEngine(hubReady('hub-cloud', { chat: hubChat() }), { chat: true, takesImages: true })
   const shell = createAiShell<FakeSchema>({
     loadEngines: () => {
       loads += 1
@@ -129,13 +129,29 @@ describe('AssistantConsentHost', () => {
     await settle()
     const asked = made.shell.attach().requestConsent(WANT)
     await settle()
-    expect(ctl.drawn).toMatchObject({ visible: true, reach: 'hub-cloud', engineChoice: 'hub' })
+    expect(ctl.drawn).toMatchObject({ visible: true, reach: 'hub-cloud', photos: false, engineChoice: 'hub' })
     act(() => ctl.drawn?.onAnswer('granted'))
     expect(await asked).toBe('granted')
     await settle()
     // The answered sheet stays mounted, hidden, so it can animate out.
     expect(ctl.drawn).toMatchObject({ visible: false, reach: 'hub-cloud' })
     expect(made.writes()).toBe(1)
+  })
+
+  it('is told when photos go with the text, and only then', async () => {
+    for (const images of [false, true]) {
+      const made = rig()
+      const view = render(React.createElement(AssistantConsentHost))
+      made.shell.setPerson('hub-a:alice')
+      made.shell.start()
+      await settle()
+      const asked = made.shell.attach().requestConsent({ task: 'chat', languages: ['de'], images })
+      await settle()
+      expect(ctl.drawn).toMatchObject({ visible: true, reach: 'hub-local', photos: images })
+      act(() => ctl.drawn?.onAnswer('declined'))
+      expect(await asked).toBe('declined')
+      view.unmount()
+    }
   })
 
   it('is declined when the sheet is dismissed', async () => {

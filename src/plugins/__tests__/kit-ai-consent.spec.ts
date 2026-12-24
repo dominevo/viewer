@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { consentCovers, createAiConsent, parseAiConsent, requestAiConsent, withAiConsent, type AiConsent, type AiConsentAsk } from '../kit-ai-consent.js'
+import { consentCovers, createAiConsent, parseAiConsent, requestAiConsent, withAiConsent, type AiChatGrant, type AiConsent, type AiConsentAsk, type AiConsentItem } from '../kit-ai-consent.js'
 import { chooseAiEngine, type AiChoice } from '../kit-ai-choice.js'
 import type { AiEngineSnapshot } from '../kit-ai-engine.js'
 import type { AiTimers } from '../kit-ai-timers.js'
@@ -12,13 +12,13 @@ const HUB: AiEngineSnapshot = { id: 'hub', place: 'hub', tasks: ['generate', 'tr
 
 interface Asker {
   readonly ask: AiConsentAsk
-  readonly asked: AiReach[]
+  readonly asked: AiConsentItem[]
   answer(value: AiConsentAnswer): void
 }
 
 /** A sheet the spec answers by hand. */
 function asker(): Asker {
-  const asked: AiReach[] = []
+  const asked: AiConsentItem[] = []
   let resolvers: readonly ((value: AiConsentAnswer) => void)[] = []
   return {
     asked,
@@ -99,6 +99,53 @@ describe('consent rules', () => {
     expect(parseAiConsent(null)).toEqual([])
     expect(parseAiConsent('hub-cloud')).toEqual([])
     expect(parseAiConsent({ granted: 'hub-cloud' })).toEqual([])
+  })
+})
+
+describe('consent to a chat on the hub', () => {
+  const TEXT: AiChatGrant = { destinationId: 'model-a', reach: 'hub-local', images: false }
+  const PHOTOS: AiChatGrant = { ...TEXT, images: true }
+
+  it('a yes to the text never covers a photo; a yes to photos covers the text that goes with them', () => {
+    expect(consentCovers([TEXT], TEXT)).toBe(true)
+    expect(consentCovers([TEXT], PHOTOS)).toBe(false)
+    expect(consentCovers([PHOTOS], TEXT)).toBe(true)
+  })
+
+  it('is for one destination: another model, or the same one gone wider, asks again', () => {
+    expect(consentCovers([PHOTOS], { ...PHOTOS, destinationId: 'model-b' })).toBe(false)
+    expect(consentCovers([PHOTOS], { ...PHOTOS, reach: 'hub-cloud' })).toBe(false)
+    expect(consentCovers([{ ...PHOTOS, reach: 'hub-cloud' }], PHOTOS)).toBe(true)
+  })
+
+  it('is apart from the reach of the other runs, both ways', () => {
+    expect(consentCovers(['hub-cloud'], TEXT)).toBe(false)
+    expect(consentCovers([{ ...PHOTOS, reach: 'hub-cloud' }], 'hub-local')).toBe(false)
+  })
+
+  it('is kept and read back beside the reaches; what is not of its shape is left out', async () => {
+    const storage = fakeConsentStore()
+    const first = rig(storage)
+    await first.consent.load()
+    expect(await first.consent.request('hub-local', yes)).toBe('granted')
+    expect(await first.consent.request(TEXT, yes)).toBe('granted')
+    expect(storage.writes.at(-1)?.record).toEqual({ version: 1, granted: ['hub-local', TEXT] })
+    const again = rig(storage)
+    const sheet = asker()
+    expect(await again.consent.request(TEXT, sheet.ask)).toBe('granted')
+    expect(sheet.asked).toEqual([])
+    const broken = [{ ...TEXT, destinationId: '' }, { ...TEXT, reach: 'device' }, { ...TEXT, images: 'yes' }, { reach: 'hub-local', images: true }, null]
+    expect(parseAiConsent({ version: 1, granted: [...broken, PHOTOS, 'hub-local'] })).toEqual(['hub-local', PHOTOS])
+  })
+
+  it('says in the log whether photos were asked about, and never the destination', async () => {
+    const r = rig()
+    await r.consent.request(PHOTOS, yes)
+    await r.consent.request(TEXT, yes)
+    expect(r.lines).toEqual([
+      'ai-consent reach=hub-local chat=photos outcome=granted stored=true',
+      'ai-consent reach=hub-local chat=text outcome=covered',
+    ])
   })
 })
 
@@ -317,7 +364,9 @@ describe('consent of one person', () => {
     expect(await requestAiConsent(answers({ state: 'unknown' }), r.consent, sheet.ask)).toBe('declined')
     expect(await requestAiConsent(answers({ state: 'unavailable', reason: 'hub-unreachable' }), r.consent, sheet.ask)).toBe('declined')
     expect(sheet.asked).toEqual([])
-    expect(await requestAiConsent(answers({ state: 'consent-needed', reach: 'hub-local' }), r.consent, yes)).toBe('granted')
+    const needed = (): AiChoice => chooseAiEngine({ enabled: true, engineChoice: 'hub', consent: r.consent.state(), engines: [HUB], requirement: { task: 'generate', languages: ['de'] } })
+    expect(needed().availability).toEqual({ state: 'consent-needed', reach: 'hub-local' })
+    expect(await requestAiConsent(needed, r.consent, yes)).toBe('granted')
     expect(
       await requestAiConsent(
         () => {
@@ -345,7 +394,7 @@ describe('consent of one person', () => {
   it('requestConsent asks for the reach of the engine that is fixed when the store still cannot be read', async () => {
     const r = rig()
     r.storage.failReads(true)
-    const asked: AiReach[] = []
+    const asked: AiConsentItem[] = []
     const choose = (): AiChoice => chooseAiEngine({ enabled: true, engineChoice: 'hub', consent: r.consent.state(), engines: [HUB], requirement: { task: 'generate', languages: ['de'] } })
     const ask: AiConsentAsk = (reach) => {
       asked.push(reach)

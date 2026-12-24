@@ -1,7 +1,8 @@
 /**
  * assistant-consent-model — the words of the sheet that asks before a text leaves the device (planning#1520), pure.
  *
- * Two versions: the text goes to the hub, or to the hub and from there to an online service. The opening sentence
+ * Two destinations: the hub, or the hub and from there an online service. Each has a version for a chat with photos,
+ * which names the photos everywhere the text is named: a person who agrees to it agrees to both. The opening sentence
  * ("this phone cannot do it on its own") is true only when the shell fell back to the hub: a person who picked the
  * hub themselves is not told their device cannot.
  */
@@ -18,12 +19,14 @@ export interface AssistantConsentText {
   readonly logKey: string
 }
 
-export function assistantConsentText(reach: AssistantConsentReach, engineChoice: AiEngineChoice): AssistantConsentText {
+export function assistantConsentText(reach: AssistantConsentReach, engineChoice: AiEngineChoice, photos: boolean): AssistantConsentText {
   const leadKey = engineChoice === 'hub' ? null : 'v2.assistant.consent.lead'
   switch (reach) {
     case 'hub-local':
+      if (photos) return { titleKey: 'v2.assistant.consent.hubPhotosTitle', leadKey, bodyKey: 'v2.assistant.consent.hubPhotosBody', logKey: 'v2.assistant.consent.hubPhotosLog' }
       return { titleKey: 'v2.assistant.consent.hubTitle', leadKey, bodyKey: 'v2.assistant.consent.hubBody', logKey: 'v2.assistant.consent.hubLog' }
     case 'hub-cloud':
+      if (photos) return { titleKey: 'v2.assistant.consent.cloudPhotosTitle', leadKey, bodyKey: 'v2.assistant.consent.cloudPhotosBody', logKey: 'v2.assistant.consent.cloudPhotosLog' }
       return { titleKey: 'v2.assistant.consent.cloudTitle', leadKey, bodyKey: 'v2.assistant.consent.cloudBody', logKey: 'v2.assistant.consent.cloudLog' }
   }
 }

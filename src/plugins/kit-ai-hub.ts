@@ -90,6 +90,8 @@ export const AI_HUB_SEAM: AiHubSeam<KitAiSchema> = {
     newRequestId,
     // The scope of `kit-ai.ts` (`AI_LOG_SCOPE`); named here because that module imports this one.
     log: (message, data) => log.info('ai', message, data),
+    // The shell keeps no photos of a chat yet, so this engine takes none, whatever the hub could look at.
+    photos: null,
   }),
   validate,
   document,

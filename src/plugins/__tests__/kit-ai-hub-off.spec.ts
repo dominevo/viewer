@@ -10,6 +10,7 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { aiHubAccess } from '../kit-ai-hub-access.js'
 import { aiHubLink, NO_AI_HUB_LINK } from '../kit-ai-hub-link.js'
 import { aiHubLinkOf, kitAiShell, useKitAi } from '../kit-ai.js'
 import type { KitAi } from '../kit-ai-types.js'
@@ -26,6 +27,7 @@ interface Control {
   server: Signed | null
   me: Signed | undefined
   state: string
+  token: string
   readonly client: Record<string, unknown>
   readonly data: Map<string, string>
   /** `router.method` of every call a cap helper was asked for. */
@@ -35,9 +37,9 @@ interface Control {
   readonly held: ((answer: unknown) => void)[]
 }
 
-const ctl = vi.hoisted((): Control => ({ listed: false, server: null, me: undefined, state: 'connected', client: { name: 'client-a' }, data: new Map(), called: [], hold: false, held: [] }))
+const ctl = vi.hoisted((): Control => ({ listed: false, server: null, me: undefined, state: 'connected', token: 'first', client: { name: 'client-a' }, data: new Map(), called: [], hold: false, held: [] }))
 
-vi.mock('../../app/ServerProvider.js', () => ({ useServer: () => ({ server: ctl.server }) }))
+vi.mock('../../app/ServerProvider.js', () => ({ useServer: () => ({ server: ctl.server, token: ctl.token }) }))
 vi.mock('../../data/use-me.js', () => ({ useMe: () => ({ data: ctl.me }) }))
 vi.mock('../../app/kv-async-storage.js', () => ({
   asyncKvStore: {
@@ -54,7 +56,7 @@ vi.mock('../../screens/settings/settings-pages.js', async (original) => ({
   },
 }))
 vi.mock('../../connection/ConnectionProvider.js', () => ({
-  useOptionalConnection: () => ({ state: ctl.state, startingUp: false, controller: { getSystem: () => ({ trpcClient: ctl.client }) } }),
+  useOptionalConnection: () => ({ state: ctl.state, startingUp: false, controller: { getSystem: () => ({ trpcClient: ctl.client, serverUrl: 'https://hub.example' }) } }),
 }))
 
 const ANSWERS: Readonly<Record<string, unknown>> = {
@@ -130,7 +132,9 @@ afterEach(async () => {
   ctl.listed = false
   ctl.server = null
   ctl.me = undefined
+  aiHubAccess.set(null)
   ctl.state = 'connected'
+  ctl.token = 'first'
   ctl.data.clear()
   ctl.called.length = 0
   ctl.hold = false
@@ -144,12 +148,28 @@ describe('while the Assistant page is not listed', () => {
     expect(ai.availability({ task: 'translate', from: 'en', to: 'it' })).toEqual({ state: 'unavailable', reason: 'not-supported' })
     expect(await everyVerb(ai)).toEqual(['unavailable:not-supported', 'unavailable:not-supported', 'unavailable:not-supported', 'unavailable:not-supported'])
     expect(ctl.called).toEqual([])
-    // The engine was not even told there is a hub.
+    // The engine was not even told there is a hub, nor where it is.
     expect(aiHubLink.current()).toEqual(NO_AI_HUB_LINK)
+    expect(aiHubAccess.address(ctl.client, '/x')).toBeNull()
   })
 })
 
 describe('the same tree once the page is listed', () => {
+  it('tells the chat where the hub is and the token of the moment, and a renewed token moves no link', async () => {
+    ctl.listed = true
+    signIn('person-a', PICKED_HUB)
+    const view = renderHook(() => useKitAi(), { wrapper: Shown })
+    await settle()
+    expect(aiHubAccess.address(ctl.client, '/x')).toEqual({ uri: 'https://hub.example/x', headers: { Authorization: 'Bearer first' } })
+    const link = aiHubLink.current()
+    ctl.token = 'renewed'
+    view.rerender()
+    await settle()
+    expect(aiHubAccess.address(ctl.client, '/x')?.headers).toEqual({ Authorization: 'Bearer renewed' })
+    expect(aiHubLink.current()).toEqual(link)
+    expect(ctl.called).toEqual(['aiAssist.getAvailability'])
+  })
+
   it('reads what the hub offers and sends each verb through the typed helpers', async () => {
     ctl.listed = true
     const ai = await mounted()

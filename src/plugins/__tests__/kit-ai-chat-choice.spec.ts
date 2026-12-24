@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { chooseAiEngine, type AiChoiceFacts } from '../kit-ai-choice.js'
 import { createAiEngineReader, type AiDeviceEngineStatus, type AiEngineSnapshot, type AiHubEngineStatus } from '../kit-ai-engine.js'
 import type { AiRequirement } from '../kit-ai-types.js'
-import { CAPABILITIES, EYES, deviceReady, fakeDeviceEngine, fakeHubEngine, hubReady, languages } from './kit-ai-fakes.js'
+import type { AiConsentItem } from '../kit-ai-consent.js'
+import { CAPABILITIES, EYES, PHOTO_GRANT, TEXT_GRANT, deviceReady, fakeDeviceEngine, fakeHubEngine, hubChat, hubReady, languages } from './kit-ai-fakes.js'
 
 const SEEING = { ...CAPABILITIES, images: EYES }
 /** A device engine that says, whatever its status, that it never takes photos. */
@@ -11,13 +12,16 @@ const blindDevice = (status: AiDeviceEngineStatus): AiEngineSnapshot => ({ id: '
 /** One that may take them: its ready status says how many. */
 const seeingDevice = (status: AiDeviceEngineStatus): AiEngineSnapshot => ({ id: 'device-model', place: 'device', tasks: ['generate', 'chat', 'chat-images'], status })
 const hub = (status: AiHubEngineStatus): AiEngineSnapshot => ({ id: 'hub', place: 'hub', tasks: ['generate', 'chat', 'chat-images'], status })
-const seeingHub = hub(hubReady('hub-local', { capabilities: SEEING }))
+const seeingHub = hub(hubReady('hub-local', { chat: hubChat() }))
+/** A hub that chats, by text alone. */
+const blindHub = hub(hubReady('hub-local', { chat: hubChat({ images: null }) }))
+const AGREED: readonly AiConsentItem[] = [TEXT_GRANT, PHOTO_GRANT]
 
 const TEXT: AiRequirement = { task: 'chat', languages: ['de'] }
 const PHOTO: AiRequirement = { ...TEXT, images: true }
 
 const choose = (over: Partial<AiChoiceFacts>) =>
-  chooseAiEngine({ enabled: true, engineChoice: 'automatic', consent: { loaded: true, granted: ['hub-cloud'] }, engines: [], requirement: PHOTO, ...over })
+  chooseAiEngine({ enabled: true, engineChoice: 'automatic', consent: { loaded: true, granted: AGREED }, engines: [], requirement: PHOTO, ...over })
 
 describe('who answers a chat', () => {
   it('the device first, for text', () => {
@@ -58,7 +62,7 @@ describe('a chat with a photo', () => {
 
   it('an engine that may take photos and is ready without the ability is passed over too', () => {
     expect(choose({ engines: [seeingDevice(deviceReady()), seeingHub] }).chosen?.id).toBe('hub')
-    expect(choose({ engineChoice: 'hub', engines: [hub(hubReady())] }).availability).toEqual({ state: 'unavailable', reason: 'images-not-supported' })
+    expect(choose({ engineChoice: 'hub', engines: [blindHub] }).availability).toEqual({ state: 'unavailable', reason: 'images-not-supported' })
   })
 
   it.each([{ state: 'unknown' }, { state: 'preparing' }] as const)('a device that is $state and never takes photos does not hold it up', (status) => {
@@ -92,7 +96,7 @@ describe('a chat with a photo', () => {
   })
 
   it('a hub that answers without the photo is the news, not a setting that would not make the device see', () => {
-    const engines = [blindDevice({ state: 'unavailable', reason: 'system-setting-off' }), hub(hubReady())]
+    const engines = [blindDevice({ state: 'unavailable', reason: 'system-setting-off' }), blindHub]
     expect(choose({ engines }).availability).toEqual({ state: 'unavailable', reason: 'images-not-supported' })
   })
 
@@ -100,7 +104,7 @@ describe('a chat with a photo', () => {
     expect(choose({ engineChoice: 'device', engines: [blindDevice({ state: 'preparing' })] }).availability).toEqual({ state: 'unavailable', reason: 'images-not-supported' })
     expect(choose({ engineChoice: 'device', engines: [blindDevice({ state: 'unknown' })] })).toEqual({ availability: { state: 'unknown' }, chosen: null })
     // Another engine would run it without the photo already: whatever the device answers, that stays true.
-    expect(choose({ engines: [blindDevice({ state: 'unknown' }), hub(hubReady())] }).availability).toEqual({ state: 'unavailable', reason: 'images-not-supported' })
+    expect(choose({ engines: [blindDevice({ state: 'unknown' }), blindHub] }).availability).toEqual({ state: 'unavailable', reason: 'images-not-supported' })
   })
 })
 

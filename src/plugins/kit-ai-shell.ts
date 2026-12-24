@@ -26,7 +26,8 @@
  *   A failed read is never the defaults; the next thing an app does reads again.
  *
  * CONSENT. A text that stays on the device asks nothing; that rule lives in ONE place, `consentCovers` of
- * `kit-ai-consent.ts`, and nothing here repeats it. Only the hub reaches open the sheet. One request at a time: `sheet()` is what the single host draws, and every way of
+ * `kit-ai-consent.ts`, and nothing here repeats it. Only the hub reaches open the sheet, and it says when photos
+ * go too. One request at a time: `sheet()` is what the single host draws, and every way of
  * closing it other than the agree button is `declined`. Where modals are native, a sheet is not presented while
  * the previous one of this host is still being dismissed (`MODAL_DISMISS_SETTLE_MS`).
  *
@@ -34,7 +35,7 @@
  */
 import { MODAL_DISMISS_SETTLE_MS, remainingDismissMs } from '../activity/present-after-dismiss.js'
 import { aiPlacesInUse, type AiShellSettings } from './kit-ai-choice.js'
-import { createAiConsentRegistry, requestAiConsent, type AiConsentAsk, type AiConsentStore } from './kit-ai-consent.js'
+import { createAiConsentRegistry, requestAiConsent, consentHasPhotos, consentReach, type AiConsentAsk, type AiConsentStore } from './kit-ai-consent.js'
 import { createAiEngineReader, type AiEngineSnapshot, type AiHubReach } from './kit-ai-engine.js'
 import type { AiShellEngines } from './kit-ai-engines.js'
 import { aiLogWriter, quietly, type AiLogData, type AiLogSink } from './kit-ai-log.js'
@@ -57,6 +58,8 @@ export interface AiShellSettingsPort {
 export interface AiSheetRequest {
   readonly id: number
   readonly reach: AiHubReach
+  /** The text goes with photos, and the sheet must say so. */
+  readonly photos: boolean
   readonly engineChoice: AiEngineChoice
 }
 
@@ -304,14 +307,15 @@ export function createAiShell<TSchema>(deps: AiShellDeps<TSchema>): AiShell<TSch
    */
   const ask =
     (owner: AppEntry): AiConsentAsk =>
-    (reach) =>
+    (need) =>
       new Promise<AiConsentAnswer>((resolve) => {
         const engineChoice = stored.value?.engineChoice
+        const reach = consentReach(need)
         if (reach === 'device' || !hostPresent || pending !== null || engineChoice === undefined) return resolve('declined')
         const show = (): void => {
           if (pending?.resolve !== resolve) return
           sheetIds += 1
-          pending = { owner, resolve, clear: noop, request: { id: sheetIds, reach, engineChoice } }
+          pending = { owner, resolve, clear: noop, request: { id: sheetIds, reach, photos: consentHasPhotos(need), engineChoice } }
           tellSheet()
         }
         // iOS drops a sheet presented while another is still being dismissed: wait out the rest of ours.

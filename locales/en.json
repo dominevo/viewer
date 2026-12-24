@@ -5932,6 +5932,12 @@
         "cloudBody": "The text is sent to your hub and from there to an online service.",
         "hubLog": "The text is not saved in the logs.",
         "cloudLog": "Your hub does not save the text in its logs.",
+        "hubPhotosTitle": "Send the text and photos to your hub?",
+        "cloudPhotosTitle": "Send the text and photos to an online service?",
+        "hubPhotosBody": "The text and the photos are sent to your hub, which answers with its own model.",
+        "cloudPhotosBody": "The text and the photos are sent to your hub and from there to an online service.",
+        "hubPhotosLog": "The text and the photos are not saved in the logs.",
+        "cloudPhotosLog": "Your hub does not save the text or the photos in its logs.",
         "continue": "Continue",
         "notNow": "Not now"
       }

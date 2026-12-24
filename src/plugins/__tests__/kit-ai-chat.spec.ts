@@ -1,17 +1,17 @@
 /** A chat run: what is sent, what is dropped, what the person sees while it is written (planning#1563). */
 import { describe, expect, it } from 'vitest'
+import type { AiConsentItem } from '../kit-ai-consent.js'
 import type { AiChatInput, AiChatProgress, AiChatTurn } from '../kit-ai-types.js'
-import { CAPABILITIES, EYES, LIMITS, deviceReady, fakeDeviceEngine, fakeHubEngine, flush, hubReady, pretend } from './kit-ai-fakes.js'
+import { LIMITS, PHOTO_GRANT, TEXT_GRANT, deviceReady, fakeDeviceEngine, fakeHubEngine, flush, hubChat, hubReady, pretend } from './kit-ai-fakes.js'
 import { ALL_AGREED, GUT, rig, type RigOptions } from './kit-ai-run-rig.js'
 
 const person = (text: string, images?: readonly string[]): AiChatTurn => ({ role: 'person', text, ...(images === undefined ? {} : { images }) })
 const assistant = (text: string): AiChatTurn => ({ role: 'assistant', text })
-const SEEING = { ...CAPABILITIES, images: EYES }
 
 function chatRig(options: RigOptions = {}) {
   return rig({
     device: fakeDeviceEngine('device-model', deviceReady(), { translator: false, chat: true }),
-    hub: fakeHubEngine(hubReady('hub-local', { capabilities: SEEING }), { chat: true, takesImages: true }),
+    hub: fakeHubEngine(hubReady('hub-local', { chat: hubChat() }), { chat: true, takesImages: true }),
     ...options,
   })
 }
@@ -78,6 +78,21 @@ describe('photos', () => {
     r.runner.chat(chat([person('Was ist das', ['photo-1']), assistant('Ein Haus'), person('Und die Farbe')]).input)
     expect(r.device.runs.total()).toBe(0)
     expect(r.hub.runs.chat[0]?.request.turns.map((turn) => turn.images)).toEqual([['photo-1'], [], []])
+  })
+
+  it('hands the hub what the person agreed to, for text and for photos, and a device nothing', () => {
+    const sent = (granted: readonly AiConsentItem[]) => {
+      const r = chatRig({ settings: { ...ALL_AGREED, consent: { loaded: true, granted } } })
+      r.runner.chat(chat([person('Was ist das', ['photo-1'])]).input)
+      return r.hub.runs.chat[0]?.request.agreed
+    }
+    expect(sent([TEXT_GRANT, PHOTO_GRANT])).toEqual({ text: TEXT_GRANT, images: PHOTO_GRANT })
+    expect(sent([PHOTO_GRANT])).toEqual({ text: null, images: PHOTO_GRANT })
+    // Only the text was agreed to: the photo is not sent at all.
+    expect(sent([TEXT_GRANT, 'hub-cloud'])).toBeUndefined()
+    const r = chatRig()
+    r.runner.chat(chat([person('Hallo')]).input)
+    expect(r.device.runs.chat[0]?.request.agreed).toBeNull()
   })
 
   it('an empty photo list asks for nothing', () => {

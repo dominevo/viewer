@@ -41,6 +41,7 @@ import { assistantPerson, createAssistantSettingsPort } from '../store/assistant
 import { loadAppleAiNative } from './kit-ai-apple.js'
 import { assembleAiEngines, type AiShellEngines } from './kit-ai-engines.js'
 import { AI_HUB_SEAM, type KitAiSchema } from './kit-ai-hub.js'
+import { aiHubAccess } from './kit-ai-hub-access.js'
 import { aiHubLink, isAiHubClient, NO_AI_HUB_LINK, type AiHubLinkState } from './kit-ai-hub-link.js'
 import type { AiLogSink } from './kit-ai-log.js'
 import { createAiShell, type AiShell, type AiShellApp } from './kit-ai-shell.js'
@@ -127,7 +128,7 @@ export function aiHubLinkOf(facts: AiHubLinkFacts): AiHubLinkState {
  * and the Assistant page call it with the same answer. The hub engine is told the connection at the same moment.
  */
 export function useKitAiPerson(shell: AiShell<KitAiSchema> = kitAiShell()): string | null {
-  const { server } = useServer()
+  const { server, token } = useServer()
   const { data: me } = useMe()
   const serverId = server?.id ?? null
   const userId = me?.id ?? null
@@ -136,7 +137,14 @@ export function useKitAiPerson(shell: AiShell<KitAiSchema> = kitAiShell()): stri
   const connection = useOptionalConnection()
   const state = connection?.state ?? null
   // Read again when the state moves: the controller swaps its system without a render of its own.
-  const client: unknown = connection?.controller.getSystem()?.trpcClient ?? null
+  const system = connection?.controller.getSystem() ?? null
+  const client: unknown = system?.trpcClient ?? null
+  const serverUrl = system?.serverUrl ?? server?.serverUrl ?? null
+  // Before the link: an engine told of a hub can already be asked for a chat. A renewed token changes only this.
+  useEffect(() => {
+    const known = assistantPageOffered() && isAiHubClient(client) && serverUrl !== null
+    aiHubAccess.set(known ? { client, serverUrl, token } : null)
+  }, [client, serverUrl, token])
   useEffect(() => aiHubLink.set(aiHubLinkOf({ offered: assistantPageOffered(), state, client, person })), [state, client, person])
   return person
 }
