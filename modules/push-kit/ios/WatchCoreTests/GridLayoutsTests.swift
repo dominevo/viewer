@@ -142,15 +142,19 @@ final class GridLayoutsTests: XCTestCase {
     XCTAssertEqual(LevelWidgetPlan.gridSlots(density: .extended, size: .large).rows, 4)
     XCTAssertEqual(LevelWidgetPlan.gridSlots(density: .compact, size: .medium).columns, 4)
     XCTAssertEqual(LevelWidgetPlan.gridSlots(density: .compact, size: .large).rows, 4)
-    // The plain grid widget is built from the same table.
-    for density in LevelWidgetDensity.allCases {
-      for size in [LevelWidgetSize.medium, .large] {
-        let plan = LevelWidgetPlan.make(kind: .grid, density: density, size: size, frame: CGSize(width: 338, height: 300), devices: 1)
-        let slots = LevelWidgetPlan.gridSlots(density: density, size: size)
-        XCTAssertEqual(plan.grid.columns, slots.columns)
-        XCTAssertEqual(plan.grid.rows, slots.rows)
+  }
+
+  /// The Devices widget's own formats (planning#1572) have their own places: a saved grid keeps the hub's table whatever they are.
+  func testASavedGridIsPlacedOnTheHubsTableAndNotOnTheWidgetsFormats() throws {
+    for family in GridLayoutFamily.allCases {
+      for density in LevelWidgetDensity.allCases {
+        let layout = try decode(record(family: family.rawValue, density: density.rawValue, cells: [cell(0, 1, 1)])).layout
+        let plan = try XCTUnwrap(GridLayoutPlanner.plan(layout, size: family.size, frame: CGSize(width: 338, height: 300)))
+        let slots = LevelWidgetPlan.gridSlots(density: density, size: family.size)
+        XCTAssertEqual(plan.grid, LevelGrid(width: 338, height: 300, columns: slots.columns, rows: slots.rows))
       }
     }
+    XCTAssertNil(GridLayoutWire.decode(record(family: "medium", density: "wide", cells: [cell(0, 1, 1)])), "a format of the widget is no density of the hub")
   }
 
   func testAnEmptyGridAndAnotherServersPickSayWhy() throws {

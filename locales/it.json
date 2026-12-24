@@ -6510,6 +6510,7 @@
         "devicesParamDensity": "Densità",
         "devicesDensityCompact": "Compatta",
         "devicesDensityExtended": "Estesa",
+        "devicesDensitySquares": "Quadrati",
         "devicesParamServer": "Server",
         "devicesParamServerDescription": "Il server da cui legge il widget. Non impostato: quello usato dall'app.",
         "devicesParamLayout": "Layout",
@@ -6519,6 +6520,7 @@
       "devices": {
         "pick": "Scegli i dispositivi nelle impostazioni del widget",
         "unavailable": "Dispositivi non disponibili al momento",
+        "more": "Altri dispositivi non mostrati: {{count}}",
         "layoutGone": "Questo layout non esiste più. Scegli un altro layout nelle impostazioni del widget",
         "layoutOtherServer": "Questo layout appartiene a un altro server. Scegli un altro layout nelle impostazioni del widget",
         "layoutOtherSize": "Questo layout è per un widget {{size}}. Scegli un altro layout nelle impostazioni del widget",

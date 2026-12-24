@@ -207,17 +207,15 @@ func thermostats(italian: Bool) throws -> [LevelDevice] {
   ]
 }
 
-/// What the Devices widget shows at one size and density, as the widget builds it: the plan, the interpreter's draw per slot,
-/// then the production grid view.
+/// What a Devices widget shows at one size and format, by the calls the widget makes: the plan, the interpreter's cells, then the
+/// production grid view.
 @MainActor
-func devicesWidget(_ kind: LevelWidgetKind, _ density: LevelWidgetDensity, _ size: LevelWidgetSize, frame: CGSize, devices: [LevelDevice]) -> LevelGridView {
-  let plan = LevelWidgetPlan.make(kind: kind, density: density, size: size, frame: frame, devices: devices.count)
-  let cells = zip(plan.slots, devices).map { cell, device in
-    LevelGridCell(
-      cell: cell, span: 1,
-      draw: LevelInterpreter.draw(device, cell: cell, width: plan.grid.cellWidth(), height: plan.grid.cellHeight(cell), locale: en, languages: ["en"]))
-  }
-  return LevelGridView(grid: plan.grid, cells: cells)
+func devicesWidget(
+  _ kind: LevelWidgetKind, _ size: LevelWidgetSize, format: DevicesGridFormat = .narrow, frame: CGSize, devices: [LevelDevice]
+) -> LevelGridView {
+  let plan = LevelWidgetPlan.make(kind: kind, format: format, size: size, frame: frame, devices: devices.count)
+  return LevelGridView(
+    grid: plan.grid, cells: LevelInterpreter.cells(plan, devices: devices, locale: en, languages: ["en"]), hidden: plan.hidden)
 }
 
 @Suite("Widget render levels")
@@ -273,6 +271,32 @@ struct WidgetRenderLevelTests {
     }
   }
 
+  @Test("every cell of every Devices grid format fits its slot, with and without the count under the rows")
+  @MainActor
+  func everyFormatFitsItsSlot() throws {
+    let devices = try widgetDevices() + namedDevices(drawn: false) + controlDevices(italian: false) + controlDevices(italian: true)
+      + thermostats(italian: true)
+    for frame in LevelFrame.all {
+      for (size, box) in [(LevelWidgetSize.medium, frame.medium), (.large, frame.large)] {
+        for format in DevicesGridFormat.allCases {
+          for picked in [1, 100] {
+            let plan = LevelWidgetPlan.make(kind: .grid, format: format, size: size, frame: box, devices: picked)
+            #expect((plan.hidden > 0) == (picked == 100))
+            let cell = try #require(plan.slots.first)
+            let slot = plan.grid.cellHeight(cell)
+            let width = plan.grid.cellWidth()
+            for device in devices {
+              let one = LevelInterpreter.draw(
+                device, cell: cell, width: width, height: slot, rowStyle: plan.rowStyle, locale: en, languages: ["en"])
+              let natural = naturalHeight(one, width: width)
+              #expect(natural <= slot + 0.01, "\(frame.name) \(size) \(format) picked \(picked) \(device.name): \(natural) > \(slot)")
+            }
+          }
+        }
+      }
+    }
+  }
+
   @Test("the action strip sits on the cell's bottom padding, for a row and a small tile")
   @MainActor
   func stripIsPinnedToTheBottom() throws {
@@ -312,50 +336,53 @@ struct WidgetRenderLevelTests {
     for (scheme, tag) in [(ColorScheme.dark, "dark"), (.light, "light")] {
       let palette = (scheme == .light ? PaletteScheme.light : PaletteScheme.dark).palette
       for (sizeName, size, frame) in frames {
-        for density in [LevelWidgetDensity.extended, .compact] {
-          let view = devicesWidget(.grid, density, size, frame: frame, devices: devices)
-            .background(palette.surface.swiftUI).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .environment(\.colorScheme, scheme)
-          try writePNG(view, to: directory.appendingPathComponent("devices-\(sizeName)-\(density.rawValue)-\(tag).png"))
+        for format in DevicesGridFormat.allCases {
+          // As many devices as the format has places, then three more: the second picture says "+3" (planning#1572).
+          let places = LevelWidgetPlan.make(kind: .grid, format: format, size: size, frame: frame, devices: 100).capacity
+          let many = devices + devices + devices
+          for (count, name) in [(places, "full"), (places + 3, "more")] {
+            let view = devicesWidget(.grid, size, format: format, frame: frame, devices: Array(many.prefix(count)))
+              .background(palette.surface.swiftUI).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+              .environment(\.colorScheme, scheme)
+            try writePNG(view, to: directory.appendingPathComponent("devices-\(sizeName)-\(format)-\(name)-\(tag).png"))
+          }
         }
-        let device = devicesWidget(.device, .extended, size, frame: frame, devices: Array(devices.prefix(1)))
+        let device = devicesWidget(.device, size, frame: frame, devices: Array(devices.prefix(1)))
           .background(palette.surface.swiftUI).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
           .environment(\.colorScheme, scheme)
         try writePNG(device, to: directory.appendingPathComponent("device-\(sizeName)-\(tag).png"))
         let read = try levelDevice("light", values: ["power": number(12, " W"), "signal": number(78, "%")], label: "Kitchen")
-        let withValues = devicesWidget(.device, .extended, size, frame: frame, devices: [read])
+        let withValues = devicesWidget(.device, size, frame: frame, devices: [read])
           .background(palette.surface.swiftUI).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
           .environment(\.colorScheme, scheme)
         try writePNG(withValues, to: directory.appendingPathComponent("device-\(sizeName)-values-\(tag).png"))
         // The long names of the drawing (planning#1422): in the hub's own tones, and in the tones the drawing assumed.
         for (drawnTones, set) in [(false, "hub"), (true, "drawn")] {
           let named = try namedDevices(drawn: drawnTones)
-          for density in [LevelWidgetDensity.extended, .compact] {
-            // The drawing's Medium extended shows the second and third device.
-            let shown = size == .medium && density == .extended ? Array(named[1...2]) : named
-            let view = devicesWidget(.grid, density, size, frame: frame, devices: shown)
+          for format in DevicesGridFormat.allCases {
+            let view = devicesWidget(.grid, size, format: format, frame: frame, devices: named)
               .background(palette.surface.swiftUI).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
               .environment(\.colorScheme, scheme)
-            try writePNG(view, to: directory.appendingPathComponent("names-\(set)-\(sizeName)-\(density.rawValue)-\(tag).png"))
+            try writePNG(view, to: directory.appendingPathComponent("names-\(set)-\(sizeName)-\(format)-\(tag).png"))
           }
         }
         if size == .large {
           for (italian, language) in [(false, "en"), (true, "it")] {
-            let view = devicesWidget(.grid, .extended, size, frame: frame, devices: try controlDevices(italian: italian))
+            let view = devicesWidget(.grid, size, format: .narrow, frame: frame, devices: try controlDevices(italian: italian))
               .background(palette.surface.swiftUI).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
               .environment(\.colorScheme, scheme)
-            try writePNG(view, to: directory.appendingPathComponent("names-hub-controls-\(language)-large-extended-\(tag).png"))
+            try writePNG(view, to: directory.appendingPathComponent("names-hub-controls-\(language)-large-narrow-\(tag).png"))
             // The same thermostats in the grid's cell and in the list's row: the room decides which controls each draws.
             let pair = try thermostats(italian: italian)
             for (kind, name) in [(LevelWidgetKind.grid, "grid"), (.list, "list")] {
-              let view = devicesWidget(kind, .extended, size, frame: frame, devices: pair + (try controlDevices(italian: italian)).prefix(2))
+              let view = devicesWidget(kind, size, frame: frame, devices: pair + (try controlDevices(italian: italian)).prefix(2))
                 .background(palette.surface.swiftUI).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                 .environment(\.colorScheme, scheme)
               try writePNG(view, to: directory.appendingPathComponent("thermostats-\(name)-\(language)-large-\(tag).png"))
             }
           }
         }
-        let two = devicesWidget(.device, .extended, size, frame: frame, devices: [try levelDevice("light-two", label: "Kitchen")])
+        let two = devicesWidget(.device, size, frame: frame, devices: [try levelDevice("light-two", label: "Kitchen")])
           .background(palette.surface.swiftUI).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
           .environment(\.colorScheme, scheme)
         try writePNG(two, to: directory.appendingPathComponent("device-\(sizeName)-two-steppers-\(tag).png"))

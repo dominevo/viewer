@@ -106,9 +106,14 @@ describe('the watch widget resources', () => {
       Object.keys(strings.en).sort(),
     )
     expect([...literals].filter((literal) => !(literal in strings.en))).toEqual(["Background"])
-    for (const word of ['Devices grid', 'Devices list', 'Compact', 'Extended', 'Automatic']) {
+    for (const word of ['Devices grid', 'Devices list', 'Compact', 'Extended', 'Squares', 'Automatic']) {
       expect(strings.it[word]).not.toBe(word)
     }
+    // A density's case name is what a placed widget has stored (planning#1572): it keeps its value, and only its title says the
+    // format it draws. The default stays the value the widgets were placed with.
+    expect(source).toContain('case extended, wide, compact')
+    expect(source).toContain('.extended: "Compact", .wide: "Extended", .compact: "Squares"')
+    expect(source).toMatch(/@Parameter\(title: "Density", default: \.extended\)/)
     // Chart and period come back with their data (phase 5): no row for them meanwhile.
     for (const word of ['Chart', 'Period', '6 hours', '24 hours', '7 days']) expect(strings.en).not.toHaveProperty(word)
     expect(strings.it['Run a device command']).not.toBe('Run a device command')

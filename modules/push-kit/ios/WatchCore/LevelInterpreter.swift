@@ -24,8 +24,10 @@ public enum LevelInterpreter {
   ///
   /// `height` is the slot the cell sits in, when the caller has one: a slot shorter than `tightBelow` (a short frame's compact row,
   /// the wide strip on a small phone) takes the tightest padding, so the two text levels stay and the content still fits.
+  ///
+  /// `rowStyle` is how a `row` cell is drawn; the other cells have one look.
   public static func draw(
-    _ device: LevelDevice, cell: LevelCell, width: Double, height: Double? = nil, locale: Locale = .current,
+    _ device: LevelDevice, cell: LevelCell, width: Double, height: Double? = nil, rowStyle: LevelRowStyle = .standard, locale: Locale = .current,
     languages: [String] = Locale.preferredLanguages
   ) -> WidgetDraw {
     guard device.design.tree(for: cell.tree) != nil else { return .notice(WidgetText.unsupported(preferredLanguages: languages)) }
@@ -35,13 +37,26 @@ public enum LevelInterpreter {
     let look = LevelLook(device.tile)
     let metrics = LevelMetrics(tight: (height ?? .infinity) < cell.tightBelow)
     switch cell {
-    case .row: return LevelRowCell.draw(device, parts, room: room, height: height, look: look, metrics)
+    case .row: return LevelRowCell.draw(device, parts, room: room, height: height, look: look, style: rowStyle, metrics)
     case .tap: return LevelTapCell.draw(device, parts, look: look, metrics)
     case .small: return LevelSmallCell.draw(device, parts, room: room, height: height, look: look, metrics)
     case .mediumStrip, .mediumFull: return LevelMediumCell.draw(device, parts, cell: cell, room: room, look: look, metrics)
     }
   }
 
+  /// The cells of a Devices widget: each device drawn in its slot of the plan, in order. A plan with fewer slots than devices says
+  /// how many it left out (`LevelWidgetPlan.hidden`).
+  public static func cells(
+    _ plan: LevelWidgetPlan, devices: [LevelDevice], locale: Locale = .current, languages: [String] = Locale.preferredLanguages
+  ) -> [LevelGridCell] {
+    zip(devices, plan.slots).map { device, cell in
+      LevelGridCell(
+        cell: cell, span: 1,
+        draw: draw(
+          device, cell: cell, width: plan.grid.cellWidth(), height: plan.grid.cellHeight(cell), rowStyle: plan.rowStyle, locale: locale,
+          languages: languages))
+    }
+  }
 }
 
 /// What a short slot changes (planning#1417): a tight cell gives up padding and button height, never a text level.
@@ -135,10 +150,11 @@ enum LevelDraw {
   }
 
   static func row(
-    _ children: [WidgetDraw], space: WidgetSpace = .m, align: WidgetAlign = .center, grow: Bool = false
+    _ children: [WidgetDraw], space: WidgetSpace = .m, align: WidgetAlign = .center, grow: Bool = false, height: Double? = nil
   ) -> WidgetDraw {
     var box = DrawBox()
     box.grow = grow
+    box.height = height
     return .stack(axis: .row, space: space, align: align, box: box, children: children)
   }
 
