@@ -6,20 +6,47 @@ import Foundation
 
 // The five cells (planning#1417). Each reads `LevelParts` (what the design says) and places it at a fixed size: content
 // packed from the top, nothing stretched; the actions strip is pinned to the bottom padding. No device kind is read here; a missing piece is simply not drawn.
+// The name takes up to two lines in the row, the small and the tap cell, and the icon sits in a tile coloured by `LevelLook`
+// (planning#1422).
 
 enum LevelRowCell {
-  /// Always two levels: icon, name and "state · value", then the actions in equal widths.
-  static func draw(_ device: LevelDevice, _ parts: LevelParts, room: Double, tone: DrawInk, _ metrics: LevelMetrics) -> WidgetDraw {
-    let used = WidgetScaleMetrics.icon(.title) + WidgetScaleMetrics.space(.m)
-    let head = LevelDraw.row([LevelDraw.icon(parts, size: .title, tone: tone), titles(device, parts, room: room - used)])
-    var levels = [head]
-    if let actions = LevelActions.strip(parts.actions, room: room, metrics) { levels += [.spacer, actions] }
-    return LevelDraw.cell(levels, metrics)
+  /// The side of the icon tile and the width of one icon-only button, in points (planning#1422).
+  static let tileSide = 26.0
+  static let buttonWidth = 28.0
+
+  /// Two levels: the icon tile beside the name on up to two lines, then the state with the actions at its right, icon only.
+  /// The foot is pinned to the bottom padding when it has a button; a cell with none keeps its state under the name.
+  static func draw(
+    _ device: LevelDevice, _ parts: LevelParts, room: Double, height: Double?, look: LevelLook, _ metrics: LevelMetrics
+  ) -> WidgetDraw {
+    let head = LevelDraw.row([
+      LevelDraw.tile(parts, side: tileSide, size: .label, look: look),
+      LevelDraw.column([LevelDraw.name(device, lines: nameLines(height: height, metrics))]),
+    ])
+    let gap = WidgetScaleMetrics.space(LevelInterpreter.gap)
+    // The state keeps the width of its shortest reading ahead of the buttons: an action drops before the state has no room.
+    let reserve = parts.actions.isEmpty ? 0 : min(LevelFit.textWidth(parts.stateText, points: WidgetScaleMetrics.text(.label)), room / 3) + gap
+    let actions = LevelActions.icons(parts.actions, room: room - reserve, width: buttonWidth, metrics, lit: look.fill)
+    let left = actions.buttons.isEmpty ? room : room - actions.width - gap
+    let foot = LevelDraw.row([state(parts, room: left)] + actions.buttons, space: LevelInterpreter.gap)
+    return LevelDraw.cell(actions.buttons.isEmpty ? [head, foot] : [head, .spacer, foot], metrics)
   }
 
-  private static func titles(_ device: LevelDevice, _ parts: LevelParts, room: Double) -> WidgetDraw {
-    let name = WidgetDraw.text(device.name, size: .title, weight: .semibold, ink: .foreground, lines: 1, shrink: false)
-    return LevelDraw.column([name, LevelDraw.text(subtitle(parts, room: room), .label, .regular, .muted)])
+  /// Two lines for the name where the slot is tall enough for them above the foot; one in a slot that is not (the compact
+  /// Medium of a narrow phone), where a second line would push the buttons out of the cell.
+  static func nameLines(height: Double?, _ metrics: LevelMetrics) -> Int {
+    guard let height else { return 2 }
+    let two = 2 * LevelSmallCell.lineHeight(WidgetScaleMetrics.text(.title))
+    let needed = 2 * WidgetScaleMetrics.space(metrics.pad) + max(tileSide, two) + WidgetScaleMetrics.space(LevelInterpreter.levelGap) + metrics.buttonHeight
+    return needed <= height ? 2 : 1
+  }
+
+  /// The state line in `room` points: what fits of "state · value · reading", and the whole of it for a screen reader.
+  private static func state(_ parts: LevelParts, room: Double) -> WidgetDraw {
+    var box = DrawBox()
+    box.grow = true
+    box.accessibility = LevelDraw.spoken(parts)
+    return .stack(axis: .row, space: .none, align: .center, box: box, children: [LevelDraw.text(subtitle(parts, room: room), .label, .regular, .muted)])
   }
 
   /// "state · value · reading", the value then the readings dropped by priority when the line is too long.
@@ -37,34 +64,66 @@ enum LevelRowCell {
 }
 
 enum LevelTapCell {
-  /// The compact cell: the icon ABOVE a centred name; the whole cell runs the primary, when the tile has one.
-  static func draw(_ device: LevelDevice, _ parts: LevelParts, tone: DrawInk) -> WidgetDraw {
-    let name = WidgetDraw.text(device.name, size: .label, weight: .semibold, ink: .foreground, lines: 1, shrink: false)
+  static let tileSide = 24.0
+
+  /// The compact cell: the icon tile ABOVE the centred name on up to two lines; the whole cell runs the primary, when the tile
+  /// has one. The state is the tile alone (solid, ringed or dashed), so the cell says the name, the state and the value aloud.
+  static func draw(_ device: LevelDevice, _ parts: LevelParts, look: LevelLook, _ metrics: LevelMetrics) -> WidgetDraw {
     var box = DrawBox()
-    box.pad = .s
+    box.pad = metrics.pad
     box.padX = .s
     box.fill = .cellFace
     box.corner = .cell
     box.grow = true
     box.stretch = true
+    box.centredText = true
+    box.accessibility = [device.name, LevelDraw.spoken(parts)].filter { !$0.isEmpty }.joined(separator: ", ")
     let cell = WidgetDraw.stack(
-      axis: .column, space: .xs, align: .center, box: box, children: [LevelDraw.icon(parts, size: .m, tone: tone), name])
+      axis: .column, space: .xs, align: .center, box: box,
+      children: [LevelDraw.tile(parts, side: tileSide, size: .xs, look: look), LevelDraw.name(device, size: .label)])
     guard let run = LevelData.primaryCommand(device.tile, slot: device.slot) else { return cell }
     return .button(run.action, run.command, cell)
   }
 }
 
 enum LevelSmallCell {
-  /// Icon, a large headline, the bold name, one state line, then the control: packed from the top.
-  static func draw(_ device: LevelDevice, _ parts: LevelParts, room: Double, tone: DrawInk, _ metrics: LevelMetrics) -> WidgetDraw {
+  /// The icon tile, a large headline, the bold name on up to two lines, one state line, then the control: packed from the top.
+  static func draw(
+    _ device: LevelDevice, _ parts: LevelParts, room: Double, height: Double?, look: LevelLook, _ metrics: LevelMetrics
+  ) -> WidgetDraw {
+    let second = secondary(parts, room: room)
+    let hasActions = !parts.actions.isEmpty
+    let fit = nameFit(device.name, room: room, height: height, second: second != nil, actions: hasActions, metrics)
     var lines: [WidgetDraw] = [
-      LevelDraw.icon(parts, size: .title, tone: tone),
+      LevelDraw.tile(parts, side: LevelRowCell.tileSide, size: .label, look: look),
       WidgetDraw.text(parts.headline, size: .xl, weight: .semibold, ink: .foreground, lines: 1, shrink: false),
-      WidgetDraw.text(device.name, size: .title, weight: .semibold, ink: .foreground, lines: 1, shrink: false),
+      LevelDraw.name(device, lines: fit.lines),
     ]
-    if let second = secondary(parts, room: room) { lines.append(LevelDraw.text(second, .label, .regular, .muted)) }
-    if let actions = LevelActions.strip(parts.actions, room: room, metrics) { lines += [.spacer, actions] }
-    return LevelDraw.cell(lines, metrics)
+    if let second { lines.append(LevelDraw.text(second, .label, .regular, .muted)) }
+    if let actions = LevelActions.strip(parts.actions, room: room, fit.metrics, lit: look.fill) { lines += [.spacer, actions] }
+    return LevelDraw.cell(lines, fit.metrics)
+  }
+
+  /// The height of one line of text of `points`, as the system font sets it (a little over 1.19 of its size, rounded up).
+  static func lineHeight(_ points: Double) -> Double { (points * 1.2).rounded(.up) + 0.5 }
+
+  /// How many lines the name gets in a slot `height` points tall (planning#1422). A name that fits one line asks nothing. A name
+  /// that wraps takes two where they fit; where they do not, the cell first gives up padding and button height (a text level
+  /// is worth more), and only then does the name go back to one line.
+  static func nameFit(
+    _ name: String, room: Double, height: Double?, second: Bool, actions: Bool, _ metrics: LevelMetrics
+  ) -> (lines: Int, metrics: LevelMetrics) {
+    guard let height, LevelFit.textWidth(name, points: WidgetScaleMetrics.text(.title)) > room else { return (2, metrics) }
+    func needed(_ lines: Int, _ metrics: LevelMetrics) -> Double {
+      // The tile, the headline and the name, then the state line, then the spacer and the strip.
+      let levels = 3 + (second ? 1 : 0) + (actions ? 2 : 0)
+      return 2 * WidgetScaleMetrics.space(metrics.pad) + LevelRowCell.tileSide + lineHeight(WidgetScaleMetrics.text(.xl))
+        + Double(lines) * lineHeight(WidgetScaleMetrics.text(.title)) + (second ? lineHeight(WidgetScaleMetrics.text(.label)) : 0)
+        + (actions ? metrics.buttonHeight : 0) + Double(levels - 1) * WidgetScaleMetrics.space(LevelInterpreter.levelGap)
+    }
+    if needed(2, metrics) <= height { return (2, metrics) }
+    let tight = LevelMetrics(tight: true)
+    return needed(2, tight) <= height ? (2, tight) : (1, metrics)
   }
 
   /// The state when the headline is the value; else the readings the design gives (the level, with its unit), dropped by
@@ -81,8 +140,8 @@ enum LevelSmallCell {
 
 enum LevelMediumCell {
   /// The header, the extras (full only) and the group boxes in three columns.
-  static func draw(_ device: LevelDevice, _ parts: LevelParts, cell: LevelCell, room: Double, tone: DrawInk, _ metrics: LevelMetrics) -> WidgetDraw {
-    var children = [header(device, parts, room: room, tone: tone, metrics)]
+  static func draw(_ device: LevelDevice, _ parts: LevelParts, cell: LevelCell, room: Double, look: LevelLook, _ metrics: LevelMetrics) -> WidgetDraw {
+    var children = [header(device, parts, room: room, look: look, metrics)]
     if cell == .mediumFull { for extra in parts.extras {
       // A slider with no value read never reaches here (the interpreter draws none); a stepper whose action is not a row button
       // draws as the compact strip, any other control as the generic one.
@@ -96,13 +155,13 @@ enum LevelMediumCell {
     return LevelDraw.cell(children, metrics, space: blocks ? .m : LevelInterpreter.levelGap)
   }
 
-  private static func header(_ device: LevelDevice, _ parts: LevelParts, room: Double, tone: DrawInk, _ metrics: LevelMetrics) -> WidgetDraw {
+  private static func header(_ device: LevelDevice, _ parts: LevelParts, room: Double, look: LevelLook, _ metrics: LevelMetrics) -> WidgetDraw {
     let name = WidgetDraw.text(device.name, size: .title, weight: .semibold, ink: .foreground, lines: 1, shrink: false)
     var titles = [name]
     if !parts.stateText.isEmpty { titles.append(LevelDraw.text(parts.stateText, .label, .regular, .muted)) }
-    var items = [LevelDraw.icon(parts, size: .title, tone: tone), LevelDraw.column(titles)]
+    var items = [LevelDraw.tile(parts, side: LevelRowCell.tileSide, size: .label, look: look), LevelDraw.column(titles)]
     if parts.hasValueHeadline { items.append(LevelDraw.text(parts.headline, .xl, .semibold)) }
-    if let actions = LevelActions.strip(parts.actions, room: room / 2, metrics, equal: false) { items.append(actions) }
+    if let actions = LevelActions.strip(parts.actions, room: room / 2, metrics, equal: false, lit: look.fill) { items.append(actions) }
     return LevelDraw.row(items)
   }
 

@@ -29,10 +29,16 @@ struct LevelFrame {
   var mediumExtended: LevelGrid { LevelGrid(width: medium.width, height: medium.height, columns: 2, rows: 1) }
 }
 
-func levelDevice(_ name: String, values: [String: WidgetValue] = [:], label: String? = nil) throws -> LevelDevice {
+func levelDevice(
+  _ name: String, values: [String: WidgetValue] = [:], label: String? = nil, tile edit: ((inout [String: Any]) -> Void)? = nil
+) throws -> LevelDevice {
   let url = URL(fileURLWithPath: "\(#filePath)").deletingLastPathComponent().deletingLastPathComponent()
     .appendingPathComponent("Tests/Fixtures/levels/\(name).json")
-  let root = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+  var root = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+  if let edit, var tile = root["tile"] as? [String: Any] {
+    edit(&tile)
+    root["tile"] = tile
+  }
   func part(_ key: String) throws -> Data { try JSONSerialization.data(withJSONObject: try #require(root[key])) }
   return LevelDevice(
     design: try JSONDecoder.widget().decode(WidgetDesign.self, from: part("design")),
@@ -100,6 +106,40 @@ func widgetDevices() throws -> [LevelDevice] {
     .map { try? levelDevice($0.0, label: $0.1) }.compactMap { $0 }
 }
 
+/// The six devices of the long-names drawing (planning#1422), by the names it uses. `drawn` paints them in the tones the drawing
+/// ASSUMED (a light and a heating thermostat in warning, an open cover in info) so the picture can be laid beside it; without
+/// it each keeps the tone its fixture carries, which is the hub's own table.
+@MainActor
+func namedDevices(drawn: Bool) throws -> [LevelDevice] {
+  func state(_ word: String, _ text: String, tone: String, primary: (id: String, label: String)?) -> (inout [String: Any]) -> Void {
+    { tile in
+      tile["state"] = word
+      tile["tone"] = tone
+      tile["lit"] = false
+      tile["stateText"] = ["key": "vocab:test.\(text)", "params": [String: Any](), "text": text] as [String: Any]
+      tile["value"] = NSNull()
+      if let primary, var own = tile["primary"] as? [String: Any] {
+        own["id"] = primary.id
+        own["label"] = ["key": "vocab:test.\(primary.label)", "params": [String: Any](), "text": primary.label] as [String: Any]
+        tile["primary"] = own
+      }
+    }
+  }
+  func tone(_ name: String) -> ((inout [String: Any]) -> Void)? { drawn ? { $0["tone"] = name } : nil }
+  return [
+    try levelDevice("cover", label: "Living room blind", tile: tone("info")),
+    try levelDevice("light", label: "Kitchen ceiling light", tile: tone("warning")),
+    try levelDevice("plug", label: "Bedroom floor lamp left"),
+    try levelDevice("cover", label: "Garage door", tile: state("closed", "Closed", tone: "muted", primary: ("open", "Open"))),
+    try levelDevice("climate", label: "Hallway thermostat", tile: tone("warning")),
+    // The hub sends an unknown tile with no primary; the drawing kept the button.
+    try levelDevice("plug", label: "Laundry room plug") { tile in
+      state("unknown", "Unknown", tone: "muted", primary: nil)(&tile)
+      if !drawn { tile["primary"] = NSNull() }
+    },
+  ]
+}
+
 /// What the Devices widget shows at one size and density, as the widget builds it: the plan, the interpreter's draw per slot,
 /// then the production grid view.
 @MainActor
@@ -141,13 +181,34 @@ struct WidgetRenderLevelTests {
     }
   }
 
+  @Test("a long name on two lines still fits its slot, in every cell that takes one, at the real widget frames")
+  @MainActor
+  func longNamesFitTheSlot() throws {
+    for drawnTones in [false, true] {
+      for device in try namedDevices(drawn: drawnTones) {
+        for frame in LevelFrame.all {
+          let slots: [(LevelCell, LevelGrid, Int)] = [
+            (.row, frame.largeExtended, 1), (.row, frame.largeCompact, 2), (.row, frame.mediumCompact, 2), (.tap, frame.largeCompact, 1),
+            (.tap, frame.mediumCompact, 1), (.small, frame.mediumExtended, 1),
+          ]
+          for (cell, grid, span) in slots {
+            let width = grid.cellWidth(span: span)
+            let slot = grid.cellHeight(cell)
+            let natural = naturalHeight(draw(device, cell, width: width, height: slot), width: width)
+            #expect(natural <= slot + 0.01, "\(frame.name) \(cell) \(device.name): \(natural) > \(slot)")
+          }
+        }
+      }
+    }
+  }
+
   @Test("the action strip sits on the cell's bottom padding, for a row and a small tile")
   @MainActor
   func stripIsPinnedToTheBottom() throws {
     let devices = try levelDevices()
     for frame in [LevelFrame.phone390, .phone375] {
       for (cell, grid, device) in [
-        (LevelCell.row, frame.largeExtended, "light"), (.row, frame.mediumCompact, "light"), (.small, frame.mediumExtended, "light"),
+        (LevelCell.row, frame.largeExtended, "plug"), (.row, frame.mediumCompact, "plug"), (.small, frame.mediumExtended, "plug"),
       ] {
         let width = grid.cellWidth(span: cell == .row && grid.columns == 4 ? 2 : 1)
         let slot = grid.cellHeight(cell)
@@ -195,6 +256,18 @@ struct WidgetRenderLevelTests {
           .background(palette.surface.swiftUI).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
           .environment(\.colorScheme, scheme)
         try writePNG(withValues, to: directory.appendingPathComponent("device-\(sizeName)-values-\(tag).png"))
+        // The long names of the drawing (planning#1422): in the hub's own tones, and in the tones the drawing assumed.
+        for (drawnTones, set) in [(false, "hub"), (true, "drawn")] {
+          let named = try namedDevices(drawn: drawnTones)
+          for density in [LevelWidgetDensity.extended, .compact] {
+            // The drawing's Medium extended shows the second and third device.
+            let shown = size == .medium && density == .extended ? Array(named[1...2]) : named
+            let view = devicesWidget(.grid, density, size, frame: frame, devices: shown)
+              .background(palette.surface.swiftUI).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+              .environment(\.colorScheme, scheme)
+            try writePNG(view, to: directory.appendingPathComponent("names-\(set)-\(sizeName)-\(density.rawValue)-\(tag).png"))
+          }
+        }
         let two = devicesWidget(.device, .extended, size, frame: frame, devices: [try levelDevice("light-two", label: "Kitchen")])
           .background(palette.surface.swiftUI).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
           .environment(\.colorScheme, scheme)
@@ -217,10 +290,12 @@ private func snapshot(_ draw: WidgetDraw, width: Double, height: Double) throws 
 /// The lowest pixel row (in image pixels) at the cell's centre column that is the button fill, or nil. The renderer's colour
 /// management shifts the palette's values, so the fill is told from the face (54) and the ink (250) by its band.
 private func lowestButtonPixel(_ image: NSBitmapImageRep) -> Int? {
-  let x = image.pixelsWide / 2
+  // A row's buttons sit at the right of its state line, so every column is read: the lowest neutral pixel is a button's.
   return (0..<image.pixelsHigh).reversed().first { y in
-    guard let c = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return false }
-    let red = c.redComponent * 255
-    return red > 75 && red < 95
+    (0..<image.pixelsWide).contains { x in
+      guard let c = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return false }
+      let red = c.redComponent * 255
+      return red > 75 && red < 95
+    }
   }
 }

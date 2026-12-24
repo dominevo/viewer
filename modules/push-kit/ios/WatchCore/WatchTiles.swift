@@ -172,6 +172,9 @@ public struct WatchTile: Equatable, Identifiable {
   public let choiceFrom: Int?
   /// A fan's oscillation state (planning#1407); nil for a tile that carries none.
   public let oscillation: WatchTileOscillation?
+  /// The hub's `lit` (planning#1422): the tile is drawn with a solid icon tile and a solid primary button in `tone`. nil from
+  /// a hub that does not say: a surface then keeps the tone as an ink and fills nothing.
+  public let lit: Bool?
 
   /// The additional actions the row offers, read only from `secondary`: one per mode other than the current one, and a
   /// Stop for a position that can stop, and one opener per continuous secondary when `canOpenDetail` (the surface has a
@@ -246,8 +249,9 @@ public struct WatchTile: Equatable, Identifiable {
     ref: Ref, authority: Int, kind: String, name: String, stateText: String, value: String?, tone: WatchTileTone,
     guarded: Bool, primary: WatchTileAction?, primaryGated: Bool, secondary: [WatchTileSecondary] = [], talk: Bool = false, remote: Bool = false,
     icon: String? = nil, activity: WatchTileActivity? = nil, state: String = "", animation: WatchTileAnimation = .none,
-    choiceFrom: Int? = nil, oscillation: WatchTileOscillation? = nil
+    choiceFrom: Int? = nil, oscillation: WatchTileOscillation? = nil, lit: Bool? = nil
   ) {
+    self.lit = lit
     self.oscillation = oscillation
     self.choiceFrom = choiceFrom
     self.activity = activity
@@ -632,7 +636,7 @@ public enum WatchTilesWire {
       secondary: (raw["secondary"] as? [Any] ?? []).compactMap(decodeSecondary), talk: raw["talk"] as? Bool ?? false, remote: raw["remote"] as? Bool ?? false,
       icon: raw["icon"] as? String, activity: WatchTileActivity.decode(raw["activity"]), state: raw["state"] as? String ?? "",
       animation: WatchTileAnimation.decode(raw["animation"]), choiceFrom: int(raw["choiceFrom"]).flatMap { $0 >= 0 ? $0 : nil },
-      oscillation: WatchTileOscillation.decode(raw["oscillation"]))
+      oscillation: WatchTileOscillation.decode(raw["oscillation"]), lit: raw["lit"] as? Bool)
   }
 
   /// A request that did not reach a verdict on the camera is `unavailable`; a 401 is the credential's.

@@ -98,7 +98,8 @@ final class LevelStepperTests: XCTestCase {
   func testTheMediumCellsStepperIsTheCompactNeutralOne() throws {
     let found = stepper(try medium())
     XCTAssertEqual(found.map { $0.0 }, ["minus", "plus"])
-    let fixed = boxes(try medium()).filter { $0.width != nil }
+    // The icon tile is a fixed square too; it is not a button.
+    let fixed = boxes(try medium()).filter { $0.width != nil && $0.width != LevelRowCell.tileSide }
     XCTAssertEqual(fixed.count, 2, "two icon-only buttons of a fixed width, as in a grid cell")
     XCTAssertTrue(fixed.allSatisfy { $0.fill == .neutralFill })
   }

@@ -11,6 +11,7 @@
     "shape": "square",
     "state": "locked",
     "tone": "success",
+    "lit": true,
     "animation": "none",
     "glyph": "light",
     "icon": "lock",

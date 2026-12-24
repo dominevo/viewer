@@ -116,7 +116,9 @@ final class LevelInterpreterTests: XCTestCase {
     guard case .button(_, _, .stack(.column, _, .center, _, let children)) = draw(try Self.device("light"), .tap) else {
       return XCTFail("the tap cell is a centred column inside its button")
     }
-    guard case .icon = children[0], case .text("Desk light", _, _, _, _, _) = children[1] else { return XCTFail("icon, then the name") }
+    guard case .stack(_, _, _, _, let tile) = children[0], case .icon? = tile.first, case .text("Desk light", _, _, _, _, _) = children[1] else {
+      return XCTFail("the icon tile, then the name")
+    }
   }
 
   func testTheSmallCellReadsHeadlineNameState() throws {
@@ -137,7 +139,7 @@ final class LevelInterpreterTests: XCTestCase {
   func testRowIsHeadSpacerActionsWhenThereAreActions() throws {
     let light = try Self.device("light")
     guard case .stack(_, _, _, _, let levels) = draw(light, .row) else { return XCTFail("a row is a stack") }
-    // Head, the spacer that pins the actions to the bottom, then the actions.
+    // Head, the spacer that pins the foot to the bottom, then the state with the actions beside it.
     XCTAssertEqual(levels.count, 3)
   }
 
@@ -151,10 +153,10 @@ final class LevelInterpreterTests: XCTestCase {
 
   func testAnActionKeepsIconOnlyBeforeItDrops() throws {
     let cover = try Self.device("cover")
-    let wide = draw(cover, .row, width: 364)
+    let wide = draw(cover, .small, width: 364)
     XCTAssertEqual(buttons(wide).flatMap { texts($0.2) }.count, 3)
     // Narrow: the labels go first, the three actions stay, and each keeps its label as the accessibility label.
-    let narrow = draw(cover, .row, width: 110)
+    let narrow = draw(cover, .small, width: 110)
     XCTAssertEqual(buttons(narrow).count, 3)
     XCTAssertTrue(buttons(narrow).flatMap { texts($0.2) }.isEmpty)
     let labels = buttons(narrow).compactMap { face -> String? in
@@ -218,7 +220,8 @@ final class LevelInterpreterTests: XCTestCase {
       guard case .stack(_, _, _, _, let children) = draw(try Self.device(name), cell, width: 153, height: 77.5) else { return XCTFail("a stack") }
       guard case .button = children.last, case .spacer = children[children.count - 2] else {
         // The strip is a row of buttons: its last child is the row, the one before is the spacer that pins it down.
-        guard case .stack(.row, _, _, _, let buttons) = children.last, case .button = buttons.first, case .spacer = children[children.count - 2]
+        // A row's foot starts with the state line; a small tile's strip is buttons only.
+        guard case .stack(.row, _, _, _, let buttons) = children.last, case .button = buttons.last, case .spacer = children[children.count - 2]
         else { return XCTFail("\(name) \(cell): strip not pinned to the bottom") }
         continue
       }

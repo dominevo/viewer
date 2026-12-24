@@ -15,6 +15,11 @@ public enum DrawInk: Equatable, Sendable {
   case cellFace
   /// The fill of a level's button and group box: the palette's neutral fill, solid. Its text takes `foreground`.
   case neutralFill
+  /// The solid fill of a role (`PaletteRole.fillPair`): a lit device's icon tile and primary button (planning#1422). The ink
+  /// put on it is `onFill`.
+  case fill(PaletteRole)
+  /// The widget's own surface: the face of an icon tile that is not lit, a step below the cell it sits on.
+  case surface
 }
 
 public enum DrawCorner: Equatable, Sendable { case standard, cell, control }
@@ -26,6 +31,10 @@ public struct DrawBox: Equatable, Sendable {
   public var fill: DrawInk?
   public var soft = false
   public var outline: DrawInk?
+  /// The outline is dashed: the icon tile of a device whose state is not known, never the plain ring of one that is off.
+  public var dashed = false
+  /// The texts of the box are centred line by line (a name of two lines under a centred icon).
+  public var centredText = false
   public var shape: WidgetShape = .rect
   /// A rectangle's corner: the standard one, or a level's cell (13 pt) or control and group box (7 pt).
   public var corner: DrawCorner = .standard

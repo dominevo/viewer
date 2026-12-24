@@ -11,7 +11,7 @@ public enum LevelCell: String, CaseIterable, Sendable {
   case mediumFull
   /// The medium tile in one grid row: the header and up to three group boxes.
   case mediumStrip
-  /// Always two levels: icon, name and "state · value", then the actions in equal widths.
+  /// Always two levels: the icon tile beside the name on up to two lines, then the state with the icon-only actions at its right.
   case row
   /// The compact cell: icon and name. The whole cell runs the primary action.
   case tap

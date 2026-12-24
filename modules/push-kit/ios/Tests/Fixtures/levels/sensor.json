@@ -11,6 +11,7 @@
     "shape": "square",
     "state": "normal",
     "tone": "info",
+    "lit": false,
     "animation": "none",
     "glyph": "light",
     "icon": "thermometer",

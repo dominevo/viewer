@@ -30,6 +30,8 @@ struct LevelAction {
   let label: String?
   /// The `+` of a stepper whose `-` this is (empty for every other action): the two draw as one unit and drop together.
   var companion: [LevelAction] = []
+  /// The tile's primary action (planning#1422): the one button a lit tile fills with its tone.
+  var primary = false
 }
 
 struct LevelParts {
@@ -164,11 +166,20 @@ extension LevelParts {
       let parts = face.faceParts
       if bind == "tile.primary" {
         guard let run = LevelData.primaryCommand(device.tile, slot: device.slot) else { return nil }
-        return LevelAction(meta: meta, action: run.action, command: run.command, icon: parts.icon, label: parts.label)
+        return LevelAction(meta: meta, action: run.action, command: run.command, icon: parts.icon, label: parts.label, primary: true)
       }
       guard case .button(let action, let command, _) = interpreter.resolve(node, item: nil) else { return nil }
-      return LevelAction(meta: meta, action: action, command: command, icon: parts.icon, label: parts.label)
+      return LevelAction(
+        meta: meta, action: action, command: command, icon: parts.icon, label: parts.label,
+        primary: isPrimary(command, of: device.tile))
     }
+  }
+
+  /// A button that binds a command of its own (a cover's Open, Stop and Close) is the primary when its command runs the action
+  /// the tile names as its primary: the last word of the command's action (`control:cover.close`) is the tile's `primary.id`.
+  static func isPrimary(_ command: WidgetCommand?, of tile: WatchTile) -> Bool {
+    guard let primary = tile.primary?.id, !tile.primaryGated, let action = command?.action else { return false }
+    return action.split(whereSeparator: { $0 == "." || $0 == ":" }).last.map(String.init) == primary
   }
 
   /// The value a slider's controls node reads, with its unit; nil when the node holds no stepper.

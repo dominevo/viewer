@@ -236,6 +236,8 @@ struct WidgetDrawView: View {
     // face is the border half-way to the surface and a button is the border itself, the foreground staying readable on both.
     case .cellFace: return (palette == .light ? palette.border.mixed(over: palette.surface, amount: 0.45) : palette.border).swiftUI
     case .neutralFill: return (palette == .light ? palette.border : palette.neutralFill).swiftUI
+    case .fill(let role): return role.fillPair(in: palette).fill.swiftUI
+    case .surface: return palette.surface.swiftUI
     }
   }
 
@@ -361,8 +363,11 @@ struct WidgetDrawView: View {
       out = AnyView(out.background(shape(box.shape, box.corner).fill(base)))
     }
     if let outline = box.outline {
-      out = AnyView(out.overlay(shape(box.shape, box.corner).stroke(color(outline), lineWidth: 1)))
+      // A dashed ring is cut in 3 pt steps; a plain one is the same 1 pt line it always was.
+      let style = StrokeStyle(lineWidth: 1, dash: box.dashed ? [3, 3] : [])
+      out = AnyView(out.overlay(shape(box.shape, box.corner).stroke(color(outline), style: style)))
     }
+    if box.centredText { out = AnyView(out.multilineTextAlignment(.center)) }
     if box.dim { out = AnyView(out.opacity(0.4)) }
     if box.dimWhileBusy, dimsWhileBusy, #available(iOS 17, macOS 14, *) { out = AnyView(out.invalidatableContent()) }
     if let target = box.link, let url = landing?(target) { out = AnyView(Link(destination: url) { out }) }
