@@ -11,8 +11,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import React, { useEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { buildAccountSections } from '../../account/account-sections.js'
-import { ACCOUNT_SYNC_META_KEY, createAccountSettingsSync } from '../../account/account-settings-sync.js'
+import { AccountSyncBridge } from '../../account/AccountSyncBridge.js'
+import type { AccountSettingsPort } from '../../account/account-settings-port.js'
+import { ACCOUNT_SYNC_META_KEY } from '../../account/account-settings-sync.js'
 import { useAccountSyncStore } from '../../account/account-sync-store.js'
 import { createMemoryAccountPort, type MemoryAccountPort } from '../../account/memory-account-port.js'
 import { userIdOf } from '../../auth/session-token.js'
@@ -31,6 +32,7 @@ vi.mock('../../lib/reload-page.js', () => ({ reloadPage: vi.fn() }))
 vi.mock('../../connection/ConnectionProvider.js', async () =>
   (await import('../../testing/connection-stub.js')).connectionStubModule(),
 )
+vi.mock('../../account/hub-account-port.js', () => ({ createHubAccountPort: () => portOfTheSession() }))
 
 const HUB = { id: TEST_SERVER_ID, label: 'hub', serverUrl: 'http://hub.test:8080' }
 const META = scopedStorageKey(ACCOUNT_SYNC_META_KEY, HUB.id)
@@ -49,6 +51,7 @@ function tokenOf(userId: string, session: number): string {
 const A = tokenOf('user-a', 1)
 const A_AGAIN = tokenOf('user-a', 2)
 const B = tokenOf('user-b', 1)
+const B_AGAIN = tokenOf('user-b', 2)
 
 const seen: { server: ServerContextValue | null } = { server: null }
 let accounts: ReadonlyMap<string, MemoryAccountPort> = new Map()
@@ -64,31 +67,42 @@ function accountOf(userId: string): MemoryAccountPort {
   return port
 }
 
-/** The app: the hub is bound, and the account of who is signed in is synced. */
-function App(): null {
+/** The hub's preferences for whoever is signed in at the first call, and for him only. */
+function portOfTheSession(): AccountSettingsPort {
+  let account: MemoryAccountPort | null = null
+  const own = (): MemoryAccountPort => {
+    account ??= accountOf(userIdOf(live().token ?? '') ?? 'nobody')
+    return account
+  }
+  return {
+    get: async (namespaces) => own().get(namespaces),
+    put: async (namespace, value, base) => own().put(namespace, value, base),
+    changedSince: async (revisions) => own().changedSince(revisions),
+  }
+}
+
+/** Tells the spec who is signed in, before the bridge beside it asks. */
+function Probe(): null {
   const server = useServer()
+  const serverId = server.server?.id ?? null
   useEffect(() => {
     seen.server = server
   })
-  const userId = server.token === null ? null : userIdOf(server.token)
-  const serverId = server.server?.id ?? null
   useEffect(() => {
-    if (serverId === null) return undefined
-    useServerScopeStore.getState().bind(serverId)
-    if (userId === null) return undefined
-    const sync = createAccountSettingsSync({
-      port: accountOf(userId),
-      sections: buildAccountSections(),
-      storage: AsyncStorage,
-    })
-    useAccountSyncStore.getState().setSync(sync)
-    void sync.start(serverId)
-    return () => {
-      sync.stop()
-      useAccountSyncStore.getState().setSync(null)
-    }
-  }, [userId, serverId])
+    if (serverId !== null) useServerScopeStore.getState().bind(serverId)
+  }, [serverId])
   return null
+}
+
+/** The app: the real sync bridge, there while somebody is signed in and new with each session. */
+function App(): React.ReactElement {
+  const { sessionToken } = useServer()
+  return React.createElement(
+    React.Fragment,
+    null,
+    React.createElement(Probe),
+    sessionToken === null ? null : React.createElement(AccountSyncBridge, { key: sessionToken }),
+  )
 }
 
 const gridsAt = (userId: string): string => JSON.stringify(accountOf(userId).row('viewer.grids')?.value ?? null)
@@ -109,17 +123,22 @@ async function launch(): Promise<void> {
   await settle()
 }
 
+/** Whoever is signed in makes a grid, and it has had its chance to reach his account. */
+async function makeGrid(name: string): Promise<void> {
+  act(() => {
+    useGridStore.getState().createGrid(name, 'Grid', HUB.id)
+  })
+  await act(async () => {
+    await useAccountSyncStore.getState().sync?.flush()
+  })
+}
+
 async function signedInAsA(): Promise<void> {
   await store.upsertServer(HUB)
   await store.setSession(HUB.id, signInWrite({ token: A, refreshToken: 'refresh-a' }))
   await store.setActive(HUB.id)
   await launch()
-  act(() => {
-    useGridStore.getState().createGrid(GRID_OF_A, 'Grid', HUB.id)
-  })
-  await act(async () => {
-    await useAccountSyncStore.getState().sync?.flush()
-  })
+  await makeGrid(GRID_OF_A)
   expect(gridsAt('user-a')).toContain(GRID_OF_A)
   expect(await AsyncStorage.getItem(META)).toContain(GRID_OF_A)
 }
@@ -158,6 +177,23 @@ async function signOut(): Promise<void> {
   await act(async () => {
     await live().signOut()
   })
+}
+
+/** The hub refuses to renew the session: it is over, and nothing of its person is cleared yet. */
+async function hubEndsTheSession(): Promise<void> {
+  const refused = { error: { json: { message: 'UNAUTHORIZED', data: { code: 'UNAUTHORIZED', httpStatus: 401 } } } }
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: unknown) =>
+      String(input).endsWith('/api/release-identity')
+        ? new Response(JSON.stringify({ productVersion: null, serverVersion: null }), { status: 200 })
+        : new Response(JSON.stringify(refused), { status: 401, headers: { 'content-type': 'application/json' } }),
+    ),
+  )
+  await act(async () => {
+    await live().renewSession('scheduled')
+  })
+  await vi.waitFor(() => expect(live().token).toBeNull())
 }
 
 async function signIn(token: string): Promise<void> {
@@ -255,5 +291,60 @@ describe.each(['ios', 'web'] as const)('a sign-out cut short on %s', (platform) 
     expect(gridsAt('user-b')).toContain(GRID_OF_B)
     await launch()
     await expectOnlyB()
+  })
+
+  it.each([
+    ['a copy', WALLS, 'he signs out', signOut],
+    ['a copy', WALLS, 'the hub ends his session', hubEndsTheSession],
+    ['the note', NOTE, 'the hub ends his session', hubEndsTheSession],
+  ])('%s refuses to go (%s) as another person signs in, then %s: the first one gets nothing of his', async (_what, key, _how, ends) => {
+    await signedInAsA()
+    await signOut()
+    const refused = onRemoval(key, refuse)
+    await signIn(B)
+    expect(refused).toHaveBeenCalled()
+    vi.restoreAllMocks()
+    await makeGrid(GRID_OF_B)
+    await ends()
+    // His account does not answer at first: what he sees is what this device kept.
+    accountOf('user-a').setOffline(true)
+    await signIn(A_AGAIN)
+    expect(gridNames()).toEqual([])
+    accountOf('user-a').setOffline(false)
+    await act(async () => {
+      await useAccountSyncStore.getState().sync?.poll()
+    })
+    expect(gridNames()).toEqual([GRID_OF_A])
+    await makeGrid('Second grid of A')
+    expect(gridsAt('user-a')).toContain('Second grid of A')
+    expect(gridsAt('user-a')).not.toContain(GRID_OF_B)
+  })
+
+  it('copies that could not go are not synced with another account, until they are gone', async () => {
+    await signedInAsA()
+    accountOfBHasAGrid()
+    onRemoval(META, refuse)
+    baseCannotBeWritten()
+    await signOut()
+    await signIn(B)
+    await makeGrid('Second grid of B')
+    expect(gridsAt('user-b')).not.toContain(GRID_OF_A)
+    vi.restoreAllMocks()
+    // The same run: he signs in once more, and now the storage works.
+    await signIn(B_AGAIN)
+    await expectOnlyB()
+    await makeGrid('Third grid of B')
+    expect(gridsAt('user-b')).toContain('Third grid of B')
+    expect(gridsAt('user-b')).not.toContain(GRID_OF_A)
+  })
+
+  it('a sign-in with nothing in the way is synced at once', async () => {
+    await signedInAsA()
+    accountOfBHasAGrid()
+    await signOut()
+    await signIn(B)
+    await expectOnlyB()
+    await makeGrid('Second grid of B')
+    expect(gridsAt('user-b')).toContain('Second grid of B')
   })
 })

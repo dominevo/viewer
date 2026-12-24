@@ -58,18 +58,28 @@ export async function readPersonLeft(serverId: string): Promise<PersonLeft | nul
   }
 }
 
-async function dropNote(serverId: string): Promise<void> {
-  await AsyncStorage.removeItem(keyOf(serverId)).catch((err: unknown) => warn('Could not settle who left', err))
+async function writeNote(serverId: string, left: PersonLeft): Promise<void> {
+  await AsyncStorage.setItem(keyOf(serverId), JSON.stringify(left)).catch((err: unknown) =>
+    warn('Could not note who left', err),
+  )
+}
+
+/** Answers whether the note is gone. */
+async function dropNote(serverId: string): Promise<boolean> {
+  try {
+    await AsyncStorage.removeItem(keyOf(serverId))
+    return true
+  } catch (err) {
+    warn('Could not settle who left', err)
+    return false
+  }
 }
 
 /** The session behind `token` is about to go. A note already there names whose
  *  data this still is, and stays. */
 export async function notePersonLeaving(serverId: string, token: string | null): Promise<void> {
   if ((await readPersonLeft(serverId)) !== null) return
-  const left: PersonLeft = { userId: token === null ? null : userIdOf(token) }
-  await AsyncStorage.setItem(keyOf(serverId), JSON.stringify(left)).catch((err: unknown) =>
-    warn('Could not note who left', err),
-  )
+  await writeNote(serverId, { userId: token === null ? null : userIdOf(token) })
 }
 
 /** `held` = the token stored for the hub now, which speaks when nobody left a note. */
@@ -80,10 +90,24 @@ export async function arrivalOf(serverId: string, held: string | null, token: st
   return isOtherTokenUser(held, token) ? 'other' : 'unknown'
 }
 
-/** Drop everything the hub's person left, and the note. Account copies that
- *  could not go keep the note, so the next start tries again. */
+/**
+ * Drop everything the hub's person left, and the note.
+ *
+ * Account copies that could not go leave a note that names NOBODY: from here on
+ * they mix with those of whoever signs in, so they are no longer the person's
+ * who left either. The next start, session end or sign-in clears again, whoever
+ * it is. That also drops the local copies of the one signed in by then: his
+ * synced settings come back from the hub, edits not sent yet do not.
+ */
 export async function forgetPerson(server: PersonServer): Promise<void> {
-  if (await forgetPersonData(server, 'everything')) await dropNote(server.id)
+  const settled = (await forgetPersonData(server, 'everything')) && (await dropNote(server.id))
+  if (!settled) await writeNote(server.id, { userId: null })
+}
+
+/** Does the hub still hold copies that are not proven to be this session's
+ *  person's? They must not be synced with his account. */
+export async function holdsUnsettledCopies(serverId: string, token: string): Promise<boolean> {
+  return (await arrivalOf(serverId, null, token)) === 'other'
 }
 
 /**

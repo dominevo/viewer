@@ -29,6 +29,7 @@ import { createQueryClient } from './query-client.js'
 import {
   arrivalOf,
   forgetPerson,
+  holdsUnsettledCopies,
   notePersonLeaving,
   personSignedOut,
   settleNobody,
@@ -90,6 +91,10 @@ export interface ServerContextValue {
    *  Unchanged by a silent renewal, so what is keyed on the session (the
    *  transport, per-session caches, a loaded embed) is not rebuilt hourly. */
   readonly sessionToken: string | null
+  /** The previous person's account copies could not be cleared: nothing here may
+   *  be synced with this session's account. Decided when a session is installed,
+   *  which is also when a later clear can have succeeded. */
+  readonly accountUnsettled: boolean
   /** Hub connection endpoints last probed for the active server (LAN, public,
    *  loopback). Drives the Settings "Network" list; updated on every probe. */
   readonly endpoints: readonly DiscoveredEndpoint[]
@@ -209,6 +214,7 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
   const [server, setServer] = useState<ServerConfig | null>(null)
   const [token, setToken] = useState<string | null>(null)
   const [sessionToken, setSessionToken] = useState<string | null>(null)
+  const [accountUnsettled, setAccountUnsettled] = useState(false)
   const [servers, setServers] = useState<readonly SavedServer[]>([])
   // Last URL the operator typed/used — prefills the login screen, survives
   // sign-out AND aborted sign-in attempts (written on tap via rememberServerUrl).
@@ -261,8 +267,12 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
         }
         // Before any screen: what an app killed mid sign-in left of the previous person.
         if (activeServer) await (fresh === null ? settleNobody(activeServer) : settlePerson(activeServer, fresh))
-        const saved = await listServerSessions(store, isTokenUsable)
+        const [saved, unsettled] = await Promise.all([
+          listServerSessions(store, isTokenUsable),
+          activeServer !== null && fresh !== null ? holdsUnsettledCopies(activeServer.id, fresh) : false,
+        ])
         if (cancelled) return
+        setAccountUnsettled(unsettled)
         setServer(activeServer)
         setToken(fresh)
         setSessionToken(fresh)
@@ -312,11 +322,14 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
     async (next: ServerConfig, nextToken: string, leaving?: () => Promise<void>) => {
       const cached = await store.getEndpoints(next.id)
       const pinned = await store.getPinnedRouteUrl(next.id)
+      if (leaving !== undefined) await leaving()
+      const unsettled = await holdsUnsettledCopies(next.id, nextToken)
+      // One commit from here: no screen is left on the previous person's client.
       if (leaving !== undefined) {
-        await leaving()
         startNextPerson()
         clearElectedOrigins()
       }
+      setAccountUnsettled(unsettled)
       setServer(next)
       setToken(nextToken)
       setSessionToken(nextToken)
@@ -790,6 +803,7 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
       server,
       token,
       sessionToken,
+      accountUnsettled,
       endpoints,
       initialCandidates,
       initialPinnedRouteUrl,
@@ -820,6 +834,7 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
       server,
       token,
       sessionToken,
+      accountUnsettled,
       endpoints,
       initialCandidates,
       initialPinnedRouteUrl,
