@@ -4,7 +4,7 @@
  */
 import { forgetDeliveryCount } from './delivery-log.js'
 import { clearMarked } from './pending-clear.js'
-import { clearPersonalDeviceSettings, readDeliveryOwner } from './settings-store.js'
+import { clearPersonalDeviceSettings } from './settings-store.js'
 import { forgetTrail } from './trail-store.js'
 
 /**
@@ -13,20 +13,17 @@ import { forgetTrail } from './trail-store.js'
  * hub is installed. Do NOT call it for a session that merely expired or that the hub refused: the same person comes
  * back, and the positions kept meanwhile are theirs.
  *
- * It stops the background delivery when it works for this hub, empties the native queue, and deletes the hub's unsent
- * positions, its delivery counts and its registration (name, id, every switch). A report in flight is safe: from the
- * moment of the call, before the promise resolves, nothing it does is written or sent any more, so the caller may but
- * need not await it. Never rejects; `false` = something could not be deleted (logged). It is then tried again before
- * the next read of this hub's personal-device settings, also after a restart (`pending-clear.ts`).
+ * It stops the background delivery and empties the native queue, unless another hub took the delivery over
+ * (`delivery-owner.ts`), and deletes the hub's unsent positions, its delivery counts and its registration (name, id,
+ * every switch). A report in flight is safe: from the moment of the call, before the promise resolves, nothing it does
+ * is written or sent any more, so the caller may but need not await it. Never rejects; `false` =
+ * something could not be deleted (logged). It is then tried again before the next read of this hub's personal-device
+ * settings, also after a restart (`pending-clear.ts`).
  */
 export async function clearPersonalDeviceForSignOut(serverId: string): Promise<boolean> {
-  return clearMarked(
-    serverId,
-    [
-      { what: 'settings', work: clearPersonalDeviceSettings(serverId) },
-      { what: 'positions', work: forgetTrail(serverId) },
-      { what: 'delivery counts', work: forgetDeliveryCount(serverId) },
-    ],
-    readDeliveryOwner,
-  )
+  return clearMarked(serverId, [
+    { what: 'settings', work: clearPersonalDeviceSettings(serverId) },
+    { what: 'positions', work: forgetTrail(serverId) },
+    { what: 'delivery counts', work: forgetDeliveryCount(serverId) },
+  ])
 }

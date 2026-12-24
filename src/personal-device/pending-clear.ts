@@ -31,9 +31,6 @@ export interface ClearPart {
   readonly work: Promise<void>
 }
 
-/** The hub the background delivery works for now, null = none. Rejects when the phone cannot say. */
-export type ReadDeliveryOwner = () => Promise<string | null>
-
 /** What this process knows is unfinished, also when the mark could not be stored. */
 const unfinished = new Map<string, PendingClear>()
 /** The attempt under way for each hub. */
@@ -104,12 +101,10 @@ async function done({ what, work }: ClearPart): Promise<boolean> {
   }
 }
 
-async function run(mark: PendingClear, parts: readonly ClearPart[], owner: ReadDeliveryOwner): Promise<boolean> {
+async function run(mark: PendingClear, parts: readonly ClearPart[]): Promise<boolean> {
   const { serverId } = mark
   const deleting = Promise.all(parts.map(done))
-  // Another hub's delivery is not this one's to stop, nor are the positions native code holds for it.
-  const stillOurs = async (): Promise<boolean> => [null, serverId].includes(await owner())
-  const stopping = mark.delivery ? done({ what: 'background delivery', work: stopDelivery(stillOurs) }) : Promise.resolve(true)
+  const stopping = mark.delivery ? done({ what: 'background delivery', work: stopDelivery(serverId) }) : Promise.resolve(true)
   await noteMark(serverId)
   const [deleted, stopped] = await Promise.all([deleting, stopping])
   const all = deleted.every(Boolean) && stopped
@@ -132,10 +127,10 @@ async function run(mark: PendingClear, parts: readonly ClearPart[], owner: ReadD
   return true
 }
 
-function attempt(mark: PendingClear, parts: readonly ClearPart[], owner: ReadDeliveryOwner): Promise<boolean> {
+function attempt(mark: PendingClear, parts: readonly ClearPart[]): Promise<boolean> {
   const { serverId } = mark
   unfinished.set(serverId, mark)
-  const work = withQueryDeadline(run(mark, parts, owner), 'personalDevice.clear', ATTEMPT_DEADLINE_MS)
+  const work = withQueryDeadline(run(mark, parts), 'personalDevice.clear', ATTEMPT_DEADLINE_MS)
     .catch((error: unknown) => {
       log.warn('personal-device', 'a sign-out is not finished yet', { error: errorText(error) })
       return false
@@ -148,27 +143,27 @@ function attempt(mark: PendingClear, parts: readonly ClearPart[], owner: ReadDel
 }
 
 /** Finish the deletions of a sign-out under its mark. `false` = something is left; the next read tries again. */
-export function clearMarked(serverId: string, parts: readonly ClearPart[], owner: ReadDeliveryOwner): Promise<boolean> {
-  return attempt({ serverId, delivery: true }, parts, owner)
+export function clearMarked(serverId: string, parts: readonly ClearPart[]): Promise<boolean> {
+  return attempt({ serverId, delivery: true }, parts)
 }
 
-function retry(mark: PendingClear, owner: ReadDeliveryOwner): void {
+function retry(mark: PendingClear): void {
   const { serverId } = mark
   const parts: readonly ClearPart[] = [
     { what: 'settings', work: AsyncStorage.removeItem(scopedStorageKey(SETTINGS_STORAGE_KEY, serverId)) },
     { what: 'positions', work: forgetTrail(serverId) },
     { what: 'delivery counts', work: forgetDeliveryCount(serverId) },
   ]
-  void attempt(mark, parts, owner)
+  void attempt(mark, parts)
 }
 
 /**
  * Before the settings of `serverId` are read: sets every unfinished sign-out off again, waits for that of this hub
  * only, and answers whether nothing is left of it. Rejects when the phone cannot say which are unfinished.
  */
-export async function finishPendingClear(serverId: string, owner: ReadDeliveryOwner): Promise<boolean> {
+export async function finishPendingClear(serverId: string): Promise<boolean> {
   if (!attempts.has(serverId)) {
-    for (const mark of await readMarks()) if (!attempts.has(mark.serverId)) retry(mark, owner)
+    for (const mark of await readMarks()) if (!attempts.has(mark.serverId)) retry(mark)
   }
   const mine = attempts.get(serverId)
   return mine === undefined || ((await mine) && !unfinished.has(serverId))

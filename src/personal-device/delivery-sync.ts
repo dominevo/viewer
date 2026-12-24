@@ -7,6 +7,7 @@
  */
 import { log } from '../lib/logger.js'
 import { regionsFor, regionsKey, type DeliveryPlan, type MonitoredRegion, type Origin, type PlaceCircle } from './background-location.js'
+import { readDeliveryOwner, writeDeliveryOwner } from './delivery-owner.js'
 import { loadLocation, loadLocationNext, loadSignificantLocation, personalDeviceSupported } from './native.js'
 import { PERSONAL_DEVICE_REGION_TASK, PERSONAL_DEVICE_TASK } from './task.js'
 
@@ -14,13 +15,16 @@ type LocationModule = NonNullable<ReturnType<typeof loadLocation>>
 type LocationNextModule = NonNullable<ReturnType<typeof loadLocationNext>>
 type SignificantModule = NonNullable<ReturnType<typeof loadSignificantLocation>>
 
+export interface HubDeliveryPlan extends DeliveryPlan {
+  /** The hub it is for. */
+  readonly serverId: string
+}
+
 /** What should run now; null = not known, and then nothing is started or stopped. */
-export type ReadPlan = () => Promise<DeliveryPlan | null>
+export type ReadPlan = () => Promise<HubDeliveryPlan | null>
 /** The hub's places; null = they could not be read, which is not "there are none". */
 export type ReadPlaces = () => Promise<readonly PlaceCircle[] | null>
 export type DeliveryState = 'running' | 'stopped' | 'unknown'
-
-const NOTHING: DeliveryPlan = { updates: false, regions: false }
 
 let turns: Promise<unknown> = Promise.resolve()
 /** Per process: the updates handle a previous build started ran the continuous profile; restart it once. */
@@ -83,6 +87,36 @@ async function applyUpdates(next: LocationNextModule, wanted: boolean): Promise<
   if (significant !== null) await syncSignificant(significant, wanted)
 }
 
+/** Everything the OS delivers, and the fixes native code still holds. Each part is tried whatever happens to the others. */
+async function stopNative(): Promise<void> {
+  const next = loadLocationNext()
+  const Location = loadLocation()
+  const significant = loadSignificantLocation()
+  const parts = await Promise.allSettled([
+    next === null ? undefined : syncUpdates(next, false),
+    Location === null ? undefined : stopRegions(Location),
+    significant === null ? undefined : syncSignificant(significant, false).finally(() => significant.drainFixes()),
+  ])
+  const failed = parts.find((part) => part.status === 'rejected')
+  if (failed !== undefined) throw failed.reason
+}
+
+/**
+ * Makes the delivery `serverId`'s, before anything is started for it; rejects when that cannot be noted, and then
+ * nothing may start. What still runs for the hub before is stopped first. When that fails the start goes on: `since`
+ * keeps the positions native code could not give up away from the new hub.
+ */
+async function takeOver(serverId: string): Promise<void> {
+  const owner = await readDeliveryOwner()
+  if (owner?.serverId === serverId) return
+  // A build without the record started it, or nobody did: there is no hub before to tell apart.
+  if (owner === null) return writeDeliveryOwner({ serverId, since: 0 })
+  await stopNative().catch((error: unknown) =>
+    log.warn('personal-device', 'the delivery of the hub before could not be stopped: its positions are dropped as they arrive', { error: errorText(error) }),
+  )
+  await writeDeliveryOwner({ serverId, since: Date.now() })
+}
+
 /** Line the delivery up with the plan. The places are asked for between two turns: a slow hub holds nobody up. */
 export async function lineUpDelivery(readPlan: ReadPlan, readPlaces: ReadPlaces): Promise<DeliveryState> {
   const next = loadLocationNext()
@@ -92,18 +126,20 @@ export async function lineUpDelivery(readPlan: ReadPlan, readPlaces: ReadPlaces)
     const wanted = await readPlan()
     if (wanted === null) return null
     try {
+      if (wanted.updates || wanted.regions) await takeOver(wanted.serverId)
       await applyUpdates(next, wanted.updates)
       return wanted
     } catch (error: unknown) {
       log.warn('personal-device', 'background position delivery could not be changed', { wanted: wanted.updates, error: errorText(error) })
-      return NOTHING
+      return { ...wanted, updates: false, regions: false }
     }
   })
   if (plan === null) return 'unknown'
   const places = plan.regions ? await readPlaces() : null
   await inTurn(async () => {
     const wanted = await readPlan()
-    if (wanted === null) return
+    // Another hub is loaded by now: these are not its places, and it lines its own up.
+    if (wanted === null || wanted.serverId !== plan.serverId) return
     try {
       if (!wanted.regions) await stopRegions(Location)
       else if (places !== null) await applyRegions(Location, places)
@@ -115,23 +151,16 @@ export async function lineUpDelivery(readPlan: ReadPlan, readPlaces: ReadPlaces)
 }
 
 /**
- * Stop everything the OS delivers and delete the fixes native code still holds. Each part is tried whatever happens
- * to the others; rejects with the first failure. `stillWanted` is asked when the turn comes: a start for another hub
- * may have gone first.
+ * Stop everything the OS delivers and delete the fixes native code still holds, for a hub the person left; rejects
+ * with the first failure. Nothing to do once another hub took the delivery over: `takeOver` dealt with this one's.
+ * Asked when the turn comes, because a start may be under way.
  */
-export async function stopDelivery(stillWanted: () => Promise<boolean>): Promise<void> {
+export async function stopDelivery(serverId: string): Promise<void> {
   if (!personalDeviceSupported()) return
-  const next = loadLocationNext()
-  const Location = loadLocation()
-  const significant = loadSignificantLocation()
   await inTurn(async () => {
-    if (!(await stillWanted())) return
-    const parts = await Promise.allSettled([
-      next === null ? undefined : syncUpdates(next, false),
-      Location === null ? undefined : stopRegions(Location),
-      significant === null ? undefined : syncSignificant(significant, false).finally(() => significant.drainFixes()),
-    ])
-    const failed = parts.find((part) => part.status === 'rejected')
-    if (failed !== undefined) throw failed.reason
+    const owner = (await readDeliveryOwner())?.serverId ?? null
+    if (owner !== null && owner !== serverId) return
+    await stopNative()
+    await writeDeliveryOwner({ serverId: null, since: Date.now() })
   })
 }

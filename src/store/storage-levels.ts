@@ -119,6 +119,7 @@ export const STORAGE_KEY_LEVELS: readonly StorageKeyLevel[] = [
   { key: 'dominevo.v2.personal-device.trail', match: 'per-hub', level: 'device', what: 'positions of this phone the hub has not accepted yet, per hub' },
   { key: 'dominevo.v2.personal-device.delivery', match: 'per-hub', level: 'device', what: 'counts of the background position delivery since the last log line, per hub' },
   { key: 'dominevo.v2.personal-device.active-hub', match: 'exact', level: 'device', what: 'the hub whose personal-device settings a background wake uses' },
+  { key: 'dominevo.v2.personal-device.delivery-owner', match: 'exact', level: 'device', what: 'the hub the background position delivery was last started for, and since when' },
   { key: 'dominevo.v2.personal-device.clear-pending', match: 'exact', level: 'device', what: 'hubs whose personal-device data a sign-out could not delete completely yet' },
 ]
 

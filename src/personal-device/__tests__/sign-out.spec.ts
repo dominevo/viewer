@@ -13,6 +13,8 @@ const world = vi.hoisted(() => ({
   failRemove: false,
   failRemoveOf: null as string | null,
   failSetOf: null as string | null,
+  failGetOf: null as string | null,
+  watched: [] as string[],
   failDrain: false,
   hangDrain: false,
   failRegions: false,
@@ -35,6 +37,7 @@ const world = vi.hoisted(() => ({
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: {
     getItem: async (key: string) => {
+      if (key === world.failGetOf) throw new Error('locked')
       if (world.failSettingsRead && key === 'dominevo.v2.personal-device@hub-a') throw new Error('locked')
       if (key === 'dominevo.v2.personal-device@hub-a' && world.slowRead !== null) {
         const slow = world.slowRead
@@ -100,7 +103,10 @@ vi.mock('../native.js', () => ({
       if (world.failRegions) throw new Error('no answer')
       return world.regions
     },
-    startGeofencingAsync: async () => void (world.regions = true),
+    startGeofencingAsync: async (_task: string, regions: readonly { readonly identifier: string }[]) => {
+      world.regions = true
+      world.watched = regions.map((region) => region.identifier)
+    },
     stopGeofencingAsync: async () => void (world.regions = false),
   }),
   loadLocationNext: () => ({
@@ -136,6 +142,7 @@ vi.mock('../native.js', () => ({
 }))
 
 const PREFIX = 'dominevo.v2.personal-device'
+const OWNER = `${PREFIX}.delivery-owner`
 const person = { ...DEFAULT_SETTINGS, enabled: true, deviceId: 7, deviceName: 'phone-of-a', setupDone: true, backgroundLocation: true }
 const fix = (timestamp: number) => ({ latitude: 10, longitude: 20, timestamp })
 const stored = (serverId: string): string[] => [...world.disk.keys()].filter((key) => key.endsWith(`@${serverId}`))
@@ -166,6 +173,9 @@ beforeEach(() => {
   world.disk.set(`${PREFIX}@hub-b`, JSON.stringify({ ...person, deviceId: 70 }))
   world.disk.set(`${PREFIX}.trail@hub-b`, JSON.stringify({ deviceId: 70, fixes: [{ latitude: 10, longitude: 20, fixAt: START - MIN }], limit: null }))
   world.disk.set(`${PREFIX}.active-hub`, 'hub-a')
+  world.disk.set(OWNER, JSON.stringify({ serverId: 'hub-a', since: START - 10 * MIN }))
+  world.failGetOf = null
+  world.watched = []
   world.failRemove = false
   world.failRemoveOf = null
   world.failSetOf = null
@@ -216,6 +226,7 @@ describe('clearPersonalDeviceForSignOut', () => {
     await runtime.keepFixes([fix(START)])
     await signOut('hub-a')
     await store.patchPersonalDeviceSettings(person)
+    await runtime.syncBackgroundDelivery()
     vi.setSystemTime(START + 2 * MIN)
     expect(await runtime.keepFixes([fix(START + 2 * MIN)])).toBe(true)
     const trail: unknown = JSON.parse(world.disk.get(`${PREFIX}.trail@hub-a`) ?? 'null')
@@ -371,7 +382,8 @@ describe('the next person on the same hub, with a report of the last one still i
     await signOut('hub-a')
     await store.loadPersonalDeviceSettings('hub-a')
     await store.patchPersonalDeviceSettings(nextPerson)
-    const second = runtime.handleBackgroundFix(fix(START + 5))
+    await runtime.syncBackgroundDelivery()
+    const second = runtime.handleBackgroundFix(fix(START + 15))
     await vi.advanceTimersByTimeAsync(10)
     expect(world.reports).toHaveLength(1)
 
@@ -381,8 +393,8 @@ describe('the next person on the same hub, with a report of the last one still i
     expect(JSON.parse(world.disk.get(`${PREFIX}@hub-a`) ?? 'null')).toMatchObject({ deviceId: 9, deviceName: 'phone-of-b', lastAcceptedAt: null })
     expect(world.names).toEqual([])
     await settle(Promise.all([first, second]))
-    expect(world.reports[1]).toMatchObject({ deviceId: 9, locations: [{ fixAt: START + 5 }] })
-    expect(JSON.parse(world.disk.get(TRAIL_A) ?? 'null')).toMatchObject({ deviceId: 9, fixes: [{ fixAt: START + 5 }] })
+    expect(world.reports[1]).toMatchObject({ deviceId: 9, locations: [{ fixAt: START + 15 }] })
+    expect(JSON.parse(world.disk.get(TRAIL_A) ?? 'null')).toMatchObject({ deviceId: 9, fixes: [{ fixAt: START + 15 }] })
   })
 })
 
@@ -404,6 +416,7 @@ it('a position held while the settings could not be read is not kept for the nex
   await signOut('hub-a')
   await store.loadPersonalDeviceSettings('hub-a')
   await store.patchPersonalDeviceSettings(nextPerson)
+  await runtime.syncBackgroundDelivery()
   await runtime.keepFixes([fix(START + 5)])
   expect(JSON.parse(world.disk.get(TRAIL_A) ?? 'null')).toMatchObject({ fixes: [{ fixAt: START + 5 }] })
 })
@@ -427,7 +440,10 @@ it('a held position waits for its own hub', async () => {
   world.failSettingsRead = true
   await runtime.keepFixes([fix(START)])
   world.scope = 'hub-b'
+  const ownerA = world.disk.get(OWNER) ?? ''
+  world.disk.set(OWNER, JSON.stringify({ serverId: 'hub-b', since: START - MIN }))
   await runtime.keepFixes([fix(START + 1)])
+  world.disk.set(OWNER, ownerA)
   expect(world.disk.get(`${PREFIX}.trail@hub-b`)).not.toContain(`:${START}}`)
   world.failSettingsRead = false
   world.scope = 'hub-a'
@@ -480,6 +496,7 @@ describe('a sign-out that could not delete everything', () => {
     for (let starts = 0; starts < 2; starts += 1) {
       const next = await freshPhone()
       await next.store.loadPersonalDeviceSettings('hub-b')
+      await next.runtime.syncBackgroundDelivery()
       world.monitoring = true
       world.regions = true
       world.queue = [fix(START + 1), fix(START + 2)]
@@ -576,5 +593,141 @@ describe('a sign-out that could not delete everything', () => {
     world.failRemoveOf = null
     expect(await store.loadPersonalDeviceSettings('hub-a')).toEqual(DEFAULT_SETTINGS)
     expect(stored('hub-a')).toEqual([])
+  })
+})
+
+const TRAIL_B = `${PREFIX}.trail@hub-b`
+const ownerOnDisk = (): unknown => JSON.parse(world.disk.get(OWNER) ?? 'null')
+const timesOfB = (): number[] => {
+  const trail = JSON.parse(world.disk.get(TRAIL_B) ?? '{"fixes":[]}') as { fixes: { fixAt: number }[] }
+  return trail.fixes.map((entry) => entry.fixAt)
+}
+
+describe('the delivery belongs to the hub it was started for, whichever is loaded', () => {
+  it.each([
+    ['registered: the delivery is its own', true],
+    ['not registered: nothing runs for nobody', false],
+  ])('a start for hub-a is under way, the person signs out and hub-b loads, %s', async (_name, registered) => {
+    if (!registered) world.disk.delete(`${PREFIX}@hub-b`)
+    world.disk.set(OWNER, JSON.stringify({ serverId: null, since: 0 }))
+    world.monitoring = false
+    world.regions = false
+    world.queue = []
+    let release: () => void = () => undefined
+    world.start = () => new Promise<void>((resolve) => (release = resolve))
+    const { runtime, store, signOut } = await freshPhone()
+    await store.loadPersonalDeviceSettings('hub-a')
+    const started = runtime.syncBackgroundDelivery()
+    await vi.advanceTimersByTimeAsync(10)
+    const cleared = signOut('hub-a')
+    world.scope = 'hub-b'
+    const opened = runtime.onForeground('hub-b')
+    await vi.advanceTimersByTimeAsync(10)
+    world.start = async () => undefined
+    world.queue.push(fix(START + 5))
+    release()
+    await settle(Promise.all([started, opened]))
+    expect(await cleared).toBe(true)
+    expect([world.monitoring, world.queue.length, world.disk.has(MARK)]).toEqual([registered, 0, false])
+    expect(ownerOnDisk()).toMatchObject({ serverId: registered ? 'hub-b' : null })
+    // Handed over by native code only now: still not hub-b's.
+    expect(await runtime.keepFixes([fix(START + 5)])).toBe(true)
+    expect(timesOfB()).not.toContain(START + 5)
+  })
+
+  it('native code gives its positions up neither at the sign-out nor at the takeover: they are dropped, later ones kept', async () => {
+    const { signOut } = await freshPhone()
+    world.failDrain = true
+    expect(await signOut('hub-a')).toBe(false)
+    world.scope = 'hub-b'
+    const next = await freshPhone()
+    await settle(next.runtime.onForeground('hub-b'))
+    expect(world.monitoring).toBe(true)
+    expect(world.queue).toHaveLength(1)
+
+    const wake = await freshPhone()
+    const later = Date.now()
+    expect(await wake.runtime.keepFixes([fix(START - 5), fix(later)])).toBe(true)
+    expect(timesOfB()).not.toContain(START - 5)
+    expect(timesOfB()).toContain(later)
+    // The takeover did happen: there is nothing left to stop for hub-a.
+    await vi.advanceTimersByTimeAsync(10)
+    expect(world.disk.has(MARK)).toBe(false)
+  })
+
+  it('a change of hub without a sign-out: what ran for the hub before is stopped and its queue emptied', async () => {
+    world.scope = 'hub-b'
+    const { runtime, store } = await freshPhone()
+    await store.loadPersonalDeviceSettings('hub-b')
+    await runtime.syncBackgroundDelivery()
+    // hub-b's places could not be read, so none are watched: hub-a's are not left in their stead.
+    expect([world.monitoring, world.regions, world.queue.length]).toEqual([true, false, 0])
+    expect(ownerOnDisk()).toEqual({ serverId: 'hub-b', since: Date.now() })
+  })
+
+  it('another hub is loaded but never took over: the stop is still owed, and done when it can be', async () => {
+    world.disk.delete(`${PREFIX}@hub-b`)
+    const { signOut } = await freshPhone()
+    world.failDrain = true
+    await signOut('hub-a')
+    world.scope = 'hub-b'
+    await settle((await freshPhone()).runtime.onForeground('hub-b'))
+    expect(world.disk.get(MARK)).toContain('"delivery":true')
+    world.monitoring = true
+    world.failDrain = false
+    await settle((await freshPhone()).runtime.onForeground('hub-b'))
+    expect([world.monitoring, world.queue.length, world.disk.has(MARK)]).toEqual([false, 0, false])
+  })
+
+  it.each([
+    ['', () => undefined],
+    [', also after a build that did not note whose it is', () => void world.disk.delete(OWNER)],
+  ])('an ordinary restart on the same hub loses no position%s', async (_name, before) => {
+    before()
+    const { runtime, store } = await freshPhone()
+    await store.loadPersonalDeviceSettings('hub-a')
+    await runtime.syncBackgroundDelivery()
+    expect(world.queue).toHaveLength(1)
+    expect(await runtime.keepFixes([fix(START - 5)])).toBe(true)
+    expect(JSON.parse(world.disk.get(TRAIL_A) ?? 'null')).toMatchObject({ fixes: [{ fixAt: START - 5 }] })
+    expect(ownerOnDisk()).toMatchObject({ serverId: 'hub-a' })
+  })
+
+  it('a position that belongs to nobody is not given to the hub in use', async () => {
+    const { runtime, signOut } = await freshPhone()
+    await signOut('hub-a')
+    world.scope = 'hub-b'
+    expect(await runtime.keepFixes([fix(START + 1)])).toBe(true)
+    expect(timesOfB()).not.toContain(START + 1)
+  })
+
+  it('while the phone cannot say whose it is, the position waits', async () => {
+    const { runtime } = await freshPhone()
+    world.failGetOf = OWNER
+    expect(await runtime.keepFixes([fix(START)])).toBe(false)
+    world.failGetOf = null
+    expect(await runtime.keepFixes([fix(START + 1)])).toBe(true)
+    expect(JSON.parse(world.disk.get(TRAIL_A) ?? 'null')).toMatchObject({ fixes: [{ fixAt: START }, { fixAt: START + 1 }] })
+  })
+
+  it('nothing starts for a hub that cannot be noted as the owner', async () => {
+    const { runtime, store, signOut } = await freshPhone()
+    await signOut('hub-a')
+    await store.loadPersonalDeviceSettings('hub-b')
+    world.failSetOf = OWNER
+    expect(await runtime.syncBackgroundDelivery()).toBe('stopped')
+    expect(world.monitoring).toBe(false)
+  })
+
+  it('places read for one hub are not watched for the next', async () => {
+    vi.resetModules()
+    const { lineUpDelivery } = await import('../delivery-sync.js')
+    let serverId = 'hub-a'
+    const places = async () => {
+      serverId = 'hub-b'
+      return [{ id: 'place-of-a', latitude: 10, longitude: 20, radiusM: 150 }]
+    }
+    await lineUpDelivery(async () => ({ serverId, updates: true, regions: true }), places)
+    expect(world.watched).toEqual([])
   })
 })

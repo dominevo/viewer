@@ -26,8 +26,9 @@ import { toPersonalFix, type RawFix } from './fix.js'
 import { holdFixes, takeHeldFixes } from './held-fixes.js'
 import { createPersonalDeviceHubApi, REPORT_DEADLINE_MS, type HubPlace, type PersonalDeviceHubApi } from './hub-calls.js'
 import { readLocationSnapshot } from './location-permission.js'
-import { planBackgroundDelivery, resolveBackgroundLocation, type DeliveryPlan } from './background-location.js'
-import { lineUpDelivery, type DeliveryState } from './delivery-sync.js'
+import { planBackgroundDelivery, resolveBackgroundLocation } from './background-location.js'
+import { deliveredSince } from './delivery-owner.js'
+import { lineUpDelivery, type DeliveryState, type HubDeliveryPlan } from './delivery-sync.js'
 import { createEnvelopeRecord } from './envelope-proof.js'
 import { personalDeviceSupported } from './native.js'
 import { positionAccessOf } from './position-access.js'
@@ -200,11 +201,21 @@ async function hubOfWake(): Promise<string | null> {
   return (await loadPersonalDeviceSettings(serverId)) === null ? null : serverId
 }
 
+/** From when on the delivered positions are this hub's (`delivery-owner.ts`); null = the phone could not say. */
+async function ownDeliverySince(serverId: string): Promise<number | null> {
+  try {
+    return await deliveredSince(serverId)
+  } catch (error: unknown) {
+    log.warn('personal-device', 'not known for which hub the position was taken: it is held', { error: errorText(error) })
+    return null
+  }
+}
+
 /**
  * Write the positions to the trail of the hub they belong to, before any attempt to send. `true` = done with them:
- * on disk, or not wanted (reporting off or paused, not a position). `false` = the caller keeps its own copy: not
- * written, or not known whether they are wanted. After a sign-out nothing is wanted; an EXPIRED session keeps the
- * settings, so the positions go on being kept for the same person.
+ * on disk, or not wanted (reporting off or paused, not a position, taken for another hub or for nobody). `false` =
+ * the caller keeps its own copy: not written, or not known whether they are wanted. After a sign-out nothing is
+ * wanted; an EXPIRED session keeps the settings, so the positions go on being kept for the same person.
  *
  * While the settings cannot be read the positions are also held in memory (`held-fixes.ts`), because a live one has no
  * other copy, and are added by the next call that can read them. A process the OS ends before that still loses them.
@@ -214,9 +225,10 @@ export async function keepFixes(raw: readonly RawFix[]): Promise<boolean> {
   if (serverId === null) return false
   const epoch = settingsEpoch(serverId)
   const settings = await loadPersonalDeviceSettings(serverId)
+  const since = await ownDeliverySince(serverId)
   // The person signed out meanwhile: their positions are not the next one's.
   if (settingsEpoch(serverId) !== epoch) return true
-  if (settings === null) {
+  if (settings === null || since === null) {
     holdFixes({ serverId, epoch, deviceId: null }, raw)
     return false
   }
@@ -224,7 +236,11 @@ export async function keepFixes(raw: readonly RawFix[]): Promise<boolean> {
   const now = Date.now()
   if (!settings.enabled || !settings.location || settings.deviceId === null || isPaused(settings, now)) return true
   // Held ones were not judged when they arrived: a pause that has ended since still covers those taken during it.
-  const wanted = [...held.filter((fix) => fix.timestamp >= (settings.pausedUntil ?? 0)), ...raw]
+  const arrived = [...held.filter((fix) => fix.timestamp >= (settings.pausedUntil ?? 0)), ...raw]
+  const wanted = arrived.filter((fix) => fix.timestamp >= since)
+  if (wanted.length < arrived.length) {
+    log.info('personal-device', 'positions dropped: they were not taken for this hub', { settingsHub: serverId, count: arrived.length - wanted.length })
+  }
   const fixes = wanted.flatMap((fix) => toPersonalFix(fix, now) ?? [])
   if (fixes.length === 0) return true
   try {
@@ -291,10 +307,10 @@ async function forgetUnwantedTrail(): Promise<void> {
   await forgetTrail(serverId).catch((error: unknown) => log.warn('personal-device', 'unsent positions could not be deleted', { error: errorText(error) }))
 }
 
-async function currentPlan(): Promise<DeliveryPlan | null> {
+async function currentPlan(): Promise<HubDeliveryPlan | null> {
   const snapshot = await readLocationSnapshot()
-  const { settings, loaded } = usePersonalDeviceStore.getState()
-  return loaded ? planBackgroundDelivery(settings, snapshot, Date.now()) : null
+  const { serverId, settings, loaded } = usePersonalDeviceStore.getState()
+  return loaded && serverId !== null ? { ...planBackgroundDelivery(settings, snapshot, Date.now()), serverId } : null
 }
 
 async function hubPlaces(): Promise<readonly HubPlace[] | null> {
