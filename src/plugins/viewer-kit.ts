@@ -382,3 +382,7 @@ export type {
   AiUnavailableReason,
   AiValueResult,
 } from './kit-ai-types.js'
+
+// Host API 28: a surface that has the keyboard keeps keys the desktop window's menu would take (planning#1522).
+export { useKitKeepKeys, type KitKeptKeys } from './kit-keep-keys.js'
+export { KIT_KEEPABLE_KEYS, type KitKeepableKey } from './kit-keep-keys-model.js'

@@ -1,8 +1,8 @@
-# Plugin host API (version 27)
+# Plugin host API (version 28)
 
 The contract between the viewer shell and an addon that ships a React Native app (planning#908).
 A change here that is not backwards compatible raises `HOST_API` (`src/plugins/host-registry.ts`).
-Versions 2 to 19 and 21 to 27 are additive over 1, and 20 renames one field (see its section): the host accepts bundles declaring `hostApi` 1 to 27 and refuses 28 with
+Versions 2 to 19 and 21 to 28 are additive over 1, and 20 renames one field (see its section): the host accepts bundles declaring `hostApi` 1 to 28 and refuses 29 with
 the "update the app" screen; a bundle declaring 10 on a host that only knows 9 is refused the same way. An app
 built for 4 keeps loading on a host at 5. API 4 adds kit exports only (below), no module id; API 5 adds the module id `react-native-webview`.
 
@@ -767,3 +767,29 @@ The full types are exported from the kit (`AiGenerateInput`, `AiLimits`, `AiUnav
 **`openSettings()`** opens the shell's Assistant page, where the person switches the assistant on or off and picks where it works. The page is not offered yet: until it is, the call opens nothing (it writes a diagnostic line and returns), because no route leads to the page and landing the person on a settings list without that row would mislead them. Do not build a flow that depends on the page opening; show the notice for the reason instead.
 
 **Logs.** The shell writes one line per run with the verb, the engine, the outcome, the duration and the lengths. It never writes a prompt, an instruction, an answer or a translated text, and an app must not log them either.
+
+## Host API 28
+
+API 28 adds no module id: it adds the kit exports `useKitKeepKeys` and `KIT_KEEPABLE_KEYS`, for a surface that needs key combinations the desktop window's menu takes (planning#1522). A terminal needs Ctrl+R and Ctrl+W, which reload and close the window on Windows and Linux. Both names are additive: **check the export exists (`typeof kit.useKitKeepKeys === 'function'`)** and do nothing when it does not. An app that also runs on an older host does not need to declare `hostApi: 28`.
+
+```
+useKitKeepKeys(keys: readonly KitKeepableKey[], active: boolean): KitKeptKeys
+
+KitKeptKeys = { supported: boolean; held: readonly KitKeepableKey[] }
+KitKeepableKey = 'ctrl+a' | 'ctrl+c' | 'ctrl+m' | 'ctrl+r' | 'ctrl+v' | 'ctrl+w' | 'ctrl+x' | 'ctrl+y' | 'ctrl+z'
+KIT_KEEPABLE_KEYS: readonly KitKeepableKey[]   // the same list, as a value
+```
+
+**What it does.** While `active` is true the shell keeps its menu off exactly these key presses, and each one reaches the page as an ordinary key event (inside a frame, the frame's document gets it). The hook swallows nothing and adds no key handler. `keys` may be a new array every render; a value outside the list is ignored.
+
+**`active` is the surface's own focus.** Pass `true` only while the surface has the keyboard. A terminal drawn in a frame reports the `focus` and `blur` of its own window to the app, and the app passes that. The keys are held only while all of this is true: the caller is mounted, `active` is true, the app's frame is the one on screen and the application is in the foreground (`useKitFrameActive`). They are given back when `active` goes false, on unmount, when the app's frame is hidden while still mounted (a kept frame, another app in front), when the application leaves the foreground, and when the bundle crashes (its tree is unmounted). An app that is not on screen cannot hold a key: a hidden frame declares nothing, whatever it passes.
+
+**Several callers.** The shell holds one list for the page. The kit declares the union of every live caller, and a caller that stops takes only its own keys with it: two terminals, or two apps, do not release each other.
+
+**The answer.** `supported` is true in a desktop shell that can keep keys (bridge API 4) and false on a phone, in a plain browser and in an older desktop shell, where the hook is a no-op that calls nothing. `held` is the caller's keys the shell said it holds: empty until the shell answers, while not held, and when the shell refuses. On macOS the shell accepts none, so `supported` is true and `held` stays empty: the menu takes Cmd shortcuts there, never Ctrl plus a letter, so the keys reach the terminal anyway. `supported: false` is not a failure to show the person: in a plain browser the browser keeps its own shortcuts, and nothing the page does changes that.
+
+**The shell lets go by itself** when the window loses the keyboard, navigates, reloads or crashes. The kit declares again when the top window gets the keyboard back. When the keyboard returns straight into a frame, the top window is not told: the frame's own `focus` report, passed as `active`, is what declares again, which is one more reason to drive `active` from the surface.
+
+**What always stays with the shell.** Only Ctrl plus one letter, with no other modifier, can be held, and Ctrl+Q (quit) is not offered by the kit at all. Alt+F4, Ctrl+Shift+R, F11, every Cmd shortcut on macOS, the window's close button and a menu item chosen by mouse always work, whatever an app holds. Key handling inside the page is untouched, because a held key is delivered, never swallowed.
+
+**Where it does not reach.** A web app the shell shows in a framed view has no bridge, so it cannot hold keys; this hook is for a bundle that runs in the shell's own page.
