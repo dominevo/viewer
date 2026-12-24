@@ -33,20 +33,23 @@ final class ContentCoordinatorTests: XCTestCase {
     let delivery: String?
     let clipped: Bool?
     let ms: Int?
+    var source: String?
   }
 
-  private func make() -> (ContentCoordinator, Transport, Clock, () -> [Line], () -> Int) {
+  private let slot = PushSlot.hub(key: "a")
+
+  private func make(cache: NotificationContentCache? = nil) -> (ContentCoordinator, Transport, Clock, () -> [Line], () -> Int) {
     let transport = Transport()
     let clock = Clock()
     var lines: [Line] = []
     var changes = 0
     let coordinator = ContentCoordinator(
-      transport: transport,
+      transport: transport, cache: cache,
       log: { message, fields in
         lines.append(
           Line(
             message: message, reason: fields["reason"] as? String, delivery: fields["delivery"] as? String,
-            clipped: fields["clipped"] as? Bool, ms: fields["ms"] as? Int))
+            clipped: fields["clipped"] as? Bool, ms: fields["ms"] as? Int, source: fields["source"] as? String))
       },
       now: { clock.time }, onMain: { $0() })
     coordinator.onChange = { changes += 1 }
@@ -61,7 +64,7 @@ final class ContentCoordinatorTests: XCTestCase {
   func testAnAnswerIsDrawnOnlyOnceItArrivedAndNothingBefore() throws {
     let (coordinator, transport, _, lines, changes) = make()
     XCTAssertEqual(coordinator.display, .none)
-    coordinator.start(path: path, credentials: credentials, supported: true)
+    coordinator.start(path: path, slot: slot, credentials: credentials, supported: true)
     XCTAssertEqual(coordinator.display, .loading)
     XCTAssertEqual(transport.requests.count, 1)
     XCTAssertTrue(transport.requests[0].url?.path.hasSuffix("/content/\(ref)") == true)
@@ -75,18 +78,18 @@ final class ContentCoordinatorTests: XCTestCase {
 
   func testTheShownOutcomeIsOneLineWithTheClippedFlagAndTheTime() throws {
     let (coordinator, transport, clock, lines, _) = make()
-    coordinator.start(path: path, credentials: credentials, supported: true)
+    coordinator.start(path: path, slot: slot, credentials: credentials, supported: true)
     clock.advance(ms: 180)
     transport.answer(0, 200, try body())
     clock.advance(ms: 20)
     coordinator.drawn(clipped: true)
     coordinator.drawn(clipped: true)
-    XCTAssertEqual(lines(), [Line(message: "content shown", reason: nil, delivery: ref, clipped: true, ms: 200)])
+    XCTAssertEqual(lines(), [Line(message: "content shown", reason: nil, delivery: ref, clipped: true, ms: 200, source: "hub")])
   }
 
   func testAChangedClippedFlagIsLoggedOnceWhenItChanges() throws {
     let (coordinator, transport, clock, lines, _) = make()
-    coordinator.start(path: path, credentials: credentials, supported: true)
+    coordinator.start(path: path, slot: slot, credentials: credentials, supported: true)
     transport.answer(0, 200, try body())
     coordinator.drawn(clipped: false)
     coordinator.drawn(clipped: false)
@@ -97,7 +100,7 @@ final class ContentCoordinatorTests: XCTestCase {
     XCTAssertEqual(
       lines().map { [$0.message, "\($0.clipped ?? false)"] },
       [["content shown", "false"], ["content resized", "true"], ["content resized", "false"]])
-    coordinator.start(path: path, credentials: credentials, supported: true)
+    coordinator.start(path: path, slot: slot, credentials: credentials, supported: true)
     transport.answer(1, 200, try body())
     coordinator.drawn(clipped: false)
     XCTAssertEqual(lines().last?.message, "content shown", "a new read reports afresh")
@@ -105,7 +108,7 @@ final class ContentCoordinatorTests: XCTestCase {
 
   func testDrawnBeforeTheAnswerOrAfterAReplacementLogsNothing() throws {
     let (coordinator, transport, _, lines, _) = make()
-    coordinator.start(path: path, credentials: credentials, supported: true)
+    coordinator.start(path: path, slot: slot, credentials: credentials, supported: true)
     coordinator.drawn(clipped: false)
     transport.answer(0, 200, try body())
     coordinator.replaced()
@@ -113,11 +116,75 @@ final class ContentCoordinatorTests: XCTestCase {
     XCTAssertTrue(lines().isEmpty)
   }
 
+  // MARK: the kept file
+
+  private func cache() -> NotificationContentCache {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent("cc-\(UUID().uuidString)", isDirectory: true)
+    addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+    return NotificationContentCache(directory: url)
+  }
+
+  func testAKeptFileIsDrawnAtOnceWithoutARequestOrACredential() throws {
+    let cache = cache()
+    cache.write(try body(), slot: slot, path: path)
+    for credentials in [credentials, nil] {
+      let (coordinator, transport, clock, lines, changes) = make(cache: cache)
+      coordinator.start(path: path, slot: slot, credentials: credentials, supported: true)
+      XCTAssertEqual(coordinator.display, .shown(try content()))
+      XCTAssertEqual(changes(), 1)
+      XCTAssertTrue(transport.requests.isEmpty)
+      clock.advance(ms: 7)
+      coordinator.drawn(clipped: false)
+      XCTAssertEqual(
+        lines(), [Line(message: "content shown", reason: nil, delivery: ref, clipped: false, ms: 7, source: "file")])
+    }
+  }
+
+  func testAnotherHubsFileIsNotDrawn() throws {
+    let cache = cache()
+    cache.write(try body(), slot: PushSlot.hub(key: "b"), path: path)
+    let (coordinator, transport, _, _, _) = make(cache: cache)
+    coordinator.start(path: path, slot: slot, credentials: credentials, supported: true)
+    XCTAssertEqual(coordinator.display, .loading)
+    XCTAssertEqual(transport.requests.count, 1)
+  }
+
+  func testWithoutAFileTheHubsAnswerIsDrawnAndKeptForTheNextOpening() throws {
+    let cache = cache()
+    let (coordinator, transport, _, lines, _) = make(cache: cache)
+    coordinator.start(path: path, slot: slot, credentials: credentials, supported: true)
+    transport.answer(0, 200, try body())
+    coordinator.drawn(clipped: false)
+    XCTAssertEqual(lines().last?.source, "hub")
+    coordinator.start(path: path, slot: slot, credentials: credentials, supported: true)
+    coordinator.drawn(clipped: false)
+    XCTAssertEqual(lines().last?.source, "file")
+    XCTAssertEqual(transport.requests.count, 1)
+  }
+
+  func testARefusalAtTheOpeningKeepsNothing() throws {
+    let cache = cache()
+    let (coordinator, transport, _, _, _) = make(cache: cache)
+    coordinator.start(path: path, slot: slot, credentials: credentials, supported: true)
+    transport.answer(0, 404, try body())
+    XCTAssertEqual(coordinator.display, .none)
+    XCTAssertNil(cache.read(slot: slot, path: path))
+  }
+
+  func testABuildThatCannotDrawTheAreaDoesNotDrawTheFileEither() throws {
+    let cache = cache()
+    cache.write(try body(), slot: slot, path: path)
+    let (coordinator, _, _, lines, _) = make(cache: cache)
+    coordinator.start(path: path, slot: slot, credentials: credentials, supported: false)
+    XCTAssertEqual(coordinator.display, .none)
+    XCTAssertEqual(lines().map(\.reason), ["unsupported-os"])
+  }
+
   // MARK: late and replaced
 
   func testAnAnswerForAReplacedNotificationIsNeverDrawn() throws {
     let (coordinator, transport, _, lines, changes) = make()
-    coordinator.start(path: path, credentials: credentials, supported: true)
+    coordinator.start(path: path, slot: slot, credentials: credentials, supported: true)
     coordinator.replaced()
     XCTAssertEqual(coordinator.display, .none)
     transport.answer(0, 200, try body())
@@ -128,8 +195,8 @@ final class ContentCoordinatorTests: XCTestCase {
 
   func testTheEarlierNotificationsLateAnswerNeverReplacesTheCurrentOne() throws {
     let (coordinator, transport, _, lines, _) = make()
-    coordinator.start(path: path, credentials: credentials, supported: true)
-    coordinator.start(path: path, credentials: credentials, supported: true)
+    coordinator.start(path: path, slot: slot, credentials: credentials, supported: true)
+    coordinator.start(path: path, slot: slot, credentials: credentials, supported: true)
     XCTAssertEqual(transport.requests.count, 2)
     transport.answer(1, 200, try body())
     XCTAssertEqual(coordinator.display, .shown(try content()))
@@ -140,8 +207,8 @@ final class ContentCoordinatorTests: XCTestCase {
 
   func testTheEarlierAnswerArrivingFirstIsDroppedToo() throws {
     let (coordinator, transport, _, _, _) = make()
-    coordinator.start(path: path, credentials: credentials, supported: true)
-    coordinator.start(path: nil, credentials: credentials, supported: true)
+    coordinator.start(path: path, slot: slot, credentials: credentials, supported: true)
+    coordinator.start(path: nil, slot: slot, credentials: credentials, supported: true)
     XCTAssertEqual(coordinator.display, .none)
     transport.answer(0, 200, try body())
     XCTAssertEqual(coordinator.display, .none, "the second notification carries no content")
@@ -149,7 +216,7 @@ final class ContentCoordinatorTests: XCTestCase {
 
   func testReplacedAfterShownReleasesTheArea() throws {
     let (coordinator, transport, _, _, _) = make()
-    coordinator.start(path: path, credentials: credentials, supported: true)
+    coordinator.start(path: path, slot: slot, credentials: credentials, supported: true)
     transport.answer(0, 200, try body())
     coordinator.replaced()
     XCTAssertEqual(coordinator.display, .none)
@@ -159,8 +226,8 @@ final class ContentCoordinatorTests: XCTestCase {
 
   func testAPushWithoutAReferenceAsksNothingAndLogsNothing() {
     let (coordinator, transport, _, lines, changes) = make()
-    coordinator.start(path: nil, credentials: credentials, supported: true)
-    coordinator.start(path: nil, credentials: nil, supported: false)
+    coordinator.start(path: nil, slot: slot, credentials: credentials, supported: true)
+    coordinator.start(path: nil, slot: slot, credentials: nil, supported: false)
     XCTAssertEqual(coordinator.display, .none)
     XCTAssertTrue(transport.requests.isEmpty)
     XCTAssertTrue(lines().isEmpty)
@@ -179,7 +246,7 @@ final class ContentCoordinatorTests: XCTestCase {
     ]
     for (status, payload, reason) in cases {
       let (coordinator, transport, clock, lines, changes) = make()
-      coordinator.start(path: path, credentials: credentials, supported: true)
+      coordinator.start(path: path, slot: slot, credentials: credentials, supported: true)
       clock.advance(ms: 40)
       transport.answer(0, status, payload)
       XCTAssertEqual(coordinator.display, .none, "\(String(describing: status)) \(reason)")
@@ -192,7 +259,7 @@ final class ContentCoordinatorTests: XCTestCase {
 
   func testNoCredentialAsksNothingAndSaysSo() {
     let (coordinator, transport, _, lines, _) = make()
-    coordinator.start(path: path, credentials: nil, supported: true)
+    coordinator.start(path: path, slot: slot, credentials: nil, supported: true)
     XCTAssertEqual(coordinator.display, .none)
     XCTAssertTrue(transport.requests.isEmpty)
     XCTAssertEqual(lines(), [Line(message: "content unavailable", reason: "no-credentials", delivery: ref, clipped: nil, ms: 0)])
@@ -201,7 +268,7 @@ final class ContentCoordinatorTests: XCTestCase {
   func testAnInsecureEndpointIsRefusedWithoutARequest() {
     let (coordinator, transport, _, lines, _) = make()
     let insecure = ApiCredentials(endpoint: URL(string: "http://hub.example.com")!, token: "T", expiresAt: nil)
-    coordinator.start(path: path, credentials: insecure, supported: true)
+    coordinator.start(path: path, slot: slot, credentials: insecure, supported: true)
     XCTAssertEqual(coordinator.display, .none)
     XCTAssertTrue(transport.requests.isEmpty)
     XCTAssertEqual(lines().map(\.reason), ["unavailable"])
@@ -209,7 +276,7 @@ final class ContentCoordinatorTests: XCTestCase {
 
   func testABuildThatCannotDrawTheAreaNeverAsksForIt() {
     let (coordinator, transport, _, lines, _) = make()
-    coordinator.start(path: path, credentials: credentials, supported: false)
+    coordinator.start(path: path, slot: slot, credentials: credentials, supported: false)
     XCTAssertEqual(coordinator.display, .none)
     XCTAssertTrue(transport.requests.isEmpty)
     XCTAssertEqual(lines(), [Line(message: "content unavailable", reason: "unsupported-os", delivery: ref, clipped: nil, ms: 0)])
@@ -218,7 +285,7 @@ final class ContentCoordinatorTests: XCTestCase {
   func testAUnauthorizedAnswerIsReportedOnceToTheCredentialHandler() throws {
     let (coordinator, transport, _, _, _) = make()
     var refused = 0
-    coordinator.start(path: path, credentials: credentials, supported: true, onCredentialRefused: { _, _ in refused += 1 })
+    coordinator.start(path: path, slot: slot, credentials: credentials, supported: true, onCredentialRefused: { _, _ in refused += 1 })
     transport.answer(0, 401, Data(#"{"reason":"revoked"}"#.utf8))
     XCTAssertEqual(refused, 1)
     XCTAssertEqual(coordinator.display, .none)
@@ -226,7 +293,7 @@ final class ContentCoordinatorTests: XCTestCase {
 
   func testALogLineNeverCarriesTheHostTheTokenOrTheAnswersWords() throws {
     let (coordinator, transport, _, lines, _) = make()
-    coordinator.start(path: path, credentials: credentials, supported: true)
+    coordinator.start(path: path, slot: slot, credentials: credentials, supported: true)
     transport.answer(0, 500, Data("Meeting with Family at 10.0.0.5".utf8))
     let text = lines().map { "\($0)" }.joined()
     for forbidden in ["hub.example.com", "DEVICE-TOKEN", "Meeting", "Family", "10.0.0.5"] {

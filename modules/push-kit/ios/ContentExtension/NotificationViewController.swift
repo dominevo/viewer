@@ -176,7 +176,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     contentHeight = contentSlot.heightAnchor.constraint(equalToConstant: 0)
     contentHeight?.isActive = true
     let contentRead = ContentCoordinator(
-      transport: URLSessionControlsTransport(), log: { [log] message, fields in log.info(message, fields) })
+      transport: URLSessionControlsTransport(), cache: NotificationContentCache(appGroup: (try? PushKitConfig.load())?.appGroup),
+      log: { [log] message, fields in log.info(message, fields) })
     contentRead.onChange = { [weak self] in self?.contentChanged() }
     self.contentRead = contentRead
     askSlot.translatesAutoresizingMaskIntoConstraints = false
@@ -463,7 +464,9 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     reservationTimer = timer
     DispatchQueue.main.asyncAfter(deadline: .now() + ContentSizing.reservationTimeout + 0.05, execute: timer)
     let prefetcher = MediaPrefetcher(appGroup: config?.appGroup, credentials: hubCredentials, onCredentialRefused: onCredentialRefused, log: log)
-    prefetcher.prune(protected: Set(items.map(MediaCache.fileName(for:))))
+    // The content kept for this notification is about to be read: an old notification opened late still draws from it.
+    let keptContent = contentPath.flatMap { NotificationContentCache.fileName(slot: slot, path: $0) }
+    prefetcher.prune(protected: Set(items.map(MediaCache.fileName(for:)) + [keptContent].compactMap { $0 }))
     var preloaded: [String: URL] = [:]
     if let attachment, let tile = Self.tile(of: attachment.kind, in: model) { preloaded[tile] = attachment.url }
     let session = MediaSession(model: model, preloaded: preloaded, prefetcher: prefetcher, log: log)
@@ -486,12 +489,14 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     // The chips are listed here, at expand, with the device credential (no pass). The live exchange of a push without
     // a controls reference still starts here; with one, it waits for the live pane.
     // The review set is read next to the media, never ahead of it: the first picture does not wait for it.
-    // The content area is read next to the media as well; a push without one, or an iOS that cannot draw it, is untouched.
-    var drawable = false
-    if #available(iOS 16.0, *) { drawable = true }
-    contentRead?.start(path: contentPath, credentials: hubCredentials, supported: drawable, onCredentialRefused: onCredentialRefused)
     // Answers an earlier notification could not send go now, whatever this one shows.
     askRead?.flushAll()
+    // The content area is drawn here when the service extension kept it, and read next to the media when it did not; a
+    // push without one, or an iOS that cannot draw it, is untouched.
+    var drawable = false
+    if #available(iOS 16.0, *) { drawable = true }
+    contentRead?.start(
+      path: contentPath, slot: slot, credentials: hubCredentials, supported: drawable, onCredentialRefused: onCredentialRefused)
     if let path = reviewPath { review?.start(path: path, credentials: hubCredentials, onCredentialRefused: onCredentialRefused) }
     if let path = controlsPath {
       controls?.start(path: path, credentials: hubCredentials, onCredentialRefused: onCredentialRefused)

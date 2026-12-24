@@ -1,0 +1,203 @@
+import XCTest
+
+@testable import PushKitCore
+
+/// The content area read when the push arrives and kept for the opening (planning#1502): what is stored, under which name,
+/// what a refusal leaves behind, and that the delivery never waits.
+final class NotificationContentPrefetchTests: XCTestCase {
+  private let ref = "dlv_AbCdEfGhIjKlMnOpQrStUv"
+  private lazy var path = "content/\(ref)"
+  private let mine = PushSlot.hub(key: "a")
+  private let other = PushSlot.hub(key: "b")
+  private let credentials = ApiCredentials(endpoint: URL(string: "https://hub.example.com")!, token: "DEVICE-TOKEN", expiresAt: nil)
+  private var directory: URL!
+
+  override func setUp() {
+    directory = FileManager.default.temporaryDirectory.appendingPathComponent("content-\(UUID().uuidString)", isDirectory: true)
+  }
+
+  override func tearDown() { try? FileManager.default.removeItem(at: directory) }
+
+  private func body() throws -> Data { try Fixtures.data("content/calendar-timed.json") }
+  private func content(_ data: Data) throws -> NotificationContent { try NotificationContentWire.decode(data).get() }
+  private func files() -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []).sorted() }
+  private func url(_ slot: PushSlot, _ path: String) throws -> URL {
+    directory.appendingPathComponent(try XCTUnwrap(NotificationContentCache.fileName(slot: slot, path: path)))
+  }
+
+  private final class Stub: CameraControls.Transport {
+    let answer: LiveGrant.Response?
+    private(set) var requests: [URLRequest] = []
+    private(set) var pending: ((LiveGrant.Response) -> Void)?
+    init(_ answer: LiveGrant.Response?) { self.answer = answer }
+    func send(_ request: URLRequest, completion: @escaping (LiveGrant.Response) -> Void) {
+      requests.append(request)
+      if let answer { completion(answer) } else { pending = completion }
+    }
+  }
+
+  /// One prefetch against `transport`, waited for.
+  private func prefetch(
+    _ transport: Stub, credentials: ApiCredentials?, elapsed: TimeInterval = 1, bound: TimeInterval = 4
+  ) -> NotificationContentPrefetch.Report? {
+    let done = expectation(description: "reported once")
+    var got: NotificationContentPrefetch.Report?
+    NotificationContentPrefetch.start(
+      path: path, slot: mine, credentials: credentials, elapsed: elapsed, transport: transport,
+      cache: NotificationContentCache(directory: directory), bound: bound
+    ) {
+      got = $0
+      done.fulfill()
+    }
+    wait(for: [done], timeout: 5)
+    return got
+  }
+
+  // MARK: the file
+
+  func testTheHubsOwnBytesAreKeptAndReadBack() throws {
+    let cache = NotificationContentCache(directory: directory)
+    XCTAssertNil(cache.read(slot: mine, path: path))
+    XCTAssertTrue(cache.write(try body(), slot: mine, path: path))
+    XCTAssertEqual(try Data(contentsOf: url(mine, path)), try body())
+    XCTAssertEqual(cache.read(slot: mine, path: path), try content(body()))
+  }
+
+  func testTheSameDeliveryReferenceOfTwoHubsIsTwoContents() throws {
+    let cache = NotificationContentCache(directory: directory)
+    let theirs = try Fixtures.data("content/paged-two-lists.json")
+    cache.write(try body(), slot: mine, path: path)
+    XCTAssertNil(cache.read(slot: other, path: path), "a hub never draws another hub's content")
+    cache.write(theirs, slot: other, path: path)
+    XCTAssertEqual(cache.read(slot: mine, path: path), try content(body()))
+    XCTAssertEqual(cache.read(slot: other, path: path), try content(theirs))
+  }
+
+  func testTheNameTellsNeitherTheHubNorTheDeliveryAndOnlyAContentReferenceHasOne() throws {
+    let name = try XCTUnwrap(NotificationContentCache.fileName(slot: mine, path: path))
+    XCTAssertFalse(name.contains(ref) || name.contains(mine.id))
+    for wrong in ["controls/\(ref)", "content/\(ref)/answers", "content/../x", ref] {
+      XCTAssertNil(NotificationContentCache.fileName(slot: mine, path: wrong), wrong)
+      XCTAssertFalse(NotificationContentCache(directory: directory).write(try body(), slot: mine, path: wrong), wrong)
+    }
+    XCTAssertEqual(files(), [])
+  }
+
+  func testAFileTheDecoderRefusesIsRemovedAndIsAMiss() throws {
+    let cache = NotificationContentCache(directory: directory)
+    let half = try body().prefix(200)
+    for bad in [Data(half), Data(), Data(#"{"v":99}"#.utf8), Data(count: NotificationContentLimits.maxBytes + 1)] {
+      cache.write(try body(), slot: mine, path: path)
+      try bad.write(to: url(mine, path))
+      XCTAssertNil(cache.read(slot: mine, path: path))
+      XCTAssertEqual(files(), [], "\(bad.count) bytes")
+    }
+  }
+
+  func testOnlyADrawableAnswerUnderTheCapIsWritten() throws {
+    let cache = NotificationContentCache(directory: directory)
+    // Valid JSON of a drawable content, over the cap only because of its trailing spaces.
+    let padded = try body() + Data(repeating: 0x20, count: NotificationContentLimits.maxBytes)
+    for bad in [Data("no".utf8), Data(#"{"v":1}"#.utf8), padded] {
+      XCTAssertFalse(cache.write(bad, slot: mine, path: path))
+    }
+    XCTAssertEqual(files(), [])
+  }
+
+  // MARK: the bounds
+
+  func testTheContentsAreBoundedByLastUse() throws {
+    var clock = Date(timeIntervalSince1970: 2_000_000)
+    let cache = NotificationContentCache(directory: directory, now: { clock })
+    let paths = (0...NotificationContentCache.maxFiles).map { "content/dlv_\(String(format: "%022d", $0))" }
+    for (index, each) in paths.dropLast().enumerated() {
+      XCTAssertTrue(cache.write(try body(), slot: mine, path: each))
+      try FileManager.default.setAttributes([.modificationDate: clock.addingTimeInterval(Double(index) - 1000)], ofItemAtPath: url(mine, each).path)
+    }
+    let foreign = directory.appendingPathComponent("controls-x.json")
+    try Data("{}".utf8).write(to: foreign)
+    XCTAssertNotNil(cache.read(slot: mine, path: paths[0]), "an opening marks it as just used")
+    clock = clock.addingTimeInterval(1)
+    cache.write(try body(), slot: mine, path: paths[NotificationContentCache.maxFiles])
+    XCTAssertEqual(files().filter { $0.hasPrefix("content-") }.count, NotificationContentCache.maxFiles)
+    XCTAssertNil(cache.read(slot: mine, path: paths[1]), "the least recently used went")
+    XCTAssertNotNil(cache.read(slot: mine, path: paths[0]))
+    XCTAssertNotNil(cache.read(slot: mine, path: paths[NotificationContentCache.maxFiles]))
+    XCTAssertTrue(FileManager.default.fileExists(atPath: foreign.path), "another cache's files are not its own")
+  }
+
+  func testAContentNobodyOpenedForADayGoesWithTheNextWrite() throws {
+    let start = Date(timeIntervalSince1970: 2_000_000)
+    let cache = NotificationContentCache(directory: directory, now: { start })
+    let later = "content/dlv_\(String(repeating: "Z", count: 22))"
+    cache.write(try body(), slot: mine, path: path)
+    try FileManager.default.setAttributes([.modificationDate: start.addingTimeInterval(-MediaCache.maxAge - 1)], ofItemAtPath: url(mine, path).path)
+    cache.write(try body(), slot: mine, path: later)
+    XCTAssertEqual(files(), [try url(mine, later).lastPathComponent])
+  }
+
+  // MARK: the read when the push arrives
+
+  func testAnAnswerIsStoredAndReportedByItsShape() throws {
+    let stub = Stub(LiveGrant.Response(status: 200, body: try body()))
+    let report = prefetch(stub, credentials: credentials)
+    XCTAssertEqual(report?.outcome, "stored")
+    XCTAssertEqual(report?.bytes, try body().count)
+    XCTAssertEqual(stub.requests.map(\.httpMethod), ["GET"])
+    XCTAssertTrue(stub.requests[0].url?.path.hasSuffix("/content/\(ref)") == true)
+    XCTAssertEqual(NotificationContentCache(directory: directory).read(slot: mine, path: path), try content(body()))
+    XCTAssertFalse(String(decoding: try Data(contentsOf: url(mine, path)), as: UTF8.self).contains("DEVICE-TOKEN"))
+  }
+
+  func testARefusalStoresNothingAndKeepsItsWord() throws {
+    let cases: [(Int?, Data, String)] = [
+      (404, Data(#"{"reason":"unknown"}"#.utf8), "gone"), (404, Data(#"{"reason":"expired"}"#.utf8), "gone"),
+      // A refusal is never stored, whatever its body holds.
+      (404, try body(), "gone"), (500, try body(), "unavailable"), (401, Data(), "unauthorized"), (403, Data(), "no-access"),
+      (405, Data(), "unsupported-hub"), (nil, Data(), "unavailable"), (200, Data("no".utf8), "not-json"),
+      (200, Data(count: NotificationContentLimits.maxBytes + 1), "too-large"),
+    ]
+    for (status, answer, word) in cases {
+      XCTAssertEqual(prefetch(Stub(LiveGrant.Response(status: status, body: answer)), credentials: credentials)?.outcome, word)
+      XCTAssertEqual(files(), [], word)
+    }
+  }
+
+  func testNoCredentialOrNoTimeLeftAsksNothing() {
+    let stub = Stub(nil)
+    XCTAssertEqual(prefetch(stub, credentials: nil)?.outcome, "no-credentials")
+    XCTAssertEqual(prefetch(stub, credentials: credentials, elapsed: 20)?.outcome, "no-time-left")
+    XCTAssertTrue(stub.requests.isEmpty)
+  }
+
+  func testAnAnswerPastTheBoundIsDropped() throws {
+    let stub = Stub(nil)
+    XCTAssertEqual(prefetch(stub, credentials: credentials, bound: 0.05)?.outcome, "timeout")
+    // The expectation would fail on a second report.
+    stub.pending?(LiveGrant.Response(status: 200, body: try body()))
+    XCTAssertEqual(files(), [])
+  }
+
+  /// The transport holds its caller, as a stuck connection could: the delivery goes on all the same.
+  func testTheDeliveryNeverWaitsForTheRead() {
+    final class Stuck: CameraControls.Transport {
+      let gate = DispatchSemaphore(value: 0)
+      let left = DispatchSemaphore(value: 0)
+      func send(_ request: URLRequest, completion: @escaping (LiveGrant.Response) -> Void) {
+        _ = gate.wait(timeout: .now() + 2)
+        left.signal()
+      }
+    }
+    let stuck = Stuck()
+    let before = Date()
+    var reported = false
+    NotificationContentPrefetch.start(
+      path: path, slot: mine, credentials: credentials, elapsed: 1, transport: stuck,
+      cache: NotificationContentCache(directory: directory)
+    ) { _ in reported = true }
+    XCTAssertLessThan(Date().timeIntervalSince(before), 1)
+    XCTAssertFalse(reported)
+    stuck.gate.signal()
+    XCTAssertEqual(stuck.left.wait(timeout: .now() + 3), .success)
+  }
+}

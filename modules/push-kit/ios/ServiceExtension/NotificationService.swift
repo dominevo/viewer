@@ -103,6 +103,7 @@ final class NotificationService: UNNotificationServiceExtension {
         }, log: log)
     }
     content.userInfo[PushKitUserInfo.slot] = slot.id
+    startContentPrefetch(payload, config: config, slot: slot, credentials: hubCredentials, started: started)
     log.info(LogRedaction.summary(of: payload))
     if payload.droppedActionCount > 0 {
       log.warning("actions with an unknown type were dropped", ["count": payload.droppedActionCount])
@@ -250,6 +251,31 @@ final class NotificationService: UNNotificationServiceExtension {
     }
   }
 
+  // MARK: content prefetch
+
+  /// The content area of the delivery (`GET content/<dlv>`), kept for the expanded notification to draw at once. It is
+  /// started as soon as the reference is known, runs beside everything below and is never joined: what it does changes
+  /// neither the notification nor when it is delivered. iOS may suspend this process once the notification is delivered;
+  /// a read cut that way leaves no file and no line, and the opening asks the hub.
+  private func startContentPrefetch(
+    _ payload: PushPayload, config: PushKitConfig, slot: PushSlot, credentials: ApiCredentials?, started: Date
+  ) {
+    guard #available(iOS 16.0, *), let path = ContentHandOver.userInfoValue(for: payload) else { return }
+    guard let cache = NotificationContentCache(appGroup: config.appGroup) else {
+      log.info("content prefetch", ["outcome": "no-app-group"])
+      return
+    }
+    let delivery = NotificationContentClient.segments(of: path)?[1] ?? ""
+    NotificationContentPrefetch.start(
+      path: path, slot: slot, credentials: credentials, elapsed: Date().timeIntervalSince(started),
+      transport: URLSessionControlsTransport(), cache: cache
+    ) { [log] report in
+      log.info("content prefetch", ["delivery": delivery, "outcome": report.outcome, "bytes": report.bytes, "ms": report.ms])
+      // The delivery may already have written the log: this line would wait for the next push.
+      log.flush()
+    }
+  }
+
   // MARK: controls preview
 
   /// The linked-device chips of the delivery (`GET controls/<dlv>`, read-only: nothing is minted, nothing is kept in the
@@ -314,7 +340,7 @@ final class NotificationService: UNNotificationServiceExtension {
     } else if payload.reviewIsMalformed {
       log.warning("review reference refused: not a review/<dlv> path")
     }
-    // And the content reference: the area the app describes is read by the content extension, never here.
+    // And the content reference: the area is drawn by the content extension, from the file of the prefetch or from the hub.
     if let reference = ContentHandOver.userInfoValue(for: payload) {
       content.userInfo[PushKitUserInfo.contentPath] = reference
       log.info("content reference handed over")

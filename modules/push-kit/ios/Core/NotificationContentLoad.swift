@@ -90,9 +90,10 @@ public enum NotificationContentClient {
   }
 
   /// One read. A 401 is the credential and is reported once to `onCredentialRefused`, like every hub call of the extension.
+  /// `store` takes the bytes of an answer that is a content, before `completion`; it never hears of a refusal.
   public static func load(
     path: String, credentials: ApiCredentials, transport: CameraControls.Transport,
-    onCredentialRefused: CredentialRefusedHandler? = nil,
+    onCredentialRefused: CredentialRefusedHandler? = nil, store: ((Data) -> Void)? = nil,
     completion: @escaping (Result<NotificationContent, ContentRefusal>) -> Void
   ) {
     guard let request = request(path: path, credentials: credentials) else { return completion(.failure(.unavailable)) }
@@ -101,7 +102,9 @@ public enum NotificationContentClient {
       if response.status == 401 {
         HubRefusal.of(status: 401, body: response.body).reportRefusal(token: credentials.token, to: onCredentialRefused)
       }
-      completion(outcome(for: response))
+      let result = outcome(for: response)
+      if case .success = result { store?(response.body) }
+      completion(result)
     }
   }
 }
