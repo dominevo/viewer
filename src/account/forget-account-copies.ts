@@ -7,10 +7,10 @@
  * edit wrote that whole document into HIS account: the bookkeeping said it was
  * the version both sides had agreed on.
  *
- * Only what the hub holds is dropped. A namespace that never reached a hub (one
- * that keeps no account settings) lives here alone and is kept. `viewer.app`
- * loses its bookkeeping but keeps its values, which are preferences: the next
- * person's own settings replace them on first contact.
+ * A namespace that never reached a hub (one that keeps no account settings)
+ * lives here alone: `synced` keeps it for its person, who may come back, and
+ * `everything` drops it because somebody else is signing in. Nothing may be left
+ * for him: a namespace his account has no row for is seeded from this device.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { WIDGETS_PREFERENCE_NAMESPACE } from '@dominevo/types/client'
@@ -18,8 +18,13 @@ import { CAMERA_PREFS_STORAGE_KEY, resetCameraPrefsEntry, useCameraPrefsStore } 
 import { useGridStore } from '../store/grid-store.js'
 import { scopedStorageKey, useServerScopeStore } from '../store/server-scope.js'
 import { WIDGET_DESIGNS_STORAGE_KEY, useWidgetDesignsStore } from '../store/widget-designs-store.js'
+import type { AccountNamespace } from './account-settings-port.js'
 import { ACCOUNT_SYNC_META_KEY, parseAccountSyncMeta } from './account-settings-sync.js'
 import { useAccountSyncStore } from './account-sync-store.js'
+import { resetAppCopies, resetWallSpans } from './reset-app-copies.js'
+
+/** What to drop: what the hub keeps too, or also the only copy there is. */
+export type ForgetExtent = 'synced' | 'everything'
 
 /** How long a session's end waits for the last edits to reach the hub. */
 export const ACCOUNT_FLUSH_WAIT_MS = 2_000
@@ -60,13 +65,20 @@ async function forgetWidgetDesigns(serverId: string): Promise<void> {
   await AsyncStorage.removeItem(scopedStorageKey(WIDGET_DESIGNS_STORAGE_KEY, serverId))
 }
 
-export async function forgetAccountCopies(serverId: string): Promise<void> {
+export async function forgetAccountCopies(serverId: string, extent: ForgetExtent): Promise<void> {
   // FIRST: a running sync would read the emptied stores as edits and push them.
   if (useServerScopeStore.getState().serverId === serverId) useAccountSyncStore.getState().sync?.stop()
   const metaKey = scopedStorageKey(ACCOUNT_SYNC_META_KEY, serverId)
   const meta = parseAccountSyncMeta(await AsyncStorage.getItem(metaKey))
-  if (meta['viewer.cameras'].revision !== null) await forgetCameraPrefs(serverId)
-  if (meta['viewer.grids'].revision !== null) await forgetGrids(serverId)
-  if (meta[WIDGETS_PREFERENCE_NAMESPACE].revision !== null) await forgetWidgetDesigns(serverId)
+  const goes = (ns: AccountNamespace): boolean => extent === 'everything' || meta[ns].revision !== null
+  // Cameras before the app: the overlay document can be seeded from the camera preferences.
+  if (goes('viewer.cameras')) await forgetCameraPrefs(serverId)
+  if (goes('viewer.app')) await resetAppCopies(serverId)
+  if (goes('viewer.grids')) {
+    await forgetGrids(serverId)
+    await resetWallSpans(serverId)
+  }
+  if (goes(WIDGETS_PREFERENCE_NAMESPACE)) await forgetWidgetDesigns(serverId)
+  // LAST: a removal cut short is started again only while this still says what was synced.
   await AsyncStorage.removeItem(metaKey)
 }

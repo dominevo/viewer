@@ -1,8 +1,8 @@
 /**
  * The one place a session is renewed and its new credentials are kept.
  *
- * Two rules a refreshing session (D812) imposes, both of which a scattered
- * caller would break:
+ * Three rules a scattered caller would break; the first two are a refreshing
+ * session's (D812):
  *
  *  - **Single flight, per server.** The scheduled renewal, a query answered
  *    UNAUTHORIZED and a resume can all ask at once. Two concurrent refreshes
@@ -12,6 +12,9 @@
  *    anyone hears "renewed"; when that write fails (a locked keychain), it is
  *    still remembered in memory and used next time, because the token on disk
  *    is the dead one.
+ *  - **A renewal belongs to the session it left from.** One that answers after
+ *    a sign-out or a new sign-in is `superseded`: nothing is stored, and its
+ *    caller neither installs a token nor signs anybody out (planning#1558).
  *
  * The refresh token is read at call time, never held by a caller: another tab
  * of the hub-served viewer may have rotated it since.
@@ -19,7 +22,7 @@
 import { Platform } from 'react-native'
 import { log } from '../lib/logger.js'
 import type { SessionWrite } from '../connection/server-store.js'
-import { hasCredentialClaim, isJwtExpired } from './session-token.js'
+import { hasCredentialClaim, isJwtExpired, isOtherTokenUser } from './session-token.js'
 import { guardRefusal, type VerifyHub } from './guard-refusal.js'
 import { renewSession, type RenewInput, type RenewOutcome } from './refresh-session.js'
 
@@ -35,8 +38,15 @@ export type RenewRequest = Omit<RenewInput, 'refreshToken'>
 
 export interface SessionRenewer {
   renew(serverId: string, request: RenewRequest): Promise<RenewOutcome>
-  /** Forget anything held for a server that was signed out or removed. */
-  forget(serverId: string): void
+  /**
+   * The session of this server ends here (a sign-out, a removal, a new sign-in):
+   * drop what is held for it, and let nothing still in flight land. Await it
+   * BEFORE clearing or replacing the stored session: it waits for a write that
+   * is already under way.
+   */
+  forget(serverId: string): Promise<void>
+  /** Moves with every {@link forget}: the same number is the same session. */
+  generation(serverId: string): number
 }
 
 /** What a refresh said about the device certificate behind a session (D855 §7). */
@@ -64,6 +74,8 @@ export interface SessionRenewerDeps {
   readonly renew?: (input: RenewInput) => Promise<RenewOutcome>
 }
 
+const SUPERSEDED: RenewOutcome = { status: 'superseded' }
+
 /** `navigator.locks` when the browser has it; else no lock (the adopt-stored re-read alone). */
 function browserLock<T>(name: string, fn: () => Promise<T>): Promise<T> {
   const locks = typeof navigator === 'undefined' ? undefined : navigator.locks
@@ -76,51 +88,85 @@ export function createSessionRenewer(deps: SessionRenewerDeps): SessionRenewer {
   const inflight = new Map<string, Promise<RenewOutcome>>()
   /** Rotations the vault refused to store; they outrank the vault's copy. */
   const unsaved = new Map<string, string | null>()
+  /** Which session of a server a renewal was started for (see {@link SessionRenewer.generation}). */
+  const generations = new Map<string, number>()
+  const generationOf = (serverId: string): number => generations.get(serverId) ?? 0
+  /** Vault writes under way: a sign-out clears the slot only after them. */
+  const writing = new Map<string, Promise<void>>()
 
   const crossTab = deps.crossTab ?? Platform.OS === 'web'
   const withLock = deps.withLock ?? browserLock
 
   /** A live token another tab stored since this tab's `currentToken`: use it, rotate nothing. */
   const adoptStored = async (serverId: string, request: RenewRequest): Promise<RenewOutcome | null> => {
-    if (!crossTab || deps.vault.getToken === undefined || unsaved.has(serverId)) return null
+    if (!crossTab || deps.vault.getToken === undefined) return null
     const stored = await deps.vault.getToken(serverId)
-    if (stored === null || stored === request.currentToken || isJwtExpired(stored)) return null
+    if (stored === null) return null
+    const otherPerson = isOtherTokenUser(request.currentToken, stored)
+    // A rotation this tab could not store is the previous person's: worthless now.
+    if (otherPerson) unsaved.delete(serverId)
+    if (unsaved.has(serverId) || stored === request.currentToken || isJwtExpired(stored)) return null
+    if (otherPerson) return { status: 'replaced', token: stored }
     const refreshToken = await deps.vault.getRefreshToken(serverId)
     log.info('session', 'Adopted a session another tab renewed')
     return { status: 'renewed', token: stored, refreshToken, supersededToken: null }
   }
 
   const run = async (serverId: string, request: RenewRequest): Promise<RenewOutcome> => {
-    if (!crossTab) return refresh(serverId, request)
-    return withLock(`dominevo-session-renew:${serverId}`, async () => {
-      const adopted = await adoptStored(serverId, request)
-      return adopted ?? refresh(serverId, request)
-    })
+    const startedAs = generationOf(serverId)
+    const stale = (): boolean => generationOf(serverId) !== startedAs
+    const outcome = crossTab
+      ? await withLock(`dominevo-session-renew:${serverId}`, async () => {
+          const adopted = await adoptStored(serverId, request)
+          return adopted ?? refresh(serverId, request, stale)
+        })
+      : await refresh(serverId, request, stale)
+    if (stale()) return SUPERSEDED
+    // Renewed with another person's stored refresh token: the session is his.
+    return outcome.status === 'renewed' && isOtherTokenUser(request.currentToken, outcome.token)
+      ? { status: 'replaced', token: outcome.token }
+      : outcome
   }
 
-  const refresh = async (serverId: string, request: RenewRequest): Promise<RenewOutcome> => {
+  /** The token of another person who signed in from another tab since this renewal left. */
+  const signedInMeanwhile = async (serverId: string, renewed: string): Promise<string | null> => {
+    if (!crossTab || deps.vault.getToken === undefined) return null
+    const stored = await deps.vault.getToken(serverId)
+    return stored !== null && isOtherTokenUser(renewed, stored) ? stored : null
+  }
+
+  const refresh = async (serverId: string, request: RenewRequest, stale: () => boolean): Promise<RenewOutcome> => {
     const refreshToken = unsaved.has(serverId)
       ? (unsaved.get(serverId) ?? null)
       : await deps.vault.getRefreshToken(serverId)
+    // Signed out while the token was being read: it must not be spent.
+    if (stale()) return SUPERSEDED
     const outcome = await renew({ ...request, refreshToken })
+    const other = outcome.status === 'renewed' ? await signedInMeanwhile(serverId, outcome.token) : null
+    if (stale()) return SUPERSEDED
+    if (other !== null) return { status: 'replaced', token: other }
     if (outcome.status === 'refused' && outcome.deviceRefusal !== undefined) {
       deps.onDeviceAnswer?.(serverId, request.serverUrl, { kind: 'refusal', reason: outcome.deviceRefusal })
     }
     if (outcome.status !== 'renewed') return outcome
     // Only a refresh of a certificate-bound session says anything good about the credential.
     if (hasCredentialClaim(request.currentToken)) deps.onDeviceAnswer?.(serverId, request.serverUrl, { kind: 'success' })
+    // A renewal that did not rotate the refresh token must not wipe the one held.
+    const write = deps.vault.setSession(serverId, {
+      token: outcome.token,
+      refresh: outcome.refreshToken === null ? { kind: 'keep' } : { kind: 'replace', token: outcome.refreshToken },
+    })
+    writing.set(serverId, write)
     try {
-      // A renewal that did not rotate the refresh token must not wipe the one held.
-      await deps.vault.setSession(serverId, {
-        token: outcome.token,
-        refresh: outcome.refreshToken === null ? { kind: 'keep' } : { kind: 'replace', token: outcome.refreshToken },
-      })
+      await write
       unsaved.delete(serverId)
     } catch (err) {
-      unsaved.set(serverId, outcome.refreshToken ?? refreshToken)
+      if (!stale()) unsaved.set(serverId, outcome.refreshToken ?? refreshToken)
       log.warn('session', 'Renewed session could not be stored', {
         message: err instanceof Error ? err.message : String(err),
       })
+    } finally {
+      if (writing.get(serverId) === write) writing.delete(serverId)
     }
     return outcome
   }
@@ -129,12 +175,20 @@ export function createSessionRenewer(deps: SessionRenewerDeps): SessionRenewer {
     renew: (serverId, request) => {
       const pending = inflight.get(serverId)
       if (pending !== undefined) return pending
-      const started = run(serverId, request).finally(() => inflight.delete(serverId))
+      const started = run(serverId, request).finally(() => {
+        // The next session may already have a renewal of its own here.
+        if (inflight.get(serverId) === started) inflight.delete(serverId)
+      })
       inflight.set(serverId, started)
       return started
     },
-    forget: (serverId) => {
+    forget: async (serverId) => {
+      generations.set(serverId, generationOf(serverId) + 1)
+      inflight.delete(serverId)
       unsaved.delete(serverId)
+      // A failed write is logged where it was made; here only its end matters.
+      await writing.get(serverId)?.catch(() => undefined)
     },
+    generation: generationOf,
   }
 }

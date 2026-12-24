@@ -7,7 +7,7 @@
  * what is already stored under the user's own id (kit storage, the assistant).
  */
 import type { ServerConfig } from '../connection/server-store.js'
-import { forgetAccountCopies } from '../account/forget-account-copies.js'
+import { forgetAccountCopies, type ForgetExtent } from '../account/forget-account-copies.js'
 import { useActivityStore } from '../activity/activity-instance.js'
 import { forgetClipStills } from '../clips/clip-still-memory.js'
 import { useRecentDevicesStore } from '../components/device-value-picker/recent-devices-store.js'
@@ -18,6 +18,9 @@ import { log } from '../lib/logger.js'
 import { useNcRuleDraftStore } from '../store/nc-rule-draft-store.js'
 import { useTrackFlagOverlayStore } from '../store/track-flag-overlay-store.js'
 import { useWorkspaceStore } from '../store/workspace-store.js'
+
+/** The hub a person was signed in to, as his copies are keyed. */
+export type PersonServer = Pick<ServerConfig, 'id' | 'serverUrl'>
 
 /** A step that fails is logged and never holds a sign-out or a sign-in. */
 async function attempt(what: string, step: () => Promise<void>): Promise<void> {
@@ -33,8 +36,8 @@ async function attempt(what: string, step: () => Promise<void>): Promise<void> {
 
 /** Drop what the person who was signed in to `server` left on disk and in the
  *  stores that mirror it. Other hubs are not touched. */
-export async function forgetPersonData(server: Pick<ServerConfig, 'id' | 'serverUrl'>): Promise<void> {
-  await attempt('account copies', () => forgetAccountCopies(server.id))
+export async function forgetPersonData(server: PersonServer, extent: ForgetExtent): Promise<void> {
+  await attempt('account copies', () => forgetAccountCopies(server.id, extent))
   await attempt('activity', () => useActivityStore.getState().forget(server.id))
   forgetCameraOrderBoot(server.id)
   // Last: a screen still mounted may write it until its session is replaced.

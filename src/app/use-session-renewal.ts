@@ -73,6 +73,17 @@ export interface SessionRenewalOptions {
   readonly onRenewed: (token: string) => void
   /** The hub ended this server's session: forget it locally. */
   readonly onSignedOut: (serverId: string) => Promise<void>
+  /** The stored session is now another person's (web: a sign-in in another tab). */
+  readonly onPersonReplaced: (token: string, previousToken: string) => Promise<void>
+}
+
+/** One renewal in flight and who it is for: a sign-out or a new sign-in moves
+ *  the session, and the next one never joins it. */
+interface RenewalFlight {
+  readonly session: string
+  /** An `unauthorized` caller joined: reconnect after it. */
+  reconnect: boolean
+  promise: Promise<RenewOutcome>
 }
 
 export interface SessionRenewal {
@@ -88,17 +99,16 @@ export interface SessionRenewal {
 }
 
 export function useSessionRenewal(options: SessionRenewalOptions): SessionRenewal {
-  const { renewer, server, token, onRenewed, onSignedOut } = options
+  const { renewer, server, token, onRenewed, onSignedOut, onPersonReplaced } = options
 
   const tokenRef = useRef(token)
   const serverRef = useRef(server)
   const systemRef = useRef<(() => LiveSystem | null) | null>(null)
-  const inflightRef = useRef<Promise<RenewOutcome> | null>(null)
-  /** An `unauthorized` caller joined the renewal in flight: reconnect after it. */
-  const reconnectRef = useRef(false)
+  const flightRef = useRef<RenewalFlight | null>(null)
   const cooldownRef = useRef(createRenewalCooldown())
   const lastRenewedRef = useRef<{
-    readonly serverId: string
+    /** The {@link RenewalFlight.session} it renewed. */
+    readonly session: string
     readonly at: number
     readonly outcome: RenewOutcome
     /** Stragglers that reconnected for this renewal (at most one). */
@@ -117,13 +127,16 @@ export function useSessionRenewal(options: SessionRenewalOptions): SessionRenewa
     systemRef.current = getSystem
   }, [])
 
-  const run = useCallback(async (reason: RenewReason): Promise<RenewOutcome> => {
+  /** The active server AND which of its sessions: what one renewal answered says nothing about the next session. */
+  const sessionNow = useCallback((): string | null => {
+    const id = serverRef.current?.id
+    return id === undefined ? null : `${id}#${String(renewer.generation(id))}`
+  }, [renewer])
+
+  const run = useCallback(async (reason: RenewReason, flight: RenewalFlight): Promise<RenewOutcome> => {
     const active = serverRef.current
     const current = tokenRef.current
-    if (active === null || current === null) {
-      reconnectRef.current = false
-      return UNAVAILABLE
-    }
+    if (active === null || current === null) return UNAVAILABLE
     // Only the REQUEST uses the System seen now. The token lands on the one
     // that exists when the answer arrives: a cold start renews in the commit
     // that ends `loading`, and the connected subtree (the System) mounts during
@@ -136,13 +149,19 @@ export function useSessionRenewal(options: SessionRenewalOptions): SessionRenewa
       client: requestSystem === null ? null : (requestSystem.trpcClient as RenewClient),
     })
     const system = systemRef.current?.() ?? null
-    const reconnect = reconnectRef.current
-    reconnectRef.current = false
+    const { reconnect } = flight
     // Switched away meanwhile: the renewer stored it in that server's slot,
     // and the live state now belongs to another server.
     if (serverRef.current?.id !== active.id) return outcome
+    // Signed out, or somebody signed in, meanwhile: that session is not this one's to touch.
+    if (outcome.status === 'superseded' || sessionNow() !== flight.session) return { status: 'superseded' }
+    if (outcome.status === 'replaced') {
+      log.info('session', 'Another person signed in from another tab')
+      await onPersonReplaced(outcome.token, current)
+      return outcome
+    }
     if (outcome.status === 'renewed') {
-      lastRenewedRef.current = { serverId: active.id, at: Date.now(), outcome, reconnected: false, stranded: false }
+      lastRenewedRef.current = { session: flight.session, at: Date.now(), outcome, reconnected: false, stranded: false }
       tokenRef.current = outcome.token
       onRenewed(outcome.token)
       if (system !== null) {
@@ -177,13 +196,13 @@ export function useSessionRenewal(options: SessionRenewalOptions): SessionRenewa
       log.warn('session', 'Session renewal failed — will retry', { message: outcome.message })
     }
     return outcome
-  }, [renewer, onRenewed, onSignedOut])
+  }, [renewer, sessionNow, onRenewed, onSignedOut, onPersonReplaced])
 
   const renewSession = useCallback(
     (reason: RenewReason): Promise<RenewOutcome> => {
+      const session = sessionNow()
       const last = lastRenewedRef.current
-      const straggler =
-        last !== null && last.serverId === serverRef.current?.id && Date.now() - last.at < STRAGGLER_WINDOW_MS
+      const straggler = last !== null && last.session === session && Date.now() - last.at < STRAGGLER_WINDOW_MS
       if (reason === 'unauthorized' && straggler) {
         // A late answer to a request sent with the old token — unless the
         // socket itself still carries one: then every call keeps failing.
@@ -205,27 +224,31 @@ export function useSessionRenewal(options: SessionRenewalOptions): SessionRenewa
         return Promise.resolve(last.outcome)
       }
       // A renewal that could not settle is not asked again by every poll behind it.
-      const cooling =
-        reason === 'unauthorized' && serverRef.current !== null
-          ? cooldownRef.current.active(serverRef.current.id)
-          : null
+      const cooling = reason === 'unauthorized' && session !== null ? cooldownRef.current.active(session) : null
       if (cooling !== null) return Promise.resolve(cooling)
-      if (reason === 'unauthorized') reconnectRef.current = true
-      const pending = inflightRef.current
-      if (pending !== null) return pending
-      const askedFor = serverRef.current?.id ?? null
-      const started = run(reason)
+      if (session === null) return Promise.resolve(UNAVAILABLE)
+      const pending = flightRef.current
+      if (pending !== null && pending.session === session) {
+        if (reason === 'unauthorized') pending.reconnect = true
+        return pending.promise
+      }
+      const flight: RenewalFlight = {
+        session,
+        reconnect: reason === 'unauthorized',
+        promise: Promise.resolve(UNAVAILABLE),
+      }
+      flight.promise = run(reason, flight)
         .then((outcome) => {
-          if (askedFor !== null) cooldownRef.current.record(askedFor, outcome)
+          if (sessionNow() === session) cooldownRef.current.record(session, outcome)
           return outcome
         })
         .finally(() => {
-          inflightRef.current = null
+          if (flightRef.current === flight) flightRef.current = null
         })
-      inflightRef.current = started
-      return started
+      flightRef.current = flight
+      return flight.promise
     },
-    [run],
+    [run, sessionNow],
   )
 
   const renewRef = useRef(renewSession)
@@ -247,7 +270,8 @@ export function useSessionRenewal(options: SessionRenewalOptions): SessionRenewa
     const schedule = (delay: number): void => {
       timer = setTimeout(() => {
         void renewRef.current('scheduled').then((outcome) => {
-          if (cancelled || outcome.status === 'renewed' || outcome.status === 'refused') return
+          // Only what settled nothing is asked again; every other answer ends this token.
+          if (cancelled || (outcome.status !== 'failed' && outcome.status !== 'unavailable')) return
           schedule(refreshDelayMs(token) ?? RETRY_EXPIRED_MS)
         })
       }, delay)

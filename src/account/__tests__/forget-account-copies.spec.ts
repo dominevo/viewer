@@ -53,18 +53,23 @@ afterEach(() => {
 
 describe('forgetAccountCopies', () => {
   it('drops what the hub holds, with the bookkeeping', async () => {
-    await forgetAccountCopies(HUB)
+    await forgetAccountCopies(HUB, 'synced')
     expect(await AsyncStorage.getItem(camerasKey(HUB))).toBeNull()
     expect(await AsyncStorage.getItem(metaKey(HUB))).toBeNull()
   })
 
   it('keeps a namespace that never reached the hub: it exists nowhere else', async () => {
-    await forgetAccountCopies(HUB)
+    await forgetAccountCopies(HUB, 'synced')
     expect(await AsyncStorage.getItem(designsKey(HUB))).not.toBeNull()
   })
 
+  it('drops that one too when somebody else signs in', async () => {
+    await forgetAccountCopies(HUB, 'everything')
+    expect(await AsyncStorage.getItem(designsKey(HUB))).toBeNull()
+  })
+
   it('leaves another hub alone', async () => {
-    await forgetAccountCopies(HUB)
+    await forgetAccountCopies(HUB, 'everything')
     expect(await AsyncStorage.getItem(camerasKey(OTHER))).not.toBeNull()
     expect(await AsyncStorage.getItem(metaKey(OTHER))).not.toBeNull()
   })
@@ -73,10 +78,10 @@ describe('forgetAccountCopies', () => {
     const sync = fakeSync()
     useAccountSyncStore.getState().setSync(sync)
     useServerScopeStore.setState({ serverId: OTHER })
-    await forgetAccountCopies(HUB)
+    await forgetAccountCopies(HUB, 'synced')
     expect(sync.stop).not.toHaveBeenCalled()
     useServerScopeStore.setState({ serverId: HUB })
-    await forgetAccountCopies(HUB)
+    await forgetAccountCopies(HUB, 'synced')
     expect(sync.stop).toHaveBeenCalledTimes(1)
   })
 })

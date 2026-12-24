@@ -59,7 +59,8 @@ export function refreshDelayMs(token: string, now: number = Date.now()): number 
   return Math.max(MIN_REFRESH_DELAY_MS, Math.min(MAX_REFRESH_DELAY_MS, target))
 }
 
-function userIdOf(token: string): string | null {
+/** The user a token names; `null` when it names nobody (an opaque or a malformed one). */
+export function userIdOf(token: string): string | null {
   const body = token.split('.')[1]
   if (body === undefined || body === '') return null
   try {
@@ -76,6 +77,12 @@ function userIdOf(token: string): string | null {
 export function isSameTokenUser(a: string | null, b: string): boolean {
   const user = a === null ? null : userIdOf(a)
   return user !== null && user === userIdOf(b)
+}
+
+/** Are the tokens PROVEN to be two different users'? Not the negation of {@link isSameTokenUser}. */
+export function isOtherTokenUser(a: string | null, b: string): boolean {
+  const [first, second] = [a === null ? null : userIdOf(a), userIdOf(b)]
+  return first !== null && second !== null && first !== second
 }
 
 /** Does the token belong to a session opened by a device certificate (D855: the `cid` claim)? */

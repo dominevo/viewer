@@ -61,6 +61,7 @@ export const STORAGE_KEY_LEVELS: readonly StorageKeyLevel[] = [
   { key: '@dominevo/v2/last-camera', match: 'per-hub', level: 'device', what: 'the camera last watched' },
   { key: '@dominevo/v2/wall-last-grid', match: 'per-hub', level: 'device', what: 'the grid the Wall last showed' },
   { key: '@dominevo/v2/account-sync', match: 'per-hub', level: 'device', what: 'account sync bookkeeping' },
+  { key: 'dominevo.v2.person-left', match: 'per-hub', level: 'device', what: 'whose data is still here after his session ended' },
   { key: '@dominevo/v2/detection-hold-seeded', match: 'per-hub', level: 'device', what: 'the one-time seed of the global detection hold from per-camera values' },
   // The Library pages' filter bars, one per section (`library-filters.ts`,
   // `events-filter-store.ts`); per hub because camera ids are.

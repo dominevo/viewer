@@ -60,7 +60,8 @@ function deferredRenewer(): { renewer: SessionRenewer; settle: () => void } {
           settle = () => resolve(RENEWED_OUTCOME)
         }),
     ),
-    forget: vi.fn(),
+    forget: vi.fn(async () => undefined),
+    generation: () => 0,
   }
   return { renewer, settle: () => settle() }
 }
@@ -73,6 +74,7 @@ function mount(renewer: SessionRenewer) {
       token: EXPIRED,
       onRenewed: () => undefined,
       onSignedOut: async () => undefined,
+      onPersonReplaced: async () => undefined,
     }),
   )
 }

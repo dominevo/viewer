@@ -1,0 +1,116 @@
+// i18n-ok-file: diagnostic messages for the log, never shown
+/**
+ * From one person to the next on the same hub (planning#1558): whose data this
+ * device still holds, written down until the next sign-in tells who it is.
+ *
+ * The note is written BEFORE the token that proves the owner is dropped or
+ * replaced, and removed AFTER his data is. That order is what makes it safe:
+ *
+ *  - a session the HUB ended keeps its person's unsent edits and activity marks
+ *    for him, and only somebody else's sign-in clears them;
+ *  - an app killed between storing the next person's token and clearing the
+ *    previous one's copies finds the note at the next launch and finishes.
+ *
+ * The same person means PROVEN the same: both sides name one user. No step here
+ * throws: a storage that fails must not hold a sign-out, a sign-in or the boot.
+ */
+import AsyncStorage from '@react-native-async-storage/async-storage'
+import { isOtherTokenUser, isSameTokenUser, userIdOf } from '../auth/session-token.js'
+import { log } from '../lib/logger.js'
+import { scopedStorageKey } from '../store/server-scope.js'
+import { forgetPersonData, type PersonServer } from './person-data.js'
+
+export const PERSON_LEFT_STORAGE_KEY = 'dominevo.v2.person-left'
+
+/** The person whose data is still here; `userId: null` = his token named nobody. */
+export interface PersonLeft {
+  readonly userId: string | null
+}
+
+/** Who a sign-in is, next to the person whose data is here. `unknown` = nothing proves either. */
+export type Arrival = 'same' | 'other' | 'unknown'
+
+const keyOf = (serverId: string): string => scopedStorageKey(PERSON_LEFT_STORAGE_KEY, serverId)
+
+function warn(what: string, err: unknown): void {
+  log.warn('server-store', what, { message: err instanceof Error ? err.message : String(err) })
+}
+
+function parseNote(raw: string): PersonLeft {
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    const userId: unknown = typeof parsed === 'object' && parsed !== null ? Reflect.get(parsed, 'userId') : null
+    return { userId: typeof userId === 'string' ? userId : null }
+  } catch {
+    // Unreadable: somebody left, and nobody knows who.
+    return { userId: null }
+  }
+}
+
+/** `null` = nobody left anything unsettled. */
+export async function readPersonLeft(serverId: string): Promise<PersonLeft | null> {
+  try {
+    const raw = await AsyncStorage.getItem(keyOf(serverId))
+    return raw === null ? null : parseNote(raw)
+  } catch (err) {
+    warn('Could not read who left', err)
+    return null
+  }
+}
+
+async function dropNote(serverId: string): Promise<void> {
+  await AsyncStorage.removeItem(keyOf(serverId)).catch((err: unknown) => warn('Could not settle who left', err))
+}
+
+/** The session behind `token` is about to go. A note already there names whose
+ *  data this still is, and stays. */
+export async function notePersonLeaving(serverId: string, token: string | null): Promise<void> {
+  if ((await readPersonLeft(serverId)) !== null) return
+  const left: PersonLeft = { userId: token === null ? null : userIdOf(token) }
+  await AsyncStorage.setItem(keyOf(serverId), JSON.stringify(left)).catch((err: unknown) =>
+    warn('Could not note who left', err),
+  )
+}
+
+/** `held` = the token stored for the hub now, which speaks when nobody left a note. */
+export async function arrivalOf(serverId: string, held: string | null, token: string): Promise<Arrival> {
+  const left = await readPersonLeft(serverId)
+  if (left !== null) return left.userId !== null && left.userId === userIdOf(token) ? 'same' : 'other'
+  if (isSameTokenUser(held, token)) return 'same'
+  return isOtherTokenUser(held, token) ? 'other' : 'unknown'
+}
+
+/** Drop everything the hub's person left, and the note. */
+export async function forgetPerson(server: PersonServer): Promise<void> {
+  await forgetPersonData(server, 'everything')
+  await dropNote(server.id)
+}
+
+/**
+ * `token` is the session now signed in to `server`: his own data stays, anybody
+ * else's goes. Answers whether it is another person than the one who left.
+ */
+export async function settlePerson(server: PersonServer, token: string): Promise<boolean> {
+  const left = await readPersonLeft(server.id)
+  if (left === null) return false
+  if ((await arrivalOf(server.id, null, token)) === 'same') {
+    await dropNote(server.id)
+    return false
+  }
+  await forgetPerson(server)
+  return true
+}
+
+/** Nobody is signed in any more: what cannot be told to be anyone's goes now. */
+export async function settleNobody(server: PersonServer): Promise<void> {
+  if ((await readPersonLeft(server.id))?.userId === null) await forgetPerson(server)
+}
+
+/**
+ * The person signed out himself: what the hub holds too goes at once. What
+ * exists nowhere else waits, under his name, for him or for the next person.
+ */
+export async function personSignedOut(server: PersonServer): Promise<void> {
+  await forgetPersonData(server, 'synced')
+  await settleNobody(server)
+}

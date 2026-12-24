@@ -60,7 +60,7 @@ function fakeSystem(
 }
 
 function renewerAnswering(outcome: RenewOutcome): SessionRenewer {
-  return { renew: vi.fn(async () => outcome), forget: vi.fn() }
+  return { renew: vi.fn(async () => outcome), forget: vi.fn(async () => undefined), generation: () => 0 }
 }
 
 const RENEWED_OUTCOME: RenewOutcome = {
@@ -78,6 +78,7 @@ function mount(renewer: SessionRenewer, system: FakeSystem, onSignedOut: () => P
       token: EXPIRED,
       onRenewed: () => undefined,
       onSignedOut,
+      onPersonReplaced: async () => undefined,
     }),
   )
   hook.result.current.attachSystem(() => system)

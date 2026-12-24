@@ -114,9 +114,10 @@ describe('the certificate reopens an ended session', () => {
 })
 
 describe('a stored session that ended before the launch', () => {
-  it('takes what its person left with it', async () => {
+  it('leaves nothing to another user signed in by the certificate', async () => {
+    certificate.reopens = tokenOf('user-b', 1)
     await boot(tokenOf('user-a', 1, -60), null)
-    expect(seen.server?.token).toBeNull()
+    expect(seen.server?.token).toBe(certificate.reopens)
     expect(await cachedCameras()).toBeNull()
   })
 
