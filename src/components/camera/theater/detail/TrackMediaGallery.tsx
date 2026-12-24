@@ -20,7 +20,7 @@ import { ImageOff } from '../../../../lib/icons.js'
 import { useTranslation } from 'react-i18next'
 import { useTheme } from '../../../../theme/theme-provider.js'
 import { useServer } from '../../../../app/ServerProvider.js'
-import { useConnection } from '../../../../connection/ConnectionProvider.js'
+import { useHeldHubUrl } from '../../../../connection/use-held-hub-url.js'
 import { RADIUS, SPACING } from '../../../../theme/tokens.js'
 import { mediaFileUri, mediaImageSource } from '../../../../data/track-media-uri.js'
 import { DetailFrameView } from './DetailFrameView.js'
@@ -116,8 +116,7 @@ export const TrackMediaGallery = memo(function TrackMediaGallery({
   const { colors } = useTheme()
   const { t } = useTranslation()
   const { token } = useServer()
-  const { controller, state } = useConnection()
-  const serverUrl = state === 'connected' ? (controller.getSystem()?.serverUrl ?? null) : null
+  const serverUrl = useHeldHubUrl()
   const headers: Record<string, string> | undefined = token
     ? { Authorization: `Bearer ${token}` }
     : undefined
@@ -170,7 +169,7 @@ export const TrackMediaGallery = memo(function TrackMediaGallery({
   return (
     <View>
       {/* Hero — zoomable. Scene → full frame + bbox overlay; media → contained image. */}
-      <View style={[styles.hero, { height, backgroundColor: '#000' }]}>
+      <View style={[styles.hero, styles.heroBg, { height }]}>
         {width > 0 && active ? (
           <ZoomableImage width={width} height={height} resetKey={active.id}>
             {active.kind === 'scene' && activeScene ? (
@@ -209,7 +208,7 @@ export const TrackMediaGallery = memo(function TrackMediaGallery({
 
 const styles = StyleSheet.create({
   hero: { borderRadius: RADIUS.md, overflow: 'hidden', marginTop: SPACING.xs },
-  heroBg: { backgroundColor: '#000' },
+  heroBg: { backgroundColor: '#000' }, // ui-check-ok: picture stage — a camera picture sits on black in both themes
   center: { alignItems: 'center', justifyContent: 'center' },
   counter: {
     fontSize: 11,

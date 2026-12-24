@@ -22,6 +22,7 @@ import { usePublishWebStrip } from '../apps/web-strip-store.js'
 import { ConnectingIndicator } from '../components/ui/ConnectingIndicator.js'
 import { EmptyState } from '../components/ui/EmptyState.js'
 import { RenderErrorBoundary } from '../components/ui/RenderErrorBoundary.js'
+import { frameLoadReason, returnLedger, type FrameLoadIdentity } from '../connection/return-ledger.js'
 import { useThumbAuth } from '../data/use-thumb-auth.js'
 import { log } from '../lib/logger.js'
 import { TopInsetSpentContext } from '../navigation/shell-top-inset.js'
@@ -67,14 +68,31 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
     [info.addonId, entry, serverUrl, hubId, token],
   )
 
+  // WHAT is loaded (hub, addon, asset, version, host API) is the load's identity. HOW it is fetched
+  // (the route in use, the access token) is read when a load starts and never starts one: a renewed
+  // token or another route to the same hub ran the bundle again and remounted the app (planning#1531).
+  const loadKey = ref === null ? null : `${ref.cacheKey}#${String(ref.hostApi)}`
+  const latestRef = useRef(ref)
   useEffect(() => {
-    if (ref === null) {
+    latestRef.current = ref
+  }, [ref])
+
+  // What the previous load was, so a load that runs again can say why (`return-ledger.ts`).
+  const loadedRef = useRef<FrameLoadIdentity | null>(null)
+  useEffect(() => () => returnLedger.noteFrameGone(info.app.id), [info.app.id])
+
+  useEffect(() => {
+    const target = latestRef.current
+    if (loadKey === null || target === null) {
       setState({ status: 'unavailable' })
       return undefined
     }
     let alive = true
     setState({ status: 'loading' })
-    void loadPlugin(ref, { fetchText: (uri, headers) => fetchPluginText(uri, entry.version, headers, fetch), cache: pluginCache(), require: hostRequire() }).then((result) => {
+    const identity: FrameLoadIdentity = { loadKey, version: entry.version, attempt }
+    returnLedger.noteFrameLoad(info.app.id, frameLoadReason(loadedRef.current, identity))
+    loadedRef.current = identity
+    void loadPlugin(target, { fetchText: (uri, headers) => fetchPluginText(uri, entry.version, headers, fetch), cache: pluginCache(), require: hostRequire() }).then((result) => {
       if (!alive) return
       if (result.status !== 'ok') log.warn('plugin', `${info.app.id} did not load`, { status: result.status, ...('message' in result ? { error: result.message } : {}) })
       if (result.status === 'ok') useAppInfoStore.getState().publishLoadedFrom(info.app.id, loadedFromOf(result.from))
@@ -83,7 +101,7 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
     return () => {
       alive = false
     }
-  }, [ref, entry.version, attempt, info.app.id])
+  }, [loadKey, entry.version, attempt, info.app.id])
 
   // Without a hub there is nothing to key the memory on: nothing is recorded or restored.
   const navMemory = useMemo(

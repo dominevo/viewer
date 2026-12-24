@@ -15,7 +15,7 @@ import { Image } from 'expo-image'
 import { ImageOff } from '../../../lib/icons.js'
 import { currentDateLocale } from '../../../lib/date-locale.js'
 import { useServer } from '../../../app/ServerProvider.js'
-import { useConnection } from '../../../connection/ConnectionProvider.js'
+import { useHeldHubUrl } from '../../../connection/use-held-hub-url.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { RADIUS, SPACING } from '../../../theme/tokens.js'
 import {
@@ -57,11 +57,10 @@ export function ExportFramePreview({
 }: ExportFramePreviewProps) {
   const { colors } = useTheme()
   const { token } = useServer()
-  const { controller, state } = useConnection()
   const [failedAtMs, setFailedAtMs] = useState<number | null>(null)
   const failed = isStillPreviewFailed(failedAtMs, atMs)
 
-  const serverUrl = state === 'connected' ? (controller.getSystem()?.serverUrl ?? null) : null
+  const serverUrl = useHeldHubUrl()
   const uri = serverUrl !== null ? buildStillMediaUrl(serverUrl, deviceId, atMs, bound) : null
   const headers: Record<string, string> | undefined = token
     ? { Authorization: `Bearer ${token}` }

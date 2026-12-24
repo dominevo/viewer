@@ -34,7 +34,7 @@ import { useTranslation } from 'react-i18next'
 import { User, Car, Dog, Bird, HelpCircle } from '../../../lib/icons.js'
 
 import { useServer } from '../../../app/ServerProvider.js'
-import { useConnection } from '../../../connection/ConnectionProvider.js'
+import { useHeldHubUrl } from '../../../connection/use-held-hub-url.js'
 import { useEventMedia } from '../../../data/use-event-media.js'
 import { useKindPaint } from '../../../../shared/palette.js'
 import { thumbMediaAddress } from './thumb-address.js'
@@ -108,8 +108,8 @@ export const EventThumb = memo(function EventThumb({
   const paint = useKindPaint()
   const { colors } = useTheme()
   const { t } = useTranslation()
-  const { controller, state } = useConnection()
-  const serverUrl = state === 'connected' ? (controller.getSystem()?.serverUrl ?? null) : null
+  // Held across a closed socket: a tile on screen keeps its picture through a background and return.
+  const serverUrl = useHeldHubUrl()
   // The still that EXISTS beats the one that has to be made. A served
   // `thumbnailUrl` is a JPEG already on the provider's disk — one GET — while
   // the mint cuts one out of the clip FILE through a bounded queue. 275 of

@@ -20,7 +20,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import type { MediaOwnerType } from '@dominevo/types'
-import { useConnection } from '../connection/ConnectionProvider.js'
+import { useHeldHubUrl } from '../connection/use-held-hub-url.js'
 import { isRecord } from './cap-query.js'
 import { buildMediaIdUrl, buildMediaOwnerUrl, type EventMediaUrlOptions } from './event-media-url.js'
 
@@ -178,7 +178,6 @@ export function useEventMedia(
   preferKind?: string,
   opts?: EventMediaOptions,
 ): EventMedia {
-  const { controller, state } = useConnection()
   const [failed, setFailed] = useState(false)
   const [useRecovery, setUseRecovery] = useState(false)
 
@@ -186,7 +185,7 @@ export function useEventMedia(
   const wantThumb = opts?.variant === 'thumb'
   const forceUrlKind =
     preferKind !== undefined && preferKind.length > 0 && opts?.directDefaultKind !== true
-  const serverUrl = state === 'connected' ? (controller.getSystem()?.serverUrl ?? null) : null
+  const serverUrl = useHeldHubUrl()
   const activeAddress = useRecovery && recoveryAddress !== null ? recoveryAddress : address
   const thumbUrl =
     serverUrl !== null && activeAddress !== null

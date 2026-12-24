@@ -34,6 +34,7 @@ import {
   type ExitKind,
 } from './crash-record.js'
 import { getExitMarkerRecorder, type ExitMarkerRecorder } from './exit-marker.js'
+import { traceRuntimeStart } from '../connection/return-ledger.js'
 
 /** React Native's `AppState`, declared structurally for the same reason
  *  `ErrorUtilsLike` is: this module must stay loadable in a node test runner. */
@@ -174,6 +175,8 @@ export async function reportPreviousExit(
     version: runningBundle?.version ?? null,
     bundle: runningBundle?.bundle ?? null,
   })
+  // The launch's half of the `app return` line: this runtime is new, and since when the old one was gone.
+  traceRuntimeStart(exit, marker !== null && marker.at > 0 ? marker.at : null)
   await recorder.arm()
 }
 

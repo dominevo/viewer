@@ -51,13 +51,13 @@ export function useAppCatalog(): AppCatalogHandle {
   })
   const { status, data, refetch } = query
   // Not connected yet is pending (no answer), not a failure.
+  const answer = state === 'connected' || status !== 'pending' ? status : 'pending'
+  // Keyed on the ANSWER, never on the connection state: the list is parsed into new objects, and a
+  // socket that closes for the background and reopens would hand every reader a new entry for the
+  // same app. The plugin frame reloaded its bundle on each of those (planning#1531).
   const catalog = useMemo(
-    () =>
-      filterAppsByDevice(
-        filterAppsByFeature(catalogOf({ status: state === 'connected' || status !== 'pending' ? status : 'pending', data }), granted),
-        { walkie },
-      ),
-    [state, status, data, granted, walkie],
+    () => filterAppsByDevice(filterAppsByFeature(catalogOf({ status: answer, data }), granted), { walkie }),
+    [answer, data, granted, walkie],
   )
   return { catalog, refetch: () => void refetch() }
 }

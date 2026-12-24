@@ -45,6 +45,7 @@ import { AppState, type AppStateStatus } from 'react-native'
 import { traceAppPhase } from './lifecycle-trace.js'
 import { classifyPresence } from './background-suspend.js'
 import { useConnection } from './ConnectionProvider.js'
+import { RETURN_SETTLE_MS, returnLedger, traceReturn } from './return-ledger.js'
 import { useSnapshotRefreshStore } from '../store/snapshot-refresh-store.js'
 
 export function AppPhaseTracer(): null {
@@ -54,6 +55,18 @@ export function AppPhaseTracer(): null {
   const { controller } = useConnection()
 
   useEffect(() => {
+    // The `app return` line (`return-ledger.ts`): written once the return has settled, because
+    // what remounts a frame lands after the socket is back. `left` is a REAL departure only: a
+    // glance (`inactive` and back) is not a return and writes nothing.
+    let left = false
+    let pending: { readonly timer: ReturnType<typeof setTimeout>; readonly awayMs: number | null } | null = null
+    const writeReturn = (): void => {
+      if (pending === null) return
+      clearTimeout(pending.timer)
+      const { awayMs } = pending
+      pending = null
+      traceReturn(returnLedger.settle(awayMs))
+    }
     const onChange = (next: AppStateStatus): void => {
       const presence = classifyPresence(next)
       if (presence === 'foreground') {
@@ -73,6 +86,10 @@ export function AppPhaseTracer(): null {
         // OS on suspend latched `failed`, and that latch only clears on a
         // successful load — which needs the URL to change. This is the change.
         useSnapshotRefreshStore.getState().bumpSnapshots()
+        if (left) {
+          left = false
+          pending = { timer: setTimeout(writeReturn, RETURN_SETTLE_MS), awayMs }
+        }
         return
       }
       // `unknown` / `extension` are not departures and not returns: they are
@@ -88,10 +105,21 @@ export function AppPhaseTracer(): null {
       // Centre, the notification shade, an app-switcher peek and an incoming
       // call — the runtime keeps reading through all of them, and closing
       // there would cost a reconnect per glance (`background-suspend.ts`).
-      if (presence === 'background') controller.suspendForBackground()
+      if (presence !== 'background') return
+      controller.suspendForBackground()
+      if (left) return
+      // Gone again before the last return settled: that return still gets its line.
+      writeReturn()
+      left = true
+      returnLedger.noteDeparture()
     }
     const sub = AppState.addEventListener('change', onChange)
-    return () => sub.remove()
+    const warning = AppState.addEventListener('memoryWarning', () => returnLedger.noteMemoryWarning())
+    return () => {
+      sub.remove()
+      warning.remove()
+      if (pending !== null) clearTimeout(pending.timer)
+    }
   }, [controller])
 
   return null
