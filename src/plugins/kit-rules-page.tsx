@@ -179,7 +179,7 @@ interface RulesProps {
   readonly data: AppRulesData
   readonly api: AppRules
   readonly view: RulesView
-  readonly personId: string | null
+  readonly personId: string
   readonly name: string | undefined
 }
 
@@ -261,7 +261,6 @@ export function AppRulesPage({ addonId, title }: AppRulesPageProps): React.JSX.E
   const { t } = useTranslation()
   const { data: me } = useMe()
   const verdict = useAdminVerdict()
-  const personId = me?.id ?? null
   const [chosen, setChosen] = useState<RulesView>('mine')
   /** Kept while the other view loads, so the control does not come and go. */
   const [offer, setOffer] = useState<Offer>('mine')
@@ -274,7 +273,7 @@ export function AppRulesPage({ addonId, title }: AppRulesPageProps): React.JSX.E
   const answered = state.status === 'ready' ? offerOf(state.sources) : offer
   if (answered !== offer) setOffer(answered)
 
-  const shows = (rule: AppRule): boolean => (rule.ownerUserId === null ? view === 'house' || !isAdmin : view === 'mine' && rule.ownerUserId === personId)
+  const shows = (rule: AppRule, personId: string): boolean => (rule.ownerUserId === null ? view === 'house' || !isAdmin : view === 'mine' && rule.ownerUserId === personId)
   return (
     <KitScreenScroll contentContainerStyle={styles.screen}>
       <View style={styles.column}>
@@ -291,7 +290,7 @@ export function AppRulesPage({ addonId, title }: AppRulesPageProps): React.JSX.E
         {state.status === 'pending' ? <SkeletonBox style={styles.skeleton} /> : null}
         {state.status === 'failed' ? <ErrorState title={t('v2.appRules.loadFailed')} onRetry={api.retry} fill={false} /> : null}
         {state.status === 'absent' ? <EmptyState title={t('v2.appRules.absent')} fill={false} /> : null}
-        {state.status === 'ready' ? <Rules data={{ ...state, rules: state.rules.filter(shows) }} api={api} view={view} personId={personId} name={addonId === undefined ? undefined : title} /> : null}
+        {state.status === 'ready' && me !== undefined ? <Rules data={{ ...state, rules: state.rules.filter((rule) => shows(rule, me.id)) }} api={api} view={view} personId={me.id} name={addonId === undefined ? undefined : title} /> : null}
       </View>
     </KitScreenScroll>
   )

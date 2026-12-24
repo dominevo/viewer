@@ -14,11 +14,11 @@ import { mountScreen } from '../../testing/mount.js'
 import { AppRulesPage, type AppRulesPageProps } from '../kit-rules-page.js'
 import fixture from './fixtures/app-rules-contract.json'
 
-const session = vi.hoisted(() => ({ me: { id: 'u-anna', isAdmin: false } }))
+const session = vi.hoisted(() => ({ me: { id: 'u-anna', isAdmin: false } as { id: string; isAdmin: boolean } | undefined, isError: false, refetch: vi.fn() }))
 vi.mock('../../connection/ConnectionProvider.js', async () => (await import('../../testing/connection-stub.js')).connectionStubModule())
 vi.mock('../../data/use-me.js', () => ({
-  useMe: () => ({ data: session.me }),
-  useAdminVerdict: () => (session.me.isAdmin ? 'admin' : 'not-admin'),
+  useMe: () => ({ data: session.me, refetch: session.refetch }),
+  useAdminVerdict: () => (session.me === undefined ? (session.isError ? 'unknown' : 'pending') : session.me.isAdmin ? 'admin' : 'not-admin'),
 }))
 
 const [calendars, climate] = fixture.listSources.sources
@@ -39,6 +39,8 @@ const fail = (): never => {
 beforeEach(() => {
   resetStubConnection()
   session.me = { id: 'u-anna', isAdmin: false }
+  session.isError = false
+  session.refetch.mockReset()
 })
 afterEach(cleanup)
 
@@ -98,6 +100,18 @@ describe('where a rule sends', () => {
     expect(within(rowOf('d-1')).queryByText(/phones/)).toBeNull()
     expect(within(rowOf('reminders:u-anna')).getByText('0 calendars followed · My phones and tablets only')).toBeTruthy()
     expect(within(rowOf('reminders:u-anna')).queryByTestId('rule-nothing-sent')).toBeNull()
+  })
+
+  it.each([
+    ['ids', 'No destination: nothing is sent'],
+    ['own-devices', 'My phones and tablets only'],
+  ])('the row and the form of one rule say the same of an empty choice (the hub answered %s)', async (answered, words) => {
+    const targets = answered === 'ids' ? { kind: answered, ids: [] } : { kind: answered }
+    mount({ 'appRules.list': { rules: [{ ...fixture.list.rules[0], config: { targetIds: [] }, targets }], sources: OK } })
+    await screen.findByText('Morning')
+    expect(rowOf('d-1').textContent).toContain(words)
+    fireEvent.click(screen.getByText('Morning'))
+    expect(screen.getByTestId('rule-form').textContent).toContain(words)
   })
 })
 
@@ -222,6 +236,19 @@ describe('what is not known', () => {
     await act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)))
     expect(screen.queryByText('No notifications')).toBeNull()
     expect(screen.queryByText('The notifications could not be loaded')).toBeNull()
+  })
+
+  it.each([false, true])('until the hub said who is asking it draws no list and no "New"; a failed answer has a Retry (failed: %s)', async (isError) => {
+    session.me = undefined
+    session.isError = isError
+    mount()
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)))
+    expect(screen.queryByText('New')).toBeNull()
+    expect(screen.queryByText('No notifications')).toBeNull()
+    expect(screen.queryByText('The notifications could not be loaded') !== null).toBe(isError)
+    if (!isError) return
+    fireEvent.click(screen.getByText('Retry'))
+    expect(session.refetch).toHaveBeenCalledTimes(1)
   })
 
   it('a refresh that failed keeps the rules and says they may be old', async () => {

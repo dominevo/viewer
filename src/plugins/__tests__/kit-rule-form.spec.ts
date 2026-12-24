@@ -14,7 +14,9 @@ import { readAppRuleSources, type AppRuleKind, type RuleOutcome, type SourceRule
 import { RuleForm, type RuleFormProps } from '../kit-rule-form.js'
 import fixture from './fixtures/app-rules-contract.json'
 
+const session = vi.hoisted(() => ({ me: { id: 'u-anna' } as { id: string } | undefined }))
 vi.mock('../../connection/ConnectionProvider.js', async () => (await import('../../testing/connection-stub.js')).connectionStubModule())
+vi.mock('../../data/use-me.js', () => ({ useMe: () => ({ data: session.me }) }))
 
 const DIGEST = {
   ...fixture.listSources.sources[0]?.kinds[0],
@@ -87,6 +89,7 @@ async function save(): Promise<void> {
 
 beforeEach(() => {
   resetStubConnection()
+  session.me = { id: 'u-anna' }
   onSave.mockReset().mockResolvedValue(SAVED)
   onDelete.mockReset().mockResolvedValue({ kind: 'done' })
   onTest.mockReset().mockResolvedValue({ kind: 'done' })
@@ -161,11 +164,32 @@ describe('the draft', () => {
     expect(onSave).toHaveBeenCalledWith({ name: 'Evening', enabled: true, config: { targetIds: ['t-hall'] } })
   })
 
-  it('a required choice left empty says so and stops the save', () => {
+  it('a new rule says quietly that it has no destination, and as an error once the person was at that field', () => {
     mount({ rule: null })
     fireEvent.change(screen.getByLabelText('Name of the notification'), { target: { value: 'Evening' } })
-    const error = within(screen.getByTestId('rule-form')).getByRole('alert')
-    expect(error.textContent).toBe('No destination: nothing is sent')
+    const said = (): HTMLElement => screen.getByTestId('rule-nothing-sent')
+    expect(said().textContent).toBe('No destination: nothing is sent')
+    expect(screen.queryByRole('alert')).toBeNull()
+    const quiet = getComputedStyle(said()).color
+    expect(quiet).toBe(getComputedStyle(within(row('horizonDays')).getByText('7')).color)
+    expect(isOff(button('Save'))).toBe(true)
+    press(row('targetIds'))
+    pick('targetIds', 't-hall')
+    pick('targetIds', 't-hall')
+    expect(within(screen.getByTestId('rule-form')).getByRole('alert').textContent).toBe('No destination: nothing is sent')
+    expect(getComputedStyle(said()).color).not.toBe(quiet)
+    expect(isOff(button('Save'))).toBe(true)
+  })
+
+  it('opening the destinations and leaving them empty is enough for the error', () => {
+    mount({ rule: null })
+    press(row('targetIds'))
+    expect(within(screen.getByTestId('rule-form')).getByRole('alert')).toBeTruthy()
+  })
+
+  it('a stored rule with a required choice left empty says so at once and stops the save', () => {
+    mount({ rule: { ...RULE, config: { ...RULE.config, targetIds: [] }, targets: { kind: 'ids', ids: [] } } })
+    expect(within(screen.getByTestId('rule-form')).getByRole('alert').textContent).toBe('No destination: nothing is sent')
     expect(isOff(button('Save'))).toBe(true)
   })
 
@@ -217,10 +241,30 @@ describe('the destinations', () => {
     expect(onSave.mock.calls[0]?.[0].config).toEqual({ targetIds: ['t-gone', 't-phone', 't-hall'] })
   })
 
-  it.each(['ids', 'own-devices'] as const)('nothing chosen: says that nothing is sent, and never names the devices of the person (the hub answered %s)', (answered) => {
+  const EMPTY: SourceRule = { ...RULE, config: { ...RULE.config, targetIds: [] } }
+
+  it('nothing chosen, and the hub says these are the own devices: whose they are, no warning, saved without them', async () => {
+    mount({ rule: { ...EMPTY, targets: { kind: 'own-devices' } } })
+    expect(within(row('targetIds')).getByText('My phones and tablets only')).toBeTruthy()
+    expect(screen.queryByTestId('rule-nothing-sent')).toBeNull()
+    fireEvent.change(screen.getByLabelText('Name of the notification'), { target: { value: 'Evening' } })
+    await save()
+    expect(onSave).toHaveBeenCalledWith({ name: 'Evening', enabled: false, config: {} })
+  })
+
+  it.each([
+    ['another person', 'u-ben', { id: 'u-anna' }],
+    ['the household', null, { id: 'u-anna' }],
+    ['somebody, while it is not known who reads it', 'u-anna', undefined],
+  ])('the own devices of a rule of %s are never "my"', (_whose, ownerUserId, me) => {
+    session.me = me
+    mount({ rule: { ...EMPTY, ownerUserId, targets: { kind: 'own-devices' } } })
+    expect(within(row('targetIds')).getByText('Their phones and tablets only')).toBeTruthy()
+  })
+
+  it('nothing chosen, and the hub says nobody: a warning where it may stay empty, and never the own devices', () => {
     const fields = [{ type: 'notification-target-multiselect', key: 'targetIds', label: 'Send to' }]
-    const targets = answered === 'ids' ? { kind: answered, ids: [] } : { kind: answered }
-    mount({ kind: kindFrom({ ...DIGEST, form: { sections: [{ id: 'a', title: 'A', fields }] } }), rule: { ...RULE, config: { targetIds: [] }, targets } })
+    mount({ kind: kindFrom({ ...DIGEST, form: { sections: [{ id: 'a', title: 'A', fields }] } }), rule: { ...EMPTY, targets: { kind: 'ids', ids: [] } } })
     expect(screen.getByTestId('rule-nothing-sent').textContent).toBe('No destination: nothing is sent')
     expect(screen.queryByText(/phones and tablets/)).toBeNull()
     // Here it may stay empty: a warning, not an error.

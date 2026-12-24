@@ -17,10 +17,10 @@ import '../../app/i18n.js'
 import { useAppRules, useRuleTargetsText, type AppRules, type AppRulesData, type AppRulesOptions } from '../kit-app-rules.js'
 import fixture from './fixtures/app-rules-contract.json'
 
-const session = vi.hoisted(() => ({ me: { id: 'u-anna', isAdmin: false } as { id: string; isAdmin: boolean } | undefined, isError: false }))
+const session = vi.hoisted(() => ({ me: { id: 'u-anna', isAdmin: false } as { id: string; isAdmin: boolean } | undefined, isError: false, fetchStatus: 'idle', refetch: vi.fn() }))
 vi.mock('../../connection/ConnectionProvider.js', async () => (await import('../../testing/connection-stub.js')).connectionStubModule())
 vi.mock('../../data/use-me.js', () => ({
-  useMe: () => ({ data: session.me }),
+  useMe: () => ({ data: session.me, refetch: session.refetch, fetchStatus: session.fetchStatus }),
   useAdminVerdict: () => (session.me === undefined ? (session.isError ? 'unknown' : 'pending') : session.me.isAdmin ? 'admin' : 'not-admin'),
 }))
 vi.mock('../../data/use-language.js', () => ({ useLanguage: () => ({ preference: 'it' }), resolveLanguage: (preference: string) => preference }))
@@ -78,6 +78,8 @@ beforeEach(() => {
   resetStubConnection()
   session.me = { id: 'u-anna', isAdmin: false }
   session.isError = false
+  session.fetchStatus = 'idle'
+  session.refetch.mockReset()
   client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } })
   vi.spyOn(log, 'warn').mockImplementation(() => undefined)
 })
@@ -183,14 +185,27 @@ describe('what is asked', () => {
     ])
   })
 
-  it('asks nothing for another person until the hub confirmed who is asking', () => {
+  it.each<AppRulesOptions>([MINE, { scope: 'all' }, { scope: 'all', ownerUserId: 'u-other' }])('asks nothing until the hub said who is asking, and Retry asks that first (%o)', async (options) => {
     session.me = undefined
-    const view = mount({ scope: 'all', ownerUserId: 'u-other' }, HUB)
+    const view = mount(options, HUB)
     expect(view.result.current.state).toEqual({ status: 'pending' })
     session.isError = true
     view.rerender()
     expect(view.result.current.state).toEqual({ status: 'failed' })
     expect(hubCalls()).toEqual([])
+    act(() => view.result.current.retry())
+    expect(session.refetch).toHaveBeenCalledTimes(1)
+    session.me = { id: 'u-anna', isAdmin: false }
+    view.rerender()
+    await waitFor(() => expect(view.result.current.state.status).toBe('ready'))
+    act(() => view.result.current.retry())
+    expect(session.refetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('who is asking cannot be read without a network: failed, not pending for ever', () => {
+    session.me = undefined
+    session.fetchStatus = 'paused'
+    expect(mount(MINE, HUB).result.current.state).toEqual({ status: 'failed' })
   })
 
   it('one person is never shown what was read for another', async () => {
@@ -200,6 +215,30 @@ describe('what is asked', () => {
     view.rerender()
     await answered('sources', 2)
     expect(view.result.current.state).toEqual({ status: 'pending' })
+  })
+
+  it('what an administrator saves is not written into the list another person read, nor stops their read', async () => {
+    session.me = { id: 'u-ben', isAdmin: false }
+    const view = await ready({ scope: 'all' })
+    const heldByBen = (): unknown => client.getQueriesData({ queryKey: ['plugin', 'app-rules', 'list', 'u-ben'] })[0]?.[1]
+    const before = heldByBen()
+    expect(JSON.stringify(before)).toContain('not-shown')
+    let answer: (value: string) => void = () => undefined
+    const onItsWay = ['plugin', 'app-rules', 'list', 'u-ben', 'another read']
+    void client.prefetchQuery({ queryKey: onItsWay, queryFn: () => new Promise<string>((resolve) => (answer = resolve)) })
+
+    session.me = { id: 'u-admin', isAdmin: true }
+    const house = fixture.listForAdministrator.rules.find((rule) => rule.id === 'w-1')
+    setHubResponses({ 'appRules.list': fixture.listForAdministrator, 'appRules.listSources': fixture.listSourcesForAdministrator, 'appRules.save': { status: 'saved', rule: { ...house, rev: 99 } } })
+    view.rerender()
+    await answered('sources', 2)
+    const rule = ruleOf(view, 'w-1')
+    const outcome = await run(() => view.result.current.save({ addonId: 'climate', kind: kindOf(view, 'open-window'), rule, name: rule.name, enabled: true, config: { minutes: 11 } }))
+    expect(outcome.kind).toBe('saved')
+
+    expect(heldByBen()).toEqual(before)
+    await act(async () => answer('arrived'))
+    expect(client.getQueryData(onItsWay)).toBe('arrived')
   })
 })
 

@@ -16,6 +16,7 @@ import { Section } from '../components/ui/Section.js'
 import { SheetHeader } from '../components/ui/SheetHeader.js'
 import { SheetModal } from '../components/ui/SheetModal.js'
 import { TextField } from '../components/ui/TextField.js'
+import { useMe } from '../data/use-me.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 import {
@@ -120,6 +121,7 @@ function OpenRuleForm({ kind, rule, targetOptions, onSave, onDelete, onTest, onC
   const { t } = useTranslation()
   const { colors } = useTheme()
   const confirm = useConfirm()
+  const { data: me } = useMe()
   const sheetStyle = useRuleSheetStyle()
   const [typedName, setTypedName] = useState<string | null>(null)
   const [draft, setDraft] = useState<RuleConfig>({})
@@ -144,11 +146,14 @@ function OpenRuleForm({ kind, rule, targetOptions, onSave, onDelete, onTest, onC
   )
   const drawn = sections.flatMap((section) => section.fields)
   const patch = configPatch(kind, stored, draft)
+  // What an empty choice means is the hub's to say, and it says it of a stored rule; a new one is sent to nobody.
+  const noTargets: AppRuleTargets = rule === null || rule.targets.kind === 'ids' ? { kind: 'ids', ids: [] } : rule.targets
   // Destinations that could not be read cannot be chosen here either: a stored rule keeps its own.
+  const mayStayEmpty = rule !== null && (targetOptions === null || noTargets.kind === 'own-devices')
   const isMissing = ({ key, required, draw, field }: RuleFormField): boolean =>
-    required && draw !== 'unsupported' && field.kind !== 'secret' && isEmpty(values[key]) && !(draw === 'target' && targetOptions === null && rule !== null)
+    required && draw !== 'unsupported' && field.kind !== 'secret' && isEmpty(values[key]) && !(draw === 'target' && mayStayEmpty)
   const canSave = (!hasName || name.trim() !== '') && unparsed.size === 0 && !drawn.some(isMissing)
-  const noTargets: AppRuleTargets = rule?.targets.kind === 'not-shown' ? rule.targets : { kind: 'ids', ids: [] }
+  const isMine = me !== undefined && rule?.ownerUserId === me.id
 
   const onValidity = useCallback((key: string, valid: boolean): void => {
     setUnparsed((current) => (valid === !current.has(key) ? current : valid ? new Set([...current].filter((held) => held !== key)) : new Set([...current, key])))
@@ -237,6 +242,8 @@ function OpenRuleForm({ kind, rule, targetOptions, onSave, onDelete, onTest, onC
                   readOnly={readOnly}
                   targetOptions={targetOptions}
                   noTargets={noTargets}
+                  isMine={isMine}
+                  isNew={rule === null}
                   issues={issues.get(entry.key) ?? []}
                 />
               )

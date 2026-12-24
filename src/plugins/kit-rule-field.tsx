@@ -32,8 +32,12 @@ export interface RuleFieldProps extends Pick<CellProps, 'value' | 'original' | '
   readonly readOnly: boolean
   /** `null`: the destinations could not be read. */
   readonly targetOptions: readonly AppRuleTargetOption[] | null
-  /** What an empty choice of destinations means for this rule: nobody, or somewhere this person is not told. */
+  /** What an empty choice of destinations means for this rule, as the hub answered it. */
   readonly noTargets: AppRuleTargets
+  /** The rule belongs to the person who reads it. */
+  readonly isMine: boolean
+  /** The rule is not stored yet: what is still missing is not an error before the person was at the field. */
+  readonly isNew: boolean
   /** The hub's messages about this field. */
   readonly issues: readonly string[]
 }
@@ -60,12 +64,17 @@ interface OpeningRowProps {
   readonly text?: string
   readonly disabled: boolean
   readonly readOnly: boolean
+  readonly onOpen?: () => void
   readonly children?: (close: () => void) => React.ReactNode
 }
 
-function OpeningRow({ entry, last, value, text, disabled, readOnly, children }: OpeningRowProps): React.JSX.Element {
+function OpeningRow({ entry, last, value, text, disabled, readOnly, onOpen, children }: OpeningRowProps): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const { label, description } = entry.field
+  const show = (): void => {
+    setOpen(true)
+    onOpen?.()
+  }
   return (
     <>
       <Row
@@ -74,7 +83,7 @@ function OpeningRow({ entry, last, value, text, disabled, readOnly, children }: 
         description={text ?? description}
         value={value}
         disabled={disabled}
-        onPress={readOnly ? undefined : () => setOpen(true)}
+        onPress={readOnly ? undefined : show}
         last={last}
       />
       {open && !disabled ? children?.(() => setOpen(false)) : null}
@@ -82,34 +91,38 @@ function OpeningRow({ entry, last, value, text, disabled, readOnly, children }: 
   )
 }
 
+/** `missing`: a new rule still needs one. `refused`: it may not be saved like this, an error. */
+type NothingSentTone = 'warning' | 'missing' | 'refused'
+
 export interface NothingSentTextProps {
   readonly text: string
-  /** The rule may not be saved like this: an error, not a warning. */
-  readonly refused?: boolean
+  readonly tone?: NothingSentTone
 }
 
 /** Under the row of a rule or of its destinations: it reaches nobody. */
-export function NothingSentText({ text, refused = false }: NothingSentTextProps): React.JSX.Element {
+export function NothingSentText({ text, tone = 'warning' }: NothingSentTextProps): React.JSX.Element {
   const { colors } = useTheme()
+  const color = { warning: colors.warning, missing: colors.foregroundMuted, refused: colors.danger }[tone]
   return (
-    <Text testID="rule-nothing-sent" accessibilityRole={refused ? 'alert' : undefined} style={[styles.under, { color: refused ? colors.danger : colors.warning }]}>
+    <Text testID="rule-nothing-sent" accessibilityRole={tone === 'refused' ? 'alert' : undefined} style={[styles.under, { color }]}>
       {text}
     </Text>
   )
 }
 
-function TargetRow({ entry, value, onChange, last, readOnly, resting, targetOptions, noTargets }: RuleFieldProps): React.JSX.Element {
+function TargetRow({ entry, value, onChange, last, readOnly, resting, targetOptions, noTargets, isMine, isNew }: RuleFieldProps): React.JSX.Element {
   const { t } = useTranslation()
+  const [visited, setVisited] = useState(false)
   const chosen = stringsOf(value)
   const unread = targetOptions === null && !readOnly
   const targets: AppRuleTargets = chosen.length === 0 ? noTargets : { kind: 'ids', ids: chosen }
-  // An empty choice is never the person's own devices here, so whose they are does not matter.
-  const { text, goneIds, sendsNothing } = targetsText(t, targets, targetOptions, false)
+  const { text, goneIds, sendsNothing } = targetsText(t, targets, targetOptions, isMine)
   const warns = sendsNothing === true && !unread
+  const tone: NothingSentTone = !entry.required || readOnly ? 'warning' : isNew && !visited ? 'missing' : 'refused'
   const options: readonly SelectorOption[] = [...(targetOptions ?? []).map(({ id, label }) => ({ value: id, label })), ...goneIds.map((id) => ({ value: id, label: t('v2.appRules.optionGone') }))]
   return (
     <>
-      <OpeningRow entry={entry} last={last} text={unread ? t('v2.appRules.targetsUnread') : warns ? undefined : text} disabled={unread || resting} readOnly={readOnly}>
+      <OpeningRow entry={entry} last={last} text={unread ? t('v2.appRules.targetsUnread') : warns ? undefined : text} disabled={unread || resting} readOnly={readOnly} onOpen={() => setVisited(true)}>
         {(close) => (
           <Selector
             kind="multi"
@@ -126,7 +139,7 @@ function TargetRow({ entry, value, onChange, last, readOnly, resting, targetOpti
           />
         )}
       </OpeningRow>
-      {warns ? <NothingSentText text={text} refused={entry.required && !readOnly} /> : null}
+      {warns ? <NothingSentText text={text} tone={tone} /> : null}
     </>
   )
 }

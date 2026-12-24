@@ -36,6 +36,7 @@ import {
   type TargetsText,
 } from './app-rules-model.js'
 import { useCapClient } from './kit-cap-client.js'
+import { useKitFeatureRetry } from './kit-feature.js'
 
 const CAP = 'appRules'
 const RULES_KEY = ['plugin', 'app-rules'] as const
@@ -139,15 +140,15 @@ export function useAppRules({ addonId, scope, ownerUserId }: AppRulesOptions): A
   const client = useCapClient()
   const queryClient = useQueryClient()
   const { state: connection } = useConnection()
-  const { data: me } = useMe()
+  const { data: me, fetchStatus: meFetch } = useMe()
+  const rereadMe = useKitFeatureRetry()
   const verdict = useAdminVerdict()
   const { preference } = useLanguage()
   const locale = resolveLanguage(preference)
+  /** Until the hub said who is asking nothing is asked: whose rules an answer holds, and whose are "mine", would not be known. */
   const personId = me?.id ?? null
   const owner = verdict === 'admin' ? ownerUserId : undefined
-  /** Who asks must be known before asking for somebody else: until then the answer would be about the caller. */
-  const ownerUndecided = ownerUserId !== undefined && verdict === 'unknown'
-  const enabled = connection === 'connected' && verdict !== 'pending' && !ownerUndecided
+  const enabled = connection === 'connected' && personId !== null
 
   const listInput = useMemo(() => ({ ...(addonId !== undefined ? { addonId } : {}), ...(scope === 'mine' ? { mine: true } : {}), locale }), [addonId, scope, locale])
   const sourcesInput = useMemo(() => ({ locale, ...(owner !== undefined ? { ownerUserId: owner } : {}) }), [locale, owner])
@@ -166,7 +167,7 @@ export function useAppRules({ addonId, scope, ownerUserId }: AppRulesOptions): A
   const { data: listData } = list
   const { data: sourcesData } = sources
   const refreshFailed = list.isError || sources.isError
-  const cannotAnswer = refreshFailed || ownerUndecided || connection === 'disconnected' || list.fetchStatus === 'paused' || sources.fetchStatus === 'paused'
+  const cannotAnswer = refreshFailed || verdict === 'unknown' || connection === 'disconnected' || meFetch === 'paused' || list.fetchStatus === 'paused' || sources.fetchStatus === 'paused'
   const state = useMemo((): AppRulesState => {
     if (listData === null || sourcesData === null) return { status: 'absent' }
     if (listData === undefined || sourcesData === undefined) return { status: cannotAnswer ? 'failed' : 'pending' }
@@ -183,15 +184,20 @@ export function useAppRules({ addonId, scope, ownerUserId }: AppRulesOptions): A
   }, [listData, sourcesData, addonId, cannotAnswer, refreshFailed])
 
   const reread = useCallback(() => queryClient.invalidateQueries({ queryKey: RULES_KEY }), [queryClient])
-  const retry = useCallback(() => void reread(), [reread])
+  // The reads of the rules start by themselves once it is known who is asking.
+  const retry = useCallback(() => void (personId === null ? rereadMe() : reread()), [personId, rereadMe, reread])
 
-  /** Puts what a change confirmed into every list held; a read already on its way may be older, so it is dropped. */
+  /**
+   * Puts what a change confirmed into every list THIS person holds; a read already on its way may be older, so it is
+   * dropped. Never another person's: the hub may hide from them what it answered here (destinations, settings).
+   */
   const confirm = useCallback(
     async (update: (held: AppRuleList) => AppRuleList): Promise<void> => {
-      await queryClient.cancelQueries({ queryKey: LIST_KEY })
-      queryClient.setQueriesData<AppRuleList | null>({ queryKey: LIST_KEY }, (held) => (held === undefined || held === null ? held : update(held)))
+      const queryKey = [...LIST_KEY, personId]
+      await queryClient.cancelQueries({ queryKey })
+      queryClient.setQueriesData<AppRuleList | null>({ queryKey }, (held) => (held === undefined || held === null ? held : update(held)))
     },
-    [queryClient],
+    [personId, queryClient],
   )
 
   const { mutateAsync } = useMutation({

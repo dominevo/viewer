@@ -705,6 +705,8 @@ describe('host API 29 (planning#1504)', () => {
       '`unavailable`',
       '`partial`',
       'nothing is sent',
+      '`own-devices`',
+      'must pass `ownerUserId`',
       'does not touch the shell',
     ]
     for (const word of words) expect(doc.slice(doc.indexOf('## Host API 29')), word).toContain(word)
