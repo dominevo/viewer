@@ -219,6 +219,8 @@ public struct DrawPages: Equatable, Sendable {
   public let box: DrawBox
   public let rows: [WidgetDraw]
   public let words: ListPagerWords
+  /// The same list without a pager: its first rows and the "+N" mark. Drawn where the pager would be cut off.
+  public let unpaged: WidgetDraw
 
   public var pages: ListPages { ListPages(total: rows.count, limit: limit) }
 }
@@ -230,6 +232,18 @@ extension WidgetDraw {
     case .pages: return true
     case .stack(_, _, _, _, let children), .grid(_, _, _, let children): return children.contains(where: \.hasPager)
     default: return false
+    }
+  }
+
+  /// The tree with every paged list drawn without its pager.
+  var unpaged: WidgetDraw {
+    switch self {
+    case .pages(let list): return list.unpaged
+    case .stack(let axis, let space, let align, let box, let children):
+      return .stack(axis: axis, space: space, align: align, box: box, children: children.map(\.unpaged))
+    case .grid(let cols, let space, let box, let children):
+      return .grid(cols: cols, space: space, box: box, children: children.map(\.unpaged))
+    default: return self
     }
   }
 
@@ -737,7 +751,15 @@ public struct WidgetInterpreter {
       guard let empty else { return .stack(axis: axis, space: space, align: .start, box: framed, children: []) }
       return resolve(empty, item: item)
     }
-    if let pages = pages(rows, axis, space, limit, cols, boxed, framed, template, item: item) { return pages }
+    return pages(rows, axis, space, limit, cols, boxed, framed, template, overflow, item: item)
+      ?? unpaged(rows, axis, space, limit, cols, boxed, framed, template, overflow)
+  }
+
+  /// The first rows of a list, up to its limit, and the "+N" mark for the rest.
+  private func unpaged(
+    _ rows: [WidgetItem], _ axis: WidgetAxis, _ space: WidgetSpace, _ limit: Int, _ cols: Int, _ boxed: WidgetBox, _ framed: DrawBox,
+    _ template: WidgetNode, _ overflow: WidgetNode?
+  ) -> WidgetDraw {
     var shown = rows
     var tail: WidgetDraw?
     if rows.count > limit, let overflow {
@@ -764,17 +786,18 @@ public struct WidgetInterpreter {
     Array(children.enumerated().map { $0.offset == 0 ? [$0.element] : [.divider(axis: axis), $0.element] }.joined())
   }
 
-  /// The list as pages, nil when it is drawn as an unpaged list: not asked for, or a place
-  /// the contract does not page (a horizontal list, columns, inside another list's item, past the row bound). The hub
-  /// refuses those; this build does not rely on it.
+  /// The list as pages, nil when it is drawn as an unpaged list: not asked for, or a place the contract does not page (a
+  /// horizontal list, columns, inside another list's item, past the row bound). The hub refuses those; this build does
+  /// not rely on it.
   private func pages(
     _ rows: [WidgetItem], _ axis: WidgetAxis, _ space: WidgetSpace, _ limit: Int, _ cols: Int, _ boxed: WidgetBox, _ framed: DrawBox,
-    _ template: WidgetNode, item: WidgetItem?
+    _ template: WidgetNode, _ overflow: WidgetNode?, item: WidgetItem?
   ) -> WidgetDraw? {
     guard let key = boxed.pagedKey, axis == .column, cols == 1, item == nil, rows.count <= ListPages.maxRows
     else { return nil }
     // A hidden row is not counted: "1-4 of 9" says how many rows can be reached.
-    let children = rows.filter { shown(template, item: $0) }.map { resolve(template, item: $0) }
+    let visible = rows.filter { shown(template, item: $0) }
+    let children = visible.map { resolve(template, item: $0) }
     guard children.count > limit else {
       return .stack(
         axis: axis, space: space, align: .start, box: framed, children: boxed.divided ? Self.lined(children, axis) : children)
@@ -782,6 +805,7 @@ public struct WidgetInterpreter {
     return .pages(
       DrawPages(
         key: key, limit: limit, space: space, divided: boxed.divided, box: framed, rows: children,
-        words: ListPagerWords(languages: languages)))
+        words: ListPagerWords(languages: languages),
+        unpaged: unpaged(visible, axis, space, limit, cols, boxed, framed, template, overflow)))
   }
 }

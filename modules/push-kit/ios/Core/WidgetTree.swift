@@ -262,7 +262,7 @@ extension CodingUserInfoKey {
   /// The `PushKitLog` a design writes its dropped-node warning to (the default log when absent).
   public static let widgetLog = CodingUserInfoKey(rawValue: "dominevo.widget.decode.log")!
   /// Set (to `true`) by the notification content's decoder: the content-only vocabulary (`divider`, `divided`, `paged`) is read.
-  /// Absent, a widget or watch design that spells either gets today's answer: an unknown kind, an unknown field.
+  /// Absent, a widget or watch design that spells one of them gets today's answer: an unknown kind, an unknown field.
   public static let widgetContent = CodingUserInfoKey(rawValue: "dominevo.widget.decode.content")!
 }
 

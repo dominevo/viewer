@@ -139,10 +139,29 @@ final class ListPagesTests: XCTestCase {
 
   func testOnlyAnAreaWithAPagerGetsTheTallerCap() throws {
     let tree: [String: Any] = ["kind": "column", "children": [["kind": "row", "children": [list()]]]]
-    XCTAssertEqual(NotificationContentLimits.cap(for: try draw(tree)), NotificationContentLimits.maxPagedHeight)
-    XCTAssertEqual(NotificationContentLimits.cap(for: try draw(tree, rows: 4)), NotificationContentLimits.maxHeight)
-    let fit = NotificationContentLimits.fit(userScale: 1, cap: NotificationContentLimits.maxPagedHeight) { _ in 440 }
-    XCTAssertEqual(fit, .init(scale: 1, points: 440, clipped: false))
+    let (nine, four) = (try draw(tree), try draw(tree, rows: 4))
+    let paged = NotificationContentLimits.area(of: nine, userScale: 1) { _, _ in 440 }
+    XCTAssertEqual(paged, .init(draw: nine, fit: .init(scale: 1, points: 440, clipped: false)))
+    let plain = NotificationContentLimits.area(of: four, userScale: 1) { _, _ in 440 }
+    XCTAssertEqual(plain, .init(draw: four, fit: .init(scale: 1, points: 360, clipped: true)))
+  }
+
+  /// A pager cut off at the foot would leave rows nobody can reach: first the text shrinks, then the pagers go, all of them.
+  func testAnAreaWhosePagerWouldBeCutIsDrawnUnpaged() throws {
+    let tree: [String: Any] = ["kind": "column", "children": [["kind": "row", "children": [list(["divided": true])]], list()]]
+    let nine = try draw(tree)
+    let shrunk = NotificationContentLimits.area(of: nine, userScale: 2) { _, scale in scale > 1 ? 600 : 550 }
+    XCTAssertEqual(shrunk, .init(draw: nine, fit: .init(scale: 1, points: 550, clipped: false)), "it fits at the lowest scale")
+    let cut = NotificationContentLimits.area(of: nine, userScale: 2) { tree, _ in tree.hasPager ? 561 : 170 }
+    XCTAssertTrue(paged(cut.draw).isEmpty)
+    XCTAssertEqual(texts(cut.draw), ["r0", "r1", "r2", "+6", "r0", "r1", "r2", "+6"])
+    XCTAssertEqual(cut.fit, .init(scale: 2, points: 340, clipped: false), "measured again, for the tree that is drawn")
+    let never: [String: Any] = [
+      "kind": "column", "children": [["kind": "row", "children": [list(["divided": true, "paged": false])]], list(["paged": false])],
+    ]
+    XCTAssertEqual(cut.draw, try draw(never), "the very drawing of a list that never asked for pages")
+    let tall = NotificationContentLimits.area(of: nine, userScale: 1) { _, _ in 900 }
+    XCTAssertEqual(tall.fit, .init(scale: 1, points: 360, clipped: true), "under the cap of every other area")
   }
 
   func testTwoListsOfAContentHaveDifferentNamesAndTheSameContentTheSameOnes() throws {

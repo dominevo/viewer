@@ -30,7 +30,7 @@ private struct Notification: View {
 
   var body: some View {
     NotificationContentView(
-      draw: draw, fit: NotificationContentFitter.fit(draw: draw, width: Double(notificationWidth), typeSize: type),
+      area: NotificationContentFitter.area(of: draw, width: Double(notificationWidth), typeSize: type),
       pages: NotificationPages())
       .padding(14)
       .frame(width: notificationWidth + 28)
@@ -88,7 +88,7 @@ struct WidgetRenderContentTests {
     let draw = try content("calendar-timed").draw(locale: Locale(identifier: "en_US"), languages: ["en"])
     let normal = height(Notification(draw: draw, scheme: .light))
     let large = height(Notification(draw: draw, scheme: .light, type: .accessibility3))
-    let fit = NotificationContentFitter.fit(draw: draw, width: Double(notificationWidth), typeSize: .accessibility3)
+    let fit = NotificationContentFitter.area(of: draw, width: Double(notificationWidth), typeSize: .accessibility3).fit
     #expect(fit.scale == NotificationContentLimits.textScale(NotificationContentFitter.factor(.accessibility3)), "not lowered")
     #expect(!fit.clipped)
     #expect(large > normal * 1.2, "the zoom follows the text size: \(normal) -> \(large)")
@@ -100,12 +100,12 @@ struct WidgetRenderContentTests {
   func aLongDigestLowersTheScale() throws {
     let draw = try content("calendar-digest-six").draw(locale: Locale(identifier: "en_US"), languages: ["en"])
     let full = NotificationContentLimits.textScale(NotificationContentFitter.factor(.accessibility5))
-    let fit = NotificationContentFitter.fit(draw: draw, width: Double(notificationWidth), typeSize: .accessibility5)
+    let fit = NotificationContentFitter.area(of: draw, width: Double(notificationWidth), typeSize: .accessibility5).fit
     #expect(fit.scale < full, "lowered from \(full) to \(fit.scale)")
     #expect(fit.scale >= 1)
     #expect(!fit.clipped)
     #expect(fit.points <= NotificationContentLimits.maxHeight)
-    let asked = NotificationContentFitter.fit(draw: draw, width: Double(notificationWidth), typeSize: .large)
+    let asked = NotificationContentFitter.area(of: draw, width: Double(notificationWidth), typeSize: .large).fit
     #expect(asked.scale == 1 && !asked.clipped, "the default size is never lowered")
   }
 

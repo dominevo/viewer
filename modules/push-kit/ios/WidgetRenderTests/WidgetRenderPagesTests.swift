@@ -30,10 +30,13 @@ private func lists(_ draw: WidgetDraw) -> [DrawPages] {
   }
 }
 
-/// A content of one paged list whose rows are `names` long, two lines at most.
-private func oneList(_ names: [String], limit: Int, paged: Bool = true) -> Any {
+/// A content of one paged list whose rows are `names`, three lines at most.
+private func oneList(_ names: [String], limit: Int, divided: Bool = true) -> Any {
   let item: [String: Any] = ["kind": "text", "bind": "$.name", "size": "m", "lines": 3]
-  let list: [String: Any] = ["kind": "list", "of": "a.rows", "limit": limit, "space": "m", "divided": true, "paged": paged, "item": item]
+  let list: [String: Any] = [
+    "kind": "list", "of": "a.rows", "limit": limit, "space": "m", "divided": divided, "paged": true, "item": item,
+    "overflow": ["kind": "text", "bind": "$.moreText"],
+  ]
   let rows = names.map { ["name": ["t": "text", "v": $0]] }
   return ["v": 1, "tree": ["kind": "column", "pad": "l", "children": [list]], "data": ["records": [:], "collections": ["a.rows": rows]]] as [String: Any]
 }
@@ -46,8 +49,7 @@ private struct Area: View {
   var direction: LayoutDirection = .leftToRight
 
   var body: some View {
-    NotificationContentView(
-      draw: draw, fit: NotificationContentFitter.fit(draw: draw, width: Double(width), typeSize: type), pages: pages)
+    NotificationContentView(area: NotificationContentFitter.area(of: draw, width: Double(width), typeSize: type), pages: pages)
       .padding(14)
       .frame(width: width + 28)
       .background((scheme == .light ? PaletteScheme.light : PaletteScheme.dark).palette.surface.swiftUI)
@@ -136,50 +138,145 @@ struct WidgetRenderPagesTests {
   func thePagerIsNeverCut(name: String) throws {
     let tree = try draw(document(name))
     for type in DynamicTypeSize.allCases {
-      let fit = NotificationContentFitter.fit(draw: tree, width: Double(width), typeSize: type)
-      #expect(!fit.clipped, "\(name) at \(type): \(fit)")
+      let area = NotificationContentFitter.area(of: tree, width: Double(width), typeSize: type)
+      #expect(area.draw == tree && !area.fit.clipped, "\(name) at \(type): \(area.fit)")
     }
   }
 
-  @Test("the touch areas are at least 44 points")
-  func touchAreas() { #expect(PagerMetrics.touch >= 44) }
+  @Test("pages too tall for the cap are drawn without a pager", arguments: [(16, 1), (10, 2)])
+  func tooTallAPageHasNoPager(limit: Int, lines: Int) throws {
+    let name = lines == 1 ? "Sensore" : String(repeating: "Un nome lungo che va a capo ", count: 2)
+    let tree = try draw(oneList(Array(repeating: name, count: limit * 2), limit: limit))
+    try #require(tree.hasPager)
+    let area = NotificationContentFitter.area(of: tree, width: Double(width), typeSize: .large)
+    #expect(!area.draw.hasPager)
+    #expect(area.fit.points <= NotificationContentLimits.maxHeight)
+    #expect(try CGFloat(picture(Area(draw: tree, pages: NotificationPages())).height) / 2 == 28 + CGFloat(area.fit.points), "the view draws that area")
+  }
+
+  /// The colour changes down a column of the card that only the lines cross: right of the names and of the range, left of
+  /// the arrow.
+  private func lines(_ image: CGImage) throws -> Int {
+    let strip = try bytes(image, CGRect(x: 280, y: 14 + 12, width: 0.5, height: CGFloat(image.height) / 2 - 2 * (14 + 12)))
+    let reds = stride(from: 0, to: strip.count, by: 4).map { Int(strip[$0]) }
+    let ground = reds[0]
+    return zip([ground] + reds, reds).filter { abs($0 - ground) <= 4 && abs($1 - ground) > 4 }.count
+  }
+
+  @Test("a divided page has a line between its rows and one over the pager, an undivided one has none")
+  func aPageHasItsLines() throws {
+    let names = (1...7).map { "R\($0)" }
+    let tree = try draw(oneList(names, limit: 3))
+    let list = try #require(lists(tree).first)
+    let pages = NotificationPages()
+    #expect(try lines(picture(Area(draw: tree, pages: pages))) == 3)
+    pages.turn(list, by: 2)
+    #expect(try lines(picture(Area(draw: tree, pages: pages))) == 1, "one row: only the line over the pager")
+    #expect(try lines(picture(Area(draw: draw(oneList(names, limit: 3, divided: false)), pages: NotificationPages()))) == 0)
+  }
+
+  /// `view` in a window nobody sees, so that it takes events and has an accessibility tree.
+  private func window(_ view: some View) -> KeyWindow {
+    NSApplication.shared.setActivationPolicy(.prohibited)
+    let host = NSHostingView(rootView: view)
+    host.frame = CGRect(origin: .zero, size: host.fittingSize)
+    let window = KeyWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+    window.contentView = host
+    window.alphaValue = 0
+    window.orderBack(nil)
+    RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+    return window
+  }
+
+  /// Every text a screen reader finds under `element`.
+  private func spoken(_ element: Any) -> [String] {
+    // SwiftUI's nodes answer the accessibility selectors without declaring the protocol.
+    guard let element = element as? NSObject else { return [] }
+    func read(_ name: String) -> Any? { element.responds(to: NSSelectorFromString(name)) ? element.value(forKey: name) : nil }
+    let own = [read("accessibilityLabel"), read("accessibilityValue")].compactMap { $0 as? String }
+    return own + (read("accessibilityChildren") as? [Any] ?? []).flatMap(spoken)
+  }
+
+  @Test("a screen reader finds the rows of the current page only")
+  func onlyTheCurrentPageIsSpoken() throws {
+    let names = ["alfa", "beta", "gamma", "delta", "epsilon"]
+    let tree = try draw(oneList(names, limit: 2))
+    let list = try #require(lists(tree).first)
+    let pages = NotificationPages()
+    let window = window(Area(draw: tree, pages: pages))
+    defer { window.orderOut(nil) }
+    let host = try #require(window.contentView)
+    // SwiftUI builds the tree only once a screen reader is there; this is how AppKit is told of one.
+    NSApplication.shared.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
+    RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+    func rows() -> [String] { spoken(host).filter(names.contains) }
+    #expect(rows() == ["alfa", "beta"])
+    pages.turn(list, by: 1)
+    RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+    #expect(rows() == ["gamma", "delta"])
+  }
+
+  @Test("the same content drawn by a new view stays on its page, until the pages are forgotten")
+  func aNewViewKeepsThePage() throws {
+    let pages = NotificationPages()
+    let list = try #require(lists(draw(document("paged-two-lists"))).first)
+    let first = try picture(Area(draw: draw(document("paged-two-lists")), pages: pages))
+    pages.turn(list, by: 1)
+    let whole = CGRect(x: 0, y: 0, width: CGFloat(first.width) / 2, height: CGFloat(first.height) / 2)
+    let turned = try bytes(picture(Area(draw: draw(document("paged-two-lists")), pages: pages)), whole)
+    #expect(try !same(turned, bytes(first, whole)))
+    #expect(try same(turned, bytes(picture(Area(draw: draw(document("paged-two-lists")), pages: pages)), whole)))
+    pages.reset()
+    #expect(try same(bytes(picture(Area(draw: draw(document("paged-two-lists")), pages: pages)), whole), bytes(first, whole)))
+  }
 
   @Test("a tap on an arrow turns its own list, and a dimmed one does nothing")
   func aTapTurnsThePage() throws {
     let tree = try draw(document("both"))
     let (first, second) = (try #require(lists(tree).first), try #require(lists(tree).last))
     let pages = NotificationPages()
-    NSApplication.shared.setActivationPolicy(.prohibited)
-    let host = NSHostingView(rootView: Area(draw: tree, pages: pages))
-    host.frame = CGRect(origin: .zero, size: host.fittingSize)
-    let window = KeyWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
-    window.contentView = host
-    window.alphaValue = 0
-    window.orderBack(nil)
+    let window = window(Area(draw: tree, pages: pages))
     defer { window.orderOut(nil) }
-    RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-    func tap(trailing: Bool) throws {
-      // The last pager, counted from the bottom (AppKit's origin): margin, card padding, half an arrow.
-      let point = CGPoint(x: trailing ? 14 + width - 12 - 22 : 14 + 12 + 22, y: 14 + 12 + 22)
-      for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-        let event = try #require(
-          NSEvent.mouseEvent(
-            with: kind, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
-        window.sendEvent(event)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-      }
-    }
-    try tap(trailing: false)
+    try tap(window, trailing: false)
     #expect(pages.book == ListPageBook(), "back is disabled on the first page")
-    try tap(trailing: true)
+    try tap(window, trailing: true)
     #expect(pages.book.page(of: second.key, in: second.pages) == 1)
     #expect(pages.book.page(of: first.key, in: first.pages) == 0, "the other list stays")
-    try tap(trailing: false)
+    try tap(window, trailing: false)
     #expect(pages.book.page(of: second.key, in: second.pages) == 0)
-    pages.turn(second, by: 1)
-    pages.reset()
-    #expect(pages.book == ListPageBook(), "opened again, it starts at the first page")
+  }
+
+  @Test("an arrow answers over its whole 44 by 44 points, not only on the face it paints")
+  func theTouchAreaIsWhole() throws {
+    #expect(PagerMetrics.touch >= 44)
+    // One row a page: the fewer the texts, the less their rounding moves the pager from the foot of the card.
+    let tree = try draw(oneList(["uno", "due"], limit: 1))
+    let list = try #require(lists(tree).first)
+    let pages = NotificationPages()
+    let window = window(Area(draw: tree, pages: pages))
+    defer { window.orderOut(nil) }
+    // Two points inside each corner; the face is only 36 high, so it ends 18 from the centre.
+    for (x, y) in [(-20, -20), (20, -20), (-20, 20), (20, 20)] {
+      pages.reset()
+      // The arrow was disabled on the last page: it answers again once the view is redrawn.
+      RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+      try tap(window, trailing: true, CGSize(width: x, height: y))
+      #expect(pages.book.page(of: list.key, in: list.pages) == 1, "a tap \(x), \(y) from the centre")
+    }
+  }
+
+  /// A click on an arrow of the last pager; `offset` is from the centre of its touch area.
+  private func tap(_ window: NSWindow, trailing: Bool, _ offset: CGSize = .zero) throws {
+    // Counted from the bottom (AppKit's origin): margin, card padding, half an arrow.
+    let point = CGPoint(x: (trailing ? 14 + width - 12 - 22 : 14 + 12 + 22) + offset.width, y: 14 + 12 + 22 + offset.height)
+    for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+      let event = try #require(
+        NSEvent.mouseEvent(
+          with: kind, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+          windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+      window.sendEvent(event)
+      RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+    }
   }
 
   /// `both`: the two-list message with nine rows in each list; `paged-vectors`: the hub's.

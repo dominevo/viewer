@@ -53,7 +53,7 @@ struct ScaledBlock: Layout {
 }
 
 /// Picks the text scale of an area: the user's Dynamic Type factor, lowered to the largest step at which the whole tree fits
-/// the cap (`NotificationContentLimits.fit`), measured with the same engine view the area draws.
+/// the cap (`NotificationContentLimits.area`), measured with the same engine view the area draws.
 @available(iOS 16.0, *)
 @MainActor
 enum NotificationContentFitter {
@@ -77,10 +77,10 @@ enum NotificationContentFitter {
     }
   }
 
-  static func fit(draw: WidgetDraw, width: Double, typeSize: DynamicTypeSize) -> NotificationContentLimits.ScaleFit {
+  static func area(of draw: WidgetDraw, width: Double, typeSize: DynamicTypeSize) -> NotificationContentLimits.Area {
     let layoutWidth = NotificationContentLimits.layoutWidth(width)
-    return NotificationContentLimits.fit(userScale: factor(typeSize), cap: NotificationContentLimits.cap(for: draw)) { scale in
-      naturalHeight(of: draw, width: layoutWidth / scale)
+    return NotificationContentLimits.area(of: draw, userScale: factor(typeSize)) { tree, scale in
+      naturalHeight(of: tree, width: layoutWidth / scale)
     }
   }
 
@@ -98,9 +98,8 @@ enum NotificationContentFitter {
 
 @available(iOS 16.0, *)
 struct NotificationContentView: View {
-  let draw: WidgetDraw
-  /// The scale and height the area is drawn at: the one source of the size, the placement and the zoom.
-  let fit: NotificationContentLimits.ScaleFit
+  /// The tree and the scale and height it is drawn at: the one source of the size, the placement and the zoom.
+  let area: NotificationContentLimits.Area
   @ObservedObject var pages: NotificationPages
   @Environment(\.colorScheme) private var colorScheme
 
@@ -112,12 +111,12 @@ struct NotificationContentView: View {
   static let unmeasured = NotificationContentLimits.ScaleFit(scale: 1, points: 0, clipped: false)
 
   var body: some View {
-    ScaledBlock(scale: CGFloat(fit.scale)) {
-      WidgetDrawView(draw: draw, pageBook: pages.book, turnPage: { pages.turn($0, by: $1) })
+    ScaledBlock(scale: CGFloat(area.fit.scale)) {
+      WidgetDrawView(draw: area.draw, pageBook: pages.book, turnPage: { pages.turn($0, by: $1) })
         .fixedSize(horizontal: false, vertical: true)
-        .scaleEffect(CGFloat(fit.scale), anchor: .topLeading)
+        .scaleEffect(CGFloat(area.fit.scale), anchor: .topLeading)
     }
-    .frame(height: CGFloat(fit.points), alignment: .top)
+    .frame(height: CGFloat(area.fit.points), alignment: .top)
     .background((colorScheme == .light ? PaletteScheme.light : PaletteScheme.dark).palette.surfaceHover.swiftUI)
     .clipShape(RoundedRectangle(cornerRadius: Self.cardCorner, style: .continuous))
   }
@@ -132,12 +131,12 @@ struct NotificationContentView: View {
   final class NotificationContentHost: UIHostingController<NotificationContentView> {
     private let draw: WidgetDraw
     private let pages: NotificationPages
-    private var measured: (width: Double, size: DynamicTypeSize, fit: NotificationContentLimits.ScaleFit)?
+    private var measured: (width: Double, size: DynamicTypeSize, area: NotificationContentLimits.Area)?
 
     init(draw: WidgetDraw, pages: NotificationPages) {
       self.draw = draw
       self.pages = pages
-      super.init(rootView: NotificationContentView(draw: draw, fit: NotificationContentView.unmeasured, pages: pages))
+      super.init(rootView: NotificationContentView(area: .init(draw: draw, fit: NotificationContentView.unmeasured), pages: pages))
       view.backgroundColor = .clear
       // The system sizes the content extension; this controller never drives its own bounds.
       sizingOptions = []
@@ -154,17 +153,17 @@ struct NotificationContentView: View {
     func fit(for width: CGFloat) -> NotificationContentLimits.ScaleFit {
       let layoutWidth = NotificationContentLimits.layoutWidth(Double(width))
       let size = typeSize
-      if let measured, measured.width == layoutWidth, measured.size == size { return measured.fit }
-      let fit = NotificationContentFitter.fit(draw: draw, width: layoutWidth, typeSize: size)
-      measured = (layoutWidth, size, fit)
-      rootView = NotificationContentView(draw: draw, fit: fit, pages: pages)
-      return fit
+      if let measured, measured.width == layoutWidth, measured.size == size { return measured.area.fit }
+      let area = NotificationContentFitter.area(of: draw, width: layoutWidth, typeSize: size)
+      measured = (layoutWidth, size, area)
+      rootView = NotificationContentView(area: area, pages: pages)
+      return area.fit
     }
 
     /// The height this area takes at `width` (already capped).
     func height(for width: CGFloat) -> CGFloat { CGFloat(fit(for: width).points) }
 
     /// The area was cut at the cap in the last measure.
-    var isClipped: Bool { measured?.fit.clipped ?? false }
+    var isClipped: Bool { measured?.area.fit.clipped ?? false }
   }
 #endif

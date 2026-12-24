@@ -44,11 +44,10 @@ public enum NotificationContentLimits {
   public static let maxBytes = 64 * 1024
   /// The tallest the area gets, in points at the notification's width; what is past it is clipped and logged.
   public static let maxHeight: Double = 360
-  /// The same for an area that draws a pager (planning#1550): a pager cut off cannot be used, and two lists of four rows with a
-  /// pager each need more than `maxHeight` at the default text size.
+  /// The same for an area that draws a pager (planning#1550): two lists of four rows with a pager each need more than
+  /// `maxHeight` at the default text size. Long pages can need more than this too; `area` then draws no pager at all.
   public static let maxPagedHeight: Double = 560
 
-  public static func cap(for draw: WidgetDraw) -> Double { draw.hasPager ? maxPagedHeight : maxHeight }
   /// The text scale the host applies at the largest accessibility sizes: past it the area clips instead of growing.
   public static let maxTextScale: Double = 2
 
@@ -104,6 +103,28 @@ public enum NotificationContentLimits {
     return last
   }
 
+  /// What an area draws and how large: always read together, because the fit of one tree says nothing of another.
+  public struct Area: Equatable, Sendable {
+    public let draw: WidgetDraw
+    public let fit: ScaleFit
+    public init(draw: WidgetDraw, fit: ScaleFit) {
+      self.draw = draw
+      self.fit = fit
+    }
+  }
+
+  /// The area of `draw` at the user's text scale. A tree with a pager may be `maxPagedHeight` tall; one still cut there at
+  /// the lowest scale would lose the pager at its foot and hide rows behind arrows nobody can reach, so it is drawn
+  /// without pagers, under the cap of every other area. `measure` is the natural height of a tree at a scale.
+  public static func area(of draw: WidgetDraw, userScale: Double, measure: (WidgetDraw, Double) -> Double) -> Area {
+    if draw.hasPager {
+      let paged = fit(userScale: userScale, cap: maxPagedHeight) { measure(draw, $0) }
+      if !paged.clipped { return Area(draw: draw, fit: paged) }
+    }
+    let plain = draw.unpaged
+    return Area(draw: plain, fit: fit(userScale: userScale) { measure(plain, $0) })
+  }
+
   /// The Dynamic Type factor the host zooms the drawn tree by: never below 1, never above `maxTextScale`; a factor that is
   /// not a number is the unscaled one.
   public static func textScale(_ factor: Double) -> Double {
@@ -148,6 +169,8 @@ public enum NotificationContentWire {
   /// The content renderer this build is: what `minRenderer` of an answer counts. It is not the widgets' renderer version
   /// (`WidgetDesign.rendererVersion`): content renderer 1 reads `divider` and `divided` as well as the widget vocabulary,
   /// renderer 2 the optional `ask` block (planning#1504). A content without `ask` still names 1 and reads as before.
+  /// `paged` on a list (planning#1550) is read without a version of its own: a build that does not know it draws the
+  /// list's first rows and its "+N" mark, so nothing has to be refused.
   public static let rendererVersion = 2
   /// The head the content binds records under is reserved for the design itself (`design.name`...).
   static let reservedHead = "design"
