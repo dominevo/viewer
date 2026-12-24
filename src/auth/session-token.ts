@@ -59,6 +59,25 @@ export function refreshDelayMs(token: string, now: number = Date.now()): number 
   return Math.max(MIN_REFRESH_DELAY_MS, Math.min(MAX_REFRESH_DELAY_MS, target))
 }
 
+function userIdOf(token: string): string | null {
+  const body = token.split('.')[1]
+  if (body === undefined || body === '') return null
+  try {
+    const payload: unknown = JSON.parse(Buffer.from(body, 'base64').toString('utf8'))
+    if (typeof payload !== 'object' || payload === null) return null
+    const userId: unknown = Reflect.get(payload, 'userId')
+    return typeof userId === 'string' && userId.length > 0 ? userId : null
+  } catch {
+    return null
+  }
+}
+
+/** Are both tokens PROVEN to be the same user's? A token that names nobody proves nothing. */
+export function isSameTokenUser(a: string | null, b: string): boolean {
+  const user = a === null ? null : userIdOf(a)
+  return user !== null && user === userIdOf(b)
+}
+
 /** Does the token belong to a session opened by a device certificate (D855: the `cid` claim)? */
 export function hasCredentialClaim(token: string): boolean {
   const parts = token.split('.')

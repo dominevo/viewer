@@ -151,6 +151,31 @@ describe('seen / remove', () => {
   })
 })
 
+describe('the person signs out', () => {
+  it('empties the list of that hub, here and on disk, and keeps the app update', async () => {
+    const kv = memoryKv()
+    const store = createActivityStore(kv)
+    await store.getState().bind('hub-a')
+    store.getState().add(exportItemFrom(record(), 'Front door', 100))
+    store.getState().setAppUpdate({ state: 'ready', progress: null, version: null, error: null })
+    await flush()
+    await store.getState().forget('hub-a')
+    expect(store.getState().items.map((i) => i.kind)).toEqual(['app-update'])
+    // The next person's screens bind the same hub again.
+    await store.getState().bind('hub-a')
+    expect(store.getState().items.map((i) => i.kind)).toEqual(['app-update'])
+    expect(kv.data.get(activityStorageKey('hub-a'))).not.toContain('Front door')
+  })
+
+  it('leaves the list on screen alone when it is another hub’s', async () => {
+    const store = createActivityStore(memoryKv())
+    await store.getState().bind('hub-b')
+    store.getState().add(exportItemFrom(record(), 'Front door', 100))
+    await store.getState().forget('hub-a')
+    expect(store.getState().items).toHaveLength(1)
+  })
+})
+
 describe('the app update item in the store', () => {
   const ready = { state: 'ready', progress: null, version: null, error: null } as const
 

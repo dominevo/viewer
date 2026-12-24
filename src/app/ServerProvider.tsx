@@ -1,9 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { QueryClientProvider, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { Platform } from 'react-native'
 import { ServerStore, signInWrite, type ServerConfig, type SessionCredentials } from '../connection/server-store.js'
 import {
-  dropPreviousHubCache,
   listServerSessions,
   switchToServer,
   type SavedServer,
@@ -16,7 +15,6 @@ import { identityProbeDeps, probeIdentity, verifyServerCandidates } from '../con
 import { renewAcrossCandidates } from '../auth/renew-across-candidates.js'
 import { log } from '../lib/logger.js'
 import { clearHubSession } from '../auth/hub-session-exchange.js'
-import { browserStorage, clearSeededSession } from '../device-embed/seeded-session.js'
 import {
   endpointsToCandidates,
   isIpv6Url,
@@ -25,7 +23,11 @@ import {
 import type { ProfileAddressVerdict } from '../connection/profile-address.js'
 import { markBoot } from '../connection/boot-timeline.js'
 import { asyncKvStore } from './kv-async-storage.js'
-import { isJwtExpired } from '../auth/session-token.js'
+import { isJwtExpired, isSameTokenUser } from '../auth/session-token.js'
+import { flushAccountEdits } from '../account/forget-account-copies.js'
+import { createQueryClient } from './query-client.js'
+import { forgetPersonData } from './person-data.js'
+import { usePersonClient } from './use-person-client.js'
 import { freshenStoredSession, planStoredSession } from '../auth/freshen-session.js'
 import { useAppStore } from '../apps/app-store.js'
 import { discardPendingDeepLink } from '../navigation/pending-deep-link.js'
@@ -55,7 +57,20 @@ export interface ServerSession {
   readonly candidates: readonly string[]
 }
 
+export interface SaveOptions {
+  /** A null refresh token leaves a held one alone (the cookie exchange, which never issues one). */
+  readonly keepRefresh?: true
+  /** The same person under a new credential (the certificate just paired): every cached answer stays his. */
+  readonly samePerson?: true
+}
+
 export interface ServerContextValue {
+  /**
+   * Which person the app is showing: moves whenever another one (or nobody) is
+   * signed in, never on a renewal. The connected subtree is keyed by it, so no
+   * screen or query observer of the previous person outlives him.
+   */
+  readonly personEpoch: number
   /** True until the persisted active server + token have been loaded. */
   readonly loading: boolean
   readonly server: ServerConfig | null
@@ -88,10 +103,9 @@ export interface ServerContextValue {
   /** Every saved server, with whether it holds a usable token. */
   readonly servers: readonly SavedServer[]
   /** Persist a server as active and store ITS session, then refresh local
-   *  state. A different server than the active one drops the previous hub's
-   *  cache. */
-  /** `keepRefresh`: a null refresh token leaves a held one alone (the cookie exchange, which never issues one). */
-  save: (server: ServerConfig, session: SessionCredentials, options?: { readonly keepRefresh?: true }) => Promise<void>
+   *  state. A sign-in is another person unless an option says otherwise: what
+   *  the previous one was answered, and left on this hub, is dropped. */
+  save: (server: ServerConfig, session: SessionCredentials, options?: SaveOptions) => Promise<void>
   /** Make another saved server active with its own token — no restart, no
    *  sign-out. `needs-login` when that server holds no usable token. */
   switchServer: (serverId: string) => Promise<SwitchOutcome>
@@ -149,10 +163,19 @@ export interface ServerContextValue {
 
 const ServerContext = createContext<ServerContextValue | null>(null)
 
+interface ServerProviderProps {
+  readonly children?: React.ReactNode
+  /** The query client of the next person; the app's own by default. */
+  readonly createClient?: () => QueryClient
+}
+
 /** Single source of truth for the active server + auth token. Loads the
  *  persisted state on mount and exposes `save` / `signOut`. The `ServerStore`
- *  is constructed once (stable identity) over the AsyncStorage KV. */
-export function ServerProvider({ children }: { children: React.ReactNode }) {
+ *  is constructed once (stable identity) over the AsyncStorage KV.
+ *
+ *  It also serves the query client: the one above it to the first person, a
+ *  new one from `createClient` to each next one (`use-person-client.ts`). */
+export function ServerProvider({ children, createClient = createQueryClient }: ServerProviderProps) {
   const store = useMemo(() => new ServerStore(asyncKvStore, { secrets: secureKvStore }), [])
   // One renewer per store: its single-flight and unsaved-rotation memory must
   // be shared by the boot, a switch, the timer and the 401 handler.
@@ -167,7 +190,7 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
       }),
     [store],
   )
-  const queryClient = useQueryClient()
+  const { client: queryClient, epoch: personEpoch, startNext: startNextPerson } = usePersonClient(useQueryClient(), createClient)
   const [loading, setLoading] = useState(true)
   /** The boot installed an expired token: renew it once mounted. */
   const bootRenewRef = useRef(false)
@@ -213,7 +236,7 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
             fresh = plan.token
             bootRenewRef.current = plan.renewInBackground
           } else {
-            fresh = await dropStoredSession(store, renewer, activeServer)
+            fresh = await dropStoredSession(store, renewer, activeServer, activeToken)
           }
         } else if (activeServer) {
           // No session kept: a device certificate opens one (D855).
@@ -263,11 +286,18 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
   }, [store])
 
   /** Install `next` + its token as the live session, re-seeding the
-   *  connection race from that server's own endpoint cache and pin. */
+   *  connection race from that server's own endpoint cache and pin.
+   *  `leaving` = the session belongs to another person than the one on screen;
+   *  it runs last, so the replaced screens have no time to write again. */
   const applyActive = useCallback(
-    async (next: ServerConfig, nextToken: string) => {
+    async (next: ServerConfig, nextToken: string, leaving?: () => Promise<void>) => {
       const cached = await store.getEndpoints(next.id)
       const pinned = await store.getPinnedRouteUrl(next.id)
+      if (leaving !== undefined) {
+        await leaving()
+        startNextPerson()
+        clearElectedOrigins()
+      }
       setServer(next)
       setToken(nextToken)
       setSessionToken(nextToken)
@@ -279,7 +309,7 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
           : pinned,
       )
     },
-    [store],
+    [store, startNextPerson],
   )
 
   const serverId = server?.id ?? null
@@ -312,10 +342,13 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
   }, [serverId, serverUrlOfActive, signedInNow, store, refreshServers])
 
   const save = useCallback(
-    async (next: ServerConfig, session: SessionCredentials, options?: { readonly keepRefresh?: true }) => {
-      // A sign-in to ANOTHER hub is a switch: the previous hub's answers must
-      // not render under the new one (see server-switch.ts).
-      if (serverId !== null && serverId !== next.id) await dropPreviousHubCache(queryClient)
+    async (next: ServerConfig, session: SessionCredentials, options?: SaveOptions) => {
+      const otherHub = serverId !== null && serverId !== next.id
+      // Whoever signed in to `next` before is taken for another person, also with
+      // no session left: a sign-out by an earlier version cleared nothing.
+      const signIn = options?.keepRefresh !== true && options?.samePerson !== true
+      const overLiveSession = signIn && !otherHub && (await store.getToken(next.id)) !== null
+      if (overLiveSession) await flushAccountEdits()
       await store.upsertServer(next)
       renewer.forget(next.id)
       await store.setSession(
@@ -326,10 +359,18 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
       )
       await store.setActive(next.id)
       const stored = (await store.getActiveServer()) ?? next
-      await applyActive(stored, session.token)
+      if (signIn || otherHub) {
+        // The hub left behind keeps what ITS person has there; only the answers on screen go.
+        await applyActive(stored, session.token, async () => {
+          if (signIn) await forgetPersonData(stored)
+        })
+      } else {
+        await applyActive(stored, session.token)
+      }
+      if (overLiveSession) useAppStore.getState().resetSession()
       await refreshServers()
     },
-    [store, renewer, serverId, queryClient, applyActive, refreshServers],
+    [store, renewer, serverId, applyActive, refreshServers],
   )
 
   const switchServer = useCallback(
@@ -349,7 +390,8 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
         await refreshServers()
         return { status: 'needs-login', serverUrl: outcome.server.serverUrl }
       }
-      await applyActive(outcome.server, fresh)
+      // The person signed in there may be another one: a client of his own.
+      await applyActive(outcome.server, fresh, () => Promise.resolve())
       await refreshServers()
       return { ...outcome, token: fresh }
     },
@@ -362,15 +404,18 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
       const target = (await store.getServers()).find((s) => s.id === targetId)
       // Push and device at that hub, and its key slot on the phone, BEFORE the sign-out below ends the session the
       // revoke is authorised by (and a retry holds aside).
+      if (wasActive) await flushAccountEdits()
       if (target !== undefined) await revokePushForRemovedHub(targetId)
       if (target !== undefined) await endSessionOnHub(store, target, false, LOGOUT_WAIT_MS)
       // A removed hub leaves no live credential behind: revoke if reachable, forget either way.
       if (target !== undefined) await forgetDeviceForServer(store, target)
-      if (wasActive) await dropPreviousHubCache(queryClient)
       renewer.forget(targetId)
       await store.removeServer(targetId)
       await unpairWatchHub(targetId)
+      if (target !== undefined) await forgetPersonData(target)
       if (wasActive) {
+        startNextPerson()
+        clearElectedOrigins()
         setServer(null)
         setToken(null)
         setSessionToken(null)
@@ -381,13 +426,15 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
       setLastServerUrl(await store.getLastServerUrl())
       await refreshServers()
     },
-    [store, renewer, serverId, queryClient, refreshServers],
+    [store, renewer, serverId, startNextPerson, refreshServers],
   )
 
   const signOut = useCallback(async (options?: { readonly everywhere?: boolean }): Promise<LogoutOutcome> => {
     const everywhere = options?.everywhere === true
     // A link stashed for the session that is ending never replays on the next login.
     discardPendingDeepLink()
+    // The account copies go with the session: what is still unsent leaves now.
+    await flushAccountEdits()
     // The hub first: once the tokens are dropped here nothing can end it.
     const ended = server === null ? 'done' : await endSessionOnHub(store, server, everywhere, everywhere ? null : LOGOUT_WAIT_MS)
     if (everywhere && ended !== 'done') return ended
@@ -411,16 +458,6 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
     ) {
       await clearHubSession(window.location.origin)
     }
-    // The device card's frame shares the hub origin's storage with the admin
-    // UI; the access token the viewer seeded there for it ends here too.
-    if (Platform.OS === 'web') {
-      const storage = browserStorage()
-      try {
-        if (storage !== null) clearSeededSession(storage)
-      } catch {
-        // Storage blocked: nothing was seeded.
-      }
-    }
     if (server !== null) {
       renewer.forget(server.id)
       await store.clearToken(server.id, 'sign-out')
@@ -431,7 +468,10 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
           message: err instanceof Error ? err.message : String(err),
         })
       })
+      await forgetPersonData(server)
     }
+    // One commit: no screen is left on this person's answers without his token.
+    startNextPerson()
     setToken(null)
     setSessionToken(null)
     // The token is gone: no address elected for this session keeps a claim on the next one.
@@ -443,7 +483,7 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
     useAppStore.getState().resetSession()
     await refreshServers()
     return ended
-  }, [store, renewer, server, refreshServers])
+  }, [store, renewer, server, startNextPerson, refreshServers])
 
   const serverSession = useCallback(
     async (targetId: string, opts?: { readonly renew?: boolean }): Promise<ServerSession | null> => {
@@ -495,6 +535,7 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
           message: err instanceof Error ? err.message : String(err),
         })
       })
+      await forgetPersonData(target)
       await refreshServers()
       return ended
     },
@@ -510,7 +551,9 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
         const token = await store.getToken(server.id)
         return token === null ? null : { token, refreshToken: await store.getRefreshToken(server.id) }
       },
-      install: (session) => save(server, { token: session.token, refreshToken: session.refreshToken }),
+      // The certificate was just paired by the person signed in.
+      install: (session) =>
+        save(server, { token: session.token, refreshToken: session.refreshToken }, { samePerson: true }),
       endOld: (old) =>
         logoutFromHub({ serverUrl: server.serverUrl, token: old.token, refreshToken: old.refreshToken, everywhere: false }),
     })
@@ -524,29 +567,39 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
   const signedOutByHub = useCallback(
     async (endedServerId: string) => {
       renewer.forget(endedServerId)
+      const endedToken = await store.getToken(endedServerId)
       await store.clearToken(endedServerId, 'hub-refused-session')
-      if (endedServerId !== serverId) return
+      if (endedServerId !== serverId) {
+        const ended = (await store.getServers()).find((s) => s.id === endedServerId)
+        if (ended !== undefined) await forgetPersonData(ended)
+        return
+      }
       // A device certificate signs in again by itself (D855): the session
       // ended, the credential may well stand.
       if (server !== null) {
         const reopened = await signInWithDeviceCertificate(store, server)
         if (reopened !== null) {
-          await applyActive(server, reopened)
+          // The certificate is its owner's, who need not be whoever was signed in.
+          const same = isSameTokenUser(endedToken, reopened)
+          await applyActive(server, reopened, same ? undefined : () => forgetPersonData(server))
           await refreshServers()
           return
         }
       }
+      if (server !== null) await forgetPersonData(server)
       // Say WHY the person lands on the login screen, then stop everything
       // that was running for this server: the gate unmounts the players and
-      // embeds, and the cache is cancelled and cleared so no poll or
-      // subscription answers (or retries) against the dead session.
+      // embeds, and the replaced query client is cancelled and cleared so no
+      // poll or subscription answers (or retries) against the dead session.
       useSessionNotice.getState().setEnded(server?.label ?? endedServerId)
+      startNextPerson()
       setToken(null)
       setSessionToken(null)
-      await dropPreviousHubCache(queryClient)
+      clearElectedOrigins()
+      useAppStore.getState().resetSession()
       await refreshServers()
     },
-    [store, renewer, serverId, server, applyActive, refreshServers, queryClient],
+    [store, renewer, serverId, server, applyActive, startNextPerson, refreshServers],
   )
 
   // Silent renewal (D812): the live token changes; `sessionToken` does not, so
@@ -569,11 +622,11 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
   }, [loading, token, renewSession])
 
   // ONE place a session change is seen — derived from the state every sign-in
-  // and sign-out path already writes, so no handler can forget it. The caches
-  // no key scopes to the session are RESET (to pending, refetched if on
-  // screen): another user signing in within their staleTime was served the
-  // previous user's targets as answered (re-review N2). The first identity
-  // after boot is adopted, not a change.
+  // and sign-out path already writes, so no handler can forget it. Another
+  // person gets another client (`use-person-client.ts`); this is for the SAME
+  // person under a new session, whose rights may differ: what no key scopes to
+  // the session is RESET (to pending, refetched if on screen). The first
+  // identity after boot is adopted, not a change.
   const session = sessionIdentity(server?.serverUrl ?? null, sessionToken)
   const adoptedSessionRef = useRef<string | null>(null)
   useEffect(() => {
@@ -654,6 +707,7 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<ServerContextValue>(
     () => ({
+      personEpoch,
       loading,
       server,
       token,
@@ -683,6 +737,7 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
       rememberMigratedHubUrls,
     }),
     [
+      personEpoch,
       loading,
       server,
       token,
@@ -713,7 +768,11 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
     ],
   )
 
-  return <ServerContext.Provider value={value}>{children}</ServerContext.Provider>
+  return (
+    <ServerContext.Provider value={value}>
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    </ServerContext.Provider>
+  )
 }
 
 export function useServer(): ServerContextValue {
@@ -744,19 +803,23 @@ async function freshenActive(
     renew: () => renewer.renew(server.id, { serverUrl: server.serverUrl, currentToken: token, client: null }),
   })
   if (fresh.status === 'ready') return fresh.token
-  return dropStoredSession(store, renewer, server)
+  return dropStoredSession(store, renewer, server, token)
 }
 
-/** The stored session is gone: drop its tokens; a device certificate may still open one. */
+/** The stored session is gone: drop its tokens; a device certificate may still open one. What its person left goes
+ *  with it, unless the certificate proves to be the same person's. */
 async function dropStoredSession(
   store: ServerStore,
   renewer: SessionRenewer,
   server: ServerConfig,
+  token: string,
 ): Promise<string | null> {
   renewer.forget(server.id)
   await store.clearToken(server.id, 'stored-session-unrenewable')
   // The session is gone, the device certificate may not be (D855).
-  return signInWithDeviceCertificate(store, server)
+  const reopened = await signInWithDeviceCertificate(store, server)
+  if (reopened === null || !isSameTokenUser(token, reopened)) await forgetPersonData(server)
+  return reopened
 }
 
 /**

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decodeJwtExpMs, isJwtExpired, refreshDelayMs } from '../session-token.js'
+import { decodeJwtExpMs, isJwtExpired, isSameTokenUser, refreshDelayMs } from '../session-token.js'
 
 function makeToken(payload: Record<string, unknown>): string {
   const b64 = (o: Record<string, unknown>): string =>
@@ -22,6 +22,21 @@ describe('decodeJwtExpMs', () => {
     expect(decodeJwtExpMs('not-a-jwt')).toBeNull()
     expect(decodeJwtExpMs('')).toBeNull()
     expect(decodeJwtExpMs('a.!!!.c')).toBeNull()
+  })
+})
+
+describe('isSameTokenUser', () => {
+  it('is true only when both tokens name the same user', () => {
+    const a = makeToken({ userId: 'u1', exp: 1 })
+    expect(isSameTokenUser(a, makeToken({ userId: 'u1', exp: 2 }))).toBe(true)
+    expect(isSameTokenUser(a, makeToken({ userId: 'u2', exp: 1 }))).toBe(false)
+  })
+
+  it('a token that names nobody proves nothing', () => {
+    const nobody = makeToken({ exp: 1 })
+    expect(isSameTokenUser(nobody, nobody)).toBe(false)
+    expect(isSameTokenUser(null, makeToken({ userId: 'u1' }))).toBe(false)
+    expect(isSameTokenUser('not-a-jwt', 'not-a-jwt')).toBe(false)
   })
 })
 

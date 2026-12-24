@@ -26,7 +26,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import { ThemeProvider } from '../theme/theme-provider.js'
 import { ConfirmProvider } from '../components/ui/confirm.js'
-import { ServerProvider } from '../app/ServerProvider.js'
+import { ServerProvider, useServer } from '../app/ServerProvider.js'
 import { resetHubStub, setHubResponses, type HubResponses } from './hub-stub.js'
 import { setTestAppState, type TestAppStateStatus } from './app-state-control.js'
 import { resetTestFocus } from './focus-control.js'
@@ -65,6 +65,8 @@ export interface MountOptions {
    * happens to be before `applicationDidBecomeActive:`.
    */
   readonly appState?: TestAppStateStatus
+  /** The element stands for the `(app)` layout or something above it, which a change of person does not remount. */
+  readonly abovePersonScope?: true
 }
 
 function newQueryClient(): QueryClient {
@@ -76,6 +78,12 @@ function newQueryClient(): QueryClient {
       mutations: { retry: false },
     },
   })
+}
+
+/** Mirrors the `(app)` layout: the screens of one person do not outlive him. */
+function PersonScope({ children }: { readonly children?: React.ReactNode }): React.ReactElement {
+  const { personEpoch } = useServer()
+  return React.createElement(React.Fragment, { key: personEpoch }, children)
 }
 
 /**
@@ -98,6 +106,7 @@ export function mountScreen(element: React.ReactElement, options: MountOptions =
   if (options.pathname) setTestPathname(options.pathname)
 
   const queryClient = newQueryClient()
+  const children = options.abovePersonScope === true ? element : React.createElement(PersonScope, null, element)
   return render(
     React.createElement(
       QueryClientProvider,
@@ -111,7 +120,7 @@ export function mountScreen(element: React.ReactElement, options: MountOptions =
         React.createElement(
           ConfirmProvider,
           null,
-          React.createElement(ServerProvider, null, element),
+          React.createElement(ServerProvider, { createClient: newQueryClient }, children),
         ),
       ),
     ),
