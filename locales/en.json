@@ -5091,6 +5091,19 @@
         "snapshotTime": "Now"
       }
     },
+    "appRules": {
+      "ownDevices": "My phones and tablets only",
+      "ownDevicesHint": "Nothing chosen: only your own phones and tablets receive it.",
+      "targetsNotShown": "Sent to destinations you cannot see",
+      "targetsNobody": "Sent to nobody",
+      "targetsUnread": "Destinations could not be read. Yours are kept as they are.",
+      "targetsGone_one": "{{count}} no longer available",
+      "targetsGone_other": "{{count}} no longer available",
+      "sourceUnavailable": "{{name}} is not answering. Its rules are not shown.",
+      "sourcePartial_one": "{{count}} could not be read and is left out.",
+      "sourcePartial_other": "{{count}} could not be read and are left out.",
+      "fieldNotSupported": "Not supported in this app. Its value is kept."
+    },
     "kitSettings": {
       "loading": "Loading settings…",
       "unavailable": "These settings could not be loaded.",

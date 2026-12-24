@@ -1,0 +1,474 @@
+/**
+ * app-rules-model — the notification rules of the apps as the hub's one door (`appRules`) answers them, read into typed
+ * values, and what a change of one sends (planning#1504). No React here.
+ *
+ * Kinds and rules are read ONE BY ONE: one this app cannot read is left out, counted and logged by its ids (never its
+ * settings), and the others stay usable. "Could not be read" is always its own value here: `null` targets, a `partial`
+ * or `unavailable` source, a `null` answer. None of them is an empty list.
+ */
+import type { TFunction } from 'i18next'
+
+import { log } from '../lib/logger.js'
+import { isSecretClear, parseSettingsSchema, sameValue, type SettingsField } from './settings-form-model.js'
+
+type Raw = Readonly<Record<string, unknown>>
+export type RuleConfig = Readonly<Record<string, unknown>>
+
+export interface AppRuleKind {
+  readonly kindId: string
+  readonly label: string
+  readonly description?: string
+  readonly icon: string
+  /** `admin`: a house rule, which belongs to nobody. */
+  readonly level: 'personal' | 'admin'
+  readonly houseRules?: 'admin' | 'readable'
+  readonly cardinality: 'many' | 'one-per-person'
+  readonly feature?: string
+  /** The settings schema as declared; `parseSettingsSchema` reads its fields. */
+  readonly form: Raw
+  readonly defaults: RuleConfig
+  readonly deviceFields?: readonly string[]
+  readonly targetFields?: readonly string[]
+  readonly canTest: boolean
+  readonly canCreate: boolean
+}
+
+/** Where a rule sends. An empty `ids` means nobody; `not-shown`: somewhere this person is not told. */
+export type AppRuleTargets =
+  | { readonly kind: 'own-devices' }
+  | { readonly kind: 'ids'; readonly ids: readonly string[] }
+  | { readonly kind: 'not-shown' }
+
+/** A rule as a change answers it: without the addon, which the caller named. */
+export interface SourceRule {
+  readonly id: string
+  readonly kindId: string
+  readonly name: string
+  readonly enabled: boolean
+  /** `null`: a house rule. */
+  readonly ownerUserId: string | null
+  readonly config: RuleConfig
+  readonly rev: number
+  readonly targets: AppRuleTargets
+  readonly summary?: string
+  readonly readOnly?: boolean
+  readonly lastSentAt?: number
+  readonly createdAt: number
+  readonly updatedAt: number
+}
+
+export interface AppRule extends SourceRule {
+  readonly addonId: string
+  /** Only for an administrator, when it is known. */
+  readonly ownerName?: string
+}
+
+export type AppRuleStatus = 'ok' | 'partial' | 'unavailable'
+
+export interface AppRuleSourceStatus {
+  readonly addonId: string
+  /** `partial`: some kinds or rules were left out, by the hub or here. `unavailable`: it did not answer. */
+  readonly status: AppRuleStatus
+  /** How many the HUB left out; `null` when it left some out and did not say how many. */
+  readonly skipped: number | null
+  /** How many THIS app could not read. */
+  readonly skippedHere: number
+  readonly skippedIds: readonly string[]
+}
+
+export interface AppRuleSource extends AppRuleSourceStatus {
+  readonly kinds: readonly AppRuleKind[]
+}
+
+export interface AppRuleTargetOption {
+  readonly id: string
+  readonly label: string
+  readonly kindId?: string
+}
+
+export interface AppRuleSources {
+  readonly sources: readonly AppRuleSource[]
+  /** What the owner may choose; `null`: could not all be read. */
+  readonly targetOptions: readonly AppRuleTargetOption[] | null
+  /** Unreadable entries that name no addon. */
+  readonly unplaced: number
+}
+
+export interface AppRuleList {
+  readonly rules: readonly AppRule[]
+  readonly sources: readonly AppRuleSourceStatus[]
+  readonly unplaced: number
+}
+
+/** One addon as a page shows it. */
+export interface AppRuleSourceView {
+  readonly addonId: string
+  readonly status: AppRuleStatus
+  /** With `partial`: how many were left out in all; `null` when that is not known. */
+  readonly skipped: number | null
+  /** For an administrator, the ids of the ones the hub left out. */
+  readonly skippedIds: readonly string[]
+  readonly kinds: readonly AppRuleKind[]
+}
+
+// ---- guards ----
+
+function isRecord(value: unknown): value is Raw {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+function isText(value: unknown): value is string {
+  return typeof value === 'string'
+}
+function isId(value: unknown): value is string {
+  return isText(value) && value !== ''
+}
+function isFlag(value: unknown): value is boolean {
+  return typeof value === 'boolean'
+}
+function isInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value)
+}
+function isIdList(value: unknown): value is readonly string[] {
+  return Array.isArray(value) && value.every(isId)
+}
+/** An absent optional field is fine; one that is there and of another type is not. */
+function maybe<T>(guard: (value: unknown) => value is T): (value: unknown) => value is T | undefined {
+  return (value): value is T | undefined => value === undefined || guard(value)
+}
+const isMaybeText = maybe(isText)
+const isMaybeId = maybe(isId)
+const isMaybeFlag = maybe(isFlag)
+const isMaybeInteger = maybe(isInteger)
+const isMaybeIdList = maybe(isIdList)
+
+function listOf(value: unknown): readonly unknown[] | null {
+  return Array.isArray(value) ? value : null
+}
+
+function logLeftOut(what: 'kind' | 'rule' | 'source' | 'target', addonId: string | null, id: unknown): void {
+  log.warn('plugin', 'app rules: an entry could not be read and is left out', { addonId, what, id: isText(id) ? id : null })
+}
+
+// ---- kinds and sources ----
+
+/** The settings fields of a form, flat: a `group` and `sub-tabs` only lay out their children. */
+function rawFieldsOf(nodes: unknown): readonly Raw[] {
+  return (listOf(nodes) ?? []).filter(isRecord).flatMap((node) => {
+    if (node['type'] === 'group') return rawFieldsOf(node['fields'])
+    if (node['type'] === 'sub-tabs') return (listOf(node['tabs']) ?? []).filter(isRecord).flatMap((tab) => rawFieldsOf(tab['fields']))
+    return [node]
+  })
+}
+
+function formFieldsOf(form: Raw): readonly Raw[] {
+  return (listOf(form['sections']) ?? []).filter(isRecord).flatMap((section) => rawFieldsOf(section['fields']))
+}
+
+/** Every field key anywhere in a form, the ones of a list's rows included. */
+function fieldKeysIn(node: unknown): readonly string[] {
+  if (Array.isArray(node)) return node.flatMap(fieldKeysIn)
+  if (!isRecord(node)) return []
+  const own = isText(node['type']) && isText(node['key']) ? [node['key']] : []
+  return [...own, ...Object.values(node).flatMap(fieldKeysIn)]
+}
+
+function isForm(value: unknown): value is Raw {
+  const sections = isRecord(value) ? listOf(value['sections']) : null
+  return sections !== null && sections.every((section) => isRecord(section) && isText(section['id']) && Array.isArray(section['fields']))
+}
+
+function readKind(raw: unknown): AppRuleKind | null {
+  if (!isRecord(raw)) return null
+  const { kindId, label, description, icon, level, houseRules, cardinality, feature, form, defaults, deviceFields, targetFields, canTest, canCreate } = raw
+  if (!isId(kindId) || !isId(label) || !isMaybeText(description) || !isId(icon) || !isMaybeId(feature)) return null
+  if (level !== 'personal' && level !== 'admin') return null
+  if (houseRules !== undefined && houseRules !== 'admin' && houseRules !== 'readable') return null
+  if (cardinality !== 'many' && cardinality !== 'one-per-person') return null
+  if (!isForm(form) || !isRecord(defaults) || !isFlag(canTest) || !isFlag(canCreate)) return null
+  if (!isMaybeIdList(deviceFields) || !isMaybeIdList(targetFields)) return null
+  // A misspelt name would leave a device or a target field unknown to the form: the contract calls such a kind unreadable.
+  const known = new Set([...Object.keys(defaults), ...fieldKeysIn(form)])
+  if (![...(deviceFields ?? []), ...(targetFields ?? [])].every((name) => known.has(name))) return null
+  return { kindId, label, description, icon, level, houseRules, cardinality, feature, form, defaults, deviceFields, targetFields, canTest, canCreate }
+}
+
+function readStatus(raw: unknown): AppRuleSourceStatus | null {
+  if (!isRecord(raw) || !isId(raw['addonId'])) return null
+  const { addonId, status, skipped, skippedIds } = raw
+  if (status !== 'ok' && status !== 'partial' && status !== 'unavailable') {
+    log.warn('plugin', 'app rules: a source status this app does not know; read as unavailable', { addonId })
+    return { addonId, status: 'unavailable', skipped: 0, skippedHere: 0, skippedIds: [] }
+  }
+  const count = isInteger(skipped) && skipped > 0 ? skipped : null
+  return { addonId, status, skipped: status === 'partial' ? count : 0, skippedHere: 0, skippedIds: isIdList(skippedIds) ? skippedIds : [] }
+}
+
+function leavingOut<T extends AppRuleSourceStatus>(source: T, count: number): T {
+  if (count === 0) return source
+  return { ...source, status: source.status === 'ok' ? 'partial' : source.status, skippedHere: source.skippedHere + count }
+}
+
+function readSource(raw: unknown): AppRuleSource | null {
+  const status = readStatus(raw)
+  if (status === null || !isRecord(raw)) return null
+  if (status.status === 'unavailable') return { ...status, kinds: [] }
+  const entries = listOf(raw['kinds'])
+  if (entries === null) {
+    logLeftOut('source', status.addonId, null)
+    return { ...status, status: 'unavailable', kinds: [] }
+  }
+  const kinds = entries.flatMap((entry) => {
+    const kind = readKind(entry)
+    if (kind === null) logLeftOut('kind', status.addonId, isRecord(entry) ? entry['kindId'] : null)
+    return kind === null ? [] : [kind]
+  })
+  return { ...leavingOut(status, entries.length - kinds.length), kinds }
+}
+
+function isTargetOption(value: unknown): value is AppRuleTargetOption {
+  return isRecord(value) && isId(value['id']) && isText(value['label']) && isMaybeText(value['kindId'])
+}
+
+/** One damaged choice makes the whole list unread: without it, a chosen target would look like one that is gone. */
+function readTargetOptions(raw: unknown): readonly AppRuleTargetOption[] | null {
+  const entries = listOf(raw)
+  if (entries === null) return null
+  const options = entries.filter(isTargetOption)
+  if (options.length === entries.length) return options.map(({ id, label, kindId }) => ({ id, label, kindId }))
+  logLeftOut('target', null, null)
+  return null
+}
+
+/** `appRules.listSources`; `null` when the answer is not one. */
+export function readAppRuleSources(raw: unknown): AppRuleSources | null {
+  const entries = isRecord(raw) ? listOf(raw['sources']) : null
+  if (!isRecord(raw) || entries === null) return null
+  const sources = entries.flatMap((entry) => {
+    const source = readSource(entry)
+    if (source === null) logLeftOut('source', null, null)
+    return source === null ? [] : [source]
+  })
+  return { sources, targetOptions: readTargetOptions(raw['targetOptions']), unplaced: entries.length - sources.length }
+}
+
+// ---- rules ----
+
+function readTargets(raw: unknown): AppRuleTargets | null {
+  if (!isRecord(raw)) return null
+  if (raw['kind'] === 'own-devices') return { kind: 'own-devices' }
+  if (raw['kind'] === 'not-shown') return { kind: 'not-shown' }
+  return raw['kind'] === 'ids' && isIdList(raw['ids']) ? { kind: 'ids', ids: raw['ids'] } : null
+}
+
+function readSourceRule(raw: unknown): SourceRule | null {
+  if (!isRecord(raw)) return null
+  const { id, kindId, name, enabled, ownerUserId, config, rev, summary, readOnly, lastSentAt, createdAt, updatedAt } = raw
+  const targets = readTargets(raw['targets'])
+  if (targets === null || !isId(id) || !isId(kindId) || !isText(name) || !isFlag(enabled) || !isRecord(config)) return null
+  if (ownerUserId !== null && !isId(ownerUserId)) return null
+  if (!isInteger(rev) || rev < 0 || !isInteger(createdAt) || !isInteger(updatedAt)) return null
+  if (!isMaybeText(summary) || !isMaybeFlag(readOnly) || !isMaybeInteger(lastSentAt)) return null
+  return { id, kindId, name, enabled, ownerUserId, config, rev, targets, summary, readOnly, lastSentAt, createdAt, updatedAt }
+}
+
+function readRule(raw: unknown): AppRule | null {
+  const rule = readSourceRule(raw)
+  if (rule === null || !isRecord(raw)) return null
+  const { addonId, ownerName } = raw
+  return isId(addonId) && isMaybeText(ownerName) ? { ...rule, addonId, ownerName } : null
+}
+
+/** `appRules.list`; `null` when the answer is not one, which is never "no rules". */
+export function readAppRuleList(raw: unknown): AppRuleList | null {
+  if (!isRecord(raw)) return null
+  const rawRules = listOf(raw['rules'])
+  const rawSources = listOf(raw['sources'])
+  if (rawRules === null || rawSources === null) return null
+  const read = rawRules.map((entry) => ({ entry, rule: readRule(entry) }))
+  /** The addon of every rule left out; `null` when it names none. */
+  const leftOut = read
+    .filter(({ rule }) => rule === null)
+    .map(({ entry }) => {
+      const { addonId, id } = isRecord(entry) ? entry : { addonId: null, id: null }
+      const owner = isId(addonId) ? addonId : null
+      logLeftOut('rule', owner, id)
+      return owner
+    })
+  const statuses = rawSources.flatMap((entry) => {
+    const status = readStatus(entry)
+    if (status === null) logLeftOut('source', null, null)
+    return status === null ? [] : [status]
+  })
+  const named = new Set(statuses.map((status) => status.addonId))
+  const unnamed = [...new Set(leftOut)].flatMap((addonId): readonly AppRuleSourceStatus[] =>
+    addonId === null || named.has(addonId) ? [] : [{ addonId, status: 'ok', skipped: 0, skippedHere: 0, skippedIds: [] }],
+  )
+  return {
+    rules: read.flatMap(({ rule }) => (rule === null ? [] : [rule])),
+    sources: [...statuses, ...unnamed].map((status) => leavingOut(status, leftOut.filter((addonId) => addonId === status.addonId).length)),
+    unplaced: rawSources.length - statuses.length + leftOut.filter((addonId) => addonId === null).length,
+  }
+}
+
+const WORSE: Readonly<Record<AppRuleStatus, number>> = { ok: 0, partial: 1, unavailable: 2 }
+
+/**
+ * One entry per addon out of the two reads, with the worse status. The hub counts the kinds it left out in BOTH answers,
+ * so its two counts are not added; what this app left out of each is.
+ */
+export function mergeSources(list: readonly AppRuleSourceStatus[], sources: readonly AppRuleSource[]): readonly AppRuleSourceView[] {
+  const addonIds = [...new Set([...sources, ...list].map((source) => source.addonId))]
+  return addonIds.map((addonId) => {
+    const offered = sources.find((source) => source.addonId === addonId)
+    const both = [list.find((source) => source.addonId === addonId), offered].filter((source) => source !== undefined)
+    const status = both.reduce<AppRuleStatus>((worst, source) => (WORSE[source.status] > WORSE[worst] ? source.status : worst), 'ok')
+    const byHub = both.map((source) => source.skipped)
+    const here = both.reduce((sum, source) => sum + source.skippedHere, 0)
+    return {
+      addonId,
+      status,
+      skipped: byHub.includes(null) ? null : Math.max(0, ...byHub.filter((count) => count !== null)) + here,
+      skippedIds: [...new Set(both.flatMap((source) => source.skippedIds))],
+      kinds: offered?.kinds ?? [],
+    }
+  })
+}
+
+// ---- the answer of a change ----
+
+/** The refusals a screen treats apart; every other one is `other`, with the hub's message. */
+export type RuleRefusalReason = 'target-not-allowed' | 'read-only' | 'rule-unreadable' | 'other'
+
+export type RuleOutcome =
+  /** The hub holds this rule now. */
+  | { readonly kind: 'saved'; readonly rule: SourceRule }
+  /** Done, and there is no rule to show for it. */
+  | { readonly kind: 'done' }
+  /** Not saved. Messages by form field (dotted for a nested one). */
+  | { readonly kind: 'invalid'; readonly issues: ReadonlyMap<string, readonly string[]> }
+  /** Not saved: the rule changed meanwhile, and this is what the hub holds. */
+  | { readonly kind: 'conflict'; readonly rule: SourceRule }
+  | { readonly kind: 'not-found' }
+  | { readonly kind: 'refused'; readonly reason: 'device-not-visible'; readonly code: string; readonly message: string; readonly deviceIds: readonly number[] }
+  | { readonly kind: 'refused'; readonly reason: RuleRefusalReason; readonly code: string; readonly message: string }
+  /** The call failed, was not sent, or its answer cannot be read: whether the hub took the change is not known. */
+  | { readonly kind: 'no-answer' }
+
+export const NO_ANSWER: RuleOutcome = { kind: 'no-answer' }
+
+function issuesOf(raw: unknown): ReadonlyMap<string, readonly string[]> {
+  return (listOf(raw) ?? []).filter(isRecord).reduce<ReadonlyMap<string, readonly string[]>>((issues, { path, message }) => {
+    return isText(path) && isText(message) ? new Map([...issues, [path, [...(issues.get(path) ?? []), message]]]) : issues
+  }, new Map())
+}
+
+function refusalOf({ code: rawCode, message: rawMessage, deviceIds }: Raw): RuleOutcome {
+  const code = isText(rawCode) ? rawCode : ''
+  const message = isText(rawMessage) ? rawMessage : ''
+  switch (code) {
+    case 'device-not-visible':
+      return { kind: 'refused', reason: code, code, message, deviceIds: (listOf(deviceIds) ?? []).filter(isInteger) }
+    case 'target-not-allowed':
+    case 'read-only':
+    case 'rule-unreadable':
+      return { kind: 'refused', reason: code, code, message }
+    default:
+      return { kind: 'refused', reason: 'other', code, message }
+  }
+}
+
+/** What the hub answered to a change (`RuleChangeResult`), one outcome per answer. */
+export function changeOutcome(raw: unknown): RuleOutcome {
+  const status = isRecord(raw) ? raw['status'] : undefined
+  if (isRecord(raw)) {
+    if (status === 'done' || status === 'not-found') return { kind: status }
+    if (status === 'invalid') return { kind: 'invalid', issues: issuesOf(raw['issues']) }
+    if (status === 'refused') return refusalOf(raw)
+    const rule = status === 'saved' || status === 'conflict' ? readSourceRule(raw['rule']) : null
+    if (rule !== null && (status === 'saved' || status === 'conflict')) return { kind: status, rule }
+  }
+  log.warn('plugin', 'app rules: the answer to a change could not be read', { status: isText(status) ? status : null })
+  return NO_ANSWER
+}
+
+// ---- the form of a rule ----
+
+const TARGET_FIELD_TYPE = 'notification-target-multiselect'
+
+interface RuleFormField {
+  readonly key: string
+  readonly required: boolean
+  /** A field that picks notification targets; its choices are `targetOptions`. */
+  readonly isTarget: boolean
+  readonly field: SettingsField
+}
+
+/**
+ * The fields of a kind this app's form draws, in order. A target field is known by its type, or because the kind names it
+ * in `targetFields`; a schedule only in its `times` mode. Any other type the settings model does not support is not drawn.
+ */
+export function ruleFormFields(kind: AppRuleKind): readonly RuleFormField[] {
+  const model = new Map((parseSettingsSchema(kind.form)?.sections ?? []).flatMap((section) => section.fields).map((field) => [field.key, field]))
+  return formFieldsOf(kind.form).flatMap((raw) => {
+    const field = isId(raw['key']) ? model.get(raw['key']) : undefined
+    if (field === undefined) return []
+    const isTarget = raw['type'] === TARGET_FIELD_TYPE || kind.targetFields?.includes(field.key) === true
+    const isTimes = raw['type'] === 'schedule' && raw['mode'] === 'times'
+    if (!isTarget && !isTimes && (field.kind === 'unsupported' || field.kind === 'info')) return []
+    return [{ key: field.key, required: raw['required'] === true, isTarget, field }]
+  })
+}
+
+/** What each drawn field shows: the stored value (`stored: null`: a new rule, from the kind's defaults), else the field's own default. */
+export function ruleFormValues(kind: AppRuleKind, stored: RuleConfig | null): RuleConfig {
+  const base = stored ?? kind.defaults
+  return Object.fromEntries(ruleFormFields(kind).map(({ key, isTarget, field }) => [key, base[key] ?? (isTarget ? [] : (field.initial ?? null))]))
+}
+
+function holdsNotShown(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(holdsNotShown)
+  return isRecord(value) && (value['kind'] === 'not-shown' || Object.values(value).some(holdsNotShown))
+}
+
+/** `config` without the keys that hold `not-shown`: it says what a reader is not told, and is no choice of targets. */
+export function withoutNotShown(config: RuleConfig): RuleConfig {
+  return Object.fromEntries(Object.entries(config).filter(([, value]) => !holdsNotShown(value)))
+}
+
+/**
+ * The `config` a save sends: only the drawn fields whose draft differs from what is stored, so the hub keeps every other
+ * key. `null` clears an optional field that holds something; an emptied REQUIRED field is not sent, the form refuses it.
+ */
+export function configPatch(kind: AppRuleKind, stored: RuleConfig | null, draft: RuleConfig): RuleConfig {
+  const base = stored ?? kind.defaults
+  const shown = ruleFormValues(kind, stored)
+  const changed = ruleFormFields(kind).flatMap(({ key, required, field }): readonly (readonly [string, unknown])[] => {
+    if (!(key in draft)) return []
+    const next = field.kind === 'secret' && isSecretClear(draft[key]) ? null : (draft[key] ?? null)
+    if (next === null) return required || (base[key] ?? null) === null ? [] : [[key, null]]
+    // An empty secret means "keep the stored one"; its view is never sent back.
+    if (field.kind === 'secret') return isId(next) ? [[key, next]] : []
+    return sameValue(next, shown[key]) ? [] : [[key, next]]
+  })
+  return withoutNotShown(Object.fromEntries(changed))
+}
+
+// ---- where a rule sends, in words ----
+
+export interface TargetsText {
+  readonly text: string
+  readonly hint?: string
+  /** Chosen, and no longer among the choices. They stay chosen until the person removes them. */
+  readonly goneIds: readonly string[]
+}
+
+export function targetsText(t: TFunction, targets: AppRuleTargets, options: readonly AppRuleTargetOption[] | null): TargetsText {
+  if (targets.kind === 'own-devices') return { text: t('v2.appRules.ownDevices'), hint: t('v2.appRules.ownDevicesHint'), goneIds: [] }
+  if (targets.kind === 'not-shown') return { text: t('v2.appRules.targetsNotShown'), goneIds: [] }
+  if (targets.ids.length === 0) return { text: t('v2.appRules.targetsNobody'), goneIds: [] }
+  if (options === null) return { text: t('v2.appRules.targetsUnread'), goneIds: [] }
+  const labels = new Map(options.map((option) => [option.id, option.label]))
+  const goneIds = targets.ids.filter((id) => !labels.has(id))
+  const names = targets.ids.flatMap((id) => labels.get(id) ?? [])
+  return { text: [...names, ...(goneIds.length > 0 ? [t('v2.appRules.targetsGone', { count: goneIds.length })] : [])].join(', '), goneIds }
+}
