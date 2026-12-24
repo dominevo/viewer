@@ -6,7 +6,7 @@ import UIKit
 final class ReviewCanvasView: UIView {
   private static let selectedWidth: CGFloat = 3
   private static let otherWidth: CGFloat = 1.5
-  /// The path is thinner than its box, and thinner still when another box is selected.
+  /// The path is thinner than its box while the subject is selected, and as thin as it when another box is.
   private static let selectedPathWidth = 2.0
   private static let otherPathWidth = 1.5
   private static let zoneDash: [CGFloat] = [6, 4]

@@ -146,8 +146,8 @@ final class ReviewPathDrawingTests: XCTestCase {
   func testBothSurfacesDrawThePathAboveTheZonesAndBelowTheBoxes() throws {
     let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
     for (file, body, steps) in [
-      ("ContentExtension/ReviewCanvasView.swift", "func draw(_ rect: CGRect)", ["drawZone(zone", "drawPath(state", "drawZoneName(zone", "drawBox(box"]),
-      ("Watch/WatchReviewView.swift", "struct ReviewCropView", ["in review.zones", "ReviewPathDrawing.draw(", "in review.boxes", "of: box.bbox, in: frame"]),
+      ("ContentExtension/ReviewCanvasView.swift", "func draw(_ rect: CGRect)", ["drawZone(zone", "drawPath(state", "drawZoneName(zone", "drawBox(box", "state.review.path, in: area"]),
+      ("Watch/WatchReviewView.swift", "struct ReviewCropView", ["in review.zones", "ReviewPathDrawing.draw(", "review.path, in: frame", "in review.boxes", "of: box.bbox, in: frame"]),
     ] {
       let source = try String(contentsOf: root.appendingPathComponent(file), encoding: .utf8)
       var rest = source[try XCTUnwrap(source.range(of: body), file).upperBound...]

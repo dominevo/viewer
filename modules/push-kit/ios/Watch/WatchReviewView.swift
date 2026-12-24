@@ -194,7 +194,7 @@ private struct ReviewCropView: View {
           Self.path(of: zone, in: frame), with: .color(WatchPalette.color(WatchPalette.palette.info)),
           style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
       }
-      if let subject = review.subject {
+      if let subject = review.subject, !review.path.isEmpty {
         let asked = subject.id == box.id
         let ink = asked ? WatchPalette.palette.primary : WatchPalette.palette.onPicture
         context.withCGContext { cgContext in
