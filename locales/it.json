@@ -4274,6 +4274,12 @@
       },
       "certificateDetails": "Dettagli del certificato"
     },
+    "mediaDownload": {
+      "title": "Download",
+      "refused": "L'app non ha potuto avviare questo download. Accedi di nuovo all'hub, poi riprova.",
+      "failedStatus": "L'hub non ha consegnato il file (risposta {{status}}). Non è stato salvato nulla.",
+      "failedNoAnswer": "Impossibile salvare il file: l'hub non ha risposto, oppure il file non può essere scritto."
+    },
     "activity": {
       "title": "Attività",
       "empty": "Ancora niente",

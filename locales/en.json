@@ -4274,6 +4274,12 @@
       },
       "certificateDetails": "Certificate details"
     },
+    "mediaDownload": {
+      "title": "Download",
+      "refused": "The app could not start this download. Sign in to the hub again, then try once more.",
+      "failedStatus": "The hub did not hand the file over (answer {{status}}). Nothing was saved.",
+      "failedNoAnswer": "The file could not be saved: the hub did not answer, or the file could not be written."
+    },
     "activity": {
       "title": "Activity",
       "empty": "Nothing here yet",

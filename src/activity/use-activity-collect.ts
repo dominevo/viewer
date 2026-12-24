@@ -10,13 +10,13 @@ import { useCallback, useMemo } from 'react'
 import { Platform } from 'react-native'
 
 import { useServer } from '../app/ServerProvider.js'
-import { useMediaDownload } from '../components/media/use-media-download.js'
+import { useMediaDownloadOutcome } from '../components/media/use-media-download.js'
 import { useResolveDownloadUrl } from '../data/use-exports.js'
 import { saveFile, shareFile } from '../lib/share-file.js'
 import type { DisplayItem } from './hub-jobs-model.js'
 
 export interface ActivityCollect {
-  /** Both resolve `true` when the file reached the operator. */
+  /** Both resolve `false` when the operator got nothing and has not been told why. */
   readonly download: (item: DisplayItem) => Promise<boolean>
   readonly share: (item: DisplayItem) => Promise<boolean>
 }
@@ -24,23 +24,27 @@ export interface ActivityCollect {
 export function useActivityCollect(): ActivityCollect {
   const { token } = useServer()
   const resolveDownloadUrl = useResolveDownloadUrl()
-  const downloadMedia = useMediaDownload()
+  const downloadMedia = useMediaDownloadOutcome()
 
   const headers = useMemo<Record<string, string> | undefined>(
     () => (token === null ? undefined : { Authorization: `Bearer ${token}` }),
     [token],
   )
 
+  // `false` makes the list raise its own "could not be delivered" notice, so it is
+  // kept for a failure nobody has explained yet: inside the desktop window the
+  // downloader tells the person why itself (`failed-told`).
   const downloadExport = useCallback(
     async (exportId: string): Promise<boolean> => {
       const url = await resolveDownloadUrl(exportId)
       if (url === null) return false
-      return downloadMedia({
+      const outcome = await downloadMedia({
         url,
         fileName: `export-${exportId}.mp4`,
         mime: 'video/mp4',
         ...(headers === undefined ? {} : { headers }),
       })
+      return outcome !== 'failed'
     },
     [downloadMedia, headers, resolveDownloadUrl],
   )
