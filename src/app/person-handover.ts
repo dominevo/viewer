@@ -80,10 +80,10 @@ export async function arrivalOf(serverId: string, held: string | null, token: st
   return isOtherTokenUser(held, token) ? 'other' : 'unknown'
 }
 
-/** Drop everything the hub's person left, and the note. */
+/** Drop everything the hub's person left, and the note. Account copies that
+ *  could not go keep the note, so the next start tries again. */
 export async function forgetPerson(server: PersonServer): Promise<void> {
-  await forgetPersonData(server, 'everything')
-  await dropNote(server.id)
+  if (await forgetPersonData(server, 'everything')) await dropNote(server.id)
 }
 
 /**

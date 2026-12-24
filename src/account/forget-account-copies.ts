@@ -66,11 +66,37 @@ async function forgetWidgetDesigns(serverId: string): Promise<void> {
   await AsyncStorage.removeItem(scopedStorageKey(WIDGET_DESIGNS_STORAGE_KEY, serverId))
 }
 
+/** A bookkeeping that says "never synced": the next sync takes what the hub has. */
+const NEVER_SYNCED = '{}'
+
+/** Remove the sync base; one that cannot be removed is emptied. Throws when neither works. */
+async function forgetSyncBase(serverId: string, metaKey: string): Promise<void> {
+  try {
+    await AsyncStorage.removeItem(metaKey)
+    syncBaseSeen(serverId, null)
+  } catch {
+    await AsyncStorage.setItem(metaKey, NEVER_SYNCED)
+    syncBaseSeen(serverId, NEVER_SYNCED)
+  }
+}
+
+/**
+ * The sync base goes BEFORE the copies. A base without its copies reads as the
+ * person having deleted them, and the next sync would empty his account; copies
+ * without a base are harmless, whenever this is cut short: his next sync takes
+ * the hub's row, and the note that he left (`person-handover.ts`) has everything
+ * cleared for anybody else.
+ *
+ * Throws with NOTHING cleared when the base can neither be removed nor emptied:
+ * base and copies still agree, so no sync finds an edit in them.
+ */
 export async function forgetAccountCopies(serverId: string, extent: ForgetExtent): Promise<void> {
-  // FIRST: a running sync would read the emptied stores as edits and push them.
+  // A running sync would read the emptied stores as edits and push them.
   if (useServerScopeStore.getState().serverId === serverId) useAccountSyncStore.getState().sync?.stop()
   const metaKey = scopedStorageKey(ACCOUNT_SYNC_META_KEY, serverId)
+  // Read first: it says which copies the hub has too.
   const meta = parseAccountSyncMeta(await AsyncStorage.getItem(metaKey))
+  await forgetSyncBase(serverId, metaKey)
   const goes = (ns: AccountNamespace): boolean => extent === 'everything' || meta[ns].revision !== null
   // Cameras before the app: the overlay document can be seeded from the camera preferences.
   if (goes('viewer.cameras')) await forgetCameraPrefs(serverId)
@@ -80,7 +106,4 @@ export async function forgetAccountCopies(serverId: string, extent: ForgetExtent
     await resetWallSpans(serverId)
   }
   if (goes(WIDGETS_PREFERENCE_NAMESPACE)) await forgetWidgetDesigns(serverId)
-  // LAST: a removal cut short is started again only while this still says what was synced.
-  await AsyncStorage.removeItem(metaKey)
-  syncBaseSeen(serverId, null)
 }

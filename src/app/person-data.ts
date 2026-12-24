@@ -22,26 +22,30 @@ import { useWorkspaceStore } from '../store/workspace-store.js'
 /** The hub a person was signed in to, as his copies are keyed. */
 export type PersonServer = Pick<ServerConfig, 'id' | 'serverUrl'>
 
-/** A step that fails is logged and never holds a sign-out or a sign-in. */
-async function attempt(what: string, step: () => Promise<void>): Promise<void> {
+/** A step that fails is logged and never holds a sign-out or a sign-in. Answers whether it was done. */
+async function attempt(what: string, step: () => Promise<void>): Promise<boolean> {
   try {
     await step()
+    return true
   } catch (err) {
     log.warn('server-store', 'Could not forget what the person left', {
       what,
       message: err instanceof Error ? err.message : String(err),
     })
+    return false
   }
 }
 
 /** Drop what the person who was signed in to `server` left on disk and in the
- *  stores that mirror it. Other hubs are not touched. */
-export async function forgetPersonData(server: PersonServer, extent: ForgetExtent): Promise<void> {
-  await attempt('account copies', () => forgetAccountCopies(server.id, extent))
+ *  stores that mirror it. Other hubs are not touched. Answers whether his
+ *  account copies went: the only part a next person's sync could send on. */
+export async function forgetPersonData(server: PersonServer, extent: ForgetExtent): Promise<boolean> {
+  const copiesGone = await attempt('account copies', () => forgetAccountCopies(server.id, extent))
   await attempt('activity', () => useActivityStore.getState().forget(server.id))
   forgetCameraOrderBoot(server.id)
   // Last: a screen still mounted may write it until its session is replaced.
   await attempt('camera list', () => forgetCameraListCache(server.serverUrl))
+  return copiesGone
 }
 
 /** Drop what is held in memory for whoever was in front of the app. */
