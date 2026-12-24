@@ -11,6 +11,12 @@ const MIN = 60_000
 const world = vi.hoisted(() => ({
   disk: new Map<string, string>(),
   failRemove: false,
+  failRemoveOf: null as string | null,
+  failSetOf: null as string | null,
+  failDrain: false,
+  failSettingsRead: false,
+  fix: null as unknown,
+  slowRead: null as Promise<void> | null,
   scope: 'hub-a' as string | null,
   reports: [] as unknown[],
   answer: (async () => ({ accepted: true })) as () => Promise<unknown>,
@@ -26,10 +32,21 @@ const world = vi.hoisted(() => ({
 
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: {
-    getItem: async (key: string) => world.disk.get(key) ?? null,
-    setItem: async (key: string, value: string) => void world.disk.set(key, value),
+    getItem: async (key: string) => {
+      if (world.failSettingsRead && key === 'dominevo.v2.personal-device@hub-a') throw new Error('locked')
+      if (key === 'dominevo.v2.personal-device@hub-a' && world.slowRead !== null) {
+        const slow = world.slowRead
+        world.slowRead = null
+        await slow
+      }
+      return world.disk.get(key) ?? null
+    },
+    setItem: async (key: string, value: string) => {
+      if (key === world.failSetOf) throw new Error('full')
+      world.disk.set(key, value)
+    },
     removeItem: async (key: string) => {
-      if (world.failRemove) throw new Error('locked')
+      if (world.failRemove || key === world.failRemoveOf) throw new Error('locked')
       world.disk.delete(key)
     },
   },
@@ -65,7 +82,7 @@ vi.mock('../../store/server-scope.js', () => ({
   useServerScopeStore: { getState: () => ({ serverId: world.scope }) },
   scopedStorageKey: (base: string, serverId: string) => `${base}@${serverId}`,
 }))
-vi.mock('../readings.js', () => ({ collectReadings: async (_s: unknown, takenAt: number) => ({ takenAt, batteryLevel: 0.5, charging: false }), readFix: async () => null }))
+vi.mock('../readings.js', () => ({ collectReadings: async (_s: unknown, takenAt: number) => ({ takenAt, batteryLevel: 0.5, charging: false }), readFix: async () => world.fix }))
 vi.mock('../location-permission.js', () => ({
   readLocationSnapshot: async () => {
     await world.snapshot()
@@ -105,7 +122,10 @@ vi.mock('../native.js', () => ({
       world.monitoring = true
     },
     stop: async () => void (world.monitoring = false),
-    drainFixes: async () => world.queue.splice(0),
+    drainFixes: async () => {
+      if (world.failDrain) throw new Error('busy')
+      return world.queue.splice(0)
+    },
   }),
 }))
 
@@ -141,6 +161,12 @@ beforeEach(() => {
   world.disk.set(`${PREFIX}.trail@hub-b`, JSON.stringify({ deviceId: 70, fixes: [{ latitude: 10, longitude: 20, fixAt: START - MIN }], limit: null }))
   world.disk.set(`${PREFIX}.active-hub`, 'hub-a')
   world.failRemove = false
+  world.failRemoveOf = null
+  world.failSetOf = null
+  world.failDrain = false
+  world.failSettingsRead = false
+  world.fix = null
+  world.slowRead = null
   world.scope = 'hub-a'
   world.reports = []
   world.names = []
@@ -312,5 +338,144 @@ describe('clearPersonalDeviceForSignOut', () => {
     expect(store.chosenDeviceName()).toBeNull()
     world.failRemove = false
     expect(await store.loadPersonalDeviceSettings('hub-a')).toEqual(DEFAULT_SETTINGS)
+  })
+})
+
+const TRAIL_A = `${PREFIX}.trail@hub-a`
+const MARK = `${PREFIX}.clear-pending`
+const notOwner = (): Error => Object.assign(new Error('x'), { data: { code: 'INTERNAL_SERVER_ERROR', i18n: { code: 'personal-device.not-owner' } } })
+const nextPerson = { ...person, deviceId: 9, deviceName: 'phone-of-b' }
+
+describe('the next person on the same hub, with a report of the last one still in flight', () => {
+  it.each([
+    ['accepted', async () => ({ accepted: true })],
+    ['refused as not theirs', async () => Promise.reject(notOwner())],
+  ])('the late answer is %s: the id, the name, the times and the trail of the next one stay as they are', async (_name, late) => {
+    const release: (() => void)[] = []
+    world.answer = async () => {
+      if (world.reports.length > 1) throw new Error('socket closed')
+      await new Promise<void>((resolve) => release.push(resolve))
+      return late()
+    }
+    const { runtime, store, signOut } = await freshPhone()
+    const first = runtime.handleBackgroundFix(fix(START))
+    await vi.advanceTimersByTimeAsync(10)
+    await signOut('hub-a')
+    await store.loadPersonalDeviceSettings('hub-a')
+    await store.patchPersonalDeviceSettings(nextPerson)
+    const second = runtime.handleBackgroundFix(fix(START + 5))
+    await vi.advanceTimersByTimeAsync(10)
+    expect(world.reports).toHaveLength(1)
+
+    release[0]?.()
+    await vi.advanceTimersByTimeAsync(10)
+    // `lastAttemptAt` is left out: their own report starts now.
+    expect(JSON.parse(world.disk.get(`${PREFIX}@hub-a`) ?? 'null')).toMatchObject({ deviceId: 9, deviceName: 'phone-of-b', lastAcceptedAt: null })
+    expect(world.names).toEqual([])
+    await settle(Promise.all([first, second]))
+    expect(world.reports[1]).toMatchObject({ deviceId: 9, locations: [{ fixAt: START + 5 }] })
+    expect(JSON.parse(world.disk.get(TRAIL_A) ?? 'null')).toMatchObject({ deviceId: 9, fixes: [{ fixAt: START + 5 }] })
+  })
+})
+
+it('a crossing the OS still delivers after the sign-out writes nothing', async () => {
+  const { runtime, signOut } = await freshPhone()
+  await runtime.keepFixes([fix(START)])
+  await signOut('hub-a')
+  world.fix = fix(START)
+  await settle(runtime.handleRegionEvent('enter', 'place-1'))
+  expect(stored('hub-a')).toEqual([])
+  expect(world.reports).toEqual([])
+})
+
+it('a position held while the settings could not be read is not kept for the next person', async () => {
+  const { runtime, store, signOut } = await freshPhone()
+  world.failSettingsRead = true
+  expect(await runtime.keepFixes([fix(START)])).toBe(false)
+  world.failSettingsRead = false
+  await signOut('hub-a')
+  await store.loadPersonalDeviceSettings('hub-a')
+  await store.patchPersonalDeviceSettings(nextPerson)
+  await runtime.keepFixes([fix(START + 5)])
+  expect(JSON.parse(world.disk.get(TRAIL_A) ?? 'null')).toMatchObject({ fixes: [{ fixAt: START + 5 }] })
+})
+
+it('a position whose settings were still being read at the sign-out is not kept for the next person', async () => {
+  const { runtime, store, signOut } = await freshPhone()
+  let release: () => void = () => undefined
+  world.slowRead = new Promise<void>((resolve) => (release = resolve))
+  const kept = runtime.keepFixes([fix(START)])
+  await vi.advanceTimersByTimeAsync(10)
+  await signOut('hub-a')
+  await store.loadPersonalDeviceSettings('hub-a')
+  await store.patchPersonalDeviceSettings(nextPerson)
+  release()
+  expect(await kept).toBe(true)
+  expect(world.disk.has(TRAIL_A)).toBe(false)
+})
+
+describe('a sign-out that could not delete everything', () => {
+  it('is noted, and finished at the next start before the trail is read', async () => {
+    const { runtime, signOut } = await freshPhone()
+    await runtime.keepFixes([fix(START)])
+    world.failRemoveOf = TRAIL_A
+    expect(await signOut('hub-a')).toBe(false)
+    expect(world.disk.has(TRAIL_A)).toBe(true)
+
+    world.failRemoveOf = null
+    const next = await freshPhone()
+    expect(await next.store.loadPersonalDeviceSettings('hub-a')).toEqual(DEFAULT_SETTINGS)
+    expect(stored('hub-a')).toEqual([])
+    expect(world.disk.has(MARK)).toBe(false)
+  })
+
+  it('nothing is answered for that hub while it still cannot be finished; another hub is not held up', async () => {
+    const { runtime, signOut } = await freshPhone()
+    await runtime.keepFixes([fix(START)])
+    world.failRemoveOf = TRAIL_A
+    await signOut('hub-a')
+    const next = await freshPhone()
+    expect(await next.store.loadPersonalDeviceSettings('hub-a')).toBeNull()
+    expect(await next.store.loadPersonalDeviceSettings('hub-b')).toMatchObject({ deviceId: 70 })
+    expect(world.disk.has(MARK)).toBe(true)
+  })
+
+  it('the app ends in the middle: the next start finishes it', async () => {
+    world.start = () => new Promise(() => undefined)
+    world.monitoring = false
+    const { runtime, store, signOut } = await freshPhone()
+    await store.loadPersonalDeviceSettings('hub-a')
+    // The stop waits for this start, which never ends.
+    void runtime.syncBackgroundDelivery()
+    await vi.advanceTimersByTimeAsync(10)
+    void signOut('hub-a')
+    await vi.advanceTimersByTimeAsync(10)
+    expect(world.queue).toHaveLength(1)
+
+    const next = await freshPhone()
+    await next.store.loadPersonalDeviceSettings('hub-a')
+    expect(world.queue).toHaveLength(0)
+    expect(world.disk.has(MARK)).toBe(false)
+  })
+
+  it('native code that failed to give its positions up is asked again at the next start', async () => {
+    const { signOut } = await freshPhone()
+    world.failDrain = true
+    expect(await signOut('hub-a')).toBe(false)
+    world.failDrain = false
+    await (await freshPhone()).store.loadPersonalDeviceSettings('hub-a')
+    expect(world.queue).toEqual([])
+  })
+
+  it('the mark cannot be stored either: this process still finishes it', async () => {
+    const { runtime, store, signOut } = await freshPhone()
+    await runtime.keepFixes([fix(START)])
+    world.failSetOf = MARK
+    world.failRemoveOf = TRAIL_A
+    expect(await signOut('hub-a')).toBe(false)
+    expect(await store.loadPersonalDeviceSettings('hub-a')).toBeNull()
+    world.failRemoveOf = null
+    expect(await store.loadPersonalDeviceSettings('hub-a')).toEqual(DEFAULT_SETTINGS)
+    expect(stored('hub-a')).toEqual([])
   })
 })

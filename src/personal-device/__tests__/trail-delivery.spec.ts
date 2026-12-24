@@ -235,6 +235,48 @@ describe('settings that cannot be read are unknown, not switched off', () => {
     expect(world.disk.get(SETTINGS_KEY)).toBe(stored)
   })
 
+  it('a position with no other copy waits in memory and is written by the next call that can read them', async () => {
+    const phone = await freshProcess()
+    world.unreadable = SETTINGS_KEY
+    expect(await phone.keepFixes([fix(START - 2 * MIN)])).toBe(false)
+    expect(onDisk()).toEqual([])
+    world.unreadable = null
+    expect(await phone.keepFixes([fix(START)])).toBe(true)
+    expect(onDisk()).toEqual([START - 2 * MIN, START])
+  })
+
+  it('one taken during a pause that has ended since is left out', async () => {
+    world.disk.set(SETTINGS_KEY, JSON.stringify({ ...DEFAULT_SETTINGS, enabled: true, deviceId: 7, pausedUntil: START - MIN }))
+    const phone = await freshProcess()
+    world.unreadable = SETTINGS_KEY
+    await phone.keepFixes([fix(START - 2 * MIN), fix(START - 1)])
+    world.unreadable = null
+    await phone.keepFixes([fix(START)])
+    expect(onDisk()).toEqual([START - 1, START])
+  })
+
+  it('only the newest are held', async () => {
+    const { MAX_HELD_FIXES } = await import('../held-fixes.js')
+    const phone = await freshProcess()
+    world.unreadable = SETTINGS_KEY
+    for (let i = MAX_HELD_FIXES + 5; i > 0; i -= 1) await phone.keepFixes([fix(START - i)])
+    world.unreadable = null
+    await phone.keepFixes([fix(START)])
+    expect(onDisk()).toHaveLength(MAX_HELD_FIXES + 1)
+    expect(onDisk()[0]).toBe(START - MAX_HELD_FIXES)
+  })
+
+  it('held ones wait on when the trail cannot be read', async () => {
+    const phone = await freshProcess()
+    world.unreadable = SETTINGS_KEY
+    await phone.keepFixes([fix(START - 2)])
+    world.unreadable = TRAIL_KEY
+    expect(await phone.keepFixes([fix(START - 1)])).toBe(false)
+    world.unreadable = null
+    await phone.keepFixes([fix(START)])
+    expect(onDisk()).toEqual([START - 2, START - 1, START])
+  })
+
   it('a choice made meanwhile does not write the defaults over what is on disk', async () => {
     world.unreadable = SETTINGS_KEY
     const stored = world.disk.get(SETTINGS_KEY)

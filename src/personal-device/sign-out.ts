@@ -2,26 +2,15 @@
  * What this phone forgets when a person leaves a hub (planning#1317): the next one must not be registered under
  * their phone's name, report with their switches, or send where they have been.
  */
-import { log } from '../lib/logger.js'
 import { forgetDeliveryCount } from './delivery-log.js'
-import { stopDelivery } from './delivery-sync.js'
+import { clearMarked } from './pending-clear.js'
 import { clearPersonalDeviceSettings, readActiveHubPointer, usePersonalDeviceStore } from './settings-store.js'
 import { forgetTrail } from './trail-store.js'
 
-async function done(what: string, work: Promise<void>): Promise<boolean> {
-  try {
-    await work
-    return true
-  } catch (error: unknown) {
-    log.warn('personal-device', 'sign-out: something of the last person could not be deleted', { what, error: error instanceof Error ? error.message : String(error) })
-    return false
-  }
-}
-
 /** The OS delivers for one hub, the one in use: leaving another one does not touch it. */
-async function stopDeliveryFor(serverId: string, inUse: string | null): Promise<void> {
+async function ownsDelivery(serverId: string, inUse: string | null): Promise<boolean> {
   const owner = inUse ?? (await readActiveHubPointer())
-  if (owner === null || owner === serverId) await stopDelivery()
+  return owner === null || owner === serverId
 }
 
 /**
@@ -33,15 +22,14 @@ async function stopDeliveryFor(serverId: string, inUse: string | null): Promise<
  * It stops the background delivery when it works for this hub, empties the native queue, and deletes the hub's unsent
  * positions, its delivery counts and its registration (name, id, every switch). A report in flight is safe: from the
  * moment of the call, before the promise resolves, nothing it does is written or sent any more, so the caller may but
- * need not await it. Never rejects; `false` = something could not be deleted (logged).
+ * need not await it. Never rejects; `false` = something could not be deleted (logged). It is then tried again before
+ * the next read of any personal-device settings, also after a restart (`pending-clear.ts`).
  */
 export async function clearPersonalDeviceForSignOut(serverId: string): Promise<boolean> {
   const inUse = usePersonalDeviceStore.getState().serverId
-  const results = await Promise.all([
-    done('settings', clearPersonalDeviceSettings(serverId)),
-    done('positions', forgetTrail(serverId)),
-    done('delivery counts', forgetDeliveryCount(serverId)),
-    done('background delivery', stopDeliveryFor(serverId, inUse)),
+  return clearMarked(serverId, ownsDelivery(serverId, inUse), [
+    { what: 'settings', work: clearPersonalDeviceSettings(serverId) },
+    { what: 'positions', work: forgetTrail(serverId) },
+    { what: 'delivery counts', work: forgetDeliveryCount(serverId) },
   ])
-  return results.every(Boolean)
 }

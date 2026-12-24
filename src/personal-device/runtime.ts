@@ -23,6 +23,7 @@ import { useServerScopeStore } from '../store/server-scope.js'
 import { isPaused, reportGate, spacingWaitMs, type ReportTrigger } from './cadence.js'
 import { countCrossing, countDropped, countFixes, countReport } from './delivery-log.js'
 import { toPersonalFix, type RawFix } from './fix.js'
+import { holdFixes, takeHeldFixes } from './held-fixes.js'
 import { createPersonalDeviceHubApi, REPORT_DEADLINE_MS, type HubPlace, type PersonalDeviceHubApi } from './hub-calls.js'
 import { readLocationSnapshot } from './location-permission.js'
 import { planBackgroundDelivery, resolveBackgroundLocation, type DeliveryPlan } from './background-location.js'
@@ -184,13 +185,17 @@ export function reportNow(trigger: ReportTrigger): Promise<ReportOutcome> {
   })
 }
 
-/** The hub a wake works for: the one on screen, else the last one used. Null when its settings are not known. */
-async function hubOfWake(): Promise<string | null> {
+/** The hub a wake works for: the one on screen, else the last one used. */
+async function serverOfWake(): Promise<string | null> {
   const serverId = useServerScopeStore.getState().serverId ?? (await readActiveHubPointer())
-  if (serverId === null) {
-    log.info('personal-device', 'position not kept: no hub known on this phone')
-    return null
-  }
+  if (serverId === null) log.info('personal-device', 'position not kept: no hub known on this phone')
+  return serverId
+}
+
+/** The same, null when its settings are not known. */
+async function hubOfWake(): Promise<string | null> {
+  const serverId = await serverOfWake()
+  if (serverId === null) return null
   // A failed read is logged there, and read again by the next wake.
   return (await loadPersonalDeviceSettings(serverId)) === null ? null : serverId
 }
@@ -200,21 +205,33 @@ async function hubOfWake(): Promise<string | null> {
  * on disk, or not wanted (reporting off or paused, not a position). `false` = the caller keeps its own copy: not
  * written, or not known whether they are wanted. After a sign-out nothing is wanted; an EXPIRED session keeps the
  * settings, so the positions go on being kept for the same person.
+ *
+ * While the settings cannot be read the positions are also held in memory (`held-fixes.ts`), because a live one has no
+ * other copy, and are added by the next call that can read them. A process the OS ends before that still loses them.
  */
 export async function keepFixes(raw: readonly RawFix[]): Promise<boolean> {
-  const serverId = await hubOfWake()
+  const serverId = await serverOfWake()
   if (serverId === null) return false
   const epoch = settingsEpoch(serverId)
-  const settings = loadedSettingsOf(serverId)
-  if (settings === null) return false
+  const settings = await loadPersonalDeviceSettings(serverId)
+  // The person signed out meanwhile: their positions are not the next one's.
+  if (settingsEpoch(serverId) !== epoch) return true
+  if (settings === null) {
+    holdFixes(serverId, epoch, raw)
+    return false
+  }
+  const held = takeHeldFixes(serverId, epoch)
   const now = Date.now()
   if (!settings.enabled || !settings.location || settings.deviceId === null || isPaused(settings, now)) return true
-  const fixes = raw.flatMap((fix) => toPersonalFix(fix, now) ?? [])
+  // Held ones were not judged when they arrived: a pause that has ended since still covers those taken during it.
+  const wanted = [...held.filter((fix) => fix.timestamp >= (settings.pausedUntil ?? 0)), ...raw]
+  const fixes = wanted.flatMap((fix) => toPersonalFix(fix, now) ?? [])
   if (fixes.length === 0) return true
   try {
     await trailOn(serverId, settings.deviceId).add(fixes)
   } catch (error: unknown) {
     log.warn('personal-device', 'position not saved on the phone', { error: errorText(error) })
+    holdFixes(serverId, epoch, wanted)
     return false
   }
   if (settingsEpoch(serverId) === epoch) await countFixes(serverId, fixes.length)
@@ -249,7 +266,13 @@ export async function handleBackgroundFix(fix: RawFix): Promise<void> {
 export async function handleRegionEvent(crossing: 'enter' | 'exit', placeId: string | null): Promise<void> {
   log.info('personal-device', 'place crossed', { crossing, placeId })
   const serverId = await hubOfWake()
-  if (serverId === null) return
+  const settings = serverId === null ? null : loadedSettingsOf(serverId)
+  if (serverId === null || settings === null) return
+  // The OS may still deliver one after a sign-out: nothing is written about a person who left.
+  if (!settings.enabled || settings.deviceId === null) {
+    log.info('personal-device', 'place crossing ignored: this phone does not report')
+    return
+  }
   await countCrossing(serverId)
   const fix = await readFix(true)
   if (fix !== null) await keepFixes([fix])

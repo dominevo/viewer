@@ -6,6 +6,9 @@
  * `settings-store.ts`.
  */
 
+/** The document's key, one per hub (`scopedStorageKey`). */
+export const SETTINGS_STORAGE_KEY = 'dominevo.v2.personal-device'
+
 /** Minutes between reports; `move` = whenever the phone has moved a meaningful distance. */
 export const FIXED_CADENCES_MIN = [5, 15, 30] as const
 export type FixedCadenceMin = (typeof FIXED_CADENCES_MIN)[number]

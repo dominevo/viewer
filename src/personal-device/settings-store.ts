@@ -11,9 +11,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { create } from 'zustand'
 import { log } from '../lib/logger.js'
 import { scopedStorageKey } from '../store/server-scope.js'
-import { DEFAULT_SETTINGS, parseSettings, type PersonalDeviceSettings } from './settings.js'
+import { finishPendingClears } from './pending-clear.js'
+import { DEFAULT_SETTINGS, parseSettings, SETTINGS_STORAGE_KEY, type PersonalDeviceSettings } from './settings.js'
 
-export const SETTINGS_STORAGE_KEY = 'dominevo.v2.personal-device'
 /** The hub whose document the background task reads. */
 export const ACTIVE_HUB_STORAGE_KEY = 'dominevo.v2.personal-device.active-hub'
 
@@ -34,8 +34,6 @@ export const usePersonalDeviceStore = create<SettingsState>(() => ({
 let writes: Promise<void> = Promise.resolve()
 /** How often each hub's settings were cleared in this process. */
 const clears = new Map<string, number>()
-/** Hubs whose cleared document is still on disk: it is somebody's past, never read again. */
-const undeleted = new Set<string>()
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -46,9 +44,14 @@ export function settingsEpoch(serverId: string): number {
   return clears.get(serverId) ?? 0
 }
 
-async function deleteDocument(serverId: string): Promise<void> {
-  await AsyncStorage.removeItem(scopedStorageKey(SETTINGS_STORAGE_KEY, serverId))
-  undeleted.delete(serverId)
+/**
+ * For work that waits for the hub and then writes a registration: the answer turns false once the person signed out,
+ * or once the store answers for another hub.
+ */
+export function sameRegistrationHolder(): () => boolean {
+  const { serverId } = usePersonalDeviceStore.getState()
+  const epoch = serverId === null ? 0 : settingsEpoch(serverId)
+  return () => usePersonalDeviceStore.getState().serverId === serverId && (serverId === null || settingsEpoch(serverId) === epoch)
 }
 
 function parseDocument(raw: string): PersonalDeviceSettings {
@@ -65,7 +68,8 @@ function parseDocument(raw: string): PersonalDeviceSettings {
 async function read(serverId: string): Promise<PersonalDeviceSettings | null> {
   try {
     await writes
-    if (undeleted.has(serverId)) await deleteDocument(serverId)
+    // What a sign-out could not delete is somebody's past: it goes first, or nothing is read.
+    if ((await finishPendingClears()).has(serverId)) throw new Error('the last sign-out is not finished')
     const raw = await AsyncStorage.getItem(scopedStorageKey(SETTINGS_STORAGE_KEY, serverId))
     return raw === null ? DEFAULT_SETTINGS : parseDocument(raw)
   } catch (error: unknown) {
@@ -120,13 +124,9 @@ export async function patchPersonalDeviceSettings(patch: Partial<PersonalDeviceS
     return settings
   }
   const next = { ...current, ...patch }
-  const epoch = settingsEpoch(serverId)
   usePersonalDeviceStore.setState({ settings: next })
   writes = writes
-    .then(async () => {
-      await AsyncStorage.setItem(scopedStorageKey(SETTINGS_STORAGE_KEY, serverId), JSON.stringify(next))
-      if (settingsEpoch(serverId) === epoch) undeleted.delete(serverId)
-    })
+    .then(() => AsyncStorage.setItem(scopedStorageKey(SETTINGS_STORAGE_KEY, serverId), JSON.stringify(next)))
     .catch((error: unknown) => {
       log.warn('personal-device', 'settings could not be saved', { error: errorText(error) })
     })
@@ -136,14 +136,13 @@ export async function patchPersonalDeviceSettings(patch: Partial<PersonalDeviceS
 
 /**
  * Forget one hub's registration: the name, the hub's id and every switch. From this call on (before it resolves)
- * nothing of it is answered or written again. Rejects when the document could not be deleted; it is then deleted
- * before the next read in this process. Not `loaded` afterwards: whoever signs in next reads an empty document.
+ * nothing of it is answered or written again. Rejects when the document could not be deleted (`pending-clear.ts` tries
+ * again). Not `loaded` afterwards: whoever signs in next reads an empty document.
  */
 export function clearPersonalDeviceSettings(serverId: string): Promise<void> {
   clears.set(serverId, settingsEpoch(serverId) + 1)
-  undeleted.add(serverId)
   if (usePersonalDeviceStore.getState().serverId === serverId) usePersonalDeviceStore.setState({ settings: DEFAULT_SETTINGS, loaded: false })
-  const deleted = writes.then(() => deleteDocument(serverId))
+  const deleted = writes.then(() => AsyncStorage.removeItem(scopedStorageKey(SETTINGS_STORAGE_KEY, serverId)))
   writes = deleted.catch(() => undefined)
   return deleted
 }
