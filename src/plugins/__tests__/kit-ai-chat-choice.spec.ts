@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { chooseAiEngine, type AiChoiceFacts } from '../kit-ai-choice.js'
 import { createAiEngineReader, type AiDeviceEngineStatus, type AiEngineSnapshot, type AiHubEngineStatus } from '../kit-ai-engine.js'
 import type { AiRequirement } from '../kit-ai-types.js'
-import { CAPABILITIES, EYES, deviceReady, fakeDeviceEngine, fakeHubEngine, hubReady } from './kit-ai-fakes.js'
+import { CAPABILITIES, EYES, deviceReady, fakeDeviceEngine, fakeHubEngine, hubReady, languages } from './kit-ai-fakes.js'
 
 const SEEING = { ...CAPABILITIES, images: EYES }
 /** A device engine that says, whatever its status, that it never takes photos. */
@@ -76,9 +76,31 @@ describe('a chat with a photo', () => {
     expect(with_({ state: 'unavailable', reason: 'hub-unreachable' })).toEqual({ state: 'unavailable', reason: 'hub-unreachable' })
     // "This device has no assistant and the hub has none" would be false here: the device has one.
     expect(with_({ state: 'unavailable', reason: 'hub-not-configured' })).toEqual({ state: 'unavailable', reason: 'images-not-supported' })
-    // Switching the device's assistant on would not make it see.
-    const off = blindDevice({ state: 'unavailable', reason: 'system-setting-off' })
-    expect(choose({ engineChoice: 'device', engines: [off] }).availability).toEqual({ state: 'unavailable', reason: 'images-not-supported' })
+  })
+
+  it.each(['system-setting-off', 'device-not-eligible'] as const)('a device that would not run without the photo either says why: %s', (reason) => {
+    const engines = [blindDevice({ state: 'unavailable', reason })]
+    expect(choose({ engineChoice: 'device', engines }).availability).toEqual({ state: 'unavailable', reason })
+    // The same answer as for the text alone: taking the photo out changes nothing.
+    expect(choose({ requirement: TEXT, engineChoice: 'device', engines }).availability).toEqual({ state: 'unavailable', reason })
+  })
+
+  it('a language the device does not have holds without the photo too', () => {
+    const engines = [blindDevice(deviceReady({ languages: languages('it') }))]
+    expect(choose({ engineChoice: 'device', engines }).availability).toEqual({ state: 'unavailable', reason: 'language-not-supported' })
+    expect(choose({ engineChoice: 'device', engines: [seeingDevice(deviceReady({ languages: languages('it') }))] }).availability).toEqual({ state: 'unavailable', reason: 'language-not-supported' })
+  })
+
+  it('a hub that answers without the photo is the news, not a setting that would not make the device see', () => {
+    const engines = [blindDevice({ state: 'unavailable', reason: 'system-setting-off' }), hub(hubReady())]
+    expect(choose({ engines }).availability).toEqual({ state: 'unavailable', reason: 'images-not-supported' })
+  })
+
+  it('a device that is getting ready would run without the photo; one that has not answered is not judged', () => {
+    expect(choose({ engineChoice: 'device', engines: [blindDevice({ state: 'preparing' })] }).availability).toEqual({ state: 'unavailable', reason: 'images-not-supported' })
+    expect(choose({ engineChoice: 'device', engines: [blindDevice({ state: 'unknown' })] })).toEqual({ availability: { state: 'unknown' }, chosen: null })
+    // Another engine would run it without the photo already: whatever the device answers, that stays true.
+    expect(choose({ engines: [blindDevice({ state: 'unknown' }), hub(hubReady())] }).availability).toEqual({ state: 'unavailable', reason: 'images-not-supported' })
   })
 })
 

@@ -15,7 +15,10 @@ public final class DominevoAppleAiModule: Module {
   public func definition() -> ModuleDefinition {
     Name("DominevoAppleAi")
 
-    // The shape of the answers below. A change that an older JavaScript would misread raises it.
+    // The shape of the answers below. Any change of it raises this number, also a field that is only added: the
+    // JavaScript side takes exactly the number it was written for and leaves any other binary alone. So the
+    // Assistant page goes on only in a native release that moves `runtimeVersion`: an update over the air would
+    // otherwise reach a binary with the old number, where this engine is not there.
     Constants(["protocolVersion": 2])
 
     Events("onRunText", "onStatusMayHaveChanged")

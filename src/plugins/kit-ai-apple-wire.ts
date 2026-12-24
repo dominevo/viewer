@@ -9,7 +9,7 @@
 import type { AiDeviceEngineStatus, AiEngineLanguage, AiEngineOutcome } from './kit-ai-engine.js'
 import type { AiCapabilities, AiFailure, AiLimits, AiTextResult, AiTranslateResult, AiValueResult } from './kit-ai-types.js'
 
-/** The answer shape this adapter was written for (`protocolVersion` of the module). */
+/** The answer shape this adapter was written for (`protocolVersion` of the module). A module with another number is not used. */
 export const APPLE_AI_PROTOCOL = 2
 
 /**

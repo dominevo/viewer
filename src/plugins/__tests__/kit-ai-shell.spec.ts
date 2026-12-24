@@ -198,6 +198,16 @@ describe('one owner for the whole shell', () => {
     expect(made.device.runs.total()).toBe(1)
   })
 
+  it('hands a chat to the engine’s chat and to no other verb', async () => {
+    const device = fakeDeviceEngine('device-model', deviceReady(), { chat: true })
+    const made = await ready({ load: () => ({ engines: [device.engine], subscribe: () => () => undefined, use: () => undefined, dispose: () => undefined }) })
+    const run = made.shell.attach().chat({ turns: [{ role: 'person', text: 'Wo ist das Paket' }], languages: ['de'], onProgress: () => undefined })
+    expect(device.runs.chat).toHaveLength(1)
+    expect(device.runs.total()).toBe(1)
+    device.runs.chat[0]?.finish(DONE)
+    expect(await run.result).toEqual({ status: 'done', reach: 'device', text: 'Im Flur', truncated: false, droppedTurns: 0 })
+  })
+
   it('stops everything on teardown and loads again for the next shell host', async () => {
     const made = await ready()
     const run = made.shell.attach().generate(ASK)
