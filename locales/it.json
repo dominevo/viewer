@@ -4681,13 +4681,16 @@
     "powerSource": {
       "title": "Alimentazione",
       "state": {
-        "on": "accesa",
-        "off": "spenta",
-        "unknown": "sconosciuta",
-        "restarting": "riavvio in corso"
+        "on": "Accesa",
+        "off": "Spenta",
+        "unknown": "Sconosciuta",
+        "restarting": "Riavvio in corso"
       },
       "powerOn": "Accendi",
       "powerOff": "Spegni",
+      "toggleUnknown": "Alimentazione, stato sconosciuto",
+      "powerOffTitle": "Spegnere questo dispositivo?",
+      "powerOffMessage": "L'alimentazione resta tolta finché qualcuno non la riaccende. La diretta e la registrazione si interrompono.",
       "restart": "Riavvia",
       "restartTitle": "Riavviare questo dispositivo?",
       "restartMessage": "L'alimentazione viene tolta per qualche secondo e poi ripristinata. La diretta si interrompe durante il riavvio.",

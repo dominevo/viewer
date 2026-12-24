@@ -46,7 +46,7 @@ export function IconGroup({ buttons }: IconGroupProps): React.JSX.Element {
             }}
             accessibilityRole="button"
             accessibilityLabel={label}
-            accessibilityState={{ disabled: off, busy }}
+            aria-busy={busy}
             testID={testID}
             style={[compactActions.touchCompact, disabled && !busy ? { opacity: DISABLED_OPACITY } : null]}
           >

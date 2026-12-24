@@ -1,9 +1,8 @@
 /**
- * PowerSourceRow — the camera's power source in the accessory panel: a title
- * and two buttons: ONE on/off toggle that shows the linked switch's state
- * (on → "Power off", off → "Power on") and Restart. The title is the bare
- * word "Power": the toggle already says the state, and the camera's name is
- * the panel's own title.
+ * PowerSourceRow — the camera's power source in the accessory panel, drawn as
+ * a row like the devices' (planning#1542): an icon tile, lit while the power
+ * is on, the bare word "Power" with the state under it, and two neutral icon
+ * buttons, Restart and Power. The camera's name is the panel's own title.
  *
  * It sits between the devices and the function switches, drawn ONLY when the
  * hub says the camera has a power source linked. Whoever can reach the camera
@@ -13,26 +12,32 @@
  * States, each drawn differently:
  *  - not asked yet, or the hub has no such capability, or no source linked:
  *    nothing — none of these is a claim about the camera;
- *  - the read FAILED: a line saying so, buttons inert — an unanswered read is
- *    never drawn as "no power source";
- *  - linked, switch state unknown: the toggle is inert (no direction to claim);
+ *  - the read FAILED: a line saying so, buttons inert, the state unknown — an
+ *    unanswered read is never drawn as "no power source", and what an earlier
+ *    read said does not keep the tile lit;
+ *  - linked, switch state unknown: "Unknown", the toggle inert (no direction to
+ *    claim) — never "Off";
  *  - linked, the switch ANSWERED it only reports (`switchSettable === false`):
  *    no toggle, Restart stays; not known (`null`, or an older hub) keeps it;
- *  - linked, restarting: both buttons inert, the toggle reads "Restarting"
- *    (the hub refuses a second restart).
+ *  - linked, restarting: "Restarting", both buttons inert (the hub refuses a
+ *    second restart).
  *
  * An action shows its progress on its own button and its typed result as a
  * line of text under the row: a refusal (switch offline, restart already
- * running) is read, never thrown. Restart asks first.
+ * running) is read, never thrown. Whatever cuts the power (Power off, Restart)
+ * asks first; Power on does not.
  */
 import React, { useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 
+import { compactRow, COMPACT_GLYPH } from '../../../device-levels/compact-row.js'
+import { IconGroup } from '../../../device-levels/IconGroup.js'
+import { tilePaint } from '../../../device-levels/row-paint.js'
+import { Plug, Power, RotateCw } from '../../../lib/icons.js'
 import { useTheme } from '../../../theme/theme-provider.js'
-import { SPACING } from '../../../theme/tokens.js'
+import { SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
 import { hapticAction } from '../../../lib/haptics.js'
-import { Button } from '../../ui/Button.js'
 import { useConfirm } from '../../ui/confirm.js'
 import { usePowerSourceAction, usePowerSourceStatus } from '../../../data/use-power-source.js'
 import {
@@ -44,6 +49,14 @@ import {
 export interface PowerSourceRowProps {
   readonly deviceId: number
 }
+
+/** The line under the name. */
+const STATE_KEYS = {
+  on: 'v2.powerSource.state.on',
+  off: 'v2.powerSource.state.off',
+  unknown: 'v2.powerSource.state.unknown',
+  restarting: 'v2.powerSource.state.restarting',
+} as const
 
 /** Reasons the hub names; any other falls back to the hub's own sentence. */
 const REFUSAL_KEYS: Readonly<Record<string, string>> = {
@@ -78,17 +91,18 @@ export function PowerSourceRow({ deviceId }: PowerSourceRowProps): React.JSX.Ele
   /** Only an ANSWERED "reports only" withdraws the toggle; unknown keeps it. */
   const reportsOnly = data !== null && data.switchSettable === false
 
-  const switchState = data === null ? 'unknown' : powerSwitchState(data)
+  const switchState = unknown ? 'unknown' : powerSwitchState(data)
   /** The toggle's direction: from on it powers off, from off it powers on. */
   const toggleAction: PowerSourceAction | null =
     switchState === 'on' ? 'powerOff' : switchState === 'off' ? 'powerOn' : null
-  const toggleLabel = restarting
-    ? t('v2.powerSource.state.restarting')
-    : toggleAction === 'powerOff'
+  const toggleLabel =
+    toggleAction === 'powerOff'
       ? t('v2.powerSource.powerOff')
       : toggleAction === 'powerOn'
         ? t('v2.powerSource.powerOn')
-        : t('v2.powerSource.state.unknown')
+        : t('v2.powerSource.toggleUnknown')
+  const shownState = restarting && !unknown ? 'restarting' : switchState
+  const paint = tilePaint({ tone: shownState === 'on' ? 'primary' : 'muted', lit: shownState === 'on', offline: false }, colors)
 
   const describe = (result: PowerSourceActionResult): string => {
     if (result.accepted) return t('v2.powerSource.accepted')
@@ -121,35 +135,67 @@ export function PowerSourceRow({ deviceId }: PowerSourceRowProps): React.JSX.Ele
     if (ok) run('forceRestart')
   }
 
+  const powerOff = async (): Promise<void> => {
+    const ok = await confirm({
+      title: t('v2.powerSource.powerOffTitle'),
+      message: t('v2.powerSource.powerOffMessage'),
+      confirmLabel: t('v2.powerSource.powerOff'),
+      destructive: true,
+    })
+    if (ok) run('powerOff')
+  }
+
+  const toggle = (): void => {
+    if (toggleAction === 'powerOff') void powerOff()
+    else if (toggleAction === 'powerOn') run('powerOn')
+  }
+
   const busyToggle = inFlight && action.variables !== 'forceRestart'
   const busyRestart = inFlight && action.variables === 'forceRestart'
 
   return (
     <View style={styles.row} testID="power-source-row">
-      <Text style={[styles.label, { color: colors.foregroundMuted }]}>
-        {t('v2.powerSource.title')}
-      </Text>
-      <View style={styles.actions}>
-        {reportsOnly ? null : (
-          <Button
-            label={toggleLabel}
-            kind={switchState === 'on' ? 'primary' : 'secondary'}
-            grow
-            disabled={inert || toggleAction === null}
-            busy={busyToggle}
-            onPress={() => {
-              if (toggleAction !== null) run(toggleAction)
-            }}
-            testID="power-source-toggle"
-          />
-        )}
-        <Button
-          label={t('v2.powerSource.restart')}
-          kind="danger"
-          grow
-          disabled={inert}
-          busy={busyRestart}
-          onPress={() => void restart()}
+      <View style={[compactRow.card, { borderColor: colors.border, backgroundColor: colors.background }]}>
+        <View style={[compactRow.tile, { backgroundColor: paint.background }]} testID="power-source-tile">
+          <Plug size={COMPACT_GLYPH} color={paint.foreground} />
+        </View>
+        <View style={compactRow.text}>
+          <Text style={[compactRow.name, { color: colors.foreground }]} numberOfLines={1}>
+            {t('v2.powerSource.title')}
+          </Text>
+          <Text
+            style={[compactRow.state, { color: colors.foregroundMuted }]}
+            numberOfLines={1}
+            testID="power-source-state"
+          >
+            {t(STATE_KEYS[shownState])}
+          </Text>
+        </View>
+        <IconGroup
+          buttons={[
+            {
+              key: 'restart',
+              icon: RotateCw,
+              label: t('v2.powerSource.restart'),
+              disabled: inert,
+              busy: busyRestart,
+              onPress: () => void restart(),
+              testID: 'power-source-restart',
+            },
+            ...(reportsOnly
+              ? []
+              : [
+                  {
+                    key: 'toggle',
+                    icon: Power,
+                    label: toggleLabel,
+                    disabled: inert || toggleAction === null,
+                    busy: busyToggle,
+                    onPress: toggle,
+                    testID: 'power-source-toggle',
+                  },
+                ]),
+          ]}
         />
       </View>
       {unknown ? (
@@ -168,7 +214,5 @@ export function PowerSourceRow({ deviceId }: PowerSourceRowProps): React.JSX.Ele
 
 const styles = StyleSheet.create({
   row: { gap: SPACING.sm },
-  label: { fontSize: 12, fontWeight: '600', paddingTop: SPACING.sm },
-  actions: { flexDirection: 'row', gap: SPACING.sm },
-  note: { fontSize: 12 },
+  note: { fontSize: TYPOGRAPHY.size.sm },
 })

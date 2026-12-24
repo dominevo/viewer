@@ -4681,13 +4681,16 @@
     "powerSource": {
       "title": "Power",
       "state": {
-        "on": "on",
-        "off": "off",
-        "unknown": "unknown",
-        "restarting": "restarting"
+        "on": "On",
+        "off": "Off",
+        "unknown": "Unknown",
+        "restarting": "Restarting"
       },
       "powerOn": "Power on",
       "powerOff": "Power off",
+      "toggleUnknown": "Power, state unknown",
+      "powerOffTitle": "Power off this device?",
+      "powerOffMessage": "Its power stays cut until someone powers it on again. The live view and the recording stop.",
       "restart": "Restart",
       "restartTitle": "Restart this device?",
       "restartMessage": "Its power is cut for a few seconds and then restored. A live view drops while it restarts.",
