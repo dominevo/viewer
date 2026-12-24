@@ -29,10 +29,11 @@ import { sessionTokenKey, type ServerConfig } from '../connection/server-store.j
 import type { SessionRenewer } from '../auth/session-renewer.js'
 import type { RenewClient, RenewOutcome } from '../auth/refresh-session.js'
 import { logoutFromHub } from '../auth/hub-logout.js'
-import { isJwtExpired, isOtherTokenUser, refreshDelayMs } from '../auth/session-token.js'
+import { isJwtExpired, refreshDelayMs } from '../auth/session-token.js'
 import { setUnauthorizedHandler } from '../auth/unauthorized-signal.js'
 import { createRenewalCooldown } from '../auth/renewal-cooldown.js'
 import { log } from '../lib/logger.js'
+import type { HoldsAnothers } from './use-memory-owner.js'
 
 /** `credential` — the SDK asks BEFORE a handshake (expired token, or a 4401): it handshakes with the result itself. */
 export type RenewReason = 'scheduled' | 'resume' | 'unauthorized' | 'credential'
@@ -75,6 +76,8 @@ export interface SessionRenewalOptions {
   readonly onSignedOut: (serverId: string) => Promise<void>
   /** The stored session is now another person's (web: a sign-in in another tab). */
   readonly onPersonReplaced: () => Promise<void>
+  /** Whose data this tab still holds, also with no session left. */
+  readonly holdsAnothers: HoldsAnothers
 }
 
 /** One renewal in flight and who it is for: a sign-out or a new sign-in moves
@@ -99,7 +102,7 @@ export interface SessionRenewal {
 }
 
 export function useSessionRenewal(options: SessionRenewalOptions): SessionRenewal {
-  const { renewer, server, token, onRenewed, onSignedOut, onPersonReplaced } = options
+  const { renewer, server, token, onRenewed, onSignedOut, onPersonReplaced, holdsAnothers } = options
 
   const tokenRef = useRef(token)
   const serverRef = useRef(server)
@@ -297,16 +300,19 @@ export function useSessionRenewal(options: SessionRenewalOptions): SessionRenewa
   }, [])
 
   // Web: another tab signed somebody else in. Found out at once, not at the next
-  // renewal: until then this tab would write its person's copies over his.
+  // renewal: until then this tab would write its person's copies over his. Also
+  // on the login screen: the ended session's data is still in memory.
   useEffect(() => {
     if (Platform.OS !== 'web' || serverId === null) return undefined
     const onStorage = (event: StorageEvent): void => {
       if (event.key !== sessionTokenKey(serverId) || event.newValue === null) return
-      if (isOtherTokenUser(tokenRef.current, event.newValue)) void renewRef.current('scheduled')
+      if (!holdsAnothers(serverId, event.newValue)) return
+      log.info('session', 'Another person signed in from another tab')
+      void onPersonReplaced()
     }
     window.addEventListener('storage', onStorage)
     return () => window.removeEventListener('storage', onStorage)
-  }, [serverId])
+  }, [serverId, holdsAnothers, onPersonReplaced])
 
   // Every query / mutation answered UNAUTHORIZED.
   useEffect(() => {

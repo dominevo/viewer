@@ -75,6 +75,7 @@ function mount(renewer: SessionRenewer) {
       onRenewed: () => undefined,
       onSignedOut: async () => undefined,
       onPersonReplaced: async () => undefined,
+      holdsAnothers: () => false,
     }),
   )
 }

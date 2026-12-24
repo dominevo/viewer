@@ -35,7 +35,7 @@ export async function startAgainForOtherTabsPerson(server: PersonServer): Promis
   await forgetCameraListCache(server.serverUrl).catch((err: unknown) => {
     log.warn('server-store', 'Could not forget the camera list', { message: err instanceof Error ? err.message : String(err) })
   })
-  // The browser keeps a tab's session storage across a reload.
+  // The session seeded for the framed device card is stored: it outlives a reload.
   forgetPersonMemory()
   reloadPage()
 }

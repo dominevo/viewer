@@ -35,6 +35,7 @@ import {
   settlePerson,
 } from './person-handover.js'
 import { startAgainForOtherTabsPerson } from './person-from-other-tab.js'
+import { useMemoryOwner } from './use-memory-owner.js'
 import { usePersonClient } from './use-person-client.js'
 import { freshenStoredSession, planStoredSession } from '../auth/freshen-session.js'
 import { useAppStore } from '../apps/app-store.js'
@@ -325,6 +326,7 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
   )
 
   const serverId = server?.id ?? null
+  const holdsAnothers = useMemoryOwner(serverId, token)
 
   // The hub's own name follows the hub: asked on connect (public query, so it
   // works with any session state) and written next to the saved server. An old
@@ -360,7 +362,9 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
       // Unproven is another person, also with no session left: a sign-out by an
       // earlier version cleared nothing. Only a token exchange is trusted without proof.
       const arrival = await arrivalOf(next.id, held, session.token)
-      const samePerson = arrival === 'same' || (arrival === 'unknown' && options?.keepRefresh === true)
+      const anothersMemory = holdsAnothers(next.id, session.token)
+      const samePerson =
+        arrival === 'same' || (arrival === 'unknown' && options?.keepRefresh === true && !anothersMemory)
       const overLiveSession = !samePerson && !otherHub && held !== null
       if (overLiveSession) await flushAccountEdits()
       if (!samePerson) await notePersonLeaving(next.id, held)
@@ -376,6 +380,12 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
       await store.setActive(next.id)
       const stored = (await store.getActiveServer()) ?? next
       if (samePerson) await settlePerson(stored, session.token)
+      // Web: he signed in from another tab first, so what is stored is his while
+      // this tab still holds the previous person's, which a sync would send as his.
+      if (samePerson && anothersMemory && Platform.OS === 'web') {
+        await startAgainForOtherTabsPerson(stored)
+        return
+      }
       // The hub left behind keeps what ITS person has there; only the answers on screen go.
       const leaving = async (): Promise<void> => {
         if (!samePerson) await forgetPerson(stored)
@@ -384,7 +394,7 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
       if (overLiveSession) useAppStore.getState().resetSession()
       await refreshServers()
     },
-    [store, renewer, serverId, applyActive, refreshServers],
+    [store, renewer, serverId, holdsAnothers, applyActive, refreshServers],
   )
 
   const switchServer = useCallback(
@@ -662,6 +672,7 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
     onRenewed: setToken,
     onSignedOut: signedOutByHub,
     onPersonReplaced: personReplaced,
+    holdsAnothers,
   })
 
   // Cold start with an expired token: the app is already up on the stored

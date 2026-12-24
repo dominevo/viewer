@@ -79,6 +79,7 @@ function mount(renewer: SessionRenewer, system: FakeSystem, onSignedOut: () => P
       onRenewed: () => undefined,
       onSignedOut,
       onPersonReplaced: async () => undefined,
+      holdsAnothers: () => false,
     }),
   )
   hook.result.current.attachSystem(() => system)

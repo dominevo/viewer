@@ -129,10 +129,10 @@ export function createSessionRenewer(deps: SessionRenewerDeps): SessionRenewer {
   }
 
   /** The token of another person who signed in from another tab since this renewal left. */
-  const signedInMeanwhile = async (serverId: string, renewed: string): Promise<string | null> => {
+  const signedInMeanwhile = async (serverId: string, own: string): Promise<string | null> => {
     if (!crossTab || deps.vault.getToken === undefined) return null
     const stored = await deps.vault.getToken(serverId)
-    return stored !== null && isOtherTokenUser(renewed, stored) ? stored : null
+    return stored !== null && isOtherTokenUser(own, stored) ? stored : null
   }
 
   const refresh = async (serverId: string, request: RenewRequest, stale: () => boolean): Promise<RenewOutcome> => {
@@ -142,12 +142,15 @@ export function createSessionRenewer(deps: SessionRenewerDeps): SessionRenewer {
     // Signed out while the token was being read: it must not be spent.
     if (stale()) return SUPERSEDED
     const outcome = await renew({ ...request, refreshToken })
-    const other = outcome.status === 'renewed' ? await signedInMeanwhile(serverId, outcome.token) : null
+    // Whatever the hub answered: a refusal too would have the caller clear HIS session.
+    const own = outcome.status === 'renewed' ? outcome.token : request.currentToken
+    const other = await signedInMeanwhile(serverId, own)
     if (stale()) return SUPERSEDED
-    if (other !== null) return { status: 'replaced', token: other }
+    // Said of this session's own certificate, whoever is signed in by now.
     if (outcome.status === 'refused' && outcome.deviceRefusal !== undefined) {
       deps.onDeviceAnswer?.(serverId, request.serverUrl, { kind: 'refusal', reason: outcome.deviceRefusal })
     }
+    if (other !== null) return { status: 'replaced', token: other }
     if (outcome.status !== 'renewed') return outcome
     // Only a refresh of a certificate-bound session says anything good about the credential.
     if (hasCredentialClaim(request.currentToken)) deps.onDeviceAnswer?.(serverId, request.serverUrl, { kind: 'success' })

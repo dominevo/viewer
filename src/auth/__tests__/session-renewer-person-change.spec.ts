@@ -154,6 +154,22 @@ describe('another tab signed somebody else in', () => {
     expect(vault.refresh).toBe('csr_b')
   })
 
+  it('is not signed out when this tab’s renewal is refused after he signed in', async () => {
+    const vault = vaultOf(A_OLD, 'csr_a')
+    const hub = heldHub()
+    const onDeviceAnswer = vi.fn()
+    const renewer = createSessionRenewer({ vault, renew: hub.renew, crossTab: true, onDeviceAnswer })
+    const pending = renewer.renew('s1', REQUEST)
+    await vi.waitFor(() => expect(hub.answers).toHaveLength(1))
+    const tokenB = tokenOf('user-b', 1)
+    vault.token = tokenB
+    vault.refresh = 'csr_b'
+    hub.answers[0]?.({ status: 'refused', deviceRefusal: 'revoked' })
+    expect(await pending).toEqual({ status: 'replaced', token: tokenB })
+    // The refusal still counts against the certificate of the session that asked.
+    expect(onDeviceAnswer).toHaveBeenCalledWith('s1', 'https://hub', { kind: 'refusal', reason: 'revoked' })
+  })
+
   it('still adopts the same person’s newer token', async () => {
     const hub = heldHub()
     const renewer = createSessionRenewer({ vault: vaultOf(A_NEW, 'csr_a2'), renew: hub.renew, crossTab: true })

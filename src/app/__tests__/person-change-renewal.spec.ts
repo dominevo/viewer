@@ -16,6 +16,8 @@ import { CLEAR_HUB_SESSION_WAIT_MS } from '../../auth/hub-session-exchange.js'
 import type { RenewOutcome } from '../../auth/refresh-session.js'
 import { ServerStore, sessionTokenKey, signInWrite } from '../../connection/server-store.js'
 import { cameraListCacheKey } from '../../data/camera-list-cache.js'
+import { ADMIN_ACCESS_TOKEN_KEY } from '../../device-embed/device-embed-url.js'
+import { seedSessionIfAbsent } from '../../device-embed/seeded-session.js'
 import { CAMERA_PREFS_STORAGE_KEY } from '../../store/camera-prefs-store.js'
 import { scopedStorageKey } from '../../store/server-scope.js'
 import { mountScreen } from '../../testing/mount.js'
@@ -256,11 +258,18 @@ describe('another tab', () => {
   it('signed somebody else in: this one starts again as him, and what he has not sent yet stays', async () => {
     await bootAs(A)
     const { stop } = syncOfA()
+    // What a framed device card of A's opened with: it would open B's frames as A.
+    seedSessionIfAbsent(window.localStorage, A)
+    let seededAtReload: string | null = A
+    page.reload.mockImplementationOnce(() => {
+      seededAtReload = window.localStorage.getItem(ADMIN_ACCESS_TOKEN_KEY)
+    })
     await otherTabSignsInB()
     await act(async () => {
       expect((await live().renewSession('scheduled')).status).toBe('replaced')
     })
     expect(page.reload).toHaveBeenCalledTimes(1)
+    expect(seededAtReload).toBeNull()
     expect(stop).toHaveBeenCalled()
     expect(await AsyncStorage.getItem(PREFS)).toBe(COPIES_OF_B)
     expect(await AsyncStorage.getItem(SYNCED)).toBe(SYNCED_OF_B)
@@ -272,6 +281,19 @@ describe('another tab', () => {
     expect(live().token).toBe(B)
     expect(await store.getRefreshToken(HUB.id)).toBe('refresh-b')
     expect(await AsyncStorage.getItem(PREFS)).toBe(COPIES_OF_B)
+  })
+
+  it('signed somebody else in while this one’s renewal was on its way to a refusal: he stays signed in', async () => {
+    await bootAs(A)
+    const { answer, outcome } = await renewalInFlight()
+    await otherTabSignsInB()
+    await act(async () => {
+      answer.give(refused())
+      expect((await outcome).status).toBe('replaced')
+    })
+    expect(await store.getToken(HUB.id)).toBe(B)
+    expect(await store.getRefreshToken(HUB.id)).toBe('refresh-b')
+    expect(page.reload).toHaveBeenCalledTimes(1)
   })
 
   it('is still clearing: this one waits for it', async () => {
