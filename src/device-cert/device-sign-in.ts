@@ -21,7 +21,7 @@ import {
 } from './device-session.js'
 import type { DeviceAnswer } from './revocation-policy.js'
 import { deviceTarget, isSecureHub } from './transport.js'
-import type { DeviceTarget } from './types.js'
+import type { DeviceSession, DeviceTarget } from './types.js'
 
 /** A launch must not wait on a slow hub for this. */
 export const DEVICE_SIGN_IN_BOOT_TIMEOUT_MS = 8_000
@@ -50,14 +50,21 @@ async function loginOverRoutes(targets: readonly DeviceTarget[]): Promise<Device
   return outcome
 }
 
+/** May this fresh session become the hub's stored one? */
+export type AcceptSession = (session: DeviceSession) => Promise<boolean>
+
 /**
  * The access token of a fresh certificate session for `server`, stored; or
  * `null`. Never throws: a failure here only means "show the login screen".
  * Renewal of a near-expiry certificate runs AFTER this returns, in the background.
+ *
+ * The certificate is its OWNER's, who need not be whoever is expected here:
+ * `accept` is asked before the session is stored, and a refused one is `null`.
  */
 export async function signInWithDeviceCertificate(
   store: ServerStore,
   server: ServerConfig,
+  accept: AcceptSession,
   timeoutMs: number = DEVICE_SIGN_IN_BOOT_TIMEOUT_MS,
 ): Promise<string | null> {
   try {
@@ -79,6 +86,7 @@ export async function signInWithDeviceCertificate(
         return null
       }
       if (outcome.status !== 'signed-in') return null
+      if (!(await accept(outcome.session))) return null
       await store.setSession(server.id, signInWrite(outcome.session))
       const first = targets[0]
       if (first !== undefined) renewInBackground(first)

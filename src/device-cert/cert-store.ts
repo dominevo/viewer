@@ -18,6 +18,7 @@ const RecordSchema = z.object({
   notAfter: z.number(),
   issuedAt: z.number(),
   username: z.string(),
+  userId: z.string().optional(),
   definitiveRefusals: z.number().int().min(0),
   autoLogin: z.boolean().default(true),
   keyAlias: z.string().optional(),

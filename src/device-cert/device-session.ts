@@ -21,6 +21,7 @@
 import { DEVICE_CERT_RENEW_WINDOW_DAYS, buildDeviceSignatureMessage } from '@dominevo/types/client'
 import type { DeviceSignaturePurpose } from '@dominevo/types'
 import type { FetchLike } from '../auth/hub-auth-wire.js'
+import { userIdOf, usernameOf } from '../auth/session-token.js'
 import { sameHubOrigin } from '../connection/hub-origin.js'
 import { log } from '../lib/logger.js'
 import { activeAliasOf, allAliasesFor, type DeviceCertStore } from './cert-store.js'
@@ -163,6 +164,10 @@ async function renewNow(deps: DeviceCertDeps, target: DeviceTarget, record: Devi
   return 'renewed'
 }
 
+export interface DeviceLoginOptions {
+  readonly automatic?: boolean
+}
+
 /**
  * Sign in with the stored certificate. Renewal is NOT done here: the session
  * is returned first and the caller renews afterwards ({@link renewIfDue}),
@@ -174,7 +179,7 @@ async function renewNow(deps: DeviceCertDeps, target: DeviceTarget, record: Devi
 export async function loginWithCertificate(
   deps: DeviceCertDeps,
   target: DeviceTarget,
-  options: { readonly automatic?: boolean } = {},
+  options: DeviceLoginOptions = {},
 ): Promise<DeviceLoginOutcome> {
   if (!isSecureHub(target.serverUrl)) return { status: 'none' }
   const record = await deps.store.get(target.hubKey)
@@ -201,10 +206,10 @@ export async function loginWithCertificate(
     // A renewed certificate replaced this one: fetch the newest and try once more.
     if ((await renewNow(deps, target, stamped)) === 'renewed') {
       const fresh = await deps.store.get(target.hubKey)
-      if (fresh !== null) return finishLogin(deps, target, await attemptLogin(deps, target, fresh))
+      if (fresh !== null) return finishLogin(deps, target, await attemptLogin(deps, target, fresh), options)
     }
   }
-  return finishLogin(deps, target, first)
+  return finishLogin(deps, target, first, options)
 }
 
 async function hasKeySafely(deps: DeviceCertDeps, alias: string): Promise<boolean> {
@@ -220,12 +225,30 @@ async function finishLogin(
   deps: DeviceCertDeps,
   target: DeviceTarget,
   outcome: DeviceLoginOutcome,
+  options: DeviceLoginOptions,
 ): Promise<DeviceLoginOutcome> {
-  if (outcome.status === 'signed-in') await setAutoLogin(deps, target.hubKey, true)
+  // An automatic one ran because it was allowed; a sign-out meanwhile must stick.
+  if (outcome.status === 'signed-in' && options.automatic !== true) await setAutoLogin(deps, target.hubKey, true)
   return outcome
 }
 
-/** Allow or stop the certificate from signing in on its own (a sign-out stops it, a password login restores it). */
+/** Is the certificate the user's this session token names? By id; by name on a record that has no id yet. */
+function belongsTo(record: DeviceCertRecord, token: string): boolean {
+  if (record.userId !== undefined) return record.userId === userIdOf(token)
+  return record.username !== '' && record.username === usernameOf(token)
+}
+
+/**
+ * Somebody signed in on purpose, by another way: his own certificate may open
+ * the app again by itself. Anybody else's may not, or the end of his session
+ * would open the app as its owner (planning#1562).
+ */
+export async function setAutoLoginAfterSignIn(deps: DeviceCertDeps, hubKey: string, token: string): Promise<void> {
+  const record = await deps.store.get(hubKey)
+  if (record !== null) await setAutoLogin(deps, hubKey, belongsTo(record, token))
+}
+
+/** Allow or stop the certificate from signing in on its own (a sign-out stops it, its owner's login restores it). */
 export async function setAutoLogin(deps: DeviceCertDeps, hubKey: string, autoLogin: boolean): Promise<void> {
   const record = await deps.store.get(hubKey)
   if (record === null || record.autoLogin === autoLogin) return
@@ -238,7 +261,7 @@ async function attemptLogin(
   record: DeviceCertRecord,
 ): Promise<DeviceLoginOutcome> {
   const signed = await signChallenge(deps, target, record, 'login')
-  let result: DeviceCall<{ token: string; refreshToken: string | null; username: string; certNotAfter: number }>
+  let result: DeviceCall<DeviceSession & { readonly userId: string }>
   if (signed.kind !== 'ok') {
     result = signed
   } else {
@@ -251,6 +274,7 @@ async function attemptLogin(
               token: login.value.token,
               refreshToken: login.value.refreshToken ?? null,
               username: login.value.user.username,
+              userId: login.value.user.id,
               certNotAfter: login.value.certNotAfter,
             },
           }
@@ -261,8 +285,9 @@ async function attemptLogin(
   switch (result.kind) {
     case 'ok': {
       const current = (await deps.store.get(target.hubKey)) ?? record
-      if (current.notAfter !== result.value.certNotAfter) {
-        await deps.store.put(target.hubKey, { ...current, notAfter: result.value.certNotAfter })
+      const { certNotAfter, userId } = result.value
+      if (current.notAfter !== certNotAfter || current.userId !== userId) {
+        await deps.store.put(target.hubKey, { ...current, notAfter: certNotAfter, userId })
       }
       return {
         status: 'signed-in',

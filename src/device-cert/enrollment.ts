@@ -75,6 +75,7 @@ async function enrollWith(
       enrolledAt: previous?.enrolledAt ?? previous?.issuedAt ?? (deps.now ?? Date.now)(),
       keyHardwareBacked: hardwareBacked,
       username: issued.value.user?.username ?? '',
+      ...(issued.value.user === undefined ? {} : { userId: issued.value.user.id }),
       definitiveRefusals: 0,
       autoLogin: true,
       keyAlias: spare,

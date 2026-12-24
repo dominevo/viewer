@@ -47,7 +47,8 @@ import { useSessionNotice } from '../auth/session-notice-store.js'
 import { useSessionRenewal, type AttachSystem, type RenewReason } from './use-session-renewal.js'
 import { unpairWatchHub } from '../watch-probe/watch-unpair.js'
 import { revokePushForRemovedHub } from '../notifications/registration/runtime.js'
-import { deviceTargetsFor, forgetDeviceForServer, noteDeviceRefreshAnswer, signInWithDeviceCertificate } from '../device-cert/device-sign-in.js'
+import { reopenWithCertificate } from './certificate-reopen.js'
+import { deviceTargetsFor, forgetDeviceForServer, noteDeviceRefreshAnswer } from '../device-cert/device-sign-in.js'
 import { deviceCertDeps } from '../device-cert/deps.js'
 import { setAutoLogin } from '../device-cert/device-session.js'
 import { switchToCertificateSession, type SwitchOutcome as CertSwitchOutcome } from '../device-cert/switch-session.js'
@@ -248,7 +249,7 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
           }
         } else if (activeServer) {
           // No session kept: a device certificate opens one (D855).
-          fresh = await signInWithDeviceCertificate(store, activeServer)
+          fresh = await reopenWithCertificate(store, activeServer)
         }
         // Before any screen: what an app killed mid sign-in left of the previous person.
         if (activeServer) await (fresh === null ? settleNobody(activeServer) : settlePerson(activeServer, fresh))
@@ -615,10 +616,10 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
       // A device certificate signs in again by itself (D855): the session
       // ended, the credential may well stand.
       if (server !== null) {
-        const reopened = await signInWithDeviceCertificate(store, server)
+        const reopened = await reopenWithCertificate(store, server, overtaken)
         if (overtaken()) return
         if (reopened !== null) {
-          // The certificate is its owner's, who need not be whoever was signed in.
+          // Not the same person = nobody can tell who was signed in.
           const same = (await arrivalOf(server.id, null, reopened)) === 'same'
           if (same) await settlePerson(server, reopened)
           await applyActive(server, reopened, same ? undefined : () => forgetPerson(server))
@@ -877,7 +878,7 @@ async function dropStoredSession(
   await notePersonLeaving(server.id, token)
   await store.clearToken(server.id, 'stored-session-unrenewable')
   // The session is gone, the device certificate may not be (D855).
-  const reopened = await signInWithDeviceCertificate(store, server)
+  const reopened = await reopenWithCertificate(store, server)
   if (reopened === null) await settleNobody(server)
   return reopened
 }
