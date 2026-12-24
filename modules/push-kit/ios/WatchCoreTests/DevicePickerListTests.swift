@@ -11,18 +11,23 @@ private final class StandInHub: HTTPSending, @unchecked Sendable {
   private let names: [Int: String]
   private let standIns: [Int: Int]
   private let icons: [Int: String]
+  private let cameras: Set<Int>
+  private let slow: Int?
   private let sections: String
 
   init(
-    names: [Int: String], standIns: [Int: Int] = [:], icons: [Int: String] = [:],
+    names: [Int: String], standIns: [Int: Int] = [:], icons: [Int: String] = [:], cameras: Set<Int> = [], slow: Int? = nil,
     sections: String = #"{"cameras":[],"devices":[],"locations":[]}"#
   ) {
     self.names = names
     self.icons = icons
+    self.cameras = cameras
+    self.slow = slow
     self.standIns = standIns
     self.sections = sections
   }
 
+  /// `cameras`: the devices whose tile is a camera's. `slow`: the batch asking this id answers after the others.
   /// One element per request: the ids of a `getTiles`, nil for `listSections`.
   var requests: [[Int]?] { lock.withLock { seen } }
 
@@ -32,6 +37,7 @@ private final class StandInHub: HTTPSending, @unchecked Sendable {
     let ids = Self.deviceIds(request)
     lock.withLock { seen.append(ids) }
     guard let ids else { return Self.envelope(sections) }
+    if let slow, ids.contains(slow) { try await Task.sleep(nanoseconds: 50_000_000) }
     let tiles = ids.map { id in names[id].map { tile(id, $0) } ?? "null" }.joined(separator: ",")
     return Self.envelope(#"{"unchanged":false,"revision":"r","tiles":[\#(tiles)]}"#)
   }
@@ -40,7 +46,7 @@ private final class StandInHub: HTTPSending, @unchecked Sendable {
     let ref = standIns[id] ?? id
     let choice = standIns[id] == nil ? "" : #""choiceFrom":\#(id),"#
     return
-      #"{"v":1,"ref":{"kind":"device","deviceId":\#(ref)},\#(choice)"authority":\#(ref),"kind":"switch","state":"off","animation":"none","icon":"\#(icons[id] ?? "lightbulb")","name":"\#(name)","tone":"muted","stateText":{"key":"s","params":{},"text":"Off"},"value":null,"guarded":false,"primary":null,"primaryGated":false}"#
+      #"{"v":1,"ref":{"kind":"device","deviceId":\#(ref)},\#(choice)"authority":\#(ref),"kind":"\#(cameras.contains(ref) ? "camera" : "switch")","state":"off","animation":"none","icon":"\#(icons[id] ?? "lightbulb")","name":"\#(name)","tone":"muted","stateText":{"key":"s","params":{},"text":"Off"},"value":null,"guarded":false,"primary":null,"primaryGated":false}"#
   }
 
   private static func envelope(_ json: String) -> HTTPResponse {
@@ -128,12 +134,16 @@ final class DevicePickerListTests: XCTestCase {
   // MARK: every device under a listed device or a camera
 
   private func offered(
-    cameras: [Int] = [], devices: [Int], containers: [(id: Int, children: [Int])], unanswered: Set<Int> = []
+    cameras: [Int] = [], devices: [Int], containers: [(id: Int, children: [Int])], unanswered: Set<Int> = [],
+    cameraTiles: Set<Int> = [], standIns: [Int: Int] = [:]
   ) async -> [DevicePickerEntry] {
     let json = containers.map { #"{"id":\#($0.id),"primaryChildId":null,"childIds":\#($0.children)}"# }.joined(separator: ",")
     let ids = Set(cameras + devices + containers.flatMap(\.children)).subtracting(unanswered)
     let names = Dictionary(uniqueKeysWithValues: ids.map { ($0, "Device \($0)") })
-    return await list(StandInHub(names: names, sections: sections(cameras: cameras, devices: devices, containers: "[\(json)]")))
+    return await list(
+      StandInHub(
+        names: names, standIns: standIns, cameras: cameraTiles,
+        sections: sections(cameras: cameras, devices: devices, containers: "[\(json)]")))
   }
 
   func testACamerasAccessoriesAreOfferedAfterTheDevicesAndTheCameraIsNot() async {
@@ -162,14 +172,46 @@ final class DevicePickerListTests: XCTestCase {
     XCTAssertEqual(found.map(\.containerName), [nil, nil])
   }
 
+  /// The hub lists such a camera only among the container's children, never in `cameras`: its tile is what says it is one.
   func testACameraInsideAContainerIsNotOfferedButItsAccessoriesAre() async {
-    let found = await offered(cameras: [107], devices: [101], containers: [(101, [107]), (107, [108])])
-    XCTAssertEqual(found.map(\.id), [101, 108])
+    let found = await offered(devices: [101], containers: [(101, [102, 107]), (107, [108])], cameraTiles: [107])
+    XCTAssertEqual(found.map(\.id), [101, 102, 108])
+    XCTAssertEqual(found.map(\.containerName), [nil, "Device 101", "Device 107"], "its tile was asked, so its name is known")
+  }
+
+  func testAContainerThatStandsForItsCameraIsStillOffered() async {
+    let found = await offered(devices: [101], containers: [(101, [107])], cameraTiles: [107], standIns: [101: 107])
+    XCTAssertEqual(found.map(\.id), [101], "its tile is the camera's, but the container is not a camera")
   }
 
   func testTheChildrenOfAContainerListedNowhereElseAreStillOffered() async {
     let found = await offered(devices: [101], containers: [(110, [111])])
     XCTAssertEqual(found.map(\.id), [101, 111], "every device asked for is offered")
+  }
+
+  func testContainersListedNowhereElseLoseNothingWhateverTheirOrder() async {
+    let inner = (id: 102, children: [103]), outer = (id: 110, children: [102])
+    for containers in [[inner, outer], [outer, inner]] {
+      let found = await offered(devices: [101], containers: containers)
+      XCTAssertEqual(found.map(\.id), [101, 102, 103], "\(containers)")
+      XCTAssertEqual(found.map(\.containerName), [nil, nil, "Device 102"], "\(containers)")
+    }
+  }
+
+  func testContainersThatOnlyHoldEachOtherAreAllOffered() async {
+    let found = await offered(devices: [101], containers: [(110, [111]), (111, [110])])
+    XCTAssertEqual(found.map(\.id), [101, 110, 111])
+  }
+
+  func testSeveralBatchesKeepTheHubsOrderWhateverAnswersFirst() async {
+    let others = (0..<(WatchTilesWire.batchLimit * (DevicePickerCatalog.concurrentBatches + 1))).map { 2_000 - $0 }
+    let names = blindNames.merging(others.map { ($0, "Device \($0)") }) { first, _ in first }
+    let hub = StandInHub(
+      names: names, standIns: [101: 102], slow: others[0], sections: sections(devices: others + [101], containers: blind))
+    let found = await list(hub)
+    XCTAssertGreaterThan(hub.requests.compactMap { $0 }.count, DevicePickerCatalog.concurrentBatches, "more than one wave")
+    XCTAssertEqual(found.map(\.id), others + [101, 102, 103])
+    XCTAssertEqual(found.map(\.name), found.map { names[$0.id] ?? "" })
   }
 
   func testEachDeviceIsOfferedOnceAtItsFirstPlace() async {

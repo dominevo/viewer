@@ -351,7 +351,7 @@ public enum DevicePickerCatalog {
   }
 
   /// The offered entries, one flat list in the hub's order: each listed device followed by everything under it, then what
-  /// is under each camera (a camera itself is never offered), then the children of a container listed nowhere else, so
+  /// is under each camera (a camera itself is never offered), then what is under a container listed nowhere else, so
   /// every device asked for has a row. A device is offered once, at its first place, by its own tile; one whose tile the
   /// hub did not answer is not offered, and what is under it still is. A child's room is its own or none, never its
   /// container's.
@@ -362,7 +362,7 @@ public enum DevicePickerCatalog {
     var seen = Set<Int>()
 
     func offer(_ id: Int, room: String?, parent: Int?) {
-      guard !cameras.contains(id), let tile = tiles[id] else { return }
+      guard !cameras.contains(id), let tile = tiles[id], !isCamera(tile, asked: id) else { return }
       found.append(
         DevicePickerEntry(
           id: id, name: tile.name, containerName: parent.flatMap { tiles[$0]?.name }, icon: tile.icon, room: room,
@@ -379,7 +379,22 @@ public enum DevicePickerCatalog {
       offer(id, room: sections.roomName(of: id), parent: nil)
       descend(from: id)
     }
-    for id in sections.cameras + sections.containers.map(\.id) where seen.insert(id).inserted { descend(from: id) }
+    for id in sections.cameras where seen.insert(id).inserted { descend(from: id) }
+    // Containers listed nowhere: the outermost first, so an inner one is met as a child whatever the order they came in.
+    // What is left then only holds each other, and each of those was asked for as a child.
+    let held = WatchContainers.childIds(sections.containers)
+    for container in sections.containers where !held.contains(container.id) && seen.insert(container.id).inserted {
+      descend(from: container.id)
+    }
+    for container in sections.containers where seen.insert(container.id).inserted {
+      offer(container.id, room: sections.childRoomName(of: container.id), parent: nil)
+      descend(from: container.id)
+    }
     return found
   }
+
+  /// Whether the device asked for is itself a camera: the hub names one held by a container only among its children, never
+  /// in `cameras`. A container that stands for its camera answers with the camera's tile, whose `ref` is the camera: that
+  /// container is not one.
+  private static func isCamera(_ tile: WatchTile, asked id: Int) -> Bool { tile.isCamera && tile.ref == .device(id) }
 }
