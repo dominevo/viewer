@@ -40,7 +40,7 @@ import { useKindPaint } from '../../../../shared/palette.js'
 import { thumbMediaAddress } from './thumb-address.js'
 import { clipStillSource } from '../../../clips/clip-still-source.js'
 import { noteClipStill } from '../../../clips/clip-telemetry.js'
-import { hubImageSource } from './hub-image-source.js'
+import { hubImageSource, hubRequestHeaders } from './hub-image-source.js'
 import { useClipStill } from '../../../clips/use-clip-still.js'
 import type { ObjectEvent } from './event-cluster.js'
 import { thumbFallbackLayout } from './thumb-text.js'
@@ -147,7 +147,7 @@ export const EventThumb = memo(function EventThumb({
     stillSource === null || stillSource.origin === 'served'
       ? null
       : resolveSnapshotUrl(serverUrl, stillSource.url)
-  const still = useClipStill(stillUrl, token ? `Bearer ${token}` : null)
+  const still = useClipStill(stillUrl, hubRequestHeaders(stillUrl, token, serverUrl)?.Authorization ?? null)
   // Clip-visit cards stamp the main-event snapshot on `event.mediaUrl`. Track
   // cards leave it unset: a raw-event URL 404s, and the data-plane by id is
   // the crop that actually exists. Passing a snapshot skips the event-id fetch.

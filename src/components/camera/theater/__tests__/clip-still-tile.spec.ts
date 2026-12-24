@@ -128,6 +128,16 @@ describe('a clip tile whose still was queued', () => {
     expect(init?.signal).toBeInstanceOf(AbortSignal)
   })
 
+  it('asks an address outside the connected hub without the session token (planning#1534)', async () => {
+    const fetcher = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => deferredResponse())
+    vi.stubGlobal('fetch', fetcher)
+    const foreign = `https://elsewhere.example${MINT}`
+    renderThumb({ event: { ...CLIP_EVENT, thumbnailMintUrl: foreign }, width: 96, height: 96 })
+    await act(async () => {})
+    expect(fetcher.mock.calls[0]?.[0]).toBe(foreign)
+    expect(JSON.stringify(fetcher.mock.calls[0]?.[1]?.headers ?? {})).not.toContain('tok')
+  })
+
   it('draws the still once the camera produced it, from the bytes it already has', async () => {
     const jpeg = new Response(new Blob([new Uint8Array([1, 2, 3])], { type: 'image/jpeg' }), {
       status: 200,

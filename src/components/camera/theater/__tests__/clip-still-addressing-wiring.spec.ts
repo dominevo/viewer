@@ -61,9 +61,9 @@ describe('EventThumb — one credential resolver', () => {
     // The moment a second expression of the credential appears, the two can
     // disagree — and the one that loses is a black tile with no message. A
     // prose mention of the header is fine; a second `Bearer` is not.
-    // The fetch ladder still takes an authorization STRING (a different
-    // shape, for a different API); what may not come back is a second header
-    // OBJECT built at a call site.
+    // The fetch ladder takes an authorization STRING (a different shape, for a
+    // different API), read from the same resolver (`hubRequestHeaders`).
     expect(src).not.toContain('{ Authorization')
+    expect(src).not.toMatch(/`Bearer /)
   })
 })
