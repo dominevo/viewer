@@ -59,6 +59,7 @@ import { useOverlayPlayback } from '../playback/use-overlay-playback'
 import { DEFAULT_OVERLAY_SIZE, overlayScale, scaleVarStyle } from '../embed/overlay-size'
 import { PaletteBridge } from '../embed/PaletteBridge'
 import { useTileHighlight } from '../embed/use-tile-highlight'
+import { COMMAND_MUTATION_DEFAULTS } from '../../../src/app/mutation-defaults'
 import { THEME } from '../../../src/theme/tokens'
 import {
   emitHost,
@@ -1491,6 +1492,7 @@ export function EmbedPlayerPage() {
     const queryClient = new QueryClient({
       defaultOptions: {
         queries: { retry: false, refetchOnWindowFocus: false },
+        mutations: COMMAND_MUTATION_DEFAULTS,
       },
     })
     return { system, queryClient }

@@ -3,6 +3,7 @@ import { isUnauthorizedError } from '../auth/unauthorized.js'
 import { setUnauthorizedHandler, signalUnauthorized } from '../auth/unauthorized-signal.js'
 import { isForbiddenError, reportOutOfScopeCall, setForbiddenHandler, signalForbidden } from '../auth/forbidden.js'
 import { log } from '../lib/logger.js'
+import { COMMAND_MUTATION_DEFAULTS } from './mutation-defaults.js'
 import { COLD_QUERY_MAX_LINES, createColdQueryBudget } from './cold-query-budget.js'
 
 // The handler is registered by the app (`use-session-renewal.ts`) so a hub
@@ -124,6 +125,7 @@ export function createQueryClient(): QueryClient {
         handleError(error, `mutation ${mutationName(mutation.options.mutationKey)}`),
     }),
     defaultOptions: {
+      mutations: COMMAND_MUTATION_DEFAULTS,
       queries: {
         staleTime: 5000,
         // Backgrounding the app disables the socket-gated queries; with the

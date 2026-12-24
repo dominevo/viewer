@@ -63,6 +63,7 @@ import {
   tileResizeMsg,
   type TileRect,
 } from '../embed/grid-messages'
+import { COMMAND_MUTATION_DEFAULTS } from '../../../src/app/mutation-defaults'
 import { THEME } from '../../../src/theme/tokens'
 import { GridTilePlayer } from '../components/GridTilePlayer'
 import { PaletteBridge } from '../embed/PaletteBridge'
@@ -567,7 +568,10 @@ export function EmbedGridPage() {
       token: configResult.config.token,
     })
     const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
+      defaultOptions: {
+        queries: { retry: false, refetchOnWindowFocus: false },
+        mutations: COMMAND_MUTATION_DEFAULTS,
+      },
     })
     return { system, queryClient }
   }, [configResult])
