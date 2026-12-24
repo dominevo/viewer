@@ -70,11 +70,11 @@ enum LevelActions {
   ) -> WidgetDraw {
     // The primary of a lit tile is solid in the tile's tone, with the ink the palette pairs with that fill.
     let role = action.primary ? lit : nil
-    let ink: DrawInk = role.map { .onFill($0, muted: false) } ?? .foreground
+    let ink: DrawInk = role.map(DrawInk.onTone) ?? .foreground
     var face = DrawBox()
     face.width = width
     face.pad = .s
-    face.fill = role.map(DrawInk.fill) ?? .neutralFill
+    face.fill = role.map(DrawInk.toneFill) ?? .neutralFill
     face.grow = grow
     face.height = height
     face.corner = .control

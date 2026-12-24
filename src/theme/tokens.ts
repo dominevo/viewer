@@ -32,6 +32,10 @@ export interface ColorTokens {
   infoOn: string
   heatFill: string
   heatOn: string
+  /** A LIT device in the `primary` tone (planning#1422): the accent itself with a dark glyph, so in light it stays apart from
+   *  `heatFill`. Only a device's own tone is painted with it; the app's buttons, switches and chips keep `primaryFill`. */
+  primaryToneFill: string
+  primaryToneOn: string
   primaryFill: string
   primaryOn: string
   neutralFill: string
@@ -103,6 +107,8 @@ const dark: ColorTokens = {
   infoOn: '#0c0a09',
   heatFill: '#ef6a4a',
   heatOn: '#0c0a09',
+  primaryToneFill: '#f59e42',
+  primaryToneOn: '#0c0a09',
   primaryFill: '#f59e42',
   primaryOn: '#0c0a09',
   neutralFill: '#44403c',
@@ -159,6 +165,8 @@ const light: ColorTokens = {
   infoOn: '#ffffff',
   heatFill: '#c93a17',
   heatOn: '#ffffff',
+  primaryToneFill: '#e67e22',
+  primaryToneOn: '#0c0a09',
   primaryFill: '#c2410c',
   primaryOn: '#ffffff',
   neutralFill: '#57534e',

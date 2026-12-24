@@ -87,7 +87,7 @@ struct LevelLook: Equatable {
   /// the subtle ink. Anything else: a ring on the widget's surface, in the tone's ink when it has one (a reading, or a hub that
   /// does not say `lit`), else muted with a subtle ring.
   var tile: (fill: DrawInk, ink: DrawInk, outline: DrawInk?, dashed: Bool) {
-    if let fill { return (.fill(fill), .onFill(fill, muted: false), nil, false) }
+    if let fill { return (.toneFill(fill), .onTone(fill), nil, false) }
     if unknown { return (.surface, .subtle, .subtle, true) }
     guard let role else { return (.surface, .muted, .subtle, false) }
     return (.surface, .role(role), .role(role), false)

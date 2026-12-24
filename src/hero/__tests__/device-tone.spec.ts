@@ -6,6 +6,7 @@
 import type { DeviceTile } from '@dominevo/types/client'
 import { describe, expect, it } from 'vitest'
 
+import { resolveGlyphPaint } from '../../components/tiles/tile-model.js'
 import { tilePaint } from '../../device-levels/row-paint.js'
 import { THEME } from '../../theme/tokens.js'
 import { tileOf } from '../../widgets/grid-presets/fixtures/fixture-tiles.js'
@@ -18,6 +19,19 @@ const HEAT = {
   dark: { ink: '#ef6a4a', fill: '#ef6a4a', on: '#0c0a09' },
   light: { ink: '#c93a17', fill: '#c93a17', on: '#ffffff' },
 } as const
+
+/** WCAG contrast of two `#rrggbb` colours. */
+function contrastRatio(a: string, b: string): number {
+  const luminance = (hex: string): number => {
+    const channel = (shift: number): number => {
+      const c = ((Number.parseInt(hex.slice(1), 16) >> shift) & 255) / 255
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+    }
+    return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
+  }
+  const [hi = 0, lo = 0] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+  return (hi + 0.05) / (lo + 0.05)
+}
 
 /** A tile as the wire carries it: `tone` is whatever word the hub sent. */
 function wireTile(over: { readonly tone?: string; readonly state?: string; readonly lit?: boolean }): DeviceTile {
@@ -59,6 +73,27 @@ describe('heat', () => {
     expect(view.tone).toBe('heat')
     expect(view.trailing?.tone).toBe('heat')
     expect(tileTint({ online: true, state: 'on', failed: false, activeTone: view.tone, restingTone: view.tone }).tone).toBe('heat')
+  })
+})
+
+describe('a lit device in the primary tone', () => {
+  const LIT = { dark: { background: '#f59e42', foreground: '#0c0a09' }, light: { background: '#e67e22', foreground: '#0c0a09' } } as const
+  for (const mode of ['dark', 'light'] as const) {
+    const colors = THEME[mode]
+    it(`${mode}: is the amber with a dark glyph, on the row and on the tile`, () => {
+      expect(tilePaint({ tone: 'primary', lit: true, offline: false }, colors)).toEqual(LIT[mode])
+      expect(resolveGlyphPaint(colors, 'primary', 'solid')).toMatchObject({ background: LIT[mode].background, iconColor: LIT[mode].foreground })
+    })
+    it(`${mode}: every solid device tone carries its glyph at 4.5:1`, () => {
+      for (const tone of ['success', 'warning', 'danger', 'primary', 'info', 'heat'] as const) {
+        const { background, foreground } = tilePaint({ tone, lit: true, offline: false }, colors)
+        expect(contrastRatio(foreground, background), tone).toBeGreaterThanOrEqual(4.5)
+      }
+    })
+  }
+
+  it('leaves the app`s own primary buttons as they are', () => {
+    expect([THEME.light.primaryFill, THEME.light.primaryOn]).toEqual(['#c2410c', '#ffffff'])
   })
 })
 

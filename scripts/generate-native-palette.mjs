@@ -46,6 +46,8 @@ export const TOKENS = [
   'heat',
   'heatFill',
   'heatOn',
+  'primaryToneFill',
+  'primaryToneOn',
   'live',
   'favourite',
   'onPicture',

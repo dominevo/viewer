@@ -13,7 +13,7 @@ public enum GlyphTone: String, Equatable {
   }
 
   /// The tone a category role is drawn in (`live` reads as the info pair, `favourite` as the danger pair, exactly like
-  /// `PaletteRole.fillPair`).
+  /// `PaletteRole.tonePair`).
   public init(role: PaletteRole) {
     switch role {
     case .warning: self = .warning
@@ -38,13 +38,14 @@ public enum GlyphTone: String, Equatable {
     }
   }
 
-  /// The opaque fill of a tone and the ink put on it; a muted tone has no fill pair of its own (it is outlined).
+  /// The opaque fill of a LIT device in this tone and the ink put on it. `primary` has a pair of its own, which is not the
+  /// `primaryFill` of the app's buttons and of the calendar's tint (`PaletteRole.fillPair`). A muted tone has no fill pair of its own (it is outlined).
   public func fillPair(in palette: Palette) -> (fill: PaletteColor, on: PaletteColor) {
     switch self {
     case .success: return (palette.successFill, palette.successOn)
     case .warning: return (palette.warningFill, palette.warningOn)
     case .danger: return (palette.dangerFill, palette.dangerOn)
-    case .primary: return (palette.primaryFill, palette.primaryOn)
+    case .primary: return (palette.primaryToneFill, palette.primaryToneOn)
     case .info: return (palette.infoFill, palette.infoOn)
     case .heat: return (palette.heatFill, palette.heatOn)
     case .muted: return (palette.surface, palette.foregroundMuted)

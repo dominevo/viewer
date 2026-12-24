@@ -128,30 +128,30 @@ final class LevelLookTests: XCTestCase {
     for cell in [LevelCell.row, .small] {
       let drawn = draw(light, cell)
       let icon = try tile(drawn)
-      XCTAssertEqual(icon.box.fill, .fill(.primary), "\(cell)")
-      XCTAssertEqual(icon.ink, .onFill(.primary, muted: false), "\(cell)")
+      XCTAssertEqual(icon.box.fill, .toneFill(.primary), "\(cell)")
+      XCTAssertEqual(icon.ink, .onTone(.primary), "\(cell)")
       XCTAssertNil(icon.box.outline, "\(cell)")
       let found = faces(drawn)
-      XCTAssertEqual(found.filter { $0.box.fill == .fill(.primary) }.map(\.icon), ["power"], "\(cell)")
+      XCTAssertEqual(found.filter { $0.box.fill == .toneFill(.primary) }.map(\.icon), ["power"], "\(cell)")
       XCTAssertTrue(found.filter { $0.icon != "power" }.allSatisfy { $0.box.fill == .neutralFill }, "\(cell)")
     }
-    XCTAssertEqual(try tile(draw(light, .tap)).box.fill, .fill(.primary))
+    XCTAssertEqual(try tile(draw(light, .tap)).box.fill, .toneFill(.primary))
   }
 
   func testTheToneIsTheTilesOwnNotAlwaysTheSame() throws {
-    XCTAssertEqual(try tile(draw(try device("cover", lit: true), .row)).box.fill, .fill(.primary))
-    XCTAssertEqual(try tile(draw(try device("lock", lit: true), .row)).box.fill, .fill(.success))
+    XCTAssertEqual(try tile(draw(try device("cover", lit: true), .row)).box.fill, .toneFill(.primary))
+    XCTAssertEqual(try tile(draw(try device("lock", lit: true), .row)).box.fill, .toneFill(.success))
     let cool = try device("climate", lit: true) { $0["tone"] = "info" }
     let drawn = draw(cool, .small)
-    XCTAssertEqual(try tile(drawn).box.fill, .fill(.info))
-    XCTAssertEqual(faces(drawn).filter { $0.box.fill == .fill(.info) }.map(\.icon), ["power"])
+    XCTAssertEqual(try tile(drawn).box.fill, .toneFill(.info))
+    XCTAssertEqual(faces(drawn).filter { $0.box.fill == .toneFill(.info) }.map(\.icon), ["power"])
   }
 
   func testAnOpenCoverFillsCloseAndStillShowsEveryAction() throws {
     let cover = try device("cover", lit: true)
     let found = faces(draw(cover, .row))
     XCTAssertEqual(found.map(\.icon), ["arrow-up", "square", "arrow-down"])
-    XCTAssertEqual(found.filter { $0.box.fill == .fill(.primary) }.map(\.icon), ["arrow-down"])
+    XCTAssertEqual(found.filter { $0.box.fill == .toneFill(.primary) }.map(\.icon), ["arrow-down"])
   }
 
   func testADeviceThatIsOffHasAnOutlinedTileAndNeutralButtons() throws {

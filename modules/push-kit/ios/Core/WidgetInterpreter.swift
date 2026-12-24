@@ -15,9 +15,11 @@ public enum DrawInk: Equatable, Sendable {
   case cellFace
   /// The fill of a level's button and group box: the palette's neutral fill, solid. Its text takes `foreground`.
   case neutralFill
-  /// The solid fill of a role (`PaletteRole.fillPair`): a lit device's icon tile and primary button (planning#1422). The ink
-  /// put on it is `onFill`.
-  case fill(PaletteRole)
+  /// The solid fill of a lit device's icon tile and primary button (`PaletteRole.tonePair`, planning#1422). The ink put on it
+  /// is `onTone`.
+  case toneFill(PaletteRole)
+  /// The ink put on a device's tone: a lit tile, its primary button, the selected chip of its controls.
+  case onTone(PaletteRole)
   /// The widget's own surface: the face of an icon tile that is not lit, a step below the cell it sits on.
   case surface
 }
@@ -375,7 +377,7 @@ public struct WidgetInterpreter {
     case .onAccent: return data.accent.map { .onFill($0, muted: false) } ?? .onPicture
     // The ink the palette pairs with the fill of the tone / the accent: a selected chip's label, never a guessed white.
     case .toneOn:
-      if case .ink(let tone)? = item?["tone"], let role = tone.paletteRole { return .onFill(role, muted: false) }
+      if case .ink(let tone)? = item?["tone"], let role = tone.paletteRole { return .onTone(role) }
       return .onFill(accentRole, muted: false)
     case .accentOn: return .onFill(accentRole, muted: false)
     case .primary: return .role(.primary)

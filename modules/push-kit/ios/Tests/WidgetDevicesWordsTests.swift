@@ -145,10 +145,13 @@ struct WidgetDevicesWordsTests {
       Issue.record("no text drawn")
       return
     }
-    #expect(ink == .onFill(.success, muted: false))
+    #expect(ink == .onTone(.success))
     for scheme in [PaletteScheme.light, PaletteScheme.dark] {
       let palette = scheme.palette
-      #expect(PaletteRole.success.fillPair(in: palette).on == palette.successOn)
+      #expect(PaletteRole.success.tonePair(in: palette).on == palette.successOn)
+      // The chip's fill is the tone's ink: the amber, which wants the dark glyph in both schemes.
+      #expect(PaletteRole.primary.tonePair(in: palette).on == palette.primaryToneOn)
+      #expect(PaletteRole.primary.tonePair(in: palette).fill == palette.primary)
     }
   }
 
@@ -387,7 +390,7 @@ struct WidgetDevicesWordsTests {
     #expect(chips.map(\.label) == ["Away", "Home", "Night"])
     #expect(chips.map(\.selected) == [false, true, false])
     #expect(tone == .role(.info))
-    #expect(toneOn == .onFill(.info, muted: false))
+    #expect(toneOn == .onTone(.info))
   }
 
   @Test("a stepper and a button strip resolve their icons from the catalog and keep their commands")

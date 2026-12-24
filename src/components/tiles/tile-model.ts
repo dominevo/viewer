@@ -27,7 +27,7 @@ export type TileColors = Pick<
   ColorTokens,
   | 'foregroundMuted' | 'foregroundSubtle' | 'success' | 'warning' | 'danger' | 'info' | 'primary' | 'heat'
   | 'successFill' | 'successOn' | 'warningFill' | 'warningOn' | 'dangerFill' | 'dangerOn'
-  | 'infoFill' | 'infoOn' | 'primaryFill' | 'primaryOn' | 'neutralFill' | 'neutralOn'
+  | 'infoFill' | 'infoOn' | 'primaryToneFill' | 'primaryToneOn' | 'neutralFill' | 'neutralOn'
   | 'heatFill' | 'heatOn'
 >
 
@@ -52,7 +52,7 @@ function tonePalette(colors: TileColors, tone: TileTone): TonePalette {
     case 'warning': return { fill: colors.warningFill, on: colors.warningOn, ink: colors.warning }
     case 'danger': return { fill: colors.dangerFill, on: colors.dangerOn, ink: colors.danger }
     case 'info': return { fill: colors.infoFill, on: colors.infoOn, ink: colors.info }
-    case 'primary': return { fill: colors.primaryFill, on: colors.primaryOn, ink: colors.primary }
+    case 'primary': return { fill: colors.primaryToneFill, on: colors.primaryToneOn, ink: colors.primary }
     case 'heat': return { fill: colors.heatFill, on: colors.heatOn, ink: colors.heat }
     case 'muted': return { fill: colors.neutralFill, on: colors.neutralOn, ink: colors.foregroundMuted }
   }

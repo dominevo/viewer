@@ -26,6 +26,15 @@ describe('the native palette generator', () => {
     for (const token of ['heat', 'heatFill', 'heatOn']) expect(expectedSource(palettes)).toContain(`public let ${token}: PaletteColor`)
   })
 
+  it('carries the pair of a lit device in the primary tone, apart from the button pair (planning#1422)', () => {
+    const palettes = readPalettes()
+    const values = (mode: 'dark' | 'light'): string[] =>
+      ['primaryToneFill', 'primaryToneOn', 'primaryFill', 'primaryOn'].map((token) => palettes[mode].get(token))
+    expect(values('dark')).toEqual(['#f59e42', '#0c0a09', '#f59e42', '#0c0a09'])
+    expect(values('light')).toEqual(['#e67e22', '#0c0a09', '#c2410c', '#ffffff'])
+    for (const token of ['primaryToneFill', 'primaryToneOn']) expect(expectedSource(palettes)).toContain(`public let ${token}: PaletteColor`)
+  })
+
   it('refuses a token that is missing or not an opaque #rrggbb', () => {
     const source = "const dark: ColorTokens = {\n  background: '#0c0a09',\n  scrim: '#00000099',\n}\nconst light: ColorTokens = {\n}\n"
     expect([...readMode(source, 'dark').keys()]).toEqual(['background'])
