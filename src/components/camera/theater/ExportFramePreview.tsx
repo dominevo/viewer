@@ -15,7 +15,7 @@ import { Image } from 'expo-image'
 import { ImageOff } from '../../../lib/icons.js'
 import { currentDateLocale } from '../../../lib/date-locale.js'
 import { useServer } from '../../../app/ServerProvider.js'
-import { useHeldHubUrl } from '../../../connection/use-held-hub-url.js'
+import { useHeldHubUrl, useHubReturns } from '../../../connection/use-held-hub-url.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { RADIUS, SPACING } from '../../../theme/tokens.js'
 import {
@@ -48,6 +48,12 @@ function clockLabel(atMs: number): string {
   })
 }
 
+/** The request a still failed on: the instant, and the address and connection it was asked under. */
+interface StillFailure {
+  readonly atMs: number
+  readonly request: string
+}
+
 export function ExportFramePreview({
   deviceId,
   atMs,
@@ -57,11 +63,14 @@ export function ExportFramePreview({
 }: ExportFramePreviewProps) {
   const { colors } = useTheme()
   const { token } = useServer()
-  const [failedAtMs, setFailedAtMs] = useState<number | null>(null)
-  const failed = isStillPreviewFailed(failedAtMs, atMs)
+  const [failure, setFailure] = useState<StillFailure | null>(null)
 
   const serverUrl = useHeldHubUrl()
   const uri = serverUrl !== null ? buildStillMediaUrl(serverUrl, deviceId, atMs, bound) : null
+  // A failure belongs to the request that made it: another address, or a return to connected at the
+  // same one, asks once more.
+  const request = `${uri ?? ''}#${String(useHubReturns())}`
+  const failed = failure !== null && failure.request === request && isStillPreviewFailed(failure.atMs, atMs)
   const headers: Record<string, string> | undefined = token
     ? { Authorization: `Bearer ${token}` }
     : undefined
@@ -85,7 +94,7 @@ export function ExportFramePreview({
             style={StyleSheet.absoluteFill}
             contentFit="contain"
             cachePolicy="memory-disk"
-            onError={() => setFailedAtMs(atMs)}
+            onError={() => setFailure({ atMs, request })}
           />
         ) : (
           <View style={styles.placeholder}>

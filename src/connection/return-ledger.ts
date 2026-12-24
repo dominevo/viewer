@@ -10,7 +10,7 @@
  * It carries app ids and counts only. No name, host, address or user ever goes in a line.
  *
  * A frame reports each time it STARTS a load, with the reason; the ledger turns "did it load
- * between leaving and settling" into kept / remounted / dropped. The line is written a few seconds
+ * between leaving and settling" into kept / remounted / dropped / opened. The line is written a few seconds
  * after the return rather than at it, because what remounts a frame (a refetched catalogue, a
  * renewed token, another route) lands after the socket is back, not with the `active` status.
  *
@@ -26,7 +26,8 @@ export const RETURN_SETTLE_MS = 5_000
 /** Why a frame started a load. `source` is a change of WHAT is loaded that is not a version. */
 export type FrameLoadReason = 'first' | 'version' | 'source' | 'retry'
 
-export type FrameOutcome = 'kept' | 'remounted' | 'dropped'
+/** `opened`: not on screen when the app left, first loaded since. Not a remount. */
+export type FrameOutcome = 'kept' | 'remounted' | 'dropped' | 'opened'
 
 export interface FrameLoadIdentity {
   readonly loadKey: string
@@ -88,7 +89,7 @@ export class ReturnLedger {
     const apps = [...new Set([...this.atDeparture, ...this.loads.keys()])]
     const frames = apps.map((app): FrameReturn => {
       const reasons = this.loads.get(app) ?? []
-      if (reasons.length > 0) return { app, outcome: 'remounted', reasons }
+      if (reasons.length > 0) return { app, outcome: !this.atDeparture.includes(app) && reasons[0] === 'first' ? 'opened' : 'remounted', reasons }
       return { app, outcome: this.live.has(app) ? 'kept' : 'dropped', reasons }
     })
     const report: ReturnReport = {

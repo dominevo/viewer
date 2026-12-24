@@ -20,7 +20,7 @@ import { ImageOff } from '../../../../lib/icons.js'
 import { useTranslation } from 'react-i18next'
 import { useTheme } from '../../../../theme/theme-provider.js'
 import { useServer } from '../../../../app/ServerProvider.js'
-import { useHeldHubUrl } from '../../../../connection/use-held-hub-url.js'
+import { useHeldHubUrl, useHubReturns } from '../../../../connection/use-held-hub-url.js'
 import { RADIUS, SPACING } from '../../../../theme/tokens.js'
 import { mediaFileUri, mediaImageSource } from '../../../../data/track-media-uri.js'
 import { DetailFrameView } from './DetailFrameView.js'
@@ -57,9 +57,9 @@ const MediaHero = memo(function MediaHero({
   readonly recyclingKey: string
 }) {
   const { colors } = useTheme()
-  const [failed, setFailed] = React.useState(false)
-  React.useEffect(() => setFailed(false), [uri])
-  if (failed) {
+  const [failedRequest, setFailedRequest] = React.useState<string | null>(null)
+  const request = `${uri}#${String(useHubReturns())}`
+  if (failedRequest === request) {
     return (
       <View style={[{ width, height }, styles.center, styles.heroBg]}>
         <ImageOff size={40} color={colors.foregroundSubtle} />
@@ -74,7 +74,7 @@ const MediaHero = memo(function MediaHero({
       cachePolicy="memory-disk"
       allowDownscaling
       recyclingKey={recyclingKey}
-      onError={() => setFailed(true)}
+      onError={() => setFailedRequest(request)}
     />
   )
 })
@@ -89,7 +89,11 @@ const MediaThumb = memo(function MediaThumb({
   readonly onPress: () => void
 }) {
   const { colors } = useTheme()
-  const [failed, setFailed] = React.useState(false)
+  // A failure belongs to the request that made it: another address, or a return to connected at the
+  // same one, asks once more.
+  const [failedRequest, setFailedRequest] = React.useState<string | null>(null)
+  const request = `${uri}#${String(useHubReturns())}`
+  const failed = failedRequest === request
   const border = { borderColor: selected ? colors.primary : colors.border, borderWidth: selected ? 2 : StyleSheet.hairlineWidth }
   return (
     <Pressable onPress={onPress} hitSlop={4} style={[styles.thumb, border, { backgroundColor: colors.surface }]}>
@@ -103,7 +107,7 @@ const MediaThumb = memo(function MediaThumb({
           style={StyleSheet.absoluteFill}
           contentFit="cover"
           cachePolicy="memory-disk"
-          onError={() => setFailed(true)}
+          onError={() => setFailedRequest(request)}
         />
       )}
     </Pressable>

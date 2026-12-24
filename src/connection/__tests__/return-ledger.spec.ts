@@ -97,6 +97,19 @@ describe('ReturnLedger', () => {
     expect(ledger.settle(1_000).frames).toEqual([{ app: 'app-a', outcome: 'dropped', reasons: [] }])
   })
 
+  it('does not call an app first opened after the return a remount', () => {
+    const ledger = new ReturnLedger()
+    ledger.noteFrameLoad('app-a', 'first')
+    ledger.noteDeparture()
+    ledger.noteFrameLoad('app-b', 'first')
+    const report = ledger.settle(2_000)
+    expect(report.frames).toEqual([
+      { app: 'app-a', outcome: 'kept', reasons: [] },
+      { app: 'app-b', outcome: 'opened', reasons: ['first'] },
+    ])
+    expect(report.remounted).toBe(0)
+  })
+
   it('counts memory warnings once, in the return that follows them', () => {
     const ledger = new ReturnLedger()
     ledger.noteMemoryWarning()

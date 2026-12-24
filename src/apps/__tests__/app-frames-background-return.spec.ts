@@ -24,7 +24,7 @@ import { setAdminFrameForTest } from '../../shell/admin-frame.js'
 import { useAppStore } from '../app-store.js'
 import { AppFrames } from '../AppFrames.js'
 
-const session = vi.hoisted(() => ({ token: 'access-1' }))
+const session = vi.hoisted(() => ({ token: 'access-1', sessionToken: 'session-1' }))
 vi.mock('../../app/ServerProvider.js', async (orig) => {
   const m = await orig<typeof import('../../app/ServerProvider.js')>()
   return {
@@ -33,7 +33,7 @@ vi.mock('../../app/ServerProvider.js', async (orig) => {
       ...m.useServer(),
       server: { id: 'hub-a', serverUrl: 'http://hub.test:8080' } as never,
       token: session.token,
-      sessionToken: 'session-1',
+      sessionToken: session.sessionToken,
     }),
   }
 })
@@ -69,14 +69,14 @@ const bundle = (version: string): string => `
   module.exports = { default: Root, hostApi: 1 };
 `
 
-const hub = vi.hoisted(() => ({ version: '1', fetches: [] as string[] }))
+const hub = vi.hoisted(() => ({ version: '1', hostApi: 1, fetches: [] as string[], refuse: (): number | null => null }))
 const app = (): Record<string, unknown> => ({
   addonId: 'addon-p1',
   app: {
     id: 'p1',
     label: { key: 'apps.p1', fallback: 'p1' },
     icon: { kind: 'glyph', name: 'layers' },
-    entry: { kind: 'rn-plugin', native: 'n.js', web: 'w.js', hostApi: 1, version: hub.version },
+    entry: { kind: 'rn-plugin', native: 'n.js', web: 'w.js', hostApi: hub.hostApi, version: hub.version },
     reach: { kind: 'hub' },
     adminOnly: false,
     nav: [],
@@ -131,8 +131,11 @@ beforeEach(() => {
   Object.assign(tally, { evaluated: 0, mounts: 0, unmounts: 0 })
   Reflect.set(globalThis, TALLY_GLOBAL, tally)
   hub.version = '1'
+  hub.hostApi = 1
   hub.fetches = []
+  hub.refuse = () => null
   session.token = 'access-1'
+  session.sessionToken = 'session-1'
   stubSystem().serverUrl = 'http://hub.test:8080'
   resetStubConnection()
   returnLedger.reset()
@@ -140,6 +143,9 @@ beforeEach(() => {
   setAdminFrameForTest(false)
   vi.stubGlobal('fetch', async (url: string) => {
     hub.fetches.push(url)
+    const refused = hub.refuse()
+    if (refused === 0) throw new Error('network down')
+    if (refused !== null) return { ok: false, status: refused, text: async () => '' }
     return { ok: true, status: 200, text: async () => bundle(hub.version) }
   })
   useAppStore.setState({ hydrated: true, launchSettled: true, launchPreference: 'last', lastApp: null, active: { appId: 'p1' }, carried: null, entryPath: null })
@@ -239,5 +245,108 @@ describe('a plugin app across a background and return', () => {
     })
     vi.restoreAllMocks()
     expect(returnLedger.settle(null).frames).toEqual([{ app: 'p1', outcome: 'remounted', reasons: ['version'] }])
+  })
+
+  it('loads again when the hub asks for another host API', async () => {
+    const view = await mountOpen()
+    hub.hostApi = 2
+    const later = Date.now() + 5 * 60_000
+    vi.spyOn(Date, 'now').mockImplementation(() => later)
+    await backgroundAndReturn()
+    await vi.waitFor(async () => {
+      await settle()
+      expect(tally.evaluated).toBe(2)
+    })
+    vi.restoreAllMocks()
+    expect(view.queryByTestId('plugin-root')).not.toBeNull()
+  })
+
+  it('mounts the app anew for another user on the same hub', async () => {
+    const view = await mountOpen()
+    session.sessionToken = 'session-2'
+    session.token = 'access-other'
+    rerender()
+    await vi.waitFor(async () => {
+      await settle()
+      expect(tally.mounts).toBe(2)
+    })
+    expect(tally.unmounts).toBe(1)
+    expect(view.queryByTestId('plugin-root')).not.toBeNull()
+  })
+})
+
+/** A failed load shows the way out; a loaded app shows its root. */
+async function mountFailing(): Promise<RenderResult> {
+  const view = mountScreen(React.createElement(Host), { hub: HUB })
+  await vi.waitFor(async () => {
+    await settle()
+    expect(view.queryByTestId('plugin-leave')).not.toBeNull()
+  })
+  return view
+}
+
+describe('a plugin app whose load failed', () => {
+  it('starts one new load when the connection returns, and is the last used app again', async () => {
+    hub.version = 'down-1'
+    hub.refuse = () => 0
+    const view = await mountFailing()
+    expect(useAppStore.getState().lastApp).toBeNull()
+    setStubConnection({ state: 'connecting' })
+    rerender()
+    await settle()
+    hub.refuse = () => null
+    setStubConnection({ state: 'connected' })
+    rerender()
+    await vi.waitFor(async () => {
+      await settle()
+      expect(view.queryByTestId('plugin-root')).not.toBeNull()
+    })
+    expect(useAppStore.getState().lastApp).toBe('p1')
+  })
+
+  it('starts one new load when a refused access token is renewed', async () => {
+    hub.version = 'refused-1'
+    hub.refuse = () => (session.token === 'access-1' ? 401 : null)
+    const view = await mountFailing()
+    session.token = 'access-2'
+    rerender()
+    await vi.waitFor(async () => {
+      await settle()
+      expect(view.queryByTestId('plugin-root')).not.toBeNull()
+    })
+  })
+
+  it('starts one new load when the hub is reached at another address', async () => {
+    hub.version = 'route-1'
+    hub.refuse = () => (stubSystem().serverUrl === 'http://hub.test:8080' ? 0 : null)
+    const view = await mountFailing()
+    stubSystem().serverUrl = 'http://hub-other-route.test:8080'
+    rerender()
+    await vi.waitFor(async () => {
+      await settle()
+      expect(view.queryByTestId('plugin-root')).not.toBeNull()
+    })
+  })
+
+  it('tries once per change: a failure that stays is not asked again by a render', async () => {
+    hub.version = 'stays-1'
+    hub.refuse = () => 0
+    const view = await mountFailing()
+    const first = hub.fetches.length
+    setStubConnection({ state: 'connecting' })
+    rerender()
+    await settle()
+    expect(hub.fetches.length).toBe(first)
+    setStubConnection({ state: 'connected' })
+    rerender()
+    await vi.waitFor(async () => {
+      await settle()
+      expect(hub.fetches.length).toBe(first * 2)
+    })
+    rerender()
+    rerender()
+    await settle()
+    expect(hub.fetches.length).toBe(first * 2)
+    expect(view.queryByTestId('plugin-leave')).not.toBeNull()
   })
 })

@@ -20,7 +20,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import type { MediaOwnerType } from '@dominevo/types'
-import { useHeldHubUrl } from '../connection/use-held-hub-url.js'
+import { useHeldHubUrl, useHubReturns } from '../connection/use-held-hub-url.js'
 import { isRecord } from './cap-query.js'
 import { buildMediaIdUrl, buildMediaOwnerUrl, type EventMediaUrlOptions } from './event-media-url.js'
 
@@ -186,6 +186,7 @@ export function useEventMedia(
   const forceUrlKind =
     preferKind !== undefined && preferKind.length > 0 && opts?.directDefaultKind !== true
   const serverUrl = useHeldHubUrl()
+  const hubReturns = useHubReturns()
   const activeAddress = useRecovery && recoveryAddress !== null ? recoveryAddress : address
   const thumbUrl =
     serverUrl !== null && activeAddress !== null
@@ -199,10 +200,12 @@ export function useEventMedia(
   const addressDepKey = addressKey(address)
   const recoveryDepKey = addressKey(recoveryAddress)
 
+  // Also when the hub is reached at another address, or again at the same one: a picture asked while
+  // the connection was coming back may have failed only because the network was not up yet.
   useEffect(() => {
     setFailed(false)
     setUseRecovery(false)
-  }, [addressDepKey, mediaUrl, recoveryDepKey])
+  }, [addressDepKey, mediaUrl, recoveryDepKey, serverUrl, hubReturns])
 
   const onError = useCallback((): void => {
     if (!useRecovery && recoveryAddress !== null) {

@@ -23,6 +23,7 @@ import { ConnectingIndicator } from '../components/ui/ConnectingIndicator.js'
 import { EmptyState } from '../components/ui/EmptyState.js'
 import { RenderErrorBoundary } from '../components/ui/RenderErrorBoundary.js'
 import { frameLoadReason, returnLedger, type FrameLoadIdentity } from '../connection/return-ledger.js'
+import { useConnection } from '../connection/ConnectionProvider.js'
 import { useThumbAuth } from '../data/use-thumb-auth.js'
 import { log } from '../lib/logger.js'
 import { TopInsetSpentContext } from '../navigation/shell-top-inset.js'
@@ -53,11 +54,25 @@ export interface PluginAppFrameProps {
 /** `unavailable`: there is nothing to load yet (no server address / hub id), so the frame must not wait forever. */
 type State = { readonly status: 'loading' } | { readonly status: 'unavailable' } | PluginLoad
 
+/** How the hub is reached: the address in use, the access token, and whether the connection is up. */
+interface FrameReach {
+  readonly serverUrl: string | null
+  readonly token: string | null
+  readonly connected: boolean
+}
+
+/** Whether a load that failed under `started` has a reason to be tried again under `now`. A connection that only went down is none. */
+export function reachChanged(started: FrameReach | null, now: FrameReach): boolean {
+  if (started === null) return false
+  return started.serverUrl !== now.serverUrl || started.token !== now.token || (now.connected && !started.connected)
+}
+
 export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, visible = true }: PluginAppFrameProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const { serverUrl } = useThumbAuth()
   const { token, server } = useServer()
+  const connected = useConnection().state === 'connected'
   const hubId = server?.id ?? null
   const entry = info.app.entry
   const [state, setState] = useState<State>({ status: 'loading' })
@@ -77,6 +92,13 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
     latestRef.current = ref
   }, [ref])
 
+  // How the hub was reached when the last load STARTED: what a failed load is compared against.
+  const reachRef = useRef<FrameReach>({ serverUrl, token, connected })
+  const startedWith = useRef<FrameReach | null>(null)
+  useEffect(() => {
+    reachRef.current = { serverUrl, token, connected }
+  }, [serverUrl, token, connected])
+
   // What the previous load was, so a load that runs again can say why (`return-ledger.ts`).
   const loadedRef = useRef<FrameLoadIdentity | null>(null)
   useEffect(() => () => returnLedger.noteFrameGone(info.app.id), [info.app.id])
@@ -89,6 +111,7 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
     }
     let alive = true
     setState({ status: 'loading' })
+    startedWith.current = reachRef.current
     const identity: FrameLoadIdentity = { loadKey, version: entry.version, attempt }
     returnLedger.noteFrameLoad(info.app.id, frameLoadReason(loadedRef.current, identity))
     loadedRef.current = identity
@@ -102,6 +125,18 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
       alive = false
     }
   }, [loadKey, entry.version, attempt, info.app.id])
+
+  // A load that failed on the NETWORK starts once more when how it is fetched changes (a renewed
+  // token, another address) or the connection returns: an app opened while the hub was out of reach,
+  // or refused with an expired token, must not stay on its error. One new load per change, and only
+  // from that failure: an app that is loaded or loading never starts one for these.
+  const failedOnNetwork = state.status === 'network'
+  useEffect(() => {
+    if (!failedOnNetwork || startedWith.current === null) return
+    // The connection went down after the failure: its return is a change, whatever the load started under.
+    if (!connected) startedWith.current = { ...startedWith.current, connected: false }
+    if (reachChanged(startedWith.current, { serverUrl, token, connected })) setAttempt((n) => n + 1)
+  }, [failedOnNetwork, serverUrl, token, connected])
 
   // Without a hub there is nothing to key the memory on: nothing is recorded or restored.
   const navMemory = useMemo(
