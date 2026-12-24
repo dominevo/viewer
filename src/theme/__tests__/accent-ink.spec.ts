@@ -26,6 +26,28 @@ function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05)
 }
 
+/** The amber wash under a lit tab (`SlidingGlassPill`, `ShellRail`) and under an active glass button (`GlassButton`, `GlassActionBar`). */
+const LIT_WASHES = [0.2, 0.3] as const
+
+function channels(hex: string): readonly [number, number, number] {
+  const value = Number.parseInt(hex.slice(1), 16)
+  return [(value >> 16) & 255, (value >> 8) & 255, value & 255]
+}
+
+/** `color` at `alpha` over an opaque `page`, as the hex the eye gets. */
+function washed(color: string, page: string, alpha: number): string {
+  const under = channels(page)
+  return `#${channels(color)
+    .map((c, i) => Math.round(c * alpha + (under[i] ?? 0) * (1 - alpha)).toString(16).padStart(2, '0'))
+    .join('')}`
+}
+
+/** Hue in degrees, for the warm colours compared here (red is the strongest channel). */
+function hue(hex: string): number {
+  const [r, g, b] = channels(hex)
+  return (60 * (g - b)) / (r - Math.min(g, b))
+}
+
 function sources(dir: string): readonly string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     if (entry.name === '__tests__') return []
@@ -57,8 +79,43 @@ describe('accentInk', () => {
     }
   })
 
-  it('is a colour the palette already has', () => {
-    for (const mode of ['dark', 'light'] as const) expect(Object.values(THEME[mode])).toContain(accentInk(mode))
+  it('is readable on the amber wash of a lit tab and an active glass button, over the page', () => {
+    for (const mode of ['dark', 'light'] as const) {
+      const { primary, background } = THEME[mode]
+      for (const alpha of LIT_WASHES) {
+        expect(contrast(accentInk(mode), washed(primary, background, alpha)), `${mode} ${alpha}`).toBeGreaterThanOrEqual(AA_TEXT)
+      }
+    }
+  })
+
+  it('stays an amber: its hue is the accent\'s, not the red of danger', () => {
+    for (const mode of ['dark', 'light'] as const) {
+      const ink = hue(accentInk(mode))
+      expect(Math.abs(ink - hue(THEME[mode].primary)), mode).toBeLessThan(10)
+      expect(Math.abs(ink - hue(THEME[mode].danger)), mode).toBeGreaterThan(15)
+    }
+  })
+})
+
+describe('primaryForeground', () => {
+  /** The ink of every `colors.primaryForeground` line, with the fill opened nearest above it. */
+  const inkedOn = (path: string): readonly { readonly line: string; readonly fill: string }[] => {
+    const lines = readFileSync(path, 'utf8').split('\n')
+    return lines.flatMap((line, at) => {
+      if (!line.includes('colors.primaryForeground')) return []
+      const fill = lines.slice(0, at + 1).filter((above) => above.includes('backgroundColor:')).at(-1) ?? 'none'
+      return [{ line: line.trim(), fill: fill.trim() }]
+    })
+  }
+
+  it.each([
+    'components/camera/theater/TimelineCompactBar.tsx',
+    'components/camera/theater/TimelineFaultNotice.tsx',
+    'plugins/AppSections.tsx',
+    'components/grid/SpanEditBar.tsx',
+  ])('is the ink of the amber fill alone in %s', (file) => {
+    const misplaced = inkedOn(join(SRC, file)).filter(({ fill }) => !/backgroundColor: colors\.primary\b/.test(fill))
+    expect(misplaced).toEqual([])
   })
 })
 

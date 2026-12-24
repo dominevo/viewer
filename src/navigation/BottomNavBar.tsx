@@ -168,7 +168,8 @@ export function BottomNavBar({
               {/* The lit entry's pill is the ONE sliding `SlidingGlassPill` behind the
                   row; here only the glyph and label cross-fade between the
                   muted face and `accentInk`, the accent that stays readable
-                  on light glass (`primary` itself does not). */}
+                  in both themes on the pill's 20% amber wash (in light,
+                  `primary` itself does not). */}
               <TabFace icon={Icon} label={t(`nav.${key}`)} active={isActive} />
             </NavItemLink>
           </Wrapper>

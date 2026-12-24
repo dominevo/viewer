@@ -33,7 +33,8 @@ export interface ColorTokens {
   heatFill: string
   heatOn: string
   /** The accent amber as a fill (planning#1422), with a dark ink on it: a button, a lit device. In light it is too pale to
-   *  be read as a word, a glyph or a thin mark: those take {@link accentInk}. */
+   *  be read as a word, a glyph or a thin mark: a new one takes {@link accentInk}. About 150 older words and glyphs still
+   *  use `primary`, the same amber, and are not migrated yet. */
   primaryFill: string
   primaryOn: string
   neutralFill: string
@@ -339,13 +340,16 @@ export const TABULAR: Pick<TextStyle, 'fontVariant'> = { fontVariant: ['tabular-
 
 export const THEME: Record<ThemeMode, ColorTokens> = { dark, light }
 
+/** The brown amber {@link accentInk} takes in light: 6.8:1 on the page, 5.6:1 and 5.1:1 on a 20% and a 30% amber wash. */
+const LIGHT_ACCENT_INK = '#92400e'
+
 /**
  * The accent as INK (planning#1422): a lit tab, an active glyph on glass, a text action, a check mark, a small dot. The
- * light amber is about 2.8:1 on a light page, so there it is the palette's deep amber, `warningFill` (5:1 on white);
- * the dark amber reads on dark as it is.
+ * light amber is about 2.8:1 on a light page, so there it is {@link LIGHT_ACCENT_INK}, dark enough for the amber wash
+ * under a lit tab or an active glass button too (`warningFill` is not); the dark amber reads on dark as it is.
  */
 export function accentInk(mode: ThemeMode): string {
-  return mode === 'light' ? light.warningFill : dark.primaryFill
+  return mode === 'light' ? LIGHT_ACCENT_INK : dark.primaryFill
 }
 
 /** The logo's own artwork colours (the splash animation) — brand art, the same in both themes. */
