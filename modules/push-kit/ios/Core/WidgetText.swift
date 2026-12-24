@@ -20,6 +20,11 @@ public enum WidgetText {
     NativeText.text("widget.devices.unavailable", [:], preferredLanguages: preferredLanguages)
   }
 
+  /// How many picked devices the Devices grid has no place for: what a screen reader says for its "+N".
+  public static func devicesMore(_ count: Int, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    NativeText.text("widget.devices.more", ["count": String(count)], preferredLanguages: preferredLanguages)
+  }
+
   public static func unsupported(preferredLanguages: [String] = Locale.preferredLanguages) -> String {
     NativeText.text("widget.unsupported", [:], preferredLanguages: preferredLanguages)
   }

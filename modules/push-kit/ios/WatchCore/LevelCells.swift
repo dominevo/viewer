@@ -17,16 +17,18 @@ enum LevelRowCell {
   /// Two levels: the icon tile beside the name on up to two lines, then the state with the actions at its right, icon only.
   /// The foot is pinned to the bottom padding, with or without a button: the state sits at the same place in every row.
   static func draw(
-    _ device: LevelDevice, _ parts: LevelParts, room: Double, height: Double?, look: LevelLook, _ metrics: LevelMetrics
+    _ device: LevelDevice, _ parts: LevelParts, room: Double, height: Double?, look: LevelLook, style: LevelRowStyle, _ metrics: LevelMetrics
   ) -> WidgetDraw {
+    let even = style == .standard ? nil : height.map { Self.even(height: $0, metrics) }
+    let lines = even.map { $0.head >= twoNameLines ? 2 : 1 } ?? nameLines(height: height, metrics)
     let head = LevelDraw.row([
-      LevelDraw.tile(parts, side: tileSide, size: .label, look: look),
-      LevelDraw.column([LevelDraw.name(device, lines: nameLines(height: height, metrics))]),
-    ])
-    let foot = Self.foot(parts, room: room, thermal: device.tile.isThermal, lit: look.unknown ? nil : device.tile.lit)
+      LevelDraw.tile(parts, side: tileSide, size: .label, look: look), LevelDraw.column([LevelDraw.name(device, lines: lines)]),
+    ], height: even?.head)
+    let foot = Self.foot(parts, room: room, thermal: device.tile.isThermal, lit: look.unknown ? nil : device.tile.lit, stateOnly: style == .narrow)
     let buttons = LevelActions.icons(foot.actions, room: room, width: foot.width, metrics, lit: look.fill).buttons
-    return LevelDraw.cell(
-      [head, .spacer, LevelDraw.row([state(parts, text: foot.text, height: metrics.buttonHeight)] + buttons, space: LevelInterpreter.gap)], metrics)
+    let last = LevelDraw.row([state(parts, text: foot.text, height: metrics.buttonHeight)] + buttons, space: LevelInterpreter.gap)
+    guard let even else { return LevelDraw.cell([head, .spacer, last], metrics) }
+    return LevelDraw.cell([head, .spacer, last, LevelDraw.row([], height: even.bottom)], metrics, space: .none)
   }
 
   /// How far the state word may be scaled down before it gives way.
@@ -59,7 +61,11 @@ enum LevelRowCell {
   /// What is left beside them is the state line, which then gives way to the room, never by an ellipsis: the readings and the
   /// value go first, the state word is scaled a little (`stateScale`), and last the word goes. A control is never dropped for a
   /// word, and a screen reader is told the whole line whatever is drawn, the value of a control that is not drawn included.
-  static func foot(_ parts: LevelParts, room: Double, thermal: Bool, lit: Bool?) -> Foot {
+  ///
+  /// `stateOnly` is the narrow row of the Devices grid: beside its controls the state word stands alone at every width, so a phone a
+  /// few points wider does not grow a reading the others lack. A tile with no controls (a weather station, a sensor) has the whole
+  /// line for its reading and keeps it when it fits; one with no state word says its reading.
+  static func foot(_ parts: LevelParts, room: Double, thermal: Bool, lit: Bool?, stateOnly: Bool = false) -> Foot {
     let gap = WidgetScaleMetrics.space(LevelInterpreter.gap)
     func count(_ actions: [LevelAction]) -> Int { actions.reduce(0) { $0 + 1 + $1.companion.count } }
     func span(_ actions: [LevelAction], _ width: Double) -> Double { Double(count(actions)) * width + gap * Double(max(count(actions) - 1, 0)) }
@@ -74,7 +80,8 @@ enum LevelRowCell {
     }
     let free = actions.isEmpty ? room : beside - span(actions, buttonWidth)
     let word = LevelFit.textWidth(parts.stateText, points: WidgetScaleMetrics.text(.label))
-    let text = word <= free ? subtitle(parts, room: free) : word * stateScale <= free ? parts.stateText : ""
+    let line = stateOnly && !parts.actions.isEmpty && !parts.stateText.isEmpty ? parts.stateText : subtitle(parts, room: free)
+    let text = word <= free ? line : word * stateScale <= free ? parts.stateText : ""
     return Foot(text: text, actions: actions, width: buttonWidth)
   }
 
@@ -86,12 +93,31 @@ enum LevelRowCell {
     return actions.filter { lit ? !$0.primary : $0.companion.isEmpty }
   }
 
+  /// The height of two lines of the name.
+  private static let twoNameLines = 2 * LevelSmallCell.lineHeight(WidgetScaleMetrics.text(.title))
+
+  /// The least room between the two levels of a Devices grid row; the name's own line leaves some more above the buttons.
+  private static let evenGap = 1.0
+
+  /// How a Devices grid row shares a slot `height` points tall (planning#1572): `head` is the height the icon tile and the name are
+  /// centred in, `bottom` the room under the buttons beyond the cell's padding. The icon is as far from the top edge as the buttons
+  /// are from the bottom one, up to the distance both have from the sides, and at the same height whether the name takes one line or
+  /// two. A slot a hair too short for two lines gives them up to a point of that evenness rather than cut the name.
+  static func even(height: Double, _ metrics: LevelMetrics) -> (head: Double, bottom: Double) {
+    let pad = WidgetScaleMetrics.space(metrics.pad)
+    let room = height - 2 * pad - metrics.buttonHeight - evenGap
+    let margin = max(0, min((room - tileSide) / 3, WidgetScaleMetrics.space(LevelInterpreter.padX) - pad))
+    let head = tileSide + 2 * margin
+    let left = room - twoNameLines
+    guard head < twoNameLines, left >= (twoNameLines - tileSide) / 2 - 1 else { return (head, margin) }
+    return (twoNameLines, left)
+  }
+
   /// Two lines for the name where the slot is tall enough for them above the foot; one in a slot that is not (the compact
   /// Medium of a narrow phone), where a second line would push the buttons out of the cell.
   static func nameLines(height: Double?, _ metrics: LevelMetrics) -> Int {
     guard let height else { return 2 }
-    let two = 2 * LevelSmallCell.lineHeight(WidgetScaleMetrics.text(.title))
-    let needed = 2 * WidgetScaleMetrics.space(metrics.pad) + max(tileSide, two) + WidgetScaleMetrics.space(LevelInterpreter.levelGap) + metrics.buttonHeight
+    let needed = 2 * WidgetScaleMetrics.space(metrics.pad) + max(tileSide, twoNameLines) + WidgetScaleMetrics.space(LevelInterpreter.levelGap) + metrics.buttonHeight
     return needed <= height ? 2 : 1
   }
 

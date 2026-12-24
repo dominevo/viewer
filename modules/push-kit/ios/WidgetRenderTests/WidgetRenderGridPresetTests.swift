@@ -48,7 +48,7 @@ private func render(_ grid: Mixed, size: LevelWidgetSize, frame: CGSize) throws 
   let layout = try #require(GridLayoutWire.decode(record)).layout
   let plan = try #require(GridLayoutPlanner.plan(layout, size: size, frame: frame))
   let drawn = GridLayoutDraw.cells(plan, devices: Array(devices.values), locale: en, languages: ["en"])
-  return (LevelGridView(grid: plan.grid, cells: drawn.cells), drawn.cells, plan, layout, Array(devices.values))
+  return (LevelGridView(grid: plan.grid, cells: drawn.cells, hidden: 0), drawn.cells, plan, layout, Array(devices.values))
 }
 
 @Suite("Widget render saved grids")

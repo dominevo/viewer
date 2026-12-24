@@ -11,6 +11,9 @@ import SwiftUI
 struct LevelGridView: View {
   let grid: LevelGrid
   let cells: [LevelGridCell]
+  /// How many picked devices have no place: said as "+N" in the strip under the rows (planning#1572), never over a cell. No
+  /// default: a view that is not told must not compile.
+  let hidden: Int
   /// What a `button` node does, as `WidgetDrawView` asks it.
   var action: (WidgetAction, WidgetCommand?, AnyView) -> AnyView = { _, _, child in child }
 
@@ -39,6 +42,14 @@ struct LevelGridView: View {
     .padding(.top, LevelGrid.marginTop)
     .padding(.horizontal, LevelGrid.marginSide)
     .frame(width: grid.width, height: grid.height, alignment: .topLeading)
+    .overlay(alignment: .bottom) { if hidden > 0 { count } }
+  }
+
+  private var count: some View {
+    WidgetDrawView(draw: .text("+\(hidden)", size: .xs, weight: .semibold, ink: .muted, lines: 1, shrink: false))
+      .frame(height: grid.footerHeight)
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel(WidgetText.devicesMore(hidden))
   }
 
   /// Row by row, column by column: a cell where one starts, a blank slot where none does, nothing where a wide cell covers.

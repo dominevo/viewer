@@ -10,15 +10,17 @@ import WidgetKit
 
 // MARK: Configuration
 
+/// The Density of the grid (planning#1572). A case name is the value a placed widget has STORED, so none is ever renamed or reused;
+/// what each one draws is `DevicesGridFormat(stored:)`, and what it is called is the title below.
 enum DevicesDensityOption: String, AppEnum {
-  case compact, extended
+  case extended, wide, compact
 
   static let typeDisplayRepresentation: TypeDisplayRepresentation = "Density"
   static let caseDisplayRepresentations: [DevicesDensityOption: DisplayRepresentation] = [
-    .compact: "Compact", .extended: "Extended",
+    .extended: "Compact", .wide: "Extended", .compact: "Squares",
   ]
 
-  var value: LevelWidgetDensity { self == .compact ? .compact : .extended }
+  var format: DevicesGridFormat { DevicesGridFormat(stored: rawValue) }
 }
 
 /// A picked device. Its id is `<slot>:<deviceId>` (`DevicePick`): the id names the hub it was picked on, so a widget
@@ -244,13 +246,17 @@ struct LevelEntry: TimelineEntry {
   let date: Date
   let grid: LevelGrid
   let cells: [LevelGridCell]
+  /// How many picked devices the grid has no place for. No default: an entry that forgets it must not compile.
+  let hidden: Int
   /// Why nothing is drawn ("pick devices", "unavailable"); nil when a device is.
   let hint: String?
   /// The role whose fill tints the whole widget; nil is the system background.
   let background: CalendarTint?
 
   static func placeholder(_ frame: CGSize) -> LevelEntry {
-    LevelEntry(date: Date(), grid: LevelGrid(width: frame.width, height: frame.height, columns: 1, rows: 1), cells: [], hint: nil, background: nil)
+    LevelEntry(
+      date: Date(), grid: LevelGrid(width: frame.width, height: frame.height, columns: 1, rows: 1), cells: [], hidden: 0, hint: nil,
+      background: nil)
   }
 }
 
@@ -280,7 +286,7 @@ enum DevicesTimeline {
   /// are read (a pick of another hub is refused and logged, nothing is asked of the hub for it) and every command is stamped with
   /// that hub. An empty widget says why in words, and the reason is logged (counts only).
   static func build(
-    kind: LevelWidgetKind, server: String?, picks: [String], density: LevelWidgetDensity, background: CalendarTint?, family: WidgetFamily,
+    kind: LevelWidgetKind, server: String?, picks: [String], format: DevicesGridFormat, background: CalendarTint?, family: WidgetFamily,
     frame: CGSize
   ) async -> Timeline<LevelEntry> {
     let now = Date()
@@ -294,15 +300,14 @@ enum DevicesTimeline {
       }
       devices = await readDevices(picks: picks, access: access)
     }
-    let plan = LevelWidgetPlan.make(kind: kind, density: density, size: size(family), frame: frame, devices: devices.count)
-    let cells = zip(devices, plan.slots).map { device, cell in
-      LevelGridCell(
-        cell: cell, span: 1,
-        draw: LevelInterpreter.draw(device, cell: cell, width: plan.grid.cellWidth(), height: plan.grid.cellHeight(cell)))
+    let plan = LevelWidgetPlan.make(kind: kind, format: format, size: size(family), frame: frame, devices: devices.count)
+    let cells = LevelInterpreter.cells(plan, devices: devices)
+    if plan.hidden > 0 {
+      DesignHub.log.info("devices widget more than fits", ["devices": devices.count, "shown": cells.count, "hidden": plan.hidden])
     }
     DesignHub.log.flush()
     let hint = cells.isEmpty ? (picks.isEmpty ? WidgetText.devicesPick() : WidgetText.devicesUnavailable()) : nil
-    let entry = LevelEntry(date: now, grid: plan.grid, cells: cells, hint: hint, background: background)
+    let entry = LevelEntry(date: now, grid: plan.grid, cells: cells, hidden: plan.hidden, hint: hint, background: background)
     return Timeline(entries: [entry], policy: .after(now.addingTimeInterval(DesignTimeline.refreshInterval)))
   }
 }
@@ -322,7 +327,7 @@ struct DevicesGridProvider: AppIntentTimelineProvider {
         frame: context.displaySize)
     }
     return await DevicesTimeline.build(
-      kind: .grid, server: configuration.server?.id, picks: configuration.devices?.map(\.id) ?? [], density: configuration.density.value,
+      kind: .grid, server: configuration.server?.id, picks: configuration.devices?.map(\.id) ?? [], format: configuration.density.format,
       background: configuration.background.tint, family: context.family, frame: context.displaySize)
   }
 }
@@ -336,7 +341,7 @@ struct DevicesListProvider: AppIntentTimelineProvider {
 
   func timeline(for configuration: DevicesListWidgetIntent, in context: Context) async -> Timeline<LevelEntry> {
     await DevicesTimeline.build(
-      kind: .list, server: configuration.server?.id, picks: configuration.devices?.map(\.id) ?? [], density: .extended,
+      kind: .list, server: configuration.server?.id, picks: configuration.devices?.map(\.id) ?? [], format: .narrow,
       background: configuration.background.tint, family: context.family, frame: context.displaySize)
   }
 }
@@ -350,7 +355,7 @@ struct DeviceProvider: AppIntentTimelineProvider {
 
   func timeline(for configuration: DeviceWidgetIntent, in context: Context) async -> Timeline<LevelEntry> {
     await DevicesTimeline.build(
-      kind: .device, server: configuration.server?.id, picks: configuration.device.map { [$0.id] } ?? [], density: .extended,
+      kind: .device, server: configuration.server?.id, picks: configuration.device.map { [$0.id] } ?? [], format: .narrow,
       background: configuration.background.tint, family: context.family, frame: context.displaySize)
   }
 }
@@ -366,7 +371,7 @@ struct LevelEntryView: View {
       if let hint = entry.hint {
         Text(hint).font(.footnote).padding(LevelGrid.marginSide)
       } else {
-        LevelGridView(grid: entry.grid, cells: entry.cells) { action, command, child in
+        LevelGridView(grid: entry.grid, cells: entry.cells, hidden: entry.hidden) { action, command, child in
           DeviceButton.wrap(action, command, child, owner: "devices-widget")
         }
       }

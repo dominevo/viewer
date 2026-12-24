@@ -50,6 +50,16 @@ public enum LevelCell: String, CaseIterable, Sendable {
   }
 }
 
+/// How a row cell is drawn (planning#1572).
+public enum LevelRowStyle: Sendable {
+  /// The Devices list and the saved grids.
+  case standard
+  /// The Devices grid's wide row: the same content, with the icon and the name kept off the top edge.
+  case wide
+  /// The Devices grid's narrow row: as the wide one, and the foot says the state alone, never a reading.
+  case narrow
+}
+
 /// Which pieces of a row survive a short room (planning#1417): the highest `priority` goes first, ties from the end, and a
 /// piece that is kept (`keep`, or says nothing at all) never goes. Only a name ellipsizes, so a name is never a piece.
 public enum LevelFit {
@@ -87,22 +97,30 @@ public struct LevelGrid: Equatable, Sendable {
   public static let marginTop = 10.0
   public static let marginBottom = 10.0
   public static let marginSide = 12.0
+  /// What the "+N" line takes from the rows, on top of the bottom margin it sits in (planning#1572).
+  public static let countFooter = 4.0
 
   public let width: Double
   public let height: Double
   public let columns: Int
   public let rows: Int
+  /// Room kept free under the rows, beyond the bottom margin; 0 for a grid with nothing to say there.
+  public let footer: Double
 
-  public init(width: Double, height: Double, columns: Int, rows: Int) {
+  public init(width: Double, height: Double, columns: Int, rows: Int, footer: Double = 0) {
     self.width = width
     self.height = height
     self.columns = columns
     self.rows = rows
+    self.footer = footer
   }
+
+  /// The strip under the rows, the bottom margin included.
+  public var footerHeight: Double { Self.marginBottom + footer }
 
   /// One row's height.
   public var unit: Double {
-    (height - Self.marginTop - Self.marginBottom - Self.spacing * Double(rows - 1)) / Double(rows)
+    (height - Self.marginTop - footerHeight - Self.spacing * Double(rows - 1)) / Double(rows)
   }
 
   /// The width of a cell `span` columns wide.

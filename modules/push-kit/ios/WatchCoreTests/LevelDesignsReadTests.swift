@@ -183,17 +183,15 @@ final class LevelDesignsReadTests: XCTestCase {
 }
 
 final class LevelWidgetPlanTests: XCTestCase {
-  private func plan(_ kind: LevelWidgetKind, _ density: LevelWidgetDensity, _ size: LevelWidgetSize, devices: Int) -> LevelWidgetPlan {
-    LevelWidgetPlan.make(kind: kind, density: density, size: size, frame: CGSize(width: 364, height: 382), devices: devices)
-  }
-
-  func testEachWidgetDrawsItsOwnCellAndHoldsAsManyAsItsGridHas() {
-    XCTAssertEqual(plan(.device, .extended, .medium, devices: 5).slots, [.mediumFull])
-    XCTAssertEqual(plan(.grid, .compact, .medium, devices: 20).slots.count, 8)
-    XCTAssertEqual(Set(plan(.grid, .compact, .large, devices: 20).slots), [.tap])
-    XCTAssertEqual(plan(.grid, .compact, .large, devices: 20).capacity, 16)
-    XCTAssertEqual(plan(.grid, .extended, .medium, devices: 9).slots, [.small, .small])
-    XCTAssertEqual(plan(.grid, .extended, .large, devices: 9).slots, Array(repeating: .row, count: 8))
-    XCTAssertEqual(plan(.grid, .extended, .large, devices: 3).slots.count, 3)
+  func testTheDeviceAndTheListDrawTheirOwnCells() {
+    func plan(_ kind: LevelWidgetKind, _ size: LevelWidgetSize, devices: Int) -> LevelWidgetPlan {
+      LevelWidgetPlan.make(kind: kind, format: .narrow, size: size, frame: CGSize(width: 364, height: 382), devices: devices)
+    }
+    XCTAssertEqual(plan(.device, .small, devices: 5).slots, [.small])
+    XCTAssertEqual(plan(.device, .medium, devices: 5).slots, [.mediumFull])
+    XCTAssertEqual(plan(.device, .large, devices: 5).slots, [.mediumFull])
+    XCTAssertEqual(plan(.list, .medium, devices: 9).slots, [.row, .row])
+    XCTAssertEqual(plan(.list, .large, devices: 9).slots, Array(repeating: .row, count: 4))
+    XCTAssertEqual(plan(.list, .large, devices: 3).slots.count, 3)
   }
 }

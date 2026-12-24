@@ -561,6 +561,7 @@ const DEVICES_WIDGET_KEYS = [
   "devicesParamDensity",
   "devicesDensityCompact",
   "devicesDensityExtended",
+  "devicesDensitySquares",
   "devicesParamServer",
   "devicesParamServerDescription",
   "devicesParamLayout",
