@@ -30,8 +30,8 @@ public protocol KeyValueStore: AnyObject {
 }
 
 /// Fixes the app was not running JS to receive (a background relaunch wakes native code first). Bounded: a long
-/// offline stretch keeps the newest `capacity` fixes and drops the oldest first. JS reports the newest today; a
-/// later batch wire sends them all, so the queue is never trimmed for any other reason.
+/// offline stretch keeps the newest `capacity` fixes and drops the oldest first. JS copies
+/// them all into its own trail on disk and only then discards them; the queue is never trimmed for any other reason.
 public final class FixQueue {
   public static let capacity = 500
   private static let queueKey = "dominevo.significant-location.queue"

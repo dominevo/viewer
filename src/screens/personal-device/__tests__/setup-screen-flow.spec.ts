@@ -18,7 +18,7 @@ import type { LocationPermissionSnapshot } from '../../../personal-device/permis
 import { mapLocationPermission } from '../../../personal-device/permission-state.js'
 import { adoptOwnDevice, listOwnDevices, registerThisDevice } from '../../../personal-device/registration.js'
 import { reportNow, syncBackgroundDelivery } from '../../../personal-device/runtime.js'
-import { patchPersonalDeviceSettings } from '../../../personal-device/settings-store.js'
+import { clearPersonalDeviceSettings, patchPersonalDeviceSettings, usePersonalDeviceStore } from '../../../personal-device/settings-store.js'
 import { PersonalDeviceSetupScreen } from '../PersonalDeviceSetupScreen.js'
 
 interface PhoneAnswer {
@@ -157,6 +157,29 @@ describe('personal-device setup: leaving step 1', () => {
     expect(screen.queryByTestId('personal-device-finish')).toBeNull()
     expect(screen.getByTestId('personal-device-continue')).toBeTruthy()
     expect(writes()).toEqual([])
+  })
+
+  it.each([['register'], ['take over']])('%s: signed out while the hub was answering, the answer is stored for nobody', async (how) => {
+    usePersonalDeviceStore.setState({ serverId: 'test-hub', loaded: true })
+    const answer = vi.fn(async () => {
+      await clearPersonalDeviceSettings('test-hub')
+      return { kind: 'registered' as const, deviceId: 7 }
+    })
+    vi.mocked(registerThisDevice).mockImplementation(answer)
+    vi.mocked(adoptOwnDevice).mockImplementation(answer)
+    vi.mocked(listOwnDevices).mockResolvedValue({ kind: 'devices', devices: [OTHER], current: null })
+    setTestPlatform('web')
+    mountScreen(React.createElement(PersonalDeviceSetupScreen))
+    if (how === 'register') fireEvent.click(screen.getByTestId('personal-device-continue'))
+    else {
+      fireEvent.click(await screen.findByText(OTHER.name))
+      fireEvent.click(await waitFor(() => dialogButton(setup.adoptConfirm)))
+    }
+    await waitFor(() => expect(answer).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.getByTestId('personal-device-continue').getAttribute('aria-disabled')).not.toBe('true'))
+    expect(writes()).toEqual([])
+    expect(screen.queryByTestId('personal-device-finish')).toBeNull()
+    expect(screen.queryByTestId('personal-device-adopted')).toBeNull()
   })
 
   it('taking over a device replaces the registration: Continue registers nothing', async () => {

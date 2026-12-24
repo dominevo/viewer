@@ -226,6 +226,10 @@ const ALWAYS_SHIP_SCOPES: ReadonlySet<string> = new Set([
   // report filed with debug mode off — the exact gap C1 exists to close. One
   // line per gesture commit, not per tick.
   'playback:machine',
+  // What the background position delivery did since its last line (planning#1317): counts kept on disk and written
+  // after an accepted report, so "the phone did not move" and "it could not send" can be told apart from the hub. At
+  // most one line per five minutes; never a coordinate or a place. See `personal-device/delivery-log.ts`.
+  'personal-device:delivery',
 ])
 
 /**
@@ -434,7 +438,8 @@ let shipChain: Promise<void> = Promise.resolve()
  * Ship everything queued right now, instead of waiting up to `SHIP_INTERVAL_MS`,
  * and write the file sink out.
  *
- * For the one caller that cannot wait: a fatal error. The batching interval is
+ * For the callers that cannot wait: a fatal error, and a background wake the OS may
+ * end any moment (`personal-device/delivery-log.ts`). The batching interval is
  * correct for ordinary traffic and fatal for a crash — the lines describing the
  * death sat in this queue while the process was torn down, which is a large
  * part of why the 2026-08-20 restarts had no trail. See `lib/crash-reporter.ts`.

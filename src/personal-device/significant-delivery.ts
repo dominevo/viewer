@@ -2,52 +2,49 @@
  * Feeds the native significant-change fixes into the report path (planning#1120).
  *
  * A background relaunch runs native code first, so fixes that arrived before JS listened are on disk: this attaches
- * the listener FIRST (a fix from now on is handed over, not queued) and then reads the queue. Only the newest of
- * the queued fixes is reported — the hub wants where the phone is now, and its spacing would refuse the rest.
+ * the listener FIRST (a fix from now on is handed over, not queued) and then reads the queue.
  *
- * The queue is read in place and trimmed only after a SETTLED report (planning#1317): a send that failed leaves it
- * intact, so the batch wire of a later phase still has every fix. A binary without `peekFixes` drains instead.
+ * ALL of them go into the trail on disk (`trail-store.ts`), and only then is the native queue trimmed and a report
+ * asked for (planning#1317): nothing here depends on a send that works. A binary without `peekFixes` drains instead.
  */
-import type { RawFix } from './build-report.js'
+import type { RawFix } from './fix.js'
 import type { SignificantLocationModule } from './native.js'
 
 type Native = NonNullable<SignificantLocationModule>
+type NativeFix = Awaited<ReturnType<Native['drainFixes']>>[number]
 
-function rawFix(fix: { latitude: number; longitude: number; accuracy: number; timestamp: number }): RawFix {
+export interface SignificantHandlers {
+  /** Write the fixes to disk; `false` = not done, the native queue must keep them. */
+  readonly keep: (fixes: readonly RawFix[]) => Promise<boolean>
+  /** Ask for a report of what is on disk. */
+  readonly send: () => Promise<void>
+  readonly onError: (error: unknown) => void
+}
+
+function rawFix(fix: NativeFix): RawFix {
   return { latitude: fix.latitude, longitude: fix.longitude, accuracy: fix.accuracy >= 0 ? fix.accuracy : null, timestamp: fix.timestamp }
 }
 
-/** The queue is in arrival order, not time order (a visit carries its arrival or departure date): newest = max timestamp. */
-function newestOf<T extends { timestamp: number }>(fixes: readonly T[]): T | undefined {
-  return fixes.reduce<T | undefined>((best, fix) => (best === undefined || fix.timestamp > best.timestamp ? fix : best), undefined)
-}
-
-export async function attachSignificantDelivery(
-  native: Native,
-  /** Resolves `true` once the fix is settled (sent or deliberately not sent), `false` when it should be retried. */
-  handle: (fix: RawFix) => Promise<boolean>,
-  onError: (error: unknown) => void,
-): Promise<void> {
-  const deliver = (fix: Parameters<typeof rawFix>[0]): void => {
-    void handle(rawFix(fix)).catch(onError)
-  }
-  const deliverQueued = async (fix: Parameters<typeof rawFix>[0], discard: () => Promise<void>): Promise<void> => {
-    const settled = await handle(rawFix(fix)).catch((error: unknown) => {
-      onError(error)
-      return false
-    })
-    if (settled) await discard()
-  }
-  native.addListener('onFix', deliver)
+export async function attachSignificantDelivery(native: Native, { keep, send, onError }: SignificantHandlers): Promise<void> {
+  native.addListener('onFix', (fix: NativeFix) => {
+    void keep([rawFix(fix)])
+      .then(send)
+      .catch(onError)
+  })
   try {
     const { peekFixes, discardFixes } = native
     if (peekFixes === undefined || discardFixes === undefined) {
-      const newest = newestOf(await native.drainFixes())
-      if (newest !== undefined) deliver(newest)
-      return
+      const drained = await native.drainFixes()
+      if (drained.length === 0) return
+      await keep(drained.map(rawFix))
+    } else {
+      const queued = await peekFixes.call(native)
+      if (queued.length === 0) return
+      // In arrival order, not time order (a visit carries its arrival or departure date).
+      const newest = Math.max(...queued.map((fix) => fix.timestamp))
+      if (await keep(queued.map(rawFix))) await discardFixes.call(native, newest)
     }
-    const newest = newestOf(await peekFixes.call(native))
-    if (newest !== undefined) await deliverQueued(newest, () => discardFixes.call(native, newest.timestamp))
+    await send()
   } catch (error: unknown) {
     onError(error)
   }

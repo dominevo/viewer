@@ -1,20 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import { buildReport, MAX_FIX_AGE_MS, type RawFix, type RawReadings } from '../build-report.js'
+import { buildFixReport, buildReport, type RawReadings } from '../build-report.js'
+import type { PersonalFix } from '../fix.js'
 import { DEFAULT_SETTINGS, type PersonalDeviceSettings } from '../settings.js'
 
 const NOW = 1_800_000_000_000
 const on: PersonalDeviceSettings = { ...DEFAULT_SETTINGS, enabled: true, deviceId: 7 }
-const fix: RawFix = { latitude: 45.07, longitude: 7.68, accuracy: 12, heading: 90, speed: 1.5, timestamp: NOW - 5_000 }
+const fix: PersonalFix = { latitude: 10, longitude: 20, accuracy: 12, fixAt: NOW - 5_000 }
 const readings: RawReadings = {
   takenAt: NOW,
-  location: fix,
   batteryLevel: 0.456,
   charging: true,
   linkType: 'wifi',
-  ssid: 'Casa',
+  ssid: 'Example',
   appState: 'background',
 }
-const build = (settings: PersonalDeviceSettings, r: RawReadings) => buildReport({ deviceId: 7, installationId: 'inst', settings, readings: r })
+const build = (settings: PersonalDeviceSettings, r: RawReadings, locations: readonly PersonalFix[] = [fix]) =>
+  buildReport({ deviceId: 7, installationId: 'inst', settings, readings: r, locations, access: null })
 
 describe('buildReport', () => {
   it('stamps at with the time the readings were taken and keeps the fix time', () => {
@@ -22,32 +23,25 @@ describe('buildReport', () => {
     expect(report?.at).toBe(NOW)
     expect(report?.locations?.[0]?.fixAt).toBe(NOW - 5_000)
     expect(report?.battery).toEqual({ level: 46, charging: true })
-    expect(report?.network).toEqual({ type: 'wifi', ssid: 'Casa' })
+    expect(report?.network).toEqual({ type: 'wifi', ssid: 'Example' })
   })
 
-  it('never sends a fake fix: (0,0), out of range, NaN, mocked and missing are left out', () => {
-    for (const bad of [
-      { ...fix, latitude: 0, longitude: 0 },
-      { ...fix, latitude: 91 },
-      { ...fix, longitude: Number.NaN },
-      { ...fix, mocked: true },
-    ]) {
-      const built = build(on, { ...readings, location: bad })
-      expect(built.report?.locations).toBeUndefined()
-      expect(built.skipped).toContain('location-invalid')
-    }
-    expect(build(on, { ...readings, location: null }).skipped).toContain('location-missing')
+  it('carries every position it is given, whatever its age, in the order given', () => {
+    const old: PersonalFix = { ...fix, fixAt: NOW - 3 * 24 * 60 * 60 * 1000 }
+    expect(build(on, readings, [old, fix]).report?.locations).toEqual([old, fix])
+    const none = build(on, readings, [])
+    expect(none.report?.locations).toBeUndefined()
+    expect(none.skipped).toContain('location-missing')
   })
 
-  it('does not send a stale fix as fresh', () => {
-    const built = build(on, { ...readings, location: { ...fix, timestamp: NOW - MAX_FIX_AGE_MS - 1 } })
-    expect(built.report?.locations).toBeUndefined()
-    expect(built.skipped).toContain('location-stale')
+  it('says what the system allows, and leaves it out when that could not be read', () => {
+    const access = { background: true, permission: 'when-in-use' } as const
+    expect(buildReport({ deviceId: 7, installationId: 'inst', settings: on, readings, locations: [], access }).report?.positionAccess).toEqual(access)
+    expect(build(on, readings).report).not.toHaveProperty('positionAccess')
   })
 
-  it('omits negative heading, speed and accuracy instead of zeroing them', () => {
-    const { report } = build(on, { ...readings, location: { ...fix, heading: -1, speed: -1, accuracy: -1 } })
-    expect(report?.locations).toEqual([{ latitude: 45.07, longitude: 7.68, fixAt: NOW - 5_000 }])
+  it('positions on their own carry nothing else', () => {
+    expect(buildFixReport({ deviceId: 7, installationId: 'inst', at: NOW, locations: [fix] })).toEqual({ deviceId: 7, installationId: 'inst', at: NOW, locations: [fix] })
   })
 
   it('respects the toggles', () => {

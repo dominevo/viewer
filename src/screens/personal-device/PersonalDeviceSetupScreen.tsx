@@ -22,7 +22,7 @@ import { openPhoneSettings } from '../../personal-device/location-permission.js'
 import { sensorSupport } from '../../personal-device/native.js'
 import { adoptOwnDevice, listOwnDevices, registerThisDevice } from '../../personal-device/registration.js'
 import { registrationDeps, reportNow, syncBackgroundDelivery } from '../../personal-device/runtime.js'
-import { patchPersonalDeviceSettings } from '../../personal-device/settings-store.js'
+import { patchPersonalDeviceSettings, sameRegistrationHolder } from '../../personal-device/settings-store.js'
 import { locationLockReason, locationRequestView, locationSettingAfterPermissions, notificationsRequestView, type SetupStep } from '../../personal-device/setup-flow.js'
 import { agoLabel } from '../../personal-device/status.js'
 import { useLocationPermission, usePersonalDevice } from '../../personal-device/use-personal-device.js'
@@ -107,8 +107,12 @@ export function PersonalDeviceSetupScreen(): React.JSX.Element {
     }
   }
 
+  // The person signed out (or changed hub) while the hub was answering: the answer is not the next one's to store.
+  const dropped = (): void => log.info('personal-device', 'setup answer dropped: the person signed out meanwhile')
+
   const adopt = async (device: OwnDevice): Promise<void> => {
     if (deps === null || busy) return
+    const stillTheirs = sameRegistrationHolder()
     const ok = await confirm({
       title: t('v2.personalDevice.setup.adoptConfirmTitle', { name: device.name }),
       message: t('v2.personalDevice.setup.adoptConfirmBody', { name: device.name }),
@@ -119,6 +123,7 @@ export function PersonalDeviceSetupScreen(): React.JSX.Element {
     setError(null)
     try {
       const outcome = await adoptOwnDevice(deps, device.deviceId)
+      if (!stillTheirs()) return dropped()
       if (outcome.kind === 'failed') {
         setError(failure('v2.personalDevice.setup.adoptFailed', outcome.reason))
         return
@@ -138,18 +143,21 @@ export function PersonalDeviceSetupScreen(): React.JSX.Element {
     if (busy || !permission.read) return
     setBusy(true)
     setError(null)
+    const stillTheirs = sameRegistrationHolder()
     try {
       const wanted = name.trim()
       // Intended: a name changed after coming back registers again under the new name (the hub renames the same record).
       if (adoptedName === null && registeredAs.current !== wanted) {
         if (deps === null) return
         const outcome = await registerThisDevice(deps, name)
+        if (!stillTheirs()) return dropped()
         if (outcome.kind === 'failed') {
           setError(failure('v2.personalDevice.setup.registerFailed', outcome.reason))
           return
         }
         await patchPersonalDeviceSettings({ enabled: true, deviceId: outcome.deviceId, deviceName: wanted })
         registeredAs.current = wanted
+        if (!stillTheirs()) return dropped()
       }
       const location = locationSettingAfterPermissions(permission.state)
       if (appliedLocation.current !== location) {
