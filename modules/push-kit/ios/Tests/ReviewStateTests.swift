@@ -11,12 +11,9 @@ final class ReviewStateTests: XCTestCase {
 
   // MARK: start
 
-  func testTheSubjectIsSelectedAndTheBarStartsClosed() {
-    let start = state()
-    XCTAssertEqual(start.selectedBoxID, "b1")
-    XCTAssertFalse(start.isOpen)
-    XCTAssertFalse(start.showsList)
-    XCTAssertEqual(start.summaryBox?.id, "b1")
+  func testTheSubjectIsSelected() {
+    XCTAssertEqual(state().selectedBoxID, "b1")
+    XCTAssertEqual(state(subject: "b2").selectedBoxID, "b2")
   }
 
   func testWithoutASubjectTheFirstUnansweredBoxIsSelected() {
@@ -31,24 +28,10 @@ final class ReviewStateTests: XCTestCase {
 
   // MARK: selecting
 
-  func testATapOnTheStartingBoxOpensTheBarWithoutTheList() {
-    let tapped = state().selecting("b1")
-    XCTAssertTrue(tapped.isOpen)
-    XCTAssertFalse(tapped.showsList)
-  }
-
-  func testTheListAppearsOnlyOnceASecondBoxIsTappedAndStays() {
-    let second = state().toggled().selecting("b2")
-    XCTAssertEqual(second.selectedBoxID, "b2")
-    XCTAssertTrue(second.showsList)
-    XCTAssertTrue(second.selecting("b1").showsList)
-    XCTAssertTrue(state().selecting("b2").isOpen, "a box tapped while closed opens the bar on it")
+  func testATapSelectsAnyBoxOfTheSetAndOnlyThose() {
+    XCTAssertEqual(state().selecting("b2").selectedBoxID, "b2")
+    XCTAssertEqual(state().selecting("b2").selecting("b1").selectedBoxID, "b1")
     XCTAssertEqual(state().selecting("nope").selectedBoxID, "b1")
-  }
-
-  func testASingleBoxNeverShowsAList() {
-    let one = ReviewState(review: ReviewFixtures.set([ReviewFixtures.box("b1")], subject: "b1"))
-    XCTAssertFalse(one.selecting("b1").showsList)
   }
 
   // MARK: choosing
@@ -138,7 +121,7 @@ final class ReviewStateTests: XCTestCase {
     XCTAssertFalse(gone.canSend)
   }
 
-  func testARequestTheHubWouldNotTakeSaysNotSavedAndLeavesTheBarUsable() throws {
+  func testARequestTheHubWouldNotTakeSaysNotSavedAndLeavesThePanelUsable() throws {
     let started = try XCTUnwrap(state().selecting("b1").choosing("correct").beginningSend())
     let refused = started.state.finishing(.refused)
     XCTAssertFalse(refused.expired, "the set is still there")

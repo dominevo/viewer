@@ -1,9 +1,9 @@
 import Foundation
 
-/// The review bar's words, from the app's locale files through `NativeText`. The hub's own wording (an answer's `text`,
+/// The review's words, from the app's locale files through `NativeText`. The hub's own wording (an answer's `text`,
 /// a refusal's `text`) is never passed through here: it is shown as received.
 public enum ReviewText {
-  public enum Label: String { case tile, title, more, send, sending, hint, notSent, retry, saved, already, refused, expired, open, close }
+  public enum Label: String { case tile, title, more, send, sending, notSent, retry, saved, already, refused, expired }
 
   public static func text(_ label: Label, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
     NativeText.text("review.\(label.rawValue)", preferredLanguages: preferredLanguages)

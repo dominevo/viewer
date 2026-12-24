@@ -155,7 +155,7 @@ public enum MediaStripMetrics {
 
 public enum MediaTileKind: Equatable {
   case live, still, gif, clip, audio, otherStill
-  /// The review frame with its boxes: first in the strip, present only once the review set has loaded.
+  /// The review frame with its boxes: first in the strip, present when the push names a review that can be read.
   case review
 }
 
@@ -176,7 +176,13 @@ public struct MediaTileModel: Equatable {
   /// The still, never live: the extension never starts a live view on its own. A push whose only media is live
   /// has nothing else to show, so live is the default only then.
   public var defaultID: String? {
-    tiles.first { $0.kind == .review }?.id ?? tiles.first { $0.kind == .still }?.id ?? tiles.first { $0.kind != .live }?.id ?? tiles.first?.id
+    tiles.first { $0.kind == .review }?.id ?? usualFirstID
+  }
+
+  /// What the pane shows first in a notification with no review.
+  private var usualFirstID: String? {
+    let usual = tiles.filter { $0.kind != .review }
+    return usual.first { $0.kind == .still }?.id ?? usual.first { $0.kind != .live }?.id ?? usual.first?.id
   }
 
   /// The tiles fetched when the notification opens: the stills only. A GIF, a clip or audio is fetched when its tile is
@@ -208,7 +214,7 @@ public struct MediaTileModel: Equatable {
   }
 
   /// This model with the review tile in front, the other tiles and their order untouched; the same model when it already
-  /// has one. The tile is added with its frame in hand, so it borrows no poster: a still that lands later would cover it.
+  /// has one. Until its frame is there it borrows the picture already known (`borrowers`).
   ///
   /// `attachment` is the notification's own attachment when the pane was showing it without a tile (a push with no media
   /// list): the review frame takes the pane, so the attachment gets a tile, where the still would be, and stays one tap
@@ -220,18 +226,24 @@ public struct MediaTileModel: Equatable {
       let own = MediaTile(id: MediaTileModel.attachmentTileID, kind: attachment, item: nil, posterID: nil)
       rest.insert(own, at: rest.firstIndex { $0.kind != .live } ?? rest.count)
     }
-    return MediaTileModel(tiles: [MediaTile(id: MediaTileModel.reviewTileID, kind: .review, item: nil, posterID: nil)] + rest)
+    let still = rest.first { $0.kind == .still }?.id
+    return MediaTileModel(tiles: [MediaTile(id: MediaTileModel.reviewTileID, kind: .review, item: nil, posterID: still)] + rest)
   }
 
   /// Whether an answer of the live exchange (the pass, or its failure) still has a place on screen: only while the live
   /// tile is the selected one. The viewer, or the review frame arriving, may have taken the pane while it ran.
   public static func liveAnswerIsShown(selected: String?) -> Bool { selected == liveTileID }
 
-  /// The tile the pane shows once the review set arrives: the review tile, unless the viewer already picked a tile
-  /// themselves (then their pick stays).
-  public func selectionAfterReview(current: String?, viewerPicked: Bool) -> String? {
-    guard !viewerPicked, tiles.contains(where: { $0.kind == .review }) else { return current }
-    return MediaTileModel.reviewTileID
+  /// The tiles that show the still `id` in place of a picture of their own. The review does so only until its frame is
+  /// there: a still that lands later must not cover it.
+  public func borrowers(of id: String, reviewReady: Bool) -> [MediaTile] {
+    tiles.filter { $0.posterID == id && !($0.kind == .review && reviewReady) }
+  }
+
+  /// What the pane shows once the review turned out not to be readable: the usual first picture when the review had the
+  /// pane, else the picture the viewer picked. nil when the notification has no other picture.
+  public func selectionAfterReviewFailed(current: String?) -> String? {
+    current == MediaTileModel.reviewTileID ? usualFirstID : current
   }
 
   /// Order: live, the still, the GIF, the clip, the audio, then the other stills in hub order.

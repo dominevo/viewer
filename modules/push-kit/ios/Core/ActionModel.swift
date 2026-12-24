@@ -101,7 +101,7 @@ public struct ActionModel: Equatable {
   /// The code of a rule button (`c` on the wire): which grant the hub holds for it.
   public let ruleCode: String?
   /// A Correct / Wrong answer about the detection (`verdict: true` on the wire). The app hides these buttons once it can
-  /// draw the review bar; any other app and the watch keep them. Default false: a button the sender did not mark is not one.
+  /// draw the review panel; any other app and the watch keep them. Default false: a button the sender did not mark is not one.
   public let verdict: Bool
 
   public init(

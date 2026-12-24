@@ -30,10 +30,26 @@ public enum ControlGrid {
 
   /// The height of each row when a cell's own text may need more than the base row (planning#1382: the whole name is
   /// shown, never cut): a row is as tall as its tallest cell, never below `minimum`. `cellHeights` is in cell order.
-  public static func rowHeights(cellHeights: [Double], width: Double, minimum: Double) -> [Double] {
-    let perRow = columns(width: width)
+  public static func rowHeights(
+    cellHeights: [Double], width: Double, minimum: Double, columns: Int = ControlGrid.columnCount
+  ) -> [Double] {
+    let perRow = columns
     return stride(from: 0, to: cellHeights.count, by: perRow).map { start in
       max(minimum, cellHeights[start..<min(start + perRow, cellHeights.count)].max() ?? minimum)
+    }
+  }
+
+  /// Where each cell goes, in cell order, for rows of the given heights. The device grid and the review panel's objects
+  /// are both laid out by this, which is what keeps their edges and gaps the same.
+  public static func cellFrames(
+    rowHeights: [Double], count: Int, width: Double, columns: Int = ControlGrid.columnCount, top: Double = ControlGrid.verticalPadding
+  ) -> [ReviewRect] {
+    let cell = cellWidth(width: width, columns: columns)
+    let tops = rowHeights.indices.map { top + rowHeights[..<$0].reduce(0, +) + Double($0) * rowGap }
+    return (0..<count).map { index in
+      ReviewRect(
+        x: horizontalPadding + Double(index % columns) * (cell + columnGap), y: tops[index / columns], width: cell,
+        height: rowHeights[index / columns])
     }
   }
 

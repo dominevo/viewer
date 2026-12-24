@@ -199,6 +199,21 @@ final class WatchReviewTests: XCTestCase {
     XCTAssertNil(done.nextBox)
   }
 
+  func testTheReviewIsCompleteWhenTheLastAnswerIsSavedAndNothingIsLeftToAsk() throws {
+    let one = [box("b1", "person")]
+    XCTAssertTrue(try sent(ready(one)).finishing(results("saved")).isComplete)
+    XCTAssertTrue(try sent(ready(one)).finishing(results("already")).isComplete, "somebody answered first: done too")
+    XCTAssertFalse(try sent(ready(one)).isComplete, "still on its way")
+    for failed in [WatchReview.Reply.unreachable, reply(500), reply(404), results("refused")] {
+      XCTAssertFalse(try sent(ready(one)).finishing(failed).isComplete)
+    }
+    let first = try sent().finishing(results("saved"))
+    XCTAssertFalse(first.isComplete, "another object still waits for its answer")
+    XCTAssertFalse(first.next().isComplete)
+    XCTAssertTrue(try sent(first.next(), "wrong").finishing(results("saved", box: "b0")).isComplete)
+    XCTAssertFalse(ready([box("b1", "person", answered: ReviewAnswered(answerID: "correct"))]).isComplete, "opened answered: it is read, not sent")
+  }
+
   func testAnObjectAlreadyAnsweredWhenItOpensShowsItsAnswerAndTheNextOne() {
     let review = ready([box("b1", "person", answered: ReviewAnswered(answerID: "correct")), box("b2", "animal")])
     XCTAssertEqual(review.screen, .done(saved: false))

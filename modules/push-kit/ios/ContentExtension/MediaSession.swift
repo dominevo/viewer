@@ -14,7 +14,7 @@ final class MediaSession {
     case gone
   }
 
-  private(set) var model: MediaTileModel
+  let model: MediaTileModel
   private(set) var selectedID: String?
   private(set) var states: [String: State] = [:]
   private let prefetcher: MediaPrefetcher
@@ -33,21 +33,14 @@ final class MediaSession {
     for (id, url) in preloaded { states[id] = .ready(url) }
   }
 
-  /// The review tile joins the strip once its frame is there; the other tiles, their states and the selection stay.
-  /// `attachment` is the notification's own file when it had no tile (`MediaTileModel.addingReview`): it gets one, ready.
-  func adoptReview(attachment: (url: URL, kind: MediaTileKind)? = nil) {
-    model = model.addingReview(attachment: attachment?.kind)
-    if let attachment, model.tile(id: MediaTileModel.attachmentTileID) != nil {
-      states[MediaTileModel.attachmentTileID] = .ready(attachment.url)
-    }
-    onStateChange?(MediaTileModel.reviewTileID)
-  }
-
   func select(_ id: String) {
     guard model.tile(id: id) != nil else { return }
     selectedID = id
     ensureLoaded(id)
   }
+
+  /// Nothing is left to show in the pane.
+  func deselect() { selectedID = nil }
 
   /// A tile that is selected and not on disk yet is fetched now; a tile already loading, ready or failed is left to its
   /// own state (a failed one waits for `retry`).

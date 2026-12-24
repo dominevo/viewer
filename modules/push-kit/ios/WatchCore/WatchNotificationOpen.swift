@@ -178,6 +178,13 @@ public enum WatchNotificationOpen {
     return Array(path.dropLast())
   }
 
+  /// The path once this notification's review is complete, or nil while it stays: the review goes and the notification's
+  /// page under it with it, as an accepted mute closes that page.
+  public static func closingReview(_ id: String, path: [WatchRoute], complete: Bool) -> [WatchRoute]? {
+    guard complete, path.last == .notificationReview(id) else { return nil }
+    return Array(path.dropLast(isUnderReview(id, path: path) ? 2 : 1))
+  }
+
   /// The recorded choice for this opening, or nil: another notification's choice, a stale one and none at all all read
   /// as the default (the notification's page).
   public static func choice(recorded: WatchNotificationRecord?, responseId: String, now: Double) -> WatchNotificationRecord? {

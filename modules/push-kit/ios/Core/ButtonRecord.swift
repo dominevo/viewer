@@ -72,7 +72,7 @@ extension ActionCategoryBuilder {
 
   /// The buttons the content extension puts on its own action bar, from the
   /// notification being shown (not from whichever category was registered last).
-  /// `hidingVerdicts`: the review bar answers for them, so the Correct / Wrong buttons are not drawn twice.
+  /// `hidingVerdicts`: the review panel answers for them, so the Correct / Wrong buttons are not drawn twice.
   /// `choosingMute`: the mute durations are open (`MuteGroup`).
   public static func notificationActions(
     for records: [ButtonRecord], hidingVerdicts: Bool = false, choosingMute: Bool = false

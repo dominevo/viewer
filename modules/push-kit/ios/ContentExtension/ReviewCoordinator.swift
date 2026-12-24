@@ -1,14 +1,14 @@
 import UIKit
 
-/// Loads the review set of the notification on screen, owns its `ReviewState` and keeps the canvas and the bar drawn from
-/// it. Nothing is shown until the set AND its frame are in: a read that fails, expires, is refused or has no box leaves
-/// the notification exactly as it was. The frame's bytes are shown as they came; boxes are drawn over them.
+/// Loads the review set of the notification on screen, owns its `ReviewState` and keeps the canvas and the panel drawn from
+/// it. It is ready only once the set AND its frame are in; a read that fails, expires, is refused or has no box ends the
+/// phase the other way, and the controller gives the pane back. The frame's bytes are shown as they came; boxes are drawn over them.
 @MainActor
 final class ReviewCoordinator {
   private nonisolated static let maxDrawnSide = 1280
 
   private let canvas: ReviewCanvasView
-  private let bar: ReviewBarView
+  private let panel: ReviewPanelView
   private let transport: CameraControls.Transport
   private let log: PushKitLog
   private var path: String?
@@ -19,48 +19,63 @@ final class ReviewCoordinator {
 
   private(set) var state: ReviewState?
 
-  /// The set and its frame are in (called once, with the frame as a picture for the strip).
-  var onReady: ((UIImage) -> Void)?
+  private(set) var phase = ReviewPhase.absent
+
+  /// The read ended, or started again: `ready` comes with the frame as a picture for the strip.
+  var onPhase: ((ReviewPhase, UIImage?) -> Void)?
   /// The state changed: the layout may have.
   var onChange: (() -> Void)?
+  /// The hub saved every answer that was sent, for the notification still on screen.
+  var onFullySaved: (() -> Void)?
 
-  var isReady: Bool { state != nil }
-  var isOpen: Bool { state?.isOpen ?? false }
-
-  init(canvas: ReviewCanvasView, bar: ReviewBarView, transport: CameraControls.Transport = URLSessionControlsTransport(), log: PushKitLog) {
+  init(canvas: ReviewCanvasView, panel: ReviewPanelView, transport: CameraControls.Transport = URLSessionControlsTransport(), log: PushKitLog) {
     self.canvas = canvas
-    self.bar = bar
+    self.panel = panel
     self.transport = transport
     self.log = log
     canvas.onTapBox = { [weak self] id in self?.apply { $0.selecting(id) } }
-    bar.onToggle = { [weak self] in self?.apply { $0.toggled() } }
-    bar.onSelectBox = { [weak self] id in self?.apply { $0.selecting(id) } }
-    bar.onChoose = { [weak self] id in self?.apply { $0.choosing(id) } }
-    bar.onMore = { [weak self] in self?.apply { $0.revealingMore() } }
-    bar.onSend = { [weak self] in self?.send() }
+    panel.onSelectBox = { [weak self] id in self?.apply { $0.selecting(id) } }
+    panel.onChoose = { [weak self] id in self?.apply { $0.choosing(id) } }
+    panel.onMore = { [weak self] in self?.apply { $0.revealingMore() } }
+    panel.onSend = { [weak self] in self?.send() }
   }
 
-  func reset() {
+  /// Another notification: `phase` is where its review starts.
+  func reset(to phase: ReviewPhase) {
     generation.advance()
+    self.phase = phase
     state = nil
+    panel.render(nil)
     path = nil
     credentials = nil
     onCredentialRefused = nil
   }
 
   func start(path: String, credentials: ApiCredentials?, onCredentialRefused: CredentialRefusedHandler?) {
-    guard let credentials else { return log.info("review skipped", ["reason": "no-credentials"]) }
+    guard phase == .loading, let credentials else { return log.info("review skipped", ["reason": "no-credentials"]) }
     self.path = path
     self.credentials = credentials
     self.onCredentialRefused = onCredentialRefused
+    load()
+  }
+
+  /// The failed tile was tapped: the same read again.
+  func retry() {
+    guard phase.canRetry else { return }
+    move(to: .loading)
+    load()
+  }
+
+  private func load() {
+    guard let path, let credentials else { return }
     let token = generation.current
     let transport = self.transport
     ReviewClient.load(path: path, credentials: credentials, transport: transport, onCredentialRefused: onCredentialRefused) { [weak self] result in
       DispatchQueue.main.async {
         guard let self, self.generation.isCurrent(token) else { return }
         switch result {
-        case .failure(let failure): self.log.info("review unavailable", ["reason": failure.logReason])
-        case .success(let set) where set.boxes.isEmpty: self.log.info("review unavailable", ["reason": "no-boxes"])
+        case .failure(let failure): self.failed(ReviewPhase.after(failure), reason: failure.logReason)
+        case .success(let set) where set.boxes.isEmpty: self.failed(.failed, reason: "no-boxes")
         case .success(let set): self.loadFrame(of: set, token: token)
         }
       }
@@ -78,7 +93,7 @@ final class ReviewCoordinator {
       DispatchQueue.main.async {
         guard let self, self.generation.isCurrent(token) else { return }
         switch decoded {
-        case .failure(let failure): self.log.info("review unavailable", ["reason": failure.logReason])
+        case .failure(let failure): self.failed(ReviewPhase.after(failure), reason: failure.logReason)
         case .success(let image):
           // Boxes are fractions of the picture: the picture's own aspect lays them out, whatever the hub declared.
           let drawn = set.frame.reconciled(imageWidth: Double(image.size.width), imageHeight: Double(image.size.height))
@@ -86,13 +101,22 @@ final class ReviewCoordinator {
           let initial = ReviewState(review: set.with(frame: drawn.frame))
           self.state = initial
           self.canvas.show(image: image, state: initial)
-          self.bar.render(initial)
+          self.panel.render(initial)
           self.log.info("review ready", ["boxes": set.boxes.count, "zones": set.zones.count])
-          self.onReady?(image)
-          self.onChange?()
+          self.move(to: .ready, picture: image)
         }
       }
     }
+  }
+
+  private func failed(_ phase: ReviewPhase, reason: String) {
+    log.info("review unavailable", ["reason": reason])
+    move(to: phase)
+  }
+
+  private func move(to phase: ReviewPhase, picture: UIImage? = nil) {
+    self.phase = phase
+    onPhase?(phase, picture)
   }
 
   // MARK: state
@@ -105,7 +129,7 @@ final class ReviewCoordinator {
   private func set(_ next: ReviewState) {
     state = next
     canvas.update(next)
-    bar.render(next)
+    panel.render(next)
     onChange?()
   }
 
@@ -121,7 +145,9 @@ final class ReviewCoordinator {
       DispatchQueue.main.async {
         guard let self, self.generation.isCurrent(token), let latest = self.state else { return }
         self.log.info("review sent", ["answers": count, "outcome": Self.word(outcome)])
-        self.set(latest.finishing(outcome))
+        let finished = latest.finishing(outcome)
+        self.set(finished)
+        if finished.fullySaved { self.onFullySaved?() }
       }
     }
   }

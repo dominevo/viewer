@@ -165,6 +165,13 @@ public struct WatchReview: Equatable {
     return (order[(index + 1)...] + order[..<index]).first { !Self.isSettled($0.id, in: state) }
   }
 
+  /// The hub settled the answer just sent and no other object waits for one: there is nothing more to do here. A review
+  /// that was already answered when it opened is not complete, it is there to be read.
+  public var isComplete: Bool {
+    guard case .done = screen else { return false }
+    return state?.fullySaved == true && nextBox == nil
+  }
+
   /// The object's answers as the screen lists them: right, nothing there, the other objects behind one button, an
   /// imprecise box, then anything this build does not know.
   public var options: [Option] {

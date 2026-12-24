@@ -207,7 +207,7 @@ public enum ReviewSetDecoder {
     var seen = Set<String>()
     let unique = answers.filter { seen.insert($0.id).inserted }.prefix(maxAnswersPerBox)
     let settled = answered(object["answered"])
-    // A box with nothing to tap and nothing already answered is no box: the bar would hide the buttons for nothing.
+    // A box with nothing to tap and nothing already answered is no box: the review would hide the buttons for nothing.
     guard !unique.isEmpty || settled != nil else { return nil }
     return ReviewBox(
       id: id, className: className, label: text(object["label"]), score: number(object["score"]).map(clamp), bbox: bbox,

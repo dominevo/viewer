@@ -89,7 +89,7 @@ public enum ReviewClient {
     switch result {
     case .success(let body): return parseResults(body).map(ReviewSendOutcome.results) ?? .notSent
     case .failure(.unauthorized), .failure(.gone), .failure(.refused): return .unavailable
-    // Never sent again on its own; the bar says the answers were not saved and stays usable.
+    // Never sent again on its own; the panel says the answers were not saved and stays usable.
     case .failure(.rejected): return .refused
     case .failure(.unavailable): return .notSent
     }

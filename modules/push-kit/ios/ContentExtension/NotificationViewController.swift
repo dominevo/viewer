@@ -21,7 +21,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private let strip = MediaStrip()
   private let controlsRow = ControlGridView()
   private let reviewCanvas = ReviewCanvasView()
-  private let reviewBar = ReviewBarView()
+  private let reviewPanel = ReviewPanelView()
   private var review: ReviewCoordinator?
   /// The area the app describes (planning#1502): read by the coordinator, drawn in the slot, nothing here but the wiring.
   private let contentSlot = ContentSlot()
@@ -36,14 +36,12 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   /// `content/<dlv>`: the reference the area is read with, when the push carries one.
   private var contentPath: String?
   private var reviewCanvasHeight: NSLayoutConstraint?
-  private var reviewBarHeight: NSLayoutConstraint?
+  private var reviewPanelHeight: NSLayoutConstraint?
   /// `review/<dlv>`: the reference the review set is read with, when the push carries one.
   private var reviewPath: String?
-  /// The viewer tapped a tile: the review tile never takes the selection from them.
-  private var viewerPicked = false
   /// The push's own info, kept so the verdict buttons can be hidden once the review is usable.
   private var pushUserInfo: [AnyHashable: Any] = [:]
-  /// The review bar answers for the verdict buttons of the notification on screen.
+  /// The review panel answers for the verdict buttons of the notification on screen.
   private var verdictsHidden = false
   /// The mute durations are open; it survives every redraw of the button list (`applyButtons`).
   private var choosingMute = false
@@ -148,7 +146,9 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
       if let device = self.deliveryDeviceId { metadata["deviceId"] = device }
       if line.warning { self.log.warning(line.message, metadata) } else { self.log.info(line.message, metadata) }
     }
-    strip.onRetry = { [weak self] id in self?.session?.retry(id) }
+    strip.onRetry = { [weak self] id in
+      if id == MediaTileModel.reviewTileID { self?.review?.retry() } else { self?.session?.retry(id) }
+    }
 
     controlsPlaceholder.translatesAutoresizingMaskIntoConstraints = false
     controlsPlaceholder.backgroundColor = .secondarySystemFill
@@ -170,10 +170,10 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     reviewCanvas.isHidden = true
     reviewCanvasHeight = reviewCanvas.heightAnchor.constraint(equalToConstant: 0)
     reviewCanvasHeight?.isActive = true
-    reviewBar.translatesAutoresizingMaskIntoConstraints = false
-    reviewBar.isHidden = true
-    reviewBarHeight = reviewBar.heightAnchor.constraint(equalToConstant: 0)
-    reviewBarHeight?.isActive = true
+    reviewPanel.translatesAutoresizingMaskIntoConstraints = false
+    reviewPanel.isHidden = true
+    reviewPanelHeight = reviewPanel.heightAnchor.constraint(equalToConstant: 0)
+    reviewPanelHeight?.isActive = true
     contentSlot.translatesAutoresizingMaskIntoConstraints = false
     contentSlot.isHidden = true
     contentSlot.onTraitChange = { [weak self] in self?.refreshSize() }
@@ -195,9 +195,10 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     askSlot.onAdvance = { [weak askRead] in askRead?.advance() }
     askSlot.onOpen = { [weak self] in self?.openApp() }
     self.askRead = askRead
-    let review = ReviewCoordinator(canvas: reviewCanvas, bar: reviewBar, log: log)
+    let review = ReviewCoordinator(canvas: reviewCanvas, panel: reviewPanel, log: log)
     review.onChange = { [weak self] in self?.refreshSize() }
-    review.onReady = { [weak self] image in self?.reviewReady(image) }
+    review.onPhase = { [weak self] phase, picture in self?.reviewMoved(to: phase, picture: picture) }
+    review.onFullySaved = { [weak self] in self?.end(.close) }
     self.review = review
     controls.onOpenApp = { [weak self] in self?.openApp() }
     self.controls = controls
@@ -210,7 +211,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     stack.addArrangedSubview(strip)
     stack.addArrangedSubview(contentSlot)
     stack.addArrangedSubview(askSlot)
-    stack.addArrangedSubview(reviewBar)
+    stack.addArrangedSubview(reviewPanel)
     stack.addArrangedSubview(controlsPlaceholder)
     stack.addArrangedSubview(controlsRow)
     stack.translatesAutoresizingMaskIntoConstraints = false
@@ -240,7 +241,9 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private func refreshSize() {
     let width = layoutWidth
     let waited = Date().timeIntervalSince(expandAt)
-    let reviewShown = review?.isReady == true && session?.selectedID == MediaTileModel.reviewTileID
+    // Everything under the strip belongs to one of two panels, and the selected picture says which one is there.
+    let panel = NotificationPanel.shown(selected: session?.selectedID)
+    let reviewShown = panel == .review && review?.phase == .ready
     let canvasHeight = reviewShown ? reviewCanvas.preferredHeight(forWidth: width) : 0
     let mediaState: ContentSizing.PartState = reviewShown ? .loaded(Double(canvasHeight)) : mediaPartState(width: width)
     let media = reviewShown ? nil : ContentSizing.height(of: mediaState, waited: waited)
@@ -248,7 +251,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     mediaView.isHidden = media == nil
     reviewCanvas.isHidden = !reviewShown
     if reviewCanvasHeight?.constant != canvasHeight { reviewCanvasHeight?.constant = canvasHeight }
-    let areaHeight = contentSlot.isShowing ? contentSlot.height(forWidth: width) : 0
+    let areaState = panel.part(contentSlot.isShowing ? .loaded(Double(contentSlot.height(forWidth: width))) : .hidden, of: .general)
+    let areaHeight = CGFloat(ContentSizing.height(of: areaState, waited: waited) ?? 0)
     contentSlot.isHidden = areaHeight <= 0
     // Measured once per width and text size (the host keeps it); the coordinator logs the first and any change of the flag.
     if areaHeight > 0 { contentRead?.drawn(clipped: contentSlot.isClipped) }
@@ -256,40 +260,37 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     // The answer block holds its place while its state is read (the fresh block, measured and not drawn), like the
     // other late parts: what is below it does not move when it appears.
     let askMeasured = askSlot.isShowing ? Double(askSlot.height(forWidth: width)) : 0
-    let askState: ContentSizing.PartState =
-      askMeasured <= 0 ? .hidden : askSlot.isConcealed ? .loading(reserved: askMeasured, observed: 0) : .loaded(askMeasured)
+    let askState = panel.part(
+      askMeasured <= 0 ? .hidden : askSlot.isConcealed ? .loading(reserved: askMeasured, observed: 0) : .loaded(askMeasured), of: .general)
     let askBlockHeight = CGFloat(ContentSizing.height(of: askState, waited: waited) ?? 0)
     askSlot.isHidden = askBlockHeight <= 0
     if askHeight?.constant != askBlockHeight { askHeight?.constant = askBlockHeight }
-    let barHeight = review?.isReady == true ? reviewBar.height(forWidth: width) : 0
-    reviewBar.isHidden = review?.isReady != true
-    if reviewBarHeight?.constant != barHeight { reviewBarHeight?.constant = barHeight }
-    // The device controls give their place to the open bar and return when it closes.
-    controls?.setSuppressed(review?.isOpen == true)
+    let panelState = panel.part(.loaded(Double(reviewPanel.height(forWidth: width))), of: .review)
+    let panelHeight = CGFloat(ContentSizing.height(of: panelState, waited: waited) ?? 0)
+    reviewPanel.isHidden = panelHeight <= 0
+    if reviewPanelHeight?.constant != panelHeight { reviewPanelHeight?.constant = panelHeight }
+    controls?.setSuppressed(panel == .review)
     let fit = CGSize(width: width, height: UIView.layoutFittingCompressedSize.height)
     func fitted(_ part: UIView) -> Double? {
       part.isHidden ? nil : Double(part.systemLayoutSizeFitting(fit, withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height)
     }
     // Chips: the real row once it is drawn, else one row of neutral placeholder until the devices answer.
     let reservedChips = controlsRow.reservedHeight(width: width)
-    let chips: ContentSizing.PartState
+    var chips = ContentSizing.PartState.hidden
     if let real = fitted(controlsRow) {
       chips = .loaded(real)
     } else if controls?.isAwaitingFirstAnswer == true {
       chips = .loading(reserved: reservedChips, observed: 0)
-    } else {
-      chips = .hidden
     }
+    chips = panel.part(chips, of: .general)
     let chipsHeight = ContentSizing.height(of: chips, waited: waited)
-    controlsPlaceholder.isHidden = controlsRow.isHidden == false || chipsHeight == nil || controls?.isSuppressed == true
+    controlsPlaceholder.isHidden = controlsRow.isHidden == false || chipsHeight == nil
     controlsPlaceholderHeight?.constant = CGFloat(chipsHeight ?? 0)
     let total = ContentSizing.totalHeight(
       states: [
         fitted(header).map { .loaded($0) } ?? .hidden, mediaState,
         strip.isHidden ? .hidden : .loaded(Double(MediaStrip.height)),
-        areaHeight > 0 ? .loaded(Double(areaHeight)) : .hidden,
-        askState,
-        reviewBar.isHidden ? .hidden : .loaded(Double(barHeight)), chips,
+        areaState, askState, panelState, chips,
       ], waited: waited)
     let size = CGSize(width: width, height: CGFloat(total))
     if preferredContentSize != size { preferredContentSize = size }
@@ -347,6 +348,11 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private func mediaPartState(width: CGFloat) -> ContentSizing.PartState {
     let observed = mediaView.kind == nil ? 0 : Double(mediaView.preferredHeight(forWidth: width))
     guard mediaExpected else { return observed > 0 ? .loaded(observed) : .hidden }
+    // The review frame is a camera frame: its place is held at that shape until it is there, however long it takes (its
+    // read ends by itself), and whatever the shape of the picture standing in for it.
+    if NotificationPanel.shown(selected: session?.selectedID) == .review {
+      return .loaded(ContentSizing.reservedMediaHeight(width: Double(width)))
+    }
     let selected = session?.selectedID.flatMap { id in session?.model.tile(id: id) }
     let state = session?.selectedID.flatMap { session?.states[$0] }
     if mediaView.kind == nil {
@@ -411,12 +417,22 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
       requestIdentifier: response.notification.request.identifier
     ) {
       outcome in
-      DispatchQueue.main.async {
-        switch outcome.tapEnd {
-        case .close: completion(.dismiss)
-        case .closeAndForward: completion(.dismissAndForwardAction)
-        }
-      }
+      DispatchQueue.main.async { self.end(outcome.tapEnd, answering: completion) }
+    }
+  }
+
+  /// The one way the notification ends itself: for a button of the list, through the answer iOS waits for; for a button
+  /// drawn in the panel (Send), which iOS knows nothing of, through the extension's own request for the same thing.
+  private func end(
+    _ end: NotificationTapEnd, answering completion: ((UNNotificationContentExtensionResponseOption) -> Void)? = nil
+  ) {
+    switch (end, completion) {
+    case (.close, let completion?): completion(.dismiss)
+    case (.closeAndForward, let completion?): completion(.dismissAndForwardAction)
+    case (.close, nil):
+      log.flush()
+      extensionContext?.dismissNotificationContentExtension()
+    case (.closeAndForward, nil): openApp()
     }
   }
 
@@ -452,13 +468,9 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     controlsVersion = ControlsHandOver.version(fromUserInfo: content.userInfo)
     reviewPath = ReviewHandOver.path(fromUserInfo: content.userInfo)
     contentPath = ContentHandOver.path(fromUserInfo: content.userInfo)
-    viewerPicked = false
-    review?.reset()
     contentRead?.replaced()
     contentSlot.clear()
     resetAsk()
-    reviewBar.isHidden = true
-    reviewCanvas.isHidden = true
     deliveryDeviceId = DeliveryHandOver.facts(fromUserInfo: content.userInfo).deviceId
     // The open is timed from this expand, so the pass fetched below is on it before anyone taps.
     if liveURL != nil || grantPath != nil { _ = liveOpen() }
@@ -467,6 +479,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     pushSlot = slot
     hubCredentials = config.flatMap { ApiCredentials.stored(config: $0, slot: slot) }
     onCredentialRefused = config.map { RegistrationStore(config: $0, slot: slot).credentialRefused() }
+    let reviewPhase = ReviewPhase.atOpen(hasReference: reviewPath != nil, hasCredentials: hubCredentials != nil)
+    review?.reset(to: reviewPhase)
     let exchangeNow = grantGate.show(id: id, hasLiveURL: liveURL != nil, hasGrant: grantPath != nil)
     let reservation = controlsReservation(hasGrant: controlsPath != nil)
     controls?.reset(reserve: reservation == .reserve)
@@ -475,8 +489,11 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
 
     // Drops are logged once, by the service extension; this list is what it already accepted.
     let items = MediaHandOver.items(fromUserInfo: content.userInfo)
-    let model = MediaTileModel.build(items: items, hasLive: liveURL != nil || grantPath != nil)
+    let media = MediaTileModel.build(items: items, hasLive: liveURL != nil || grantPath != nil)
     legacyStill = items.isEmpty ? attachment : nil
+    // The review is in the strip from the start, first and selected. The notification's own picture, which has the pane to
+    // itself without a review, becomes a tile next to it.
+    let model = reviewPhase.hasTile ? media.addingReview(attachment: legacyStill.flatMap { MediaTileModel.attachmentTileKind($0.kind) }) : media
     mediaExpected = !model.tiles.isEmpty || legacyStill != nil
     reservationTimer?.cancel()
     let timer = DispatchWorkItem { [weak self] in self?.refreshSize() }
@@ -489,6 +506,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     prefetcher.prune(protected: Set(items.map(MediaCache.fileName(for:)) + [keptContent].compactMap { $0 }))
     var preloaded: [String: URL] = [:]
     if let attachment, let tile = Self.tile(of: attachment.kind, in: model) { preloaded[tile] = attachment.url }
+    if let own = legacyStill, model.tile(id: MediaTileModel.attachmentTileID) != nil { preloaded[MediaTileModel.attachmentTileID] = own.url }
     let session = MediaSession(model: model, preloaded: preloaded, prefetcher: prefetcher, log: log)
     session.onStateChange = { [weak self] id in self?.stateChanged(id) }
     self.session = session
@@ -499,6 +517,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     // Only the stills are fetched at open: the other tiles wait for their selection, showing their poster.
     let atOpen = Set(model.fetchedAtOpen.map(\.id))
     for tile in model.tiles where tile.item != nil { strip.setState(atOpen.contains(tile.id) ? .loading : .idle, for: tile.id) }
+    if reviewPhase == .loading { strip.setState(.loading, for: MediaTileModel.reviewTileID) }
     for id in preloaded.keys { stateChanged(id) }
     session.start()
     if let first = model.defaultID {
@@ -517,7 +536,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     if #available(iOS 16.0, *) { drawable = true }
     contentRead?.start(
       path: contentPath, slot: slot, credentials: hubCredentials, supported: drawable, onCredentialRefused: onCredentialRefused)
-    if let path = reviewPath { review?.start(path: path, credentials: hubCredentials, onCredentialRefused: onCredentialRefused) }
+    if let path = reviewPath, reviewPhase == .loading { review?.start(path: path, credentials: hubCredentials, onCredentialRefused: onCredentialRefused) }
     if let path = controlsPath {
       controls?.start(path: path, credentials: hubCredentials, onCredentialRefused: onCredentialRefused)
     } else if let grant = grantPath, exchangeNow {
@@ -563,36 +582,42 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     return model.tiles.first { $0.item?.kind == wanted }?.id
   }
 
-  /// The set and its frame are in: the review tile joins the strip, first, and the bar answers for the verdict buttons.
-  private func reviewReady(_ image: UIImage) {
+  /// The review's read ended or started again. A set that arrives never moves the selection; one that cannot be read gives
+  /// the pane back, and its tile says so.
+  private func reviewMoved(to phase: ReviewPhase, picture: UIImage?) {
     guard let session else { return }
-    let before = session.model
-    session.adoptReview(
-      attachment: legacyStill.flatMap { own in MediaTileModel.attachmentTileKind(own.kind).map { (own.url, $0) } })
-    // The notification's own picture had the pane to itself; the frame takes the pane, so the picture becomes a tile.
-    if before.tile(id: MediaTileModel.attachmentTileID) == nil, let own = session.model.tile(id: MediaTileModel.attachmentTileID) {
-      strip.insert(own, at: before.tiles.firstIndex { $0.kind != .live } ?? before.tiles.count, picture: nil)
-      stateChanged(own.id)
-    }
-    if let tile = session.model.tile(id: MediaTileModel.reviewTileID) {
-      strip.addReview(tile, picture: image)
-      strip.setState(.ready, for: tile.id)
-    }
-    strip.isHidden = !session.model.showsStrip
-    mediaExpected = true
-    verdictsHidden = true
-    applyButtons()
-    if let target = session.model.selectionAfterReview(current: session.selectedID, viewerPicked: viewerPicked),
-      target != session.selectedID
-    {
-      choose(target)
+    let id = MediaTileModel.reviewTileID
+    switch phase {
+    case .absent: break
+    case .loading:
+      strip.setState(.loading, for: id)
+      choose(id, userTapped: true)
+    case .ready:
+      strip.setPicture(picture, for: id)
+      strip.setState(.ready, for: id)
+      // The panel answers for the Correct / Wrong buttons.
+      verdictsHidden = true
+      applyButtons()
+      if session.selectedID == id { display(id) }
+    case .failed, .gone:
+      strip.setState(phase == .gone ? .gone : .failed, for: id)
+      if let target = session.model.selectionAfterReviewFailed(current: session.selectedID) {
+        if target != session.selectedID { choose(target) }
+      } else {
+        // The review was all this notification had to show.
+        session.deselect()
+        strip.select(nil)
+        mediaExpected = false
+        displayedSignature = nil
+        mediaView.tearDown()
+      }
     }
     refreshSize()
   }
 
   private func choose(_ id: String, userTapped: Bool = false) {
     guard let session, let tile = session.model.tile(id: id) else { return }
-    if userTapped { viewerPicked = true }
+    if tile.kind == .review, review?.phase.canBeSelected != true { return }
     // Audio plays only when the viewer picked it: it is never started by the notification opening.
     autoplayID = userTapped && tile.kind == .audio ? id : nil
     // The pane had opened on its own and a sleeping camera refused the glance: this tap opens it again, as a play.
@@ -625,10 +650,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         strip.setPicture(image, for: id)
       }
       // A GIF, a clip and live borrow the still as their poster once it is there.
-      if session.model.tile(id: id)?.kind == .still {
-        for other in session.model.tiles where other.posterID == id {
-          if let image = MediaView.downsampled(url, maxPixels: 240) { strip.setPicture(image, for: other.id) }
-        }
+      if session.model.tile(id: id)?.kind == .still, let image = MediaView.downsampled(url, maxPixels: 240) {
+        for other in session.model.borrowers(of: id, reviewReady: review?.phase == .ready) { strip.setPicture(image, for: other.id) }
       }
     }
     // The pane follows its selected tile, and a poster arriving redraws what waits on it.
@@ -652,13 +675,15 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     defer { refreshSize() }
     let poster = posterFile()
     let state = session.states[id]
-    let signature = "\(id)|\(String(describing: state))|\(poster?.lastPathComponent ?? "-")"
+    let reviewReady = tile.kind == .review && review?.phase == .ready
+    let signature = reviewReady ? id : "\(id)|\(String(describing: state))|\(poster?.lastPathComponent ?? "-")"
     guard signature != displayedSignature else { return }
     displayedSignature = signature
     if tile.kind == .review {
-      // The frame has its own pane: a live view or a clip under it stops.
+      // A live view or a clip that had the pane stops. The frame has its own pane; until it is there the picture already
+      // known stands in, with the pane's loading sign.
       if liveRequested { abandonOpen() }
-      mediaView.tearDown()
+      if reviewReady { mediaView.tearDown() } else { mediaView.showLoading(posterFileURL: tile.posterID == nil ? nil : poster) }
       return
     }
     if tile.kind == .live {

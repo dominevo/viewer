@@ -42,20 +42,17 @@ public enum ReviewSendOutcome: Equatable {
   case results([ReviewResultEntry])
   /// The request did not reach the hub or came back unreadable: nothing is known to be saved; a repeat is safe.
   case notSent
-  /// The hub would not take this request (400 / 413): nothing was saved, the set is still there and the bar stays usable.
+  /// The hub would not take this request (400 / 413): nothing was saved, the set is still there and the panel stays usable.
   case refused
   /// The set is gone (expired) or the credential was refused: asking again changes nothing.
   case unavailable
 }
 
-/// The review bar as a value: which box is selected, what is chosen per box, what can be sent and what came back. Every
+/// The review panel as a value: which box is selected, what is chosen per box, what can be sent and what came back. Every
 /// change returns a new value; the view only draws it.
 public struct ReviewState: Equatable {
   public let review: ReviewSet
   public private(set) var selectedBoxID: String?
-  public private(set) var isOpen = false
-  /// The list of objects appears once a box other than the starting one was tapped.
-  public private(set) var listShown = false
   /// Boxes whose "Something else" entry was opened.
   public private(set) var moreShown: Set<String> = []
   public private(set) var choices: [String: String] = [:]
@@ -64,22 +61,16 @@ public struct ReviewState: Equatable {
   /// The set expired or the credential was refused while sending.
   public private(set) var expired = false
   public private(set) var results: [String: ReviewBoxResult] = [:]
-  private let startBoxID: String?
+  /// The hub settled every answer of the last send (saved, or answered by somebody first): the review is done with.
+  public private(set) var fullySaved = false
   private var inFlight: [ReviewAnswerChoice] = []
 
   public init(review: ReviewSet) {
     self.review = review
-    let start = review.subject?.id ?? review.boxes.first { $0.answered == nil }?.id ?? review.boxes.first?.id
-    self.startBoxID = start
-    self.selectedBoxID = start
+    self.selectedBoxID = review.subject?.id ?? review.boxes.first { $0.answered == nil }?.id ?? review.boxes.first?.id
   }
 
   public var selectedBox: ReviewBox? { selectedBoxID.flatMap { review.box(id: $0) } }
-
-  /// The box the closed bar speaks of: the notified subject, else the first box.
-  public var summaryBox: ReviewBox? { review.subject ?? review.boxes.first }
-
-  public var showsList: Bool { listShown && review.boxes.count > 1 }
 
   // MARK: answers
 
@@ -94,7 +85,11 @@ public struct ReviewState: Equatable {
     }
   }
 
-  public func isAnswered(_ boxID: String) -> Bool { answered(boxID) != nil }
+  /// Also when the hub said an answer stands without saying which.
+  public func isAnswered(_ boxID: String) -> Bool {
+    if case .already? = results[boxID] { return true }
+    return answered(boxID) != nil
+  }
 
   public var allAnswered: Bool { !review.boxes.isEmpty && review.boxes.allSatisfy { isAnswered($0.id) } }
 
@@ -112,19 +107,11 @@ public struct ReviewState: Equatable {
 
   // MARK: changes
 
-  public func toggled() -> ReviewState {
-    var next = self
-    next.isOpen.toggle()
-    return next
-  }
-
-  /// A tap on a box opens the bar on it, also from closed.
+  /// A tap on a box of the picture, or on its cell.
   public func selecting(_ boxID: String) -> ReviewState {
     guard review.box(id: boxID) != nil else { return self }
     var next = self
-    next.isOpen = true
     next.selectedBoxID = boxID
-    if boxID != startBoxID { next.listShown = true }
     return next
   }
 
@@ -155,6 +142,7 @@ public struct ReviewState: Equatable {
     var next = self
     next.sending = true
     next.notSent = false
+    next.fullySaved = false
     next.inFlight = answers
     return (next, answers)
   }
@@ -190,6 +178,7 @@ public struct ReviewState: Equatable {
         case nil: next.results[sent.boxID] = .refused(text: nil)
         }
       }
+      next.fullySaved = !inFlight.isEmpty && inFlight.allSatisfy { next.isAnswered($0.boxID) }
     }
     next.inFlight = []
     return next

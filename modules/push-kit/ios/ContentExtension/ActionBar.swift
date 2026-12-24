@@ -5,7 +5,7 @@ import UserNotificationsUI
 /// the buttons of the LAST notification that registered one; the expanded view
 /// is therefore given the buttons of the notification actually being shown.
 enum ActionBar {
-  /// `hidingVerdicts` is true only once the review set has loaded with a box: the bar then answers for the Correct / Wrong
+  /// `hidingVerdicts` is true only once the review set has loaded with a box: the review panel then answers for the Correct / Wrong
   /// buttons. Called again when it does, and the buttons it hides come back only on a new notification.
   /// `choosingMute`: the mute durations are open.
   static func apply(userInfo: [AnyHashable: Any], to context: NSExtensionContext?, hidingVerdicts: Bool, choosingMute: Bool) {

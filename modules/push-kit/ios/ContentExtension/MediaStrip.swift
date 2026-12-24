@@ -52,21 +52,6 @@ final class MediaStrip: UIScrollView {
     }
   }
 
-  /// The review tile in front of the others, which keep their pictures and states.
-  func addReview(_ tile: MediaTile, picture: UIImage?) { insert(tile, at: 0, picture: picture) }
-
-  /// One more tile at `index` of the row; the others keep their pictures and states.
-  func insert(_ tile: MediaTile, at index: Int, picture: UIImage?) {
-    guard tiles[tile.id] == nil else { return }
-    let view = TileView(tile: tile)
-    view.onTap = { [weak self] id, failed in
-      if failed { self?.onRetry?(id) } else { self?.onSelect?(id) }
-    }
-    view.setPicture(picture)
-    tiles[tile.id] = view
-    row.insertArrangedSubview(view, at: min(max(index, 0), row.arrangedSubviews.count))
-  }
-
   func setState(_ state: TileState, for id: String) { tiles[id]?.setState(state) }
   func setPicture(_ image: UIImage?, for id: String) { tiles[id]?.setPicture(image) }
 
@@ -101,9 +86,6 @@ private final class TileView: UIControl {
     picture.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     picture.isUserInteractionEnabled = false
     addSubview(picture)
-    if tile.kind == .review {
-      picture.contentMode = .scaleAspectFill
-    }
     if tile.kind == .live || tile.kind == .audio {
       picture.image = UIImage(systemName: tile.kind == .live ? "dot.radiowaves.left.and.right" : "waveform")
       picture.contentMode = .center
