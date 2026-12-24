@@ -1,27 +1,82 @@
 /**
- * kit-ai-hub — THE place where the hub becomes an AI engine of the shell (planning#1520). It is empty on purpose.
+ * kit-ai-hub — THE place where the hub becomes an AI engine of the shell (planning#1520), and where the schema of
+ * a structured answer gets its one meaning.
  *
- * The hub's side is a capability whose types (`@dominevo/types`, ai-assist) are not published yet. Until they are,
- * there is no hub engine at all: `AI_HUB_SEAM` is `null`, the shell assembles only the engines of this device, and
- * every request that only the hub could serve answers `unavailable: not-supported`. Nothing here pretends to work,
- * and nothing calls the hub untyped.
+ * The seam is three things, all from the hub's published types (`@dominevo/types`, `ai-assist`):
+ * - the ENGINE (`kit-ai-hub-engine.ts`) over the typed cap calls of `kit-ai-hub-calls.ts`, the only module of the
+ *   assistant that calls the hub. Making it here calls nothing: it is quiet until the shell's owner subscribes,
+ *   and the owner assembles no engine while the Assistant page is not offered (`kit-ai.ts`);
+ * - the VALIDATOR of a structured answer, the same function the hub checks a model's answer with, so "the schema
+ *   said X" means one thing on every engine;
+ * - the DOCUMENT of a schema: the closed subset as standard JSON Schema, which is what a device engine hands its
+ *   system model.
  *
- * To add the hub: build an `AiHubEngine` over the typed cap calls (`capQuery` / `capMutate`), take the schema type
- * and its validator from the published types, and make this constant that pair. Nothing else in the shell changes:
- * `kit-ai.ts` hands the seam to `assembleAiEngines` and its validator to the shell.
+ * A schema arrives from an app the shell did not build, so its type is not believed: it is parsed again wherever
+ * it is used. One that is not of the subset validates nothing and has no document.
  */
+import { AiSchema, toJsonSchema, validateAgainstAiSchema } from '@dominevo/types/client'
+import type { AiSchema as AiSchemaShape } from '@dominevo/types'
+import * as ExpoCrypto from 'expo-crypto'
+
+import { log } from '../lib/logger.js'
+import { aiHubCalls } from './kit-ai-hub-calls.js'
 import type { AiHubEngine } from './kit-ai-engine.js'
+import { createAiHubEngine, type AiHubEngineControls } from './kit-ai-hub-engine.js'
+import { aiHubLink } from './kit-ai-hub-link.js'
 import type { AiSchemaValidator } from './kit-ai-run.js'
 
 /**
- * The schema of a structured answer as an app writes it: a JSON Schema object. The published types will narrow it.
+ * The schema of a structured answer as an app writes it: the hub's closed subset. A root object of leaves
+ * (`string`, `enum`, `integer`, `number`, `boolean`), arrays of leaves, and one more object level; every property
+ * is required and an unknown keyword is refused.
  */
-export type KitAiSchema = Readonly<Record<string, unknown>>
+export type KitAiSchema = AiSchemaShape
+
+/** A schema as standard JSON Schema, or `null` when it is not of the subset. */
+export type AiSchemaDocument<TSchema> = (schema: TSchema) => Readonly<Record<string, unknown>> | null
 
 export interface AiHubSeam<TSchema> {
-  readonly engine: AiHubEngine<TSchema>
-  /** Checks a `validated` answer against the schema; the hub's types bring it. */
+  readonly engine: AiHubEngine<TSchema> & AiHubEngineControls
+  /** Checks a structured answer against the schema, on every engine. */
   readonly validate: AiSchemaValidator<TSchema>
+  readonly document: AiSchemaDocument<TSchema>
 }
 
-export const AI_HUB_SEAM: AiHubSeam<KitAiSchema> | null = null
+const validate: AiSchemaValidator<KitAiSchema> = (schema, value) => {
+  const parsed = AiSchema.safeParse(schema)
+  return parsed.success && validateAgainstAiSchema(value, parsed.data).ok
+}
+
+const document: AiSchemaDocument<KitAiSchema> = (schema) => {
+  const parsed = AiSchema.safeParse(schema)
+  return parsed.success ? toJsonSchema(parsed.data) : null
+}
+
+/** A UUID for one run. Throws where the runtime has no source of one: that run is `error` and nothing is sent. */
+function newRequestId(): string {
+  // The module is absent from some runtimes (a browser build without it); the platform's own is tried then.
+  const made: unknown = typeof ExpoCrypto.randomUUID === 'function' ? ExpoCrypto.randomUUID() : globalThis.crypto.randomUUID()
+  if (typeof made !== 'string') throw new Error('no source of a request id')
+  return made
+}
+
+const realTimers = {
+  set(run: () => void, ms: number): () => void {
+    const timer = setTimeout(run, ms)
+    return () => clearTimeout(timer)
+  },
+}
+
+export const AI_HUB_SEAM: AiHubSeam<KitAiSchema> = {
+  engine: createAiHubEngine({
+    link: aiHubLink,
+    calls: aiHubCalls,
+    timers: realTimers,
+    now: () => Date.now(),
+    newRequestId,
+    // The scope of `kit-ai.ts` (`AI_LOG_SCOPE`); named here because that module imports this one.
+    log: (message, data) => log.info('ai', message, data),
+  }),
+  validate,
+  document,
+}

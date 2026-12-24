@@ -5,7 +5,8 @@
  * - iOS with the Apple module in the binary: the system model and the system translator.
  * - Anything else (the web, Android, an iOS binary built before the module): no device engine. The module is not
  *   even looked for off iOS.
- * - The hub, when `kit-ai-hub.ts` gives one.
+ * - The hub, when `kit-ai-hub.ts` gives one. Its seam also says what a schema is as a document, which the Apple
+ *   model is handed.
  *
  * With no engine at all the choice answers `unavailable: not-supported` by itself; nothing here throws.
  */
@@ -38,19 +39,22 @@ function appleEngines<TSchema>(deps: AiEnginesDeps<TSchema>): readonly AppleAiEn
   if (deps.os !== 'ios') return []
   const native = deps.loadNative()
   if (native === null) return []
-  return [createAppleModelEngine<TSchema>(native, deps.log), createAppleTranslatorEngine<TSchema>(native, deps.log)]
+  return [createAppleModelEngine<TSchema>(native, deps.log, deps.hub?.document ?? null), createAppleTranslatorEngine<TSchema>(native, deps.log)]
 }
 
 export function assembleAiEngines<TSchema>(deps: AiEnginesDeps<TSchema>): AiShellEngines<TSchema> {
   const apple = appleEngines(deps)
+  const hub = deps.hub === null ? [] : [deps.hub.engine]
   return {
-    engines: [...apple, ...(deps.hub === null ? [] : [deps.hub.engine])],
+    engines: [...apple, ...hub],
     subscribe(listener) {
-      const stops = apple.map((engine) => engine.subscribe(listener))
+      // Subscribing is what starts the hub engine: until then it has called nothing.
+      const stops = [...apple.map((engine) => engine.subscribe(listener)), ...hub.map((engine) => engine.subscribe(listener))]
       return () => stops.forEach((stop) => quietly(stop))
     },
     dispose() {
       apple.forEach((engine) => quietly(() => engine.dispose()))
+      hub.forEach((engine) => quietly(() => engine.dispose()))
     },
   }
 }

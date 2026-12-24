@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 
 const read = (rel: string): string => readFileSync(new URL(rel, import.meta.url), 'utf8')
 
@@ -598,12 +598,22 @@ describe('host API 27 (planning#1520)', () => {
     for (const word of ['consent-needed', 'not-supported', 'busy', 'cancelled', 'only from a tap', 'opens nothing']) expect(doc, word).toContain(word)
   })
 
-  it('has no hub engine yet, and one place where it is added', async () => {
+  it('has the hub engine in the seam, and one module where the hub is called', async () => {
     const { AI_HUB_SEAM } = await import('../kit-ai-hub.js')
-    expect(AI_HUB_SEAM).toBeNull()
-    // The hub is reached through that seam and nowhere else: the hook's modules make no hub call of their own.
-    for (const file of ['../kit-ai.ts', '../kit-ai-shell.ts', '../kit-ai-engines.ts', '../kit-ai-hub.ts']) {
-      expect(read(file), file).not.toMatch(/Untyped\(|from '..\/data\/cap-query/)
+    expect(AI_HUB_SEAM.engine).toMatchObject({ id: 'hub', place: 'hub' })
+    // The hub is called in `kit-ai-hub-calls.ts` and nowhere else, and only through the typed helpers.
+    const modules = readdirSync(new URL('..', import.meta.url)).filter((name) => /^kit-ai.*\.ts$/.test(name))
+    expect(modules).toContain('kit-ai-hub-calls.ts')
+    for (const name of modules) {
+      const source = read(`../${name}`)
+      expect(source, name).not.toMatch(/Untyped\(/)
+      if (name !== 'kit-ai-hub-calls.ts') expect(source, name).not.toMatch(/from '..\/data\/cap-query|\.(query|mutate)\(/)
     }
+    expect(read('../kit-ai-hub-calls.ts')).toMatch(/capQuery\(client, 'aiAssist', 'getAvailability'/)
+  })
+
+  it('the doc says what a schema is and when the hub serves', () => {
+    for (const word of ["type: 'enum'", 'hub-unreachable', 'never sent to the hub instead']) expect(doc, word).toContain(word)
+    expect(doc).not.toContain('the hub is not an engine yet')
   })
 })

@@ -11,7 +11,9 @@
  * - `useKitFrameActive()` (the frame is the visible app, and the shell is not in the background) is passed on, so
  *   a hidden or backgrounded app has its runs cancelled and starts none;
  * - the person is the hub AND the signed-in user (`assistantPerson`): a change of either is told to the owner,
- *   which cancels every run and declines an open consent sheet.
+ *   which cancels every run and declines an open consent sheet;
+ * - the hub engine (`kit-ai-hub-engine.ts`) is told the connection it may call through (`aiHubLinkOf`): the hub's
+ *   client, whether it is connected, and the person. While the Assistant page is not offered it is told nothing.
  * Nothing returned here throws, also before the component is mounted or after it is gone.
  *
  * `openSettings()` goes to the shell's Assistant page ONLY while that page is offered (`ASSISTANT_PAGE_LISTED` and
@@ -29,6 +31,8 @@ import { Platform } from 'react-native'
 
 import { asyncKvStore } from '../app/kv-async-storage.js'
 import { useServer } from '../app/ServerProvider.js'
+import { useOptionalConnection } from '../connection/ConnectionProvider.js'
+import type { ConnState } from '../connection/recheck-policy.js'
 import { useMe } from '../data/use-me.js'
 import { log } from '../lib/logger.js'
 import { ASSISTANT_PAGE_LISTED, appPagesFor, pageHref } from '../screens/settings/settings-pages.js'
@@ -37,6 +41,7 @@ import { assistantPerson, createAssistantSettingsPort } from '../store/assistant
 import { loadAppleAiNative } from './kit-ai-apple.js'
 import { assembleAiEngines, type AiShellEngines } from './kit-ai-engines.js'
 import { AI_HUB_SEAM, type KitAiSchema } from './kit-ai-hub.js'
+import { aiHubLink, isAiHubClient, NO_AI_HUB_LINK, type AiHubLinkState } from './kit-ai-hub-link.js'
 import type { AiLogSink } from './kit-ai-log.js'
 import { createAiShell, type AiShell, type AiShellApp } from './kit-ai-shell.js'
 import type { AiAvailability, AiDone, AiFailure, AiRun, KitAi } from './kit-ai-types.js'
@@ -53,12 +58,6 @@ const realTimers = {
     return () => clearTimeout(timer)
   },
 }
-
-/**
- * Without the hub (`kit-ai-hub.ts`) the only model is the system's, which cannot emit anything outside the schema
- * (`constrained`): there is nothing to check a second time.
- */
-const acceptConstrained = (): boolean => true
 
 const stopNothing = (): void => undefined
 const NO_ENGINES: AiShellEngines<KitAiSchema> = { engines: [], subscribe: () => stopNothing, dispose: stopNothing }
@@ -82,7 +81,7 @@ function createKitAiShell(): AiShell<KitAiSchema> {
     loadEngines: () => kitAiEngines(),
     consentStore: createAssistantConsentStore(asyncKvStore),
     settings: createAssistantSettingsPort(asyncKvStore),
-    validate: AI_HUB_SEAM?.validate ?? acceptConstrained,
+    validate: AI_HUB_SEAM.validate,
     now: () => Date.now(),
     log: aiLog,
     timers: realTimers,
@@ -105,9 +104,27 @@ export function openAssistantSettings(): void {
   if (offered) router.push(pageHref({ kind: 'app', id: 'assistant' }))
 }
 
+/** What the tree knows of the hub connection, as `aiHubLinkOf` reads it. */
+export interface AiHubLinkFacts {
+  readonly offered: boolean
+  readonly state: ConnState | null
+  readonly client: unknown
+  readonly person: string | null
+}
+
+/**
+ * What the hub engine is told. Nothing while the Assistant page is not offered: an engine that knows no client can
+ * call no hub, whatever else goes wrong.
+ */
+export function aiHubLinkOf(facts: AiHubLinkFacts): AiHubLinkState {
+  const client = facts.client
+  if (!facts.offered || !isAiHubClient(client)) return NO_AI_HUB_LINK
+  return { client, connected: facts.state === 'connected', person: facts.person }
+}
+
 /**
  * Tells the owner who is signed in on which hub; `null` until both are known. Every mounted hook, the consent host
- * and the Assistant page call it with the same answer.
+ * and the Assistant page call it with the same answer. The hub engine is told the connection at the same moment.
  */
 export function useKitAiPerson(shell: AiShell<KitAiSchema> = kitAiShell()): string | null {
   const { server } = useServer()
@@ -116,6 +133,11 @@ export function useKitAiPerson(shell: AiShell<KitAiSchema> = kitAiShell()): stri
   const userId = me?.id ?? null
   const person = serverId !== null && userId !== null ? assistantPerson({ serverId, userId }) : null
   useEffect(() => shell.setPerson(person), [shell, person])
+  const connection = useOptionalConnection()
+  const state = connection?.state ?? null
+  // Read again when the state moves: the controller swaps its system without a render of its own.
+  const client: unknown = connection?.controller.getSystem()?.trpcClient ?? null
+  useEffect(() => aiHubLink.set(aiHubLinkOf({ offered: assistantPageOffered(), state, client, person })), [state, client, person])
   return person
 }
 

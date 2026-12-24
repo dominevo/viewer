@@ -9,8 +9,10 @@
  * - A run's promise never rejects and settles when the native call does, also after a cancel: the runner keeps a
  *   one-at-a-time engine taken until then.
  * - Every answer is parsed by `kit-ai-apple-wire.ts`. A failure is one code word of the module.
- * - The schema of `structured` crosses the bridge as JSON text. The native side maps it onto the system's guided
- *   generation and REFUSES a construct it cannot map; it never drops one.
+ * - The schema of `structured` crosses the bridge as JSON text of a standard JSON Schema: what the shell calls a
+ *   schema is first turned into that document (`document`, from the hub seam), and one that has no document is an
+ *   `error` with nothing sent. The native side maps it onto the system's guided generation and REFUSES a construct
+ *   it cannot map; it never drops one.
  */
 import { optionalModule } from '../device-cert/optional-module.js'
 import type { DominevoAppleAiNative, DominevoAppleAiSubscription } from '../../modules/dominevo-apple-ai/src/index.js'
@@ -38,6 +40,7 @@ import {
   type AppleNativeReason,
   type AppleParsed,
 } from './kit-ai-apple-wire.js'
+import type { AiSchemaDocument } from './kit-ai-hub.js'
 import { aiLogWriter, type AiLogLine, type AiLogSink } from './kit-ai-log.js'
 import type { AiFailure, AiLimits } from './kit-ai-types.js'
 
@@ -211,7 +214,7 @@ const validText = (request: AiEngineTextRequest): boolean =>
   Number.isSafeInteger(request.maxOutputChars) &&
   request.maxOutputChars > 0
 
-function modelRuns<TSchema>(native: DominevoAppleAiNative, core: EngineCore): AiModelRuns<TSchema> {
+function modelRuns<TSchema>(native: DominevoAppleAiNative, core: EngineCore, document: AiSchemaDocument<TSchema> | null): AiModelRuns<TSchema> {
   const streams = new Map<string, (text: string) => void>()
   core.hold(
     listen(native, 'onRunText', (body) => {
@@ -253,7 +256,7 @@ function modelRuns<TSchema>(native: DominevoAppleAiNative, core: EngineCore): Ai
       const runModel = native.runModel
       if (typeof runModel !== 'function') return settled(ABSENT)
       if (!validText(request)) return settled(ERROR)
-      const json = schemaJson(request.schema)
+      const json = schemaJson(document === null ? request.schema : document(request.schema))
       if (json === null) return settled(ERROR)
       return core.run(
         (runId) => runModel.call(native, runId, { verb: 'structured', ...head(request), schemaJson: json }),
@@ -282,9 +285,14 @@ function translatorRuns(native: DominevoAppleAiNative, core: EngineCore): AiTran
 
 /**
  * The system language model. `native`: the module, or `null` where there is none. `log`: where the reason behind
- * a bare `error` is written (`appleRunLogLine`); the shell's own sink, or none.
+ * a bare `error` is written (`appleRunLogLine`); the shell's own sink, or none. `document`: turns the shell's
+ * schema into the JSON Schema the native side reads; without one the schema is sent as it is.
  */
-export function createAppleModelEngine<TSchema>(native: DominevoAppleAiNative | null, log: AiLogSink | null = null): AppleAiEngine<TSchema> {
+export function createAppleModelEngine<TSchema>(
+  native: DominevoAppleAiNative | null,
+  log: AiLogSink | null = null,
+  document: AiSchemaDocument<TSchema> | null = null,
+): AppleAiEngine<TSchema> {
   const module = usable(native)
   const read = module !== null && typeof module.modelStatus === 'function' ? module.modelStatus.bind(module) : null
   const cell = createAppleStatusCell(read === null ? null : () => read(), parseAppleModelStatus)
@@ -292,7 +300,7 @@ export function createAppleModelEngine<TSchema>(native: DominevoAppleAiNative | 
   return {
     id: 'device-model',
     place: 'device',
-    model: module === null ? null : modelRuns<TSchema>(module, core),
+    model: module === null ? null : modelRuns<TSchema>(module, core, document),
     translator: null,
     status: () => cell.current(),
     ...core.controls,

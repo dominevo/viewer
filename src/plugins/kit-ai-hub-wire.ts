@@ -1,0 +1,146 @@
+/**
+ * kit-ai-hub-wire — what the hub's `ai-assist` capability answers, read into the contract's own words
+ * (planning#1520). Pure: a value in, a value out, nothing called and nothing logged.
+ *
+ * The hub may be of another version, so no answer is believed by its type. Each is read field by field; what is
+ * not one of the hub's words is `error` for a run and "the read failed" for the status. No free text of the hub
+ * (an error message, a reason it made up) is copied anywhere: it may quote the person's text.
+ *
+ * How a hub that REFUSES TO ANSWER is told apart, by the error of the call:
+ * - no such procedure (a hub before the capability), or the capability with no provider: `not-supported`;
+ * - `FORBIDDEN` (the person does not hold the feature): `hub-not-permitted`;
+ * - anything else is a failed call, never "not configured".
+ */
+import { isForbiddenError } from '../auth/forbidden.js'
+import { isMissingProcedureError } from '../auth/missing-procedure.js'
+import type { AiEngineLanguage, AiEngineOutcome, AiEngineReady, AiEngineUnavailable, AiHubEngineStatus, AiHubReach } from './kit-ai-engine.js'
+import { field, parseAiFailure, parseAiLimits, parseAiText } from './kit-ai-parse.js'
+import type { AiFailure, AiLimits, AiTextResult, AiTranslateResult, AiValueResult } from './kit-ai-types.js'
+
+const ERROR: AiFailure = { status: 'error' }
+
+export const HUB_NOT_SUPPORTED: AiEngineUnavailable = { state: 'unavailable', reason: 'not-supported' }
+export const HUB_NOT_PERMITTED: AiEngineUnavailable = { state: 'unavailable', reason: 'hub-not-permitted' }
+export const HUB_UNREACHABLE: AiEngineUnavailable = { state: 'unavailable', reason: 'hub-unreachable' }
+
+export const isAiHubReach = (value: unknown): value is AiHubReach => value === 'hub-local' || value === 'hub-cloud'
+
+/** Whether a text the person agreed to send as far as `accepted` may travel `actual`. Cloud covers local. */
+export const hubReachCovered = (accepted: AiHubReach, actual: AiHubReach): boolean => accepted === 'hub-cloud' || actual === 'hub-local'
+
+/** The reasons the hub's read may give. Every other reason of the contract belongs to the shell. */
+const isStatusReason = (value: unknown): value is 'hub-not-configured' | 'hub-not-permitted' => value === 'hub-not-configured' || value === 'hub-not-permitted'
+/** The reasons a run of the hub may end with. */
+const isRunReason = (value: unknown): value is 'hub-not-configured' | 'hub-not-permitted' | 'language-not-supported' =>
+  isStatusReason(value) || value === 'language-not-supported'
+
+function hubLanguages(value: unknown): readonly AiEngineLanguage[] | null | undefined {
+  if (value === null) return null
+  if (!Array.isArray(value)) return undefined
+  const tags = value.filter((tag): tag is string => typeof tag === 'string')
+  return tags.length === value.length ? tags.map((tag) => ({ tag, state: 'ready' })) : undefined
+}
+
+/** `null`: not an answer of `getAvailability`. The read failed; it is never read as "not configured". */
+export function parseHubAvailability(value: unknown): AiHubEngineStatus | null {
+  const state = field(value, 'state')
+  if (state === 'unknown') return { state: 'unknown' }
+  if (state === 'unavailable') {
+    const reason = field(value, 'reason')
+    return isStatusReason(reason) ? { state: 'unavailable', reason } : null
+  }
+  if (state !== 'available') return null
+  const reach = field(value, 'reach')
+  const limits = parseAiLimits(field(value, 'limits'))
+  const structured = field(field(value, 'capabilities'), 'structured')
+  const languages = hubLanguages(field(value, 'languages'))
+  if (!isAiHubReach(reach) || limits === null || limits.maxOutputChars < 1 || languages === undefined) return null
+  if (structured !== 'constrained' && structured !== 'validated') return null
+  const ready: AiEngineReady<AiHubReach> = {
+    state: 'ready',
+    reach,
+    limits,
+    // The hub answers a run in one piece and is never there without a connection, whatever it says of itself.
+    capabilities: { structured, incremental: false, offline: false },
+    languages,
+    // The hub bounds its own runs per person and answers `busy` as a value.
+    oneRunAtATime: false,
+  }
+  return ready
+}
+
+/** What `data` of a tRPC error says about the route to the capability's provider. */
+function capRouteReason(error: unknown): unknown {
+  const direct = field(field(error, 'data'), 'capRouteReason')
+  return direct ?? field(field(field(error, 'shape'), 'data'), 'capRouteReason')
+}
+
+/** The hub has no such capability: an older hub, or one without an addon that provides it. */
+export function isHubWithoutAssist(error: unknown): boolean {
+  const reason = capRouteReason(error)
+  return isMissingProcedureError(error) || reason === 'no-provider' || reason === 'cap-unknown'
+}
+
+/** What a rejected read says the engine is. `null`: the read failed. */
+export function hubStatusOfError(error: unknown): AiHubEngineStatus | null {
+  if (isHubWithoutAssist(error)) return HUB_NOT_SUPPORTED
+  if (isForbiddenError(error)) return HUB_NOT_PERMITTED
+  return null
+}
+
+/** How a run ends when its call was rejected. `connected` is the link as it is NOW. */
+export function hubFailureOfError(error: unknown, connected: boolean): AiFailure {
+  if (isHubWithoutAssist(error)) return { status: 'unavailable', reason: 'not-supported' }
+  if (isForbiddenError(error)) return { status: 'unavailable', reason: 'hub-not-permitted' }
+  return connected ? ERROR : { status: 'unavailable', reason: 'hub-unreachable' }
+}
+
+/** A failure the hub answered, rebuilt from the hub's own words. A word that is the shell's to say is `error`. */
+function hubFailure(answer: unknown, limits: AiLimits): AiFailure {
+  const failure = parseAiFailure(answer, limits)
+  if (failure.status === 'unavailable') return isRunReason(failure.reason) ? failure : ERROR
+  if (failure.status === 'consent-needed') return isAiHubReach(failure.reach) ? failure : ERROR
+  return failure
+}
+
+/**
+ * The part of a `done` answer that carries the result, or the failure the answer is. A `done` whose text went
+ * further than the person accepted is not handed to the app as if nothing happened: it is `error`.
+ */
+function doneOrFailure(answer: unknown, accepted: AiHubReach, limits: AiLimits): AiFailure | null {
+  if (field(answer, 'status') !== 'done') return hubFailure(answer, limits)
+  const reach = field(answer, 'reach')
+  return isAiHubReach(reach) && hubReachCovered(accepted, reach) ? null : ERROR
+}
+
+export function hubTextOutcome(answer: unknown, accepted: AiHubReach, limits: AiLimits): AiEngineOutcome<AiTextResult> {
+  const failure = doneOrFailure(answer, accepted, limits)
+  if (failure !== null) return failure
+  const result = field(answer, 'result')
+  const text = field(result, 'kind') === 'text' ? parseAiText(result) : null
+  return text === null ? ERROR : { status: 'done', value: text }
+}
+
+export function hubValueOutcome(answer: unknown, accepted: AiHubReach, limits: AiLimits): AiEngineOutcome<AiValueResult> {
+  const failure = doneOrFailure(answer, accepted, limits)
+  if (failure !== null) return failure
+  const result = field(answer, 'result')
+  const value = field(result, 'value')
+  if (field(result, 'kind') !== 'value' || typeof value !== 'object' || value === null) return ERROR
+  return { status: 'done', value: { value } }
+}
+
+/** All or nothing: one text per text asked, or `error`. */
+export function hubTranslateOutcome(answer: unknown, accepted: AiHubReach, limits: AiLimits, count: number): AiEngineOutcome<AiTranslateResult> {
+  const failure = doneOrFailure(answer, accepted, limits)
+  if (failure !== null) return failure
+  const texts = field(answer, 'texts')
+  if (!Array.isArray(texts) || texts.length !== count || field(answer, 'engine') !== 'model') return ERROR
+  const strings = texts.filter((text): text is string => typeof text === 'string')
+  return strings.length === count ? { status: 'done', value: { texts: strings, engine: 'model' } } : ERROR
+}
+
+/** Whether a run's outcome says the hub's facts are not what the engine last read: it reads them again. */
+export function hubOutcomeIsNews(outcome: AiEngineOutcome<unknown>): boolean {
+  return outcome.status === 'consent-needed' || outcome.status === 'unavailable'
+}
