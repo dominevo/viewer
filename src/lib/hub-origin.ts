@@ -14,3 +14,20 @@ export function isHubOrigin(serverUrl: string | null, url: string): boolean {
     return false
   }
 }
+
+/** Request headers by name. */
+export type RequestHeaders = Readonly<Record<string, string>>
+
+const CREDENTIAL_HEADER = 'authorization'
+
+/**
+ * The headers a request to `url` may carry: all of them on the connected hub's
+ * origin, and everywhere else all but the credential (`Authorization`, any
+ * case). The token belongs to one hub: an address on another origin, even one
+ * the hub itself handed out, is fetched without it.
+ */
+export function headersForOrigin(serverUrl: string | null, url: string, headers: RequestHeaders | undefined): Record<string, string> {
+  if (headers === undefined) return {}
+  if (isHubOrigin(serverUrl, url)) return { ...headers }
+  return Object.fromEntries(Object.entries(headers).filter(([name]) => name.toLowerCase() !== CREDENTIAL_HEADER))
+}

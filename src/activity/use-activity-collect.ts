@@ -12,6 +12,8 @@ import { Platform } from 'react-native'
 import { useServer } from '../app/ServerProvider.js'
 import { useMediaDownloadOutcome } from '../components/media/use-media-download.js'
 import { useResolveDownloadUrl } from '../data/use-exports.js'
+import { useThumbAuth } from '../data/use-thumb-auth.js'
+import { headersForOrigin } from '../lib/hub-origin.js'
 import { saveFile, shareFile } from '../lib/share-file.js'
 import type { DisplayItem } from './hub-jobs-model.js'
 
@@ -23,6 +25,7 @@ export interface ActivityCollect {
 
 export function useActivityCollect(): ActivityCollect {
   const { token } = useServer()
+  const { serverUrl: hubUrl } = useThumbAuth()
   const resolveDownloadUrl = useResolveDownloadUrl()
   const downloadMedia = useMediaDownloadOutcome()
 
@@ -59,7 +62,8 @@ export function useActivityCollect(): ActivityCollect {
       const url = await resolveDownloadUrl(exportId)
       if (url === null) return false
       try {
-        const response = await fetch(url, { ...(headers === undefined ? {} : { headers }) })
+        // The hub may answer with an absolute address: the Bearer rides only one on the connected hub.
+        const response = await fetch(url, { headers: headersForOrigin(hubUrl, url, headers) })
         if (!response.ok) return false
         const uri = URL.createObjectURL(await response.blob())
         return await shareFile({ uri, mime: 'video/mp4', fileName: `export-${exportId}.mp4` })
@@ -67,7 +71,7 @@ export function useActivityCollect(): ActivityCollect {
         return false
       }
     },
-    [downloadExport, headers, resolveDownloadUrl],
+    [downloadExport, headers, hubUrl, resolveDownloadUrl],
   )
 
   const download = useCallback(
