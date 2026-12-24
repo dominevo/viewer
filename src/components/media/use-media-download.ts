@@ -114,12 +114,18 @@ async function downloadOnDevice(
 ): Promise<MediaDownloadOutcome> {
   try {
     const target = `${FileSystem.cacheDirectory}${fileName}`
-    const { uri } = await FileSystem.downloadAsync(url, target, {
+    const { uri, status } = await FileSystem.downloadAsync(url, target, {
       // The sign-in rides only the connected hub or an address elected for it; any other is fetched without it.
       headers: headersForOrigin(hubUrl, url, headers),
       // FOREGROUND: the default background session aborts the app on iOS 27.
       sessionType: FileSystem.FileSystemSessionType.FOREGROUND,
     })
+    // The download resolves on any answer and writes its body: an error page is not the file.
+    if (status < 200 || status >= 300) {
+      log.warn('media-download', 'download refused', { httpStatus: status })
+      await FileSystem.deleteAsync(uri, { idempotent: true })
+      return 'failed'
+    }
     // No share sheet on this platform is not a failure — the bytes are on the
     // device either way, and reporting it as one would send the operator back
     // to repeat a download that worked.
