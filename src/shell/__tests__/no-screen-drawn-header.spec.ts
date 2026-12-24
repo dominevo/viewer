@@ -60,6 +60,7 @@ const CHEVRON_ALLOWED: Readonly<Record<string, string>> = {
   "components/device-value-picker/DeviceValueSheet.tsx": "drill-up inside a sheet",
   "components/events/track/TrackDetailView.tsx": "track detail: previous track inside the modal",
   "screens/CameraDetailScreen.tsx": "immersive camera: its own chrome over the picture",
+  "screens/DeviceDetailBody.tsx": "back from the Tile section inside the device sheet or panel, where no shell bar is",
   "screens/retrain/editor/RetrainEditorScreen.tsx": "previous-frame ACTION, not a back",
   "media/MediaPlayerScreen.tsx": "player over the picture",
   "media/MediaPlayerBars.tsx": "player chrome over the picture",
