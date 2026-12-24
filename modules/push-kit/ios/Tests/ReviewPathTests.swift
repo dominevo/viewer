@@ -141,11 +141,12 @@ final class ReviewPathDrawingTests: XCTestCase {
     XCTAssertTrue(casings.allSatisfy { $0.red >= 118 }, "one casing under dot and line, never two on top of each other")
   }
 
-  /// Neither view is compiled here: that each one draws the path, over the zones and under the boxes, is read off its source.
+  /// Neither view is compiled here: that each one draws the path, over the zones and under the zone names and the
+  /// boxes, is read off its source. The watch draws no names.
   func testBothSurfacesDrawThePathAboveTheZonesAndBelowTheBoxes() throws {
     let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
     for (file, body, steps) in [
-      ("ContentExtension/ReviewCanvasView.swift", "func draw(_ rect: CGRect)", ["drawZone(zone", "drawPath(state", "drawBox(box"]),
+      ("ContentExtension/ReviewCanvasView.swift", "func draw(_ rect: CGRect)", ["drawZone(zone", "drawPath(state", "drawZoneName(zone", "drawBox(box"]),
       ("Watch/WatchReviewView.swift", "struct ReviewCropView", ["in review.zones", "ReviewPathDrawing.draw(", "in review.boxes", "of: box.bbox, in: frame"]),
     ] {
       let source = try String(contentsOf: root.appendingPathComponent(file), encoding: .utf8)

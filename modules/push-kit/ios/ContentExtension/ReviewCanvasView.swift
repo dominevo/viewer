@@ -73,6 +73,8 @@ final class ReviewCanvasView: UIView {
     image?.draw(in: CGRect(x: area.x, y: area.y, width: area.width, height: area.height))
     for zone in state.review.zones { drawZone(zone, in: area) }
     drawPath(state, in: area)
+    // Over the path, so a name it crosses stays readable.
+    for zone in state.review.zones { drawZoneName(zone, in: area) }
     // The selected box last, so it is never hidden under another one.
     let others = state.review.boxes.filter { $0.id != state.selectedBoxID }
     for box in others + (state.selectedBox.map { [$0] } ?? []) {
@@ -110,22 +112,28 @@ final class ReviewCanvasView: UIView {
     }
   }
 
+  private var zoneColor: UIColor { PaletteColors.role(.info).resolvedColor(with: traitCollection) }
+
   private func drawZone(_ zone: ReviewZone, in area: ReviewRect) {
     let points = zone.points.map { ReviewGeometry.viewPoint(of: $0, in: area) }
     guard let first = points.first else { return }
-    let color = PaletteColors.role(.info).resolvedColor(with: traitCollection)
     let path = UIBezierPath()
     path.move(to: CGPoint(x: first.x, y: first.y))
     for point in points.dropFirst() { path.addLine(to: CGPoint(x: point.x, y: point.y)) }
     path.close()
     path.lineWidth = 1.5
     path.setLineDash(Self.zoneDash, count: Self.zoneDash.count, phase: 0)
-    color.setStroke()
+    zoneColor.setStroke()
     path.stroke()
-    guard let name = zone.name, !name.isEmpty else { return }
+  }
+
+  /// At the zone's first corner.
+  private func drawZoneName(_ zone: ReviewZone, in area: ReviewRect) {
+    guard let name = zone.name, !name.isEmpty, let corner = zone.points.first else { return }
+    let first = ReviewGeometry.viewPoint(of: corner, in: area)
     let attributes: [NSAttributedString.Key: Any] = [
       .font: UIFontMetrics(forTextStyle: .caption2).scaledFont(for: .systemFont(ofSize: 11, weight: .semibold)),
-      .foregroundColor: color,
+      .foregroundColor: zoneColor,
     ]
     (name as NSString).draw(at: CGPoint(x: first.x + 4, y: first.y + 3), withAttributes: attributes)
   }
