@@ -23,7 +23,7 @@ enum LevelRowCell {
       LevelDraw.tile(parts, side: tileSide, size: .label, look: look),
       LevelDraw.column([LevelDraw.name(device, lines: nameLines(height: height, metrics))]),
     ])
-    let foot = Self.foot(parts, room: room, thermal: device.tile.isThermal, lit: look.unknown ? nil : device.tile.lit == true)
+    let foot = Self.foot(parts, room: room, thermal: device.tile.isThermal, lit: look.unknown ? nil : device.tile.lit)
     let buttons = LevelActions.icons(foot.actions, room: room, width: foot.width, metrics, lit: look.fill).buttons
     return LevelDraw.cell(
       [head, .spacer, LevelDraw.row([state(parts, text: foot.text, height: metrics.buttonHeight)] + buttons, space: LevelInterpreter.gap)], metrics)
