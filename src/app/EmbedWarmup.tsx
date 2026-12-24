@@ -26,7 +26,10 @@ export function EmbedWarmup() {
   const { server } = useServer()
   const [done, setDone] = useState(false)
   const serverUrl = server?.serverUrl ?? null
-  const { source, readAccessUri, reportLoadFailure } = useNativeEmbedSource(serverUrl, 'player')
+  const { source, readAccessUri, reportLoadFailure, reportEmbedAlive } = useNativeEmbedSource(
+    serverUrl,
+    'player',
+  )
   // Web renders the embed in an iframe with its own cache semantics — nothing
   // to warm. Native-only, once per server connect.
   if (done || source === null || Platform.OS === 'web') return null
@@ -38,8 +41,14 @@ export function EmbedWarmup() {
       <WebView
         source={source}
         {...(readAccessUri === null ? {} : { allowingReadAccessToURL: readAccessUri })}
+        // The default list allows http(s) only: the bundled `file://` page would be refused and
+        // handed to the system as a link, so nothing would ever be warmed.
+        originWhitelist={['*']}
         javaScriptEnabled
         onLoadEnd={() => {
+          // The page sends no message without a config, and this component outlives its WebView:
+          // the load itself is the proof the silence watchdog needs.
+          reportEmbedAlive()
           log.info('live:warmup', 'embed player pre-warmed')
           markBoot('embedLoaded', { via: 'local-warmup' })
           setDone(true)
