@@ -9,7 +9,7 @@ export interface RowProps {
   readonly label: string
   /** Optional secondary description below the label (subtle), as on `ToggleRow`. */
   readonly description?: string
-  /** Optional secondary value shown on the right (muted). Ignored when `right` is set. */
+  /** Optional secondary value shown on the right (muted), before the check of an option. Ignored when `right` is set. */
   readonly value?: string
   /** Optional leading lucide icon component. */
   readonly icon?: LucideIcon
@@ -62,9 +62,17 @@ export function Row({ label, description, value, icon: Icon, onPress, danger = f
   // A fixed slot, so the labels of the options that are not chosen wrap where the chosen one's does. The check is the
   // accent's ink: the light theme's amber is too pale for a mark on a light card.
   const check = <View style={{ width: ICON.lg, height: ICON.lg }}>{checked ? <Check size={ICON.lg} color={accentInk(mode)} /> : null}</View>
+  const valueText = value ? (
+    <Text style={{ color: colors.foregroundMuted, fontSize: 14, maxWidth: '55%' }} numberOfLines={1}>
+      {value}
+    </Text>
+  ) : null
   const trailing = option ? (
     badge === undefined ? (
-      check
+      <>
+        {valueText}
+        {check}
+      </>
     ) : (
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACING.lg }}>
         <View style={{ paddingHorizontal: SPACING.md, paddingVertical: SPACING.xs, borderRadius: RADIUS.pill, backgroundColor: colors.surfaceHover }}>
@@ -104,15 +112,7 @@ export function Row({ label, description, value, icon: Icon, onPress, danger = f
           {label}
         </Text>
       )}
-      {trailing ??
-        (value ? (
-          <Text
-            style={{ color: colors.foregroundMuted, fontSize: 14, maxWidth: '55%' }}
-            numberOfLines={1}
-          >
-            {value}
-          </Text>
-        ) : null)}
+      {trailing ?? valueText}
       {pressable && !trailing && !action ? <ChevronRight size={18} color={colors.foregroundSubtle} /> : null}
     </View>
   )

@@ -56,6 +56,8 @@ export interface SheetHeaderProps {
   readonly title: string
   /** A glyph before the title (the analyze sheet's sparkle). */
   readonly icon?: LucideIcon
+  /** Before the title: a sheet with pages puts its back button here ({@link SheetIconButton}). */
+  readonly leading?: React.ReactNode
   /** Icon actions before the close button. */
   readonly actions?: React.ReactNode
   /** A line of chips beside the title (a device's integration and status); wraps under it when narrow. */
@@ -70,6 +72,7 @@ export interface SheetHeaderProps {
 export function SheetHeader({
   title,
   icon: Icon,
+  leading,
   actions,
   meta,
   onClose,
@@ -80,6 +83,7 @@ export function SheetHeader({
   const { colors } = useTheme()
   return (
     <View style={styles.header} testID={testID}>
+      {leading}
       {Icon !== undefined ? <Icon size={16} color={colors.primary} /> : null}
       {meta === undefined ? (
         <Text style={[styles.title, { color: colors.foreground }]} numberOfLines={2}>

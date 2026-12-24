@@ -69,6 +69,29 @@ export function useTileChoice(deviceId: number, { admin }: UseTileChoiceOptions)
   return tileChoiceState(read)
 }
 
+/**
+ * What this person may choose for their own row of the device (planning#1543): the hub's options for the caller, with
+ * the choice made for everybody as `stored`. Read again each time it is asked for; a hub without the method is
+ * `unknown`, never "nothing offered".
+ */
+export function useOwnTileChoice(deviceId: number): TileChoiceState {
+  const { client, connected } = useLevelClient()
+  const { i18n } = useTranslation()
+  const locale = heroLocale(i18n.language)
+  const query = useQuery<TileChoiceOptions | null>({
+    queryKey: [...TILE_CHOICE_ROOT, 'own', locale, deviceId],
+    enabled: connected,
+    staleTime: 0,
+    retry: false,
+    queryFn: async () => {
+      if (client === null) throw new Error('not connected')
+      return parsedOptions(await capQuery(client, 'deviceTiles', 'getOwnTileChoiceOptions', { deviceId, locale }, { rethrow: true }), deviceId)
+    },
+  })
+  if (query.data !== undefined) return tileChoiceState({ status: 'answered', options: query.data })
+  return tileChoiceState({ status: connected && query.isError ? 'failed' : 'pending' })
+}
+
 /** The device's tile as the hub draws it now. `answered` with `null`: the hub has no tile for it. */
 export type TilePreviewRead =
   | { readonly status: 'pending' }

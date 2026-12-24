@@ -105,6 +105,12 @@ export function compactRight(controls: CompactControls): CompactRight {
   return { actions, stepper: controls.stepper !== null && shown[candidates.length] === true }
 }
 
+/** A compact row has room for a stepper beside the buttons it never drops. */
+export function compactHoldsStepper(actions: readonly CompactAction[]): boolean {
+  const kept = actions.filter((a) => onCompactRow(a) && a.priority === 0).length
+  return kept + COMPACT_STEPPER_SLOTS <= COMPACT_SLOTS
+}
+
 /** The most a compact row made of the tile's units holds: a player's volume (two), mute and remote. */
 export const COMPACT_UNIT_SLOTS = 4
 
