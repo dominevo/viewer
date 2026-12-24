@@ -82,7 +82,7 @@ final class ReviewPanelView: UIView {
       let chips = answerChips(of: box, state: state)
       if !chips.isEmpty { blocks.append(.chips(chips)) }
     }
-    if state.expired { blocks.append(.line(note(ReviewText.text(.expired)))) }
+    if let end = state.ended { blocks.append(.line(note(ReviewText.ended(end)))) }
     if state.notSent { blocks.append(.line(note(ReviewText.text(.notSent)))) }
     if let action = state.sendAction { blocks.append(.line(sendButton(action, enabled: state.canSend))) }
     return blocks
@@ -98,7 +98,7 @@ final class ReviewPanelView: UIView {
   }
 
   private func answerChips(of box: ReviewBox, state: ReviewState) -> [ReviewTapView] {
-    let enabled = !state.sending && !state.expired
+    let enabled = !state.sending && state.ended == nil
     let revealed = state.moreShown.contains(box.id)
     var chips = box.answers.filter { !$0.more || revealed }.map { answer -> ReviewTapView in
       let selected = state.choices[box.id] == answer.id

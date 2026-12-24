@@ -39,6 +39,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private var reviewPanelHeight: NSLayoutConstraint?
   /// `review/<dlv>`: the reference the review set is read with, when the push carries one.
   private var reviewPath: String?
+  /// The review's frame as it came, nothing drawn on it: what the picture tile shows.
+  private var reviewPicture: UIImage?
   /// The push's own info, kept so the verdict buttons can be hidden once the review is usable.
   private var pushUserInfo: [AnyHashable: Any] = [:]
   /// The review panel answers for the verdict buttons of the notification on screen.
@@ -347,8 +349,9 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     let observed = mediaView.kind == nil ? 0 : Double(mediaView.preferredHeight(forWidth: width))
     guard mediaExpected else { return observed > 0 ? .loaded(observed) : .hidden }
     // The review frame is a camera frame: its place is held at that shape until it is there, however long it takes (its
-    // read ends by itself), and whatever the shape of the picture standing in for it.
-    if NotificationPanel.shown(selected: session?.selectedID) == .review {
+    // read ends by itself), and whatever the shape of the picture standing in for it. The same for its clean picture.
+    let awaitsPicture = session?.selectedID == MediaTileModel.pictureTileID && reviewPicture == nil
+    if awaitsPicture || NotificationPanel.shown(selected: session?.selectedID) == .review {
       return .loaded(ContentSizing.reservedMediaHeight(width: Double(width)))
     }
     let selected = session?.selectedID.flatMap { id in session?.model.tile(id: id) }
@@ -465,6 +468,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     controlsPath = ControlsHandOver.path(fromUserInfo: content.userInfo)
     controlsVersion = ControlsHandOver.version(fromUserInfo: content.userInfo)
     reviewPath = ReviewHandOver.path(fromUserInfo: content.userInfo)
+    reviewPicture = nil
     contentPath = ContentHandOver.path(fromUserInfo: content.userInfo)
     contentRead?.replaced()
     contentSlot.clear()
@@ -534,7 +538,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     if #available(iOS 16.0, *) { drawable = true }
     contentRead?.start(
       path: contentPath, slot: slot, credentials: hubCredentials, supported: drawable, onCredentialRefused: onCredentialRefused)
-    if let path = reviewPath, reviewPhase == .loading { review?.start(path: path, credentials: hubCredentials, onCredentialRefused: onCredentialRefused) }
+    if let path = reviewPath { review?.start(path: path, credentials: hubCredentials, onCredentialRefused: onCredentialRefused) }
     if let path = controlsPath {
       controls?.start(path: path, credentials: hubCredentials, onCredentialRefused: onCredentialRefused)
     } else if let grant = grantPath, exchangeNow {
@@ -580,8 +584,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     return model.tiles.first { $0.item?.kind == wanted }?.id
   }
 
-  /// The review's read ended or started again. A set that arrives never moves the selection; one that cannot be read gives
-  /// the pane back, and its tile says so.
+  /// The review's read ended or started again: its tile says so, and the pane does what the model decided.
   private func reviewMoved(to phase: ReviewPhase, picture: UIImage?) {
     guard let session else { return }
     let id = MediaTileModel.reviewTileID
@@ -589,26 +592,22 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     case .absent: break
     case .loading:
       strip.setState(.loading, for: id)
-      choose(id, userTapped: true)
     case .ready:
+      reviewPicture = picture
       strip.setPicture(picture, for: id)
+      strip.setPicture(picture, for: MediaTileModel.pictureTileID)
       strip.setState(.ready, for: id)
       // The panel answers for the Correct / Wrong buttons.
       verdictsHidden = true
       applyButtons()
-      if session.selectedID == id { display(id) }
-    case .failed, .gone:
-      strip.setState(phase == .gone ? .gone : .failed, for: id)
-      if let target = session.model.selectionAfterReviewFailed(current: session.selectedID) {
-        if target != session.selectedID { choose(target) }
-      } else {
-        // The review was all this notification had to show.
-        session.deselect()
-        strip.select(nil)
-        mediaExpected = false
-        displayedSignature = nil
-        mediaView.tearDown()
-      }
+    case .failed: strip.setState(.failed, for: id)
+    case .gone: strip.setState(.gone, for: id)
+    case .denied: strip.setState(.denied, for: id)
+    }
+    switch session.model.paneChange(on: phase, selected: session.selectedID) {
+    case .stay: break
+    case .redraw: if let selected = session.selectedID { display(selected) }
+    case .select(let target): choose(target)
     }
     refreshSize()
   }
@@ -674,7 +673,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     let poster = posterFile()
     let state = session.states[id]
     let reviewReady = tile.kind == .review && review?.phase == .ready
-    let signature = reviewReady ? id : "\(id)|\(String(describing: state))|\(poster?.lastPathComponent ?? "-")"
+    let pictureIn = id == MediaTileModel.pictureTileID && reviewPicture != nil
+    let signature = reviewReady || pictureIn ? id : "\(id)|\(String(describing: state))|\(poster?.lastPathComponent ?? "-")"
     guard signature != displayedSignature else { return }
     displayedSignature = signature
     if tile.kind == .review {
@@ -691,6 +691,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     // Another tile took the pane: a live open still waiting for its pass or its picture is over.
     if liveRequested { abandonOpen() }
     guard let item = tile.item else {
+      if id == MediaTileModel.pictureTileID { mediaView.show(picture: reviewPicture) }
       // The notification's own attachment, a tile since the review frame took the pane.
       if id == MediaTileModel.attachmentTileID, let own = legacyStill {
         mediaView.show(fileURL: own.url, kind: own.kind)

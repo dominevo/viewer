@@ -273,6 +273,18 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
     spinner.startAnimating()
   }
 
+  /// A picture already decoded, or without one a plain pane that says a picture goes here.
+  func show(picture: UIImage?) {
+    reset()
+    kind = .image
+    if let picture {
+      imageView.image = picture
+    } else {
+      imageView.image = CatalogIconImage.image(for: "image", side: 40)?.withTintColor(.lightGray, renderingMode: .alwaysOriginal)
+      imageView.contentMode = .center
+    }
+  }
+
   /// A short text over the still image (a live grant that could not be opened).
   func showNotice(_ text: String) {
     notice.text = "  " + text + "  "

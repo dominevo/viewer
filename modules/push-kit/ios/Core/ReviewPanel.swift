@@ -30,12 +30,20 @@ public enum ReviewPhase: Equatable {
   case failed
   /// It expired: asking again changes nothing.
   case gone
+  /// The hub refused this device's credential: asking again changes nothing, and the review itself is still there.
+  case denied
 
   public static func atOpen(hasReference: Bool, hasCredentials: Bool) -> ReviewPhase {
     hasReference && hasCredentials ? .loading : .absent
   }
 
-  public static func after(_ failure: ReviewClient.LoadFailure) -> ReviewPhase { failure == .gone ? .gone : .failed }
+  public static func after(_ failure: ReviewClient.LoadFailure) -> ReviewPhase {
+    switch failure {
+    case .gone: return .gone
+    case .unauthorized: return .denied
+    case .refused, .rejected, .unavailable: return .failed
+    }
+  }
 
   public var hasTile: Bool { self != .absent }
   /// A review that could not be read has nothing to put in the pane.
@@ -85,7 +93,10 @@ extension ReviewState {
     if let result = results[box.id] {
       var tone = ReviewCell.Tone.settled
       if case .refused = result { tone = .refused }
-      return ReviewCell.Detail(text: ReviewText.resultLine(result, preferredLanguages: preferredLanguages), tone: tone)
+      // The answer that stands, in the box's own words when the hub sent only its id.
+      var shown = result
+      if case .already = result { shown = .already(answered(box.id)) }
+      return ReviewCell.Detail(text: ReviewText.resultLine(shown, preferredLanguages: preferredLanguages), tone: tone)
     }
     if let answered = answered(box.id) {
       return ReviewCell.Detail(text: ReviewText.answeredLine(answered, preferredLanguages: preferredLanguages), tone: .settled)
@@ -93,10 +104,10 @@ extension ReviewState {
     return choices[box.id].flatMap { box.text(ofAnswer: $0) }.map { ReviewCell.Detail(text: $0, tone: .chosen) }
   }
 
-  /// nil when nothing can be sent any more: every object is answered, or the set expired.
+  /// nil when nothing can be sent any more: every object is answered, or the review ended.
   public var sendAction: ReviewSendAction? {
     if sending { return .sending }
-    guard !expired, !allAnswered else { return nil }
+    guard ended == nil, !allAnswered else { return nil }
     let pending = sendable
     let refused = !pending.isEmpty && pending.allSatisfy { if case .refused? = results[$0.boxID] { return true } else { return false } }
     return notSent || refused ? .retry : .send(count: pending.count)

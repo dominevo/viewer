@@ -117,14 +117,29 @@ final class ReviewStateTests: XCTestCase {
   func testAnExpiredSetStopsSending() throws {
     let started = try XCTUnwrap(state().selecting("b1").choosing("correct").beginningSend())
     let gone = started.state.finishing(.unavailable)
-    XCTAssertTrue(gone.expired)
+    XCTAssertEqual(gone.ended, .expired)
     XCTAssertFalse(gone.canSend)
+  }
+
+  func testARefusedCredentialStopsSendingWithWordsOfItsOwn() throws {
+    let started = try XCTUnwrap(state().selecting("b1").choosing("correct").beginningSend())
+    let denied = started.state.finishing(.credentialRefused)
+    XCTAssertEqual(denied.ended, .credentialRefused)
+    XCTAssertFalse(denied.canSend)
+    XCTAssertEqual(denied.choosing("wrong"), denied)
+    XCTAssertNil(denied.answering("correct"))
+    XCTAssertEqual(ReviewText.ended(.expired, preferredLanguages: ["en"]), "This review is no longer available")
+    XCTAssertEqual(ReviewText.ended(.credentialRefused, preferredLanguages: ["en"]), "Not saved. The hub doesn't let this device answer.")
+    XCTAssertEqual(
+      ReviewText.ended(.credentialRefused, preferredLanguages: ["it"]), "Non salvato. L'hub non permette a questo dispositivo di rispondere.")
+    XCTAssertEqual(ReviewText.text(.notAllowed, preferredLanguages: ["en"]), "Not allowed")
+    XCTAssertEqual(ReviewText.text(.notAllowed, preferredLanguages: ["it"]), "Non consentito")
   }
 
   func testARequestTheHubWouldNotTakeSaysNotSavedAndLeavesThePanelUsable() throws {
     let started = try XCTUnwrap(state().selecting("b1").choosing("correct").beginningSend())
     let refused = started.state.finishing(.refused)
-    XCTAssertFalse(refused.expired, "the set is still there")
+    XCTAssertNil(refused.ended, "the set is still there")
     XCTAssertFalse(refused.sending)
     XCTAssertFalse(refused.notSent, "it reached the hub: this is not the network's line")
     XCTAssertEqual(refused.results["b1"], .refused(text: nil))

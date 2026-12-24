@@ -202,7 +202,13 @@ final class WatchReviewTests: XCTestCase {
   func testTheReviewIsCompleteWhenTheLastAnswerIsSavedAndNothingIsLeftToAsk() throws {
     let one = [box("b1", "person")]
     XCTAssertTrue(try sent(ready(one)).finishing(results("saved")).isComplete)
-    XCTAssertTrue(try sent(ready(one)).finishing(results("already")).isComplete, "somebody answered first: done too")
+    func already(_ answer: String) throws -> WatchReview {
+      try sent(ready(one)).finishing(results("already", more: #","answered":{"answerId":"\#(answer)"}"#))
+    }
+    XCTAssertTrue(try already("correct").isComplete, "the same answer, sent again after a lost reply")
+    XCTAssertFalse(try already("wrong").isComplete, "somebody else's answer stands: it is there to be read")
+    XCTAssertEqual(try already("wrong").screen, .done(saved: false))
+    XCTAssertFalse(try sent(ready(one)).finishing(results("already")).isComplete, "the hub did not say which")
     XCTAssertFalse(try sent(ready(one)).isComplete, "still on its way")
     for failed in [WatchReview.Reply.unreachable, reply(500), reply(404), results("refused")] {
       XCTAssertFalse(try sent(ready(one)).finishing(failed).isComplete)

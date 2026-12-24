@@ -39,9 +39,6 @@ final class MediaSession {
     ensureLoaded(id)
   }
 
-  /// Nothing is left to show in the pane.
-  func deselect() { selectedID = nil }
-
   /// A tile that is selected and not on disk yet is fetched now; a tile already loading, ready or failed is left to its
   /// own state (a failed one waits for `retry`).
   func ensureLoaded(_ id: String) {

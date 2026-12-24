@@ -200,6 +200,8 @@ public struct MediaTileModel: Equatable {
   /// The tile of the notification's own attachment, when the push listed no media and the attachment is all there is.
   public static let attachmentTileID = "attachment"
   public static let liveTileID = "live"
+  /// The notification's picture without the review's drawings, when the push brought no media at all.
+  public static let pictureTileID = "picture"
 
   /// What the notification's own attachment is as a tile; nil for a kind that is not a file.
   public static func attachmentTileKind(_ kind: AttachmentPolicy.MediaKind) -> MediaTileKind? {
@@ -218,6 +220,9 @@ public struct MediaTileModel: Equatable {
   /// `attachment` is the notification's own attachment when the pane was showing it without a tile (a push with no media
   /// list): the review frame takes the pane, so the attachment gets a tile, where the still would be, and stays one tap
   /// away. A push with a media list already has its tiles and takes none.
+  ///
+  /// The review is never alone: the devices, the content and the questions are under the other pictures, and a review that
+  /// failed is read again from its tile. With nothing else to show, the picture tile stands beside it.
   public func addingReview(attachment: MediaTileKind? = nil) -> MediaTileModel {
     guard !tiles.contains(where: { $0.kind == .review }) else { return self }
     var rest = tiles
@@ -226,6 +231,7 @@ public struct MediaTileModel: Equatable {
       rest.insert(own, at: rest.firstIndex { $0.kind != .live } ?? rest.count)
     }
     let still = rest.first { $0.kind == .still }?.id
+    if rest.isEmpty { rest = [MediaTile(id: MediaTileModel.pictureTileID, kind: .still, item: nil, posterID: nil)] }
     return MediaTileModel(tiles: [MediaTile(id: MediaTileModel.reviewTileID, kind: .review, item: nil, posterID: still)] + rest)
   }
 
@@ -239,10 +245,26 @@ public struct MediaTileModel: Equatable {
     tiles.filter { $0.posterID == id && !($0.kind == .review && reviewReady) }
   }
 
-  /// What the pane shows once the review turned out not to be readable: the usual first picture when the review had the
-  /// pane, else the picture the viewer picked. nil when the notification has no other picture.
-  public func selectionAfterReviewFailed(current: String?) -> String? {
-    current == MediaTileModel.reviewTileID ? usualFirstID : current
+  /// What a step of the review does to the pane.
+  public enum PaneChange: Equatable {
+    /// The picture the viewer picked keeps it.
+    case stay
+    /// The same tile, with the picture that just arrived.
+    case redraw
+    case select(String)
+  }
+
+  /// A review that arrives never takes the pane, one that cannot be read gives it back, and only a tap on the failed tile,
+  /// which reads again, takes it.
+  public func paneChange(on phase: ReviewPhase, selected: String?) -> PaneChange {
+    switch phase {
+    case .absent: return .stay
+    case .loading: return .select(MediaTileModel.reviewTileID)
+    case .ready: return selected == MediaTileModel.reviewTileID || selected == MediaTileModel.pictureTileID ? .redraw : .stay
+    case .failed, .gone, .denied:
+      guard selected == MediaTileModel.reviewTileID, let first = usualFirstID else { return .stay }
+      return .select(first)
+    }
   }
 
   /// Order: live, the still, the GIF, the clip, the audio, then the other stills in hub order.

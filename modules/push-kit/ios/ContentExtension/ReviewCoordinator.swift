@@ -158,6 +158,7 @@ final class ReviewCoordinator {
     case .notSent: return "not-sent"
     case .refused: return "refused"
     case .unavailable: return "unavailable"
+    case .credentialRefused: return "credential-refused"
     }
   }
 }

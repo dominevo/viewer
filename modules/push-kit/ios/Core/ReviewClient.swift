@@ -88,7 +88,8 @@ public enum ReviewClient {
   public static func outcome(from result: Swift.Result<Data, LoadFailure>) -> ReviewSendOutcome {
     switch result {
     case .success(let body): return parseResults(body).map(ReviewSendOutcome.results) ?? .notSent
-    case .failure(.unauthorized), .failure(.gone), .failure(.refused): return .unavailable
+    case .failure(.unauthorized): return .credentialRefused
+    case .failure(.gone), .failure(.refused): return .unavailable
     // Never sent again on its own; the panel says the answers were not saved and stays usable.
     case .failure(.rejected): return .refused
     case .failure(.unavailable): return .notSent

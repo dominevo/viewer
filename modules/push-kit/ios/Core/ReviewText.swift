@@ -3,7 +3,7 @@ import Foundation
 /// The review's words, from the app's locale files through `NativeText`. The hub's own wording (an answer's `text`,
 /// a refusal's `text`) is never passed through here: it is shown as received.
 public enum ReviewText {
-  public enum Label: String { case tile, title, more, send, sending, notSent, retry, saved, already, refused, expired }
+  public enum Label: String { case tile, title, more, send, sending, notSent, retry, saved, already, refused, expired, credentialRefused, notAllowed }
 
   public static func text(_ label: Label, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
     NativeText.text("review.\(label.rawValue)", preferredLanguages: preferredLanguages)
@@ -61,11 +61,18 @@ public enum ReviewText {
     return NativeText.text("review.box", ["name": name, "score": score], preferredLanguages: preferredLanguages)
   }
 
+  /// Why nothing can be sent any more.
+  public static func ended(_ end: ReviewEnd, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    text(end == .expired ? .expired : .credentialRefused, preferredLanguages: preferredLanguages)
+  }
+
   /// The line under a box that was sent: the hub's refusal text as received, else our own word for the status.
   public static func resultLine(_ result: ReviewBoxResult, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
     switch result {
     case .saved: return text(.saved, preferredLanguages: preferredLanguages)
-    case .already(let found): return answeredLine(found, preferredLanguages: preferredLanguages)
+    case .already(let found):
+      guard let words = found?.text else { return text(.already, preferredLanguages: preferredLanguages) }
+      return NativeText.text("review.alreadyAs", ["answer": words], preferredLanguages: preferredLanguages)
     case .refused(let hubText): return hubText ?? text(.refused, preferredLanguages: preferredLanguages)
     }
   }

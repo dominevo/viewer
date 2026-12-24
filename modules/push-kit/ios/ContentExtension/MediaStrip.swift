@@ -9,6 +9,8 @@ final class MediaStrip: UIScrollView {
     case idle, loading, ready, failed
     /// The hub says the media is gone (404/410): the tile says so and a tap does not retry.
     case gone
+    /// The hub refused this device's credential: the tile says so and a tap does not retry.
+    case denied
   }
 
   static let height: CGFloat = 64
@@ -91,6 +93,12 @@ private final class TileView: UIControl {
       picture.contentMode = .center
       picture.tintColor = .label
     }
+    if tile.id == MediaTileModel.pictureTileID {
+      // Until the review brings the picture.
+      picture.image = CatalogIconImage.image(for: "image", side: 24)
+      picture.contentMode = .center
+      picture.tintColor = .secondaryLabel
+    }
     badge.font = .systemFont(ofSize: 10, weight: .bold)
     badge.textColor = .white
     badge.backgroundColor = UIColor.black.withAlphaComponent(0.6)
@@ -115,6 +123,11 @@ private final class TileView: UIControl {
     errorLabel.numberOfLines = 2
     errorLabel.isHidden = true
     errorLabel.isUserInteractionEnabled = false
+    if tile.kind == .review {
+      // "Not available" and "Retry" both fit above the badge, in every language.
+      errorLabel.adjustsFontSizeToFitWidth = true
+      errorLabel.minimumScaleFactor = 0.7
+    }
     addSubview(errorLabel)
     spinner.hidesWhenStopped = true
     spinner.isUserInteractionEnabled = false
@@ -132,23 +145,27 @@ private final class TileView: UIControl {
     errorLabel.frame = bounds.insetBy(dx: 4, dy: 4)
     let size = badge.sizeThatFits(CGSize(width: bounds.width, height: 16))
     badge.frame = CGRect(x: 4, y: bounds.height - 18, width: size.width + 8, height: 14)
+    if tile.kind == .review { errorLabel.frame = CGRect(x: 4, y: 4, width: bounds.width - 8, height: badge.frame.minY - 6) }
   }
 
   func setPicture(_ image: UIImage?) {
     guard tile.kind != .live, tile.kind != .audio else { return }
+    picture.contentMode = .scaleAspectFill
     picture.image = image
   }
 
   func setState(_ state: MediaStrip.TileState) {
     failed = state == .failed
     if state == .loading { spinner.startAnimating() } else { spinner.stopAnimating() }
-    errorLabel.isHidden = state != .failed && state != .gone
     switch state {
     case .failed: errorLabel.text = "\(MediaText.text(.unavailable))\n\(MediaText.text(.retry))"
     case .gone: errorLabel.text = MediaText.text(.gone)
-    default: errorLabel.text = nil
+    case .denied: errorLabel.text = ReviewText.text(.notAllowed)
+    case .idle, .loading, .ready: errorLabel.text = nil
     }
-    picture.alpha = state == .failed || state == .gone ? 0.3 : 1
+    errorLabel.isHidden = errorLabel.text == nil
+    picture.alpha = errorLabel.isHidden ? 1 : 0.3
+    accessibilityValue = errorLabel.text
   }
 
   func setSelected(_ selected: Bool) {

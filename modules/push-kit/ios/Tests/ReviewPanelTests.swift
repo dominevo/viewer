@@ -40,13 +40,13 @@ final class ReviewPhaseTests: XCTestCase {
     XCTAssertEqual(ReviewPhase.atOpen(hasReference: false, hasCredentials: true), .absent)
     XCTAssertEqual(ReviewPhase.atOpen(hasReference: true, hasCredentials: false), .absent)
     XCTAssertFalse(ReviewPhase.absent.hasTile)
-    for phase in [ReviewPhase.loading, .ready, .failed, .gone] { XCTAssertTrue(phase.hasTile) }
+    for phase in [ReviewPhase.loading, .ready, .failed, .gone, .denied] { XCTAssertTrue(phase.hasTile) }
   }
 
   func testAnExpiredReviewIsGoneAndEveryOtherFailureCanBeAskedAgain() {
     XCTAssertEqual(ReviewPhase.after(.gone), .gone)
     XCTAssertFalse(ReviewPhase.gone.canRetry)
-    for failure in [ReviewClient.LoadFailure.unauthorized, .refused("no-access"), .rejected("x"), .unavailable("x")] {
+    for failure in [ReviewClient.LoadFailure.refused("no-access"), .rejected("x"), .unavailable("x")] {
       XCTAssertEqual(ReviewPhase.after(failure), .failed)
     }
     XCTAssertTrue(ReviewPhase.failed.canRetry)
@@ -54,10 +54,15 @@ final class ReviewPhaseTests: XCTestCase {
     XCTAssertFalse(ReviewPhase.ready.canRetry)
   }
 
+  func testARefusedCredentialIsItsOwnOutcomeAndOffersNoRetry() {
+    XCTAssertEqual(ReviewPhase.after(.unauthorized), .denied)
+    XCTAssertFalse(ReviewPhase.denied.canRetry)
+  }
+
   func testOnlyAReviewOnItsWayOrThereCanBeSelected() {
     XCTAssertTrue(ReviewPhase.loading.canBeSelected)
     XCTAssertTrue(ReviewPhase.ready.canBeSelected)
-    for phase in [ReviewPhase.absent, .failed, .gone] { XCTAssertFalse(phase.canBeSelected) }
+    for phase in [ReviewPhase.absent, .failed, .gone, .denied] { XCTAssertFalse(phase.canBeSelected) }
   }
 }
 
@@ -110,6 +115,7 @@ final class ReviewCellsTests: XCTestCase {
     XCTAssertEqual(started.state.finishing(.notSent).sendAction, .retry)
     XCTAssertEqual(started.state.finishing(.refused).sendAction, .retry)
     XCTAssertNil(started.state.finishing(.unavailable).sendAction, "an expired set cannot be sent again")
+    XCTAssertNil(started.state.finishing(.credentialRefused).sendAction, "nor can anything with a refused credential")
     let all = started.state.finishing(.results(["b1", "b2"].map { ReviewResultEntry(boxID: $0, result: .saved) }))
     XCTAssertNil(all.sendAction, "nothing is left to answer")
   }
@@ -131,10 +137,27 @@ final class ReviewCellsTests: XCTestCase {
     }
     XCTAssertFalse(started.fullySaved)
     XCTAssertTrue(after(.saved, .saved))
-    XCTAssertTrue(after(.saved, .already(nil)), "somebody answered first: that is done too")
+    let same = ReviewAnswered(answerID: "wrong"), other = ReviewAnswered(answerID: "correct")
+    XCTAssertTrue(after(.saved, .already(same)), "the same answer stands: a repeat after a lost reply")
+    XCTAssertFalse(after(.saved, .already(other)), "somebody answered otherwise first: this one was not saved")
+    XCTAssertFalse(after(.saved, .already(nil)), "nothing says that the answer standing is this one")
     XCTAssertFalse(after(.saved, .refused(text: nil)))
     XCTAssertFalse(after(.saved, nil), "the hub said nothing of the second one")
-    for outcome in [ReviewSendOutcome.notSent, .refused, .unavailable] { XCTAssertFalse(started.finishing(outcome).fullySaved) }
+    for outcome in [ReviewSendOutcome.notSent, .refused, .unavailable, .credentialRefused] { XCTAssertFalse(started.finishing(outcome).fullySaved) }
+  }
+
+  func testAnAnswerSomebodyElseGaveFirstIsReadableAndLeavesNothingThatCannotSucceed() throws {
+    let started = try XCTUnwrap(state().choosing("wrong").selecting("b1").choosing("correct").beginningSend()).state
+    let after = started.finishing(
+      .results([
+        ReviewResultEntry(boxID: "b1", result: .saved), ReviewResultEntry(boxID: "b2", result: .already(ReviewAnswered(answerID: "correct"))),
+      ]))
+    XCTAssertEqual(
+      after.cells(preferredLanguages: ["en"]).map(\.detail),
+      [ReviewCell.Detail(text: "Saved", tone: .settled), ReviewCell.Detail(text: "Already answered: Correct", tone: .settled)])
+    XCTAssertNil(after.sendAction)
+    XCTAssertNil(after.beginningSend())
+    XCTAssertEqual(after.selecting("b2").choosing("wrong"), after.selecting("b2"))
   }
 
   func testAnUnansweredObjectDoesNotHoldTheNotificationOpen() throws {
@@ -299,6 +322,16 @@ final class ReviewPanelWiringTests: XCTestCase {
     XCTAssertTrue(try code("ContentExtension/ControlGridView.swift").contains("ControlGrid.blockFrame("))
     XCTAssertTrue(try code("ContentExtension/ControlGridView.swift").contains("x: CGFloat(PanelMargins.side), y: top"))
     XCTAssertTrue(try code(controller).contains("controlsPlaceholder = GridPlaceholderView()"))
+  }
+
+  /// The pane follows `paneChange` and nothing else, and a review that starts without a credential says so in the log.
+  func testTheControllerTakesThePaneChangeAndTheSkippedStartFromOnePlace() throws {
+    let code = try code(controller)
+    let moved = try XCTUnwrap(code.components(separatedBy: "private func reviewMoved(").last?.components(separatedBy: "private func ").first)
+    XCTAssertTrue(moved.contains("session.model.paneChange(on: phase, selected: session.selectedID)"))
+    XCTAssertEqual(moved.components(separatedBy: "choose(").count, 2)
+    XCTAssertTrue(moved.contains("case .select(let target): choose(target)"))
+    XCTAssertTrue(code.contains("if let path = reviewPath { review?.start("), "whatever the phase: the start says why it is skipped")
   }
 
   /// A button of the list and the panel's Send end the notification through one function, by the same rule.

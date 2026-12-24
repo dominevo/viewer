@@ -119,7 +119,6 @@ final class ReviewGrantTests: XCTestCase {
     XCTAssertEqual(with.defaultID, "review")
     XCTAssertEqual(with.fetchedAtOpen.map(\.id), ["m0"], "the review tile fetches nothing through the media session")
     XCTAssertEqual(with.addingReview(), with)
-    XCTAssertTrue(MediaTileModel(tiles: []).addingReview().showsStrip == false)
   }
 
   func testTheStillStandsInForTheReviewOnlyUntilItsOwnFrameIsThere() {
@@ -135,12 +134,49 @@ final class ReviewGrantTests: XCTestCase {
     let items = [MediaItem(kind: .video, path: "artifact:b"), MediaItem(kind: .image, path: "artifact:a")]
     let usual = MediaTileModel.build(items: items, hasLive: true)
     let model = usual.addingReview()
-    XCTAssertEqual(model.selectionAfterReviewFailed(current: "review"), usual.defaultID)
-    XCTAssertEqual(model.selectionAfterReviewFailed(current: "review"), "m1")
-    XCTAssertEqual(model.selectionAfterReviewFailed(current: "m0"), "m0", "a picture the viewer picked stays")
-    XCTAssertNil(MediaTileModel(tiles: []).addingReview().selectionAfterReviewFailed(current: "review"), "nothing else to show")
+    for phase in [ReviewPhase.failed, .gone, .denied] {
+      XCTAssertEqual(model.paneChange(on: phase, selected: "review"), .select("m1"))
+      XCTAssertEqual(model.paneChange(on: phase, selected: "m0"), .stay, "a picture the viewer picked stays")
+      XCTAssertEqual(MediaTileModel(tiles: []).addingReview().paneChange(on: phase, selected: "review"), .select("picture"))
+    }
+    XCTAssertEqual(usual.defaultID, "m1")
     let live = MediaTileModel.build(items: [], hasLive: true).addingReview()
-    XCTAssertEqual(live.selectionAfterReviewFailed(current: "review"), "live", "as a push whose only media is live opens today")
+    XCTAssertEqual(live.paneChange(on: .failed, selected: "review"), .select("live"), "as a push whose only media is live opens today")
+  }
+
+  func testAReviewThatArrivesNeverTakesThePaneFromAPictureTheViewerPicked() {
+    let items = [MediaItem(kind: .image, path: "artifact:a"), MediaItem(kind: .video, path: "artifact:b")]
+    let model = MediaTileModel.build(items: items, hasLive: true).addingReview()
+    for other in ["m0", "m1", "live"] { XCTAssertEqual(model.paneChange(on: .ready, selected: other), .stay, other) }
+    XCTAssertEqual(model.paneChange(on: .ready, selected: "review"), .redraw, "its own frame takes the place of the still")
+  }
+
+  func testARetryTakesThePaneAndLosesItAgainToATapMadeWhileItRuns() {
+    let model = MediaTileModel(tiles: []).addingReview(attachment: .still)
+    XCTAssertEqual(model.paneChange(on: .loading, selected: "attachment"), .select("review"), "only a tap reads again")
+    XCTAssertEqual(model.paneChange(on: .ready, selected: "attachment"), .stay)
+    XCTAssertEqual(model.paneChange(on: .absent, selected: "attachment"), .stay)
+  }
+
+  // MARK: a review with nothing beside it
+
+  func testAReviewAloneHasTheNotificationsPictureBesideItSoTheGeneralPanelCanBeReached() {
+    let model = MediaTileModel.build(items: [], hasLive: false).addingReview()
+    XCTAssertEqual(model.tiles.map(\.id), ["review", MediaTileModel.pictureTileID])
+    XCTAssertTrue(model.showsStrip)
+    XCTAssertEqual(model.defaultID, "review")
+    XCTAssertEqual(NotificationPanel.shown(selected: MediaTileModel.pictureTileID), .general)
+    XCTAssertNil(model.tile(id: "review")?.posterID, "there is no picture to borrow yet")
+    XCTAssertEqual(model.fetchedAtOpen, [])
+    XCTAssertEqual(model.paneChange(on: .ready, selected: "picture"), .redraw, "the clean picture takes the placeholder's place")
+    XCTAssertEqual(model.addingReview(), model)
+  }
+
+  func testNoStandInPictureWhereTheNotificationHasATileOrNoReview() {
+    let still = MediaTileModel.build(items: [MediaItem(kind: .image, path: "artifact:a")], hasLive: false)
+    XCTAssertEqual(still.addingReview().tiles.map(\.id), ["review", "m0"])
+    XCTAssertEqual(MediaTileModel(tiles: []).addingReview(attachment: .still).tiles.map(\.id), ["review", "attachment"])
+    XCTAssertEqual(MediaTileModel.build(items: [], hasLive: false).tiles, [])
   }
 
   func testTheReviewTileHasNoPosterWithoutAStill() {
@@ -189,8 +225,8 @@ final class ReviewGrantTests: XCTestCase {
   func testAPushWithAMediaListTakesNoAttachmentTile() {
     let listed = MediaTileModel.build(items: [MediaItem(kind: .image, path: "artifact:a")], hasLive: true)
     XCTAssertEqual(listed.addingReview(attachment: .still).tiles.map(\.id), ["review", "live", "m0"], "the attachment is the still's own file")
-    XCTAssertEqual(MediaTileModel(tiles: []).addingReview(attachment: nil).tiles.map(\.id), ["review"])
-    XCTAssertEqual(MediaTileModel(tiles: []).addingReview(attachment: .live).tiles.map(\.id), ["review"])
+    XCTAssertEqual(MediaTileModel(tiles: []).addingReview(attachment: nil).tiles.map(\.id), ["review", "picture"])
+    XCTAssertEqual(MediaTileModel(tiles: []).addingReview(attachment: .live).tiles.map(\.id), ["review", "picture"])
   }
 
   func testEveryFileKindOfAnAttachmentHasItsTile() {
