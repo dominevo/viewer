@@ -102,6 +102,8 @@ export interface DeviceRowProps {
   readonly badges?: readonly string[]
   /** One line (a list of one column) rather than two levels. */
   readonly compact?: boolean
+  /** This person wants no command on the row: it says the state and opens the device. */
+  readonly noControls?: boolean
   /** What the row is wide, as its list measured it. */
   readonly width: number
   /** Opens a media player's remote in place; absent = no remote button. */
@@ -134,6 +136,7 @@ export const DeviceRow = memo(function DeviceRow({
   customIcon = null,
   badges = [],
   compact = false,
+  noControls = false,
   width,
   onOpenRemote,
   openLabel,
@@ -141,10 +144,11 @@ export const DeviceRow = memo(function DeviceRow({
 }: DeviceRowProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
-  const view = resolveRow(row.spec, row.data, name, onOpenRemote === undefined ? null : t('v2.accessories.remote'))
+  const resolved = resolveRow(row.spec, row.data, name, onOpenRemote === undefined ? null : t('v2.accessories.remote'))
+  const view: RowView = noControls ? { ...resolved, actions: [], stepper: null } : resolved
   const offline = isDeviceOffline(online)
   const arm = useListArm()
-  const runner = useRowRunner(deviceId, row.data.tile)
+  const runner = useRowRunner(deviceId, row.data.tile, row)
   const failure = useFor(runner.error, TILE_FAILED_MS)
   const { widths, column, measure, measureColumn } = useRowWidths()
 

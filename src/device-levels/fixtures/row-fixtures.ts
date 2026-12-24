@@ -219,6 +219,8 @@ export interface LevelsClientCalls {
   /** The whole input of each getDeviceDesigns call, in order. */
   readonly designInputs: unknown[];
   readonly tiles: number[][];
+  /** The whole input of each getTiles call, in order. */
+  readonly tileInputs: unknown[];
   readonly runs: unknown[];
   readonly controls: unknown[];
 }
@@ -237,7 +239,7 @@ export interface LevelsClientOptions {
   /** What one getDeviceDesigns call does, by its input: answer (default), reject, or never answer. */
   readonly designsFor?: (input: unknown) => "ok" | "reject" | "hang";
   /** A getTiles call for these ids rejects. */
-  readonly tilesRejectFor?: (ids: readonly number[]) => boolean;
+  readonly tilesRejectFor?: (ids: readonly number[], input: unknown) => boolean;
   /** What readValues does: answer (default), never answer, or reject. */
   readonly readings?: "ok" | "hang" | "reject";
   /** What run / runControl answer. `refused` is the hub's `stale`, `denied` its `no-access`. */
@@ -270,7 +272,7 @@ export function levelsClient(options: LevelsClientOptions = {}): { readonly clie
   const designs = options.designs ?? FIXTURE_DESIGNS;
   const tiles = options.tiles ?? FIXTURE_TILES;
   const failed = options.failed ?? [];
-  const calls: LevelsClientCalls = { designs: [], designInputs: [], tiles: [], runs: [], controls: [] };
+  const calls: LevelsClientCalls = { designs: [], designInputs: [], tiles: [], tileInputs: [], runs: [], controls: [] };
   const client: Record<string, unknown> = {
     deviceTiles: {
       getDeviceDesigns: {
@@ -298,7 +300,8 @@ export function levelsClient(options: LevelsClientOptions = {}): { readonly clie
         query: async (input: unknown) => {
           const ids = idsOf(input);
           calls.tiles.push(ids);
-          if (options.tilesRejectFor?.(ids) === true) throw new Error("hub down");
+          calls.tileInputs.push(input);
+          if (options.tilesRejectFor?.(ids, input) === true) throw new Error("hub down");
           return { unchanged: false, tiles: ids.map((id) => tiles[id] ?? null), revision: "r" };
         },
       },

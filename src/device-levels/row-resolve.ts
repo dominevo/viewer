@@ -25,6 +25,7 @@ import {
 const SEPARATOR = ' · '
 const SECONDARY_PREFIX = 'tile.secondary.'
 const STATE_TEXT_BIND = 'tile.stateText'
+const TILE_VALUE_BIND = 'tile.value'
 /** What a value the tile does not carry is drawn as. */
 const PLACEHOLDER = '\u2014'
 
@@ -53,7 +54,7 @@ function secondaryNumber(tile: DeviceTile, bind: string): number | null {
 function stateText(data: LevelRowData, bind: string, unit: string | null): string | null {
   const { tile } = data
   if (bind === STATE_TEXT_BIND) return tile.stateText.text
-  if (bind === 'tile.value') return tile.value?.text ?? null
+  if (bind === TILE_VALUE_BIND) return tile.value?.text ?? null
   if (bind.startsWith(SECONDARY_PREFIX)) {
     const value = secondaryNumber(tile, bind)
     return value === null ? null : numberText(value, unit ?? '')
@@ -72,6 +73,17 @@ function stateParts(spec: RowSpec, data: LevelRowData): readonly StatePart[] {
     out.push({ text, priority: part.priority, kind: part.kind })
   }
   return out
+}
+
+/**
+ * A chosen value on a device whose headline is its state (planning#1543): the hub sends it as `tile.value` and its Row
+ * design has no slot for it, so it is said right after the state and never dropped, being what somebody asked for.
+ */
+function withChosenValue(spec: RowSpec, tile: DeviceTile): RowSpec {
+  if (spec.valueBind !== null || tile.value === null || spec.state.some((part) => part.bind === TILE_VALUE_BIND)) return spec
+  const at = spec.state.findIndex((part) => part.bind === STATE_TEXT_BIND) + 1
+  const chosen = { bind: TILE_VALUE_BIND, kind: 'value' as const, unit: null, priority: 0, gates: [] }
+  return { ...spec, state: [...spec.state.slice(0, at), chosen, ...spec.state.slice(at)] }
 }
 
 /** The control id a command key names: `primary.cover.open` -> `cover.open`, `row.<id>` -> `<id>`. */
@@ -240,7 +252,7 @@ export function resolveRow(spec: RowSpec, data: LevelRowData, name: string | nul
   // With no known state the row says so and nothing else: a last level or a headline beside it would read as a state.
   const unknown = units !== null && tile.state === 'unknown'
   const value = spec.valueBind === null || unknown ? null : stateText(data, spec.valueBind, null)
-  const strip = unknown ? { ...spec, state: spec.state.filter((part) => part.bind === STATE_TEXT_BIND) } : spec
+  const strip = unknown ? { ...spec, state: spec.state.filter((part) => part.bind === STATE_TEXT_BIND) } : withChosenValue(spec, tile)
   const { actions, stepper } = units ?? design
   return {
     iconKey: tile.icon,

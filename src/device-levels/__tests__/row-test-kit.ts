@@ -9,6 +9,7 @@ import { DeviceRowList, type LevelListItem } from '../DeviceRowList.js'
 import { BLIND_ID, DOOR_ID, HALL_ID, KITCHEN_ID, levelsClient, type LevelsClientOptions } from '../fixtures/row-fixtures.js'
 import type { RemoteTarget } from '../row-types.js'
 import { LevelsFixtureHub } from '../level-client.js'
+import type { OwnChoices } from '../stand-in.js'
 import { useLevelData } from '../use-level-data.js'
 
 const NAMES: Readonly<Record<number, string>> = {
@@ -28,10 +29,12 @@ interface HarnessProps {
   readonly items: readonly LevelListItem[]
   /** The host may open a device's remote; absent = this person may not. */
   readonly onOpenRemote?: (target: RemoteTarget) => void
+  /** The person's own choices. */
+  readonly choices?: OwnChoices
 }
 
-function Harness({ items, onOpenRemote }: HarnessProps): React.JSX.Element {
-  const data = useLevelData(items.map((i) => i.deviceId))
+function Harness({ items, onOpenRemote, choices }: HarnessProps): React.JSX.Element {
+  const data = useLevelData(items.map((i) => i.deviceId), choices)
   return h(DeviceRowList, {
     items,
     data,
@@ -40,16 +43,16 @@ function Harness({ items, onOpenRemote }: HarnessProps): React.JSX.Element {
   })
 }
 
-function tree(hub: ReturnType<typeof levelsClient>, queries: QueryClient, items: readonly LevelListItem[], onOpenRemote?: HarnessProps['onOpenRemote']): React.ReactElement {
+function tree(hub: ReturnType<typeof levelsClient>, queries: QueryClient, items: readonly LevelListItem[], onOpenRemote?: HarnessProps['onOpenRemote'], choices?: OwnChoices): React.ReactElement {
   return h(
     QueryClientProvider,
     { client: queries },
-    h(LevelsFixtureHub.Provider, { value: hub.client }, h(ThemeProvider, null, h(Harness, { items, onOpenRemote }))),
+    h(LevelsFixtureHub.Provider, { value: hub.client }, h(ThemeProvider, null, h(Harness, { items, onOpenRemote, choices }))),
   )
 }
 
 export type Mounted = ReturnType<typeof levelsClient> & {
-  readonly update: (items: readonly LevelListItem[]) => void
+  readonly update: (items: readonly LevelListItem[], choices?: OwnChoices) => void
   /** Reads the hub again, as its next poll would. */
   readonly refresh: () => Promise<void>
 }
@@ -60,14 +63,14 @@ export const WIDE_LIST = 808
 export const PHONE_LIST = 358
 
 /** Mounts the list and delivers its width (jsdom runs no layout); `null` leaves it unmeasured. */
-export function mount(items: readonly LevelListItem[], options: LevelsClientOptions = {}, listWidth: number | null = WIDE_LIST, onOpenRemote?: HarnessProps['onOpenRemote']): Mounted {
+export function mount(items: readonly LevelListItem[], options: LevelsClientOptions = {}, listWidth: number | null = WIDE_LIST, onOpenRemote?: HarnessProps['onOpenRemote'], choices?: OwnChoices): Mounted {
   const hub = levelsClient(options)
   const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const view = render(tree(hub, queries, items, onOpenRemote))
+  const view = render(tree(hub, queries, items, onOpenRemote, choices))
   if (listWidth !== null) deliverLayoutTo(screen.getByTestId('device-row-list'), { width: listWidth, height: 300 })
   return {
     ...hub,
-    update: (next) => view.rerender(tree(hub, queries, next, onOpenRemote)),
+    update: (next, nextChoices) => view.rerender(tree(hub, queries, next, onOpenRemote, nextChoices)),
     refresh: () => act(() => queries.invalidateQueries()),
   }
 }

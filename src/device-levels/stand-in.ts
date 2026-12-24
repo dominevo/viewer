@@ -5,8 +5,11 @@
  *
  * The design of such a row is the CHILD's, read with the container's choice, so it is asked by the child's id. The
  * hub's answer is keyed by device id: a device asked for itself and as someone's stand-in goes in separate calls.
+ *
+ * A person's own choice (planning#1543) goes with the ROW, and its entry is keyed by the id the call asks for: the
+ * container for its tile, the child for its design.
  */
-import type { DeviceTile } from '@dominevo/types/client'
+import type { DeviceTile, TileChoice } from '@dominevo/types/client'
 
 /** What a row asks the hub's designs for: the device whose design it draws, and the container it stands in for. */
 export interface StandIn {
@@ -79,6 +82,37 @@ export function designRounds(
 export function choiceMapOf(asks: readonly DesignAsk[]): Readonly<Record<string, number>> | undefined {
   const entries = asks.flatMap((ask) => (ask.choiceFrom === undefined ? [] : [[String(ask.device), ask.choiceFrom] as const]))
   return entries.length === 0 ? undefined : Object.fromEntries(entries)
+}
+
+/** The person's own choices, by the row they belong to. */
+export type OwnChoices = ReadonlyMap<number, TileChoice>
+
+export const NO_CHOICES: OwnChoices = new Map()
+
+export interface ChoiceEntry {
+  readonly deviceId: number
+  readonly choice: TileChoice
+}
+
+export interface ChoicesField {
+  readonly choices?: ChoiceEntry[]
+}
+
+/** The `choices` of one call, each keyed by the device it asks for; no key at all when none of its rows has one. */
+export function choicesField(asks: readonly DesignAsk[], own: OwnChoices): ChoicesField {
+  const choices = asks.flatMap((ask) => {
+    const choice = own.get(ask.pick)
+    return choice === undefined ? [] : [{ deviceId: ask.device, choice }]
+  })
+  return choices.length === 0 ? {} : { choices }
+}
+
+/** A stable key of the choices of these rows, for the reads: any change of a choice is another read. */
+export function choicesKey(ids: readonly number[], own: OwnChoices): readonly (readonly unknown[])[] {
+  return ids.flatMap((id) => {
+    const choice = own.get(id)
+    return choice === undefined ? [] : [[id, choice.primaryValue ?? null, choice.primaryControl ?? null, choice.secondaryControls ?? null]]
+  })
 }
 
 /** A stable key of the stand-ins, for the designs query: it moves only when a row's stand-in does. */

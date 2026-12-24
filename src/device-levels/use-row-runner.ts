@@ -2,12 +2,13 @@
  * What a Row's buttons send: `deviceTiles.run` (a tile action or a stepper's value) and `deviceTiles.runControl`
  * (a control of the device's detail), as the caller. Pending and the failure text are the row's; after a send the
  * tiles are read back (not assumed), and a device still moving is read again shortly. A tile that stands in for a
- * container hands its `choiceFrom` back on both (planning#1420); a `stale` refusal reads the design again too.
+ * container hands its `choiceFrom` back on both (planning#1420), and a row read under the person's own choice hands
+ * that choice back (planning#1543), so the hub runs what the row drew; a `stale` refusal reads the design again too.
  */
 import { useCallback, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import type { DeviceTile } from '@dominevo/types/client'
+import type { DeviceTile, TileChoice } from '@dominevo/types/client'
 
 import { capMutateOrThrow } from '../data/cap-query.js'
 import { ncErrorKey } from '../data/nc-errors.js'
@@ -37,7 +38,17 @@ function unlockedOf(tile: DeviceTile): { readonly unlocked?: true } {
   return tile.guarded ? { unlocked: true } : {}
 }
 
-export function useRowRunner(deviceId: number, tile: DeviceTile): RowRunner {
+/** The person's own choices the row was drawn under; empty when there are none. */
+export interface RowChoices {
+  /** The tile's, for its actions. */
+  readonly choice?: TileChoice
+  /** The design's, for its controls. */
+  readonly designChoice?: TileChoice
+}
+
+const choiceField = (choice: TileChoice | undefined): { readonly choice?: TileChoice } => (choice === undefined ? {} : { choice })
+
+export function useRowRunner(deviceId: number, tile: DeviceTile, { choice, designChoice }: RowChoices = {}): RowRunner {
   const { client } = useLevelClient()
   const { t, i18n } = useTranslation()
   const queryClient = useQueryClient()
@@ -70,6 +81,7 @@ export function useRowRunner(deviceId: number, tile: DeviceTile): RowRunner {
                 ...(value !== undefined ? { value } : {}),
                 ...unlockedOf(tile),
                 ...choiceOf(tile),
+                ...choiceField(choice),
                 locale,
               })
             : await capMutateOrThrow(client, 'deviceTiles', 'runControl', {
@@ -79,6 +91,7 @@ export function useRowRunner(deviceId: number, tile: DeviceTile): RowRunner {
                 ...(value !== undefined ? { value } : {}),
                 ...unlockedOf(tile),
                 ...choiceOf(tile),
+                ...choiceField(designChoice),
                 locale,
               })
         if (result.status === 'refused') {
@@ -101,7 +114,7 @@ export function useRowRunner(deviceId: number, tile: DeviceTile): RowRunner {
         await reread()
       }
     },
-    [client, deviceId, locale, queryClient, reread, t, tile],
+    [choice, client, designChoice, deviceId, locale, queryClient, reread, t, tile],
   )
   return { pending, error, send }
 }

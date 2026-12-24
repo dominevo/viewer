@@ -25,6 +25,8 @@ export interface LevelListItem {
   readonly online: boolean
   readonly customIcon?: string | null
   readonly badges?: readonly string[]
+  /** This person wants no command on the row. */
+  readonly noControls?: boolean
   readonly openLabel: string
   readonly onOpen: () => void
 }
@@ -91,6 +93,7 @@ export function DeviceRowList({ items, data, renderFallback, widthMemory, onOpen
                   row={row}
                   customIcon={item.customIcon ?? null}
                   badges={item.badges}
+                  noControls={item.noControls}
                   compact={density === 'compact'}
                   width={cellWidth}
                   onOpenRemote={onOpenRemote}

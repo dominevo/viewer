@@ -40,6 +40,8 @@ export interface AccessoryRowProps {
   readonly model?: HeroRowModel | null
   /** An icon the operator picked on this phone, if any. */
   readonly customIcon?: string | null
+  /** This person wants no command on the row. */
+  readonly noControls?: boolean
 }
 
 const ICON_SIZE = 18
@@ -49,6 +51,7 @@ export const AccessoryRow = memo(function AccessoryRow({
   onOpenDetails,
   model,
   customIcon = null,
+  noControls = false,
 }: AccessoryRowProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
@@ -69,6 +72,21 @@ export const AccessoryRow = memo(function AccessoryRow({
     .join(' · ')
 
   const openDetail = (): void => openAccessory(row, router, onOpenDetails)
+
+  if (model != null && noControls) {
+    return (
+      <HeroRowBody
+        deviceId={row.device.id}
+        name={row.label}
+        online={row.device.online}
+        model={{ ...model, primary: null, extras: undefined }}
+        customIcon={customIcon}
+        caption={captionText}
+        openLabel={t('v2.deviceDetail.openFor', vars)}
+        onOpen={openDetail}
+      />
+    )
+  }
 
   if (model != null) {
     return (
@@ -125,9 +143,11 @@ export const AccessoryRow = memo(function AccessoryRow({
           ) : null}
         </View>
       </Pressable>
-      <View style={styles.control}>
-        <AccessoryControl device={row.device} />
-      </View>
+      {noControls ? null : (
+        <View style={styles.control}>
+          <AccessoryControl device={row.device} />
+        </View>
+      )}
       <Pressable
         onPress={() => {
           hapticTap()

@@ -7,11 +7,15 @@
  * present row, and `pending` is a placeholder, so a row is never drawn old-then-new. What the client already holds
  * for a device survives a change of the id list, so only a newly added device waits. A reading still pending or
  * failed is `null` in `LevelRowData.values` (unknown), never an empty map (no readings).
+ *
+ * A person's own choices (planning#1543) go with both reads and are part of their keys. While the read under a new
+ * choice is on its way (or fails, and is tried again) the row keeps what it had; each held tile and design says which
+ * choice it was read under, and that one is what its commands are sent with.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { WIDGET_RENDERER_VERSION, type DeviceTile } from '@dominevo/types/client'
+import { WIDGET_RENDERER_VERSION, type DeviceTile, type TileChoice } from '@dominevo/types/client'
 
 import { capQuery } from '../data/cap-query.js'
 import type { CapInput, CapOutput } from '../data/cap-types.js'
@@ -24,7 +28,19 @@ import {
 import { LEVEL_RETRY } from './level-retry.js'
 import { parseRowDesign, type RowSpec } from './row-spec.js'
 import { losesCommands } from './row-units.js'
-import { choiceMapOf, designDeviceOf, designRounds, standInsKey, standInsOf, type DesignAsk, type StandIn } from './stand-in.js'
+import {
+  choiceMapOf,
+  choicesField,
+  choicesKey,
+  designDeviceOf,
+  designRounds,
+  NO_CHOICES,
+  standInsKey,
+  standInsOf,
+  type DesignAsk,
+  type OwnChoices,
+  type StandIn,
+} from './stand-in.js'
 import type { LevelRowData, ReadValueResult } from './row-types.js'
 
 type DesignsAnswer = CapOutput<'deviceTiles', 'getDeviceDesigns'>
@@ -42,6 +58,14 @@ const FAILED_REFETCH_MS = 30_000
 interface DesignSlot {
   readonly entry: DesignEntry | null
   readonly device: number
+  /** The person's own choice it was read under. */
+  readonly choice?: TileChoice
+}
+
+/** A row's tile and the person's own choice it was read under. */
+interface TileSlot {
+  readonly tile: DeviceTile
+  readonly choice?: TileChoice
 }
 
 interface Held<T> {
@@ -56,6 +80,10 @@ export type RowState = 'pending' | 'ready' | 'legacy'
 export interface LevelRow {
   readonly data: LevelRowData
   readonly spec: RowSpec
+  /** The person's own choice the tile was read under: a command of the tile is sent with it. */
+  readonly choice?: TileChoice
+  /** The one the design was read under: a control of the design is sent with it. */
+  readonly designChoice?: TileChoice
 }
 
 export interface LevelData {
@@ -88,6 +116,7 @@ function mergeDesigns(
   previous: ReadonlyMap<number, DesignSlot> | undefined,
   chunks: readonly (readonly DesignAsk[])[],
   answers: readonly (DesignsAnswer | null)[],
+  own: OwnChoices,
 ): Held<DesignSlot> {
   const next = new Map<number, DesignSlot>()
   let partial = false
@@ -102,9 +131,13 @@ function mergeDesigns(
     for (const ask of chunk) {
       const entry = fresh.get(ask.device)
       const held = previous?.get(ask.pick)
-      if (entry !== undefined) next.set(ask.pick, { entry, device: ask.device })
+      const unchanged = answer?.designs.some((d) => d.unchanged && d.deviceId === ask.device) === true
+      const choice = own.get(ask.pick)
+      if (entry !== undefined) next.set(ask.pick, { entry, device: ask.device, choice })
       else if (answer !== null && answer.unavailable.includes(ask.device)) next.set(ask.pick, { entry: null, device: ask.device })
-      else next.set(ask.pick, { entry: held !== undefined && held.device === ask.device ? held.entry : null, device: ask.device })
+      else if (held === undefined || held.device !== ask.device) next.set(ask.pick, { entry: null, device: ask.device })
+      // The hub says it is the same design under this choice too; a design merely kept keeps the choice it was read under.
+      else next.set(ask.pick, unchanged ? { ...held, choice } : held)
     }
   })
   return { byId: next, partial }
@@ -112,6 +145,15 @@ function mergeDesigns(
 
 function refetchIn(partial: boolean | undefined, failed: boolean): number {
   return partial === true || failed ? FAILED_REFETCH_MS : RECONCILE_MS
+}
+
+/** The answer now, else the last one there was. */
+function useLastAnswer<T>(answered: ReadonlyMap<number, T> | undefined): ReadonlyMap<number, T> | undefined {
+  const [last, setLast] = useState<ReadonlyMap<number, T> | undefined>(undefined)
+  useEffect(() => {
+    if (answered !== undefined) setLast(answered)
+  }, [answered])
+  return answered ?? last
 }
 
 interface DesignsHeld {
@@ -122,13 +164,13 @@ interface DesignsHeld {
   readonly errored: boolean
 }
 
-function useDesigns(ids: readonly number[], standIns: ReadonlyMap<number, StandIn>): DesignsHeld {
+function useDesigns(ids: readonly number[], standIns: ReadonlyMap<number, StandIn>, own: OwnChoices): DesignsHeld {
   const { client, connected } = useLevelClient()
   const { i18n } = useTranslation()
   const locale = heroLocale(i18n.language)
   const heldRef = useRef<ReadonlyMap<number, DesignSlot> | undefined>(undefined)
   const query = useQuery<Held<DesignSlot>>({
-    queryKey: [...LEVEL_DESIGNS_ROOT, locale, ids, standInsKey(standIns)],
+    queryKey: [...LEVEL_DESIGNS_ROOT, locale, ids, standInsKey(standIns), choicesKey(ids, own)],
     enabled: connected && ids.length > 0,
     staleTime: RECONCILE_MS,
     refetchInterval: (q) => refetchIn(q.state.data?.partial, q.state.status === 'error'),
@@ -149,6 +191,7 @@ function useDesigns(ids: readonly number[], standIns: ReadonlyMap<number, StandI
               deviceIds: chunk.map((ask) => ask.device),
               known: knownVersions(previous, chunk),
               ...(choiceFrom === undefined ? {} : { choiceFrom }),
+              ...choicesField(chunk, own),
               locale,
             },
             { rethrow: true },
@@ -158,30 +201,25 @@ function useDesigns(ids: readonly number[], standIns: ReadonlyMap<number, StandI
       const answers = settled.map((s) => (s.status === 'fulfilled' ? s.value : null))
       if (answers.every((a) => a === null)) throw new Error('device designs are not available')
       if (answers.some((a) => a === null)) log.warn('device-levels', 'a getDeviceDesigns chunk failed; its rows keep what they had')
-      return mergeDesigns(previous, chunks, answers)
+      return mergeDesigns(previous, chunks, answers, own)
     },
   })
   // The key changes when a stand-in appears or moves. A read that then fails outright has no data under the new key:
   // the last answer stays held, so the rows it covered keep their design (each slot says which device it was read for).
-  const [last, setLast] = useState<ReadonlyMap<number, DesignSlot> | undefined>(undefined)
-  const answered = query.data?.byId
-  useEffect(() => {
-    if (answered !== undefined) setLast(answered)
-  }, [answered])
-  const held = answered ?? last
+  const held = useLastAnswer(query.data?.byId)
   useEffect(() => {
     heldRef.current = held
   }, [held])
   return { held, failed: query.isError && held === undefined, errored: query.isError }
 }
 
-function useTiles(ids: readonly number[]): { readonly held: ReadonlyMap<number, DeviceTile> | undefined; readonly failed: boolean } {
+function useTiles(ids: readonly number[], own: OwnChoices): { readonly held: ReadonlyMap<number, TileSlot> | undefined; readonly failed: boolean } {
   const { client, connected } = useLevelClient()
   const { i18n } = useTranslation()
   const locale = heroLocale(i18n.language)
-  const heldRef = useRef<ReadonlyMap<number, DeviceTile> | undefined>(undefined)
-  const query = useQuery<Held<DeviceTile>>({
-    queryKey: [...LEVEL_TILES_ROOT, 'tiles', locale, ids],
+  const heldRef = useRef<ReadonlyMap<number, TileSlot> | undefined>(undefined)
+  const query = useQuery<Held<TileSlot>>({
+    queryKey: [...LEVEL_TILES_ROOT, 'tiles', locale, ids, choicesKey(ids, own)],
     enabled: connected && ids.length > 0,
     staleTime: RECONCILE_MS,
     refetchInterval: (q) => refetchIn(q.state.data?.partial, q.state.status === 'error'),
@@ -192,9 +230,12 @@ function useTiles(ids: readonly number[]): { readonly held: ReadonlyMap<number, 
       const previous = heldRef.current
       const chunks = chunked(ids, TILES_BATCH_MAX)
       const settled = await Promise.allSettled(
-        chunks.map((chunk) => capQuery(client, 'deviceTiles', 'getTiles', { deviceIds: chunk, locale }, { rethrow: true })),
+        chunks.map((chunk) => {
+          const asks = chunk.map((id) => ({ pick: id, device: id }))
+          return capQuery(client, 'deviceTiles', 'getTiles', { deviceIds: chunk, ...choicesField(asks, own), locale }, { rethrow: true })
+        }),
       )
-      const out = new Map<number, DeviceTile>()
+      const out = new Map<number, TileSlot>()
       let partial = false
       settled.forEach((result, index) => {
         const chunk = chunks[index] ?? []
@@ -203,14 +244,14 @@ function useTiles(ids: readonly number[]): { readonly held: ReadonlyMap<number, 
           // A failed chunk keeps what the client held for its ids; the other chunks are not blanked.
           partial = true
           for (const id of chunk) {
-            const tile = previous?.get(id)
-            if (tile !== undefined) out.set(id, tile)
+            const slot = previous?.get(id)
+            if (slot !== undefined) out.set(id, slot)
           }
           return
         }
         chunk.forEach((id, i) => {
           const tile = answer.tiles[i]
-          if (tile !== undefined && tile !== null) out.set(id, tile)
+          if (tile !== undefined && tile !== null) out.set(id, { tile, choice: own.get(id) })
         })
       })
       if (settled.every((r) => r.status === 'rejected')) throw new Error('device tiles are not available')
@@ -218,11 +259,12 @@ function useTiles(ids: readonly number[]): { readonly held: ReadonlyMap<number, 
       return { byId: out, partial }
     },
   })
-  const held = query.data?.byId
+  // As for the designs: a read that fails outright under a new choice leaves the rows what they had.
+  const held = useLastAnswer(query.data?.byId)
   useEffect(() => {
     heldRef.current = held
   }, [held])
-  return { held, failed: query.isError && query.data === undefined }
+  return { held, failed: query.isError && held === undefined }
 }
 
 interface Wanted {
@@ -277,13 +319,18 @@ function useValues(wanted: readonly Wanted[]): Readings | undefined {
 
 const NO_READINGS: ReadonlyMap<string, ReadValueResult | null> = new Map()
 
-export function useLevelData(deviceIds: readonly number[]): LevelData {
+function tilesOf(slots: ReadonlyMap<number, TileSlot> | undefined): ReadonlyMap<number, DeviceTile> | undefined {
+  return slots === undefined ? undefined : new Map([...slots].map(([id, slot]) => [id, slot.tile]))
+}
+
+/** `choices`: the person's own, by row. A caller with none sends the hub exactly what it always sent. */
+export function useLevelData(deviceIds: readonly number[], choices: OwnChoices = NO_CHOICES): LevelData {
   const ids = useMemo(() => idsKey(deviceIds), [deviceIds])
   const { connected } = useLevelClient()
   // The tiles say which rows stand in for a container; the design of such a row is read for its child.
-  const tiles = useTiles(ids)
-  const standIns = useMemo(() => standInsOf(tiles.held), [tiles.held])
-  const designs = useDesigns(ids, standIns)
+  const tiles = useTiles(ids, choices)
+  const standIns = useMemo(() => standInsOf(tilesOf(tiles.held)), [tiles.held])
+  const designs = useDesigns(ids, standIns, choices)
   const specs = useMemo(() => {
     const out = new Map<number, { readonly entry: DesignEntry; readonly spec: RowSpec }>()
     designs.held?.forEach((slot, id) => {
@@ -308,7 +355,7 @@ export function useLevelData(deviceIds: readonly number[]): LevelData {
       // read failed there is nothing to wait for: the present row, never another device's design.
       if (slot === undefined || slot.device !== designDeviceOf(deviceId, standIns)) return designs.errored ? 'legacy' : 'pending'
       if (slot.entry === null || !specs.has(deviceId)) return 'legacy'
-      const tile = tiles.held?.get(deviceId)
+      const tile = tiles.held?.get(deviceId)?.tile
       // Commands stay available when the state is unknown (planning#1465): the Row draws the ones the hub sends for it
       // (planning#1540), and where it sends none the present row keeps them.
       if (tile !== undefined) return losesCommands(tile) ? 'legacy' : 'ready'
@@ -318,15 +365,17 @@ export function useLevelData(deviceIds: readonly number[]): LevelData {
       stateOf,
       rowOf: (deviceId: number): LevelRow | null => {
         const held = specs.get(deviceId)
-        const tile = tiles.held?.get(deviceId)
-        if (held === undefined || tile === undefined || designs.failed) return null
+        const slot = tiles.held?.get(deviceId)
+        if (held === undefined || slot === undefined || designs.failed) return null
         return {
           spec: held.spec,
+          choice: slot.choice,
+          designChoice: designs.held?.get(deviceId)?.choice,
           data: {
             design: held.entry.design,
             commands: held.entry.commands,
             controls: held.entry.controls,
-            tile,
+            tile: slot.tile,
             values: wantedIds.has(deviceId) ? (values?.get(deviceId) ?? null) : NO_READINGS,
           },
         }
