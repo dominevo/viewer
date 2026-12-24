@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error plain .mjs script
-import { parityProblems, swiftString } from '../generate-native-strings.mjs'
+import { nativeStrings, parityProblems, swiftString } from '../generate-native-strings.mjs'
 
 describe('the native strings generator', () => {
   it('escapes backslash, quote and every control character in a Swift literal', () => {
@@ -8,6 +8,12 @@ describe('the native strings generator', () => {
     expect(swiftString('l1\nl2\r\tx')).toBe('"l1\\nl2\\r\\tx"')
     expect(swiftString('\u0000\u001b\u007f')).toBe('"\\u{0}\\u{1B}\\u{7F}"')
     expect(swiftString('Non più · è')).toBe('"Non più · è"')
+  })
+
+  it('carries the class names of the app beside the native words', () => {
+    const table = nativeStrings({ native: { watch: { a: 'x' } }, eventKind: { person: 'Persona' }, other: { b: 'y' } })
+    expect([...table]).toEqual([['watch.a', 'x'], ['eventKind.person', 'Persona']])
+    expect(() => nativeStrings({ native: { a: 'x' } })).toThrow(/eventKind/)
   })
 
   it('reports a key or placeholder one language lacks', () => {

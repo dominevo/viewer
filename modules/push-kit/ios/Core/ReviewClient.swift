@@ -65,15 +65,41 @@ public enum ReviewClient {
     return request
   }
 
-  private static func failure(_ response: LiveGrant.Response, credentials: ApiCredentials, handler: CredentialRefusedHandler?)
-    -> LoadFailure
-  {
+  // MARK: reading an answer
+
+  /// The body of a 200, or why there is none. Pure: a caller with a transport of its own (the watch's hub client, which
+  /// owns the credential) reads its answers through here, so both devices judge a status the same way.
+  public static func body(of response: LiveGrant.Response) -> Swift.Result<Data, LoadFailure> {
+    guard response.status == 200 else { return .failure(failure(response)) }
+    return response.overCap ? .failure(.unavailable("too-large")) : .success(response.body)
+  }
+
+  /// A body that does not read as a usable set of version 1 is `unavailable("bad-body")`.
+  public static func set(from result: Swift.Result<Data, LoadFailure>, reference: String) -> Swift.Result<ReviewSet, LoadFailure> {
+    result.flatMap { body in
+      ReviewSetDecoder.decode(body, reference: reference).map { .success($0) } ?? .failure(.unavailable("bad-body"))
+    }
+  }
+
+  public static func frame(from result: Swift.Result<Data, LoadFailure>) -> Swift.Result<Data, LoadFailure> {
+    result.flatMap { $0.isEmpty || $0.count > maxFrameBytes ? .failure(.unavailable("bad-body")) : .success($0) }
+  }
+
+  public static func outcome(from result: Swift.Result<Data, LoadFailure>) -> ReviewSendOutcome {
+    switch result {
+    case .success(let body): return parseResults(body).map(ReviewSendOutcome.results) ?? .notSent
+    case .failure(.unauthorized), .failure(.gone), .failure(.refused): return .unavailable
+    // Never sent again on its own; the bar says the answers were not saved and stays usable.
+    case .failure(.rejected): return .refused
+    case .failure(.unavailable): return .notSent
+    }
+  }
+
+  private static func failure(_ response: LiveGrant.Response) -> LoadFailure {
     guard let status = response.status else { return .unavailable("network") }
     let refusal = HubRefusal.of(status: status, body: response.body)
     switch refusal {
-    case .credential:
-      refusal.reportRefusal(token: credentials.token, to: handler)
-      return .unauthorized
+    case .credential: return .unauthorized
     case .gone: return .gone
     case .failed(let status, let reason):
       // 403 / 409 say the camera is not reachable for this caller; 400 / 413 say this one request was not taken.
@@ -91,11 +117,10 @@ public enum ReviewClient {
   ) {
     guard let request else { return completion(.failure(.unavailable(HubRoute.unavailableReason(path: path, credentials: credentials)))) }
     transport.send(request, maxBodyBytes: maxBodyBytes) { response in
-      guard response.status == 200 else {
-        return completion(.failure(failure(response, credentials: credentials, handler: onCredentialRefused)))
+      if let status = response.status, status != 200 {
+        HubRefusal.of(status: status, body: response.body).reportRefusal(token: credentials.token, to: onCredentialRefused)
       }
-      if response.overCap { return completion(.failure(.unavailable("too-large"))) }
-      completion(.success(response.body))
+      completion(body(of: response))
     }
   }
 
@@ -107,14 +132,7 @@ public enum ReviewClient {
     send(
       setRequest(path: path, credentials: credentials), path: path, credentials: credentials, transport: transport,
       onCredentialRefused: onCredentialRefused
-    ) { result in
-      switch result {
-      case .failure(let found): completion(.failure(found))
-      case .success(let body):
-        completion(
-          ReviewSetDecoder.decode(body, reference: path).map { .success($0) } ?? .failure(.unavailable("bad-body")))
-      }
-    }
+    ) { completion(set(from: $0, reference: path)) }
   }
 
   /// The frame's bytes, as sent: nothing is drawn on them.
@@ -125,12 +143,7 @@ public enum ReviewClient {
     send(
       frameRequest(path: path, credentials: credentials), path: path, maxBodyBytes: maxFrameBytes, credentials: credentials,
       transport: transport, onCredentialRefused: onCredentialRefused
-    ) { result in
-      switch result {
-      case .success(let body) where body.isEmpty || body.count > maxFrameBytes: completion(.failure(.unavailable("bad-body")))
-      default: completion(result)
-      }
-    }
+    ) { completion(frame(from: $0)) }
   }
 
   public static func submit(
@@ -140,15 +153,7 @@ public enum ReviewClient {
     send(
       submitRequest(path: path, answers: answers, credentials: credentials), path: path, credentials: credentials,
       transport: transport, onCredentialRefused: onCredentialRefused
-    ) { result in
-      switch result {
-      case .success(let body): completion(parseResults(body).map(ReviewSendOutcome.results) ?? .notSent)
-      case .failure(.unauthorized), .failure(.gone), .failure(.refused): completion(.unavailable)
-      // Never sent again on its own; the bar says the answers were not saved and stays usable.
-      case .failure(.rejected): completion(.refused)
-      case .failure(.unavailable): completion(.notSent)
-      }
-    }
+    ) { completion(outcome(from: $0)) }
   }
 
   /// The per-box results of a POST answer; nil when the body is not one. An entry this build cannot read is left out

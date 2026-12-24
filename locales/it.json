@@ -6247,6 +6247,26 @@
         "other": "Errore di rete {{code}}",
         "hint": "Controlla Impostazioni iPhone → Dominevo → Dati cellulare/Wi-Fi."
       },
+      "review": {
+        "correct": "Corretto",
+        "nothingThere": "Non c'è niente",
+        "boxOff": "Box impreciso",
+        "itIs": "È: {{name}}",
+        "whichObject": "Che cos'è?",
+        "position": "{{index}} di {{count}}",
+        "chosen": "{{name}} · {{answer}}",
+        "next": "Prossimo: {{name}}",
+        "done": "Fine",
+        "notSent": "Non inviato. L'hub non ha preso la risposta",
+        "notSentUnreachable": "Non inviato. Casa non raggiungibile",
+        "credentialRefused": "Questo orologio non può aprire la revisione. Usa l'iPhone",
+        "noAccess": "Non puoi vedere questa telecamera",
+        "cameraGone": "Questa telecamera non esiste più",
+        "cameraDisabled": "Questa telecamera è spenta",
+        "noPicture": "Immagine non disponibile",
+        "notLoaded": "La revisione non si è caricata",
+        "nothing": "Niente da rivedere"
+      },
       "talk": {
         "talk": "Parla",
         "stop": "Stop",

@@ -159,6 +159,18 @@ public struct ReviewState: Equatable {
     return (next, answers)
   }
 
+  /// One tap that sends (the watch): the answer replaces every choice still held, so only the box on screen goes, and the
+  /// send starts at once. The same answer again after a send that failed is a repeat, never a take-back. nil while a send
+  /// runs, for an answered box and for an answer the box does not list.
+  public func answering(_ answerID: String) -> (state: ReviewState, answers: [ReviewAnswerChoice])? {
+    guard !sending, !expired, let box = selectedBox, !isAnswered(box.id), box.answers.contains(where: { $0.id == answerID })
+    else { return nil }
+    var next = self
+    next.choices = [box.id: answerID]
+    if case .refused? = next.results[box.id] { next.results[box.id] = nil }
+    return next.beginningSend()
+  }
+
   public func finishing(_ outcome: ReviewSendOutcome) -> ReviewState {
     guard sending else { return self }
     var next = self

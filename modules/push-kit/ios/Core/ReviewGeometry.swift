@@ -53,6 +53,32 @@ public enum ReviewGeometry {
     return ReviewPoint(x: (point.x - fitted.x) / fitted.width, y: (point.y - fitted.y) / fitted.height)
   }
 
+  /// How much wider and taller than the box its crop is, so the object is seen with what is around it.
+  private static let cropMargin = 1.3
+  /// The least of the frame's height a crop shows: a tiny box is not blown up into a blur with no context.
+  private static let cropMinHeight = 0.35
+
+  /// The part of the frame that shows one object, in frame fractions, for a view whose width is `aspect` times its
+  /// height: the whole box always, centred where the frame's edges allow. It is narrower or shorter than `aspect` only
+  /// when the frame itself runs out. The full frame for a frame with no size.
+  public static func crop(around bbox: ReviewBBox, imageWidth: Double, imageHeight: Double, aspect: Double) -> ReviewBBox {
+    guard imageWidth > 0, imageHeight > 0, aspect > 0 else { return ReviewBBox(x: 0, y: 0, w: 1, h: 1) }
+    let height = max(
+      bbox.h * imageHeight * cropMargin, bbox.w * imageWidth * cropMargin / aspect, imageHeight * cropMinHeight)
+    let w = min(height * aspect / imageWidth, 1)
+    let h = min(height / imageHeight, 1)
+    return ReviewBBox(
+      x: min(max(bbox.x + bbox.w / 2 - w / 2, 0), 1 - w), y: min(max(bbox.y + bbox.h / 2 - h / 2, 0), 1 - h), w: w, h: h)
+  }
+
+  /// Where a view of a crop would draw the whole frame: boxes and zones, still in frame fractions, are laid out with it.
+  public static func frameRect(crop: ReviewBBox, in fitted: ReviewRect) -> ReviewRect {
+    guard crop.w > 0, crop.h > 0 else { return fitted }
+    let width = fitted.width / crop.w
+    let height = fitted.height / crop.h
+    return ReviewRect(x: fitted.x - crop.x * width, y: fitted.y - crop.y * height, width: width, height: height)
+  }
+
   /// A finger is wider than a thin box: a box counts as touched within this many points of its edge.
   public static let touchSlop: Double = 8
 
