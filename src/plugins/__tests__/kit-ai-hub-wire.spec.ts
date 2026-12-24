@@ -8,10 +8,13 @@ import {
   hubStatusOfError,
   hubTextOutcome,
   hubTranslateOutcome,
+  hubTranslationsInPlace,
   hubValueOutcome,
+  isHubLanguageTag,
+  isHubUnanswered,
   parseHubAvailability,
 } from '../kit-ai-hub-wire.js'
-import { BROKEN, FORBIDDEN, HUB_LIMITS, NO_PROCEDURE, NO_PROVIDER, hubAvailable } from './kit-ai-hub-fakes.js'
+import { BROKEN, SOCKET_CLOSED, FORBIDDEN, HUB_LIMITS, NO_PROCEDURE, NO_PROVIDER, hubAvailable } from './kit-ai-hub-fakes.js'
 
 const OWN = { contextTokens: null, maxInputChars: 7, maxOutputChars: 7, maxBatch: 1 }
 
@@ -73,6 +76,35 @@ describe('a call the hub rejected', () => {
       expect(hubFailureOfError(error, true)).toEqual({ status: 'error' })
       expect(hubFailureOfError(error, false)).toEqual({ status: 'unavailable', reason: 'hub-unreachable' })
     }
+  })
+})
+
+describe('a call the transport failed', () => {
+  it('has no answer of the hub in it and is unreachable, whatever the link says at that instant', () => {
+    expect(isHubUnanswered(SOCKET_CLOSED)).toBe(true)
+    expect(hubFailureOfError(SOCKET_CLOSED, true)).toEqual({ status: 'unavailable', reason: 'hub-unreachable' })
+    expect(hubFailureOfError(SOCKET_CLOSED, false)).toEqual({ status: 'unavailable', reason: 'hub-unreachable' })
+  })
+
+  it('is not an error the hub answered, nor one made on this side', () => {
+    for (const error of [BROKEN, FORBIDDEN, NO_PROCEDURE, { name: 'TRPCClientError', shape: { data: { code: 'BAD_REQUEST' } } }, new Error('aiAssist is not available'), null]) {
+      expect(isHubUnanswered(error)).toBe(false)
+    }
+  })
+})
+
+describe('what the hub reads as a language', () => {
+  it('takes the tags the hub takes and no other', () => {
+    for (const tag of ['en', 'it', 'pt-BR', 'zh-Hant-TW', 'fil', 'es-419']) expect(isHubLanguageTag(tag)).toBe(true)
+    for (const tag of ['', 'e', 'english', 'en_US', 'en-', 'en-u', ' en', `en-${'abcdefgh-'.repeat(4)}x`, 7, null]) expect(isHubLanguageTag(tag)).toBe(false)
+  })
+})
+
+describe('translations back at the places of the texts asked', () => {
+  it('keeps an empty text empty and the others in their order', () => {
+    expect(hubTranslationsInPlace(['', 'a', '', 'b', ''], ['uno', 'due'])).toEqual(['', 'uno', '', 'due', ''])
+    expect(hubTranslationsInPlace(['a', 'b'], ['uno', 'due'])).toEqual(['uno', 'due'])
+    expect(hubTranslationsInPlace([], [])).toEqual([])
   })
 })
 

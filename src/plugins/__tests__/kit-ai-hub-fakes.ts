@@ -1,4 +1,6 @@
 /** Test doubles for the hub engine specs: the hub's calls driven by hand, a link, and the hub's own answers. */
+import { TRPCClientError } from '@trpc/client'
+
 import type { AiEngineTextRequest, AiEngineTranslateRequest } from '../kit-ai-engine.js'
 import type { AiHubCalls } from '../kit-ai-hub-calls.js'
 import { createAiHubEngine, type AiHubShellEngine } from '../kit-ai-hub-engine.js'
@@ -16,6 +18,8 @@ export function hubAvailable(reach: 'hub-local' | 'hub-cloud' = 'hub-local'): un
 export const FORBIDDEN = { message: 'refused', data: { code: 'FORBIDDEN' } }
 export const NO_PROCEDURE = { message: 'refused', data: { code: 'NOT_FOUND' } }
 export const NO_PROVIDER = { message: 'refused', data: { code: 'PRECONDITION_FAILED', capRouteReason: 'no-provider' } }
+/** What the transport rejects a call in flight with when its socket closes: its own error, no answer of the hub. */
+export const SOCKET_CLOSED = TRPCClientError.from(new Error('WebSocket closed'))
 export const BROKEN = { message: 'the call broke', data: { code: 'INTERNAL_SERVER_ERROR' } }
 
 /** One call the engine made. The spec answers it. */
@@ -74,7 +78,9 @@ export interface HubRig {
   told(): number
   /** Moves the engine's clock and its timers together. */
   pass(ms: number): void
-  /** Connects, subscribes and answers the first read. */
+  /** Subscribes, and says the person's choice lets a run go to the hub. */
+  start(): void
+  /** Connects, starts and answers the first read. */
   ready(answer?: unknown): Promise<void>
 }
 
@@ -104,6 +110,12 @@ export function hubRig(options: HubRigOptions = {}): HubRig {
     },
     log: log.sink,
   })
+  const start = (): void => {
+    engine.subscribe(() => {
+      told += 1
+    })
+    engine.want(true)
+  }
   const pass = (ms: number): void => {
     now += ms
     time.advance(ms)
@@ -116,11 +128,10 @@ export function hubRig(options: HubRigOptions = {}): HubRig {
     log,
     told: () => told,
     pass,
+    start,
     async ready(answer = hubAvailable()) {
       link.set({ client: CLIENT, connected: true, person: 'person-a' })
-      engine.subscribe(() => {
-        told += 1
-      })
+      start()
       hub.availability[0]?.answer(answer)
       for (let i = 0; i < 30; i++) await Promise.resolve()
     },

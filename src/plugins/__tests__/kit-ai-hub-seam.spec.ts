@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { createAppleModelEngine } from '../kit-ai-apple.js'
 import type { AiEngineTextRequest } from '../kit-ai-engine.js'
 import { AI_HUB_SEAM, type KitAiSchema } from '../kit-ai-hub.js'
+import { field } from '../kit-ai-parse.js'
 import { fakeAppleNative, MODEL_AVAILABLE } from './kit-ai-apple-native-fake.js'
 import { flush, pretend } from './kit-ai-fakes.js'
 
@@ -50,7 +51,7 @@ describe('the device model under the seam', () => {
   async function readyModel() {
     const fake = fakeAppleNative()
     fake.answer('modelStatus', MODEL_AVAILABLE)
-    const engine = createAppleModelEngine<KitAiSchema>(fake.native, null, AI_HUB_SEAM.document)
+    const engine = createAppleModelEngine<KitAiSchema>(fake.native, null, AI_HUB_SEAM.document, AI_HUB_SEAM.fit)
     await flush()
     return { fake, engine }
   }
@@ -59,6 +60,30 @@ describe('the device model under the seam', () => {
     const { fake, engine } = await readyModel()
     engine.model?.structured({ ...ASK, schema: SCHEMA })
     expect(fake.of('runModel')[0]?.args[1]).toEqual({ verb: 'structured', prompt: 'A short question', instructions: null, maxOutputChars: 50, schemaJson: JSON.stringify(DOCUMENT) })
+  })
+
+  it('is handed each value of an enum once: it refuses a schema that repeats one', async () => {
+    const { fake, engine } = await readyModel()
+    const repeated: KitAiSchema = { type: 'object', properties: { room: { type: 'enum', values: ['Kitchen', 'Meeting', 'Kitchen'] } } }
+    engine.model?.structured({ ...ASK, schema: repeated })
+    expect(field(fake.of('runModel')[0]?.args[1], 'schemaJson')).toBe(
+      JSON.stringify({ type: 'object', properties: { room: { type: 'string', enum: ['Kitchen', 'Meeting'] } }, required: ['room'], additionalProperties: false }),
+    )
+    // The answer is checked against the schema as the app wrote it.
+    expect(AI_HUB_SEAM.validate(repeated, { room: 'Meeting' })).toBe(true)
+  })
+
+  it('an answer whose string the system counted in scalars is cut to the schema’s bound and fits', async () => {
+    const { fake, engine } = await readyModel()
+    const schema: KitAiSchema = { type: 'object', properties: { title: { type: 'string', maxLength: 4 } } }
+    const wide = '\u{1F600}'
+    const run = engine.model?.structured({ ...ASK, schema })
+    const runId = fake.of('runModel')[0]?.args[0]
+    fake.of('runModel')[0]?.resolve({ status: 'done', json: JSON.stringify({ title: wide.repeat(4) }) })
+    const outcome = await run?.result
+    expect(typeof runId).toBe('string')
+    expect(outcome).toEqual({ status: 'done', value: { value: { title: wide.repeat(2) } } })
+    expect(AI_HUB_SEAM.validate(schema, field(field(outcome, 'value'), 'value'))).toBe(true)
   })
 
   it('a schema with no document is an error and the model is not run', async () => {

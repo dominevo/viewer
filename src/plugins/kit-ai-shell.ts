@@ -33,7 +33,7 @@
  * The lines written here carry counts and closed words only: never a person, a prompt, an answer or a language.
  */
 import { MODAL_DISMISS_SETTLE_MS, remainingDismissMs } from '../activity/present-after-dismiss.js'
-import type { AiShellSettings } from './kit-ai-choice.js'
+import { aiPlacesInUse, type AiShellSettings } from './kit-ai-choice.js'
 import { createAiConsentRegistry, requestAiConsent, type AiConsentAsk, type AiConsentStore } from './kit-ai-consent.js'
 import { createAiEngineReader, type AiEngineSnapshot, type AiHubReach } from './kit-ai-engine.js'
 import type { AiShellEngines } from './kit-ai-engines.js'
@@ -155,6 +155,8 @@ export function createAiShell<TSchema>(deps: AiShellDeps<TSchema>): AiShell<TSch
   let apps: readonly AppEntry[] = []
   let revision = 0
   let signature = ''
+  /** The places last told to the engines; `null`: these engines were told nothing yet. */
+  let placesTold: string | null = null
   let listeners: readonly (() => void)[] = []
   let sheetListeners: readonly (() => void)[] = []
   let hostPresent = false
@@ -179,8 +181,21 @@ export function createAiShell<TSchema>(deps: AiShellDeps<TSchema>): AiShell<TSch
     }
   }
 
+  /** Tells the engines where this person's runs may go, when that changed: the hub is asked nothing otherwise. */
+  const tellPlaces = (): void => {
+    const engines = loaded?.made
+    if (engines === undefined) return
+    const places = aiPlacesInUse(person === null ? null : stored.value)
+    const key = places.join(' ')
+    if (key === placesTold) return
+    // Set first: an engine that answers by saying its status changed lands in `refresh` again.
+    placesTold = key
+    quietly(() => engines.use(places))
+  }
+
   /** Raises the revision when an answer of `availability` may have changed, and only then. */
   const refresh = (): void => {
+    tellPlaces()
     const next = factsNow()
     if (next === signature) return
     signature = next
@@ -252,7 +267,7 @@ export function createAiShell<TSchema>(deps: AiShellDeps<TSchema>): AiShell<TSch
 
   const start = (): void => {
     if (loaded !== null) return
-    let made: AiShellEngines<TSchema> = { engines: [], subscribe: () => noop, dispose: noop }
+    let made: AiShellEngines<TSchema> = { engines: [], subscribe: () => noop, use: noop, dispose: noop }
     try {
       made = deps.loadEngines()
     } catch {
@@ -264,6 +279,7 @@ export function createAiShell<TSchema>(deps: AiShellDeps<TSchema>): AiShell<TSch
       stop = made.subscribe(refresh)
     })
     loaded = { made, generation, stop }
+    placesTold = null
     note('start', { engines: made.engines.length })
     readPerson()
     refresh()

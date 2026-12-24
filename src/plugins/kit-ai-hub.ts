@@ -9,7 +9,8 @@
  * - the VALIDATOR of a structured answer, the same function the hub checks a model's answer with, so "the schema
  *   said X" means one thing on every engine;
  * - the DOCUMENT of a schema: the closed subset as standard JSON Schema, which is what a device engine hands its
- *   system model.
+ *   system model, and the FIT of that model's answer; both settle where the device reads a schema differently
+ *   (`kit-ai-schema-device.ts`).
  *
  * A schema arrives from an app the shell did not build, so its type is not believed: it is parsed again wherever
  * it is used. One that is not of the subset validates nothing and has no document.
@@ -23,6 +24,8 @@ import { aiHubCalls } from './kit-ai-hub-calls.js'
 import type { AiHubEngine } from './kit-ai-engine.js'
 import { createAiHubEngine, type AiHubEngineControls } from './kit-ai-hub-engine.js'
 import { aiHubLink } from './kit-ai-hub-link.js'
+import { aiRequestId } from './kit-ai-request-id.js'
+import { cutToSchema, withDistinctEnumValues } from './kit-ai-schema-device.js'
 import type { AiSchemaValidator } from './kit-ai-run.js'
 
 /**
@@ -35,11 +38,15 @@ export type KitAiSchema = AiSchemaShape
 /** A schema as standard JSON Schema, or `null` when it is not of the subset. */
 export type AiSchemaDocument<TSchema> = (schema: TSchema) => Readonly<Record<string, unknown>> | null
 
+/** A device engine's structured answer, brought to the schema's count of a string's length. */
+export type AiSchemaFit<TSchema> = (schema: TSchema, value: unknown) => unknown
+
 export interface AiHubSeam<TSchema> {
   readonly engine: AiHubEngine<TSchema> & AiHubEngineControls
   /** Checks a structured answer against the schema, on every engine. */
   readonly validate: AiSchemaValidator<TSchema>
   readonly document: AiSchemaDocument<TSchema>
+  readonly fit: AiSchemaFit<TSchema>
 }
 
 const validate: AiSchemaValidator<KitAiSchema> = (schema, value) => {
@@ -49,15 +56,22 @@ const validate: AiSchemaValidator<KitAiSchema> = (schema, value) => {
 
 const document: AiSchemaDocument<KitAiSchema> = (schema) => {
   const parsed = AiSchema.safeParse(schema)
-  return parsed.success ? toJsonSchema(parsed.data) : null
+  return parsed.success ? toJsonSchema(withDistinctEnumValues(parsed.data)) : null
 }
 
-/** A UUID for one run. Throws where the runtime has no source of one: that run is `error` and nothing is sent. */
+const fit: AiSchemaFit<KitAiSchema> = (schema, value) => {
+  const parsed = AiSchema.safeParse(schema)
+  return parsed.success ? cutToSchema(parsed.data, value) : value
+}
+
+/** A UUID for one run, also where the runtime has no ready one (`kit-ai-request-id.ts`). Never throws. */
 function newRequestId(): string {
-  // The module is absent from some runtimes (a browser build without it); the platform's own is tried then.
-  const made: unknown = typeof ExpoCrypto.randomUUID === 'function' ? ExpoCrypto.randomUUID() : globalThis.crypto.randomUUID()
-  if (typeof made !== 'string') throw new Error('no source of a request id')
-  return made
+  return aiRequestId({
+    // The module's own first; on the web it is the browser's, which a page on an insecure origin does not have.
+    uuids: [() => ExpoCrypto.randomUUID(), () => globalThis.crypto.randomUUID()],
+    fills: [(bytes) => ExpoCrypto.getRandomValues(bytes), (bytes) => globalThis.crypto.getRandomValues(bytes)],
+    random: Math.random,
+  })
 }
 
 const realTimers = {
@@ -79,4 +93,5 @@ export const AI_HUB_SEAM: AiHubSeam<KitAiSchema> = {
   }),
   validate,
   document,
+  fit,
 }

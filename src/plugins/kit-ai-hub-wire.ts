@@ -9,11 +9,26 @@
  * How a hub that REFUSES TO ANSWER is told apart, by the error of the call:
  * - no such procedure (a hub before the capability), or the capability with no provider: `not-supported`;
  * - `FORBIDDEN` (the person does not hold the feature): `hub-not-permitted`;
+ * - a rejection with no answer of the hub in it (the transport failed the call when its socket closed):
+ *   `hub-unreachable`, whatever the connection state says at that instant;
  * - anything else is a failed call, never "not configured".
+ *
+ * The hub's FIXED BOUNDS on a run's input are repeated here (`AI_HUB_BOUNDS`, the language tag), because the hub
+ * answers a breach of them as a refused call with no word of the contract in it. They are the bounds of
+ * `ai-assist.cap.ts` on the hub; one that grows there is only reached once it grows here.
  */
 import { isForbiddenError } from '../auth/forbidden.js'
-import { isMissingProcedureError } from '../auth/missing-procedure.js'
-import type { AiEngineLanguage, AiEngineOutcome, AiEngineReady, AiEngineUnavailable, AiHubEngineStatus, AiHubReach } from './kit-ai-engine.js'
+import { isMissingProcedureError, trpcErrorCode } from '../auth/missing-procedure.js'
+import type {
+  AiEngineLanguage,
+  AiEngineOutcome,
+  AiEngineReady,
+  AiEngineTextRequest,
+  AiEngineTranslateRequest,
+  AiEngineUnavailable,
+  AiHubEngineStatus,
+  AiHubReach,
+} from './kit-ai-engine.js'
 import { field, parseAiFailure, parseAiLimits, parseAiText } from './kit-ai-parse.js'
 import type { AiFailure, AiLimits, AiTextResult, AiTranslateResult, AiValueResult } from './kit-ai-types.js'
 
@@ -88,10 +103,19 @@ export function hubStatusOfError(error: unknown): AiHubEngineStatus | null {
   return null
 }
 
+/**
+ * The call ended with no answer of the hub in it. The transport fails every call in flight when its socket closes,
+ * with its own error and before the connection state changes; an answer of the hub always carries a code.
+ */
+export function isHubUnanswered(error: unknown): boolean {
+  return field(error, 'name') === 'TRPCClientError' && trpcErrorCode(error) === null
+}
+
 /** How a run ends when its call was rejected. `connected` is the link as it is NOW. */
 export function hubFailureOfError(error: unknown, connected: boolean): AiFailure {
   if (isHubWithoutAssist(error)) return { status: 'unavailable', reason: 'not-supported' }
   if (isForbiddenError(error)) return { status: 'unavailable', reason: 'hub-not-permitted' }
+  if (isHubUnanswered(error)) return { status: 'unavailable', reason: 'hub-unreachable' }
   return connected ? ERROR : { status: 'unavailable', reason: 'hub-unreachable' }
 }
 
@@ -143,4 +167,36 @@ export function hubTranslateOutcome(answer: unknown, accepted: AiHubReach, limit
 /** Whether a run's outcome says the hub's facts are not what the engine last read: it reads them again. */
 export function hubOutcomeIsNews(outcome: AiEngineOutcome<unknown>): boolean {
   return outcome.status === 'consent-needed' || outcome.status === 'unavailable'
+}
+
+/** The hub's fixed bounds on the input of a run, in UTF-16 units as the hub counts them. */
+export const AI_HUB_BOUNDS = { instructionsChars: 20_000, promptChars: 200_000, contextChars: 20_000, textChars: 200_000, texts: 200, tagChars: 35 } as const
+
+const HUB_LANGUAGE_TAG = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/
+const NO_LANGUAGE: AiFailure = { status: 'unavailable', reason: 'language-not-supported' }
+
+/** Whether the hub can read this as a language: `en`, `pt-BR`, `zh-Hant-TW`. */
+export const isHubLanguageTag = (tag: unknown): boolean => typeof tag === 'string' && tag.length <= AI_HUB_BOUNDS.tagChars && HUB_LANGUAGE_TAG.test(tag)
+
+/** What a text run is answered WITHOUT being sent, or `null` when the hub would take it. */
+export function hubTextRefusal(request: AiEngineTextRequest, limits: AiLimits): AiFailure | null {
+  if (!request.languages.every(isHubLanguageTag)) return NO_LANGUAGE
+  const tooLong = (request.instructions?.length ?? 0) > AI_HUB_BOUNDS.instructionsChars || request.prompt.length > AI_HUB_BOUNDS.promptChars
+  return tooLong ? { status: 'too-long', limits } : null
+}
+
+/** What a translation is answered WITHOUT being sent, or `null` when the hub would take it. */
+export function hubTranslateRefusal(request: AiEngineTranslateRequest, limits: AiLimits): AiFailure | null {
+  if (!isHubLanguageTag(request.from) || !isHubLanguageTag(request.to)) return NO_LANGUAGE
+  const tooLong =
+    request.texts.length > AI_HUB_BOUNDS.texts ||
+    (request.context?.length ?? 0) > AI_HUB_BOUNDS.contextChars ||
+    request.texts.some((text) => text.length > AI_HUB_BOUNDS.textChars)
+  return tooLong ? { status: 'too-long', limits } : null
+}
+
+/** The translations of the texts that were sent, back at the places of the texts asked; an empty text stays empty. */
+export function hubTranslationsInPlace(asked: readonly string[], translated: readonly string[]): readonly string[] {
+  const sentBefore = (index: number): number => asked.slice(0, index).filter((text) => text !== '').length
+  return asked.map((text, index) => (text === '' ? '' : (translated[sentBefore(index)] ?? '')))
 }

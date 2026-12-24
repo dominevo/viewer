@@ -73,6 +73,8 @@ interface Rig {
   readonly settings: FakeSettings
   readonly loads: () => number
   readonly disposed: () => number
+  /** Every answer the engines were given about where a run may go, in order. */
+  readonly used: () => readonly string[]
   /** What the engines' own `subscribe` would call. */
   engineChanged(): void
   setNow(ms: number): void
@@ -94,6 +96,7 @@ function rig(options: RigOptions = {}): Rig {
   let disposed = 0
   let now = 1_000
   let listeners: readonly (() => void)[] = []
+  let used: readonly string[] = []
   const load =
     options.load ??
     ((): AiShellEngines<FakeSchema> => ({
@@ -103,6 +106,9 @@ function rig(options: RigOptions = {}): Rig {
         return () => {
           listeners = listeners.filter((other) => other !== listener)
         }
+      },
+      use(places) {
+        used = [...used, places.join('+')]
       },
       dispose() {
         disposed += 1
@@ -131,6 +137,7 @@ function rig(options: RigOptions = {}): Rig {
     settings,
     loads: () => loads,
     disposed: () => disposed,
+    used: () => used,
     engineChanged: () => listeners.forEach((listener) => listener()),
     setNow(ms) {
       now = ms
@@ -683,5 +690,49 @@ describe('what the shell writes down', () => {
     const written = JSON.stringify([...made.log.lines, ...log.lines])
     expect(made.log.lines.length).toBeGreaterThan(0)
     for (const secret of [PROMPT, INSTRUCTIONS, ANSWER, 'Schluessel', 'Matte', ALICE, BOB]) expect(written).not.toContain(secret)
+  })
+})
+
+describe('where a run may go is told to the engines, so the hub is asked nothing it is not used for', () => {
+  it('is nowhere until the choice of the person is read, then what they chose', async () => {
+    const made = rig()
+    made.shell.setPerson(ALICE)
+    made.shell.start()
+    expect(made.used()).toEqual([''])
+    await flush()
+    expect(made.used()).toEqual(['', 'device+hub'])
+    // Told when it changes, not at every refresh.
+    made.engineChanged()
+    made.shell.attach().availability(WANT)
+    expect(made.used()).toEqual(['', 'device+hub'])
+  })
+
+  it('follows the choice: only this device, the hub, and the switch', async () => {
+    const made = await ready()
+    await made.shell.saveChoice({ enabled: true, engineChoice: 'device' })
+    await made.shell.saveChoice({ enabled: true, engineChoice: 'hub' })
+    await made.shell.saveChoice({ enabled: false, engineChoice: 'hub' })
+    expect(made.used()).toEqual(['', 'device+hub', 'device', 'hub', ''])
+  })
+
+  it('is nowhere for a stored choice that keeps the hub out, without the hub ever being named', async () => {
+    const made = rig()
+    made.settings.put(ALICE, { enabled: true, engineChoice: 'device' })
+    made.shell.setPerson(ALICE)
+    made.shell.start()
+    await flush()
+    expect(made.used()).toEqual(['', 'device'])
+  })
+
+  it('is nowhere again between two people, and told anew to engines loaded again', async () => {
+    const made = await ready()
+    made.shell.setPerson('hub-a:bob')
+    expect(made.used()).toEqual(['', 'device+hub', ''])
+    await flush()
+    expect(made.used()).toEqual(['', 'device+hub', '', 'device+hub'])
+    made.shell.stop()
+    made.shell.start()
+    expect(made.used().at(-1)).toBe('device+hub')
+    expect(made.used()).toHaveLength(5)
   })
 })

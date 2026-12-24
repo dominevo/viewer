@@ -40,9 +40,9 @@ import {
   type AppleNativeReason,
   type AppleParsed,
 } from './kit-ai-apple-wire.js'
-import type { AiSchemaDocument } from './kit-ai-hub.js'
+import type { AiSchemaDocument, AiSchemaFit } from './kit-ai-hub.js'
 import { aiLogWriter, type AiLogLine, type AiLogSink } from './kit-ai-log.js'
-import type { AiFailure, AiLimits } from './kit-ai-types.js'
+import type { AiFailure, AiLimits, AiValueResult } from './kit-ai-types.js'
 
 /**
  * The one line these engines write: a run the app was told `error` for, with the module's reason. Both words are
@@ -214,7 +214,17 @@ const validText = (request: AiEngineTextRequest): boolean =>
   Number.isSafeInteger(request.maxOutputChars) &&
   request.maxOutputChars > 0
 
-function modelRuns<TSchema>(native: DominevoAppleAiNative, core: EngineCore, document: AiSchemaDocument<TSchema> | null): AiModelRuns<TSchema> {
+function modelRuns<TSchema>(
+  native: DominevoAppleAiNative,
+  core: EngineCore,
+  document: AiSchemaDocument<TSchema> | null,
+  fit: AiSchemaFit<TSchema> | null,
+): AiModelRuns<TSchema> {
+  /** The system counts a string's length its own way: the answer is brought to the schema's count (`fit`). */
+  const fitted = (parsed: AppleParsed<AiValueResult>, schema: TSchema): AppleParsed<AiValueResult> => {
+    if (fit === null || !('done' in parsed) || parsed.done.status !== 'done') return parsed
+    return { done: { status: 'done', value: { value: fit(schema, parsed.done.value.value) } } }
+  }
   const streams = new Map<string, (text: string) => void>()
   core.hold(
     listen(native, 'onRunText', (body) => {
@@ -260,7 +270,7 @@ function modelRuns<TSchema>(native: DominevoAppleAiNative, core: EngineCore, doc
       if (json === null) return settled(ERROR)
       return core.run(
         (runId) => runModel.call(native, runId, { verb: 'structured', ...head(request), schemaJson: json }),
-        (wire) => parseAppleValue(wire, request.maxOutputChars),
+        (wire) => fitted(parseAppleValue(wire, request.maxOutputChars), request.schema),
       )
     },
   }
@@ -286,12 +296,14 @@ function translatorRuns(native: DominevoAppleAiNative, core: EngineCore): AiTran
 /**
  * The system language model. `native`: the module, or `null` where there is none. `log`: where the reason behind
  * a bare `error` is written (`appleRunLogLine`); the shell's own sink, or none. `document`: turns the shell's
- * schema into the JSON Schema the native side reads; without one the schema is sent as it is.
+ * schema into the JSON Schema the native side reads; without one the schema is sent as it is. `fit`: brings a
+ * structured answer to the schema's own count of a string's length; without one the answer is handed on as it came.
  */
 export function createAppleModelEngine<TSchema>(
   native: DominevoAppleAiNative | null,
   log: AiLogSink | null = null,
   document: AiSchemaDocument<TSchema> | null = null,
+  fit: AiSchemaFit<TSchema> | null = null,
 ): AppleAiEngine<TSchema> {
   const module = usable(native)
   const read = module !== null && typeof module.modelStatus === 'function' ? module.modelStatus.bind(module) : null
@@ -300,7 +312,7 @@ export function createAppleModelEngine<TSchema>(
   return {
     id: 'device-model',
     place: 'device',
-    model: module === null ? null : modelRuns<TSchema>(module, core, document),
+    model: module === null ? null : modelRuns<TSchema>(module, core, document, fit),
     translator: null,
     status: () => cell.current(),
     ...core.controls,

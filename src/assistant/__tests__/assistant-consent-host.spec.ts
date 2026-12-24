@@ -69,7 +69,7 @@ function rig(): Rig {
   const shell = createAiShell<FakeSchema>({
     loadEngines: () => {
       loads += 1
-      return { engines: [hub.engine], subscribe: () => () => undefined, dispose: () => void (disposed += 1) }
+      return { engines: [hub.engine], subscribe: () => () => undefined, use: () => undefined, dispose: () => void (disposed += 1) }
     },
     consentStore: consent.store,
     settings: {

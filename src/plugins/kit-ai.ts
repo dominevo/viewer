@@ -60,7 +60,7 @@ const realTimers = {
 }
 
 const stopNothing = (): void => undefined
-const NO_ENGINES: AiShellEngines<KitAiSchema> = { engines: [], subscribe: () => stopNothing, dispose: stopNothing }
+const NO_ENGINES: AiShellEngines<KitAiSchema> = { engines: [], subscribe: () => stopNothing, use: stopNothing, dispose: stopNothing }
 
 /** Whether the shell has an Assistant page to open. */
 export function assistantPageOffered(os: string = Platform.OS, listed: boolean = ASSISTANT_PAGE_LISTED): boolean {

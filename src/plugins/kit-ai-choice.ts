@@ -102,6 +102,20 @@ function allowedPlaces(engineChoice: AiEngineChoice, limit: AiReachLimit): reado
   return PLACE_ORDER.filter((place) => (place === 'device' ? engineChoice !== 'hub' : engineChoice !== 'device' && limit !== 'device-only'))
 }
 
+/** What of a person's choice decides where a run may go. */
+export interface AiPlacesChoice {
+  readonly enabled: boolean
+  readonly engineChoice: AiEngineChoice
+}
+
+/**
+ * The places a run of this person may go to, whatever it asks. None while the choice is not known or the assistant
+ * is switched off: an engine of a place that is not in use has nothing to answer and reads nothing.
+ */
+export function aiPlacesInUse(choice: AiPlacesChoice | null): readonly AiEnginePlace[] {
+  return choice === null || !choice.enabled ? [] : allowedPlaces(choice.engineChoice, 'any')
+}
+
 function wantedLanguages(requirement: AiRequirement): readonly string[] {
   return requirement.task === 'generate' ? requirement.languages : [requirement.from, requirement.to]
 }

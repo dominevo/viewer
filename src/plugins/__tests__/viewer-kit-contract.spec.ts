@@ -613,7 +613,8 @@ describe('host API 27 (planning#1520)', () => {
   })
 
   it('the doc says what a schema is and when the hub serves', () => {
-    for (const word of ["type: 'enum'", 'hub-unreachable', 'never sent to the hub instead']) expect(doc, word).toContain(word)
+    const words = ["type: 'enum'", 'hub-unreachable', 'never sent to the hub instead', 'within host API 27', 'comes back as an empty string at the same place', 'it is not called at all']
+    for (const word of words) expect(doc, word).toContain(word)
     expect(doc).not.toContain('the hub is not an engine yet')
   })
 })

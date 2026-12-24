@@ -52,7 +52,7 @@ vi.mock('../../screens/settings/settings-pages.js', async (original) => ({
 vi.mock('../kit-ai-engines.js', () => ({
   assembleAiEngines: (): AiShellEngines<KitAiSchema> => {
     ctl.loads += 1
-    return ctl.made ?? { engines: [], subscribe: () => () => undefined, dispose: () => undefined }
+    return ctl.made ?? { engines: [], subscribe: () => () => undefined, use: () => undefined, dispose: () => undefined }
   },
 }))
 
@@ -75,7 +75,7 @@ function useDevice(): FakeDeviceEngine {
   const device = fakeDeviceEngine('device-model', deviceReady())
   devices = [...devices, device]
   // The fake's schema type is its own; the engine never reads a schema here.
-  ctl.made = { engines: [pretend(device.engine)], subscribe: () => () => undefined, dispose: () => undefined }
+  ctl.made = { engines: [pretend(device.engine)], subscribe: () => () => undefined, use: () => undefined, dispose: () => undefined }
   return device
 }
 

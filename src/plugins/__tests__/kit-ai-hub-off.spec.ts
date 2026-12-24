@@ -30,9 +30,12 @@ interface Control {
   readonly data: Map<string, string>
   /** `router.method` of every call a cap helper was asked for. */
   readonly called: string[]
+  /** While set, a `generate` is not answered: its answer waits in `held`. */
+  hold: boolean
+  readonly held: ((answer: unknown) => void)[]
 }
 
-const ctl = vi.hoisted((): Control => ({ listed: false, server: null, me: undefined, state: 'connected', client: { name: 'client-a' }, data: new Map(), called: [] }))
+const ctl = vi.hoisted((): Control => ({ listed: false, server: null, me: undefined, state: 'connected', client: { name: 'client-a' }, data: new Map(), called: [], hold: false, held: [] }))
 
 vi.mock('../../app/ServerProvider.js', () => ({ useServer: () => ({ server: ctl.server }) }))
 vi.mock('../../data/use-me.js', () => ({ useMe: () => ({ data: ctl.me }) }))
@@ -63,6 +66,7 @@ const ANSWERS: Readonly<Record<string, unknown>> = {
 vi.mock('../../data/cap-query.js', async (original) => {
   const hubCall = async (_client: unknown, router: string, method: string): Promise<unknown> => {
     ctl.called.push(`${router}.${method}`)
+    if (method === 'generate' && ctl.hold) return new Promise((answer) => void ctl.held.push(answer))
     return ANSWERS[`${router}.${method}`]
   }
   return { ...(await original<typeof import('../../data/cap-query.js')>()), capQuery: hubCall, capMutate: hubCall, capMutateOrThrow: hubCall }
@@ -81,12 +85,23 @@ async function settle(): Promise<void> {
   }
 }
 
-/** A person who is signed in, picked the hub and agreed to everything: nothing but the page stands in the way. */
-async function mounted(): Promise<KitAi<KitAiSchema>> {
+interface Choice {
+  readonly enabled: boolean
+  readonly engineChoice: 'automatic' | 'device' | 'hub'
+}
+const PICKED_HUB: Choice = { enabled: true, engineChoice: 'hub' }
+
+/** Signs a person in who agreed to everything, with this choice stored. */
+function signIn(person: string, choice: Choice): void {
   ctl.server = { id: 'hub-a' }
-  ctl.me = { id: 'person-a' }
-  ctl.data.set('dominevo.v2.assistant-settings.hub-a:person-a', JSON.stringify({ enabled: true, engineChoice: 'hub' }))
-  ctl.data.set('dominevo.v2.assistant-consent.hub-a:person-a', JSON.stringify({ version: 1, granted: ['hub-cloud'] }))
+  ctl.me = { id: person }
+  ctl.data.set(`dominevo.v2.assistant-settings.hub-a:${person}`, JSON.stringify(choice))
+  ctl.data.set(`dominevo.v2.assistant-consent.hub-a:${person}`, JSON.stringify({ version: 1, granted: ['hub-cloud'] }))
+}
+
+/** A person who is signed in, picked the hub and agreed to everything: nothing but the page stands in the way. */
+async function mounted(choice: Choice = PICKED_HUB): Promise<KitAi<KitAiSchema>> {
+  signIn('person-a', choice)
   const view = renderHook(() => useKitAi(), { wrapper: Shown })
   await settle()
   return view.result.current
@@ -118,6 +133,8 @@ afterEach(async () => {
   ctl.state = 'connected'
   ctl.data.clear()
   ctl.called.length = 0
+  ctl.hold = false
+  ctl.held.length = 0
 })
 
 describe('while the Assistant page is not listed', () => {
@@ -151,6 +168,77 @@ describe('the same tree once the page is listed', () => {
     expect(ai.availability({ task: 'translate', from: 'en', to: 'it' })).toEqual({ state: 'unavailable', reason: 'hub-unreachable' })
     expect(await everyVerb(ai)).toEqual(['unavailable:hub-unreachable', 'unavailable:hub-unreachable', 'unavailable:hub-unreachable', 'unavailable:hub-unreachable'])
     expect(ctl.called).toEqual([])
+  })
+})
+
+describe('a person whose choice keeps the hub out, with the page listed and the hub connected', () => {
+  it('"only this device" asks the hub nothing: not what it offers, and no verb', async () => {
+    ctl.listed = true
+    const ai = await mounted({ enabled: true, engineChoice: 'device' })
+    expect(aiHubLink.current().connected).toBe(true)
+    expect(ai.availability({ task: 'generate', languages: ['en'] }).state).toBe('unavailable')
+    expect(ai.availability({ task: 'translate', from: 'en', to: 'it' }).state).toBe('unavailable')
+    await everyVerb(ai)
+    expect(ctl.called).toEqual([])
+  })
+
+  it('the assistant switched off asks the hub nothing either', async () => {
+    ctl.listed = true
+    const ai = await mounted({ enabled: false, engineChoice: 'hub' })
+    expect(ai.availability({ task: 'generate', languages: ['en'] })).toEqual({ state: 'unavailable', reason: 'switched-off' })
+    await everyVerb(ai)
+    expect(ctl.called).toEqual([])
+  })
+
+  it('automatic does ask, so the silence above is the choice’s', async () => {
+    ctl.listed = true
+    await mounted({ enabled: true, engineChoice: 'automatic' })
+    expect(ctl.called).toEqual(['aiAssist.getAvailability'])
+  })
+})
+
+describe('another person signs in while a run is on the hub', () => {
+  it('the run is cancelled, the hub is told to stop it once, and its late answer reaches nobody', async () => {
+    ctl.listed = true
+    ctl.hold = true
+    signIn('person-a', PICKED_HUB)
+    const view = renderHook(() => useKitAi(), { wrapper: Shown })
+    await settle()
+    const heard: string[] = []
+    const run = view.result.current.stream({ prompt: 'A short question', languages: ['en'], onText: (text) => void heard.push(text) })
+    await settle()
+    expect(ctl.called).toEqual(['aiAssist.getAvailability', 'aiAssist.generate'])
+    expect(ctl.held).toHaveLength(1)
+
+    signIn('person-b', PICKED_HUB)
+    view.rerender()
+    await settle()
+    expect(await run.result).toEqual({ status: 'cancelled' })
+    expect(ctl.called.filter((call) => call === 'aiAssist.cancel')).toHaveLength(1)
+
+    // The hub answers the first person's run after all.
+    ctl.held[0]?.(ANSWERS['aiAssist.generate'])
+    await settle()
+    expect(heard).toEqual([])
+    expect(await run.result).toEqual({ status: 'cancelled' })
+    // Never sent again, for either person.
+    expect(ctl.called.filter((call) => call === 'aiAssist.generate')).toHaveLength(1)
+    expect(aiHubLink.current().person).toBe('hub-a:person-b')
+  })
+
+  it('the same run answered in time is heard, so the silence above is the cancel’s', async () => {
+    ctl.listed = true
+    ctl.hold = true
+    signIn('person-a', PICKED_HUB)
+    const view = renderHook(() => useKitAi(), { wrapper: Shown })
+    await settle()
+    const heard: string[] = []
+    const run = view.result.current.stream({ prompt: 'A short question', languages: ['en'], onText: (text) => void heard.push(text) })
+    await settle()
+    ctl.held[0]?.(ANSWERS['aiAssist.generate'])
+    await settle()
+    expect(heard).toEqual(['An answer'])
+    expect((await run.result).status).toBe('done')
   })
 })
 
