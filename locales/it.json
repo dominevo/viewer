@@ -5802,6 +5802,35 @@
       "increase": "Aumenta {{device}}",
       "actionFor": "{{action}}, {{device}}"
     },
+    "deviceTile": {
+      "open": "Riquadro",
+      "previewTitle": "Anteprima riquadro",
+      "previewNote": "Appare su widget, Watch, notifiche e Centro di Controllo.",
+      "title": "Riquadro",
+      "note": "Automatico sceglie ciò che si adatta al dispositivo. Ogni riga può tornare ad Automatico.",
+      "automatic": "Automatico",
+      "none": "Nessuno",
+      "now": "Ora: {{value}}",
+      "saveFailed": "Impossibile salvare la scelta",
+      "value": {
+        "label": "Valore principale",
+        "description": "Il testo grande del riquadro"
+      },
+      "control": {
+        "label": "Controllo principale",
+        "description": "Il pulsante grande"
+      },
+      "others": {
+        "label": "Altri controlli",
+        "description": "Fino a {{max}}",
+        "note": "Scegline fino a {{max}}. L'ordine è quello sul riquadro."
+      },
+      "kind": {
+        "toggle": "Interruttore",
+        "stepper": "Regolazione a passi",
+        "modes": "Modalità"
+      }
+    },
     "discard": {
       "filterTitle": "Mostra non confermati",
       "filterHint": "Rilevamenti scartati perché troppo incerti. Quelli notificati si vedono sempre.",

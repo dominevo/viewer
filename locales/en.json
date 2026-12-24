@@ -5802,6 +5802,35 @@
       "increase": "Increase {{device}}",
       "actionFor": "{{action}}, {{device}}"
     },
+    "deviceTile": {
+      "open": "Tile",
+      "previewTitle": "Tile preview",
+      "previewNote": "Shown on widgets, Watch, notifications and Control Center.",
+      "title": "Tile",
+      "note": "Automatic picks what fits the device. Reset any row to Automatic.",
+      "automatic": "Automatic",
+      "none": "None",
+      "now": "Now: {{value}}",
+      "saveFailed": "Could not save the choice",
+      "value": {
+        "label": "Main value",
+        "description": "Large text on the tile"
+      },
+      "control": {
+        "label": "Main control",
+        "description": "The big button"
+      },
+      "others": {
+        "label": "Other controls",
+        "description": "Up to {{max}}",
+        "note": "Pick up to {{max}}. Order = order on the tile."
+      },
+      "kind": {
+        "toggle": "Toggle",
+        "stepper": "Stepper",
+        "modes": "Modes"
+      }
+    },
     "discard": {
       "filterTitle": "Show unconfirmed",
       "filterHint": "Detections discarded as too uncertain. Notified ones always show.",

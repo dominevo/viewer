@@ -2,7 +2,7 @@ import React from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { Check, ChevronRight, type LucideIcon } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
-import { ICON, SPACING } from '../../theme/tokens.js'
+import { ICON, RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 
 export interface RowProps {
   /** Primary label on the left. */
@@ -36,6 +36,13 @@ export interface RowProps {
    * the chosen one, never by a chevron. The rows of one choice sit in a `radiogroup`.
    */
   readonly checked?: boolean
+  /**
+   * With `checked`: the row is one of SEVERAL that may be chosen together, so it is announced as a checkbox, not a
+   * radio. The look is the same.
+   */
+  readonly multiple?: boolean
+  /** With `checked`: a short mark before the check (the option's place among the chosen ones). */
+  readonly badge?: string
   /** The label wraps instead of ending in an ellipsis: for a row whose label must stay whole at a large text size. */
   readonly wrap?: boolean
   readonly testID?: string
@@ -44,17 +51,28 @@ export interface RowProps {
 /** A single settings row inside a `Section` card: leading icon + label on the
  *  left, an optional muted value / custom right slot, and a chevron when the row
  *  is pressable. Themed; draws a bottom hairline unless `last`. */
-export function Row({ label, description, value, icon: Icon, onPress, danger = false, right, last = false, leading, selected = false, disabled = false, action = false, footnote, checked, wrap = false, testID }: RowProps) {
+export function Row({ label, description, value, icon: Icon, onPress, danger = false, right, last = false, leading, selected = false, disabled = false, action = false, footnote, checked, multiple = false, badge, wrap = false, testID }: RowProps) {
   const { colors } = useTheme()
   const labelColor = disabled ? colors.foregroundSubtle : danger ? colors.danger : colors.foreground
   const iconColor = disabled ? colors.foregroundSubtle : danger ? colors.danger : colors.foregroundMuted
   const pressable = typeof onPress === 'function' && !disabled
   const option = checked !== undefined
+  const optionRole = multiple ? 'checkbox' : 'radio'
   const labelLines = wrap ? undefined : 1
   // A fixed slot, so the labels of the options that are not chosen wrap where the chosen one's does. The check is the
   // filled accent: the light theme's `primary` is too pale for a mark on a light card.
+  const check = <View style={{ width: ICON.lg, height: ICON.lg }}>{checked ? <Check size={ICON.lg} color={colors.primaryFill} /> : null}</View>
   const trailing = option ? (
-    <View style={{ width: ICON.lg, height: ICON.lg }}>{checked ? <Check size={ICON.lg} color={colors.primaryFill} /> : null}</View>
+    badge === undefined ? (
+      check
+    ) : (
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACING.lg }}>
+        <View style={{ paddingHorizontal: SPACING.md, paddingVertical: SPACING.xs, borderRadius: RADIUS.pill, backgroundColor: colors.surfaceHover }}>
+          <Text style={{ color: colors.foregroundMuted, fontSize: TYPOGRAPHY.size.xs }}>{badge}</Text>
+        </View>
+        {check}
+      </View>
+    )
   ) : (
     right
   )
@@ -112,7 +130,7 @@ export function Row({ label, description, value, icon: Icon, onPress, danger = f
       <View
         testID={testID}
         accessible
-        accessibilityRole={option ? 'radio' : 'button'}
+        accessibilityRole={option ? optionRole : 'button'}
         accessibilityState={option ? { disabled: true, checked } : { disabled: true }}
         {...(option ? { 'aria-checked': checked } : {})}
         aria-disabled
@@ -124,7 +142,7 @@ export function Row({ label, description, value, icon: Icon, onPress, danger = f
   if (!pressable) {
     if (!option) return content
     return (
-      <View testID={testID} accessible accessibilityRole="radio" accessibilityState={{ checked }} aria-checked={checked}>
+      <View testID={testID} accessible accessibilityRole={optionRole} accessibilityState={{ checked }} aria-checked={checked}>
         {content}
       </View>
     )
@@ -133,7 +151,7 @@ export function Row({ label, description, value, icon: Icon, onPress, danger = f
   return (
     <Pressable
       testID={testID}
-      accessibilityRole={option ? 'radio' : 'button'}
+      accessibilityRole={option ? optionRole : 'button'}
       accessibilityState={option ? { checked } : { selected }}
       {...(option ? { 'aria-checked': checked } : {})}
       onPress={onPress}
