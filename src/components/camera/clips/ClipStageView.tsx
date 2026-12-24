@@ -59,6 +59,7 @@ import { clipSheetShows } from '../../../clips/clip-stage.js'
 import type { ClipPlaybackState } from '../../../clips/use-clip-playback.js'
 import { MODAL_ORIENTATIONS } from '../../ui/modal-orientations.js'
 import { DialogWindow } from '../../ui/DialogHost.js'
+import { hubRequestHeaders } from '../theater/hub-image-source.js'
 
 export interface ClipStageViewProps {
   readonly stage: ClipStage
@@ -88,17 +89,15 @@ export function ClipStageView({
   const { token } = useServer()
   const serverUrl = connection === 'connected' ? (controller.getSystem()?.serverUrl ?? null) : null
 
-  const headers = useMemo<Record<string, string> | undefined>(
-    () => (token ? { Authorization: `Bearer ${token}` } : undefined),
-    [token],
-  )
-
   const url = useMemo<string | null>(() => {
     if (playback.kind !== 'ready') return null
     // The address is hub-relative and the plane is authenticated: rendered
     // without the session Bearer it comes back 401 and the frame stays black.
     return absoluteMediaPath(serverUrl, playback.playback.playbackUrl)
   }, [playback, serverUrl])
+
+  // An absolute address in the answer is played as it is; the credential goes only where it belongs.
+  const headers = useMemo<Record<string, string> | undefined>(() => hubRequestHeaders(url, token, serverUrl), [url, token, serverUrl])
 
   // The clip plays from mount (`paused={false}`) and holds the audio until it pauses, ends (unless it loops) or fails.
   const claim = useVideoAudioClaim({

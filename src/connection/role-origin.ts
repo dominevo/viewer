@@ -30,7 +30,22 @@ export interface RoleEndpointsAnswer {
   readonly baseUrls: readonly string[]
 }
 
-export type RoleOriginReason = 'role-timeout' | 'web-cross-origin' | 'connection' | 'role-empty' | 'role-failed' | 'race-winner' | 'race-failed'
+/**
+ * Why the origin is what it is. `none-usable`: the hub declared addresses and every one was
+ * refused before any race (plain http on an https page, or clear text for a hub reached over
+ * https). `winner-untrusted`: the race had a winner the sign-in may not follow. `race-failed`:
+ * a race ran and nobody answered, or it threw.
+ */
+export type RoleOriginReason =
+  | 'role-timeout'
+  | 'web-cross-origin'
+  | 'connection'
+  | 'role-empty'
+  | 'role-failed'
+  | 'race-winner'
+  | 'race-failed'
+  | 'none-usable'
+  | 'winner-untrusted'
 
 export interface RoleOrigin {
   readonly url: string
@@ -110,7 +125,7 @@ export async function resolveRoleOrigin(roleId: string, serverUrl: string, deps:
   }
   const declared = dropMixedContentUrls(answer.baseUrls, deps.pageProtocol).filter((url) => !isClearTextForHub(serverUrl, url))
   if (declared.length === 0) {
-    return settle({ url: serverUrl, reason: answer.baseUrls.length === 0 ? 'role-empty' : 'race-failed' }, { follow: answer.follow })
+    return settle({ url: serverUrl, reason: answer.baseUrls.length === 0 ? 'role-empty' : 'none-usable' }, { follow: answer.follow, declared: answer.baseUrls.length })
   }
   const candidates = declared.includes(serverUrl) ? declared : [...declared, serverUrl]
   try {
@@ -122,7 +137,7 @@ export async function resolveRoleOrigin(roleId: string, serverUrl: string, deps:
       }
       if (outcome.winner === serverUrl) return settle({ url: serverUrl, reason: 'connection' }, { candidates: candidates.length })
       // Trusted first, handed out second: an address nobody may send the sign-in to is not an origin.
-      if (!recordElectedOrigin(serverUrl, outcome.winner)) return settle({ url: serverUrl, reason: 'race-failed' }, { candidates: candidates.length })
+      if (!recordElectedOrigin(serverUrl, outcome.winner)) return settle({ url: serverUrl, reason: 'winner-untrusted' }, { candidates: candidates.length })
       return settle({ url: outcome.winner, reason: 'race-winner' }, { candidates: candidates.length })
     }
     return settle({ url: serverUrl, reason: 'race-failed' }, { candidates: candidates.length })

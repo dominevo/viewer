@@ -218,7 +218,7 @@ export const EventThumb = memo(function EventThumb({
     return (
       <View style={[styles.container, sizeStyle, THUMB_BACKDROP]}>
         <Image
-          source={hubImageSource(servedStillUrl, token)}
+          source={hubImageSource(servedStillUrl, token, serverUrl)}
           style={StyleSheet.absoluteFill}
           contentFit={contentFit}
           cachePolicy="memory-disk"
@@ -277,7 +277,7 @@ export const EventThumb = memo(function EventThumb({
       return (
         <View style={[styles.container, sizeStyle, THUMB_BACKDROP]}>
           <Image
-            source={hubImageSource(still.uri, token)}
+            source={hubImageSource(still.uri, token, serverUrl)}
             style={StyleSheet.absoluteFill}
             contentFit={contentFit}
             cachePolicy="memory-disk"
@@ -341,7 +341,7 @@ export const EventThumb = memo(function EventThumb({
   return (
     <View style={[styles.container, sizeStyle, THUMB_BACKDROP]}>
       <Image
-        source={hubImageSource(uri, token)}
+        source={hubImageSource(uri, token, serverUrl)}
         style={StyleSheet.absoluteFill}
         // Cards use `cover` (16:9 crop in a 16:9 box, no letterbox bars); detail
         // heroes pass `contain` so a differently-shaped crop is shown FIT, never

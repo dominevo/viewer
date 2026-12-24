@@ -70,21 +70,27 @@ export function useRoleOrigin(roleId: string, queryKey: readonly unknown[] = ['v
   const stale = answer !== undefined && !mayCarryHubCredential(serverUrl, answer)
   const refetch = elect.refetch
   // The elections are not React state, and the new election may answer the SAME address (no
-  // query change, so no render): count it, so the address is judged again once it is trusted.
-  const [, setReelected] = useState(0)
+  // query change, so no render): the answer it was asked for is kept, so the address is judged
+  // again once the election came back, whatever it said.
+  const [reelectedFor, setReelectedFor] = useState<string | null>(null)
+  // Adjusted while rendering: an answer that is trusted again owes nothing to an older retry.
+  if (!stale && reelectedFor !== null) setReelectedFor(null)
+  const reelecting = stale && connected && serverUrl !== null && reelectedFor !== answer
   useEffect(() => {
-    if (!stale || !connected || serverUrl === null) return
+    if (!reelecting || answer === undefined) return
     let live = true
-    void refetch().then(() => {
-      if (live) setReelected((n) => n + 1)
+    // `finally`: a failed election ends the wait too, and the origin stays the connected hub.
+    void refetch().finally(() => {
+      if (live) setReelectedFor(answer)
     })
     return () => {
       live = false
     }
-  }, [stale, answer, connected, serverUrl, refetch])
+  }, [reelecting, answer, refetch])
   const elected = answer !== undefined && !stale ? answer : serverUrl
   const origin = failedOrigin !== null && failedOrigin === elected ? serverUrl : elected
-  const settled = serverUrl === null || !connected || (epoch > 0 && elect.data !== undefined)
+  // Not settled while a stale answer is being elected again: the origin is about to change.
+  const settled = serverUrl === null || !connected || (epoch > 0 && elect.data !== undefined && !reelecting)
   const reportFailure = useCallback(() => {
     if (origin !== null && origin !== serverUrl) setFailedOrigin(origin)
   }, [origin, serverUrl])

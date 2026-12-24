@@ -24,7 +24,7 @@ describe('EventThumb — the two still addresses are fetched differently', () =>
     const served = src.slice(src.indexOf('servedStillUrl !== null'))
     expect(served).toContain('cachePolicy="memory-disk"')
     // The credential comes from the one resolver — see the sibling case below.
-    expect(served).toContain('hubImageSource(servedStillUrl, token)')
+    expect(served).toContain('hubImageSource(servedStillUrl, token, serverUrl)')
   })
 
   it('keeps the MINT on the fetch ladder — only a fetch can read a 204', () => {

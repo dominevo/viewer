@@ -114,8 +114,18 @@ describe('resolveRoleOrigin and the sign-in', () => {
   it('only clear-text addresses declared for an https hub: the connected hub, nothing raced', async () => {
     const race = vi.fn(async () => won('http://media.example:8080'))
     const out = await resolveRoleOrigin('some:role', HUB_A, deps({ fetchRole: async () => ({ follow: 'connection', baseUrls: ['http://media.example:8080'] }), race }))
-    expect(out).toEqual({ url: HUB_A, reason: 'race-failed' })
+    expect(out).toEqual({ url: HUB_A, reason: 'none-usable' })
     expect(race).not.toHaveBeenCalled()
+  })
+
+  it('a winner the sign-in may not follow is not the origin, and says so', async () => {
+    const out = await resolveRoleOrigin('some:role', HUB_A, deps({ race: async () => won('not an address') }))
+    expect(out).toEqual({ url: HUB_A, reason: 'winner-untrusted' })
+  })
+
+  it('a race nobody won keeps its own reason', async () => {
+    const out = await resolveRoleOrigin('some:role', HUB_A, deps({ race: async () => won(null) }))
+    expect(out).toEqual({ url: HUB_A, reason: 'race-failed' })
   })
 
   it('a hub reached over http still races a clear-text address', async () => {

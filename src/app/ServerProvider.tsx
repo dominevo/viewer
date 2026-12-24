@@ -388,8 +388,6 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
     const everywhere = options?.everywhere === true
     // A link stashed for the session that is ending never replays on the next login.
     discardPendingDeepLink()
-    // Nor does an address elected for it keep its claim on the sign-in.
-    clearElectedOrigins()
     // The hub first: once the tokens are dropped here nothing can end it.
     const ended = server === null ? 'done' : await endSessionOnHub(store, server, everywhere, everywhere ? null : LOGOUT_WAIT_MS)
     if (everywhere && ended !== 'done') return ended
@@ -436,6 +434,10 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
     }
     setToken(null)
     setSessionToken(null)
+    // The token is gone: no address elected for this session keeps a claim on the next one.
+    // HERE and not at the top: the hub is told first and that wait is long enough for a screen
+    // still mounted to run a new election, which a clear made before it would not undo.
+    clearElectedOrigins()
     // The Admin and node UIs this session opened are over (the hub ended the
     // Admin sessions with this one); the next session starts from its own launch app.
     useAppStore.getState().resetSession()

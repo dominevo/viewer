@@ -67,7 +67,7 @@ export function RetrainFrameThumb({
   const source = useMemo(
     () =>
       thumbUrl !== undefined
-        ? hubImageSource(absoluteUrl(serverUrl, thumbUrl), token)
+        ? hubImageSource(absoluteUrl(serverUrl, thumbUrl), token, serverUrl)
         : legacyBase64 !== undefined
           ? { uri: `data:image/jpeg;base64,${legacyBase64}` }
           : null,

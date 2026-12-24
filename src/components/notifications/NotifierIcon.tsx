@@ -31,6 +31,7 @@ import { useConnection } from '../../connection/ConnectionProvider.js'
 import { useServer } from '../../app/ServerProvider.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS } from '../../theme/tokens.js'
+import { hubRequestHeaders } from '../camera/theater/hub-image-source.js'
 import { buildNotifierIconUrl, isSvgMediaType } from './notifier-icon.js'
 import type { TargetKind } from '../../data/notification-center.js'
 
@@ -48,8 +49,8 @@ export function NotifierIcon({ kind, size = 24 }: NotifierIconProps) {
 
   const serverUrl = controller.getSystem()?.serverUrl ?? null
   const uri = buildNotifierIconUrl(serverUrl, kind.iconUrl)
-  const headers: Record<string, string> | undefined =
-    token && uri ? { Authorization: `Bearer ${token}` } : undefined
+  // `iconUrl` may be absolute: the credential follows the address, not the answer that named it.
+  const headers = hubRequestHeaders(uri, token, serverUrl)
 
   if (uri === null || failed) {
     return <Bell size={size} color={colors.foregroundSubtle} />

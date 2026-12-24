@@ -18,7 +18,15 @@
  *
  * A `data:` URI carries its bytes and needs no header; attaching one there
  * would be a credential handed to something that never asks a server.
+ *
+ * ## Which address gets it
+ *
+ * The address may come from a hub answer as an absolute URL, so the header is
+ * decided HERE, where it is built, by the rule every surface asks
+ * (`mayCarryHubCredential`): the connected hub or an address elected for it.
+ * Any other address is still drawn, without the credential.
  */
+import { mayCarryHubCredential } from '../../../connection/trusted-origins.js'
 
 export interface HubImageSource {
   readonly uri: string
@@ -26,10 +34,21 @@ export interface HubImageSource {
 }
 
 /**
+ * The credential header for a request to `uri`, or `undefined` when it gets
+ * none: no address, no token, a `data:` URI, or an address that is neither the
+ * connected hub (`serverUrl`) nor elected for it.
+ */
+export function hubRequestHeaders(uri: string | null, token: string | null, serverUrl: string | null): Record<string, string> | undefined {
+  if (uri === null || token === null || token.length === 0 || uri.startsWith('data:')) return undefined
+  return mayCarryHubCredential(serverUrl, uri) ? { Authorization: `Bearer ${token}` } : undefined
+}
+
+/**
  * @param uri absolute URL, or a `data:` URI.
  * @param token the session token, or `null` when there is none yet.
+ * @param serverUrl the connected hub, or `null` when there is none.
  */
-export function hubImageSource(uri: string, token: string | null): HubImageSource {
-  if (token === null || token.length === 0 || uri.startsWith('data:')) return { uri }
-  return { uri, headers: { Authorization: `Bearer ${token}` } }
+export function hubImageSource(uri: string, token: string | null, serverUrl: string | null): HubImageSource {
+  const headers = hubRequestHeaders(uri, token, serverUrl)
+  return headers === undefined ? { uri } : { uri, headers }
 }

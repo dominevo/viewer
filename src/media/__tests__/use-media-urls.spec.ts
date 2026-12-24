@@ -17,6 +17,8 @@ const h = vi.hoisted(() => ({
   platform: 'ios',
   race: vi.fn(),
   roleCalls: 0,
+  /** The election's own query function throws (only the election reads the system here). */
+  throwOnSystem: false,
 }))
 
 vi.mock('react-native', () => ({ Platform: { get OS() { return h.platform } } }))
@@ -26,7 +28,14 @@ vi.mock('../../connection/ConnectionProvider.js', () => ({
   useConnection: () => ({
     state: h.state,
     controller: {
-      getSystem: () => ({
+      getSystem: () => {
+        if (h.throwOnSystem) throw new Error('no system')
+        return SYSTEM
+      },
+    },
+  }),
+}))
+const SYSTEM = vi.hoisted(() => ({
         trpcClient: {
           localNetwork: {
             getRoleEndpoints: {
@@ -37,9 +46,6 @@ vi.mock('../../connection/ConnectionProvider.js', () => ({
             },
           },
         },
-      }),
-    },
-  }),
 }))
 vi.mock('../../connection/candidate-probe.js', () => ({ raceCandidates: (...a: unknown[]) => h.race(...a) }))
 
@@ -55,6 +61,7 @@ beforeEach(() => {
   h.state = 'connected'
   h.platform = 'ios'
   h.roleCalls = 0
+  h.throwOnSystem = false
   h.race.mockReset()
   h.race.mockResolvedValue({ winner: MEDIA, results: [] })
 })
@@ -114,8 +121,33 @@ describe('useMediaUrls', () => {
     rerender()
     expect(result.current.resolve('/x')).toBe(`${HUB}/x`)
     expect(result.current.headers).toEqual({ Authorization: 'Bearer tok' })
+    // The origin is about to change again: not settled until the new election answers.
+    expect(result.current.settled).toBe(false)
     await act(async () => release({ winner: MEDIA, results: [] }))
     await waitFor(() => expect(result.current.resolve('/x')).toBe(`${MEDIA}/x`))
+    expect(result.current.settled).toBe(true)
     expect(h.roleCalls).toBe(2)
+  })
+
+  it('a new election that fails settles on the connected hub, it does not hang', async () => {
+    const { clearElectedOrigins } = await import('../../connection/trusted-origins.js')
+    const { result, rerender } = setup()
+    await waitFor(() => expect(result.current.resolve('/x')).toBe(`${MEDIA}/x`))
+    h.race.mockRejectedValue(new Error('unreachable'))
+    clearElectedOrigins()
+    rerender()
+    await waitFor(() => expect(result.current.settled).toBe(true))
+    expect(result.current.resolve('/x')).toBe(`${HUB}/x`)
+  })
+
+  it('a new election that cannot even be asked settles on the connected hub too', async () => {
+    const { clearElectedOrigins } = await import('../../connection/trusted-origins.js')
+    const { result, rerender } = setup()
+    await waitFor(() => expect(result.current.resolve('/x')).toBe(`${MEDIA}/x`))
+    h.throwOnSystem = true
+    clearElectedOrigins()
+    rerender()
+    await waitFor(() => expect(result.current.settled).toBe(true))
+    expect(result.current.resolve('/x')).toBe(`${HUB}/x`)
   })
 })

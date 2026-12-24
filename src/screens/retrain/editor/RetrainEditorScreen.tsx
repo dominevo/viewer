@@ -177,7 +177,7 @@ export function RetrainEditorScreen({ frameId, deviceId, collectionId }: Retrain
   const source: HubImageSource | null = useMemo(() => {
     if (frame?.imageUrl === undefined) return null
     const serverUrl = controller.getSystem()?.serverUrl ?? null
-    return hubImageSource(absoluteUrl(serverUrl, frame.imageUrl), token)
+    return hubImageSource(absoluteUrl(serverUrl, frame.imageUrl), token, serverUrl)
   }, [frame?.imageUrl, controller, token])
   const imageSize: Size = useMemo(
     () => ({ w: frame?.width ?? 0, h: frame?.height ?? 0 }),
