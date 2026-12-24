@@ -52,6 +52,8 @@ export function PersonalDeviceSetupScreen(): React.JSX.Element {
   const [error, setError] = React.useState<string | null>(null)
   const [others, setOthers] = React.useState<readonly OwnDevice[]>([])
   const registeredAs = React.useRef<string | null>(null)
+  // Read by Continue instead of `adoptedName`: a press may still run the handler of the render before.
+  const adopted = React.useRef(false)
   const appliedLocation = React.useRef<boolean | null>(null)
   const deps = registrationDeps()
   const withNotifications = notificationsSupported()
@@ -129,6 +131,7 @@ export function PersonalDeviceSetupScreen(): React.JSX.Element {
         return
       }
       await patchPersonalDeviceSettings({ enabled: true, deviceId: outcome.deviceId, deviceName: device.name })
+      adopted.current = true
       setAdoptedName(device.name)
     } finally {
       setBusy(false)
@@ -147,7 +150,7 @@ export function PersonalDeviceSetupScreen(): React.JSX.Element {
     try {
       const wanted = name.trim()
       // Intended: a name changed after coming back registers again under the new name (the hub renames the same record).
-      if (adoptedName === null && registeredAs.current !== wanted) {
+      if (!adopted.current && registeredAs.current !== wanted) {
         if (deps === null) return
         const outcome = await registerThisDevice(deps, name)
         if (!stillTheirs()) return dropped()

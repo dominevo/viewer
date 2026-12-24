@@ -197,6 +197,27 @@ describe('personal-device setup: leaving step 1', () => {
     expect(writes()).toEqual([{ enabled: true, deviceId: 41, deviceName: OTHER.name }, { location: true }])
   })
 
+  it('a Continue pressed as soon as the take-over is drawn registers nothing (planning#1576)', async () => {
+    vi.mocked(listOwnDevices).mockResolvedValue({ kind: 'devices', devices: [OTHER], current: null })
+    setTestPlatform('web')
+    mountScreen(React.createElement(PersonalDeviceSetupScreen))
+    fireEvent.click(await screen.findByText(OTHER.name))
+    fireEvent.click(await waitFor(() => dialogButton(setup.adoptConfirm)))
+    // Pressed from the DOM change itself: the button still holds the handler of the render before.
+    await new Promise<void>((resolve) => {
+      const seen = new MutationObserver(() => {
+        if (screen.queryByTestId('personal-device-adopted') === null) return
+        seen.disconnect()
+        screen.getByTestId('personal-device-continue').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+        resolve()
+      })
+      seen.observe(document.body, { childList: true, subtree: true })
+    })
+    await screen.findByTestId('personal-device-finish')
+    expect(adoptOwnDevice).toHaveBeenCalledTimes(1)
+    expect(registerThisDevice).not.toHaveBeenCalled()
+  })
+
   it('nothing is registered or stored before the phone has answered about location', async () => {
     phone.snapshot = null
     phone.read = false
