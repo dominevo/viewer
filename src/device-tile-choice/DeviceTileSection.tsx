@@ -8,6 +8,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { TILE_SECONDARY_MAX, type TileChoiceOptions } from '@dominevo/types/client'
 
+import { useNotice } from '../components/ui/confirm.js'
 import { Row } from '../components/ui/Row.js'
 import { Section } from '../components/ui/Section.js'
 import { SectionLabel } from '../components/ui/SectionLabel.js'
@@ -39,6 +40,7 @@ export interface DeviceTileSectionProps {
 export function DeviceTileSection({ deviceId, deviceName, options }: DeviceTileSectionProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
+  const notice = useNotice()
   const tile = useTilePreview(deviceId)
   const { save, saving } = useSaveTileChoice(deviceId)
   const [open, setOpen] = useState<TileChoiceRowId | null>(null)
@@ -69,8 +71,12 @@ export function DeviceTileSection({ deviceId, deviceName, options }: DeviceTileS
       return
     }
     const turn = sheetTurn.current
+    // A failure said about an earlier pick is not about this one.
+    if (!saving) setFailedRow(null)
     void save(patch).then((outcome) => {
-      // `unknown` takes the whole section away (the choice is not known); `busy` and `dropped` sent or kept nothing.
+      // `busy` and `dropped` sent or kept nothing. `unknown` takes the whole section away (the choice is not known),
+      // so it is said in a notice, which outlives the section.
+      if (outcome === 'unknown') notice({ title: t('v2.deviceTile.title'), message: t('v2.common.loadError') })
       if (outcome === 'refused') setFailedRow(row)
       if (outcome === 'saved' && row !== 'others' && sheetTurn.current === turn) closeSheet()
     })

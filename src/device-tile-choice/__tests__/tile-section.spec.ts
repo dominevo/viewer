@@ -10,6 +10,7 @@ import React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import '../../app/i18n.js'
+import { ConfirmProvider } from '../../components/ui/confirm.js'
 import { LevelsFixtureHub } from '../../device-levels/level-client.js'
 import { ThemeProvider } from '../../theme/theme-provider.js'
 import { DeviceTileSection } from '../DeviceTileSection.js'
@@ -32,7 +33,7 @@ function Host({ admin }: { readonly admin: boolean }): React.JSX.Element {
 function mount(options: TileChoiceHubOptions = {}, admin = true): TileChoiceHub {
   const hub = tileChoiceHub(options)
   const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(h(QueryClientProvider, { client: queries }, h(LevelsFixtureHub.Provider, { value: hub.client }, h(ThemeProvider, null, h(Host, { admin })))))
+  render(h(QueryClientProvider, { client: queries }, h(LevelsFixtureHub.Provider, { value: hub.client }, h(ThemeProvider, null, h(ConfirmProvider, null, h(Host, { admin }))))))
   return hub
 }
 

@@ -132,10 +132,14 @@ export function useSaveTileChoice(deviceId: number): TileChoiceSave {
   const [saving, setSaving] = useState(false)
   // Two taps in one frame both see `saving === false`: the ref is what stops the second.
   const busy = useRef(false)
-  // The hub this hook talks to NOW: an answer that comes back for another one is not written anywhere.
-  const current = useRef(client)
+  // The hub this hook talks to NOW: an answer that comes back for another one is not written anywhere. A hub switch
+  // takes this subtree away, so leaving is what ends it; mounting sets it again (an effect may run twice).
+  const current = useRef<Record<string, unknown> | null>(client)
   useEffect(() => {
     current.current = client
+    return () => {
+      current.current = null
+    }
   }, [client])
   const save = useCallback(
     async (patch: TileChoicePatch): Promise<TileChoiceSaveOutcome> => {

@@ -13,7 +13,9 @@ import React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import '../../app/i18n.js'
+import { ConfirmProvider } from '../../components/ui/confirm.js'
 import { LevelsFixtureHub } from '../../device-levels/level-client.js'
+import { TILE_CHOICE_ROOT } from '../tile-choice-keys.js'
 import { ThemeProvider } from '../../theme/theme-provider.js'
 import { DeviceTileSection } from '../DeviceTileSection.js'
 import { FAN_ID, FAN_NAME, fanOptions, tileChoiceHub, type TileChoiceHub, type TileChoiceHubOptions } from '../fixtures/tile-choice-fixtures.js'
@@ -39,13 +41,19 @@ interface Mounted {
   readonly redraw: (next: { readonly admin?: boolean; readonly hub?: TileChoiceHub }) => void
 }
 
+function treeOf(queries: QueryClient, client: Record<string, unknown>, admin: boolean): React.ReactElement {
+  return h(
+    QueryClientProvider,
+    { client: queries },
+    h(LevelsFixtureHub.Provider, { value: client }, h(ThemeProvider, null, h(ConfirmProvider, null, h(Host, { admin })))),
+  )
+}
+
 function mount(options: TileChoiceHubOptions = {}): Mounted {
   const hub = tileChoiceHub(options)
   const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const tree = (admin: boolean, client: Record<string, unknown>): React.ReactElement =>
-    h(QueryClientProvider, { client: queries }, h(LevelsFixtureHub.Provider, { value: client }, h(ThemeProvider, null, h(Host, { admin }))))
-  const view = render(tree(true, hub.client))
-  return { hub, queries, redraw: (next) => view.rerender(tree(next.admin ?? true, (next.hub ?? hub).client)) }
+  const view = render(treeOf(queries, hub.client, true))
+  return { hub, queries, redraw: (next) => view.rerender(treeOf(queries, (next.hub ?? hub).client, next.admin ?? true)) }
 }
 
 const rowText = (id: string): string => screen.getByTestId(`tile-choice-row-${id}`).textContent ?? ''
@@ -127,6 +135,80 @@ describe('the sheet a save was started from', () => {
     expect(screen.queryByTestId('tile-choice-sheet-failed')).toBeNull()
     fireEvent.click(screen.getByLabelText('Close'))
     expect(screen.queryByTestId('tile-choice-failed')).toBeNull()
+  })
+})
+
+describe('a pick the hub takes after one it did not', () => {
+  it('leaves no failure under the main value', async () => {
+    const { hub } = mount({ saveFails: true })
+    await openRow('value')
+    fireEvent.click(option('value.power'))
+    expect(await screen.findByTestId('tile-choice-sheet-failed')).toBeTruthy()
+    hub.switches.savesFail = false
+    fireEvent.click(option('value.power'))
+    await waitFor(() => expect(rowText('value')).toContain('Power'))
+    await waitFor(() => expect(screen.queryByTestId('tile-choice-sheet-value')).toBeNull())
+    expect(screen.queryByTestId('tile-choice-failed')).toBeNull()
+  })
+
+  it('leaves no failure in the other controls sheet, which stays open', async () => {
+    const { hub } = mount({ saveFails: true })
+    await openRow('others')
+    fireEvent.click(option('speed'))
+    expect(await screen.findByTestId('tile-choice-sheet-failed')).toBeTruthy()
+    hub.switches.savesFail = false
+    fireEvent.click(option('speed'))
+    await waitFor(() => expect(hub.calls.patches).toHaveLength(1))
+    await waitFor(() => expect(screen.queryByTestId('tile-choice-sheet-failed')).toBeNull())
+    expect(screen.getByTestId('tile-choice-sheet-others')).toBeTruthy()
+  })
+})
+
+describe('a hub left while a save is in flight', () => {
+  it('gets nothing of its late answer written into the cleared cache', async () => {
+    const hub = tileChoiceHub({ saveWaits: true })
+    const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const view = render(treeOf(queries, hub.client, true))
+    await openRow('value')
+    fireEvent.click(option('value.power'))
+    await waitFor(() => expect(hub.calls.writes).toHaveLength(1))
+    // A hub switch takes the whole subtree away and clears what was read.
+    view.unmount()
+    queries.clear()
+    await act(async () => {
+      hub.releaseSaves()
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    expect(queries.getQueriesData({ queryKey: TILE_CHOICE_ROOT }).filter(([, data]) => data !== undefined)).toEqual([])
+  })
+
+  it('reads nothing again for it when the write fails late', async () => {
+    const hub = tileChoiceHub({ saveWaits: true })
+    const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const view = render(treeOf(queries, hub.client, true))
+    await openRow('value')
+    fireEvent.click(option('value.power'))
+    await waitFor(() => expect(hub.calls.writes).toHaveLength(1))
+    const reads = hub.calls.reads.length
+    view.unmount()
+    queries.clear()
+    await act(async () => {
+      hub.failSaves()
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    expect(hub.calls.reads).toHaveLength(reads)
+    expect(queries.getQueriesData({ queryKey: TILE_CHOICE_ROOT })).toEqual([])
+  })
+})
+
+describe('a choice that became unknown', () => {
+  it('says once that the hub could not be read', async () => {
+    const { hub } = mount({ saveLosesAnswer: true })
+    await openRow('value')
+    hub.switches.readsFail = true
+    fireEvent.click(option('value.power'))
+    expect(await screen.findByTestId('choice-unknown')).toBeTruthy()
+    expect(await screen.findAllByText('Loading error')).toHaveLength(1)
   })
 })
 
