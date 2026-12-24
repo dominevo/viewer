@@ -95,14 +95,14 @@ final class DevicePickerCatalogTests: XCTestCase {
     let hub = FakeHub([tiles([(5, "Living blind")])])
     let found = await DevicePickerCatalog.resolve(
       picked: ["hub-a:5"], credentials: credentials, slot: "hub-a", http: hub, cache: MemoryCache(), log: log, languages: ["en"])
-    XCTAssertEqual(found, [DevicePick(slot: "hub-a", deviceId: 5): "Living blind"])
+    XCTAssertEqual(found.mapValues(\.name), [DevicePick(slot: "hub-a", deviceId: 5): "Living blind"])
   }
 
   func testWithTheHubUnreadablePickedIdsResolveFromTheCacheOfTheSameHub() async {
     let cache = MemoryCache([DevicePickerEntry(id: 4, name: "Kitchen")], slot: "hub-a")
     let found = await DevicePickerCatalog.resolve(
       picked: ["hub-a:4"], credentials: credentials, slot: "hub-a", http: FakeHub([]), cache: cache, log: log, languages: ["en"])
-    XCTAssertEqual(found[DevicePick(slot: "hub-a", deviceId: 4)], "Kitchen")
+    XCTAssertEqual(found[DevicePick(slot: "hub-a", deviceId: 4)]?.name, "Kitchen")
     XCTAssertEqual(cache.saves, 0, "an unreadable hub never rewrites the cache")
   }
 
@@ -196,18 +196,16 @@ final class DevicePickerCatalogTests: XCTestCase {
     envelope(#"{"cameras":[],"devices":\#(devices),"locations":[],"containers":\#(containers)}"#)
   }
 
-  func testAContainerListsItsChildrenNamedAfterItInSections() async {
+  func testAContainerIsFollowedByItsChildrenWhichNameItAsTheirParent() async {
     let hub = FakeHub([
       withContainers(devices: [1, 10], containers: #"[{"id":10,"primaryChildId":11,"childIds":[11,12]}]"#),
       tiles([(1, "Desk lamp"), (10, "Garden hub"), (11, "Valve"), (12, "Rain gauge")]),
     ])
     let found = await read(hub, credentials: credentials, cache: MemoryCache())
-    XCTAssertEqual(found.map(\.name), ["Desk lamp", "Garden hub", "Garden hub › Valve", "Garden hub › Rain gauge"])
+    XCTAssertEqual(found.map(\.id), [1, 10, 11, 12], "the container is a pick because it has a tile of its own")
+    XCTAssertEqual(found.map(\.name), ["Desk lamp", "Garden hub", "Valve", "Rain gauge"])
     XCTAssertEqual(found.map(\.containerId), [nil, nil, 10, 10])
-    let groups = DevicePickerCatalog.groups(found)
-    XCTAssertEqual(groups.map(\.title), [nil, "Garden hub"])
-    XCTAssertEqual(groups[0].entries.map(\.id), [1])
-    XCTAssertEqual(groups[1].entries.map(\.id), [10, 11, 12], "the container is a pick because it has a tile of its own")
+    XCTAssertEqual(found.map(\.containerName), [nil, nil, "Garden hub", "Garden hub"])
   }
 
   func testAContainerWithNoTileIsNotAPickButItsChildrenAre() async {
@@ -218,23 +216,13 @@ final class DevicePickerCatalogTests: XCTestCase {
     let found = await read(hub, credentials: credentials, cache: MemoryCache())
     XCTAssertEqual(found.map(\.id), [11])
     XCTAssertEqual(found.first?.name, "Valve")
-  }
-
-  func testTheSearchNameCarriesBothTheContainerAndTheChild() async {
-    let hub = FakeHub([
-      withContainers(devices: [10], containers: #"[{"id":10,"primaryChildId":null,"childIds":[11]}]"#),
-      tiles([(10, "Garden hub"), (11, "Valve")]),
-    ])
-    let child = await read(hub, credentials: credentials, cache: MemoryCache()).first { $0.id == 11 }
-    XCTAssertTrue(child?.name.localizedCaseInsensitiveContains("garden") == true)
-    XCTAssertTrue(child?.name.localizedCaseInsensitiveContains("valve") == true)
+    XCTAssertNil(found.first?.subtitle, "its parent has no name to show")
   }
 
   func testACacheWrittenBeforeContainersStillDecodes() throws {
     let old = Data(#"{"slot":"hub-a","entries":[{"id":4,"name":"Kitchen"}]}"#.utf8)
     let file = try JSONDecoder().decode(DevicePickerFile.self, from: old)
     XCTAssertEqual(file.entries, [DevicePickerEntry(id: 4, name: "Kitchen")])
-    XCTAssertNil(file.entries[0].containerId)
   }
 
   func testTheContainerIsRememberedInTheCache() async {
@@ -248,50 +236,7 @@ final class DevicePickerCatalogTests: XCTestCase {
     XCTAssertEqual(cached.last?.containerName, "Garden hub")
   }
 
-  // MARK: container filter (planning#1419c)
-
-  private var gardenAndDesk: [DevicePickerEntry] {
-    [
-      DevicePickerEntry(id: 1, name: "Desk lamp", icon: "lamp"),
-      DevicePickerEntry(id: 10, name: "Garden hub", icon: "sprout"),
-      DevicePickerEntry(id: 11, name: "Garden hub › Valve", containerId: 10, containerName: "Garden hub", icon: "valve"),
-      DevicePickerEntry(id: 21, name: "Rain gauge", containerId: 20, containerName: "Weather"),
-    ]
-  }
-
-  func testOnlyContainersWithChildrenAreOfferedWithTheirIcon() {
-    let containers = DevicePickerCatalog.containers(gardenAndDesk)
-    XCTAssertEqual(containers.map(\.id), [10, 20])
-    XCTAssertEqual(containers.map(\.name), ["Garden hub", "Weather"])
-    XCTAssertEqual(containers.map(\.icon), ["sprout", nil], "a container with no tile of its own has no icon")
-    XCTAssertFalse(containers.contains { $0.id == 1 }, "a device with no children is not a container")
-  }
-
-  func testAContainerFilterOffersItsOwnEntryAndItsChildrenOnly() {
-    let found = DevicePickerCatalog.entries(gardenAndDesk, in: 10)
-    XCTAssertEqual(found.map(\.id), [10, 11])
-  }
-
-  func testAnEmptyFilterKeepsTheSectionedList() {
-    let all = DevicePickerCatalog.entries(gardenAndDesk, in: nil)
-    XCTAssertEqual(all, gardenAndDesk)
-    XCTAssertEqual(DevicePickerCatalog.groups(all).map(\.title), [nil, "Garden hub", "Weather"])
-  }
-
-  func testAFilteredListIsOneSectionOfThatContainer() {
-    let groups = DevicePickerCatalog.groups(DevicePickerCatalog.entries(gardenAndDesk, in: 10))
-    XCTAssertEqual(groups.map(\.title), ["Garden hub"])
-  }
-
-  func testPicksOutsideTheFilterStillResolveByTheirName() async {
-    let hub = FakeHub([tiles([(1, "Desk lamp"), (4, "Kitchen")])])
-    let found = await DevicePickerCatalog.resolve(
-      picked: ["hub-a:1", "hub-a:4"], credentials: credentials, slot: "hub-a", http: hub, cache: MemoryCache(), log: log,
-      languages: ["en"])
-    XCTAssertEqual(found.count, 2, "resolving a pick never goes through the container filter")
-  }
-
-  func testAnUnknownPickOrContainerNamesItselfByItsDeviceId() {
+  func testAnUnknownPickNamesItselfByItsDeviceId() {
     XCTAssertEqual(DevicePick.fallbackName(id: "hub-a:12"), "#12")
     XCTAssertEqual(DevicePick.fallbackName(id: "not-a-pick"), "not-a-pick")
   }

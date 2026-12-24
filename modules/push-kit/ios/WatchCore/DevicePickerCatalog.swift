@@ -5,8 +5,8 @@ import Foundation
 #endif
 
 /// The Devices widgets' picker (planning#1399): the devices the hub shows the credential, by name. A device is offered
-/// by its id; the name only labels it. A child of a container (planning#1419) is named "<container> › <child>" and
-/// carries its container's id and name; both are optional, so a list cached before containers were read still decodes.
+/// by its id; the name only labels it, and is always the device's own (planning#1546). What tells two devices of the same
+/// name apart is the subtitle: the container a child belongs to, the room, the add-on. Each is nil when it is not known.
 public struct DevicePickerEntry: Codable, Equatable, Identifiable, Sendable {
   public let id: Int
   public let name: String
@@ -14,93 +14,71 @@ public struct DevicePickerEntry: Codable, Equatable, Identifiable, Sendable {
   public let containerName: String?
   /// The hub's icon-catalog key for the device (`DeviceTile.icon`); absent from a list cached before icons were read.
   public let icon: String?
+  /// The name of the device's room, or of its container's when it has none of its own.
+  public let room: String?
+  /// The display name of the add-on the device comes from; nil under a hub that does not say.
+  public let source: String?
 
-  public init(id: Int, name: String, containerId: Int? = nil, containerName: String? = nil, icon: String? = nil) {
+  public init(
+    id: Int, name: String, containerId: Int? = nil, containerName: String? = nil, icon: String? = nil, room: String? = nil,
+    source: String? = nil
+  ) {
     self.icon = icon
     self.id = id
     self.name = name
     self.containerId = containerId
     self.containerName = containerName
+    self.room = room
+    self.source = source
   }
-}
 
-/// One section of the picker: a container with its children, or (nil title) the devices that group nothing.
-public struct DevicePickerGroup: Equatable, Sendable {
-  public let title: String?
-  public let entries: [DevicePickerEntry]
+  /// What is known besides the name, in the order it is shown.
+  var details: [String] { [containerName, room, source].compactMap { $0 } }
+
+  /// The row's second line, or nil when nothing is known.
+  public var subtitle: String? { details.isEmpty ? nil : details.joined(separator: " · ") }
 }
 
 extension DevicePickerCatalog {
-  public static let childSeparator = " › "
-
-  /// The entries as sections, in the hub's order: the top-level devices first, then one section per container holding its
-  /// own entry (when it has a tile, D356) and its children. A section is titled by the container's name; a container the
-  /// hub gave no tile for has children but no title.
-  public static func groups(_ entries: [DevicePickerEntry]) -> [DevicePickerGroup] {
-    let containerIds = Set(entries.compactMap(\.containerId))
-    var top: [DevicePickerEntry] = []
-    var order: [Int] = []
-    var byContainer: [Int: [DevicePickerEntry]] = [:]
-    for entry in entries {
-      let key = entry.containerId ?? (containerIds.contains(entry.id) ? entry.id : nil)
-      guard let key else {
-        top.append(entry)
-        continue
-      }
-      if byContainer[key] == nil { order.append(key) }
-      byContainer[key, default: []].append(entry)
-    }
-    var groups = top.isEmpty ? [] : [DevicePickerGroup(title: nil, entries: top)]
-    for key in order {
-      let members = byContainer[key] ?? []
-      let title = members.compactMap(\.containerName).first ?? members.first { $0.id == key }?.name
-      groups.append(DevicePickerGroup(title: title, entries: members))
-    }
-    return groups
-  }
-}
-
-/// A container the picker can narrow to (planning#1419c): one that has children, with its own name and icon.
-public struct DevicePickerContainer: Equatable, Identifiable, Sendable {
-  public let id: Int
-  public let name: String
-  public let icon: String?
-}
-
-extension DevicePickerCatalog {
-  /// The containers that have children, in the hub's order. A container with no tile of its own is named by its
-  /// children's `containerName` when they carry one, and is otherwise not offered (it has no name to show).
-  public static func containers(_ entries: [DevicePickerEntry]) -> [DevicePickerContainer] {
-    var seen = Set<Int>()
-    return entries.compactMap { entry in
-      guard let id = entry.containerId, seen.insert(id).inserted else { return nil }
-      let own = entries.first { $0.id == id }
-      guard let name = own?.name ?? entry.containerName else { return nil }
-      return DevicePickerContainer(id: id, name: name, icon: own?.icon)
+  /// The entries a search offers, in the list's order: every whitespace-separated word of the query is somewhere in the
+  /// name or in one part of the subtitle, whatever its case and diacritics. An empty query offers them all.
+  public static func matching(_ entries: [DevicePickerEntry], query: String) -> [DevicePickerEntry] {
+    let words = folded(query).split(whereSeparator: \.isWhitespace)
+    guard !words.isEmpty else { return entries }
+    return entries.filter { entry in
+      let fields = ([entry.name] + entry.details).map(folded)
+      return words.allSatisfy { word in fields.contains { $0.contains(word) } }
     }
   }
 
-  /// The entries a search aid shows: all of them without a container, else that container's own entry and its children.
-  /// It only narrows what is OFFERED; a device already picked is resolved by id (`resolve`) and never dropped by it.
-  public static func entries(_ entries: [DevicePickerEntry], in containerId: Int?) -> [DevicePickerEntry] {
-    guard let containerId else { return entries }
-    return entries.filter { $0.id == containerId || $0.containerId == containerId }
+  private static func folded(_ text: String) -> String {
+    text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
   }
 }
 
 /// The last list a hub gave, stamped with the credential slot it was read under. A list is offered only under that same
 /// slot: a device id means nothing on another hub. nil slot: unstamped, offered under none.
 public struct DevicePickerFile: Codable, Equatable, Sendable {
+  /// What the entries of a list mean. 2: each device under its own name (planning#1546). A file with none is older: it
+  /// may give a container's name to its first child, so a row says one device and picks another.
+  public static let currentFormat = 2
+
   public var slot: String?
   public var entries: [DevicePickerEntry]
   /// When the hub gave this list. Optional so a file written before it was kept still decodes; such a file is stale.
   public var fetchedAt: Date?
+  /// nil in a file written before formats were kept.
+  public private(set) var format: Int?
 
   public init(slot: String? = nil, entries: [DevicePickerEntry] = [], fetchedAt: Date? = nil) {
     self.slot = slot
     self.entries = entries
     self.fetchedAt = fetchedAt
+    format = Self.currentFormat
   }
+
+  /// A list of another format is as good as none, offline too: a wrong name would have the viewer pick the wrong device.
+  var isCurrent: Bool { format == Self.currentFormat }
 }
 
 /// The list this extension process last used, per slot, so a keystroke in the search never reads the file or the hub.
@@ -273,7 +251,7 @@ public enum DevicePickerCatalog {
   static func held(slot: String?, cache: DevicePickerCache?, memo: DevicePickerMemo?) -> (file: DevicePickerFile, fromMemo: Bool)? {
     guard let slot else { return nil }
     if let remembered = memo?.file(slot: slot) { return (remembered, true) }
-    guard let file = cache?.load(), file.slot == slot else { return nil }
+    guard let file = cache?.load(), file.slot == slot, file.isCurrent else { return nil }
     memo?.remember(file)
     return (file, false)
   }
@@ -286,6 +264,10 @@ public enum DevicePickerCatalog {
         let reason = slot == nil ? "no-slot" : file.slot == nil ? "unstamped" : "slot-mismatch"
         log?.warning("device picker cache other hub", ["reason": reason, "cached": file.entries.count])
       }
+      return []
+    }
+    guard file.isCurrent else {
+      log?.warning("device picker cache older format", ["cached": file.entries.count])
       return []
     }
     return file.entries
@@ -369,8 +351,9 @@ public enum DevicePickerCatalog {
     }
   }
 
-  /// The offered entries: each listed device by its tile, and under a container its children, named after it. A device
-  /// whose tile the hub did not answer is not offered (a container with no tile of its own is not a pick).
+  /// The offered entries, one flat list in the hub's order: each listed device by its tile, a container followed by its
+  /// children. A device whose tile the hub did not answer is not offered (a container with no tile of its own is not a pick).
+  /// A child with no room of its own is in its container's.
   static func entries(sections: WatchSections, tiles: [Int: WatchTile]) -> [DevicePickerEntry] {
     var found: [DevicePickerEntry] = []
     var seen = Set<Int>()
@@ -378,12 +361,17 @@ public enum DevicePickerCatalog {
       guard seen.insert(id).inserted else { continue }
       let container = WatchContainers.container(id, in: sections.containers)
       let own = tiles[id]
-      if let own { found.append(DevicePickerEntry(id: id, name: own.name, icon: own.icon)) }
+      let room = sections.roomName(of: id)
+      if let own {
+        found.append(DevicePickerEntry(id: id, name: own.name, icon: own.icon, room: room, source: sections.sourceName(of: id)))
+      }
       guard let container else { continue }
       for child in container.childIds where child != id && seen.insert(child).inserted {
         guard let tile = tiles[child] else { continue }
-        let name = own.map { $0.name + childSeparator + tile.name } ?? tile.name
-        found.append(DevicePickerEntry(id: child, name: name, containerId: id, containerName: own?.name, icon: tile.icon))
+        found.append(
+          DevicePickerEntry(
+            id: child, name: tile.name, containerId: id, containerName: own?.name, icon: tile.icon,
+            room: sections.roomName(of: child) ?? room, source: sections.sourceName(of: child)))
       }
     }
     return found

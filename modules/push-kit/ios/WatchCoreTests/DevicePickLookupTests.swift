@@ -113,7 +113,8 @@ final class DevicePickLookupTests: XCTestCase {
   ) async -> [DevicePick: String] {
     await DevicePickerCatalog.resolve(
       picked: picked, credentials: noCredential ? nil : (credentials ?? self.credentials), slot: slot, http: hub, cache: cache,
-      log: log, languages: ["en"], memo: memo, now: now ?? t0.addingTimeInterval(3_600), bound: bound)
+      log: log, languages: ["en"], memo: memo, now: now ?? t0.addingTimeInterval(3_600), bound: bound
+    ).mapValues(\.name)
   }
 
   private func pick(_ id: Int, slot: String = "hub-a") -> DevicePick { DevicePick(slot: slot, deviceId: id) }
@@ -240,22 +241,17 @@ final class DevicePickLookupTests: XCTestCase {
 
   func testWithAnExpiredOrMissingCredentialTheHeldListStillNamesDevicesAndContainers() async {
     let expired = ApiCredentials(endpoint: URL(string: "https://hub.example.com")!, token: "tok", expiresAt: t0)
-    let entries = [
-      DevicePickerEntry(id: 110, name: "Garden hub", icon: "sprout"),
-      DevicePickerEntry(id: 111, name: "Garden hub › Valve", containerId: 110, containerName: "Garden hub"),
-    ]
+    let valve = DevicePickerEntry(id: 111, name: "Valve", containerId: 110, containerName: "Garden hub")
+    let garden = DevicePickerEntry(id: 110, name: "Garden hub", icon: "sprout")
+    let entries = [garden, valve]
     for credentials in [expired, nil] {
       let hub = RoutedHub(names: [:])
       let now = t0.addingTimeInterval(3_600)
       let devices = await DevicePickerCatalog.resolve(
-        picked: ["hub-a:111", "hub-a:999"], credentials: credentials, slot: "hub-a", http: hub, cache: MemoryCache(entries, fetchedAt: t0),
-        log: log, languages: ["en"], now: now)
-      XCTAssertEqual(devices, [pick(111): "Garden hub › Valve"], "the pick's own slot reads the list; the credential only asks")
-      let containers = await DevicePickerCatalog.resolveContainers(
-        picked: ["hub-a:110"], credentials: credentials, slot: "hub-a", http: hub, cache: MemoryCache(entries, fetchedAt: t0), log: log,
-        languages: ["en"], now: now)
-      XCTAssertEqual(containers[pick(110)]?.name, "Garden hub")
-      let other = await DevicePickerCatalog.resolveContainers(
+        picked: ["hub-a:111", "hub-a:110", "hub-a:999"], credentials: credentials, slot: "hub-a", http: hub,
+        cache: MemoryCache(entries, fetchedAt: t0), log: log, languages: ["en"], now: now)
+      XCTAssertEqual(devices, [pick(111): valve, pick(110): garden], "the pick's own slot reads the list; the credential only asks")
+      let other = await DevicePickerCatalog.resolve(
         picked: ["hub-a:110"], credentials: credentials, slot: "hub-a", http: hub, cache: MemoryCache(entries, slot: "hub-b", fetchedAt: t0),
         log: log, languages: ["en"], now: now)
       XCTAssertEqual(other, [:], "another hub's list still names nothing")
@@ -380,54 +376,6 @@ final class DevicePickLookupTests: XCTestCase {
       memo: memo, now: t0.addingTimeInterval(1))
     let found = await resolve(["hub-a:102"], hub: hub, cache: MemoryCache(), memo: memo, now: t0.addingTimeInterval(2))
     XCTAssertEqual(found, [pick(102): "Hall"], "a remembered miss never hides what the full list says")
-  }
-
-  // MARK: a container's child
-
-  private let garden = #"[{"id":110,"primaryChildId":111,"childIds":[111]}]"#
-
-  func testAHeldChildKeepsItsContainersNameAndALookedUpOneHasItsOwn() async {
-    let hub = RoutedHub(names: [110: "Garden hub", 111: "Valve"], listed: [110], containers: garden)
-    let cache = MemoryCache()
-    _ = await DevicePickerCatalog.read(
-      credentials: credentials, slot: "hub-a", http: hub, cache: cache, log: log, languages: ["en"], policy: .refresh, now: t0)
-    let held = await resolve(["hub-a:111"], hub: hub, cache: cache)
-    XCTAssertEqual(held, [pick(111): "Garden hub" + DevicePickerCatalog.childSeparator + "Valve"])
-    let asked = await resolve(["hub-a:111"], hub: hub, cache: MemoryCache())
-    XCTAssertEqual(asked, [pick(111): "Valve"], "one tile does not say which container holds it")
-  }
-
-  // MARK: containers
-
-  private func containers(
-    _ picked: [String], hub: RoutedHub, cache: MemoryCache, memo: DevicePickerMemo? = nil
-  ) async -> [DevicePick: DevicePickerContainer] {
-    await DevicePickerCatalog.resolveContainers(
-      picked: picked, credentials: credentials, slot: "hub-a", http: hub, cache: cache, log: log, languages: ["en"], memo: memo,
-      now: t0.addingTimeInterval(3_600))
-  }
-
-  func testAPickedContainerIsNamedByTheHeldListWithoutAskingTheHub() async {
-    let cache = MemoryCache(
-      [
-        DevicePickerEntry(id: 110, name: "Garden hub", icon: "sprout"),
-        DevicePickerEntry(id: 111, name: "Garden hub › Valve", containerId: 110, containerName: "Garden hub"),
-        DevicePickerEntry(id: 121, name: "Rain gauge", containerId: 120, containerName: "Weather"),
-      ], fetchedAt: t0)
-    let hub = RoutedHub(names: [:])
-    let found = await containers(["hub-a:110", "hub-a:120"], hub: hub, cache: cache)
-    XCTAssertEqual(found[pick(110)], DevicePickerContainer(id: 110, name: "Garden hub", icon: "sprout"))
-    XCTAssertEqual(found[pick(120)]?.name, "Weather", "a container with no tile of its own is named by its children")
-    XCTAssertTrue(hub.requests.isEmpty)
-  }
-
-  func testAContainerTheHeldListDoesNotNameIsAskedByItsOwnTile() async {
-    let hub = RoutedHub(names: [110: "Garden hub"])
-    let cache = kitchen(at: t0)
-    let found = await containers(["hub-a:110", "hub-a:130"], hub: hub, cache: cache)
-    XCTAssertEqual(found, [pick(110): DevicePickerContainer(id: 110, name: "Garden hub", icon: "lightbulb")])
-    XCTAssertEqual(hub.askedIds, [[110, 130]])
-    XCTAssertEqual(cache.saves, 0)
   }
 
   // MARK: the timing line

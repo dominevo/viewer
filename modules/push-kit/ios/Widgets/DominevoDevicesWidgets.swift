@@ -28,18 +28,22 @@ struct DeviceEntity: AppEntity {
   static var defaultQuery = DeviceQuery()
 
   let id: String
+  /// The device's own name.
   let name: String
-  /// The catalogue icon as PNG, from the picker's list; a pick looked up by id alone has none.
+  /// Its container, room and add-on, the known ones (`DevicePickerEntry.subtitle`).
+  let subtitle: String?
+  /// The catalogue icon as PNG, from the picker's list; a pick looked up by its id has none.
   let iconPNG: Data?
 
   var displayRepresentation: DisplayRepresentation {
-    guard let iconPNG else { return DisplayRepresentation(title: "\(name)") }
-    return DisplayRepresentation(title: "\(name)", image: .init(data: iconPNG, isTemplate: true))
+    DisplayRepresentation(
+      title: "\(name)", subtitle: subtitle.map { "\($0)" }, image: iconPNG.map { .init(data: $0, isTemplate: true) })
   }
 
-  init(pick: DevicePick, name: String, iconPNG: Data? = nil) {
+  init(pick: DevicePick, entry: DevicePickerEntry, iconPNG: Data? = nil) {
     id = pick.id
-    self.name = name
+    name = entry.name
+    subtitle = entry.subtitle
     self.iconPNG = iconPNG
   }
 
@@ -47,34 +51,7 @@ struct DeviceEntity: AppEntity {
   init(id: String) {
     self.id = id
     name = DevicePick.fallbackName(id: id)
-    iconPNG = nil
-  }
-}
-
-/// A container the picker can narrow to (planning#1419c); its id is a `DevicePick` of the container's device id.
-struct ContainerEntity: AppEntity {
-  static let typeDisplayRepresentation: TypeDisplayRepresentation = "Container"
-  static var defaultQuery = ContainerQuery()
-
-  let id: String
-  let name: String
-  let iconPNG: Data?
-
-  var displayRepresentation: DisplayRepresentation {
-    guard let iconPNG else { return DisplayRepresentation(title: "\(name)") }
-    return DisplayRepresentation(title: "\(name)", image: .init(data: iconPNG, isTemplate: true))
-  }
-
-  init(pick: DevicePick, name: String, iconPNG: Data? = nil) {
-    id = pick.id
-    self.name = name
-    self.iconPNG = iconPNG
-  }
-
-  /// A container no list knows keeps its id, so a configuration is never silently emptied.
-  init(id: String) {
-    self.id = id
-    name = DevicePick.fallbackName(id: id)
+    subtitle = nil
     iconPNG = nil
   }
 }
@@ -112,37 +89,6 @@ struct ServerQuery: EntityQuery {
   }
 }
 
-struct ContainerQuery: EntityQuery {
-  /// The server of the widget being configured: the container list is the one of that server.
-  @IntentParameterDependency<DeviceWidgetIntent>(\.$server) var single
-  @IntentParameterDependency<DevicesWidgetIntent>(\.$server) var multiple
-  @IntentParameterDependency<DevicesListWidgetIntent>(\.$server) var list
-
-  private var server: String? { single?.server.id ?? multiple?.server.id ?? list?.server.id }
-
-  /// Asked before every timeline of a configured widget, so it is a lookup by id (`DevicePickerCatalog.resolveContainers`)
-  /// and never the read of the hub's whole list. Each id names its own hub.
-  func entities(for identifiers: [String]) async throws -> [ContainerEntity] {
-    var known: [DevicePick: DevicePickerContainer] = [:]
-    for (slot, picked) in DevicePicker.bySlot(identifiers) {
-      known.merge(
-        await DevicePickerCatalog.resolveContainers(
-          picked: picked, credentials: DevicePicker.askingCredentials(slot: slot, trace: "container picker lookup"), slot: slot,
-          http: URLSessionHTTP(), cache: DevicePickerStore.appGroup(),
-          log: DesignHub.log, memo: DevicePicker.memo)
-      ) { first, _ in first }
-    }
-    return identifiers.map { id in
-      guard let pick = DevicePick(id: id), let container = known[pick] else { return ContainerEntity(id: id) }
-      return ContainerEntity(pick: pick, name: container.name, iconPNG: DevicePickerIcon.png(key: container.icon, log: DesignHub.log))
-    }
-  }
-
-  func suggestedEntities() async throws -> [ContainerEntity] {
-    await DevicePicker.containers(server: server)
-  }
-}
-
 /// The devices the picker offers: the hub's (read first), else the last list it gave for THIS hub, else none; each way
 /// logs a reason.
 enum DevicePicker {
@@ -153,13 +99,11 @@ enum DevicePicker {
     return (access, access?.slot ?? preferred)
   }
 
-  /// The offered entries as sections (a container with its children; the rest on their own), and the slot they belong to.
   /// What this extension process last listed: a keystroke in the search filters it and never reads the hub.
   static let memo = DevicePickerMemo()
 
-  static func groups(
-    in container: ContainerEntity? = nil, server: String?, policy: DevicePickerPolicy = .refresh
-  ) async -> [(title: String?, devices: [DeviceEntity])] {
+  /// The offered devices as one flat list, in the hub's order; with a query, the ones it matches (only their icons are drawn).
+  static func devices(server: String?, policy: DevicePickerPolicy, matching query: String = "") async -> [DeviceEntity] {
     let (access, slot) = context(server: server, trace: "device picker")
     guard let slot else {
       DesignHub.log.warning("device picker no slot", [:])
@@ -169,9 +113,9 @@ enum DevicePicker {
     let entries = await DevicePickerCatalog.entries(
       credentials: access?.credentials, slot: slot, http: URLSessionHTTP(), cache: DevicePickerStore.appGroup(), log: DesignHub.log,
       policy: policy, memo: memo)
-    let containerId = container.flatMap { DevicePick(id: $0.id) }.flatMap { $0.slot == slot ? $0.deviceId : nil }
-    return DevicePickerCatalog.groups(DevicePickerCatalog.entries(entries, in: containerId)).map { group in
-      (group.title, group.entries.map { DeviceEntity(pick: DevicePick(slot: slot, deviceId: $0.id), name: $0.name, iconPNG: DevicePickerIcon.png(key: $0.icon, log: DesignHub.log)) })
+    return DevicePickerCatalog.matching(entries, query: query).map { entry in
+      DeviceEntity(
+        pick: DevicePick(slot: slot, deviceId: entry.id), entry: entry, iconPNG: DevicePickerIcon.png(key: entry.icon, log: DesignHub.log))
     }
   }
 
@@ -194,55 +138,24 @@ enum DevicePicker {
     }
     return order.map { ($0, groups[$0] ?? []) }
   }
-
-  /// The containers the picker offers (it is opened by a person: the list is refreshed past its freshness window): the
-  /// ones that have children, with their catalogue icon, under the slot the widget reads under.
-  static func containers(server: String?) async -> [ContainerEntity] {
-    let (access, slot) = context(server: server, trace: "container picker")
-    guard let slot else { return [] }
-    let entries = await DevicePickerCatalog.entries(
-      credentials: access?.credentials, slot: slot, http: URLSessionHTTP(), cache: DevicePickerStore.appGroup(), log: DesignHub.log,
-      memo: memo)
-    return DevicePickerCatalog.containers(entries).map {
-      ContainerEntity(pick: DevicePick(slot: slot, deviceId: $0.id), name: $0.name, iconPNG: DevicePickerIcon.png(key: $0.icon, log: DesignHub.log))
-    }
-  }
-
-  /// `container` only narrows what is offered: a pick already made is resolved by id and stays whatever the filter says.
-  static func collection(
-    in container: ContainerEntity?, server: String?, policy: DevicePickerPolicy, where keep: (DeviceEntity) -> Bool
-  ) async -> IntentItemCollection<DeviceEntity> {
-    let sections = await groups(in: container, server: server, policy: policy).compactMap { group -> IntentItemSection<DeviceEntity>? in
-      let items = group.devices.filter(keep).map { IntentItem($0) }
-      guard !items.isEmpty else { return nil }
-      guard let title = group.title else { return IntentItemSection(items: items) }
-      return IntentItemSection(LocalizedStringResource(stringLiteral: title), items: items)
-    }
-    return IntentItemCollection(sections: sections)
-  }
 }
 
 struct DeviceQuery: EntityQuery, EntityStringQuery {
-  /// The container the widget being configured narrows to: the Device widget's and the Devices widgets' own.
-  @IntentParameterDependency<DeviceWidgetIntent>(\.$container) var single
-  @IntentParameterDependency<DevicesWidgetIntent>(\.$container) var multiple
-  @IntentParameterDependency<DevicesListWidgetIntent>(\.$container) var list
+  /// The server of the widget being configured: the list offered is the one of that server.
+  @IntentParameterDependency<DeviceWidgetIntent>(\.$server) var single
+  @IntentParameterDependency<DevicesWidgetIntent>(\.$server) var multiple
+  @IntentParameterDependency<DevicesListWidgetIntent>(\.$server) var list
 
-  @IntentParameterDependency<DeviceWidgetIntent>(\.$server) var singleServer
-  @IntentParameterDependency<DevicesWidgetIntent>(\.$server) var multipleServer
-  @IntentParameterDependency<DevicesListWidgetIntent>(\.$server) var listServer
-
-  private var container: ContainerEntity? { single?.container ?? multiple?.container ?? list?.container }
-  private var server: String? { singleServer?.server.id ?? multipleServer?.server.id ?? listServer?.server.id }
+  private var server: String? { single?.server.id ?? multiple?.server.id ?? list?.server.id }
 
   /// Every picked id comes back, named when a list of the hub it was picked on knows it and by its id otherwise. Each pick
   /// names its own hub (`<slot>:<id>`), so widgets of two servers resolve against their own lists.
   /// Asked before every timeline of a configured widget: a lookup by id (`DevicePickerCatalog.resolve`), which answers
   /// from the list already held and never reads the hub's whole list.
   func entities(for identifiers: [String]) async throws -> [DeviceEntity] {
-    var names: [DevicePick: String] = [:]
+    var known: [DevicePick: DevicePickerEntry] = [:]
     for (slot, picked) in DevicePicker.bySlot(identifiers) {
-      names.merge(
+      known.merge(
         await DevicePickerCatalog.resolve(
           picked: picked, credentials: DevicePicker.askingCredentials(slot: slot, trace: "device picker lookup"), slot: slot,
           http: URLSessionHTTP(),
@@ -250,20 +163,19 @@ struct DeviceQuery: EntityQuery, EntityStringQuery {
       ) { first, _ in first }
     }
     return identifiers.map { id in
-      guard let pick = DevicePick(id: id), let name = names[pick] else { return DeviceEntity(id: id) }
-      return DeviceEntity(pick: pick, name: name)
+      guard let pick = DevicePick(id: id), let entry = known[pick] else { return DeviceEntity(id: id) }
+      return DeviceEntity(pick: pick, entry: entry)
     }
   }
 
-  /// The search matches the whole name, so a container's name finds its children and a child's name finds it. It filters
-  /// the list already at hand and never reads the hub: it runs on every keystroke.
-  func entities(matching string: String) async throws -> IntentItemCollection<DeviceEntity> {
-    await DevicePicker.collection(in: container, server: server, policy: .search) { $0.name.localizedCaseInsensitiveContains(string) }
+  /// The search matches the name, the container, the room and the add-on (`DevicePickerCatalog.matching`). It filters the
+  /// list already at hand and never reads the hub: it runs on every keystroke.
+  func entities(matching string: String) async throws -> [DeviceEntity] {
+    await DevicePicker.devices(server: server, policy: .search, matching: string)
   }
 
-  /// One section per container, listing its children; the devices that group nothing sit in their own section.
-  func suggestedEntities() async throws -> IntentItemCollection<DeviceEntity> {
-    await DevicePicker.collection(in: container, server: server, policy: .refresh) { _ in true }
+  func suggestedEntities() async throws -> [DeviceEntity] {
+    await DevicePicker.devices(server: server, policy: .refresh)
   }
 }
 
@@ -276,8 +188,6 @@ struct DevicesWidgetIntent: WidgetConfigurationIntent {
     title: "Layout",
     description: "Automatic keeps the devices and density set here. A saved layout brings its own devices, places and labels.")
   var layout: GridLayoutEntity?
-  @Parameter(title: "Filter by container", description: "Only narrows the device list offered below; it does not change what the widget shows.")
-  var container: ContainerEntity?
   @Parameter(title: "Devices") var devices: [DeviceEntity]?
   @Parameter(title: "Density", default: .extended) var density: DevicesDensityOption
   @Parameter(title: "Background", default: .system) var background: CalendarBackgroundOption
@@ -286,7 +196,6 @@ struct DevicesWidgetIntent: WidgetConfigurationIntent {
     Summary {
       \.$server
       \.$layout
-      \.$container
       \.$devices
       \.$density
       \.$background
@@ -303,15 +212,12 @@ struct DevicesListWidgetIntent: WidgetConfigurationIntent {
 
   @Parameter(title: "Server", description: "Which server the widget reads. Unset: the one the app uses.")
   var server: ServerEntity?
-  @Parameter(title: "Filter by container", description: "Only narrows the device list offered below; it does not change what the widget shows.")
-  var container: ContainerEntity?
   @Parameter(title: "Devices") var devices: [DeviceEntity]?
   @Parameter(title: "Background", default: .system) var background: CalendarBackgroundOption
 
   static var parameterSummary: some ParameterSummary {
     Summary {
       \.$server
-      \.$container
       \.$devices
       \.$background
     }
@@ -325,8 +231,6 @@ struct DeviceWidgetIntent: WidgetConfigurationIntent {
 
   @Parameter(title: "Server", description: "Which server the widget reads. Unset: the one the app uses.")
   var server: ServerEntity?
-  @Parameter(title: "Filter by container", description: "Only narrows the device list offered below; it does not change what the widget shows.")
-  var container: ContainerEntity?
   @Parameter(title: "Device") var device: DeviceEntity?
   @Parameter(title: "Background", default: .system) var background: CalendarBackgroundOption
 

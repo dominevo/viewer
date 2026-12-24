@@ -27,60 +27,34 @@ extension DevicePickerCatalog {
     slot == pickSlot ? credentials : nil
   }
 
-  /// The names of the picked devices of the signed-in hub. A pick nothing names (another hub's, one the hub no longer
-  /// shows, or an unreachable hub with no list held) is simply absent: the caller keeps its id, so the configuration is
-  /// never emptied. A child of a container keeps "<container> › <child>" from the held list; one named by its tile alone
-  /// has only its own name (a tile does not say which container holds it).
+  /// The picked devices of the signed-in hub, each under its own name. A pick nothing names (another hub's, one the hub no
+  /// longer shows, or an unreachable hub with no list held) is simply absent: the caller keeps its id, so the configuration
+  /// is never emptied. One from the held list has its subtitle; one named by its tile alone has none (a tile does not say
+  /// which container, room or add-on it belongs to).
   public static func resolve(
     picked: [String], credentials: ApiCredentials?, slot: String?, http: HTTPSending, cache: DevicePickerCache?,
     log: PushKitLog?, languages: [String] = Locale.preferredLanguages, memo: DevicePickerMemo? = nil, now: Date = Date(),
     bound: TimeInterval = lookupTimeout
-  ) async -> [DevicePick: String] {
-    await lookup(
-      picked: picked, credentials: credentials, slot: slot, http: http, cache: cache, log: log, languages: languages, memo: memo,
-      now: now, bound: bound,
-      held: { entries in Dictionary(entries.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }) },
-      asked: { $0.name })
-  }
-
-  /// The picked containers of the signed-in hub. The held list names every container it knows, one with no tile of its
-  /// own included (by its children); a container it does not name is asked by its own tile.
-  public static func resolveContainers(
-    picked: [String], credentials: ApiCredentials?, slot: String?, http: HTTPSending, cache: DevicePickerCache?,
-    log: PushKitLog?, languages: [String] = Locale.preferredLanguages, memo: DevicePickerMemo? = nil, now: Date = Date(),
-    bound: TimeInterval = lookupTimeout
-  ) async -> [DevicePick: DevicePickerContainer] {
-    await lookup(
-      picked: picked, credentials: credentials, slot: slot, http: http, cache: cache, log: log, languages: languages, memo: memo,
-      now: now, bound: bound,
-      held: { entries in Dictionary(containers(entries).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }) },
-      asked: { DevicePickerContainer(id: $0.id, name: $0.name, icon: $0.icon) })
-  }
-
-  private static func lookup<Value>(
-    picked: [String], credentials: ApiCredentials?, slot: String?, http: HTTPSending, cache: DevicePickerCache?,
-    log: PushKitLog?, languages: [String], memo: DevicePickerMemo?, now: Date, bound: TimeInterval,
-    held fromHeld: ([DevicePickerEntry]) -> [Int: Value], asked fromTile: (DevicePickerEntry) -> Value
-  ) async -> [DevicePick: Value] {
+  ) async -> [DevicePick: DevicePickerEntry] {
     let started = DispatchTime.now().uptimeNanoseconds
     var seen = Set<Int>()
     let own = picked.compactMap { DevicePick(id: $0) }.filter { $0.slot == slot && seen.insert($0.deviceId).inserted }.map(\.deviceId)
     let list = held(slot: slot, cache: cache, memo: memo)
-    let known = fromHeld(list?.file.entries ?? [])
+    let known = Dictionary((list?.file.entries ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     let answer = await ask(
       own.filter { known[$0] == nil }, credentials: credentials, slot: slot, http: http, languages: languages, memo: memo, now: now,
       bound: bound)
 
-    var found: [DevicePick: Value] = [:]
+    var found: [DevicePick: DevicePickerEntry] = [:]
     var heldCount = 0
     var namedCount = 0
     if let slot {
       for id in own {
-        if let value = known[id] {
-          found[DevicePick(slot: slot, deviceId: id)] = value
+        if let entry = known[id] {
+          found[DevicePick(slot: slot, deviceId: id)] = entry
           heldCount += 1
         } else if let entry = answer.entries[id] {
-          found[DevicePick(slot: slot, deviceId: id)] = fromTile(entry)
+          found[DevicePick(slot: slot, deviceId: id)] = entry
           namedCount += 1
         }
       }

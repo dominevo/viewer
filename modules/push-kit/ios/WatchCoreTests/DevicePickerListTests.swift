@@ -81,7 +81,7 @@ final class DevicePickerListTests: XCTestCase {
     let found = await list(hub)
     XCTAssertEqual(hub.requests, [nil, [101, 102, 103]])
     XCTAssertEqual(found.map(\.id), [101, 102, 103])
-    XCTAssertEqual(found.map(\.name), ["Living room blind", "Living room blind › Position", "Living room blind › Signal"])
+    XCTAssertEqual(found.map(\.name), ["Living room blind", "Position", "Signal"], "each by its own name, no container prefix")
     XCTAssertEqual(found.map(\.containerName), [nil, "Living room blind", "Living room blind"])
   }
 
@@ -94,7 +94,7 @@ final class DevicePickerListTests: XCTestCase {
     XCTAssertEqual(batches.count, 2)
     XCTAssertFalse(batches.contains { $0.contains(101) && $0.contains(102) }, "the two are asked apart")
     XCTAssertEqual(found.prefix(3).map(\.id), [101, 102, 103])
-    XCTAssertEqual(found.prefix(3).map(\.name), ["Living room blind", "Living room blind › Position", "Living room blind › Signal"])
+    XCTAssertEqual(found.prefix(3).map(\.name), ["Living room blind", "Position", "Signal"])
     XCTAssertEqual(found.count, others.count + 3)
   }
 
@@ -105,8 +105,188 @@ final class DevicePickerListTests: XCTestCase {
         picked: picked, credentials: credentials, slot: "hub-a", http: hub, cache: MemoryCache(), log: nil, languages: ["en"], now: t0)
       XCTAssertEqual(found.count, picked.count)
       for id in picked {
-        XCTAssertEqual(DevicePick(id: id).flatMap { found[$0] }, id == "hub-a:101" ? "Living room blind" : "Position", "\(picked)")
+        XCTAssertEqual(DevicePick(id: id).flatMap { found[$0] }?.name, id == "hub-a:101" ? "Living room blind" : "Position", "\(picked)")
       }
     }
+  }
+
+  // MARK: the second line: parent, room, add-on
+
+  private let rooms =
+    #"[{"id":"k","name":"Kitchen","deviceIds":[104]},{"id":"l","name":"Living room","deviceIds":[101]},{"id":"r","name":"Room 2","deviceIds":[103]}]"#
+  private let sources =
+    #","sources":[{"id":"addon-a","name":"Radio bridge","deviceIds":[101,102,103]},{"id":"addon-b","name":"Wi-Fi devices","deviceIds":[104]}]"#
+
+  private func house(_ more: String) -> StandInHub {
+    StandInHub(
+      names: blindNames.merging([104: "Kitchen lamp", 105: "Spare plug"]) { first, _ in first }, standIns: [101: 102],
+      sections: sections(devices: [104, 101, 105], locations: rooms, containers: blind, more: more))
+  }
+
+  func testTheListIsFlatInTheHubsOrderWithEachContainerFollowedByItsChildren() async {
+    let found = await list(house(sources))
+    XCTAssertEqual(found.map(\.id), [104, 101, 102, 103, 105])
+  }
+
+  func testTheSubtitleNamesTheParentTheRoomAndTheAddonAndSkipsTheUnknownOnes() async {
+    let found = await list(house(sources))
+    XCTAssertEqual(
+      found.map(\.subtitle),
+      [
+        "Kitchen · Wi-Fi devices",
+        "Living room · Radio bridge",
+        "Living room blind · Living room · Radio bridge",  // no room of its own: its container's
+        "Living room blind · Room 2 · Radio bridge",  // its own room, not its container's
+        nil,
+      ])
+  }
+
+  func testWithoutSourcesTheSubtitleSimplyHasNoAddon() async {
+    let expected = [
+      "Kitchen", "Living room", "Living room blind · Living room", "Living room blind · Room 2", nil,
+    ]
+    for more in ["", #","sources":null"#, #","sources":"x""#, #","sources":{"id":"a"}"#, #","sources":[7,{"id":"a","deviceIds":[104]}]"#] {
+      let found = await list(house(more))
+      XCTAssertEqual(found.map(\.subtitle), expected, more)
+    }
+  }
+
+  private func decoded(_ json: String) -> WatchSections? {
+    let data = Data(#"{"result":{"data":{"json":\#(json)}}}"#.utf8)
+    guard case .sections(let found) = WatchTilesWire.decodeSections(status: 200, data: data) else { return nil }
+    return found
+  }
+
+  func testSourcesDecodeAndAbsentOrMalformedIsNotKnown() {
+    XCTAssertEqual(
+      decoded(sections(devices: [104], more: sources))?.sources,
+      [
+        WatchDeviceSource(id: "addon-a", name: "Radio bridge", deviceIds: [101, 102, 103]),
+        WatchDeviceSource(id: "addon-b", name: "Wi-Fi devices", deviceIds: [104]),
+      ])
+    XCTAssertEqual(decoded(sections(devices: [104], more: #","sources":[]"#))?.sources, [])
+    for more in ["", #","sources":"x""#] {
+      let found = decoded(sections(devices: [104], locations: rooms, containers: blind, more: more))
+      XCTAssertNotNil(found)
+      XCTAssertNil(found?.sources, "not known, never none")
+      XCTAssertEqual(found?.devices, [104], "the rest is read as usual")
+      XCTAssertEqual(found?.rooms.count, 3)
+      XCTAssertEqual(found?.containers.count, 1)
+    }
+    let partly = decoded(sections(devices: [], more: #","sources":[{"id":"a","name":""},{"id":"b","name":"B","deviceIds":["x",104]}]"#))
+    XCTAssertEqual(partly?.sources, [WatchDeviceSource(id: "b", name: "B", deviceIds: [104])])
+  }
+
+  // MARK: search
+
+  private func search(_ query: String) async -> [Int] {
+    DevicePickerCatalog.matching(await list(house(sources)), query: query).map(\.id)
+  }
+
+  func testASearchMatchesTheNameOrAnyPartOfTheSubtitle() async {
+    let expected: [(String, [Int])] = [
+      ("position", [102]), ("ROOM 2", [103]), ("wi-fi", [104]), ("radio", [101, 102, 103]), ("living room blind", [101, 102, 103]),
+      ("spare", [105]), ("nothing like it", []),
+    ]
+    for (query, ids) in expected {
+      let found = await search(query)
+      XCTAssertEqual(found, ids, query)
+    }
+  }
+
+  func testEveryWordMustMatchSomeFieldInAnyOrder() async {
+    let expected: [(String, [Int])] = [
+      ("kitchen wi-fi", [104]), ("wi-fi kitchen", [104]), ("radio room 2", [103]), ("kitchen radio", []), ("  signal \n radio ", [103]),
+    ]
+    for (query, ids) in expected {
+      let found = await search(query)
+      XCTAssertEqual(found, ids, query)
+    }
+  }
+
+  func testAnEmptySearchOffersEverything() async {
+    let all = await search("  ")
+    XCTAssertEqual(all, [104, 101, 102, 103, 105])
+  }
+
+  func testASearchIgnoresCaseAndDiacritics() {
+    let entries = [DevicePickerEntry(id: 101, name: "Café light", room: "Città"), DevicePickerEntry(id: 102, name: "Cafe fan")]
+    XCTAssertEqual(DevicePickerCatalog.matching(entries, query: "CAFE").map(\.id), [101, 102])
+    XCTAssertEqual(DevicePickerCatalog.matching(entries, query: "citta").map(\.id), [101])
+    XCTAssertEqual(DevicePickerCatalog.matching(entries, query: "càfé").map(\.id), [101, 102])
+  }
+
+  // MARK: a pick shown again
+
+  func testAHeldPickKeepsItsSubtitleAndALookedUpOneHasItsNameAlone() async {
+    let cache = MemoryCache()
+    _ = await list(house(sources), cache: cache)
+    let pick = DevicePick(slot: "hub-a", deviceId: 103)
+    let silent = StandInHub(names: [:])
+    let held = await DevicePickerCatalog.resolve(
+      picked: [pick.id], credentials: credentials, slot: "hub-a", http: silent, cache: cache, log: nil, languages: ["en"], now: t0)
+    XCTAssertEqual(held[pick]?.name, "Signal")
+    XCTAssertEqual(held[pick]?.subtitle, "Living room blind · Room 2 · Radio bridge")
+    XCTAssertEqual(silent.requests, [])
+    let asked = await DevicePickerCatalog.resolve(
+      picked: [pick.id], credentials: credentials, slot: "hub-a", http: StandInHub(names: blindNames), cache: MemoryCache(), log: nil,
+      languages: ["en"], now: t0)
+    XCTAssertEqual(asked[pick]?.name, "Signal")
+    XCTAssertNil(asked[pick]?.subtitle, "one tile does not say which container, room or add-on")
+  }
+
+  // MARK: a list an older build kept
+
+  /// What the previous build wrote: no format, and the container's name on its first child.
+  private func olderFile() throws -> DevicePickerFile {
+    let stamp = t0.timeIntervalSinceReferenceDate
+    let json = #"{"slot":"hub-a","fetchedAt":\#(stamp),"entries":[{"id":102,"name":"Living room blind","icon":"blinds"}]}"#
+    return try JSONDecoder().decode(DevicePickerFile.self, from: Data(json.utf8))
+  }
+
+  func testAnOlderFileStillDecodesAndIsReplacedByTheHubsList() async throws {
+    let older = try olderFile()
+    XCTAssertEqual(older.entries.map(\.id), [102])
+    XCTAssertEqual(older.fetchedAt, t0)
+    for policy in [DevicePickerPolicy.refresh, .search] {
+      let cache = MemoryCache(older)
+      let result = await DevicePickerCatalog.read(
+        credentials: credentials, slot: "hub-a", http: house(""), cache: cache, log: nil, languages: ["en"], policy: policy,
+        memo: DevicePickerMemo(), now: t0.addingTimeInterval(1))
+      XCTAssertEqual(result.origin, .hub, "within the freshness window, and still not served")
+      XCTAssertEqual(result.entries.first { $0.id == 102 }?.name, "Position")
+      XCTAssertEqual(cache.file.format, DevicePickerFile.currentFormat)
+      XCTAssertEqual(cache.file.entries, result.entries)
+    }
+  }
+
+  func testAnOlderFileIsNotOfferedOfflineEither() async throws {
+    let cache = MemoryCache(try olderFile())
+    let result = await DevicePickerCatalog.read(
+      credentials: nil, slot: "hub-a", http: StandInHub(names: [:]), cache: cache, log: nil, languages: ["en"], now: t0)
+    XCTAssertEqual(result, DevicePickerResult(entries: [], origin: .none), "its row says the container and picks the child")
+  }
+
+  func testAnOlderFileNamesNoPick() async throws {
+    let hub = StandInHub(names: blindNames, standIns: [101: 102])
+    let found = await DevicePickerCatalog.resolve(
+      picked: ["hub-a:102"], credentials: credentials, slot: "hub-a", http: hub, cache: MemoryCache(try olderFile()), log: nil,
+      languages: ["en"], now: t0)
+    XCTAssertEqual(found[DevicePick(slot: "hub-a", deviceId: 102)]?.name, "Position")
+    XCTAssertEqual(hub.requests, [[102]])
+  }
+
+  func testAFileOfThisBuildSurvivesTheDiskWithEverythingItSays() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("picker-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = DevicePickerStore(directory: directory)
+    let written = await DevicePickerCatalog.read(
+      credentials: credentials, slot: "hub-a", http: house(sources), cache: store, log: nil, languages: ["en"], now: t0)
+    let served = await DevicePickerCatalog.read(
+      credentials: nil, slot: "hub-a", http: StandInHub(names: [:]), cache: store, log: nil, languages: ["en"], now: t0)
+    XCTAssertEqual(served.origin, .fresh)
+    XCTAssertEqual(served.entries, written.entries)
+    XCTAssertEqual(served.entries.last { $0.source != nil }?.subtitle, "Living room blind · Room 2 · Radio bridge")
   }
 }

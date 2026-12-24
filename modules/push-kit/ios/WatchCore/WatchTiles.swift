@@ -382,6 +382,19 @@ public struct WatchRoom: Equatable, Identifiable {
   }
 }
 
+/// An add-on that brings devices, by its display name: the listed devices, the containers and their children it owns.
+public struct WatchDeviceSource: Equatable, Identifiable {
+  public let id: String
+  public let name: String
+  public let deviceIds: [Int]
+
+  public init(id: String, name: String, deviceIds: [Int]) {
+    self.id = id
+    self.name = name
+    self.deviceIds = deviceIds
+  }
+}
+
 /// What the watch lists: the hub's `TileSections`.
 public struct WatchSections: Equatable {
   public let cameras: [Int]
@@ -389,9 +402,26 @@ public struct WatchSections: Equatable {
   public let rooms: [WatchRoom]
   /// The devices that group other devices; absent from an older hub, so empty.
   public let containers: [WatchContainer]
+  /// Which add-on each device comes from; nil when the hub did not say (an older one), which is not "none".
+  public let sources: [WatchDeviceSource]?
+  /// The room and the add-on of each device, by name. The rooms are read before a container's children leave them.
+  private let roomNames: [Int: String]
+  private let sourceNames: [Int: String]
+
+  public func roomName(of deviceId: Int) -> String? { roomNames[deviceId] }
+  public func sourceName(of deviceId: Int) -> String? { sourceNames[deviceId] }
+
+  private static func names(_ groups: [(name: String, deviceIds: [Int])]) -> [Int: String] {
+    Dictionary(groups.flatMap { group in group.deviceIds.map { ($0, group.name) } }, uniquingKeysWith: { first, _ in first })
+  }
 
   /// A child of a listed container never stays in the devices or a room's list: its container is the row.
-  public init(cameras: [Int], devices: [Int], rooms: [WatchRoom], containers: [WatchContainer] = []) {
+  public init(
+    cameras: [Int], devices: [Int], rooms: [WatchRoom], containers: [WatchContainer] = [], sources: [WatchDeviceSource]? = nil
+  ) {
+    self.sources = sources
+    roomNames = Self.names(rooms.map { ($0.name, $0.deviceIds) })
+    sourceNames = Self.names((sources ?? []).map { ($0.name, $0.deviceIds) })
     self.cameras = cameras
     self.containers = containers
     self.devices = WatchContainers.withoutChildren(devices, containers: containers)
@@ -719,9 +749,16 @@ public enum WatchTilesWire {
         return WatchContainer(
           id: id, primaryChildId: int(raw["primaryChildId"]), childIds: (raw["childIds"] as? [Any] ?? []).compactMap(int))
       }
+      let sources: [WatchDeviceSource]? = (json["sources"] as? [Any])?.compactMap { entry in
+        guard let raw = entry as? [String: Any], let id = raw["id"] as? String, !id.isEmpty,
+          let name = raw["name"] as? String, !name.isEmpty
+        else { return nil }
+        return WatchDeviceSource(id: id, name: name, deviceIds: (raw["deviceIds"] as? [Any] ?? []).compactMap(int))
+      }
       return .sections(
         WatchSections(
-          cameras: cameras.compactMap(int), devices: devices.compactMap(int), rooms: rooms, containers: containers))
+          cameras: cameras.compactMap(int), devices: devices.compactMap(int), rooms: rooms, containers: containers,
+          sources: sources))
     case 401, 403, 404: return .unauthorized
     default: return .unavailable
     }
