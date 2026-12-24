@@ -247,7 +247,12 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     // Measured once per width and text size (the host keeps it); the coordinator logs the first and any change of the flag.
     if areaHeight > 0 { contentRead?.drawn(clipped: contentSlot.isClipped) }
     if contentHeight?.constant != areaHeight { contentHeight?.constant = areaHeight }
-    let askBlockHeight = askSlot.isShowing ? askSlot.height(forWidth: width) : 0
+    // The answer block holds its place while its state is read (the fresh block, measured and not drawn), like the
+    // other late parts: what is below it does not move when it appears.
+    let askMeasured = askSlot.isShowing ? Double(askSlot.height(forWidth: width)) : 0
+    let askState: ContentSizing.PartState =
+      askMeasured <= 0 ? .hidden : askSlot.isConcealed ? .loading(reserved: askMeasured, observed: 0) : .loaded(askMeasured)
+    let askBlockHeight = CGFloat(ContentSizing.height(of: askState, waited: waited) ?? 0)
     askSlot.isHidden = askBlockHeight <= 0
     if askHeight?.constant != askBlockHeight { askHeight?.constant = askBlockHeight }
     let barHeight = review?.isReady == true ? reviewBar.height(forWidth: width) : 0
@@ -277,7 +282,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         fitted(header).map { .loaded($0) } ?? .hidden, mediaState,
         strip.isHidden ? .hidden : .loaded(Double(MediaStrip.height)),
         areaHeight > 0 ? .loaded(Double(areaHeight)) : .hidden,
-        askBlockHeight > 0 ? .loaded(Double(askBlockHeight)) : .hidden,
+        askState,
         reviewBar.isHidden ? .hidden : .loaded(Double(barHeight)), chips,
       ], waited: waited)
     let size = CGSize(width: width, height: CGFloat(total))
@@ -293,6 +298,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
       if !askStarted {
         askStarted = true
         askRead?.start(block: area.ask, contentPath: contentPath, slot: pushSlot)
+        drawAsk()
       }
     } else {
       contentSlot.clear()
@@ -303,8 +309,13 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
 
   /// The block's state changed: it opened, an answer was marked, the step moved. The slot redraws, the height follows.
   private func askChanged() {
-    askSlot.show(askRead?.state, in: self)
+    drawAsk()
     refreshSize()
+  }
+
+  /// The block's state when there is one; until then the fresh block, concealed, holding the place.
+  private func drawAsk() {
+    askSlot.show(askRead?.state ?? askRead?.reserving, concealed: askRead?.state == nil, in: self)
   }
 
   private func resetAsk() {
@@ -313,14 +324,15 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     askSlot.clear()
   }
 
-  /// The coordinator of the answer block. The queue of unsent answers is in the app group, shared with the app; each
-  /// answer is sent with the credential of the slot that received its notification.
+  /// The coordinator of the answer block. The queue of unsent answers is in the app group, shared with the app, and
+  /// its files are read and written off the main thread; each answer is sent with the credential of the slot that
+  /// received its notification.
   private static func askCoordinator(log: PushKitLog) -> AskCoordinator {
     let config = try? PushKitConfig.load()
     return AskCoordinator(
-      queue: config.flatMap { AskAnswerQueue(appGroup: $0.appGroup) }, transport: URLSessionControlsTransport(),
-      credentials: { slot in config.flatMap { ApiCredentials.stored(config: $0, slot: PushSlot(id: slot)) } },
-      onCredentialRefused: { slot in config.map { RegistrationStore(config: $0, slot: PushSlot(id: slot)).credentialRefused() } },
+      queue: config.flatMap { AskStoredAccess.queue(config: $0, log: log) }, transport: URLSessionControlsTransport(),
+      credentials: { slot in config.flatMap { AskStoredAccess.credentials(config: $0)(slot) } },
+      onCredentialRefused: { slot in config.flatMap { AskStoredAccess.onCredentialRefused(config: $0)(slot) } },
       log: { message, fields in log.info(message, fields) })
   }
 

@@ -74,9 +74,9 @@ public enum AskAnswersClient {
   public enum PostOutcome: Equatable, Sendable {
     /// A 200: each answer has its own result. One the hub did not name stays queued.
     case results([AskAnswerResult])
-    /// 404 (unknown, expired, or a hub without the route), 410, 400, 413: these answers are never taken. The word is a log reason.
+    /// The hub's own 404 (`unknown`, `expired`), 410, 400, 413: these answers are never taken. The word is a log reason.
     case dropped(String)
-    /// 503, 429, no network, 401, anything else: kept and sent again later.
+    /// 503, 429, no network, 401, a 404 that is not the hub's own, anything else: kept and sent again later.
     case kept(String)
   }
 
@@ -84,10 +84,24 @@ public enum AskAnswersClient {
     guard let status = response.status else { return .kept("network") }
     switch status {
     case 200: return (response.overCap ? nil : parseResults(response.body)).map(PostOutcome.results) ?? .kept("bad-body")
-    case 404, 410, 400, 413: return .dropped("http-\(status)")
+    case 404:
+      // Only the route's own refusal ends an answer. A 404 with any other body (a proxy, a path that is not this
+      // route, a hub that does not have it yet) says nothing about the delivery: the answer waits out its day.
+      return goneReason(response.body).map(PostOutcome.dropped) ?? .kept("http-404")
+    case 410, 400, 413: return .dropped("http-\(status)")
     case 401: return .kept("unauthorized")
     default: return .kept("http-\(status)")
     }
+  }
+
+  /// The `reason` of the route's own 404: `unknown` or `expired`, nil for any other body.
+  static let goneReasons: Set<String> = ["unknown", "expired"]
+
+  static func goneReason(_ body: Data) -> String? {
+    guard body.count <= maxAnswerBytes, let root = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any],
+      let reason = root["reason"] as? String, goneReasons.contains(reason)
+    else { return nil }
+    return reason
   }
 
   /// The per-answer results; nil when the body is not a result list. An entry this build cannot read is left out.

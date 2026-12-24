@@ -56,12 +56,16 @@ final class AskCoordinatorTests: XCTestCase {
     let token = self.token
     let coordinator = AskCoordinator(
       queue: queued ? queue : nil, transport: transport,
-      credentials: { _ in
-        world.hasCredentials ? ApiCredentials(endpoint: URL(string: "https://hub.example.com")!, token: token, expiresAt: nil) : nil
+      credentials: { slot in
+        // Each paired hub has its own address and its own credential: an answer must travel with its slot's.
+        guard world.hasCredentials else { return nil }
+        return slot == "legacy"
+          ? ApiCredentials(endpoint: URL(string: "https://hub.example.com")!, token: token, expiresAt: nil)
+          : ApiCredentials(endpoint: URL(string: "https://\(slot).example.net")!, token: "TOKEN-\(slot)", expiresAt: nil)
       },
       onCredentialRefused: { slot in { _, _ in world.refused.append(slot) } },
       log: { world.lines.append(($0, $1)) }, now: { world.time }, onMain: { $0() },
-      after: { _, work in world.timers.append(work) })
+      after: { _, work in world.timers.append(work) }, io: { $0() })
     coordinator.onChange = { world.changes += 1 }
     return (coordinator, transport, world, queue)
   }
@@ -181,7 +185,7 @@ final class AskCoordinatorTests: XCTestCase {
   }
 
   func testRefusedAndGoneAndMalformedDropTheAnswer() throws {
-    for (status, body) in [(200, #"{"results":[{"step":"w:haus","status":"refused","reason":"unknown-step"}]}"#), (404, ""), (400, ""), (413, "")] {
+    for (status, body) in [(200, #"{"results":[{"step":"w:haus","status":"refused","reason":"unknown-step"}]}"#), (404, #"{"reason":"expired"}"#), (404, #"{"reason":"unknown"}"#), (400, ""), (413, "")] {
       let (coordinator, transport, world, queue) = make()
       coordinator.start(block: try block(), contentPath: path, slot: .legacy)
       transport.answer(0, 503)
@@ -264,8 +268,62 @@ final class AskCoordinatorTests: XCTestCase {
     coordinator.flushAll()
     XCTAssertEqual(transport.requests.count, 1)
     XCTAssertTrue(transport.requests[0].url?.path.hasSuffix("/content/\(other)/answers") == true)
+    XCTAssertEqual(transport.requests[0].url?.host, "0123456789abcdef.example.net", "to the hub of the slot that got it")
+    XCTAssertEqual(transport.requests[0].value(forHTTPHeaderField: "Authorization"), "Bearer TOKEN-0123456789abcdef")
     transport.answer(0, 404, #"{"reason":"expired"}"#)
     XCTAssertEqual(queue.entries(now: world.time), [])
+  }
+
+  func testATapSendsOnlyItsOwnDeliveryAndOpeningSendsItFirst() throws {
+    let (coordinator, transport, world, queue) = make()
+    let other = "dlv_ZZZZZZZZZZZZZZZZZZZZZZ"
+    coordinator.start(block: try block(), contentPath: path, slot: .legacy)
+    transport.answer(0, 503)
+    // Left by another notification after this one opened.
+    queue.enqueue(slot: "0123456789abcdef", delivery: other, answer: AskAnswer(step: "s", choice: "a", at: 1), now: world.time)
+    coordinator.choose("b")
+    XCTAssertEqual(transport.requests.count, 2)
+    XCTAssertTrue(transport.requests[1].url?.path.hasSuffix("/content/\(ref)/answers") == true)
+    transport.answer(1, 503)
+    XCTAssertEqual(transport.requests.count, 2, "a tap does not send what other deliveries left")
+    // The same notification opened again: its own answer first, then the rest.
+    coordinator.start(block: try block(), contentPath: path, slot: .legacy)
+    transport.answer(2, 503)
+    XCTAssertEqual(transport.requests[3].url?.host, "hub.example.com")
+    XCTAssertTrue(transport.requests[3].url?.path.hasSuffix("/content/\(ref)/answers") == true)
+    transport.answer(3, 503)
+    XCTAssertEqual(transport.requests[4].url?.host, "0123456789abcdef.example.net")
+    XCTAssertTrue(transport.requests[4].url?.path.hasSuffix("/content/\(other)/answers") == true)
+  }
+
+  func testA404ThatIsNotTheRoutesOwnKeepsTheAnswer() throws {
+    for body in ["", "<html>Not Found</html>", #"{"reason":"gone"}"#, #"{"error":"Not Found"}"#] {
+      directory = directory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+      let (coordinator, transport, world, queue) = make()
+      coordinator.start(block: try block(), contentPath: path, slot: .legacy)
+      transport.answer(0, 503)
+      coordinator.choose("b")
+      transport.answer(1, 404, body)
+      XCTAssertEqual(queue.entries(now: world.time).count, 1, body)
+    }
+  }
+
+  // MARK: the place held while the state is read
+
+  func testTheFreshBlockIsThereToMeasureUntilTheStateOpens() throws {
+    let (coordinator, transport, _, _) = make()
+    XCTAssertNil(coordinator.reserving)
+    coordinator.start(block: try block(), contentPath: path, slot: .legacy)
+    XCTAssertNil(coordinator.state)
+    XCTAssertEqual(coordinator.reserving, AskState(block: try block()))
+    transport.answer(0, 200, #"{"v":1,"answers":[]}"#)
+    XCTAssertNotNil(coordinator.state)
+    XCTAssertNil(coordinator.reserving, "the real state took the place")
+    coordinator.start(block: try block(), contentPath: path, slot: .legacy)
+    coordinator.replaced()
+    XCTAssertNil(coordinator.reserving)
+    coordinator.start(block: nil, contentPath: path, slot: .legacy)
+    XCTAssertNil(coordinator.reserving, "nothing asked, nothing held")
   }
 
   // MARK: replaced

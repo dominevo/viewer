@@ -92,14 +92,22 @@ final class AskAnswersTests: XCTestCase {
   }
 
   func testWhatIsDroppedAndWhatIsKeptByStatus() {
-    for status in [404, 410, 400, 413] {
-      XCTAssertEqual(AskAnswersClient.postOutcome(for: response(status, #"{"reason":"expired"}"#)), .dropped("http-\(status)"))
+    for status in [410, 400, 413] {
+      XCTAssertEqual(AskAnswersClient.postOutcome(for: response(status, #"{"reason":"malformed"}"#)), .dropped("http-\(status)"))
     }
     for status in [503, 429, 500, 502, 403] {
       XCTAssertEqual(AskAnswersClient.postOutcome(for: response(status)), .kept("http-\(status)"))
     }
     XCTAssertEqual(AskAnswersClient.postOutcome(for: response(401)), .kept("unauthorized"))
     XCTAssertEqual(AskAnswersClient.postOutcome(for: response(nil)), .kept("network"))
+  }
+
+  func testOnlyTheRoutesOwn404EndsAnAnswer() {
+    XCTAssertEqual(AskAnswersClient.postOutcome(for: response(404, #"{"reason":"expired"}"#)), .dropped("expired"))
+    XCTAssertEqual(AskAnswersClient.postOutcome(for: response(404, #"{"reason":"unknown"}"#)), .dropped("unknown"))
+    for body in ["", "<html>Not Found</html>", #"{"reason":"unavailable"}"#, #"{"reason":7}"#, #"{"message":"Not Found"}"#, #"["expired"]"#] {
+      XCTAssertEqual(AskAnswersClient.postOutcome(for: response(404, body)), .kept("http-404"), body)
+    }
   }
 
   // MARK: the state
@@ -182,6 +190,29 @@ final class AskAnswersTests: XCTestCase {
     }
     XCTAssertEqual(queue.entries(now: t0.addingTimeInterval(10)).map(\.answer.step), ["s2", "s3", "s4"])
     XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path).count, 3)
+  }
+
+  func testEveryAnswerGivenUpOnIsLoggedByCountAndReasonNeverByContent() throws {
+    var lines: [(String, [String: Any])] = []
+    let queue = AskAnswerQueue(directory: directory, maxCount: 2, log: { lines.append(($0, $1)) })
+    func dropped(_ reason: String) -> [Int] {
+      lines.filter { $0.0 == "ask answers dropped unsent" && $0.1["reason"] as? String == reason }.compactMap { $0.1["count"] as? Int }
+    }
+    queue.enqueue(slot: "legacy", delivery: ref, answer: answer("old-one"), now: t0)
+    queue.enqueue(slot: "legacy", delivery: ref, answer: answer("old-two"), now: t0.addingTimeInterval(1))
+    XCTAssertTrue(lines.isEmpty, "nothing dropped, nothing said")
+    let later = t0.addingTimeInterval(AskAnswerQueue.maxAge + 60)
+    _ = queue.entries(now: later)
+    XCTAssertEqual(dropped("expired"), [2])
+    try Data("{}".utf8).write(to: directory.appendingPathComponent("legacy.\(ref).0000000000000000.json"))
+    _ = queue.entries(now: later)
+    XCTAssertEqual(dropped("unreadable"), [1])
+    for index in 0..<3 { queue.enqueue(slot: "legacy", delivery: ref, answer: answer("new-\(index)"), now: later.addingTimeInterval(Double(index))) }
+    XCTAssertEqual(dropped("over-cap"), [1])
+    for line in lines {
+      XCTAssertEqual(Set(line.1.keys), ["reason", "count"])
+      XCTAssertFalse("\(line.1)".contains("old") || "\(line.1)".contains("new"))
+    }
   }
 
   func testAFileThatIsNotAnAnswerIsRemovedAndAStrangerIsLeftAlone() throws {

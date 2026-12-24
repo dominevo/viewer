@@ -54,6 +54,8 @@ struct RegistrationRecord: Record {
 /// from the Info.plist keys the build plugin wrote, never from this file.
 public final class PushKitModule: Module {
   private var delegate: PushKitNotificationDelegate?
+  /// Sends the answers an expanded notification left unsent (planning#1504); nil in a build without the kit's keys.
+  private var askAnswers: AskAnswerSender?
 
   public func definition() -> ModuleDefinition {
     Name("PushKit")
@@ -69,10 +71,18 @@ public final class PushKitModule: Module {
         let delegate = PushKitNotificationDelegate(config: config)
         self.delegate = delegate
         NotificationCenterManager.shared.addDelegate(delegate)
-        // Answers given in an expanded notification that it could not send (planning#1504) go now, off the main thread.
+        // Answers given in an expanded notification that it could not send (planning#1504). One sender for the life
+        // of the app, so its passes never overlap; it reads the queue on its own thread. Sent now, ...
         let log = PushKitLog(subsystem: Bundle.main.bundleIdentifier ?? "push-kit", source: "app")
-        DispatchQueue.global(qos: .utility).async { AskAnswerSender.stored(config: config, log: log).flush { _ in } }
+        let answers = AskAnswerSender.stored(config: config, log: log)
+        self.askAnswers = answers
+        answers.flush()
       }
+    }
+
+    // ... every time the app comes to the foreground (an app kept alive in the background is never created again) ...
+    OnAppEntersForeground {
+      self.askAnswers?.flush()
     }
 
     OnDestroy {
@@ -187,6 +197,8 @@ public final class PushKitModule: Module {
       let config = try Self.config()
       try RegistrationStore(config: config, slot: Self.slot(record.hubKey)).write(
         Registration(apiEndpoint: record.apiEndpoint, accessToken: record.accessToken, expiresAt: record.expiresAt))
+      // ... and right after a credential is stored or renewed: answers kept for want of one can go.
+      self.askAnswers?.flush()
     }
 
     // When one server's extension credential expires (epoch ms), or nil: none held, or the hub dropped it.

@@ -26,18 +26,23 @@ public struct AskAnswerQueue {
     let file: URL
   }
 
+  public typealias Log = (String, [String: Any]) -> Void
+
   private let directory: URL
   private let maxCount: Int
+  private let log: Log?
 
-  public init(directory: URL, maxCount: Int = AskAnswerQueue.maxCount) {
+  /// `log` hears of every answer the queue gives up on: how many and why, never which.
+  public init(directory: URL, maxCount: Int = AskAnswerQueue.maxCount, log: Log? = nil) {
     self.directory = directory
     self.maxCount = maxCount
+    self.log = log
   }
 
   /// The queue of the App Group named by the config; nil where there is no container (a test host, an unsigned build).
-  public init?(appGroup: String) {
+  public init?(appGroup: String, log: Log? = nil) {
     guard let container = SlotCaches.directory(appGroup: appGroup) else { return nil }
-    self.init(directory: container.appendingPathComponent(Self.folder, isDirectory: true))
+    self.init(directory: container.appendingPathComponent(Self.folder, isDirectory: true), log: log)
   }
 
   // MARK: writing
@@ -69,16 +74,24 @@ public struct AskAnswerQueue {
   // MARK: reading
 
   /// What is held, oldest first. Reading is also the pruning: an answer past its age, a file that is not an answer and
-  /// whatever is over the count are removed here.
+  /// whatever is over the count are removed here, and each of the three is logged with its count.
   public func entries(now: Date = Date()) -> [Entry] {
     guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else { return [] }
     var kept: [Entry] = []
+    var expired = 0
+    var unreadable = 0
     for name in names.sorted() where name.hasSuffix(".json") {
       let file = directory.appendingPathComponent(name)
       // A file that cannot be read now (protection, a write in progress elsewhere) is left for the next pass.
       guard let data = try? Data(contentsOf: file) else { continue }
-      guard let entry = Self.entry(from: data, file: file), abs(now.timeIntervalSince(entry.queuedAt)) <= Self.maxAge else {
+      guard let entry = Self.entry(from: data, file: file) else {
         try? FileManager.default.removeItem(at: file)
+        unreadable += 1
+        continue
+      }
+      guard abs(now.timeIntervalSince(entry.queuedAt)) <= Self.maxAge else {
+        try? FileManager.default.removeItem(at: file)
+        expired += 1
         continue
       }
       kept.append(entry)
@@ -86,6 +99,9 @@ public struct AskAnswerQueue {
     let ordered = kept.sorted { ($0.queuedAt, $0.answer.at, $0.file.lastPathComponent) < ($1.queuedAt, $1.answer.at, $1.file.lastPathComponent) }
     let excess = max(0, ordered.count - maxCount)
     ordered.prefix(excess).forEach(remove)
+    for (reason, count) in [("expired", expired), ("unreadable", unreadable), ("over-cap", excess)] where count > 0 {
+      log?("ask answers dropped unsent", ["reason": reason, "count": count])
+    }
     return Array(ordered.dropFirst(excess))
   }
 

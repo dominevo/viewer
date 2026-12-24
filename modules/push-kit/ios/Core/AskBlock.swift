@@ -64,7 +64,8 @@ public enum AskLimits {
   public static func isChoiceID(_ value: String) -> Bool { !value.isEmpty && value.utf16.count <= choiceID }
 }
 
-/// Reads `ask` strictly: a key the contract does not have, a value of another type, a length over its limit, a duplicate
+/// Reads `ask` strictly: a key the contract does not have, a value of another type, a length over its limit, an empty
+/// or blank prompt, subject, label or choice, a duplicate
 /// id, a `correct` that is not one of the choices or a wrong number of end titles is no block at all. The caller then
 /// refuses the whole content (`bad-ask`), so the notification shows title and text rather than half a question.
 public enum AskBlockWire {
@@ -74,7 +75,7 @@ public enum AskBlockWire {
     guard let object = strict(raw, required: ["kind", "steps", "labels", "end"]), string(object["kind"]) == kind,
       let rawSteps = object["steps"] as? [Any], AskLimits.steps.contains(rawSteps.count),
       let labels = strict(object["labels"], required: ["next", "finish"]),
-      let next = text(labels["next"], AskLimits.label), let finish = text(labels["finish"], AskLimits.label),
+      let next = words(labels["next"], AskLimits.label), let finish = words(labels["finish"], AskLimits.label),
       let end = strict(object["end"], required: ["titles"], optional: ["open"]),
       let rawTitles = end["titles"] as? [Any]
     else { return nil }
@@ -91,7 +92,7 @@ public enum AskBlockWire {
     guard
       let object = strict(raw, required: ["id", "prompt", "subject", "choices"], optional: ["progress", "correct", "reveal"]),
       let id = string(object["id"]), AskLimits.isStepID(id),
-      let prompt = text(object["prompt"], AskLimits.prompt), let subject = text(object["subject"], AskLimits.subject),
+      let prompt = words(object["prompt"], AskLimits.prompt), let subject = words(object["subject"], AskLimits.subject),
       let rawChoices = object["choices"] as? [Any], AskLimits.choices.contains(rawChoices.count),
       let progress = optional(object["progress"], AskLimits.progress), let reveal = optional(object["reveal"], AskLimits.reveal),
       let correct = optional(object["correct"], AskLimits.choiceID)
@@ -106,9 +107,9 @@ public enum AskBlockWire {
 
   private static func choice(_ raw: Any) -> AskChoice? {
     guard let object = strict(raw, required: ["id", "text"]), let id = string(object["id"]), AskLimits.isChoiceID(id),
-      let words = text(object["text"], AskLimits.choiceText)
+      let text = words(object["text"], AskLimits.choiceText)
     else { return nil }
-    return AskChoice(id: id, text: words)
+    return AskChoice(id: id, text: text)
   }
 
   // MARK: values
@@ -129,6 +130,13 @@ public enum AskBlockWire {
 
   private static func text(_ raw: Any?, _ limit: Int) -> String? {
     guard let value = string(raw), value.utf16.count <= limit else { return nil }
+    return value
+  }
+
+  /// A text a person must be able to read: within its limit and not empty once the space around it is taken away
+  /// (the hub's schema refuses the same). Used for a prompt, a subject, a button label and a choice.
+  private static func words(_ raw: Any?, _ limit: Int) -> String? {
+    guard let value = text(raw, limit), !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
     return value
   }
 

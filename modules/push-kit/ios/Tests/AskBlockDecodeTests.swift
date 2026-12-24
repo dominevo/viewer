@@ -202,6 +202,41 @@ final class AskBlockDecodeTests: XCTestCase {
     XCTAssertEqual(refusal(ask(steps: [step { $0["correct"] = NSNull() }])), .badAsk)
   }
 
+  // MARK: a text a person must read is not empty (the hub's schema refuses the same)
+
+  private let blanks = ["", " ", " \n\t "]
+
+  func testAnEmptyOrBlankPromptRefuses() {
+    for blank in blanks { XCTAssertEqual(refusal(ask(steps: [step { $0["prompt"] = blank }])), .badAsk, "[\(blank.count)]") }
+  }
+
+  func testAnEmptyOrBlankSubjectRefuses() {
+    for blank in blanks { XCTAssertEqual(refusal(ask(steps: [step { $0["subject"] = blank }])), .badAsk, "[\(blank.count)]") }
+  }
+
+  func testAnEmptyOrBlankChoiceRefuses() {
+    for blank in blanks {
+      XCTAssertEqual(refusal(ask(steps: [step { $0["choices"] = [self.choice("a"), self.choice("b", blank)] }])), .badAsk, "[\(blank.count)]")
+    }
+  }
+
+  func testAnEmptyOrBlankNextLabelRefuses() {
+    for blank in blanks {
+      XCTAssertEqual(refusal(ask { $0["labels"] = ["next": blank, "finish": "See the result"] }), .badAsk, "[\(blank.count)]")
+    }
+  }
+
+  func testAnEmptyOrBlankFinishLabelRefuses() {
+    for blank in blanks {
+      XCTAssertEqual(refusal(ask { $0["labels"] = ["next": "Next", "finish": blank] }), .badAsk, "[\(blank.count)]")
+    }
+  }
+
+  func testATextWithSpaceAroundItIsKeptAsSent() throws {
+    let content = try NotificationContentWire.decode(body(ask(steps: [step { $0["subject"] = " das Haus " }]))).get()
+    XCTAssertEqual(content.ask?.steps.first?.subject, " das Haus ")
+  }
+
   func testTheLabelsAreBothThereAndBounded() {
     XCTAssertEqual(refusal(ask { $0["labels"] = nil }), .badAsk)
     XCTAssertEqual(refusal(ask { $0["labels"] = ["next": "Next"] }), .badAsk)

@@ -1,9 +1,10 @@
 import UIKit
 
 /// The place of the answer block in the stack (planning#1504), right below the content area. It holds the SwiftUI host only
-/// while there is a block to draw: a content that asks nothing, a state still being read and a build below iOS 16 are all
-/// the same empty, zero-height slot. The host is kept across states (a marked answer redraws it, nothing is rebuilt) and
-/// released the moment the notification is replaced.
+/// while there is a block to draw: a content that asks nothing and a build below iOS 16 are the same empty, zero-height
+/// slot. While the block's state is read the host is there but concealed: it is laid out and measured, so the parts
+/// below it stand where they will stay, and it shows nothing and takes no touch. The host is kept across states (a
+/// marked answer redraws it, nothing is rebuilt) and released the moment the notification is replaced.
 @MainActor
 final class AskSlot: UIView {
   private var host: UIViewController?
@@ -18,9 +19,13 @@ final class AskSlot: UIView {
 
   var isShowing: Bool { host != nil }
 
-  /// Draws `state`, or nothing for nil.
-  func show(_ state: AskState?, in parent: UIViewController) {
+  /// The place is held and nothing is drawn in it yet.
+  private(set) var isConcealed = false
+
+  /// Draws `state`, or nothing for nil. `concealed` holds the place of a block whose state is still being read.
+  func show(_ state: AskState?, concealed: Bool = false, in parent: UIViewController) {
     guard let state else { return clear() }
+    defer { conceal(concealed) }
     if let update { return update(state) }
     guard #available(iOS 16.0, *) else { return }
     let hosting = AskBlockHost(
@@ -42,8 +47,16 @@ final class AskSlot: UIView {
     measure = { [weak hosting] width in hosting?.height(for: width) ?? 0 }
   }
 
+  private func conceal(_ concealed: Bool) {
+    isConcealed = concealed && host != nil
+    host?.view.alpha = concealed ? 0 : 1
+    host?.view.isUserInteractionEnabled = !concealed
+    host?.view.accessibilityElementsHidden = concealed
+  }
+
   /// Releases the host: nothing of the previous notification stays in memory.
   func clear() {
+    isConcealed = false
     if let host {
       host.willMove(toParent: nil)
       host.view.removeFromSuperview()
