@@ -14,6 +14,8 @@ const world = vi.hoisted(() => ({
   failRemoveOf: null as string | null,
   failSetOf: null as string | null,
   failDrain: false,
+  hangDrain: false,
+  failRegions: false,
   failSettingsRead: false,
   fix: null as unknown,
   slowRead: null as Promise<void> | null,
@@ -94,7 +96,10 @@ vi.mock('../native.js', () => ({
   personalDeviceSupported: () => true,
   loadLocation: () => ({
     getLastKnownPositionAsync: async () => null,
-    hasStartedGeofencingAsync: async () => world.regions,
+    hasStartedGeofencingAsync: async () => {
+      if (world.failRegions) throw new Error('no answer')
+      return world.regions
+    },
     startGeofencingAsync: async () => void (world.regions = true),
     stopGeofencingAsync: async () => void (world.regions = false),
   }),
@@ -124,6 +129,7 @@ vi.mock('../native.js', () => ({
     stop: async () => void (world.monitoring = false),
     drainFixes: async () => {
       if (world.failDrain) throw new Error('busy')
+      if (world.hangDrain) await new Promise(() => undefined)
       return world.queue.splice(0)
     },
   }),
@@ -164,6 +170,8 @@ beforeEach(() => {
   world.failRemoveOf = null
   world.failSetOf = null
   world.failDrain = false
+  world.hangDrain = false
+  world.failRegions = false
   world.failSettingsRead = false
   world.fix = null
   world.slowRead = null
@@ -414,6 +422,26 @@ it('a position whose settings were still being read at the sign-out is not kept 
   expect(world.disk.has(TRAIL_A)).toBe(false)
 })
 
+it('a held position waits for its own hub', async () => {
+  const { runtime } = await freshPhone()
+  world.failSettingsRead = true
+  await runtime.keepFixes([fix(START)])
+  world.scope = 'hub-b'
+  await runtime.keepFixes([fix(START + 1)])
+  expect(world.disk.get(`${PREFIX}.trail@hub-b`)).not.toContain(`:${START}}`)
+  world.failSettingsRead = false
+  world.scope = 'hub-a'
+  await runtime.keepFixes([fix(START + 2)])
+  expect(JSON.parse(world.disk.get(TRAIL_A) ?? 'null')).toMatchObject({ fixes: [{ fixAt: START }, { fixAt: START + 2 }] })
+})
+
+it('a position held before a sign-out is not handed over after it, even to the same registration', async () => {
+  vi.resetModules()
+  const { holdFixes, takeHeldFixes } = await import('../held-fixes.js')
+  holdFixes({ serverId: 'hub-a', epoch: 0, deviceId: 7 }, [fix(START)])
+  expect(takeHeldFixes({ serverId: 'hub-a', epoch: 1, deviceId: 7 })).toEqual([])
+})
+
 describe('a sign-out that could not delete everything', () => {
   it('is noted, and finished at the next start before the trail is read', async () => {
     const { runtime, signOut } = await freshPhone()
@@ -438,6 +466,77 @@ describe('a sign-out that could not delete everything', () => {
     expect(await next.store.loadPersonalDeviceSettings('hub-a')).toBeNull()
     expect(await next.store.loadPersonalDeviceSettings('hub-b')).toMatchObject({ deviceId: 70 })
     expect(world.disk.has(MARK)).toBe(true)
+  })
+
+  it.each([
+    ['the native stop keeps failing', () => void (world.failRegions = true)],
+    ['only the deletion keeps failing', () => void (world.failRemoveOf = TRAIL_A)],
+  ])('%s: the delivery of the hub in use since then goes on, at every start', async (_name, fail) => {
+    const { runtime, signOut } = await freshPhone()
+    await runtime.keepFixes([fix(START)])
+    fail()
+    expect(await signOut('hub-a')).toBe(false)
+    world.scope = 'hub-b'
+    for (let starts = 0; starts < 2; starts += 1) {
+      const next = await freshPhone()
+      await next.store.loadPersonalDeviceSettings('hub-b')
+      world.monitoring = true
+      world.regions = true
+      world.queue = [fix(START + 1), fix(START + 2)]
+      const wake = await freshPhone()
+      expect(await wake.store.loadPersonalDeviceSettings('hub-b')).toMatchObject({ deviceId: 70 })
+      await vi.advanceTimersByTimeAsync(100)
+      expect([world.monitoring, world.regions, world.queue.length]).toEqual([true, true, 2])
+    }
+  })
+
+  it('a stop that worked is not noted as still to do', async () => {
+    const { runtime, signOut } = await freshPhone()
+    await runtime.keepFixes([fix(START)])
+    world.failRemoveOf = TRAIL_A
+    await signOut('hub-a')
+    expect(JSON.parse(world.disk.get(MARK) ?? 'null')).toEqual([{ serverId: 'hub-a', delivery: false }])
+  })
+
+  it('native code that never answers holds a read of that hub 20 s at most, also a second one, and another hub not at all', async () => {
+    const { store, signOut } = await freshPhone()
+    world.hangDrain = true
+    void signOut('hub-a')
+    const reads = Promise.all([store.loadPersonalDeviceSettings('hub-a'), store.loadPersonalDeviceSettings('hub-a')])
+    let answered: unknown = 'waiting'
+    void reads.then((both) => (answered = both))
+    await vi.advanceTimersByTimeAsync(10)
+    let other: unknown = 'waiting'
+    void store.loadPersonalDeviceSettings('hub-b').then((settings) => (other = settings))
+    await vi.advanceTimersByTimeAsync(10)
+    expect(other).toMatchObject({ deviceId: 70 })
+    expect(answered).toBe('waiting')
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(answered).toEqual([null, null])
+  })
+
+  it('a sign-out is noted at once, also while another one is being tried again', async () => {
+    const { signOut } = await freshPhone()
+    world.failDrain = true
+    await signOut('hub-a')
+    world.failDrain = false
+    world.hangDrain = true
+    const next = await freshPhone()
+    void next.store.loadPersonalDeviceSettings('hub-a')
+    await vi.advanceTimersByTimeAsync(10)
+    void next.signOut('hub-b')
+    await vi.advanceTimersByTimeAsync(10)
+    expect(world.disk.get(MARK)).toContain('hub-b')
+  })
+
+  it('while the mark itself cannot be taken away nobody registers under it: the next start would delete them', async () => {
+    const { store, signOut } = await freshPhone()
+    world.failRemoveOf = MARK
+    expect(await signOut('hub-a')).toBe(true)
+    expect(await store.loadPersonalDeviceSettings('hub-a')).toBeNull()
+    world.failRemoveOf = null
+    expect(await store.loadPersonalDeviceSettings('hub-a')).toEqual(DEFAULT_SETTINGS)
+    expect(world.disk.has(MARK)).toBe(false)
   })
 
   it('the app ends in the middle: the next start finishes it', async () => {

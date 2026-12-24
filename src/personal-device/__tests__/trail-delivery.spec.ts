@@ -72,7 +72,7 @@ vi.mock('../../store/server-scope.js', () => ({
 }))
 vi.mock('../readings.js', () => ({
   collectReadings: async (_s: unknown, takenAt: number, wantPosition: boolean) => ({ takenAt, batteryLevel: 0.5, charging: false, location: wantPosition ? world.position : null }),
-  readFix: async () => null,
+  readFix: async () => world.position,
 }))
 vi.mock('../location-permission.js', () => ({ readLocationSnapshot: async () => ({ granted: true, asked: true, canAskAgain: true, background: true, approximate: false, servicesEnabled: true }) }))
 vi.mock('../task.js', () => ({ PERSONAL_DEVICE_TASK: 'updates', PERSONAL_DEVICE_REGION_TASK: 'regions' }))
@@ -264,6 +264,33 @@ describe('settings that cannot be read are unknown, not switched off', () => {
     await phone.keepFixes([fix(START)])
     expect(onDisk()).toHaveLength(MAX_HELD_FIXES + 1)
     expect(onDisk()[0]).toBe(START - MAX_HELD_FIXES)
+  })
+
+  it('one held under the old registration is not written to the trail of the new one', async () => {
+    const phone = await freshProcess()
+    const store = await import('../settings-store.js')
+    const trail = await import('../held-fixes.js')
+    world.unreadable = SETTINGS_KEY
+    await phone.keepFixes([fix(START - 2)])
+    world.unreadable = null
+    await store.loadPersonalDeviceSettings('hub-a')
+    await store.patchPersonalDeviceSettings({ deviceId: 8 })
+    // One whose write to the old trail failed only after the change.
+    trail.holdFixes({ serverId: 'hub-a', epoch: 0, deviceId: 7 }, [fix(START - 1)])
+    await phone.keepFixes([fix(START)])
+    expect(onDisk()).toEqual([START])
+  })
+
+  it('a crossing meanwhile: its position is held, and one line says so without a coordinate', async () => {
+    const phone = await freshProcess()
+    world.unreadable = SETTINGS_KEY
+    world.position = fix(START - 1)
+    await settle(phone.handleRegionEvent('enter', 'place-1'))
+    expect(world.lines.filter((line) => String(line[1]).includes('its position is held'))).toHaveLength(1)
+    expect(JSON.stringify(world.lines)).not.toContain(String(LATITUDE))
+    world.unreadable = null
+    await phone.keepFixes([fix(START)])
+    expect(onDisk()).toEqual([START - 1, START])
   })
 
   it('held ones wait on when the trail cannot be read', async () => {

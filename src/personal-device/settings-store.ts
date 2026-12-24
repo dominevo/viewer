@@ -11,7 +11,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { create } from 'zustand'
 import { log } from '../lib/logger.js'
 import { scopedStorageKey } from '../store/server-scope.js'
-import { finishPendingClears } from './pending-clear.js'
+import { dropHeldFixes } from './held-fixes.js'
+import { finishPendingClear } from './pending-clear.js'
 import { DEFAULT_SETTINGS, parseSettings, SETTINGS_STORAGE_KEY, type PersonalDeviceSettings } from './settings.js'
 
 /** The hub whose document the background task reads. */
@@ -64,12 +65,17 @@ function parseDocument(raw: string): PersonalDeviceSettings {
   }
 }
 
+/** The hub the background delivery works for: the one in use, else (nothing loaded yet) the last one. */
+export async function readDeliveryOwner(): Promise<string | null> {
+  return usePersonalDeviceStore.getState().serverId ?? (await AsyncStorage.getItem(ACTIVE_HUB_STORAGE_KEY))
+}
+
 /** null = the phone could not say. */
 async function read(serverId: string): Promise<PersonalDeviceSettings | null> {
   try {
     await writes
     // What a sign-out could not delete is somebody's past: it goes first, or nothing is read.
-    if ((await finishPendingClears()).has(serverId)) throw new Error('the last sign-out is not finished')
+    if (!(await finishPendingClear(serverId, readDeliveryOwner))) throw new Error('the last sign-out is not finished')
     const raw = await AsyncStorage.getItem(scopedStorageKey(SETTINGS_STORAGE_KEY, serverId))
     return raw === null ? DEFAULT_SETTINGS : parseDocument(raw)
   } catch (error: unknown) {
@@ -124,6 +130,7 @@ export async function patchPersonalDeviceSettings(patch: Partial<PersonalDeviceS
     return settings
   }
   const next = { ...current, ...patch }
+  if (next.deviceId !== current.deviceId) dropHeldFixes(serverId)
   usePersonalDeviceStore.setState({ settings: next })
   writes = writes
     .then(() => AsyncStorage.setItem(scopedStorageKey(SETTINGS_STORAGE_KEY, serverId), JSON.stringify(next)))

@@ -4,14 +4,8 @@
  */
 import { forgetDeliveryCount } from './delivery-log.js'
 import { clearMarked } from './pending-clear.js'
-import { clearPersonalDeviceSettings, readActiveHubPointer, usePersonalDeviceStore } from './settings-store.js'
+import { clearPersonalDeviceSettings, readDeliveryOwner } from './settings-store.js'
 import { forgetTrail } from './trail-store.js'
-
-/** The OS delivers for one hub, the one in use: leaving another one does not touch it. */
-async function ownsDelivery(serverId: string, inUse: string | null): Promise<boolean> {
-  const owner = inUse ?? (await readActiveHubPointer())
-  return owner === null || owner === serverId
-}
 
 /**
  * Call it when a person LEAVES a hub on purpose: an explicit sign-out (of the active server or of another one), a
@@ -23,13 +17,16 @@ async function ownsDelivery(serverId: string, inUse: string | null): Promise<boo
  * positions, its delivery counts and its registration (name, id, every switch). A report in flight is safe: from the
  * moment of the call, before the promise resolves, nothing it does is written or sent any more, so the caller may but
  * need not await it. Never rejects; `false` = something could not be deleted (logged). It is then tried again before
- * the next read of any personal-device settings, also after a restart (`pending-clear.ts`).
+ * the next read of this hub's personal-device settings, also after a restart (`pending-clear.ts`).
  */
 export async function clearPersonalDeviceForSignOut(serverId: string): Promise<boolean> {
-  const inUse = usePersonalDeviceStore.getState().serverId
-  return clearMarked(serverId, ownsDelivery(serverId, inUse), [
-    { what: 'settings', work: clearPersonalDeviceSettings(serverId) },
-    { what: 'positions', work: forgetTrail(serverId) },
-    { what: 'delivery counts', work: forgetDeliveryCount(serverId) },
-  ])
+  return clearMarked(
+    serverId,
+    [
+      { what: 'settings', work: clearPersonalDeviceSettings(serverId) },
+      { what: 'positions', work: forgetTrail(serverId) },
+      { what: 'delivery counts', work: forgetDeliveryCount(serverId) },
+    ],
+    readDeliveryOwner,
+  )
 }

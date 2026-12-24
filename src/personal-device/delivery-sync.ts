@@ -116,14 +116,16 @@ export async function lineUpDelivery(readPlan: ReadPlan, readPlaces: ReadPlaces)
 
 /**
  * Stop everything the OS delivers and delete the fixes native code still holds. Each part is tried whatever happens
- * to the others; rejects with the first failure.
+ * to the others; rejects with the first failure. `stillWanted` is asked when the turn comes: a start for another hub
+ * may have gone first.
  */
-export async function stopDelivery(): Promise<void> {
+export async function stopDelivery(stillWanted: () => Promise<boolean>): Promise<void> {
   if (!personalDeviceSupported()) return
   const next = loadLocationNext()
   const Location = loadLocation()
   const significant = loadSignificantLocation()
   await inTurn(async () => {
+    if (!(await stillWanted())) return
     const parts = await Promise.allSettled([
       next === null ? undefined : syncUpdates(next, false),
       Location === null ? undefined : stopRegions(Location),

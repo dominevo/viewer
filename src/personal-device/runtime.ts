@@ -217,10 +217,10 @@ export async function keepFixes(raw: readonly RawFix[]): Promise<boolean> {
   // The person signed out meanwhile: their positions are not the next one's.
   if (settingsEpoch(serverId) !== epoch) return true
   if (settings === null) {
-    holdFixes(serverId, epoch, raw)
+    holdFixes({ serverId, epoch, deviceId: null }, raw)
     return false
   }
-  const held = takeHeldFixes(serverId, epoch)
+  const held = takeHeldFixes({ serverId, epoch, deviceId: settings.deviceId })
   const now = Date.now()
   if (!settings.enabled || !settings.location || settings.deviceId === null || isPaused(settings, now)) return true
   // Held ones were not judged when they arrived: a pause that has ended since still covers those taken during it.
@@ -231,7 +231,7 @@ export async function keepFixes(raw: readonly RawFix[]): Promise<boolean> {
     await trailOn(serverId, settings.deviceId).add(fixes)
   } catch (error: unknown) {
     log.warn('personal-device', 'position not saved on the phone', { error: errorText(error) })
-    holdFixes(serverId, epoch, wanted)
+    holdFixes({ serverId, epoch, deviceId: settings.deviceId }, wanted)
     return false
   }
   if (settingsEpoch(serverId) === epoch) await countFixes(serverId, fixes.length)
@@ -265,15 +265,17 @@ export async function handleBackgroundFix(fix: RawFix): Promise<void> {
  */
 export async function handleRegionEvent(crossing: 'enter' | 'exit', placeId: string | null): Promise<void> {
   log.info('personal-device', 'place crossed', { crossing, placeId })
-  const serverId = await hubOfWake()
-  const settings = serverId === null ? null : loadedSettingsOf(serverId)
-  if (serverId === null || settings === null) return
+  const serverId = await serverOfWake()
+  if (serverId === null) return
+  const settings = await loadPersonalDeviceSettings(serverId)
   // The OS may still deliver one after a sign-out: nothing is written about a person who left.
-  if (!settings.enabled || settings.deviceId === null) {
+  if (settings !== null && (!settings.enabled || settings.deviceId === null)) {
     log.info('personal-device', 'place crossing ignored: this phone does not report')
     return
   }
-  await countCrossing(serverId)
+  // Not known whether it is wanted: `keepFixes` holds its position until that can be read.
+  if (settings === null) log.warn('personal-device', 'place crossed while the settings cannot be read: its position is held, not reported', { crossing })
+  else await countCrossing(serverId)
   const fix = await readFix(true)
   if (fix !== null) await keepFixes([fix])
   const outcome = await reportForWake('region')

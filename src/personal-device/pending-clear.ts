@@ -1,7 +1,8 @@
 /**
  * A sign-out that is not finished (planning#1317). Deleting can fail, and the OS can end the process in the middle:
  * the hub is therefore marked on disk as the deleting starts, and the mark goes only when everything is gone.
- * `settings-store.ts` finishes what is marked before it reads any settings, and without settings nobody reads a trail.
+ * `settings-store.ts` finishes a marked hub before it reads that hub's settings, and without settings nobody reads a
+ * trail. Other hubs do not wait: their read only sets the retry off.
  *
  * When the phone cannot store the mark either, only this process still knows: a restart then finds the old data.
  */
@@ -15,12 +16,12 @@ import { SETTINGS_STORAGE_KEY } from './settings.js'
 import { forgetTrail } from './trail-store.js'
 
 export const CLEAR_PENDING_STORAGE_KEY = 'dominevo.v2.personal-device.clear-pending'
-/** The next person's settings wait for a sign-out: native code that never answers must not hold them for good. */
-const STOP_DEADLINE_MS = 20_000
+/** One attempt, whatever hangs in it. A read joins the attempt under way, so this is also the most a read waits. */
+const ATTEMPT_DEADLINE_MS = 20_000
 
 interface PendingClear {
   readonly serverId: string
-  /** The background delivery worked for this hub and is still to be stopped. */
+  /** The background delivery may still work for this hub. */
   readonly delivery: boolean
 }
 
@@ -30,14 +31,19 @@ export interface ClearPart {
   readonly work: Promise<void>
 }
 
+/** The hub the background delivery works for now, null = none. Rejects when the phone cannot say. */
+export type ReadDeliveryOwner = () => Promise<string | null>
+
 /** What this process knows is unfinished, also when the mark could not be stored. */
 const unfinished = new Map<string, PendingClear>()
-/** One clear at a time: a mark is never taken away under a sign-out that has just set it. */
-let turns: Promise<unknown> = Promise.resolve()
+/** The attempt under way for each hub. */
+const attempts = new Map<string, Promise<boolean>>()
+/** One access to the list on disk at a time. */
+let listTurns: Promise<unknown> = Promise.resolve()
 
-function inTurn<R>(run: () => Promise<R>): Promise<R> {
-  const next = turns.then(run, run)
-  turns = next.catch(() => undefined)
+function inListTurn<R>(run: () => Promise<R>): Promise<R> {
+  const next = listTurns.then(run, run)
+  listTurns = next.catch(() => undefined)
   return next
 }
 
@@ -61,19 +67,31 @@ function parseMarks(raw: string): readonly PendingClear[] {
   }
 }
 
-/** Rejects when the disk cannot be read: that is not "nothing is pending". */
-async function readMarks(): Promise<readonly PendingClear[]> {
+async function storedMarks(): Promise<readonly PendingClear[]> {
   const raw = await AsyncStorage.getItem(CLEAR_PENDING_STORAGE_KEY)
-  const stored = raw === null ? [] : parseMarks(raw)
-  return [...stored.filter((mark) => !unfinished.has(mark.serverId)), ...unfinished.values()]
+  return raw === null ? [] : parseMarks(raw)
 }
 
-/** Stores the mark of one hub, or takes it away (`null`); the others stay. */
-async function writeMark(serverId: string, mark: PendingClear | null): Promise<void> {
-  const others = (await readMarks()).filter((entry) => entry.serverId !== serverId)
-  const next = mark === null ? others : [...others, mark]
-  if (next.length === 0) await AsyncStorage.removeItem(CLEAR_PENDING_STORAGE_KEY)
-  else await AsyncStorage.setItem(CLEAR_PENDING_STORAGE_KEY, JSON.stringify(next))
+/** Rejects when the disk cannot be read: that is not "nothing is pending". */
+function readMarks(): Promise<readonly PendingClear[]> {
+  return inListTurn(async () => [...(await storedMarks()).filter((mark) => !unfinished.has(mark.serverId)), ...unfinished.values()])
+}
+
+/** Makes the disk say of this hub what `unfinished` says when the turn comes; the others stay. */
+function storeMark(serverId: string): Promise<void> {
+  return inListTurn(async () => {
+    const others = (await storedMarks()).filter((entry) => entry.serverId !== serverId)
+    const mark = unfinished.get(serverId)
+    const next = mark === undefined ? others : [...others, mark]
+    if (next.length === 0) await AsyncStorage.removeItem(CLEAR_PENDING_STORAGE_KEY)
+    else await AsyncStorage.setItem(CLEAR_PENDING_STORAGE_KEY, JSON.stringify(next))
+  })
+}
+
+async function noteMark(serverId: string): Promise<void> {
+  await storeMark(serverId).catch((error: unknown) =>
+    log.warn('personal-device', 'the unfinished sign-out could not be noted: only this run of the app can finish it', { error: errorText(error) }),
+  )
 }
 
 async function done({ what, work }: ClearPart): Promise<boolean> {
@@ -86,54 +104,72 @@ async function done({ what, work }: ClearPart): Promise<boolean> {
   }
 }
 
-async function clear(mark: PendingClear, deleted: Promise<boolean>): Promise<boolean> {
+async function run(mark: PendingClear, parts: readonly ClearPart[], owner: ReadDeliveryOwner): Promise<boolean> {
   const { serverId } = mark
-  unfinished.set(serverId, mark)
-  const stopped = mark.delivery
-    ? done({ what: 'background delivery', work: withQueryDeadline(stopDelivery(), 'personalDevice.stopDelivery', STOP_DEADLINE_MS) })
-    : Promise.resolve(true)
-  await writeMark(serverId, mark).catch((error: unknown) =>
-    log.warn('personal-device', 'the unfinished sign-out could not be noted: only this run of the app can finish it', { error: errorText(error) }),
-  )
-  const allDeleted = await deleted
-  const deliveryStopped = await stopped
-  if (!allDeleted || !deliveryStopped) return false
+  const deleting = Promise.all(parts.map(done))
+  // Another hub's delivery is not this one's to stop, nor are the positions native code holds for it.
+  const stillOurs = async (): Promise<boolean> => [null, serverId].includes(await owner())
+  const stopping = mark.delivery ? done({ what: 'background delivery', work: stopDelivery(stillOurs) }) : Promise.resolve(true)
+  await noteMark(serverId)
+  const [deleted, stopped] = await Promise.all([deleting, stopping])
+  const all = deleted.every(Boolean) && stopped
+  // A newer sign-out of this hub set its own mark: that one decides.
+  if (unfinished.get(serverId) !== mark) return all
+  const rest: PendingClear = { serverId, delivery: !stopped }
+  if (!all) {
+    unfinished.set(serverId, rest)
+    await noteMark(serverId)
+    return false
+  }
+  unfinished.delete(serverId)
   try {
-    await writeMark(serverId, null)
-    unfinished.delete(serverId)
+    await storeMark(serverId)
   } catch (error: unknown) {
-    // Everything is gone; the next read clears once more, before anybody else's data is there.
+    // Everything is gone, but nobody else's data may come under a mark: the next read clears once more.
+    if (!unfinished.has(serverId)) unfinished.set(serverId, rest)
     log.warn('personal-device', 'a finished sign-out is still noted', { error: errorText(error) })
   }
   return true
 }
 
-async function allDone(parts: readonly ClearPart[]): Promise<boolean> {
-  return (await Promise.all(parts.map(done))).every(Boolean)
+function attempt(mark: PendingClear, parts: readonly ClearPart[], owner: ReadDeliveryOwner): Promise<boolean> {
+  const { serverId } = mark
+  unfinished.set(serverId, mark)
+  const work = withQueryDeadline(run(mark, parts, owner), 'personalDevice.clear', ATTEMPT_DEADLINE_MS)
+    .catch((error: unknown) => {
+      log.warn('personal-device', 'a sign-out is not finished yet', { error: errorText(error) })
+      return false
+    })
+    .finally(() => {
+      if (attempts.get(serverId) === work) attempts.delete(serverId)
+    })
+  attempts.set(serverId, work)
+  return work
 }
 
 /** Finish the deletions of a sign-out under its mark. `false` = something is left; the next read tries again. */
-export function clearMarked(serverId: string, ownsDelivery: Promise<boolean>, parts: readonly ClearPart[]): Promise<boolean> {
-  // Watched from now on: a deletion may fail before its turn comes.
-  const deleted = allDone(parts)
-  return inTurn(async () => clear({ serverId, delivery: await ownsDelivery }, deleted))
+export function clearMarked(serverId: string, parts: readonly ClearPart[], owner: ReadDeliveryOwner): Promise<boolean> {
+  return attempt({ serverId, delivery: true }, parts, owner)
 }
 
-/** Tries every unfinished sign-out again; the hubs that still are. Rejects when the phone cannot say which there are. */
-export function finishPendingClears(): Promise<ReadonlySet<string>> {
-  return inTurn(async () => {
-    const left = new Set<string>()
-    for (const mark of await readMarks()) {
-      const { serverId } = mark
-      const parts: readonly ClearPart[] = [
-        { what: 'settings', work: AsyncStorage.removeItem(scopedStorageKey(SETTINGS_STORAGE_KEY, serverId)) },
-        { what: 'positions', work: forgetTrail(serverId) },
-        { what: 'delivery counts', work: forgetDeliveryCount(serverId) },
-      ]
-      await clear(mark, allDone(parts))
-      if (unfinished.has(serverId)) left.add(serverId)
-      else log.info('personal-device', 'an unfinished sign-out is finished', { serverId })
-    }
-    return left
-  })
+function retry(mark: PendingClear, owner: ReadDeliveryOwner): void {
+  const { serverId } = mark
+  const parts: readonly ClearPart[] = [
+    { what: 'settings', work: AsyncStorage.removeItem(scopedStorageKey(SETTINGS_STORAGE_KEY, serverId)) },
+    { what: 'positions', work: forgetTrail(serverId) },
+    { what: 'delivery counts', work: forgetDeliveryCount(serverId) },
+  ]
+  void attempt(mark, parts, owner)
+}
+
+/**
+ * Before the settings of `serverId` are read: sets every unfinished sign-out off again, waits for that of this hub
+ * only, and answers whether nothing is left of it. Rejects when the phone cannot say which are unfinished.
+ */
+export async function finishPendingClear(serverId: string, owner: ReadDeliveryOwner): Promise<boolean> {
+  if (!attempts.has(serverId)) {
+    for (const mark of await readMarks()) if (!attempts.has(mark.serverId)) retry(mark, owner)
+  }
+  const mine = attempts.get(serverId)
+  return mine === undefined || ((await mine) && !unfinished.has(serverId))
 }
