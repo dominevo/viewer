@@ -319,7 +319,7 @@ jobs:
 
   testflight:
     # An accepted upload is not an accepted build: Apple refuses some only while it processes them
-    # (planning#1497). Nothing depends on this job; red means testers do not get the build.
+    # (planning#1497). Red means testers do not get the build, and the server is not asked to pin it.
     needs: [ios]
     if: ${{ needs.ios.result == 'success' && !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
     runs-on: ubuntu-latest
@@ -375,6 +375,16 @@ jobs:
           else
             gh release create "$TAG" dominevo-beta.apk --title "$TITLE" --notes-file release-notes.md --latest --verify-tag
           fi
+
+  pin:
+    # The pinned bundle carries `native-release.json`, which offers this build to every phone, so it goes to the server
+    # only once TestFlight has the iPhone build too (planning#1545). When the ios job found no runner, `gh run rerun
+    # <run> --failed` builds it again and this job then runs.
+    needs: [android, release, testflight]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
       - name: Tell the server to pin this viewer
         env:
           TAG: ${{ needs.android.outputs.tag }}
