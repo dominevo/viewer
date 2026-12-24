@@ -414,6 +414,13 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
         await refreshServers()
         return { status: 'needs-login', serverUrl: outcome.server.serverUrl }
       }
+      // Web: somebody else signed in there from another tab, and this one still
+      // holds the previous person's (the grids of every hub are one list).
+      if (Platform.OS === 'web' && holdsAnothers(targetId, fresh)) {
+        await settlePerson(outcome.server, fresh)
+        await startAgainForOtherTabsPerson(outcome.server)
+        return { ...outcome, token: fresh }
+      }
       // The person signed in there may be another one: a client of his own.
       await applyActive(outcome.server, fresh, async () => {
         await settlePerson(outcome.server, fresh)
@@ -421,7 +428,7 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
       await refreshServers()
       return { ...outcome, token: fresh }
     },
-    [store, renewer, queryClient, applyActive, refreshServers],
+    [store, renewer, queryClient, holdsAnothers, applyActive, refreshServers],
   )
 
   const removeServer = useCallback(
