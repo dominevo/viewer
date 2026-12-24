@@ -110,9 +110,10 @@ const gridNames = (): readonly string[] => useGridStore.getState().grids.map((gr
 const settle = (): Promise<void> => act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)))
 
 /** The app starts: the stores read what is stored, whatever memory held before. */
-async function launch(): Promise<void> {
+async function launch(storage: () => void = () => undefined): Promise<void> {
   cleanup()
   vi.restoreAllMocks()
+  storage()
   seen.server = null
   useGridStore.setState({ grids: [], hydrated: false })
   await useGridStore.getState().hydrate()
@@ -335,6 +336,22 @@ describe.each(['ios', 'web'] as const)('a sign-out cut short on %s', (platform) 
     await expectOnlyB()
     await makeGrid('Third grid of B')
     expect(gridsAt('user-b')).toContain('Third grid of B')
+    expect(gridsAt('user-b')).not.toContain(GRID_OF_A)
+  })
+
+  it('nor after a start at which they still could not go', async () => {
+    const cannotGo = (): void => {
+      onRemoval(META, refuse)
+      baseCannotBeWritten()
+    }
+    await signedInAsA()
+    accountOfBHasAGrid()
+    cannotGo()
+    await signOut()
+    await signIn(B)
+    await launch(cannotGo)
+    expect(live().token).toBe(B)
+    await makeGrid('Second grid of B')
     expect(gridsAt('user-b')).not.toContain(GRID_OF_A)
   })
 

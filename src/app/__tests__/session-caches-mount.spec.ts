@@ -46,6 +46,9 @@ function actionOf(input: unknown): unknown {
   return input !== null && typeof input === 'object' && 'action' in input ? input.action : undefined
 }
 
+/** No screen offers a sign-in before the stored session has been read. */
+const booted = (): Promise<void> => vi.waitFor(() => expect(seen.server?.loading).toBe(false))
+
 const HUB_CONFIG = { id: 'http://hub.test:8080', label: 'hub', serverUrl: 'http://hub.test:8080' }
 
 afterEach(() => {
@@ -68,6 +71,7 @@ describe('a session change drops the previous user\'s NC caches (N2)', () => {
         },
       },
     })
+    await booted()
     await act(async () => {
       await seen.server?.save(HUB_CONFIG, { token: 'token-a', refreshToken: null })
     })
@@ -98,6 +102,7 @@ describe('a session change drops the previous user\'s NC caches (N2)', () => {
           instanceRows([{ id: 't-a', name: 'A phone', kind: 'pushover', enabled: true, config: {} }], 'a'),
       },
     })
+    await booted()
     await act(async () => {
       await seen.server?.save(HUB_CONFIG, { token: 'token-a', refreshToken: 'csr_1' })
     })

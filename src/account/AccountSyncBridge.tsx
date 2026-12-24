@@ -19,12 +19,13 @@ import { AppState } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useServer } from '../app/ServerProvider.js'
 import { useConnection } from '../connection/ConnectionProvider.js'
+import { log } from '../lib/logger.js'
 import { useServerScopeStore } from '../store/server-scope.js'
 import { createAccountSettingsSync } from './account-settings-sync.js'
 import { buildAccountSections } from './account-sections.js'
 import { createHubAccountPort, type PreferencesClient } from './hub-account-port.js'
 import { createInstallIdReader } from './install-id.js'
-import { useAccountSyncStore } from './account-sync-store.js'
+import { LOCAL_ONLY_STATUS, useAccountSyncStore } from './account-sync-store.js'
 
 /** How often a foreground app asks the hub what changed. */
 export const ACCOUNT_POLL_MS = 60_000
@@ -58,6 +59,13 @@ export function AccountSyncBridge(): null {
       useAccountSyncStore.getState().setSync(null)
     }
   }, [sync])
+
+  const unsettledHub = accountUnsettled ? (server?.id ?? null) : null
+  useEffect(() => {
+    if (unsettledHub === null) return
+    useAccountSyncStore.getState().setStatus(LOCAL_ONLY_STATUS)
+    log.warn('prefs', 'account sync stays off: copies of another person could not be cleared yet', { serverId: unsettledHub })
+  }, [sync, unsettledHub])
 
   useEffect(() => {
     if (serverId === null) {

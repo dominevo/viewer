@@ -27,9 +27,11 @@ async function otherTabSettled(serverId: string): Promise<void> {
   }
 }
 
-export async function startAgainForOtherTabsPerson(server: PersonServer): Promise<void> {
+/** `leaving` = what else goes when it is not the same person who went on in the other tab. */
+export async function startAgainForOtherTabsPerson(server: PersonServer, leaving?: () => Promise<void>): Promise<void> {
   // Stopped, never flushed: a push writes this tab's bookkeeping over the new person's.
   useAccountSyncStore.getState().sync?.stop()
+  await leaving?.()
   await otherTabSettled(server.id)
   // Only a cache, but either tab may have written it last: never opened as the new person's.
   await forgetCameraListCache(server.serverUrl).catch((err: unknown) => {

@@ -37,6 +37,7 @@ import {
 } from './person-handover.js'
 import { isSyncBaseFromAnotherTab } from '../account/sync-base-seen.js'
 import { startAgainForOtherTabsPerson } from './person-from-other-tab.js'
+import { forgetPersonalDevice, settleArrival } from './personal-device-handover.js'
 import { useMemoryOwner } from './use-memory-owner.js'
 import { usePersonClient } from './use-person-client.js'
 import { freshenStoredSession, planStoredSession } from '../auth/freshen-session.js'
@@ -266,7 +267,7 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
           fresh = await reopenWithCertificate(store, activeServer)
         }
         // Before any screen: what an app killed mid sign-in left of the previous person.
-        if (activeServer) await (fresh === null ? settleNobody(activeServer) : settlePerson(activeServer, fresh))
+        if (activeServer) await (fresh === null ? settleNobody(activeServer) : settleArrival(activeServer, fresh))
         const [saved, unsettled] = await Promise.all([
           listServerSessions(store, isTokenUsable),
           activeServer !== null && fresh !== null ? holdsUnsettledCopies(activeServer.id, fresh) : false,
@@ -389,7 +390,11 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
         ((arrival === 'same' && holdsAnothers(next.id, session.token)) || (await isSyncBaseFromAnotherTab(next.id)))
       const overLiveSession = !samePerson && !otherHub && held !== null
       if (overLiveSession) await flushAccountEdits()
-      if (!samePerson) await notePersonLeaving(next.id, held)
+      if (!samePerson) {
+        await notePersonLeaving(next.id, held)
+        // Before the next session is stored: a wake of the phone would send the old positions with it.
+        await forgetPersonalDevice(next.id)
+      }
       await store.upsertServer(next)
       await renewer.forget(next.id)
       await store.setSession(
@@ -438,14 +443,12 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
       // went on there, and this one still holds what it read before (the grids of
       // every hub are one list).
       if (Platform.OS === 'web' && (holdsAnothers(targetId, fresh) || (await isSyncBaseFromAnotherTab(targetId)))) {
-        await settlePerson(outcome.server, fresh)
+        await settleArrival(outcome.server, fresh)
         await startAgainForOtherTabsPerson(outcome.server)
         return { ...outcome, token: fresh }
       }
       // The person signed in there may be another one: a client of his own.
-      await applyActive(outcome.server, fresh, async () => {
-        await settlePerson(outcome.server, fresh)
-      })
+      await applyActive(outcome.server, fresh, () => settleArrival(outcome.server, fresh))
       await refreshServers()
       return { ...outcome, token: fresh }
     },
@@ -463,6 +466,8 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
       if (target !== undefined) await endSessionOnHub(store, target, false, LOGOUT_WAIT_MS)
       // A removed hub leaves no live credential behind: revoke if reachable, forget either way.
       if (target !== undefined) await forgetDeviceForServer(store, target)
+      // While the hub is still saved: an app that dies here must not keep reporting for a hub nobody sees any more.
+      if (target !== undefined) await forgetPersonalDevice(targetId)
       await renewer.forget(targetId)
       await store.removeServer(targetId)
       await unpairWatchHub(targetId)
@@ -523,6 +528,8 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
           message: err instanceof Error ? err.message : String(err),
         })
       })
+      // Late, with only local steps left before the screens go: they would read the emptied registration as a new phone.
+      await forgetPersonalDevice(server.id)
       await personSignedOut(server)
       // A screen still mounted may have renewed since: that must not outlive the sign-out either.
       await renewer.forget(server.id)
@@ -608,6 +615,7 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
           message: err instanceof Error ? err.message : String(err),
         })
       })
+      await forgetPersonalDevice(targetId)
       await personSignedOut(target)
       await refreshServers()
       return ended
@@ -661,7 +669,11 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
           // Not the same person = nobody can tell who was signed in.
           const same = (await arrivalOf(server.id, null, reopened)) === 'same'
           if (same) await settlePerson(server, reopened)
-          await applyActive(server, reopened, same ? undefined : () => forgetPerson(server))
+          const leaving = async (): Promise<void> => {
+            await forgetPersonalDevice(server.id)
+            await forgetPerson(server)
+          }
+          await applyActive(server, reopened, same ? undefined : leaving)
           await refreshServers()
           return
         }
@@ -688,7 +700,8 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
   const personReplaced = useCallback(async () => {
     if (server === null) return
     await renewer.forget(server.id)
-    await startAgainForOtherTabsPerson(server)
+    // A browser cannot report, so there is no registration of the new person to lose.
+    await startAgainForOtherTabsPerson(server, () => forgetPersonalDevice(server.id))
   }, [renewer, server])
 
   // Silent renewal (D812): the live token changes; `sessionToken` does not, so
