@@ -45,8 +45,18 @@ final class LevelRowFootTests: XCTestCase {
     return Foot(text: text, shrinks: shrinks, spoken: box.accessibility, icons: icons)
   }
 
-  func testAThermalRowIsItsStateWordAndItsStepperWhateverTheWord() throws {
-    // The look does not follow the word's length: a short word leaves room for the primary, and it is still not drawn.
+  /// The thermostat switched off, as the hub sends it: known, not lit, its primary turns it on.
+  private func off(_ word: String) throws -> LevelDevice {
+    try device("climate", state: word) { tile in
+      tile["state"] = "off"
+      tile["tone"] = "muted"
+      tile["lit"] = false
+      tile["primary"] = ["id": "turnOn", "label": Self.words("Turn on"), "confirm": NSNull(), "needsInput": false, "local": false] as [String: Any]
+    }
+  }
+
+  func testALitThermalRowInTheNarrowCellIsItsStateWordAndItsStepperWhateverTheWord() throws {
+    // The look does not follow the word's length: a short word would leave room for the primary, and it is still not drawn.
     for word in ["On", "Heating", "Riscaldamento"] {
       let found = try foot(try device("climate", state: word))
       XCTAssertEqual(found.icons, ["minus", "plus"], word)
@@ -58,6 +68,39 @@ final class LevelRowFootTests: XCTestCase {
     let long = try foot(try device("climate", state: "Riscaldamento in corso"))
     XCTAssertNil(long.text)
     XCTAssertEqual(long.icons, ["minus", "plus"])
+  }
+
+  func testAThermalRowWithRoomKeepsItsPrimaryWhateverTheWord() throws {
+    // The list widget's row, one column wide: the room decides, so a short and a long word draw the same three buttons.
+    for word in ["On", "Riscaldamento in corso"] {
+      let found = try foot(try device("climate", state: word), width: 314)
+      XCTAssertEqual(found.icons, ["power", "minus", "plus"], word)
+      XCTAssertTrue(found.text?.hasPrefix(word) == true, found.text ?? "nil")
+      XCTAssertEqual(try foot(try off(word), width: 314).icons, ["power", "minus", "plus"], word)
+    }
+  }
+
+  func testAThermalRowThatIsOffInTheNarrowCellKeepsTheButtonThatTurnsItOn() throws {
+    for word in ["Off", "Spento", "Riscaldamento in corso"] {
+      let found = try foot(try off(word))
+      XCTAssertEqual(found.icons, ["power"], word)
+      // One button leaves the room for the word and the value after it; only a word no scale can fit goes.
+      XCTAssertEqual(found.text, word == "Riscaldamento in corso" ? nil : "\(word) · 20.5°")
+    }
+  }
+
+  func testAThermalRowWhoseStateIsUnknownKeepsWhatAnUnknownRowDraws() throws {
+    // The hub sends no primary and both directions: neither is the primary, so nothing is taken away for the stepper.
+    let unknown = try device("climate", state: "Unknown") { tile in
+      tile["state"] = "unknown"
+      tile["tone"] = "muted"
+      tile["lit"] = false
+      tile["primary"] = NSNull()
+      tile["pair"] = [("turnOn", "Turn on"), ("turnOff", "Turn off")].map { id, label in
+        ["id": id, "label": Self.words(label), "confirm": NSNull(), "needsInput": false, "local": false] as [String: Any]
+      }
+    }
+    XCTAssertEqual(try foot(unknown).icons, ["power", "power-off", "minus", "plus"])
   }
 
   func testACoverKeepsItsWordAndItsThreeDirectionsAndNoStepper() throws {
@@ -143,24 +186,34 @@ final class LevelRowFootTests: XCTestCase {
     let stepper = action(false, stepper: true, keep: false)
     let three = [action(true), stepper]
     // All of it; then the value goes; then the word scales; then the word goes. The controls are the same throughout.
-    XCTAssertEqual(LevelRowCell.foot(parts("On", value: "60%", [action(true)]), room: 137, thermal: false).text, "On · 60%")
-    XCTAssertEqual(LevelRowCell.foot(parts("Heating", value: "20.5°", three), room: 139, thermal: false).text, "Heating")
-    let scaled = LevelRowCell.foot(parts("Heating", value: nil, three), room: 137, thermal: false)
+    XCTAssertEqual(LevelRowCell.foot(parts("On", value: "60%", [action(true)]), room: 137, thermal: false, lit: true).text, "On · 60%")
+    XCTAssertEqual(LevelRowCell.foot(parts("Heating", value: "20.5°", three), room: 139, thermal: false, lit: true).text, "Heating")
+    let scaled = LevelRowCell.foot(parts("Heating", value: nil, three), room: 137, thermal: false, lit: true)
     XCTAssertEqual(scaled.actions.count, 2)
     XCTAssertEqual(scaled.text, "Heating")
-    let gone = LevelRowCell.foot(parts("Riscaldamento", value: nil, three), room: 137, thermal: false)
+    let gone = LevelRowCell.foot(parts("Riscaldamento", value: nil, three), room: 137, thermal: false, lit: true)
     XCTAssertEqual(gone.text, "")
     XCTAssertEqual(gone.actions.count, 2, "a control never goes for a word")
-    // A thermal tile with a stepper never draws its primary; one without a stepper keeps it.
-    XCTAssertEqual(LevelRowCell.foot(parts("On", value: nil, three), room: 137, thermal: true).actions.map(\.primary), [false])
-    XCTAssertEqual(LevelRowCell.foot(parts("On", value: nil, [action(true)]), room: 137, thermal: true).actions.map(\.primary), [true])
+    // A thermal tile whose primary and stepper leave no `stateReserve`: lit keeps the stepper, off keeps the primary, unknown
+    // keeps both. With the reserve free, or with no stepper, nothing is taken away. The word plays no part.
+    let needed = 3 * LevelRowCell.buttonWidth + 3 * 4 + LevelRowCell.stateReserve
+    for word in ["On", "Riscaldamento in corso"] {
+      XCTAssertEqual(LevelRowCell.foot(parts(word, value: nil, three), room: needed - 1, thermal: true, lit: true).actions.map(\.primary), [false], word)
+      XCTAssertEqual(LevelRowCell.foot(parts(word, value: nil, three), room: needed - 1, thermal: true, lit: false).actions.map(\.primary), [true], word)
+      XCTAssertEqual(LevelRowCell.foot(parts(word, value: nil, three), room: needed - 1, thermal: true, lit: nil).actions.count, 2, word)
+      XCTAssertEqual(LevelRowCell.foot(parts(word, value: nil, three), room: needed, thermal: true, lit: true).actions.count, 2, word)
+    }
+    XCTAssertEqual(LevelRowCell.foot(parts("On", value: nil, [action(true)]), room: 137, thermal: true, lit: true).actions.map(\.primary), [true])
+    // The reserve separates the two rows the widgets draw: the grid's cell and the list's row on the narrowest phone.
+    XCTAssertGreaterThan(needed, 153 - 16)
+    XCTAssertLessThanOrEqual(needed, 280 - 16)
     // The design's droppable control goes when the kept ones leave it no room at the usual width, and the width stays.
-    let cover = LevelRowCell.foot(parts("Open", value: nil, [action(false), action(false), action(true), stepper]), room: 137, thermal: false)
+    let cover = LevelRowCell.foot(parts("Open", value: nil, [action(false), action(false), action(true), stepper]), room: 137, thermal: false, lit: true)
     XCTAssertEqual(cover.actions.count, 3)
     XCTAssertEqual(cover.width, LevelRowCell.buttonWidth)
     XCTAssertEqual(cover.text, "Open")
     // Only kept controls that do not fit beside each other are drawn narrower, all of them.
-    let five = LevelRowCell.foot(parts("Open", value: nil, Array(repeating: action(false), count: 5)), room: 137, thermal: false)
+    let five = LevelRowCell.foot(parts("Open", value: nil, Array(repeating: action(false), count: 5)), room: 137, thermal: false, lit: true)
     XCTAssertEqual(five.actions.count, 5)
     XCTAssertLessThan(five.width, LevelRowCell.buttonWidth)
     XCTAssertLessThanOrEqual(5 * five.width + 5 * 4, 137)

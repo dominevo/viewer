@@ -191,6 +191,22 @@ func controlDevices(italian: Bool) throws -> [LevelDevice] {
   ]
 }
 
+/// A thermostat that is heating and one that is switched off, for the rows that choose between its primary and its stepper.
+@MainActor
+func thermostats(italian: Bool) throws -> [LevelDevice] {
+  func words(_ text: String) -> [String: Any] { ["key": "vocab:test.\(text)", "params": [String: Any](), "text": text] }
+  return [
+    try levelDevice("climate", label: "Hallway thermostat") { if italian { $0["stateText"] = words("Riscaldamento") } },
+    try levelDevice("climate", label: "Bedroom thermostat") { tile in
+      tile["state"] = "off"
+      tile["tone"] = "muted"
+      tile["lit"] = false
+      tile["stateText"] = words(italian ? "Spento" : "Off")
+      tile["primary"] = ["id": "turnOn", "label": words(italian ? "Accendi" : "Turn on"), "confirm": NSNull(), "needsInput": false, "local": false] as [String: Any]
+    },
+  ]
+}
+
 /// What the Devices widget shows at one size and density, as the widget builds it: the plan, the interpreter's draw per slot,
 /// then the production grid view.
 @MainActor
@@ -235,7 +251,10 @@ struct WidgetRenderLevelTests {
   @Test("a long name on two lines still fits its slot, in every cell that takes one, at the real widget frames")
   @MainActor
   func longNamesFitTheSlot() throws {
-    let sets = [try namedDevices(drawn: false), try namedDevices(drawn: true), try controlDevices(italian: false), try controlDevices(italian: true)]
+    let sets = [
+      try namedDevices(drawn: false), try namedDevices(drawn: true), try controlDevices(italian: false), try controlDevices(italian: true),
+      try thermostats(italian: false), try thermostats(italian: true),
+    ]
     for devices in sets {
       for device in devices {
         for frame in LevelFrame.all {
@@ -326,6 +345,14 @@ struct WidgetRenderLevelTests {
               .background(palette.surface.swiftUI).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
               .environment(\.colorScheme, scheme)
             try writePNG(view, to: directory.appendingPathComponent("names-hub-controls-\(language)-large-extended-\(tag).png"))
+            // The same thermostats in the grid's cell and in the list's row: the room decides which controls each draws.
+            let pair = try thermostats(italian: italian)
+            for (kind, name) in [(LevelWidgetKind.grid, "grid"), (.list, "list")] {
+              let view = devicesWidget(kind, .extended, size, frame: frame, devices: pair + (try controlDevices(italian: italian)).prefix(2))
+                .background(palette.surface.swiftUI).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .environment(\.colorScheme, scheme)
+              try writePNG(view, to: directory.appendingPathComponent("thermostats-\(name)-\(language)-large-\(tag).png"))
+            }
           }
         }
         let two = devicesWidget(.device, .extended, size, frame: frame, devices: [try levelDevice("light-two", label: "Kitchen")])

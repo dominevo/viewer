@@ -6,8 +6,8 @@ import Foundation
 
 // A level's action buttons (planning#1417): equal widths in a row. A button shows icon + label when its slot is wide enough,
 // else the icon alone (the label stays the accessibility label); only when even the icons do not fit does an action drop,
-// by its design priority (`LevelFit`). A row's buttons are always icon only, at a fixed width beside its state (`icons`), and
-// the tile's primary is filled with the tile's tone when the hub says the tile is lit (planning#1422).
+// by its design priority (`LevelFit`). A row's buttons are always icon only, beside its state, at the width the row's foot
+// gives them (`icons`; `LevelRowCell.foot` chooses which are drawn and narrows them when they would not fit), and the tile's primary is filled with the tile's tone when the hub says the tile is lit (planning#1422).
 
 enum LevelActions {
   private static let iconWidth = WidgetScaleMetrics.icon(.xs)
@@ -38,8 +38,9 @@ enum LevelActions {
     return LevelDraw.row(buttons, space: LevelInterpreter.gap, align: .center, grow: equal)
   }
 
-  /// The buttons of a row cell: icon only, each `width` points wide (a stepper is two of them), beside the state. An action
-  /// drops, by its design priority, only when even these do not fit `room`. The label stays what a screen reader says.
+  /// The buttons of a row cell: icon only, each `width` points wide (a stepper is two of them), beside the state. Which
+  /// actions and how wide is the foot's decision (`LevelRowCell.foot`); the fit here only holds the line at `room`. The label
+  /// stays what a screen reader says.
   static func icons(
     _ actions: [LevelAction], room: Double, width: Double, _ metrics: LevelMetrics, lit: PaletteRole?
   ) -> (buttons: [WidgetDraw], width: Double) {
