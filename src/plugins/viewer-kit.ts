@@ -391,3 +391,22 @@ export type {
 // Host API 28: a surface that has the keyboard keeps keys the desktop window's menu would take (planning#1522).
 export { useKitKeepKeys, type KitKeptKeys } from './kit-keep-keys.js'
 export { KIT_KEEPABLE_KEYS, type KitKeepableKey } from './kit-keep-keys-model.js'
+
+// Host API 29: the notification rules of the apps, as a page, a form and the calls behind them (planning#1504).
+export { AppRulesPage, type AppRulesPageProps } from './kit-rules-page.js'
+export { RuleForm, type RuleFormProps, type RuleFormWords, type RuleFieldHint, type RuleDraft } from './kit-rule-form.js'
+export { useAppRules, useRuleTargetsText, type AppRules, type AppRulesOptions, type AppRulesState, type AppRulesData, type SaveAppRule, type TestAppRule, type RuleTargetsText } from './kit-app-rules.js'
+export {
+  changeOutcome,
+  type AppRule,
+  type AppRuleKind,
+  type AppRuleSourceView,
+  type AppRuleStatus,
+  type AppRuleTargetOption,
+  type AppRuleTargets,
+  type RuleConfig,
+  type RuleOutcome,
+  type RuleRefusalReason,
+  type SourceRule,
+  type TargetsText,
+} from './app-rules-model.js'

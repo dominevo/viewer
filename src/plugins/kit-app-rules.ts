@@ -8,6 +8,7 @@
  */
 import { useCallback, useMemo } from 'react'
 import { onlineManager, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 
 import { isMissingProcedureError } from '../auth/missing-procedure.js'
 import { useConnection } from '../connection/ConnectionProvider.js'
@@ -21,15 +22,18 @@ import {
   NO_ANSWER,
   readAppRuleList,
   readAppRuleSources,
+  targetsText,
   withoutNotShown,
   type AppRule,
   type AppRuleKind,
   type AppRuleList,
   type AppRuleSourceView,
   type AppRuleTargetOption,
+  type AppRuleTargets,
   type RuleConfig,
   type RuleOutcome,
   type SourceRule,
+  type TargetsText,
 } from './app-rules-model.js'
 import { useCapClient } from './kit-cap-client.js'
 
@@ -120,6 +124,15 @@ function withRule(list: AppRuleList, addonId: string, rule: SourceRule): AppRule
 
 function withoutRule(list: AppRuleList, gone: AppRule): AppRuleList {
   return { ...list, rules: list.rules.filter((held) => held.addonId !== gone.addonId || held.id !== gone.id) }
+}
+
+/** `isMine`: the rule belongs to the person who reads it. */
+export type RuleTargetsText = (targets: AppRuleTargets, options: readonly AppRuleTargetOption[] | null, isMine: boolean) => TargetsText
+
+/** Where a rule sends, in the shell's words, for an app that draws its own list of rules. */
+export function useRuleTargetsText(): RuleTargetsText {
+  const { t } = useTranslation()
+  return useCallback((targets, options, isMine) => targetsText(t, targets, options, isMine), [t])
 }
 
 export function useAppRules({ addonId, scope, ownerUserId }: AppRulesOptions): AppRules {

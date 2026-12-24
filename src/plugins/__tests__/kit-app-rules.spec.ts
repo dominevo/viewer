@@ -13,7 +13,8 @@ import { resetStubConnection, setStubConnection } from '../../testing/connection
 import { hubCalls, resetHubStub, setHubResponses, type HubResponses } from '../../testing/hub-stub.js'
 import { log } from '../../lib/logger.js'
 import type { AppRule, AppRuleKind, RuleOutcome } from '../app-rules-model.js'
-import { useAppRules, type AppRules, type AppRulesData, type AppRulesOptions } from '../kit-app-rules.js'
+import '../../app/i18n.js'
+import { useAppRules, useRuleTargetsText, type AppRules, type AppRulesData, type AppRulesOptions } from '../kit-app-rules.js'
 import fixture from './fixtures/app-rules-contract.json'
 
 const session = vi.hoisted(() => ({ me: { id: 'u-anna', isAdmin: false } as { id: string; isAdmin: boolean } | undefined, isError: false }))
@@ -85,6 +86,14 @@ afterEach(() => {
   client.clear()
   onlineManager.setOnline(true)
   vi.restoreAllMocks()
+})
+
+describe('useRuleTargetsText', () => {
+  it('gives an app that draws its own list the shell\'s words, with nothing to pass but the rule', () => {
+    const { result } = renderHook(() => useRuleTargetsText())
+    expect(result.current({ kind: 'ids', ids: [] }, [], true)).toEqual({ text: 'No destination: nothing is sent', goneIds: [], sendsNothing: true })
+    expect(result.current({ kind: 'ids', ids: ['p-1'] }, [{ id: 'p-1', label: 'Phone' }], true).text).toBe('Phone')
+  })
 })
 
 describe('what is known', () => {

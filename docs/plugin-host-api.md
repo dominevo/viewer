@@ -1,8 +1,8 @@
-# Plugin host API (version 28)
+# Plugin host API (version 29)
 
 The contract between the viewer shell and an addon that ships a React Native app (planning#908).
 A change here that is not backwards compatible raises `HOST_API` (`src/plugins/host-registry.ts`).
-Versions 2 to 19 and 21 to 28 are additive over 1, and 20 renames one field (see its section): the host accepts bundles declaring `hostApi` 1 to 28 and refuses 29 with
+Versions 2 to 19 and 21 to 29 are additive over 1, and 20 renames one field (see its section): the host accepts bundles declaring `hostApi` 1 to 29 and refuses 30 with
 the "update the app" screen; a bundle declaring 10 on a host that only knows 9 is refused the same way. An app
 built for 4 keeps loading on a host at 5. API 4 adds kit exports only (below), no module id; API 5 adds the module id `react-native-webview`.
 
@@ -804,3 +804,23 @@ KIT_KEEPABLE_KEYS: readonly KitKeepableKey[]   // the same list, as a value
 **What always stays with the shell.** Only Ctrl plus one letter, with no other modifier, can be held, and Ctrl+Q (quit) is not offered by the kit at all. Alt+F4, Ctrl+Shift+R, F11, every Cmd shortcut on macOS, the window's close button and a menu item chosen by mouse always work, whatever an app holds. Key handling inside the page is untouched, because a held key is delivered, never swallowed.
 
 **Where it does not reach.** A web app the shell shows in a framed view has no bridge, so it cannot hold keys; this hook is for a bundle that runs in the shell's own page.
+
+## Host API 29
+
+API 29 adds no module id: it adds the kit exports `AppRulesPage`, `RuleForm`, `useAppRules`, `useRuleTargetsText` and `changeOutcome`, for the notification rules an app declares on the hub (its `app-rules` capability, planning#1504). They are drawn inside the app that uses them and compose existing kit parts: this version does not touch the shell. **Check the export exists (`typeof kit.AppRulesPage === 'function'`)**; an app that also runs on an older host keeps its declared `hostApi` and hides what needs them. An app that is only this page declares `hostApi: 29`.
+
+```
+AppRulesPage({ addonId?: string; title?: string })
+RuleForm({ visible, kind, rule, targetOptions, onSave, onDelete?, onTest?, onClose, words?, fieldHints? })
+useAppRules({ addonId?: string; scope: 'mine' | 'all'; ownerUserId?: string }): AppRules
+useRuleTargetsText(): (targets, options, isMine: boolean) => TargetsText
+changeOutcome(raw: unknown): RuleOutcome   // for an app that calls `appRules` itself
+```
+
+**`AppRulesPage`** is the body of a screen, without a header. `addonId` narrows it to one app and `title` is that app's name, used when the app does not answer. A person sees their own rules and the house rules the hub lets them read; an administrator has "For me" and "For everyone" when the apps offer both.
+
+**`useAppRules`** answers `state`: `pending` (not answered yet), `failed` (it did not answer, or cannot now), `absent` (this hub has no rules of apps) or `ready`. An empty list is only ever `ready`. Each of the `sources` has its own status: `ok`, `partial` (some entries were left out; `skipped` says how many, `null` when unknown) or `unavailable` (that app did not answer, so its rules are missing, not absent). `targetOptions: null` means the destinations could not be read. `save`, `setEnabled`, `remove` and `test` never throw: each answers one `RuleOutcome` (`saved`, `done`, `invalid`, `conflict`, `not-found`, `refused`, `no-answer`). Only `saved` and `done` mean the change was made; `no-answer` is never sent again by itself. `save` takes only the settings that changed, `test` takes all of them.
+
+**`RuleForm`** draws the form a kind declares over a draft of its own. `onSave` gets the changed settings only, `onTest` gets every setting. A field this app cannot draw is named and keeps its value. `words` replaces the general titles ("Edit digest"). `fieldHints`, by field key, says what the form's schema cannot: `emptyText` is what nothing chosen means ("All"), and `restsWhile` names the field that decides while it holds something.
+
+**Destinations.** With no destination chosen, nothing is sent. `useRuleTargetsText` says so and sets `sendsNothing`: draw that as a warning on a rule that is on. A chosen destination that is no longer offered stays chosen and is listed in `goneIds`. `not-shown` means that this person is not told where the rule sends; it is never sent back.
