@@ -13,7 +13,7 @@
  */
 import { act, cleanup, type RenderResult } from '@testing-library/react'
 import React from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { emitAppState } from '../../testing/app-state-control.js'
 import { resetStubConnection, setStubConnection, stubSystem } from '../../testing/connection-stub.js'
@@ -106,10 +106,29 @@ async function settle(): Promise<void> {
   }
 }
 
+/**
+ * Wait for `check` by ROUNDS of the event loop, never by the clock. Everything these tests wait for
+ * (the lazy frame module, the stubbed fetch, the query's answer, React's commits) is a chain of
+ * promises and zero-delay timers, so a round count is exact where a wall-clock limit failed the
+ * whole file on a loaded machine.
+ */
+async function until(check: () => void): Promise<void> {
+  let failure: unknown = null
+  for (let round = 0; round < 100; round += 1) {
+    try {
+      check()
+      return
+    } catch (error) {
+      failure = error
+    }
+    await settle()
+  }
+  throw failure
+}
+
 async function mountOpen(): Promise<RenderResult> {
   const view = mountScreen(React.createElement(Host), { hub: HUB })
-  await vi.waitFor(async () => {
-    await settle()
+  await until(() => {
     expect(view.queryByTestId('plugin-root')).not.toBeNull()
   })
   return view
@@ -126,6 +145,12 @@ async function backgroundAndReturn(): Promise<void> {
   rerender()
   await settle()
 }
+
+// The frame is a lazy import, and its first evaluation is the one cost here that scales with the
+// machine's load. Paid once, outside any test, under its own generous limit.
+beforeAll(async () => {
+  await import('../../plugins/PluginAppFrame.js')
+}, 120_000)
 
 beforeEach(() => {
   Object.assign(tally, { evaluated: 0, mounts: 0, unmounts: 0 })
@@ -216,8 +241,7 @@ describe('a plugin app across a background and return', () => {
     const later = realNow() + 5 * 60_000
     vi.spyOn(Date, 'now').mockImplementation(() => later)
     await backgroundAndReturn()
-    await vi.waitFor(async () => {
-      await settle()
+    await until(() => {
       expect(view.getByTestId('plugin-root').getAttribute('data-version')).toBe('2')
     })
     vi.restoreAllMocks()
@@ -239,8 +263,7 @@ describe('a plugin app across a background and return', () => {
     vi.spyOn(Date, 'now').mockImplementation(() => later)
     returnLedger.noteDeparture()
     await backgroundAndReturn()
-    await vi.waitFor(async () => {
-      await settle()
+    await until(() => {
       expect(view.getByTestId('plugin-root').getAttribute('data-version')).toBe('2')
     })
     vi.restoreAllMocks()
@@ -253,8 +276,7 @@ describe('a plugin app across a background and return', () => {
     const later = Date.now() + 5 * 60_000
     vi.spyOn(Date, 'now').mockImplementation(() => later)
     await backgroundAndReturn()
-    await vi.waitFor(async () => {
-      await settle()
+    await until(() => {
       expect(tally.evaluated).toBe(2)
     })
     vi.restoreAllMocks()
@@ -266,8 +288,7 @@ describe('a plugin app across a background and return', () => {
     session.sessionToken = 'session-2'
     session.token = 'access-other'
     rerender()
-    await vi.waitFor(async () => {
-      await settle()
+    await until(() => {
       expect(tally.mounts).toBe(2)
     })
     expect(tally.unmounts).toBe(1)
@@ -278,8 +299,7 @@ describe('a plugin app across a background and return', () => {
 /** A failed load shows the way out; a loaded app shows its root. */
 async function mountFailing(): Promise<RenderResult> {
   const view = mountScreen(React.createElement(Host), { hub: HUB })
-  await vi.waitFor(async () => {
-    await settle()
+  await until(() => {
     expect(view.queryByTestId('plugin-leave')).not.toBeNull()
   })
   return view
@@ -297,11 +317,12 @@ describe('a plugin app whose load failed', () => {
     hub.refuse = () => null
     setStubConnection({ state: 'connected' })
     rerender()
-    await vi.waitFor(async () => {
-      await settle()
+    await until(() => {
       expect(view.queryByTestId('plugin-root')).not.toBeNull()
     })
     expect(useAppStore.getState().lastApp).toBe('p1')
+    // In the return line this is the app's own second attempt, not a retry a person asked for.
+    expect(returnLedger.settle(null).frames).toEqual([{ app: 'p1', outcome: 'opened', reasons: ['first', 'recovery'] }])
   })
 
   it('starts one new load when a refused access token is renewed', async () => {
@@ -310,8 +331,7 @@ describe('a plugin app whose load failed', () => {
     const view = await mountFailing()
     session.token = 'access-2'
     rerender()
-    await vi.waitFor(async () => {
-      await settle()
+    await until(() => {
       expect(view.queryByTestId('plugin-root')).not.toBeNull()
     })
   })
@@ -322,8 +342,7 @@ describe('a plugin app whose load failed', () => {
     const view = await mountFailing()
     stubSystem().serverUrl = 'http://hub-other-route.test:8080'
     rerender()
-    await vi.waitFor(async () => {
-      await settle()
+    await until(() => {
       expect(view.queryByTestId('plugin-root')).not.toBeNull()
     })
   })
@@ -339,8 +358,7 @@ describe('a plugin app whose load failed', () => {
     expect(hub.fetches.length).toBe(first)
     setStubConnection({ state: 'connected' })
     rerender()
-    await vi.waitFor(async () => {
-      await settle()
+    await until(() => {
       expect(hub.fetches.length).toBe(first * 2)
     })
     rerender()

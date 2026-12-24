@@ -5,10 +5,11 @@
  * Viewer, and the failed app is not what "Open at launch: Last used" reopens.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, waitFor } from '@testing-library/react'
 import React from 'react'
 
 import { mountScreen } from '../../testing/mount.js'
+import { resetStubConnection, setStubConnection } from '../../testing/connection-stub.js'
 import { useAppStore } from '../../apps/app-store.js'
 import { frameController } from '../../apps/frame-controller.js'
 import { registerHostBack } from '../host-back.js'
@@ -46,6 +47,7 @@ const info = {
 beforeEach(() => {
   load.calls = 0
   load.serverUrl = 'http://hub'
+  resetStubConnection()
   useAppStore.setState({ active: { appId: 'media' }, lastApp: 'media', lastAppByServer: {}, serverId: null, carried: null, failedApp: null })
 })
 afterEach(cleanup)
@@ -154,5 +156,38 @@ describe('plugin failure bookkeeping (planning#908)', () => {
     await waitFor(() => expect(useAppStore.getState().lastApp).toBeNull())
     fireEvent.click(leave)
     expect(useAppStore.getState().active.appId).toBeNull()
+  })
+
+  it('a hidden frame that recovers leaves the last used app and the failed app to the app on screen', async () => {
+    load.result = { status: 'network', message: 'x' } as PluginLoad
+    const host = { show: (_visible: boolean): void => undefined, render: (): void => undefined }
+    function Host(): React.ReactElement {
+      const [visible, setVisible] = React.useState(true)
+      const [, setN] = React.useState(0)
+      host.show = setVisible
+      host.render = () => setN((n) => n + 1)
+      return React.createElement(PluginAppFrame, { info, title: 'Media', visible })
+    }
+    const view = mountScreen(React.createElement(Host), { hub: {} })
+    await waitFor(() => view.getByTestId('plugin-leave'))
+    await waitFor(() => expect(useAppStore.getState().lastApp).toBeNull())
+    // The person moved to another app; this frame stays mounted, hidden.
+    act(() => host.show(false))
+    act(() => {
+      useAppStore.getState().remember('other')
+      useAppStore.getState().setFailedApp('other')
+    })
+    load.result = { status: 'ok', component: () => null } as unknown as PluginLoad
+    setStubConnection({ state: 'connecting' })
+    act(() => host.render())
+    setStubConnection({ state: 'connected' })
+    act(() => host.render())
+    await waitFor(() => expect(view.queryByTestId('plugin-leave')).toBeNull())
+    expect(load.calls).toBe(2)
+    expect(useAppStore.getState().lastApp).toBe('other')
+    expect(useAppStore.getState().failedApp).toBe('other')
+    // Back on screen, it is the app in use again.
+    act(() => host.show(true))
+    await waitFor(() => expect(useAppStore.getState().lastApp).toBe('media'))
   })
 })

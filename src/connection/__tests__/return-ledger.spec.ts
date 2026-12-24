@@ -59,6 +59,11 @@ describe('frameLoadReason', () => {
     expect(frameLoadReason(base, { ...base, attempt: 1 })).toBe('retry')
   })
 
+  it('tells a load the app started by itself from the retry a person asked for', () => {
+    expect(frameLoadReason(base, { ...base, attempt: 1 }, 'recovery')).toBe('recovery')
+    expect(frameLoadReason(base, { ...base, attempt: 1 }, 'person')).toBe('retry')
+  })
+
   it('names a change of what is loaded that is not a version', () => {
     expect(frameLoadReason(base, { ...base, loadKey: 'hub-2|addon-a|app.js@1.0.0#1' })).toBe('source')
   })

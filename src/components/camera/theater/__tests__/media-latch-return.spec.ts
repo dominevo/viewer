@@ -145,6 +145,71 @@ describe.each(SURFACES)('%s whose picture failed', (_name, surface) => {
   })
 })
 
+describe('an event tile showing its recovery picture', () => {
+  // The primary is really gone (about a third of the tiles on a measured camera): the tile shows the
+  // visit's own picture instead, and nothing about a return may send it back to the dead address.
+  const RECOVERED: ObjectEvent = { ...TRACK_EVENT, mediaFallbackId: 'fallback-9' }
+  const isPrimary = (uri: string): boolean => uri.includes('track-1')
+  const tile: Surface = () => React.createElement(EventThumb, { event: RECOVERED, width: 160, height: 90 })
+
+  async function mountRecovered(asked: string[]): Promise<RenderResult> {
+    failExpoImageWhen((uri) => {
+      asked.push(uri)
+      return isPrimary(uri)
+    })
+    const view = mount(tile)
+    await settle()
+    expect(sources(view, OLD).some((uri) => uri.includes('fallback-9'))).toBe(true)
+    return view
+  }
+
+  it('asks nothing and changes nothing on a return to connected', async () => {
+    const asked: string[] = []
+    const view = await mountRecovered(asked)
+    const before = view.container.innerHTML
+    const askedBefore = asked.length
+    act(() => conn.set('connecting'))
+    await settle()
+    expect(view.container.innerHTML).toBe(before)
+    act(() => conn.set('connected'))
+    await settle()
+    expect(view.container.innerHTML).toBe(before)
+    expect(asked.length).toBe(askedBefore)
+  })
+
+  it('stays on the recovery picture when the hub is reached at another address', async () => {
+    const asked: string[] = []
+    const view = await mountRecovered(asked)
+    const askedBefore = asked.length
+    act(() => conn.set('connected', NEW))
+    await settle()
+    expect(sources(view, NEW).some((uri) => uri.includes('fallback-9'))).toBe(true)
+    // One request, for the picture already on screen at its new address: the dead primary is not asked again.
+    expect(asked.slice(askedBefore).filter(isPrimary)).toEqual([])
+  })
+
+  it('starts one new attempt from the recovery picture when both had failed', async () => {
+    const asked: string[] = []
+    failExpoImageWhen((uri) => {
+      asked.push(uri)
+      return true
+    })
+    const view = mount(tile)
+    await settle()
+    expect(sources(view, OLD)).toEqual([])
+    const askedBefore = asked.length
+    failExpoImageWhen((uri) => {
+      asked.push(uri)
+      return isPrimary(uri)
+    })
+    act(() => conn.set('connecting'))
+    act(() => conn.set('connected'))
+    await settle()
+    expect(asked.slice(askedBefore).filter(isPrimary)).toEqual([])
+    expect(sources(view, OLD).some((uri) => uri.includes('fallback-9'))).toBe(true)
+  })
+})
+
 describe('useHeldHubUrl', () => {
   it('holds the address while the socket is closed and adopts the one the return lands on', () => {
     const hook = renderHook(() => useHeldHubUrl())

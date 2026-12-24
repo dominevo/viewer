@@ -200,12 +200,19 @@ export function useEventMedia(
   const addressDepKey = addressKey(address)
   const recoveryDepKey = addressKey(recoveryAddress)
 
-  // Also when the hub is reached at another address, or again at the same one: a picture asked while
-  // the connection was coming back may have failed only because the network was not up yet.
   useEffect(() => {
     setFailed(false)
     setUseRecovery(false)
-  }, [addressDepKey, mediaUrl, recoveryDepKey, serverUrl, hubReturns])
+  }, [addressDepKey, mediaUrl, recoveryDepKey])
+
+  // The hub is reached at another address, or again at the same one: a picture asked while the
+  // connection was coming back may have failed only because the network was not up yet, so a latched
+  // failure gets one new attempt. WHICH picture is shown is left alone: a tile on its recovery
+  // picture has a primary that is really gone, and going back to it flashed the tile on every
+  // return. A tile whose both pictures failed therefore starts again from the recovery one.
+  useEffect(() => {
+    setFailed(false)
+  }, [serverUrl, hubReturns])
 
   const onError = useCallback((): void => {
     if (!useRecovery && recoveryAddress !== null) {

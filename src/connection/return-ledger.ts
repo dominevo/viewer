@@ -9,7 +9,8 @@
  *
  * It carries app ids and counts only. No name, host, address or user ever goes in a line.
  *
- * A frame reports each time it STARTS a load, with the reason; the ledger turns "did it load
+ * A frame reports each time it STARTS a load, with the reason (a `retry` is a person's, a `recovery`
+ * is the frame's own after a network failure); the ledger turns "did it load
  * between leaving and settling" into kept / remounted / dropped / opened. The line is written a few seconds
  * after the return rather than at it, because what remounts a frame (a refetched catalogue, a
  * renewed token, another route) lands after the socket is back, not with the `active` status.
@@ -23,8 +24,15 @@ import { LIFECYCLE_SCOPE } from './lifecycle-trace.js'
 /** How long after the return the line is written: long enough for the reconnect and its refetches. */
 export const RETURN_SETTLE_MS = 5_000
 
-/** Why a frame started a load. `source` is a change of WHAT is loaded that is not a version. */
-export type FrameLoadReason = 'first' | 'version' | 'source' | 'retry'
+/**
+ * Why a frame started a load. `source` is a change of WHAT is loaded that is not a version. `retry`
+ * is the person's (the Retry button, the strip's reload); `recovery` is the frame's own new attempt
+ * after a network failure, when the hub is reached again or differently.
+ */
+export type FrameLoadReason = 'first' | 'version' | 'source' | 'retry' | 'recovery'
+
+/** Who asked for a load of the same thing again. */
+export type FrameReloadCause = 'person' | 'recovery'
 
 /** `opened`: not on screen when the app left, first loaded since. Not a remount. */
 export type FrameOutcome = 'kept' | 'remounted' | 'dropped' | 'opened'
@@ -50,11 +58,11 @@ export interface ReturnReport {
   readonly updateReload: false
 }
 
-export function frameLoadReason(previous: FrameLoadIdentity | null, next: FrameLoadIdentity): FrameLoadReason {
+export function frameLoadReason(previous: FrameLoadIdentity | null, next: FrameLoadIdentity, cause: FrameReloadCause = 'person'): FrameLoadReason {
   if (previous === null) return 'first'
   if (previous.version !== next.version) return 'version'
   if (previous.loadKey !== next.loadKey) return 'source'
-  return 'retry'
+  return cause === 'recovery' ? 'recovery' : 'retry'
 }
 
 export class ReturnLedger {

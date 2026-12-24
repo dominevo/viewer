@@ -95,6 +95,8 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
   // How the hub was reached when the last load STARTED: what a failed load is compared against.
   const reachRef = useRef<FrameReach>({ serverUrl, token, connected })
   const startedWith = useRef<FrameReach | null>(null)
+  // The next load is the frame's own new attempt, not one a person asked for.
+  const recovering = useRef(false)
   useEffect(() => {
     reachRef.current = { serverUrl, token, connected }
   }, [serverUrl, token, connected])
@@ -113,7 +115,8 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
     setState({ status: 'loading' })
     startedWith.current = reachRef.current
     const identity: FrameLoadIdentity = { loadKey, version: entry.version, attempt }
-    returnLedger.noteFrameLoad(info.app.id, frameLoadReason(loadedRef.current, identity))
+    returnLedger.noteFrameLoad(info.app.id, frameLoadReason(loadedRef.current, identity, recovering.current ? 'recovery' : 'person'))
+    recovering.current = false
     loadedRef.current = identity
     void loadPlugin(target, { fetchText: (uri, headers) => fetchPluginText(uri, entry.version, headers, fetch), cache: pluginCache(), require: hostRequire() }).then((result) => {
       if (!alive) return
@@ -135,7 +138,9 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
     if (!failedOnNetwork || startedWith.current === null) return
     // The connection went down after the failure: its return is a change, whatever the load started under.
     if (!connected) startedWith.current = { ...startedWith.current, connected: false }
-    if (reachChanged(startedWith.current, { serverUrl, token, connected })) setAttempt((n) => n + 1)
+    if (!reachChanged(startedWith.current, { serverUrl, token, connected })) return
+    recovering.current = true
+    setAttempt((n) => n + 1)
   }, [failedOnNetwork, serverUrl, token, connected])
 
   // Without a hub there is nothing to key the memory on: nothing is recorded or restored.
@@ -158,6 +163,8 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
   const demoted = useRef(false)
   // A render crash happens inside the commit of `ok`: its effect must not file the plugin back over it.
   const crashed = useRef(false)
+  // A load reached `ok` and its bookkeeping has not run yet (the frame was hidden).
+  const unfiled = useRef(true)
   const appId = info.app.id
   useEffect(() => {
     const store = useAppStore.getState()
@@ -167,14 +174,20 @@ export function PluginAppFrame({ info, title, initialPath = '/', launchSeq = 0, 
       store.remember(null)
     } else if (state.status === 'loading') {
       crashed.current = false
-    } else if (state.status === 'ok' && !crashed.current) {
+      unfiled.current = true
+    } else if (state.status === 'ok' && !crashed.current && visible && unfiled.current) {
+      // Once per load: showing a kept frame again is not a new success.
+      unfiled.current = false
+      // Only the app on screen: a hidden frame that recovered by itself after the person moved on
+      // must not take "last used" or clear the failure of the app now shown. It files itself when
+      // it is shown again.
       store.setFailedApp(null)
       if (demoted.current) {
         demoted.current = false
         store.remember(appId)
       }
     }
-  }, [failed, state.status, appId])
+  }, [failed, state.status, appId, visible])
   const onCrash = useCallback((error: Error) => {
     log.error('plugin', `${appId} crashed while rendering`, { error: error.message })
     demoted.current = true
