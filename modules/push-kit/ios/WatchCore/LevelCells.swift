@@ -29,10 +29,10 @@ enum LevelRowCell {
       [head, .spacer, LevelDraw.row([state(parts, text: foot.text, height: metrics.buttonHeight)] + buttons, space: LevelInterpreter.gap)], metrics)
   }
 
-  /// How far the state word may be scaled down before something else gives way.
+  /// How far the state word may be scaled down before it gives way.
   static let stateScale = 0.85
-  /// The narrowest an icon-only button gets when a row has more of them than fit at `buttonWidth` (a cover's open, stop and
-  /// close beside its position stepper): its padding and its glyph, no more.
+  /// The narrowest an icon-only button gets when a row's kept controls do not fit beside each other at `buttonWidth`: its
+  /// padding and its glyph, no more.
   static let narrowButtonWidth = 2 * WidgetScaleMetrics.space(.s) + WidgetScaleMetrics.icon(.xs)
 
   /// What the foot of a row draws: the state line, the actions beside it and how wide each of their buttons is.
@@ -42,38 +42,34 @@ enum LevelRowCell {
     let width: Double
   }
 
-  /// The foot in `room` points. It gives way in this order until it fits, and never by an ellipsis:
-  ///  1. the state, the value and the readings, with every control;
-  ///  2. the readings and the value go (a screen reader still says them);
-  ///  3. the state word is scaled a little (`stateScale`);
-  ///  4. a tile with temperatures (`thermal`: a thermostat, a water heater) drops its primary and keeps its stepper; every other
-  ///     tile keeps its primary;
-  ///  5. the state word goes (still spoken; the icon tile tells on, off or unknown), and every control is back.
-  /// A control is never dropped for the sake of a word. Controls that do not fit beside each other at `buttonWidth` are drawn
-  /// narrower, down to `narrowButtonWidth`; only past that does one drop, by its design priority, never one marked `keep`.
+  /// The foot in `room` points (planning#1422). WHICH controls it draws is decided by the shape of the row alone, never by the
+  /// length of a word, a name or a language, so a row looks the same whatever its state is called:
+  ///  - a tile with temperatures (`thermal`: a thermostat, a water heater) that has a stepper draws the stepper and not its
+  ///    primary: the row is for setting the temperature, the device page keeps the switch;
+  ///  - the controls the design marks droppable (a stepper, by its `priority`) go when the kept ones leave them no room at
+  ///    `buttonWidth`: a cover is open, stop and close, and its position stays in the larger cells and on the device page;
+  ///  - kept controls that still do not fit beside each other are drawn narrower, down to `narrowButtonWidth`, all of them.
+  /// What is left beside them is the state line, which then gives way to the room, never by an ellipsis: the readings and the
+  /// value go first, the state word is scaled a little (`stateScale`), and last the word goes. A control is never dropped for a
+  /// word, and a screen reader is told the whole line whatever is drawn, the value of a control that is not drawn included.
   static func foot(_ parts: LevelParts, room: Double, thermal: Bool) -> Foot {
     let gap = WidgetScaleMetrics.space(LevelInterpreter.gap)
     func count(_ actions: [LevelAction]) -> Int { actions.reduce(0) { $0 + 1 + $1.companion.count } }
     func span(_ actions: [LevelAction], _ width: Double) -> Double { Double(count(actions)) * width + gap * Double(max(count(actions) - 1, 0)) }
-    let wanted = parts.actions
+    let stepped = parts.actions.filter { !$0.primary }
+    let wanted = thermal && stepped.contains { !$0.companion.isEmpty } ? stepped : parts.actions
     // The state's place stays at the left of the buttons even when it draws no word (it is what a screen reader reads), and it
     // takes one gap.
     let beside = room - gap
-    guard wanted.isEmpty || span(wanted, buttonWidth) <= beside else {
-      // More controls than the cell is wide: no room for a word either.
-      let width = max(narrowButtonWidth, (beside - gap * Double(count(wanted) - 1)) / Double(count(wanted))).rounded(.down)
-      let kept = LevelFit.fit(wanted.map { ($0, $0.meta) }, room: beside, spacing: gap) { span([$0], width) }
-      return Foot(text: "", actions: kept, width: width)
+    let actions = LevelFit.fit(wanted.map { ($0, $0.meta) }, room: beside, spacing: gap) { span([$0], buttonWidth) }
+    guard actions.isEmpty || span(actions, buttonWidth) <= beside else {
+      let width = max(narrowButtonWidth, (beside - gap * Double(count(actions) - 1)) / Double(count(actions))).rounded(.down)
+      return Foot(text: "", actions: actions, width: width)
     }
+    let free = actions.isEmpty ? room : beside - span(actions, buttonWidth)
     let word = LevelFit.textWidth(parts.stateText, points: WidgetScaleMetrics.text(.label))
-    let stepped = wanted.filter { !$0.primary }
-    let withoutPrimary = thermal && stepped.count < wanted.count && stepped.contains { !$0.companion.isEmpty }
-    for actions in withoutPrimary ? [wanted, stepped] : [wanted] {
-      let free = actions.isEmpty ? room : room - span(actions, buttonWidth) - gap
-      if word <= free { return Foot(text: subtitle(parts, room: free), actions: actions, width: buttonWidth) }
-      if word * stateScale <= free { return Foot(text: parts.stateText, actions: actions, width: buttonWidth) }
-    }
-    return Foot(text: "", actions: wanted, width: buttonWidth)
+    let text = word <= free ? subtitle(parts, room: free) : word * stateScale <= free ? parts.stateText : ""
+    return Foot(text: text, actions: actions, width: buttonWidth)
   }
 
   /// Two lines for the name where the slot is tall enough for them above the foot; one in a slot that is not (the compact

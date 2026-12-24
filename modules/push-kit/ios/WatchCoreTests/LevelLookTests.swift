@@ -79,23 +79,13 @@ final class LevelLookTests: XCTestCase {
     let cover = try device("cover", lit: true)
     let drawn = draw(cover, .row)
     let found = faces(drawn)
-    // Open, stop, close and the position's stepper: five do not fit at the usual width, so they are drawn narrower, all five.
-    XCTAssertEqual(found.map(\.icon), ["arrow-up", "square", "arrow-down", "minus", "plus"])
+    XCTAssertEqual(found.map(\.icon), ["arrow-up", "square", "arrow-down"])
     XCTAssertTrue(found.allSatisfy { $0.texts.isEmpty })
-    XCTAssertEqual(Array(found.compactMap(\.box.accessibility).prefix(3)), ["Open", "Stop", "Close"])
-    let width = try XCTUnwrap(found.first?.box.width)
-    XCTAssertTrue(found.allSatisfy { $0.box.width == width })
-    XCTAssertTrue((LevelRowCell.narrowButtonWidth...LevelRowCell.buttonWidth).contains(width), "\(width)")
-    // The five, their gaps and the gap after the state's place stay inside the cell's padding.
-    XCTAssertLessThanOrEqual(5 * width + 5 * 4, 153 - 16)
-    // A row with room keeps the usual width.
-    XCTAssertTrue(faces(draw(try device("plug", lit: true), .row)).allSatisfy { $0.box.width == LevelRowCell.buttonWidth })
+    XCTAssertEqual(found.compactMap(\.box.accessibility), ["Open", "Stop", "Close"])
+    XCTAssertTrue(found.allSatisfy { $0.box.width == LevelRowCell.buttonWidth })
     guard case .stack(_, _, _, _, let levels) = drawn, case .stack(.row, _, _, _, let foot)? = levels.last else { return XCTFail("a foot row") }
     let texts = nodes(foot[0]).compactMap { node -> String? in if case .text(let text, _, _, _, _, _) = node { return text } else { return nil } }
-    XCTAssertEqual(texts, [], "five controls leave no room for the word; it is spoken")
-    XCTAssertEqual(nodes(draw(try device("plug", lit: true), .row)).compactMap { node -> String? in
-      if case .text(let text, .label, _, _, _, _) = node { return text } else { return nil }
-    }, ["Off"])
+    XCTAssertEqual(texts, ["Open"])
   }
 
   func testTheValueTheRowDoesNotDrawIsStillSpoken() throws {
@@ -160,7 +150,7 @@ final class LevelLookTests: XCTestCase {
   func testAnOpenCoverFillsCloseAndStillShowsEveryAction() throws {
     let cover = try device("cover", lit: true)
     let found = faces(draw(cover, .row))
-    XCTAssertEqual(found.map(\.icon), ["arrow-up", "square", "arrow-down", "minus", "plus"])
+    XCTAssertEqual(found.map(\.icon), ["arrow-up", "square", "arrow-down"])
     XCTAssertEqual(found.filter { $0.box.fill == .fill(.primary) }.map(\.icon), ["arrow-down"])
   }
 
