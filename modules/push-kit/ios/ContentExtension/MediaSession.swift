@@ -118,6 +118,7 @@ final class MediaSession {
       case .noCredentials: return "no-credentials"
       case .badPath: return "bad-path"
       case .insecureEndpoint: return "insecure-endpoint"
+      case .notKept: return "not-kept"
       }
     }
     if let url = error as? URLError { return "network-\(url.code.rawValue)" }

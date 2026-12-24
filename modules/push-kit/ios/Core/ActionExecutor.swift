@@ -71,10 +71,18 @@ public struct ApiCredentials: Equatable {
   public let token: String
   /// Set when the token is a hub EXTENSION credential (planning#1285): scoped to a few read routes, with a life.
   public let expiresAt: Date?
-  public init(endpoint: URL, token: String, expiresAt: Date? = nil) {
+  /// When it was loaded. What is read with it is kept only if its hub was not signed out since (`SlotCaches.writeMediaCache`).
+  public let loadedAt: Date
+  public init(endpoint: URL, token: String, expiresAt: Date? = nil, loadedAt: Date = Date()) {
     self.endpoint = endpoint
     self.token = token
     self.expiresAt = expiresAt
+    self.loadedAt = loadedAt
+  }
+
+  /// The same credential, whenever it was loaded.
+  public static func == (left: ApiCredentials, right: ApiCredentials) -> Bool {
+    left.endpoint == right.endpoint && left.token == right.token && left.expiresAt == right.expiresAt
   }
 
   public var isExtensionCredential: Bool { expiresAt != nil }
@@ -87,10 +95,12 @@ public struct ApiCredentials: Equatable {
   }
 
   static func stored(from registration: RegistrationStore) -> ApiCredentials? {
+    // Before the keychain is read: a sign-out right after that read is later than this.
+    let loadedAt = Date()
     guard let token = (try? registration.accessToken()) ?? nil, let endpoint = (try? registration.apiEndpoint()) ?? nil,
       let url = URL(string: endpoint), AttachmentPolicy.isDownloadable(url)
     else { return nil }
-    return ApiCredentials(endpoint: url, token: token, expiresAt: (try? registration.credentialExpiresAt()) ?? nil)
+    return ApiCredentials(endpoint: url, token: token, expiresAt: (try? registration.credentialExpiresAt()) ?? nil, loadedAt: loadedAt)
   }
 
   /// What the notification API buttons (`/api/v1/...`) may use: an extension credential is NOT an API token, so a slot

@@ -34,9 +34,6 @@ public struct NotificationContentCache {
 
   private static func slotPrefix(_ slot: PushSlot) -> String { "\(prefix)\(MediaCache.key(for: slot.id))-" }
 
-  /// Whether a file of the media-cache folder is a content of `slot` (`SlotCaches.purge`).
-  static func isContent(_ name: String, of slot: PushSlot) -> Bool { name.hasPrefix(slotPrefix(slot)) }
-
   private func file(slot: PushSlot, path: String) -> URL? {
     Self.fileName(slot: slot, path: path).map(directory.appendingPathComponent)
   }

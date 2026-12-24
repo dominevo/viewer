@@ -226,8 +226,22 @@ final class AskCoordinatorTests: XCTestCase {
     XCTAssertEqual(queue.entries(now: world.time), [])
   }
 
-  func testRefusedAndGoneAndMalformedDropTheAnswer() throws {
-    for (status, body) in [(200, #"{"results":[{"step":"w:haus","status":"refused","reason":"unknown-step"}]}"#), (404, #"{"reason":"expired"}"#), (404, #"{"reason":"unknown"}"#), (400, ""), (413, "")] {
+  func testAnAnswerTheHubDropsAsGoneClosesTheBlock() throws {
+    for reason in ["expired", "unknown"] {
+      let (coordinator, transport, world, queue) = make()
+      coordinator.start(block: try block(), contentPath: path, slot: .legacy)
+      transport.answer(0, 503)
+      coordinator.choose("b")
+      let changes = world.changes
+      transport.answer(1, 404, #"{"reason":"\#(reason)"}"#)
+      XCTAssertNil(coordinator.state, reason)
+      XCTAssertEqual(world.changes, changes + 1, reason)
+      XCTAssertEqual(queue.entries(now: world.time), [], reason)
+    }
+  }
+
+  func testRefusedAndMalformedDropTheAnswerAndTheBlockStays() throws {
+    for (status, body) in [(200, #"{"results":[{"step":"w:haus","status":"refused","reason":"unknown-step"}]}"#), (400, ""), (413, "")] {
       let (coordinator, transport, world, queue) = make()
       coordinator.start(block: try block(), contentPath: path, slot: .legacy)
       transport.answer(0, 503)

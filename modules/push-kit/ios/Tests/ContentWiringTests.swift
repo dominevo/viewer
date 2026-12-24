@@ -106,4 +106,14 @@ final class ContentWiringTests: XCTestCase {
     let read = try XCTUnwrap(code.range(of: "contentRead?.start("))
     XCTAssertLessThan(prune.lowerBound, read.lowerBound)
   }
+
+  /// The rules are `KeptControls` and `MediaCache.keep`: neither file writes the folder in another way.
+  func testTheContentExtensionKeepsListsAndPicturesOnlyThroughThePurgeCheck() throws {
+    let controls = try code("ContentExtension/ControlsCoordinator.swift")
+    XCTAssertTrue(controls.contains("self.kept.keep(preview, readWith: credentials, in: self.cache)"))
+    XCTAssertFalse(controls.contains(".write("))
+    let media = try code("ContentExtension/MediaPrefetcher.swift")
+    XCTAssertTrue(media.contains("MediaCache.keep( downloaded.fileURL, as: MediaCache.fileName(for: item), in: directory, readAt: credentials.loadedAt)"))
+    XCTAssertFalse(media.contains(".moveItem") || media.contains(".copyItem"))
+  }
 }

@@ -276,6 +276,26 @@ public enum MediaCache {
     return "\(key(for: item.path)).\(ext)"
   }
 
+  /// Moves a finished download into the cache as `name`; the download's own folder goes in every case. Nil, and no file, when
+  /// any slot was purged since `readAt`, the moment the credential of the download was loaded: the name does not tell the slot.
+  public static func keep(_ download: URL, as name: String, in directory: URL, readAt: Date) throws -> URL? {
+    let manager = FileManager.default
+    defer { try? manager.removeItem(at: download.deletingLastPathComponent()) }
+    let destination = directory.appendingPathComponent(name)
+    var moved: Result<URL, Error>?
+    SlotCaches.writeMediaCache(directory, purgeOf: nil, readAt: readAt) {
+      moved = Result {
+        try manager.createDirectory(
+          at: directory, withIntermediateDirectories: true,
+          attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
+        if manager.fileExists(atPath: destination.path) { try manager.removeItem(at: destination) }
+        try manager.moveItem(at: download, to: destination)
+        return destination
+      }
+    }
+    return try moved?.get()
+  }
+
   public static func isExpired(modified: Date, now: Date) -> Bool {
     now.timeIntervalSince(modified) > maxAge
   }

@@ -47,7 +47,8 @@ final class MediaPrefetcher: @unchecked Sendable {
     return file
   }
 
-  /// The cached file, or a download into the cache. Throws what `Downloader` throws (over the cap, bad status).
+  /// The cached file, or a download into the cache. Throws what `Downloader` throws (over the cap, bad status),
+  /// and `notKept` when a hub was signed out since the credential was loaded.
   func fetch(_ item: MediaItem) async throws -> URL {
     if let hit = cachedFile(for: item) { return hit }
     guard let credentials = credentials else { throw MediaFetchError.noCredentials }
@@ -62,21 +63,17 @@ final class MediaPrefetcher: @unchecked Sendable {
       error.reportRefusal(token: credentials.token, to: onCredentialRefused)
       throw error
     }
-    let manager = FileManager.default
-    try manager.createDirectory(
-      at: directory, withIntermediateDirectories: true,
-      attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
-    let destination = directory.appendingPathComponent(MediaCache.fileName(for: item))
-    if manager.fileExists(atPath: destination.path) { try manager.removeItem(at: destination) }
-    try manager.moveItem(at: downloaded.fileURL, to: destination)
-    try? manager.removeItem(at: downloaded.fileURL.deletingLastPathComponent())
-    return destination
+    guard let kept = try MediaCache.keep(
+      downloaded.fileURL, as: MediaCache.fileName(for: item), in: directory, readAt: credentials.loadedAt)
+    else { throw MediaFetchError.notKept }
+    return kept
   }
 }
 
-/// Why a media fetch never left the phone.
+/// Why a media fetch never left the phone, or (`notKept`) why its file was dropped: a hub was signed out meanwhile.
 enum MediaFetchError: Error {
   case noCredentials
   case badPath
   case insecureEndpoint
+  case notKept
 }

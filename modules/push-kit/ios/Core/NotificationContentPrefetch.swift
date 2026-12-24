@@ -56,7 +56,7 @@ public enum NotificationContentPrefetch {
         switch NotificationContentClient.outcome(for: response) {
         case .failure(let refusal): end(refusal.rawValue, bytes: response.body.count)
         case .success:
-          let written = cache.write(response.body, slot: slot, path: path, readAt: startedAt)
+          let written = cache.write(response.body, slot: slot, path: path, readAt: credentials.loadedAt)
           end(written ? stored : notWritten, bytes: response.body.count)
         }
         finish()

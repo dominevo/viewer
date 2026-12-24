@@ -139,10 +139,11 @@ final class SlotCachesTests: XCTestCase {
   // MARK: the media-cache folder
 
   private let contentPath = "content/dlv_AbCdEfGhIjKlMnOpQrStUv"
+  private let controlsPath = "controls/dlv_AbCdEfGhIjKlMnOpQrStUv"
   private var media: URL { directory.appendingPathComponent(MediaCache.relativeDirectory, isDirectory: true) }
   private var contents: NotificationContentCache { NotificationContentCache(directory: media) }
   private var lists: ControlsPreviewCache { ControlsPreviewCache(directory: media) }
-  private let foreign = "0123.jpg"
+  private let picture = "0123.jpg"
 
   private func list(_ device: Int) -> CameraControls.Preview {
     CameraControls.Preview(deviceID: device, entries: [], listedAt: Date(), version: "AbCd-_1234x")
@@ -153,27 +154,22 @@ final class SlotCachesTests: XCTestCase {
     let body = try Fixtures.data("content/calendar-timed.json")
     for slot in [mine, other] { XCTAssertTrue(contents.write(body, slot: slot, path: contentPath, readAt: Date())) }
     for device in [101, 202] { lists.write(list(device), readAt: Date()) }
-    try Data().write(to: media.appendingPathComponent(foreign))
+    try Data().write(to: media.appendingPathComponent(picture))
   }
 
   private func mediaFiles() -> Set<String> { Set((try? FileManager.default.contentsOfDirectory(atPath: media.path)) ?? []) }
 
-  private func theOthersOnly() throws -> Set<String> {
-    [try XCTUnwrap(NotificationContentCache.fileName(slot: other, path: contentPath)), foreign]
-  }
-
-  func testASignOutDeletesTheSlotsContentsAndEveryControlsListAndNothingElse() throws {
+  func testASignOutDeletesEveryFileOfTheFolder() throws {
     try seedMedia()
     XCTAssertEqual(mediaFiles().count, 5)
     try registration(mine).clear()
-    XCTAssertEqual(mediaFiles(), try theOthersOnly())
-    XCTAssertNotNil(contents.read(slot: other, path: contentPath))
+    XCTAssertEqual(mediaFiles(), [])
   }
 
   func testARevokedPairingDeletesThemToo() throws {
     try seedMedia()
     try registration(mine).markCredentialRevoked()
-    XCTAssertEqual(mediaFiles(), try theOthersOnly())
+    XCTAssertEqual(mediaFiles(), [])
   }
 
   func testAnExpiredOrRotatedCredentialKeepsThem() throws {
@@ -212,7 +208,113 @@ final class SlotCachesTests: XCTestCase {
     }
   }
 
-  /// Each reader gives the moment it began, not the moment its answer came.
+  /// A downloaded picture, in a folder of its own as `Downloader` leaves it.
+  private func download(_ bytes: String) throws -> URL {
+    let folder = directory.appendingPathComponent("download-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let file = folder.appendingPathComponent("payload")
+    try Data(bytes.utf8).write(to: file)
+    return file
+  }
+
+  func testAPictureWhoseDownloadBeganBeforeThePurgeLeavesNoFile() throws {
+    let loadedAt = Date().addingTimeInterval(-5)
+    let file = try download("late")
+    // The name does not tell the server: a purge of any slot counts.
+    SlotCaches.purge(slot: other, directory: directory)
+    XCTAssertNil(try MediaCache.keep(file, as: picture, in: media, readAt: loadedAt))
+    XCTAssertEqual(mediaFiles(), [])
+    XCTAssertFalse(FileManager.default.fileExists(atPath: file.deletingLastPathComponent().path), "the download goes too")
+  }
+
+  func testAPictureDownloadedAfterThePurgeIsKeptAndReplacesTheOldOne() throws {
+    SlotCaches.purge(slot: mine, directory: directory, now: Date().addingTimeInterval(-10))
+    for bytes in ["one", "two"] {
+      let file = try download(bytes)
+      let kept = try XCTUnwrap(MediaCache.keep(file, as: picture, in: media, readAt: Date().addingTimeInterval(-5)))
+      XCTAssertEqual(try String(contentsOf: kept, encoding: .utf8), bytes)
+      XCTAssertFalse(FileManager.default.fileExists(atPath: file.deletingLastPathComponent().path))
+    }
+    XCTAssertEqual(mediaFiles(), [picture])
+  }
+
+  /// The credential's own moment, taken before the keychain is read.
+  func testAStoredCredentialCarriesWhenItWasLoaded() throws {
+    let slot = try registration(mine)
+    let before = Date()
+    let credentials = try XCTUnwrap(ApiCredentials.stored(from: slot))
+    XCTAssertGreaterThanOrEqual(credentials.loadedAt, before)
+    XCTAssertLessThanOrEqual(credentials.loadedAt, Date())
+    let again = ApiCredentials(
+      endpoint: credentials.endpoint, token: credentials.token, expiresAt: credentials.expiresAt, loadedAt: .distantPast)
+    XCTAssertEqual(credentials, again, "the same credential, whenever it was loaded")
+  }
+
+  private let listAnswer = #"{"version":"AbCd-_1234x","deviceId":101,"listedAt":1999900000,"items":[]}"#
+
+  /// The sign-out falls between the load of the credential and the request: the request still goes, its answer is not kept.
+  func testAReadWithACredentialLoadedBeforeThePurgeWritesNothing() throws {
+    let body = try Fixtures.data("content/calendar-timed.json")
+    let credentials = try XCTUnwrap(ApiCredentials.stored(from: registration(mine)))
+    SlotCaches.purge(slot: mine, directory: directory)
+    let reported = expectation(description: "reported")
+    var outcome: String?
+    NotificationContentPrefetch.start(
+      path: contentPath, slot: mine, credentials: credentials, elapsed: 1,
+      transport: Answers(body), cache: contents, grace: DeliveryGrace()
+    ) {
+      outcome = $0.outcome
+      reported.fulfill()
+    }
+    wait(for: [reported], timeout: 2)
+    XCTAssertEqual(outcome, "not-written")
+    let coordinator = ContentCoordinator(transport: Answers(body), cache: contents, log: { _, _ in }, onMain: { $0() })
+    coordinator.start(path: contentPath, slot: mine, credentials: credentials, supported: true)
+    XCTAssertEqual(mediaFiles(), [], "the content")
+    ControlsPreview.fetch(
+      path: controlsPath, credentials: credentials, transport: Answers(Data(listAnswer.utf8)), cache: lists
+    ) { _ in }
+    XCTAssertEqual(mediaFiles(), [], "the controls")
+  }
+
+  /// The list of the open notification: read, purged while it was in flight, then handed over to be kept.
+  func testAnOpenNotificationsListInFlightDuringThePurgeIsNotKept() throws {
+    let transport = Held()
+    let credentials = try XCTUnwrap(ApiCredentials.stored(from: registration(mine)))
+    var kept = KeptControls()
+    var listed: CameraControls.Preview?
+    ControlsPreview.list(path: controlsPath, credentials: credentials, transport: transport) { listed = try? $0.get() }
+    SlotCaches.purge(slot: mine, directory: directory)
+    transport.answers[0](LiveGrant.Response(status: 200, body: Data(listAnswer.utf8)))
+    kept.keep(try XCTUnwrap(listed), readWith: credentials, in: lists)
+    XCTAssertEqual(mediaFiles(), [])
+  }
+
+  func testAnOpenNotificationsListIsKeptOnceUntilItChanges() throws {
+    let credentials = try XCTUnwrap(ApiCredentials.stored(from: registration(mine)))
+    let answer = try XCTUnwrap(CameraControls.parsePreview(Data(listAnswer.utf8)))
+    var kept = KeptControls()
+    kept.keep(answer, readWith: credentials, in: lists)
+    XCTAssertEqual(mediaFiles().count, 1)
+    try FileManager.default.removeItem(at: media)
+    kept.keep(answer, readWith: credentials, in: lists)
+    XCTAssertEqual(mediaFiles(), [], "the same list is not written again")
+    var drawn = KeptControls()
+    drawn.drew(answer)
+    drawn.keep(answer, readWith: credentials, in: lists)
+    XCTAssertEqual(mediaFiles(), [], "nor the one the file already held")
+  }
+
+  /// Answers at once.
+  private struct Answers: CameraControls.Transport {
+    let body: Data
+    init(_ body: Data) { self.body = body }
+    func send(_ request: URLRequest, completion: @escaping (LiveGrant.Response) -> Void) {
+      completion(LiveGrant.Response(status: 200, body: body))
+    }
+  }
+
+  /// Each reader gives the moment its credential was loaded, not the moment its answer came.
   func testAReadInFlightDuringThePurgeWritesNothing() throws {
     let body = try Fixtures.data("content/calendar-timed.json")
     let credentials = ApiCredentials(endpoint: URL(string: "https://hub.example.com")!, token: "T", expiresAt: nil)
@@ -229,15 +331,14 @@ final class SlotCachesTests: XCTestCase {
     let coordinator = ContentCoordinator(transport: opening, cache: contents, log: { _, _ in }, onMain: { $0() })
     coordinator.start(path: contentPath, slot: mine, credentials: credentials, supported: true)
     ControlsPreview.fetch(
-      path: "controls/dlv_AbCdEfGhIjKlMnOpQrStUv", credentials: credentials, transport: controls, cache: lists
+      path: controlsPath, credentials: credentials, transport: controls, cache: lists
     ) { _ in }
     wait(for: [asked], timeout: 2)
     SlotCaches.purge(slot: mine, directory: directory)
     prefetch.answers[0](LiveGrant.Response(status: 200, body: body))
     opening.answers[0](LiveGrant.Response(status: 200, body: body))
-    let answer = #"{"version":"AbCd-_1234x","deviceId":101,"listedAt":1999900000,"items":[]}"#
-    XCTAssertNotNil(CameraControls.parsePreview(Data(answer.utf8)), "a list that would be stored")
-    controls.answers[0](LiveGrant.Response(status: 200, body: Data(answer.utf8)))
+    XCTAssertNotNil(CameraControls.parsePreview(Data(listAnswer.utf8)), "a list that would be stored")
+    controls.answers[0](LiveGrant.Response(status: 200, body: Data(listAnswer.utf8)))
     XCTAssertEqual(outcome, "not-written")
     XCTAssertEqual(mediaFiles(), [])
   }

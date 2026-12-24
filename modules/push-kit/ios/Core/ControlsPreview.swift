@@ -88,13 +88,12 @@ public enum ControlsPreview {
     if let version, let deviceID, cache?.touch(deviceID: deviceID, version: version) == true { return completion(.cached) }
     guard let request = request(path: path, credentials: credentials) else { return completion(.skipped(reason: "bad-request")) }
     let once = Once(completion)
-    let startedAt = Date()
     DispatchQueue.global().asyncAfter(deadline: .now() + bound) { once.fire(.skipped(reason: "timeout")) }
     transport.send(request) { response in
       switch outcome(for: response) {
       case .preview(let preview):
         guard preview.version != nil else { return once.fire(.skipped(reason: "unversioned")) }
-        cache?.write(preview, readAt: startedAt)
+        cache?.write(preview, readAt: credentials.loadedAt)
         once.fire(.stored(entries: preview.entries.count))
       case .gone: once.fire(.skipped(reason: "gone"))
       case .unsupported: once.fire(.skipped(reason: "unsupported-hub"))
@@ -177,6 +176,26 @@ public enum ControlsCacheStore {
   }
 }
 
+/// What the cache holds of the notification on screen, and the only way its fresh lists reach it.
+public struct KeptControls {
+  private var version: String?
+  private var entries: [CameraControls.Entry]?
+  public init() {}
+
+  /// The row was drawn from the kept list.
+  public mutating func drew(_ preview: CameraControls.Preview) {
+    version = preview.version
+    entries = preview.stateFree.entries
+  }
+
+  /// Keeps a list the hub answered to a read made with `credentials`, when it differs from the kept one.
+  public mutating func keep(_ preview: CameraControls.Preview, readWith credentials: ApiCredentials, in cache: ControlsPreviewCache?) {
+    guard ControlsCacheStore.shouldStore(preview, storedVersion: version, storedEntries: entries) else { return }
+    cache?.write(preview, readAt: credentials.loadedAt)
+    drew(preview)
+  }
+}
+
 /// The state-free lists of the App Group media-cache folder, one small JSON file per (camera, list version): a version
 /// names one content for one camera, so there is no expiry; the set is bounded by least recently used (modification time, touched on read).
 public struct ControlsPreviewCache {
@@ -213,10 +232,7 @@ public struct ControlsPreviewCache {
     directory.appendingPathComponent(Self.fileName(deviceID: deviceID, version: version))
   }
 
-  /// Whether a file of the media-cache folder is a list. Its name does not tell the slot, so a purge of any slot removes them all.
-  static func isList(_ name: String) -> Bool { name.hasPrefix(prefix) }
-
-  /// Stores the list a read begun at `readAt` got, under its own version, state-free. A list without a version is not
+  /// Stores the list read with a credential loaded at `readAt`, under its own version, state-free. A list without a version is not
   /// stored, nor one read before the last purge of any slot: it may be the purged one's.
   public func write(_ preview: CameraControls.Preview, readAt: Date) {
     guard let version = preview.version, ControlsGrant.isVersion(version) else { return }

@@ -401,9 +401,12 @@ public final class AskCoordinator {
     }
   }
 
-  /// `already` names the choice that stands: that one is shown.
+  /// `already` names the choice that stands: that one is shown. An answer dropped because the delivery is over on the hub
+  /// closes the block, as the state read does.
   private func mark(_ outcome: AskAnswersClient.PostOutcome, token: Int) {
-    guard generation.isCurrent(token), case .results(let results) = outcome, var next = state else { return }
+    guard generation.isCurrent(token), var next = state else { return }
+    if case .dropped(let reason) = outcome, AskAnswersClient.isGone(reason) { return close(reason: reason) }
+    guard case .results(let results) = outcome else { return }
     for result in results {
       if case .already(let choice?) = result.status { next = next.standing(step: result.step, choice: choice) }
     }

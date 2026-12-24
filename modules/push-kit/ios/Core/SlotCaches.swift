@@ -44,7 +44,7 @@ public enum SlotCaches {
 
   /// Removes `slot`'s section from every cache file in `directory`, leaving the other servers' sections as they are, stamps the
   /// moment next to the file (a save that read before it is skipped, even when the file did not exist yet), and deletes the
-  /// device picker's list when it was read under this slot, the content areas of this slot and the controls lists. The read-modify-write runs under the same file coordinator the
+  /// device picker's list when it was read under this slot, and the whole media-cache folder. The read-modify-write runs under the same file coordinator the
   /// caches write with. A failure is logged with its kind (no slot, no name) and never thrown: the credential is already
   /// gone, which is what matters.
   public static func purge(slot: PushSlot, directory: URL, now: Date = Date(), log: PushKitLog? = nil) {
@@ -71,9 +71,8 @@ public enum SlotCaches {
     purgeMediaCache(slot: slot, directory: directory.appendingPathComponent(MediaCache.relativeDirectory, isDirectory: true), now: now, log: log)
   }
 
-  /// The media-cache folder keeps a file per content area, named after its slot (`NotificationContentCache`): this slot's go.
-  /// The controls lists do not tell their slot (`ControlsPreviewCache`): all go, they are only a cache. The stamp is kept
-  /// beside the folder, where no prune of its files reaches it.
+  /// Every file of the media-cache folder goes: neither the media (`MediaCache`) nor the controls lists tell their slot, and
+  /// what another server loses is only a cache. The stamp is kept beside the folder, where no prune of its files reaches it.
   private static func purgeMediaCache(slot: PushSlot, directory: URL, now: Date, log: PushKitLog?) {
     var error: NSError?
     var failure: String?
@@ -81,7 +80,7 @@ public enum SlotCaches {
       try? FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
       failure = stamp(slot: slot, file: target, now: now)
       let names = (try? FileManager.default.contentsOfDirectory(atPath: target.path)) ?? []
-      for name in names where NotificationContentCache.isContent(name, of: slot) || ControlsPreviewCache.isList(name) {
+      for name in names {
         do { try FileManager.default.removeItem(at: target.appendingPathComponent(name)) } catch { failure = "remove" }
       }
     }
@@ -90,7 +89,8 @@ public enum SlotCaches {
   }
 
   /// Runs `write` on the media-cache folder, under the coordination `purge` takes, unless `slot` (any slot when nil) was
-  /// purged at or after `readAt`: what that read got is of a signed-out hub, and writing it would bring it back.
+  /// purged at or after `readAt`, the moment the credential of the read was loaded: what that read got is of a signed-out
+  /// hub, and writing it would bring it back.
   static func writeMediaCache(_ directory: URL, purgeOf slot: PushSlot?, readAt: Date, _ write: () -> Void) {
     var error: NSError?
     NSFileCoordinator().coordinate(writingItemAt: directory, options: .forMerging, error: &error) { target in

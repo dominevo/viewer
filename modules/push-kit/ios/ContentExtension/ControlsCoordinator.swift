@@ -27,11 +27,8 @@ final class ControlsCoordinator {
   private var arm = ConfirmArm()
   private var running: Set<String> = []
   private var degraded = false
-  /// The list version the chips were drawn from (cache or hub), and whether anything was drawn yet in this open.
-  private var cachedVersion: String?
-  /// The state-free list the cache holds under that version: the hub's version does not move when a toggle changes
-  /// direction, so the stored list is compared, not only its version (`ControlsCacheStore`).
-  private var cachedEntries: [CameraControls.Entry]?
+  /// The list the cache holds, compared with each answer, and whether anything was drawn yet in this open.
+  private var kept = KeptControls()
   private var drawn = ControlsDrawnRecord()
   /// The hub's own state has arrived in this open (a successful GET); until then a device chip is drawn, not tappable.
   private var stateAnswered = false
@@ -96,8 +93,7 @@ final class ControlsCoordinator {
     arm.reset()
     running = []
     degraded = false
-    cachedVersion = nil
-    cachedEntries = nil
+    kept = KeptControls()
     drawn = ControlsDrawnRecord()
     stateAnswered = false
     armTimer?.cancel()
@@ -116,8 +112,7 @@ final class ControlsCoordinator {
   func drawStored(_ preview: CameraControls.Preview) {
     deviceID = preview.deviceID
     chips = ControlChips.chips(from: preview.entries)
-    cachedVersion = preview.version
-    cachedEntries = preview.stateFree.entries
+    kept.drew(preview)
     drawn.drew()
     present()
   }
@@ -178,7 +173,6 @@ final class ControlsCoordinator {
     }
     listing = true
     let current = generation
-    let readAt = Date()
     ControlsPreview.list(
       path: path, credentials: credentials, transport: transport, onCredentialRefused: onCredentialRefused
     ) { [weak self] result in
@@ -194,11 +188,7 @@ final class ControlsCoordinator {
           self.deviceID = preview.deviceID
           self.chips = ControlChips.chips(from: preview.entries)
           self.degraded = false
-          if ControlsCacheStore.shouldStore(preview, storedVersion: self.cachedVersion, storedEntries: self.cachedEntries) {
-            self.cache?.write(preview, readAt: readAt)
-            self.cachedVersion = preview.version
-            self.cachedEntries = preview.stateFree.entries
-          }
+          self.kept.keep(preview, readWith: credentials, in: self.cache)
           self.log.info("controls listed", ["count": preview.entries.count, "chips": self.chips.count])
         case .failure(let failure):
           self.log.info("controls list failed", ["reason": "\(failure)"])
