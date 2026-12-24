@@ -220,7 +220,8 @@ extension AskAnswerSender {
 ///
 /// Opening: what this phone still holds unsent for the delivery is applied, then the hub's state is read. The block is
 /// drawn when that read answers, or after `restoreDeadline` without it (fresh, and answering works); a state that
-/// arrives later is still applied, but never moves a person who already answered. Meanwhile `reserving` is the block
+/// arrives later is still applied, but never moves a person who already answered. A hub that says the delivery is over
+/// (404 `unknown` or `expired`) closes the block, whenever that word arrives: no answer would be taken any more. Meanwhile `reserving` is the block
 /// as it would open fresh, for the view to hold its place. Without a credential the block opens fresh at once and its
 /// answers wait in the queue: the app sends them when it stores a credential for the slot or comes to the foreground.
 ///
@@ -312,6 +313,7 @@ public final class AskCoordinator {
     ) { [weak self] answers, reason in
       self?.onMain {
         guard let self, self.generation.isCurrent(token) else { return }
+        if answers == nil, AskAnswersClient.isGone(reason) { return self.close(reason: reason) }
         let made = (answers ?? []).map { AskState.Made(step: $0.step, choice: $0.choice) }
         if let waiting = self.pending {
           self.open(waiting.restoring(made), source: answers == nil ? reason : "hub", restored: held + made.count)
@@ -371,6 +373,16 @@ public final class AskCoordinator {
     set(opened)
     // This delivery's own leftovers first, then every other one's.
     send(.everything(first: target), shown: target, token: generation.current)
+  }
+
+  /// The delivery is over on the hub: nothing is drawn, no place is held, and nothing in flight may bring the block back.
+  private func close(reason: String) {
+    generation.advance()
+    pending = nil
+    reserving = nil
+    state = nil
+    log("ask closed", ["delivery": target.delivery, "reason": reason])
+    onChange?()
   }
 
   private func set(_ next: AskState) {

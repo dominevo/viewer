@@ -162,6 +162,30 @@ final class ContentCoordinatorTests: XCTestCase {
     XCTAssertEqual(transport.requests.count, 1)
   }
 
+  func testAHubReadAfterAFileReadSaysHub() throws {
+    let cache = cache()
+    cache.write(try body(), slot: slot, path: path, readAt: Date())
+    let (coordinator, transport, _, lines, _) = make(cache: cache)
+    coordinator.start(path: path, slot: slot, credentials: credentials, supported: true)
+    coordinator.drawn(clipped: false)
+    let next = "content/dlv_\(String(repeating: "Z", count: 22))"
+    coordinator.start(path: next, slot: slot, credentials: credentials, supported: true)
+    transport.answer(0, 200, try body())
+    coordinator.drawn(clipped: false)
+    XCTAssertEqual(lines().map(\.source), ["file", "hub"])
+  }
+
+  func testAFilePastItsAgeIsNotDrawnAndTheHubIsAsked() throws {
+    let cache = cache()
+    cache.write(try body(), slot: slot, path: path, readAt: Date())
+    let late = NotificationContentCache(directory: cache.directory, now: { Date().addingTimeInterval(MediaCache.maxAge + 60) })
+    let (coordinator, transport, _, _, _) = make(cache: late)
+    coordinator.start(path: path, slot: slot, credentials: credentials, supported: true)
+    XCTAssertEqual(coordinator.display, .loading)
+    transport.answer(0, 404, Data(#"{"reason":"expired"}"#.utf8))
+    XCTAssertEqual(coordinator.display, .none)
+  }
+
   func testARefusalAtTheOpeningKeepsNothing() throws {
     let cache = cache()
     let (coordinator, transport, _, _, _) = make(cache: cache)

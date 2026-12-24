@@ -5,12 +5,15 @@ import Foundation
 /// with its delivery, so a file that decodes is the answer and no request is made for it. The answers of its `ask` block
 /// change and are never kept here.
 ///
-/// The files are bounded in number and age, and the media prune of the content extension treats them like any other.
+/// A file is valid for `MediaCache.maxAge` from when it was WRITTEN, as long as the hub keeps a delivery: reading it renews
+/// nothing, and an older one is a miss, so the hub says whether the delivery is still there. Its modification date is that
+/// moment and is never touched. Within that time it is shown without asking the hub's access check again, as cached media is.
+/// The files are also bounded in number.
 public struct NotificationContentCache {
-  /// More contents than this and the least recently used go.
+  /// More contents than this and the oldest written go.
   public static let maxFiles = 64
   private static let prefix = "content-"
-  private let directory: URL
+  let directory: URL
   private let now: () -> Date
 
   public init(directory: URL, now: @escaping () -> Date = Date.init) {
@@ -61,19 +64,19 @@ public struct NotificationContentCache {
     return written
   }
 
-  /// The kept content of a delivery, marked as just used; nil when there is none. A file that cannot be read or that the
+  /// The kept content of a delivery; nil when there is none. A file past its age, one that cannot be read or one the
   /// decoder refuses is removed: the caller asks the hub.
   public func read(slot: PushSlot, path: String) -> NotificationContent? {
     guard let file = file(slot: slot, path: path), FileManager.default.fileExists(atPath: file.path) else { return nil }
-    guard let body = try? Data(contentsOf: file), case .success(let content) = NotificationContentWire.decode(body) else {
+    guard let written = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date,
+      !MediaCache.isExpired(modified: written, now: now()), let body = try? Data(contentsOf: file), case .success(let content) = NotificationContentWire.decode(body) else {
       try? FileManager.default.removeItem(at: file)
       return nil
     }
-    try? FileManager.default.setAttributes([.modificationDate: now()], ofItemAtPath: file.path)
     return content
   }
 
-  /// Removes the contents nobody opened for `MediaCache.maxAge`, then the least recently used over `maxFiles`; never `kept`.
+  /// Removes the contents past their age, then the oldest written over `maxFiles`; never `kept`, the one just written.
   private func prune(keeping kept: String) {
     let keys: Set<URLResourceKey> = [.contentModificationDateKey]
     guard let files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: Array(keys))

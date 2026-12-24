@@ -114,6 +114,46 @@ final class AskCoordinatorTests: XCTestCase {
     XCTAssertEqual(queue.entries(now: Date(timeIntervalSince1970: 1_798_100_000)).count, 1)
   }
 
+  /// The content may come from a kept file: the hub's word on the delivery is then heard here for the first time.
+  func testADeliveryTheHubEndedDrawsNoBlockAndTakesNoAnswer() throws {
+    for reason in ["expired", "unknown"] {
+      let (coordinator, transport, world, queue) = make()
+      coordinator.start(block: try block(), contentPath: path, slot: .legacy)
+      transport.answer(0, 404, #"{"reason":"\#(reason)"}"#)
+      XCTAssertNil(coordinator.state, reason)
+      XCTAssertNil(coordinator.reserving, "no place is held either")
+      XCTAssertEqual(world.changes, 1, "the view is told")
+      XCTAssertEqual(world.lines.last?.0, "ask closed")
+      XCTAssertEqual(world.lines.last?.1["reason"] as? String, reason)
+      world.timers[0]()
+      coordinator.choose("b")
+      XCTAssertNil(coordinator.state, "the deadline does not open it")
+      XCTAssertEqual(queue.entries(now: world.time), [])
+    }
+  }
+
+  func testTheHubsEndClosesABlockTheDeadlineAlreadyOpened() throws {
+    let (coordinator, transport, world, _) = make()
+    coordinator.start(block: try block(), contentPath: path, slot: .legacy)
+    world.timers[0]()
+    coordinator.choose("b")
+    transport.answer(0, 404, #"{"reason":"expired"}"#)
+    XCTAssertNil(coordinator.state, "an answer that will not be taken is not shown as given")
+  }
+
+  func testAnyOtherFailedReadOpensTheBlockAndQueuesTheAnswer() throws {
+    let others: [(Int?, String)] = [(503, #"{"reason":"expired"}"#), (429, ""), (nil, ""), (404, ""), (404, #"{"error":"Not Found"}"#)]
+    for (status, body) in others {
+      directory = directory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+      let (coordinator, transport, world, queue) = make()
+      coordinator.start(block: try block(), contentPath: path, slot: .legacy)
+      transport.answer(0, status, body)
+      XCTAssertEqual(stepID(coordinator), "w:haus")
+      coordinator.choose("b")
+      XCTAssertEqual(queue.entries(now: world.time).count, 1)
+    }
+  }
+
   func testAReadThatDoesNotAnswerInTimeStartsFreshAndALateAnswerDoesNotMoveThePerson() throws {
     let (coordinator, transport, world, _) = make()
     coordinator.start(block: try block(), contentPath: path, slot: .legacy)

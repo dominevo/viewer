@@ -464,7 +464,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     reservationTimer = timer
     DispatchQueue.main.asyncAfter(deadline: .now() + ContentSizing.reservationTimeout + 0.05, execute: timer)
     let prefetcher = MediaPrefetcher(appGroup: config?.appGroup, credentials: hubCredentials, onCredentialRefused: onCredentialRefused, log: log)
-    // The content kept for this notification is about to be read: an old notification opened late still draws from it.
+    // The content kept for this notification is about to be read: it does not go to make room. Its age is judged by that read.
     let keptContent = contentPath.flatMap { NotificationContentCache.fileName(slot: slot, path: $0) }
     prefetcher.prune(protected: Set(items.map(MediaCache.fileName(for:)) + [keptContent].compactMap { $0 }))
     var preloaded: [String: URL] = [:]

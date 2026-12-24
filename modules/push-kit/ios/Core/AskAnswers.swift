@@ -97,6 +97,8 @@ public enum AskAnswersClient {
   /// The `reason` of the route's own 404: `unknown` or `expired`, nil for any other body.
   static let goneReasons: Set<String> = ["unknown", "expired"]
 
+  static func isGone(_ reason: String) -> Bool { goneReasons.contains(reason) }
+
   static func goneReason(_ body: Data) -> String? {
     guard body.count <= maxAnswerBytes, let root = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any],
       let reason = root["reason"] as? String, goneReasons.contains(reason)
@@ -158,7 +160,8 @@ public enum AskAnswersClient {
     }
   }
 
-  /// One read of the state.
+  /// One read of the state. With no answers `reason` says why: one of `goneReasons` when the hub itself says that the
+  /// delivery is over (`isGone`), else a log word.
   public static func loadState(
     delivery: String, credentials: ApiCredentials, transport: CameraControls.Transport,
     onCredentialRefused: CredentialRefusedHandler? = nil, completion: @escaping ([AskAnswer]?, _ reason: String) -> Void
@@ -167,7 +170,8 @@ public enum AskAnswersClient {
     transport.send(request, maxBodyBytes: maxAnswerBytes) { response in
       report(response, credentials: credentials, to: onCredentialRefused)
       let answers = stateOutcome(for: response)
-      completion(answers, answers != nil ? "ok" : response.status.map { $0 == 200 ? "bad-body" : "http-\($0)" } ?? "network")
+      let gone = response.status == 404 ? goneReason(response.body) : nil
+      completion(answers, answers != nil ? "ok" : gone ?? response.status.map { $0 == 200 ? "bad-body" : "http-\($0)" } ?? "network")
     }
   }
 

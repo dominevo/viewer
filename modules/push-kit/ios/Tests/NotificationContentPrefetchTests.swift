@@ -106,7 +106,7 @@ final class NotificationContentPrefetchTests: XCTestCase {
 
   // MARK: the bounds
 
-  func testTheContentsAreBoundedByLastUse() throws {
+  func testTheContentsAreBoundedAndTheOldestWrittenGo() throws {
     var clock = Date(timeIntervalSince1970: 2_000_000)
     let cache = NotificationContentCache(directory: directory, now: { clock })
     let paths = (0...NotificationContentCache.maxFiles).map { "content/dlv_\(String(format: "%022d", $0))" }
@@ -116,17 +116,30 @@ final class NotificationContentPrefetchTests: XCTestCase {
     }
     let foreign = directory.appendingPathComponent("controls-x.json")
     try Data("{}".utf8).write(to: foreign)
-    XCTAssertNotNil(cache.read(slot: mine, path: paths[0]), "an opening marks it as just used")
+    XCTAssertNotNil(cache.read(slot: mine, path: paths[0]))
     clock = clock.addingTimeInterval(1)
     cache.write(try body(), slot: mine, path: paths[NotificationContentCache.maxFiles], readAt: Date())
     XCTAssertEqual(files().filter { $0.hasPrefix("content-") }.count, NotificationContentCache.maxFiles)
-    XCTAssertNil(cache.read(slot: mine, path: paths[1]), "the least recently used went")
-    XCTAssertNotNil(cache.read(slot: mine, path: paths[0]))
+    XCTAssertNil(cache.read(slot: mine, path: paths[0]), "the oldest went, though it was just opened")
+    XCTAssertNotNil(cache.read(slot: mine, path: paths[1]))
     XCTAssertNotNil(cache.read(slot: mine, path: paths[NotificationContentCache.maxFiles]))
     XCTAssertTrue(FileManager.default.fileExists(atPath: foreign.path), "another cache's files are not its own")
   }
 
-  func testAContentNobodyOpenedForADayGoesWithTheNextWrite() throws {
+  func testAFileIsValidForADayFromItsWriteHoweverRecentlyItWasRead() throws {
+    let written = Date(timeIntervalSince1970: 2_000_000)
+    var clock = written
+    let cache = NotificationContentCache(directory: directory, now: { clock })
+    cache.write(try body(), slot: mine, path: path, readAt: written)
+    try FileManager.default.setAttributes([.modificationDate: written], ofItemAtPath: url(mine, path).path)
+    clock = written.addingTimeInterval(MediaCache.maxAge - 60)
+    XCTAssertNotNil(cache.read(slot: mine, path: path))
+    clock = written.addingTimeInterval(MediaCache.maxAge + 60)
+    XCTAssertNil(cache.read(slot: mine, path: path), "read two minutes ago, written more than a day ago")
+    XCTAssertEqual(files(), [])
+  }
+
+  func testAContentWrittenMoreThanADayAgoGoesWithTheNextWrite() throws {
     let start = Date(timeIntervalSince1970: 2_000_000)
     let cache = NotificationContentCache(directory: directory, now: { start })
     let later = "content/dlv_\(String(repeating: "Z", count: 22))"

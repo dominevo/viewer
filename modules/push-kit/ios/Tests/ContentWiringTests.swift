@@ -75,4 +75,35 @@ final class ContentWiringTests: XCTestCase {
     XCTAssertTrue(ExtensionCategory.needed(hasButtons: false, hasImage: false, hasLive: false, hasGrant: false, hasContent: true))
     XCTAssertFalse(ExtensionCategory.needed(hasButtons: false, hasImage: false, hasLive: false, hasGrant: false))
   }
+
+  // MARK: the two extensions, which no spec runs
+
+  /// The code of an extension file: no line comments, every run of white space one space.
+  private func code(_ file: String) throws -> String {
+    let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+    return try String(contentsOf: root.appendingPathComponent(file), encoding: .utf8)
+      .split(separator: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
+      .joined(separator: " ").split(whereSeparator: \.isWhitespace).joined(separator: " ")
+  }
+
+  func testTheServiceExtensionStartsTheReadAndWaitsForItInTheSharedGrace() throws {
+    let code = try code("ServiceExtension/NotificationService.swift")
+    let start = try XCTUnwrap(code.range(of: " startContentPrefetch(payload,"))
+    let media = try XCTUnwrap(code.range(of: "await attachFirstMedia(payload,"))
+    let join = try XCTUnwrap(code.range(of: "await grace.join(extensionElapsed:"))
+    XCTAssertLessThan(start.lowerBound, media.lowerBound)
+    XCTAssertLessThan(media.lowerBound, join.lowerBound)
+    XCTAssertEqual(code.components(separatedBy: "DeliveryGrace()").count, 2, "one grace for both reads")
+    XCTAssertEqual(code.components(separatedBy: "started: started, grace: grace)").count, 3)
+    XCTAssertTrue(code.contains("transport: URLSessionControlsTransport(), cache: cache, grace: grace )"))
+  }
+
+  func testTheContentExtensionReadsTheKeptFileAndDoesNotPruneIt() throws {
+    let code = try code("ContentExtension/NotificationViewController.swift")
+    XCTAssertTrue(code.contains("ContentCoordinator( transport: URLSessionControlsTransport(), cache: NotificationContentCache(appGroup:"))
+    XCTAssertTrue(code.contains("let keptContent = contentPath.flatMap { NotificationContentCache.fileName(slot: slot, path: $0) }"))
+    let prune = try XCTUnwrap(code.range(of: "prefetcher.prune(protected: Set(items.map(MediaCache.fileName(for:)) + [keptContent]"))
+    let read = try XCTUnwrap(code.range(of: "contentRead?.start("))
+    XCTAssertLessThan(prune.lowerBound, read.lowerBound)
+  }
 }
