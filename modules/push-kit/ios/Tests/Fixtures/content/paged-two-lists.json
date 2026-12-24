@@ -3,130 +3,142 @@
   "minRenderer": 1,
   "tree": {
     "kind": "column",
-    "space": "m",
+    "space": "xl",
     "pad": "l",
     "children": [
       {
-        "kind": "row",
+        "kind": "column",
+        "space": "m",
         "children": [
           {
-            "kind": "text",
-            "bind": "skipped.title",
-            "size": "s",
-            "weight": "semibold",
-            "grow": true
+            "kind": "row",
+            "children": [
+              {
+                "kind": "text",
+                "bind": "skipped.title",
+                "size": "s",
+                "ink": "muted",
+                "grow": true
+              },
+              {
+                "kind": "text",
+                "bind": "skipped.count",
+                "size": "s",
+                "ink": "muted"
+              }
+            ],
+            "space": "m",
+            "align": "center"
           },
           {
-            "kind": "text",
-            "bind": "skipped.count",
-            "size": "s",
-            "ink": "muted"
-          }
-        ],
-        "space": "m",
-        "align": "center"
-      },
-      {
-        "kind": "list",
-        "of": "skipped.items",
-        "axis": "column",
-        "space": "m",
-        "limit": 4,
-        "divided": true,
-        "paged": true,
-        "item": {
-          "kind": "row",
-          "space": "m",
-          "align": "center",
-          "children": [
-            {
-              "kind": "column",
-              "fillBind": "$.dot",
-              "shape": "circle",
-              "pad": "s",
-              "children": []
+            "kind": "list",
+            "of": "skipped.items",
+            "axis": "column",
+            "space": "m",
+            "limit": 4,
+            "divided": true,
+            "paged": true,
+            "item": {
+              "kind": "row",
+              "space": "m",
+              "align": "center",
+              "children": [
+                {
+                  "kind": "column",
+                  "fillBind": "$.dot",
+                  "shape": "circle",
+                  "pad": "s",
+                  "children": []
+                },
+                {
+                  "kind": "text",
+                  "bind": "$.name",
+                  "size": "m",
+                  "grow": true
+                },
+                {
+                  "kind": "text",
+                  "bind": "$.note",
+                  "size": "s",
+                  "ink": "muted"
+                }
+              ]
             },
-            {
+            "overflow": {
               "kind": "text",
-              "bind": "$.name",
-              "size": "m",
-              "grow": true
-            },
-            {
-              "kind": "text",
-              "bind": "$.note",
+              "bind": "$.moreText",
               "size": "s",
               "ink": "muted"
             }
-          ]
-        },
-        "overflow": {
-          "kind": "text",
-          "bind": "$.moreText",
-          "size": "s",
-          "ink": "muted"
-        }
+          }
+        ]
       },
       {
-        "kind": "row",
+        "kind": "column",
+        "space": "m",
         "children": [
           {
-            "kind": "text",
-            "bind": "active.title",
-            "size": "s",
-            "weight": "semibold",
-            "grow": true
+            "kind": "row",
+            "children": [
+              {
+                "kind": "text",
+                "bind": "active.title",
+                "size": "s",
+                "ink": "muted",
+                "grow": true
+              },
+              {
+                "kind": "text",
+                "bind": "active.count",
+                "size": "s",
+                "ink": "muted"
+              }
+            ],
+            "space": "m",
+            "align": "center"
           },
           {
-            "kind": "text",
-            "bind": "active.count",
-            "size": "s",
-            "ink": "muted"
-          }
-        ],
-        "space": "m",
-        "align": "center"
-      },
-      {
-        "kind": "list",
-        "of": "active.items",
-        "axis": "column",
-        "space": "m",
-        "limit": 4,
-        "divided": true,
-        "paged": true,
-        "item": {
-          "kind": "row",
-          "space": "m",
-          "align": "center",
-          "children": [
-            {
-              "kind": "column",
-              "fillBind": "$.dot",
-              "shape": "circle",
-              "pad": "s",
-              "children": []
+            "kind": "list",
+            "of": "active.items",
+            "axis": "column",
+            "space": "m",
+            "limit": 4,
+            "divided": true,
+            "paged": true,
+            "item": {
+              "kind": "row",
+              "space": "m",
+              "align": "center",
+              "children": [
+                {
+                  "kind": "column",
+                  "fillBind": "$.dot",
+                  "shape": "circle",
+                  "pad": "s",
+                  "children": []
+                },
+                {
+                  "kind": "text",
+                  "bind": "$.name",
+                  "size": "m",
+                  "grow": true
+                },
+                {
+                  "kind": "text",
+                  "bind": "$.note",
+                  "size": "s",
+                  "ink": "muted"
+                }
+              ]
             },
-            {
+            "overflow": {
               "kind": "text",
-              "bind": "$.name",
-              "size": "m",
-              "grow": true
-            },
-            {
-              "kind": "text",
-              "bind": "$.note",
+              "bind": "$.moreText",
               "size": "s",
               "ink": "muted"
             }
-          ]
-        },
-        "overflow": {
-          "kind": "text",
-          "bind": "$.moreText",
-          "size": "s",
-          "ink": "muted"
-        }
+          }
+        ]
       }
     ]
   },

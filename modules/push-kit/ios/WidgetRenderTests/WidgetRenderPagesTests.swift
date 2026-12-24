@@ -134,7 +134,7 @@ struct WidgetRenderPagesTests {
     #expect(try picture(Area(draw: short, pages: NotificationPages(), type: type)).height < first, "the long names did count")
   }
 
-  @Test("the pager is whole at every text size", arguments: ["paged-vectors", "paged-two-lists", "both"])
+  @Test("the pager is whole at every text size", arguments: ["paged-vectors", "paged-two-lists", "both", "uncounted"])
   func thePagerIsNeverCut(name: String) throws {
     let tree = try draw(document(name))
     for type in DynamicTypeSize.allCases {
@@ -230,6 +230,21 @@ struct WidgetRenderPagesTests {
     #expect(try same(bytes(picture(Area(draw: draw(document("paged-two-lists")), pages: pages)), whole), bytes(first, whole)))
   }
 
+  @Test("a section without a list is its heading and its count, whatever text the count is")
+  func aSectionWithoutAList() throws {
+    func texts(_ draw: WidgetDraw) -> [String] {
+      switch draw {
+      case .text(let text, _, _, _, _, _): return [text]
+      case .slot(_, let child): return texts(child)
+      case .stack(_, _, _, _, let children): return children.flatMap(texts)
+      default: return []
+      }
+    }
+    let tree = try draw(document("uncounted"))
+    #expect(lists(tree).map(\.pages.count) == [3])
+    #expect(texts(tree) == ["Saltati", "15+", "Attivi", "240"])
+  }
+
   @Test("a tap on an arrow turns its own list, and a dimmed one does nothing")
   func aTapTurnsThePage() throws {
     let tree = try draw(document("both"))
@@ -279,14 +294,32 @@ struct WidgetRenderPagesTests {
     }
   }
 
-  /// `both`: the two-list message with nine rows in each list; `paged-vectors`: the hub's.
+  /// `both`: the two-list message with nine rows in each list; `uncounted`: a count that is not a number over the first
+  /// list, and a second section too long to be sent, which is its heading and count alone; `paged-vectors`: the hub's.
   private func document(_ name: String) throws -> Any {
     if name == "paged-vectors" { return try #require((fixture(name) as? [String: Any])?["content"]) }
-    guard name == "both" else { return try fixture(name) }
+    guard name != "paged-two-lists" else { return try fixture(name) }
     var document = try #require(fixture("paged-two-lists") as? [String: Any])
     var data = try #require(document["data"] as? [String: Any])
     var collections = try #require(data["collections"] as? [String: Any])
     collections["skipped.items"] = collections["active.items"]
+    var records = try #require(data["records"] as? [String: [String: Any]])
+    records["skipped"]?["count"] = ["t": "text", "v": name == "uncounted" ? "15+" : "9"]
+    if name == "uncounted" {
+      let rows = try #require(collections.removeValue(forKey: "active.items") as? [Any])
+      collections["skipped.items"] = Array((rows + rows).prefix(15))
+      records["active"]?["count"] = ["t": "text", "v": "240"]
+      var tree = try #require(document["tree"] as? [String: Any])
+      var sections = try #require(tree["children"] as? [[String: Any]])
+      var first = try #require(sections[0]["children"] as? [[String: Any]])
+      // The only list of a message has pages of six rows.
+      first[1]["limit"] = 6
+      sections[0]["children"] = first
+      sections[1]["children"] = [try #require((sections[1]["children"] as? [Any])?.first)]
+      tree["children"] = sections
+      document["tree"] = tree
+    }
+    data["records"] = records
     data["collections"] = collections
     document["data"] = data
     return document
@@ -297,7 +330,7 @@ struct WidgetRenderPagesTests {
     guard let path = ProcessInfo.processInfo.environment["WIDGET_RENDER_OUT"] else { return }
     let directory = URL(fileURLWithPath: path, isDirectory: true)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    for name in ["paged-two-lists", "both", "paged-vectors"] {
+    for name in ["paged-two-lists", "both", "uncounted", "paged-vectors"] {
       let tree = try draw(document(name))
       let list = try #require(lists(tree).last)
       for scheme in [ColorScheme.dark, .light] {
