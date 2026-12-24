@@ -143,6 +143,8 @@ describe('AppFrames kept plugin frame', () => {
   })
 
   it('releases the hidden frame on a memory warning', async () => {
+    // Only a phone sends one; a browser has no such signal.
+    setTestPlatform('ios')
     useKeepAliveStore.setState({ optedIn: ['p1'] })
     await mountHost()
     open(null)
