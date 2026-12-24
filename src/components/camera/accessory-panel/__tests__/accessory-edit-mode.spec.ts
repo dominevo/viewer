@@ -258,6 +258,24 @@ describe('a device without a drawable design keeps the state view mode shows', (
     expect(NEUTRAL).toContain(tileColour(LAMP))
   })
 
+  it('claims no earlier state when the read on entering edit fails', async () => {
+    let fails = false
+    const { toggle } = mount({
+      levels: NO_LAMP_DESIGN,
+      editing: false,
+      rowModels: (input) => {
+        if (fails) throw new Error('hub busy')
+        return answers(() => ({ [LAMP]: heroRow(LAMP) }))(input)
+      },
+    })
+    await measureRowLists(ROW_LIST_PHONE)
+    await screen.findByTestId(`hero-row-${LAMP}`)
+    fails = true
+    toggle()
+    await waitFor(() => expect(stateText(LAMP)).toBe('State unknown'))
+    expect(NEUTRAL).toContain(tileColour(LAMP))
+  })
+
   it('claims no state from before a lost connection', async () => {
     const { disconnect } = mount({ levels: NO_LAMP_DESIGN, rowModels: answers(() => ({ [LAMP]: heroRow(LAMP) })) })
     await waitFor(() => expect(stateText(LAMP)).toBe('On'))

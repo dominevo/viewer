@@ -165,7 +165,8 @@ export function AccessoryDeviceList({
       key={row.device.id}
       row={row}
       data={levels}
-      model={rowModelFor(rowModels.data?.byId, row.device.id)}
+      // The model still held after a failed read is minutes old: the edit row has no live reading beside it, so it claims none.
+      model={rowModels.isError ? null : rowModelFor(rowModels.data?.byId, row.device.id)}
       modelPending={rowModels.isPending}
       customIcon={prefs.byId[row.device.id]?.icon ?? null}
       first={index === 0}
