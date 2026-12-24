@@ -112,10 +112,42 @@ final class ControlChipPaintTests: XCTestCase {
     ControlChipPaint.paint(of: chip, icon: chip.iconKey ?? "circle", busy: busy, enabled: enabled)
   }
 
-  func testAnOnLightIsASolidWarningDiscWithTheBaseIcon() {
+  func testEverythingOnOrOpenIsTheAccent() {
+    for (family, state) in [("light", "on"), ("switch", "on"), ("fan", "on"), ("media", "on"), ("cover", "open")] {
+      let lit = paint(chip(family: family, state: state))
+      XCTAssertEqual(lit.fill, .solid, family)
+      XCTAssertEqual(lit.tone, .primary, family)
+    }
+  }
+
+  func testAClimateChipPaintsItsMode() {
+    for (state, tone) in [("heat", GlyphTone.heat), ("cool", .info), ("auto", .primary), ("dry", .primary)] {
+      for family in ["climate", "water-heater"] {
+        let running = paint(chip(family: family, state: state, icon: "thermometer"))
+        XCTAssertEqual(running.fill, .solid, "\(family) \(state)")
+        XCTAssertEqual(running.tone, tone, "\(family) \(state)")
+      }
+    }
+    XCTAssertEqual(paint(chip(family: "climate", state: "off", icon: "thermometer")).tone, .muted)
+  }
+
+  func testAStateThatIsNotKnownStaysNeutral() {
+    for family in ["light", "climate", "cover", "switch"] {
+      XCTAssertEqual(paint(chip(family: family, state: nil)).tone, .muted, family)
+      XCTAssertEqual(paint(chip(family: family, state: "unknown")).tone, .muted, family)
+    }
+  }
+
+  func testALockKeepsItsVerdict() {
+    XCTAssertEqual(paint(chip(family: "lock", state: "locked", icon: "lock")).tone, .success)
+    XCTAssertEqual(paint(chip(family: "lock", state: "unlocked", icon: "lock")).tone, .danger)
+    XCTAssertEqual(paint(chip(family: "alarm", state: "armed", icon: "shield")).tone, .success)
+  }
+
+  func testAnOnLightIsASolidAccentDiscWithTheBaseIcon() {
     let on = paint(chip(state: "on"))
     XCTAssertEqual(on.fill, .solid)
-    XCTAssertEqual(on.tone, .warning)
+    XCTAssertEqual(on.tone, .primary)
     XCTAssertEqual(on.icon, "lightbulb")
     XCTAssertTrue(on.tappable)
   }

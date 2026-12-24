@@ -21,20 +21,49 @@ final class PaletteCategoryTests: XCTestCase {
   }
 
   func testRoleMapping() {
-    XCTAssertEqual(ControlCategory.light.role(state: "on"), .warning)
+    XCTAssertEqual(ControlCategory.light.role(state: "on"), .primary)
     XCTAssertEqual(ControlCategory.lock.role(state: "locked"), .success)
     XCTAssertEqual(ControlCategory.lock.role(state: "unlocked"), .danger)
     XCTAssertEqual(ControlCategory.lock.role(state: "open"), .danger)
     XCTAssertEqual(ControlCategory.lock.role(state: nil), .info, "an unknown state is neither secured nor exposed")
     XCTAssertEqual(ControlCategory.lock.role(state: "unknown"), .info)
     for state in ["open", "closed", "partial", nil] {
-      XCTAssertEqual(ControlCategory.cover.role(state: state), .info, "a blind is never a verdict: \(state ?? "nil")")
+      XCTAssertEqual(ControlCategory.cover.role(state: state), .primary, "a blind is never a verdict: \(state ?? "nil")")
     }
     XCTAssertEqual(ControlCategory.sensor.role(state: "active"), .info)
-    XCTAssertEqual(ControlCategory.plug.role(state: "off"), .info)
+    XCTAssertEqual(ControlCategory.plug.role(state: "on"), .primary)
     XCTAssertEqual(ControlCategory.climate.role(state: "on"), .primary)
     XCTAssertEqual(ControlCategory.camera.role(state: nil), .live)
     XCTAssertEqual(ControlCategory.other.role(state: "on"), .primary)
+  }
+
+  func testAClimateDeviceTakesTheColourOfItsModeAndAutoIsTheAccent() {
+    for family in ["climate", "water-heater"] {
+      let category = ControlCategory.of(family)
+      for state in ["heat", "heating"] { XCTAssertEqual(category.role(state: state), .heat, state) }
+      for state in ["cool", "cooling"] { XCTAssertEqual(category.role(state: state), .info, state) }
+      for state in ["auto", "heat_cool", "fan_only", "dry", "eco", "heat_pump", "on", nil] {
+        XCTAssertEqual(category.role(state: state), .primary, state ?? "nil")
+      }
+    }
+  }
+
+  func testAClimateDeviceIsLitInEveryRunningMode() {
+    for state in ["heat", "cool", "auto", "heat_cool", "fan_only", "dry", "eco", "electric", "on"] {
+      XCTAssertTrue(ControlCategory.climate.isLit(state: state), state)
+    }
+    for state in ["off", "idle", "unknown", "offline", "", nil] {
+      XCTAssertFalse(ControlCategory.climate.isLit(state: state), state ?? "nil")
+    }
+  }
+
+  /// The widget editor stores its yellow choice as the category `light` (`WIDGET_COLOR_CHOICES`): a colour a person picked,
+  /// not a device that is on.
+  func testAWidgetKeepsTheYellowAPersonPicked() {
+    XCTAssertEqual(WidgetStyle(category: "light").paletteRole(state: "on"), .warning)
+    XCTAssertEqual(WidgetStyle(category: "light").paletteRole(state: nil), .warning)
+    XCTAssertEqual(WidgetStyle(category: "climate").paletteRole(state: "heat"), .heat)
+    XCTAssertEqual(WidgetStyle(colorRole: "sensor").paletteRole(state: nil), .info)
   }
 
   func testRoleResolvesToThePaletteToken() {

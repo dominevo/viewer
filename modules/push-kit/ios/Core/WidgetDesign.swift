@@ -301,7 +301,11 @@ public struct WidgetStyle: Codable, Equatable, Hashable, Sendable {
   public func paletteRole(state: String?) -> PaletteRole {
     if let colorRole, let named = PaletteRole.named(colorRole) { return named }
     if let entry = entryCategory { return entry.role(state: state) }
-    if let category { return ControlCategory.of(category).role(state: state) }
+    if let category {
+      let known = ControlCategory.of(category)
+      // The editor stores its yellow choice as this category: a colour a person picked, not a device that is on.
+      return known == .light ? .warning : known.role(state: state)
+    }
     return .primary
   }
 

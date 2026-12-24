@@ -111,8 +111,9 @@ describe('palette roles', () => {
     expect(palette.includes('case "sensor", "sensor-binary", "sensor-measurement": return .sensor')).toBe(true)
     expect(palette.includes('case "lock", "gate", "garage", "alarm": return .lock')).toBe(true)
     expect(palette.includes('case "light": return .light')).toBe(true)
-    expect(palette.includes('case .sensor, .plug, .cover: return .info')).toBe(true)
-    expect(palette.includes('case .light: return .warning')).toBe(true)
+    expect(palette.includes('case .sensor: return .info')).toBe(true)
+    // The yellow choice is a colour a person picked: it stays yellow although a light that is on is the accent (planning#1422).
+    expect(design.includes('return known == .light ? .warning : known.role(state: state)')).toBe(true)
   })
 })
 

@@ -154,12 +154,12 @@ final class WatchHomeLayoutTests: XCTestCase {
         ref: .device(1), authority: 1, kind: kind, name: "n", stateText: "", value: nil, tone: tone, guarded: false,
         primary: nil, primaryGated: false)
     }
-    XCTAssertEqual(WatchTilePalette.role(of: tile("light", .primary)), .warning)
+    XCTAssertEqual(WatchTilePalette.role(of: tile("light", .primary)), .primary)
     XCTAssertEqual(WatchTilePalette.role(of: tile("lock", .success)), .success)
     XCTAssertEqual(WatchTilePalette.role(of: tile("lock", .warning)), .danger)
-    XCTAssertEqual(WatchTilePalette.role(of: tile("cover", .danger)), .info, "an open blind is not an alarm")
-    XCTAssertEqual(WatchTilePalette.role(of: tile("cover", .success)), .info)
-    XCTAssertEqual(WatchTilePalette.role(of: tile("switch", .muted)), .info)
+    XCTAssertEqual(WatchTilePalette.role(of: tile("cover", .danger)), .primary, "an open blind is not an alarm")
+    XCTAssertEqual(WatchTilePalette.role(of: tile("cover", .success)), .primary)
+    XCTAssertEqual(WatchTilePalette.role(of: tile("switch", .muted)), .primary)
     XCTAssertEqual(WatchTilePalette.role(of: tile("camera", .muted)), .live)
     XCTAssertEqual(WatchTilePalette.role(of: tile("climate", .info)), .primary)
   }

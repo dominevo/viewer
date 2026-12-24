@@ -85,17 +85,28 @@ public enum ControlCategory: Equatable {
   /// States of a lock-like device that read as secured; every other known state reads as exposed.
   static let securedStates: Set<String> = ["locked", "closed", "armed"]
 
-  /// The colour role: lights warn, locks are success while secured and danger when unlocked or open, sensors and plugs are
-  /// info, climate is the accent, cameras are live. A lock-like device whose state is unknown (none, "unknown" or "offline") reads as
-  /// neither secured nor exposed: it takes the neutral info role.
+  /// The modes of a climate device or water heater that say what it does: these alone have a colour of their own.
+  static let heatingStates: Set<String> = ["heat", "heating"]
+  static let coolingStates: Set<String> = ["cool", "cooling"]
+  /// What a climate device or water heater reads when it is not running. Its other states are modes, and the hub's list of
+  /// them is open (a water heater names its own), so running is "none of these".
+  static let climateRestStates: Set<String> = ["", GlyphRule.offState, "idle", GlyphRule.unknownState, GlyphRule.offlineState]
+
+  /// The colour role (planning#1422): whatever is simply on or open is the accent. Only a device with several modes keeps the
+  /// colour of its mode: heating is heat, cooling is info, and auto or any other mode is the accent. Locks are success while
+  /// secured and danger when unlocked or open, sensors are info, cameras are live. A lock-like device whose state is unknown
+  /// (none, "unknown" or "offline") reads as neither secured nor exposed: it takes the neutral info role.
   public func role(state: String?) -> PaletteRole {
     switch self {
-    case .light: return .warning
+    case .light, .plug, .cover, .other: return .primary
+    case .climate:
+      guard let state else { return .primary }
+      if ControlCategory.heatingStates.contains(state) { return .heat }
+      return ControlCategory.coolingStates.contains(state) ? .info : .primary
     case .lock:
       guard let state, state != GlyphRule.unknownState, state != GlyphRule.offlineState else { return .info }
       return ControlCategory.securedStates.contains(state) ? .success : .danger
-    case .sensor, .plug, .cover: return .info
-    case .climate, .other: return .primary
+    case .sensor: return .info
     case .camera: return .live
     }
   }
@@ -105,10 +116,12 @@ public enum ControlCategory: Equatable {
   static let coverLitStates: Set<String> = ["open", "opening", "partial", "partially-open"]
 
   /// Whether the tile is lit in the category colour. A lock-like device is lit in either known state (its colour
-  /// already says secured or exposed); a cover is lit while open or partly open; everything else is lit while engaged.
+  /// already says secured or exposed); a cover is lit while open or partly open; a climate device in any running mode;
+  /// everything else is lit while engaged.
   public func isLit(state: String?) -> Bool {
     if self == .lock, let state { return ControlGlyph.isActive(state: state) || ControlCategory.securedStates.contains(state) }
     if self == .cover { return state.map(ControlCategory.coverLitStates.contains) ?? false }
+    if self == .climate { return state.map { !ControlCategory.climateRestStates.contains($0) } ?? false }
     return ControlGlyph.isActive(state: state)
   }
 

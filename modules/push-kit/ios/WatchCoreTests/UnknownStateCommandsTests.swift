@@ -104,6 +104,8 @@ final class UnknownStateCommandsTests: XCTestCase {
     XCTAssertEqual(ControlCategory.lock.role(state: "offline"), .info)
     XCTAssertEqual(WatchTilePalette.role(of: tile("lock", state: "", tone: .muted, secondary: [])), .success, "a hub that sent no state keeps the tone reading")
     XCTAssertEqual(WatchTilePalette.role(of: tile("lock", state: "locked", tone: .success, secondary: [])), .success)
+    XCTAssertEqual(WatchTilePalette.role(of: tile("climate", state: "heat", tone: .heat, secondary: [])), .heat)
+    XCTAssertEqual(WatchTilePalette.role(of: tile("climate", state: "auto", tone: .primary, secondary: [])), .primary)
     XCTAssertEqual(WatchTilePalette.role(of: tile("lock", state: "unlocked", tone: .danger, secondary: [])), .danger)
   }
 }
