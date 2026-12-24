@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.220',
+    date: '2026-12-24',
+    notes: {
+      en: [
+        'Devices that are on or open are always amber, also in the light theme.',
+        'Heating has its own orange-red; cooling stays blue.',
+        'Notification controls use the same colours as the app.',
+      ],
+      it: [
+        'I dispositivi accesi o aperti sono sempre ambra, anche nel tema chiaro.',
+        'Il riscaldamento ha il suo rosso-arancio; il raffrescamento resta blu.',
+        'I comandi nelle notifiche usano gli stessi colori dell\'app.',
+      ],
+    },
+  },
+  {
     version: '0.1.219',
     date: '2026-12-24',
     notes: {
