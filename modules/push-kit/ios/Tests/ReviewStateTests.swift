@@ -148,9 +148,26 @@ final class ReviewStateTests: XCTestCase {
 
 final class ReviewTextTests: XCTestCase {
   func testTheSummaryHasTheClassAndTheScore() {
-    XCTAssertEqual(ReviewText.summary(of: ReviewFixtures.box("b1"), preferredLanguages: ["en"]), "person 87%")
+    XCTAssertEqual(ReviewText.summary(of: ReviewFixtures.box("b1"), preferredLanguages: ["en"]), "Person 87%")
     let unscored = ReviewBox(id: "x", className: "dog", bbox: ReviewBBox(x: 0, y: 0, w: 1, h: 1), answers: [])
-    XCTAssertEqual(ReviewText.summary(of: unscored, preferredLanguages: ["en"]), "dog")
+    XCTAssertEqual(ReviewText.summary(of: unscored, preferredLanguages: ["en"]), "Dog")
+  }
+
+  func testAKnownClassIsSaidInTheReadersLanguageAndAnyOtherLabelAsReceived() {
+    func name(_ className: String, _ label: String? = nil, _ language: String = "it") -> String {
+      let box = ReviewBox(id: "x", className: className, label: label, score: 0.71, bbox: ReviewBBox(x: 0, y: 0, w: 1, h: 1), answers: [])
+      return ReviewText.name(of: box, preferredLanguages: [language])
+    }
+    XCTAssertEqual(name("dog"), "Cane")
+    XCTAssertEqual(name("dog", nil, "en"), "Dog")
+    XCTAssertEqual(name("dog", "Dog"), "Cane", "the class itself, written with a capital")
+    XCTAssertEqual(name("animal", "dog"), "Cane", "the finer class is a class too")
+    XCTAssertEqual(name("person", "Alice"), "Alice")
+    XCTAssertEqual(name("person", "Bear"), "Bear", "a name that happens to be a class is a name")
+    XCTAssertEqual(name("hovercraft"), "hovercraft")
+    let dog = ReviewBox(id: "x", className: "dog", score: 0.71, bbox: ReviewBBox(x: 0, y: 0, w: 1, h: 1), answers: [])
+    XCTAssertEqual(ReviewText.summary(of: dog, preferredLanguages: ["it"]), "Cane 71%")
+    XCTAssertEqual(ReviewText.accessibilityLabel(of: dog, answered: nil, preferredLanguages: ["it"]), "Cane, 71 per cento")
   }
 
   func testTheSendButtonCountsMoreThanOneAnswer() {
@@ -166,10 +183,10 @@ final class ReviewTextTests: XCTestCase {
 
   func testBoxesAreNamedForVoiceOver() {
     let box = ReviewFixtures.box("b1")
-    XCTAssertEqual(ReviewText.accessibilityLabel(of: box, answered: nil, preferredLanguages: ["en"]), "person, 87 percent")
+    XCTAssertEqual(ReviewText.accessibilityLabel(of: box, answered: nil, preferredLanguages: ["en"]), "Person, 87 percent")
     XCTAssertEqual(
       ReviewText.accessibilityLabel(of: box, answered: ReviewAnswered(answerID: "correct", text: "Correct"), preferredLanguages: ["en"]),
-      "person, answered: Correct")
+      "Person, answered: Correct")
   }
 
   func testAnAnswerTheSetDoesNotListIsDrawnByItsTextNeverItsId() {

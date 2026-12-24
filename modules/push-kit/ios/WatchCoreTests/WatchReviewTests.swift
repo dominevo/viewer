@@ -227,6 +227,7 @@ final class WatchReviewTests: XCTestCase {
     XCTAssertEqual(WatchReviewText.name(of: box("b", "person"), preferredLanguages: italian), "Persona")
     XCTAssertEqual(WatchReviewText.name(of: box("b", "person"), preferredLanguages: ["en"]), "Person")
     XCTAssertEqual(WatchReviewText.name(of: box("b", "person", label: "Alice"), preferredLanguages: italian), "Alice")
+    XCTAssertEqual(WatchReviewText.name(of: box("b", "animal", label: "dog"), preferredLanguages: italian), "Cane", "as on the phone")
     XCTAssertEqual(WatchReviewText.name(of: box("b", "hovercraft"), preferredLanguages: italian), "hovercraft")
     let subject = box("b", "person")
     func answer(_ id: String) -> String { WatchReviewText.answer(id, of: subject, preferredLanguages: italian) }

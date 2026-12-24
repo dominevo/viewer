@@ -207,7 +207,7 @@ final class ControlGridView: UIView {
 
   /// A short line under the cells (a refusal); nil clears it.
   func setMessage(_ text: String?) {
-    messageLabel.text = text.map { "  " + $0 }
+    messageLabel.text = text
     messageLabel.isHidden = text == nil
     invalidateIntrinsicContentSize()
     setNeedsLayout()
@@ -261,10 +261,10 @@ final class ControlGridView: UIView {
     let frames = ControlGrid.cellFrames(
       rowHeights: measuredRowHeights(width: bounds.width), count: cells.count, width: Double(bounds.width))
     for (cell, frame) in zip(cells, frames) { cell.frame = CGRect(frame) }
-    // Alone (no cells) the line keeps the grid's own vertical padding.
-    let top = cells.isEmpty ? CGFloat(ControlGrid.verticalPadding) : gridHeight(width: bounds.width)
+    let top = CGFloat(ControlGrid.messageTop(gridHeight: Double(gridHeight(width: bounds.width))))
     messageLabel.frame = CGRect(
-      x: CGFloat(ControlGrid.horizontalPadding) - 4, y: top, width: bounds.width, height: CGFloat(ControlGrid.messageLineHeight))
+      x: CGFloat(PanelMargins.side), y: top,
+      width: CGFloat(ControlGrid.cellWidth(width: Double(bounds.width), columns: 1)), height: CGFloat(ControlGrid.messageLineHeight))
   }
 
   /// Height for the proposed width: the stack and the extension's own sizing both ask here.
@@ -278,5 +278,24 @@ final class ControlGridView: UIView {
   override var intrinsicContentSize: CGSize {
     let width = bounds.width > 0 ? bounds.width : UIScreen.main.bounds.width
     return CGSize(width: UIView.noIntrinsicMetric, height: gridHeight(width: width) + messageHeight)
+  }
+}
+
+/// The neutral block that holds the device controls' place, inside the margins their cells will have.
+final class GridPlaceholderView: UIView {
+  private let block = UIView()
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    block.backgroundColor = GridCellStyle.placeholderFill
+    block.layer.cornerRadius = GridCellStyle.cornerRadius
+    addSubview(block)
+  }
+
+  required init?(coder: NSCoder) { fatalError("not used") }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    block.frame = CGRect(ControlGrid.blockFrame(width: Double(bounds.width), height: Double(bounds.height)))
   }
 }

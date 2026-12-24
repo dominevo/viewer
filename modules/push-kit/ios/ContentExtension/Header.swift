@@ -44,7 +44,7 @@ final class HeaderView: UIStackView {
     alignment = .center
     spacing = 12
     isLayoutMarginsRelativeArrangement = true
-    layoutMargins = UIEdgeInsets(top: 8, left: 12, bottom: 8, right: 12)
+    layoutMargins = UIEdgeInsets(top: 8, left: CGFloat(PanelMargins.side), bottom: 8, right: CGFloat(PanelMargins.side))
     addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
   }
 

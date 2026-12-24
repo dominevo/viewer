@@ -71,9 +71,6 @@ public struct ReviewBox: Equatable {
     self.answered = answered
   }
 
-  /// What the box is called on screen: the hub's label when it sent one, else the class.
-  public var title: String { label ?? className }
-
   /// The wording of an answer of this box, when the box lists it.
   public func text(ofAnswer answerID: String) -> String? { answers.first { $0.id == answerID }?.text }
 }

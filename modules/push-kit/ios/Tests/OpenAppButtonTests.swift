@@ -78,10 +78,10 @@ struct ControlsMessageTests {
     #expect(empty.isHidden, "nothing was ever there")
   }
 
-  @Test func aLoneLineKeepsThePaddingAndALineUnderCellsDoesNot() {
+  @Test func aLineKeepsTheMarginUnderItAloneOrUnderCells() {
     #expect(ControlGrid.messageHeight(shown: false, hasCells: true) == 0)
-    #expect(ControlGrid.messageHeight(shown: true, hasCells: true) == 18)
-    #expect(ControlGrid.messageHeight(shown: true, hasCells: false) == 26)
+    #expect(ControlGrid.messageHeight(shown: true, hasCells: true) == 4 + 18, "under the cells' own margin, moved below the line")
+    #expect(ControlGrid.messageHeight(shown: true, hasCells: false) == 4 + 18 + 6)
   }
 }
 

@@ -46,7 +46,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   /// The mute durations are open; it survives every redraw of the button list (`applyButtons`).
   private var choosingMute = false
   /// Holds the chips row's space (a neutral block) from expand until the linked devices answer.
-  private let controlsPlaceholder = UIView()
+  private let controlsPlaceholder = GridPlaceholderView()
   private var controlsPlaceholderHeight: NSLayoutConstraint?
   /// The push carries media (tiles or a still): the pane's space is held from expand until it resolves.
   private var mediaExpected = false
@@ -151,8 +151,6 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     }
 
     controlsPlaceholder.translatesAutoresizingMaskIntoConstraints = false
-    controlsPlaceholder.backgroundColor = .secondarySystemFill
-    controlsPlaceholder.layer.cornerRadius = 12
     controlsPlaceholder.isHidden = true
     controlsPlaceholderHeight = controlsPlaceholder.heightAnchor.constraint(equalToConstant: 0)
     controlsPlaceholderHeight?.isActive = true

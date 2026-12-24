@@ -140,9 +140,9 @@ public enum ReviewPanelLayout {
   /// One list of frames per block, in the order of its parts, and the height of the whole panel.
   public static func place(_ blocks: [Block], width: Double) -> (frames: [[ReviewRect]], height: Double) {
     let inner = innerWidth(width)
-    let left = ControlGrid.horizontalPadding
+    let left = PanelMargins.side
     var frames: [[ReviewRect]] = []
-    var bottom = ControlGrid.verticalPadding
+    var bottom = PanelMargins.top
     for block in blocks {
       let top = frames.isEmpty ? bottom : bottom + blockGap
       let placed: [ReviewRect]
@@ -157,7 +157,7 @@ public enum ReviewPanelLayout {
       frames.append(placed)
       bottom = placed.map { $0.y + $0.height }.max() ?? bottom
     }
-    return (frames, frames.isEmpty ? 0 : bottom + ControlGrid.verticalPadding)
+    return (frames, frames.isEmpty ? 0 : bottom + PanelMargins.belowLastRow)
   }
 
   private static func flow(_ sizes: [Size], left: Double, top: Double, width: Double) -> [ReviewRect] {
@@ -182,13 +182,11 @@ public enum ReviewPanelLayout {
 
   /// The usual panel: a row of objects, two rows of answers, Send. Held from the start, so it does not grow under the eye.
   public static func reservedHeight(rowHeight: Double, tapHeight: Double) -> Double {
-    rowHeight + 3 * tapHeight + ControlGrid.rowGap + 2 * blockGap + 2 * ControlGrid.verticalPadding
+    rowHeight + 3 * tapHeight + ControlGrid.rowGap + 2 * blockGap + PanelMargins.vertical
   }
 
   /// The placeholder block, inside the same margins the panel will have.
   public static func reservedFrame(width: Double, rowHeight: Double, tapHeight: Double) -> ReviewRect {
-    ReviewRect(
-      x: ControlGrid.horizontalPadding, y: ControlGrid.verticalPadding, width: innerWidth(width),
-      height: reservedHeight(rowHeight: rowHeight, tapHeight: tapHeight) - 2 * ControlGrid.verticalPadding)
+    ControlGrid.blockFrame(width: width, height: reservedHeight(rowHeight: rowHeight, tapHeight: tapHeight))
   }
 }

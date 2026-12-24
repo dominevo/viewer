@@ -145,11 +145,10 @@ public enum MediaHandOver {
 public enum MediaStripMetrics {
   public static let tileWidth: Double = 84
   public static let spacing: Double = 8
-  public static let margin: Double = 12
 
   public static func contentWidth(tiles: Int) -> Double {
     guard tiles > 0 else { return 0 }
-    return Double(tiles) * tileWidth + Double(tiles - 1) * spacing + 2 * margin
+    return Double(tiles) * tileWidth + Double(tiles - 1) * spacing + 2 * PanelMargins.side
   }
 }
 

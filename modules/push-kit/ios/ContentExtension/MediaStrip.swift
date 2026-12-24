@@ -25,7 +25,7 @@ final class MediaStrip: UIScrollView {
     row.axis = .horizontal
     row.spacing = CGFloat(MediaStripMetrics.spacing)
     row.isLayoutMarginsRelativeArrangement = true
-    row.layoutMargins = UIEdgeInsets(top: 4, left: CGFloat(MediaStripMetrics.margin), bottom: 4, right: CGFloat(MediaStripMetrics.margin))
+    row.layoutMargins = UIEdgeInsets(top: 4, left: CGFloat(PanelMargins.side), bottom: 4, right: CGFloat(PanelMargins.side))
     row.translatesAutoresizingMaskIntoConstraints = false
     addSubview(row)
     NSLayoutConstraint.activate([

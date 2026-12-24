@@ -70,7 +70,7 @@ final class ReviewCellsTests: XCTestCase {
     let cells = state().cells(preferredLanguages: ["en"])
     XCTAssertEqual(cells.map(\.id), ["b1", "b2"])
     XCTAssertEqual(cells.map(\.isSelected), [false, true])
-    XCTAssertEqual(cells[0].title, "person 87%")
+    XCTAssertEqual(cells[0].title, "Person 87%")
     XCTAssertNil(cells[0].detail)
   }
 
@@ -200,7 +200,7 @@ final class ReviewPanelLayoutTests: XCTestCase {
     for frame in all {
       XCTAssertGreaterThanOrEqual(frame.x, left)
       XCTAssertLessThanOrEqual(frame.x + frame.width, right + 0.001)
-      XCTAssertLessThanOrEqual(frame.y + frame.height, placed.height - ControlGrid.verticalPadding + 0.001)
+      XCTAssertLessThanOrEqual(frame.y + frame.height, placed.height - PanelMargins.belowLastRow + 0.001)
     }
     for (index, first) in all.enumerated() {
       for second in all[(index + 1)...] {
@@ -212,6 +212,46 @@ final class ReviewPanelLayoutTests: XCTestCase {
     let send = placed.frames[3][0]
     XCTAssertEqual(send.x, left)
     XCTAssertEqual(send.x + send.width, right, accuracy: 0.001)
+  }
+
+  func testTheStripTheCellsTheAnswersAndSendShareTheirEdges() {
+    XCTAssertEqual(MediaStripMetrics.contentWidth(tiles: 1) - MediaStripMetrics.tileWidth, 2 * PanelMargins.side, "the strip's own")
+    let chip = ReviewPanelLayout.Size(width: 900, height: 44)
+    for count in [1, 2] {
+      let placed = ReviewPanelLayout.place(
+        [.cells(heights: Array(repeating: 40, count: count), minimum: 64), .chips([chip]), .line(height: 44)], width: width)
+      for block in placed.frames + [grid(2), [ReviewPanelLayout.reservedFrame(width: width, rowHeight: 64, tapHeight: 44)]] {
+        XCTAssertEqual(block.first?.x, PanelMargins.side)
+        XCTAssertEqual(block.last.map { $0.x + $0.width } ?? 0, width - PanelMargins.side, accuracy: 0.001)
+      }
+    }
+  }
+
+  func testTheLineUnderTheDevicesKeepsTheSameMarginUnderIt() {
+    for count in [0, 3] {
+      let grid = ControlGrid.height(count: count, width: 390)
+      let top = ControlGrid.messageTop(gridHeight: grid)
+      let whole = grid + ControlGrid.messageHeight(shown: true, hasCells: count > 0)
+      XCTAssertEqual(whole - top - ControlGrid.messageLineHeight, PanelMargins.belowLastRow, accuracy: 0.001)
+      XCTAssertEqual(top - max(0, grid - PanelMargins.belowLastRow), PanelMargins.top, accuracy: 0.001)
+    }
+  }
+
+  /// What is left under the last row on the card, the sizing's own room included.
+  func testUnderBothPanelsThereIsTheSideMargin() {
+    func room(_ height: Double, _ last: ReviewRect) -> Double {
+      ContentSizing.totalHeight(states: [.loaded(height)], waited: 0) - (last.y + last.height)
+    }
+    for count in [1, 2, 3] {
+      let rows = Array(repeating: 64.0, count: (count + 1) / 2)
+      let cells = ControlGrid.cellFrames(rowHeights: rows, count: count, width: width)
+      XCTAssertEqual(room(ControlGrid.height(rowHeights: rows), cells[count - 1]), PanelMargins.side, accuracy: 0.001)
+      XCTAssertEqual(ControlGrid.height(rowHeights: rows), ControlGrid.height(count: count, width: width))
+    }
+    let review = ReviewPanelLayout.place([.cells(heights: [40, 40], minimum: 64), .line(height: 44)], width: width)
+    XCTAssertEqual(room(review.height, review.frames[1][0]), PanelMargins.side, accuracy: 0.001)
+    let held = ReviewPanelLayout.reservedFrame(width: width, rowHeight: 64, tapHeight: 44)
+    XCTAssertEqual(room(ReviewPanelLayout.reservedHeight(rowHeight: 64, tapHeight: 44), held), PanelMargins.side, accuracy: 0.001)
   }
 
   func testTheSpaceHeldWhileLoadingIsThatOfAUsualPanel() {
@@ -249,6 +289,16 @@ final class ReviewPanelWiringTests: XCTestCase {
   func testTheGridAndTheReviewPanelTakeTheirPlaceFromTheSameRule() throws {
     XCTAssertTrue(try code("ContentExtension/ControlGridView.swift").contains("ControlGrid.cellFrames("))
     XCTAssertTrue(try code("ContentExtension/ReviewPanelView.swift").contains("ReviewPanelLayout.place("))
+  }
+
+  func testNoViewBringsAnEdgeOfItsOwn() throws {
+    for file in ["ContentExtension/MediaStrip.swift", "ContentExtension/Header.swift"] {
+      let code = try code(file)
+      XCTAssertTrue(code.contains("left: CGFloat(PanelMargins.side)") && code.contains("right: CGFloat(PanelMargins.side)"), file)
+    }
+    XCTAssertTrue(try code("ContentExtension/ControlGridView.swift").contains("ControlGrid.blockFrame("))
+    XCTAssertTrue(try code("ContentExtension/ControlGridView.swift").contains("x: CGFloat(PanelMargins.side), y: top"))
+    XCTAssertTrue(try code(controller).contains("controlsPlaceholder = GridPlaceholderView()"))
   }
 
   /// A button of the list and the panel's Send end the notification through one function, by the same rule.

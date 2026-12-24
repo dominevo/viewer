@@ -23,16 +23,9 @@ public enum WatchReviewText {
     NativeText.text("watch.review.\(key)", values, preferredLanguages: languages)
   }
 
-  /// A class in the reader's language; one the app has no word for keeps the hub's.
-  private static func className(_ raw: String, _ languages: [String]) -> String {
-    let key = "eventKind.\(raw)"
-    let found = NativeText.text(key, preferredLanguages: languages)
-    return found == key ? raw : found
-  }
-
-  /// "Person", or the hub's label (a name, a plate) as received.
+  /// The object's name, as the phone says it.
   public static func name(of box: ReviewBox, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
-    box.label ?? className(box.className, preferredLanguages)
+    ReviewText.name(of: box, preferredLanguages: preferredLanguages)
   }
 
   public static func score(of box: ReviewBox) -> String? { ReviewText.percent(box.score).map { "\($0)%" } }
@@ -51,13 +44,13 @@ public enum WatchReviewText {
     case "correct": return own("correct", languages)
     case "wrong": return own("nothingThere", languages)
     case "box-off": return own("boxOff", languages)
-    default: return WatchReview.objectClass(of: id).map { own("itIs", languages, ["name": className($0, languages)]) }
+    default: return WatchReview.objectClass(of: id).map { own("itIs", languages, ["name": ReviewText.className($0, preferredLanguages: languages)]) }
     }
   }
 
   /// The object an "it is something else" answer names, for the list of objects.
   public static func object(_ answerID: String, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
-    WatchReview.objectClass(of: answerID).map { className($0, preferredLanguages) } ?? answerID
+    WatchReview.objectClass(of: answerID).map { ReviewText.className($0, preferredLanguages: preferredLanguages) } ?? answerID
   }
 
   public static func title(of option: WatchReview.Option, box: ReviewBox, preferredLanguages: [String] = Locale.preferredLanguages)

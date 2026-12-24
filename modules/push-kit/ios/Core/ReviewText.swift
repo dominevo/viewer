@@ -11,10 +11,27 @@ public enum ReviewText {
 
   public static func percent(_ score: Double?) -> String? { score.map { String(Int(($0 * 100).rounded())) } }
 
+  /// "Person" for a class the app has a word for, whether it came as the class or as the finer label ("dog" of an animal);
+  /// any other label (a name, a plate) as the hub sent it.
+  public static func name(of box: ReviewBox, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    guard let label = box.label, label.lowercased() != box.className.lowercased() else {
+      return className(box.className, preferredLanguages: preferredLanguages)
+    }
+    return className(label, preferredLanguages: preferredLanguages)
+  }
+
+  /// A class in the reader's language; one the app has no word for as received. Classes are lower case: "Bear" is a name.
+  public static func className(_ raw: String, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    let key = "eventKind.\(raw)"
+    let found = NativeText.text(key, preferredLanguages: preferredLanguages)
+    return found == key ? raw : found
+  }
+
   /// "Person 87%", or the name alone when the box has no score.
   public static func summary(of box: ReviewBox, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
-    guard let score = percent(box.score) else { return box.title }
-    return NativeText.text("review.summary", ["name": box.title, "score": score], preferredLanguages: preferredLanguages)
+    let name = name(of: box, preferredLanguages: preferredLanguages)
+    guard let score = percent(box.score) else { return name }
+    return NativeText.text("review.summary", ["name": name, "score": score], preferredLanguages: preferredLanguages)
   }
 
   /// "Send" for one answer, "Send 2 answers" for more.
@@ -33,14 +50,15 @@ public enum ReviewText {
   public static func accessibilityLabel(
     of box: ReviewBox, answered: ReviewAnswered?, preferredLanguages: [String] = Locale.preferredLanguages
   ) -> String {
+    let name = name(of: box, preferredLanguages: preferredLanguages)
     if let answered {
       return NativeText.text(
-        "review.boxAnswered", ["name": box.title, "answer": answered.text ?? text(.already, preferredLanguages: preferredLanguages)], preferredLanguages: preferredLanguages)
+        "review.boxAnswered", ["name": name, "answer": answered.text ?? text(.already, preferredLanguages: preferredLanguages)], preferredLanguages: preferredLanguages)
     }
     guard let score = percent(box.score) else {
-      return NativeText.text("review.boxPlain", ["name": box.title], preferredLanguages: preferredLanguages)
+      return NativeText.text("review.boxPlain", ["name": name], preferredLanguages: preferredLanguages)
     }
-    return NativeText.text("review.box", ["name": box.title, "score": score], preferredLanguages: preferredLanguages)
+    return NativeText.text("review.box", ["name": name, "score": score], preferredLanguages: preferredLanguages)
   }
 
   /// The line under a box that was sent: the hub's refusal text as received, else our own word for the status.
