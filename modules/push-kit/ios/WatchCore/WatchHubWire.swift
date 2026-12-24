@@ -178,15 +178,16 @@ public enum WatchBearerVerdict: Equatable {
   /// Any other 401 (`expired`, `revoked`, `scope`, `invalid`, unknown): the watch must be paired again. There is no
   /// refresh-and-retry: the refresh authenticates with the same token and would be refused the same way.
   case unpaired
-  /// A 401 with no stated reason on the controls plane: retry once with the freshest held token, then give up on the
+  /// Any 401 on the controls plane, whatever reason it states: retry once with the freshest held token, then give up on the
   /// call. The watch stays paired; unpairing is the live plane's decision.
   case rejected
   /// Anything else (403 scope, 404, 410, 429, 503, 5xx): not a credential matter.
   case other
 }
 
-/// Which hub plane a Bearer call goes to: the live data plane states its refusal reason in `X-Live-Refusal`, the
-/// controls plane (tRPC) does not.
+/// Whether a refused Bearer call may end the pairing. `live` is the live data plane, whose stated reason (`X-Live-Refusal`)
+/// decides it. `controls` is every call whose 401 speaks of that call alone: tRPC, which states no reason, and the
+/// detection review's data-plane routes, which do (`scope`).
 public enum WatchBearerPlane: Equatable {
   case live
   case controls
@@ -451,8 +452,8 @@ public enum WatchHubWire {
   ) -> WatchBearerVerdict {
     if (200..<300).contains(status) { return .ok }
     guard status == 401 else { return .other }
-    // The controls plane (tRPC) states no refusal reason: a 401 there says nothing about the pairing, so a controls call
-    // never unpairs, whatever it reads into the body. Unpairing is the live plane's decision.
+    // A 401 on the controls plane says nothing about the pairing, with no reason (tRPC) or with one (the review's `scope`):
+    // a controls call never unpairs. Unpairing is the live plane's decision.
     if plane == .controls { return .rejected }
     return refusalReason == "rotated" ? .staleToken : .unpaired
   }

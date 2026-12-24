@@ -163,6 +163,12 @@ public enum WatchNotificationOpen {
     }
   }
 
+  /// Whether this notification's page sits right under its own review, so that Back returns to it. Read from the path: the
+  /// review may have been opened from the page or from the long look.
+  public static func isUnderReview(_ id: String, path: [WatchRoute]) -> Bool {
+    path.suffix(2) == [.notification(id), .notificationReview(id)]
+  }
+
   /// The recorded choice for this opening, or nil: another notification's choice, a stale one and none at all all read
   /// as the default (the notification's page).
   public static func choice(recorded: WatchNotificationRecord?, responseId: String, now: Double) -> WatchNotificationRecord? {

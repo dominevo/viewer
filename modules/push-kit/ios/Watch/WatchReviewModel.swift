@@ -103,10 +103,8 @@ final class WatchReviewModel: ObservableObject {
     }
   }
 
-  /// `.controls`: the hub answers 401 `scope` to a watch that may not review, and on the media plane that word would
-  /// unpair a watch whose credential is fine for everything else.
   private func call(maxBody: Int, _ build: @escaping @Sendable (ApiCredentials) -> URLRequest?) async -> WatchReview.Reply {
-    let result = await WatchHub.shared.authorized(hub: hub, maxBody: maxBody, plane: .controls) { base, token in
+    let result = await WatchHub.shared.authorized(hub: hub, maxBody: maxBody, plane: WatchReview.plane) { base, token in
       var request = build(ApiCredentials(endpoint: base, token: token))
       request?.timeoutInterval = Self.timeout
       return request

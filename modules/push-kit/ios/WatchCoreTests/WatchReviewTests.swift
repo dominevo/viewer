@@ -154,6 +154,38 @@ final class WatchReviewTests: XCTestCase {
     XCTAssertEqual(WatchReviewText.doneLine(after, preferredLanguages: italian), "Persona · Non c'è niente")
   }
 
+  func testAnAnswerThatStandsButCannotBeReadIsStillSaidAndNotAskedAgain() throws {
+    for more in ["", #","answered":null"#, #","answered":{"by":101}"#] {
+      let after = try sent().finishing(results("already", more: more))
+      XCTAssertEqual(after.screen, .done(saved: false), more)
+      XCTAssertNil(after.trouble)
+      XCTAssertEqual(WatchReviewText.doneLine(after, preferredLanguages: italian), "Persona", "the object alone")
+      XCTAssertNil(after.answering("wrong"))
+      XCTAssertEqual(after.nextBox?.id, "b0")
+      let second = try sent(after.next()).finishing(results("saved", box: "b0"))
+      XCTAssertNil(second.nextBox, "the first object is not offered again")
+    }
+  }
+
+  // MARK: the credential plane
+
+  func testARefusedReviewNeverUnpairsTheWatch() {
+    for reason in ["scope", "revoked", "expired", nil] {
+      XCTAssertEqual(WatchHubWire.bearerVerdict(status: 401, refusalReason: reason, plane: WatchReview.plane), .rejected)
+    }
+  }
+
+  /// The model is not compiled here and the plane has a default that unpairs: a call that leaves it out builds and passes.
+  func testEveryHubCallOfTheReviewNamesThatPlane() throws {
+    let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+      .appendingPathComponent("Watch/WatchReviewModel.swift")
+    let calls = try String(contentsOf: url, encoding: .utf8).components(separatedBy: ".authorized(").dropFirst()
+    XCTAssertFalse(calls.isEmpty)
+    for call in calls {
+      XCTAssertTrue(call.prefix { $0 != "{" }.contains("plane: WatchReview.plane"), String(call.prefix(80)))
+    }
+  }
+
   // MARK: the next object
 
   func testTheNextObjectIsOfferedUntilNoneIsLeft() throws {

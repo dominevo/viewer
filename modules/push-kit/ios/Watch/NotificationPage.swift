@@ -6,10 +6,11 @@ import os
 /// reads and runs on the notification's own hub, whichever hub the app shows.
 struct NotificationPage: View {
   let id: String
+  /// The home's path, read when the page disappears: a binding, so it is the path of that moment.
+  @Binding var path: [WatchRoute]
   @StateObject private var model = LongLookModel()
   @StateObject private var actions = NotificationActionsModel()
   @State private var started = false
-  @State private var underReview = false
 
   var body: some View {
     ScrollView {
@@ -25,13 +26,10 @@ struct NotificationPage: View {
       .padding(.horizontal, 4)
     }
     .navigationTitle("")
-    .onAppear {
-      underReview = false
-      start()
-    }
+    .onAppear { start() }
     .onDisappear {
       // The review is over this page and Back returns here: what it was loading or running goes on.
-      if underReview { return model.covered() }
+      if WatchNotificationOpen.isUnderReview(id, path: path) { return model.covered() }
       model.sceneEnded()
       actions.sceneEnded()
     }
@@ -42,10 +40,7 @@ struct NotificationPage: View {
     started = true
     let (delivery, missed) = LongLookModel.facts(of: snapshot)
     model.wantsRows = false
-    model.onOpen = { link in
-      underReview = link.choice == .review
-      WatchNotificationInbox.shared.offer(link)
-    }
+    model.onOpen = { link in WatchNotificationInbox.shared.offer(link) }
     model.received(snapshot, missed: missed, delivery: delivery)
     actions.load(userInfo: snapshot.userInfo, missed: missed)
   }

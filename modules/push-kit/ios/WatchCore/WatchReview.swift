@@ -59,7 +59,8 @@ public struct WatchReview: Equatable {
     case question
     /// "Something else": which object it is.
     case other
-    /// The object has an answer: `saved` when this watch's was just taken, false when somebody answered first.
+    /// The object has an answer: `saved` when this send was the one taken, false when an answer already stood. That one may
+    /// be somebody else's or the wearer's own, sent again after a send whose reply was lost.
     case done(saved: Bool)
   }
 
@@ -73,6 +74,10 @@ public struct WatchReview: Equatable {
     case problem(Problem)
     case ready(ReviewState)
   }
+
+  /// The plane of every review call. The hub answers 401 `scope` to a watch that may not review, and on the live plane that
+  /// word would unpair a watch whose credential is fine for everything else.
+  public static let plane = WatchBearerPlane.controls
 
   private static let objectPrefix = "wrong-as:"
 
@@ -128,10 +133,16 @@ public struct WatchReview: Equatable {
     case .loading: return .loading
     case .problem(let problem): return .problem(problem)
     case .ready(let state):
-      guard let box = state.selectedBox, state.isAnswered(box.id) else { return asksOther ? .other : .question }
+      guard let box = state.selectedBox, Self.isSettled(box.id, in: state) else { return asksOther ? .other : .question }
       if case .saved? = state.results[box.id] { return .done(saved: true) }
       return .done(saved: false)
     }
+  }
+
+  /// The object has an answer, also when the hub said one stands without saying which.
+  private static func isSettled(_ boxID: String, in state: ReviewState) -> Bool {
+    if case .already? = state.results[boxID] { return true }
+    return state.isAnswered(boxID)
   }
 
   /// The notified object first, then the others as the hub listed them.
@@ -151,7 +162,7 @@ public struct WatchReview: Equatable {
   public var nextBox: ReviewBox? {
     let order = order
     guard let state, let index = order.firstIndex(where: { $0.id == box?.id }) else { return nil }
-    return (order[(index + 1)...] + order[..<index]).first { !state.isAnswered($0.id) }
+    return (order[(index + 1)...] + order[..<index]).first { !Self.isSettled($0.id, in: state) }
   }
 
   /// The object's answers as the screen lists them: right, nothing there, the other objects behind one button, an
@@ -199,7 +210,7 @@ public struct WatchReview: Equatable {
   /// The one tap: what to POST with the state that says so. nil while a send runs (a double tap) and for an object that
   /// has its answer.
   public func answering(_ answerID: String) -> (review: WatchReview, answers: [ReviewAnswerChoice])? {
-    guard let started = state?.answering(answerID) else { return nil }
+    guard let state, let box, !Self.isSettled(box.id, in: state), let started = state.answering(answerID) else { return nil }
     var next = self
     next.stage = .ready(started.state)
     next.trouble = nil

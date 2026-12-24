@@ -386,8 +386,9 @@ actor WatchHub {
   /// held token while it is still valid, else it is `.unreachable`. Never logs the request.
   /// `maxBody` bounds a 2xx body: it is checked against `Content-Length` and counted while streaming, and a body past
   /// it is never buffered (`.oversize`).
-  /// `plane: .controls` (the tRPC calls) never unpairs: a 401 is retried once with a newer held token, and if it stands
-  /// it comes back as the `.response`, for the caller to read as "controls not available".
+  /// `plane: .controls` (the tRPC calls and the detection review's routes) never unpairs: a 401, with or without a stated
+  /// reason, is retried once with a newer held token, and if it stands it comes back as the `.response`, for the caller to
+  /// read as "not available here".
   ///
   /// `hub` names whose credential is used: the active hub by default, or the one a notification came from. Nothing
   /// else is ever read: a call never falls back to another hub's credential.
