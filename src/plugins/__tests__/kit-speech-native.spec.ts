@@ -254,7 +254,7 @@ describe('input hook lifetime', () => {
     engine.readiness.answer = { status: 'not-supported', reason: 'not-ready' }
     const frame = inFrame(() => useSpeechInput())
     expect(await frame.result.current.availability('de-DE')).toBe('not-supported')
-    expect(await frame.result.current.availabilityDetail('de-DE')).toEqual({ status: 'not-supported', reason: 'not-ready' })
+    expect(await frame.result.current.availabilityDetail?.('de-DE')).toEqual({ status: 'not-supported', reason: 'not-ready' })
     expect(engine.seen.apps).toEqual(['p', 'p'])
   })
 

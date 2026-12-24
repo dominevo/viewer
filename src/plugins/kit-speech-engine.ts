@@ -486,6 +486,9 @@ export function createSpeechEngine(deps: SpeechEngineDeps): SpeechEngine {
    * ended on a readiness error the same language is asked with an underscore: the comparison fails and the package
    * builds a recognizer anew. Whether a kept recognizer would have gone on reporting the old state is not known; this
    * takes the question away, so a retry after the person changed a setting never meets an older recognizer.
+   *
+   * The rebuild itself is unproven off a device: that the underscore spelling fails the comparison and still resolves
+   * to the same locale is read from the package source, and the specs prove only which string is sent.
    */
   function startLocale(language: string): string {
     if (deps.platform !== 'ios' || !rebuildRecognizer) return language

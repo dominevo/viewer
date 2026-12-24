@@ -3,20 +3,35 @@
  * never what was said, the `not-ready` reason beside a status an older app already knows, and a second attempt that
  * reads the phone again.
  */
+import type { ExpoSpeechRecognitionErrorCode, ExpoSpeechRecognitionErrorEvent, ExpoSpeechRecognitionResultEvent } from 'expo-speech-recognition'
 import { describe, expect, it } from 'vitest'
 
 import { createAudioOwners } from '../../live/audio-owners.js'
 import type { SpeechSupport } from '../../speech/speech-support.js'
 import { createSpeechEngine, type RecognitionPackage, type SpeechEngine } from '../kit-speech-engine.js'
 import type { SupportedLocales } from '../kit-speech-input-model.js'
-import { createSpeechLog, inputAvailabilityLogLine, recognizeLogLine, type RecognizeLogFacts } from '../kit-speech-log.js'
+import { AVAILABILITY_MEMORY_MAX, createSpeechLog, inputAvailabilityLogLine, recognizeLogLine, type RecognizeLogFacts } from '../kit-speech-log.js'
 import type { SpeechPlatform } from '../kit-speech-output-model.js'
 import { fakeClock, flush, type LoggedLine } from './kit-speech-fakes.js'
 
 /** A sentence no tag, status or error word contains: a line that carries it carries what was said or expected. */
 const SECRET = 'seven purple walruses hum quietly'
 
-type Listener = (event: never) => void
+/** What the package sends on each event, as the engine's `RecognitionPackage` declares it. */
+interface PackageEvents {
+  readonly result: ExpoSpeechRecognitionResultEvent
+  readonly error: ExpoSpeechRecognitionErrorEvent
+  readonly end: null
+}
+
+type PackageEvent = keyof PackageEvents
+
+type Listeners = { readonly [K in PackageEvent]: Set<(event: PackageEvents[K]) => void> }
+
+/** A result event carrying these transcripts, best first. */
+function said(isFinal: boolean, ...transcripts: readonly string[]): ExpoSpeechRecognitionResultEvent {
+  return { isFinal, results: transcripts.map((transcript) => ({ transcript, confidence: 1, segments: [] })) }
+}
 
 /** What the phone answers; a spec changes it between two attempts, as a person does in the settings. */
 interface Phone {
@@ -37,7 +52,7 @@ interface Harness {
   readonly lines: LoggedLine[]
   readonly started: Parameters<RecognitionPackage['start']>[0][]
   readonly asked: { onDevice: number; locales: number; permission: number; request: number }
-  emit(event: 'result' | 'error' | 'end', body: unknown): void
+  emit<K extends PackageEvent>(event: K, body: PackageEvents[K]): void
   recognizeLines(): LoggedLine[]
 }
 
@@ -59,7 +74,7 @@ function harness(options: Options = {}): Harness {
     serviceAvailable: true,
     ...options.phone,
   }
-  const live = new Map<string, Set<Listener>>()
+  const live: Listeners = { result: new Set(), error: new Set(), end: new Set() }
   const started: Harness['started'] = []
   const asked = { onDevice: 0, locales: 0, permission: 0, request: 0 }
   const owners = createAudioOwners()
@@ -88,10 +103,9 @@ function harness(options: Options = {}): Harness {
     },
     supportsOnDeviceRecognition: () => phone.onDevice,
     setAudioSessionActiveIOS: () => undefined,
-    addListener: (event: string, listener: Listener) => {
-      const set = live.get(event) ?? new Set<Listener>()
+    addListener: <K extends PackageEvent>(event: K, listener: (body: PackageEvents[K]) => void) => {
+      const set: Set<(body: PackageEvents[K]) => void> = live[event]
       set.add(listener)
-      live.set(event, set)
       return { remove: () => set.delete(listener) }
     },
   }
@@ -123,7 +137,10 @@ function harness(options: Options = {}): Harness {
     lines,
     started,
     asked,
-    emit: (event, body) => [...(live.get(event) ?? [])].forEach((l) => l(body as never)),
+    emit: <K extends PackageEvent>(event: K, body: PackageEvents[K]) => {
+      const set: Set<(body: PackageEvents[K]) => void> = live[event]
+      ;[...set].forEach((listener) => listener(body))
+    },
     recognizeLines: () => lines.filter((l) => l.message.startsWith('recognize ')),
   }
 }
@@ -139,8 +156,8 @@ async function listen(h: Harness, input: Parameters<SpeechEngine['recognizeOnce'
 }
 
 /** Ends the run the way the package does after an error: the error, then `end`. */
-function fail(h: Harness, error: string, extra: Record<string, unknown> = {}): void {
-  h.emit('error', { error, message: `package sentence for ${error}`, ...extra })
+function fail(h: Harness, error: ExpoSpeechRecognitionErrorCode, code?: number): void {
+  h.emit('error', { error, message: `package sentence for ${error}`, ...(code === undefined ? {} : { code }) })
   h.emit('end', null)
 }
 
@@ -190,7 +207,7 @@ describe('recognition outcome: the reason beside the status', () => {
     const h = harness({ platform: 'android' })
     const pending = listen(h)
     await flush()
-    fail(h, 'language-not-supported', { code: 13 })
+    fail(h, 'language-not-supported', 13)
     expect(await pending).toEqual({ status: 'language-missing', reason: 'not-ready' })
     expect(h.recognizeLines()[0]?.data).toMatchObject({ error: 'language-not-supported', code: 13, speech: null, installed: true, platform: 'android' })
   })
@@ -214,7 +231,7 @@ describe('recognition outcome: every end leaves exactly one line', () => {
     const h = harness()
     const pending = listen(h, { language: 'de-DE', hints: [SECRET] })
     await flush()
-    h.emit('result', { isFinal: true, results: [{ transcript: SECRET }, { transcript: `${SECRET} again` }] })
+    h.emit('result', said(true, SECRET, `${SECRET} again`))
     expect(await pending).toMatchObject({ status: 'heard', transcript: SECRET })
     const lines = h.recognizeLines()
     expect(lines).toHaveLength(1)
@@ -226,7 +243,7 @@ describe('recognition outcome: every end leaves exactly one line', () => {
     const h = harness()
     const pending = listen(h, { language: 'de-DE', timeoutMs: 3000 })
     await flush()
-    h.emit('result', { isFinal: false, results: [{ transcript: SECRET }] })
+    h.emit('result', said(false, SECRET))
     h.clock.advance(3000)
     h.emit('end', null)
     expect(await pending).toMatchObject({ status: 'heard' })
@@ -290,7 +307,7 @@ describe('recognition outcome: every end leaves exactly one line', () => {
     const h = harness({ phone: { microphone: new Error('no such call') } })
     const pending = listen(h)
     await flush()
-    h.emit('result', { isFinal: true, results: [{ transcript: 'hallo' }] })
+    h.emit('result', said(true, 'hallo'))
     expect(await pending).toMatchObject({ status: 'heard' })
     expect(h.recognizeLines()[0]?.data).toMatchObject({ microphone: 'unknown', permission: 'granted' })
   })
@@ -306,7 +323,7 @@ describe('recognition outcome: a second attempt after a changed setting', () => 
     await flush()
     expect(h.asked.onDevice).toBe(2)
     expect(h.started).toHaveLength(1)
-    h.emit('result', { isFinal: true, results: [{ transcript: 'hallo' }] })
+    h.emit('result', said(true, 'hallo'))
     expect(await pending).toMatchObject({ status: 'heard' })
   })
 
@@ -326,7 +343,7 @@ describe('recognition outcome: a second attempt after a changed setting', () => 
     await first
     const second = listen(h)
     await flush()
-    h.emit('result', { isFinal: true, results: [{ transcript: 'hallo' }] })
+    h.emit('result', said(true, 'hallo'))
     h.emit('end', null)
     await second
     const third = listen(h)
@@ -380,6 +397,34 @@ describe('input availability line', () => {
     ])
   })
 
+  it('remembers an answer under the tag as it is logged, so two tags that log alike are one line', () => {
+    const lines: LoggedLine[] = []
+    const speechLog = createSpeechLog('ios', (message, data) => lines.push({ message, data }))
+    const long = 'de-'.padEnd(60, 'q')
+    speechLog.inputAvailability({ status: 'not-supported', reason: undefined, language: `${long}a`, probe: null, appId: 'lessons' })
+    speechLog.inputAvailability({ status: 'not-supported', reason: undefined, language: `${long}b`, probe: null, appId: 'lessons' })
+    expect(lines).toHaveLength(1)
+  })
+
+  it('forgets the oldest answer past its bound, and an answer asked again is not the oldest', () => {
+    const lines: LoggedLine[] = []
+    const speechLog = createSpeechLog('ios', (message, data) => lines.push({ message, data }))
+    const ask = (language: string) => speechLog.inputAvailability({ status: 'available', reason: undefined, language, probe: null, appId: 'lessons' })
+    const tag = (n: number) => `l${n}`
+    for (let n = 0; n < AVAILABILITY_MEMORY_MAX; n++) ask(tag(n))
+    // Full, nothing forgotten: the first is still remembered. Its answer then changes, which makes it the newest.
+    ask(tag(0))
+    expect(lines).toHaveLength(AVAILABILITY_MEMORY_MAX)
+    speechLog.inputAvailability({ status: 'not-supported', reason: undefined, language: tag(0), probe: null, appId: 'lessons' })
+    // One more pair pushes out the oldest, which is now the second.
+    ask(tag(AVAILABILITY_MEMORY_MAX))
+    const before = lines.length
+    speechLog.inputAvailability({ status: 'not-supported', reason: undefined, language: tag(0), probe: null, appId: 'lessons' })
+    expect(lines).toHaveLength(before)
+    ask(tag(1))
+    expect(lines).toHaveLength(before + 1)
+  })
+
   it('a binary without the package says so once', async () => {
     const h = harness({ noPackage: true })
     expect(await h.engine.inputAvailability('de-DE')).toEqual({ status: 'not-supported' })
@@ -408,6 +453,15 @@ describe('recognize line', () => {
     expect(String(line.data['language']).length).toBeLessThanOrEqual(36)
     expect(String(line.data['app']).length).toBeLessThanOrEqual(81)
     expect(line.data['ms']).toBe(13)
+  })
+
+  it('cuts the asked tag inside the package sentence as it cuts the tag itself', () => {
+    const language = `de-${'q'.repeat(60)}`
+    const sent = language.replace(/-/g, '_')
+    const line = recognizeLogLine('ios', { ...facts, language, locale: sent, detail: `no ${language} / ${sent} here` })
+    expect(line.data['language']).toBe(`${language.slice(0, 35)}…`)
+    expect(line.data['detail']).toBe(`no ${language.slice(0, 35)}… / ${sent.slice(0, 35)}… here`)
+    expect(recognizeLogLine('ios', { ...facts, language: 'de-DE', detail: 'no de-DE here' }).data['detail']).toBe('no de-DE here')
   })
 
   it('leaves out what was not read, and quotes a sentence', () => {

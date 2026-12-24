@@ -54,7 +54,7 @@ export interface KitSpeechInput {
    * The same answer with its `reason` (planning#1532). Absent on a shell that predates it: check
    * `typeof input.availabilityDetail === 'function'`. Never asks for the microphone, and reads the phone on every call.
    */
-  availabilityDetail(language: string): Promise<SpeechInputReadiness>
+  availabilityDetail?(language: string): Promise<SpeechInputReadiness>
   recognizeOnce(input: RecognizeInput): Promise<RecognizeResult>
   cancel(): void
   /** Opens the system settings page of this app, where a refused permission is changed. Nothing happens in a browser. */

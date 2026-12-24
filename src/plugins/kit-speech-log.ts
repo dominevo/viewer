@@ -195,8 +195,22 @@ const VOICE_ID_LOG_MAX = 120
 const ERROR_WORD_LOG_MAX = 40
 const ERROR_DETAIL_LOG_MAX = 100
 const APP_ID_LOG_MAX = 80
+/** The most app-and-language pairs whose last availability answer is remembered; past it the oldest is forgotten. */
+export const AVAILABILITY_MEMORY_MAX = 64
 
 const cut = (value: string, max: number): string => (value.length > max ? `${value.slice(0, max)}…` : value)
+
+/**
+ * The package's sentence for an error. It can repeat the tag it was asked for, so a tag longer than a logged tag is
+ * shortened inside the sentence exactly as it is in its own field, before the sentence itself is cut.
+ */
+function cutDetail(detail: string, tags: readonly (string | null)[]): string {
+  const shortened = tags.reduce<string>(
+    (text, tag) => (tag === null || tag.length <= TAG_LOG_MAX ? text : text.split(tag).join(cut(tag, TAG_LOG_MAX))),
+    detail,
+  )
+  return cut(shortened, ERROR_DETAIL_LOG_MAX)
+}
 
 /** `key=value` pairs; a value with a space is quoted. */
 function pairs(fields: readonly (readonly [string, string | number | boolean | null])[]): string {
@@ -260,7 +274,7 @@ export function recognizeLogLine(platform: SpeechLogPlatform, facts: RecognizeLo
     app: facts.appId === null ? null : cut(facts.appId, APP_ID_LOG_MAX),
     platform,
     heldBy: facts.heldBy ?? null,
-    detail: facts.detail === null ? null : cut(facts.detail, ERROR_DETAIL_LOG_MAX),
+    detail: facts.detail === null ? null : cutDetail(facts.detail, [facts.language, facts.locale]),
   }
   return { message: `recognize ${pairs(Object.entries(data))}`, data }
 }
@@ -296,9 +310,14 @@ export function createSpeechLog(platform: SpeechLogPlatform, sink: SpeechLogSink
     },
     inputAvailability(facts) {
       const line = inputAvailabilityLogLine(platform, facts)
-      const key = `${facts.appId ?? ''}|${facts.language}`
+      // Keyed by what the line shows: both parts come from the caller, and a whole one would be kept here uncut.
+      const key = `${cut(facts.appId ?? '', APP_ID_LOG_MAX)}|${cut(facts.language, TAG_LOG_MAX)}`
       if (answered.get(key) === line.message) return
+      // Deleted first, so a pair that changed its answer counts as the newest.
+      answered.delete(key)
       answered.set(key, line.message)
+      const oldest = answered.size > AVAILABILITY_MEMORY_MAX ? answered.keys().next().value : undefined
+      if (oldest !== undefined) answered.delete(oldest)
       sink(line.message, line.data)
     },
     speak(facts) {

@@ -455,6 +455,13 @@ describe('speech input readiness (planning#1532): a reason beside the status, no
       expect(doc).toContain(name)
     }
   })
+
+  it('declares availabilityDetail optional, as documented: a shell on this API number may not have it', () => {
+    const hooks = read('../kit-speech.ts')
+    expect(hooks).toContain('  availabilityDetail?(language: string): Promise<SpeechInputReadiness>\n')
+    expect(hooks).not.toMatch(/availabilityDetail\(language/)
+    expect(doc).toContain('availabilityDetail?(language)')
+  })
 })
 
 describe('host API 24 (planning#1475)', () => {
