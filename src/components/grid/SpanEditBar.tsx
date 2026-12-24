@@ -34,6 +34,7 @@ export function SpanEditBar({ orientation, canReset, onReset, onCancel, onDone, 
   const where = t(orientation === 'portrait' ? 'v2.wallEdit.portrait' : 'v2.wallEdit.landscape')
   return (
     <View pointerEvents="box-none" style={[styles.layer, { top: top + SPACING.sm }]}>
+      {/* ui-check-ok: a wrapping title and hint beside text pills; GlassActionBar would change the layout (pre-existing) */}
       <GlassSurface variant="bar" contentStyle={styles.bar} testID="span-edit-bar">
         <View style={styles.words}>
           <Text style={[styles.title, { color: colors.foreground }]} numberOfLines={1}>

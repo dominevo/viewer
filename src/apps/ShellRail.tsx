@@ -152,6 +152,7 @@ export function ShellRail(): React.JSX.Element {
   if (!hydrated) return <View testID="shell-rail-pending-width" style={{ width: shellRailWidth(false) + insets.left }} />
 
   return (
+    // ui-check-ok: a vertical, full-height rail with a scrolling, reorderable list; GlassActionBar is a horizontal bar
     <GlassSurface
       opaque
       variant="bar"
