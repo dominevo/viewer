@@ -31,6 +31,36 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.222',
+    date: '2026-12-24',
+    notes: {
+      en: [
+        'Notifications: one Mute button with the durations inside; it closes the notification.',
+        'App notifications: their content is downloaded ahead, before you open them.',
+        'Detection review: its own panel, target first, path drawn; it closes when you send.',
+        'Apple Watch: review a detection from the notification and see the full alarm lists.',
+        'Devices widget: Compact, Extended and Squares keep the same look at every size.',
+        'Devices widget: a Medium one already placed becomes Compact, with fewer controls.',
+        'Signing out deletes your saved content, pictures and unsent positions from the phone.',
+        'Positions the hub did not receive stay on the phone and are sent later.',
+        'A command given while the hub is unreachable is never sent later on its own.',
+        'Cameras: the player is prepared as soon as the app opens.',
+      ],
+      it: [
+        'Notifiche: un solo pulsante Silenzia, con le durate dentro; chiude la notifica.',
+        'Notifiche delle app: il contenuto si scarica in anticipo, prima che tu le apra.',
+        'Rivedi rilevamento: pannello dedicato, prima il soggetto, percorso; si chiude all\'invio.',
+        'Apple Watch: rivedi un rilevamento dalla notifica e vedi le liste allarme complete.',
+        'Widget Dispositivi: Compatta, Estesa e Quadrati uguali a ogni dimensione.',
+        'Widget Dispositivi: uno medio già presente diventa Compatta, con meno comandi.',
+        'Uscendo si cancellano dal telefono contenuti, immagini e posizioni non inviate.',
+        'Le posizioni che l\'hub non ha ricevuto restano sul telefono e partono dopo.',
+        'Un comando dato con l\'hub irraggiungibile non parte mai da solo più tardi.',
+        'Cameras: il player si prepara appena apri l\'app.',
+      ],
+    },
+  },
+  {
     version: '0.1.221',
     date: '2026-12-24',
     notes: {
