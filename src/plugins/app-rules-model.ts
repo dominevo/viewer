@@ -395,34 +395,58 @@ export function changeOutcome(raw: unknown): RuleOutcome {
 
 const TARGET_FIELD_TYPE = 'notification-target-multiselect'
 
-interface RuleFormField {
+/** How a field is drawn: `target` picks notification targets, `times` a list of send times, `plain` by its settings kind. */
+export type RuleFieldDraw = 'target' | 'times' | 'plain' | 'unsupported'
+
+export interface RuleFormField {
   readonly key: string
   readonly required: boolean
-  /** A field that picks notification targets; its choices are `targetOptions`. */
-  readonly isTarget: boolean
+  readonly draw: RuleFieldDraw
+  /** The most values that may be chosen. */
+  readonly maxItems?: number
   readonly field: SettingsField
 }
 
+export interface RuleFormSection {
+  readonly id: string
+  readonly title: string
+  readonly fields: readonly RuleFormField[]
+}
+
+function drawOf(kind: AppRuleKind, raw: Raw, field: SettingsField): RuleFieldDraw {
+  if (raw['type'] === TARGET_FIELD_TYPE || kind.targetFields?.includes(field.key) === true) return 'target'
+  if (raw['type'] === 'schedule' && raw['mode'] === 'times') return 'times'
+  return field.kind === 'unsupported' ? 'unsupported' : 'plain'
+}
+
 /**
- * The fields of a kind this app's form draws, in order. A target field is known by its type, or because the kind names it
- * in `targetFields`; a schedule only in its `times` mode. Any other type the settings model does not support is not drawn.
+ * The form of a kind, every field in order. A target field is known by its type, or because the kind names it in
+ * `targetFields`; a schedule is drawn only in its `times` mode.
  */
+export function ruleFormSections(kind: AppRuleKind): readonly RuleFormSection[] {
+  const rawByKey = new Map(formFieldsOf(kind.form).flatMap((raw): readonly (readonly [string, Raw])[] => (isId(raw['key']) ? [[raw['key'], raw]] : [])))
+  return (parseSettingsSchema(kind.form)?.sections ?? []).map(({ id, title, fields }) => ({
+    id,
+    title,
+    fields: fields.map((field) => {
+      const raw = rawByKey.get(field.key) ?? {}
+      const { maxItems } = raw
+      return { key: field.key, required: raw['required'] === true, draw: drawOf(kind, raw, field), ...(isInteger(maxItems) ? { maxItems } : {}), field }
+    }),
+  }))
+}
+
+/** The fields that hold a setting this app can change. */
 export function ruleFormFields(kind: AppRuleKind): readonly RuleFormField[] {
-  const model = new Map((parseSettingsSchema(kind.form)?.sections ?? []).flatMap((section) => section.fields).map((field) => [field.key, field]))
-  return formFieldsOf(kind.form).flatMap((raw) => {
-    const field = isId(raw['key']) ? model.get(raw['key']) : undefined
-    if (field === undefined) return []
-    const isTarget = raw['type'] === TARGET_FIELD_TYPE || kind.targetFields?.includes(field.key) === true
-    const isTimes = raw['type'] === 'schedule' && raw['mode'] === 'times'
-    if (!isTarget && !isTimes && (field.kind === 'unsupported' || field.kind === 'info')) return []
-    return [{ key: field.key, required: raw['required'] === true, isTarget, field }]
-  })
+  return ruleFormSections(kind)
+    .flatMap((section) => section.fields)
+    .filter(({ draw, field }) => draw !== 'unsupported' && field.kind !== 'info')
 }
 
 /** What each drawn field shows: the stored value (`stored: null`: a new rule, from the kind's defaults), else the field's own default. */
 export function ruleFormValues(kind: AppRuleKind, stored: RuleConfig | null): RuleConfig {
   const base = stored ?? kind.defaults
-  return Object.fromEntries(ruleFormFields(kind).map(({ key, isTarget, field }) => [key, base[key] ?? (isTarget ? [] : (field.initial ?? null))]))
+  return Object.fromEntries(ruleFormFields(kind).map(({ key, draw, field }) => [key, base[key] ?? (draw === 'target' ? [] : (field.initial ?? null))]))
 }
 
 function holdsNotShown(value: unknown): boolean {
@@ -453,6 +477,18 @@ export function configPatch(kind: AppRuleKind, stored: RuleConfig | null, draft:
   return withoutNotShown(Object.fromEntries(changed))
 }
 
+/**
+ * Every setting of the rule as the form holds it: what a test sends, because the hub fills a missing one from the kind's
+ * defaults and not from the stored rule. A secret nobody typed again is left out: only its view is known here.
+ */
+export function fullConfig(kind: AppRuleKind, stored: RuleConfig | null, draft: RuleConfig): RuleConfig {
+  const fields = ruleFormFields(kind)
+  const drafted = Object.fromEntries(fields.flatMap(({ key }) => (key in draft ? [[key, draft[key]]] : [])))
+  const secrets = new Set(fields.flatMap(({ key, field }) => (field.kind === 'secret' ? [key] : [])))
+  const held = Object.entries({ ...(stored ?? kind.defaults), ...drafted }).filter(([key, value]) => (value ?? null) !== null && (!secrets.has(key) || isId(value)))
+  return withoutNotShown(Object.fromEntries(held))
+}
+
 // ---- where a rule sends, in words ----
 
 export interface TargetsText {
@@ -460,12 +496,19 @@ export interface TargetsText {
   readonly hint?: string
   /** Chosen, and no longer among the choices. They stay chosen until the person removes them. */
   readonly goneIds: readonly string[]
+  /** The rule reaches nobody (`NothingSentText` draws it as a warning). */
+  readonly sendsNothing?: true
 }
 
-export function targetsText(t: TFunction, targets: AppRuleTargets, options: readonly AppRuleTargetOption[] | null): TargetsText {
-  if (targets.kind === 'own-devices') return { text: t('v2.appRules.ownDevices'), hint: t('v2.appRules.ownDevicesHint'), goneIds: [] }
+/** `isMine`: the rule belongs to the person who reads this. Somebody else's devices are "their", never "my". */
+export function targetsText(t: TFunction, targets: AppRuleTargets, options: readonly AppRuleTargetOption[] | null, isMine: boolean): TargetsText {
+  if (targets.kind === 'own-devices') {
+    return isMine
+      ? { text: t('v2.appRules.ownDevices'), hint: t('v2.appRules.ownDevicesHint'), goneIds: [] }
+      : { text: t('v2.appRules.theirDevices'), hint: t('v2.appRules.theirDevicesHint'), goneIds: [] }
+  }
   if (targets.kind === 'not-shown') return { text: t('v2.appRules.targetsNotShown'), goneIds: [] }
-  if (targets.ids.length === 0) return { text: t('v2.appRules.targetsNobody'), goneIds: [] }
+  if (targets.ids.length === 0) return { text: t('v2.appRules.targetsNobody'), goneIds: [], sendsNothing: true }
   if (options === null) return { text: t('v2.appRules.targetsUnread'), goneIds: [] }
   const labels = new Map(options.map((option) => [option.id, option.label]))
   const goneIds = targets.ids.filter((id) => !labels.has(id))

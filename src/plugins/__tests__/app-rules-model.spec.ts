@@ -12,9 +12,11 @@ import { log } from '../../lib/logger.js'
 import {
   changeOutcome,
   configPatch,
+  fullConfig,
   mergeSources,
   readAppRuleList,
   readAppRuleSources,
+  ruleFormSections,
   ruleFormValues,
   targetsText,
   type AppRuleKind,
@@ -250,43 +252,86 @@ describe('configPatch', () => {
   })
 })
 
+describe('fullConfig', () => {
+  it('is every setting, the ones the form does not draw included, with the draft over them', () => {
+    expect(fullConfig(kind, STORED, { priority: 5 })).toEqual({ ...STORED, priority: 5 })
+    expect(fullConfig(kind, null, { title: 'New' })).toEqual({ ...kind.defaults, title: 'New' })
+  })
+
+  it('leaves out what was cleared, what is not shown and what the form cannot draw', () => {
+    expect(fullConfig(kind, { title: 'A', priority: 2, targetIds: { kind: 'not-shown' } }, { priority: null, unknown: 1 })).toEqual({ title: 'A' })
+  })
+
+  it('never sends the view of a stored secret, only one that was typed', () => {
+    const withSecret: AppRuleKind = { ...kind, form: { sections: [{ id: 'a', title: 'A', fields: [{ type: 'password', key: 'token', label: 'Token' }] }] } }
+    const stored = { title: 'A', token: { $secret: null, v: 1, set: true } }
+    expect(fullConfig(withSecret, stored, {})).toEqual({ title: 'A' })
+    expect(fullConfig(withSecret, stored, { token: 'typed' })).toEqual({ title: 'A', token: 'typed' })
+  })
+})
+
+describe('ruleFormSections', () => {
+  it('says how each field is drawn, and drops none', () => {
+    const drawn = new Map(ruleFormSections(kind).flatMap((section) => section.fields).map((entry) => [entry.key, entry.draw]))
+    expect(drawn.get('targetIds')).toBe('target')
+    expect(drawn.get('phones')).toBe('target')
+    expect(drawn.get('when')).toBe('times')
+    expect(drawn.get('week')).toBe('unsupported')
+    expect(drawn.get('colour')).toBe('unsupported')
+    expect(drawn.get('priority')).toBe('plain')
+  })
+})
+
 describe('targetsText', () => {
   const options = present(readAppRuleSources(fixture.listSources)).targetOptions
   const en = i18n.getFixedT('en')
   const it_ = i18n.getFixedT('it')
 
   it('own devices', () => {
-    expect(targetsText(en, { kind: 'own-devices' }, options)).toEqual({
+    expect(targetsText(en, { kind: 'own-devices' }, options, true)).toEqual({
       text: 'My phones and tablets only',
       hint: 'Nothing chosen: only your own phones and tablets receive it.',
       goneIds: [],
     })
-    expect(targetsText(it_, { kind: 'own-devices' }, options)).toEqual({
+    expect(targetsText(it_, { kind: 'own-devices' }, options, true)).toEqual({
       text: 'Solo i miei telefoni e tablet',
       hint: 'Nessuna scelta: lo ricevono solo i tuoi telefoni e tablet.',
       goneIds: [],
     })
   })
 
-  it('named targets; one no longer offered is said and kept', () => {
-    const targets = { kind: 'ids', ids: ['t-phone', 't-gone'] } as const
-    expect(targetsText(en, targets, options)).toEqual({ text: 'Phone, 1 no longer available', goneIds: ['t-gone'] })
-    expect(targetsText(it_, targets, options)).toEqual({ text: 'Phone, 1 non più disponibile', goneIds: ['t-gone'] })
+  it("somebody else's devices are never called mine", () => {
+    expect(targetsText(en, { kind: 'own-devices' }, options, false)).toEqual({
+      text: 'Their phones and tablets only',
+      hint: 'Nothing chosen: only their own phones and tablets receive it.',
+      goneIds: [],
+    })
+    expect(targetsText(it_, { kind: 'own-devices' }, options, false)).toEqual({
+      text: 'Solo i suoi telefoni e tablet',
+      hint: 'Nessuna scelta: lo ricevono solo i suoi telefoni e tablet.',
+      goneIds: [],
+    })
   })
 
-  it('an empty list is nobody, not the own devices', () => {
-    expect(targetsText(en, { kind: 'ids', ids: [] }, options).text).toBe('Sent to nobody')
-    expect(targetsText(it_, { kind: 'ids', ids: [] }, null).text).toBe('Non inviato a nessuno')
+  it('named targets; one no longer offered is said and kept', () => {
+    const targets = { kind: 'ids', ids: ['t-phone', 't-gone'] } as const
+    expect(targetsText(en, targets, options, true)).toEqual({ text: 'Phone, 1 no longer available', goneIds: ['t-gone'] })
+    expect(targetsText(it_, targets, options, true)).toEqual({ text: 'Phone, 1 non più disponibile', goneIds: ['t-gone'] })
+  })
+
+  it('an empty list sends nothing, whoever reads it, and is never the own devices', () => {
+    expect(targetsText(en, { kind: 'ids', ids: [] }, options, true)).toEqual({ text: 'No destination: nothing is sent', goneIds: [], sendsNothing: true })
+    expect(targetsText(it_, { kind: 'ids', ids: [] }, null, false)).toEqual({ text: 'Nessuna destinazione: non viene inviato nulla', goneIds: [], sendsNothing: true })
   })
 
   it('targets that could not be read are not called gone', () => {
     const targets = { kind: 'ids', ids: ['t-phone'] } as const
-    expect(targetsText(en, targets, null)).toEqual({ text: 'Destinations could not be read. Yours are kept as they are.', goneIds: [] })
-    expect(targetsText(it_, targets, null).text).toBe('Le destinazioni non sono leggibili. Le tue restano come sono.')
+    expect(targetsText(en, targets, null, true)).toEqual({ text: 'Destinations could not be read. Yours are kept as they are.', goneIds: [] })
+    expect(targetsText(it_, targets, null, true).text).toBe('Le destinazioni non sono leggibili. Le tue restano come sono.')
   })
 
   it('not shown', () => {
-    expect(targetsText(en, { kind: 'not-shown' }, options).text).toBe('Sent to destinations you cannot see')
-    expect(targetsText(it_, { kind: 'not-shown' }, options).text).toBe('Inviato a destinazioni che non puoi vedere')
+    expect(targetsText(en, { kind: 'not-shown' }, options, true).text).toBe('Sent to destinations you cannot see')
+    expect(targetsText(it_, { kind: 'not-shown' }, options, true).text).toBe('Inviato a destinazioni che non puoi vedere')
   })
 })
