@@ -34,6 +34,7 @@ import {
   settleNobody,
   settlePerson,
 } from './person-handover.js'
+import { startAgainForOtherTabsPerson } from './person-from-other-tab.js'
 import { usePersonClient } from './use-person-client.js'
 import { freshenStoredSession, planStoredSession } from '../auth/freshen-session.js'
 import { useAppStore } from '../apps/app-store.js'
@@ -645,19 +646,12 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
   )
 
   // Web: another tab signed somebody else in, and the shared vault already holds
-  // his session. This tab changes person with it.
-  const personReplaced = useCallback(
-    async (nextToken: string, previousToken: string) => {
-      if (server === null) return
-      await flushAccountEdits()
-      await renewer.forget(server.id)
-      await notePersonLeaving(server.id, previousToken)
-      await applyActive(server, nextToken, () => forgetPerson(server))
-      useAppStore.getState().resetSession()
-      await refreshServers()
-    },
-    [renewer, server, applyActive, refreshServers],
-  )
+  // his session and his copies.
+  const personReplaced = useCallback(async () => {
+    if (server === null) return
+    await renewer.forget(server.id)
+    await startAgainForOtherTabsPerson(server)
+  }, [renewer, server])
 
   // Silent renewal (D812): the live token changes; `sessionToken` does not, so
   // the transport and the per-session caches are left alone.

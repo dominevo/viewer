@@ -10,15 +10,23 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import React, { useEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { ACCOUNT_SYNC_META_KEY } from '../../account/account-settings-sync.js'
+import { LOCAL_ONLY_STATUS, useAccountSyncStore } from '../../account/account-sync-store.js'
+import { CLEAR_HUB_SESSION_WAIT_MS } from '../../auth/hub-session-exchange.js'
 import type { RenewOutcome } from '../../auth/refresh-session.js'
-import { ServerStore, signInWrite } from '../../connection/server-store.js'
+import { ServerStore, sessionTokenKey, signInWrite } from '../../connection/server-store.js'
 import { cameraListCacheKey } from '../../data/camera-list-cache.js'
+import { CAMERA_PREFS_STORAGE_KEY } from '../../store/camera-prefs-store.js'
+import { scopedStorageKey } from '../../store/server-scope.js'
 import { mountScreen } from '../../testing/mount.js'
 import { setTestPlatform } from '../../testing/platform-control.js'
 import { asyncKvStore } from '../kv-async-storage.js'
 import { secureKvStore } from '../kv-secure-storage.js'
+import { PERSON_LEFT_STORAGE_KEY, notePersonLeaving, readPersonLeft } from '../person-handover.js'
 import { useServer, type ServerContextValue } from '../ServerProvider.js'
 
+const page = vi.hoisted(() => ({ reload: vi.fn() }))
+vi.mock('../../lib/reload-page.js', () => ({ reloadPage: page.reload }))
 vi.mock('../../connection/ConnectionProvider.js', async () =>
   (await import('../../testing/connection-stub.js')).connectionStubModule(),
 )
@@ -213,17 +221,88 @@ describe('another tab', () => {
   beforeEach(() => setTestPlatform('web'))
   afterEach(() => setTestPlatform('ios'))
 
-  it('signed somebody else in: this one changes person instead of calling it a renewal', async () => {
-    await bootAs(A)
-    const epoch = live().personEpoch
+  const PREFS = scopedStorageKey(CAMERA_PREFS_STORAGE_KEY, HUB.id)
+  const SYNCED = scopedStorageKey(ACCOUNT_SYNC_META_KEY, HUB.id)
+  const COPIES_OF_B = '{"byId":{"7":{"localName":"named by B, not sent yet"}},"order":[7]}'
+  const SYNCED_OF_B = '{"viewer.cameras":{"revision":3,"base":{}}}'
+
+  /** What the other tab's sign-in leaves in the storage both share. */
+  async function otherTabSignsInB(): Promise<void> {
+    await AsyncStorage.setItem(PREFS, COPIES_OF_B)
+    await AsyncStorage.setItem(SYNCED, SYNCED_OF_B)
     await store.setSession(HUB.id, signInWrite({ token: B, refreshToken: 'refresh-b' }))
+  }
+
+  /** The sync of this tab, with an edit of A's that a push would send. */
+  function syncOfA(): { readonly stop: ReturnType<typeof vi.fn> } {
+    const stop = vi.fn()
+    const nothing = (): Promise<void> => Promise.resolve()
+    useAccountSyncStore.getState().setSync({
+      start: nothing,
+      stop,
+      poll: nothing,
+      flush: () => AsyncStorage.setItem(SYNCED, 'of A'),
+      copyFrom: nothing,
+      status: () => LOCAL_ONLY_STATUS,
+    })
+    return { stop }
+  }
+
+  afterEach(() => {
+    useAccountSyncStore.getState().setSync(null)
+    page.reload.mockClear()
+  })
+
+  it('signed somebody else in: this one starts again as him, and what he has not sent yet stays', async () => {
+    await bootAs(A)
+    const { stop } = syncOfA()
+    await otherTabSignsInB()
     await act(async () => {
       expect((await live().renewSession('scheduled')).status).toBe('replaced')
     })
-    expect(live().token).toBe(B)
-    expect(live().personEpoch).not.toBe(epoch)
+    expect(page.reload).toHaveBeenCalledTimes(1)
+    expect(stop).toHaveBeenCalled()
+    expect(await AsyncStorage.getItem(PREFS)).toBe(COPIES_OF_B)
+    expect(await AsyncStorage.getItem(SYNCED)).toBe(SYNCED_OF_B)
+    // A cache nobody can tell the owner of.
     expect(await cachedCameras()).toBeNull()
+
+    cleanup()
+    await mountApp()
+    expect(live().token).toBe(B)
     expect(await store.getRefreshToken(HUB.id)).toBe('refresh-b')
+    expect(await AsyncStorage.getItem(PREFS)).toBe(COPIES_OF_B)
+  })
+
+  it('is still clearing: this one waits for it', async () => {
+    await bootAs(A)
+    await notePersonLeaving(HUB.id, A)
+    await otherTabSignsInB()
+    const outcome = live().renewSession('scheduled')
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 120)))
+    expect(page.reload).not.toHaveBeenCalled()
+    await AsyncStorage.removeItem(scopedStorageKey(PERSON_LEFT_STORAGE_KEY, HUB.id))
+    await act(async () => {
+      await outcome
+    })
+    expect(page.reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('is noticed at once, by the change of the stored session', async () => {
+    await bootAs(A)
+    await otherTabSignsInB()
+    const told = (newValue: string): boolean =>
+      window.dispatchEvent(new StorageEvent('storage', { key: sessionTokenKey(HUB.id), newValue }))
+    await act(async () => {
+      told(A_RENEWED)
+      await new Promise<void>((resolve) => setTimeout(resolve, 20))
+    })
+    // His own renewal in another tab is not a change of person.
+    expect(page.reload).not.toHaveBeenCalled()
+    await act(async () => {
+      told(B)
+      await vi.waitFor(() => expect(page.reload).toHaveBeenCalledTimes(1))
+    })
   })
 
   it('renewed the same user: adopted, everything stays', async () => {
@@ -236,6 +315,66 @@ describe('another tab', () => {
     expect(live().token).toBe(A_RENEWED)
     expect(live().personEpoch).toBe(epoch)
     expect(await cachedCameras()).not.toBeNull()
+  })
+})
+
+describe('a hub that takes a request and never answers', () => {
+  beforeEach(() => setTestPlatform('web'))
+  afterEach(() => {
+    vi.useRealTimers()
+    setTestPlatform('ios')
+  })
+
+  it('does not hold the sign-out of a page it serves', async () => {
+    // The hub serves the page: the shared cookie is cleared there too.
+    const serving = { id: window.location.origin, label: 'hub', serverUrl: window.location.origin }
+    await store.upsertServer(serving)
+    await store.setSession(serving.id, signInWrite({ token: A, refreshToken: null }))
+    await store.setActive(serving.id)
+    await mountApp()
+    const asked = vi.fn()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: unknown, init?: RequestInit) => {
+        if (!String(input).endsWith('/api/auth/session')) return Promise.resolve(new Response('{}', { status: 404 }))
+        asked()
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new Error('aborted')))
+        })
+      }),
+    )
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    await act(async () => {
+      void live().signOut()
+      await vi.advanceTimersByTimeAsync(CLEAR_HUB_SESSION_WAIT_MS + 100)
+    })
+    vi.useRealTimers()
+    expect(asked).toHaveBeenCalled()
+    await vi.waitFor(() => expect(live().token).toBeNull())
+    expect(await store.getToken(serving.id)).toBeNull()
+    await store.removeServer(serving.id)
+  })
+})
+
+describe('a switch to a hub where somebody else signed in', () => {
+  it('drops what the previous person left there', async () => {
+    const second = { id: 'http://second.test:8080', label: 'second', serverUrl: 'http://second.test:8080' }
+    await bootAs(A)
+    // An app killed half way there: his session is stored, the other's copies are not cleared.
+    await store.upsertServer(second)
+    await store.setSession(second.id, signInWrite({ token: B, refreshToken: 'refresh-b' }))
+    await notePersonLeaving(second.id, A)
+    const left = cameraListCacheKey(second.serverUrl)
+    await AsyncStorage.setItem(left, '{"cameras":[]}')
+    await act(async () => {
+      expect((await live().switchServer(second.id)).status).toBe('switched')
+    })
+    expect(live().token).toBe(B)
+    expect(await AsyncStorage.getItem(left)).toBeNull()
+    expect(await readPersonLeft(second.id)).toBeNull()
+    // The hub left behind keeps its person's.
+    expect(await cachedCameras()).not.toBeNull()
+    await store.removeServer(second.id)
   })
 })
 

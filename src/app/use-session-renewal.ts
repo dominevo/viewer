@@ -24,12 +24,12 @@
  * UNAUTHORIZED queries is one refresh and at most one reconnect.
  */
 import { useCallback, useEffect, useRef } from 'react'
-import { AppState } from 'react-native'
-import type { ServerConfig } from '../connection/server-store.js'
+import { AppState, Platform } from 'react-native'
+import { sessionTokenKey, type ServerConfig } from '../connection/server-store.js'
 import type { SessionRenewer } from '../auth/session-renewer.js'
 import type { RenewClient, RenewOutcome } from '../auth/refresh-session.js'
 import { logoutFromHub } from '../auth/hub-logout.js'
-import { isJwtExpired, refreshDelayMs } from '../auth/session-token.js'
+import { isJwtExpired, isOtherTokenUser, refreshDelayMs } from '../auth/session-token.js'
 import { setUnauthorizedHandler } from '../auth/unauthorized-signal.js'
 import { createRenewalCooldown } from '../auth/renewal-cooldown.js'
 import { log } from '../lib/logger.js'
@@ -74,7 +74,7 @@ export interface SessionRenewalOptions {
   /** The hub ended this server's session: forget it locally. */
   readonly onSignedOut: (serverId: string) => Promise<void>
   /** The stored session is now another person's (web: a sign-in in another tab). */
-  readonly onPersonReplaced: (token: string, previousToken: string) => Promise<void>
+  readonly onPersonReplaced: () => Promise<void>
 }
 
 /** One renewal in flight and who it is for: a sign-out or a new sign-in moves
@@ -157,7 +157,7 @@ export function useSessionRenewal(options: SessionRenewalOptions): SessionRenewa
     if (outcome.status === 'superseded' || sessionNow() !== flight.session) return { status: 'superseded' }
     if (outcome.status === 'replaced') {
       log.info('session', 'Another person signed in from another tab')
-      await onPersonReplaced(outcome.token, current)
+      await onPersonReplaced()
       return outcome
     }
     if (outcome.status === 'renewed') {
@@ -295,6 +295,18 @@ export function useSessionRenewal(options: SessionRenewalOptions): SessionRenewa
     })
     return () => subscription.remove()
   }, [])
+
+  // Web: another tab signed somebody else in. Found out at once, not at the next
+  // renewal: until then this tab would write its person's copies over his.
+  useEffect(() => {
+    if (Platform.OS !== 'web' || serverId === null) return undefined
+    const onStorage = (event: StorageEvent): void => {
+      if (event.key !== sessionTokenKey(serverId) || event.newValue === null) return
+      if (isOtherTokenUser(tokenRef.current, event.newValue)) void renewRef.current('scheduled')
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [serverId])
 
   // Every query / mutation answered UNAUTHORIZED.
   useEffect(() => {

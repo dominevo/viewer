@@ -50,6 +50,8 @@ const K_PINNED_ROUTE = (serverId: string): string => `v2.pinnedRoute.${serverId}
 /** Per-server session token, in the SECRETS store. */
 // i18n-ok: a persisted-storage key, never a translation key
 const K_TOKEN = (serverId: string): string => `v2.token.${secretKeySafe(serverId)}`
+/** The key another browser tab's sign-in changes (a `storage` event names it). */
+export const sessionTokenKey = K_TOKEN
 /** Per-server refresh token (D812), in the SECRETS store. A password-grade
  *  secret: never in the plain kv, never logged. */
 // i18n-ok: a persisted-storage key, never a translation key
