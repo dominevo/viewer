@@ -6,6 +6,7 @@
  * (`delivery-sync.ts`). So "another hub owns it" means that the takeover happened.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage'
+import { log } from '../lib/logger.js'
 
 export const DELIVERY_OWNER_STORAGE_KEY = 'dominevo.v2.personal-device.delivery-owner'
 
@@ -36,13 +37,38 @@ export async function readDeliveryOwner(): Promise<DeliveryOwner | null> {
   return raw === null ? null : parseOwner(raw)
 }
 
-export async function writeDeliveryOwner(owner: DeliveryOwner): Promise<void> {
-  await AsyncStorage.setItem(DELIVERY_OWNER_STORAGE_KEY, JSON.stringify(owner))
+/** One change at a time: correcting the time must not write over a takeover. Only the disk is waited for. */
+let changes: Promise<unknown> = Promise.resolve()
+
+function inOrder<R>(run: () => Promise<R>): Promise<R> {
+  const next = changes.then(run, run)
+  changes = next.catch(() => undefined)
+  return next
 }
 
-/** From when on the positions the OS delivers belong to `serverId`; Infinity = none do. Rejects when unreadable. */
-export async function deliveredSince(serverId: string): Promise<number> {
-  const owner = await readDeliveryOwner()
-  if (owner === null) return 0
-  return owner.serverId === serverId ? owner.since : Infinity
+function store(owner: DeliveryOwner): Promise<void> {
+  return AsyncStorage.setItem(DELIVERY_OWNER_STORAGE_KEY, JSON.stringify(owner))
+}
+
+export function writeDeliveryOwner(owner: DeliveryOwner): Promise<void> {
+  return inOrder(() => store(owner))
+}
+
+/**
+ * From when on the positions the OS delivers belong to `serverId`; Infinity = none do. Rejects when unreadable.
+ *
+ * A time still to come was noted while the phone's clock was ahead. When it really was is not known, so it becomes
+ * now: the positions of before may be somebody else's.
+ */
+export function deliveredSince(serverId: string): Promise<number> {
+  return inOrder(async () => {
+    const owner = await readDeliveryOwner()
+    if (owner === null) return 0
+    if (owner.serverId !== serverId) return Infinity
+    const now = Date.now()
+    if (owner.since <= now) return owner.since
+    log.info('personal-device', 'the delivery was noted as started in the future: corrected to now')
+    await store({ serverId, since: now })
+    return now
+  })
 }

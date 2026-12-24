@@ -597,6 +597,7 @@ describe('a sign-out that could not delete everything', () => {
 })
 
 const TRAIL_B = `${PREFIX}.trail@hub-b`
+const PLACES_OF_A = [{ id: 'place-of-a', latitude: 10, longitude: 20, radiusM: 150 }]
 const ownerOnDisk = (): unknown => JSON.parse(world.disk.get(OWNER) ?? 'null')
 const timesOfB = (): number[] => {
   const trail = JSON.parse(world.disk.get(TRAIL_B) ?? '{"fixes":[]}') as { fixes: { fixAt: number }[] }
@@ -725,9 +726,80 @@ describe('the delivery belongs to the hub it was started for, whichever is loade
     let serverId = 'hub-a'
     const places = async () => {
       serverId = 'hub-b'
-      return [{ id: 'place-of-a', latitude: 10, longitude: 20, radiusM: 150 }]
+      await lineUpDelivery(plan, async () => null)
+      return PLACES_OF_A
     }
-    await lineUpDelivery(async () => ({ serverId, updates: true, regions: true }), places)
+    const plan = async () => ({ serverId, updates: true, regions: true })
+    await lineUpDelivery(plan, places)
+    expect(ownerOnDisk()).toMatchObject({ serverId: 'hub-b' })
     expect(world.watched).toEqual([])
+  })
+
+  it('hub-a, hub-b, hub-a again: late places of hub-a are not watched while the delivery is hub-b\'s', async () => {
+    vi.resetModules()
+    const { lineUpDelivery } = await import('../delivery-sync.js')
+    let serverId = 'hub-a'
+    const plan = async () => ({ serverId, updates: true, regions: true })
+    const places = async () => {
+      serverId = 'hub-b'
+      await lineUpDelivery(plan, async () => null)
+      serverId = 'hub-a'
+      return PLACES_OF_A
+    }
+    await lineUpDelivery(plan, places)
+    // A sign-out of hub-a now leaves hub-b's delivery alone, so nothing of hub-a may run in it.
+    expect(ownerOnDisk()).toMatchObject({ serverId: 'hub-b' })
+    expect([world.regions, world.watched]).toEqual([false, []])
+  })
+
+  it('a takeover noted while the clock was ahead does not drop every position until then', async () => {
+    world.disk.set(OWNER, JSON.stringify({ serverId: 'hub-a', since: START + 60 * MIN }))
+    const { runtime } = await freshPhone()
+    await runtime.keepFixes([fix(START - 5)])
+    // Not known when it really was: what came before now may be somebody else's.
+    expect(world.disk.has(TRAIL_A)).toBe(false)
+    expect(ownerOnDisk()).toEqual({ serverId: 'hub-a', since: START })
+    vi.setSystemTime(START + MIN)
+    await runtime.keepFixes([fix(START + MIN)])
+    expect(JSON.parse(world.disk.get(TRAIL_A) ?? 'null')).toMatchObject({ fixes: [{ fixAt: START + MIN }] })
+  })
+
+  it('correcting that time does not undo a takeover that is being noted', async () => {
+    world.disk.set(OWNER, JSON.stringify({ serverId: 'hub-a', since: START + 60 * MIN }))
+    vi.resetModules()
+    const { deliveredSince, writeDeliveryOwner } = await import('../delivery-owner.js')
+    const read = deliveredSince('hub-a')
+    // The old record has been read, its correction is not written yet.
+    await Promise.resolve()
+    await Promise.all([read, writeDeliveryOwner({ serverId: 'hub-b', since: START })])
+    expect(ownerOnDisk()).toEqual({ serverId: 'hub-b', since: START })
+  })
+})
+
+describe('opening the app while a native call never answers', () => {
+  it('the report goes out after a while, with one line; no second native call, and nothing counts as done', async () => {
+    world.monitoring = false
+    let starts = 0
+    world.start = () => {
+      starts += 1
+      return new Promise(() => undefined)
+    }
+    const { runtime, signOut } = await freshPhone()
+    const { log } = await import('../../lib/logger.js')
+    vi.mocked(log.warn).mockClear()
+    const opened = runtime.onForeground('hub-a')
+    await vi.advanceTimersByTimeAsync(9_000)
+    expect(world.reports).toEqual([])
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(world.reports).toHaveLength(1)
+    await opened
+    expect(vi.mocked(log.warn).mock.calls.filter(([, text]) => text.includes('reporting without waiting'))).toHaveLength(1)
+
+    await settle(runtime.onForeground('hub-a'))
+    expect(starts).toBe(1)
+    const cleared = signOut('hub-a')
+    await vi.advanceTimersByTimeAsync(21_000)
+    expect(await cleared).toBe(false)
+    expect(world.disk.get(MARK)).toContain('"delivery":true')
   })
 })

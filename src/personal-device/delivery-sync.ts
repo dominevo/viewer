@@ -142,7 +142,8 @@ export async function lineUpDelivery(readPlan: ReadPlan, readPlaces: ReadPlaces)
     if (wanted === null || wanted.serverId !== plan.serverId) return
     try {
       if (!wanted.regions) await stopRegions(Location)
-      else if (places !== null) await applyRegions(Location, places)
+      // Loaded again after another hub took over: a sign-out would not stop what is watched for it now.
+      else if (places !== null && (await readDeliveryOwner())?.serverId === wanted.serverId) await applyRegions(Location, places)
     } catch (error: unknown) {
       log.warn('personal-device', 'place monitoring could not be changed', { wanted: wanted.regions, error: errorText(error) })
     }

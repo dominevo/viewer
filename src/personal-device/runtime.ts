@@ -17,7 +17,7 @@ import { createPersonalDeviceIdentity } from '../notifications/registration/devi
 import { createHubPushApi } from '../notifications/registration/hub-push-calls.js'
 import { defaultDeviceName } from '../device-cert/runtime.js'
 import { getBoundHubClient, getBoundHubServerId } from '../notifications/registration/runtime.js'
-import { withQueryDeadline } from '../data/query-deadline.js'
+import { isQueryDeadlineError, withQueryDeadline } from '../data/query-deadline.js'
 import { log } from '../lib/logger.js'
 import { useServerScopeStore } from '../store/server-scope.js'
 import { isPaused, reportGate, spacingWaitMs, type ReportTrigger } from './cadence.js'
@@ -50,6 +50,8 @@ import { forgetTrail, trailFor, type TrailPort } from './trail-store.js'
 /** How long a report waits for the hub connection; a wake, and an app just opened, start without one. */
 const HUB_WAIT_MS = 20_000
 const HUB_POLL_MS = 500
+/** How long the report of an app just opened waits for the background delivery to be lined up. */
+const SYNC_WAIT_MS = 10_000
 
 const identity = createPersonalDeviceIdentity()
 
@@ -340,6 +342,16 @@ async function migrateBackgroundLocation(serverId: string, epoch: number, settin
   }
 }
 
+/** Bounds the WAIT only: a native call that hangs keeps its turn, and nothing is taken for started or stopped. */
+async function syncOrGoOn(): Promise<void> {
+  try {
+    await withQueryDeadline(syncBackgroundDelivery(), 'personalDevice.sync', SYNC_WAIT_MS)
+  } catch (error: unknown) {
+    if (!isQueryDeadlineError(error)) throw error
+    log.warn('personal-device', 'the background delivery is still being lined up: reporting without waiting for it')
+  }
+}
+
 /** Foreground: read the settings of the hub on screen, line the delivery up and send a fresh report. */
 export async function onForeground(serverId: string): Promise<void> {
   if (!personalDeviceSupported()) return
@@ -351,7 +363,7 @@ export async function onForeground(serverId: string): Promise<void> {
     await forgetUnwantedTrail()
     return
   }
-  await syncBackgroundDelivery()
+  await syncOrGoOn()
   // Too soon for a fresh reading does not mean too soon for what could not be sent while the app was closed.
   if (reportGate(settings, Date.now(), 'foreground').send) await reportNow('foreground')
   else if (await trailWaiting()) await reportNow('location-update')
