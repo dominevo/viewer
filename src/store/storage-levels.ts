@@ -116,6 +116,8 @@ export const STORAGE_KEY_LEVELS: readonly StorageKeyLevel[] = [
   { key: 'dominevo.v2.assistant-settings.', match: 'prefix', level: 'device', what: 'the assistant: on or off and where it works, per hub and signed-in user' },
   { key: 'dominevo.v2.assistant-consent.', match: 'prefix', level: 'device', what: 'the assistant: where the person agreed their texts may go, per hub and signed-in user' },
   { key: 'dominevo.v2.personal-device', match: 'per-hub', level: 'device', what: 'personal-device reporting settings of this phone, per hub' },
+  { key: 'dominevo.v2.personal-device.trail', match: 'per-hub', level: 'device', what: 'positions of this phone the hub has not accepted yet, per hub' },
+  { key: 'dominevo.v2.personal-device.delivery', match: 'per-hub', level: 'device', what: 'counts of the background position delivery since the last log line, per hub' },
   { key: 'dominevo.v2.personal-device.active-hub', match: 'exact', level: 'device', what: 'the hub whose personal-device settings a background wake uses' },
 ]
 

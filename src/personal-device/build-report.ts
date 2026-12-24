@@ -2,36 +2,25 @@
  * Turns what the phone just read into the hub's `report` input — or into nothing.
  *
  * Rules this file holds (planning#946):
- *  - never a made-up position: no fix, a non-finite or out-of-range one, or the (0,0) a failed read is padded with
- *    is left out, and a fix too old to be "now" is left out rather than sent as fresh;
+ *  - never a made-up position: only fixes `fix.ts` accepted come here, each with its own time;
  *  - `at` is the moment the readings were taken, never the moment of the send; a fix keeps its own `fixAt`;
  *  - a reading the operator switched off is never put in the report, whatever the sensor said;
  *  - a reading the sensor could not give (iOS answers -1 for "unknown") is left out, not zeroed.
  */
 import type { CapInput } from '../data/cap-types.js'
+import { finite, type PersonalFix, type RawFix } from './fix.js'
+import type { PositionAccess } from './position-access.js'
 import type { PersonalDeviceSettings } from './settings.js'
 
-export type PersonalDeviceReport = CapInput<'personalDeviceApp', 'report'>
+/**
+ * The hub's `report` input. `positionAccess` is typed here, and only here, until the published `@dominevo/types`
+ * carries it (planning#1317); a hub that does not know it drops it.
+ */
+export type PersonalDeviceReport = CapInput<'personalDeviceApp', 'report'> & { readonly positionAccess?: PositionAccess }
 
-/** A fix older than this at the time of the report is history, not a position. */
-export const MAX_FIX_AGE_MS = 10 * 60 * 1000
-/** A fix stamped in the future by more than this is a broken clock, not a position. */
-const MAX_FIX_FUTURE_MS = 60 * 1000
 const SSID_MAX = 64
 /** What the OSes answer when they cannot name the network. */
 const UNKNOWN_SSIDS = new Set(['', '<unknown ssid>', 'unknown ssid', '<none>', '0x'])
-
-export interface RawFix {
-  readonly latitude: number
-  readonly longitude: number
-  readonly accuracy?: number | null
-  readonly heading?: number | null
-  readonly speed?: number | null
-  /** Ms epoch the OS took the fix. */
-  readonly timestamp: number
-  /** The OS says a mock provider made this fix (Android developer option): never a position. */
-  readonly mocked?: boolean
-}
 
 export interface RawReadings {
   /** Ms epoch the set of readings was taken. */
@@ -49,45 +38,12 @@ export interface RawReadings {
   readonly freeStorageBytes?: number | null
 }
 
-export type SkippedReading = 'location-missing' | 'location-invalid' | 'location-stale' | 'battery-unknown' | 'link-unknown'
+export type SkippedReading = 'location-missing' | 'battery-unknown' | 'link-unknown'
 
 export interface BuiltReport {
   /** `null` when nothing was left to report. */
   readonly report: PersonalDeviceReport | null
   readonly skipped: readonly SkippedReading[]
-}
-
-function finite(value: number | null | undefined): value is number {
-  return typeof value === 'number' && Number.isFinite(value)
-}
-
-type LocationPart = NonNullable<PersonalDeviceReport['locations']>[number]
-
-function buildLocation(fix: RawFix | null | undefined, takenAt: number): { part?: LocationPart; skipped?: SkippedReading } {
-  if (fix === null || fix === undefined) return { skipped: 'location-missing' }
-  const { latitude, longitude } = fix
-  const valid =
-    finite(latitude) &&
-    finite(longitude) &&
-    Math.abs(latitude) <= 90 &&
-    Math.abs(longitude) <= 180 &&
-    // exactly (0,0) is what a failed read is padded with, not a place the operator is
-    !(latitude === 0 && longitude === 0) &&
-    finite(fix.timestamp) &&
-    fix.mocked !== true
-  if (!valid) return { skipped: 'location-invalid' }
-  const age = takenAt - fix.timestamp
-  if (age > MAX_FIX_AGE_MS || age < -MAX_FIX_FUTURE_MS) return { skipped: 'location-stale' }
-  const part: LocationPart = {
-    latitude,
-    longitude,
-    fixAt: fix.timestamp,
-    ...(finite(fix.accuracy) && fix.accuracy >= 0 ? { accuracy: fix.accuracy } : {}),
-    // iOS answers a negative heading / speed when it has none
-    ...(finite(fix.heading) && fix.heading >= 0 && fix.heading <= 360 ? { heading: fix.heading } : {}),
-    ...(finite(fix.speed) && fix.speed >= 0 ? { speed: fix.speed } : {}),
-  }
-  return { part }
 }
 
 function cleanSsid(raw: string | null | undefined): string | undefined {
@@ -102,23 +58,39 @@ export interface BuildReportInput {
   readonly installationId: string
   readonly settings: PersonalDeviceSettings
   readonly readings: RawReadings
+  /** The positions to carry, oldest first. */
+  readonly locations: readonly PersonalFix[]
+  /** null when the permission could not be read. */
+  readonly access: PositionAccess | null
 }
 
-export function buildReport({ deviceId, installationId, settings, readings }: BuildReportInput): BuiltReport {
+export interface FixReportInput {
+  readonly deviceId: number
+  readonly installationId: string
+  readonly at: number
+  readonly locations: readonly PersonalFix[]
+}
+
+/** Positions and nothing else: what goes while a malformed one is being looked for (`trail.ts`). */
+export function buildFixReport({ deviceId, installationId, at, locations }: FixReportInput): PersonalDeviceReport {
+  return { deviceId, installationId, at, locations: [...locations] }
+}
+
+export function buildReport({ deviceId, installationId, settings, readings, locations, access }: BuildReportInput): BuiltReport {
   const skipped: SkippedReading[] = []
   const report: { -readonly [K in keyof PersonalDeviceReport]: PersonalDeviceReport[K] } = {
     deviceId,
     installationId,
     at: readings.takenAt,
+    ...(access === null ? {} : { positionAccess: access }),
   }
   let carries = false
 
   if (settings.location) {
-    const built = buildLocation(readings.location, readings.takenAt)
-    if (built.part !== undefined) {
-      report.locations = [built.part]
+    if (locations.length > 0) {
+      report.locations = [...locations]
       carries = true
-    } else if (built.skipped !== undefined) skipped.push(built.skipped)
+    } else skipped.push('location-missing')
   }
 
   if (settings.battery) {

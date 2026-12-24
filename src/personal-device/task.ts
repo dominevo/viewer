@@ -66,14 +66,11 @@ if (next !== null) {
 // iOS: the native significant-change monitor feeds the same path as a position update (planning#1120).
 const significant = loadSignificantLocation()
 if (significant !== null) {
-  void attachSignificantDelivery(
-    significant,
-    async (fix) => {
-      const { handleBackgroundFix } = await import('./runtime.js')
-      return handleBackgroundFix(fix)
-    },
-    (error: unknown) => {
+  void attachSignificantDelivery(significant, {
+    keep: async (fixes) => (await import('./runtime.js')).keepFixes(fixes),
+    send: async () => (await import('./runtime.js')).sendTrail(),
+    onError: (error: unknown) => {
       void import('../lib/logger.js').then(({ log }) => log.warn('personal-device', 'significant-change fix could not be handled', { error: error instanceof Error ? error.message : String(error) }))
     },
-  )
+  })
 }

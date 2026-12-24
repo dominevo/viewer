@@ -31,6 +31,7 @@ const world = vi.hoisted(() => ({
 
 vi.mock('../../lib/logger.js', () => ({ log: { debug: vi.fn(), info: (...a: unknown[]) => native.info(...a), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('../../notifications/registration/runtime.js', () => ({ getBoundHubClient: () => (world.hub ? {} : null), getBoundHubServerId: () => 'hub-a' }))
+vi.mock('../../device-cert/runtime.js', () => ({ defaultDeviceName: () => 'phone' }))
 vi.mock('../../store/server-scope.js', () => ({ useServerScopeStore: { getState: () => ({ serverId: 'hub-a' }) } }))
 vi.mock('../settings-store.js', () => ({
   usePersonalDeviceStore: { getState: () => ({ serverId: 'hub-a', settings: world.settings }) },
@@ -45,6 +46,8 @@ vi.mock('../settings-store.js', () => ({
 vi.mock('../hub-calls.js', () => ({
   createPersonalDeviceHubApi: () => ({ places: async () => ({ ok: true, value: world.places }) }),
 }))
+vi.mock('../trail-store.js', () => ({ trailFor: () => ({ read: async () => ({ fixes: [] }), add: async () => ({ fixes: [] }) }), forgetTrail: async () => undefined }))
+vi.mock('../delivery-log.js', () => ({ countFixes: async () => undefined, countDropped: async () => undefined, countCrossing: async () => undefined, countReport: async () => undefined }))
 vi.mock('../reporter.js', () => ({ runReport: (...a: unknown[]) => native.runReport(...a) }))
 vi.mock('../readings.js', () => ({ collectReadings: async () => ({}), readFix: async () => null }))
 vi.mock('../location-permission.js', () => ({ readLocationSnapshot: async () => ALWAYS }))

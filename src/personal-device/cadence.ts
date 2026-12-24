@@ -8,6 +8,8 @@ import type { PersonalDeviceSettings } from './settings.js'
 
 /** The shortest gap the hub accepts between two reports of one device (its own constant answers `too-soon`). */
 export const HUB_MIN_REPORT_SPACING_MS = 10_000
+/** Added when waiting the spacing out: the hub counts on its own clock, from when the report reached it. */
+const SPACING_MARGIN_MS = 500
 export const PAUSE_MS = 60 * 60 * 1000
 /** Coming to the foreground reports a fresh position, but not on every focus change. */
 export const FOREGROUND_MIN_GAP_MS = 60_000
@@ -15,7 +17,14 @@ export const FOREGROUND_MIN_GAP_MS = 60_000
 export const BACKGROUND_HEARTBEAT_MS = 15 * 60 * 1000
 
 /** What woke the reporter. */
-export type ReportTrigger = 'location-update' | 'region' | 'foreground' | 'background-task' | 'setup'
+export type ReportTrigger =
+  | 'location-update'
+  | 'region'
+  | 'foreground'
+  | 'background-task'
+  | 'setup'
+  /** The report before left positions on disk: the next batch, or the same one again. */
+  | 'rest-of-trail'
 
 export type GateRefusal = 'disabled' | 'no-device' | 'paused' | 'spacing' | 'cadence'
 export type GateVerdict = { readonly send: true } | { readonly send: false; readonly reason: GateRefusal }
@@ -36,11 +45,24 @@ export function pauseRemainingMs(settings: Pick<PersonalDeviceSettings, 'pausedU
 /** The shortest gap the cadence asks for between two accepted reports from this trigger. */
 function cadenceGapMs(settings: Pick<PersonalDeviceSettings, 'cadence'>, trigger: ReportTrigger): number {
   // setup is the operator's own tap; a region crossing IS the arrive/leave moment, whatever the cadence
-  if (trigger === 'setup' || trigger === 'region') return 0
+  // and the rest of a trail finishes a report that was already due
+  if (trigger === 'setup' || trigger === 'region' || trigger === 'rest-of-trail') return 0
   if (settings.cadence !== 'move') return settings.cadence * 60_000
   if (trigger === 'foreground') return FOREGROUND_MIN_GAP_MS
   // a location update IS the movement the mode waits for; only the heartbeat of the task needs a gap
   return trigger === 'background-task' ? BACKGROUND_HEARTBEAT_MS : 0
+}
+
+/** Ms until the hub takes another report, 0 when it does now. A time in the future is a clock set back: ignored. */
+function spacingLeftMs(settings: Pick<PersonalDeviceSettings, 'lastAcceptedAt' | 'lastAttemptAt'>, now: number): number {
+  const elapsed = [settings.lastAttemptAt, settings.lastAcceptedAt].flatMap((at) => (at !== null && at <= now ? [now - at] : []))
+  return elapsed.length === 0 ? 0 : Math.max(0, HUB_MIN_REPORT_SPACING_MS - Math.min(...elapsed))
+}
+
+/** How long to wait before the next report may go, 0 when it may go now. */
+export function spacingWaitMs(settings: Pick<PersonalDeviceSettings, 'lastAcceptedAt' | 'lastAttemptAt'>, now: number): number {
+  const left = spacingLeftMs(settings, now)
+  return left === 0 ? 0 : left + SPACING_MARGIN_MS
 }
 
 export function reportGate(
@@ -51,9 +73,7 @@ export function reportGate(
   if (!settings.enabled) return { send: false, reason: 'disabled' }
   if (settings.deviceId === null) return { send: false, reason: 'no-device' }
   if (isPaused(settings, now)) return { send: false, reason: 'paused' }
-  if (settings.lastAttemptAt !== null && now - settings.lastAttemptAt < HUB_MIN_REPORT_SPACING_MS) {
-    return { send: false, reason: 'spacing' }
-  }
+  if (spacingLeftMs(settings, now) > 0) return { send: false, reason: 'spacing' }
   const gap = cadenceGapMs(settings, trigger)
   if (gap > 0 && settings.lastAcceptedAt !== null && now - settings.lastAcceptedAt < gap) {
     return { send: false, reason: 'cadence' }

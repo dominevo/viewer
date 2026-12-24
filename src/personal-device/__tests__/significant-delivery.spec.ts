@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
+import type { RawFix } from '../fix.js'
 import { significantNativeOf } from '../native.js'
 import { attachSignificantDelivery } from '../significant-delivery.js'
 
 type Fix = { latitude: number; longitude: number; accuracy: number; timestamp: number }
-const fix = (t: number, accuracy = 500): Fix => ({ latitude: 45, longitude: 9, accuracy, timestamp: t })
+const fix = (t: number, accuracy = 500): Fix => ({ latitude: 10, longitude: 20, accuracy, timestamp: t })
 
 function fakeNative(queued: Fix[], peek = false) {
   const order: string[] = []
@@ -38,63 +39,70 @@ function fakeNative(queued: Fix[], peek = false) {
   return { native, order, discarded, emit: (f: Fix) => listener?.(f) }
 }
 
+function handlers(kept = true) {
+  const order: string[] = []
+  const keep = vi.fn(async (fixes: readonly RawFix[]) => {
+    order.push(`keep:${fixes.map((f) => f.timestamp).join(',')}`)
+    return kept
+  })
+  const send = vi.fn(async () => {
+    order.push('send')
+  })
+  return { keep, send, onError: vi.fn(), order }
+}
+
 describe('significant-change delivery', () => {
-  it('listens first, then drains, and reports only the newest queued fix', async () => {
-    const f = fakeNative([fix(1), fix(2, -1)])
-    const handle = vi.fn(async () => true)
-    await attachSignificantDelivery(f.native, handle, vi.fn())
-    expect(f.order).toEqual(['listen', 'drain'])
-    expect(handle).toHaveBeenCalledTimes(1)
-    expect(handle).toHaveBeenCalledWith({ latitude: 45, longitude: 9, accuracy: null, timestamp: 2 })
+  it('listens first, then writes ALL queued fixes to disk, discards them, and asks for one report', async () => {
+    const f = fakeNative([fix(5), fix(9, -1), fix(3)], true)
+    const h = handlers()
+    await attachSignificantDelivery(f.native, h)
+    expect(f.order).toEqual(['listen', 'peek'])
+    expect(h.order).toEqual(['keep:5,9,3', 'send'])
+    expect(h.keep.mock.calls[0]?.[0][1]).toEqual({ latitude: 10, longitude: 20, accuracy: null, timestamp: 9 })
+    expect(f.discarded).toEqual([9])
   })
-  it('a live fix goes to the same handler', async () => {
+  it('a live fix is on disk before a report is asked for', async () => {
     const f = fakeNative([])
-    const handle = vi.fn(async () => true)
-    await attachSignificantDelivery(f.native, handle, vi.fn())
+    const h = handlers()
+    await attachSignificantDelivery(f.native, h)
     f.emit(fix(5))
-    expect(handle).toHaveBeenCalledWith({ latitude: 45, longitude: 9, accuracy: 500, timestamp: 5 })
+    await vi.waitFor(() => expect(h.order).toEqual(['keep:5', 'send']))
   })
-  it('a failing handler is reported, not thrown', async () => {
-    const f = fakeNative([fix(1)])
-    const onError = vi.fn()
-    await attachSignificantDelivery(f.native, async () => Promise.reject(new Error('x')), onError)
-    await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(1))
+  it('an older binary is drained, and every fix is kept', async () => {
+    const f = fakeNative([fix(9), fix(3)])
+    const h = handlers()
+    await attachSignificantDelivery(f.native, h)
+    expect(f.order).toEqual(['listen', 'drain'])
+    expect(h.order).toEqual(['keep:9,3', 'send'])
+  })
+  it('an empty queue asks for nothing', async () => {
+    const h = handlers()
+    await attachSignificantDelivery(fakeNative([], true).native, h)
+    expect(h.order).toEqual([])
   })
 })
 
-describe('the queue is trimmed only after a settled report (planning#1317)', () => {
-  it('peeks, reports the newest and discards through its timestamp', async () => {
-    const f = fakeNative([fix(1), fix(2), fix(3)], true)
-    const handle = vi.fn(async () => true)
-    await attachSignificantDelivery(f.native, handle, vi.fn())
-    expect(f.order).toEqual(['listen', 'peek'])
-    expect(handle).toHaveBeenCalledWith(expect.objectContaining({ timestamp: 3 }))
-    expect(f.discarded).toEqual([3])
-  })
-  it('picks the newest by timestamp, not by position: a visit is appended with an old date', async () => {
-    const f = fakeNative([fix(5), fix(9), fix(3)], true)
-    const handle = vi.fn(async () => true)
-    await attachSignificantDelivery(f.native, handle, vi.fn())
-    expect(handle).toHaveBeenCalledWith(expect.objectContaining({ timestamp: 9 }))
-    expect(f.discarded).toEqual([9])
-  })
-  it('the drain fallback also picks the newest by timestamp', async () => {
-    const f = fakeNative([fix(9), fix(3)])
-    const handle = vi.fn(async () => true)
-    await attachSignificantDelivery(f.native, handle, vi.fn())
-    expect(handle).toHaveBeenCalledWith(expect.objectContaining({ timestamp: 9 }))
-  })
-  it('keeps the whole queue when the send is not settled', async () => {
+describe('the native queue is trimmed only once its fixes are on disk (planning#1317)', () => {
+  it('a report that fails does not matter: they are on disk', async () => {
     const f = fakeNative([fix(1), fix(2)], true)
-    await attachSignificantDelivery(f.native, async () => false, vi.fn())
+    const h = handlers()
+    h.send.mockRejectedValue(new Error('x'))
+    await attachSignificantDelivery(f.native, h)
+    expect(f.discarded).toEqual([2])
+    expect(h.onError).toHaveBeenCalledTimes(1)
+  })
+  it('keeps the whole queue when they were not written', async () => {
+    const f = fakeNative([fix(1), fix(2)], true)
+    await attachSignificantDelivery(f.native, handlers(false))
     expect(f.discarded).toEqual([])
   })
-  it('keeps the whole queue when the handler throws, and reports the error', async () => {
+  it('keeps the whole queue when writing throws, and reports the error', async () => {
     const f = fakeNative([fix(1)], true)
-    const onError = vi.fn()
-    await attachSignificantDelivery(f.native, async () => Promise.reject(new Error('x')), onError)
+    const h = handlers()
+    h.keep.mockRejectedValue(new Error('x'))
+    await attachSignificantDelivery(f.native, h)
     expect(f.discarded).toEqual([])
-    expect(onError).toHaveBeenCalledTimes(1)
+    expect(h.onError).toHaveBeenCalledTimes(1)
   })
 })
 
