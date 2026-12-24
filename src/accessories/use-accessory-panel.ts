@@ -1,6 +1,6 @@
 /**
  * useAccessoryPanel — the composed rows of one camera's accessory panel, and
- * the five local edit operations over them.
+ * the local edit operations over them.
  *
  * Reads: the hub's linked devices (`useLinkedDevices`), the operator's local
  * additions resolved to devices (`useLocalAccessories`), the camera's local
@@ -33,20 +33,26 @@ import {
   moveAccessoryEntry,
   removeAccessoryEntry,
   setAccessoryAdditionsEntry,
+  setAccessoryControlsEntry,
   setAccessoryHiddenEntry,
   setAccessoryIconEntry,
   setAccessoryNameEntry,
+  setAccessoryValueEntry,
+  type AccessoryControlsPick,
   type CameraAccessoryPrefs,
 } from './accessory-prefs.js'
 import { NO_LOCAL_ACCESSORIES, useLocalAccessories } from './use-local-accessories.js'
 
-/** The five local edit operations, plus removing a local addition (the
+/** The local edit operations, plus removing a local addition (the
  *  inverse of adding — without it a wrong tap would be permanent). */
 export interface AccessoryPanelActions {
   readonly setAdditions: (ids: readonly number[]) => void
   readonly remove: (id: number) => void
   readonly rename: (id: number, name: string) => void
   readonly setIcon: (id: number, icon: string | null) => void
+  /** The value the row shows, by the hub's key; `null` = automatic. */
+  readonly setValue: (id: number, key: string | null) => void
+  readonly setControls: (id: number, pick: AccessoryControlsPick) => void
   readonly setHidden: (id: number, hidden: boolean) => void
   readonly move: (id: number, delta: -1 | 1) => void
 }
@@ -110,6 +116,8 @@ export function useAccessoryPanel(deviceId: number, editing: boolean): Accessory
       remove: (id) => updateAccessories(deviceId, (p) => removeAccessoryEntry(p, id)),
       rename: (id, name) => updateAccessories(deviceId, (p) => setAccessoryNameEntry(p, id, name)),
       setIcon: (id, icon) => updateAccessories(deviceId, (p) => setAccessoryIconEntry(p, id, icon)),
+      setValue: (id, key) => updateAccessories(deviceId, (p) => setAccessoryValueEntry(p, id, key)),
+      setControls: (id, pick) => updateAccessories(deviceId, (p) => setAccessoryControlsEntry(p, id, pick)),
       setHidden: (id, hidden) =>
         updateAccessories(deviceId, (p) => setAccessoryHiddenEntry(p, id, hidden)),
       // The move is relative to the order the panel SHOWS (edit mode, hidden

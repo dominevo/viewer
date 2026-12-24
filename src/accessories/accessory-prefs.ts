@@ -13,7 +13,8 @@
  *  - **Local additions are independent** — `added` is a list of device ids no
  *    hub call affects.
  *  - **Local customisations apply to BOTH**: `order`, a `name`, an `icon`, a
- *    `hidden` flag, keyed by device id in `byId`.
+ *    `hidden` flag, the value and the controls the row shows (`choice`,
+ *    `noControls`), keyed by device id in `byId`.
  *
  * This document rides `CameraPref.accessories` in the camera-prefs store —
  * the same per-camera, profile-shared store every other viewer
@@ -33,6 +34,8 @@
  * Pure — no React, no I/O, no mutation: every reducer returns a new document
  * and leaves its input untouched.
  */
+import { TileChoiceSchema, type TileChoice } from '@dominevo/types/client'
+
 import { accessoryIconKey, type AccessoryIconKey } from './accessory-icon-keys.js'
 
 /** One device's local customisation. Absent fields mean "no override". */
@@ -43,7 +46,22 @@ export interface AccessoryCustomisation {
   readonly icon?: AccessoryIconKey
   /** Hidden from the panel's normal view; still listed in edit mode. */
   readonly hidden?: boolean
+  /**
+   * What this person's row shows, in the hub's own words: it is sent with every
+   * read and command about the row. An absent field follows the choice made for
+   * everybody. A key the device no longer offers stays here (the hub ignores
+   * it): the device may offer it again.
+   */
+  readonly choice?: TileChoice
+  /** The row draws no command. The hub cannot be told this, so it is the app's own. */
+  readonly noControls?: boolean
 }
+
+/** What the person picked for the row's commands. */
+export type AccessoryControlsPick =
+  | { readonly kind: 'automatic' }
+  | { readonly kind: 'none' }
+  | { readonly kind: 'chosen'; readonly primary?: string; readonly secondary: readonly string[] }
 
 /** The whole local document for one camera. */
 export interface CameraAccessoryPrefs {
@@ -79,7 +97,33 @@ function uniqueIds(ids: readonly unknown[]): readonly number[] {
 }
 
 function isEmptyCustomisation(entry: AccessoryCustomisation): boolean {
-  return entry.name === undefined && entry.icon === undefined && entry.hidden !== true
+  return (
+    entry.name === undefined &&
+    entry.icon === undefined &&
+    entry.hidden !== true &&
+    entry.choice === undefined &&
+    entry.noControls !== true
+  )
+}
+
+/** The choice without its unset fields, `undefined` when nothing is set. */
+function choiceOrNone(choice: TileChoice): TileChoice | undefined {
+  const { primaryValue, primaryControl, secondaryControls } = choice
+  const next: TileChoice = {
+    ...(primaryValue === undefined ? {} : { primaryValue }),
+    ...(primaryControl === undefined ? {} : { primaryControl }),
+    ...(secondaryControls === undefined ? {} : { secondaryControls }),
+  }
+  return Object.keys(next).length === 0 ? undefined : next
+}
+
+/** A stored choice, each field on its own: one the contract refuses is dropped, the others stay. */
+function parseChoice(raw: unknown): TileChoice | undefined {
+  if (typeof raw !== 'object' || raw === null) return undefined
+  const fields = ['primaryValue', 'primaryControl', 'secondaryControls'] as const
+  const source = new Map<string, unknown>(Object.entries(raw))
+  const read = fields.map((field) => TileChoiceSchema.safeParse({ [field]: source.get(field) }))
+  return choiceOrNone(read.reduce<TileChoice>((all, r) => (r.success ? { ...all, ...r.data } : all), {}))
 }
 
 /** Merge a patch onto one device's customisation, dropping an entry that
@@ -91,10 +135,14 @@ function mergeCustomisation(
 ): CameraAccessoryPrefs {
   const current = prefs.byId[id] ?? {}
   const merged: AccessoryCustomisation = { ...current, ...patch }
-  const next: { name?: string; icon?: AccessoryIconKey; hidden?: boolean } = {}
-  if (typeof merged.name === 'string' && merged.name.length > 0) next.name = merged.name
-  if (merged.icon !== undefined) next.icon = merged.icon
-  if (merged.hidden === true) next.hidden = true
+  const choice = merged.choice === undefined ? undefined : choiceOrNone(merged.choice)
+  const next: AccessoryCustomisation = {
+    ...(typeof merged.name === 'string' && merged.name.length > 0 ? { name: merged.name } : {}),
+    ...(merged.icon !== undefined ? { icon: merged.icon } : {}),
+    ...(merged.hidden === true ? { hidden: true } : {}),
+    ...(choice !== undefined ? { choice } : {}),
+    ...(merged.noControls === true ? { noControls: true } : {}),
+  }
   const byId: Record<number, AccessoryCustomisation> = { ...prefs.byId }
   if (isEmptyCustomisation(next)) delete byId[id]
   else byId[id] = next
@@ -168,6 +216,27 @@ export function setAccessoryHiddenEntry(
   return mergeCustomisation(prefs, id, { hidden: hidden ? true : undefined })
 }
 
+/** Choose the value the row shows, by the hub's key; `null` follows the choice made for everybody. */
+export function setAccessoryValueEntry(prefs: CameraAccessoryPrefs, id: number, key: string | null): CameraAccessoryPrefs {
+  return mergeCustomisation(prefs, id, { choice: { ...prefs.byId[id]?.choice, primaryValue: key ?? undefined } })
+}
+
+/** Choose the commands the row draws. The value chosen beside them stays. */
+export function setAccessoryControlsEntry(
+  prefs: CameraAccessoryPrefs,
+  id: number,
+  pick: AccessoryControlsPick,
+): CameraAccessoryPrefs {
+  const primaryValue = prefs.byId[id]?.choice?.primaryValue
+  return mergeCustomisation(prefs, id, {
+    choice:
+      pick.kind === 'chosen'
+        ? { primaryValue, primaryControl: pick.primary, secondaryControls: [...pick.secondary] }
+        : { primaryValue },
+    noControls: pick.kind === 'none' ? true : undefined,
+  })
+}
+
 /** Replace the display order outright. */
 export function setAccessoryOrderEntry(
   prefs: CameraAccessoryPrefs,
@@ -216,11 +285,15 @@ export function parseAccessoryPrefs(raw: unknown): CameraAccessoryPrefs | undefi
       const id = Number(key)
       if (!Number.isInteger(id) || typeof value !== 'object' || value === null) continue
       const entry = value as Record<string, unknown>
-      const next: { name?: string; icon?: AccessoryIconKey; hidden?: boolean } = {}
-      if (typeof entry.name === 'string' && entry.name.trim().length > 0) next.name = entry.name.trim()
       const icon = accessoryIconKey(entry.icon)
-      if (icon !== undefined) next.icon = icon
-      if (entry.hidden === true) next.hidden = true
+      const choice = parseChoice(entry.choice)
+      const next: AccessoryCustomisation = {
+        ...(typeof entry.name === 'string' && entry.name.trim().length > 0 ? { name: entry.name.trim() } : {}),
+        ...(icon !== undefined ? { icon } : {}),
+        ...(entry.hidden === true ? { hidden: true } : {}),
+        ...(choice !== undefined ? { choice } : {}),
+        ...(entry.noControls === true ? { noControls: true } : {}),
+      }
       if (!isEmptyCustomisation(next)) byId[id] = next
     }
   }
