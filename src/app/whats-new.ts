@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.215',
+    date: '2026-12-24',
+    notes: {
+      en: [
+        'Reloading the page in a browser no longer shows an error.',
+        'The desktop app now saves downloaded files itself.',
+        'The lock screen calendar picker appears only to those who can see calendars.',
+      ],
+      it: [
+        'Ricaricare la pagina nel browser non mostra più un errore.',
+        "L'app desktop ora salva da sé i file scaricati.",
+        'La scelta dei calendari nella schermata di blocco appare solo a chi può vederli.',
+      ],
+    },
+  },
+  {
     version: '0.1.214',
     date: '2026-12-24',
     notes: {
