@@ -69,6 +69,9 @@ public final class PushKitModule: Module {
         let delegate = PushKitNotificationDelegate(config: config)
         self.delegate = delegate
         NotificationCenterManager.shared.addDelegate(delegate)
+        // Answers given in an expanded notification that it could not send (planning#1504) go now, off the main thread.
+        let log = PushKitLog(subsystem: Bundle.main.bundleIdentifier ?? "push-kit", source: "app")
+        DispatchQueue.global(qos: .utility).async { AskAnswerSender.stored(config: config, log: log).flush { _ in } }
       }
     }
 

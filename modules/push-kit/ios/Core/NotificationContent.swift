@@ -18,6 +18,9 @@ public enum ContentRefusal: String, Error, Equatable, Sendable {
   case unknownFieldType = "unknown-field-type"
   case badField = "bad-field"
   case reservedHead = "reserved-head"
+  /// The answer block (`ask`, planning#1504) is not one this build reads whole: a limit, a duplicate id, a `correct` that
+  /// is not a choice, a wrong number of end titles, a key the contract does not have.
+  case badAsk = "bad-ask"
   // The tree.
   case noTree = "no-tree"
   case interactiveNode = "interactive-node"
@@ -119,10 +122,13 @@ public struct NotificationContent: Equatable, Sendable {
   public static let sizeClass = WidgetSizeClass.large
   public let design: WidgetDesign
   public let data: WidgetData
+  /// The answer block drawn below the tree (planning#1504); nil for a content that asks nothing.
+  public let ask: AskBlock?
 
-  public init(design: WidgetDesign, data: WidgetData) {
+  public init(design: WidgetDesign, data: WidgetData, ask: AskBlock? = nil) {
     self.design = design
     self.data = data
+    self.ask = ask
   }
 
   /// The tree resolved against its frozen data; the host only paints it.
@@ -135,14 +141,15 @@ public enum NotificationContentWire {
   /// The answer version this build reads.
   public static let supportedVersion = 1
   /// The content renderer this build is: what `minRenderer` of an answer counts. It is not the widgets' renderer version
-  /// (`WidgetDesign.rendererVersion`): content renderer 1 reads `divider` and `divided` as well as the widget vocabulary.
-  public static let rendererVersion = 1
+  /// (`WidgetDesign.rendererVersion`): content renderer 1 reads `divider` and `divided` as well as the widget vocabulary,
+  /// renderer 2 the optional `ask` block (planning#1504). A content without `ask` still names 1 and reads as before.
+  public static let rendererVersion = 2
   /// The head the content binds records under is reserved for the design itself (`design.name`...).
   static let reservedHead = "design"
 
   public static func decode(_ body: Data) -> Result<NotificationContent, ContentRefusal> {
     guard body.count <= NotificationContentLimits.maxBytes else { return .failure(.tooLarge) }
-    guard (try? JSONSerialization.jsonObject(with: body)) != nil else { return .failure(.notJSON) }
+    guard let document = try? JSONSerialization.jsonObject(with: body) else { return .failure(.notJSON) }
     guard let head = try? JSONDecoder().decode(Head.self, from: body) else { return .failure(.badShape) }
     guard head.v == supportedVersion else { return .failure(head.v > supportedVersion ? .newerVersion : .badShape) }
     if (head.minRenderer ?? 1) > rendererVersion { return .failure(.newerRenderer) }
@@ -164,7 +171,13 @@ public enum NotificationContentWire {
     let design = WidgetDesign(
       id: "notification-content", name: "notification-content", families: [NotificationContent.sizeClass], sources: [],
       sizes: [NotificationContent.sizeClass: parsed.tree])
-    return .success(NotificationContent(design: design, data: parsed.data))
+    // Absent is a content that asks nothing; present and not a whole block refuses everything, the tree included.
+    var ask: AskBlock?
+    if let raw = (document as? [String: Any])?["ask"] {
+      guard let block = AskBlockWire.decode(raw) else { return .failure(.badAsk) }
+      ask = block
+    }
+    return .success(NotificationContent(design: design, data: parsed.data, ask: ask))
   }
 
   // MARK: Tree

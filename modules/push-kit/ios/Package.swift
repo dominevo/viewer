@@ -23,7 +23,7 @@ let package = Package(
     // harness can draw the very view the extension shows.
     .target(
       name: "NotificationContentHost", dependencies: ["WidgetViews", "PushKitCore"], path: "ContentExtension",
-      sources: ["NotificationContentView.swift"]),
+      sources: ["NotificationContentView.swift", "AskBlockView.swift"]),
     .testTarget(
       name: "WidgetRenderTests", dependencies: ["WidgetViews", "NotificationContentHost", "PushKitCore", "WatchCore"],
       path: "WidgetRenderTests"),

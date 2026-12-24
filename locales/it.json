@@ -6125,6 +6125,12 @@
     }
   },
   "native": {
+    "ask": {
+      "right": "Giusta",
+      "wrong": "Sbagliata",
+      "rightAnswer": "Risposta giusta",
+      "chosen": "La tua risposta"
+    },
     "controls": {
       "thermal": {
         "setTo": "impostato a {{value}}",

@@ -4,6 +4,10 @@
 public enum NativeStrings {
   public static let tables: [String: [String: String]] = [
     "en": [
+      "ask.chosen": "Your answer",
+      "ask.right": "Right",
+      "ask.rightAnswer": "Right answer",
+      "ask.wrong": "Wrong",
       "calendar.accessUsage": "Dominevo shows your iPhone calendars in its calendar widget. They are read on this phone only and never sent to the hub.",
       "calendar.allDay": "All day",
       "calendar.busyUntil": "Busy until {{time}}",
@@ -341,6 +345,10 @@ public enum NativeStrings {
       "widget.unsupported": "Not supported in this version",
     ],
     "it": [
+      "ask.chosen": "La tua risposta",
+      "ask.right": "Giusta",
+      "ask.rightAnswer": "Risposta giusta",
+      "ask.wrong": "Sbagliata",
       "calendar.accessUsage": "Dominevo mostra i calendari dell'iPhone nel widget del calendario. Vengono letti solo su questo telefono e mai inviati all'hub.",
       "calendar.allDay": "Tutto il giorno",
       "calendar.busyUntil": "Occupato fino alle {{time}}",

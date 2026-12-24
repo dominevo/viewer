@@ -27,6 +27,12 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private let contentSlot = ContentSlot()
   private var contentRead: ContentCoordinator?
   private var contentHeight: NSLayoutConstraint?
+  /// The answer block of that content (planning#1504): its state is the coordinator's, the slot draws it below the area.
+  private let askSlot = AskSlot()
+  private var askRead: AskCoordinator?
+  private var askHeight: NSLayoutConstraint?
+  /// The block of the content on screen was handed to the coordinator: a second `contentChanged` does not restart it.
+  private var askStarted = false
   /// `content/<dlv>`: the reference the area is read with, when the push carries one.
   private var contentPath: String?
   private var reviewCanvasHeight: NSLayoutConstraint?
@@ -172,6 +178,17 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
       transport: URLSessionControlsTransport(), log: { [log] message, fields in log.info(message, fields) })
     contentRead.onChange = { [weak self] in self?.contentChanged() }
     self.contentRead = contentRead
+    askSlot.translatesAutoresizingMaskIntoConstraints = false
+    askSlot.isHidden = true
+    askSlot.onTraitChange = { [weak self] in self?.refreshSize() }
+    askHeight = askSlot.heightAnchor.constraint(equalToConstant: 0)
+    askHeight?.isActive = true
+    let askRead = Self.askCoordinator(log: log)
+    askRead.onChange = { [weak self] in self?.askChanged() }
+    askSlot.onChoose = { [weak askRead] in askRead?.choose($0) }
+    askSlot.onAdvance = { [weak askRead] in askRead?.advance() }
+    askSlot.onOpen = { [weak self] in self?.openApp() }
+    self.askRead = askRead
     let review = ReviewCoordinator(canvas: reviewCanvas, bar: reviewBar, log: log)
     review.onChange = { [weak self] in self?.refreshSize() }
     review.onReady = { [weak self] image in self?.reviewReady(image) }
@@ -186,6 +203,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     stack.addArrangedSubview(reviewCanvas)
     stack.addArrangedSubview(strip)
     stack.addArrangedSubview(contentSlot)
+    stack.addArrangedSubview(askSlot)
     stack.addArrangedSubview(reviewBar)
     stack.addArrangedSubview(controlsPlaceholder)
     stack.addArrangedSubview(controlsRow)
@@ -229,6 +247,9 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     // Measured once per width and text size (the host keeps it); the coordinator logs the first and any change of the flag.
     if areaHeight > 0 { contentRead?.drawn(clipped: contentSlot.isClipped) }
     if contentHeight?.constant != areaHeight { contentHeight?.constant = areaHeight }
+    let askBlockHeight = askSlot.isShowing ? askSlot.height(forWidth: width) : 0
+    askSlot.isHidden = askBlockHeight <= 0
+    if askHeight?.constant != askBlockHeight { askHeight?.constant = askBlockHeight }
     let barHeight = review?.isReady == true ? reviewBar.height(forWidth: width) : 0
     reviewBar.isHidden = review?.isReady != true
     if reviewBarHeight?.constant != barHeight { reviewBarHeight?.constant = barHeight }
@@ -256,6 +277,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         fitted(header).map { .loaded($0) } ?? .hidden, mediaState,
         strip.isHidden ? .hidden : .loaded(Double(MediaStrip.height)),
         areaHeight > 0 ? .loaded(Double(areaHeight)) : .hidden,
+        askBlockHeight > 0 ? .loaded(Double(askBlockHeight)) : .hidden,
         reviewBar.isHidden ? .hidden : .loaded(Double(barHeight)), chips,
       ], waited: waited)
     let size = CGSize(width: width, height: CGFloat(total))
@@ -268,10 +290,38 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private func contentChanged() {
     if case .shown(let area)? = contentRead?.display {
       contentSlot.show(area, in: self)
+      if !askStarted {
+        askStarted = true
+        askRead?.start(block: area.ask, contentPath: contentPath, slot: pushSlot)
+      }
     } else {
       contentSlot.clear()
+      resetAsk()
     }
     refreshSize()
+  }
+
+  /// The block's state changed: it opened, an answer was marked, the step moved. The slot redraws, the height follows.
+  private func askChanged() {
+    askSlot.show(askRead?.state, in: self)
+    refreshSize()
+  }
+
+  private func resetAsk() {
+    askStarted = false
+    askRead?.replaced()
+    askSlot.clear()
+  }
+
+  /// The coordinator of the answer block. The queue of unsent answers is in the app group, shared with the app; each
+  /// answer is sent with the credential of the slot that received its notification.
+  private static func askCoordinator(log: PushKitLog) -> AskCoordinator {
+    let config = try? PushKitConfig.load()
+    return AskCoordinator(
+      queue: config.flatMap { AskAnswerQueue(appGroup: $0.appGroup) }, transport: URLSessionControlsTransport(),
+      credentials: { slot in config.flatMap { ApiCredentials.stored(config: $0, slot: PushSlot(id: slot)) } },
+      onCredentialRefused: { slot in config.map { RegistrationStore(config: $0, slot: PushSlot(id: slot)).credentialRefused() } },
+      log: { message, fields in log.info(message, fields) })
   }
 
   /// What the media pane stands for: held at 16:9 from expand while the file or the live view is on its way,
@@ -373,6 +423,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     review?.reset()
     contentRead?.replaced()
     contentSlot.clear()
+    resetAsk()
     reviewBar.isHidden = true
     reviewCanvas.isHidden = true
     deliveryDeviceId = DeliveryHandOver.facts(fromUserInfo: content.userInfo).deviceId
@@ -426,6 +477,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     var drawable = false
     if #available(iOS 16.0, *) { drawable = true }
     contentRead?.start(path: contentPath, credentials: hubCredentials, supported: drawable, onCredentialRefused: onCredentialRefused)
+    // Answers an earlier notification could not send go now, whatever this one shows.
+    askRead?.flushAll()
     if let path = reviewPath { review?.start(path: path, credentials: hubCredentials, onCredentialRefused: onCredentialRefused) }
     if let path = controlsPath {
       controls?.start(path: path, credentials: hubCredentials, onCredentialRefused: onCredentialRefused)

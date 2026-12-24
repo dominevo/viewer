@@ -89,7 +89,8 @@ final class NotificationContentTests: XCTestCase {
   }
 
   func testTheRendererAndVersionThisBuildReadsAreAccepted() {
-    XCTAssertEqual(NotificationContentWire.rendererVersion, 1, "content renderers count from 1, apart from the widgets'")
+    XCTAssertEqual(NotificationContentWire.rendererVersion, 2, "content renderers count apart from the widgets'; 2 reads `ask`")
+    XCTAssertNil(refusalOrNil(answer(minRenderer: 1)), "a content without `ask` still names renderer 1")
     XCTAssertNil(refusalOrNil(answer(minRenderer: NotificationContentWire.rendererVersion)))
   }
 
