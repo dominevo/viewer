@@ -281,6 +281,32 @@ describe('a page loaded on another hub', () => {
     expect(await store.getToken(FIRST.id)).toBe(B)
   })
 
+  it('starts again when the same person went on there in the other tab', async () => {
+    await onSecondHubAsA(A)
+    const grids = useGridStore.getState().grids.map((grid) => ({ ...grid, name: 'Renamed by A' }))
+    const row = accountOf('user-a').writeAsAnotherDevice('viewer.grids', { grids, wallSpans: {} })
+    await AsyncStorage.setItem(GRIDS_STORAGE_KEY, JSON.stringify(grids))
+    await AsyncStorage.setItem(
+      scopedStorageKey(ACCOUNT_SYNC_META_KEY, FIRST.id),
+      JSON.stringify({ 'viewer.grids': { revision: row.revision, base: row.value } }),
+    )
+    await switchToFirst()
+    expect(gridsAt('user-a')).toContain('Renamed by A')
+    expect(gridsAt('user-a')).not.toContain(GRID_OF_A)
+    expect(page.reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('goes back and forth between his hubs without starting again', async () => {
+    await onSecondHubAsA(A)
+    for (const id of [FIRST.id, SECOND.id, FIRST.id]) {
+      await act(() => live().switchServer(id))
+      await settle()
+    }
+    expect(live().token).toBe(A)
+    expect(gridsAt('user-a')).toContain(GRID_OF_A)
+    expect(page.reload).not.toHaveBeenCalled()
+  })
+
   it('switches as before when the same person is still signed in there', async () => {
     await onSecondHubAsA(A)
     await store.setSession(FIRST.id, signInWrite({ token: A_AGAIN, refreshToken: 'refresh-a3' }))

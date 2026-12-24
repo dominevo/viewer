@@ -34,6 +34,7 @@ import {
   settleNobody,
   settlePerson,
 } from './person-handover.js'
+import { isSyncBaseFromAnotherTab } from '../account/sync-base-seen.js'
 import { startAgainForOtherTabsPerson } from './person-from-other-tab.js'
 import { useMemoryOwner } from './use-memory-owner.js'
 import { usePersonClient } from './use-person-client.js'
@@ -368,7 +369,11 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
       const samePerson = arrival === 'same' || (arrival === 'unknown' && trusted)
       // Web: he signed in from another tab first, so what is stored is his while
       // this tab holds the previous person's, or nothing: a sync would send that as his.
-      const signedInElsewhere = Platform.OS === 'web' && arrival === 'same' && holdsAnothers(next.id, session.token)
+      // The same when he is the one who left here and went on in the other tab.
+      const signedInElsewhere =
+        Platform.OS === 'web' &&
+        samePerson &&
+        ((arrival === 'same' && holdsAnothers(next.id, session.token)) || (await isSyncBaseFromAnotherTab(next.id)))
       const overLiveSession = !samePerson && !otherHub && held !== null
       if (overLiveSession) await flushAccountEdits()
       if (!samePerson) await notePersonLeaving(next.id, held)
@@ -416,9 +421,10 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
         await refreshServers()
         return { status: 'needs-login', serverUrl: outcome.server.serverUrl }
       }
-      // Web: somebody else signed in there from another tab, and this one still
-      // holds the previous person's (the grids of every hub are one list).
-      if (Platform.OS === 'web' && holdsAnothers(targetId, fresh)) {
+      // Web: somebody else signed in there from another tab, or the same person
+      // went on there, and this one still holds what it read before (the grids of
+      // every hub are one list).
+      if (Platform.OS === 'web' && (holdsAnothers(targetId, fresh) || (await isSyncBaseFromAnotherTab(targetId)))) {
         await settlePerson(outcome.server, fresh)
         await startAgainForOtherTabsPerson(outcome.server)
         return { ...outcome, token: fresh }

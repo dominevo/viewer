@@ -47,6 +47,9 @@ import {
   type AccountSettingsPort,
 } from './account-settings-port.js'
 import { applyJsonPatch, diffJson, isJsonRecord, jsonEqual } from './json-patch.js'
+import { ACCOUNT_SYNC_META_KEY, syncBaseSeen } from './sync-base-seen.js'
+
+export { ACCOUNT_SYNC_META_KEY }
 
 /** One viewer store's contribution to a namespace document. */
 export interface AccountSection {
@@ -119,9 +122,6 @@ export interface AccountSync {
 }
 
 export const ACCOUNT_PUSH_DEBOUNCE_MS = 2_000
-
-/** The bookkeeping key of one hub (device level: it describes this install). */
-export const ACCOUNT_SYNC_META_KEY = '@dominevo/v2/account-sync'
 
 interface NamespaceMeta {
   readonly revision: number | null
@@ -212,8 +212,10 @@ export function createAccountSettingsSync(deps: AccountSyncDeps): AccountSync {
   const saveMeta = async (): Promise<void> => {
     const id = serverId
     if (id === null || port === null) return
+    const raw = JSON.stringify(meta)
     try {
-      await deps.storage.setItem(`${ACCOUNT_SYNC_META_KEY}@${id}`, JSON.stringify(meta))
+      await deps.storage.setItem(`${ACCOUNT_SYNC_META_KEY}@${id}`, raw)
+      syncBaseSeen(id, raw)
     } catch (e: unknown) {
       log.warn('prefs', 'account sync bookkeeping write failed', { error: describe(e) })
     }

@@ -22,6 +22,7 @@ import type { AccountNamespace } from './account-settings-port.js'
 import { ACCOUNT_SYNC_META_KEY, parseAccountSyncMeta } from './account-settings-sync.js'
 import { useAccountSyncStore } from './account-sync-store.js'
 import { resetAppCopies, resetWallSpans } from './reset-app-copies.js'
+import { syncBaseSeen } from './sync-base-seen.js'
 
 /** What to drop: what the hub keeps too, or also the only copy there is. */
 export type ForgetExtent = 'synced' | 'everything'
@@ -81,4 +82,5 @@ export async function forgetAccountCopies(serverId: string, extent: ForgetExtent
   if (goes(WIDGETS_PREFERENCE_NAMESPACE)) await forgetWidgetDesigns(serverId)
   // LAST: a removal cut short is started again only while this still says what was synced.
   await AsyncStorage.removeItem(metaKey)
+  syncBaseSeen(serverId, null)
 }

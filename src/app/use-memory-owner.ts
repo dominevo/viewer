@@ -12,6 +12,7 @@
  * User ids, by hub: one person has a different id on each.
  */
 import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { noteStoredSyncBase } from '../account/sync-base-seen.js'
 import { userIdOf } from '../auth/session-token.js'
 import type { ServerStore } from '../connection/server-store.js'
 import { log } from '../lib/logger.js'
@@ -31,9 +32,11 @@ export interface MemoryOwner {
 
 type Owner = readonly [serverId: string, userId: string]
 
-/** The person who left, else the one of the stored session, expired or not. */
+/** The person who left, else the one of the stored session, expired or not.
+ *  Beside it, the sync base his copies go with. */
 async function savedOwner(store: ServerStore, serverId: string): Promise<readonly Owner[]> {
   try {
+    await noteStoredSyncBase(serverId)
     const left = await readPersonLeft(serverId)
     const token = left === null ? await store.getToken(serverId) : null
     const userId = left !== null ? left.userId : token === null ? null : userIdOf(token)
