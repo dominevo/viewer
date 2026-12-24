@@ -120,6 +120,9 @@ jobs:
           security set-keychain-settings -lut 21600 "$KEYCHAIN"
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
           security import "$P12" -k "$KEYCHAIN" -P "$IOS_DEV_CERT_PASSWORD" -A -t cert -f pkcs12
+          # Apple's public intermediate: GitHub's images carry it, a new user on our own
+          # Mac does not, and codesign then fails (no chain, errSecInternalComponent).
+          security import scripts/ci/apple-wwdr-g3.cer -k "$KEYCHAIN" -t cert
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
           # This machine is kept between builds: remember the search list, to restore it.
           security list-keychains -d user | tr -d '"' > "$RUNNER_TEMP/keychains.before"
@@ -127,6 +130,8 @@ jobs:
           rm -f "$P12"
           echo "SIGNING_KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
           security find-identity -v -p codesigning "$KEYCHAIN" | tail -n 1
+          security find-identity -v -p codesigning "$KEYCHAIN" | grep -q ' 0 valid' && {
+            echo "::error::the signing certificate has no valid chain"; exit 1; } || true
       - name: Archive with automatic signing
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
