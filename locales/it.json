@@ -6187,6 +6187,10 @@
       "gone": "Non più disponibile",
       "retry": "Riprova"
     },
+    "mute": {
+      "open": "Silenzia",
+      "back": "Indietro"
+    },
     "review": {
       "tile": "Revisione",
       "title": "Rivedi",

@@ -43,6 +43,10 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private var viewerPicked = false
   /// The push's own info, kept so the verdict buttons can be hidden once the review is usable.
   private var pushUserInfo: [AnyHashable: Any] = [:]
+  /// The review bar answers for the verdict buttons of the notification on screen.
+  private var verdictsHidden = false
+  /// The mute durations are open; it survives every redraw of the button list (`applyButtons`).
+  private var choosingMute = false
   /// Holds the chips row's space (a neutral block) from expand until the linked devices answer.
   private let controlsPlaceholder = UIView()
   private var controlsPlaceholderHeight: NSLayoutConstraint?
@@ -379,7 +383,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
       bucket: BucketIdentity(userInfo: content.userInfo),
       openIcon: OpenAppButton.icon(fromUserInfo: content.userInfo) { CatalogIcons.path(for: $0) != nil })
     pushUserInfo = content.userInfo
-    ActionBar.apply(userInfo: content.userInfo, to: extensionContext)
+    verdictsHidden = false
+    applyButtons()
     showMedia(of: content, id: notification.request.identifier)
     refreshSize()
   }
@@ -388,6 +393,12 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     _ response: UNNotificationResponse,
     completionHandler completion: @escaping (UNNotificationContentExtensionResponseOption) -> Void
   ) {
+    // "Mute" and "Back" only change the list: nothing is sent and the notification stays open.
+    if let choosing = MuteGroup.choosing(afterTap: response.actionIdentifier) {
+      choosingMute = choosing
+      applyButtons()
+      return completion(.doNotDismiss)
+    }
     guard let executor = executor else { return completion(.dismiss) }
     // The system closes this extension the moment `completion` runs, so it
     // runs when the work is finished, never before.
@@ -401,9 +412,17 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     ) {
       outcome in
       DispatchQueue.main.async {
-        completion(outcome.forwardsToApp ? .dismissAndForwardAction : .dismiss)
+        switch outcome.tapEnd {
+        case .close: completion(.dismiss)
+        case .closeAndForward: completion(.dismissAndForwardAction)
+        }
       }
     }
+  }
+
+  /// The one place the button list is set, from the notification on screen and what is open in it.
+  private func applyButtons() {
+    ActionBar.apply(userInfo: pushUserInfo, to: extensionContext, hidingVerdicts: verdictsHidden, choosingMute: choosingMute)
   }
 
   // MARK: media
@@ -561,7 +580,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     }
     strip.isHidden = !session.model.showsStrip
     mediaExpected = true
-    ActionBar.apply(userInfo: pushUserInfo, to: extensionContext, hidingVerdicts: true)
+    verdictsHidden = true
+    applyButtons()
     if let target = session.model.selectionAfterReview(current: session.selectedID, viewerPicked: viewerPicked),
       target != session.selectedID
     {

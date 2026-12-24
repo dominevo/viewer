@@ -169,6 +169,17 @@ public enum WatchNotificationOpen {
     path.suffix(2) == [.notification(id), .notificationReview(id)]
   }
 
+  /// The path once this notification's page is done (a mute was accepted), or nil while the page is not the one on screen: a
+  /// review opened over it is not closed under the person, the page goes when they come back to it.
+  public static func closingPage(_ id: String, path: [WatchRoute]) -> [WatchRoute]? {
+    path.last == .notification(id) ? Array(path.dropLast()) : nil
+  }
+
+  /// Whether the page is done after this button: only a mute duration the hub accepted. A failure leaves it open, marked.
+  public static func closesPage(after action: ActionModel, outcome: ActionOutcome) -> Bool {
+    MuteGroup.isDuration(action) && outcome == .completed
+  }
+
   /// The recorded choice for this opening, or nil: another notification's choice, a stale one and none at all all read
   /// as the default (the notification's page).
   public static func choice(recorded: WatchNotificationRecord?, responseId: String, now: Double) -> WatchNotificationRecord? {

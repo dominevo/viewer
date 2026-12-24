@@ -12,6 +12,8 @@ struct LongLookView: View {
       NotificationOpenButtons(model: model, offersNotification: true)
       // Below the media, reached with the Crown; nothing is drawn until the tiles query answered.
       if let rows = model.rows, model.scene != .noLongerAvailable { LongLookRows(model: rows) }
+      // Last, right over the system's own buttons, which it changes.
+      if let choosing = model.choosingMute { MuteToggleButton(choosing: choosing) { model.showMuteDurations(!choosing) } }
     }
     .onAppear { model.sceneActive() }
     .onDisappear { model.sceneEnded() }

@@ -100,6 +100,27 @@ final class WatchLongLookTests: XCTestCase {
     XCTAssertTrue(WatchLongLook.droppedActionIdentifiers(userInfo: userInfo, missed: false).isEmpty)
   }
 
+  /// planning#1557: the system's buttons keep their identifiers, so a duration tapped there is the action it always was.
+  func testTheLongLookHidesTheDurationsUntilMuteIsOpen() {
+    let userInfo: [AnyHashable: Any] = [
+      PushKitUserInfo.buttons: [
+        ["id": "pk.0", "type": "MARK_AS_READ", "title": "Mark as read", "typed": true],
+        ["id": "pk.1", "type": "SNOOZE", "title": "Mute 30 min", "typed": true, "minutes": 30],
+        ["id": "pk.2", "type": "BACKGROUND_CALL", "title": "Mute this subject", "value": "POST::https://hub.example/x"],
+        ["id": "pk.3", "type": "SNOOZE", "title": "Mute 2 h", "typed": true, "minutes": 120],
+      ]
+    ]
+    let system = ["pk.0", "pk.1", "pk.2", "pk.3"]
+    XCTAssertTrue(WatchLongLook.offersMute(system, userInfo: userInfo))
+    XCTAssertEqual(WatchLongLook.systemActions(system, userInfo: userInfo, choosingMute: false), ["pk.0", "pk.2"])
+    XCTAssertEqual(WatchLongLook.systemActions(system, userInfo: userInfo, choosingMute: true), ["pk.1", "pk.3"])
+    // The system shows no duration for this notification: no Mute button, and nothing is ever hidden.
+    XCTAssertFalse(WatchLongLook.offersMute(["pk.0", "pk.2"], userInfo: userInfo))
+    for choosing in [false, true] {
+      XCTAssertEqual(WatchLongLook.systemActions(["pk.0", "pk.2"], userInfo: userInfo, choosingMute: choosing), ["pk.0", "pk.2"])
+    }
+  }
+
   func testTextsInBothLanguages() {
     XCTAssertEqual(WatchText.text(.pairWatch, preferredLanguages: ["it-IT"]), "Abbina l'orologio dall'app su iPhone")
     XCTAssertEqual(WatchText.text(.missed(event: "doorbell"), preferredLanguages: ["en"]), "Missed: doorbell")

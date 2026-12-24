@@ -26,10 +26,14 @@ public enum ActionIcons {
     "camera": "video",
   ]
 
+  /// The one "Mute" button over the durations, and the way back from them (`MuteGroup`).
+  static let muteSymbol = "bell.slash"
+  static let backSymbol = "chevron.up"
+
   /// Typed actions carry no icon on the wire; the phone picks the symbol from the type.
   public static func typedSymbol(for type: ActionType) -> String? {
     switch type {
-    case .snooze: return "bell.slash"
+    case .snooze: return muteSymbol
     case .postpone: return "clock"
     case .delete: return "trash"
     case .markAsRead: return "checkmark"

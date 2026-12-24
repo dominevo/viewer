@@ -29,13 +29,21 @@ struct NotificationPage: View {
     .onAppear {
       start()
       model.sceneActive()
+      // Muted while the review was over this page.
+      closeIfDone()
     }
+    .onChange(of: actions.muted) { closeIfDone() }
     .onDisappear {
       // The review is over this page and Back returns here: what it was loading or running goes on.
       if WatchNotificationOpen.isUnderReview(id, path: path) { return model.covered() }
       model.sceneEnded()
       actions.sceneEnded()
     }
+  }
+
+  /// A mute the hub accepted closes the notification.
+  private func closeIfDone() {
+    if actions.muted, let rest = WatchNotificationOpen.closingPage(id, path: path) { path = rest }
   }
 
   private func start() {
@@ -61,6 +69,10 @@ final class NotificationActionsModel: ObservableObject {
   @Published private(set) var leftToPhone = 0
   @Published private(set) var phases: [String: Phase] = [:]
   @Published var confirming: ButtonRecord?
+  /// The mute durations are open in the list.
+  @Published private var choosingMute = false
+  /// The hub accepted a mute: the page closes.
+  @Published private(set) var muted = false
   private var userInfo: [AnyHashable: Any] = [:]
   private var tasks: [String: Task<Void, Never>] = [:]
 
@@ -72,6 +84,11 @@ final class NotificationActionsModel: ObservableObject {
     leftToPhone = split.leftToPhone
     if split.leftToPhone > 0 { log.notice("notification actions left to the phone: \(split.leftToPhone, privacy: .public)") }
   }
+
+  /// What the list shows: the buttons, with the mute durations behind one.
+  var entries: [MuteGroup.Entry] { MuteGroup.entries(for: buttons, choosing: choosingMute) }
+
+  func showMuteDurations(_ shown: Bool) { choosingMute = shown }
 
   func tap(_ button: ButtonRecord) {
     guard phases[button.identifier] != .running else { return }
@@ -91,6 +108,7 @@ final class NotificationActionsModel: ObservableObject {
       guard let self, !Task.isCancelled else { return }
       self.tasks[id] = nil
       if case .completed = outcome { self.phases[id] = .done } else { self.phases[id] = .failed }
+      if WatchNotificationOpen.closesPage(after: button.action, outcome: outcome) { self.muted = true }
       self.log.notice("notification action finished ok=\(self.phases[id] == .done, privacy: .public)")
     }
   }
@@ -109,20 +127,12 @@ private struct NotificationActionsList: View {
       if !model.buttons.isEmpty {
         Text(WatchText.text(.actions)).font(.caption2).foregroundStyle(WatchPalette.muted).padding(.top, 4)
       }
-      ForEach(model.buttons, id: \.identifier) { button in
-        let phase = model.phases[button.identifier] ?? .idle
-        Button { model.tap(button) } label: {
-          HStack(spacing: 6) {
-            glyph(for: button, phase: phase)
-            Text(button.action.title ?? "").font(.footnote.weight(.semibold)).lineLimit(2)
-          }
-          .foregroundStyle(WatchPalette.neutralOn)
-          .frame(maxWidth: .infinity, minHeight: 40)
-          .background(WatchPalette.neutralFill, in: Capsule())
-          .contentShape(Capsule())
+      ForEach(model.entries, id: \.identifier) { entry in
+        switch entry {
+        case .button(let button): row(button)
+        case .open: MuteToggleButton(choosing: false) { model.showMuteDurations(true) }
+        case .back: MuteToggleButton(choosing: true) { model.showMuteDurations(false) }
         }
-        .buttonStyle(.plain)
-        .disabled(phase == .running)
       }
       if model.leftToPhone > 0 {
         Text(WatchText.text(.otherActionsOnPhone)).font(.caption2).foregroundStyle(WatchPalette.muted)
@@ -137,6 +147,15 @@ private struct NotificationActionsList: View {
         Button(button.action.title ?? "", role: .destructive) { model.run(button) }
       }
     }
+  }
+
+  private func row(_ button: ButtonRecord) -> some View {
+    let phase = model.phases[button.identifier] ?? .idle
+    return Button { model.tap(button) } label: {
+      NotificationActionLabel(title: button.action.title ?? "") { glyph(for: button, phase: phase) }
+    }
+    .buttonStyle(.plain)
+    .disabled(phase == .running)
   }
 
   @ViewBuilder private func glyph(for button: ButtonRecord, phase: NotificationActionsModel.Phase) -> some View {
