@@ -216,6 +216,8 @@ export const FIXTURE_DESIGNS: Readonly<Record<number, DesignFixture>> = {
 
 export interface LevelsClientCalls {
   readonly designs: number[][];
+  /** The whole input of each getDeviceDesigns call, in order. */
+  readonly designInputs: unknown[];
   readonly tiles: number[][];
   readonly runs: unknown[];
   readonly controls: unknown[];
@@ -236,8 +238,8 @@ export interface LevelsClientOptions {
   readonly tilesRejectFor?: (ids: readonly number[]) => boolean;
   /** What readValues does: answer (default), never answer, or reject. */
   readonly readings?: "ok" | "hang" | "reject";
-  /** What run / runControl answer. */
-  readonly runResult?: "ok" | "refused" | "pending" | "throw" | "hang";
+  /** What run / runControl answer. `refused` is the hub's `stale`, `denied` its `no-access`. */
+  readonly runResult?: "ok" | "refused" | "denied" | "pending" | "throw" | "hang";
 }
 
 interface RunAnswer {
@@ -252,6 +254,7 @@ function runAnswer(result: LevelsClientOptions["runResult"]): RunAnswer | Promis
   // A send the hub has not answered yet: the row stays in its pending look.
   if (result === "hang") return new Promise(() => undefined);
   if (result === "refused") return { status: "refused", reason: "stale", tile: null, pending: false };
+  if (result === "denied") return { status: "refused", reason: "no-access", tile: null, pending: false };
   return { status: "ok", tile: null, pending: result === "pending" };
 }
 
@@ -265,13 +268,14 @@ export function levelsClient(options: LevelsClientOptions = {}): { readonly clie
   const designs = options.designs ?? FIXTURE_DESIGNS;
   const tiles = options.tiles ?? FIXTURE_TILES;
   const failed = options.failed ?? [];
-  const calls: LevelsClientCalls = { designs: [], tiles: [], runs: [], controls: [] };
+  const calls: LevelsClientCalls = { designs: [], designInputs: [], tiles: [], runs: [], controls: [] };
   const client: Record<string, unknown> = {
     deviceTiles: {
       getDeviceDesigns: {
         query: async (input: unknown) => {
           const ids = idsOf(input);
           calls.designs.push(ids);
+          calls.designInputs.push(input);
           if (options.designsHang === true) return new Promise(() => undefined);
           if (options.designsReject === true || calls.designs.length <= (options.designsRejectFirst ?? 0)) throw new Error("hub down");
           return {

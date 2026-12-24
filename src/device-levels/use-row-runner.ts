@@ -1,7 +1,8 @@
 /**
  * What a Row's buttons send: `deviceTiles.run` (a tile action or a stepper's value) and `deviceTiles.runControl`
  * (a control of the device's detail), as the caller. Pending and the failure text are the row's; after a send the
- * tiles are read back (not assumed), and a device still moving is read again shortly.
+ * tiles are read back (not assumed), and a device still moving is read again shortly. A tile that stands in for a
+ * container hands its `choiceFrom` back on both (planning#1420); a `stale` refusal reads the design again too.
  */
 import { useCallback, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
@@ -12,8 +13,9 @@ import { capMutateOrThrow } from '../data/cap-query.js'
 import { ncErrorKey } from '../data/nc-errors.js'
 import { heroLocale } from '../hero/hero-view.js'
 import { log } from '../lib/logger.js'
-import { LEVEL_TILES_ROOT, useLevelClient } from './level-client.js'
+import { LEVEL_DESIGNS_ROOT, LEVEL_TILES_ROOT, useLevelClient } from './level-client.js'
 import type { ActionEffect } from './row-types.js'
+import { choiceOf, standInOf } from './stand-in.js'
 
 /** A cover or lock still travelling is read again after this long. */
 const MOVING_REREAD_MS = 1500
@@ -67,18 +69,24 @@ export function useRowRunner(deviceId: number, tile: DeviceTile): RowRunner {
                 action: effect.action,
                 ...(value !== undefined ? { value } : {}),
                 ...unlockedOf(tile),
+                ...choiceOf(tile),
                 locale,
               })
             : await capMutateOrThrow(client, 'deviceTiles', 'runControl', {
-                deviceId,
+                // A control belongs to the design, and the design of a stand-in row is its child's.
+                deviceId: standInOf(deviceId, tile)?.device ?? deviceId,
                 controlId: effect.controlId,
                 ...(value !== undefined ? { value } : {}),
                 ...unlockedOf(tile),
+                ...choiceOf(tile),
                 locale,
               })
         if (result.status === 'refused') {
           log.warn('device-levels', 'the hub refused a row action', { deviceId, reason: result.reason })
           setError(t('v2.deviceRow.runFailed'))
+          // `stale`: the row drew something the device no longer offers (its tile choice moved). Nothing ran and
+          // nothing is sent again; the design is read again with the tiles, so the row redraws what the hub has now.
+          if (result.reason === 'stale') void queryClient.invalidateQueries({ queryKey: LEVEL_DESIGNS_ROOT })
         } else if (result.pending) {
           if (timer.current !== null) clearTimeout(timer.current)
           timer.current = setTimeout(() => void reread(), MOVING_REREAD_MS)
@@ -93,7 +101,7 @@ export function useRowRunner(deviceId: number, tile: DeviceTile): RowRunner {
         await reread()
       }
     },
-    [client, deviceId, locale, reread, t, tile],
+    [client, deviceId, locale, queryClient, reread, t, tile],
   )
   return { pending, error, send }
 }
