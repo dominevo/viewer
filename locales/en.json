@@ -5727,8 +5727,8 @@
         "large": "Large"
       },
       "density": {
-        "compact": "Compact",
-        "extended": "Extended"
+        "compact": "Squares",
+        "extended": "Compact"
       },
       "list": {
         "title": "Devices grids",

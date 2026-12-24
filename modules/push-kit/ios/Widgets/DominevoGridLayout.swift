@@ -15,7 +15,7 @@ struct GridLayoutEntity: AppEntity {
 
   let id: String
   let name: String
-  /// "Medium · Compact": the size and density of the grid; none for Automatic and for an id no list knows.
+  /// "Medium · Squares": the size and density of the grid; none for Automatic and for an id no list knows.
   let subtitle: String?
 
   var displayRepresentation: DisplayRepresentation {
@@ -111,7 +111,7 @@ extension DevicesTimeline {
       DesignHub.log.warning("devices widget layout not drawn", ["reason": "\(message)"])
       DesignHub.log.flush()
       let entry = LevelEntry(
-        date: now, grid: LevelEntry.placeholder(frame).grid, cells: [], hint: GridLayoutText.message(message), background: background)
+        date: now, grid: LevelEntry.placeholder(frame).grid, cells: [], hidden: 0, hint: GridLayoutText.message(message), background: background)
       return Timeline(entries: [entry], policy: policy)
     }
     guard let access = DesignHub.access(server: server, trace: "devices widget layout") else { return said(.unreadable) }
@@ -131,7 +131,7 @@ extension DevicesTimeline {
       if drawn.dropped > 0 { DesignHub.log.warning("devices widget layout cells empty", ["empty": drawn.dropped, "cells": plan.placements.count]) }
       DesignHub.log.flush()
       let hint = drawn.cells.isEmpty ? WidgetText.devicesUnavailable() : nil
-      let entry = LevelEntry(date: now, grid: plan.grid, cells: drawn.cells, hint: hint, background: background)
+      let entry = LevelEntry(date: now, grid: plan.grid, cells: drawn.cells, hidden: 0, hint: hint, background: background)
       return Timeline(entries: [entry], policy: policy)
     }
   }

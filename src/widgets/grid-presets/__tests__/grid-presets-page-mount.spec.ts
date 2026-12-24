@@ -12,6 +12,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 
 import { ThemeProvider } from '../../../theme/theme-provider.js'
 import '../../../app/i18n.js'
+import en from '../../../../locales/en.json'
+import it_ from '../../../../locales/it.json'
+import { gridShapeOf } from '../grid-preset-model.js'
 import type { GridPreset } from '../grid-preset-types.js'
 import { tileOf } from '../fixtures/fixture-tiles.js'
 
@@ -130,7 +133,29 @@ describe('Devices grids list', () => {
   it('lists a preset with its family, density and device count', async () => {
     serve()
     mount()
-    expect((await screen.findByTestId(`grid-preset-${PRESET.id}`)).textContent).toContain('Large · Extended · 3 devices')
+    expect((await screen.findByTestId(`grid-preset-${PRESET.id}`)).textContent).toContain('Large · Compact · 3 devices')
+  })
+})
+
+describe('Density words', () => {
+  it('name what is drawn, as the widget does: four columns are Squares, two are Compact', () => {
+    const words = (density: 'compact' | 'extended') => [en, it_].map((locale) => locale.v2.gridPresets.density[density])
+    expect(gridShapeOf('large', 'compact').cols).toBe(4)
+    expect(words('compact')).toEqual(['Squares', 'Quadrati'])
+    expect(gridShapeOf('large', 'extended').cols).toBe(2)
+    expect(words('extended')).toEqual(['Compact', 'Compatta'])
+  })
+
+  it('picking Squares saves the hub value it always had', async () => {
+    serve({ saveGridPreset: () => ({ status: 'ok', preset: { ...PRESET, density: 'compact', version: 4 } }) })
+    mount()
+    await openPreset()
+    await tilesLoaded()
+    fireEvent.click(screen.getByText('Squares'))
+    await waitFor(() => expect(screen.getByTestId('grid-editor-save').hasAttribute('disabled')).toBe(false))
+    fireEvent.click(screen.getByTestId('grid-editor-save'))
+    await waitFor(() => expect(callsOf('saveGridPreset')).toHaveLength(1))
+    expect(callsOf('saveGridPreset')[0]?.input).toMatchObject({ preset: { family: 'large', density: 'compact', cells: PRESET.cells } })
   })
 })
 

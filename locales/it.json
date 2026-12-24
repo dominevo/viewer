@@ -5727,8 +5727,8 @@
         "large": "Grande"
       },
       "density": {
-        "compact": "Compatta",
-        "extended": "Estesa"
+        "compact": "Quadrati",
+        "extended": "Compatta"
       },
       "list": {
         "title": "Griglie di dispositivi",

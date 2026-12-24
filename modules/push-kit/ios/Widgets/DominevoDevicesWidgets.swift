@@ -246,15 +246,17 @@ struct LevelEntry: TimelineEntry {
   let date: Date
   let grid: LevelGrid
   let cells: [LevelGridCell]
-  /// How many picked devices the grid has no place for.
-  var hidden = 0
+  /// How many picked devices the grid has no place for. No default: an entry that forgets it must not compile.
+  let hidden: Int
   /// Why nothing is drawn ("pick devices", "unavailable"); nil when a device is.
   let hint: String?
   /// The role whose fill tints the whole widget; nil is the system background.
   let background: CalendarTint?
 
   static func placeholder(_ frame: CGSize) -> LevelEntry {
-    LevelEntry(date: Date(), grid: LevelGrid(width: frame.width, height: frame.height, columns: 1, rows: 1), cells: [], hint: nil, background: nil)
+    LevelEntry(
+      date: Date(), grid: LevelGrid(width: frame.width, height: frame.height, columns: 1, rows: 1), cells: [], hidden: 0, hint: nil,
+      background: nil)
   }
 }
 
@@ -284,7 +286,7 @@ enum DevicesTimeline {
   /// are read (a pick of another hub is refused and logged, nothing is asked of the hub for it) and every command is stamped with
   /// that hub. An empty widget says why in words, and the reason is logged (counts only).
   static func build(
-    kind: LevelWidgetKind, server: String?, picks: [String], format: DevicesGridFormat = .narrow, background: CalendarTint?, family: WidgetFamily,
+    kind: LevelWidgetKind, server: String?, picks: [String], format: DevicesGridFormat, background: CalendarTint?, family: WidgetFamily,
     frame: CGSize
   ) async -> Timeline<LevelEntry> {
     let now = Date()
@@ -339,7 +341,7 @@ struct DevicesListProvider: AppIntentTimelineProvider {
 
   func timeline(for configuration: DevicesListWidgetIntent, in context: Context) async -> Timeline<LevelEntry> {
     await DevicesTimeline.build(
-      kind: .list, server: configuration.server?.id, picks: configuration.devices?.map(\.id) ?? [],
+      kind: .list, server: configuration.server?.id, picks: configuration.devices?.map(\.id) ?? [], format: .narrow,
       background: configuration.background.tint, family: context.family, frame: context.displaySize)
   }
 }
@@ -353,7 +355,7 @@ struct DeviceProvider: AppIntentTimelineProvider {
 
   func timeline(for configuration: DeviceWidgetIntent, in context: Context) async -> Timeline<LevelEntry> {
     await DevicesTimeline.build(
-      kind: .device, server: configuration.server?.id, picks: configuration.device.map { [$0.id] } ?? [],
+      kind: .device, server: configuration.server?.id, picks: configuration.device.map { [$0.id] } ?? [], format: .narrow,
       background: configuration.background.tint, family: context.family, frame: context.displaySize)
   }
 }

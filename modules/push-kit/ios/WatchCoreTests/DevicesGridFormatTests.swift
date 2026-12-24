@@ -37,7 +37,7 @@ final class DevicesGridFormatTests: XCTestCase {
   }
 
   private func devices() throws -> [LevelDevice] {
-    try ["light", "cover", "climate", "media", "lock", "plug", "sensor"].map { try LevelInterpreterTests.device($0) }
+    try ["light", "cover", "climate", "media", "lock", "plug", "sensor", "station"].map { try LevelInterpreterTests.device($0) }
   }
 
   private func draw(_ device: LevelDevice, _ plan: LevelWidgetPlan) throws -> WidgetDraw {
@@ -96,15 +96,31 @@ final class DevicesGridFormatTests: XCTestCase {
 
   func testANarrowRowSaysTheStateAloneAndAWideOneItsReadingToo() throws {
     let light = try LevelInterpreterTests.device("light")
-    let sensor = try LevelInterpreterTests.device("sensor")
     for phone in Self.phones {
-      for device in [light, sensor] {
-        let narrow = shown(try draw(device, plan(.narrow, .medium, phone.medium)))
-        XCTAssertFalse(narrow.contains { $0.contains("%") || $0.contains("°") }, "\(narrow)")
-        XCTAssertTrue(narrow.contains("text \(device.tile.stateText)"), "\(narrow)")
-      }
+      let narrow = shown(try draw(light, plan(.narrow, .medium, phone.medium)))
+      XCTAssertFalse(narrow.contains { $0.contains("%") }, "\(narrow)")
+      XCTAssertTrue(narrow.contains("text \(light.tile.stateText)"), "\(narrow)")
       XCTAssertTrue(shown(try draw(light, plan(.wide, .medium, phone.medium))).contains { $0.contains("%") })
     }
+  }
+
+  func testANarrowRowWithNoControlsKeepsItsReading() throws {
+    let station = try LevelInterpreterTests.device("station")
+    for phone in Self.phones {
+      for (size, frame) in [(LevelWidgetSize.medium, phone.medium), (.large, phone.large)] {
+        for picked in [1, 99] {
+          let narrow = shown(try draw(station, plan(.narrow, size, frame, devices: picked)))
+          XCTAssertTrue(narrow.contains("text Dry · 7.2°"), "\(size) \(frame.width): \(narrow)")
+        }
+      }
+    }
+  }
+
+  func testAReadingThatDoesNotFitLeavesTheStateOfARowWithNoControls() throws {
+    let station = try LevelInterpreterTests.device("station") { tile in
+      tile["stateText"] = ["key": "vocab:test", "params": [String: Any](), "text": "Heavy rain and wind"] as [String: Any]
+    }
+    XCTAssertTrue(shown(try draw(station, plan(.narrow, .medium, Self.phones[0].medium))).contains("text Heavy rain and wind"))
   }
 
   func testANarrowRowStillSpeaksTheReading() throws {
@@ -114,7 +130,7 @@ final class DevicesGridFormatTests: XCTestCase {
   }
 
   func testAWideRowDrawsWhatTheListsRowDraws() throws {
-    let list = LevelWidgetPlan.make(kind: .list, size: .large, frame: Self.phones[1].large, devices: 4)
+    let list = LevelWidgetPlan.make(kind: .list, format: .narrow, size: .large, frame: Self.phones[1].large, devices: 4)
     let wide = plan(.wide, .large, Self.phones[1].large, devices: 4)
     XCTAssertEqual(list.slots, wide.slots)
     XCTAssertEqual(list.grid, wide.grid)
@@ -143,8 +159,42 @@ final class DevicesGridFormatTests: XCTestCase {
     }
   }
 
+  /// The room under a row's buttons: the cell's padding, and the empty box after the foot when there is one.
+  private func buttonInset(_ draw: WidgetDraw) throws -> Double {
+    guard case .stack(_, _, _, let cell, let levels) = draw, let last = levels.last else { throw XCTSkip("no cell") }
+    let pad = WidgetScaleMetrics.space(cell.pad)
+    guard case .stack(_, _, _, let box, let children) = last, children.isEmpty else { return pad }
+    return pad + (box.height ?? 0)
+  }
+
+  func testTheIconAndTheButtonsAreAsFarFromTheirEdges() throws {
+    for format in [DevicesGridFormat.narrow, .wide] {
+      for (index, phone) in Self.phones.enumerated() {
+        for (size, frame) in [(LevelWidgetSize.medium, phone.medium), (.large, phone.large)] {
+          for picked in [1, 99] {
+            let plan = plan(format, size, frame, devices: picked)
+            for device in try devices() {
+              let row = try draw(device, plan)
+              let (top, bottom) = (try iconInset(row), try buttonInset(row))
+              let place = "\(format) \(size) \(frame.width) picked \(picked) \(device.name)"
+              XCTAssertEqual(top, bottom, accuracy: 1, place)
+              // The two margins, the icon and the buttons leave the slot some room between them.
+              let button = plan.grid.unit < LevelCell.row.tightBelow ? 22.0 : 25
+              XCTAssertGreaterThan(plan.grid.unit - top - bottom - LevelRowCell.tileSide - button, 2, place)
+              // The name keeps its two lines, but in the 375 pt phone's medium row, which never had them.
+              let names = nodes(row).compactMap { node -> Int? in
+                if case .text(device.name, _, _, _, let lines, _) = node { return lines } else { return nil }
+              }
+              XCTAssertEqual(names, [index == 0 && size == .medium ? 1 : 2], place)
+            }
+          }
+        }
+      }
+    }
+  }
+
   func testTheListAndTheSavedGridsKeepTheirRow() throws {
-    let list = LevelWidgetPlan.make(kind: .list, size: .medium, frame: Self.phones[1].medium, devices: 2)
+    let list = LevelWidgetPlan.make(kind: .list, format: .narrow, size: .medium, frame: Self.phones[1].medium, devices: 2)
     XCTAssertEqual(list.rowStyle, .standard)
     for device in try devices() {
       let plain = LevelInterpreter.draw(
@@ -162,8 +212,8 @@ final class DevicesGridFormatTests: XCTestCase {
     XCTAssertEqual(plan(.wide, .medium, devices: 5).hidden, 3)
     XCTAssertEqual(plan(.wide, .medium, devices: 5).slots.count, 2)
     XCTAssertEqual(plan(.squares, .large, devices: 20).hidden, 4)
-    XCTAssertEqual(LevelWidgetPlan.make(kind: .list, size: .medium, frame: Self.phones[1].medium, devices: 5).hidden, 0, "the list is as it was")
-    XCTAssertEqual(LevelWidgetPlan.make(kind: .list, size: .medium, frame: Self.phones[1].medium, devices: 5).grid.footer, 0)
+    XCTAssertEqual(LevelWidgetPlan.make(kind: .list, format: .narrow, size: .medium, frame: Self.phones[1].medium, devices: 5).hidden, 0, "the list is as it was")
+    XCTAssertEqual(LevelWidgetPlan.make(kind: .list, format: .narrow, size: .medium, frame: Self.phones[1].medium, devices: 5).grid.footer, 0)
   }
 
   func testTheCountTakesNoControlFromADevice() throws {

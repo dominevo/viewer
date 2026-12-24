@@ -19,15 +19,16 @@ enum LevelRowCell {
   static func draw(
     _ device: LevelDevice, _ parts: LevelParts, room: Double, height: Double?, look: LevelLook, style: LevelRowStyle, _ metrics: LevelMetrics
   ) -> WidgetDraw {
-    let headHeight = style == .standard ? nil : height.map { Self.headHeight(height: $0, metrics) }
-    let lines = headHeight.map { $0 >= twoNameLines ? 2 : 1 } ?? nameLines(height: height, metrics)
+    let even = style == .standard ? nil : height.map { Self.even(height: $0, metrics) }
+    let lines = even.map { $0.head >= twoNameLines ? 2 : 1 } ?? nameLines(height: height, metrics)
     let head = LevelDraw.row([
       LevelDraw.tile(parts, side: tileSide, size: .label, look: look), LevelDraw.column([LevelDraw.name(device, lines: lines)]),
-    ], height: headHeight)
+    ], height: even?.head)
     let foot = Self.foot(parts, room: room, thermal: device.tile.isThermal, lit: look.unknown ? nil : device.tile.lit, stateOnly: style == .narrow)
     let buttons = LevelActions.icons(foot.actions, room: room, width: foot.width, metrics, lit: look.fill).buttons
-    return LevelDraw.cell(
-      [head, .spacer, LevelDraw.row([state(parts, text: foot.text, height: metrics.buttonHeight)] + buttons, space: LevelInterpreter.gap)], metrics)
+    let last = LevelDraw.row([state(parts, text: foot.text, height: metrics.buttonHeight)] + buttons, space: LevelInterpreter.gap)
+    guard let even else { return LevelDraw.cell([head, .spacer, last], metrics) }
+    return LevelDraw.cell([head, .spacer, last, LevelDraw.row([], height: even.bottom)], metrics, space: .none)
   }
 
   /// How far the state word may be scaled down before it gives way.
@@ -61,8 +62,9 @@ enum LevelRowCell {
   /// value go first, the state word is scaled a little (`stateScale`), and last the word goes. A control is never dropped for a
   /// word, and a screen reader is told the whole line whatever is drawn, the value of a control that is not drawn included.
   ///
-  /// `stateOnly` is the narrow row of the Devices grid: the state word alone at every width, so a phone a few points wider does
-  /// not grow a reading the others lack. A tile with no state word says its reading.
+  /// `stateOnly` is the narrow row of the Devices grid: beside its controls the state word stands alone at every width, so a phone a
+  /// few points wider does not grow a reading the others lack. A tile with no controls (a weather station, a sensor) has the whole
+  /// line for its reading and keeps it when it fits; one with no state word says its reading.
   static func foot(_ parts: LevelParts, room: Double, thermal: Bool, lit: Bool?, stateOnly: Bool = false) -> Foot {
     let gap = WidgetScaleMetrics.space(LevelInterpreter.gap)
     func count(_ actions: [LevelAction]) -> Int { actions.reduce(0) { $0 + 1 + $1.companion.count } }
@@ -78,7 +80,7 @@ enum LevelRowCell {
     }
     let free = actions.isEmpty ? room : beside - span(actions, buttonWidth)
     let word = LevelFit.textWidth(parts.stateText, points: WidgetScaleMetrics.text(.label))
-    let line = stateOnly && !parts.stateText.isEmpty ? parts.stateText : subtitle(parts, room: free)
+    let line = stateOnly && !parts.actions.isEmpty && !parts.stateText.isEmpty ? parts.stateText : subtitle(parts, room: free)
     let text = word <= free ? line : word * stateScale <= free ? parts.stateText : ""
     return Foot(text: text, actions: actions, width: buttonWidth)
   }
@@ -94,13 +96,21 @@ enum LevelRowCell {
   /// The height of two lines of the name.
   private static let twoNameLines = 2 * LevelSmallCell.lineHeight(WidgetScaleMetrics.text(.title))
 
-  /// How tall the first level of a Devices grid row is in a slot `height` points tall (planning#1572). The icon tile and the name are
-  /// centred in it, so the icon sits as far from the top edge as from the side where the slot has that room, and at the same height
-  /// whether the name takes one line or two. The slot's other pieces come first: a short slot gives less, never less than the tile.
-  static func headHeight(height: Double, _ metrics: LevelMetrics) -> Double {
+  /// The least room between the two levels of a Devices grid row; the name's own line leaves some more above the buttons.
+  private static let evenGap = 1.0
+
+  /// How a Devices grid row shares a slot `height` points tall (planning#1572): `head` is the height the icon tile and the name are
+  /// centred in, `bottom` the room under the buttons beyond the cell's padding. The icon is as far from the top edge as the buttons
+  /// are from the bottom one, up to the distance both have from the sides, and at the same height whether the name takes one line or
+  /// two. A slot a hair too short for two lines gives them up to a point of that evenness rather than cut the name.
+  static func even(height: Double, _ metrics: LevelMetrics) -> (head: Double, bottom: Double) {
     let pad = WidgetScaleMetrics.space(metrics.pad)
-    let free = height - 2 * pad - metrics.buttonHeight - 2 * WidgetScaleMetrics.space(LevelInterpreter.levelGap)
-    return max(tileSide, min(free, tileSide + 2 * (WidgetScaleMetrics.space(LevelInterpreter.padX) - pad)))
+    let room = height - 2 * pad - metrics.buttonHeight - evenGap
+    let margin = max(0, min((room - tileSide) / 3, WidgetScaleMetrics.space(LevelInterpreter.padX) - pad))
+    let head = tileSide + 2 * margin
+    let left = room - twoNameLines
+    guard head < twoNameLines, left >= (twoNameLines - tileSide) / 2 - 1 else { return (head, margin) }
+    return (twoNameLines, left)
   }
 
   /// Two lines for the name where the slot is tall enough for them above the foot; one in a slot that is not (the compact

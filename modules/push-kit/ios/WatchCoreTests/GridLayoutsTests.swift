@@ -179,9 +179,17 @@ final class GridLayoutsTests: XCTestCase {
   }
 
   func testTheSubtitleNamesTheSizeAndTheDensityInTheUsersLanguage() throws {
+    // The words say what is drawn, as the widget's own Density does (planning#1572); the hub's values are not renamed.
     let layout = try decode(record(family: "medium", density: "compact", cells: [])).layout
-    XCTAssertEqual(GridLayoutText.subtitle(layout, preferredLanguages: ["en"]), "Medium · Compact")
-    XCTAssertEqual(GridLayoutText.subtitle(layout, preferredLanguages: ["it-IT"]), "Medio · Compatta")
+    XCTAssertEqual(layout.density.rawValue, "compact")
+    XCTAssertEqual(LevelWidgetPlan.gridSlots(density: layout.density, size: .medium).columns, 4)
+    XCTAssertEqual(GridLayoutText.subtitle(layout, preferredLanguages: ["en"]), "Medium · Squares")
+    XCTAssertEqual(GridLayoutText.subtitle(layout, preferredLanguages: ["it-IT"]), "Medio · Quadrati")
+    let two = try decode(record(family: "large", density: "extended", cells: [])).layout
+    XCTAssertEqual(two.density.rawValue, "extended")
+    XCTAssertEqual(LevelWidgetPlan.gridSlots(density: two.density, size: .large).columns, 2)
+    XCTAssertEqual(GridLayoutText.subtitle(two, preferredLanguages: ["en"]), "Large · Compact")
+    XCTAssertEqual(GridLayoutText.subtitle(two, preferredLanguages: ["it-IT"]), "Grande · Compatta")
     XCTAssertEqual(GridLayoutText.message(.otherSize(.large), preferredLanguages: ["en"]), "This layout is for a Large widget. Pick another layout in the widget settings")
   }
 }

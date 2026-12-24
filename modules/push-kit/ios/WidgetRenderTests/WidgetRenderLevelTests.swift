@@ -101,7 +101,7 @@ func naturalHeight(_ draw: WidgetDraw, width: Double) -> Double {
 /// The neutral devices the Devices widget renders, by the name the widget shows.
 @MainActor
 func widgetDevices() throws -> [LevelDevice] {
-  [("light", "Kitchen"), ("plug", "Room 2"), ("cover", "Living room blind"), ("lock", "Garage"), ("sensor", "Hall"), ("climate", "Bedroom"),
+  [("light", "Kitchen"), ("plug", "Room 2"), ("cover", "Living room blind"), ("station", "Weather"), ("lock", "Garage"), ("sensor", "Hall"), ("climate", "Bedroom"),
     ("light", "Office"), ("plug", "Room 3")]
     .map { try? levelDevice($0.0, label: $0.1) }.compactMap { $0 }
 }

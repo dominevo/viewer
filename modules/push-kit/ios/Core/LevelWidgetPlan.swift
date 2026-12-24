@@ -100,9 +100,9 @@ public struct LevelWidgetPlan: Equatable, Sendable {
   public var capacity: Int { slots.count }
 
   /// `frame` is the widget's own size (`context.displaySize`); `devices` how many are picked. `format` is the Devices grid's; the
-  /// other two widgets have one look each.
+  /// other two widgets have one look each and it changes nothing for them. It has no default: a grid that forgets it must not compile.
   public static func make(
-    kind: LevelWidgetKind, format: DevicesGridFormat = .narrow, size: LevelWidgetSize, frame: CGSize, devices: Int
+    kind: LevelWidgetKind, format: DevicesGridFormat, size: LevelWidgetSize, frame: CGSize, devices: Int
   ) -> LevelWidgetPlan {
     let (columns, rows, cell) = shape(kind: kind, format: format, size: size)
     // A tall cell takes the rows it spans: a Device widget holds one, whatever the rows.

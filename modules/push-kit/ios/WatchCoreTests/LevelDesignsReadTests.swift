@@ -185,7 +185,7 @@ final class LevelDesignsReadTests: XCTestCase {
 final class LevelWidgetPlanTests: XCTestCase {
   func testTheDeviceAndTheListDrawTheirOwnCells() {
     func plan(_ kind: LevelWidgetKind, _ size: LevelWidgetSize, devices: Int) -> LevelWidgetPlan {
-      LevelWidgetPlan.make(kind: kind, size: size, frame: CGSize(width: 364, height: 382), devices: devices)
+      LevelWidgetPlan.make(kind: kind, format: .narrow, size: size, frame: CGSize(width: 364, height: 382), devices: devices)
     }
     XCTAssertEqual(plan(.device, .small, devices: 5).slots, [.small])
     XCTAssertEqual(plan(.device, .medium, devices: 5).slots, [.mediumFull])

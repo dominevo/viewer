@@ -11,8 +11,9 @@ import SwiftUI
 struct LevelGridView: View {
   let grid: LevelGrid
   let cells: [LevelGridCell]
-  /// How many picked devices have no place: said as "+N" in the strip under the rows (planning#1572), never over a cell.
-  var hidden = 0
+  /// How many picked devices have no place: said as "+N" in the strip under the rows (planning#1572), never over a cell. No
+  /// default: a view that is not told must not compile.
+  let hidden: Int
   /// What a `button` node does, as `WidgetDrawView` asks it.
   var action: (WidgetAction, WidgetCommand?, AnyView) -> AnyView = { _, _, child in child }
 

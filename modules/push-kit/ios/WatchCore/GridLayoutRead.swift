@@ -207,10 +207,11 @@ public enum GridLayoutText {
     }
   }
 
-  /// "Medium · Compact": what the picker shows under a grid's name.
+  /// "Medium · Squares": what the picker shows under a grid's name. The word says what is drawn, as the widget's own Density does
+  /// (planning#1572): the hub's `compact` is four columns, Squares, and its `extended` two, Compact.
   public static func subtitle(_ layout: SavedGrid, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
     let density = NativeText.text(
-      layout.density == .compact ? "widget.intent.devicesDensityCompact" : "widget.intent.devicesDensityExtended", [:],
+      layout.density == .compact ? "widget.intent.devicesDensitySquares" : "widget.intent.devicesDensityCompact", [:],
       preferredLanguages: preferredLanguages)
     return "\(size(layout.family, preferredLanguages)) · \(density)"
   }
