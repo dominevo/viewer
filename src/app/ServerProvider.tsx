@@ -9,6 +9,7 @@ import {
   type SavedServer,
   type SwitchOutcome,
 } from '../connection/server-switch.js'
+import { clearElectedOrigins } from '../connection/trusted-origins.js'
 import { secureKvStore } from './kv-secure-storage.js'
 import { REFUSAL_PROBE_TIMEOUT_MS } from '../auth/guard-refusal.js'
 import { identityProbeDeps, probeIdentity, verifyServerCandidates } from '../connection/server-reachability.js'
@@ -387,6 +388,8 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
     const everywhere = options?.everywhere === true
     // A link stashed for the session that is ending never replays on the next login.
     discardPendingDeepLink()
+    // Nor does an address elected for it keep its claim on the sign-in.
+    clearElectedOrigins()
     // The hub first: once the tokens are dropped here nothing can end it.
     const ended = server === null ? 'done' : await endSessionOnHub(store, server, everywhere, everywhere ? null : LOGOUT_WAIT_MS)
     if (everywhere && ended !== 'done') return ended

@@ -11,10 +11,15 @@
  * `serverUrl`, exactly as before. With endpoints they are raced by the same
  * probe the connection uses (`raceCandidates`), the connected URL last as the
  * fallback; the winner is the media origin for that connection.
+ *
+ * A winner that is not the connected hub is written to `trusted-origins.ts` BEFORE it is handed
+ * out, so the sign-in can follow the address; a hub reached over https never races a clear-text
+ * address, on any platform (the token would leave the encrypted connection).
  */
 import { raceCandidates, type CandidateProbeDeps, type CandidateRaceOutcome } from '../connection/candidate-probe.js'
 import { dropMixedContentUrls } from '../connection/endpoint-discovery.js'
 import { log } from '../lib/logger.js'
+import { isClearTextForHub, recordElectedOrigin } from './trusted-origins.js'
 
 export const ROLE_RACE_TIMEOUT_MS = 1500
 /** A hub that accepts the role call and never answers must not hold playback: after this the election is the connected hub. */
@@ -103,7 +108,7 @@ export async function resolveRoleOrigin(roleId: string, serverUrl: string, deps:
   } catch (e) {
     return settle({ url: serverUrl, reason: 'role-failed' }, { error: e instanceof Error ? e.message : String(e) })
   }
-  const declared = dropMixedContentUrls(answer.baseUrls, deps.pageProtocol)
+  const declared = dropMixedContentUrls(answer.baseUrls, deps.pageProtocol).filter((url) => !isClearTextForHub(serverUrl, url))
   if (declared.length === 0) {
     return settle({ url: serverUrl, reason: answer.baseUrls.length === 0 ? 'role-empty' : 'race-failed' }, { follow: answer.follow })
   }
@@ -115,7 +120,10 @@ export async function resolveRoleOrigin(roleId: string, serverUrl: string, deps:
       if (page !== null && originOf(outcome.winner) !== page) {
         return settle({ url: serverUrl, reason: 'web-cross-origin' }, { rejected: outcome.winner, pageOrigin: page })
       }
-      return settle({ url: outcome.winner, reason: outcome.winner === serverUrl ? 'connection' : 'race-winner' }, { candidates: candidates.length })
+      if (outcome.winner === serverUrl) return settle({ url: serverUrl, reason: 'connection' }, { candidates: candidates.length })
+      // Trusted first, handed out second: an address nobody may send the sign-in to is not an origin.
+      if (!recordElectedOrigin(serverUrl, outcome.winner)) return settle({ url: serverUrl, reason: 'race-failed' }, { candidates: candidates.length })
+      return settle({ url: outcome.winner, reason: 'race-winner' }, { candidates: candidates.length })
     }
     return settle({ url: serverUrl, reason: 'race-failed' }, { candidates: candidates.length })
   } catch (e) {

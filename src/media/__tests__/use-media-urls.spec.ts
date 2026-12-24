@@ -103,4 +103,19 @@ describe('useMediaUrls', () => {
     act(() => result.current.reportOriginFailure())
     expect(result.current.resolve('/x')).toBe(`${HUB}/x`)
   })
+
+  it('an answer whose election was forgotten is not handed out: the connected hub, then a new election', async () => {
+    const { clearElectedOrigins } = await import('../../connection/trusted-origins.js')
+    const { result, rerender } = setup()
+    await waitFor(() => expect(result.current.resolve('/x')).toBe(`${MEDIA}/x`))
+    let release: (v: unknown) => void = () => undefined
+    h.race.mockReturnValue(new Promise((r) => (release = r)))
+    clearElectedOrigins()
+    rerender()
+    expect(result.current.resolve('/x')).toBe(`${HUB}/x`)
+    expect(result.current.headers).toEqual({ Authorization: 'Bearer tok' })
+    await act(async () => release({ winner: MEDIA, results: [] }))
+    await waitFor(() => expect(result.current.resolve('/x')).toBe(`${MEDIA}/x`))
+    expect(h.roleCalls).toBe(2)
+  })
 })

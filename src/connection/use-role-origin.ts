@@ -16,6 +16,7 @@ import { raceCandidates } from './candidate-probe.js'
 import { useConnection } from './ConnectionProvider.js'
 import { currentPageProtocol } from './endpoint-discovery.js'
 import { fetchRoleEndpoints, raceDeps, resolveRoleOrigin } from './role-origin.js'
+import { mayCarryHubCredential } from './trusted-origins.js'
 
 export interface RoleOriginState {
   /** The connected hub's address (`null` before there is one); the fallback for every failure. */
@@ -62,7 +63,26 @@ export function useRoleOrigin(roleId: string, queryKey: readonly unknown[] = ['v
     },
   })
 
-  const elected = elect.data ?? serverUrl
+  // An answer is used only while the sign-in may follow it. A cached answer can outlive the
+  // elections it was written with (a sign-out forgets them): it is then the connected hub, and
+  // the election runs again.
+  const answer = elect.data
+  const stale = answer !== undefined && !mayCarryHubCredential(serverUrl, answer)
+  const refetch = elect.refetch
+  // The elections are not React state, and the new election may answer the SAME address (no
+  // query change, so no render): count it, so the address is judged again once it is trusted.
+  const [, setReelected] = useState(0)
+  useEffect(() => {
+    if (!stale || !connected || serverUrl === null) return
+    let live = true
+    void refetch().then(() => {
+      if (live) setReelected((n) => n + 1)
+    })
+    return () => {
+      live = false
+    }
+  }, [stale, answer, connected, serverUrl, refetch])
+  const elected = answer !== undefined && !stale ? answer : serverUrl
   const origin = failedOrigin !== null && failedOrigin === elected ? serverUrl : elected
   const settled = serverUrl === null || !connected || (epoch > 0 && elect.data !== undefined)
   const reportFailure = useCallback(() => {

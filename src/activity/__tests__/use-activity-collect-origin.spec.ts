@@ -8,6 +8,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, renderHook } from '@testing-library/react'
 
+import { clearElectedOrigins, recordElectedOrigin } from '../../connection/trusted-origins.js'
 import { setTestPlatform } from '../../testing/platform-control.js'
 import type { DisplayItem } from '../hub-jobs-model.js'
 import { useActivityCollect } from '../use-activity-collect.js'
@@ -75,6 +76,7 @@ afterEach(() => {
   vi.restoreAllMocks()
   sent.calls.length = 0
   Reflect.deleteProperty(URL, 'createObjectURL')
+  clearElectedOrigins()
   setTestPlatform('ios')
 })
 
@@ -92,6 +94,18 @@ describe.each([
     expect(await result.current[action](ITEM)).toBe(true)
     expect(sent.calls).toHaveLength(1)
     expect(sent.calls[0]?.url).toBe(ON_HUB)
+    expect(Object.values(sent.calls[0]?.headers ?? {})).toEqual([`Bearer ${TOKEN}`])
+  })
+
+  it('keeps the sign-in on an address elected for the connected hub', async () => {
+    setTestPlatform(platform)
+    recordFetch()
+    recordElectedOrigin(new URL(ON_HUB).origin, new URL(ELSEWHERE).origin)
+    resolved.url = ELSEWHERE
+    const { result } = renderHook(() => useActivityCollect())
+
+    expect(await result.current[action](ITEM)).toBe(true)
+    expect(sent.calls[0]?.url).toBe(ELSEWHERE)
     expect(Object.values(sent.calls[0]?.headers ?? {})).toEqual([`Bearer ${TOKEN}`])
   })
 

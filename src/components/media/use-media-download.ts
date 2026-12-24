@@ -23,8 +23,12 @@
  * address (another hub, a public link, another port) is opened as before, with
  * no header: the token belongs to one hub and must not travel to another.
  *
- * The phone follows the same rule: an address off the connected hub is still
- * downloaded, with every header the caller passed except `Authorization`.
+ * The phone asks `mayCarryHubCredential` (`connection/trusted-origins.ts`), the
+ * rule `useAuthHeaders` asks: the connected hub, or an address elected for it.
+ * Any other address is still downloaded, with every header the caller passed
+ * except `Authorization`. The desktop window is narrower on purpose: the shell
+ * holds a sign-in for the connected hub only, so an elected address is opened
+ * like a foreign one there.
  *
  * Nothing that names the file (URL, token, file name) is logged on that path.
  */
@@ -35,7 +39,7 @@ import * as FileSystem from 'expo-file-system/legacy'
 import * as Sharing from 'expo-sharing'
 import { findDesktopBridge } from '../../auth/desktop-signin.js'
 import { useThumbAuth } from '../../data/use-thumb-auth.js'
-import { headersForOrigin } from '../../lib/hub-origin.js'
+import { headersForOrigin } from '../../connection/trusted-origins.js'
 import { log } from '../../lib/logger.js'
 import { useNotice } from '../ui/confirm.js'
 import {
@@ -111,7 +115,7 @@ async function downloadOnDevice(
   try {
     const target = `${FileSystem.cacheDirectory}${fileName}`
     const { uri } = await FileSystem.downloadAsync(url, target, {
-      // The sign-in rides only an address on the connected hub; any other is fetched without it.
+      // The sign-in rides only the connected hub or an address elected for it; any other is fetched without it.
       headers: headersForOrigin(hubUrl, url, headers),
       // FOREGROUND: the default background session aborts the app on iOS 27.
       sessionType: FileSystem.FileSystemSessionType.FOREGROUND,

@@ -15,6 +15,7 @@
  */
 import type { ServerConfig, ServerStore } from './server-store.js'
 import type { HubLinkServer } from './hub-link.js'
+import { clearElectedOrigins } from './trusted-origins.js'
 
 /** The slice of React Query a switch needs (the real `QueryClient` fits). */
 export interface SwitchQueryCache {
@@ -35,11 +36,13 @@ export interface SwitchDeps {
   readonly isTokenUsable: (token: string) => boolean
 }
 
-/** Drop every answer the previous hub gave. Cancel first, so an in-flight
- *  fetch cannot land its result after the clear. */
+/** Drop every answer the previous hub gave, the addresses it had elected for
+ *  the sign-in included. Cancel first, so an in-flight fetch cannot land its
+ *  result after the clear. */
 export async function dropPreviousHubCache(queryCache: SwitchQueryCache): Promise<void> {
   await queryCache.cancelQueries()
   queryCache.clear()
+  clearElectedOrigins()
 }
 
 /**

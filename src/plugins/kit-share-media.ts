@@ -1,7 +1,7 @@
 /**
  * `useKitShareMedia` — hand an image or other media, by URL, to the operator through the system share
  * sheet (host API 16). The hub credential the platform needs for that URL is attached by the host, so a
- * plugin names only the address (absolute, or a hub path). The credential goes ONLY to the hub's own origin: an address on another origin is fetched without it. Native: fetch to the cache, then the share
+ * plugin names only the address (absolute, or a hub path). The credential follows `useAuthHeaders`: the connected hub, or an address elected for it; an address on any other origin is fetched without it. Native: fetch to the cache, then the share
  * sheet. Web: fetch to a blob, then Web Share or a download. A saved copy is `useMediaDownload`.
  */
 import { useCallback } from 'react'
@@ -10,7 +10,7 @@ import * as FileSystem from 'expo-file-system/legacy'
 
 import { log } from '../lib/logger.js'
 import { shareFile } from '../lib/share-file.js'
-import { useHubOnlyAuthHeaders, useHubUrl } from './kit-hub-url.js'
+import { useAuthHeaders, useHubUrl } from './kit-hub-url.js'
 import { safeFileName, type KitShareFileResult } from './kit-share-file.js'
 import { mediaFileName, mediaMimeType } from './kit-share-media-model.js'
 
@@ -73,7 +73,7 @@ export async function shareKitMedia(target: MediaShareTarget): Promise<KitShareF
 
 export function useKitShareMedia(): KitShareMedia {
   const hubUrl = useHubUrl()
-  const authHeaders = useHubOnlyAuthHeaders()
+  const authHeaders = useAuthHeaders()
   const share = useCallback(
     async (request: KitShareMediaRequest): Promise<KitShareFileResult> => {
       try {

@@ -86,6 +86,11 @@ function authorizationOf(headers: Readonly<Record<string, string>> | undefined):
  * this run, so after a switch from one hub to another it would carry the new
  * hub's token to an address on the old one; only the page knows which hub the
  * token belongs to. Only `Authorization` travels: the shell refuses any other header.
+ *
+ * Narrower than `mayCarryHubCredential` ON PURPOSE: an address elected for the
+ * hub (`connection/trusted-origins.ts`) may carry the sign-in from the page,
+ * but the shell fetches only from a hub it prepared, and an elected address is
+ * not one. It is opened like any other address instead.
  */
 export function hubFileRequest({ url, fileName, headers }: HubFileAsk, hubUrl: string | null): DesktopHubFileRequest | null {
   if (!isWebUrl(url) || !isHubOrigin(hubUrl, url)) return null

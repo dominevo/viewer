@@ -8,6 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, renderHook } from '@testing-library/react'
 
+import { clearElectedOrigins, recordElectedOrigin } from '../../../connection/trusted-origins.js'
 import { setTestPlatform } from '../../../testing/platform-control.js'
 import { useMediaDownload, type MediaDownloadRequest } from '../use-media-download.js'
 
@@ -43,6 +44,7 @@ afterEach(() => {
   cleanup()
   sent.calls.length = 0
   connected.serverUrl = 'https://hub.test:8443'
+  clearElectedOrigins()
 })
 
 describe('the phone download and the sign-in', () => {
@@ -68,6 +70,22 @@ describe('the phone download and the sign-in', () => {
     expect(sent.calls[0]?.url).toBe(url)
     // Only the credential is withheld: any other header is the caller's business.
     expect(sent.calls[0]?.headers).toEqual({ 'X-Range': 'kept' })
+    expect(JSON.stringify(sent.calls)).not.toContain(TOKEN)
+  })
+
+  it('keeps the sign-in on an address elected for the connected hub', async () => {
+    recordElectedOrigin('https://hub.test:8443', 'https://media.test:9443')
+    const { result } = renderHook(() => useMediaDownload())
+
+    expect(await result.current(request('https://media.test:9443/files/clip-7'))).toBe(true)
+    expect(sent.calls[0]?.headers).toEqual({ authorization: `Bearer ${TOKEN}`, 'X-Range': 'kept' })
+  })
+
+  it('an address elected for another hub gets no sign-in', async () => {
+    recordElectedOrigin('https://other-hub.test:8443', 'https://media.test:9443')
+    const { result } = renderHook(() => useMediaDownload())
+
+    expect(await result.current(request('https://media.test:9443/files/clip-7'))).toBe(true)
     expect(JSON.stringify(sent.calls)).not.toContain(TOKEN)
   })
 

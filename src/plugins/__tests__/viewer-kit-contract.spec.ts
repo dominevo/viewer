@@ -295,8 +295,9 @@ describe('host API 16 (planning#1288)', () => {
     expect(read('../viewer-kit.ts')).toMatch(/export \{ useKitShareMedia,[^}]*\} from '.\/kit-share-media.js'/)
   })
 
-  it('the doc states the credential stays on the hub origin', () => {
-    expect(doc).toContain('ONLY when the resolved URL is on the connected hub')
+  it('the doc states the credential stays on the hub origin or the address elected for it', () => {
+    expect(doc).toContain("attached when the resolved URL is on the connected hub's own origin or on the address elected for it")
+    expect(doc).toContain('an address on any other origin is fetched WITHOUT it')
   })
 
   it('the Timeline props the doc names exist on the kit Timeline', () => {

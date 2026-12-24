@@ -15,7 +15,7 @@ vi.mock('../../lib/logger.js', () => ({ log: { warn: () => undefined, info: () =
 vi.mock('../../lib/share-file.js', () => ({ shareFile: async () => true, saveFile: async () => true }))
 vi.mock('../../app/ServerProvider.js', () => ({ useServer: () => ({ token: 'secret-token' }) }))
 vi.mock('../../data/use-thumb-auth.js', () => ({ useThumbAuth: () => ({ serverUrl: 'https://hub.example:8443' }) }))
-vi.mock('../../data/snapshot-image-auth.js', () => ({ shouldAttachSnapshotBearer: () => true }))
+vi.mock('../../data/snapshot-image-auth.js', () => ({ shouldAttachSnapshotBearer: () => true, snapshotPageOrigin: () => null }))
 vi.mock('expo-file-system/legacy', () => ({
   cacheDirectory: 'file:///cache/',
   FileSystemSessionType: { FOREGROUND: 1 },
