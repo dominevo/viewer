@@ -13,11 +13,14 @@ import {
   M_OFF_ID,
   M_PLAIN_ID,
   M_REMOTE_ID,
+  M_UNKNOWN_BARE_ID,
   M_UNKNOWN_ID,
   mediaUnits,
   mediaUnitsKept,
+  MUTE_ONCE,
   mutePart,
   PAUSE,
+  PLAY,
   UNIT_DESIGNS,
   UNIT_NAMES,
   UNIT_TILES,
@@ -121,12 +124,6 @@ describe('the remote', () => {
     expect(onOpenRemote).not.toHaveBeenCalled()
   })
 
-  it('leads the pair of a player whose state is unknown', async () => {
-    await draw(M_UNKNOWN_ID, PHONE_LIST)
-    expect(rightOf(M_UNKNOWN_ID)).toEqual(['remote', 'play', 'pause'])
-    expect(nodeOf(`device-row-state-${M_UNKNOWN_ID}`).textContent).toBe('Stato sconosciuto')
-  })
-
   it('is in the row of a hub that sends no units, beside what its design draws', async () => {
     await draw(M_REMOTE_ID, PHONE_LIST, { rowActions: undefined })
     expect(rightOf(M_REMOTE_ID)).toEqual(['stepper', 'remote', 'pause'])
@@ -151,5 +148,63 @@ describe('the volume', () => {
     fireEvent.click(nodeOf(`device-row-action-${M_REMOTE_ID}-volume.mute`))
     await waitFor(() => expect(hub.calls.controls).toHaveLength(1))
     expect(hub.calls.controls[0]).toMatchObject({ controlId: 'volume.mute', value: 'off' })
+  })
+})
+
+describe('a player whose state is unknown', () => {
+  const PAIR = [PLAY, PAUSE]
+  const unselected = (id: number): void => {
+    for (const command of rightOf(id).filter((c) => c !== 'stepper')) {
+      expect(nodeOf(`device-row-action-${id}-${command}`).getAttribute('aria-selected')).not.toBe('true')
+    }
+    expect(nodeOf(`device-row-state-${id}`).textContent).toBe('Stato sconosciuto')
+  }
+
+  it.each([
+    ['the volume unit first', mediaUnits(PAIR, 35, 'first')],
+    ['the volume unit last', mediaUnits(PAIR, 35, 'last')],
+    ['the volume parts kept', mediaUnitsKept(PAIR, 35)],
+  ] as const)('keeps volume, mute and remote, then play and pause together where they fit (%s)', async (_name, rowActions) => {
+    for (const width of [PHONE_LIST, NARROW_LIST]) {
+      await draw(M_UNKNOWN_ID, width, { rowActions })
+      expect(rightOf(M_UNKNOWN_ID)).toEqual(['stepper', 'volume.mute', 'remote'])
+      expect(nodeOf(`device-row-stepper-value-${M_UNKNOWN_ID}`).textContent).toBe('35%')
+      unselected(M_UNKNOWN_ID)
+      cleanup()
+    }
+    await draw(M_UNKNOWN_ID, WIDE_LIST, { rowActions })
+    expect(rightOf(M_UNKNOWN_ID)).toEqual(['stepper', 'volume.mute', 'remote', 'play', 'pause'])
+    unselected(M_UNKNOWN_ID)
+    cleanup()
+    // Room for one more button, not for two: the pair is never halved.
+    await draw(M_UNKNOWN_ID, 620, { rowActions })
+    expect(rightOf(M_UNKNOWN_ID)).toEqual(['stepper', 'volume.mute', 'remote'])
+  })
+
+  it.each([PHONE_LIST, WIDE_LIST])('sends a momentary mute as it is, without an operand (list %s wide)', async (width) => {
+    const [volume, ...rest] = mediaUnits(PAIR, 35, 'first')
+    const { hub } = await draw(M_UNKNOWN_ID, width, { rowActions: [{ ...volume!, parts: [volume!.parts[0]!, MUTE_ONCE] }, ...rest] })
+    expect(rightOf(M_UNKNOWN_ID).slice(0, 3)).toEqual(['stepper', 'volume.mute', 'remote'])
+    unselected(M_UNKNOWN_ID)
+    fireEvent.click(nodeOf(`device-row-action-${M_UNKNOWN_ID}-volume.mute`))
+    await waitFor(() => expect(hub.calls.controls).toHaveLength(1))
+    expect(hub.calls.controls[0]).toMatchObject({ controlId: 'volume.mute' })
+    expect(hub.calls.controls[0]).not.toHaveProperty('value')
+  })
+
+  it('steps the volume from the value the hub reports, and makes none up', async () => {
+    const { hub } = await draw(M_UNKNOWN_ID, PHONE_LIST)
+    fireEvent.click(nodeOf(`device-row-stepper-plus-${M_UNKNOWN_ID}`))
+    await waitFor(() => expect(hub.calls.runs).toHaveLength(1))
+    expect(hub.calls.runs[0]).toMatchObject({ action: 'setLevel', value: 45 })
+    cleanup()
+    await draw(M_UNKNOWN_ID, PHONE_LIST, { rowActions: mediaUnits(PAIR, null, 'first') })
+    expect(rightOf(M_UNKNOWN_ID)).toEqual(['volume.mute', 'remote', 'play', 'pause'])
+  })
+
+  it.each([PHONE_LIST, NARROW_LIST, WIDE_LIST])('has remote, play and pause when the hub sends no volume (list %s wide)', async (width) => {
+    await draw(M_UNKNOWN_BARE_ID, width)
+    expect(rightOf(M_UNKNOWN_BARE_ID)).toEqual(['remote', 'play', 'pause'])
+    unselected(M_UNKNOWN_BARE_ID)
   })
 })

@@ -1,6 +1,6 @@
 /** A stand-in hub and a Row list over it, for the Row specs. */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import React from 'react'
 
 import { deliverLayoutTo } from '../../testing/layout-control.js'
@@ -48,7 +48,11 @@ function tree(hub: ReturnType<typeof levelsClient>, queries: QueryClient, items:
   )
 }
 
-export type Mounted = ReturnType<typeof levelsClient> & { readonly update: (items: readonly LevelListItem[]) => void }
+export type Mounted = ReturnType<typeof levelsClient> & {
+  readonly update: (items: readonly LevelListItem[]) => void
+  /** Reads the hub again, as its next poll would. */
+  readonly refresh: () => Promise<void>
+}
 
 /** A list wide enough for two columns: the two-level Row. */
 export const WIDE_LIST = 808
@@ -61,7 +65,11 @@ export function mount(items: readonly LevelListItem[], options: LevelsClientOpti
   const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const view = render(tree(hub, queries, items, onOpenRemote))
   if (listWidth !== null) deliverLayoutTo(screen.getByTestId('device-row-list'), { width: listWidth, height: 300 })
-  return { ...hub, update: (next) => view.rerender(tree(hub, queries, next, onOpenRemote)) }
+  return {
+    ...hub,
+    update: (next) => view.rerender(tree(hub, queries, next, onOpenRemote)),
+    refresh: () => act(() => queries.invalidateQueries()),
+  }
 }
 
 export const nodeOf = (testId: string): HTMLElement => screen.getByTestId(testId)

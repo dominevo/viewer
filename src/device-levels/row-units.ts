@@ -3,7 +3,7 @@
  *
  * Two cases. A device whose state is not known has no primary, and the hub puts its directions in the units
  * (planning#1540): the row draws those commands and nothing else, none selected. And a media player (planning#1539),
- * whose volume and remote are always in the row whatever order the units come in: the design carries no mute, and the
+ * whose volume and remote are always in the row, in every state and whatever order the units come in: the design carries no mute, and the
  * remote is a flag of the tile (`tile.remote`), opened here in place and never sent to the hub.
  */
 import type { DeviceTile } from '@dominevo/types/client'
@@ -153,19 +153,35 @@ function partViews(part: RowPart, priority: number): readonly ActionView[] {
 }
 
 /**
- * A player's controls: volume and mute, then the remote, all kept; then the other units in the hub's order. The volume
- * parts are found by what they run, so it makes no difference where the hub puts them or whether it marks them `keep`.
+ * A player's volume and mute, always kept. They are found by what they run, so it makes no difference where the hub
+ * puts them or whether it marks them `keep`.
  */
-function mediaUnitControls(units: readonly RowUnit[], remote: readonly ActionView[]): UnitControls {
+function volumeControls(units: readonly RowUnit[]): UnitControls {
   const parts = units.flatMap((unit) => unit.parts)
   const volume = parts.find(isVolumeStepper)
+  return {
+    stepper: volume === undefined ? null : stepperView(VOLUME_ACTION, volume),
+    actions: parts.filter(isMute).flatMap((part) => partViews(part, KEPT)),
+  }
+}
+
+/**
+ * A player with no known state: its volume, mute and remote as in any other state, then play and pause as one unit,
+ * dropped together where there is no room. With no volume and no mute from the hub the pair is always there.
+ */
+function unknownMediaControls(units: readonly RowUnit[], remote: readonly ActionView[], pair: readonly ActionView[]): UnitControls {
+  const { stepper, actions } = volumeControls(units)
+  const priority = stepper === null && actions.length === 0 ? KEPT : KEPT + 1
+  return { stepper, actions: [...actions, ...remote, ...pair.map((action) => ({ ...action, priority }))] }
+}
+
+/** A player's controls: volume and mute, then the remote, all kept; then the other units in the hub's order. */
+function mediaUnitControls(units: readonly RowUnit[], remote: readonly ActionView[]): UnitControls {
+  const { stepper, actions } = volumeControls(units)
   const rest = units.flatMap((unit, at) =>
     unit.parts.filter((part) => !isMute(part)).flatMap((part) => partViews(part, unit.keep === true ? KEPT : at + 1)),
   )
-  return {
-    stepper: volume === undefined ? null : stepperView(VOLUME_ACTION, volume),
-    actions: [...parts.filter(isMute).flatMap((part) => partViews(part, KEPT)), ...remote, ...rest],
-  }
+  return { stepper, actions: [...actions, ...remote, ...rest] }
 }
 
 /**
@@ -175,7 +191,9 @@ function mediaUnitControls(units: readonly RowUnit[], remote: readonly ActionVie
 export function unitControls(tile: DeviceTile, design: UnitControls, remoteLabel: string | null): UnitControls | null {
   const remote = remoteView(tile, remoteLabel)
   const commands = directionCommands(tile)
-  if (commands.length > 0) return { stepper: null, actions: [...remote, ...commands] }
+  if (commands.length > 0) {
+    return tile.kind === 'media' ? unknownMediaControls(tile.rowActions ?? [], remote, commands) : { stepper: null, actions: commands }
+  }
   // A cover's three commands are the design's own; with no known state its position goes, like any other reading.
   if (tile.kind === 'cover' && tile.state === 'unknown') return { actions: design.actions, stepper: null }
   if (tile.kind !== 'media') return null

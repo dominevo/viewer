@@ -77,6 +77,41 @@ describe('a device with no known state, whose commands the hub sends', () => {
     await waitFor(() => expect(other.calls.runs).toHaveLength(1))
   })
 
+  describe('an armed unlock when the state becomes known', () => {
+    const settled = (state: string, primary: 'lock' | 'unlock'): (typeof UNIT_TILES)[number] => ({
+      ...UNIT_TILES[U_LOCK_ID]!,
+      state,
+      stateText: { key: 'x', params: {}, text: state },
+      primary: { id: primary, label: { key: 'x', params: {}, text: primary }, confirm: primary === 'unlock' ? 'unlock' : null, needsInput: false, local: false },
+      rowActions: [],
+    })
+    const arm = async (next: (typeof UNIT_TILES)[number]): Promise<ReturnType<typeof mount>> => {
+      const tiles = { [U_LOCK_ID]: UNIT_TILES[U_LOCK_ID]! }
+      const hub = mount([itemOf(U_LOCK_ID, vi.fn())], { ...UNITS, tiles }, PHONE_LIST)
+      fireEvent.click(await screen.findByTestId(`device-row-action-${U_LOCK_ID}-unlock`))
+      tiles[U_LOCK_ID] = next!
+      await hub.refresh()
+      return hub
+    }
+
+    it('stays armed for the unlock of a locked door', async () => {
+      const hub = await arm(settled('locked', 'unlock'))
+      await waitFor(() => expect(rightOf(U_LOCK_ID)).toEqual(['unlock']))
+      expect(nodeOf(`device-row-state-${U_LOCK_ID}`).textContent).toBe('Tap again to unlock')
+      expect(hub.calls.runs).toHaveLength(0)
+      fireEvent.click(nodeOf(`device-row-action-${U_LOCK_ID}-unlock`))
+      await waitFor(() => expect(hub.calls.runs).toHaveLength(1))
+      expect(hub.calls.runs[0]).toMatchObject({ action: 'unlock' })
+    })
+
+    it('is armed for nothing else: an unlocked door offers its lock, unarmed', async () => {
+      const hub = await arm(settled('unlocked', 'lock'))
+      await waitFor(() => expect(rightOf(U_LOCK_ID)).toEqual(['lock']))
+      expect(nodeOf(`device-row-state-${U_LOCK_ID}`).textContent).toBe('unlocked')
+      expect(hub.calls.runs).toHaveLength(0)
+    })
+  })
+
   it('opens the device for a command that needs a code', async () => {
     const tile = UNIT_TILES[U_ALARM_ID]!
     const units = tile.rowActions!.map((u) => ({ ...u, parts: u.parts.map((p) => (p.type === 'action' ? { ...p, needsInput: true } : p)) }))

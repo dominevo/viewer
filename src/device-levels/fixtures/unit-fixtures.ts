@@ -48,6 +48,9 @@ export function mutePart(on: boolean | null): RowPart {
   return { type: "toggle", on, turnOn: side("on", "volume-x", "Silenzia"), turnOff: side("off", "volume-2", "Riattiva audio") };
 }
 
+/** The mute of a player that does not report whether it is muted: one momentary action. */
+export const MUTE_ONCE = controlPart("volume.mute", "volume-x", "Silenzia");
+
 export const PLAY = runPart("play", "play", "Riproduci");
 export const PAUSE = runPart("pause", "pause", "Pausa");
 const POWER_ON = runPart("turnOn", "power", "Accendi");
@@ -87,6 +90,8 @@ export const M_PLAIN_ID = 409;
 export const M_OFF_ID = 410;
 export const M_UNKNOWN_ID = 411;
 export const JAMMED_ID = 412;
+/** An unknown player whose hub sends no volume unit (no level to set). */
+export const M_UNKNOWN_BARE_ID = 413;
 
 export const UNIT_NAMES: Readonly<Record<number, string>> = {
   [U_LIGHT_ID]: "Kitchen",
@@ -101,6 +106,7 @@ export const UNIT_NAMES: Readonly<Record<number, string>> = {
   [M_OFF_ID]: "Bedroom TV",
   [M_UNKNOWN_ID]: "Office TV",
   [JAMMED_ID]: "Side door",
+  [M_UNKNOWN_BARE_ID]: "Attic TV",
 };
 
 interface UnitTile {
@@ -229,6 +235,14 @@ export const UNIT_TILES: Readonly<Record<number, DeviceTile>> = {
     ...UNKNOWN,
     kind: "media",
     icon: "tv",
+    secondary: level(35),
+    units: mediaUnits([PLAY, PAUSE], 35, "first"),
+    remote: true,
+  }),
+  [M_UNKNOWN_BARE_ID]: unitTile(M_UNKNOWN_BARE_ID, {
+    ...UNKNOWN,
+    kind: "media",
+    icon: "tv",
     units: [{ id: "play", parts: [PLAY, PAUSE] }],
     remote: true,
   }),
@@ -263,7 +277,8 @@ export const UNIT_DESIGNS: Readonly<Record<number, DesignFixture>> = {
   [M_REMOTE_ID]: designOf(M_REMOTE_ID, nameOf(M_REMOTE_ID), WITH_LEVEL),
   [M_PLAIN_ID]: designOf(M_PLAIN_ID, nameOf(M_PLAIN_ID), WITH_LEVEL),
   [M_OFF_ID]: designOf(M_OFF_ID, nameOf(M_OFF_ID), WITH_LEVEL),
-  [M_UNKNOWN_ID]: designOf(M_UNKNOWN_ID, nameOf(M_UNKNOWN_ID), PRIMARY),
+  [M_UNKNOWN_ID]: designOf(M_UNKNOWN_ID, nameOf(M_UNKNOWN_ID), WITH_LEVEL),
+  [M_UNKNOWN_BARE_ID]: designOf(M_UNKNOWN_BARE_ID, nameOf(M_UNKNOWN_BARE_ID), PRIMARY),
   [JAMMED_ID]: designOf(JAMMED_ID, nameOf(JAMMED_ID), PRIMARY),
 };
 
@@ -280,4 +295,5 @@ export const UNIT_IDS: readonly number[] = [
   M_PLAIN_ID,
   M_OFF_ID,
   M_UNKNOWN_ID,
+  M_UNKNOWN_BARE_ID,
 ];
