@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.213',
+    date: '2026-12-24',
+    notes: {
+      en: [
+        'An open app stays as you left it when you come back to the Viewer.',
+        'Speech recognition now records why the phone could not listen.',
+      ],
+      it: [
+        'Un\'app aperta resta come l\'avevi lasciata quando torni nel Viewer.',
+        'Il riconoscimento vocale ora registra perché il telefono non ha potuto ascoltare.',
+      ],
+    },
+  },
+  {
     version: '0.1.212',
     date: '2026-12-24',
     notes: {
