@@ -54,7 +54,7 @@ export const NC_VIEWER_SECTION_FIELDS: Readonly<
   ],
   notification: ['priority', 'media', 'templateTitle', 'templateBody', 'systemEventDelivery'],
   actions: ['actions'],
-  advanced: ['cooldownSec', 'snoozeOptions', 'snoozeAllowGlobal', 'askVerdict', 'confirm'],
+  advanced: ['cooldownSec', 'snoozeOptions', 'snoozeAllowGlobal', 'confirm'],
 }
 
 const EDITOR_PREFIX = 'v2.nc.rules.editor'

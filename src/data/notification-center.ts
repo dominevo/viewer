@@ -1095,8 +1095,6 @@ export const NcRuleInputSchema = z.object({
    * would drop a window an admin set.
    */
   groupWithinSec: z.number().int().min(0).max(NC_GROUP_WITHIN_MAX_SEC).optional(),
-  /** Mirror of the hub's `askVerdict` (#243): absent and `false` mean off. */
-  askVerdict: z.boolean().optional(),
   /** Mirror of the hub's `offerAlertAction`: absent = on, `false` = the alert's own action is not offered. Unmirrored, a phone save would drop it. */
   offerAlertAction: z.boolean().optional(),
   /** Mirror of the hub's operator `tags` (D1054). Unmirrored, a phone save would drop them. */
@@ -1152,8 +1150,6 @@ export const NcRulePatchSchema = z.object({
   confirm: NcConfirmSchema.optional(),
   groupingSec: z.number().int().min(NC_GROUPING_MIN_SEC).max(NC_GROUPING_MAX_SEC).optional(),
   groupWithinSec: z.number().int().min(0).max(NC_GROUP_WITHIN_MAX_SEC).optional(),
-  /** Mirror of the hub's `askVerdict` (#243): absent and `false` mean off. */
-  askVerdict: z.boolean().optional(),
   /** Mirror of the hub's `offerAlertAction`: absent = on, `false` = the alert's own action is not offered. Unmirrored, a phone save would drop it. */
   offerAlertAction: z.boolean().optional(),
   /** Mirror of the hub's operator `tags` (D1054). Unmirrored, a phone save would drop them. */
