@@ -1,0 +1,758 @@
+{
+  "tile": {
+    "v": 1,
+    "ref": {
+      "kind": "device",
+      "deviceId": 109
+    },
+    "authority": 109,
+    "kind": "alarm",
+    "role": "alarm",
+    "shape": "square",
+    "state": "unknown",
+    "tone": "muted",
+    "lit": false,
+    "animation": "none",
+    "glyph": "light",
+    "icon": "shield",
+    "iconOverridden": false,
+    "name": "House alarm",
+    "stateText": {
+      "key": "vocab:test.Unknown",
+      "params": {},
+      "text": "Unknown"
+    },
+    "value": null,
+    "stateAssumed": false,
+    "primary": null,
+    "primaryGated": false,
+    "secondary": [],
+    "guarded": true,
+    "talk": false,
+    "at": 1700000000000,
+    "pair": [
+      {
+        "id": "armAway",
+        "label": {
+          "key": "vocab:test.Arm-away",
+          "params": {},
+          "text": "Arm away"
+        },
+        "confirm": null,
+        "needsInput": false,
+        "local": false
+      },
+      {
+        "id": "armHome",
+        "label": {
+          "key": "vocab:test.Arm-home",
+          "params": {},
+          "text": "Arm home"
+        },
+        "confirm": null,
+        "needsInput": false,
+        "local": false
+      },
+      {
+        "id": "armNight",
+        "label": {
+          "key": "vocab:test.Arm-night",
+          "params": {},
+          "text": "Arm night"
+        },
+        "confirm": null,
+        "needsInput": false,
+        "local": false
+      },
+      {
+        "id": "disarm",
+        "label": {
+          "key": "vocab:test.Disarm",
+          "params": {},
+          "text": "Disarm"
+        },
+        "confirm": "disarm",
+        "needsInput": false,
+        "local": false
+      }
+    ]
+  },
+  "design": {
+    "version": 2,
+    "id": "device-109",
+    "name": "House alarm",
+    "place": "home",
+    "families": [
+      "s",
+      "m",
+      "l",
+      "row"
+    ],
+    "sources": [
+      {
+        "key": "tile",
+        "kind": "device-tiles",
+        "deviceIds": [
+          109
+        ],
+        "limit": 1
+      },
+      {
+        "key": "power",
+        "kind": "device",
+        "deviceId": 109,
+        "cap": "power-meter",
+        "path": "power",
+        "label": "Power",
+        "format": {
+          "unit": "W"
+        }
+      },
+      {
+        "key": "energy",
+        "kind": "device",
+        "deviceId": 109,
+        "cap": "power-meter",
+        "path": "energy",
+        "label": "Energy",
+        "format": {
+          "unit": "kWh"
+        }
+      },
+      {
+        "key": "voltage",
+        "kind": "device",
+        "deviceId": 109,
+        "cap": "power-meter",
+        "path": "voltage",
+        "label": "Voltage",
+        "format": {
+          "unit": "V"
+        }
+      },
+      {
+        "key": "current",
+        "kind": "device",
+        "deviceId": 109,
+        "cap": "power-meter",
+        "path": "current",
+        "label": "Current",
+        "format": {
+          "unit": "A"
+        }
+      }
+    ],
+    "style": {
+      "category": "switch"
+    },
+    "sizes": {
+      "s": {
+        "kind": "column",
+        "pad": "s",
+        "space": "xs",
+        "children": [
+          {
+            "kind": "row",
+            "align": "center",
+            "space": "s",
+            "children": [
+              {
+                "kind": "icon",
+                "bind": "tile.icon",
+                "size": "l",
+                "ink": "tone",
+                "keep": true
+              },
+              {
+                "kind": "spacer",
+                "keep": true
+              },
+              {
+                "kind": "button",
+                "action": "device.run",
+                "bind": "tile.primary",
+                "pad": "s",
+                "child": {
+                  "kind": "row",
+                  "space": "xs",
+                  "align": "center",
+                  "children": [
+                    {
+                      "kind": "icon",
+                      "bind": "tile.primary.id",
+                      "size": "m",
+                      "keep": true
+                    },
+                    {
+                      "kind": "text",
+                      "bind": "tile.primary.label",
+                      "size": "s",
+                      "lines": 1,
+                      "keep": true
+                    }
+                  ]
+                },
+                "keep": true
+              }
+            ],
+            "keep": true
+          },
+          {
+            "kind": "text",
+            "bind": "tile.stateText",
+            "size": "m",
+            "weight": "semibold",
+            "lines": 1,
+            "shrink": true,
+            "keep": true
+          },
+          {
+            "kind": "text",
+            "bind": "design.name",
+            "size": "s",
+            "weight": "medium",
+            "lines": 1,
+            "shrink": true
+          }
+        ]
+      },
+      "m": {
+        "kind": "column",
+        "pad": "m",
+        "space": "s",
+        "children": [
+          {
+            "kind": "row",
+            "align": "center",
+            "space": "s",
+            "children": [
+              {
+                "kind": "icon",
+                "bind": "tile.icon",
+                "size": "l",
+                "ink": "tone",
+                "keep": true
+              },
+              {
+                "kind": "column",
+                "grow": true,
+                "children": [
+                  {
+                    "kind": "text",
+                    "bind": "design.name",
+                    "size": "s",
+                    "weight": "medium",
+                    "lines": 1,
+                    "shrink": true
+                  },
+                  {
+                    "kind": "text",
+                    "bind": "tile.stateText",
+                    "size": "m",
+                    "weight": "semibold",
+                    "lines": 1,
+                    "shrink": true,
+                    "keep": true
+                  }
+                ],
+                "keep": true
+              },
+              {
+                "kind": "button",
+                "action": "device.run",
+                "bind": "tile.primary",
+                "pad": "s",
+                "child": {
+                  "kind": "row",
+                  "space": "xs",
+                  "align": "center",
+                  "children": [
+                    {
+                      "kind": "icon",
+                      "bind": "tile.primary.id",
+                      "size": "m",
+                      "keep": true
+                    },
+                    {
+                      "kind": "text",
+                      "bind": "tile.primary.label",
+                      "size": "s",
+                      "lines": 1,
+                      "keep": true
+                    }
+                  ]
+                },
+                "keep": true
+              }
+            ],
+            "keep": true
+          },
+          {
+            "kind": "column",
+            "space": "xs",
+            "children": [
+              {
+                "kind": "text",
+                "text": "Power",
+                "size": "s",
+                "weight": "semibold",
+                "ink": "muted",
+                "lines": 1,
+                "keep": true
+              },
+              {
+                "kind": "row",
+                "space": "s",
+                "align": "center",
+                "children": [
+                  {
+                    "kind": "text",
+                    "text": "Power",
+                    "size": "s",
+                    "ink": "muted",
+                    "lines": 1,
+                    "keep": true
+                  },
+                  {
+                    "kind": "spacer",
+                    "keep": true
+                  },
+                  {
+                    "kind": "value",
+                    "bind": "power",
+                    "size": "s",
+                    "weight": "semibold",
+                    "keep": true
+                  }
+                ],
+                "priority": 1
+              },
+              {
+                "kind": "row",
+                "space": "s",
+                "align": "center",
+                "children": [
+                  {
+                    "kind": "text",
+                    "text": "Energy",
+                    "size": "s",
+                    "ink": "muted",
+                    "lines": 1,
+                    "keep": true
+                  },
+                  {
+                    "kind": "spacer",
+                    "keep": true
+                  },
+                  {
+                    "kind": "value",
+                    "bind": "energy",
+                    "size": "s",
+                    "weight": "semibold",
+                    "keep": true
+                  }
+                ],
+                "priority": 2
+              }
+            ],
+            "priority": 1
+          },
+          {
+            "kind": "column",
+            "space": "xs",
+            "children": [
+              {
+                "kind": "text",
+                "text": "Electrical",
+                "size": "s",
+                "weight": "semibold",
+                "ink": "muted",
+                "lines": 1,
+                "keep": true
+              },
+              {
+                "kind": "row",
+                "space": "s",
+                "align": "center",
+                "children": [
+                  {
+                    "kind": "text",
+                    "text": "Voltage",
+                    "size": "s",
+                    "ink": "muted",
+                    "lines": 1,
+                    "keep": true
+                  },
+                  {
+                    "kind": "spacer",
+                    "keep": true
+                  },
+                  {
+                    "kind": "value",
+                    "bind": "voltage",
+                    "size": "s",
+                    "weight": "semibold",
+                    "keep": true
+                  }
+                ],
+                "priority": 1
+              },
+              {
+                "kind": "row",
+                "space": "s",
+                "align": "center",
+                "children": [
+                  {
+                    "kind": "text",
+                    "text": "Current",
+                    "size": "s",
+                    "ink": "muted",
+                    "lines": 1,
+                    "keep": true
+                  },
+                  {
+                    "kind": "spacer",
+                    "keep": true
+                  },
+                  {
+                    "kind": "value",
+                    "bind": "current",
+                    "size": "s",
+                    "weight": "semibold",
+                    "keep": true
+                  }
+                ],
+                "priority": 2
+              }
+            ],
+            "priority": 2
+          }
+        ]
+      },
+      "l": {
+        "kind": "column",
+        "pad": "m",
+        "space": "s",
+        "children": [
+          {
+            "kind": "row",
+            "align": "center",
+            "space": "s",
+            "children": [
+              {
+                "kind": "icon",
+                "bind": "tile.icon",
+                "size": "l",
+                "ink": "tone",
+                "keep": true
+              },
+              {
+                "kind": "column",
+                "grow": true,
+                "children": [
+                  {
+                    "kind": "text",
+                    "bind": "design.name",
+                    "size": "s",
+                    "weight": "medium",
+                    "lines": 1,
+                    "shrink": true
+                  },
+                  {
+                    "kind": "text",
+                    "bind": "tile.stateText",
+                    "size": "xl",
+                    "weight": "semibold",
+                    "lines": 1,
+                    "shrink": true,
+                    "keep": true
+                  }
+                ],
+                "keep": true
+              }
+            ],
+            "keep": true
+          },
+          {
+            "kind": "row",
+            "space": "s",
+            "children": [
+              {
+                "kind": "button",
+                "action": "device.run",
+                "bind": "tile.primary",
+                "pad": "s",
+                "child": {
+                  "kind": "row",
+                  "space": "xs",
+                  "align": "center",
+                  "children": [
+                    {
+                      "kind": "icon",
+                      "bind": "tile.primary.id",
+                      "size": "m",
+                      "keep": true
+                    },
+                    {
+                      "kind": "text",
+                      "bind": "tile.primary.label",
+                      "size": "s",
+                      "lines": 1,
+                      "keep": true
+                    }
+                  ]
+                },
+                "keep": true
+              }
+            ],
+            "keep": true
+          },
+          {
+            "kind": "column",
+            "space": "xs",
+            "children": [
+              {
+                "kind": "text",
+                "text": "Power",
+                "size": "s",
+                "weight": "semibold",
+                "ink": "muted",
+                "lines": 1,
+                "keep": true
+              },
+              {
+                "kind": "row",
+                "space": "s",
+                "align": "center",
+                "children": [
+                  {
+                    "kind": "text",
+                    "text": "Power",
+                    "size": "s",
+                    "ink": "muted",
+                    "lines": 1,
+                    "keep": true
+                  },
+                  {
+                    "kind": "spacer",
+                    "keep": true
+                  },
+                  {
+                    "kind": "value",
+                    "bind": "power",
+                    "size": "s",
+                    "weight": "semibold",
+                    "keep": true
+                  }
+                ],
+                "priority": 1
+              },
+              {
+                "kind": "row",
+                "space": "s",
+                "align": "center",
+                "children": [
+                  {
+                    "kind": "text",
+                    "text": "Energy",
+                    "size": "s",
+                    "ink": "muted",
+                    "lines": 1,
+                    "keep": true
+                  },
+                  {
+                    "kind": "spacer",
+                    "keep": true
+                  },
+                  {
+                    "kind": "value",
+                    "bind": "energy",
+                    "size": "s",
+                    "weight": "semibold",
+                    "keep": true
+                  }
+                ],
+                "priority": 2
+              }
+            ],
+            "priority": 1
+          },
+          {
+            "kind": "column",
+            "space": "xs",
+            "children": [
+              {
+                "kind": "text",
+                "text": "Electrical",
+                "size": "s",
+                "weight": "semibold",
+                "ink": "muted",
+                "lines": 1,
+                "keep": true
+              },
+              {
+                "kind": "row",
+                "space": "s",
+                "align": "center",
+                "children": [
+                  {
+                    "kind": "text",
+                    "text": "Voltage",
+                    "size": "s",
+                    "ink": "muted",
+                    "lines": 1,
+                    "keep": true
+                  },
+                  {
+                    "kind": "spacer",
+                    "keep": true
+                  },
+                  {
+                    "kind": "value",
+                    "bind": "voltage",
+                    "size": "s",
+                    "weight": "semibold",
+                    "keep": true
+                  }
+                ],
+                "priority": 1
+              },
+              {
+                "kind": "row",
+                "space": "s",
+                "align": "center",
+                "children": [
+                  {
+                    "kind": "text",
+                    "text": "Current",
+                    "size": "s",
+                    "ink": "muted",
+                    "lines": 1,
+                    "keep": true
+                  },
+                  {
+                    "kind": "spacer",
+                    "keep": true
+                  },
+                  {
+                    "kind": "value",
+                    "bind": "current",
+                    "size": "s",
+                    "weight": "semibold",
+                    "keep": true
+                  }
+                ],
+                "priority": 2
+              }
+            ],
+            "priority": 2
+          }
+        ]
+      },
+      "row": {
+        "kind": "row",
+        "align": "center",
+        "space": "s",
+        "pad": "s",
+        "children": [
+          {
+            "kind": "icon",
+            "bind": "tile.icon",
+            "size": "m",
+            "ink": "tone",
+            "keep": true,
+            "slot": "icon"
+          },
+          {
+            "kind": "column",
+            "grow": true,
+            "children": [
+              {
+                "kind": "text",
+                "bind": "design.name",
+                "size": "s",
+                "weight": "medium",
+                "lines": 1,
+                "shrink": true,
+                "slot": "name"
+              },
+              {
+                "kind": "row",
+                "space": "xs",
+                "slot": "state",
+                "keep": true,
+                "children": [
+                  {
+                    "kind": "text",
+                    "bind": "tile.stateText",
+                    "size": "s",
+                    "ink": "muted",
+                    "lines": 1,
+                    "keep": true
+                  },
+                  {
+                    "kind": "value",
+                    "bind": "power",
+                    "size": "s",
+                    "weight": "semibold",
+                    "ink": "muted",
+                    "priority": 1
+                  },
+                  {
+                    "kind": "value",
+                    "bind": "energy",
+                    "size": "s",
+                    "weight": "semibold",
+                    "ink": "muted",
+                    "priority": 2
+                  },
+                  {
+                    "kind": "value",
+                    "bind": "voltage",
+                    "size": "s",
+                    "weight": "semibold",
+                    "ink": "muted",
+                    "priority": 3
+                  }
+                ]
+              }
+            ],
+            "keep": true
+          },
+          {
+            "kind": "button",
+            "action": "device.run",
+            "bind": "tile.primary",
+            "pad": "s",
+            "child": {
+              "kind": "row",
+              "space": "xs",
+              "align": "center",
+              "children": [
+                {
+                  "kind": "icon",
+                  "bind": "tile.primary.id",
+                  "size": "m",
+                  "keep": true
+                },
+                {
+                  "kind": "text",
+                  "bind": "tile.primary.label",
+                  "size": "s",
+                  "lines": 1,
+                  "keep": true
+                }
+              ]
+            },
+            "slot": "action",
+            "keep": true
+          }
+        ]
+      }
+    },
+    "tap": "open-device",
+    "minRenderer": 1
+  },
+  "commands": {},
+  "controls": {}
+}

@@ -173,7 +173,7 @@ extension LevelParts {
       return [
         LevelAction(
           meta: meta, action: action, command: command, icon: parts.icon,
-          label: parts.label ?? tile.rowLabel(command?.action, .action), primary: isPrimary(command, of: tile))
+          label: parts.label, primary: isPrimary(command, of: tile))
       ]
     }
   }

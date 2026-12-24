@@ -147,6 +147,50 @@ func namedDevices(drawn: Bool) throws -> [LevelDevice] {
   ]
 }
 
+/// The eight rows of a Large frame that carry the most controls a row can (planning#1422): the six of the drawing in the hub's
+/// tones, then an alarm whose state is unknown (four directions) and a player with its volume. `italian` gives every state
+/// the longer word of that language; the names stay the neutral English ones the tree's private-data guard asks for.
+@MainActor
+func controlDevices(italian: Bool) throws -> [LevelDevice] {
+  func words(_ text: String) -> [String: Any] { ["key": "vocab:test.\(text)", "params": [String: Any](), "text": text] }
+  func said(_ state: String, pair: [String] = []) -> (inout [String: Any]) -> Void {
+    { tile in
+      guard italian else { return }
+      tile["stateText"] = words(state)
+      guard !pair.isEmpty, let sent = tile["pair"] as? [[String: Any]] else { return }
+      tile["pair"] = zip(sent, pair).map { entry, label in entry.merging(["label": words(label)]) { $1 } }
+    }
+  }
+  func closed(_ tile: inout [String: Any]) {
+    tile["state"] = "closed"
+    tile["tone"] = "muted"
+    tile["lit"] = false
+    tile["stateText"] = words("Closed")
+    tile["value"] = NSNull()
+  }
+  func unknownPlug(_ tile: inout [String: Any]) {
+    tile["state"] = "unknown"
+    tile["tone"] = "muted"
+    tile["lit"] = false
+    tile["stateText"] = words("Unknown")
+    tile["value"] = NSNull()
+    tile["primary"] = NSNull()
+    tile["pair"] = [("turnOn", "Turn on"), ("turnOff", "Turn off")].map { id, label in
+      ["id": id, "label": words(label), "confirm": NSNull(), "needsInput": false, "local": false] as [String: Any]
+    }
+  }
+  return [
+    try levelDevice("cover", label: "Living room blind", tile: said("Aperta")),
+    try levelDevice("light", label: "Kitchen ceiling light", tile: said("Accesa")),
+    try levelDevice("plug", label: "Bedroom floor lamp left", tile: said("Spenta")),
+    try levelDevice("cover", label: "Garage door") { closed(&$0); said("Chiusa")(&$0) },
+    try levelDevice("climate", label: "Hallway thermostat", tile: said("Riscaldamento")),
+    try levelDevice("plug", label: "Laundry room plug") { unknownPlug(&$0); said("Sconosciuto", pair: ["Accendi", "Spegni"])(&$0) },
+    try levelDevice("alarm", label: "House alarm", tile: said("Sconosciuto")),
+    try levelDevice("media", label: "Hall speaker", tile: said("In riproduzione")),
+  ]
+}
+
 /// What the Devices widget shows at one size and density, as the widget builds it: the plan, the interpreter's draw per slot,
 /// then the production grid view.
 @MainActor
@@ -191,8 +235,9 @@ struct WidgetRenderLevelTests {
   @Test("a long name on two lines still fits its slot, in every cell that takes one, at the real widget frames")
   @MainActor
   func longNamesFitTheSlot() throws {
-    for drawnTones in [false, true] {
-      for device in try namedDevices(drawn: drawnTones) {
+    let sets = [try namedDevices(drawn: false), try namedDevices(drawn: true), try controlDevices(italian: false), try controlDevices(italian: true)]
+    for devices in sets {
+      for device in devices {
         for frame in LevelFrame.all {
           let slots: [(LevelCell, LevelGrid, Int)] = [
             (.row, frame.largeExtended, 1), (.row, frame.largeCompact, 2), (.row, frame.mediumCompact, 2), (.tap, frame.largeCompact, 1),
@@ -273,6 +318,14 @@ struct WidgetRenderLevelTests {
               .background(palette.surface.swiftUI).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
               .environment(\.colorScheme, scheme)
             try writePNG(view, to: directory.appendingPathComponent("names-\(set)-\(sizeName)-\(density.rawValue)-\(tag).png"))
+          }
+        }
+        if size == .large {
+          for (italian, language) in [(false, "en"), (true, "it")] {
+            let view = devicesWidget(.grid, .extended, size, frame: frame, devices: try controlDevices(italian: italian))
+              .background(palette.surface.swiftUI).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+              .environment(\.colorScheme, scheme)
+            try writePNG(view, to: directory.appendingPathComponent("names-hub-controls-\(language)-large-extended-\(tag).png"))
           }
         }
         let two = devicesWidget(.device, .extended, size, frame: frame, devices: [try levelDevice("light-two", label: "Kitchen")])

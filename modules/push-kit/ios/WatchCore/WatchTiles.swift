@@ -178,10 +178,12 @@ public struct WatchTile: Equatable, Identifiable {
   /// Both directions of a device whose state is not known (planning#1465): `primary` is nil meanwhile, and a surface draws the
   /// two with neither selected. Empty from a hub that does not say, and for every known state.
   public let pair: [WatchTileAction]
-  /// What the hub calls the buttons of the tile's row (`rowActions`), for a button a surface draws as an icon alone.
+  /// What the hub calls the two buttons of each stepper in the tile's row (`rowActions`), which a surface draws as icons alone.
   public let rowLabels: [WatchTileRowLabel]
+  /// The hub sent the tile's temperatures (`thermal`): a thermostat or a water heater that has answered, and no other device.
+  public let isThermal: Bool
 
-  /// The hub's words for the button that runs `action` (a tile action word) as `part`; nil when the hub named none.
+  /// The hub's words for the `part` button of the stepper that runs `action` (a tile action word); nil when the hub named none.
   public func rowLabel(_ action: String?, _ part: WatchTileRowLabel.Part) -> String? {
     rowLabels.first { $0.action == action && $0.part == part }?.label
   }
@@ -260,8 +262,9 @@ public struct WatchTile: Equatable, Identifiable {
     guarded: Bool, primary: WatchTileAction?, primaryGated: Bool, secondary: [WatchTileSecondary] = [], talk: Bool = false, remote: Bool = false,
     icon: String? = nil, activity: WatchTileActivity? = nil, state: String = "", animation: WatchTileAnimation = .none,
     choiceFrom: Int? = nil, oscillation: WatchTileOscillation? = nil, lit: Bool? = nil,
-    pair: [WatchTileAction] = [], rowLabels: [WatchTileRowLabel] = []
+    pair: [WatchTileAction] = [], rowLabels: [WatchTileRowLabel] = [], isThermal: Bool = false
   ) {
+    self.isThermal = isThermal
     self.lit = lit
     // Fewer than two directions is no pair (the hub's own rule).
     self.pair = pair.count >= 2 ? pair : []
@@ -288,10 +291,9 @@ public struct WatchTile: Equatable, Identifiable {
   }
 }
 
-/// The hub's words for one button of a tile's row: the tile action it runs, and which button of the unit it is (a stepper has a
-/// `minus` and a `plus` on one action).
+/// The hub's words for one button of a stepper in a tile's row: the tile action the stepper runs, and which of its two it is.
 public struct WatchTileRowLabel: Equatable {
-  public enum Part: Equatable { case action, minus, plus }
+  public enum Part: Equatable { case minus, plus }
   public let action: String
   public let part: Part
   public let label: String
@@ -666,32 +668,20 @@ public enum WatchTilesWire {
       icon: raw["icon"] as? String, activity: WatchTileActivity.decode(raw["activity"]), state: raw["state"] as? String ?? "",
       animation: WatchTileAnimation.decode(raw["animation"]), choiceFrom: int(raw["choiceFrom"]).flatMap { $0 >= 0 ? $0 : nil },
       oscillation: WatchTileOscillation.decode(raw["oscillation"]), lit: raw["lit"] as? Bool,
-      pair: (raw["pair"] as? [Any] ?? []).compactMap(action), rowLabels: rowLabels(raw["rowActions"]))
+      pair: (raw["pair"] as? [Any] ?? []).compactMap(action), rowLabels: rowLabels(raw["rowActions"]),
+      isThermal: raw["thermal"] is [String: Any])
   }
 
-  /// The labels of `rowActions`, flat: every part that runs a tile action (`via: run`) with the words the hub gives its button,
-  /// a stepper's `minus` and `plus` apart. A part that runs a named control carries no tile action word and is left out.
+  /// The words `rowActions` gives the two buttons of each stepper that runs a tile action (`via: run`): a surface draws them as
+  /// icons alone, so these are what a screen reader says. Every other part of a row carries its label on the button it draws.
   static func rowLabels(_ value: Any?) -> [WatchTileRowLabel] {
-    func run(_ raw: Any?) -> String? {
-      guard let command = (raw as? [String: Any])?["command"] as? [String: Any], command["via"] as? String == "run" else { return nil }
-      return command["action"] as? String
-    }
-    func plain(_ raw: Any?) -> [WatchTileRowLabel] {
-      guard let action = run(raw), let label = text((raw as? [String: Any])?["label"]) else { return [] }
-      return [WatchTileRowLabel(action: action, part: .action, label: label)]
-    }
     let parts = (value as? [Any] ?? []).flatMap { ($0 as? [String: Any])?["parts"] as? [Any] ?? [] }
     return parts.flatMap { entry -> [WatchTileRowLabel] in
-      guard let part = entry as? [String: Any] else { return [] }
-      switch part["type"] as? String {
-      case "action": return plain(part)
-      case "toggle": return plain(part["turnOn"]) + plain(part["turnOff"])
-      case "stepper":
-        guard let action = run(part) else { return [] }
-        return [("minus", WatchTileRowLabel.Part.minus), ("plus", .plus)].compactMap { key, which in
-          text((part[key] as? [String: Any])?["label"]).map { WatchTileRowLabel(action: action, part: which, label: $0) }
-        }
-      default: return []
+      guard let part = entry as? [String: Any], part["type"] as? String == "stepper", let command = part["command"] as? [String: Any],
+        command["via"] as? String == "run", let action = command["action"] as? String
+      else { return [] }
+      return [("minus", WatchTileRowLabel.Part.minus), ("plus", .plus)].compactMap { key, which in
+        text((part[key] as? [String: Any])?["label"]).map { WatchTileRowLabel(action: action, part: which, label: $0) }
       }
     }
   }

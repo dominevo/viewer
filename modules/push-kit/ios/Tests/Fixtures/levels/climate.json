@@ -80,6 +80,12 @@
         ]
       }
     ],
+    "thermal": {
+      "current": 20.5,
+      "target": 21,
+      "targetRange": null,
+      "unit": "°C"
+    },
     "guarded": false,
     "talk": false,
     "at": 1700000000000
@@ -643,6 +649,13 @@
             },
             "slot": "action",
             "keep": true
+          },
+          {
+            "kind": "controls",
+            "bind": "controls.extra.setpoint",
+            "size": "s",
+            "priority": 10,
+            "slot": "action"
           }
         ]
       }

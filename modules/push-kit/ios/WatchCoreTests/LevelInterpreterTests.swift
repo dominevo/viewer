@@ -206,8 +206,11 @@ final class LevelInterpreterTests: XCTestCase {
     let climate = try Self.device("climate")
     let width = LevelGrid(width: 338, height: 354, columns: 2, rows: 4).cellWidth()
     let row = draw(climate, .row, width: width, height: 77.5)
-    XCTAssertTrue(texts(row).contains("Heating · 20.5°"), "\(texts(row))")
-    XCTAssertFalse(texts(row).contains("20.5°"), "no value at the right")
+    // Beside its buttons the state keeps its word alone; a row wide enough for both has the value after it, never at the right.
+    XCTAssertTrue(texts(row).contains("Heating"), "\(texts(row))")
+    let wide = draw(climate, .row, width: 260, height: 77.5)
+    XCTAssertTrue(texts(wide).contains("Heating · 20.5°"), "\(texts(wide))")
+    XCTAssertFalse(texts(row).contains("20.5°") || texts(wide).contains("20.5°"), "no value at the right")
     // The head row is the icon and the titles only; the name has the whole room next to the icon.
     guard case .stack(_, _, _, _, let levels) = row, case .stack(.row, _, _, _, let head) = levels[0] else { return XCTFail("a head row") }
     XCTAssertEqual(head.count, 2)

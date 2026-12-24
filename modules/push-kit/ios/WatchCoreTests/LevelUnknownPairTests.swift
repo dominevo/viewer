@@ -137,15 +137,37 @@ final class LevelUnknownPairTests: XCTestCase {
     XCTAssertEqual(tile.rowLabel("setLevel", .minus), "Less")
     XCTAssertEqual(tile.rowLabel("setLevel", .plus), "More")
     XCTAssertNil(tile.rowLabel("setSpeed", .minus))
+    // Only a stepper that runs a tile action is read: every other part carries its label on the button a cell draws.
     let parts: [[String: Any]] = [
       ["type": "action", "command": ["via": "run", "action": "stop"], "label": Self.words("Stop"), "icon": "square"],
-      ["type": "toggle", "on": NSNull(), "turnOn": ["command": ["via": "run", "action": "turnOn"], "label": Self.words("On")],
-        "turnOff": ["command": ["via": "run", "action": "turnOff"], "label": Self.words("Off")]],
-      ["type": "action", "command": ["via": "control", "control": "latch"], "label": Self.words("Latch"), "icon": "lock"],
+      ["type": "stepper", "command": ["via": "control", "control": "latch"], "minus": ["label": Self.words("Less")], "plus": ["label": Self.words("More")]],
+      ["type": "stepper", "command": ["via": "run", "action": "setVolume"], "minus": ["label": Self.words("Quieter")], "plus": ["label": "no words"]],
     ]
-    let labels = WatchTilesWire.rowLabels([["id": "unit", "parts": parts] as [String: Any]])
-    XCTAssertEqual(labels.map(\.action), ["stop", "turnOn", "turnOff"], "a part that runs a named control has no tile action word")
-    XCTAssertEqual(labels.map(\.label), ["Stop", "On", "Off"])
+    let labels = WatchTilesWire.rowLabels([["id": "unit", "parts": parts] as [String: Any], "not a unit"])
+    XCTAssertEqual(labels, [WatchTileRowLabel(action: "setVolume", part: .minus, label: "Quieter")])
+  }
+
+  func testAMalformedEntryAmongGoodOnesIsLeftOutAndThePairStands() throws {
+    let good = [Self.action("turnOn", "Turn on"), Self.action("turnOff", "Turn off")]
+    let broken: [String: Any] = ["id": "", "label": Self.words("Nothing")]
+    let mixed = try unknownPlug(pair: [good[0], broken, good[1]])
+    XCTAssertEqual(mixed.tile.pair.map(\.id), ["turnOn", "turnOff"])
+    XCTAssertEqual(faces(draw(mixed, .row)).map { $0.command?.action }, ["turnOn", "turnOff"])
+    // One good direction beside a broken one is no pair: a lone direction would read as the state's toggle.
+    XCTAssertTrue(try unknownPlug(pair: [good[0], broken]).tile.pair.isEmpty)
+  }
+
+  func testAPairOfThreeAndOfFourDrawsEveryDirectionWithItsOwnGlyph() throws {
+    let three = try unknownPlug(pair: [Self.action("open", "Open"), Self.action("stop", "Stop"), Self.action("close", "Close")])
+    XCTAssertEqual(faces(draw(three, .row)).map(\.icon), ["arrow-up", "square", "arrow-down"])
+    let alarm = try LevelInterpreterTests.device("alarm")
+    let found = faces(draw(alarm, .row))
+    XCTAssertEqual(found.map(\.icon), ["shield", "house", "moon", "shield-off"])
+    XCTAssertEqual(found.map(\.box.accessibility), ["Arm away", "Arm home", "Arm night", "Disarm"])
+    XCTAssertTrue(found.allSatisfy { $0.box.width == LevelRowCell.buttonWidth && $0.box.fill == .neutralFill })
+    // Disarm asks first: it opens the device with its confirmation, the three that arm run.
+    XCTAssertEqual(found.map(\.action), [.deviceRun, .deviceRun, .deviceRun, .deviceOpen])
+    XCTAssertEqual(found.last?.command?.confirm, "disarm")
   }
 
   func testTheStepperButtonsSpeakTheHubsWordsInEveryCell() throws {
