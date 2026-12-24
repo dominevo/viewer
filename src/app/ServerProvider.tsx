@@ -217,6 +217,8 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
   const [endpoints, setEndpoints] = useState<readonly DiscoveredEndpoint[]>([])
   const [initialCandidates, setInitialCandidates] = useState<readonly string[]>([])
   const [initialPinnedRouteUrl, setInitialPinnedRouteUrl] = useState<string | null>(null)
+  const serverId = server?.id ?? null
+  const { recordSaved, holdsAnothers, holdsKnownOther } = useMemoryOwner(serverId, token)
 
   useEffect(() => {
     let cancelled = false
@@ -225,6 +227,9 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
         // Before the first token read: the pre-switcher global token moves
         // into the active server's own slot, once.
         await migrateLegacyTokenSafely(store)
+        // Web: before a stored session is dropped or settled below, and before
+        // another tab replaces the copies the stores are reading.
+        if (Platform.OS === 'web') await recordSaved(store)
         const [activeServer, lastUrl] = await Promise.all([
           store.getActiveServer(),
           store.getLastServerUrl(),
@@ -292,7 +297,7 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
     return () => {
       cancelled = true
     }
-  }, [store, renewer])
+  }, [store, renewer, recordSaved])
 
   const refreshServers = useCallback(async () => {
     setServers(await listServerSessions(store, isTokenUsable))
@@ -324,9 +329,6 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
     },
     [store, startNextPerson],
   )
-
-  const serverId = server?.id ?? null
-  const holdsAnothers = useMemoryOwner(serverId, token)
 
   // The hub's own name follows the hub: asked on connect (public query, so it
   // works with any session state) and written next to the saved server. An old
@@ -362,9 +364,11 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
       // Unproven is another person, also with no session left: a sign-out by an
       // earlier version cleared nothing. Only a token exchange is trusted without proof.
       const arrival = await arrivalOf(next.id, held, session.token)
-      const anothersMemory = holdsAnothers(next.id, session.token)
-      const samePerson =
-        arrival === 'same' || (arrival === 'unknown' && options?.keepRefresh === true && !anothersMemory)
+      const trusted = options?.keepRefresh === true && !holdsKnownOther(next.id, session.token)
+      const samePerson = arrival === 'same' || (arrival === 'unknown' && trusted)
+      // Web: he signed in from another tab first, so what is stored is his while
+      // this tab holds the previous person's, or nothing: a sync would send that as his.
+      const signedInElsewhere = Platform.OS === 'web' && arrival === 'same' && holdsAnothers(next.id, session.token)
       const overLiveSession = !samePerson && !otherHub && held !== null
       if (overLiveSession) await flushAccountEdits()
       if (!samePerson) await notePersonLeaving(next.id, held)
@@ -380,9 +384,7 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
       await store.setActive(next.id)
       const stored = (await store.getActiveServer()) ?? next
       if (samePerson) await settlePerson(stored, session.token)
-      // Web: he signed in from another tab first, so what is stored is his while
-      // this tab still holds the previous person's, which a sync would send as his.
-      if (samePerson && anothersMemory && Platform.OS === 'web') {
+      if (signedInElsewhere) {
         await startAgainForOtherTabsPerson(stored)
         return
       }
@@ -394,7 +396,7 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
       if (overLiveSession) useAppStore.getState().resetSession()
       await refreshServers()
     },
-    [store, renewer, serverId, holdsAnothers, applyActive, refreshServers],
+    [store, renewer, serverId, holdsAnothers, holdsKnownOther, applyActive, refreshServers],
   )
 
   const switchServer = useCallback(
