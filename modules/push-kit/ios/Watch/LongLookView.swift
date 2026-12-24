@@ -5,6 +5,10 @@ import os
 /// The long look: the notification's body, the two open buttons, then the linked-device rows.
 struct LongLookView: View {
   @ObservedObject var model: LongLookModel
+  /// The mute durations, when the long look sends them itself; empty otherwise.
+  @ObservedObject var actions: NotificationActionsModel
+  /// A mute was accepted and nothing holds the long look open.
+  let onDone: () -> Void
 
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
@@ -12,9 +16,10 @@ struct LongLookView: View {
       NotificationOpenButtons(model: model, offersNotification: true)
       // Below the media, reached with the Crown; nothing is drawn until the tiles query answered.
       if let rows = model.rows, model.scene != .noLongerAvailable { LongLookRows(model: rows) }
-      // Last, right over the system's own buttons, which it changes.
-      if let choosing = model.choosingMute { MuteToggleButton(choosing: choosing) { model.showMuteDurations(!choosing) } }
+      // Last, right over the system's own buttons.
+      if !actions.buttons.isEmpty { NotificationActionRows(model: actions).padding(.top, 2) }
     }
+    .onChange(of: actions.closes(liveUp: model.liveUp)) { _, closes in if closes { onDone() } }
     .onAppear { model.sceneActive() }
     .onDisappear { model.sceneEnded() }
   }
@@ -178,7 +183,7 @@ private struct LongLookPane: View {
 
   @ViewBuilder private var paneContent: some View {
     if tile.kind == .live, let live = model.live, let talk = model.talk, let listen = model.listen {
-      LivePaneView(live: live, talk: talk, listen: listen, poster: model.picture(of: tile))
+      LivePaneView(live: live, talk: talk, listen: listen, poster: model.picture(of: tile), fullScreen: $model.liveFullScreen)
     } else {
       stillPane
     }

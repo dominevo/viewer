@@ -6,10 +6,14 @@ import WatchKit
 /// category keeps its own controller, `ProbeNotificationController`.
 final class LongLookController: WKUserNotificationHostingController<LongLookView> {
   private let model = LongLookModel()
-  /// The system's buttons of the notification on screen before "Mute" hid any, and what they were set to.
-  private var buttons: (request: String, all: [UNNotificationAction], shown: [String])?
+  private let actions = NotificationActionsModel()
+  /// The system's buttons as they came with the notification, and what was made of them.
+  private var given: [UNNotificationAction] = []
+  private var buttons: WatchLongLookButtons?
 
-  override var body: LongLookView { LongLookView(model: model) }
+  override var body: LongLookView {
+    LongLookView(model: model, actions: actions) { [weak self] in self?.performDismissAction() }
+  }
 
   /// Without this the system forwards every tap in the long look to the app (it opens), and the strip, retry, rows
   /// and Live tile never see it.
@@ -20,12 +24,9 @@ final class LongLookController: WKUserNotificationHostingController<LongLookView
     // The service extension copied the hub's send time and lifetime into `userInfo`; a hub that sends neither leaves
     // the notification "not missed".
     let (delivery, missed) = LongLookModel.facts(of: snapshot)
-    let dropped = WatchLongLook.droppedActionIdentifiers(userInfo: snapshot.userInfo, missed: missed)
-    if !dropped.isEmpty { notificationActions = notificationActions.filter { !dropped.contains($0.identifier) } }
-    let offersMute = groupMute(snapshot)
-    Task { @MainActor [model] in
-      model.onChoosingMute = { [weak self] choosing in self?.showButtons(choosingMute: choosing, userInfo: snapshot.userInfo) }
-      model.offerMute(offersMute, for: snapshot.requestId)
+    let buttons = setButtons(snapshot, missed: missed)
+    Task { @MainActor [model, actions] in
+      actions.load(buttons.durations, userInfo: snapshot.userInfo)
       // The long look is interactive, so a tap never opens the app by itself: the choice is recorded against this
       // notification, then the system's default action opens the app, whose delegate takes the choice once.
       model.onOpen = { [weak self] link in
@@ -37,24 +38,15 @@ final class LongLookController: WKUserNotificationHostingController<LongLookView
     }
   }
 
-  /// Puts the durations behind the body's "Mute". False when the system shows none.
-  private func groupMute(_ snapshot: LongLookSnapshot) -> Bool {
-    let given = notificationActions
-    // The same notification again may come with the list this controller set, not the system's.
-    let all =
-      buttons.flatMap { $0.request == snapshot.requestId && $0.shown == given.map(\.identifier) ? $0.all : nil } ?? given
-    buttons = (snapshot.requestId, all, given.map(\.identifier))
-    guard WatchLongLook.offersMute(all.map(\.identifier), userInfo: snapshot.userInfo) else { return false }
-    showButtons(choosingMute: false, userInfo: snapshot.userInfo)
-    return true
-  }
-
-  /// The system's buttons can be changed at any time after `didReceive`; a duration stays the system button it was.
-  private func showButtons(choosingMute: Bool, userInfo: [AnyHashable: Any]) {
-    guard let all = buttons?.all else { return }
-    let shown = WatchLongLook.systemActions(all.map(\.identifier), userInfo: userInfo, choosingMute: choosingMute)
-    buttons?.shown = shown
-    notificationActions = all.filter { shown.contains($0.identifier) }
+  /// Set once per delivery and not touched again: what the person opens in the body never changes the system's list.
+  private func setButtons(_ snapshot: LongLookSnapshot, missed: Bool) -> WatchLongLookButtons {
+    let found = notificationActions
+    let next = WatchLongLookButtons.plan(
+      given: found.map(\.identifier), previous: buttons, request: snapshot.requestId, userInfo: snapshot.userInfo, missed: missed)
+    if next.all == found.map(\.identifier) { given = found }
+    buttons = next
+    if next.shown != found.map(\.identifier) { notificationActions = given.filter { next.shown.contains($0.identifier) } }
+    return next
   }
 
   override func willActivate() {

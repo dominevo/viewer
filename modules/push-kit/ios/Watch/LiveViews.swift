@@ -7,7 +7,8 @@ struct LivePaneView: View {
   @ObservedObject var talk: WatchTalkModel
   @ObservedObject var listen: WatchListenModel
   let poster: CGImage?
-  @State private var fullScreen = false
+  /// The full-screen sheet is up; the host knows, so it never closes under it.
+  @Binding var fullScreen: Bool
 
   var body: some View {
     ZStack {

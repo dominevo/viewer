@@ -236,23 +236,6 @@ public enum WatchLongLook {
     Set(ButtonRecord.decode(userInfo: userInfo).filter { !keepsAction($0.action.type, missed: missed) }.map(\.identifier))
   }
 
-  /// Whether the system shows a mute duration of this notification, which the long look then puts behind "Mute".
-  public static func offersMute(_ system: [String], userInfo: [AnyHashable: Any]) -> Bool {
-    !durationIdentifiers(userInfo).isDisjoint(with: system)
-  }
-
-  /// The system's own buttons to leave under the long look: all but the durations, or the durations alone while they are open.
-  /// "Mute" and "Back" are drawn in the body, since a tap on a system button ends the long look (planning#1557).
-  public static func systemActions(_ system: [String], userInfo: [AnyHashable: Any], choosingMute: Bool) -> [String] {
-    guard offersMute(system, userInfo: userInfo) else { return system }
-    let durations = durationIdentifiers(userInfo)
-    return system.filter { durations.contains($0) == choosingMute }
-  }
-
-  private static func durationIdentifiers(_ userInfo: [AnyHashable: Any]) -> Set<String> {
-    Set(ButtonRecord.decode(userInfo: userInfo).filter { MuteGroup.isDuration($0.action) }.map(\.identifier))
-  }
-
   /// Seconds since the notification, as the short "camera · age" suffix.
   public static func ageText(seconds: Double, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
     let italian = preferredLanguages.first.map { $0.lowercased().hasPrefix("it") } ?? false

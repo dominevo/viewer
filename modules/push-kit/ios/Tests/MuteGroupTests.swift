@@ -47,10 +47,9 @@ final class MuteGroupTests: XCTestCase {
     }
   }
 
-  func testASingleDurationIsGroupedToo() throws {
-    let it = try notification([snooze30])
-    XCTAssertEqual(shown(it.userInfo, choosing: false).map(\.identifier), [MuteGroup.openId])
-    XCTAssertEqual(shown(it.userInfo, choosing: true).map(\.identifier), ["pk.0", MuteGroup.backId])
+  func testASingleDurationIsTheButtonItWas() throws {
+    let it = try notification([["t": "MARK_AS_READ"], snooze30, link])
+    for choosing in [false, true] { XCTAssertEqual(shown(it.userInfo, choosing: choosing), it.category) }
   }
 
   func testWithoutATypedDurationTheListIsTheOneOfBefore() throws {
@@ -61,11 +60,12 @@ final class MuteGroupTests: XCTestCase {
   func testHidingTheVerdictsKeepsTheGroupAndItsState() {
     let verdict = ButtonRecord(identifier: "pk.0", action: ActionModel(type: .rule, value: nil, title: "Correct", ruleCode: "c", verdict: true))
     let mute = ButtonRecord(identifier: "pk.1", action: ActionModel(type: .snooze, value: nil, title: "Mute 30 min", typed: true, minutes: 30))
+    let longer = ButtonRecord(identifier: "pk.2", action: ActionModel(type: .snooze, value: nil, title: "Mute 2 h", typed: true, minutes: 120))
     func ids(_ choosing: Bool) -> [String]? {
-      ActionCategoryBuilder.actionsToShow(for: [verdict, mute], hidingVerdicts: true, choosingMute: choosing)?.map(\.identifier)
+      ActionCategoryBuilder.actionsToShow(for: [verdict, mute, longer], hidingVerdicts: true, choosingMute: choosing)?.map(\.identifier)
     }
     XCTAssertEqual(ids(false), [MuteGroup.openId])
-    XCTAssertEqual(ids(true), ["pk.1", MuteGroup.backId])
+    XCTAssertEqual(ids(true), ["pk.1", "pk.2", MuteGroup.backId])
   }
 
   func testTheWordsAreInBothLanguages() {

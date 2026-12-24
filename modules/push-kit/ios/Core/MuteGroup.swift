@@ -28,10 +28,13 @@ public enum MuteGroup {
   /// A mute the hub sent as a typed action with its minutes. A link button that mutes something else is not one.
   public static func isDuration(_ action: ActionModel) -> Bool { action.typed && action.type == .snooze && action.title != nil }
 
+  /// Two durations or more. A single one stays the button it is: a group would only add a tap.
+  public static func isGrouped(_ records: [ButtonRecord]) -> Bool { records.filter { isDuration($0.action) }.count > 1 }
+
   /// The list to show. Closed: one "Mute" where the first duration was, everything else in its place. Choosing: the durations
-  /// and "Back". With no duration there is nothing to group and the list is the notification's own, whatever `choosing` says.
+  /// and "Back". With nothing to group the list is the notification's own, whatever `choosing` says.
   public static func entries(for records: [ButtonRecord], choosing: Bool) -> [Entry] {
-    guard let first = records.firstIndex(where: { isDuration($0.action) }) else { return records.map(Entry.button) }
+    guard isGrouped(records), let first = records.firstIndex(where: { isDuration($0.action) }) else { return records.map(Entry.button) }
     if choosing { return records.filter { isDuration($0.action) }.map(Entry.button) + [.back] }
     return records.enumerated().compactMap { index, record in
       guard isDuration(record.action) else { return .button(record) }

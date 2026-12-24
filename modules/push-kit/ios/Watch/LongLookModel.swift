@@ -48,10 +48,8 @@ final class LongLookModel: ObservableObject {
   let content = WatchContentLoader()
   /// False on the page, which draws no linked-device rows and so asks the hub for none.
   var wantsRows = true
-  /// The mute durations of the system's buttons: nil when it shows none, else whether they are open (planning#1557).
-  @Published private(set) var choosingMute: Bool?
-  /// Sets the system's buttons for the state above; the long look's controller owns them.
-  var onChoosingMute: ((Bool) -> Void)?
+  /// The live view is up full screen over the notification.
+  @Published var liveFullScreen = false
   @Published private(set) var missed = false
   /// The push carried a detection review.
   @Published private(set) var offersReview = false
@@ -86,6 +84,9 @@ final class LongLookModel: ObservableObject {
 
   var scene: WatchSceneState { WatchLongLook.scene(tiles: tiles.tiles, states: board.states) }
 
+  /// With the tiles gone the pane that holds the sheet is gone too.
+  var liveUp: Bool { liveFullScreen && scene != .noLongerAvailable }
+
   func state(of id: String) -> WatchTileState { board.state(of: id) }
 
   /// A tile's own picture, else the still it borrows (a GIF or a clip), else its thumbnail while the pane picture is
@@ -102,18 +103,6 @@ final class LongLookModel: ObservableObject {
   static func facts(of snapshot: LongLookSnapshot, now: Date = Date()) -> (delivery: DeliveryFacts, missed: Bool) {
     let delivery = DeliveryHandOver.facts(fromUserInfo: snapshot.userInfo)
     return (delivery, WatchLongLook.isMissed(facts: delivery, now: now))
-  }
-
-  /// Before `received`: the durations start closed, and stay open only when the same notification comes again.
-  func offerMute(_ offered: Bool, for id: String) {
-    let open = offered && choosingMute == true && id == requestId
-    choosingMute = offered ? open : nil
-    if open { onChoosingMute?(true) }
-  }
-
-  func showMuteDurations(_ shown: Bool) {
-    choosingMute = shown
-    onChoosingMute?(shown)
   }
 
   func requestOpen(_ choice: WatchNotificationChoice) {
