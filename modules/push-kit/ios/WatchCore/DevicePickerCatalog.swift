@@ -10,23 +10,22 @@ import Foundation
 public struct DevicePickerEntry: Codable, Equatable, Identifiable, Sendable {
   public let id: Int
   public let name: String
-  public let containerId: Int?
+  /// The name of the container the device is directly under.
   public let containerName: String?
   /// The hub's icon-catalog key for the device (`DeviceTile.icon`); absent from a list cached before icons were read.
   public let icon: String?
-  /// The name of the device's room, or of its container's when it has none of its own.
+  /// The name of the device's own room. nil for a container's child under a hub that does not send the children's rooms:
+  /// the container's room is never shown as the child's.
   public let room: String?
   /// The display name of the add-on the device comes from; nil under a hub that does not say.
   public let source: String?
 
   public init(
-    id: Int, name: String, containerId: Int? = nil, containerName: String? = nil, icon: String? = nil, room: String? = nil,
-    source: String? = nil
+    id: Int, name: String, containerName: String? = nil, icon: String? = nil, room: String? = nil, source: String? = nil
   ) {
     self.icon = icon
     self.id = id
     self.name = name
-    self.containerId = containerId
     self.containerName = containerName
     self.room = room
     self.source = source
@@ -101,7 +100,7 @@ public final class DevicePickerMemo: @unchecked Sendable {
     lock.unlock()
   }
 
-  /// What a lookup by id last learned of one device (`DevicePickerCatalog.lookup`): its tile's entry, or nil when the hub
+  /// What a lookup by id last learned of one device (`DevicePickerCatalog.resolve`): its tile's entry, or nil when the hub
   /// named none or did not answer, each until `until`. Kept apart from `files`: a looked-up device is not the hub's list.
   struct Looked {
     let entry: DevicePickerEntry?
@@ -178,7 +177,7 @@ public enum DevicePickerOrigin: String, Sendable {
 /// How a read may use what it already has.
 public enum DevicePickerPolicy: Sendable {
   /// Opening the picker: a list younger than the freshness window is served; otherwise the hub is read, and the last
-  /// list is the fallback when it fails. Naming the picks of a configuration is not a read of the list (`lookup`).
+  /// list is the fallback when it fails. Naming the picks of a configuration is not a read of the list (`resolve`).
   case refresh
   /// Typing in the search: the list already in memory or in the cache, whatever its age; the hub only when there is none.
   case search
@@ -351,29 +350,36 @@ public enum DevicePickerCatalog {
     }
   }
 
-  /// The offered entries, one flat list in the hub's order: each listed device by its tile, a container followed by its
-  /// children. A device whose tile the hub did not answer is not offered (a container with no tile of its own is not a pick).
-  /// A child with no room of its own is in its container's.
+  /// The offered entries, one flat list in the hub's order: each listed device followed by everything under it, then what
+  /// is under each camera (a camera itself is never offered), then the children of a container listed nowhere else, so
+  /// every device asked for has a row. A device is offered once, at its first place, by its own tile; one whose tile the
+  /// hub did not answer is not offered, and what is under it still is. A child's room is its own or none, never its
+  /// container's.
   static func entries(sections: WatchSections, tiles: [Int: WatchTile]) -> [DevicePickerEntry] {
+    let cameras = Set(sections.cameras)
+    let children = Dictionary(sections.containers.map { ($0.id, $0.childIds) }, uniquingKeysWith: { first, _ in first })
     var found: [DevicePickerEntry] = []
     var seen = Set<Int>()
-    for id in sections.devices {
-      guard seen.insert(id).inserted else { continue }
-      let container = WatchContainers.container(id, in: sections.containers)
-      let own = tiles[id]
-      let room = sections.roomName(of: id)
-      if let own {
-        found.append(DevicePickerEntry(id: id, name: own.name, icon: own.icon, room: room, source: sections.sourceName(of: id)))
-      }
-      guard let container else { continue }
-      for child in container.childIds where child != id && seen.insert(child).inserted {
-        guard let tile = tiles[child] else { continue }
-        found.append(
-          DevicePickerEntry(
-            id: child, name: tile.name, containerId: id, containerName: own?.name, icon: tile.icon,
-            room: sections.roomName(of: child) ?? room, source: sections.sourceName(of: child)))
+
+    func offer(_ id: Int, room: String?, parent: Int?) {
+      guard !cameras.contains(id), let tile = tiles[id] else { return }
+      found.append(
+        DevicePickerEntry(
+          id: id, name: tile.name, containerName: parent.flatMap { tiles[$0]?.name }, icon: tile.icon, room: room,
+          source: sections.sourceName(of: id)))
+    }
+    func descend(from parent: Int) {
+      for child in children[parent] ?? [] where seen.insert(child).inserted {
+        offer(child, room: sections.childRoomName(of: child), parent: parent)
+        descend(from: child)
       }
     }
+
+    for id in sections.devices where seen.insert(id).inserted {
+      offer(id, room: sections.roomName(of: id), parent: nil)
+      descend(from: id)
+    }
+    for id in sections.cameras + sections.containers.map(\.id) where seen.insert(id).inserted { descend(from: id) }
     return found
   }
 }

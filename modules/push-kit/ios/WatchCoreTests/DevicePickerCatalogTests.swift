@@ -204,7 +204,6 @@ final class DevicePickerCatalogTests: XCTestCase {
     let found = await read(hub, credentials: credentials, cache: MemoryCache())
     XCTAssertEqual(found.map(\.id), [1, 10, 11, 12], "the container is a pick because it has a tile of its own")
     XCTAssertEqual(found.map(\.name), ["Desk lamp", "Garden hub", "Valve", "Rain gauge"])
-    XCTAssertEqual(found.map(\.containerId), [nil, nil, 10, 10])
     XCTAssertEqual(found.map(\.containerName), [nil, nil, "Garden hub", "Garden hub"])
   }
 

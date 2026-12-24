@@ -404,11 +404,16 @@ public struct WatchSections: Equatable {
   public let containers: [WatchContainer]
   /// Which add-on each device comes from; nil when the hub did not say (an older one), which is not "none".
   public let sources: [WatchDeviceSource]?
-  /// The room and the add-on of each device, by name. The rooms are read before a container's children leave them.
+  /// The own rooms of the containers' children, which `rooms` never lists; nil when the hub did not say (an older one).
+  public let childRooms: [WatchRoom]?
   private let roomNames: [Int: String]
+  private let childRoomNames: [Int: String]
   private let sourceNames: [Int: String]
 
+  /// The room of a device that is a row of its own.
   public func roomName(of deviceId: Int) -> String? { roomNames[deviceId] }
+  /// The own room of a container's child.
+  public func childRoomName(of deviceId: Int) -> String? { childRoomNames[deviceId] }
   public func sourceName(of deviceId: Int) -> String? { sourceNames[deviceId] }
 
   private static func names(_ groups: [(name: String, deviceIds: [Int])]) -> [Int: String] {
@@ -417,9 +422,12 @@ public struct WatchSections: Equatable {
 
   /// A child of a listed container never stays in the devices or a room's list: its container is the row.
   public init(
-    cameras: [Int], devices: [Int], rooms: [WatchRoom], containers: [WatchContainer] = [], sources: [WatchDeviceSource]? = nil
+    cameras: [Int], devices: [Int], rooms: [WatchRoom], containers: [WatchContainer] = [], sources: [WatchDeviceSource]? = nil,
+    childRooms: [WatchRoom]? = nil
   ) {
     self.sources = sources
+    self.childRooms = childRooms
+    childRoomNames = Self.names((childRooms ?? []).map { ($0.name, $0.deviceIds) })
     roomNames = Self.names(rooms.map { ($0.name, $0.deviceIds) })
     sourceNames = Self.names((sources ?? []).map { ($0.name, $0.deviceIds) })
     self.cameras = cameras
@@ -737,13 +745,7 @@ public enum WatchTilesWire {
     case 200..<300:
       guard let json = payload(data), let cameras = json["cameras"] as? [Any], let devices = json["devices"] as? [Any]
       else { return .unavailable }
-      let rooms: [WatchRoom] = (json["locations"] as? [Any] ?? []).compactMap { entry in
-        guard let raw = entry as? [String: Any], let id = raw["id"] as? String, !id.isEmpty,
-          let name = raw["name"] as? String, !name.isEmpty
-        else { return nil }
-        return WatchRoom(
-          id: id, name: name, deviceIds: (raw["deviceIds"] as? [Any] ?? []).compactMap(int), icon: raw["icon"] as? String)
-      }
+      let rooms = decodeRooms(json["locations"]) ?? []
       let containers: [WatchContainer] = (json["containers"] as? [Any] ?? []).compactMap { entry in
         guard let raw = entry as? [String: Any], let id = int(raw["id"]) else { return nil }
         return WatchContainer(
@@ -758,9 +760,20 @@ public enum WatchTilesWire {
       return .sections(
         WatchSections(
           cameras: cameras.compactMap(int), devices: devices.compactMap(int), rooms: rooms, containers: containers,
-          sources: sources))
+          sources: sources, childRooms: decodeRooms(json["childLocations"])))
     case 401, 403, 404: return .unauthorized
     default: return .unavailable
+    }
+  }
+
+  /// A list of rooms without the entries this build cannot read; nil when it is absent or not a list.
+  private static func decodeRooms(_ raw: Any?) -> [WatchRoom]? {
+    (raw as? [Any])?.compactMap { entry in
+      guard let raw = entry as? [String: Any], let id = raw["id"] as? String, !id.isEmpty,
+        let name = raw["name"] as? String, !name.isEmpty
+      else { return nil }
+      return WatchRoom(
+        id: id, name: name, deviceIds: (raw["deviceIds"] as? [Any] ?? []).compactMap(int), icon: raw["icon"] as? String)
     }
   }
 

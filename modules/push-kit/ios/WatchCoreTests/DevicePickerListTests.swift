@@ -10,10 +10,15 @@ private final class StandInHub: HTTPSending, @unchecked Sendable {
   private var seen: [[Int]?] = []
   private let names: [Int: String]
   private let standIns: [Int: Int]
+  private let icons: [Int: String]
   private let sections: String
 
-  init(names: [Int: String], standIns: [Int: Int] = [:], sections: String = #"{"cameras":[],"devices":[],"locations":[]}"#) {
+  init(
+    names: [Int: String], standIns: [Int: Int] = [:], icons: [Int: String] = [:],
+    sections: String = #"{"cameras":[],"devices":[],"locations":[]}"#
+  ) {
     self.names = names
+    self.icons = icons
     self.standIns = standIns
     self.sections = sections
   }
@@ -35,7 +40,7 @@ private final class StandInHub: HTTPSending, @unchecked Sendable {
     let ref = standIns[id] ?? id
     let choice = standIns[id] == nil ? "" : #""choiceFrom":\#(id),"#
     return
-      #"{"v":1,"ref":{"kind":"device","deviceId":\#(ref)},\#(choice)"authority":\#(ref),"kind":"switch","state":"off","animation":"none","icon":"lightbulb","name":"\#(name)","tone":"muted","stateText":{"key":"s","params":{},"text":"Off"},"value":null,"guarded":false,"primary":null,"primaryGated":false}"#
+      #"{"v":1,"ref":{"kind":"device","deviceId":\#(ref)},\#(choice)"authority":\#(ref),"kind":"switch","state":"off","animation":"none","icon":"\#(icons[id] ?? "lightbulb")","name":"\#(name)","tone":"muted","stateText":{"key":"s","params":{},"text":"Off"},"value":null,"guarded":false,"primary":null,"primaryGated":false}"#
   }
 
   private static func envelope(_ json: String) -> HTTPResponse {
@@ -67,8 +72,10 @@ final class DevicePickerListTests: XCTestCase {
       credentials: credentials, slot: "hub-a", http: hub, cache: cache, log: nil, languages: ["en"], now: t0)
   }
 
-  private func sections(devices: [Int], locations: String = "[]", containers: String = "[]", more: String = "") -> String {
-    #"{"cameras":[],"devices":\#(devices),"locations":\#(locations),"containers":\#(containers)\#(more)}"#
+  private func sections(
+    cameras: [Int] = [], devices: [Int], locations: String = "[]", containers: String = "[]", more: String = ""
+  ) -> String {
+    #"{"cameras":\#(cameras),"devices":\#(devices),"locations":\#(locations),"containers":\#(containers)\#(more)}"#
   }
 
   // MARK: a container's tile is its child's, the answer is the container's
@@ -110,10 +117,79 @@ final class DevicePickerListTests: XCTestCase {
     }
   }
 
+  func testAContainersChildCarriesItsOwnIcon() async {
+    let hub = StandInHub(
+      names: blindNames, standIns: [101: 102], icons: [101: "blinds", 102: "ruler", 103: "signal"],
+      sections: sections(devices: [101], containers: blind))
+    let found = await list(hub)
+    XCTAssertEqual(found.map(\.icon), ["blinds", "ruler", "signal"])
+  }
+
+  // MARK: every device under a listed device or a camera
+
+  private func offered(
+    cameras: [Int] = [], devices: [Int], containers: [(id: Int, children: [Int])], unanswered: Set<Int> = []
+  ) async -> [DevicePickerEntry] {
+    let json = containers.map { #"{"id":\#($0.id),"primaryChildId":null,"childIds":\#($0.children)}"# }.joined(separator: ",")
+    let ids = Set(cameras + devices + containers.flatMap(\.children)).subtracting(unanswered)
+    let names = Dictionary(uniqueKeysWithValues: ids.map { ($0, "Device \($0)") })
+    return await list(StandInHub(names: names, sections: sections(cameras: cameras, devices: devices, containers: "[\(json)]")))
+  }
+
+  func testACamerasAccessoriesAreOfferedAfterTheDevicesAndTheCameraIsNot() async {
+    let found = await offered(cameras: [107, 106], devices: [101], containers: [(106, [109]), (107, [108])])
+    XCTAssertEqual(found.map(\.id), [101, 108, 109], "in the cameras' order")
+    XCTAssertEqual(found.map(\.containerName), [nil, nil, nil], "listSections gives a camera's id, not its name")
+  }
+
+  func testAContainerInsideAContainerIsFollowedByItsOwnChildren() async {
+    for devices in [[101, 105], [101, 102, 105]] {
+      let found = await offered(devices: devices, containers: [(101, [102, 104]), (102, [103])])
+      XCTAssertEqual(found.map(\.id), [101, 102, 103, 104, 105], "\(devices)")
+      XCTAssertEqual(found.map(\.containerName), [nil, "Device 101", "Device 102", "Device 101", nil], "the nearest parent")
+    }
+  }
+
+  func testAContainerUnderACameraNamesItsOwnChildrensParent() async {
+    let found = await offered(cameras: [107], devices: [], containers: [(107, [102]), (102, [103])])
+    XCTAssertEqual(found.map(\.id), [102, 103])
+    XCTAssertEqual(found.map(\.containerName), [nil, "Device 102"])
+  }
+
+  func testTheChildrenOfANestedContainerWithNoTileAreStillOffered() async {
+    let found = await offered(devices: [101], containers: [(101, [102]), (102, [103])], unanswered: [102])
+    XCTAssertEqual(found.map(\.id), [101, 103])
+    XCTAssertEqual(found.map(\.containerName), [nil, nil])
+  }
+
+  func testACameraInsideAContainerIsNotOfferedButItsAccessoriesAre() async {
+    let found = await offered(cameras: [107], devices: [101], containers: [(101, [107]), (107, [108])])
+    XCTAssertEqual(found.map(\.id), [101, 108])
+  }
+
+  func testTheChildrenOfAContainerListedNowhereElseAreStillOffered() async {
+    let found = await offered(devices: [101], containers: [(110, [111])])
+    XCTAssertEqual(found.map(\.id), [101, 111], "every device asked for is offered")
+  }
+
+  func testEachDeviceIsOfferedOnceAtItsFirstPlace() async {
+    let found = await offered(cameras: [107], devices: [101, 104], containers: [(101, [102]), (104, [102, 103]), (107, [103, 105])])
+    XCTAssertEqual(found.map(\.id), [101, 102, 104, 103, 105])
+    XCTAssertEqual(found.map(\.containerName), [nil, "Device 101", nil, "Device 104", nil])
+  }
+
+  func testContainersThatHoldEachOtherAreOfferedOnce() async {
+    let found = await offered(devices: [101], containers: [(101, [102, 101]), (102, [103, 101])])
+    XCTAssertEqual(found.map(\.id), [101, 102, 103])
+  }
+
   // MARK: the second line: parent, room, add-on
 
+  /// The rooms of the devices that are rows of their own; the hub never puts a container's child here.
   private let rooms =
-    #"[{"id":"k","name":"Kitchen","deviceIds":[104]},{"id":"l","name":"Living room","deviceIds":[101]},{"id":"r","name":"Room 2","deviceIds":[103]}]"#
+    #"[{"id":"k","name":"Kitchen","deviceIds":[104]},{"id":"l","name":"Living room","deviceIds":[101]}]"#
+  /// What a hub that sends the children's own rooms adds.
+  private let childRooms = #","childLocations":[{"id":"r","name":"Room 2","icon":"sofa","deviceIds":[103]}]"#
   private let sources =
     #","sources":[{"id":"addon-a","name":"Radio bridge","deviceIds":[101,102,103]},{"id":"addon-b","name":"Wi-Fi devices","deviceIds":[104]}]"#
 
@@ -129,24 +205,43 @@ final class DevicePickerListTests: XCTestCase {
   }
 
   func testTheSubtitleNamesTheParentTheRoomAndTheAddonAndSkipsTheUnknownOnes() async {
-    let found = await list(house(sources))
+    let found = await list(house(sources + childRooms))
     XCTAssertEqual(
       found.map(\.subtitle),
       [
         "Kitchen · Wi-Fi devices",
         "Living room · Radio bridge",
-        "Living room blind · Living room · Radio bridge",  // no room of its own: its container's
-        "Living room blind · Room 2 · Radio bridge",  // its own room, not its container's
+        "Living room blind · Radio bridge",  // no room of its own
+        "Living room blind · Room 2 · Radio bridge",
         nil,
       ])
   }
 
+  func testWithoutChildRoomsAChildHasNoRoomAndNeverBorrowsItsContainers() async {
+    for more in ["", #","childLocations":null"#, #","childLocations":"x""#, #","childLocations":[7,{"id":"r","deviceIds":[103]}]"#] {
+      let found = await list(house(sources + more))
+      XCTAssertEqual(found.map(\.id), [104, 101, 102, 103, 105], more)
+      XCTAssertEqual(found.map(\.room), ["Kitchen", "Living room", nil, nil, nil], more)
+      XCTAssertEqual(found.map(\.source), ["Wi-Fi devices", "Radio bridge", "Radio bridge", "Radio bridge", nil], more)
+    }
+  }
+
+  func testAChildsRoomIsReadOnlyFromTheChildrensRooms() async {
+    let names = [101: "Garden hub", 102: "Valve"]
+    let json = sections(
+      devices: [101], locations: #"[{"id":"k","name":"Kitchen","deviceIds":[101,102]}]"#,
+      containers: #"[{"id":101,"primaryChildId":null,"childIds":[102]}]"#,
+      more: #","childLocations":[{"id":"r","name":"Room 2","deviceIds":[101,102]}]"#)
+    let found = await list(StandInHub(names: names, sections: json))
+    XCTAssertEqual(found.map(\.room), ["Kitchen", "Room 2"])
+  }
+
   func testWithoutSourcesTheSubtitleSimplyHasNoAddon() async {
     let expected = [
-      "Kitchen", "Living room", "Living room blind · Living room", "Living room blind · Room 2", nil,
+      "Kitchen", "Living room", "Living room blind", "Living room blind · Room 2", nil,
     ]
     for more in ["", #","sources":null"#, #","sources":"x""#, #","sources":{"id":"a"}"#, #","sources":[7,{"id":"a","deviceIds":[104]}]"#] {
-      let found = await list(house(more))
+      let found = await list(house(childRooms + more))
       XCTAssertEqual(found.map(\.subtitle), expected, more)
     }
   }
@@ -170,7 +265,7 @@ final class DevicePickerListTests: XCTestCase {
       XCTAssertNotNil(found)
       XCTAssertNil(found?.sources, "not known, never none")
       XCTAssertEqual(found?.devices, [104], "the rest is read as usual")
-      XCTAssertEqual(found?.rooms.count, 3)
+      XCTAssertEqual(found?.rooms.count, 2)
       XCTAssertEqual(found?.containers.count, 1)
     }
     let partly = decoded(sections(devices: [], more: #","sources":[{"id":"a","name":""},{"id":"b","name":"B","deviceIds":["x",104]}]"#))
@@ -180,7 +275,7 @@ final class DevicePickerListTests: XCTestCase {
   // MARK: search
 
   private func search(_ query: String) async -> [Int] {
-    DevicePickerCatalog.matching(await list(house(sources)), query: query).map(\.id)
+    DevicePickerCatalog.matching(await list(house(sources + childRooms)), query: query).map(\.id)
   }
 
   func testASearchMatchesTheNameOrAnyPartOfTheSubtitle() async {
@@ -220,7 +315,7 @@ final class DevicePickerListTests: XCTestCase {
 
   func testAHeldPickKeepsItsSubtitleAndALookedUpOneHasItsNameAlone() async {
     let cache = MemoryCache()
-    _ = await list(house(sources), cache: cache)
+    _ = await list(house(sources + childRooms), cache: cache)
     let pick = DevicePick(slot: "hub-a", deviceId: 103)
     let silent = StandInHub(names: [:])
     let held = await DevicePickerCatalog.resolve(
@@ -282,7 +377,7 @@ final class DevicePickerListTests: XCTestCase {
     defer { try? FileManager.default.removeItem(at: directory) }
     let store = DevicePickerStore(directory: directory)
     let written = await DevicePickerCatalog.read(
-      credentials: credentials, slot: "hub-a", http: house(sources), cache: store, log: nil, languages: ["en"], now: t0)
+      credentials: credentials, slot: "hub-a", http: house(sources + childRooms), cache: store, log: nil, languages: ["en"], now: t0)
     let served = await DevicePickerCatalog.read(
       credentials: nil, slot: "hub-a", http: StandInHub(names: [:]), cache: store, log: nil, languages: ["en"], now: t0)
     XCTAssertEqual(served.origin, .fresh)

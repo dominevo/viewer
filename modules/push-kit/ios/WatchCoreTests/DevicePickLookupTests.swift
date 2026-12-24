@@ -241,7 +241,7 @@ final class DevicePickLookupTests: XCTestCase {
 
   func testWithAnExpiredOrMissingCredentialTheHeldListStillNamesDevicesAndContainers() async {
     let expired = ApiCredentials(endpoint: URL(string: "https://hub.example.com")!, token: "tok", expiresAt: t0)
-    let valve = DevicePickerEntry(id: 111, name: "Valve", containerId: 110, containerName: "Garden hub")
+    let valve = DevicePickerEntry(id: 111, name: "Valve", containerName: "Garden hub")
     let garden = DevicePickerEntry(id: 110, name: "Garden hub", icon: "sprout")
     let entries = [garden, valve]
     for credentials in [expired, nil] {
