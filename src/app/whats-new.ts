@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.217',
+    date: '2026-12-24',
+    notes: {
+      en: [
+        'Device widgets show names on two lines, with colour on icon and button.',
+        'A device whose state is unknown keeps both its controls in the widget.',
+        'iPhone: notifications can ask questions you answer without opening the app.',
+      ],
+      it: [
+        'I widget mostrano i nomi su due righe, con il colore su icona e pulsante.',
+        'Un dispositivo con stato sconosciuto tiene entrambi i comandi nel widget.',
+        "iPhone: le notifiche possono farti domande a cui rispondi senza aprire l'app.",
+      ],
+    },
+  },
+  {
     version: '0.1.216',
     date: '2026-12-24',
     notes: {
