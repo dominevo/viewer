@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.219',
+    date: '2026-12-24',
+    notes: {
+      en: [
+        'Device rows: volume, mute and the remote are always there for TVs and speakers.',
+        'Device rows: a device in an unknown state keeps the normal height and few buttons.',
+      ],
+      it: [
+        'Righe dispositivi: volume, muto e telecomando sempre presenti per TV e casse.',
+        'Righe dispositivi: con stato sconosciuto, altezza normale e pochi pulsanti.',
+      ],
+    },
+  },
+  {
     version: '0.1.218',
     date: '2026-12-24',
     notes: {
