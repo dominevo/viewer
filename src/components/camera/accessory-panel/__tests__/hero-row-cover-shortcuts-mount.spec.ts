@@ -58,14 +58,6 @@ function mountRow(type: string, hub: Record<string, unknown>, features: readonly
   mountScreen(
     React.createElement(AccessoryRow, {
       row: row(type, features),
-      editing: false,
-      first: true,
-      last: true,
-      onRename: () => undefined,
-      onPickIcon: () => undefined,
-      onMove: () => undefined,
-      onToggleHidden: () => undefined,
-      onRemove: () => undefined,
       model: model(type),
     }),
     { hub },

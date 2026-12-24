@@ -31,7 +31,7 @@ const WIDE_VALUE_MIN_WIDTH = 40
 export const WIDE_STEPPER_MIN_WIDTH = COMPACT_STEP_WIDTH * 2 + WIDE_VALUE_MIN_WIDTH
 const STEP_WIDTH = 34
 const PENDING_OPACITY = 0.6
-const DISABLED_OPACITY = 0.4
+export const DISABLED_OPACITY = 0.4
 
 /**
  * What a compact control takes of a touch: taller than the 36 pt it paints. It is a real size, not a `hitSlop` (the
@@ -131,7 +131,7 @@ export function RowActions({
     <View style={styles.lineCompact} testID={`device-row-actions-${deviceId}`}>
       {steps}
       {joined ? (
-        <View style={[styles.group, fill]} testID={`device-row-action-group-${deviceId}`}>
+        <View style={[compactActions.group, fill]} testID={`device-row-action-group-${deviceId}`}>
           {buttons}
         </View>
       ) : (
@@ -209,7 +209,7 @@ function ActionButton({ deviceId, name, action, labels, blocked, onPress, look, 
         look === 'regular'
           ? [styles.button, own]
           : // Joined buttons are painted (and dimmed) by their group: a disabled one only brings the total to the disabled look.
-            [styles.touchCompact, look === 'joined' && action.disabled ? { opacity: joinedDim(fill.opacity) } : null]
+            [compactActions.touchCompact, look === 'joined' && action.disabled ? { opacity: joinedDim(fill.opacity) } : null]
       }
     >
       {look === 'compact' ? (
@@ -265,6 +265,18 @@ function StepButton({ deviceId, name, direction, stepper, blocked, compact, onSt
   )
 }
 
+/** Buttons joined at the right of a compact row; `IconGroup` draws the same for commands that are not a device's. */
+export const compactActions = StyleSheet.create({
+  group: { flexDirection: 'row', alignItems: 'center', height: COMPACT_ACTION, borderRadius: COMPACT_RADIUS },
+  touchCompact: {
+    width: COMPACT_ACTION,
+    height: COMPACT_TOUCH_HEIGHT,
+    marginVertical: -COMPACT_TOUCH_OVERHANG,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+})
+
 const styles = StyleSheet.create({
   line: { flexDirection: 'row', gap: ACTION_GAP, height: ACTION_HEIGHT },
   lineCompact: { flexDirection: 'row', alignItems: 'center', gap: ACTION_GAP, flexShrink: 0 },
@@ -278,13 +290,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: ACTION_PAD,
     borderRadius: RADIUS.lg,
   },
-  touchCompact: {
-    width: COMPACT_ACTION,
-    height: COMPACT_TOUCH_HEIGHT,
-    marginVertical: -COMPACT_TOUCH_OVERHANG,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   boxCompact: {
     width: COMPACT_ACTION,
     height: COMPACT_ACTION,
@@ -292,7 +297,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: COMPACT_RADIUS,
   },
-  group: { flexDirection: 'row', alignItems: 'center', height: COMPACT_ACTION, borderRadius: COMPACT_RADIUS },
   together: { flexDirection: 'row', gap: 1, minWidth: 0 },
   label: { fontSize: TYPOGRAPHY.size.sm, fontWeight: TYPOGRAPHY.weight.medium },
   valueCompact: { minWidth: COMPACT_VALUE_MIN_WIDTH, textAlign: 'center' },

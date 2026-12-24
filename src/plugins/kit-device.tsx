@@ -73,14 +73,6 @@ export function DeviceControls({ deviceId }: DeviceControlsProps): React.JSX.Ele
     <View testID={`kit-device-controls-${deviceId}`}>
       <AccessoryRow
         row={row}
-        editing={false}
-        first
-        last
-        onRename={noop}
-        onPickIcon={noop}
-        onMove={noop}
-        onToggleHidden={noop}
-        onRemove={noop}
         // The sheet IS the detail: opening it again would only navigate away from the plugin.
         onOpenDetails={noop}
         model={rowModelFor(models.data?.byId, deviceId)}

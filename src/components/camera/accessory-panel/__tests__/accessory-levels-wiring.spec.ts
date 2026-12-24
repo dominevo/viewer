@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  *
  * The Devices panel draws the hub's Row in view mode and hands it what the present row had: the operator's name,
- * the local badge, and the same opening of the device (a route, or the host panel). Edit mode keeps the present rows.
+ * the local badge, and the same opening of the device (a route, or the host panel). Edit mode: `accessory-edit-mode.spec.ts`.
  */
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import React from 'react'
@@ -91,12 +91,6 @@ describe('the Devices panel in view mode', () => {
     fireEvent.click(await screen.findByTestId('device-row-icon-900'))
     await waitFor(() => expect(opened).toEqual([900]))
     expect(routerCalls().some((c) => c.kind === 'push')).toBe(false)
-  })
-
-  it('keeps the present rows in edit mode', async () => {
-    mountScreen(panel(levels(), { editing: true }), { hub: HUB })
-    await screen.findByLabelText('Rename Faretto')
-    expect(screen.queryByTestId('device-row-900')).toBeNull()
   })
 
   it('draws the one-line row at a phone\'s width', async () => {

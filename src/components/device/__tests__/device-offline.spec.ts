@@ -46,14 +46,6 @@ function mountRow(online: boolean, withModel: boolean, location: string | null =
   mountScreen(
     React.createElement(AccessoryRow, {
       row: row(online, location),
-      editing: false,
-      first: true,
-      last: true,
-      onRename: () => undefined,
-      onPickIcon: () => undefined,
-      onMove: () => undefined,
-      onToggleHidden: () => undefined,
-      onRemove: () => undefined,
       model: withModel ? offModel : undefined,
     }),
     { hub: { 'switch.getStatus': { on: false } } },

@@ -19,8 +19,8 @@
  * An action that needs a confirmation arms on the first tap (the state text says "tap again", in the warning
  * colour) and runs on the second (`row-arm.ts`); one that needs an input, or runs locally, opens the device.
  */
-import React, { memo, useCallback, useEffect, useState } from 'react'
-import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native'
+import React, { memo, useEffect, useState } from 'react'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 
 import { CatalogIcon } from '../components/CatalogIcon.js'
@@ -30,9 +30,21 @@ import { TILE_FAILED_MS } from '../hero/tile-quick-action.js'
 import { hapticTap } from '../lib/haptics.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { RADIUS, SPACING, TYPOGRAPHY } from '../theme/tokens.js'
+import {
+  COMPACT_GLYPH,
+  COMPACT_TILE,
+  compactRow,
+  restingParts,
+  ROW_BORDER,
+  ROW_GAP,
+  ROW_RADIUS,
+  RowStateText,
+  useRowWidths,
+  type ShownPart,
+} from './compact-row.js'
 import { ACTION_GAP, COMPACT_ACTION, RowActions, STEPPER_MIN_WIDTH, WIDE_STEPPER_MIN_WIDTH } from './RowActions.js'
 import { armedActionOf, armKey, useListArm } from './row-arm-scope.js'
-import { RowMeasure, SEPARATOR } from './RowMeasure.js'
+import { RowMeasure } from './RowMeasure.js'
 import {
   COMPACT_STEPPER_SLOTS,
   COMPACT_UNIT_SLOTS,
@@ -41,34 +53,24 @@ import {
   layoutHead,
   NAME_MIN_WIDTH,
   ROW_HEIGHT,
-  ROW_HEIGHT_COMPACT,
   showsLabels,
   unitsRight,
   type CompactRight,
 } from './row-layout.js'
 import { tilePaint } from './row-paint.js'
 import { resolveRow } from './row-resolve.js'
-import type { ActionView, RemoteTarget, RowView, StatePart, StepperView } from './row-types.js'
+import type { ActionView, RemoteTarget, RowView, StepperView } from './row-types.js'
 import { standInOf } from './stand-in.js'
 import type { LevelRow } from './use-level-data.js'
 import { useRowRunner } from './use-row-runner.js'
 
 export const ROW_TILE = 56
-const ROW_RADIUS = 14
 const ROW_PADDING = 9
-const ROW_GAP = 10
 const HEAD_GAP = SPACING.md
 const GLYPH = 28
-const BORDER = 1
-const COMPACT_TILE = 36
-const COMPACT_TILE_RADIUS = 10
-const COMPACT_GLYPH = 20
-const COMPACT_PADDING_V = 7
-const COMPACT_NAME_LINE = 19
-const COMPACT_STATE_LINE = 16
 /** What a row is wide before its text and its controls: the border, the padding, the icon tile and the gaps. */
-const COMPACT_CHROME = 2 * BORDER + 2 * SPACING.md + COMPACT_TILE + 2 * ROW_GAP
-const REGULAR_CHROME = 2 * BORDER + 2 * ROW_PADDING + ROW_TILE + ROW_GAP
+const COMPACT_CHROME = 2 * ROW_BORDER + 2 * SPACING.md + COMPACT_TILE + 2 * ROW_GAP
+const REGULAR_CHROME = 2 * ROW_BORDER + 2 * ROW_PADDING + ROW_TILE + ROW_GAP
 /** A stepper with its gap, beyond the slots it is counted for. */
 const COMPACT_STEPPER_EXTRA = STEPPER_MIN_WIDTH + ACTION_GAP - COMPACT_STEPPER_SLOTS * COMPACT_ACTION
 /** The least a two-level button is wide before a unit is dropped: its icon with room around it. */
@@ -108,10 +110,6 @@ export interface DeviceRowProps {
   readonly onOpen: () => void
 }
 
-interface ShownPart extends StatePart {
-  readonly tone?: 'warning' | 'danger'
-}
-
 /** A failure stays on the row for a few seconds, then the state is read as it is. */
 function useFor(value: string | null, ms: number): string | null {
   const [shown, setShown] = useState<string | null>(value)
@@ -148,15 +146,7 @@ export const DeviceRow = memo(function DeviceRow({
   const arm = useListArm()
   const runner = useRowRunner(deviceId, row.data.tile)
   const failure = useFor(runner.error, TILE_FAILED_MS)
-  const [widths, setWidths] = useState<Readonly<Record<string, number>>>({})
-  const [column, setColumn] = useState<number | null>(null)
-  const measure = useCallback(
-    (key: string) => (event: LayoutChangeEvent): void => {
-      const width = Math.ceil(event.nativeEvent.layout.width)
-      setWidths((prev) => (prev[key] === width ? prev : { ...prev, [key]: width }))
-    },
-    [],
-  )
+  const { widths, column, measure, measureColumn } = useRowWidths()
 
   const kept = view.fromUnits ? fitUnits(view, compact, width) : compact ? compactRight(view) : null
   const drawnActions = kept === null ? view.actions : view.actions.filter((_, i) => kept.actions[i] === true)
@@ -170,11 +160,7 @@ export const DeviceRow = memo(function DeviceRow({
       ? [{ text: armed, priority: 0, kind: 'text', tone: 'warning' }]
       : failure !== null
         ? [{ text: failure, priority: 0, kind: 'text', tone: 'danger' }]
-        : [
-            ...(view.value !== null && !offline ? [{ text: view.value, priority: 0, kind: 'value' as const }] : []),
-            ...(offline ? [{ text: t('v2.common.offline'), priority: 0, kind: 'text' as const }] : view.state),
-            ...badges.map((text) => ({ text, priority: 0, kind: 'text' as const })),
-          ]
+        : restingParts({ view, offline: offline ? t('v2.common.offline') : null, badges })
   const partWidths = parts.map((p, i) => ({ width: widths[`part-${i}`] ?? 0, priority: p.priority }))
   // Compact: the state is always under the name and keeps what fits the text's own width.
   const head =
@@ -183,7 +169,6 @@ export const DeviceRow = memo(function DeviceRow({
       : compact
         ? { stateBelow: true, shown: fitParts(partWidths, column) }
         : layoutHead({ available: column, nameWidth: widths['name'] ?? 0, parts: partWidths, gap: HEAD_GAP })
-  const measureColumn = (e: LayoutChangeEvent): void => setColumn(Math.floor(e.nativeEvent.layout.width))
   const naturals = drawnActions.map((a) => widths[`action-${a.id}`] ?? 0)
   const slots = drawnActions.length + (drawnStepper === null ? 0 : 1)
   // A stepper that keeps its own least width leaves the buttons less than an equal share.
@@ -216,28 +201,9 @@ export const DeviceRow = memo(function DeviceRow({
 
   const paint = tilePaint({ tone: view.tone, lit: view.lit, offline }, colors)
   const nameColor = offline ? colors.foregroundMuted : colors.foreground
-  const stateStyle = compact ? styles.stateCompact : head.stateBelow ? styles.stateBelow : styles.state
-  const nameStyle = compact ? styles.nameCompact : head.stateBelow ? styles.nameBelow : styles.name
-  const state = (
-    <Text numberOfLines={1} style={[stateStyle, { color: colors.foregroundMuted }]} testID={`device-row-state-${deviceId}`}>
-      {parts.map((part, index) =>
-        head.shown[index] === true ? (
-          <Text
-            key={`${index}-${part.text}`}
-            style={
-              part.tone !== undefined
-                ? { color: part.tone === 'warning' ? colors.warning : colors.danger, fontWeight: TYPOGRAPHY.weight.medium }
-                : part.kind === 'value'
-                  ? { color: colors.foreground, fontWeight: TYPOGRAPHY.weight.medium }
-                  : undefined
-            }
-          >
-            {(index > 0 && parts.slice(0, index).some((_, i) => head.shown[i] === true) ? SEPARATOR : '') + part.text}
-          </Text>
-        ) : null,
-      )}
-    </Text>
-  )
+  const stateStyle = compact ? compactRow.state : head.stateBelow ? styles.stateBelow : styles.state
+  const nameStyle = compact ? compactRow.name : head.stateBelow ? styles.nameBelow : styles.name
+  const state = <RowStateText parts={parts} shown={head.shown} style={stateStyle} testID={`device-row-state-${deviceId}`} />
   const nameText = (
     <Text numberOfLines={1} style={[nameStyle, { color: nameColor }]} testID={`device-row-name-${deviceId}`}>
       {view.name}
@@ -251,7 +217,7 @@ export const DeviceRow = memo(function DeviceRow({
       importantForAccessibility="no-hide-descendants"
       aria-hidden
       testID={`device-row-icon-${deviceId}`}
-      style={[compact ? styles.tileCompact : styles.tile, { backgroundColor: paint.background }]}
+      style={[compact ? compactRow.tile : styles.tile, { backgroundColor: paint.background }]}
     >
       <CatalogIcon iconKey={customIcon ?? view.iconKey} size={compact ? COMPACT_GLYPH : GLYPH} color={paint.foreground} />
     </Pressable>
@@ -265,7 +231,7 @@ export const DeviceRow = memo(function DeviceRow({
 
   if (compact) {
     return (
-      <View style={[styles.cardCompact, cardColors]} testID={`device-row-${deviceId}`}>
+      <View style={[compactRow.card, cardColors]} testID={`device-row-${deviceId}`}>
         {tile}
         <Pressable
           onPress={open}
@@ -273,7 +239,7 @@ export const DeviceRow = memo(function DeviceRow({
           accessibilityRole="button"
           accessibilityLabel={openLabel}
           testID={`device-row-open-${deviceId}`}
-          style={styles.textCompact}
+          style={compactRow.text}
         >
           {nameText}
           {state}
@@ -333,26 +299,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: ROW_GAP,
     padding: ROW_PADDING,
-    borderWidth: BORDER,
+    borderWidth: ROW_BORDER,
     borderRadius: ROW_RADIUS,
     overflow: 'hidden',
   },
-  // The height is a floor: a larger text size grows the row instead of clipping it.
-  cardCompact: {
-    minHeight: ROW_HEIGHT_COMPACT,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: ROW_GAP,
-    paddingVertical: COMPACT_PADDING_V,
-    paddingHorizontal: SPACING.md,
-    borderWidth: BORDER,
-    borderRadius: ROW_RADIUS,
-    overflow: 'hidden',
-  },
-  tileCompact: { width: COMPACT_TILE, height: COMPACT_TILE, borderRadius: COMPACT_TILE_RADIUS, alignItems: 'center', justifyContent: 'center' },
-  textCompact: { flex: 1, minWidth: 0 },
-  nameCompact: { fontSize: TYPOGRAPHY.size.md, lineHeight: COMPACT_NAME_LINE, fontWeight: TYPOGRAPHY.weight.medium },
-  stateCompact: { fontSize: TYPOGRAPHY.size.sm, lineHeight: COMPACT_STATE_LINE, fontWeight: TYPOGRAPHY.weight.regular },
   tile: { width: ROW_TILE, alignSelf: 'stretch', borderRadius: RADIUS.xl, alignItems: 'center', justifyContent: 'center' },
   column: { flex: 1, minWidth: 0, justifyContent: 'space-between' },
   head: { flexDirection: 'row', alignItems: 'baseline', gap: HEAD_GAP },

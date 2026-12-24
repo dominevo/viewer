@@ -15,12 +15,14 @@
  * themselves `<Modal>`s, so on iOS the root view controller could not present
  * it over the sheet it was already presenting: nothing drawn, the awaited
  * promise never settled, the interface stuck (operator, 2026-09-23). The
- * rename is now an inline field in the row (`AccessoryRow`), the same
+ * rename is now an inline field in the row (`AccessoryEditRow`), the same
  * mechanism `CamerasManageScreen` uses. The two SHEETS above are unaffected
  * because they render inside this subtree, i.e. inside the presenting modal.
  *
  * The edit mode carries the hint that used to be the prompt's message: the
- * names are local to this app, and an empty field means the hub's name.
+ * names are local to this app, and an empty field means the hub's name. It
+ * draws the same rows from the same answers (planning#1542); leaving view mode
+ * unmounts the Row list, and an armed confirmation with it.
  *
  * Loading and empty states are the panel's own: a spinner until the hub's
  * linked list has answered once (a not-yet-known list must never look like
@@ -34,11 +36,12 @@ import { useRouter } from 'expo-router'
 
 import { Plus } from '../../../lib/icons.js'
 import { useTheme } from '../../../theme/theme-provider.js'
-import { SPACING } from '../../../theme/tokens.js'
+import { accentInk, SPACING } from '../../../theme/tokens.js'
 import { useHasFeature } from '../../../data/use-me.js'
 import { useCanActuate } from '../../../hooks/use-user-scope.js'
 import { useHeroRowModels } from '../../../hero/use-hero.js'
-import { DeviceRowList, type LevelListItem } from '../../../device-levels/DeviceRowList.js'
+import { COMPACT_GLYPH, compactRow } from '../../../device-levels/compact-row.js'
+import { DeviceRowList, ROW_LIST_GAP, type LevelListItem } from '../../../device-levels/DeviceRowList.js'
 import type { RemoteTarget } from '../../../device-levels/row-types.js'
 import { useLevelData } from '../../../device-levels/use-level-data.js'
 import { rowModelFor } from '../../../hero/hero-view.js'
@@ -47,6 +50,7 @@ import type { AccessoryPanelRow } from '../../../accessories/accessory-panel-row
 import type { AccessoryIconKey } from '../../../accessories/accessory-icon-keys.js'
 import { useTimelineScale } from '../theater/TimelineScaleProvider.js'
 import { RemoteSheet } from '../remote/RemoteSheet.js'
+import { AccessoryEditRow } from './AccessoryEditRow.js'
 import { AccessoryRow } from './AccessoryRow.js'
 import { openAccessory } from './open-accessory.js'
 import { AccessoryAddSheet } from './AccessoryAddSheet.js'
@@ -74,15 +78,15 @@ export function AccessoryDeviceList({
   onOpenDetails,
 }: AccessoryDeviceListProps): React.JSX.Element {
   const { t } = useTranslation()
-  const { colors } = useTheme()
+  const { colors, mode } = useTheme()
   const ui = useTimelineScale()
   const { rows, loading, serverIds, prefs, actions } = useAccessoryPanel(deviceId, editing)
   // ONE request for every row of the list (the hub's hero model, projected).
   const canActuate = useCanActuate()
   const router = useRouter()
-  // View mode draws the hub's Row level; a device without a drawable design (yet) keeps the present row, whose
-  // hero model is asked only for those.
-  const levels = useLevelData(editing ? NO_IDS : rows.map((r) => r.device.id))
+  // Both modes draw the hub's Row level. In view mode a device without a drawable design (yet) keeps the present row,
+  // whose hero model is asked only for those.
+  const levels = useLevelData(rows.map((r) => r.device.id))
   const fallbackIds = editing ? NO_IDS : rows.filter((r) => levels.stateOf(r.device.id) === 'legacy').map((r) => r.device.id)
   const rowModels = useHeroRowModels(fallbackIds, canActuate)
   // Edit unmounts the Row list and Done mounts it again: it comes back at the width it had, drawn at once, so the
@@ -111,12 +115,13 @@ export function AccessoryDeviceList({
       onPress={() => setAdding(true)}
       accessibilityRole="button"
       accessibilityLabel={t('v2.accessoryPanel.addAction')}
-      style={[styles.addRow, { borderColor: colors.borderSubtle }]}
+      testID="device-edit-add"
+      style={[compactRow.card, styles.addCard, { borderColor: colors.border, backgroundColor: colors.background }]}
     >
-      <View style={[styles.iconWrap, { backgroundColor: colors.backgroundElevated }]}>
-        <Plus size={18} color={colors.primary} />
+      <View style={[compactRow.tile, { backgroundColor: colors.surfaceHover }]}>
+        <Plus size={COMPACT_GLYPH} color={accentInk(mode)} />
       </View>
-      <Text style={[styles.addLabel, { fontSize: ui.font.sm, color: colors.primary }]} numberOfLines={1}>
+      <Text style={[compactRow.text, compactRow.name, { color: accentInk(mode) }]} numberOfLines={1}>
         {t('v2.accessoryPanel.addAction')}
       </Text>
     </Pressable>
@@ -148,11 +153,12 @@ export function AccessoryDeviceList({
     </>
   )
 
-  const renderRow = (row: AccessoryPanelRow, index: number): React.JSX.Element => (
-    <AccessoryRow
+  const renderEditRow = (row: AccessoryPanelRow, index: number): React.JSX.Element => (
+    <AccessoryEditRow
       key={row.device.id}
       row={row}
-      editing={editing}
+      data={levels}
+      customIcon={prefs.byId[row.device.id]?.icon ?? null}
       first={index === 0}
       last={index === rows.length - 1}
       onRename={(target, name) => actions.rename(target.device.id, name)}
@@ -160,11 +166,20 @@ export function AccessoryDeviceList({
       onMove={(target, delta) => actions.move(target.device.id, delta)}
       onToggleHidden={(target) => actions.setHidden(target.device.id, !target.hidden)}
       onRemove={(target) => actions.remove(target.device.id)}
-      onOpenDetails={onOpenDetails}
-      model={rowModelFor(rowModels.data?.byId, row.device.id)}
-      customIcon={prefs.byId[row.device.id]?.icon ?? null}
     />
   )
+
+  const renderFallback = (item: LevelListItem): React.ReactNode => {
+    const row = rows.find((r) => r.device.id === item.deviceId)
+    return row === undefined ? null : (
+      <AccessoryRow
+        row={row}
+        onOpenDetails={onOpenDetails}
+        model={rowModelFor(rowModels.data?.byId, row.device.id)}
+        customIcon={prefs.byId[row.device.id]?.icon ?? null}
+      />
+    )
+  }
 
   const itemOf = (row: AccessoryPanelRow): LevelListItem => ({
     deviceId: row.device.id,
@@ -212,18 +227,14 @@ export function AccessoryDeviceList({
         </Text>
       ) : null}
       {editing ? (
-        rows.map((row, index) => renderRow(row, index))
+        rows.map(renderEditRow)
       ) : (
         <DeviceRowList
           items={rows.map((row): LevelListItem => itemOf(row))}
           data={levels}
           widthMemory={rowListWidth}
           onOpenRemote={mayOpenRemote ? setRemote : undefined}
-          renderFallback={(item) => {
-            const index = rows.findIndex((r) => r.device.id === item.deviceId)
-            const row = rows[index]
-            return row === undefined ? null : renderRow(row, index)
-          }}
+          renderFallback={renderFallback}
         />
       )}
       {addRow}
@@ -239,20 +250,6 @@ const styles = StyleSheet.create({
   // The edit mode's one sentence, above the rows — left-aligned like the
   // cameras-manage hint it mirrors, not centred like the empty state.
   editHint: { fontSize: 11, lineHeight: 16, paddingBottom: SPACING.xs },
-  list: { gap: SPACING.xs },
-  iconWrap: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  addRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACING.md,
-    paddingVertical: SPACING.sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  addLabel: { fontSize: 14, fontWeight: '600', flex: 1 },
+  list: { gap: ROW_LIST_GAP },
+  addCard: { borderStyle: 'dashed' },
 })

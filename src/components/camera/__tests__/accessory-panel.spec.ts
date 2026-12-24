@@ -139,9 +139,9 @@ describe('the pencil is for everyone', () => {
     })
     await measureRowLists()
     await findByText('Patio siren')
-    expect(queryByLabelText('Add devices')).toBeNull()
+    expect(queryByLabelText('Add a device')).toBeNull()
     fireEvent.click(await findByLabelText('Customise the devices'))
-    await findByLabelText('Add devices')
+    await findByLabelText('Add a device')
     await findByLabelText('Hide Patio siren')
   })
 
@@ -157,11 +157,11 @@ describe('the pencil is for everyone', () => {
 
 describe('the "+" is a LOCAL addition', () => {
   it('saving writes the prefs document and sends the hub NO mutation', async () => {
-    const { findByLabelText, findByText, findByTestId, queryByTestId } = mountScreen(panel(), {
+    const { findByLabelText, findByTestId, queryByTestId } = mountScreen(panel(), {
       hub: hub({ admin: false, linked: [800] }),
     })
     fireEvent.click(await findByLabelText('Customise the devices'))
-    fireEvent.click(await findByLabelText('Add devices'))
+    fireEvent.click(await findByLabelText('Add a device'))
     // The picker: the fountain plug is suggested (same room); the linked siren
     // is NOT offered again; the humidity reading is withheld (no control).
     const plug = await findByTestId('dvp-row-900')
@@ -183,7 +183,7 @@ describe('the "+" is a LOCAL addition', () => {
       'value',
       'Fountain plug',
     )
-    await findByText(/Added here/)
+    expect((await findByTestId('device-edit-state-900')).textContent).toContain('Added here')
     // …and the hub was never asked to change anything.
     expect(hubCalls().filter((c) => c.kind === 'mutate')).toEqual([])
   })
