@@ -8,6 +8,7 @@ import { Platform } from 'react-native'
 import { useServer } from '../app/ServerProvider.js'
 import { shouldAttachSnapshotBearer } from '../data/snapshot-image-auth.js'
 import { useThumbAuth } from '../data/use-thumb-auth.js'
+import { isHubOrigin } from '../lib/hub-origin.js'
 
 /** `(path) => absolute URL` on the connected hub; an absolute URL passes through. */
 export function useHubUrl(): (path: string) => string {
@@ -30,15 +31,7 @@ export function useAuthHeaders(): (url: string) => Record<string, string> | unde
   )
 }
 
-/** True when `url` is on the same origin as the connected hub (`serverUrl`); false for any other origin, an unparseable address or no hub. */
-export function isHubOrigin(serverUrl: string | null, url: string): boolean {
-  if (serverUrl === null) return false
-  try {
-    return new URL(url).origin === new URL(serverUrl).origin
-  } catch {
-    return false
-  }
-}
+export { isHubOrigin }
 
 /** `(url) => headers`: the hub credential, but ONLY for an address on the hub's own origin; a foreign address gets none. */
 export function useHubOnlyAuthHeaders(): (url: string) => Record<string, string> | undefined {

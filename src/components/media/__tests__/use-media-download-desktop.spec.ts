@@ -16,6 +16,11 @@ import { useMediaDownload, useMediaDownloadOutcome, type MediaDownloadRequest } 
 
 const notice = vi.hoisted(() => vi.fn())
 vi.mock('../../ui/confirm.js', () => ({ useNotice: () => notice }))
+// The connected hub: the only origin the sign-in may travel to.
+const connected = vi.hoisted((): { serverUrl: string | null } => ({ serverUrl: 'https://hub.test:8443' }))
+vi.mock('../../../data/use-thumb-auth.js', () => ({
+  useThumbAuth: () => ({ serverUrl: connected.serverUrl, bearer: null }),
+}))
 
 const GLOBAL = 'dominevoDesktop'
 const URL_ON_HUB = 'https://hub.test:8443/files/clip-7?part=1'
@@ -62,6 +67,7 @@ afterEach(() => {
   notice.mockReset()
   Reflect.deleteProperty(window, GLOBAL)
   setTestPlatform('ios')
+  connected.serverUrl = 'https://hub.test:8443'
 })
 
 describe('a hub file inside the desktop window', () => {
@@ -160,6 +166,53 @@ describe('a hub file inside the desktop window', () => {
     expect(text).not.toContain('clip-7')
     expect(text).not.toContain(TOKEN)
     expect(text).not.toContain(FILE_NAME)
+  })
+})
+
+describe('the sign-in travels to the connected hub and nowhere else', () => {
+  // The shell accepts any hub prepared in this run, so after a switch from one hub
+  // to another the page is the only thing that knows which one the token belongs to.
+  it.each([
+    ['another hub this window signed in to earlier', 'https://other-hub.test:8443/files/clip-7'],
+    ['a public link', 'https://files.example/clip-7.mp4'],
+    ['the same host on another port', 'https://hub.test:9443/files/clip-7'],
+    ['the same host over plain http', 'http://hub.test:8443/files/clip-7'],
+  ])('opens %s as before, without the token and without a notice', async (_name, url) => {
+    const downloadHubFile = installShell(4, async () => ({ status: 'failed', httpStatus: 401 }))
+    const open = spyOpen()
+    const { result } = renderHook(() => useMediaDownloadOutcome())
+
+    expect(await result.current({ ...REQUEST, url })).toBe('delivered')
+    expect(downloadHubFile).not.toHaveBeenCalled()
+    expect(open).toHaveBeenCalledTimes(1)
+    expect(open).toHaveBeenCalledWith(url, '_blank')
+    expect(notice).not.toHaveBeenCalled()
+    expect(JSON.stringify([open.mock.calls, downloadHubFile.mock.calls, logged()])).not.toContain(TOKEN)
+  })
+
+  it('opens the address as before when no hub is connected', async () => {
+    connected.serverUrl = null
+    const downloadHubFile = installShell(4, async () => ({ status: 'saved' }))
+    const open = spyOpen()
+    const { result } = renderHook(() => useMediaDownloadOutcome())
+
+    expect(await result.current(REQUEST)).toBe('delivered')
+    expect(downloadHubFile).not.toHaveBeenCalled()
+    expect(open).toHaveBeenCalledWith(URL_ON_HUB, '_blank')
+    expect(notice).not.toHaveBeenCalled()
+  })
+
+  it('follows the hub the window is connected to NOW', async () => {
+    connected.serverUrl = 'https://other-hub.test:8443'
+    const downloadHubFile = installShell(4, async () => ({ status: 'saved' }))
+    const open = spyOpen()
+    const { result } = renderHook(() => useMediaDownloadOutcome())
+
+    await result.current(REQUEST)
+    expect(downloadHubFile).not.toHaveBeenCalled()
+    await result.current({ ...REQUEST, url: 'https://other-hub.test:8443/files/clip-7' })
+    expect(downloadHubFile).toHaveBeenCalledTimes(1)
+    expect(open).toHaveBeenCalledTimes(1)
   })
 })
 

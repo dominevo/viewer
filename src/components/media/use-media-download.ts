@@ -19,6 +19,10 @@
  * this hook tells the person itself, because only it knows why. An older shell
  * and a plain browser keep opening the URL.
  *
+ * Only an address on the CONNECTED hub's origin goes to the shell. Any other
+ * address (another hub, a public link, another port) is opened as before, with
+ * no header: the token belongs to one hub and must not travel to another.
+ *
  * Nothing that names the file (URL, token, file name) is logged on that path.
  */
 import { useCallback } from 'react'
@@ -27,6 +31,7 @@ import { useTranslation } from 'react-i18next'
 import * as FileSystem from 'expo-file-system/legacy'
 import * as Sharing from 'expo-sharing'
 import { findDesktopBridge } from '../../auth/desktop-signin.js'
+import { useThumbAuth } from '../../data/use-thumb-auth.js'
 import { log } from '../../lib/logger.js'
 import { useNotice } from '../ui/confirm.js'
 import {
@@ -120,11 +125,13 @@ async function downloadOnDevice({ url, fileName, mime, headers }: MediaDownloadR
 export function useMediaDownloadOutcome(): MediaDownloadRun {
   const notice = useNotice()
   const { t } = useTranslation()
+  // The hub this window is connected to: the only origin the sign-in may travel to.
+  const { serverUrl: hubUrl } = useThumbAuth()
   return useCallback(
     async (request: MediaDownloadRequest): Promise<MediaDownloadOutcome> => {
       if (Platform.OS !== 'web') return downloadOnDevice(request)
       const save = shellSaver()
-      const ask = save === null ? null : hubFileRequest(request)
+      const ask = save === null ? null : hubFileRequest(request, hubUrl)
       if (save === null || ask === null) return openInBrowser(request.url)
 
       const result = await saveThroughShell(save, ask)
@@ -139,7 +146,7 @@ export function useMediaDownloadOutcome(): MediaDownloadRun {
       notice({ title: t('v2.mediaDownload.title'), message: t(told.messageKey, told.values ?? {}) })
       return 'failed-told'
     },
-    [notice, t],
+    [hubUrl, notice, t],
   )
 }
 

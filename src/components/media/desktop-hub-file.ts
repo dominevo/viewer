@@ -17,6 +17,8 @@ import type {
   DesktopViewerBridge,
 } from '@dominevo/types'
 
+import { isHubOrigin } from '../../lib/hub-origin.js'
+
 /** The first bridge API that carries `downloadHubFile`. */
 export const HUB_FILE_BRIDGE_API = 4
 
@@ -58,7 +60,7 @@ export function desktopHubFileSaver(bridge: DesktopViewerBridge | null): Desktop
   return (request) => bridge.downloadHubFile(request)
 }
 
-function isAbsoluteWebUrl(url: string): boolean {
+function isWebUrl(url: string): boolean {
   try {
     const { protocol } = new URL(url)
     return protocol === 'http:' || protocol === 'https:'
@@ -76,12 +78,17 @@ function authorizationOf(headers: Readonly<Record<string, string>> | undefined):
 }
 
 /**
- * The request the shell accepts, or null when the address is not an absolute web
- * address (the shell would refuse it). Only `Authorization` travels: the shell
- * refuses any other header.
+ * The request for the shell, or null when the file is not the shell's to fetch:
+ * an address that is not an absolute web address ON THE CONNECTED HUB
+ * (`hubUrl`), or no connected hub at all.
+ *
+ * The origin test is the page's to make. The shell accepts any hub prepared in
+ * this run, so after a switch from one hub to another it would carry the new
+ * hub's token to an address on the old one; only the page knows which hub the
+ * token belongs to. Only `Authorization` travels: the shell refuses any other header.
  */
-export function hubFileRequest({ url, fileName, headers }: HubFileAsk): DesktopHubFileRequest | null {
-  if (!isAbsoluteWebUrl(url)) return null
+export function hubFileRequest({ url, fileName, headers }: HubFileAsk, hubUrl: string | null): DesktopHubFileRequest | null {
+  if (!isWebUrl(url) || !isHubOrigin(hubUrl, url)) return null
   const authorization = authorizationOf(headers)
   return {
     url,

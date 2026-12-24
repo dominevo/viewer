@@ -17,6 +17,9 @@ import { useActivityCollect } from '../use-activity-collect.js'
 const notice = vi.hoisted(() => vi.fn())
 vi.mock('../../components/ui/confirm.js', () => ({ useNotice: () => notice }))
 vi.mock('../../app/ServerProvider.js', () => ({ useServer: () => ({ token: 'token-abc-123' }) }))
+vi.mock('../../data/use-thumb-auth.js', () => ({
+  useThumbAuth: () => ({ serverUrl: 'https://hub.test:8443', bearer: null }),
+}))
 vi.mock('../../data/use-exports.js', () => ({
   useResolveDownloadUrl: () => async (exportId: string) => `https://hub.test:8443/exports/${exportId}`,
 }))
