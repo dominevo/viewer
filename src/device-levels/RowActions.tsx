@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next'
 
 import { CatalogIcon } from '../components/CatalogIcon.js'
 import { hapticTap } from '../lib/haptics.js'
-import { Minus, Plus } from '../lib/icons.js'
+import { Minus, Plus, RemoteControl } from '../lib/icons.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { ICON, RADIUS, SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 import type { ActionView, StepperView } from './row-types.js'
@@ -24,6 +24,11 @@ const COMPACT_RADIUS = 10
 const COMPACT_STEP_WIDTH = 28
 /** The stepper's value keeps this much, so `0%` and `60%` leave the buttons where they are. */
 const COMPACT_VALUE_MIN_WIDTH = 32
+/** A compact stepper takes at least this much. */
+export const STEPPER_MIN_WIDTH = COMPACT_STEP_WIDTH * 2 + COMPACT_VALUE_MIN_WIDTH
+/** A two-level stepper that leads its row: room for `100%`, which is never cut. */
+const WIDE_VALUE_MIN_WIDTH = 40
+export const WIDE_STEPPER_MIN_WIDTH = COMPACT_STEP_WIDTH * 2 + WIDE_VALUE_MIN_WIDTH
 const STEP_WIDTH = 34
 const PENDING_OPACITY = 0.6
 const DISABLED_OPACITY = 0.4
@@ -49,6 +54,8 @@ export interface RowActionsProps {
   /** Regular only: the buttons keep their words. A compact row never draws them. */
   readonly labels: boolean
   readonly compact?: boolean
+  /** Regular only: the stepper leads and never gets narrower than its value needs (a row made of the tile's units). */
+  readonly stepperFirst?: boolean
   readonly disabled: boolean
   readonly pending: boolean
   readonly onPress: (action: ActionView) => void
@@ -62,6 +69,7 @@ export function RowActions({
   stepper,
   labels,
   compact = false,
+  stepperFirst = false,
   disabled,
   pending,
   onPress,
@@ -79,7 +87,8 @@ export function RowActions({
       name={name}
       action={action}
       labels={labels && !compact}
-      blocked={blocked}
+      // The remote opens on this phone: a send on its way does not hold it back.
+      blocked={action.effect.kind === 'remote' ? disabled : blocked}
       onPress={onPress}
       look={!compact ? 'regular' : joined ? 'joined' : 'compact'}
       fill={fill}
@@ -88,11 +97,11 @@ export function RowActions({
   const buttons = actions.map(button)
   const steps =
     stepper === null ? null : (
-      <View style={[compact ? styles.stepperCompact : styles.stepper, fill]} testID={`device-row-stepper-${deviceId}`}>
+      <View style={[compact ? styles.stepperCompact : styles.stepper, stepperFirst ? styles.stepperWide : null, fill]} testID={`device-row-stepper-${deviceId}`}>
         <StepButton deviceId={deviceId} name={name} direction="minus" stepper={stepper} blocked={blocked} compact={compact} onStep={onStep} />
         <Text
           numberOfLines={1}
-          style={[styles.label, compact ? styles.valueCompact : null, { color: colors.foreground }]}
+          style={[styles.label, compact ? styles.valueCompact : stepperFirst ? styles.valueWide : null, { color: colors.foreground }]}
           testID={`device-row-stepper-value-${deviceId}`}
         >
           {stepper.text}
@@ -103,6 +112,7 @@ export function RowActions({
   if (!compact) {
     return (
       <View style={styles.line} testID={`device-row-actions-${deviceId}`}>
+        {stepperFirst ? steps : null}
         {actionRuns(actions).map((run) =>
           // The parts of one control (a fan's two oscillation switches) are drawn together and share one slot.
           run[0]?.group == null ? (
@@ -113,7 +123,7 @@ export function RowActions({
             </View>
           ),
         )}
-        {steps}
+        {stepperFirst ? null : steps}
       </View>
     )
   }
@@ -182,7 +192,8 @@ function ActionButton({ deviceId, name, action, labels, blocked, onPress, look, 
     backgroundColor: on ? colors.primary : fill.backgroundColor,
     opacity: action.disabled ? DISABLED_OPACITY : fill.opacity,
   }
-  const icon = <CatalogIcon iconKey={action.iconKey} size={ICON.md} color={ink} />
+  const icon =
+    action.effect.kind === 'remote' ? <RemoteControl size={ICON.md} color={ink} /> : <CatalogIcon iconKey={action.iconKey} size={ICON.md} color={ink} />
   return (
     <Pressable
       disabled={off}
@@ -285,9 +296,11 @@ const styles = StyleSheet.create({
   together: { flexDirection: 'row', gap: 1, minWidth: 0 },
   label: { fontSize: TYPOGRAPHY.size.sm, fontWeight: TYPOGRAPHY.weight.medium },
   valueCompact: { minWidth: COMPACT_VALUE_MIN_WIDTH, textAlign: 'center' },
+  valueWide: { minWidth: WIDE_VALUE_MIN_WIDTH, flexShrink: 0, textAlign: 'center' },
   stepper: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: RADIUS.lg },
   stepperCompact: { minHeight: COMPACT_ACTION, flexDirection: 'row', alignItems: 'center', borderRadius: COMPACT_RADIUS },
-  step: { width: STEP_WIDTH, height: ACTION_HEIGHT, alignItems: 'center', justifyContent: 'center' },
+  stepperWide: { minWidth: WIDE_STEPPER_MIN_WIDTH },
+  step: { width: STEP_WIDTH, minWidth: COMPACT_STEP_WIDTH, flexShrink: 1, height: ACTION_HEIGHT, alignItems: 'center', justifyContent: 'center' },
   stepCompact: {
     width: COMPACT_STEP_WIDTH + COMPACT_STEP_REACH,
     height: COMPACT_TOUCH_HEIGHT,

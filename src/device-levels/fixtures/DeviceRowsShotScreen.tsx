@@ -9,12 +9,14 @@ import { DeviceRowList, type LevelListItem } from "../DeviceRowList.js";
 import { LevelsFixtureHub } from "../level-client.js";
 import { useLevelData } from "../use-level-data.js";
 import { PHONE_DESIGNS, PHONE_IDS, PHONE_NAMES, PHONE_OFFLINE_ID, PHONE_TILES } from "./phone-fixtures.js";
+import { UNIT_DESIGNS, UNIT_IDS, UNIT_NAMES, UNIT_TILES } from "./unit-fixtures.js";
 import {
   BLIND_ID,
   DOOR_ID,
   HALL_ID,
   KITCHEN_ID,
   levelsClient,
+  type LevelsClientOptions,
   LONG_ID,
   NO_LEVEL_ID,
   PLUG_ID,
@@ -22,8 +24,8 @@ import {
 
 const noop = (): void => undefined;
 
-/** Which devices the screen draws: the first Row set, or the kinds a phone list meets (in Italian). */
-export type ShotSet = "rows" | "phone";
+/** Which devices the screen draws: the first Row set, the kinds a phone list meets, or the rows made of the hub's units (both in Italian). */
+export type ShotSet = "rows" | "phone" | "units";
 
 const ITEMS: readonly LevelListItem[] = [
   { deviceId: KITCHEN_ID, name: "Kitchen", online: true, openLabel: "Open Kitchen", onOpen: noop },
@@ -40,11 +42,24 @@ const PHONE_ITEMS: readonly LevelListItem[] = PHONE_IDS.map((deviceId) => {
   return { deviceId, name, online: deviceId !== PHONE_OFFLINE_ID, openLabel: name, onOpen: noop };
 });
 
+const UNIT_ITEMS: readonly LevelListItem[] = UNIT_IDS.map((deviceId) => {
+  const name = UNIT_NAMES[deviceId] ?? "";
+  return { deviceId, name, online: true, openLabel: name, onOpen: noop };
+});
+
+const ITEMS_OF: Readonly<Record<ShotSet, readonly LevelListItem[]>> = { rows: ITEMS, phone: PHONE_ITEMS, units: UNIT_ITEMS };
+
+const HUB_OF: Readonly<Record<ShotSet, LevelsClientOptions>> = {
+  rows: {},
+  phone: { designs: PHONE_DESIGNS, tiles: PHONE_TILES },
+  units: { designs: UNIT_DESIGNS, tiles: UNIT_TILES },
+};
+
 function Rows({ width, items }: { readonly width: number | null; readonly items: readonly LevelListItem[] }): React.JSX.Element {
   const data = useLevelData(items.map((i) => i.deviceId));
   return (
     <View style={width === null ? styles.fill : { width }}>
-      <DeviceRowList items={items} data={data} renderFallback={() => <View />} />
+      <DeviceRowList items={items} data={data} renderFallback={() => <View />} onOpenRemote={noop} />
     </View>
   );
 }
@@ -62,14 +77,14 @@ export function DeviceRowsShotScreen({
 }): React.JSX.Element {
   const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
   const [hub] = useState(
-    () => levelsClient(set === "phone" ? { designsHang: pending, designs: PHONE_DESIGNS, tiles: PHONE_TILES } : { designsHang: pending }).client,
+    () => levelsClient({ ...HUB_OF[set], designsHang: pending }).client,
   );
   const { colors } = useTheme();
   return (
     <QueryClientProvider client={queryClient}>
       <LevelsFixtureHub.Provider value={hub}>
         <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.page}>
-          <Rows width={width} items={set === "phone" ? PHONE_ITEMS : ITEMS} />
+          <Rows width={width} items={ITEMS_OF[set]} />
         </ScrollView>
       </LevelsFixtureHub.Provider>
     </QueryClientProvider>

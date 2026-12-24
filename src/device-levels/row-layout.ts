@@ -105,6 +105,32 @@ export function compactRight(controls: CompactControls): CompactRight {
   return { actions, stepper: controls.stepper !== null && shown[candidates.length] === true }
 }
 
+/** The most a compact row made of the tile's units holds: a player's volume (two), mute and remote. */
+export const COMPACT_UNIT_SLOTS = 4
+
+/** What one control takes, in the unit `available` is counted in (slots of a compact row, points of a regular one). */
+export interface ControlWidths {
+  readonly action: number
+  readonly stepper: number
+}
+
+/**
+ * What a row made of the tile's units keeps (`row-units.ts`): priority 0 always, whatever the room (a volume or a
+ * remote is never cut); the others a whole priority at a time, because a unit (previous and next) is never halved, and
+ * nothing after the first that does not fit.
+ */
+export function unitsRight(controls: CompactControls, available: number, widths: ControlWidths): CompactRight {
+  const { actions, stepper } = controls
+  const widthAt = (priority: number): number =>
+    actions.filter((a) => a.priority === priority).length * widths.action + (stepper?.priority === priority ? widths.stepper : 0)
+  const droppable = [...new Set([...actions.map((a) => a.priority), ...(stepper === null ? [] : [stepper.priority])])]
+    .filter((priority) => priority > 0)
+    .sort((a, b) => a - b)
+  const cut = droppable.findIndex((_, i) => droppable.slice(0, i + 1).reduce((sum, p) => sum + widthAt(p), widthAt(0)) > available)
+  const kept = new Set([0, ...(cut === -1 ? droppable : droppable.slice(0, cut))])
+  return { actions: actions.map((a) => kept.has(a.priority)), stepper: stepper !== null && kept.has(stepper.priority) }
+}
+
 export interface HeadMeasure {
   /** The width of the right column. */
   readonly available: number

@@ -23,6 +23,7 @@ import {
 } from './level-client.js'
 import { LEVEL_RETRY } from './level-retry.js'
 import { parseRowDesign, type RowSpec } from './row-spec.js'
+import { losesCommands } from './row-units.js'
 import { choiceMapOf, designDeviceOf, designRounds, standInsKey, standInsOf, type DesignAsk, type StandIn } from './stand-in.js'
 import type { LevelRowData, ReadValueResult } from './row-types.js'
 
@@ -274,35 +275,6 @@ function useValues(wanted: readonly Wanted[]): Readings | undefined {
   return query.data
 }
 
-/** The kinds a person commands. A cover is not here: its three buttons are always in the Row. */
-const COMMANDED_KINDS: ReadonlySet<DeviceTile['kind']> = new Set<DeviceTile['kind']>([
-  'light',
-  'switch',
-  'fan',
-  'heater',
-  'siren',
-  'lock',
-  'valve',
-  'climate',
-  'alarm',
-  'action',
-  'vacuum',
-  'mower',
-  'media',
-  'humidifier',
-  'water-heater',
-  'appliance',
-  'pet-feeder',
-  'pet-fountain',
-  'group',
-])
-
-/** The hub offers no primary while the state is unknown (or a lock is jammed), so the Row would have no command. */
-function losesCommands(tile: DeviceTile): boolean {
-  if (tile.primary !== null || !COMMANDED_KINDS.has(tile.kind)) return false
-  return tile.state === 'unknown' || (tile.kind === 'lock' && tile.state === 'jammed')
-}
-
 const NO_READINGS: ReadonlyMap<string, ReadValueResult | null> = new Map()
 
 export function useLevelData(deviceIds: readonly number[]): LevelData {
@@ -337,7 +309,8 @@ export function useLevelData(deviceIds: readonly number[]): LevelData {
       if (slot === undefined || slot.device !== designDeviceOf(deviceId, standIns)) return designs.errored ? 'legacy' : 'pending'
       if (slot.entry === null || !specs.has(deviceId)) return 'legacy'
       const tile = tiles.held?.get(deviceId)
-      // Commands stay available when the state is unknown (planning#1465): the present row keeps them.
+      // Commands stay available when the state is unknown (planning#1465): the Row draws the ones the hub sends for it
+      // (planning#1540), and where it sends none the present row keeps them.
       if (tile !== undefined) return losesCommands(tile) ? 'legacy' : 'ready'
       return tiles.failed || tiles.held !== undefined ? 'legacy' : 'pending'
     }

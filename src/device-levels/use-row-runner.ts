@@ -51,7 +51,7 @@ export function useRowRunner(deviceId: number, tile: DeviceTile): RowRunner {
   }, [queryClient])
   const send = useCallback(
     async (effect: ActionEffect, given?: number | string): Promise<void> => {
-      if (effect.kind === 'open') return
+      if (effect.kind === 'open' || effect.kind === 'remote') return
       // A control's own operand (the hub's toggle word, a step's sign) wins over what the caller holds.
       const value = effect.kind === 'control' && effect.value !== undefined ? effect.value : given
       setError(null)

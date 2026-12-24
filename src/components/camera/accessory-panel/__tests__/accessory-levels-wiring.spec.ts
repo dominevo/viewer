@@ -143,3 +143,53 @@ describe('the Devices panel in view mode', () => {
     await waitFor(() => expect(asked()).toBe(true), { timeout: 5000 })
   })
 })
+
+describe('the remote of a media player in the panel (planning#1539)', () => {
+  const player = (): ReturnType<typeof levelsClient> =>
+    levelsClient({
+      designs: { 900: designOf(900, 'Faretto', { primary: true }) },
+      tiles: { 900: { ...tileOf(900, 'Faretto', { icon: 'tv', primary: null }), kind: 'media', state: 'playing', remote: true, rowActions: [] } },
+    })
+  const viewer = (features: readonly string[], canActuate: boolean) => ({
+    ...HUB,
+    'auth.me': {
+      id: 'v1',
+      username: 'viewer',
+      isAdmin: false,
+      scope: {
+        isAdmin: false,
+        role: 'viewer',
+        features,
+        allDevicesViewable: true,
+        viewableDeviceCount: 2,
+        device: {
+          view: { all: true, deviceCount: 2 },
+          create: { all: canActuate, deviceCount: canActuate ? 2 : 0 },
+          delete: { all: false, deviceCount: 0 },
+        },
+      },
+    },
+  })
+
+  it('opens the remote sheet over the list, not a page', async () => {
+    mountScreen(panel(player()), { hub: viewer(['device.remote'], true) })
+    await measureRowLists(ROW_LIST_PHONE)
+    fireEvent.click(await screen.findByTestId('device-row-action-900-remote'))
+    await screen.findByTestId('remote-sheet')
+    expect(routerCalls().some((c) => c.kind === 'push')).toBe(false)
+  })
+
+  it.each([
+    ['without the remote feature', [], true],
+    ['who may not operate devices', ['device.remote'], false],
+  ] as const)('draws no remote for a person %s', async (_who, features, canActuate) => {
+    mountScreen(panel(player()), { hub: viewer(features, canActuate) })
+    await measureRowLists(ROW_LIST_PHONE)
+    await screen.findByTestId('device-row-900')
+    await waitFor(() => expect(hubCalls().some((c) => c.path === 'auth.me')).toBe(true))
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    expect(screen.queryByTestId('device-row-action-900-remote')).toBeNull()
+  })
+})

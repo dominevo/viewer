@@ -4,7 +4,7 @@
  *
  * Reads `useAccessoryPanel` (the composed rows: hub links + local additions,
  * customised) and hosts the two sheets the edit mode opens — the "add"
- * picker and the icon picker. Nothing here decides what a row is;
+ * picker and the icon picker — and the remote of a media player's row. Nothing here decides what a row is;
  * `accessory-panel-rows.ts` does, and every write is one reducer in
  * `accessory-prefs.ts`.
  *
@@ -35,15 +35,18 @@ import { useRouter } from 'expo-router'
 import { Plus } from '../../../lib/icons.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { SPACING } from '../../../theme/tokens.js'
+import { useHasFeature } from '../../../data/use-me.js'
 import { useCanActuate } from '../../../hooks/use-user-scope.js'
 import { useHeroRowModels } from '../../../hero/use-hero.js'
 import { DeviceRowList, type LevelListItem } from '../../../device-levels/DeviceRowList.js'
+import type { RemoteTarget } from '../../../device-levels/row-types.js'
 import { useLevelData } from '../../../device-levels/use-level-data.js'
 import { rowModelFor } from '../../../hero/hero-view.js'
 import { useAccessoryPanel } from '../../../accessories/use-accessory-panel.js'
 import type { AccessoryPanelRow } from '../../../accessories/accessory-panel-rows.js'
 import type { AccessoryIconKey } from '../../../accessories/accessory-icon-keys.js'
 import { useTimelineScale } from '../theater/TimelineScaleProvider.js'
+import { RemoteSheet } from '../remote/RemoteSheet.js'
 import { AccessoryRow } from './AccessoryRow.js'
 import { openAccessory } from './open-accessory.js'
 import { AccessoryAddSheet } from './AccessoryAddSheet.js'
@@ -85,6 +88,10 @@ export function AccessoryDeviceList({
   // Edit unmounts the Row list and Done mounts it again: it comes back at the width it had, drawn at once, so the
   // sheet around it never sees an empty list for a frame (and keeps its scroll offset).
   const rowListWidth = useRef<number | null>(null)
+  // The remote of a media player opens here, over the list, for a person who may operate devices and holds the
+  // remote feature: the same two gates as the present row's own Remote button.
+  const mayOpenRemote = useHasFeature('device.remote') && canActuate
+  const [remote, setRemote] = useState<RemoteTarget | null>(null)
   const [adding, setAdding] = useState(false)
   const [iconTarget, setIconTarget] = useState<IconTarget | null>(null)
 
@@ -134,6 +141,9 @@ export function AccessoryDeviceList({
           onPick={(key) => actions.setIcon(iconTarget.id, key)}
           onClose={() => setIconTarget(null)}
         />
+      ) : null}
+      {remote !== null && mayOpenRemote ? (
+        <RemoteSheet deviceId={remote.deviceId} deviceName={remote.name} onClose={() => setRemote(null)} />
       ) : null}
     </>
   )
@@ -208,6 +218,7 @@ export function AccessoryDeviceList({
           items={rows.map((row): LevelListItem => itemOf(row))}
           data={levels}
           widthMemory={rowListWidth}
+          onOpenRemote={mayOpenRemote ? setRemote : undefined}
           renderFallback={(item) => {
             const index = rows.findIndex((r) => r.device.id === item.deviceId)
             const row = rows[index]

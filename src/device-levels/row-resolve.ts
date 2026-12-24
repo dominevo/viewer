@@ -6,6 +6,8 @@ import { LEVEL_ACTION_ICONS, LEVEL_FALLBACK_ICON, type DeviceTile, type WidgetCo
 
 import type { ActionEffect, ActionView, LevelRowData, ReadValueResult, RowView, StatePart, StepperView } from './row-types.js'
 import type { ActionSpec, RowSpec } from './row-spec.js'
+import { numberText, stepTargets } from './row-steps.js'
+import { unitControls, type UnitControls } from './row-units.js'
 import {
   controlIdOf,
   gatesOpen,
@@ -21,19 +23,13 @@ import {
 
 const SEPARATOR = ' · '
 const SECONDARY_PREFIX = 'tile.secondary.'
+const STATE_TEXT_BIND = 'tile.stateText'
 /** What a value the tile does not carry is drawn as. */
 const PLACEHOLDER = '\u2014'
 
 function actionIcon(id: string): string {
   const icons: Readonly<Record<string, string>> = LEVEL_ACTION_ICONS
   return icons[id] ?? LEVEL_FALLBACK_ICON
-}
-
-/** A number as the hub's unit wants it: `60%`, `21.5°C`, `3.2 kWh`. */
-export function numberText(value: number, unit: string, precision: number | null = null): string {
-  const digits = precision === null ? String(Number(value.toFixed(1))) : value.toFixed(precision)
-  if (unit === '') return digits
-  return unit.startsWith('%') || unit.startsWith('°') ? `${digits}${unit}` : `${digits} ${unit}`
 }
 
 function readingText(reading: ReadValueResult | null | undefined): string | null {
@@ -55,7 +51,7 @@ function secondaryNumber(tile: DeviceTile, bind: string): number | null {
 
 function stateText(data: LevelRowData, bind: string, unit: string | null): string | null {
   const { tile } = data
-  if (bind === 'tile.stateText') return tile.stateText.text
+  if (bind === STATE_TEXT_BIND) return tile.stateText.text
   if (bind === 'tile.value') return tile.value?.text ?? null
   if (bind.startsWith(SECONDARY_PREFIX)) {
     const value = secondaryNumber(tile, bind)
@@ -132,11 +128,6 @@ function buttonAction(spec: Extract<ActionSpec, { kind: 'button' }>, data: Level
   return command === undefined ? null : commandAction(key, command, spec)
 }
 
-function clampStep(value: number, min: number, max: number, step: number): number {
-  const stepped = Math.round((value - min) / step) * step + min
-  return Math.min(max, Math.max(min, Number(stepped.toFixed(4))))
-}
-
 function stepperOf(id: string, control: WidgetControl, data: LevelRowData, priority: number): StepperView | null {
   if (control.kind !== 'slider') return null
   const value = control.valueBind === undefined ? null : secondaryNumber(data.tile, control.valueBind)
@@ -148,8 +139,7 @@ function stepperOf(id: string, control: WidgetControl, data: LevelRowData, prior
     action: control.command.action,
     controlId: null,
     text: numberText(value, control.unit),
-    minusTo: value <= control.min ? null : clampStep(value - move, control.min, control.max, control.step),
-    plusTo: value >= control.max ? null : clampStep(value + move, control.min, control.max, control.step),
+    ...stepTargets({ value, min: control.min, max: control.max, step: control.step, move }),
     priority,
   }
 }
@@ -206,8 +196,8 @@ function wireStepper(
   }
 }
 
-/** The Row of one device: the parts a surface draws, from the parsed design and the live reads. */
-export function resolveRow(spec: RowSpec, data: LevelRowData, name: string | null = null): RowView {
+/** The buttons and the stepper the design itself names, in its order. */
+function designControls(spec: RowSpec, data: LevelRowData): UnitControls {
   const { tile } = data
   const actions: ActionView[] = []
   let stepper: StepperView | null = null
@@ -235,15 +225,31 @@ export function resolveRow(spec: RowSpec, data: LevelRowData, name: string | nul
       stepper = stepperOf(key, control, data, action.priority)
     }
   }
-  const value = spec.valueBind === null ? null : stateText(data, spec.valueBind, null)
+  return { actions, stepper }
+}
+
+/**
+ * The Row of one device: the parts a surface draws, from the parsed design and the live reads. `remoteLabel` names the
+ * remote button of a media player, `null` where this person may not open one.
+ */
+export function resolveRow(spec: RowSpec, data: LevelRowData, name: string | null = null, remoteLabel: string | null = null): RowView {
+  const { tile } = data
+  const design = designControls(spec, data)
+  const units = unitControls(tile, design, remoteLabel)
+  // With no known state the row says so and nothing else: a last level or a headline beside it would read as a state.
+  const unknown = units !== null && tile.state === 'unknown'
+  const value = spec.valueBind === null || unknown ? null : stateText(data, spec.valueBind, null)
+  const strip = unknown ? { ...spec, state: spec.state.filter((part) => part.bind === STATE_TEXT_BIND) } : spec
+  const { actions, stepper } = units ?? design
   return {
     iconKey: tile.icon,
     tone: tile.tone,
     lit: tile.state === 'on',
     name: name ?? data.design.name,
-    state: stateParts(spec, data),
+    state: stateParts(strip, data),
     value,
     actions,
     stepper,
+    fromUnits: units !== null,
   }
 }

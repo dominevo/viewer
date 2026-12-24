@@ -1,7 +1,7 @@
 // The camera Devices panel's Row drawn from fixtures (planning#1422), for screenshots: the same sign-in-free door as
 // the design gallery (a development run, or a web export built with EXPO_PUBLIC_DESIGN_GALLERY=1); any other build
 // redirects. `?width=<px>` pins the list's width; `?state=pending` draws the placeholders; `?set=phone` draws the
-// kinds a phone list meets, in Italian. It reaches no hub.
+// kinds a phone list meets and `?set=units` the rows made of the hub's units, both in Italian. It reaches no hub.
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { galleryOpenWithoutSignIn } from "../../src/gallery/gallery-exposure";
 import { DeviceRowsShotScreen } from "../../src/device-levels/fixtures/DeviceRowsShotScreen";
@@ -22,7 +22,7 @@ export default function DeviceRowsShotRoute() {
     <DeviceRowsShotScreen
       width={widthOf(params.width)}
       pending={params.state === "pending"}
-      set={params.set === "phone" ? "phone" : "rows"}
+      set={params.set === "phone" || params.set === "units" ? params.set : "rows"}
     />
   );
 }

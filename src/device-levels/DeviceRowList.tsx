@@ -14,6 +14,7 @@ import { RADIUS, SPACING } from '../theme/tokens.js'
 import { DeviceRow } from './DeviceRow.js'
 import { ListArmContext } from './row-arm-scope.js'
 import { listColumns, ROW_HEIGHT, ROW_HEIGHT_COMPACT, rowDensity } from './row-layout.js'
+import type { RemoteTarget } from './row-types.js'
 import type { LevelData } from './use-level-data.js'
 
 export const ROW_LIST_GAP = SPACING.md
@@ -39,13 +40,18 @@ export interface DeviceRowListProps {
    * (Edit, then Done) passes one, so the list comes back drawn instead of empty for the frame its width takes.
    */
   readonly widthMemory?: RowListWidthMemory
+  /**
+   * Opens a media player's remote over the list (planning#1539). Absent = this person may not open one: no row draws
+   * the button.
+   */
+  readonly onOpenRemote?: (target: RemoteTarget) => void
 }
 
 export interface RowListWidthMemory {
   current: number | null
 }
 
-export function DeviceRowList({ items, data, renderFallback, widthMemory }: DeviceRowListProps): React.JSX.Element {
+export function DeviceRowList({ items, data, renderFallback, widthMemory, onOpenRemote }: DeviceRowListProps): React.JSX.Element {
   const [width, setWidth] = useState<number | null>(() => widthMemory?.current ?? null)
   // A width of 0 is a list that is not laid out (its panel hidden while a detail is open in place), not a narrow
   // one: it is not a measure, and the list keeps the Row it had.
@@ -57,7 +63,9 @@ export function DeviceRowList({ items, data, renderFallback, widthMemory }: Devi
   }
   const arm = useArmedConfirm()
   const density = rowDensity(width)
-  const cell = width === null || listColumns(width) === 1 ? styles.full : { width: (width - ROW_LIST_GAP) / 2 }
+  const oneColumn = width === null || listColumns(width) === 1
+  const cellWidth = width === null ? 0 : oneColumn ? width : (width - ROW_LIST_GAP) / 2
+  const cell = oneColumn ? styles.full : { width: cellWidth }
   // Unmeasured, the list has not decided between the compact and the two-level Row: it draws neither, for the one
   // frame its width takes, rather than one and then the other.
   const drawn = density === null ? [] : items
@@ -84,6 +92,8 @@ export function DeviceRowList({ items, data, renderFallback, widthMemory }: Devi
                   customIcon={item.customIcon ?? null}
                   badges={item.badges}
                   compact={density === 'compact'}
+                  width={cellWidth}
+                  onOpenRemote={onOpenRemote}
                   openLabel={item.openLabel}
                   onOpen={item.onOpen}
                 />

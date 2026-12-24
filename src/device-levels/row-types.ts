@@ -33,6 +33,8 @@ export type ActionEffect =
   /** `value` is the hub's own operand of the control (a text, or -1 / 1 for a step it resolves); none = the caller's. */
   | { readonly kind: 'control'; readonly controlId: string; readonly value?: number | string }
   | { readonly kind: 'open' }
+  /** Opens the device's remote in place; the hub is sent nothing. */
+  | { readonly kind: 'remote' }
 
 export interface ActionView {
   readonly id: string
@@ -74,4 +76,12 @@ export interface RowView {
   readonly value: string | null
   readonly actions: readonly ActionView[]
   readonly stepper: StepperView | null
+  /** The controls are the tile's units (`row-units.ts`): fitted by {@link unitsRight}, the stepper first. */
+  readonly fromUnits: boolean
+}
+
+/** The device whose remote to open: the row's own, or the child it stands in for. */
+export interface RemoteTarget {
+  readonly deviceId: number
+  readonly name: string
 }

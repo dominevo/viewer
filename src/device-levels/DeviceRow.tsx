@@ -13,6 +13,9 @@
  * buttons the hub marks as never dropped come first; the stepper is kept when they leave it room (it takes two of
  * the three places), so a cover's three commands draw without their position stepper.
  *
+ * A row made of the tile's units (`row-units.ts`: a media player, a device whose state is not known) keeps what the
+ * tile must always offer and drops the rest a whole unit at a time, in both forms; its stepper leads.
+ *
  * An action that needs a confirmation arms on the first tap (the state text says "tap again", in the warning
  * colour) and runs on the second (`row-arm.ts`); one that needs an input, or runs locally, opens the device.
  */
@@ -27,13 +30,26 @@ import { TILE_FAILED_MS } from '../hero/tile-quick-action.js'
 import { hapticTap } from '../lib/haptics.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { RADIUS, SPACING, TYPOGRAPHY } from '../theme/tokens.js'
-import { ACTION_GAP, RowActions } from './RowActions.js'
+import { ACTION_GAP, COMPACT_ACTION, RowActions, STEPPER_MIN_WIDTH, WIDE_STEPPER_MIN_WIDTH } from './RowActions.js'
 import { armedActionOf, armKey, useListArm } from './row-arm-scope.js'
 import { RowMeasure, SEPARATOR } from './RowMeasure.js'
-import { compactRight, fitParts, layoutHead, ROW_HEIGHT, ROW_HEIGHT_COMPACT, showsLabels } from './row-layout.js'
+import {
+  COMPACT_STEPPER_SLOTS,
+  COMPACT_UNIT_SLOTS,
+  compactRight,
+  fitParts,
+  layoutHead,
+  NAME_MIN_WIDTH,
+  ROW_HEIGHT,
+  ROW_HEIGHT_COMPACT,
+  showsLabels,
+  unitsRight,
+  type CompactRight,
+} from './row-layout.js'
 import { tilePaint } from './row-paint.js'
 import { resolveRow } from './row-resolve.js'
-import type { ActionView, StatePart, StepperView } from './row-types.js'
+import type { ActionView, RemoteTarget, RowView, StatePart, StepperView } from './row-types.js'
+import { standInOf } from './stand-in.js'
 import type { LevelRow } from './use-level-data.js'
 import { useRowRunner } from './use-row-runner.js'
 
@@ -50,6 +66,27 @@ const COMPACT_GLYPH = 20
 const COMPACT_PADDING_V = 7
 const COMPACT_NAME_LINE = 19
 const COMPACT_STATE_LINE = 16
+/** What a row is wide before its text and its controls: the border, the padding, the icon tile and the gaps. */
+const COMPACT_CHROME = 2 * BORDER + 2 * SPACING.md + COMPACT_TILE + 2 * ROW_GAP
+const REGULAR_CHROME = 2 * BORDER + 2 * ROW_PADDING + ROW_TILE + ROW_GAP
+/** A stepper with its gap, beyond the slots it is counted for. */
+const COMPACT_STEPPER_EXTRA = STEPPER_MIN_WIDTH + ACTION_GAP - COMPACT_STEPPER_SLOTS * COMPACT_ACTION
+/** The least a two-level button is wide before a unit is dropped: its icon with room around it. */
+const REGULAR_ACTION_MIN = 32
+
+/**
+ * What a row made of the tile's units keeps in `width`. Compact: up to {@link COMPACT_UNIT_SLOTS}, and an optional unit
+ * only while the name keeps {@link NAME_MIN_WIDTH}. Regular: what fits the line under the name.
+ */
+function fitUnits(view: RowView, compact: boolean, width: number): CompactRight {
+  if (!compact) {
+    const line = width - REGULAR_CHROME + ACTION_GAP
+    return unitsRight(view, line, { action: REGULAR_ACTION_MIN + ACTION_GAP, stepper: WIDE_STEPPER_MIN_WIDTH + ACTION_GAP })
+  }
+  const room = width - COMPACT_CHROME - NAME_MIN_WIDTH - (view.stepper === null ? 0 : COMPACT_STEPPER_EXTRA)
+  const slots = Math.min(COMPACT_UNIT_SLOTS, Math.floor(room / COMPACT_ACTION))
+  return unitsRight(view, slots, { action: 1, stepper: COMPACT_STEPPER_SLOTS })
+}
 
 export interface DeviceRowProps {
   readonly deviceId: number
@@ -63,6 +100,10 @@ export interface DeviceRowProps {
   readonly badges?: readonly string[]
   /** One line (a list of one column) rather than two levels. */
   readonly compact?: boolean
+  /** What the row is wide, as its list measured it. */
+  readonly width: number
+  /** Opens a media player's remote in place; absent = no remote button. */
+  readonly onOpenRemote?: (target: RemoteTarget) => void
   readonly openLabel: string
   readonly onOpen: () => void
 }
@@ -95,12 +136,14 @@ export const DeviceRow = memo(function DeviceRow({
   customIcon = null,
   badges = [],
   compact = false,
+  width,
+  onOpenRemote,
   openLabel,
   onOpen,
 }: DeviceRowProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
-  const view = resolveRow(row.spec, row.data, name)
+  const view = resolveRow(row.spec, row.data, name, onOpenRemote === undefined ? null : t('v2.accessories.remote'))
   const offline = isDeviceOffline(online)
   const arm = useListArm()
   const runner = useRowRunner(deviceId, row.data.tile)
@@ -115,8 +158,9 @@ export const DeviceRow = memo(function DeviceRow({
     [],
   )
 
-  const kept = compact ? compactRight(view) : null
+  const kept = view.fromUnits ? fitUnits(view, compact, width) : compact ? compactRight(view) : null
   const drawnActions = kept === null ? view.actions : view.actions.filter((_, i) => kept.actions[i] === true)
+  const drawnStepper = kept === null || kept.stepper ? view.stepper : null
   // "Tap again" is said only beside the button it speaks of: a row narrowed to compact may no longer draw it.
   const listArmed = armedActionOf(arm, deviceId)
   const armedAction = drawnActions.some((a) => a.id === listArmed) ? listArmed : null
@@ -140,9 +184,13 @@ export const DeviceRow = memo(function DeviceRow({
         ? { stateBelow: true, shown: fitParts(partWidths, column) }
         : layoutHead({ available: column, nameWidth: widths['name'] ?? 0, parts: partWidths, gap: HEAD_GAP })
   const measureColumn = (e: LayoutChangeEvent): void => setColumn(Math.floor(e.nativeEvent.layout.width))
-  const naturals = view.actions.map((a) => widths[`action-${a.id}`] ?? 0)
-  const slots = view.actions.length + (view.stepper === null ? 0 : 1)
-  const labels = column === null ? true : showsLabels(column, naturals, ACTION_GAP, slots)
+  const naturals = drawnActions.map((a) => widths[`action-${a.id}`] ?? 0)
+  const slots = drawnActions.length + (drawnStepper === null ? 0 : 1)
+  // A stepper that keeps its own least width leaves the buttons less than an equal share.
+  const besideStepper = view.fromUnits && drawnStepper !== null ? WIDE_STEPPER_MIN_WIDTH + ACTION_GAP : 0
+  const labels =
+    column === null ||
+    (showsLabels(column, naturals, ACTION_GAP, slots) && showsLabels(column - besideStepper, naturals, ACTION_GAP, besideStepper > 0 ? naturals.length : slots))
 
   const open = (): void => {
     hapticTap()
@@ -151,6 +199,10 @@ export const DeviceRow = memo(function DeviceRow({
   const press = (action: ActionView): void => {
     if (action.effect.kind === 'open') {
       onOpen()
+      return
+    }
+    if (action.effect.kind === 'remote') {
+      onOpenRemote?.({ deviceId: standInOf(deviceId, row.data.tile)?.device ?? deviceId, name: view.name })
       return
     }
     const { effect } = action
@@ -211,7 +263,7 @@ export const DeviceRow = memo(function DeviceRow({
     <RowMeasure deviceId={deviceId} name={view.name} parts={parts.map((p) => p.text)} strong={strong} actions={view.actions} onMeasure={measure} />
   )
 
-  if (kept !== null) {
+  if (compact) {
     return (
       <View style={[styles.cardCompact, cardColors]} testID={`device-row-${deviceId}`}>
         {tile}
@@ -230,7 +282,7 @@ export const DeviceRow = memo(function DeviceRow({
           deviceId={deviceId}
           name={view.name}
           actions={drawnActions}
-          stepper={kept.stepper ? view.stepper : null}
+          stepper={drawnStepper}
           labels={false}
           compact
           disabled={offline}
@@ -260,8 +312,9 @@ export const DeviceRow = memo(function DeviceRow({
         <RowActions
           deviceId={deviceId}
           name={view.name}
-          actions={view.actions}
-          stepper={view.stepper}
+          actions={drawnActions}
+          stepper={drawnStepper}
+          stepperFirst={view.fromUnits}
           labels={labels}
           disabled={offline}
           pending={runner.pending}
