@@ -119,7 +119,7 @@ extension LevelParts {
         let draw = interpreter.resolve(node, item: nil)
         // A controls node with nothing left to draw (an unread slider was its only control) is not an extra.
         if case .controls(let drawn, _, _, _) = draw, drawn.isEmpty { return nil }
-        return (draw, node.meta, stepperAction(draw, node.meta), stepperValue(draw))
+        return (draw, node.meta, stepperAction(draw, node.meta, tile), stepperValue(draw))
       },
       groups: (tree?.childNodes ?? []).compactMap { group($0, device, interpreter) }.sorted { ($0.meta.priority ?? 0) < ($1.meta.priority ?? 0) })
   }
@@ -159,19 +159,36 @@ extension LevelParts {
   /// intent, or opens the device (`LevelData.primaryCommand`); a tile with none draws no button. Any other button reads its
   /// command from `commands.<id>`; one the data has no command for stays inert.
   private static func actions(_ tree: WidgetNode, _ device: LevelDevice, _ interpreter: WidgetInterpreter, stepper: Bool) -> [LevelAction] {
-    tree.tagged.compactMap { node, meta in
-      if stepper, case .controls = node { return stepperAction(interpreter.resolve(node, item: nil), meta) }
-      guard case .button(_, let bind, let child) = node else { return nil }
+    let tile = device.tile
+    return tree.tagged.flatMap { node, meta -> [LevelAction] in
+      if stepper, case .controls = node { return stepperAction(interpreter.resolve(node, item: nil), meta, tile).map { [$0] } ?? [] }
+      guard case .button(_, let bind, let child) = node else { return [] }
       let face = interpreter.resolve(child, item: nil)
       let parts = face.faceParts
       if bind == "tile.primary" {
-        guard let run = LevelData.primaryCommand(device.tile, slot: device.slot) else { return nil }
-        return LevelAction(meta: meta, action: run.action, command: run.command, icon: parts.icon, label: parts.label, primary: true)
+        guard let run = LevelData.primaryCommand(tile, slot: device.slot) else { return pair(tile, meta, slot: device.slot) }
+        return [LevelAction(meta: meta, action: run.action, command: run.command, icon: parts.icon, label: parts.label, primary: true)]
       }
-      guard case .button(let action, let command, _) = interpreter.resolve(node, item: nil) else { return nil }
-      return LevelAction(
-        meta: meta, action: action, command: command, icon: parts.icon, label: parts.label,
-        primary: isPrimary(command, of: device.tile))
+      guard case .button(let action, let command, _) = interpreter.resolve(node, item: nil) else { return [] }
+      return [
+        LevelAction(
+          meta: meta, action: action, command: command, icon: parts.icon,
+          label: parts.label ?? tile.rowLabel(command?.action, .action), primary: isPrimary(command, of: tile))
+      ]
+    }
+  }
+
+  /// Both directions of a tile whose state is not known (planning#1465), where its one primary button would be: two buttons,
+  /// neither the primary (so neither is filled), each with the hub's label and the glyph of its action, and each run as a
+  /// primary would be, its confirmation kept. A tile with no pair draws none, as before.
+  private static func pair(_ tile: WatchTile, _ meta: WidgetNodeMeta, slot: String?) -> [LevelAction] {
+    guard tile.primary == nil else { return [] }
+    return tile.pair.compactMap { direction in
+      LevelData.command(direction, tile, slot: slot).map { run in
+        LevelAction(
+          meta: meta, action: run.action, command: run.command,
+          icon: .icon(key: LevelActionIcons.key(direction.id), size: .xs, ink: .foreground), label: direction.label)
+      }
     }
   }
 
@@ -191,16 +208,17 @@ extension LevelParts {
 
   /// The `-` and `+` of a slider (the controls node of an S or Row tree), as one action. Any other control kind has no place in a
   /// cell of one line of buttons.
-  private static func stepperAction(_ draw: WidgetDraw, _ meta: WidgetNodeMeta) -> LevelAction? {
+  private static func stepperAction(_ draw: WidgetDraw, _ meta: WidgetNodeMeta, _ tile: WatchTile) -> LevelAction? {
     guard case .controls(let drawn, _, _, _) = draw else { return nil }
     for case .stepper(let minus, _, let plus) in drawn {
-      func action(_ button: DrawControlButton) -> LevelAction {
+      // The two are icons alone: what a screen reader says is the hub's own word for each (`rowActions`), when it sent one.
+      func action(_ button: DrawControlButton, _ part: WatchTileRowLabel.Part) -> LevelAction {
         LevelAction(
           meta: meta, action: .deviceRun, command: button.command, icon: button.icon.map { .icon(key: $0, size: .xs, ink: .foreground) },
-          label: nil)
+          label: button.label ?? tile.rowLabel(button.command?.action, part))
       }
-      var first = action(minus)
-      first.companion = [action(plus)]
+      var first = action(minus, .minus)
+      first.companion = [action(plus, .plus)]
       return first
     }
     return nil

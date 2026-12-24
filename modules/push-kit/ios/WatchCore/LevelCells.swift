@@ -15,7 +15,7 @@ enum LevelRowCell {
   static let buttonWidth = 28.0
 
   /// Two levels: the icon tile beside the name on up to two lines, then the state with the actions at its right, icon only.
-  /// The foot is pinned to the bottom padding when it has a button; a cell with none keeps its state under the name.
+  /// The foot is pinned to the bottom padding, with or without a button: the state sits at the same place in every row.
   static func draw(
     _ device: LevelDevice, _ parts: LevelParts, room: Double, height: Double?, look: LevelLook, _ metrics: LevelMetrics
   ) -> WidgetDraw {
@@ -28,8 +28,8 @@ enum LevelRowCell {
     let reserve = parts.actions.isEmpty ? 0 : min(LevelFit.textWidth(parts.stateText, points: WidgetScaleMetrics.text(.label)), room / 3) + gap
     let actions = LevelActions.icons(parts.actions, room: room - reserve, width: buttonWidth, metrics, lit: look.fill)
     let left = actions.buttons.isEmpty ? room : room - actions.width - gap
-    let foot = LevelDraw.row([state(parts, room: left)] + actions.buttons, space: LevelInterpreter.gap)
-    return LevelDraw.cell(actions.buttons.isEmpty ? [head, foot] : [head, .spacer, foot], metrics)
+    let foot = LevelDraw.row([state(parts, room: left, height: metrics.buttonHeight)] + actions.buttons, space: LevelInterpreter.gap)
+    return LevelDraw.cell([head, .spacer, foot], metrics)
   }
 
   /// Two lines for the name where the slot is tall enough for them above the foot; one in a slot that is not (the compact
@@ -42,9 +42,11 @@ enum LevelRowCell {
   }
 
   /// The state line in `room` points: what fits of "state · value · reading", and the whole of it for a screen reader.
-  private static func state(_ parts: LevelParts, room: Double) -> WidgetDraw {
+  /// It is as tall as a button whether or not the row has one, so the state is at the same height in every row.
+  private static func state(_ parts: LevelParts, room: Double, height: Double) -> WidgetDraw {
     var box = DrawBox()
     box.grow = true
+    box.height = height
     box.accessibility = LevelDraw.spoken(parts)
     return .stack(axis: .row, space: .none, align: .center, box: box, children: [LevelDraw.text(subtitle(parts, room: room), .label, .regular, .muted)])
   }
@@ -81,8 +83,10 @@ enum LevelTapCell {
     let cell = WidgetDraw.stack(
       axis: .column, space: .xs, align: .center, box: box,
       children: [LevelDraw.tile(parts, side: tileSide, size: .xs, look: look), LevelDraw.name(device, size: .label)])
-    guard let run = LevelData.primaryCommand(device.tile, slot: device.slot) else { return cell }
-    return .button(run.action, run.command, cell)
+    if let run = LevelData.primaryCommand(device.tile, slot: device.slot) { return .button(run.action, run.command, cell) }
+    // An unknown state offers two directions and the cell is one target: it opens the device, where both are (planning#1465).
+    guard device.tile.primary == nil, !device.tile.pair.isEmpty, !device.tile.primaryGated, case .device(let id) = device.tile.ref else { return cell }
+    return .button(.deviceOpen, WidgetCommand(ref: .device(id), action: LevelData.openAction, slot: device.slot, choiceFrom: device.tile.choiceFrom), cell)
   }
 }
 

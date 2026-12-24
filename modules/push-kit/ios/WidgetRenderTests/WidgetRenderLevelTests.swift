@@ -132,10 +132,17 @@ func namedDevices(drawn: Bool) throws -> [LevelDevice] {
     try levelDevice("plug", label: "Bedroom floor lamp left"),
     try levelDevice("cover", label: "Garage door", tile: state("closed", "Closed", tone: "muted", primary: ("open", "Open"))),
     try levelDevice("climate", label: "Hallway thermostat", tile: tone("warning")),
-    // The hub sends an unknown tile with no primary; the drawing kept the button.
+    // The hub sends an unknown tile with no primary and both directions as a pair (planning#1465); the drawing kept one button.
     try levelDevice("plug", label: "Laundry room plug") { tile in
       state("unknown", "Unknown", tone: "muted", primary: nil)(&tile)
-      if !drawn { tile["primary"] = NSNull() }
+      guard !drawn else { return }
+      tile["primary"] = NSNull()
+      tile["pair"] = [("turnOn", "Turn on"), ("turnOff", "Turn off")].map { id, label in
+        [
+          "id": id, "label": ["key": "vocab:test.\(label)", "params": [String: Any](), "text": label] as [String: Any], "confirm": NSNull(),
+          "needsInput": false, "local": false,
+        ] as [String: Any]
+      }
     },
   ]
 }

@@ -58,7 +58,13 @@ enum LevelData {
   /// an input the widget cannot carry, or runs on the client. nil when the tile has no primary or the model gates it (a
   /// read-only tile draws no button, it is not broken).
   static func primaryCommand(_ tile: WatchTile, slot: String?) -> (action: WidgetAction, command: WidgetCommand)? {
-    guard let primary = tile.primary, !tile.primaryGated, case .device(let id) = tile.ref else { return nil }
+    tile.primary.flatMap { command($0, tile, slot: slot) }
+  }
+
+  /// The same for any one action of the tile: its primary, or one direction of an unknown state's pair (planning#1465). The
+  /// confirmation, the input and the client-side run are the action's own, so a direction that asks first still asks.
+  static func command(_ primary: WatchTileAction, _ tile: WatchTile, slot: String?) -> (action: WidgetAction, command: WidgetCommand)? {
+    guard !tile.primaryGated, case .device(let id) = tile.ref else { return nil }
     if primary.confirm != nil || primary.needsInput || primary.local {
       let confirm = primary.confirm.flatMap(confirmWord)
       return (.deviceOpen, WidgetCommand(ref: .device(id), action: openAction, slot: slot, confirm: confirm, choiceFrom: tile.choiceFrom))

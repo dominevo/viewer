@@ -175,6 +175,16 @@ public struct WatchTile: Equatable, Identifiable {
   /// The hub's `lit` (planning#1422): the tile is drawn with a solid icon tile and a solid primary button in `tone`. nil from
   /// a hub that does not say: a surface then keeps the tone as an ink and fills nothing.
   public let lit: Bool?
+  /// Both directions of a device whose state is not known (planning#1465): `primary` is nil meanwhile, and a surface draws the
+  /// two with neither selected. Empty from a hub that does not say, and for every known state.
+  public let pair: [WatchTileAction]
+  /// What the hub calls the buttons of the tile's row (`rowActions`), for a button a surface draws as an icon alone.
+  public let rowLabels: [WatchTileRowLabel]
+
+  /// The hub's words for the button that runs `action` (a tile action word) as `part`; nil when the hub named none.
+  public func rowLabel(_ action: String?, _ part: WatchTileRowLabel.Part) -> String? {
+    rowLabels.first { $0.action == action && $0.part == part }?.label
+  }
 
   /// The additional actions the row offers, read only from `secondary`: one per mode other than the current one, and a
   /// Stop for a position that can stop, and one opener per continuous secondary when `canOpenDetail` (the surface has a
@@ -249,9 +259,13 @@ public struct WatchTile: Equatable, Identifiable {
     ref: Ref, authority: Int, kind: String, name: String, stateText: String, value: String?, tone: WatchTileTone,
     guarded: Bool, primary: WatchTileAction?, primaryGated: Bool, secondary: [WatchTileSecondary] = [], talk: Bool = false, remote: Bool = false,
     icon: String? = nil, activity: WatchTileActivity? = nil, state: String = "", animation: WatchTileAnimation = .none,
-    choiceFrom: Int? = nil, oscillation: WatchTileOscillation? = nil, lit: Bool? = nil
+    choiceFrom: Int? = nil, oscillation: WatchTileOscillation? = nil, lit: Bool? = nil,
+    pair: [WatchTileAction] = [], rowLabels: [WatchTileRowLabel] = []
   ) {
     self.lit = lit
+    // Fewer than two directions is no pair (the hub's own rule).
+    self.pair = pair.count >= 2 ? pair : []
+    self.rowLabels = rowLabels
     self.oscillation = oscillation
     self.choiceFrom = choiceFrom
     self.activity = activity
@@ -271,6 +285,21 @@ public struct WatchTile: Equatable, Identifiable {
     self.guarded = guarded
     self.primary = primary
     self.primaryGated = primaryGated
+  }
+}
+
+/// The hub's words for one button of a tile's row: the tile action it runs, and which button of the unit it is (a stepper has a
+/// `minus` and a `plus` on one action).
+public struct WatchTileRowLabel: Equatable {
+  public enum Part: Equatable { case action, minus, plus }
+  public let action: String
+  public let part: Part
+  public let label: String
+
+  public init(action: String, part: Part, label: String) {
+    self.action = action
+    self.part = part
+    self.label = label
   }
 }
 
@@ -636,7 +665,35 @@ public enum WatchTilesWire {
       secondary: (raw["secondary"] as? [Any] ?? []).compactMap(decodeSecondary), talk: raw["talk"] as? Bool ?? false, remote: raw["remote"] as? Bool ?? false,
       icon: raw["icon"] as? String, activity: WatchTileActivity.decode(raw["activity"]), state: raw["state"] as? String ?? "",
       animation: WatchTileAnimation.decode(raw["animation"]), choiceFrom: int(raw["choiceFrom"]).flatMap { $0 >= 0 ? $0 : nil },
-      oscillation: WatchTileOscillation.decode(raw["oscillation"]), lit: raw["lit"] as? Bool)
+      oscillation: WatchTileOscillation.decode(raw["oscillation"]), lit: raw["lit"] as? Bool,
+      pair: (raw["pair"] as? [Any] ?? []).compactMap(action), rowLabels: rowLabels(raw["rowActions"]))
+  }
+
+  /// The labels of `rowActions`, flat: every part that runs a tile action (`via: run`) with the words the hub gives its button,
+  /// a stepper's `minus` and `plus` apart. A part that runs a named control carries no tile action word and is left out.
+  static func rowLabels(_ value: Any?) -> [WatchTileRowLabel] {
+    func run(_ raw: Any?) -> String? {
+      guard let command = (raw as? [String: Any])?["command"] as? [String: Any], command["via"] as? String == "run" else { return nil }
+      return command["action"] as? String
+    }
+    func plain(_ raw: Any?) -> [WatchTileRowLabel] {
+      guard let action = run(raw), let label = text((raw as? [String: Any])?["label"]) else { return [] }
+      return [WatchTileRowLabel(action: action, part: .action, label: label)]
+    }
+    let parts = (value as? [Any] ?? []).flatMap { ($0 as? [String: Any])?["parts"] as? [Any] ?? [] }
+    return parts.flatMap { entry -> [WatchTileRowLabel] in
+      guard let part = entry as? [String: Any] else { return [] }
+      switch part["type"] as? String {
+      case "action": return plain(part)
+      case "toggle": return plain(part["turnOn"]) + plain(part["turnOff"])
+      case "stepper":
+        guard let action = run(part) else { return [] }
+        return [("minus", WatchTileRowLabel.Part.minus), ("plus", .plus)].compactMap { key, which in
+          text((part[key] as? [String: Any])?["label"]).map { WatchTileRowLabel(action: action, part: which, label: $0) }
+        }
+      default: return []
+      }
+    }
   }
 
   /// A request that did not reach a verdict on the camera is `unavailable`; a 401 is the credential's.
