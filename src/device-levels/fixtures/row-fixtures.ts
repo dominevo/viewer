@@ -234,6 +234,8 @@ export interface LevelsClientOptions {
   readonly designsHang?: boolean;
   /** The first N getDeviceDesigns calls reject, then it answers (a hub that comes back). */
   readonly designsRejectFirst?: number;
+  /** What one getDeviceDesigns call does, by its input: answer (default), reject, or never answer. */
+  readonly designsFor?: (input: unknown) => "ok" | "reject" | "hang";
   /** A getTiles call for these ids rejects. */
   readonly tilesRejectFor?: (ids: readonly number[]) => boolean;
   /** What readValues does: answer (default), never answer, or reject. */
@@ -276,7 +278,9 @@ export function levelsClient(options: LevelsClientOptions = {}): { readonly clie
           const ids = idsOf(input);
           calls.designs.push(ids);
           calls.designInputs.push(input);
-          if (options.designsHang === true) return new Promise(() => undefined);
+          const fate = options.designsFor?.(input) ?? "ok";
+          if (options.designsHang === true || fate === "hang") return new Promise(() => undefined);
+          if (fate === "reject") throw new Error("hub down");
           if (options.designsReject === true || calls.designs.length <= (options.designsRejectFirst ?? 0)) throw new Error("hub down");
           return {
             designs: ids.flatMap((id) => {

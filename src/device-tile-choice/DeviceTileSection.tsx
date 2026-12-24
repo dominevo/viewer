@@ -3,7 +3,7 @@
  * operator may choose for it: the main value, the main control and the other controls. Drawn only for a device the hub
  * offers a choice for; the host decides that from `useTileChoice` and hands the answer in.
  */
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { TILE_SECONDARY_MAX, type TileChoiceOptions } from '@dominevo/types/client'
@@ -40,8 +40,21 @@ export function DeviceTileSection({ deviceId, deviceName, options }: DeviceTileS
   const { t } = useTranslation()
   const { colors } = useTheme()
   const tile = useTilePreview(deviceId)
-  const { save, saving, failed } = useSaveTileChoice(deviceId)
+  const { save, saving } = useSaveTileChoice(deviceId)
   const [open, setOpen] = useState<TileChoiceRowId | null>(null)
+  // The row whose last pick the hub did not take. A sheet that opens starts clean.
+  const [failedRow, setFailedRow] = useState<TileChoiceRowId | null>(null)
+  // Counts every sheet opened or closed: a save that finishes closes only the sheet it was started from.
+  const sheetTurn = useRef(0)
+  const openSheet = (row: TileChoiceRowId): void => {
+    sheetTurn.current += 1
+    setFailedRow(null)
+    setOpen(row)
+  }
+  const closeSheet = (): void => {
+    sheetTurn.current += 1
+    setOpen(null)
+  }
   const rows = tileChoiceRows(options)
   const summaryText = (summary: RowSummary): string => {
     if (summary.kind === 'automatic') return t('v2.deviceTile.automatic')
@@ -52,11 +65,14 @@ export function DeviceTileSection({ deviceId, deviceName, options }: DeviceTileS
   const pick = (row: TileChoiceRowId, key: string | null): void => {
     const patch = patchFor(options, row, key)
     if (patch === null) {
-      if (row !== 'others') setOpen(null)
+      if (row !== 'others') closeSheet()
       return
     }
-    void save(patch).then((saved) => {
-      if (saved && row !== 'others') setOpen(null)
+    const turn = sheetTurn.current
+    void save(patch).then((outcome) => {
+      // `unknown` takes the whole section away (the choice is not known); `busy` and `dropped` sent or kept nothing.
+      if (outcome === 'refused') setFailedRow(row)
+      if (outcome === 'saved' && row !== 'others' && sheetTurn.current === turn) closeSheet()
     })
   }
   const noteStyle = [styles.note, { color: colors.foregroundSubtle }]
@@ -64,7 +80,7 @@ export function DeviceTileSection({ deviceId, deviceName, options }: DeviceTileS
     <ScrollView style={styles.fill} contentContainerStyle={styles.content} testID="device-tile-section">
       <View style={styles.block}>
         <SectionLabel inset>{t('v2.deviceTile.previewTitle')}</SectionLabel>
-        <TilePreview tile={tile} name={deviceName} others={shownOthers(options)} />
+        <TilePreview read={tile} name={deviceName} others={shownOthers(options)} />
         <Text style={noteStyle}>{t('v2.deviceTile.previewNote')}</Text>
       </View>
       <View style={styles.block}>
@@ -75,20 +91,20 @@ export function DeviceTileSection({ deviceId, deviceName, options }: DeviceTileS
               label={t(LABEL_KEYS[row.id])}
               description={t(DESCRIPTION_KEYS[row.id], { max: TILE_SECONDARY_MAX })}
               value={summaryText(row.summary)}
-              onPress={() => setOpen(row.id)}
+              onPress={() => openSheet(row.id)}
               last={index === rows.length - 1}
               testID={`tile-choice-row-${row.id}`}
             />
           ))}
         </Section>
         <Text style={noteStyle}>{t('v2.deviceTile.note')}</Text>
-        {failed && open === null ? (
+        {failedRow !== null && open === null ? (
           <Text style={[styles.note, { color: colors.danger }]} accessibilityRole="alert" testID="tile-choice-failed">
             {t('v2.deviceTile.saveFailed')}
           </Text>
         ) : null}
       </View>
-      <TileChoiceSheet row={open} options={options} saving={saving} failed={failed} onPick={pick} onClose={() => setOpen(null)} />
+      <TileChoiceSheet row={open} options={options} saving={saving} failed={failedRow !== null && failedRow === open} onPick={pick} onClose={closeSheet} />
     </ScrollView>
   )
 }

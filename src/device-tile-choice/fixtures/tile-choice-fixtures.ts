@@ -67,6 +67,18 @@ export interface TileChoiceHubOptions {
   readonly hangs?: boolean
   /** `setTileChoice` throws. */
   readonly saveFails?: boolean
+  /** `setTileChoice` applies the patch, then throws: the answer was lost on the way back. */
+  readonly saveLosesAnswer?: boolean
+  /** `setTileChoice` answers only when `releaseSaves()` is called. */
+  readonly saveWaits?: boolean
+  /** `getTiles` throws. */
+  readonly tilesFail?: boolean
+}
+
+/** What a spec may flip while the hub is in use. */
+export interface TileChoiceHubSwitches {
+  /** From now on `getTileChoice` throws. */
+  readsFail: boolean
 }
 
 export interface TileChoiceHubCalls {
@@ -80,6 +92,9 @@ export interface TileChoiceHubCalls {
 export interface TileChoiceHub {
   readonly client: Record<string, unknown>
   readonly calls: TileChoiceHubCalls
+  readonly switches: TileChoiceHubSwitches
+  /** Lets every waiting `setTileChoice` answer (with `saveWaits`). */
+  readonly releaseSaves: () => void
 }
 
 interface TilesAnswer {
@@ -94,6 +109,8 @@ const isPatchInput =(input: unknown): input is { readonly choice: TileChoicePatc
 export function tileChoiceHub(hubOptions: TileChoiceHubOptions = {}): TileChoiceHub {
   const calls: TileChoiceHubCalls = { reads: [], writes: [], patches: [], tileReads: [] }
   let held: TileChoiceOptions | null = hubOptions.options === undefined ? fanOptions() : hubOptions.options
+  const switches: TileChoiceHubSwitches = { readsFail: false }
+  const waiting: (() => void)[] = []
   const client = {
     deviceTiles: {
       getTileChoice: {
@@ -101,6 +118,7 @@ export function tileChoiceHub(hubOptions: TileChoiceHubOptions = {}): TileChoice
           calls.reads.push(input)
           if (hubOptions.raw !== undefined) return Promise.resolve(hubOptions.raw)
           if (hubOptions.hangs === true) return new Promise(() => undefined)
+          if (switches.readsFail) return Promise.reject(new Error('hub down'))
           if (hubOptions.missing === true) return Promise.reject(new Error('No procedure found on path "deviceTiles.getTileChoice"'))
           return Promise.resolve(held)
         },
@@ -111,16 +129,23 @@ export function tileChoiceHub(hubOptions: TileChoiceHubOptions = {}): TileChoice
           if (hubOptions.saveFails === true || held === null || !isPatchInput(input)) return Promise.reject(new Error('refused'))
           calls.patches.push(input.choice)
           held = { ...held, stored: applied(held.stored, input.choice) }
-          return Promise.resolve(held)
+          if (hubOptions.saveLosesAnswer === true) return Promise.reject(new Error('socket hang up'))
+          const answer = held
+          if (hubOptions.saveWaits === true) return new Promise((resolve) => waiting.push(() => resolve(answer)))
+          return Promise.resolve(answer)
         },
       },
       getTiles: {
         query: (input: unknown): Promise<TilesAnswer> => {
           calls.tileReads.push(input)
+          if (hubOptions.tilesFail === true) return Promise.reject(new Error('hub down'))
           return Promise.resolve({ unchanged: false, tiles: [FAN_TILE], revision: 'r' })
         },
       },
     },
   }
-  return { client, calls }
+  const releaseSaves = (): void => {
+    for (const release of waiting.splice(0)) release()
+  }
+  return { client, calls, switches, releaseSaves }
 }

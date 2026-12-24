@@ -8,7 +8,7 @@
  * for a device survives a change of the id list, so only a newly added device waits. A reading still pending or
  * failed is `null` in `LevelRowData.values` (unknown), never an empty map (no readings).
  */
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { WIDGET_RENDERER_VERSION, type DeviceTile } from '@dominevo/types/client'
@@ -113,10 +113,15 @@ function refetchIn(partial: boolean | undefined, failed: boolean): number {
   return partial === true || failed ? FAILED_REFETCH_MS : RECONCILE_MS
 }
 
-function useDesigns(
-  ids: readonly number[],
-  standIns: ReadonlyMap<number, StandIn>,
-): { readonly held: ReadonlyMap<number, DesignSlot> | undefined; readonly failed: boolean } {
+interface DesignsHeld {
+  readonly held: ReadonlyMap<number, DesignSlot> | undefined
+  /** The read failed and nothing is held at all. */
+  readonly failed: boolean
+  /** The last read failed outright; what is held is what an earlier one answered. */
+  readonly errored: boolean
+}
+
+function useDesigns(ids: readonly number[], standIns: ReadonlyMap<number, StandIn>): DesignsHeld {
   const { client, connected } = useLevelClient()
   const { i18n } = useTranslation()
   const locale = heroLocale(i18n.language)
@@ -155,11 +160,18 @@ function useDesigns(
       return mergeDesigns(previous, chunks, answers)
     },
   })
-  const held = query.data?.byId
+  // The key changes when a stand-in appears or moves. A read that then fails outright has no data under the new key:
+  // the last answer stays held, so the rows it covered keep their design (each slot says which device it was read for).
+  const [last, setLast] = useState<ReadonlyMap<number, DesignSlot> | undefined>(undefined)
+  const answered = query.data?.byId
+  useEffect(() => {
+    if (answered !== undefined) setLast(answered)
+  }, [answered])
+  const held = answered ?? last
   useEffect(() => {
     heldRef.current = held
   }, [held])
-  return { held, failed: query.isError && query.data === undefined }
+  return { held, failed: query.isError && held === undefined, errored: query.isError }
 }
 
 function useTiles(ids: readonly number[]): { readonly held: ReadonlyMap<number, DeviceTile> | undefined; readonly failed: boolean } {
@@ -320,9 +332,9 @@ export function useLevelData(deviceIds: readonly number[]): LevelData {
       // No connection means no answer is coming: the present row, not a placeholder that never goes.
       if (!connected || designs.failed) return 'legacy'
       const slot = designs.held?.get(deviceId)
-      if (slot === undefined) return 'pending'
-      // The tile names another device than the design was read for: its own design is being read.
-      if (slot.device !== designDeviceOf(deviceId, standIns)) return 'pending'
+      // Not read yet, or read for another device than the tile now names: its own design is being read. When that
+      // read failed there is nothing to wait for: the present row, never another device's design.
+      if (slot === undefined || slot.device !== designDeviceOf(deviceId, standIns)) return designs.errored ? 'legacy' : 'pending'
       if (slot.entry === null || !specs.has(deviceId)) return 'legacy'
       const tile = tiles.held?.get(deviceId)
       // Commands stay available when the state is unknown (planning#1465): the present row keeps them.

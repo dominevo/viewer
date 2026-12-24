@@ -35,7 +35,7 @@ export interface TileChoiceSheetProps {
   readonly options: TileChoiceOptions
   /** A pick is being sent: the options wait. */
   readonly saving: boolean
-  /** The last pick was refused. */
+  /** The last pick of THIS row was not taken by the hub. */
   readonly failed: boolean
   readonly onPick: (row: TileChoiceRowId, key: string | null) => void
   readonly onClose: () => void

@@ -10,6 +10,7 @@
  * bumped in each handler could. Derived from the SESSION token, which a silent
  * renewal (D812) leaves alone: same session.
  */
+import { TILE_CHOICE_ROOT } from '../device-tile-choice/tile-choice-keys.js'
 
 /** FNV-1a offset bases for the two halves of {@link sessionDiscriminator}. */
 const FNV_OFFSET_A = 0x811c9dc5
@@ -47,12 +48,14 @@ export function sessionIdentity(serverUrl: string | null, token: string | null):
  * session. Reset when the session changes, or the next user is served the
  * previous user's answer as if the hub had given it to him: `['v2','nc']`
  * feeds the notification editors' save gate and ownership filter (his own
- * targets), `['v2','users']` is the admin-only user list, and
+ * targets), `['v2','users']` is the admin-only user list,
  * `['v2','lock-calendar','hub-calendars']` is the hub's calendars, read only
- * by a person who holds `calendars.view`.
+ * by a person who holds `calendars.view`, and the tile choice root is what an
+ * administrator may choose for a device's tile.
  */
 export const PER_SESSION_QUERY_PREFIXES: readonly (readonly string[])[] = [
   ['v2', 'nc'],
   ['v2', 'users'],
   ['v2', 'lock-calendar', 'hub-calendars'],
+  TILE_CHOICE_ROOT,
 ]
