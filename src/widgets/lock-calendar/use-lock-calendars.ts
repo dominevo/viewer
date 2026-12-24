@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { useConnection } from '../../connection/ConnectionProvider.js'
 import { capQuery } from '../../data/cap-query.js'
+import { useHasFeature, useMe } from '../../data/use-me.js'
 import { log } from '../../lib/logger.js'
 import { NOTHING, parseSelection, serializeSelection, type LockCalendarSelection } from './lock-calendar-model.js'
 
@@ -22,12 +23,47 @@ export interface ListedCalendar {
 
 const CALENDARS_STALE_MS = 30_000
 
-/** The hub's calendars that are on. An unanswered hub is an error (the picker says so), never an empty list. */
-export function useHubCalendars(): UseQueryResult<readonly ListedCalendar[]> {
+/** Listed in `PER_SESSION_QUERY_PREFIXES`: the answer belongs to one person, and the next sign-in resets it. */
+export const HUB_CALENDARS_QUERY_KEY: readonly string[] = ['v2', 'lock-calendar', 'hub-calendars']
+
+/**
+ * Whether this session may read the hub's calendars (`calendars.view`): `pending` while `auth.me` has not answered,
+ * `unknown` when it failed, `denied` only on an answer without the feature.
+ */
+export type HubCalendarAccess = 'pending' | 'granted' | 'denied' | 'unknown'
+
+/** The slice of the `auth.me` query the access is read from. */
+export interface HubCalendarAccessSource {
+  readonly isError: boolean
+  readonly answered: boolean
+}
+
+export function hubCalendarAccessFrom(me: HubCalendarAccessSource, holdsFeature: boolean): HubCalendarAccess {
+  if (holdsFeature) return 'granted'
+  if (me.answered) return 'denied'
+  return me.isError ? 'unknown' : 'pending'
+}
+
+/** The hub's calendars as the picker reads them. `data` is set only under `granted`: a list cached for another person is never handed out. */
+export interface HubCalendars {
+  readonly access: HubCalendarAccess
+  readonly data: readonly ListedCalendar[] | undefined
+  readonly isError: boolean
+  readonly isPending: boolean
+}
+
+/**
+ * The hub's calendars that are on, read only by a session that holds `calendars.view` (the hub refuses anyone else, and
+ * a refusal would read as an unreachable hub). An unanswered hub is an error (the picker says so), never an empty list.
+ */
+export function useHubCalendars(): HubCalendars {
   const { controller, state } = useConnection()
-  return useQuery<readonly ListedCalendar[]>({
-    queryKey: ['v2', 'lock-calendar', 'hub-calendars'],
-    enabled: state === 'connected',
+  const me = useMe()
+  const access = hubCalendarAccessFrom({ isError: me.isError, answered: me.data !== undefined }, useHasFeature('calendars.view'))
+  const granted = access === 'granted'
+  const query = useQuery<readonly ListedCalendar[]>({
+    queryKey: HUB_CALENDARS_QUERY_KEY,
+    enabled: state === 'connected' && granted,
     staleTime: CALENDARS_STALE_MS,
     retry: false,
     queryFn: async () => {
@@ -43,6 +79,8 @@ export function useHubCalendars(): UseQueryResult<readonly ListedCalendar[]> {
         .map((calendar) => ({ id: calendar.id, name: calendar.name, color: calendar.color, source: calendar.source }))
     },
   })
+  if (!granted) return { access, data: undefined, isError: access === 'unknown', isPending: access === 'pending' }
+  return { access, data: query.data, isError: query.isError, isPending: query.isPending }
 }
 
 /** The iPhone's calendars; empty without access (the section then explains nothing: there is nothing to pick). */

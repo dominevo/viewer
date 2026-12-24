@@ -3,7 +3,8 @@
  * widgets and the watch complications read. One global choice (iOS cannot set a placed lock widget's parameters from
  * the app); Home Screen widgets keep their own pick in the iOS edit sheet. Only the ticked calendars are shown: there is
  * no "all", and nothing ticked shows nothing. An unreachable hub leaves the stored choice alone and says so; the
- * iPhone's calendars still work.
+ * iPhone's calendars still work. The hub section exists only for a session that holds `calendars.view` (planning#1535);
+ * hub calendars picked earlier stay in the stored choice.
  */
 import React from 'react'
 import { StyleSheet, Text, View } from 'react-native'
@@ -64,6 +65,8 @@ export function LockCalendarPage({ onBack }: { readonly onBack: () => void }): R
 
   const hubCalendars = hub.data ?? []
   const phoneCalendars = phone.data ?? []
+  // A person who may not read the hub's calendars is shown no hub section: the read would only be refused.
+  const hubDenied = hub.access === 'denied'
 
   return (
     <>
@@ -75,19 +78,27 @@ export function LockCalendarPage({ onBack }: { readonly onBack: () => void }): R
           </Text>
         ) : null}
 
-        <Section title={t('v2.widgets.lock.hubSection')}>
-          {hub.isError ? (
-            <Row icon={Info} label={t('v2.widgets.lock.hubOffline')} last testID="lock-calendar-hub-offline" />
-          ) : hub.isPending ? (
-            <Row icon={Info} label={t('v2.widgets.lock.hubLoading')} last testID="lock-calendar-hub-loading" />
-          ) : hubCalendars.length === 0 ? (
-            <Row icon={Info} label={t('v2.widgets.lock.hubEmpty')} last testID="lock-calendar-hub-empty" />
-          ) : (
-            calendarRows(hubCalendars, 'hub')
-          )}
-        </Section>
+        {hubDenied ? null : (
+          <Section title={t('v2.widgets.lock.hubSection')}>
+            {hub.isError ? (
+              <Row icon={Info} label={t('v2.widgets.lock.hubOffline')} last testID="lock-calendar-hub-offline" />
+            ) : hub.isPending ? (
+              <Row icon={Info} label={t('v2.widgets.lock.hubLoading')} last testID="lock-calendar-hub-loading" />
+            ) : hubCalendars.length === 0 ? (
+              <Row icon={Info} label={t('v2.widgets.lock.hubEmpty')} last testID="lock-calendar-hub-empty" />
+            ) : (
+              calendarRows(hubCalendars, 'hub')
+            )}
+          </Section>
+        )}
 
         {phoneCalendars.length > 0 ? <Section title={t('v2.widgets.lock.phoneSection')}>{calendarRows(phoneCalendars, 'phone')}</Section> : null}
+
+        {hubDenied && phoneCalendars.length === 0 && !phone.isPending ? (
+          <Section>
+            <Row icon={Info} label={t('v2.widgets.lock.noCalendars')} last testID="lock-calendar-none" />
+          </Section>
+        ) : null}
 
         <Text style={[styles.footer, { color: colors.foregroundMuted }]} testID="lock-calendar-footer">
           {t('v2.widgets.lock.footer')}

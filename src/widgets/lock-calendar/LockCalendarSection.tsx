@@ -31,8 +31,9 @@ export function LockCalendarSection({ onOpen }: { readonly onOpen: () => void })
   const { selection } = useLockCalendarChoice()
   const hub = useHubCalendars()
   const phone = usePhoneCalendars()
-  // A list that did not answer is unknown, not empty: the row then claims no total.
-  const hubIds = hub.data === undefined ? null : hub.data.map((calendar) => calendar.id)
+  // A list that did not answer is unknown, not empty: the row then claims no total. A person who may not read the hub's
+  // calendars has no hub list at all: the row counts over the phone's, and the stored hub picks stay stored.
+  const hubIds = hub.access === 'denied' ? [] : hub.data === undefined ? null : hub.data.map((calendar) => calendar.id)
   const phoneIds = phone.data === undefined ? null : phone.data.map((calendar) => calendar.id)
   return (
     <>

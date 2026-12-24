@@ -5004,6 +5004,7 @@
         "hubOffline": "The hub can't be reached. Your choice is kept and applies as soon as it is back.",
         "hubLoading": "Loading the hub calendars",
         "hubEmpty": "The hub has no calendars.",
+        "noCalendars": "There are no calendars to choose from here.",
         "sourceHa": "Home automation",
         "sourceImported": "Imported",
         "sourceAddon": "Calendar add-on",

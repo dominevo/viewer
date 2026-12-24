@@ -47,9 +47,12 @@ export function sessionIdentity(serverUrl: string | null, token: string | null):
  * session. Reset when the session changes, or the next user is served the
  * previous user's answer as if the hub had given it to him: `['v2','nc']`
  * feeds the notification editors' save gate and ownership filter (his own
- * targets), `['v2','users']` is the admin-only user list.
+ * targets), `['v2','users']` is the admin-only user list, and
+ * `['v2','lock-calendar','hub-calendars']` is the hub's calendars, read only
+ * by a person who holds `calendars.view`.
  */
 export const PER_SESSION_QUERY_PREFIXES: readonly (readonly string[])[] = [
   ['v2', 'nc'],
   ['v2', 'users'],
+  ['v2', 'lock-calendar', 'hub-calendars'],
 ]

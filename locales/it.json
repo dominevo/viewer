@@ -5004,6 +5004,7 @@
         "hubOffline": "L'hub non è raggiungibile. La tua scelta resta salvata e vale appena torna disponibile.",
         "hubLoading": "Caricamento dei calendari dell'hub",
         "hubEmpty": "L'hub non ha calendari.",
+        "noCalendars": "Qui non ci sono calendari da scegliere.",
         "sourceHa": "Domotica",
         "sourceImported": "Importato",
         "sourceAddon": "Componente calendario",
