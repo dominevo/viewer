@@ -199,13 +199,40 @@ public indirect enum WidgetDraw: Equatable, Sendable {
   case swatch(ink: DrawInk, size: WidgetSize)
   /// A hairline across `axis`'s cross direction (a column's divider is horizontal); notification content only.
   case divider(axis: WidgetAxis)
+  /// A list that turns pages; notification content only.
+  case pages(DrawPages)
   /// Items on an axis, already laid out: see `WidgetNode.timeline`.
   case timeline(items: [DrawTimelineItem], ticks: [DrawTick], from: Double, to: Double, now: Double?, size: WidgetSize)
   /// A node kind this build does not know, or a tree beyond the bounds.
   case notice(String)
 }
 
+/// A paged list with more rows than a page holds (planning#1550): every row is here, resolved, and the host shows one page
+/// of them over the pager.
+public struct DrawPages: Equatable, Sendable {
+  /// The list among those of its content: what `ListPageBook` keeps its page under.
+  public let key: String
+  /// Rows per page.
+  public let limit: Int
+  public let space: WidgetSpace
+  public let divided: Bool
+  public let box: DrawBox
+  public let rows: [WidgetDraw]
+  public let words: ListPagerWords
+
+  public var pages: ListPages { ListPages(total: rows.count, limit: limit) }
+}
+
 extension WidgetDraw {
+  /// The tree draws a pager somewhere (a paged list is never inside another list, so only containers hold one).
+  var hasPager: Bool {
+    switch self {
+    case .pages: return true
+    case .stack(_, _, _, _, let children), .grid(_, _, _, let children): return children.contains(where: \.hasPager)
+    default: return false
+    }
+  }
+
   /// A divider placed in a stack of `axis` runs across it; every other draw is itself.
   func dividing(along axis: WidgetAxis) -> WidgetDraw {
     if case .divider = self { return .divider(axis: axis) }
@@ -710,6 +737,7 @@ public struct WidgetInterpreter {
       guard let empty else { return .stack(axis: axis, space: space, align: .start, box: framed, children: []) }
       return resolve(empty, item: item)
     }
+    if let pages = pages(rows, axis, space, limit, cols, boxed, framed, template, item: item) { return pages }
     var shown = rows
     var tail: WidgetDraw?
     if rows.count > limit, let overflow {
@@ -724,10 +752,36 @@ public struct WidgetInterpreter {
     var children = shown.filter { self.shown(template, item: $0) }.map { resolve(template, item: $0) }
     // A line between the items drawn, never at either end; the "+N" mark is not an item.
     if boxed.divided, cols == 1 {
-      children = Array(children.enumerated().map { $0.offset == 0 ? [$0.element] : [.divider(axis: axis), $0.element] }.joined())
+      children = Self.lined(children, axis)
     }
     children += tail.map { [$0] } ?? []
     if cols > 1 { return .grid(cols: cols, space: space, box: framed, children: children) }
     return .stack(axis: axis, space: space, align: .start, box: framed, children: children)
+  }
+
+  /// The items with a line between them, none at either end.
+  private static func lined(_ children: [WidgetDraw], _ axis: WidgetAxis) -> [WidgetDraw] {
+    Array(children.enumerated().map { $0.offset == 0 ? [$0.element] : [.divider(axis: axis), $0.element] }.joined())
+  }
+
+  /// The list as pages, nil when it is drawn as an unpaged list: not asked for, or a place
+  /// the contract does not page (a horizontal list, columns, inside another list's item, past the row bound). The hub
+  /// refuses those; this build does not rely on it.
+  private func pages(
+    _ rows: [WidgetItem], _ axis: WidgetAxis, _ space: WidgetSpace, _ limit: Int, _ cols: Int, _ boxed: WidgetBox, _ framed: DrawBox,
+    _ template: WidgetNode, item: WidgetItem?
+  ) -> WidgetDraw? {
+    guard let key = boxed.pagedKey, axis == .column, cols == 1, item == nil, rows.count <= ListPages.maxRows
+    else { return nil }
+    // A hidden row is not counted: "1-4 of 9" says how many rows can be reached.
+    let children = rows.filter { shown(template, item: $0) }.map { resolve(template, item: $0) }
+    guard children.count > limit else {
+      return .stack(
+        axis: axis, space: space, align: .start, box: framed, children: boxed.divided ? Self.lined(children, axis) : children)
+    }
+    return .pages(
+      DrawPages(
+        key: key, limit: limit, space: space, divided: boxed.divided, box: framed, rows: children,
+        words: ListPagerWords(languages: languages)))
   }
 }

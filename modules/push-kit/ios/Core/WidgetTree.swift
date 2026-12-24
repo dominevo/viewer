@@ -158,6 +158,9 @@ public struct WidgetBox: Equatable, Sendable {
   public var dimWhileBusy = false
   /// A list only, notification content only: a line between the items actually shown (none at either end).
   public var divided = false
+  /// A list only, notification content only (planning#1550): the list turns pages of `limit` rows, and this names it among
+  /// the lists of the content (`WidgetDecodeGuard.pagedKey`), so its page is found again when the content is read again.
+  public var pagedKey: String?
 
   public init() {}
 
@@ -223,9 +226,20 @@ public final class WidgetDecodeGuard: @unchecked Sendable {
 
   func noteMalformed() { malformed += 1 }
 
+  private var pagedLists: [String: Int] = [:]
+
+  /// The name of the next paged list over `collection`: the collection itself, and its turn when the content pages the same
+  /// one again. Two lists of a content never share a name, and the same content read again gives the same names.
+  func pagedKey(_ collection: String) -> String {
+    let turn = (pagedLists[collection] ?? 0) + 1
+    pagedLists[collection] = turn
+    return turn == 1 ? collection : "\(collection)#\(turn)"
+  }
+
   func reset() {
     depth = 0
     nodes = 0
+    pagedLists = [:]
   }
 
   /// True when the node may be read; the caller then owes a `leave()`.
@@ -247,7 +261,7 @@ extension CodingUserInfoKey {
   public static let widgetGuard = CodingUserInfoKey(rawValue: "dominevo.widget.decode.guard")!
   /// The `PushKitLog` a design writes its dropped-node warning to (the default log when absent).
   public static let widgetLog = CodingUserInfoKey(rawValue: "dominevo.widget.decode.log")!
-  /// Set (to `true`) by the notification content's decoder: the content-only vocabulary (`divider`, `divided`) is read.
+  /// Set (to `true`) by the notification content's decoder: the content-only vocabulary (`divider`, `divided`, `paged`) is read.
   /// Absent, a widget or watch design that spells either gets today's answer: an unknown kind, an unknown field.
   public static let widgetContent = CodingUserInfoKey(rawValue: "dominevo.widget.decode.content")!
 }
@@ -349,7 +363,7 @@ public indirect enum WidgetNode: Equatable, Sendable {
     case kind, children, space, align, cols, of, axis, limit, item, overflow, empty, text, bind, key, size, weight, ink, inkBind
     case lines, shrink, unit, style, center, action, child, pad, fill, fillBind, soft, outline, shape, grow, dimUnless
     case ticks, from, to, now, stretch, fillIf, width, even, showIf, marker, scale, priority, keep, slot, linkBind, dimWhileBusy
-    case divided
+    case divided, paged
   }
 }
 
@@ -409,7 +423,10 @@ extension WidgetNode: Decodable {
         return
       }
       var listBox = WidgetBox(container)
-      if forContent { listBox.divided = container.token(.divided, false) }
+      if forContent {
+        listBox.divided = container.token(.divided, false)
+        if container.token(.paged, false) { listBox.pagedKey = state?.pagedKey(of) ?? of }
+      }
       self = .list(
         of: of, axis: container.token(.axis, WidgetAxis.column), space: space,
         limit: min(max(container.token(.limit, 1), 1), WidgetBounds.maxListLimit),
@@ -612,6 +629,7 @@ extension WidgetBox {
     try container.encodeIfPresent(linkBind, forKey: .linkBind)
     if dimWhileBusy { try container.encode(dimWhileBusy, forKey: .dimWhileBusy) }
     if divided { try container.encode(divided, forKey: .divided) }
+    if pagedKey != nil { try container.encode(true, forKey: .paged) }
   }
 }
 

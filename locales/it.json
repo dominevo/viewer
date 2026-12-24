@@ -6169,6 +6169,13 @@
         "setBetween": "impostato tra {{low}} e {{high}}"
       }
     },
+    "list": {
+      "range": "{{first}}–{{last}} di {{total}}",
+      "single": "{{first}} di {{total}}",
+      "rangeSpoken": "da {{first}} a {{last}} di {{total}}",
+      "previous": "Pagina precedente",
+      "next": "Pagina successiva"
+    },
     "media": {
       "live": "LIVE",
       "soundOn": "Attiva audio",

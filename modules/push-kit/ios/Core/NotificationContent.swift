@@ -44,6 +44,11 @@ public enum NotificationContentLimits {
   public static let maxBytes = 64 * 1024
   /// The tallest the area gets, in points at the notification's width; what is past it is clipped and logged.
   public static let maxHeight: Double = 360
+  /// The same for an area that draws a pager (planning#1550): a pager cut off cannot be used, and two lists of four rows with a
+  /// pager each need more than `maxHeight` at the default text size.
+  public static let maxPagedHeight: Double = 560
+
+  public static func cap(for draw: WidgetDraw) -> Double { draw.hasPager ? maxPagedHeight : maxHeight }
   /// The text scale the host applies at the largest accessibility sizes: past it the area clips instead of growing.
   public static let maxTextScale: Double = 2
 
@@ -58,12 +63,12 @@ public enum NotificationContentLimits {
 
   /// The height the area takes for a natural height (at the scaled layout width) and the text scale.
   /// A height or width that is not a finite number of points (NaN, infinite) reads as no room at all; a negative one too.
-  public static func height(natural: Double, scale: Double) -> Fit {
+  public static func height(natural: Double, scale: Double, cap: Double = maxHeight) -> Fit {
     let factor = textScale(scale)
-    if natural == .infinity { return Fit(points: maxHeight, clipped: true) }
+    if natural == .infinity { return Fit(points: cap, clipped: true) }
     guard natural.isFinite, natural > 0 else { return Fit(points: 0, clipped: false) }
     let wanted = natural * factor
-    return wanted > maxHeight ? Fit(points: maxHeight, clipped: true) : Fit(points: wanted, clipped: false)
+    return wanted > cap ? Fit(points: cap, clipped: true) : Fit(points: wanted, clipped: false)
   }
 
   /// The text scale an area is drawn at, and the height it takes there: one value for the size, the placement and the zoom.
@@ -82,17 +87,17 @@ public enum NotificationContentLimits {
   /// How many steps lie between the user's scale and the floor of 1: the search tries at most `scaleSteps + 1` scales.
   public static let scaleSteps = 8
 
-  /// The user's text scale, lowered to the largest step at which the whole area fits `maxHeight`, never below 1. `measure`
+  /// The user's text scale, lowered to the largest step at which the whole area fits `cap`, never below 1. `measure`
   /// is the natural height of the area at a scale, laid out at the notification's width over that scale (text wraps, so the
   /// height is not proportional). Only an area too tall even at 1 is clipped, at the cap.
-  public static func fit(userScale: Double, measure: (Double) -> Double) -> ScaleFit {
+  public static func fit(userScale: Double, cap: Double = maxHeight, measure: (Double) -> Double) -> ScaleFit {
     let start = textScale(userScale)
     let floor = min(1, start)
     let steps = start > floor ? scaleSteps : 0
     var last = ScaleFit(scale: floor, points: 0, clipped: false)
     for index in 0...steps {
       let scale = index == steps ? floor : start - (start - floor) * Double(index) / Double(steps)
-      let result = height(natural: measure(scale), scale: scale)
+      let result = height(natural: measure(scale), scale: scale, cap: cap)
       last = ScaleFit(scale: scale, points: result.points, clipped: result.clipped)
       if !result.clipped { return last }
     }

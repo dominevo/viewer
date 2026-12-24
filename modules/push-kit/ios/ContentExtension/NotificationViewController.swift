@@ -106,6 +106,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     // After the dismiss animation (tearing down earlier collapses the layout mid-animation);
     // the live page keeps decoding video until then.
     controls?.stop()
+    contentSlot.forgetPages()
     session?.cancel()
     // The process is suspended right after: the open that never showed a picture is written now.
     abandonOpen()

@@ -15,9 +15,22 @@ import SwiftUI
 #endif
 
 // The area an app describes in its own expanded notification (planning#1502), drawn by the engine the widgets use. The
-// tree arrives resolved (`NotificationContent.draw`); this file only paints it. It is deliberately NOT interactive:
-// `WidgetDrawView` is made with its defaults (no `action`, no `landing`, no busy dimming), so a button, a link or a
-// control could not act here even if the decoder let one through. A tap on the notification is the system's.
+// tree arrives resolved (`NotificationContent.draw`); this file only paints it. Nothing in it acts on the hub:
+// `WidgetDrawView` is made with no `action`, no `landing` and no busy dimming, so a button, a link or a control could not act
+// here even if the decoder let one through. The one thing a tap does is turn a page of a paged list, which calls nothing.
+// A tap anywhere else on the notification is the system's.
+
+/// The page each paged list of the notification is on (planning#1550). Owned by whoever outlives the drawn area, so a
+/// layout pass, a new text size or the same content read again leaves the reader on the page they were on.
+@MainActor
+final class NotificationPages: ObservableObject {
+  @Published private(set) var book = ListPageBook()
+
+  func turn(_ list: DrawPages, by step: Int) { book.turn(list.key, by: step, in: list.pages) }
+
+  /// The notification was closed: the next opening starts at the first page.
+  func reset() { book = ListPageBook() }
+}
 
 /// The tree laid out at the notification's width over `scale` and zoomed by it: the engine's fixed point scale does not
 /// follow the user's text size, so the text and the room around it grow together by this one factor. It reports the height
@@ -66,7 +79,7 @@ enum NotificationContentFitter {
 
   static func fit(draw: WidgetDraw, width: Double, typeSize: DynamicTypeSize) -> NotificationContentLimits.ScaleFit {
     let layoutWidth = NotificationContentLimits.layoutWidth(width)
-    return NotificationContentLimits.fit(userScale: factor(typeSize)) { scale in
+    return NotificationContentLimits.fit(userScale: factor(typeSize), cap: NotificationContentLimits.cap(for: draw)) { scale in
       naturalHeight(of: draw, width: layoutWidth / scale)
     }
   }
@@ -88,6 +101,7 @@ struct NotificationContentView: View {
   let draw: WidgetDraw
   /// The scale and height the area is drawn at: the one source of the size, the placement and the zoom.
   let fit: NotificationContentLimits.ScaleFit
+  @ObservedObject var pages: NotificationPages
   @Environment(\.colorScheme) private var colorScheme
 
   /// The card every content sits on, the same for every app: one raised surface step of the palette, continuous corners
@@ -99,7 +113,7 @@ struct NotificationContentView: View {
 
   var body: some View {
     ScaledBlock(scale: CGFloat(fit.scale)) {
-      WidgetDrawView(draw: draw)
+      WidgetDrawView(draw: draw, pageBook: pages.book, turnPage: { pages.turn($0, by: $1) })
         .fixedSize(horizontal: false, vertical: true)
         .scaleEffect(CGFloat(fit.scale), anchor: .topLeading)
     }
@@ -117,11 +131,13 @@ struct NotificationContentView: View {
   @MainActor
   final class NotificationContentHost: UIHostingController<NotificationContentView> {
     private let draw: WidgetDraw
+    private let pages: NotificationPages
     private var measured: (width: Double, size: DynamicTypeSize, fit: NotificationContentLimits.ScaleFit)?
 
-    init(draw: WidgetDraw) {
+    init(draw: WidgetDraw, pages: NotificationPages) {
       self.draw = draw
-      super.init(rootView: NotificationContentView(draw: draw, fit: NotificationContentView.unmeasured))
+      self.pages = pages
+      super.init(rootView: NotificationContentView(draw: draw, fit: NotificationContentView.unmeasured, pages: pages))
       view.backgroundColor = .clear
       // The system sizes the content extension; this controller never drives its own bounds.
       sizingOptions = []
@@ -141,7 +157,7 @@ struct NotificationContentView: View {
       if let measured, measured.width == layoutWidth, measured.size == size { return measured.fit }
       let fit = NotificationContentFitter.fit(draw: draw, width: layoutWidth, typeSize: size)
       measured = (layoutWidth, size, fit)
-      rootView = NotificationContentView(draw: draw, fit: fit)
+      rootView = NotificationContentView(draw: draw, fit: fit, pages: pages)
       return fit
     }
 

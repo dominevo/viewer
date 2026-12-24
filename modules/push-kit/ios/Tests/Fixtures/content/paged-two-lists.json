@@ -1,0 +1,331 @@
+{
+  "v": 1,
+  "minRenderer": 1,
+  "tree": {
+    "kind": "column",
+    "space": "m",
+    "pad": "l",
+    "children": [
+      {
+        "kind": "row",
+        "children": [
+          {
+            "kind": "text",
+            "bind": "skipped.title",
+            "size": "s",
+            "weight": "semibold",
+            "grow": true
+          },
+          {
+            "kind": "text",
+            "bind": "skipped.count",
+            "size": "s",
+            "ink": "muted"
+          }
+        ],
+        "space": "m",
+        "align": "center"
+      },
+      {
+        "kind": "list",
+        "of": "skipped.items",
+        "axis": "column",
+        "space": "m",
+        "limit": 4,
+        "divided": true,
+        "paged": true,
+        "item": {
+          "kind": "row",
+          "space": "m",
+          "align": "center",
+          "children": [
+            {
+              "kind": "column",
+              "fillBind": "$.dot",
+              "shape": "circle",
+              "pad": "s",
+              "children": []
+            },
+            {
+              "kind": "text",
+              "bind": "$.name",
+              "size": "m",
+              "grow": true
+            },
+            {
+              "kind": "text",
+              "bind": "$.note",
+              "size": "s",
+              "ink": "muted"
+            }
+          ]
+        },
+        "overflow": {
+          "kind": "text",
+          "bind": "$.moreText",
+          "size": "s",
+          "ink": "muted"
+        }
+      },
+      {
+        "kind": "row",
+        "children": [
+          {
+            "kind": "text",
+            "bind": "active.title",
+            "size": "s",
+            "weight": "semibold",
+            "grow": true
+          },
+          {
+            "kind": "text",
+            "bind": "active.count",
+            "size": "s",
+            "ink": "muted"
+          }
+        ],
+        "space": "m",
+        "align": "center"
+      },
+      {
+        "kind": "list",
+        "of": "active.items",
+        "axis": "column",
+        "space": "m",
+        "limit": 4,
+        "divided": true,
+        "paged": true,
+        "item": {
+          "kind": "row",
+          "space": "m",
+          "align": "center",
+          "children": [
+            {
+              "kind": "column",
+              "fillBind": "$.dot",
+              "shape": "circle",
+              "pad": "s",
+              "children": []
+            },
+            {
+              "kind": "text",
+              "bind": "$.name",
+              "size": "m",
+              "grow": true
+            },
+            {
+              "kind": "text",
+              "bind": "$.note",
+              "size": "s",
+              "ink": "muted"
+            }
+          ]
+        },
+        "overflow": {
+          "kind": "text",
+          "bind": "$.moreText",
+          "size": "s",
+          "ink": "muted"
+        }
+      }
+    ]
+  },
+  "data": {
+    "records": {
+      "skipped": {
+        "title": {
+          "t": "text",
+          "v": "Saltati"
+        },
+        "count": {
+          "t": "text",
+          "v": "3"
+        }
+      },
+      "active": {
+        "title": {
+          "t": "text",
+          "v": "Attivi"
+        },
+        "count": {
+          "t": "text",
+          "v": "9"
+        }
+      }
+    },
+    "collections": {
+      "skipped.items": [
+        {
+          "name": {
+            "t": "text",
+            "v": "Finestra uno"
+          },
+          "dot": {
+            "t": "ink",
+            "v": "warning"
+          },
+          "note": {
+            "t": "text",
+            "v": "aperta"
+          }
+        },
+        {
+          "name": {
+            "t": "text",
+            "v": "Sensore due"
+          },
+          "dot": {
+            "t": "ink",
+            "v": "muted"
+          },
+          "note": {
+            "t": "text",
+            "v": "non in linea"
+          }
+        },
+        {
+          "name": {
+            "t": "text",
+            "v": "Sensore tre"
+          },
+          "dot": {
+            "t": "ink",
+            "v": "muted"
+          },
+          "note": {
+            "t": "text",
+            "v": "notifiche spente"
+          }
+        }
+      ],
+      "active.items": [
+        {
+          "name": {
+            "t": "text",
+            "v": "Sensore quattro"
+          },
+          "dot": {
+            "t": "ink",
+            "v": "success"
+          },
+          "note": {
+            "t": "text",
+            "v": ""
+          }
+        },
+        {
+          "name": {
+            "t": "text",
+            "v": "Sensore cinque"
+          },
+          "dot": {
+            "t": "ink",
+            "v": "success"
+          },
+          "note": {
+            "t": "text",
+            "v": ""
+          }
+        },
+        {
+          "name": {
+            "t": "text",
+            "v": "Sensore sei"
+          },
+          "dot": {
+            "t": "ink",
+            "v": "success"
+          },
+          "note": {
+            "t": "text",
+            "v": ""
+          }
+        },
+        {
+          "name": {
+            "t": "text",
+            "v": "Sensore sette"
+          },
+          "dot": {
+            "t": "ink",
+            "v": "success"
+          },
+          "note": {
+            "t": "text",
+            "v": ""
+          }
+        },
+        {
+          "name": {
+            "t": "text",
+            "v": "Sensore otto"
+          },
+          "dot": {
+            "t": "ink",
+            "v": "success"
+          },
+          "note": {
+            "t": "text",
+            "v": ""
+          }
+        },
+        {
+          "name": {
+            "t": "text",
+            "v": "Sensore nove"
+          },
+          "dot": {
+            "t": "ink",
+            "v": "success"
+          },
+          "note": {
+            "t": "text",
+            "v": ""
+          }
+        },
+        {
+          "name": {
+            "t": "text",
+            "v": "Sensore dieci"
+          },
+          "dot": {
+            "t": "ink",
+            "v": "success"
+          },
+          "note": {
+            "t": "text",
+            "v": ""
+          }
+        },
+        {
+          "name": {
+            "t": "text",
+            "v": "Sensore undici"
+          },
+          "dot": {
+            "t": "ink",
+            "v": "success"
+          },
+          "note": {
+            "t": "text",
+            "v": ""
+          }
+        },
+        {
+          "name": {
+            "t": "text",
+            "v": "Sensore dodici"
+          },
+          "dot": {
+            "t": "ink",
+            "v": "success"
+          },
+          "note": {
+            "t": "text",
+            "v": ""
+          }
+        }
+      ]
+    }
+  }
+}

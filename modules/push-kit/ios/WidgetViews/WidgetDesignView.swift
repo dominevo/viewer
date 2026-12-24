@@ -200,6 +200,22 @@ struct EvenRows: Layout {
   }
 }
 
+/// The pager's arrows: the touch area is a full 44 pt square, the face drawn in it is lower.
+enum PagerMetrics {
+  static let touch: CGFloat = 44
+  static let face: CGFloat = 36
+  static let corner: CGFloat = 10
+  static let dimmed: Double = 0.35
+  static let pressed: Double = 0.6
+}
+
+/// The label as drawn: the system's plain style would dim a disabled arrow a second time.
+struct PagerArrowStyle: ButtonStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label.opacity(configuration.isPressed ? PagerMetrics.pressed : 1)
+  }
+}
+
 /// iOS 16 and later: the engine's layouts (`Layout`, `AnyShape`) and `widgetAccentable` do not exist below it. The content
 /// extension, which targets older systems, checks for it before it builds one.
 @available(iOS 16.0, *)
@@ -214,6 +230,9 @@ struct WidgetDrawView: View {
   /// The boxes marked `dimWhileBusy` are invalidatable content: they dim while an intent of the widget runs. Off for a design
   /// that also has a device button, which that dimming would catch too (`WidgetPendingLook`).
   var dimsWhileBusy = false
+  /// The page each paged list is on, and what an arrow of its pager does. Only the notification's area has paged lists.
+  var pageBook = ListPageBook()
+  var turnPage: ((DrawPages, Int) -> Void)?
   @Environment(\.colorScheme) private var colorScheme
   @Environment(\.displayScale) private var displayScale
 
@@ -304,6 +323,7 @@ struct WidgetDrawView: View {
         axis == .row
           ? AnyView(line.frame(width: 1 / displayScale).frame(maxHeight: .infinity))
           : AnyView(line.frame(height: 1 / displayScale).frame(maxWidth: .infinity)))
+    case .pages(let list): return pages(list)
     case .timeline(let items, let ticks, let from, let to, let now, let size):
       return AnyView(
         TimelineLeaf(
@@ -312,6 +332,68 @@ struct WidgetDrawView: View {
     case .notice(let text):
       return AnyView(Text(text).font(.footnote).foregroundStyle(palette.foregroundMuted.swiftUI))
     }
+  }
+
+  /// One page of a list over its pager. Every page is laid out in the same place and only the current one is seen, so the list
+  /// is always as tall as its fullest page, whatever its rows need, and nothing below it moves when a page is turned.
+  private func pages(_ list: DrawPages) -> AnyView {
+    let current = pageBook.page(of: list.key, in: list.pages)
+    let spacing = WidgetScale.space(list.space)
+    let line = { node(.divider(axis: .column)) }
+    return boxed(
+      AnyView(
+        VStack(spacing: spacing) {
+          ZStack(alignment: .topLeading) {
+            ForEach(0..<list.pages.count, id: \.self) { page in
+              let rows = list.pages.rows(on: page)
+              VStack(alignment: .leading, spacing: spacing) {
+                ForEach(rows, id: \.self) { row in
+                  if list.divided, row > rows.lowerBound { line() }
+                  node(list.rows[row])
+                }
+              }
+              .frame(maxWidth: .infinity, alignment: .leading)
+              .opacity(page == current ? 1 : 0)
+              .accessibilityHidden(page != current)
+            }
+          }
+          if list.divided { line() }
+          pager(list, current: current)
+        }), list.box)
+  }
+
+  /// Back, the range, forward.
+  private func pager(_ list: DrawPages, current: Int) -> some View {
+    HStack(spacing: WidgetScale.space(.m)) {
+      pagerArrow(list, current: current, forward: false)
+      Text(list.words.range(current, in: list.pages))
+        .font(.system(size: WidgetScale.text(.m)).monospacedDigit())
+        .foregroundStyle(palette.foregroundMuted.swiftUI).lineLimit(1).minimumScaleFactor(0.5)
+        .frame(maxWidth: .infinity)
+        .accessibilityLabel(list.words.spokenRange(current, in: list.pages))
+      pagerArrow(list, current: current, forward: true)
+    }
+  }
+
+  /// One arrow. With nowhere to go it stays in its place, dimmed and disabled. Its value is the range on screen, so a screen
+  /// reader says what a tap brought.
+  private func pagerArrow(_ list: DrawPages, current: Int, forward: Bool) -> some View {
+    let enabled = forward ? list.pages.canGoForward(from: current) : list.pages.canGoBack(from: current)
+    return Button {
+      turnPage?(list, forward ? 1 : -1)
+    } label: {
+      CatalogIconView(key: forward ? "chevron-right" : "chevron-left", side: WidgetScale.icon(.s))
+        .foregroundStyle(palette.foreground.swiftUI)
+        .frame(width: PagerMetrics.touch, height: PagerMetrics.face)
+        .background(RoundedRectangle(cornerRadius: PagerMetrics.corner, style: .continuous).fill(color(.neutralFill)))
+        .opacity(enabled ? 1 : PagerMetrics.dimmed)
+        .frame(width: PagerMetrics.touch, height: PagerMetrics.touch)
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(PagerArrowStyle())
+    .disabled(!enabled)
+    .accessibilityLabel(forward ? list.words.next : list.words.previous)
+    .accessibilityValue(list.words.spokenRange(current, in: list.pages))
   }
 
   private func vertical(_ align: WidgetAlign) -> VerticalAlignment {

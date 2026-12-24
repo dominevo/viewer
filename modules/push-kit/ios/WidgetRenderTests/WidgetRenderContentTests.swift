@@ -30,7 +30,8 @@ private struct Notification: View {
 
   var body: some View {
     NotificationContentView(
-      draw: draw, fit: NotificationContentFitter.fit(draw: draw, width: Double(notificationWidth), typeSize: type))
+      draw: draw, fit: NotificationContentFitter.fit(draw: draw, width: Double(notificationWidth), typeSize: type),
+      pages: NotificationPages())
       .padding(14)
       .frame(width: notificationWidth + 28)
       .background((scheme == .light ? PaletteScheme.light : PaletteScheme.dark).palette.surface.swiftUI)

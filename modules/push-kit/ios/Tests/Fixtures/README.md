@@ -8,3 +8,6 @@ here is a TEST-ONLY throwaway.
   `modules/push-kit/scripts/generate-phone-style-vectors.ts` writes a
   phone-style key (bare PKCS#1 PEM, JWK, fingerprint) and seals with the HUB's
   encryptor (`addon-provider-personal-devices`, `encryptWithPublicKey`).
+- `content/paged-vectors.json`: copied from the hub (`packages/types/src/schemas/notification-content-paged-vectors.json`),
+  a paged list and what it draws with and without a pager. `content/paged-two-lists.json` is this kit's own: the
+  short and the paged list of one message.

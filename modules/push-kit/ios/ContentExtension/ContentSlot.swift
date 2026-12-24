@@ -5,6 +5,8 @@ import UIKit
 /// is released the moment the notification is replaced.
 @MainActor
 final class ContentSlot: UIView {
+  /// The page of each paged list: here and not in the host, which is made anew each time the content is read.
+  private let pages = NotificationPages()
   private var host: UIViewController?
   private var measure: ((CGFloat) -> CGFloat)?
   private var clipped: (() -> Bool)?
@@ -19,7 +21,7 @@ final class ContentSlot: UIView {
   func show(_ content: NotificationContent, in parent: UIViewController) -> Bool {
     clear()
     guard #available(iOS 16.0, *) else { return false }
-    let hosting = NotificationContentHost(draw: content.draw())
+    let hosting = NotificationContentHost(draw: content.draw(), pages: pages)
     parent.addChild(hosting)
     hosting.view.translatesAutoresizingMaskIntoConstraints = false
     addSubview(hosting.view)
@@ -48,6 +50,9 @@ final class ContentSlot: UIView {
     clipped = nil
     isHidden = true
   }
+
+  /// The notification was closed: its paged lists start at their first page when it is opened again.
+  func forgetPages() { pages.reset() }
 
   /// The height the area takes at `width`, already capped; 0 when nothing is drawn.
   func height(forWidth width: CGFloat) -> CGFloat { measure?(width) ?? 0 }
