@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.216',
+    date: '2026-12-24',
+    notes: {
+      en: [
+        'Your sign-in is sent only to the hub you are connected to.',
+        'With a secure hub, media no longer uses an unencrypted address.',
+      ],
+      it: [
+        "L'accesso viene inviato solo all'hub a cui sei collegato.",
+        'Con un hub sicuro, i media non usano più un indirizzo non cifrato.',
+      ],
+    },
+  },
+  {
     version: '0.1.215',
     date: '2026-12-24',
     notes: {
