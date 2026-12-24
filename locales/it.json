@@ -5897,6 +5897,7 @@
         "hubNotConfigured": "Non configurato",
         "hubNotPermitted": "Non permesso",
         "hubUnreachable": "Non raggiungibile",
+        "imagesNotSupported": "Niente foto",
         "excludedByChoice": "Escluso dalla tua scelta",
         "switchedOff": "Spento"
       },
@@ -5915,6 +5916,9 @@
         "deviceNotEligible": "Questo {{device}} non può far funzionare l’assistente.",
         "systemSettingOff": "L’assistente del {{device}} è spento nelle impostazioni di sistema.",
         "languageNotSupported": "L’assistente non conosce questa lingua.",
+        "imagesNotSupported": "L’assistente non può guardare le foto.",
+        "imagesNotSupportedDevice": "L’assistente di questo {{device}} non può guardare le foto.",
+        "imagesNotSupportedHub": "L’assistente del tuo hub non può guardare le foto.",
         "excludedByChoice": "La tua scelta su dove lavora l’assistente non lo permette qui.",
         "howToDownload": "Come scaricarlo",
         "howToDownloadUnnamed": "Come scaricarla",

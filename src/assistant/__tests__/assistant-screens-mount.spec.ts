@@ -30,7 +30,7 @@ const READY: AiAvailability = {
   state: 'available',
   reach: 'device',
   limits: { contextTokens: null, maxInputChars: 1, maxOutputChars: 1, maxBatch: 1 },
-  capabilities: { structured: 'validated', incremental: false, offline: true },
+  capabilities: { structured: 'validated', incremental: false, offline: true, images: null },
 }
 
 describe('AssistantNotice', () => {

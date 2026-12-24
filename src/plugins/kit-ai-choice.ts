@@ -14,6 +14,9 @@
  *   text it may just have refused is not walked on to the hub.
  * - A device engine serves only languages it declares. A hub that declares none is not restricted here: its model
  *   decides, and the hub answers for it.
+ * - A chat with a photo is served only by an engine that can look at photos. One that says it NEVER can (it lacks
+ *   the task `chat-images`) is passed over whatever its status, so a device that has not answered yet does not hold
+ *   up a chat it could not serve anyway. One that did not say so and has not answered stops the walk, as above.
  * - Consent is checked last, for the engine that was picked. A missing consent never moves the choice to another
  *   engine.
  */
@@ -90,6 +93,8 @@ const REASON_ORDER: readonly AiUnavailableReason[] = [
   'system-setting-off',
   'hub-unreachable',
   'hub-not-permitted',
+  // Before "the hub has none": an engine that cannot look at photos is there, and serves the chat without them.
+  'images-not-supported',
   'hub-not-configured',
   'language-not-supported',
   'device-not-eligible',
@@ -119,8 +124,10 @@ export function aiPlacesInUse(choice: AiPlacesChoice | null): readonly AiEngineP
 }
 
 function wantedLanguages(requirement: AiRequirement): readonly string[] {
-  return requirement.task === 'generate' ? requirement.languages : [requirement.from, requirement.to]
+  return requirement.task === 'translate' ? [requirement.from, requirement.to] : requirement.languages
 }
+
+const NO_IMAGES: Cannot = { kind: 'unavailable', reason: 'images-not-supported' }
 
 function languageVerdict(reach: AiReach, declared: readonly AiEngineLanguage[] | null, wanted: readonly string[]): Verdict | null {
   if (declared === null) return reach === 'device' ? { kind: 'unavailable', reason: 'language-not-supported' } : null
@@ -133,12 +140,16 @@ function languageVerdict(reach: AiReach, declared: readonly AiEngineLanguage[] |
 
 function verdictOf(engine: AiEngineSnapshot, requirement: AiRequirement): Verdict {
   const { status } = engine
+  const withImages = requirement.task === 'chat' && requirement.images === true
+  // The hub was not asked because the choice sends nothing there; a run that still names it is told so.
+  if (status.state === 'not-in-use') return { kind: 'unavailable', reason: 'excluded-by-choice' }
+  // Before the status: no answer, download or setting would make this engine see.
+  if (withImages && !engine.tasks.includes('chat-images')) return NO_IMAGES
   if (status.state === 'unknown') return { kind: 'unknown' }
   // Only a device engine has this state: its model is downloading.
   if (status.state === 'preparing') return { kind: 'preparing', reach: 'device' }
-  // The hub was not asked because the choice sends nothing there; a run that still names it is told so.
-  if (status.state === 'not-in-use') return { kind: 'unavailable', reason: 'excluded-by-choice' }
   if (status.state === 'unavailable') return { kind: 'unavailable', reason: status.reason }
+  if (withImages && status.capabilities.images === null) return NO_IMAGES
   const language = languageVerdict(status.reach, status.languages, wantedLanguages(requirement))
   if (language !== null) return language
   return {

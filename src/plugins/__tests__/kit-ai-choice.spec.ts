@@ -288,7 +288,7 @@ describe('a hub that was not asked', () => {
     expect(both.availability).toEqual({ state: 'unavailable', reason: 'device-not-eligible' })
     const reader = createAiEngineReader()
     const device = fakeDeviceEngine('device-model', deviceReady(), { translator: false })
-    const asHub: AiEngine<unknown> = { id: 'hub', place: 'hub', model: null, translator: null, status: () => ({ state: 'not-in-use' }) }
+    const asHub: AiEngine<unknown> = { id: 'hub', place: 'hub', model: null, translator: null, chat: null, status: () => ({ state: 'not-in-use' }) }
     device.set(pretend({ state: 'not-in-use' }))
     expect(reader.read(asHub)).toMatchObject({ failed: false, snapshot: { status: { state: 'not-in-use' } } })
     // Only the hub has this state.

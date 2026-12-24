@@ -56,6 +56,19 @@ function notSupported(facts: AssistantNoticeFacts): AssistantNoticeText {
   }
 }
 
+/** The chat has a photo. "Only this device" can be changed, and then a hub that sees photos may answer. */
+function imagesNotSupported(facts: AssistantNoticeFacts): AssistantNoticeText {
+  if (facts.hubChosen) return say('v2.assistant.notice.imagesNotSupportedHub')
+  switch (facts.deviceOnly) {
+    case 'by-choice':
+      return openSettings('v2.assistant.notice.imagesNotSupportedDevice')
+    case 'by-app':
+      return say('v2.assistant.notice.imagesNotSupportedDevice')
+    case null:
+      return say('v2.assistant.notice.imagesNotSupported')
+  }
+}
+
 export function assistantNoticeText(cause: AssistantNoticeCause, facts: AssistantNoticeFacts): AssistantNoticeText {
   if (cause.state === 'preparing') return say('v2.assistant.notice.preparing')
   switch (cause.reason) {
@@ -77,6 +90,8 @@ export function assistantNoticeText(cause: AssistantNoticeCause, facts: Assistan
       return say('v2.assistant.notice.hubNotPermitted')
     case 'hub-unreachable':
       return say('v2.assistant.notice.hubUnreachable')
+    case 'images-not-supported':
+      return imagesNotSupported(facts)
     case 'excluded-by-choice':
       return openSettings('v2.assistant.notice.excludedByChoice')
     case 'switched-off':

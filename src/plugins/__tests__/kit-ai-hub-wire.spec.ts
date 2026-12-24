@@ -27,7 +27,7 @@ describe('the hub availability answer', () => {
       state: 'ready',
       reach: 'hub-cloud',
       limits: HUB_LIMITS,
-      capabilities: { structured: 'constrained', incremental: false, offline: false },
+      capabilities: { structured: 'constrained', incremental: false, offline: false, images: null },
       languages: [
         { tag: 'en', state: 'ready' },
         { tag: 'it', state: 'ready' },

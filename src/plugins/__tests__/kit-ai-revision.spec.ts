@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { AiShellFacts } from '../kit-ai-choice.js'
 import type { AiEngineSnapshot, AiHubEngineStatus } from '../kit-ai-engine.js'
 import { advanceAiRevision, AI_REVISION_START, aiFactsSignature } from '../kit-ai-revision.js'
-import { deviceReady, hubReady, languages } from './kit-ai-fakes.js'
+import { CAPABILITIES, EYES, deviceReady, hubReady, languages } from './kit-ai-fakes.js'
 
 const DOWNLOADING: AiEngineSnapshot = { id: 'device-model', place: 'device', tasks: ['generate'], status: { state: 'preparing' } }
 const hub = (status: AiHubEngineStatus): AiEngineSnapshot => ({ id: 'hub', place: 'hub', tasks: ['generate', 'translate'], status })
@@ -60,7 +60,10 @@ describe('revision', () => {
     const changed: readonly AiHubEngineStatus[] = [
       hubReady('hub-cloud'),
       hubReady('hub-local', { limits: { contextTokens: null, maxInputChars: 9, maxOutputChars: 9, maxBatch: 1 } }),
-      hubReady('hub-local', { capabilities: { structured: 'constrained', incremental: true, offline: false } }),
+      hubReady('hub-local', { capabilities: { structured: 'constrained', incremental: true, offline: false, images: null } }),
+      hubReady('hub-local', { capabilities: { ...CAPABILITIES, offline: false, images: EYES } }),
+      hubReady('hub-local', { capabilities: { ...CAPABILITIES, offline: false, images: { ...EYES, maxPerRun: EYES.maxPerRun + 1 } } }),
+      hubReady('hub-local', { capabilities: { ...CAPABILITIES, offline: false, images: { ...EYES, maxBytes: EYES.maxBytes + 1 } } }),
       hubReady('hub-local', { languages: languages('de') }),
       hubReady('hub-local', { languages: [{ tag: 'de', state: 'missing' }] }),
       hubReady('hub-local', { oneRunAtATime: true }),

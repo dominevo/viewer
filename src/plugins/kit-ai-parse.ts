@@ -11,6 +11,8 @@
  * - an input that is not what the verb takes ends the run as `error` before any engine is called.
  */
 import type {
+  AiChatInput,
+  AiChatTurn,
   AiFailure,
   AiGenerateInput,
   AiLimits,
@@ -41,6 +43,7 @@ export const isAiUnavailableReason = oneOf<AiUnavailableReason>({
   'hub-not-configured': true,
   'hub-not-permitted': true,
   'hub-unreachable': true,
+  'images-not-supported': true,
   'excluded-by-choice': true,
   'switched-off': true,
 })
@@ -56,6 +59,14 @@ export function field(value: unknown, key: string): unknown {
 
 const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0
 const isStrings = (value: unknown): value is readonly string[] => Array.isArray(value) && value.every((item) => typeof item === 'string')
+
+/** `null` (no photos), or two numbers that let at least one photo through. */
+export function isImageAbility(value: unknown): boolean {
+  if (value === null) return true
+  const maxPerRun = field(value, 'maxPerRun')
+  const maxBytes = field(value, 'maxBytes')
+  return isCount(maxPerRun) && maxPerRun >= 1 && isCount(maxBytes) && maxBytes >= 1
+}
 
 /** `null`: not limits. */
 export function parseAiLimits(value: unknown): AiLimits | null {
@@ -135,6 +146,31 @@ export function isGenerateInput(input: AiGenerateInput): boolean {
   const instructions: unknown = input.instructions
   const prompt: unknown = input.prompt
   return typeof prompt === 'string' && (instructions === undefined || typeof instructions === 'string') && isStrings(input.languages)
+}
+
+const isChatRole = oneOf<AiChatTurn['role']>({ person: true, assistant: true })
+
+function parseChatTurn(turn: unknown): AiParsedChatTurn | null {
+  const role = field(turn, 'role')
+  const text = field(turn, 'text')
+  const images = field(turn, 'images') ?? []
+  if (!isChatRole(role) || typeof text !== 'string' || !isStrings(images)) return null
+  return role === 'assistant' && images.length > 0 ? null : { role, text, images: [...images] }
+}
+
+export interface AiParsedChatTurn {
+  readonly role: AiChatTurn['role']
+  readonly text: string
+  readonly images: readonly string[]
+}
+
+/** The conversation, rebuilt. `null`: not one, or its last turn is not the person's, so there is nothing to answer. */
+export function parseChatTurns(input: AiChatInput): readonly AiParsedChatTurn[] | null {
+  const turns: unknown = input.turns
+  const instructions: unknown = input.instructions
+  if (!Array.isArray(turns) || !isStrings(input.languages) || (instructions !== undefined && typeof instructions !== 'string')) return null
+  const parsed = turns.map(parseChatTurn).filter((turn) => turn !== null)
+  return parsed.length === turns.length && parsed.at(-1)?.role === 'person' ? parsed : null
 }
 
 export function isTranslateInput(input: AiTranslateInput): boolean {

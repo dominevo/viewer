@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createAppleModelEngine, createAppleTranslatorEngine, loadAppleAiNative } from '../kit-ai-apple.js'
-import { createAiEngineReader, type AiEngine, type AiEngineReading, type AiEngineTextRequest } from '../kit-ai-engine.js'
+import { createAiEngineReader, type AiEngine, type AiEngineChatRequest, type AiEngineReading, type AiEngineTextRequest } from '../kit-ai-engine.js'
 import { createAiRunner } from '../kit-ai-run.js'
 import { createAiEngineSlots } from '../kit-ai-slots.js'
 import { fakeAiTimers } from './kit-ai-fake-timers.js'
@@ -80,8 +80,8 @@ describe('an Apple engine without its native module', () => {
     expect(model.status()).toEqual(ABSENT)
   })
 
-  it('treats a module of another protocol version as no module', async () => {
-    const fake = fakeAppleNative([], 2)
+  it('treats a module of another protocol version as no module: version 1 has no chat', async () => {
+    const fake = fakeAppleNative([], 1)
     fake.answer('modelStatus', MODEL_AVAILABLE)
     const model = createAppleModelEngine<Schema>(fake.native)
     await flush()
@@ -108,6 +108,71 @@ describe('an Apple engine without its native module', () => {
   })
 })
 
+describe('a chat on the Apple model', () => {
+  const CHAT: AiEngineChatRequest = {
+    instructions: 'Kurz',
+    turns: [
+      { role: 'person', text: 'Wo ist Alice', images: [] },
+      { role: 'assistant', text: 'Hier', images: [] },
+      { role: 'person', text: 'Und jetzt', images: [] },
+    ],
+    languages: ['de'],
+    maxOutputChars: 5,
+    reach: 'device',
+    onText: () => undefined,
+  }
+
+  it('hands the whole conversation over as turns, and gives the text so far, cut, until the end', async () => {
+    const { fake, engine } = await readyModel()
+    const seen: string[] = []
+    const run = engine.chat!.chat({ ...CHAT, onText: (text) => void seen.push(text) })
+    expect(fake.of('runModel')[0]!.args[1]).toEqual({
+      verb: 'chat',
+      instructions: 'Kurz',
+      maxOutputChars: 5,
+      turns: [
+        { role: 'person', text: 'Wo ist Alice' },
+        { role: 'assistant', text: 'Hier' },
+        { role: 'person', text: 'Und jetzt' },
+      ],
+    })
+    const runId = idOf(fake)
+    fake.emit('onRunText', { runId, text: 'Im' })
+    fake.emit('onRunText', { runId, text: 'Im Garten' })
+    fake.of('runModel')[0]!.resolve({ status: 'done', text: 'Im Ga', truncated: true })
+    expect(await run.result).toEqual({ status: 'done', value: { text: 'Im Ga', truncated: true } })
+    fake.emit('onRunText', { runId, text: 'mehr' })
+    expect(seen).toEqual(['Im', 'Im Ga'])
+  })
+
+  it('keeps too-long and a refusal apart, and passes a stop on', async () => {
+    const { fake, engine } = await readyModel()
+    const ended = async (code: string) => {
+      const run = engine.chat!.chat(CHAT)
+      fake.of('runModel').at(-1)!.resolve({ status: 'failed', code })
+      return run.result
+    }
+    expect(await ended('too-long')).toMatchObject({ status: 'too-long', limits: { contextTokens: 4096 } })
+    expect(await ended('refused-guardrail')).toEqual({ status: 'refused', by: 'guardrail' })
+    engine.chat!.chat(CHAT).cancel()
+    expect(fake.of('cancelRun')[0]!.args[0]).toBe(idOf(fake))
+  })
+
+  it('never drops a photo in silence: a turn with one is an error and nothing is sent', async () => {
+    const { fake, engine } = await readyModel()
+    const turns = [{ role: 'person', text: 'Was ist das', images: ['photo-1'] }] as const
+    await expect(engine.chat!.chat({ ...CHAT, turns }).result).resolves.toEqual({ status: 'error' })
+    expect(fake.of('runModel')).toEqual([])
+  })
+
+  it('is absent without the module or its run function', async () => {
+    expect(createAppleModelEngine<Schema>(null).chat).toBeNull()
+    expect(createAppleTranslatorEngine<Schema>(fakeAppleNative().native).chat).toBeNull()
+    const { engine } = await readyModel(fakeAppleNative(['runModel']))
+    await expect(engine.chat!.chat(CHAT).result).resolves.toEqual(RUN_ABSENT)
+  })
+})
+
 describe('the status of an Apple engine', () => {
   it('is unknown until the system answered, never unavailable', async () => {
     const fake = fakeAppleNative()
@@ -117,7 +182,8 @@ describe('the status of an Apple engine', () => {
     await flush()
     expect(engine.status().state).toBe('ready')
     expect(readAiEngine(engine).failed).toBe(false)
-    expect(readAiEngine(engine).snapshot.tasks).toEqual(['generate'])
+    // No `chat-images`: the module never takes photos, and says so before its status is known.
+    expect(readAiEngine(engine).snapshot.tasks).toEqual(['generate', 'chat'])
   })
 
   it('is unknown when the read rejects or answers something that is not a status, also after a good answer', async () => {

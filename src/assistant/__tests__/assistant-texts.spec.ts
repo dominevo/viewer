@@ -21,13 +21,14 @@ const EVERY_REASON: Readonly<Record<AiUnavailableReason, true>> = {
   'hub-not-configured': true,
   'hub-not-permitted': true,
   'hub-unreachable': true,
+  'images-not-supported': true,
   'excluded-by-choice': true,
   'switched-off': true,
 }
 const REASONS = Object.keys(EVERY_REASON).filter((key): key is AiUnavailableReason => key in EVERY_REASON)
 
 const LIMITS = { contextTokens: null, maxInputChars: 1, maxOutputChars: 1, maxBatch: 1 }
-const CAPABILITIES = { structured: 'validated', incremental: false, offline: false } as const
+const CAPABILITIES = { structured: 'validated', incremental: false, offline: false, images: null } as const
 const ANSWERED: readonly AiAvailability[] = [
   { state: 'available', reach: 'device', limits: LIMITS, capabilities: CAPABILITIES },
   { state: 'consent-needed', reach: 'hub-local' },
@@ -116,6 +117,18 @@ describe('the notice row', () => {
     expect(byChoice.action).toBe('open-settings')
     expect(byApp.action).toBeNull()
     expect(assistantNoticeText(cause, { hubChosen: false, languageNamed: false, deviceOnly: null }).textKey).toBe('v2.assistant.notice.notSupported')
+  })
+  it('names who cannot look at photos: only this device, the hub that was picked, or the assistant as a whole', () => {
+    const cause: AssistantNoticeCause = { state: 'unavailable', reason: 'images-not-supported' }
+    const notice = (hubChosen: boolean, deviceOnly: 'by-choice' | 'by-app' | null) => assistantNoticeText(cause, { hubChosen, languageNamed: false, deviceOnly })
+    expect(filled('en', notice(false, 'by-app').textKey, 'phone')).toBe('The assistant of this phone can’t look at photos.')
+    expect(filled('it', notice(false, 'by-choice').textKey, 'phone')).toBe('L’assistente di questo telefono non può guardare le foto.')
+    expect(notice(false, 'by-choice').action).toBe('open-settings')
+    expect(notice(false, 'by-app').action).toBeNull()
+    for (const lang of ['en', 'it'] as const) {
+      expect(text(lang, notice(true, null).textKey)).toMatch(/hub/)
+      for (const key of [notice(true, null).textKey, notice(false, null).textKey]) expect(text(lang, key)).not.toContain('{{device}}')
+    }
   })
   it('the download help agrees with what is missing: the named language, or "a language"', () => {
     const cause: AssistantNoticeCause = { state: 'unavailable', reason: 'language-missing' }

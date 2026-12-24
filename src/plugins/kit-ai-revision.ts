@@ -29,7 +29,7 @@ function statusParts(status: AiEngineSnapshot['status']): Part {
     status.state,
     status.reach,
     [limits.contextTokens, limits.maxInputChars, limits.maxOutputChars, limits.maxBatch],
-    [capabilities.structured, capabilities.incremental, capabilities.offline],
+    [capabilities.structured, capabilities.incremental, capabilities.offline, capabilities.images === null ? null : [capabilities.images.maxPerRun, capabilities.images.maxBytes]],
     status.oneRunAtATime,
     status.languages === null ? null : status.languages.map((language) => `${language.tag.toLowerCase()}:${language.state}`).sort(),
   ]

@@ -20,7 +20,7 @@ describe('the model status of the Apple module', () => {
       state: 'ready',
       reach: 'device',
       limits: LIMITS,
-      capabilities: { structured: 'constrained', incremental: true, offline: true },
+      capabilities: { structured: 'constrained', incremental: true, offline: true, images: null },
       languages: [
         { tag: 'de-Latn-DE', state: 'ready' },
         { tag: 'it-Latn-IT', state: 'ready' },
@@ -65,7 +65,7 @@ describe('the translator status of the Apple module', () => {
       state: 'ready',
       reach: 'device',
       limits: APPLE_TRANSLATOR_LIMITS,
-      capabilities: { structured: 'validated', incremental: false, offline: true },
+      capabilities: { structured: 'validated', incremental: false, offline: true, images: null },
       languages: [
         { tag: 'it', state: 'ready' },
         { tag: 'de', state: 'ready' },

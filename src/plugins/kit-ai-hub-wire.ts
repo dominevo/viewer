@@ -76,7 +76,8 @@ export function parseHubAvailability(value: unknown): AiHubEngineStatus | null {
     reach,
     limits,
     // The hub answers a run in one piece and is never there without a connection, whatever it says of itself.
-    capabilities: { structured, incremental: false, offline: false },
+    // Photos go with the chat, which the hub's contract does not have yet.
+    capabilities: { structured, incremental: false, offline: false, images: null },
     languages,
     // The hub bounds its own runs per person and answers `busy` as a value.
     oneRunAtATime: false,

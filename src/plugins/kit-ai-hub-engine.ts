@@ -361,6 +361,8 @@ export function createAiHubEngine(deps: AiHubEngineDeps): AiHubShellEngine {
     id: 'hub',
     place: 'hub',
     status,
+    // The hub's contract has no chat yet: this engine is no candidate for one, and nothing is asked of the hub.
+    chat: null,
     model: {
       generate: (request) => run(request.reach, (own) => hubTextRefusal(request, own), text(request, null), hubTextOutcome),
       stream: (request) => run(request.reach, (own) => hubTextRefusal(request, own), text(request, null), hubTextOutcome),

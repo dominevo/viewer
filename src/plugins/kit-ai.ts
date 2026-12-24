@@ -178,6 +178,7 @@ function createKitAiFrame(shell: AiShell<KitAiSchema>): KitAiFrame {
     structured: (input) => app?.structured(input) ?? notMounted(),
     stream: (input) => app?.stream(input) ?? notMounted(),
     translate: (input) => app?.translate(input) ?? notMounted(),
+    chat: (input) => app?.chat(input) ?? notMounted(),
   }
 }
 
@@ -202,6 +203,7 @@ export function useKitAi(): KitAi<KitAiSchema> {
       structured: frame.structured,
       stream: frame.stream,
       translate: frame.translate,
+      chat: frame.chat,
       openSettings: openAssistantSettings,
     }),
     [frame, revision],

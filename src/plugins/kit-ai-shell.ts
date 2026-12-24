@@ -378,6 +378,7 @@ export function createAiShell<TSchema>(deps: AiShellDeps<TSchema>): AiShell<TSch
       structured: (input) => run((from) => from.structured(input)),
       stream: (input) => run((from) => from.stream(input)),
       translate: (input) => run((from) => from.translate(input)),
+      chat: (input) => run((from) => from.chat(input)),
       setActive(next) {
         if (!attached || next === active) return
         active = next

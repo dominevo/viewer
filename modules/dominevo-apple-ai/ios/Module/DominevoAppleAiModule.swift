@@ -16,7 +16,7 @@ public final class DominevoAppleAiModule: Module {
     Name("DominevoAppleAi")
 
     // The shape of the answers below. A change that an older JavaScript would misread raises it.
-    Constants(["protocolVersion": 1])
+    Constants(["protocolVersion": 2])
 
     Events("onRunText", "onStatusMayHaveChanged")
 

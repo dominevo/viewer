@@ -17,9 +17,10 @@
  *
  * A one-at-a-time engine's result must settle after a cancel too: the runner keeps the engine taken until it does.
  */
-import { field, isAiReach, isAiUnavailableReason, parseAiLimits } from './kit-ai-parse.js'
+import { field, isAiReach, isAiUnavailableReason, isImageAbility, parseAiLimits } from './kit-ai-parse.js'
 import type {
   AiCapabilities,
+  AiChatTurn,
   AiFailure,
   AiLimits,
   AiReach,
@@ -100,6 +101,22 @@ export interface AiEngineTranslateRequest {
   readonly context: string | null
   readonly reach: AiReach
 }
+export interface AiEngineChatTurn {
+  readonly role: AiChatTurn['role']
+  readonly text: string
+  /** Kit image ids, opaque here: the engine that takes photos resolves them. Empty on a turn without photos. */
+  readonly images: readonly string[]
+}
+export interface AiEngineChatRequest {
+  readonly instructions: string | null
+  /** Oldest first, already fitted to the limits of the status; the last one is the person's. */
+  readonly turns: readonly AiEngineChatTurn[]
+  readonly languages: readonly string[]
+  /** Already reduced to the engine's limit. */
+  readonly maxOutputChars: number
+  readonly reach: AiReach
+  readonly onText: (textSoFar: string) => void
+}
 
 export interface AiEngineDone<T> {
   readonly status: 'done'
@@ -120,6 +137,15 @@ export interface AiModelRuns<TSchema> {
 export interface AiTranslatorRuns {
   translate(request: AiEngineTranslateRequest): AiEngineRun<AiTranslateResult>
 }
+/**
+ * An engine that counts better than characters answers `too-long` BEFORE it writes anything: the runner then asks
+ * the same engine again without the oldest exchange (`kit-ai-chat.ts`).
+ */
+export interface AiChatRuns {
+  /** `false`: this engine never takes photos, whatever its status. `true`: its ready status says how many. */
+  readonly takesImages: boolean
+  chat(request: AiEngineChatRequest): AiEngineRun<AiTextResult>
+}
 
 interface AiEngineRuns<TSchema> {
   readonly id: AiEngineId
@@ -127,6 +153,8 @@ interface AiEngineRuns<TSchema> {
   readonly model: AiModelRuns<TSchema> | null
   /** `null`: this engine does not serve `translate`. */
   readonly translator: AiTranslatorRuns | null
+  /** `null`: this engine does not serve `chat`. */
+  readonly chat: AiChatRuns | null
 }
 export interface AiDeviceEngine<TSchema> extends AiEngineRuns<TSchema> {
   readonly place: 'device'
@@ -138,10 +166,13 @@ export interface AiHubEngine<TSchema> extends AiEngineRuns<TSchema> {
 }
 export type AiEngine<TSchema> = AiDeviceEngine<TSchema> | AiHubEngine<TSchema>
 
+/** What an engine serves by its nature, before its status is read. `chat-images`: a chat with photos in it. */
+export type AiEngineTask = AiTask | 'chat-images'
+
 /** One engine as the pure choice sees it. */
 interface AiEngineSnapshotHead {
   readonly id: AiEngineId
-  readonly tasks: readonly AiTask[]
+  readonly tasks: readonly AiEngineTask[]
 }
 export interface AiDeviceEngineSnapshot extends AiEngineSnapshotHead {
   readonly place: 'device'
@@ -168,7 +199,8 @@ function wellFormedCapabilities(capabilities: unknown): boolean {
   return (
     (structured === 'constrained' || structured === 'validated') &&
     typeof field(capabilities, 'incremental') === 'boolean' &&
-    typeof field(capabilities, 'offline') === 'boolean'
+    typeof field(capabilities, 'offline') === 'boolean' &&
+    isImageAbility(field(capabilities, 'images'))
   )
 }
 
@@ -234,7 +266,12 @@ export function createAiEngineReader(): AiEngineReader {
   }
   return {
     read(engine) {
-      const tasks: readonly AiTask[] = [...(engine.model === null ? [] : ['generate' as const]), ...(engine.translator === null ? [] : ['translate' as const])]
+      const tasks: readonly AiEngineTask[] = [
+        ...(engine.model === null ? [] : ['generate' as const]),
+        ...(engine.translator === null ? [] : ['translate' as const]),
+        ...(engine.chat === null ? [] : ['chat' as const]),
+        ...(engine.chat?.takesImages === true ? ['chat-images' as const] : []),
+      ]
       if (engine.place === 'device') {
         const status = read('device', () => engine.status())
         return { snapshot: { id: engine.id, place: 'device', tasks, status: settle(engine.id, status) }, failed: status === null }

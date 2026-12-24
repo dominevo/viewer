@@ -50,6 +50,18 @@ export interface AiRunLogFacts {
   readonly outputChars: number
   /** Texts in a `translate`; 1 otherwise. */
   readonly batch: number
+  /** The size of a chat; `null` for every other verb, whose line then has no such words. */
+  readonly chat: AiChatLogFacts | null
+}
+
+/** Counts only: no text of a turn and no image id. */
+export interface AiChatLogFacts {
+  /** Turns the app sent. */
+  readonly turns: number
+  /** Of these, the oldest ones the engine did not get. */
+  readonly droppedTurns: number
+  /** Photos in the whole conversation. */
+  readonly images: number
 }
 
 function pairs(data: AiLogData): string {
@@ -72,6 +84,7 @@ export function aiRunLogLine(facts: AiRunLogFacts): AiLogLine {
     inputChars: facts.inputChars,
     outputChars: facts.outputChars,
     batch: facts.batch,
+    ...(facts.chat === null ? {} : { turns: facts.chat.turns, droppedTurns: facts.chat.droppedTurns, images: facts.chat.images }),
   })
 }
 

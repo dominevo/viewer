@@ -58,7 +58,7 @@ vi.mock('../kit-ai-engines.js', () => ({
 
 const WANT: AiRequirement = { task: 'generate', languages: ['de'] }
 const ASK: AiGenerateInput = { prompt: 'Wo ist das Paket', languages: ['de'] }
-const MEMBERS = ['availability', 'generate', 'openSettings', 'requestConsent', 'revision', 'stream', 'structured', 'translate']
+const MEMBERS = ['availability', 'chat', 'generate', 'openSettings', 'requestConsent', 'revision', 'stream', 'structured', 'translate']
 
 let devices: readonly FakeDeviceEngine[] = []
 

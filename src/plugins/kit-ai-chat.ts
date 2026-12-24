@@ -1,0 +1,148 @@
+/**
+ * kit-ai-chat — what a chat asks of the runner (planning#1563): one answer to a whole conversation. The runner
+ * (`kit-ai-run.ts`) fixes the engine, bounds the run and settles it, as for every other verb.
+ *
+ * - The WHOLE conversation counts: a photo in an old turn needs an engine that takes photos, because that turn is
+ *   sent again. The requirement says so before an engine is chosen.
+ * - What does not fit is left out in whole exchanges, the person's turn with the answers it got, oldest first. An
+ *   answer without its question, or the reverse, would mislead the model. The last turn is never left out: when it
+ *   alone does not fit, the run is `too-long`.
+ * - Characters are the shell's measure, tokens the engine's. An engine that finds the conversation too long before
+ *   it wrote anything is asked again without the oldest exchange. It is always the SAME engine: a conversation
+ *   never moves to another one because it was long. The run's own time bound covers all of it.
+ * - The listener hears `thinking` once, when the run starts, then the whole text so far, and nothing after the end.
+ */
+import type { AiChatRuns, AiEngineChatRequest, AiEngineChatTurn, AiEngineRun } from './kit-ai-engine.js'
+import { quietly } from './kit-ai-log.js'
+import { field, parseChatTurns, parseOutputAsk } from './kit-ai-parse.js'
+import { checkText, cut, type RunPlan } from './kit-ai-run-text.js'
+import type { AiCapabilities, AiChatInput, AiChatProgress, AiChatResult, AiLimits } from './kit-ai-types.js'
+
+/** A turn of the person and the answers it got. A conversation that starts with an answer has it alone, first. */
+type Exchange = readonly AiEngineChatTurn[]
+
+function exchangesOf(turns: readonly AiEngineChatTurn[]): readonly Exchange[] {
+  return turns.reduce<readonly Exchange[]>((all, turn) => {
+    const last = all.at(-1)
+    return turn.role === 'person' || last === undefined ? [...all, [turn]] : [...all.slice(0, -1), [...last, turn]]
+  }, [])
+}
+
+const charsOf = (turns: readonly AiEngineChatTurn[]): number => turns.reduce((sum, turn) => sum + turn.text.length, 0)
+const imagesOf = (turns: readonly AiEngineChatTurn[]): number => turns.reduce((sum, turn) => sum + turn.images.length, 0)
+
+/** The newest exchanges that fit, or `null` when the last one alone does not. */
+function fit(exchanges: readonly Exchange[], instructionChars: number, limits: AiLimits, capabilities: AiCapabilities): readonly Exchange[] | null {
+  const fits = (kept: readonly Exchange[]): boolean =>
+    instructionChars + charsOf(kept.flat()) <= limits.maxInputChars && imagesOf(kept.flat()) <= (capabilities.images?.maxPerRun ?? 0)
+  const from = exchanges.findIndex((_exchange, index) => fits(exchanges.slice(index)))
+  return from === -1 ? null : exchanges.slice(from)
+}
+
+interface ChatAttempts {
+  readonly runs: AiChatRuns
+  readonly kept: readonly Exchange[]
+  readonly request: Omit<AiEngineChatRequest, 'turns' | 'onText'>
+  readonly onText: (textSoFar: string) => void
+  /** The exchanges the engine is being asked with, each time it is asked. */
+  readonly onAsk: (kept: readonly Exchange[]) => void
+}
+
+/** The engine's runs of one chat, as one run: asked again with less while it says `too-long` and wrote nothing. */
+function chatAttempts({ runs, kept, request, onText, onAsk }: ChatAttempts): AiEngineRun<unknown> {
+  let stopped = false
+  let wrote = false
+  const ask = (exchanges: readonly Exchange[]): AiEngineRun<unknown> => {
+    onAsk(exchanges)
+    let over = false
+    const run = runs.chat({
+      ...request,
+      turns: exchanges.flat(),
+      onText: (textSoFar) => {
+        // A word of an attempt that has ended is not part of the next one's answer.
+        if (over || typeof textSoFar !== 'string' || textSoFar === '') return
+        wrote = true
+        onText(textSoFar)
+      },
+    })
+    return {
+      result: Promise.resolve(run.result).then((outcome) => {
+        over = true
+        return outcome
+      }),
+      cancel: () => run.cancel(),
+    }
+  }
+  // The first one starts here and not in a promise: what the engine throws on its start is the runner's to see.
+  let current = ask(kept)
+  const settle = async (): Promise<Awaited<AiEngineRun<unknown>['result']>> => {
+    let left = kept
+    for (;;) {
+      const outcome = await current.result
+      if (stopped || wrote || left.length <= 1 || field(outcome, 'status') !== 'too-long') return outcome
+      left = left.slice(1)
+      current = ask(left)
+    }
+  }
+  return {
+    result: settle(),
+    cancel() {
+      stopped = true
+      current.cancel()
+    },
+  }
+}
+
+/** `null`: the input is not a chat. */
+export function chatPlan<TSchema>(input: AiChatInput): RunPlan<TSchema, AiChatResult> | null {
+  const turns = parseChatTurns(input)
+  const asked = parseOutputAsk(input.maxOutputChars)
+  if (turns === null || asked === null || typeof input.onProgress !== 'function') return null
+  const { instructions, languages, onProgress, reach } = input
+  const exchanges = exchangesOf(turns)
+  const instructionChars = instructions?.length ?? 0
+  const images = imagesOf(turns)
+  const max = (limits: AiLimits): number => Math.min(asked ?? limits.maxOutputChars, limits.maxOutputChars)
+
+  let droppedTurns = 0
+  /** The last text the listener got. */
+  let delivered = ''
+  const deliver = (progress: AiChatProgress): void => {
+    delivered = progress.text
+    // A listener that throws loses that piece, not the run.
+    quietly(() => onProgress(progress))
+  }
+
+  return {
+    requirement: { task: 'chat', languages, ...(images === 0 ? {} : { images: true }), ...(reach === undefined ? {} : { reach }) },
+    inputChars: instructionChars + charsOf(turns),
+    batch: 1,
+    tooLong: (limits, capabilities) => fit(exchanges, instructionChars, limits, capabilities) === null,
+    launch: (engine, chosen, isOpen) => {
+      const kept = fit(exchanges, instructionChars, chosen.limits, chosen.capabilities)
+      if (engine.chat === null || kept === null) return null
+      deliver({ phase: 'thinking', text: '' })
+      // Stopped by its own listener: nothing is sent.
+      if (!isOpen()) return null
+      return chatAttempts({
+        runs: engine.chat,
+        kept,
+        request: { instructions: instructions ?? null, languages, maxOutputChars: max(chosen.limits), reach: chosen.reach },
+        onText: (textSoFar) => {
+          if (isOpen()) deliver({ phase: 'writing', text: cut(textSoFar, max(chosen.limits)) })
+        },
+        onAsk: (left) => {
+          droppedTurns = turns.length - left.flat().length
+        },
+      })
+    },
+    check: (value, chosen) => {
+      const checked = checkText(value, max(chosen.limits))
+      if (!checked.ok) return checked
+      // The last progress is the answer, also from an engine that gave it in one piece.
+      if (checked.value.text !== delivered) deliver({ phase: 'writing', text: checked.value.text })
+      return { ...checked, value: { ...checked.value, droppedTurns } }
+    },
+    chatFacts: () => ({ turns: turns.length, droppedTurns, images }),
+  }
+}

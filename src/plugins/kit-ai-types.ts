@@ -19,8 +19,8 @@ export type AiReachLimit = 'any' | 'device-only'
 /** What the person picked in the shell: device first then hub, only this device, or the hub. */
 export type AiEngineChoice = 'automatic' | 'device' | 'hub'
 
-export type AiTask = 'generate' | 'translate'
-export type AiVerb = 'generate' | 'structured' | 'stream' | 'translate'
+export type AiTask = 'generate' | 'translate' | 'chat'
+export type AiVerb = 'generate' | 'structured' | 'stream' | 'translate' | 'chat'
 
 /** Why nothing can run. Each one has a different next step for the person. */
 export type AiUnavailableReason =
@@ -40,6 +40,8 @@ export type AiUnavailableReason =
   | 'hub-not-permitted'
   /** The hub is the engine and it is not connected. */
   | 'hub-unreachable'
+  /** The chat has a photo and no engine that may answer it can look at photos. Without the photo it could run. */
+  | 'images-not-supported'
   /** The person's engine choice and the app's reach limit leave nothing. */
   | 'excluded-by-choice'
   /** The person switched AI off for this app. */
@@ -54,12 +56,22 @@ export interface AiLimits {
   readonly maxBatch: number
 }
 
+/** What an engine takes of photos in a chat. */
+export interface AiImageAbility {
+  /** The most photos of one whole conversation. */
+  readonly maxPerRun: number
+  /** The most bytes of one photo, as it is sent. */
+  readonly maxBytes: number
+}
+
 export interface AiCapabilities {
   /** `constrained`: the engine cannot emit anything outside the schema. `validated`: prompted, then checked. */
   readonly structured: 'constrained' | 'validated'
   /** `false`: `stream` delivers the whole text as one piece. */
   readonly incremental: boolean
   readonly offline: boolean
+  /** `null`: the engine cannot look at photos. */
+  readonly images: AiImageAbility | null
 }
 
 export interface AiAvailable {
@@ -103,7 +115,16 @@ export interface AiTranslateRequirement {
   readonly to: string
   readonly reach?: AiReachLimit
 }
-export type AiRequirement = AiGenerateRequirement | AiTranslateRequirement
+/** A task of its own, not a kind of `generate`: an engine may serve one and not the other, and the app must know before sending. */
+export interface AiChatRequirement {
+  readonly task: 'chat'
+  /** BCP 47 tags of every language of the conversation and of the wanted answer. */
+  readonly languages: readonly string[]
+  /** `true` when ANY turn of the conversation has a photo, however old: the whole conversation is sent. */
+  readonly images?: boolean
+  readonly reach?: AiReachLimit
+}
+export type AiRequirement = AiGenerateRequirement | AiTranslateRequirement | AiChatRequirement
 
 export interface AiGenerateInput {
   readonly instructions?: string
@@ -128,6 +149,30 @@ export interface AiTranslateInput {
   /** The sentence a single word came from; used by an engine that can. */
   readonly context?: string
   readonly reach?: AiReachLimit
+}
+
+export interface AiChatTurn {
+  readonly role: 'person' | 'assistant'
+  readonly text: string
+  /** Kit image ids, on a turn of the person only. Never bytes. */
+  readonly images?: readonly string[]
+}
+export interface AiChatProgress {
+  /** `thinking`: the run started and no word has come. `writing`: `text` is what has been written. */
+  readonly phase: 'thinking' | 'writing'
+  /** The whole text so far; empty while thinking. */
+  readonly text: string
+}
+export interface AiChatInput {
+  readonly instructions?: string
+  /** The conversation, oldest first. The last turn is the person's: the one to answer. */
+  readonly turns: readonly AiChatTurn[]
+  /** BCP 47 tags of every language of the conversation and of the wanted answer. */
+  readonly languages: readonly string[]
+  /** Reduced to the engine's own limit before the run. */
+  readonly maxOutputChars?: number
+  readonly reach?: AiReachLimit
+  readonly onProgress: (progress: AiChatProgress) => void
 }
 
 export type AiPlainFailureStatus = 'cancelled' | 'busy' | 'error' | 'invalid-output'
@@ -172,6 +217,11 @@ export interface AiTranslateResult {
   readonly engine: 'translator' | 'model'
 }
 
+export interface AiChatResult extends AiTextResult {
+  /** How many of the oldest turns the engine did not get, because the conversation did not fit. */
+  readonly droppedTurns: number
+}
+
 export interface AiDoneHead {
   readonly status: 'done'
   readonly reach: AiReach
@@ -198,6 +248,8 @@ export interface KitAi<TSchema> {
   structured(input: AiStructuredInput<TSchema>): AiRun<AiValueResult>
   stream(input: AiStreamInput): AiRun<AiTextResult>
   translate(input: AiTranslateInput): AiRun<AiTranslateResult>
+  /** One answer to a whole conversation. When it does not fit, the oldest exchanges are left out, never the last turn. */
+  chat(input: AiChatInput): AiRun<AiChatResult>
   /** The shell's page where the person changes this app's AI switch. */
   openSettings(): void
 }

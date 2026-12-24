@@ -15,14 +15,31 @@ export interface DominevoAppleAiSubscription {
   remove(): void
 }
 
-/** What `runModel` takes. `schemaJson` only with the verb `structured`. */
-export interface DominevoAppleAiModelRequest {
+/** One prompt. `schemaJson` only with the verb `structured`. */
+export interface DominevoAppleAiPromptRequest {
   readonly verb: 'generate' | 'stream' | 'structured'
   readonly prompt: string
   readonly instructions: string | null
   readonly maxOutputChars: number
   readonly schemaJson?: string
 }
+
+/** A text turn. Photos in a conversation need the iOS 27 SDK (planning#1286). */
+export interface DominevoAppleAiChatTurn {
+  readonly role: 'person' | 'assistant'
+  readonly text: string
+}
+
+/** A whole conversation, oldest first; the last turn is the person's. Text so far arrives as for `stream`. */
+export interface DominevoAppleAiChatRequest {
+  readonly verb: 'chat'
+  readonly turns: readonly DominevoAppleAiChatTurn[]
+  readonly instructions: string | null
+  readonly maxOutputChars: number
+}
+
+/** What `runModel` takes. */
+export type DominevoAppleAiModelRequest = DominevoAppleAiPromptRequest | DominevoAppleAiChatRequest
 
 export interface DominevoAppleAiTranslateRequest {
   readonly texts: readonly string[]

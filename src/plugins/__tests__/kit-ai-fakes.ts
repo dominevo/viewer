@@ -1,7 +1,9 @@
 /** Test doubles shared by the AI specs: engines a spec drives by hand, a consent store, a log. */
 import type {
+  AiChatRuns,
   AiDeviceEngine,
   AiDeviceEngineStatus,
+  AiEngineChatRequest,
   AiEngineId,
   AiEngineLanguage,
   AiEngineOutcome,
@@ -17,7 +19,7 @@ import type {
 } from '../kit-ai-engine.js'
 import type { AiConsentRecord, AiConsentStore } from '../kit-ai-consent.js'
 import type { AiLogData, AiLogSink } from '../kit-ai-log.js'
-import type { AiCapabilities, AiLimits, AiTextResult, AiTranslateResult, AiValueResult } from '../kit-ai-types.js'
+import type { AiCapabilities, AiImageAbility, AiLimits, AiTextResult, AiTranslateResult, AiValueResult } from '../kit-ai-types.js'
 
 /** The schema type of the specs. The real one is not published yet; the runner takes any. */
 export interface FakeSchema {
@@ -25,7 +27,9 @@ export interface FakeSchema {
 }
 
 export const LIMITS: AiLimits = { contextTokens: 4096, maxInputChars: 100, maxOutputChars: 50, maxBatch: 3 }
-export const CAPABILITIES: AiCapabilities = { structured: 'validated', incremental: true, offline: true }
+export const CAPABILITIES: AiCapabilities = { structured: 'validated', incremental: true, offline: true, images: null }
+/** The ability of an engine that takes photos. */
+export const EYES: AiImageAbility = { maxPerRun: 2, maxBytes: 1000 }
 
 export const languages = (...tags: readonly string[]): readonly AiEngineLanguage[] => tags.map((tag) => ({ tag, state: 'ready' }))
 
@@ -92,11 +96,14 @@ export interface FakeEngineRuns {
   readonly structured: FakeRun<AiEngineStructuredRequest<FakeSchema>, AiValueResult>[]
   readonly stream: FakeRun<AiEngineStreamRequest, AiTextResult>[]
   readonly translate: FakeRun<AiEngineTranslateRequest, AiTranslateResult>[]
+  readonly chat: FakeRun<AiEngineChatRequest, AiTextResult>[]
   /** Every run this engine was asked for, of any verb. */
   total(): number
 }
 
-interface FakeParts extends FakeEngineRuns {
+interface FakeParts {
+  readonly runs: FakeEngineRuns
+  readonly chat: AiChatRuns | null
   readonly model: AiDeviceEngine<FakeSchema>['model']
   readonly translator: AiDeviceEngine<FakeSchema>['translator']
 }
@@ -104,6 +111,10 @@ interface FakeParts extends FakeEngineRuns {
 export interface FakeServes {
   readonly model?: boolean
   readonly translator?: boolean
+  /** Off unless asked for, as on the hub today. */
+  readonly chat?: boolean
+  /** With `chat`: this engine may take photos. */
+  readonly takesImages?: boolean
   /** `launch` itself throws, before any run exists. */
   readonly throwsOnStart?: boolean
   /** The engine's `cancel` throws, and its run goes on. */
@@ -116,15 +127,20 @@ function fakeParts(serves: FakeServes): FakeParts {
   const structured = fakeRuns<AiEngineStructuredRequest<FakeSchema>, AiValueResult>(cancelThrows)
   const stream = fakeRuns<AiEngineStreamRequest, AiTextResult>(cancelThrows)
   const translate = fakeRuns<AiEngineTranslateRequest, AiTranslateResult>(cancelThrows)
+  const chat = fakeRuns<AiEngineChatRequest, AiTextResult>(cancelThrows)
   const guard = (): void => {
     if (serves.throwsOnStart === true) throw new Error('engine threw on start')
   }
   return {
-    generate: generate.started,
-    structured: structured.started,
-    stream: stream.started,
-    translate: translate.started,
-    total: () => generate.started.length + structured.started.length + stream.started.length + translate.started.length,
+    runs: {
+      generate: generate.started,
+      structured: structured.started,
+      stream: stream.started,
+      translate: translate.started,
+      chat: chat.started,
+      total: () => [generate, structured, stream, translate, chat].reduce((sum, verb) => sum + verb.started.length, 0),
+    },
+    chat: serves.chat === true ? { takesImages: serves.takesImages === true, chat: (request) => (guard(), chat.start(request)) } : null,
     model:
       serves.model === false
         ? null
@@ -155,12 +171,13 @@ export function fakeDeviceEngine(id: AiEngineId, status: AiDeviceEngineStatus, s
       place: 'device',
       model: parts.model,
       translator: parts.translator,
+      chat: parts.chat,
       status: () => {
         if (broken) throw new Error('status broke')
         return current
       },
     },
-    runs: parts,
+    runs: parts.runs,
     set(next) {
       current = next
     },
@@ -180,8 +197,8 @@ export function fakeHubEngine(status: AiHubEngineStatus, serves: FakeServes = {}
   let current = status
   const parts = fakeParts(serves)
   return {
-    engine: { id: 'hub', place: 'hub', model: parts.model, translator: parts.translator, status: () => current },
-    runs: parts,
+    engine: { id: 'hub', place: 'hub', model: parts.model, translator: parts.translator, chat: parts.chat, status: () => current },
+    runs: parts.runs,
     set(next) {
       current = next
     },
