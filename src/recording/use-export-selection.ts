@@ -28,14 +28,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
-import { isCommandOutcomeUnknownError, isHubNotConnectedError } from '@dominevo/sdk'
+import { isHubNotConnectedError } from '@dominevo/sdk'
 
 import { useConfirm, useNotice } from '../components/ui/confirm.js'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { formatBytes } from '../data/export-format.js'
 import { useIsAdmin } from '../data/use-me.js'
 import { invalidateFootageReads, useDeleteFootprint } from '../data/use-storage-management.js'
-import { commandErrorText } from '../lib/command-error-text.js'
+import { commandErrorText, isCommandOutcomeUnknown } from '../lib/command-error-text.js'
 import { log } from '../lib/logger.js'
 import {
   formatSelectionDuration,
@@ -56,7 +56,7 @@ type DeleteCommit = Extract<SelectionCommit, { readonly action: 'delete' }>
 
 /** The failure that is true of all `asked` commands together: "not sent" only when none was, "not known" when one is. */
 function sharedFailure(failures: readonly unknown[], asked: number): unknown {
-  const unknownOutcome = failures.find(isCommandOutcomeUnknownError)
+  const unknownOutcome = failures.find(isCommandOutcomeUnknown)
   if (unknownOutcome !== undefined) return unknownOutcome
   return failures.length === asked && failures.every(isHubNotConnectedError) ? failures[0] : undefined
 }

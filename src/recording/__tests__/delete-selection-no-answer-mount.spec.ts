@@ -29,6 +29,7 @@ const SINK = { scrubStart: vi.fn(), scrubTo: vi.fn(), scrubCommit: vi.fn(), seek
 
 const NOT_SENT = 'Not connected: the command was not sent.'
 const UNKNOWN = 'Connection lost: it is not known whether the command was carried out. Check before trying again.'
+const UNREADABLE = 'The hub answered, but its answer could not be read. Check before trying again.'
 const FAILED = 'The recording could not be deleted.'
 const DELETED = { deletedBuckets: 2, reclaimedBytes: 4096 }
 
@@ -83,6 +84,7 @@ describe('deleting a stretch of several cameras', () => {
   it.each([
     ['one with no answer, one done', [new CommandOutcomeUnknownError(), DELETED], UNKNOWN],
     ['one with no answer, one never sent', [new CommandOutcomeUnknownError(), new HubNotConnectedError()], UNKNOWN],
+    ['one with an answer that cannot be read, one done', ['odd', DELETED], UNREADABLE],
     ['none sent', [new HubNotConnectedError(), new HubNotConnectedError()], NOT_SENT],
     // "Not sent" alone would hide that the first one is gone.
     ['one done, one never sent', [DELETED, new HubNotConnectedError()], FAILED],

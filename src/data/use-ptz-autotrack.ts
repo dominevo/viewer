@@ -48,7 +48,8 @@ export function usePtzAutotrack(deviceId: number, enabled: boolean): PtzAutotrac
         // A failed read stays an error: it keeps the last answer and is asked again when the connection is back.
         { rethrow: true },
       ).catch((error: unknown) => {
-        // No autotrack on this hub or camera is an answer: kept as `null`, not asked again as a failure.
+        // A hub without the procedure is an answer: kept as `null`. A camera without a provider is refused with a code a
+        // hub that is still starting uses too, so that one stays a failure and is asked again.
         if (isMissingProcedureError(error)) return null
         throw error
       })

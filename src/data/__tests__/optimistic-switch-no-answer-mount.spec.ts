@@ -152,7 +152,7 @@ describe.each(SUBJECTS)('$name', (subject) => {
   })
 })
 
-describe('autotrack on a camera without it', () => {
+describe('autotrack on a hub without it', () => {
   afterEach(cleanup)
 
   it('is an answer of "none", asked once, not a failed read', async () => {

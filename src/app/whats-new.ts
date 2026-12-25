@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.224',
+    date: '2026-12-25',
+    notes: {
+      en: [
+        'A command with no answer says so, instead of saying that it failed.',
+        'After a lost answer, switches, calendar, grids and exports are read again.',
+        'Storage: a delete that fails is reported, no longer shown as 0 freed.',
+      ],
+      it: [
+        'Un comando senza risposta lo dice, invece di risultare non riuscito.',
+        'Se la risposta si perde, interruttori, calendario, griglie ed esportazioni si rileggono.',
+        'Archiviazione: un’eliminazione non riuscita viene segnalata, non più come 0 liberati.',
+      ],
+    },
+  },
+  {
     version: '0.1.223',
     date: '2026-12-25',
     notes: {
