@@ -10,6 +10,7 @@ import { regionsFor, regionsKey, type DeliveryPlan, type MonitoredRegion, type O
 import { readDeliveryOwner, writeDeliveryOwner } from './delivery-owner.js'
 import { loadLocation, loadLocationNext, loadSignificantLocation, personalDeviceSupported } from './native.js'
 import { PERSONAL_DEVICE_REGION_TASK, PERSONAL_DEVICE_TASK } from './task.js'
+import { trailUploads } from './trail-upload.js'
 
 type LocationModule = NonNullable<ReturnType<typeof loadLocation>>
 type LocationNextModule = NonNullable<ReturnType<typeof loadLocationNext>>
@@ -104,7 +105,8 @@ async function stopNative(): Promise<void> {
 /**
  * Makes the delivery `serverId`'s, before anything is started for it; rejects when that cannot be noted, and then
  * nothing may start. What still runs for the hub before is stopped first. When that fails the start goes on: `since`
- * keeps the positions native code could not give up away from the new hub.
+ * keeps the positions native code could not give up away from the new hub. An upload iOS still has for the hub before
+ * ends too: there is room for one only, and its positions are still in that hub's trail.
  */
 async function takeOver(serverId: string): Promise<void> {
   const owner = await readDeliveryOwner()
@@ -114,6 +116,11 @@ async function takeOver(serverId: string): Promise<void> {
   await stopNative().catch((error: unknown) =>
     log.warn('personal-device', 'the delivery of the hub before could not be stopped: its positions are dropped as they arrive', { error: errorText(error) }),
   )
+  if (owner.serverId !== null) {
+    await trailUploads.cancel(owner.serverId).catch((error: unknown) =>
+      log.warn('personal-device', 'the upload for the hub before could not be cancelled', { error: errorText(error) }),
+    )
+  }
   await writeDeliveryOwner({ serverId, since: Date.now() })
 }
 

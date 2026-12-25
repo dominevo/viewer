@@ -448,7 +448,7 @@ let shipChain: Promise<void> = Promise.resolve()
  * this process may not get a later chance) but never inside a rate limit.
  */
 export async function flushLogsNow(): Promise<void> {
-  await Promise.all([flushShipQueue(true), flushLogSink()])
+  await Promise.all([flushShipQueue(true), flushLogFile()])
 }
 
 function flushShipQueue(urgent = false): Promise<void> {
@@ -566,7 +566,8 @@ export function setLogSink(sink: LogSink | null): void {
   for (const entry of useLogStore.getState().entries) sink.write(entry)
 }
 
-async function flushLogSink(): Promise<void> {
+/** The log on the phone only: for a wake that must not start another request (`personal-device/direct-hub.ts`). */
+export async function flushLogFile(): Promise<void> {
   try {
     await logSink?.flush()
   } catch {

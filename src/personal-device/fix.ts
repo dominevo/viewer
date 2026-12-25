@@ -59,6 +59,11 @@ export function toPersonalFix(fix: RawFix, now: number): PersonalFix | null {
   }
 }
 
+/** Names a position within the trail: the same place at the same moment is the same position. */
+export function fixKey(fix: PersonalFix): string {
+  return `${fix.fixAt}/${fix.latitude}/${fix.longitude}`
+}
+
 /** Young enough to be where the phone is now. */
 export function isCurrent(fix: PersonalFix, now: number): boolean {
   return now - fix.fixAt <= MAX_FIX_AGE_MS

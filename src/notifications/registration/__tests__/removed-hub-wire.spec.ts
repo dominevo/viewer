@@ -16,7 +16,7 @@ describe('removed hub wire session', () => {
     const session = createRemovedHubSession({
       held: { serverUrl: 'https://b.example.com/', token: 'tok-b', refreshToken: null },
       fetchFn,
-      onRenewed: async () => undefined,
+      save: async () => undefined,
     })
     expect(await session.hub.unregisterPush(22)).toEqual({ ok: true, value: true })
     const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit]
@@ -28,19 +28,19 @@ describe('removed hub wire session', () => {
     const gone = createRemovedHubSession({
       held: { serverUrl: 'https://b', token: 't', refreshToken: null },
       fetchFn: async () => domainRefusal('personal-device.push-not-registered', 'Push is not registered'),
-      onRenewed: async () => undefined,
+      save: async () => undefined,
     })
     expect((await gone.hub.unregisterPush(1)).ok).toBe(true)
     const missing = createRemovedHubSession({
       held: { serverUrl: 'https://b', token: 't', refreshToken: null },
       fetchFn: async () => domainRefusal('personal-device.not-found', 'Personal device not found'),
-      onRenewed: async () => undefined,
+      save: async () => undefined,
     })
     expect((await missing.removeDevice(1)).ok).toBe(true)
     const other = createRemovedHubSession({
       held: { serverUrl: 'https://b', token: 't', refreshToken: null },
       fetchFn: async () => domainRefusal('personal-device.not-owner', 'Not yours'),
-      onRenewed: async () => undefined,
+      save: async () => undefined,
     })
     expect((await other.removeDevice(1)).ok).toBe(false)
     const down = createRemovedHubSession({
@@ -48,7 +48,7 @@ describe('removed hub wire session', () => {
       fetchFn: async () => {
         throw new Error('offline')
       },
-      onRenewed: async () => undefined,
+      save: async () => undefined,
     })
     expect(await down.removeDevice(1)).toEqual({ ok: false, reason: 'unreachable' })
   })
@@ -64,7 +64,7 @@ describe('removed hub wire session', () => {
     const session = createRemovedHubSession({
       held: { serverUrl: 'https://b', token: 'tok-1', refreshToken: 'ref-1' },
       fetchFn,
-      onRenewed: async (held) => void renewed.push(`${held.token}/${held.refreshToken}`),
+      save: async (held) => void renewed.push(`${held.token}/${held.refreshToken}`),
     })
     expect((await session.removeDevice(5)).ok).toBe(true)
     expect(seen).toEqual(['Bearer tok-1', 'Bearer tok-2'])
@@ -80,7 +80,7 @@ describe('removed hub wire session', () => {
     const session = createRemovedHubSession({
       held: { serverUrl: 'https://b.example.com', token: 't', refreshToken: null },
       fetchFn,
-      onRenewed: async () => undefined,
+      save: async () => undefined,
     })
     await session.hub.getPushRelayInfo()
     await session.hub.unregisterPush(7)

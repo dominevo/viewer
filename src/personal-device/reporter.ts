@@ -13,7 +13,7 @@ import { buildFixReport, buildReport, type RawReadings } from './build-report.js
 import { reportGate, type GateRefusal, type ReportTrigger } from './cadence.js'
 import { allowsDeletion, type EnvelopeRecord } from './envelope-proof.js'
 import { isCurrent, toPersonalFix, type PersonalFix } from './fix.js'
-import type { PersonalDeviceHubApi, ReportFailureReason, ReportInput } from './hub-calls.js'
+import type { ReportFailureReason, ReportInput, ReportPort } from './hub-calls.js'
 import type { PositionAccess } from './position-access.js'
 import type { PersonalDeviceSettings } from './settings.js'
 import { isSingledOut, nextBatch, type TrailBatch } from './trail.js'
@@ -24,11 +24,14 @@ export type ReportOutcome =
   | { readonly kind: 'sent'; readonly left: number; readonly carried: number; readonly longestWaitMs: number }
   /**
    * `hub-changed`: another hub's settings were loaded meanwhile, or the person signed out; this report belongs to
-   * nobody any more. `settings-unknown`: the phone could not read them.
+   * nobody any more. `settings-unknown`: the phone could not read them. `upload-under-way`: iOS has the oldest
+   * positions, and no address of the hub answers now.
    */
-  | { readonly kind: 'gated'; readonly reason: GateRefusal | 'hub-changed' | 'settings-unknown' }
+  | { readonly kind: 'gated'; readonly reason: GateRefusal | 'hub-changed' | 'settings-unknown' | 'upload-under-way' }
   | { readonly kind: 'empty' }
   | { readonly kind: 'no-hub' }
+  /** It did not reach the hub, and iOS sends `carried` positions by itself now; they stay on disk until it did. */
+  | { readonly kind: 'handed-over'; readonly carried: number }
   /** The hub answered that it did not take the report: everything is kept. */
   | { readonly kind: 'refused'; readonly reason: string }
   /** The hub refused a batch as malformed: a smaller one, or one without positions, goes next; `dropped` were deleted. */
@@ -52,8 +55,8 @@ export interface ReporterDeps {
   /** Read the sensors the settings ask for; the position only when `wantPosition`. */
   readonly collect: (settings: PersonalDeviceSettings, takenAt: number, wantPosition: boolean) => Promise<RawReadings>
   readonly positionAccess: (settings: PersonalDeviceSettings) => Promise<PositionAccess | null>
-  /** The connected hub, or null; a wake may have to wait for it. */
-  readonly hub: () => Promise<PersonalDeviceHubApi | null>
+  /** The way to the hub now, or null; the open app may have to wait for its connection. */
+  readonly hub: () => Promise<ReportPort | null>
   readonly trail: (deviceId: number) => TrailPort
   /** Register this phone again; the hub's id for it, or null when that failed. */
   readonly register: (settings: PersonalDeviceSettings) => Promise<number | null>
@@ -75,12 +78,17 @@ function ready(deps: ReporterDeps, trigger: ReportTrigger): Ready | ReportOutcom
   return settings.deviceId === null ? { kind: 'gated', reason: 'no-device' } : { settings, deviceId: settings.deviceId }
 }
 
+/** How old a position may be to stand for where the phone is after a crossing. */
+const CROSSING_FIX_MAX_AGE_MS = 2 * 60_000
+
 /** Reads the sensors and writes a fresh position to disk BEFORE anything is sent. */
 async function readSensors(deps: ReporterDeps, trail: TrailPort, trigger: ReportTrigger, settings: PersonalDeviceSettings): Promise<RawReadings> {
   const takenAt = deps.now()
   const newest = (await trail.read()).fixes.at(-1)
   // The fix that woke the app is on disk already: where the phone is now needs no second reading.
-  const known = (trigger === 'location-update' || trigger === 'region') && newest !== undefined && isCurrent(newest, takenAt)
+  // A point from before the crossing says where the phone was, on the other side of the circle.
+  const recent = newest !== undefined && isCurrent(newest, takenAt)
+  const known = trigger === 'location-update' ? recent : trigger === 'region' && recent && takenAt - newest.fixAt <= CROSSING_FIX_MAX_AGE_MS
   const readings = await deps.collect(settings, takenAt, settings.location && trigger !== 'rest-of-trail' && !known)
   if (readings.location === null || readings.location === undefined) return readings
   const fresh = toPersonalFix(readings.location, deps.now())

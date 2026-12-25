@@ -8,6 +8,8 @@ import { log } from '../lib/logger.js'
  *  in the app and by an in-memory mock in tests. */
 export interface KvStore {
   getItem(key: string): Promise<string | null>
+  /** Like `getItem`, but rejects when the store could not be read, where `getItem` may answer null. */
+  readItem?(key: string): Promise<string | null>
   setItem(key: string, value: string): Promise<void>
   removeItem(key: string): Promise<void>
 }
@@ -56,6 +58,13 @@ export const sessionTokenKey = K_TOKEN
  *  secret: never in the plain kv, never logged. */
 // i18n-ok: a persisted-storage key, never a translation key
 const K_REFRESH = (serverId: string): string => `v2.refresh.${secretKeySafe(serverId)}`
+/** Per-server retry key of a refresh under way (`auth/retry-key.ts`), in the SECRETS store. Holds the refresh token it
+ *  is bound to: as secret as that one, never logged. */
+// i18n-ok: a persisted-storage key, never a translation key
+const K_RETRY = (serverId: string): string => `v2.retrykey.${secretKeySafe(serverId)}`
+/** How often that slot could not be read; no secret, in the plain kv. */
+// i18n-ok: a persisted-storage key, never a translation key
+const K_RETRY_MISSES = (serverId: string): string => `v2.retrykeymisses.${serverId}`
 /** A removed server's session kept for its pending revoke, in the SECRETS store. */
 // i18n-ok: a persisted-storage key, never a translation key
 const K_HELD = (serverId: string): string => `v2.heldsession.${secretKeySafe(serverId)}`
@@ -68,6 +77,8 @@ export interface HeldSession {
   readonly serverUrl: string
   readonly token: string
   readonly refreshToken: string | null
+  /** The retry-key slot of its renewal (`auth/retry-key.ts`), bound to the refresh token. Never logged. */
+  readonly retryKey?: string
 }
 
 /** One server's credentials: the access token, and the refresh token a
@@ -244,6 +255,7 @@ export class ServerStore {
     if (removed !== undefined && (await this.kv.getItem(K_LAST_URL)) === removed.serverUrl) {
       await this.kv.removeItem(K_LAST_URL)
     }
+    await this.dropRetryKey(id)
   }
 
   /** Remember a sign-in ATTEMPT's URL (called on tap, before redirects). */
@@ -317,11 +329,57 @@ export class ServerStore {
     return this.secrets.getItem(K_REFRESH(serverId))
   }
 
+  /** Rejects when the slot could not be read: that is not an empty one. */
+  async getRetryKey(serverId: string): Promise<string | null> {
+    const { secrets } = this
+    return secrets.readItem === undefined ? secrets.getItem(K_RETRY(serverId)) : secrets.readItem(K_RETRY(serverId))
+  }
+
+  async setRetryKey(serverId: string, value: string): Promise<void> {
+    await this.secrets.setItem(K_RETRY(serverId), value)
+  }
+
+  async clearRetryKey(serverId: string): Promise<void> {
+    await this.secrets.removeItem(K_RETRY(serverId))
+  }
+
+  async getRetryKeyMisses(serverId: string): Promise<string | null> {
+    return this.kv.getItem(K_RETRY_MISSES(serverId))
+  }
+
+  async setRetryKeyMisses(serverId: string, value: string | null): Promise<void> {
+    await (value === null ? this.kv.removeItem(K_RETRY_MISSES(serverId)) : this.kv.setItem(K_RETRY_MISSES(serverId), value))
+  }
+
+  /** Last when a session goes: a key that cannot be deleted is bound to a dead token, and holds nothing else up. */
+  private async dropRetryKey(serverId: string): Promise<void> {
+    try {
+      await this.clearRetryKey(serverId)
+    } catch (err) {
+      log.warn('session', 'The retry key could not be deleted', { serverId, message: err instanceof Error ? err.message : String(err) })
+    }
+    try {
+      await this.setRetryKeyMisses(serverId, null)
+    } catch (err) {
+      log.warn('session', 'The failed reads of the retry key could not be forgotten', { serverId, message: err instanceof Error ? err.message : String(err) })
+    }
+  }
+
   /** Copy a server's session aside so a revoke the hub could not answer yet can be retried after the removal. */
   async holdSession(server: ServerConfig): Promise<boolean> {
     const token = await this.secrets.getItem(K_TOKEN(server.id))
     if (token === null) return false
-    const held: HeldSession = { serverUrl: server.serverUrl, token, refreshToken: await this.secrets.getItem(K_REFRESH(server.id)) }
+    // A renewal may have been under way, its answer lost: only the key it was sent with can repeat it.
+    const retryKey = await this.getRetryKey(server.id).catch((err: unknown) => {
+      log.warn('session', 'The retry key could not be kept with the held session', { message: err instanceof Error ? err.message : String(err) })
+      return null
+    })
+    const held: HeldSession = {
+      serverUrl: server.serverUrl,
+      token,
+      refreshToken: await this.secrets.getItem(K_REFRESH(server.id)),
+      ...(retryKey === null ? {} : { retryKey }),
+    }
     await this.secrets.setItem(K_HELD(server.id), JSON.stringify(held))
     return true
   }
@@ -336,7 +394,13 @@ export class ServerStore {
       const token: unknown = Reflect.get(parsed, 'token')
       const refreshToken: unknown = Reflect.get(parsed, 'refreshToken')
       if (typeof serverUrl !== 'string' || typeof token !== 'string') return null
-      return { serverUrl, token, refreshToken: typeof refreshToken === 'string' ? refreshToken : null }
+      const retryKey: unknown = Reflect.get(parsed, 'retryKey')
+      return {
+        serverUrl,
+        token,
+        refreshToken: typeof refreshToken === 'string' ? refreshToken : null,
+        ...(typeof retryKey === 'string' ? { retryKey } : {}),
+      }
     } catch {
       return null
     }
@@ -354,6 +418,7 @@ export class ServerStore {
   async clearToken(serverId: string, reason: RefreshClearReason): Promise<void> {
     await this.secrets.removeItem(K_TOKEN(serverId))
     await this.clearRefresh(serverId, reason)
+    await this.dropRetryKey(serverId)
   }
 
   /**

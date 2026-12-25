@@ -167,6 +167,8 @@ final class SignificantLocationMonitor: NSObject, CLLocationManagerDelegate {
   }
 
   private func deliver(_ fix: LocationFix) {
+    // Before anything else: the app may be suspended within seconds, and the report has yet to be sent.
+    AppWork.shared.holdForWake()
     if MovingPolicy.isMovement(from: lastFix, to: fix) { lastMovementAt = Date() }
     lastFix = fix
     if let handler = onFix { handler(fix) } else { queue.append(fix) }

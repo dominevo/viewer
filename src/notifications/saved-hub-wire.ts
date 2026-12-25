@@ -1,19 +1,17 @@
 /**
  * Reaching a saved hub that is NOT the active one (planning#1292): the app holds one live client, for the active
  * server. Another saved server is called the way a removed one is (`removed-hub-wire.ts`) — the raw tRPC wire with the
- * session the store keeps for that server. An access token the hub no longer accepts is renewed once with the stored
- * refresh token, and the renewed pair is written back to the store, so the next connection to that hub starts from it.
+ * session the store keeps for that server. An access token the hub no longer accepts is renewed once by the
+ * app's one renewer, which stores the new session, so the next connection to that hub starts from it.
  */
-import { z } from 'zod'
-import { postTrpcMutation, type FetchLike, type WireOutcome } from '../auth/hub-auth-wire.js'
-import type { ServerConfig, SessionWrite } from '../connection/server-store.js'
+import type { BackgroundRenewer } from '../auth/background-renewal.js'
+import { postTrpcMutation, type WireOutcome } from '../auth/hub-auth-wire.js'
+import type { ServerConfig } from '../connection/server-store.js'
 
 /** The slice of `ServerStore` a call needs; the live one is a `ServerStore`. */
 export interface SavedHubStore {
   getServers(): Promise<ServerConfig[]>
   getToken(serverId: string): Promise<string | null>
-  getRefreshToken(serverId: string): Promise<string | null>
-  setSession(serverId: string, write: SessionWrite): Promise<void>
 }
 
 export type SavedHubLookup =
@@ -36,40 +34,33 @@ export class SavedHubCallError extends Error {
   }
 }
 
-const RefreshSchema = z.object({ token: z.string().min(1), refreshToken: z.string().min(1).optional() })
-
 function failure(outcome: Exclude<WireOutcome, { status: 'ok' }>): SavedHubCallError {
   const domainCode = outcome.status === 'forbidden' || outcome.status === 'error' ? outcome.domainCode : undefined
   const message = outcome.status === 'missing' ? 'procedure missing' : (outcome.message ?? outcome.status)
   return new SavedHubCallError(message, domainCode)
 }
 
-/** The saved server `serverId`, with its stored session; never the live client, never the active server's. */
-export async function openSavedHub(store: SavedHubStore, serverId: string, fetchFn?: FetchLike): Promise<SavedHubLookup> {
+/**
+ * The saved server `serverId`, with its stored session; never the live client, never the active server's. `renewWith`
+ * is the app's one renewer: a renewal of its own here could meet another of the same hub.
+ */
+export async function openSavedHub(store: SavedHubStore, serverId: string, renewWith: BackgroundRenewer): Promise<SavedHubLookup> {
   const found = (await store.getServers()).find((candidate) => candidate.id === serverId)
   if (found === undefined) return { kind: 'unknown-server' }
   const baseUrl = found.serverUrl
   let token = await store.getToken(serverId)
   if (token === null) return { kind: 'no-session' }
-  const fetchOpt = fetchFn === undefined ? {} : { fetchFn }
 
   async function renew(): Promise<boolean> {
-    const refreshToken = await store.getRefreshToken(serverId)
-    if (refreshToken === null) return false
-    const outcome = await postTrpcMutation({ baseUrl, procedure: 'auth.refreshSession', input: { refreshToken }, timeoutMs: 15_000, ...fetchOpt })
-    if (outcome.status !== 'ok') return false
-    const parsed = RefreshSchema.safeParse(outcome.data)
-    if (!parsed.success) return false
-    token = parsed.data.token
-    await store.setSession(serverId, {
-      token,
-      refresh: parsed.data.refreshToken === undefined ? { kind: 'keep' } : { kind: 'replace', token: parsed.data.refreshToken },
-    })
+    if (token === null) return false
+    const renewed = await renewWith(serverId, { serverUrl: baseUrl, currentToken: token })
+    if (renewed.status !== 'renewed') return false
+    token = renewed.token
     return true
   }
 
   const post = (procedure: string, input: unknown, timeoutMs: number): Promise<WireOutcome> =>
-    postTrpcMutation({ baseUrl, procedure, input, ...(token === null ? {} : { bearer: token }), timeoutMs, ...fetchOpt })
+    postTrpcMutation({ baseUrl, procedure, input, ...(token === null ? {} : { bearer: token }), timeoutMs })
 
   return {
     kind: 'found',

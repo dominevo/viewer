@@ -4,10 +4,12 @@
  * generated cap client is not available; the wire format is the one `hub-auth-wire` pins.
  *
  * An access token the hub no longer accepts is renewed once with the held refresh token; the renewed pair is
- * handed to `onRenewed` so the next retry starts from it.
+ * handed to `save` so the next retry starts from it. The renewal carries a retry key (`auth/retry-key.ts`), which is
+ * kept with the held session: the server's own slot is gone with the server.
  */
 import { z } from 'zod'
 import { getTrpcQuery, postTrpcMutation, type FetchLike, type WireOutcome } from '../../auth/hub-auth-wire.js'
+import { createRetryKeys, sendsRetryKey } from '../../auth/retry-key.js'
 import type { HeldSession } from '../../connection/server-store.js'
 import type { HubPushApi, HubPushResult } from './hub-push-calls.js'
 import type { PushRegistrationFailureReason } from './provider.js'
@@ -28,7 +30,8 @@ export interface RemovedHubSession {
 export interface RemovedHubSessionDeps {
   readonly held: HeldSession
   readonly fetchFn?: FetchLike
-  readonly onRenewed: (held: HeldSession) => Promise<void>
+  /** Keeps the held session as it is now, for the next try or the next start of the app. */
+  readonly save: (held: HeldSession) => Promise<void>
 }
 
 function reasonOf(outcome: WireOutcome): PushRegistrationFailureReason {
@@ -48,20 +51,35 @@ export function createRemovedHubSession(deps: RemovedHubSessionDeps): RemovedHub
   const call = (procedure: string, input: unknown): Promise<WireOutcome> =>
     postTrpcMutation({ baseUrl: held.serverUrl, procedure, input, bearer: held.token, timeoutMs: 15_000, ...fetchOpt })
 
+  const retryKeys = createRetryKeys({
+    getRetryKey: async () => held.retryKey ?? null,
+    async setRetryKey(_serverId, value) {
+      const next: HeldSession = { ...held, retryKey: value }
+      await deps.save(next)
+      held = next
+    },
+    // It goes with the write of the renewed pair, and there is no read here that could fail.
+    clearRetryKey: async () => undefined,
+    getRetryKeyMisses: async () => null,
+    setRetryKeyMisses: async () => undefined,
+  })
+
   async function renew(): Promise<boolean> {
     if (held.refreshToken === null) return false
+    const retryKey = sendsRetryKey(held.serverUrl) ? await retryKeys.keyFor(held.serverUrl, held.refreshToken, () => false) : null
     const outcome = await postTrpcMutation({
       baseUrl: held.serverUrl,
       procedure: 'auth.refreshSession',
-      input: { refreshToken: held.refreshToken },
+      input: { refreshToken: held.refreshToken, ...(retryKey?.kind === 'key' ? { retryKey: retryKey.key } : {}) },
       timeoutMs: 15_000,
       ...fetchOpt,
     })
     if (outcome.status !== 'ok') return false
     const parsed = RefreshSchema.safeParse(outcome.data)
     if (!parsed.success) return false
-    held = { ...held, token: parsed.data.token, refreshToken: parsed.data.refreshToken ?? held.refreshToken }
-    await deps.onRenewed(held)
+    held = { serverUrl: held.serverUrl, token: parsed.data.token, refreshToken: parsed.data.refreshToken ?? held.refreshToken }
+    await deps.save(held)
+    await retryKeys.drop(held.serverUrl)
     return true
   }
 

@@ -32,6 +32,7 @@ import { logoutFromHub } from '../auth/hub-logout.js'
 import { isJwtExpired, refreshDelayMs } from '../auth/session-token.js'
 import { setUnauthorizedHandler } from '../auth/unauthorized-signal.js'
 import { createRenewalCooldown } from '../auth/renewal-cooldown.js'
+import { onRenewedInBackground } from '../auth/background-renewal.js'
 import { log } from '../lib/logger.js'
 import type { HoldsAnothers } from './use-memory-owner.js'
 
@@ -298,6 +299,26 @@ export function useSessionRenewal(options: SessionRenewalOptions): SessionRenewa
     })
     return () => subscription.remove()
   }, [])
+
+  // A position report renewed the session while no screen was looking (`background-renewal.ts`).
+  useEffect(
+    () =>
+      onRenewedInBackground(({ serverId: renewedServer, token: renewed }) => {
+        // A renewal of this hook that joined it installs the token itself, and knows whether to reconnect.
+        if (serverRef.current?.id !== renewedServer || tokenRef.current === null || flightRef.current !== null) return
+        const session = sessionNow()
+        if (session === null || tokenRef.current === renewed) return
+        const outcome: RenewOutcome = { status: 'renewed', token: renewed, refreshToken: null, supersededToken: null }
+        lastRenewedRef.current = { session, at: Date.now(), outcome, reconnected: false, stranded: false }
+        tokenRef.current = renewed
+        onRenewed(renewed)
+        const system = systemRef.current?.() ?? null
+        system?.setToken(renewed)
+        // In the background the socket is closed on purpose; the return opens it with this token.
+        if (system !== null && AppState.currentState === 'active' && system.isSocketTokenStale()) system.reconnect()
+      }),
+    [sessionNow, onRenewed],
+  )
 
   // Web: another tab signed somebody else in. Found out at once, not at the next
   // renewal: until then this tab would write its person's copies over his. Also

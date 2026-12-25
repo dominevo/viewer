@@ -42,6 +42,9 @@ export interface PersonalDeviceHubApi {
   unregister(deviceId: number): Promise<PersonalHubResult<true>>
 }
 
+/** Whatever takes a report to the hub: the live connection, or a request of its own (`direct-report.ts`). */
+export type ReportPort = Pick<PersonalDeviceHubApi, 'report'>
+
 type Client = Record<string, unknown>
 
 function messageOf(error: unknown): string {
@@ -54,9 +57,14 @@ function failure(error: unknown): { readonly ok: false; readonly reason: PushReg
 
 const NOT_MINE: ReadonlySet<string> = new Set(['personal-device.not-owner', 'personal-device.installation-mismatch'])
 
+/** The hub's own code for a registration of another person or another installation. */
+export function isNotMine(domainCode: string | null | undefined): boolean {
+  return domainCode !== null && domainCode !== undefined && NOT_MINE.has(domainCode)
+}
+
 function reportFailureReason(error: unknown): ReportFailureReason {
   const domain = domainCodeOf(error)
-  if (domain !== null) return NOT_MINE.has(domain) ? 'not-mine' : 'rejected'
+  if (domain !== null) return isNotMine(domain) ? 'not-mine' : 'rejected'
   return codeOf(error) === 'BAD_REQUEST' ? 'invalid' : hubFailureReason(error)
 }
 

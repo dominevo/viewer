@@ -5,6 +5,7 @@
  */
 import type { PersonalFix } from './fix.js'
 import { createHubDocument } from './hub-document.js'
+import { uploadBegun, uploadEnded, type UploadEnd } from './outstanding-upload.js'
 import { addFixes, batchAccepted, batchRefused, boundTrail, EMPTY_TRAIL, parseTrail, trailOf, type Trail, type TrailBatch } from './trail.js'
 
 export const TRAIL_STORAGE_KEY = 'dominevo.v2.personal-device.trail'
@@ -15,6 +16,13 @@ export interface TrailPort {
   add(fixes: readonly PersonalFix[]): Promise<Trail>
   accepted(batch: TrailBatch): Promise<Trail>
   refused(batch: TrailBatch): Promise<Trail>
+}
+
+/** And as the upload by the system uses it (`outstanding-upload.ts`). */
+export interface UploadTrailPort extends TrailPort {
+  /** Notes that the system is about to be asked to upload `batch`; rejects when that is not on disk. */
+  uploadBegun(uploadId: string, batch: TrailBatch): Promise<Trail>
+  uploadEnded(uploadId: string, end: UploadEnd): Promise<Trail>
 }
 
 const document = createHubDocument<Trail>(TRAIL_STORAGE_KEY, parseTrail)
@@ -30,7 +38,7 @@ function forgetCount(serverId: string): number {
  * `onDropped`: how many fixes were deleted without being sent (over the bounds, or another registration's).
  * A port made before the trail was forgotten changes nothing any more: a report in flight cannot bring it back.
  */
-export function trailFor(serverId: string, deviceId: number, onDropped: (count: number) => void): TrailPort {
+export function trailFor(serverId: string, deviceId: number, onDropped: (count: number) => void): UploadTrailPort {
   const madeAt = forgetCount(serverId)
   const change = async (next: (own: Trail) => Trail): Promise<Trail> => {
     if (forgetCount(serverId) !== madeAt) return trailOf(EMPTY_TRAIL, deviceId)
@@ -52,6 +60,8 @@ export function trailFor(serverId: string, deviceId: number, onDropped: (count: 
     add: (fixes) => change((own) => addFixes(own, fixes)),
     accepted: (batch) => change((own) => batchAccepted(own, batch)),
     refused: (batch) => change((own) => batchRefused(own, batch)),
+    uploadBegun: (uploadId, batch) => change((own) => uploadBegun(own, uploadId, batch)),
+    uploadEnded: (uploadId, end) => change((own) => uploadEnded(own, uploadId, end)),
   }
 }
 

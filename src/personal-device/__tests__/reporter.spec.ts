@@ -107,6 +107,15 @@ describe('runReport', () => {
     expect(old.collect.mock.calls[0]?.[2]).toBe(true)
   })
 
+  it('a crossed place takes only a point of the last two minutes for where the phone is now', async () => {
+    for (const [ageMs, readAgain] of [[2 * 60_000, false], [2 * 60_000 + 1, true]] as const) {
+      const t = setup()
+      await t.seed([NOW - ageMs])
+      await runReport(t.deps, 'region')
+      expect(t.collect.mock.calls[0]?.[2]).toBe(readAgain)
+    }
+  })
+
   it('stops when another hub was opened while it waited for the connection', async () => {
     const t = setup()
     let calls = 0

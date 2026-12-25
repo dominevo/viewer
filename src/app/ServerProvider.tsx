@@ -10,8 +10,7 @@ import {
 } from '../connection/server-switch.js'
 import { clearElectedOrigins } from '../connection/trusted-origins.js'
 import { secureKvStore } from './kv-secure-storage.js'
-import { REFUSAL_PROBE_TIMEOUT_MS } from '../auth/guard-refusal.js'
-import { identityProbeDeps, probeIdentity, verifyServerCandidates } from '../connection/server-reachability.js'
+import { identityProbeDeps, verifyServerCandidates } from '../connection/server-reachability.js'
 import { renewAcrossCandidates } from '../auth/renew-across-candidates.js'
 import { log } from '../lib/logger.js'
 import { clearHubSession } from '../auth/hub-session-exchange.js'
@@ -38,7 +37,7 @@ import {
 } from './person-handover.js'
 import { isSyncBaseFromAnotherTab } from '../account/sync-base-seen.js'
 import { startAgainForOtherTabsPerson } from './person-from-other-tab.js'
-import { forgetPersonalDevice } from './personal-device-handover.js'
+import { forgetPersonalDevice, stopPositionReports } from './personal-device-handover.js'
 import { useMemoryOwner } from './use-memory-owner.js'
 import { usePersonClient } from './use-person-client.js'
 import { freshenStoredSession, planStoredSession } from '../auth/freshen-session.js'
@@ -46,15 +45,16 @@ import { useAppStore } from '../apps/app-store.js'
 import { discardPendingDeepLink } from '../navigation/pending-deep-link.js'
 import { logoutFromHub, type LogoutOutcome } from '../auth/hub-logout.js'
 import type { RenewOutcome } from '../auth/refresh-session.js'
-import { createSessionRenewer, type SessionRenewer } from '../auth/session-renewer.js'
+import type { SessionRenewer } from '../auth/session-renewer.js'
 import { PER_SESSION_QUERY_PREFIXES, sessionIdentity } from './session-key.js'
 import { customServerName, fetchServerName } from '../connection/server-name.js'
 import { useSessionNotice } from '../auth/session-notice-store.js'
+import { renewSessionInBackground, sharedSessionRenewer } from './shared-renewer.js'
 import { useSessionRenewal, type AttachSystem, type RenewReason } from './use-session-renewal.js'
 import { unpairWatchHub } from '../watch-probe/watch-unpair.js'
 import { revokePushForRemovedHub } from '../notifications/registration/runtime.js'
 import { reopenWithCertificate } from './certificate-reopen.js'
-import { deviceTargetsFor, forgetDeviceForServer, noteDeviceRefreshAnswer } from '../device-cert/device-sign-in.js'
+import { deviceTargetsFor, forgetDeviceForServer } from '../device-cert/device-sign-in.js'
 import { deviceCertDeps } from '../device-cert/deps.js'
 import { setAutoLogin } from '../device-cert/device-session.js'
 import { switchToCertificateSession, type SwitchOutcome as CertSwitchOutcome } from '../device-cert/switch-session.js'
@@ -194,19 +194,9 @@ interface ServerProviderProps {
  *  new one from `createClient` to each next one (`use-person-client.ts`). */
 export function ServerProvider({ children, createClient = createQueryClient }: ServerProviderProps) {
   const store = useMemo(() => new ServerStore(asyncKvStore, { secrets: secureKvStore }), [])
-  // One renewer per store: its single-flight and unsaved-rotation memory must
-  // be shared by the boot, a switch, the timer and the 401 handler.
-  const renewer = useMemo(
-    () =>
-      createSessionRenewer({
-        vault: store,
-        // A refusal signs out only when the refusing address proves to be the hub (a stale address may belong to another device).
-        verifyHub: async (serverUrl) => (await probeIdentity(serverUrl, REFUSAL_PROBE_TIMEOUT_MS, identityProbeDeps())) !== null,
-        // A refresh bound to a device certificate feeds the revocation counter (D855).
-        onDeviceAnswer: (serverId, serverUrl, answer) => noteDeviceRefreshAnswer(serverId, serverUrl, answer),
-      }),
-    [store],
-  )
+  // The app's one renewer: its single flight and unsaved-rotation memory must be shared by the boot, a switch, the
+  // timer, the 401 handler and the reports of the closed app (`shared-renewer.ts`).
+  const renewer = sharedSessionRenewer()
   const { client: queryClient, epoch: personEpoch, startNext: startNextPerson } = usePersonClient(useQueryClient(), createClient)
   const [loading, setLoading] = useState(true)
   /** The boot installed an expired token: renew it once mounted. */
@@ -464,6 +454,7 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
       // revoke is authorised by (and a retry holds aside).
       if (wasActive) await flushAccountEdits()
       if (target !== undefined) await revokePushForRemovedHub(targetId)
+      if (target !== undefined) await stopPositionReports(targetId)
       if (target !== undefined) await endSessionOnHub(store, target, false, LOGOUT_WAIT_MS)
       // A removed hub leaves no live credential behind: revoke if reachable, forget either way.
       if (target !== undefined) await forgetDeviceForServer(store, target)
@@ -495,6 +486,7 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
     discardPendingDeepLink()
     // The account copies go with the session: what is still unsent leaves now.
     await flushAccountEdits()
+    if (server !== null) await stopPositionReports(server.id)
     // The hub first: once the tokens are dropped here nothing can end it.
     const ended = server === null ? 'done' : await endSessionOnHub(store, server, everywhere, everywhere ? null : LOGOUT_WAIT_MS)
     if (everywhere && ended !== 'done') return ended
@@ -604,6 +596,7 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
       const target = (await store.getServers()).find((s) => s.id === targetId)
       if (target === undefined) return 'done'
       const everywhere = options?.everywhere === true
+      await stopPositionReports(targetId)
       const ended = await endSessionOnHub(store, target, everywhere, everywhere ? null : LOGOUT_WAIT_MS)
       // "Everywhere" signs out here only when the hub did, as for the active server.
       if (everywhere && ended !== 'done') return ended
@@ -950,6 +943,11 @@ async function endSessionOnHub(
     token,
     refreshToken: await store.getRefreshToken(server.id),
     everywhere,
+    // Only a refused "everywhere" leaves the person signed in, so only that one needs the renewed pair stored. A plain sign-out
+    // outlives `waitMs` in the background, and by then the renewer has let go of the session.
+    ...(everywhere
+      ? { renewStored: () => renewSessionInBackground(server.id, { serverUrl: server.serverUrl, currentToken: token }) }
+      : {}),
   })
   if (waitMs === null) return ending
   let timer: ReturnType<typeof setTimeout> | undefined

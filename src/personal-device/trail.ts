@@ -6,7 +6,8 @@
  * ignores a fix older than the one it holds, so a batch is always cut from the OLD end: a fresh fix never overtakes
  * the trail.
  */
-import { toPersonalFix, type PersonalFix } from './fix.js'
+import { fixKey, toPersonalFix, type PersonalFix } from './fix.js'
+import { parseUpload, type TrailUpload } from './outstanding-upload.js'
 
 /** The most fixes one report may carry (the hub's own limit). */
 export const REPORT_MAX_FIXES = 500
@@ -24,13 +25,11 @@ export interface Trail {
    * found. `null` = a full batch goes, with the other readings.
    */
   readonly limit: number | null
+  /** The batch the system uploads by itself, if any (`outstanding-upload.ts`). */
+  readonly upload: TrailUpload | null
 }
 
-export const EMPTY_TRAIL: Trail = { deviceId: null, fixes: [], limit: null }
-
-function keyOf(fix: PersonalFix): string {
-  return `${fix.fixAt}/${fix.latitude}/${fix.longitude}`
-}
+export const EMPTY_TRAIL: Trail = { deviceId: null, fixes: [], limit: null, upload: null }
 
 /** The trail of `deviceId`: what another registration left behind is not its own. */
 export function trailOf(trail: Trail, deviceId: number): Trail {
@@ -38,9 +37,9 @@ export function trailOf(trail: Trail, deviceId: number): Trail {
 }
 
 export function addFixes(trail: Trail, added: readonly PersonalFix[]): Trail {
-  const known = new Map(trail.fixes.map((fix) => [keyOf(fix), fix]))
+  const known = new Map(trail.fixes.map((fix) => [fixKey(fix), fix]))
   const before = known.size
-  for (const fix of added) if (!known.has(keyOf(fix))) known.set(keyOf(fix), fix)
+  for (const fix of added) if (!known.has(fixKey(fix))) known.set(fixKey(fix), fix)
   if (known.size === before) return trail
   // A visit arrives late, stamped with its arrival or departure time: order is by time, not by arrival.
   return { ...trail, fixes: [...known.values()].sort((a, b) => a.fixAt - b.fixAt) }
@@ -65,14 +64,14 @@ export function nextBatch(trail: Trail): TrailBatch {
 }
 
 function without(trail: Trail, gone: readonly PersonalFix[]): readonly PersonalFix[] {
-  const keys = new Set(gone.map(keyOf))
-  return trail.fixes.filter((fix) => !keys.has(keyOf(fix)))
+  const keys = new Set(gone.map(fixKey))
+  return trail.fixes.filter((fix) => !keys.has(fixKey(fix)))
 }
 
 /** The hub accepted `batch`: exactly those fixes leave, whatever arrived meanwhile stays. */
 export function batchAccepted(trail: Trail, batch: TrailBatch): Trail {
   if (batch.fixes.length === 0 && trail.limit === null) return trail
-  return { ...trail, fixes: without(trail, batch.fixes), limit: null }
+  return { ...trail, fixes: without(trail, batch.fixes), limit: null, upload: trail.upload?.state === 'refused' ? null : trail.upload }
 }
 
 /** A refused batch that can be cut no further: its one fix is the malformed one. */
@@ -115,7 +114,7 @@ export function parseTrail(raw: unknown): Trail {
   const limit = numberAt(raw, 'limit')
   const kept = (Array.isArray(fixes) ? fixes : []).flatMap((fix: unknown) => parseFix(fix) ?? [])
   return addFixes(
-    { deviceId: numberAt(raw, 'deviceId') ?? null, fixes: [], limit: limit !== undefined && Number.isInteger(limit) && limit > 0 ? limit : null },
+    { deviceId: numberAt(raw, 'deviceId') ?? null, fixes: [], limit: limit !== undefined && Number.isInteger(limit) && limit > 0 ? limit : null, upload: parseUpload(Reflect.get(raw, 'upload')) },
     kept,
   )
 }

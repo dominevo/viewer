@@ -30,7 +30,7 @@ const TrpcErrorEnvelopeSchema = z.object({
   error: z.object({
     json: z.object({
       message: z.string(),
-      data: z.object({ i18n: z.object({ code: z.string() }).optional() }).optional(),
+      data: z.object({ code: z.string().optional(), i18n: z.object({ code: z.string() }).optional() }).optional(),
     }),
   }),
 })
@@ -72,8 +72,9 @@ export type WireOutcome =
   /** 404 — the hub has no such procedure (an older hub). */
   | { readonly status: 'missing' }
   /** Anything else: network, 5xx, 429, a 400 (an input this hub does not
-   *  take), an unreadable answer. `httpStatus` when the hub answered. */
-  | { readonly status: 'error'; readonly message: string; readonly httpStatus?: number; readonly domainCode?: string | null }
+   *  take), an unreadable answer. `httpStatus` when anything answered;
+   *  `trpcCode` only when it was the hub, in its own envelope. */
+  | { readonly status: 'error'; readonly message: string; readonly httpStatus?: number; readonly domainCode?: string | null; readonly trpcCode?: string }
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
 
@@ -88,8 +89,15 @@ export interface TrpcMutationInput {
   /** 'include' on the cookie-authenticated exchange; omitted otherwise. */
   readonly credentials?: RequestCredentials
   readonly fetchFn?: FetchLike
-  /** Abandon the request after this long (a network `error` outcome). Omitted = no bound. */
+  /** Abandon the request, its answer's body included, after this long (a network `error` outcome). Omitted = no bound. */
   readonly timeoutMs?: number
+  /** Abandon it when the caller says so (a network `error` outcome). */
+  readonly signal?: AbortSignal
+  /**
+   * For a call whose answer must not be lost (a session refresh): at `timeoutMs` the caller is let go as usual, but the
+   * request stays open, and its answer is told here. Not after `signal`.
+   */
+  readonly onLate?: (outcome: WireOutcome) => void
 }
 
 /** Superjson's own encoding of `undefined` — what a tRPC client sends for a
@@ -103,20 +111,21 @@ function trimTrailingSlash(url: string): string {
 interface ReadError {
   readonly message: string | null
   readonly domainCode: string | null
+  readonly trpcCode?: string
 }
 
-async function readError(response: Response): Promise<ReadError> {
+async function readError(response: Answer): Promise<ReadError> {
   try {
     const parsed = TrpcErrorEnvelopeSchema.safeParse(await response.json())
     if (!parsed.success) return { message: null, domainCode: null }
     const { message, data } = parsed.data.error.json
-    return { message, domainCode: data?.i18n?.code ?? null }
+    return { message, domainCode: data?.i18n?.code ?? null, ...(data?.code === undefined ? {} : { trpcCode: data.code }) }
   } catch {
     return { message: null, domainCode: null }
   }
 }
 
-async function readErrorMessage(response: Response): Promise<string | null> {
+async function readErrorMessage(response: Answer): Promise<string | null> {
   return (await readError(response)).message
 }
 
@@ -126,8 +135,16 @@ export function trpcUrl(baseUrl: string, procedure: string, queryInput?: unknown
   return queryInput === undefined ? base : `${base}?input=${encodeURIComponent(JSON.stringify({ json: queryInput }))}`
 }
 
+/** What an answer is read from: a live one, or one that was stored (`readTrpcAnswer`). */
+type Answer = Pick<Response, 'status' | 'ok' | 'json'>
+
+/** An answer somebody else received and stored, read as if it had just come. */
+export function readTrpcAnswer(status: number, body: string): Promise<WireOutcome> {
+  return readOutcome({ status, ok: status >= 200 && status < 300, json: async () => JSON.parse(body) })
+}
+
 /** Reads a tRPC answer into the wire outcome, whichever verb carried it. */
-async function readOutcome(response: Response): Promise<WireOutcome> {
+async function readOutcome(response: Answer): Promise<WireOutcome> {
   if (response.status === 401) return { status: 'unauthorized', message: await readErrorMessage(response) }
   if (response.status === 403) {
     const refusal = await readError(response)
@@ -135,7 +152,8 @@ async function readOutcome(response: Response): Promise<WireOutcome> {
   }
   if (response.status === 404) return { status: 'missing' }
   if (!response.ok) {
-    return { status: 'error', message: `HTTP ${response.status}`, httpStatus: response.status, domainCode: (await readError(response)).domainCode }
+    const { domainCode, trpcCode } = await readError(response)
+    return { status: 'error', message: `HTTP ${response.status}`, httpStatus: response.status, domainCode, ...(trpcCode === undefined ? {} : { trpcCode }) }
   }
   try {
     const envelope = TrpcResultEnvelopeSchema.parse(await response.json())
@@ -145,19 +163,61 @@ async function readOutcome(response: Response): Promise<WireOutcome> {
   }
 }
 
-async function send(url: string, init: RequestInit, opts: Pick<TrpcMutationInput, 'fetchFn' | 'timeoutMs'>): Promise<WireOutcome> {
-  const fetchFn = opts.fetchFn ?? fetch
-  const controller = opts.timeoutMs === undefined ? null : new AbortController()
-  const timer = controller === null ? null : setTimeout(() => controller.abort(), opts.timeoutMs)
+async function exchange(url: string, init: RequestInit, fetchFn: FetchLike): Promise<WireOutcome> {
   let response: Response
   try {
-    response = await fetchFn(url, { ...(controller !== null ? { signal: controller.signal } : {}), ...init })
+    response = await fetchFn(url, init)
   } catch (error) {
     return { status: 'error', message: error instanceof Error ? error.message : 'Network request failed' }
-  } finally {
-    if (timer !== null) clearTimeout(timer)
   }
   return readOutcome(response)
+}
+
+/** A timer this late means the process was asleep: the answer may be waiting right behind it. */
+const OVERDUE_MS = 1_000
+const WOKEN_WAIT_MS = 2_000
+
+/**
+ * The limit and the caller's stop cover the whole exchange, the body too: a connection that dies after the headers
+ * would otherwise be waited for without end. What arrives after either is ignored, but see `onLate`.
+ */
+function send(url: string, init: RequestInit, opts: Pick<TrpcMutationInput, 'fetchFn' | 'timeoutMs' | 'signal' | 'onLate'>): Promise<WireOutcome> {
+  const { timeoutMs, signal: stop, onLate } = opts
+  const fetchFn = opts.fetchFn ?? fetch
+  if (timeoutMs === undefined && stop === undefined) return exchange(url, init, fetchFn)
+  if (stop?.aborted === true) return Promise.resolve({ status: 'error', message: 'Request stopped' })
+  const controller = new AbortController()
+  return new Promise((resolve) => {
+    let timer: ReturnType<typeof setTimeout> | null = null
+    let ended = false
+    let letGo = false
+    const end = (outcome: WireOutcome): void => {
+      if (ended) return
+      ended = true
+      if (timer !== null) clearTimeout(timer)
+      stop?.removeEventListener('abort', onStop)
+      if (letGo) onLate?.(outcome)
+      else resolve(outcome)
+    }
+    const abandon = (message: string): void => {
+      if (letGo) ended = true
+      end({ status: 'error', message })
+      controller.abort()
+    }
+    const onStop = (): void => abandon('Request stopped')
+    const limit = (ms: number): void => {
+      const due = Date.now() + ms
+      timer = setTimeout(() => {
+        if (onLate === undefined) return abandon('Request timed out')
+        if (Date.now() - due > OVERDUE_MS) return limit(WOKEN_WAIT_MS)
+        letGo = true
+        resolve({ status: 'error', message: 'Request timed out' })
+      }, ms)
+    }
+    if (timeoutMs !== undefined) limit(timeoutMs)
+    stop?.addEventListener('abort', onStop)
+    void exchange(url, { signal: controller.signal, ...init }, fetchFn).then(end)
+  })
 }
 
 /** POST one tRPC mutation. Never throws — callers branch on the outcome. */

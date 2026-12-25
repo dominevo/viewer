@@ -19,6 +19,8 @@ export interface DeliveryTally {
   readonly noHub: number
   readonly failed: number
   readonly refused: number
+  /** Reports iOS was given to finish by itself; one that arrives counts as sent later. */
+  readonly handedOver: number
   /** Positions the accepted reports carried, and the longest one of them had waited. */
   readonly sentFixes: number
   readonly longestWaitMs: number
@@ -36,6 +38,7 @@ export const EMPTY_TALLY: DeliveryTally = {
   noHub: 0,
   failed: 0,
   refused: 0,
+  handedOver: 0,
   sentFixes: 0,
   longestWaitMs: 0,
   dropped: 0,
@@ -60,6 +63,8 @@ export function countOutcome(tally: DeliveryTally, outcome: ReportOutcome): Deli
       return { ...tally, refused: tally.refused + 1, lastFailure: outcome.reason }
     case 'split':
       return { ...tally, refused: tally.refused + 1, dropped: tally.dropped + outcome.dropped, lastFailure: 'invalid' }
+    case 'handed-over':
+      return { ...tally, handedOver: tally.handedOver + 1 }
     case 'gated':
     case 'empty':
     case 'registered-again':
@@ -88,6 +93,7 @@ export function parseTally(raw: unknown): DeliveryTally {
     noHub: count('noHub'),
     failed: count('failed'),
     refused: count('refused'),
+    handedOver: count('handedOver'),
     sentFixes: count('sentFixes'),
     longestWaitMs: count('longestWaitMs'),
     dropped: count('dropped'),

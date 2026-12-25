@@ -15,7 +15,7 @@ function fakeNative(queued: Fix[], peek = false) {
     start: async () => undefined,
     stop: async () => undefined,
     isMonitoring: async () => true,
-    addListener: (_e: 'onFix', l: (f: Fix) => void) => {
+    addListener: (_e: string, l: (f: Fix) => void) => {
       order.push('listen')
       listener = l
       return { remove: () => undefined }

@@ -446,7 +446,7 @@ export function removedHubDeps(): RemovedHubDeps {
     },
     remainingHubKeys: async () => (await store.getServers()).map((server) => server.id),
     connect: (held, hubKey) => {
-      const session = createRemovedHubSession({ held, onRenewed: (renewed) => store.putHeldSession(hubKey, renewed) })
+      const session = createRemovedHubSession({ held, save: (next) => store.putHeldSession(hubKey, next) })
       const provider = createHubRelayProvider({
         hub: session.hub,
         attest: lazyAttestPort(),

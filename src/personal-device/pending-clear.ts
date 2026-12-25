@@ -13,7 +13,9 @@ import { scopedStorageKey } from '../store/server-scope.js'
 import { forgetDeliveryCount } from './delivery-log.js'
 import { stopDelivery } from './delivery-sync.js'
 import { SETTINGS_STORAGE_KEY } from './settings.js'
+import { forgetProvenAddresses } from './proven-address.js'
 import { forgetTrail } from './trail-store.js'
+import { trailUploads } from './trail-upload.js'
 
 export const CLEAR_PENDING_STORAGE_KEY = 'dominevo.v2.personal-device.clear-pending'
 /** One attempt, whatever hangs in it. A read joins the attempt under way, so this is also the most a read waits. */
@@ -152,6 +154,8 @@ function retry(mark: PendingClear): void {
   const parts: readonly ClearPart[] = [
     { what: 'settings', work: AsyncStorage.removeItem(scopedStorageKey(SETTINGS_STORAGE_KEY, serverId)) },
     { what: 'positions', work: forgetTrail(serverId) },
+    { what: 'upload', work: trailUploads.cancel(serverId) },
+    { what: 'proven addresses', work: forgetProvenAddresses(serverId) },
     { what: 'delivery counts', work: forgetDeliveryCount(serverId) },
   ]
   void attempt(mark, parts)
