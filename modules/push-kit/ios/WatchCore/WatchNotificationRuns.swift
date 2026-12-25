@@ -79,7 +79,7 @@ public struct WatchLongLookButtons: Equatable {
     given: [String], previous: WatchLongLookButtons?, request: String, userInfo: [AnyHashable: Any], missed: Bool
   ) -> WatchLongLookButtons {
     let all = previous.flatMap { $0.request == request && $0.shown == given ? $0.all : nil } ?? given
-    let durations = bodyDurations(userInfo: userInfo, missed: missed)
+    let durations = bodyDurations(userInfo: userInfo)
     var removed = WatchLongLook.droppedActionIdentifiers(userInfo: userInfo, missed: missed).union(durations.map(\.identifier))
     // The system's one "Mute" stays only for durations that are nowhere else: its tap opens the page, which has them.
     let own = ButtonRecord.decode(userInfo: userInfo).filter { MuteGroup.isDuration($0.action) }.map(\.identifier)
@@ -87,11 +87,11 @@ public struct WatchLongLookButtons: Equatable {
     return WatchLongLookButtons(request: request, all: all, shown: all.filter { !removed.contains($0) }, durations: durations)
   }
 
-  /// Only what the watch can send itself: the push must carry the hub's address, its capability and the delivery, and still be
-  /// alive. One that asks for an unlock stays with the system, which is what enforces it. A single duration is not grouped.
+  /// Only what the watch can send itself: the push must carry the hub's address, its capability and the delivery. A missed one
+  /// keeps them: the hub takes a mute for an hour at least, and one it refuses shows as failed. One that asks for an unlock stays with the system, which is what enforces it. A single duration is not grouped.
   /// Read from the notification and not from the system's list, which may hold one "Mute" in their place.
-  private static func bodyDurations(userInfo: [AnyHashable: Any], missed: Bool) -> [ButtonRecord] {
-    guard !missed, MuteGroup.canBeSentByWatch(userInfo: userInfo) else { return [] }
+  private static func bodyDurations(userInfo: [AnyHashable: Any]) -> [ButtonRecord] {
+    guard MuteGroup.canBeSentByWatch(userInfo: userInfo) else { return [] }
     let records = ButtonRecord.decode(userInfo: userInfo).filter { !$0.action.authenticationRequired }
     return MuteGroup.isGrouped(records) ? records.filter { MuteGroup.isDuration($0.action) } : []
   }

@@ -63,6 +63,8 @@ public final class WatchProbeBridge: NSObject, WCSessionDelegate {
 
   func activate() -> State {
     guard WCSession.isSupported() else {
+      // An iPad: no Watch can be paired with it.
+      muteFact?.record(paired: false, installed: false, report: [:])
       return State(supported: false, paired: false, installed: false, reachable: false, activated: false)
     }
     let session = WCSession.default
@@ -82,10 +84,12 @@ public final class WatchProbeBridge: NSObject, WCSessionDelegate {
       reachable: activated && session.isReachable, activated: activated, lastContactAt: lastContactAt)
   }
 
+  private var muteFact: WatchMuteFact? { (try? PushKitConfig.load()).flatMap(WatchMuteFact.init(config:)) }
+
   /// The service extension groups the mute durations by this (`WatchMuteFact`).
   private func recordMuteFact(_ session: WCSession) {
-    guard session.activationState == .activated, let config = try? PushKitConfig.load() else { return }
-    WatchMuteFact(config: config)?.record(
+    guard session.activationState == .activated else { return }
+    muteFact?.record(
       paired: session.isPaired, installed: session.isWatchAppInstalled, report: session.receivedApplicationContext)
   }
 

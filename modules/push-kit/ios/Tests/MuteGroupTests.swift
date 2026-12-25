@@ -121,13 +121,16 @@ final class MuteGroupTests: XCTestCase {
     XCTAssertFalse(fact.watchDraws(now: now), "never written")
     fact.record(paired: false, installed: false, report: [:], at: now)
     XCTAssertTrue(fact.watchDraws(now: now), "no watch to lose them")
+    XCTAssertTrue(fact.watchDraws(now: now.addingTimeInterval(23 * 3600)))
+    XCTAssertFalse(fact.watchDraws(now: now.addingTimeInterval(25 * 3600)), "one may have been paired since")
     fact.record(paired: true, installed: false, report: [:], at: now)
     XCTAssertFalse(fact.watchDraws(now: now), "a watch without our app")
     fact.record(paired: true, installed: true, report: ["kind": "watch-pair-state"], at: now)
     XCTAssertFalse(fact.watchDraws(now: now), "an app that does not say it, an older one")
     fact.record(paired: true, installed: true, report: [WatchMuteFact.reportKey: true], at: now)
     XCTAssertTrue(fact.watchDraws(now: now))
-    XCTAssertFalse(fact.watchDraws(now: now.addingTimeInterval(WatchMuteFact.lifetime + 1)), "too old to be known")
+    XCTAssertTrue(fact.watchDraws(now: now.addingTimeInterval(6.9 * 24 * 3600)))
+    XCTAssertFalse(fact.watchDraws(now: now.addingTimeInterval(7.1 * 24 * 3600)), "too old to be known")
   }
 
   func testMuteOpensTheNotificationWhereNoViewOfOursRuns() async throws {

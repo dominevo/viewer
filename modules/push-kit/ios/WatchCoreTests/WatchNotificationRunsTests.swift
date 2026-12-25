@@ -122,8 +122,8 @@ final class WatchNotificationRunsTests: XCTestCase {
       XCTAssertTrue(plain.durations.isEmpty)
     }
     let missed = plan(system, info(), missed: true)
-    XCTAssertEqual(missed.shown, ["pk.1", "pk.2", "pk.8"], "a missed one drops the answer only, as before")
-    XCTAssertTrue(missed.durations.isEmpty)
+    XCTAssertEqual(missed.shown, ["pk.8"], "a missed one drops the answer only")
+    XCTAssertEqual(missed.durations, grouped.durations)
   }
 
   /// The category holds one "Mute" (`MuteGroup.groupsCategory`): the durations come from the notification itself.
@@ -141,11 +141,20 @@ final class WatchNotificationRunsTests: XCTestCase {
       XCTAssertEqual(plan.shown, list)
       XCTAssertTrue(plan.durations.isEmpty)
     }
-    XCTAssertEqual(plan(list, info(), missed: true).shown, [MuteGroup.openId, "pk.8"])
     // The category of another notification: this one has nothing to mute.
     XCTAssertEqual(plan(list, ["n": "dlv_AbCdEfGhIjKlMnOpQrStUv"]).shown, ["pk.0", "pk.8"])
     // Its one duration is there as a button.
     XCTAssertEqual(plan(["pk.1", MuteGroup.openId], info(1)).shown, ["pk.1"])
+  }
+
+  /// The hub takes a mute for an hour at least, a delivery is missed after minutes.
+  func testAMissedNotificationWithOneMuteInTheCategoryStillHasItsDurations() {
+    let look = plan(["pk.0", MuteGroup.openId, "pk.8"], info(), missed: true)
+    XCTAssertEqual(look.shown, ["pk.8"])
+    XCTAssertEqual(look.durations.map(\.identifier), ["pk.1", "pk.2"])
+    let page = WatchNotificationOpen.split(ButtonRecord.decode(userInfo: info()), missed: true, hasAccess: true).run
+    XCTAssertEqual(page, look.durations)
+    XCTAssertEqual(MuteGroup.entries(for: page, choosing: false), [.open])
   }
 
   func testASingleDurationStaysASystemButton() {
@@ -180,9 +189,10 @@ final class WatchNotificationRunsTests: XCTestCase {
     let first = plan(system, info())
     XCTAssertEqual(plan(first.shown, info(), previous: first), first, "found with the list we set")
     XCTAssertEqual(plan(system, info(), previous: first), first, "found with the system's list")
-    // Now missed, or without the capability: they go back to the system.
+    // Now missed they stay in the body; without the capability they go back to the system.
     let missed = plan(first.shown, info(), previous: first, missed: true)
-    XCTAssertEqual(missed.shown, ["pk.1", "pk.2", "pk.8"])
+    XCTAssertEqual(missed.shown, ["pk.8"])
+    XCTAssertEqual(missed.durations, first.durations)
     XCTAssertEqual(plan(missed.shown, info(), previous: missed), first)
     XCTAssertEqual(plan(first.shown, info(access: false), previous: first).shown, system)
     // Another notification never inherits this one's list; its durations are its own.
