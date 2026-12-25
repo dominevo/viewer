@@ -5,8 +5,9 @@
  * stays in the document.
  *
  * The hub holds the controls in two fields (one that may take the primary slot, and an ordered list of the others) and
- * the sheet shows one list. What is ticked there is what the row draws, so the list holds only controls that can be
- * said and drawn that way ({@link pickableControls}); any other command stays on the device's page.
+ * the sheet shows one list. What is ticked there is what the row draws: see {@link pickableControls} for what the list
+ * holds. "None" is only the person's own `noControls`; a stored choice that does not apply now reads Automatic and is
+ * kept.
  */
 import type { TileChoice, TileChoiceOptions } from '@dominevo/types/client'
 
@@ -24,10 +25,12 @@ export interface OwnChoice {
 
 /** What the drawn row can hold; it decides which controls can be picked for it. */
 export interface RowRoom {
-  /** The row draws the tile's own units (a media player): a choice only orders them, it takes none away. */
+  /** The row draws the tile's own units, or is drawn without the hub's design: a choice takes no control away. */
   readonly fixedControls: boolean
   /** A stepper has room beside the commands that are always there. */
   readonly stepper: boolean
+  /** The row has a command this person may use, or had one they took off: None can be said of it. */
+  readonly commands: boolean
 }
 
 const takes = (options: TileChoiceOptions, id: string, slot: 'primary' | 'secondary'): boolean =>
@@ -77,44 +80,58 @@ export function pickedValue(options: TileChoiceOptions, own: OwnChoice, key: str
   return patchFor(asOwn(options, own), 'value', key)?.primaryValue
 }
 
+export interface PickableControls {
+  readonly controls: readonly Control[]
+  /** Only one of them can be on the row: the list is a single choice, with Automatic and None. */
+  readonly single: boolean
+}
+
 /**
  * The controls the list offers one by one: those this row can draw. Modes are never on a row, and a stepper only where
- * it has room. Two controls for the one primary place, or two steppers for the one a row draws, cannot both be ticked
- * and both be drawn, and a player's controls are not taken away by a choice: there the list offers none, only Automatic
- * and None.
+ * it has room. Several buttons that take the one primary place (the arm modes of an alarm, start and dock of a robot)
+ * are a single choice; the one stepper a row draws can be ticked beside a lone button. Of two steppers the row draws
+ * one, whichever comes first, so neither is offered.
  */
-export function pickableControls(options: TileChoiceOptions, room: RowRoom): readonly Control[] {
-  if (room.fixedControls) return []
-  const drawable = options.controls.filter((c) => c.kind === 'toggle' || (c.kind === 'stepper' && room.stepper))
-  const several = (slot: 'primary' | 'secondary'): boolean => drawable.filter((c) => c.slots.includes(slot)).length > 1
-  return several('primary') || several('secondary') ? [] : drawable
+export function pickableControls(options: TileChoiceOptions, room: RowRoom): PickableControls {
+  const drawable = room.fixedControls ? [] : options.controls.filter((c) => c.kind === 'toggle' || (c.kind === 'stepper' && room.stepper))
+  const buttons = drawable.filter((c) => c.slots.includes('primary'))
+  const others = drawable.filter((c) => !c.slots.includes('primary'))
+  const single = others.length !== 1 || buttons.length > 1
+  return { controls: single ? buttons : drawable, single }
 }
 
 export interface ControlsView {
   readonly mode: 'automatic' | 'none' | 'chosen'
+  readonly single: boolean
   readonly rows: readonly { readonly id: string; readonly label: string; readonly ticked: boolean }[]
 }
 
-/** `null` = no control may be chosen (a person who only watches, or a device with none). */
+/**
+ * `null` = there is nothing to choose: the hub offers this person no control and the row has no command of theirs. A
+ * row with a command the hub lists no choice for (an appliance's pause) still has Automatic and None.
+ */
 export function controlsView(options: TileChoiceOptions, own: OwnChoice, room: RowRoom): ControlsView | null {
-  if (options.controls.length === 0) return null
-  const pickable = pickableControls(options, room)
+  if (options.controls.length === 0 && !room.commands) return null
+  const { controls, single } = pickableControls(options, room)
   const rowsOf = (ticked: readonly string[]): ControlsView['rows'] =>
-    pickable.map((c) => ({ id: c.id, label: c.label.text, ticked: ticked.includes(c.id) }))
-  if (own.noControls) return { mode: 'none', rows: rowsOf([]) }
+    controls.map((c) => ({ id: c.id, label: c.label.text, ticked: ticked.includes(c.id) }))
+  if (own.noControls) return { mode: 'none', single, rows: rowsOf([]) }
   const primary = validPrimary(options, own.choice?.primaryControl)
   const others = validOthers(options, own.choice?.secondaryControls)
-  if (primary === undefined && others === undefined) return { mode: 'automatic', rows: rowsOf([]) }
+  // In a single choice the button is the whole choice: the empty list stored beside it says nothing by itself.
+  if (primary === undefined && (single || others === undefined)) return { mode: 'automatic', single, rows: rowsOf([]) }
   const automatic = automaticOf(options)
   // With no primary of its own the row still draws the automatic one, so it is ticked.
-  const drawn = [primary ?? automatic.primary, ...(others ?? automatic.others)].filter((id): id is string => id !== null)
-  return { mode: 'chosen', rows: rowsOf(drawn) }
+  const drawn = rowsOf([primary ?? automatic.primary, ...(others ?? automatic.others)].filter((id): id is string => id !== null))
+  return drawn.some((row) => row.ticked) ? { mode: 'chosen', single, rows: drawn } : { mode: 'automatic', single, rows: drawn }
 }
 
 /** What a tap on a control stores, `null` when it changes nothing the row draws. */
 export function toggledControls(options: TileChoiceOptions, own: OwnChoice, room: RowRoom, id: string): AccessoryControlsPick | null {
   const view = controlsView(options, own, room)
-  if (view === null || !view.rows.some((r) => r.id === id)) return null
+  const row = view?.rows.find((r) => r.id === id)
+  if (view === null || row === undefined) return null
+  if (view.single) return row.ticked ? null : { kind: 'chosen', primary: id, secondary: [] }
   const before = view.rows.filter((r) => r.ticked).map((r) => r.id)
   const after = before.includes(id) ? before.filter((other) => other !== id) : [...before, id]
   if (after.length === 0) return { kind: 'none' }
