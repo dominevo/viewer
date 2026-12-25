@@ -4960,9 +4960,6 @@
           "info": "Info",
           "live": "Live"
         },
-        "format": {
-          "label": "Format"
-        },
         "style": {
           "label": "Style"
         },
@@ -4980,7 +4977,8 @@
           "state": "State",
           "picture": "Picture",
           "rows": "Rows",
-          "grid": "Grid"
+          "grid": "Grid",
+          "stack": "Three rows"
         },
         "refused": {
           "title": "Needs re-creating",
@@ -5060,7 +5058,10 @@
         "auto": "Auto",
         "unit": "Unit",
         "decimals": "Decimals",
-        "tap": "When tapped"
+        "tap": "When tapped",
+        "showUnit": "Show the unit",
+        "showRangeUnit": "Show the unit on the range",
+        "showRangeUnitHint": "Round faces have no room for it."
       },
       "family": {
         "small": "Small",
@@ -5096,7 +5097,11 @@
         "incomplete": "Something is missing or wrong here. Open to fix it."
       },
       "preview": {
-        "snapshotTime": "Now"
+        "snapshotTime": "Now",
+        "colour": "Colour",
+        "night": "Night",
+        "tinted": "Tinted",
+        "lockNote": "The lock screen draws widgets in one colour."
       }
     },
     "appRules": {

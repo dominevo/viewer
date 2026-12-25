@@ -43,8 +43,8 @@ vi.mock('../../../components/device-value-picker/use-device-search.js', () => ({
   },
 }))
 const preview = vi.hoisted((): { last: PreviewContent | null } => ({ last: null }))
-vi.mock('../WidgetFamilyPreview.js', () => ({
-  WidgetFamilyPreview: ({ content }: { readonly content: PreviewContent }) => {
+vi.mock('../create/PreviewStage.js', () => ({
+  PreviewStage: ({ content }: { readonly content: PreviewContent }) => {
     preview.last = content
     return null
   },
@@ -130,7 +130,8 @@ describe('CreateFlow preview readings', () => {
   it('asks the hub for the values of the type and of the ends, so the preview shows them (value and ends of one device)', () => {
     hub.items = [STATION]
     mount(stationGauge(), true)
-    expect(preview.last?.headline).toBe('12.5 °C')
+    expect(preview.last?.values.get('main')).toMatchObject({ number: '12.5', unit: '°C' })
+    expect([preview.last?.low, preview.last?.high]).toEqual(['5', '20'])
     expect(preview.last?.fraction).toBeCloseTo(0.5)
   })
 
@@ -143,7 +144,7 @@ describe('CreateFlow preview readings', () => {
   it('reads a value under a capability the pickers do not list, because the design names it', () => {
     hub.items = [{ ...STATION, values: [{ cap: 'custom-meter', path: 'level', label: 'Level', reading: '7 %' }] }]
     mount({ ...newDraft('w1'), bindings: [{ key: 'main', deviceId: STATION_ID, cap: 'custom-meter', path: 'level' }] }, true)
-    expect(preview.last?.headline).toBe('7 %')
+    expect(preview.last?.values.get('main')).toMatchObject({ number: '7', unit: '%' })
   })
 })
 
@@ -263,7 +264,7 @@ describe('CreateFlow units', () => {
   it('shows the value and the ends in the unit of the design', () => {
     hub.items = [STATION]
     mount({ ...stationGauge(), unit: '°F' }, true)
-    expect(preview.last?.headline).toBe('54.5 °F')
+    expect(preview.last?.values.get('main')).toMatchObject({ number: '54.5', unit: '°F' })
     expect(preview.last?.fraction).toBeCloseTo(0.5)
   })
 
@@ -293,5 +294,25 @@ describe('CreateFlow units', () => {
     }
     expect(saved('kW', TEMPERATURE)).toBeNull()
     expect(saved('kW', POWER)).toBe('kW')
+  })
+})
+
+describe('CreateFlow unit switches', () => {
+  it('hides the units the switches turn off, the ends only for a gauge', () => {
+    hub.items = [STATION]
+    const onSave = vi.fn<(draft: WidgetDraft) => SaveResult>(() => 'saved')
+    mount(stationGauge(), true, onSave)
+    const toggle = (id: string): void => {
+      const host = screen.getByTestId(id)
+      fireEvent.click(host.getAttribute('role') === 'switch' ? host : within(host).getByRole('switch'))
+    }
+    toggle('widget-show-unit')
+    toggle('widget-show-range-unit')
+    fireEvent.click(screen.getByTestId('widget-save-bar-save'))
+    expect(onSave.mock.lastCall?.[0]).toMatchObject({ showUnit: false, showRangeUnit: true })
+    cleanup()
+    mount({ ...stationGauge(), type: 'value', variant: 'number' }, true)
+    expect(screen.getByTestId('widget-show-unit')).toBeTruthy()
+    expect(screen.queryByTestId('widget-show-range-unit')).toBeNull()
   })
 })

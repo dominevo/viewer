@@ -14,14 +14,15 @@ import { Section } from '../../../components/ui/Section.js'
 import { SelectRow } from '../../../components/ui/SelectRow.js'
 import { StepperRow } from '../../../components/ui/StepperRow.js'
 import { TextField } from '../../../components/ui/TextField.js'
+import { ToggleRow } from '../../../components/ui/ToggleRow.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { SCREEN_GUTTER, SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
-import { formatsOf, variantsFor, type WidgetFamily, type WidgetVariant } from '../create-flow.js'
+import { variantsFor, type WidgetVariant } from '../create-flow.js'
 import { DEFAULT_ICON_KEY, type PreviewContent } from '../preview-content.js'
 import { MAX_DECIMALS, WIDGET_COLOR_CHOICES, tapsFor, typeHasLook } from '../widget-design-rules.js'
 import type { DraftBinding, DraftErrors, WidgetDraft } from '../widget-draft.js'
-import { WidgetFamilyPreview } from '../WidgetFamilyPreview.js'
 import { GaugeValueRow, ScaleSection, TrendWindowRow } from './GaugeSections.js'
+import { PreviewStage } from './PreviewStage.js'
 
 export interface FinalStepProps {
   readonly draft: WidgetDraft
@@ -34,6 +35,8 @@ export interface FinalStepProps {
   readonly units: readonly string[]
   /** The unit the widget shows. */
   readonly shownUnit: string | null
+  /** At least one of the values has a unit to show or hide. */
+  readonly hasUnit: boolean
   /** Back to the Value page (a gauge's value, ends and zones). */
   readonly onEditValue: () => void
   readonly defaultIconKey?: IconKey
@@ -47,26 +50,9 @@ export interface FinalStepProps {
   readonly onDelete: () => void
 }
 
-/** The home-screen formats are drawn at their real size (155 pt); the pinned stage draws them smaller. */
-const HOME_SCALE = 0.62
-const HOME_SIZE: Partial<Record<WidgetFamily, { readonly width: number; readonly height: number }>> = {
-  small: { width: 155, height: 155 },
-  medium: { width: 358, height: 155 },
-}
-
-function Stage({ family, children }: { readonly family: WidgetFamily; readonly children: React.ReactNode }): React.JSX.Element {
-  const size = HOME_SIZE[family]
-  if (size === undefined) return <View style={styles.stage}>{children}</View>
-  return (
-    <View style={[styles.stage, { width: size.width * HOME_SCALE, height: size.height * HOME_SCALE }]}>
-      <View style={[styles.stageInner, { width: size.width, height: size.height, transform: [{ scale: HOME_SCALE }] }]}>{children}</View>
-    </View>
-  )
-}
-
 /**
- * Step 4: the preview of ONE format at the top, then every setting of the design in rows, Save / Discard at the foot.
- * The format row picks which format the preview shows; the design carries every format of its place.
+ * Step 4: the preview of every format of the place at the top, then every setting of the design in rows, Save / Discard
+ * at the foot.
  */
 export function FinalStep({
   draft,
@@ -76,6 +62,7 @@ export function FinalStep({
   describe,
   units,
   shownUnit,
+  hasUnit,
   onEditValue,
   defaultIconKey = DEFAULT_ICON_KEY,
   opensDevice,
@@ -89,7 +76,6 @@ export function FinalStep({
   const { t } = useTranslation()
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
-  const formats = formatsOf(draft.place)
   const variants = variantsFor(draft.type)
   const look = typeHasLook(draft.type)
   const choices = WIDGET_COLOR_CHOICES.map((c) => ({ id: c.id, role: c.role, label: t(`v2.widgets.color.${c.id}`) }))
@@ -100,9 +86,7 @@ export function FinalStep({
     <View style={styles.root} testID="create-step-final">
       <KitScreenScroll stickyHeaderIndices={[0]} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
         <View style={[styles.sticky, { backgroundColor: colors.background, borderBottomColor: colors.borderSubtle }]}>
-          <Stage family={draft.format}>
-            <WidgetFamilyPreview family={draft.format} content={content} testID="widget-preview" />
-          </Stage>
+          <PreviewStage place={draft.place} content={content} />
         </View>
         <View style={styles.body}>
           <Section title={t('v2.widgets.section.basics')} testID="widget-section-basics">
@@ -118,14 +102,6 @@ export function FinalStep({
               />
             </View>
             {draft.type === 'gauge' ? <GaugeValueRow draft={draft} errors={errors} shownUnit={shownUnit} describe={describe} onPress={onEditValue} /> : null}
-            <SelectRow<WidgetFamily>
-              label={t('v2.widgets.create.format.label')}
-              options={formats.map((id) => ({ value: id, label: t(`v2.widgets.family.${id}`) }))}
-              value={draft.format}
-              onChange={(format) => update({ format })}
-              presentation="sheet"
-              last={variants.length <= 1}
-            />
             {variants.length > 1 ? (
               <SelectRow<WidgetVariant>
                 label={t('v2.widgets.create.style.label')}
@@ -168,6 +144,18 @@ export function FinalStep({
                   onChange={(unit) => update({ unit: unit === '' ? null : unit })}
                 />
               )}
+              {!hasUnit ? null : (
+                <ToggleRow label={t('v2.widgets.field.showUnit')} value={draft.showUnit} onValueChange={(showUnit) => update({ showUnit })} switchTestID="widget-show-unit" />
+              )}
+              {!hasUnit || draft.type !== 'gauge' ? null : (
+                <ToggleRow
+                  label={t('v2.widgets.field.showRangeUnit')}
+                  {...(draft.place === 'home' ? {} : { description: t('v2.widgets.field.showRangeUnitHint') })}
+                  value={draft.showRangeUnit}
+                  onValueChange={(showRangeUnit) => update({ showRangeUnit })}
+                  switchTestID="widget-show-range-unit"
+                />
+              )}
               <StepperRow
                 label={t('v2.widgets.field.decimals')}
                 value={draft.precision ?? -1}
@@ -201,8 +189,6 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   content: { paddingBottom: SPACING['3xl'] },
   sticky: { paddingHorizontal: SCREEN_GUTTER, paddingTop: SPACING.md, paddingBottom: SPACING.lg, gap: SPACING.md, borderBottomWidth: StyleSheet.hairlineWidth, alignItems: 'stretch' },
-  stage: { alignSelf: 'center' },
-  stageInner: { position: 'absolute', left: 0, top: 0, transformOrigin: 'top left' },
   body: { paddingHorizontal: SCREEN_GUTTER, paddingTop: SPACING.xl, gap: SPACING['2xl'] },
   fields: { padding: SPACING.lg, gap: SPACING.lg },
   note: { fontSize: TYPOGRAPHY.size.sm },

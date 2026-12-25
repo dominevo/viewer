@@ -1,0 +1,53 @@
+/**
+ * What the designer writes, handed to the native renderer's tests (planning#1617): every design below is compared with its
+ * file under `modules/push-kit/ios/Tests/Fixtures/designer/`, which Swift decodes, reads and draws. A tree changed here
+ * fails until the file is written again (`npx vitest run -u <this file>`), and Swift then judges the new one.
+ */
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { WidgetDesignSchema } from '@dominevo/types/client'
+
+import { OUTDOOR_ID, STATION_ID, deviceEnd, stationGauge } from '../fixtures/designer-fixtures.js'
+import type { WidgetPlace } from '../create-flow.js'
+import { designFromDraft, newDraft, withPlace, withVariant, type DraftRangeEnd, type WidgetDraft } from '../widget-draft.js'
+
+const DIR = join(__dirname, '../../../../modules/push-kit/ios/Tests/Fixtures/designer')
+const fixed = (text: string): DraftRangeEnd => ({ kind: 'fixed', text })
+const at = (place: WidgetPlace, draft: WidgetDraft): WidgetDraft => withPlace(draft, place)
+const station = stationGauge()
+const zoned: WidgetDraft = { ...withVariant(station, 'zones'), zones: [deviceEnd(STATION_ID, 'weather-station', 'dewPoint'), fixed('15')] }
+const VALUE: WidgetDraft = { ...newDraft('w1', 'watch', 'value'), name: station.name, bindings: station.bindings }
+
+const DESIGNS: Readonly<Record<string, WidgetDraft>> = {
+  'watch-ring': station,
+  'watch-ring-two-devices': { ...station, rangeMax: deviceEnd(OUTDOOR_ID, 'numeric-sensor', 'value') },
+  'watch-ring-fixed': { ...station, rangeMin: fixed('-10'), rangeMax: fixed('40') },
+  'watch-ring-range-unit': { ...station, showRangeUnit: true },
+  'watch-full': withVariant(station, 'full'),
+  'watch-bar': withVariant(station, 'bar'),
+  'watch-zones': zoned,
+  'watch-stack': withVariant(station, 'stack'),
+  'watch-value': VALUE,
+  'watch-value-no-unit': { ...VALUE, showUnit: false },
+  'home-ring': at('home', station),
+  'home-bar': at('home', withVariant(station, 'bar')),
+  'home-zones': at('home', zoned),
+  'home-stack': at('home', withVariant(station, 'stack')),
+  'home-stack-range-unit': at('home', { ...withVariant(station, 'stack'), showRangeUnit: true }),
+}
+
+describe('the designs Swift draws', () => {
+  it.each(Object.entries(DESIGNS))('%s is what the designer writes, and the hub keeps all of it', async (name, draft) => {
+    const design = designFromDraft(draft)
+    // The hub's schema drops what it does not know: every source, end and node must come back as written.
+    expect(WidgetDesignSchema.parse(design)).toEqual(design)
+    await expect(`${JSON.stringify(design, null, 2)}\n`).toMatchFileSnapshot(join(DIR, `${name}.json`))
+  })
+
+  it('writes one source for the value and one for each device end, of one device or of two', () => {
+    const sources = (draft: WidgetDraft): readonly string[] => designFromDraft(draft).sources.map((s) => `${s.key} ${String(s.deviceId)} ${String(s.path)}`)
+    expect(sources(station)).toEqual(['main 7 temperature', 'min 7 temperatureMin', 'max 7 temperatureMax'])
+    expect(sources(DESIGNS['watch-ring-two-devices'] ?? station)).toEqual(['main 7 temperature', 'min 7 temperatureMin', 'max 9 value'])
+    expect(designFromDraft(station).sources[0]?.range).toEqual({ min: { kind: 'source', key: 'min' }, max: { kind: 'source', key: 'max' } })
+  })
+})

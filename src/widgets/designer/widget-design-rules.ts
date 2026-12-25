@@ -4,21 +4,11 @@
  * `__tests__/widget-design-rules.spec.ts` reads those files and fails when the two drift. Pure — no React.
  */
 import type { WidgetTap } from '@dominevo/types/client'
-import { LIST_MAX_ROWS, type WidgetFamily, type WidgetType } from './create-flow.js'
+import { LIST_MAX_ROWS, type WidgetType } from './create-flow.js'
 import type { PaletteRoleId } from '../../theme/palette-roles.js'
 
 /** `WidgetMulti.maxRows`: the most values a `multi` widget binds. */
 export const MULTI_MAX_ROWS = LIST_MAX_ROWS
-
-/** `WidgetFamilyName.multiRowLimit`: how many rows of a `multi` widget each family has room for. */
-export const MULTI_ROW_LIMIT: Readonly<Record<WidgetFamily, number>> = {
-  small: 3,
-  medium: MULTI_MAX_ROWS,
-  accessoryRectangular: 2,
-  accessoryInline: 2,
-  accessoryCorner: 2,
-  accessoryCircular: 1,
-}
 
 /** What a tap may do, per type: a camera picture opens the camera or the app; every value widget opens the device, acts, or opens the app. */
 export function tapsFor(type: WidgetType): readonly WidgetTap[] {

@@ -1,17 +1,19 @@
 /**
- * What the designer's preview shows (planning#1353): the RN twin of `WidgetContent.swift`. Pure — no React.
+ * What the designer's preview shows (planning#1353, #1617): the design's own trees and what their binds read, the way
+ * `WidgetInterpreter.swift` answers them. Pure — no React.
  *
- * The preview reads the hub's display string of a value (`reading`, e.g. "21.5 °C") and splits it into a number and a
- * unit. It applies the decimals; the readings arrive in the design's unit already (`readingsOf`). The nothing-picked
- * state shows a dash.
+ * It reads the hub's display string of a value (`reading`, e.g. "21.5 °C") and splits it into a number and a unit. It
+ * applies the decimals; the readings arrive in the design's unit already (`readingsOf`).
  */
-import type { GaugeScale } from './gauge-scale.js'
-import { MULTI_ROW_LIMIT, colorChoiceOf, WIDGET_COLOR_CHOICES } from './widget-design-rules.js'
+import type { IconKey } from '@dominevo/types'
+
 import { iconKeyForDeviceType } from '../../accessories/accessory-icon-keys.js'
 import type { PaletteRoleId } from '../../theme/palette-roles.js'
-import { parseFixed, type DraftBinding, type WidgetDraft } from './widget-draft.js'
-import type { WidgetFamily, WidgetType, WidgetVariant } from './create-flow.js'
-import type { IconKey } from '@dominevo/types'
+import type { WidgetType } from './create-flow.js'
+import type { GaugeScale } from './gauge-scale.js'
+import { colorChoiceOf, WIDGET_COLOR_CHOICES } from './widget-design-rules.js'
+import { designFromDraft, parseFixed, type DraftBinding, type DraftRangeEnd, type WidgetDraft } from './widget-draft.js'
+import type { Trees } from './widget-variant-trees.js'
 
 /** Shown where there is no reading. */
 export const NO_READING = '—'
@@ -32,31 +34,31 @@ export function designIconKey(icon: IconKey | null | undefined, firstDeviceType:
 /** The hub's display string of one value, keyed by `valueKey`; `null` when it is unknown. */
 export type PreviewReadings = ReadonlyMap<string, string | null>
 
-export interface PreviewRow {
-  readonly caption: string | null
-  readonly headline: string
+/** One value as the trees bind it. */
+export interface PreviewValue {
+  readonly number: string
+  readonly unit: string | null
+  readonly label: string
 }
 
 export interface PreviewContent {
   readonly type: WidgetType
-  readonly variant: WidgetVariant
+  /** The design's name, or a dash while it has none. */
   readonly title: string
-  readonly headline: string
-  readonly number: string
-  readonly unit: string | null
+  /** The trees the design writes, one per format. */
+  readonly trees: Trees
+  /** The values by the key the trees bind: `main`, or `a`...`d` for a list. */
+  readonly values: ReadonlyMap<string, PreviewValue>
+  /** The ends of a gauge as they are drawn; `null` for one with no answer. */
+  readonly low: string | null
+  readonly high: string | null
   /** 0...1, or `null` when the gauge cannot be computed (no range, no reading). */
   readonly fraction: number | null
   /** The zones variant's thresholds as 0...1 positions on the range, in order; empty for any other variant. */
   readonly thresholds: readonly number[]
-  readonly isGauge: boolean
-  /** A line / area / extremes / bars chart. */
-  readonly isChart: boolean
-  readonly isSnapshot: boolean
-  readonly isMulti: boolean
-  readonly rows: readonly PreviewRow[]
   readonly iconKey: string
   readonly role: PaletteRoleId
-  /** The gauge's colour scale (planning#1412), from the draft's `scale`; absent for the single look colour and for zones. */
+  /** The gauge's colour scale (planning#1412); absent for the single look colour and for zones. */
   readonly scale?: GaugeScale
   readonly trendWindow: WidgetDraft['trendWindow']
 }
@@ -78,7 +80,15 @@ export function splitReading(reading: string | null, precision: number | null): 
   return { number, unit: unit === '' ? null : unit, value: Number.isFinite(value) ? value : null }
 }
 
-function readingOf(binding: DraftBinding | undefined, readings: PreviewReadings, key: (b: DraftBinding) => string): string | null {
+/** `WidgetFormatter.joined`: a unit hugs the number when it is a symbol, a word-like one is set apart. */
+export function joinedUnit(number: string, unit: string | null): string {
+  if (unit === null) return number
+  return unit.startsWith('%') || unit.startsWith('°') ? `${number}${unit}` : `${number}\u00A0${unit}`
+}
+
+type KeyOf = (binding: DraftBinding) => string
+
+function readingOf(binding: DraftBinding | undefined, readings: PreviewReadings, key: KeyOf): string | null {
   return binding === undefined ? null : (readings.get(key(binding)) ?? null)
 }
 
@@ -88,44 +98,36 @@ function fractionOf(value: number | null, min: number | null, max: number | null
 }
 
 /** The ends of a gauge: a fixed end is a number, a device end is that device's reading. */
-function endOf(
-  end: WidgetDraft['rangeMin'],
-  readings: PreviewReadings,
-  key: (b: DraftBinding) => string,
-): number | null {
+function endOf(end: DraftRangeEnd, readings: PreviewReadings, key: KeyOf): number | null {
   if (end.kind === 'fixed') return parseFixed(end.text)
   return splitReading(readingOf(end.binding ?? undefined, readings, key), null).value
+}
+
+/** `WidgetFormatter.end`: as many decimals as the value has, without the zeros that say nothing. */
+function endText(end: number | null, digits: number): string | null {
+  return end === null ? null : String(Number(end.toFixed(digits)))
 }
 
 export function buildPreviewContent(
   draft: WidgetDraft,
   readings: PreviewReadings,
-  key: (binding: DraftBinding) => string,
+  key: KeyOf,
   /** The icon an unset `icon` falls back to: the picked device type's catalogue icon, else the plain circle. */
   defaultIconKey: string = DEFAULT_ICON_KEY,
 ): PreviewContent {
-  const title = draft.name.trim() === '' ? NO_READING : draft.name.trim()
-  const isSnapshot = draft.type === 'camera'
-  const isMulti = draft.type === 'list'
   const isGauge = draft.type === 'gauge'
-  const isChart = draft.type === 'line'
+  const design = designFromDraft(draft)
   const first = splitReading(readingOf(draft.bindings[0], readings, key), draft.precision)
-  const unit = first.unit
-  const rows: PreviewRow[] = isMulti
-    ? draft.bindings.map((binding) => {
-        const row = splitReading(readingOf(binding, readings, key), draft.precision)
-        return {
-          caption: binding.label !== undefined && binding.label !== '' ? binding.label : null,
-          headline: row.unit === null ? row.number : `${row.number} ${row.unit}`,
-        }
-      })
-    : []
-  const headline = isSnapshot ? NO_READING : unit === null ? first.number : `${first.number} ${unit}`
+  const values = new Map(
+    draft.bindings.map((binding, index) => {
+      const { number, unit } = splitReading(readingOf(binding, readings, key), draft.precision)
+      const source = draft.type === 'list' ? design.sources[index]?.key : 'main'
+      return [source ?? '', { number, unit, label: binding.label ?? '' }] as const
+    }),
+  )
   const low = isGauge ? endOf(draft.rangeMin, readings, key) : null
   const high = isGauge ? endOf(draft.rangeMax, readings, key) : null
-  const fraction = isGauge
-    ? fractionOf(first.value, low, high)
-    : null
+  const digits = draft.precision ?? first.number.split(/[.,]/)[1]?.length ?? 0
   const thresholds =
     isGauge && draft.variant === 'zones'
       ? draft.zones.flatMap((end) => {
@@ -135,22 +137,17 @@ export function buildPreviewContent(
       : []
   return {
     type: draft.type,
-    variant: draft.variant,
+    title: draft.name.trim() === '' ? NO_READING : draft.name.trim(),
+    trees: design.sizes,
+    values,
+    low: endText(low, digits),
+    high: endText(high, digits),
+    fraction: isGauge ? fractionOf(first.value, low, high) : null,
     thresholds,
-    isChart,
-    trendWindow: draft.trendWindow,
-    ...(isGauge ? scaleOf(draft) : {}),
-    title,
-    headline,
-    number: isSnapshot ? NO_READING : first.number,
-    unit: isSnapshot ? null : unit,
-    fraction,
-    isGauge,
-    isSnapshot,
-    isMulti,
-    rows,
     iconKey: draft.icon ?? defaultIconKey,
     role: (WIDGET_COLOR_CHOICES.find((c) => c.id === draft.color) ?? colorChoiceOf(undefined)).role,
+    ...(isGauge ? scaleOf(draft) : {}),
+    trendWindow: draft.trendWindow,
   }
 }
 
@@ -161,7 +158,39 @@ function scaleOf(draft: WidgetDraft): { readonly scale?: GaugeScale } {
   return { scale: { mode, from, to, ...(mid !== null ? { mid } : {}) } }
 }
 
-/** `WidgetContent.visibleRows(for:)`: the rows a family has room for. */
-export function visibleRows(content: PreviewContent, family: WidgetFamily): readonly PreviewRow[] {
-  return content.rows.slice(0, MULTI_ROW_LIMIT[family])
+/** What a text bind reads (`WidgetInterpreter`'s field of a source); empty for one with no answer. */
+export function previewText(content: PreviewContent, bind: string): string {
+  if (bind === 'design.name') return content.title
+  const [key = '', field = 'text'] = bind.split('.')
+  const value = content.values.get(key)
+  const number = value?.number ?? NO_READING
+  const unit = value?.unit ?? null
+  const { low, high } = content
+  const range = low === null || high === null ? '' : `${low} – ${high}`
+  switch (field) {
+    case 'text': return joinedUnit(number, unit)
+    case 'number': return number
+    case 'unit': return unit ?? ''
+    case 'label': return value?.label ?? ''
+    case 'min': return low ?? ''
+    case 'max': return high ?? ''
+    case 'minText': return low === null ? '' : joinedUnit(low, unit)
+    case 'maxText': return high === null ? '' : joinedUnit(high, unit)
+    case 'range': return range
+    case 'rangeText': return range === '' ? '' : joinedUnit(range, unit)
+    // No history in the preview: the window it looks back over stands for the change.
+    case 'trend': return content.trendWindow
+    default: return ''
+  }
+}
+
+/** Whether a node behind a `showIf` is drawn. */
+export function previewShows(content: PreviewContent, showIf: unknown): boolean {
+  if (typeof showIf !== 'string') return true
+  switch (showIf.split('.')[1]) {
+    case 'hasMin': return content.low !== null
+    case 'hasMax': return content.high !== null
+    case 'hasRange': return content.low !== null && content.high !== null
+    default: return true
+  }
 }

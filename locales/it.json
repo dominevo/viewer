@@ -4960,9 +4960,6 @@
           "info": "Info",
           "live": "Live"
         },
-        "format": {
-          "label": "Formato"
-        },
         "style": {
           "label": "Stile"
         },
@@ -4980,7 +4977,8 @@
           "state": "Stato",
           "picture": "Immagine",
           "rows": "Righe",
-          "grid": "Griglia"
+          "grid": "Griglia",
+          "stack": "Tre righe"
         },
         "refused": {
           "title": "Da ricreare",
@@ -5060,7 +5058,10 @@
         "auto": "Auto",
         "unit": "Unità",
         "decimals": "Decimali",
-        "tap": "Al tocco"
+        "tap": "Al tocco",
+        "showUnit": "Mostra l'unità",
+        "showRangeUnit": "Mostra l'unità sull'intervallo",
+        "showRangeUnitHint": "I quadranti rotondi non hanno spazio."
       },
       "family": {
         "small": "Piccolo",
@@ -5096,7 +5097,11 @@
         "incomplete": "Qui manca o non va qualcosa. Apri per correggere."
       },
       "preview": {
-        "snapshotTime": "Ora"
+        "snapshotTime": "Ora",
+        "colour": "Colori",
+        "night": "Notte",
+        "tinted": "Tinta",
+        "lockNote": "La schermata di blocco usa un solo colore."
       }
     },
     "appRules": {

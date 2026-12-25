@@ -15,7 +15,7 @@ import { newDraft, type DraftRangeEnd, type WidgetDraft } from '../widget-draft.
 import { STATION, deviceEnd, stationGauge } from './designer-fixtures.js'
 import { fixtureConnection } from './fixture-hub.js'
 
-export const DESIGNER_SHOT_VIEWS = ['new', 'devices', 'fixed', 'errors', 'zones', 'home', 'end-fixed', 'end-device', 'picker'] as const
+export const DESIGNER_SHOT_VIEWS = ['new', 'devices', 'fixed', 'errors', 'zones', 'stack', 'home', 'home-stack', 'lock', 'end-fixed', 'end-device', 'picker'] as const
 export type DesignerShotView = (typeof DESIGNER_SHOT_VIEWS)[number]
 
 const noop = (): void => undefined
@@ -31,7 +31,13 @@ function draftFor(view: DesignerShotView): WidgetDraft {
     case 'zones':
       return { ...station, variant: 'zones', zones: [fixed('10'), deviceEnd(99, 'numeric-sensor', 'value')] }
     case 'home':
-      return { ...station, place: 'home', format: 'small' }
+      return { ...station, place: 'home' }
+    case 'stack':
+      return { ...station, variant: 'stack' }
+    case 'home-stack':
+      return { ...station, place: 'home', variant: 'stack' }
+    case 'lock':
+      return { ...station, place: 'lock' }
     default:
       return station
   }

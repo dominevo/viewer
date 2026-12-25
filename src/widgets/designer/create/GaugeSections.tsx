@@ -176,7 +176,7 @@ function roleChoices(t: (key: string) => string): readonly { readonly id: Palett
 export function ScaleSection({ draft, update }: Pick<SectionProps, 'draft' | 'update'>): React.JSX.Element | null {
   const { t } = useTranslation()
   const { colors } = useTheme()
-  if (draft.type !== 'gauge' || draft.variant === 'zones') return null
+  if (draft.type !== 'gauge' || draft.variant === 'zones' || draft.variant === 'stack') return null
   const { scale } = draft
   const choices = roleChoices(t)
   const setMode = (mode: ScaleMode): void => {

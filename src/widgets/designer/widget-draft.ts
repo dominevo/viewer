@@ -12,7 +12,6 @@ import type { PickedValue } from '../../components/device-value-picker/device-va
 import { PALETTE_ROLES, type PaletteRoleId } from '../../theme/palette-roles.js'
 import {
   WIDGET_PLACES,
-  defaultFormat,
   defaultVariant,
   formatsOf,
   isVariantOf,
@@ -27,12 +26,11 @@ import {
   WIDGET_COLOR_CHOICES,
   colorChoiceOf,
   defaultTapFor,
-  maxBindingsFor,
   tapsFor,
   typeHasLook,
   type WidgetColorChoice,
 } from './widget-design-rules.js'
-import { firstOfKind, hasBindEnding, kindsOf, variantTrees, type TreeNode, type Trees } from './widget-variant-trees.js'
+import { firstOfKind, hasBindEnding, kindsOf, unitsOfTrees, variantTrees, type TreeNode, type Trees } from './widget-variant-trees.js'
 
 /** The caption's length, so a row never wraps a widget. */
 export const LABEL_MAX = 24
@@ -77,8 +75,6 @@ export interface WidgetDraft {
   readonly place: WidgetPlace
   readonly type: WidgetType
   readonly variant: WidgetVariant
-  /** The format the preview shows. Not part of the design; never makes the draft dirty. */
-  readonly format: WidgetFamily
   readonly bindings: readonly DraftBinding[]
   readonly color: WidgetColorChoice['id']
   /** `null`: the type's own icon. */
@@ -87,6 +83,10 @@ export interface WidgetDraft {
   readonly unit: string | null
   /** `null` is Auto: the device's display rule. */
   readonly precision: number | null
+  /** The unit is written beside the value. */
+  readonly showUnit: boolean
+  /** The unit is written beside the range ends of a gauge. */
+  readonly showRangeUnit: boolean
   readonly rangeMin: DraftRangeEnd
   readonly rangeMax: DraftRangeEnd
   /** The thresholds of the zones variant (1 or 2); empty for every other variant. */
@@ -128,12 +128,13 @@ export function newDraft(id: string, place: WidgetPlace = 'home', type: WidgetTy
     place,
     type,
     variant: defaultVariant(type),
-    format: defaultFormat(place),
     bindings: [],
     color: 'accent',
     icon: null,
     unit: null,
     precision: null,
+    showUnit: true,
+    showRangeUnit: false,
     rangeMin: EMPTY_FIXED,
     rangeMax: EMPTY_FIXED,
     zones: [],
@@ -172,22 +173,21 @@ export function pickedOf(binding: DraftBinding): PickedValue {
 
 /** Switching place keeps what still fits: the type unless the place cannot show it, the values, the look. */
 export function withPlace(draft: WidgetDraft, place: WidgetPlace): WidgetDraft {
-  const format = formatsOf(place).includes(draft.format) ? draft.format : defaultFormat(place)
-  return { ...draft, place, format }
+  return { ...draft, place }
 }
 
 /** Switching type resets what belonged to the old one (variant, values, ends, tap); the same type keeps everything. */
 export function withType(draft: WidgetDraft, type: WidgetType): WidgetDraft {
   if (draft.type === type) return draft
   const fresh = newDraft(draft.id, draft.place, type)
-  return { ...fresh, name: draft.name, format: draft.format, color: draft.color, icon: draft.icon }
+  return { ...fresh, name: draft.name, color: draft.color, icon: draft.icon }
 }
 
 /** Switching variant keeps the values; the zones start with one empty threshold. */
 export function withVariant(draft: WidgetDraft, variant: WidgetVariant): WidgetDraft {
   if (draft.variant === variant) return draft
   const zones = variant === 'zones' ? (draft.zones.length > 0 ? draft.zones : [EMPTY_FIXED]) : []
-  const scale = variant === 'zones' ? SINGLE_SCALE : draft.scale
+  const scale = variant === 'zones' || variant === 'stack' ? SINGLE_SCALE : draft.scale
   return { ...draft, variant, zones, scale }
 }
 
@@ -253,9 +253,11 @@ function shapeOfTree(tree: unknown): Shape | null {
     return { type: 'line', variant }
   }
   if (kinds.has('grid')) return { type: 'list', variant: 'grid' }
+  if (hasBindEnding(tree, '.min') || hasBindEnding(tree, '.minText')) return { type: 'gauge', variant: 'stack' }
   if (hasBindEnding(tree, '.label')) return { type: 'list', variant: 'rows' }
   if (hasBindEnding(tree, '.trendIcon') || hasBindEnding(tree, '.trend')) return { type: 'value', variant: 'trend' }
-  if (kinds.has('value')) return { type: 'value', variant: 'number' }
+  // A value without its unit is its `number`; a control shows the state's text.
+  if (kinds.has('value') || hasBindEnding(tree, '.number')) return { type: 'value', variant: 'number' }
   if (kinds.has('text') || kinds.has('icon')) return { type: 'control', variant: 'state' }
   return null
 }
@@ -293,6 +295,7 @@ export function draftFromRaw(raw: unknown): WidgetDraft | null {
   })
   const format = first !== undefined && isRecord(first.format) ? first.format : {}
   const style = isRecord(raw.style) ? raw.style : undefined
+  const units = unitsOfTrees(sizes)
   const gauge = firstOfKind(sizes[primaryFamily(place)], 'gauge')
   return {
     id: raw.id,
@@ -300,12 +303,13 @@ export function draftFromRaw(raw: unknown): WidgetDraft | null {
     place,
     type: shape.type,
     variant: shape.variant,
-    format: defaultFormat(place),
     bindings,
     color: colorChoiceOf(style).id,
     icon: typeof style?.icon === 'string' && isIconKey(style.icon) ? style.icon : null,
     unit: typeof format.unit === 'string' ? format.unit : null,
     precision: typeof format.precision === 'number' ? format.precision : null,
+    showUnit: units.value,
+    showRangeUnit: units.range,
     rangeMin: endOfRaw(range.min, sources),
     rangeMax: endOfRaw(range.max, sources),
     zones: shape.variant === 'zones' ? zoneEnds : [],
@@ -448,7 +452,7 @@ function sourcesOf(draft: WidgetDraft): readonly RecordSource[] {
 }
 
 function treeScale(draft: WidgetDraft): { readonly mode: 'gradient' | 'value'; readonly from: PaletteRoleId; readonly mid?: PaletteRoleId; readonly to: PaletteRoleId } | null {
-  if (draft.type !== 'gauge' || draft.variant === 'zones' || draft.scale.mode === 'single') return null
+  if (draft.type !== 'gauge' || draft.variant === 'zones' || draft.variant === 'stack' || draft.scale.mode === 'single') return null
   const { mode, from, mid, to } = draft.scale
   return { mode, from, to, ...(mid !== null ? { mid } : {}) }
 }
@@ -463,7 +467,7 @@ export function designFromDraft(draft: WidgetDraft): WidgetDesignRecord {
     : undefined
   const sources = sourcesOf(draft)
   const keys = sources.map((s) => s.key)
-  const trees = variantTrees(draft.place, draft.type, draft.variant, { keys: draft.type === 'list' ? keys : [MAIN_KEY], scale: treeScale(draft) })
+  const trees = variantTrees(draft.place, draft.type, draft.variant, { keys: draft.type === 'list' ? keys : [MAIN_KEY], scale: treeScale(draft), units: { value: draft.showUnit, range: draft.showRangeUnit } })
   const families = formatsOf(draft.place).filter((family) => trees[family] !== undefined)
   return {
     version: 2,
@@ -478,9 +482,9 @@ export function designFromDraft(draft: WidgetDraft): WidgetDesignRecord {
   }
 }
 
-/** Two drafts are the same edit. The preview's format is not an edit. */
+/** Two drafts are the same edit. */
 export function sameDraft(a: WidgetDraft, b: WidgetDraft): boolean {
-  return JSON.stringify({ ...a, format: null }) === JSON.stringify({ ...b, format: null })
+  return JSON.stringify(a) === JSON.stringify(b)
 }
 
 /** The node kinds of the tree a draft would write for a format (specs). */

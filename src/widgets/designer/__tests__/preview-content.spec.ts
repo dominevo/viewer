@@ -7,8 +7,9 @@ import {
   buildPreviewContent,
   defaultIconKeyFor,
   designIconKey,
+  previewShows,
+  previewText,
   splitReading,
-  visibleRows,
 } from '../preview-content.js'
 import { bindingKey } from '../widget-readings.js'
 import { newDraft, type WidgetDraft } from '../widget-draft.js'
@@ -47,7 +48,7 @@ describe('buildPreviewContent', () => {
       bindingKey,
     )
     expect(content.fraction).toBe(0.25)
-    expect(content.unit).toBe('%')
+    expect(content.values.get('main')?.unit).toBe('%')
   })
 
   it('draws no arc without a range or a reading', () => {
@@ -55,20 +56,38 @@ describe('buildPreviewContent', () => {
     expect(buildPreviewContent(draft({ type: 'gauge', variant: 'arc', rangeMin: { kind: 'fixed', text: '0' }, rangeMax: { kind: 'fixed', text: '9' } }), readings(null), bindingKey).fraction).toBeNull()
   })
 
-  it('gives each row of a several-values widget its caption and only what the family has room for', () => {
-    const rows = [1, 2, 3, 4].map((deviceId) => ({ key: 'main', deviceId, label: `r${String(deviceId)}` }))
-    const content = buildPreviewContent(draft({ type: 'list', variant: 'rows', bindings: rows }), new Map(), bindingKey)
-    expect(content.rows.map((r) => r.caption)).toEqual(['r1', 'r2', 'r3', 'r4'])
-    expect(visibleRows(content, 'small')).toHaveLength(3)
-    expect(visibleRows(content, 'accessoryInline')).toHaveLength(2)
-    expect(visibleRows(content, 'accessoryCircular')).toHaveLength(1)
+  it('answers a list by the key each row binds', () => {
+    const rows = [1, 2].map((deviceId) => ({ key: 'main', deviceId, label: `r${String(deviceId)}` }))
+    const content = buildPreviewContent(draft({ type: 'list', variant: 'rows', bindings: rows }), new Map([[bindingKey(rows[1]!), '3 W']]), bindingKey)
+    expect(['a.label', 'a.text', 'b.label', 'b.text'].map((bind) => previewText(content, bind))).toEqual(['r1', NO_READING, 'r2', '3\u00A0W'])
   })
 
-  it('titles with the name, falls back to the neutral icon and the accent role, and shows nothing for a camera', () => {
+  it('titles with the name, falls back to the neutral icon and the accent role', () => {
     const plain = buildPreviewContent(draft({}), readings('1'), bindingKey)
     expect(plain).toMatchObject({ title: 'Tank', iconKey: 'circle', role: 'primary' })
-    expect(buildPreviewContent(draft({ color: 'warning', icon: 'sun' as never }), readings('1'), bindingKey)).toMatchObject({ role: 'warning', iconKey: 'sun' })
-    expect(buildPreviewContent(draft({ type: 'camera', variant: 'picture' }), readings('1'), bindingKey)).toMatchObject({ isSnapshot: true, headline: NO_READING })
+    expect(buildPreviewContent(draft({ color: 'warning', icon: 'sun' }), readings('1'), bindingKey)).toMatchObject({ role: 'warning', iconKey: 'sun' })
+    expect(previewText(buildPreviewContent(draft({ name: ' ' }), readings('1'), bindingKey), 'design.name')).toBe(NO_READING)
+  })
+
+  it('writes the ends the way the widget does: no zeros that say nothing, a unit only where the tree asks for one', () => {
+    const content = buildPreviewContent(
+      draft({ type: 'gauge', variant: 'stack', precision: 1, rangeMin: { kind: 'fixed', text: '5' }, rangeMax: { kind: 'fixed', text: '20.25' } }),
+      readings('12.5 °C'),
+      bindingKey,
+    )
+    const read = (field: string): string => previewText(content, `main.${field}`)
+    expect(['text', 'number', 'unit', 'min', 'max', 'minText', 'maxText', 'range', 'rangeText'].map(read)).toEqual(['12.5°C', '12.5', '°C', '5', '20.3', '5°C', '20.3°C', '5 – 20.3', '5 – 20.3°C'])
+  })
+
+  it('leaves an end with no answer empty, hides its row and the range, and fills nothing', () => {
+    const content = buildPreviewContent(
+      draft({ type: 'gauge', variant: 'stack', rangeMin: { kind: 'fixed', text: '5' }, rangeMax: { kind: 'device', binding: { key: 'max', deviceId: 9 } } }),
+      readings('12.5 °C'),
+      bindingKey,
+    )
+    expect(['max', 'maxText', 'range', 'rangeText'].map((field) => previewText(content, `main.${field}`))).toEqual(['', '', '', ''])
+    expect(['main.hasMin', 'main.hasMax', 'main.hasRange', undefined].map((flag) => previewShows(content, flag))).toEqual([true, false, false, true])
+    expect(content.fraction).toBeNull()
   })
 })
 

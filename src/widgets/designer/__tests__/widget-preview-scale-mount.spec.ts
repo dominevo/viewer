@@ -9,9 +9,12 @@ import React from 'react'
 import { cleanup, render } from '@testing-library/react'
 
 import { ThemeProvider } from '../../../theme/theme-provider.js'
-import { THEME } from '../../../theme/tokens.js'
+import { THEME, withAlpha } from '../../../theme/tokens.js'
 import '../../../app/i18n.js'
-import { newDraft } from '../widget-draft.js'
+import type { WidgetFamily } from '../create-flow.js'
+import { stationGauge } from '../fixtures/designer-fixtures.js'
+import { INK_LEVEL } from '../preview-metrics.js'
+import { newDraft, type WidgetDraft } from '../widget-draft.js'
 import { buildPreviewContent } from '../preview-content.js'
 import { paletteRoleColor } from '../../../theme/palette-roles.js'
 import { scaleColor, type GaugeScale } from '../gauge-scale.js'
@@ -31,12 +34,12 @@ vi.mock('react-native-svg', async (importOriginal) => {
 
 afterEach(cleanup)
 
-const base = buildPreviewContent({ ...newDraft('w1', 'home', 'gauge'), name: 'Tank' }, new Map(), () => 'main')
-const content = (scale?: GaugeScale) => ({ ...base, isGauge: true, fraction: 0.8, ...(scale === undefined ? {} : { scale }) })
+const base = buildPreviewContent({ ...newDraft('w1', 'home', 'gauge'), name: 'Tank', bindings: [{ key: 'main', deviceId: 1 }] }, new Map(), () => 'main')
+const content = (scale?: GaugeScale) => ({ ...base, fraction: 0.8, ...(scale === undefined ? {} : { scale }) })
 
 const strokes = (scale?: GaugeScale): string[] => {
   const { container } = render(
-    React.createElement(ThemeProvider, null, React.createElement(WidgetFamilyPreview, { family: 'small', content: content(scale) })),
+    React.createElement(ThemeProvider, null, React.createElement(WidgetFamilyPreview, { place: 'home', family: 'small', content: content(scale) })),
   )
   return [...container.querySelectorAll('path')].map((path) => path.getAttribute('stroke') ?? '')
 }
@@ -61,5 +64,37 @@ describe('WidgetFamilyPreview gauge colour scale', () => {
     expect(drawn.length).toBeGreaterThan(3)
     expect(drawn[1]).not.toBe(drawn[drawn.length - 1])
     expect(new Set(drawn.slice(1)).size).toBeGreaterThan(3)
+  })
+})
+
+describe('WidgetFamilyPreview draws the design', () => {
+  const station = new Map([['7 weather-station temperature', '12.5 °C'], ['7 weather-station temperatureMin', '5 °C'], ['7 weather-station temperatureMax', '20 °C']])
+  const byPath = (binding: { readonly deviceId: number; readonly cap?: string; readonly path?: string }): string => `${String(binding.deviceId)} ${binding.cap ?? ''} ${binding.path ?? ''}`
+  const text = (draft: WidgetDraft, family: WidgetFamily, look?: 'colour' | 'oneHue'): string => {
+    cleanup()
+    const drawn = buildPreviewContent(draft, station, byPath)
+    return render(React.createElement(ThemeProvider, null, React.createElement(WidgetFamilyPreview, { place: draft.place, family, content: drawn, ...(look === undefined ? {} : { look }) }))).container.textContent ?? ''
+  }
+
+  it('the ring on a round face carries its ends, which are device values', () => {
+    expect(text(stationGauge(), 'accessoryCircular')).toBe('12.5520')
+    expect(text({ ...stationGauge(), variant: 'full' }, 'accessoryCircular')).toBe('12.5')
+  })
+
+  it('three rows: minimum, value, maximum, with the units the design asks for', () => {
+    const stack: WidgetDraft = { ...stationGauge(), variant: 'stack' }
+    expect(text(stack, 'accessoryRectangular')).toBe('512.5°C20')
+    expect(text({ ...stack, showUnit: false, showRangeUnit: true }, 'accessoryRectangular')).toBe('5°C12.520°C')
+  })
+
+  it('in one hue the scale and the zone colours are gone', () => {
+    const drawn = buildPreviewContent({ ...stationGauge(), scale: { mode: 'value', from: 'info', mid: null, to: 'danger' } }, station, byPath)
+    const arcs = (look: 'colour' | 'oneHue'): readonly string[] => {
+      cleanup()
+      const { container } = render(React.createElement(ThemeProvider, null, React.createElement(WidgetFamilyPreview, { place: 'watch', family: 'accessoryCircular', content: drawn, look })))
+      return [...container.querySelectorAll('path')].map((path) => path.getAttribute('stroke') ?? '')
+    }
+    expect(arcs('oneHue')).toEqual([withAlpha(THEME.dark.danger, INK_LEVEL.track), THEME.dark.danger])
+    expect(arcs('colour')).not.toEqual(arcs('oneHue'))
   })
 })
