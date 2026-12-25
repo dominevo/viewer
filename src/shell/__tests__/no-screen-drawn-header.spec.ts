@@ -55,6 +55,7 @@ const CHEVRON_ALLOWED: Readonly<Record<string, string>> = {
   "components/camera/theater/use-camera-frame-header.tsx": "the date pill's previous / next day arrows, not a Back",
   "components/camera/theater/TimelineToolbarInline.tsx": "timeline toolbar: step back inside the picture's chrome",
   "components/camera/theater/TimelinePanelHost.tsx": "back inside a timeline panel over the picture",
+  "components/camera/accessory-panel/AccessoryDeviceSheet.tsx": "back between the pages of a sheet",
   "components/camera/accessory-panel/CameraAccessoryPanel.tsx": "back inside an accessory panel",
   "components/camera/clips/ClipStageView.tsx": "clip stage: previous clip",
   "components/device-value-picker/DeviceValueSheet.tsx": "drill-up inside a sheet",
