@@ -14,7 +14,7 @@
  * something other than the pill the operator pressed.
  */
 import type { ViewInstance } from 'react-native'
-import React, { memo, type ComponentType, type RefObject } from 'react'
+import React, { memo, type ComponentType, type ReactNode, type RefObject } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
@@ -44,6 +44,8 @@ export interface FilterChipProps {
   readonly active: boolean
   readonly onPress: () => void
   readonly icon?: FilterChipIcon
+  /** Drawn before the label, after `icon` (a small face, a dot); the caller sizes it, 18 pt or less keeps the chip's height. */
+  readonly leading?: ReactNode
   /** The wrapper an `AnchoredMenu` measures. Omit for a chip with no menu. */
   readonly anchorRef?: RefObject<ViewInstance | null>
   readonly accessibilityLabel?: string
@@ -75,6 +77,7 @@ export const FilterChip = memo(function FilterChip({
   active,
   onPress,
   icon: Icon,
+  leading,
   anchorRef,
   accessibilityLabel,
   disabled = false,
@@ -107,11 +110,12 @@ export const FilterChip = memo(function FilterChip({
         accessibilityLabel={accessibilityLabel ?? text}
         style={[
           styles.chip,
-          Icon !== undefined || menu ? styles.iconChip : null,
+          Icon !== undefined || leading !== undefined || menu ? styles.iconChip : null,
           { backgroundColor: background, opacity: disabled ? 0.4 : 1 },
         ]}
       >
         {Icon !== undefined ? <Icon size={14} color={foreground} /> : null}
+        {leading}
         <Text style={[styles.chipText, { color: foreground }]}>{text}</Text>
         {menu ? <ChevronDown size={12} color={foreground} /> : null}
       </Pressable>

@@ -1,8 +1,8 @@
-# Plugin host API (version 32)
+# Plugin host API (version 33)
 
 The contract between the viewer shell and an addon that ships a React Native app (planning#908).
 A change here that is not backwards compatible raises `HOST_API` (`src/plugins/host-registry.ts`).
-Versions 2 to 19 and 21 to 32 are additive over 1, and 20 renames one field (see its section): the host accepts bundles declaring `hostApi` 1 to 32 and refuses 33 with
+Versions 2 to 19 and 21 to 33 are additive over 1, and 20 renames one field (see its section): the host accepts bundles declaring `hostApi` 1 to 33 and refuses 34 with
 the "update the app" screen; a bundle declaring 10 on a host that only knows 9 is refused the same way. An app
 built for 4 keeps loading on a host at 5. API 4 adds kit exports only (below), no module id; API 5 adds the module id `react-native-webview`.
 
@@ -258,7 +258,7 @@ KeyValueCard(props: { title?; items: { key; label; value; unit?; mono? }[] })
 Sparkline(props: { samples: (number|null)[]; label: string; width?; height?; tone? })   // null = a gap in the line
 SegmentedTabs<T>(props: { options: { id: T; label; count?: number|null; disabled? }[]; value: T; onChange; scrollable?; onClose?; onAdd? /* API 9 */ })
 SearchField(props: { value; onChange; placeholder?; autoFocus? })
-FilterChips(props: { options: { id; label; disabled? }[]; selected: string[]; onChange; mode?: 'single'|'multi' })
+FilterChips(props: { options: { id; label; disabled?; leading? }[]; selected: string[]; onChange; mode?: 'single'|'multi' })
 matchesQuery(text, query): boolean   toggleChip(selected, id, mode): string[]
 LogView(props: { lines: LogViewLine[] /* oldest first */; level?; onLevelChange?; query?; initialFollow?; empty? })
 filterLogLines(lines, minLevel, query?)   LOG_LEVELS
@@ -925,3 +925,49 @@ API 32 adds no module id: the bar of `AppSections` holds six entries, Settings i
 **`KIT_MAX_APP_SECTIONS`** is 6.
 
 **Six entries in the width of a phone.** A bar of six has less side margin and inner padding, at the same height; a bar of five or fewer is drawn as before. The slots are equal while every label fits its share. A label that needs more takes the width from entries that have some to spare, and no entry is narrower than 44 pt on a phone. All labels have one size: they follow the system's text size while the row has room, then stop growing. When they do not fit even at the usual 10 pt they shrink together, to 9 pt at the least; past that a label ends in an ellipsis. So keep a label to one word: six labels fit a 320 pt phone at the usual size while the longest two add up to 100 pt and the others are within 32 pt each.
+
+## Host API 33
+
+API 33 adds no module id. It adds what a list needs to be searched with mistakes, chosen from and swiped (planning#1602, planning#1600). Every addition is a new name or an optional prop; **check the export exists (`typeof kit.SelectionBar === 'function'`)**, which tells the new props of `DataListRow` and of the chips too: an older host ignores them.
+
+**`fuzzySearch(items, query, textOf)`** returns the items that match, best first, equal ones in their original order. An empty query returns every item as it was. `textOf` gives one text or several (the title and the original title; `null` is skipped) and the best one counts. **`fuzzyScore(text, query): number | null`** is the rule for one text: 0 is best, higher is worse, `null` is no match.
+
+- Case, accents, apostrophes and punctuation do not count: "dinverno" and "d'inverno" find the same title.
+- Every word of the query must match a word of the text: whole, as its beginning, or with a few mistakes (a wrong, missing or extra letter, two neighbours swapped). The order of the words does not matter.
+- Mistakes allowed: none in a word of up to 3 letters or with a digit in it ("2023" never finds 2024), one up to 7 letters, two from 8. From 5 letters a mistake is forgiven in a word still being typed as well, when its first letter is right.
+- It does not look inside a word: "vento" does not find "Controvento". `matchesQuery` does, and is unchanged.
+
+The words of the texts are kept between two keys, so a list of a few thousand titles can be searched at every key.
+
+**`DataListRow` `selection?: { shown; checked; disabled?; onToggle }`** is the row of a list that is choosing.
+
+| `shown` | `disabled` | The row |
+| --- | --- | --- |
+| `true` | | the box is drawn, a press anywhere calls `onToggle`, never `onPress`; a screen reader hears a checkbox |
+| `true` | `true` | the box is drawn, the row is dimmed and does nothing |
+| `false` | `true` | the list is choosing and this row takes no part: no box, dimmed, inert |
+| `false` | | as without the prop |
+
+While choosing, `menu`, `control`, `trailing` (the chevron) and the swipe are not offered. Keep facts in `values`, `badges` and `subtitle`: they stay.
+
+**`SelectionBar({ actions, note?, visible?, children, testID? })`** wraps the page and floats what can be done with the chosen items over its lower edge, above the bar of `AppSections` when there is one, at the right on a large window. An action is `{ id; label; icon; onPress; disabled?; destructive?; busy? }`: one is a full-width button, two to four are equal tiles, and a fifth throws in development and is dropped in production. `note` is one line under them.
+
+```tsx
+<SelectionBar visible={choosing} actions={[{ id: 'delete', label: t('deleteCount'), icon: 'trash', destructive: true, disabled: chosen.size === 0, onPress: remove }]} note={t('filesKept')}>
+  <HistoryList />
+</SelectionBar>
+```
+
+- The kit reserves the space. Inside `children` the bottom inset already counts the panel, so `KitScreenScroll` and `DataList` end above it with nothing to do. A scroller of your own adds `useKitBottomInset()`, read in a component **below** `SelectionBar`, not in the one that draws it.
+- Keep it mounted and switch `visible`: the page is not remounted and the list keeps its place.
+- The panel has no count and no way out: put them in the `ScreenToolbar` (`title`, `onBack`), and confirm a destructive action with `useConfirm`.
+
+**`DataListRow` `swipeActions?`** takes one or two items of the shape of `menu`. A swipe to the left reveals them; one row is open at a time and a press on it closes it. The gesture gives up on a vertical move, on a move to the right and in the strip along the left edge, so the list scrolls and the system's back gesture works. A swipe is never the only way:
+
+- a screen reader offers the actions on the row itself;
+- in a web window from `KIT_WIDE_BREAKPOINT` up there is no swipe: the row's `menu` is the way, and a row without a `menu` shows these in one;
+- in a narrow web window with a keyboard only the `menu` is reachable, so give the row one there too.
+
+**`SwipeRow({ actions, enabled?, children, testID? })`** is the same swipe around a row of your own. Spread **`swipeAccessibility(actions)`** on that row's `Pressable`, give the row a menu for a wide window, and pass `enabled={false}` while the list is choosing.
+
+**Chips.** `FilterChip` and the options of `FilterChips` take `leading?: ReactNode`, drawn before the label (a small face); 18 pt or less keeps the chip's height. **`ActionButton`** takes `busy?` (a spinner in place of the icon, no second press) and `inline?` (the icon beside the label, for a button alone in its row).

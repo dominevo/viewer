@@ -2,7 +2,8 @@
 import React from 'react'
 import { View, StyleSheet } from 'react-native'
 import { Bell, Download, Star } from '../../lib/icons.js'
-import { SPACING } from '../../theme/tokens.js'
+import { useTheme } from '../../theme/theme-provider.js'
+import { RADIUS, SPACING } from '../../theme/tokens.js'
 import { Badge } from '../../components/ui/Badge.js'
 import type { BadgeLook, BadgeTone } from '../../components/ui/badge-colors.js'
 import { Button, type ButtonKind } from '../../components/ui/Button.js'
@@ -21,6 +22,12 @@ const noop = (): void => undefined
 /** A control keeps its own width in the gallery: a stage would stretch it across the page and misdraw the component. */
 function Hug({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
   return <View style={styles.hug}>{children}</View>
+}
+
+/** A small face before a chip's label, as an app would draw one. */
+function Face(): React.JSX.Element {
+  const { colors } = useTheme()
+  return <View style={[styles.face, { backgroundColor: colors.info }]} />
 }
 const F = 'src/components/ui/'
 
@@ -76,6 +83,10 @@ const chips: readonly GalleryEntry[] = [
     ),
   },
   {
+    file: `${F}FilterChips.tsx`, component: 'FilterChips', variant: 'leading', state: 'default',
+    render: () => <FilterChips options={[{ id: 'home', label: 'Home', leading: <Face /> }, { id: 'garden', label: 'Garden' }]} selected={['garden']} onChange={noop} />,
+  },
+  {
     file: `${F}FilterChips.tsx`, component: 'FilterChips', variant: 'single', state: 'empty',
     render: () => <FilterChips options={[{ id: 'hub', label: 'Hub' }, { id: 'agent', label: 'Agents' }]} selected={[]} onChange={noop} mode="single" />,
   },
@@ -107,4 +118,6 @@ const glass: readonly GalleryEntry[] = [
 
 export const ACTION_ENTRIES: readonly GalleryEntry[] = [...buttons, ...badges, ...pills, ...chips, ...glass]
 
-const styles = StyleSheet.create({ hug: { alignSelf: 'flex-start' }, wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.md } })
+const styles = StyleSheet.create({
+  face: { width: 16, height: 16, borderRadius: RADIUS.pill },
+  hug: { alignSelf: 'flex-start' }, wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.md } })

@@ -41,7 +41,7 @@ export { GlassSurface } from '../components/ui/GlassSurface.js'
 export { Section } from '../components/ui/Section.js'
 export { ToggleRow } from '../components/ui/ToggleRow.js'
 export { DataList, type DataListProps } from '../components/ui/DataList.js'
-export { DataListRow, type DataListRowProps, type DataListThumbnail, type DataListStatusTone, type DataListRowControl, type DataListRowBadge } from '../components/ui/DataListRow.js'
+export { DataListRow, type DataListRowProps, type DataListThumbnail, type DataListStatusTone, type DataListRowControl, type DataListRowBadge, type DataListRowSelection } from '../components/ui/DataListRow.js'
 export type { DataListMenuItem } from '../components/ui/DataListRowMenu.js'
 export type { KitColumn, KitColumnRole, KitGroupBy } from '../components/ui/data-list-table-model.js'
 export { AppSections, useAppSectionsHidden, useAppSectionsSettingsAction, useAppSectionsSettingsPlacement, type AppSectionsProps, type KitAppSection, type KitAppSettings, type KitAppSettingsPlacement } from './AppSections.js'
@@ -423,3 +423,9 @@ export { PdfView as KitPdfView, type PdfViewProps as KitPdfViewProps } from '../
 export type { PdfAction as KitPdfAction } from '../components/pdf/PdfFailureView.js'
 export type { PdfSource as KitPdfSource } from '../components/pdf/pdf-source.js'
 export type { PdfFailure as KitPdfFailure } from '../components/pdf/pdf-view-model.js'
+
+// Host API 33: a forgiving search, the bar of a choice and a row that is swiped; `DataListRow` gains `selection` and `swipeActions` (planning#1602).
+export { fuzzyScore, fuzzySearch } from '../components/ui/fuzzy-search-model.js'
+export { SelectionBar, type SelectionBarAction, type SelectionBarProps } from '../components/ui/SelectionBar.js'
+export { SwipeRow, type SwipeRowProps } from '../components/ui/SwipeRow.js'
+export { swipeAccessibility, type SwipeAccessibilityEvent, type SwipeAccessibilityProps } from '../components/ui/swipe-row-model.js'

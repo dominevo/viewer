@@ -5,17 +5,20 @@
  */
 import React, { memo, useState } from 'react'
 // ui-check-ok: the row's one instant control is the bare switch beside the title (ToggleRow is a whole row); the 44 px hit area is the wrapping Pressable (minWidth and height ROW_CONTROL_HIT), not the 31 px native switch
-import { Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native'
+import { Platform, Pressable, StyleSheet, Switch, Text, View, useWindowDimensions } from 'react-native'
 
 import { CatalogIcon } from '../CatalogIcon.js'
 import { ImageOff } from '../../lib/icons.js'
-import { hapticAction } from '../../lib/haptics.js'
+import { hapticAction, hapticTap } from '../../lib/haptics.js'
 import { kitIconFor } from '../../plugins/kit-shell.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING, TABULAR, TYPOGRAPHY, type ColorTokens } from '../../theme/tokens.js'
 import { rowBadges } from './data-list-table-model.js'
 import { switchWebPaint } from './switch-paint.js'
 import { ThumbnailImage } from './ThumbnailImage.js'
+import { SwipeRow } from './SwipeRow.js'
+import { swipeAccessibility, swipeOffered } from './swipe-row-model.js'
+import { TickBox } from './TickBox.js'
 import { DataListRowMenu, ROW_CONTROL_HIT, type DataListMenuItem } from './DataListRowMenu.js'
 
 export type DataListStatusTone = 'success' | 'warning' | 'danger' | 'info' | 'neutral'
@@ -52,6 +55,22 @@ export interface DataListRowBadge {
   readonly muted?: boolean
 }
 
+/**
+ * The row in a list that is choosing (host API 33).
+ *
+ * - `shown`: the leading box is drawn and a press on the row calls `onToggle`, never `onPress`; with `disabled` it does nothing.
+ * - not `shown` but `disabled`: the list is choosing and this row takes no part: no box, inert.
+ * - not `shown`: as without the prop.
+ *
+ * In the first two `menu`, `control`, `trailing` and the swipe are not offered; `values` and `badges` stay.
+ */
+export interface DataListRowSelection {
+  readonly shown: boolean
+  readonly checked: boolean
+  readonly disabled?: boolean
+  readonly onToggle: () => void
+}
+
 export interface DataListRowProps {
   readonly title: string
   readonly subtitle?: string
@@ -77,6 +96,10 @@ export interface DataListRowProps {
   readonly menu?: readonly DataListMenuItem[]
   /** Drawn at reduced emphasis (a rule that is off). */
   readonly dimmed?: boolean
+  /** Host API 33: the row in a list that is choosing. */
+  readonly selection?: DataListRowSelection
+  /** Host API 33: one or two actions a swipe to the left reveals, and a screen reader offers; in a menu where there is no swipe and no `menu`. */
+  readonly swipeActions?: readonly DataListMenuItem[]
 }
 
 export const DATA_LIST_THUMB_SIZE = 44
@@ -101,21 +124,37 @@ export const DataListRow = memo(function DataListRow({
   badges,
   menu,
   dimmed = false,
+  selection,
+  swipeActions,
 }: DataListRowProps): React.JSX.Element {
   const { colors } = useTheme()
+  const { width: windowWidth } = useWindowDimensions()
   const [failedUri, setFailedUri] = useState<string | null>(null)
   const showImage = thumbnail?.uri !== undefined && thumbnail.uri !== failedUri
   const tone = status === undefined ? null : statusColor(colors, status)
   const a11y = [title, subtitle, ...(values ?? []), statusLabel].filter((s): s is string => s !== undefined && s !== '').join(', ')
-  return (
+  const box = selection?.shown === true ? selection : null
+  const inert = selection?.disabled === true
+  const choosing = box !== null || inert
+  const press = !choosing ? onPress : box === null || inert ? undefined : () => {
+    hapticTap()
+    box.onToggle()
+  }
+  const swiped = swipeActions !== undefined && swipeActions.length > 0 ? swipeActions : undefined
+  const rowMenu = menu ?? (swiped !== undefined && !swipeOffered(Platform.OS, windowWidth) ? swiped : undefined)
+  const row = (
     <Pressable
       testID={testID}
-      onPress={onPress}
-      disabled={onPress === undefined}
-      accessibilityRole={onPress === undefined ? 'text' : 'button'}
+      onPress={press}
+      disabled={press === undefined}
+      accessibilityRole={box !== null ? 'checkbox' : press === undefined ? 'text' : 'button'}
       accessibilityLabel={a11y}
-      style={({ pressed }) => [styles.row, dimmed ? styles.dimmed : null, { backgroundColor: pressed ? colors.surfaceHover : colors.surface }]}
+      {...(choosing ? { accessibilityState: { disabled: inert, ...(box === null ? {} : { checked: box.checked }) }, 'aria-disabled': inert } : {})}
+      {...(box === null ? {} : { 'aria-checked': box.checked })}
+      {...(swiped === undefined || choosing ? {} : swipeAccessibility(swiped))}
+      style={({ pressed }) => [styles.row, dimmed || inert ? styles.dimmed : null, { backgroundColor: pressed ? colors.surfaceHover : colors.surface }]}
     >
+      {box === null ? null : <TickBox checked={box.checked} {...(testID === undefined ? {} : { testID: `${testID}-box` })} />}
       {thumbnail !== undefined ? (
         <View style={[styles.thumb, { backgroundColor: colors.backgroundElevated }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           {showImage ? (
@@ -160,9 +199,9 @@ export const DataListRow = memo(function DataListRow({
           ))}
         </View>
       ) : null}
-      {trailing}
-      {control === undefined ? null : <RowSwitch control={control} />}
-      {menu === undefined || menu.length === 0 ? null : <DataListRowMenu items={menu} testID={testID === undefined ? undefined : `${testID}-menu`} />}
+      {choosing ? null : trailing}
+      {choosing || control === undefined ? null : <RowSwitch control={control} />}
+      {choosing || rowMenu === undefined || rowMenu.length === 0 ? null : <DataListRowMenu items={rowMenu} testID={testID === undefined ? undefined : `${testID}-menu`} />}
       {tone !== null ? (
         statusGlyph !== undefined ? (
           <CatalogIcon iconKey={statusGlyph} size={16} color={tone} />
@@ -171,6 +210,12 @@ export const DataListRow = memo(function DataListRow({
         )
       ) : null}
     </Pressable>
+  )
+  if (swiped === undefined) return row
+  return (
+    <SwipeRow actions={swiped} enabled={!choosing} {...(testID === undefined ? {} : { testID: `${testID}-swipe` })}>
+      {row}
+    </SwipeRow>
   )
 })
 

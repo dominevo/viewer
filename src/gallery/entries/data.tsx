@@ -17,6 +17,7 @@ import { ProgressRing } from '../../components/ui/ProgressRing.js'
 import { ProgressStrip } from '../../components/ui/ProgressStrip.js'
 import { ScopeBar } from '../../components/ui/ScopeBar.js'
 import { SearchField } from '../../components/ui/SearchField.js'
+import { SelectionBar } from '../../components/ui/SelectionBar.js'
 import { SecretField } from '../../components/ui/SecretField.js'
 import { SegmentedControl } from '../../components/ui/SegmentedControl.js'
 import { SegmentedTabs } from '../../components/ui/SegmentedTabs.js'
@@ -82,6 +83,28 @@ export const DATA_ENTRIES: readonly GalleryEntry[] = [
   { file: `${F}SaveDiscardBar.tsx`, component: 'SaveDiscardBar', variant: 'with-message', state: 'dirty', render: () => <SaveDiscardBar message="Unsaved changes" onSave={noop} onDiscard={noop} /> },
   { file: `${F}SaveDiscardBar.tsx`, component: 'SaveDiscardBar', variant: 'plain', state: 'clean', render: () => <SaveDiscardBar dirty={false} onSave={noop} onDiscard={noop} /> },
   { file: `${F}SaveDiscardBar.tsx`, component: 'SaveDiscardBar', variant: 'plain', state: 'saving', render: () => <SaveDiscardBar saving onSave={noop} onDiscard={noop} /> },
+  {
+    file: `${F}SelectionBar.tsx`, component: 'SelectionBar', variant: 'one-action', state: 'default',
+    render: () => <View style={styles.page}><SelectionBar actions={[{ id: 'delete', label: 'Delete 3 from the history', icon: 'trash', destructive: true, onPress: noop }]} note="The files stay where they are.">{null}</SelectionBar></View>,
+  },
+  {
+    file: `${F}SelectionBar.tsx`, component: 'SelectionBar', variant: 'four-actions', state: 'busy',
+    render: () => (
+      <View style={styles.page}>
+        <SelectionBar
+          actions={[
+            { id: 'pause', label: 'Pause', icon: 'pause', busy: true, onPress: noop },
+            { id: 'resume', label: 'Resume', icon: 'play', disabled: true, onPress: noop },
+            { id: 'check', label: 'Check now', icon: 'refresh', onPress: noop },
+            { id: 'stop', label: 'Stop following', icon: 'trash', destructive: true, onPress: noop },
+          ]}
+          note="Pausing 2 of 3"
+        >
+          {null}
+        </SelectionBar>
+      </View>
+    ),
+  },
   { file: `${F}ScopeBar.tsx`, component: 'ScopeBar', variant: 'glass', state: 'default', render: () => <ScopeBar safeArea={false} options={NAV_OPTIONS} value="events" onChange={noop} /> },
   {
     file: `${F}SegmentedTabs.tsx`, component: 'SegmentedTabs', variant: 'counts', state: 'default',
@@ -124,4 +147,6 @@ export const DATA_ENTRIES: readonly GalleryEntry[] = [
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: SPACING.lg, alignItems: 'flex-start' },
   logs: { height: 200 },
+  // The bar floats over the lower edge of a page: this is the page.
+  page: { height: 180 },
 })

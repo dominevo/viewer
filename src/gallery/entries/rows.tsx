@@ -4,6 +4,7 @@ import { StyleSheet } from 'react-native'
 import { Bell, Camera, Download, Settings, Star, Trash2, Wifi } from '../../lib/icons.js'
 import { RADIUS, SPACING } from '../../theme/tokens.js'
 import { CheckboxRow } from '../../components/ui/CheckboxRow.js'
+import { DataListRow } from '../../components/ui/DataListRow.js'
 import { EmptyState } from '../../components/ui/EmptyState.js'
 import { GlassPanel } from '../../components/ui/GlassPanel.js'
 import { KeyValueCard } from '../../components/ui/KeyValueCard.js'
@@ -16,6 +17,7 @@ import { SegmentBlock } from '../../components/ui/SegmentBlock.js'
 import { SelectRow } from '../../components/ui/SelectRow.js'
 import { SkeletonBox } from '../../components/ui/SkeletonBox.js'
 import { StepperRow } from '../../components/ui/StepperRow.js'
+import { TickBox } from '../../components/ui/TickBox.js'
 import { ToggleRow } from '../../components/ui/ToggleRow.js'
 import type { GalleryEntry } from '../gallery-types.js'
 
@@ -57,6 +59,14 @@ const settings: readonly GalleryEntry[] = [
   { file: `${F}StepperRow.tsx`, component: 'StepperRow', variant: 'number', state: 'at-floor', render: () => <Section><StepperRow label="Columns" value={1} min={1} max={6} onChange={noop} last /></Section> },
   { file: `${F}CheckboxRow.tsx`, component: 'CheckboxRow', variant: 'checkbox', state: 'checked', render: () => <CheckboxRow label="Include audio" value onValueChange={noop} /> },
   { file: `${F}CheckboxRow.tsx`, component: 'CheckboxRow', variant: 'checkbox', state: 'unchecked', render: () => <CheckboxRow label="Include audio" value={false} onValueChange={noop} /> },
+  { file: `${F}DataListRow.tsx`, component: 'DataListRow', variant: 'default', state: 'default', render: () => <DataListRow title="Garage clip" subtitle="3 parts, today 20:41" values={['2.1 GB']} status="success" onPress={noop} menu={[{ id: 'delete', label: 'Delete', onPress: noop }]} /> },
+  { file: `${F}DataListRow.tsx`, component: 'DataListRow', variant: 'selection', state: 'unchecked', render: () => <DataListRow title="Garage clip" subtitle="3 parts, today 20:41" values={['2.1 GB']} status="success" selection={{ shown: true, checked: false, onToggle: noop }} /> },
+  { file: `${F}DataListRow.tsx`, component: 'DataListRow', variant: 'selection', state: 'checked', render: () => <DataListRow title="Garage clip" subtitle="3 parts, today 20:41" values={['2.1 GB']} status="success" selection={{ shown: true, checked: true, onToggle: noop }} /> },
+  { file: `${F}DataListRow.tsx`, component: 'DataListRow', variant: 'selection', state: 'disabled', render: () => <DataListRow title="Garage clip" subtitle="3 parts, today 20:41" status="success" selection={{ shown: true, checked: true, disabled: true, onToggle: noop }} /> },
+  { file: `${F}DataListRow.tsx`, component: 'DataListRow', variant: 'selection', state: 'no-box', render: () => <DataListRow title="Garage clip" subtitle="Downloading" values={['64%']} status="info" selection={{ shown: false, checked: false, disabled: true, onToggle: noop }} /> },
+  { file: `${F}TickBox.tsx`, component: 'TickBox', variant: 'mark', state: 'checked', render: () => <TickBox checked /> },
+  { file: `${F}TickBox.tsx`, component: 'TickBox', variant: 'mark', state: 'unchecked', render: () => <TickBox checked={false} /> },
+  { file: `${F}TickBox.tsx`, component: 'TickBox', variant: 'quiet', state: 'unchecked', render: () => <TickBox checked={false} quiet /> },
   { file: `${F}SegmentBlock.tsx`, component: 'SegmentBlock', variant: 'labelled', state: 'default', render: () => (
     <SegmentBlock label="Theme" options={[{ value: 'system', label: 'System' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} value="system" onChange={noop} />
   ) },

@@ -62,6 +62,8 @@ export const MEDIA_ENTRIES: readonly GalleryEntry[] = [
   { file: `${UI}ActionButton.tsx`, component: 'ActionButton', variant: 'default', state: 'default', render: () => <View style={styles.button}><ActionButton label="Share" icon={Share2} onPress={noop} /></View> },
   { file: `${UI}ActionButton.tsx`, component: 'ActionButton', variant: 'danger', state: 'default', render: () => <View style={styles.button}><ActionButton label="Delete" icon={Trash2} danger onPress={noop} /></View> },
   { file: `${UI}ActionButton.tsx`, component: 'ActionButton', variant: 'default', state: 'disabled', render: () => <View style={styles.button}><ActionButton label="Share" icon={Share2} disabled onPress={noop} /></View> },
+  { file: `${UI}ActionButton.tsx`, component: 'ActionButton', variant: 'default', state: 'busy', render: () => <View style={styles.button}><ActionButton label="Share" icon={Share2} busy onPress={noop} /></View> },
+  { file: `${UI}ActionButton.tsx`, component: 'ActionButton', variant: 'inline', state: 'default', render: () => <View style={styles.inline}><ActionButton label="Delete 3 from the history" icon={Trash2} danger inline onPress={noop} /></View> },
   { file: `${UI}FileTile.tsx`, component: 'FileTile', variant: 'still', state: 'selected', render: () => <View style={styles.tile}><FileTile kind="still" uri={PICTURE} selected label="Snapshot" /></View> },
   { file: `${UI}FileTile.tsx`, component: 'FileTile', variant: 'clip', state: 'default', render: () => <View style={styles.tile}><FileTile kind="clip" uri={PICTURE} duration="0:12" label="Clip" /></View> },
   { file: `${UI}FileTile.tsx`, component: 'FileTile', variant: 'audio', state: 'default', render: () => <View style={styles.tile}><FileTile kind="audio" duration="0:08" label="Audio" /></View> },
@@ -81,5 +83,6 @@ export const MEDIA_ENTRIES: readonly GalleryEntry[] = [
 const styles = StyleSheet.create({
   stage: { width: WIDTH, maxWidth: '100%', padding: SPACING.md },
   button: { width: 96 },
+  inline: { width: 320, maxWidth: '100%', flexDirection: 'row' },
   tile: { alignSelf: 'flex-start', padding: SPACING.md },
 })

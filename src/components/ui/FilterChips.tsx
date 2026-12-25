@@ -9,6 +9,8 @@ export interface FilterChipOption {
   readonly id: string
   readonly label: string
   readonly disabled?: boolean
+  /** Drawn before the label (a small face, a dot); the caller sizes it, 18 pt or less keeps the chip's height. */
+  readonly leading?: React.ReactNode
 }
 
 export interface FilterChipsProps {
@@ -28,6 +30,7 @@ export function FilterChips({ options, selected, onChange, mode = 'multi', testI
       label={o.label}
       active={selected.includes(o.id)}
       disabled={o.disabled === true}
+      leading={o.leading}
       onPress={() => onChange(toggleChip(selected, o.id, mode))}
     />
   ))

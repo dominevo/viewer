@@ -9,10 +9,11 @@ export function toggleChip(selected: readonly string[], id: string, mode: ChipSe
 
 /** Case- and accent-insensitive "does this text contain the query"; an empty query matches everything. */
 export function matchesQuery(text: string, query: string): boolean {
-  const q = fold(query.trim())
-  return q === '' || fold(text).includes(q)
+  const q = foldText(query.trim())
+  return q === '' || foldText(text).includes(q)
 }
 
-function fold(s: string): string {
+/** Lower case, without accents: the one folding of `matchesQuery` and the fuzzy search. */
+export function foldText(s: string): string {
   return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 }

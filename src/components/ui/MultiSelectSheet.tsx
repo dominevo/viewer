@@ -9,13 +9,13 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { hapticTap } from '../../lib/haptics.js'
-import { Check } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
-import { ICON, RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
+import { SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 import { Button } from './Button.js'
 import { toggleMember } from './chip-selection-model.js'
 import { SheetHeader } from './SheetHeader.js'
 import { SheetModal } from './SheetModal.js'
+import { TickBox } from './TickBox.js'
 
 export interface MultiSelectOption {
   readonly id: string
@@ -73,9 +73,7 @@ function OpenMultiSelect({ title, options, selected, onDone, onClose, testID }: 
                 <Text style={[styles.label, { color: colors.foreground }]}>{option.label}</Text>
                 {option.description !== undefined ? <Text style={[styles.description, { color: colors.foregroundMuted }]}>{option.description}</Text> : null}
               </View>
-              <View style={[styles.box, { borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.primary : undefined }]}>
-                {on ? <Check size={ICON.md} color={colors.primaryForeground} /> : null}
-              </View>
+              <TickBox checked={on} quiet />
             </Pressable>
           )
         })}
@@ -91,5 +89,4 @@ const styles = StyleSheet.create({
   text: { flex: 1, minWidth: 0, gap: SPACING.xs },
   label: { fontSize: TYPOGRAPHY.size.lg, fontWeight: TYPOGRAPHY.weight.medium },
   description: { fontSize: TYPOGRAPHY.size.sm },
-  box: { width: 22, height: 22, borderRadius: RADIUS.sm, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
 })
