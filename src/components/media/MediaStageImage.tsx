@@ -34,16 +34,43 @@ export interface MediaStageImageProps {
  */
 const ZOOM_DETAIL = 2
 
+interface StageSource {
+  readonly uri: string
+  readonly headers?: Record<string, string>
+}
+
+const sourceOf = (url: string, headers: Record<string, string> | undefined): StageSource =>
+  headers === undefined ? { uri: url } : { uri: url, headers }
+
+function sameSource(a: StageSource, b: StageSource): boolean {
+  const left = Object.entries(a.headers ?? {})
+  const right = b.headers ?? {}
+  return a.uri === b.uri && left.length === Object.keys(right).length && left.every(([name, value]) => right[name] === value)
+}
+
+/**
+ * One source object for as long as it says the same. The picture component compares by identity: a new object is a
+ * second load, and on the web a second load that lands during the fade leaves the picture invisible.
+ */
+function useStableSource(url: string, headers: Record<string, string> | undefined): StageSource {
+  const next = sourceOf(url, headers)
+  const [held, setHeld] = useState(next)
+  if (sameSource(held, next)) return held
+  setHeld(next)
+  return next
+}
+
 export function MediaStageImage({ url, headers, cache, zoom, onError }: MediaStageImageProps): React.ReactElement {
   const [aspect, setAspect] = useState<number | undefined>(undefined)
+  const source = useStableSource(url, headers)
   const picture = (
     <Image
-      source={headers === undefined ? { uri: url } : { uri: url, headers }}
+      source={source}
       style={StyleSheet.absoluteFill}
       contentFit="contain"
       cachePolicy={cache}
       transition={120}
-      onLoad={zoom === undefined ? undefined : ({ source }) => setAspect(source.height > 0 ? source.width / source.height : undefined)}
+      onLoad={zoom === undefined ? undefined : ({ source: size }) => setAspect(size.height > 0 ? size.width / size.height : undefined)}
       onError={onError}
     />
   )

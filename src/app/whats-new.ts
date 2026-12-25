@@ -34,8 +34,14 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     version: '0.1.226',
     date: '2026-12-25',
     notes: {
-      en: ['Apps: “Reload” is now inside the ⋯ menu, next to “About this app”.'],
-      it: ['App: «Ricarica» ora sta nel menu ⋯, accanto a «Informazioni sull’app».'],
+      en: [
+        'Apps: “Reload” is now inside the ⋯ menu, next to “About this app”.',
+        'In a browser, a picture opened full screen no longer stays blank.',
+      ],
+      it: [
+        'App: «Ricarica» ora sta nel menu ⋯, accanto a «Informazioni sull’app».',
+        'Nel browser, una foto aperta a schermo intero non resta più vuota.',
+      ],
     },
   },
   {
