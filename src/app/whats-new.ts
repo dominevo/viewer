@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.226',
+    date: '2026-12-25',
+    notes: {
+      en: ['Apps: “Reload” is now inside the ⋯ menu, next to “About this app”.'],
+      it: ['App: «Ricarica» ora sta nel menu ⋯, accanto a «Informazioni sull’app».'],
+    },
+  },
+  {
     version: '0.1.225',
     date: '2026-12-25',
     notes: {

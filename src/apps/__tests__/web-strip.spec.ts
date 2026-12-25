@@ -5,7 +5,7 @@
  * right below the strip the frame draws.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen } from '@testing-library/react'
 import React from 'react'
 import { Platform } from 'react-native'
 
@@ -94,7 +94,7 @@ describe('usePublishWebStrip', () => {
     expect(useWebStripStore.getState()).toMatchObject(IDLE)
   })
 
-  it('switching from app A to app B shows B (no reload), not A', () => {
+  it('switching from app A to app B shows B (no reload), not A', async () => {
     let switchTo: (key: string) => void = () => undefined
     const Switcher = (): React.JSX.Element => {
       const [key, setKey] = React.useState('a')
@@ -102,9 +102,10 @@ describe('usePublishWebStrip', () => {
       return React.createElement(Host, { key, strip: key === 'a' ? { reloadable: true } : IDLE })
     }
     const view = frame(React.createElement(Switcher))
-    expect(view.getByTestId('app-strip-reload')).toBeTruthy()
+    fireEvent.click(view.getByTestId('shell-strip-overflow'))
+    expect(await screen.findByTestId('app-strip-reload')).toBeTruthy()
     act(() => switchTo('b'))
-    expect(view.queryByTestId('app-strip-reload')).toBeNull()
+    expect(screen.queryByTestId('app-strip-reload')).toBeNull()
   })
 })
 

@@ -1,6 +1,6 @@
 /**
  * ShellStrip — the shell bar over a web app (and over a plugin app), at every width and on every
- * platform: [app tile] [back] app name · [reload]. It IS the shell bar (`ShellBar`, planning#956, #964):
+ * platform: [app tile] [back] app name · [⋯]. It IS the shell bar (`ShellBar`, planning#956, #964):
  * the same height, colours and buttons as the Viewer's own top bar. The tile is there only where
  * no rail carries it. A framed web page has no toolbar of its own, so Back stays here for it: it
  * goes back inside the app while the frame really moves back, and at the app's root returns to
@@ -56,18 +56,15 @@ export function ShellStrip({ title, railShown, back = true, onReload, header = n
   const declaredActions = header?.actions
   const declaredOverflow = header?.overflowActions
   const hasLeading = stripHasAvatar({ railShown }) || back || onHeaderBack !== undefined
-  // The reload button takes part in the fit like any action: it is last, so it goes behind ⋯ first
-  // and the title never loses its room. The plugin's own pre-fitted ⋯ entries stay behind ⋯ too.
+  // Reload and "About this app" are the shell's own entries: always behind ⋯, at every width, after
+  // the app's (operator, 2026-12-25). Only what the app declares takes room beside the title.
   const { inline, moved } = useMemo(() => {
-    const all: readonly ShellActionDecl[] = [
-      ...(declaredActions ?? []),
-      ...(onReload === undefined
-        ? []
-        : [{ id: 'reload', icon: RotateCw, label: t('v2.apps.reload'), onPress: onReload, testID: 'app-strip-reload' }]),
-    ]
+    const all: readonly ShellActionDecl[] = declaredActions ?? []
+    const reload: readonly ShellActionDecl[] =
+      onReload === undefined ? [] : [{ id: 'reload', icon: RotateCw, label: t('v2.apps.reload'), onPress: onReload, testID: 'app-strip-reload' }]
     const about: readonly ShellActionDecl[] =
       appId === null ? [] : [{ id: 'about-app', icon: Info, label: t('v2.versions.aboutApp'), onPress: () => openAppInfo(appId), testID: 'app-strip-about' }]
-    const extra = [...(declaredOverflow ?? []), ...about]
+    const extra = [...(declaredOverflow ?? []), ...reload, ...about]
     const count = inlineActionCount({ width, actions: all.length + (extra.length > 0 ? 1 : 0), hasBack: hasLeading, hasLeft: 0 })
     return { inline: all.slice(0, count), moved: [...all.slice(count), ...extra] }
   }, [declaredActions, declaredOverflow, onReload, t, width, hasLeading, appId, openAppInfo])

@@ -1,9 +1,9 @@
 /**
  * @vitest-environment jsdom
  *
- * The strip fits a plugin's declared actions AND its reload button to the bar's width
- * (planning#964): the title keeps its room, reload goes behind ⋯ first, and a plugin root with no
- * Back is not charged for one.
+ * The strip fits a plugin's declared actions to the bar's width (planning#964): the title keeps its
+ * room and a plugin root with no Back is not charged for one. Reload and "About this app" are always
+ * behind ⋯, after the app's own entries.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, screen } from '@testing-library/react'
@@ -49,28 +49,30 @@ afterEach(() => {
 })
 
 describe('ShellStrip fit', () => {
-  it('moves reload behind the overflow when the row is narrow, keeping the title its room', () => {
+  it('moves the last actions behind ⋯ when the row is narrow, keeping the title its room', () => {
     const { queryByTestId } = strip(320, ['a', 'b', 'c'], { back: true })
-    expect(queryByTestId('app-strip-reload')).toBeNull()
-    expect(queryByTestId('shell-strip-overflow')).not.toBeNull()
     expect(queryByTestId('act-a')).not.toBeNull()
+    expect(queryByTestId('act-c')).toBeNull()
+    expect(queryByTestId('shell-strip-overflow')).not.toBeNull()
   })
 
-  it('keeps reload inline when everything fits', () => {
-    const { queryByTestId } = strip(900, ['a', 'b'])
-    expect(queryByTestId('app-strip-reload')).not.toBeNull()
-    expect(queryByTestId('shell-strip-overflow')).toBeNull()
+  it('keeps reload behind ⋯ even when everything would fit', async () => {
+    const view = strip(900, ['a', 'b'])
+    expect(view.queryByTestId('act-b')).not.toBeNull()
+    expect(view.queryByTestId('app-strip-reload')).toBeNull()
+    fireEvent.click(view.getByTestId('shell-strip-overflow'))
+    expect(await screen.findByTestId('app-strip-reload')).toBeTruthy()
   })
 
   it('does not charge a plugin root with no Back for one', () => {
-    // 2 actions + reload = 3 buttons: fits without a Back, not once a Back is charged.
+    // 2 actions + ⋯ = 3 buttons: fits without a Back, not once a Back is charged.
     // At 280 pt three buttons fit beside the title's minimum, but not once a 44 pt Back is charged.
     const withBack = strip(280, ['a', 'b'], { back: true })
-    const backOverflow = withBack.queryByTestId('shell-strip-overflow') !== null
+    const backInline = withBack.queryByTestId('act-b') !== null
     cleanup()
     const noBack = strip(280, ['a', 'b'])
-    expect(noBack.queryByTestId('shell-strip-overflow') !== null).toBe(false)
-    expect(backOverflow).toBe(true)
+    expect(noBack.queryByTestId('act-b')).not.toBeNull()
+    expect(backInline).toBe(false)
   })
 
   describe('About this app', () => {
@@ -78,22 +80,26 @@ describe('ShellStrip fit', () => {
       useAppStore.setState({ active: { appId: 'plug' } })
       const view = strip(900, ['a', 'b'])
       expect(view.queryByTestId('app-strip-about')).toBeNull()
-      expect(view.queryByTestId('app-strip-reload')).not.toBeNull()
       fireEvent.click(view.getByTestId('shell-strip-overflow'))
-      fireEvent.click(await screen.findByTestId('app-strip-about'))
+      const about = await screen.findByTestId('app-strip-about')
+      const reload = screen.getByTestId('app-strip-reload')
+      expect(reload.compareDocumentPosition(about) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      fireEvent.click(about)
       expect(useAppInfoStore.getState().openAppId).toBe('plug')
     })
 
     it('charges the ⋯ it needs to the row, so the title keeps its room on a narrow bar', () => {
       useAppStore.setState({ active: { appId: 'plug' } })
       const view = strip(320, ['a', 'b', 'c'], { back: true })
-      expect(view.queryByTestId('app-strip-reload')).toBeNull()
+      expect(view.queryByTestId('act-c')).toBeNull()
       expect(view.queryByTestId('shell-strip-overflow')).not.toBeNull()
     })
 
-    it('is not offered when no app is on screen', () => {
+    it('is not offered when no app is on screen', async () => {
       const view = strip(900, [])
-      expect(view.queryByTestId('shell-strip-overflow')).toBeNull()
+      fireEvent.click(view.getByTestId('shell-strip-overflow'))
+      expect(await screen.findByTestId('app-strip-reload')).toBeTruthy()
+      expect(screen.queryByTestId('app-strip-about')).toBeNull()
     })
   })
 })

@@ -5,7 +5,7 @@
  * moved stays where it is; one that did not falls back to the shell's own back.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import React from 'react'
 
 import { mountScreen } from '../../testing/mount.js'
@@ -132,9 +132,10 @@ describe('the shell strip Back and reload', () => {
     expect(view.getByTestId('app-strip-back')).toBeTruthy()
   })
 
-  it('the reload button reloads the frame', () => {
+  it('the reload entry of the ⋯ menu reloads the frame', async () => {
     const view = strip()
-    fireEvent.click(view.getByTestId('app-strip-reload'))
+    fireEvent.click(view.getByTestId('shell-strip-overflow'))
+    fireEvent.click(await screen.findByTestId('app-strip-reload'))
     expect(onReload).toHaveBeenCalledTimes(1)
   })
 })

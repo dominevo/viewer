@@ -6,7 +6,7 @@
  * host no longer mounts a strip of its own. A web app wears no bottom bar.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent } from "@testing-library/react";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -68,11 +68,12 @@ afterEach(() => {
 });
 
 describe("the frame draws the web strip", () => {
-  it("on a desktop window: Back, name, route badge and Refresh, once, with no avatar (the rail has it)", () => {
+  it("on a desktop window: Back, name and the ⋯ menu, once, with no avatar (the rail has it)", () => {
     const view = frame();
     expect(view.getAllByTestId("shell-strip")).toHaveLength(1);
     expect(view.getAllByTestId("app-strip-back")).toHaveLength(1);
-    expect(view.getAllByTestId("app-strip-reload")).toHaveLength(1);
+    expect(view.getAllByTestId("shell-strip-overflow")).toHaveLength(1);
+    expect(view.queryByTestId("app-strip-reload")).toBeNull();
     expect(view.getByText("Admin")).toBeTruthy();
     expect(view.queryByTestId("shell-app-tile")).toBeNull();
     expect(view.queryByTestId("shell-top-bar")).toBeNull();
@@ -92,16 +93,19 @@ describe("the frame draws the web strip", () => {
     expect(view.getByText("Media")).toBeTruthy();
   });
 
-  it("Refresh reloads the framed app through the controller; absent when it cannot reload", () => {
+  it("Refresh, in the ⋯ menu, reloads the framed app through the controller; absent when it cannot reload", async () => {
     const reload = vi.fn();
     const release = frameController.attachReload(reload);
     const view = frame();
-    fireEvent.click(view.getByTestId("app-strip-reload"));
+    fireEvent.click(view.getByTestId("shell-strip-overflow"));
+    fireEvent.click(await screen.findByTestId("app-strip-reload"));
     expect(reload).toHaveBeenCalledTimes(1);
     release();
     cleanup();
     useWebStripStore.setState({ reloadable: false });
-    expect(frame().queryByTestId("app-strip-reload")).toBeNull();
+    fireEvent.click(frame().getByTestId("shell-strip-overflow"));
+    expect(await screen.findByTestId("app-strip-about")).toBeTruthy();
+    expect(screen.queryByTestId("app-strip-reload")).toBeNull();
   });
 
   it("no bottom bar for an active web app, at any width", () => {

@@ -80,9 +80,10 @@ useKitShellTopInset(): number                          // the top inset the page
 `useKitShellHeader` is deprecated: it stays so a plugin published before the constant bar keeps working (what it declares goes into the one shell bar); new code uses `ScreenToolbar`.
 
 There is ONE bar over a plugin app (the strip: avatar where no rail carries it, the app's name from its
-`app-source` label, reload). A section's title, subtitle, its Back inside the app and its actions are the
+`app-source` label, the ⋯ menu). A section's title, subtitle, its Back inside the app and its actions are the
 plugin's `ScreenToolbar`, which DECLARES them into that bar: the title replaces the app's name, Back sits
-after the avatar, the actions come before reload. The toolbar draws no second row (a plugin that took the
+after the avatar, its actions sit at the right. "Reload" and "About this app" are the shell's own entries and
+are always the last ones in the ⋯ menu. The toolbar draws no second row (a plugin that took the
 whole window with `useKitShellImmersive` has no bar, and then the toolbar draws as a row at the top of its
 content). The component and its props are unchanged, so no plugin changes. `KitIconName` is a glyph name (`search`, `settings`, `filter`,
 `refresh`, `heart`, `star`, `plus`, `pencil`, `share`, `download`, `trash`, `info`, `check`, `close`, `more`)
@@ -162,7 +163,7 @@ the sub-path: `/media` → `/`, `/media/series` → `/series`, `/media/movies` �
 `/media/play/<id>` → `/play/<id>`, `/media/search` → `/search`, `/media/settings` → `/settings`
 (`src/plugins/media-deep-link.ts`). While the app is still a native route the link renders that route.
 
-The shell draws the strip above every plugin (app name, reload) and removes the top safe-area
+The shell draws the strip above every plugin (app name, ⋯ menu with reload) and removes the top safe-area
 inset from what the plugin sees, so a plugin must not pad the top again. `useHostBack` is an
 addition to host API 1: it answers a Back the plugin's own toolbar forwards to the host.
 
