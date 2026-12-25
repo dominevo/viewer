@@ -5102,6 +5102,16 @@
         "night": "Night",
         "tinted": "Tinted",
         "lockNote": "The lock screen draws widgets in one colour."
+      },
+      "watchSync": {
+        "title": "Sync with Apple Watch",
+        "never": "Not sent yet.",
+        "waiting": "Sent {{when}}, waiting for the watch.",
+        "delivered": "Delivered. Sent {{when}}.",
+        "noWatch": "Not sent: no paired watch has the app.",
+        "notReady": "Not sent: the link to the watch is not ready. Try again in a moment.",
+        "failed": "Not delivered. Last try {{when}}.",
+        "sendAgain": "Send again"
       }
     },
     "appRules": {

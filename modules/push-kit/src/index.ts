@@ -522,6 +522,9 @@ export interface WatchProbeState {
   readonly lastContactAt?: number
 }
 
+/** What became of the last list of widget designs sent to the watch. An untrusted body until parsed. */
+export type WatchDesignsState = Readonly<Record<string, unknown>>
+
 interface WatchProbeNative {
   activate(): Promise<WatchProbeState>
   sendConfig(config: WatchProbeConfig): Promise<boolean>
@@ -529,6 +532,9 @@ interface WatchProbeNative {
   sendUnpair(body: Record<string, unknown>): Promise<boolean>
   sendFavourites(body: Record<string, unknown>): Promise<boolean>
   requestWalkieRegistration(): Promise<boolean>
+  /** Absent on a binary built before the design sync had a state. */
+  sendWatchDesigns?(): Promise<WatchDesignsState>
+  watchDesignsState?(): Promise<WatchDesignsState | null>
   scheduleTestNotification(config: WatchProbeConfig, title: string, body: string, delaySeconds: number): Promise<boolean>
   addListener(event: 'onWatchProbeResult', listener: (body: unknown) => void): RingSubscription
 }
@@ -547,6 +553,19 @@ export async function activateWatchProbe(): Promise<WatchProbeState> {
 /** Asks the watch to send its walkie registration again; false when no paired watch has the app. */
 export async function requestWatchWalkieRegistration(): Promise<boolean> {
   return (await watchProbeNative?.requestWalkieRegistration()) === true
+}
+
+/** Whether this binary can say what became of the designs sent to the watch, and send them again. */
+export const canSendWatchDesigns = typeof watchProbeNative?.sendWatchDesigns === 'function'
+
+/** Sends the watch the designs of its faces again; the state right after, or null on a binary that cannot. */
+export async function sendWatchDesigns(): Promise<WatchDesignsState | null> {
+  return (await watchProbeNative?.sendWatchDesigns?.()) ?? null
+}
+
+/** What became of the last list sent; null when none ever was. */
+export async function watchDesignsState(): Promise<WatchDesignsState | null> {
+  return (await watchProbeNative?.watchDesignsState?.()) ?? null
 }
 
 /** Hands the config to the watch app (latest value wins; delivered when the app next runs). */

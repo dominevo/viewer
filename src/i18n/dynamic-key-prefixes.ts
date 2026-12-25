@@ -164,7 +164,8 @@ export const DYNAMIC_KEY_FAMILIES: readonly DynamicKeyFamily[] = [
   { pattern: "v2.widgets.create.type.*.title", values: ["value","gauge","line","control","camera","list"] },
   { pattern: "v2.widgets.create.type.*.detail", values: ["value","gauge","line","control","camera","list"] },
   { pattern: "v2.widgets.create.value.lead.*", values: ["value","gauge","line","control","camera","list"] },
-  { pattern: "v2.widgets.create.variant.*", values: ["number","trend","arc","bar","full","zones","line","area","extremes","bars","state","picture","rows","grid"] },
+  { pattern: "v2.widgets.create.variant.*", values: ["number","trend","arc","bar","full","zones","line","area","extremes","bars","state","picture","rows","grid","stack"] },
+  { pattern: "v2.widgets.watchSync.*", values: ["waiting","delivered","noWatch","notReady","failed"] },
   { pattern: "v2.widgets.create.window.*", values: ["15m","1h","3h","24h"] },
   { pattern: "v2.widgets.create.role.*", values: ["primary","success","warning","danger","info","live"] },
 ]

@@ -5102,6 +5102,16 @@
         "night": "Notte",
         "tinted": "Tinta",
         "lockNote": "La schermata di blocco usa un solo colore."
+      },
+      "watchSync": {
+        "title": "Sincronizzazione con Apple Watch",
+        "never": "Non ancora inviati.",
+        "waiting": "Inviati {{when}}, in attesa dell'orologio.",
+        "delivered": "Consegnati. Inviati {{when}}.",
+        "noWatch": "Non inviati: nessun orologio abbinato ha l'app.",
+        "notReady": "Non inviati: il collegamento con l'orologio non è pronto. Riprova tra poco.",
+        "failed": "Non consegnati. Ultimo tentativo {{when}}.",
+        "sendAgain": "Invia di nuovo"
       }
     },
     "appRules": {

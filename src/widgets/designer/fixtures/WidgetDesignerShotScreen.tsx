@@ -4,18 +4,22 @@ import { StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
+import { KitScreenScroll } from '../../../components/ui/KitScreenScroll.js'
 import { ConfirmProvider } from '../../../components/ui/confirm.js'
 import { DeviceValueSheet } from '../../../components/device-value-picker/DeviceValueSheet.js'
 import { ConnectionContext } from '../../../connection/ConnectionProvider.js'
+import { WATCH_DESIGNS_STATUSES } from '../../../watch-probe/watch-designs-state.js'
 import { useTheme } from '../../../theme/theme-provider.js'
+import { SCREEN_GUTTER, SPACING } from '../../../theme/tokens.js'
 import { CreateFlow } from '../create/CreateFlow.js'
 import { RangeEndSheet } from '../create/RangeEndSheet.js'
 import { RANGE_END_REQUIRES } from '../value-fit.js'
+import { WatchDesignsRowView } from '../WatchDesignsRow.js'
 import { newDraft, type DraftRangeEnd, type WidgetDraft } from '../widget-draft.js'
 import { STATION, deviceEnd, stationGauge } from './designer-fixtures.js'
 import { fixtureConnection } from './fixture-hub.js'
 
-export const DESIGNER_SHOT_VIEWS = ['new', 'devices', 'fixed', 'errors', 'zones', 'stack', 'home', 'home-stack', 'lock', 'end-fixed', 'end-device', 'picker'] as const
+export const DESIGNER_SHOT_VIEWS = ['new', 'devices', 'fixed', 'errors', 'zones', 'stack', 'home', 'home-stack', 'lock', 'end-fixed', 'end-device', 'picker', 'watch-sync'] as const
 export type DesignerShotView = (typeof DESIGNER_SHOT_VIEWS)[number]
 
 const noop = (): void => undefined
@@ -48,10 +52,23 @@ function EndSheet({ initial }: { readonly initial: DraftRangeEnd }): React.JSX.E
   return <RangeEndSheet visible title="Minimum" end={end} main={STATION.values[0]} suffix="°C" onChange={setEnd} onClose={noop} />
 }
 
+/** The "Sync with Apple Watch" row of the widgets page, in every state it can tell. */
+function WatchSyncStates(): React.JSX.Element {
+  return (
+    <KitScreenScroll contentContainerStyle={styles.states}>
+      <WatchDesignsRowView last={null} sending={false} onSendAgain={noop} />
+      {WATCH_DESIGNS_STATUSES.map((status) => (
+        <WatchDesignsRowView key={status} last={{ status, sentAt: Date.UTC(2026, 11, 25, 9, 30) }} sending={status === 'waiting'} onSendAgain={noop} />
+      ))}
+    </KitScreenScroll>
+  )
+}
+
 function Content({ view }: { readonly view: DesignerShotView }): React.JSX.Element {
   if (view === 'end-fixed') return <EndSheet initial={fixed('5')} />
   if (view === 'end-device') return <EndSheet initial={stationGauge().rangeMin} />
   if (view === 'picker') return <DeviceValueSheet kind="value" multiple={false} requires={RANGE_END_REQUIRES} title="Minimum" value={[]} onChange={noop} onClose={noop} />
+  if (view === 'watch-sync') return <WatchSyncStates />
   const existing = view !== 'new'
   return <CreateFlow initial={existing ? draftFor(view) : newDraft('w1')} existing={existing} onSave={() => 'saved'} onDelete={noop} onClose={noop} />
 }
@@ -75,4 +92,7 @@ export function WidgetDesignerShotScreen({ view }: { readonly view: DesignerShot
   )
 }
 
-const styles = StyleSheet.create({ page: { flex: 1 } })
+const styles = StyleSheet.create({
+  page: { flex: 1 },
+  states: { paddingHorizontal: SCREEN_GUTTER, paddingVertical: SPACING.xl, gap: SPACING.xl },
+})

@@ -28,6 +28,7 @@ import { GridPresetsSection } from '../grid-presets/GridPresetsSection.js'
 import { LockCalendarPage } from '../lock-calendar/LockCalendarPage.js'
 import { LockCalendarSection } from '../lock-calendar/LockCalendarSection.js'
 import { CreateFlow } from './create/CreateFlow.js'
+import { WatchDesignsRow } from './WatchDesignsRow.js'
 import { WIDGET_PLACES, type WidgetPlace } from './create-flow.js'
 import {
   designIdsOf,
@@ -124,6 +125,7 @@ export function WidgetsPage(): React.JSX.Element {
           {WIDGET_PLACES.map((place) => (
             <PlaceSection key={place} place={place} entries={entries.filter((entry) => entry.draft.place === place)} onOpen={(draft) => setEditing({ draft, existing: true })} />
           ))}
+          {entries.some((entry) => entry.draft.place === 'watch') ? <WatchDesignsRow /> : null}
           <RefusedSection refused={refused} />
           <View style={styles.create}>
             <Button label={t('v2.widgets.list.create')} onPress={create} disabled={full || !ready} testID="widgets-create" />
