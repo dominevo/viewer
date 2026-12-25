@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 interface SeenImage {
   readonly cachePolicy?: string
+  readonly draggable?: boolean
   readonly onLoad?: (event: { readonly source: { readonly url: string; readonly width: number; readonly height: number } }) => void
 }
 interface SeenZoom {
@@ -75,6 +76,8 @@ describe('MediaViewer options', () => {
     await waitFor(() => expect(seen.zooms.length).toBeGreaterThan(0))
     expect(zoom()).toMatchObject({ width: 1408, height: 621, letterbox: 'none', resetKey: 'https://hub/IMG_0412.jpg' })
     expect(zoom().hostScroll).toBeDefined()
+    // A browser drags an `img` away as a file, and cancels the pan.
+    expect(image().draggable).toBe(false)
     act(() => image().onLoad?.({ source: { url: 'https://hub/IMG_0412.jpg', width: 4000, height: 3000 } }))
     expect(zoom().contentAspect).toBeCloseTo(4 / 3)
   })

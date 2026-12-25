@@ -43,6 +43,8 @@ export function MediaStageImage({ url, headers, cache, zoom, onError }: MediaSta
       contentFit="contain"
       cachePolicy={cache}
       transition={120}
+      // A browser would drag the `img` away as a file, and cancel the pan.
+      draggable={zoom === undefined ? undefined : false}
       onLoad={zoom === undefined ? undefined : ({ source }) => setAspect(source.height > 0 ? source.width / source.height : undefined)}
       onError={onError}
     />
