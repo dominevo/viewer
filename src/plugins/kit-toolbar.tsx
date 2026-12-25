@@ -25,6 +25,11 @@ export interface KitToolbarProps {
   readonly onBack?: () => void
   /** Declared order, fitted to the width. An action with `overflow: true` (API 4) switches to the two-visible rule: `plus` last of them, the rest behind `⋯`. */
   readonly actions?: readonly KitHeaderAction[]
+  /**
+   * Host API 31: at most this many actions in the bar (0 to 2, a larger number is 2), the rest behind `⋯`, whatever
+   * the width. For a pushed screen with more actions than its bar should show. Absent = the rules of `actions`.
+   */
+  readonly maxBarActions?: number
   /** Host API 6: the app's own logo (an `<Image>`, a `<SvgXml>`, an `<Icon>`), drawn between Back and the title. Keep it about 24-28 pt square. */
   readonly logo?: React.ReactNode
   /** Host API 9: the title becomes a button (a host picker, a switcher); announced as a button. */
@@ -33,7 +38,7 @@ export interface KitToolbarProps {
   readonly titleBadge?: number
 }
 
-export function ScreenToolbar({ title, subtitle, onBack, actions, logo, onTitlePress, titleBadge }: KitToolbarProps): React.JSX.Element | null {
+export function ScreenToolbar({ title, subtitle, onBack, actions, maxBarActions, logo, onTitlePress, titleBadge }: KitToolbarProps): React.JSX.Element | null {
   const { visible, overflow } = useMemo(() => {
     const decl = (a: KitHeaderAction): ShellActionDecl => ({
       id: a.id,
@@ -44,11 +49,11 @@ export function ScreenToolbar({ title, subtitle, onBack, actions, logo, onTitleP
     })
     const list = actions ?? []
     // The old path (declared order, fitted to the width by the base toolbar) stays for every app that
-    // marks no action `overflow` — hostApi 1-3 apps and API 4 apps alike.
-    if (!list.some((a) => a.overflow === true)) return { visible: list.map(decl), overflow: undefined }
-    const split = splitToolbarActions(list)
+    // marks no action `overflow` and sets no limit — hostApi 1-3 apps and API 4 apps alike.
+    if (maxBarActions === undefined && !list.some((a) => a.overflow === true)) return { visible: list.map(decl), overflow: undefined }
+    const split = splitToolbarActions(list, maxBarActions)
     return { visible: split.visible.map(decl), overflow: split.overflow.map(decl) }
-  }, [actions])
+  }, [actions, maxBarActions])
   const barDrawn = useContext(TopInsetSpentContext)
   // The bar's Back is the plugin's handler; none declared = no Back (a section root).
   const spec = useMemo(
