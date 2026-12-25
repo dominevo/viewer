@@ -31,6 +31,30 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.223',
+    date: '2026-12-25',
+    notes: {
+      en: [
+        'Cameras: choose which value and which controls each device row shows.',
+        'Notification rules: the picture is the whole scene, the cropped subject or none.',
+        'Notification rules: “Ask to confirm” is gone.',
+        'Notification rules: the seconds before and after a GIF or clip are kept as you set them.',
+        'Phone setup: Continue works at the first tap.',
+        'Downloads: a file the hub refuses is reported and no longer saved broken.',
+        'A command that cannot be sent within 5 seconds is dropped and never runs later.',
+      ],
+      it: [
+        'Cameras: scegli quale valore e quali comandi mostra la riga di ogni dispositivo.',
+        'Regole di notifica: la foto è la scena intera, il soggetto ritagliato o nessuna.',
+        'Regole di notifica: tolto «Chiedi conferma».',
+        'Regole di notifica: i secondi prima e dopo GIF e clip restano come li imposti.',
+        'Configurazione del telefono: Continua funziona al primo tocco.',
+        'Download: un file rifiutato dall’hub viene segnalato e non più salvato guasto.',
+        'Un comando che non parte entro 5 secondi è annullato e non viene eseguito dopo.',
+      ],
+    },
+  },
+  {
     version: '0.1.222',
     date: '2026-12-24',
     notes: {
