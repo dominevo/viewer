@@ -9,7 +9,7 @@
  * capability is drawn dimmed and is not pressable.
  */
 import React from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import type { DeviceSearchItem, DeviceValueOption } from '@dominevo/types'
 
@@ -184,7 +184,7 @@ export function ValuesPage({ item, multiple, picked, onPick }: ValuesPageProps):
   const { t } = useTranslation()
   const { colors } = useTheme()
   return (
-    <View testID="dvp-values-page">
+    <ScrollView testID="dvp-values-page" style={styles.page}>
       <Text style={[styles.caption, { color: colors.foregroundMuted }]}>{t(`${UI}.chooseValue`)}</Text>
       {item.values.map((option) => {
         const value = pickFromOption(item, option)
@@ -214,7 +214,7 @@ export function ValuesPage({ item, multiple, picked, onPick }: ValuesPageProps):
           </Pressable>
         )
       })}
-    </View>
+    </ScrollView>
   )
 }
 
@@ -242,6 +242,8 @@ const styles = StyleSheet.create({
     paddingBottom: SPACING.sm,
   },
   name: { fontSize: TYPOGRAPHY.size.md },
+  /** Shrinks inside the sheet's height cap, so a device with more values than fit scrolls instead of being cut. */
+  page: { flexGrow: 0, flexShrink: 1 },
   reading: { fontSize: TYPOGRAPHY.size.md, maxWidth: '40%' },
   row: {
     minHeight: DEVICE_VALUE_ROW_HEIGHT,

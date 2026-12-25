@@ -60,6 +60,9 @@ export interface DeviceValueListProps {
   readonly testID?: string
 }
 
+/** A field that takes any of more capabilities than this is counted as devices: the whole list of names says nothing. */
+const MAX_NAMED_CAPS = 3
+
 type ListRow =
   | { readonly key: string; readonly kind: 'heading'; readonly section: ListSection }
   | { readonly key: string; readonly kind: 'device'; readonly item: DeviceSearchItem }
@@ -87,6 +90,7 @@ export function DeviceValueList({
 }: DeviceValueListProps): React.JSX.Element {
   const { t } = useTranslation()
   const capLabel = capabilityListLabel(caps, (key, o) => t(key, o), t(`${UI}.or`))
+  const namesCaps = caps.length > 0 && caps.length <= MAX_NAMED_CAPS
   const rows = useMemo(() => flatten(browse.sections), [browse.sections])
 
   const controls = (
@@ -95,7 +99,7 @@ export function DeviceValueList({
         testID="dvp-search"
         search={{ value: browse.text, onChange: browse.setText, placeholder: t(`${UI}.search`) }}
       />
-      <CountLine browse={browse} capLabel={capLabel} hasCap={caps.length > 0} />
+      <CountLine browse={browse} capLabel={capLabel} hasCap={namesCaps} />
       {browse.first !== undefined ? <FacetChips browse={browse} facets={browse.first.facets} /> : null}
     </View>
   )
@@ -107,7 +111,7 @@ export function DeviceValueList({
         <>
           {header}
           {header !== undefined ? controls : null}
-          <ListStateView browse={browse} state={browse.state} capLabel={capLabel} hasCap={caps.length > 0} />
+          <ListStateView browse={browse} state={browse.state} capLabel={capLabel} hasCap={namesCaps} />
         </>
       ) : (
         <FlatList<ListRow>
