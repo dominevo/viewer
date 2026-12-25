@@ -943,7 +943,11 @@ async function endSessionOnHub(
     token,
     refreshToken: await store.getRefreshToken(server.id),
     everywhere,
-    renewStored: () => renewSessionInBackground(server.id, { serverUrl: server.serverUrl, currentToken: token }),
+    // Only a refused "everywhere" leaves the person signed in, so only that one needs the renewed pair stored. A plain sign-out
+    // outlives `waitMs` in the background, and by then the renewer has let go of the session.
+    ...(everywhere
+      ? { renewStored: () => renewSessionInBackground(server.id, { serverUrl: server.serverUrl, currentToken: token }) }
+      : {}),
   })
   if (waitMs === null) return ending
   let timer: ReturnType<typeof setTimeout> | undefined

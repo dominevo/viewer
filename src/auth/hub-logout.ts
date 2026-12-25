@@ -7,9 +7,9 @@
  * when there may be no connection (a server that is not the active one, an
  * app that cannot reach the hub). An access token that has already expired is
  * renewed first with the refresh token — otherwise the session it belongs to
- * would outlive the sign-out by up to 30 days. The session the phone has stored
- * is renewed by the app's one renewer, which stores the new pair: when the hub
- * then does not end it, the person goes on with it (planning#1317).
+ * would outlive the sign-out by up to 30 days. For `everywhere` the app's one
+ * renewer does it and stores the new pair: when the hub then does not end the
+ * session, the person goes on with it (planning#1317).
  *
  * `everywhere` ends every session of the user. An older hub's `logout` takes
  * no input and refuses that one: `unsupported`, so the screen can say so
@@ -28,7 +28,8 @@ export interface LogoutInput {
   readonly token: string
   readonly refreshToken: string | null
   readonly everywhere: boolean
-  /** For the stored session, and only that one: renews it. Without it the session is stored nowhere, and renewed here. */
+  /** Renews the stored session and keeps the new pair, for a sign-out that may leave the person signed in. Without it the
+   *  renewal is made here and its pair is not kept. */
   readonly renewStored?: () => Promise<BackgroundRenewal>
   readonly fetchFn?: FetchLike
 }

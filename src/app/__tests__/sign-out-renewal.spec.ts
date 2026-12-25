@@ -167,3 +167,14 @@ it('the hub cannot be reached: "everywhere" leaves the session as it was, a plai
   await signOut(false)
   expect(await kept()).toEqual([null, null, null])
 })
+
+it('a plain sign-out on a slow network: the phone does not wait, and the hub still ends the session', async () => {
+  let open: () => void = () => undefined
+  hub.gate = new Promise((resolve) => (open = resolve))
+  await signOut(false)
+  expect(await kept()).toEqual([null, null, null])
+  expect(hub.logouts).toHaveLength(0)
+  open()
+  await vi.waitFor(() => expect(hub.logouts).toHaveLength(1))
+  expect(await kept()).toEqual([null, null, null])
+}, 15_000)
