@@ -102,8 +102,8 @@ final class AlarmButtonsTests: XCTestCase {
   }
 
   /// The hub spends the grant before it runs: the same button again could only be refused. The others have their own.
-  func testAButtonThatLeftThePhoneIsNotOfferedAgain() throws {
-    for reason in ["http-500-failed", "http-409-refused", "http-409-already-used", "gone", "network", "http-502", "credential-expired"] {
+  func testAButtonTheHubAnsweredIsNotOfferedAgain() throws {
+    for reason in ["http-500-failed", "http-409-refused", "http-409-already-used", "gone", "credential-expired"] {
       var buttons = try XCTUnwrap(AlarmButtons(try disarmed(), unlocked: { true }))
       XCTAssertEqual(buttons.begin("pk.1", unlocked: { true }), .send)
       buttons.finish("pk.1", outcome: .failed(reason))
@@ -114,6 +114,33 @@ final class AlarmButtonsTests: XCTestCase {
       XCTAssertEqual(buttons.phase(of: "pk.1"), said, "and goes on saying it")
       XCTAssertEqual(buttons.tappedArm?.identifier, "pk.0", "one outcome under the modes")
     }
+  }
+
+  /// Nobody answered: the command may not have arrived. Asking again is safe, the hub runs each code once.
+  func testAButtonNobodyAnsweredCanBePressedAgain() throws {
+    for reason in ["network", "http-502", "http-524"] {
+      var buttons = try XCTUnwrap(AlarmButtons(try disarmed(), unlocked: { true }))
+      XCTAssertEqual(buttons.begin("pk.1", unlocked: { true }), .send)
+      buttons.finish("pk.1", outcome: .failed(reason))
+      XCTAssertEqual(buttons.phase(of: "pk.1"), .unanswered)
+      XCTAssertTrue(buttons.isPressable("pk.1"), reason)
+      var other = buttons
+      XCTAssertEqual(other.begin("pk.0", unlocked: { true }), .send)
+      XCTAssertEqual(other.phase(of: "pk.1"), .unanswered, "another button does not take its word away")
+      XCTAssertEqual(buttons.begin("pk.1", unlocked: { true }), .send, reason)
+      XCTAssertEqual(buttons.phase(of: "pk.1"), .sending)
+      buttons.finish("pk.1", outcome: .failed("http-409-already-used"))
+      XCTAssertEqual(buttons.phase(of: "pk.1"), .failed(.used), "the first one had arrived")
+      XCTAssertFalse(buttons.isPressable("pk.1"))
+    }
+  }
+
+  func testAButtonNobodyAnsweredGoesToTheListWhenThePhoneIsLocked() throws {
+    var buttons = try XCTUnwrap(AlarmButtons(try flagged(), unlocked: { true }))
+    XCTAssertEqual(buttons.begin("pk.0", unlocked: { true }), .send)
+    buttons.finish("pk.0", outcome: .failed("network"))
+    XCTAssertEqual(buttons.begin("pk.0", unlocked: { false }), .movedToMenu)
+    XCTAssertEqual(buttons.inside, ["pk.1"], "the system asks for the unlock and it can be pressed there")
   }
 
   func testWhatNeverLeftThePhoneCanBeTriedAgain() throws {
@@ -282,8 +309,7 @@ final class AlarmButtonsTests: XCTestCase {
       "stack.addArrangedSubview(alarmSlot)", "drawnInside: alarmPanel.inside",
       "alarmPanel.show(ButtonRecord.decode(userInfo: pushUserInfo), delivery: ActionExecutor.notificationId(pushUserInfo))",
       "alarmSlot.show(alarmPanel.drawn, in: self) if alarmPanel.inside != listedWithout { applyButtons() } refreshSize()",
-      "unlocked: { [log] in DeviceLockProbe.isProvenUnlocked(log: log) }", "hold: Self.holdProcess",
-      "ProcessInfo.processInfo.performExpiringActivity(withReason: \"alarm-button\") { expired in if expired { finished.signal() } else { finished.wait() } }",
+      "unlocked: { [log] in DeviceLockProbe.isProvenUnlocked(log: log) }", "hold: { FinishingTime.hold { ProcessInfo.processInfo.performExpiringActivity(withReason: \"alarm-button\", using: $0) } }",
       "executor.respond(actionIdentifier: id, userInfo: self.pushUserInfo, requestIdentifier: self.notificationID, completion: answer)",
       "alarmSlot.onTap = { [weak self] in self?.alarmPanel.tap($0) }",
       "alarmSlot.onPlaced = { [weak self] in self?.alarmPanel.placed(top: Double($0), height: Double($1)) }",

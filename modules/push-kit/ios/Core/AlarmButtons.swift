@@ -76,8 +76,8 @@ public struct AlarmButtons: Equatable {
 
   private var records: [ButtonRecord]
   private var phases: [String: Phase] = [:]
-  /// Buttons whose command left the phone, or may have. The hub spends the grant before it runs, so sending one again can
-  /// only be refused: it is not offered again.
+  /// Buttons the hub answered. It spends the grant before it runs, so sending one again can only be refused: it is not
+  /// offered again. One nobody answered is not here: it may never have arrived, and the hub runs each code once.
   private var spent: Set<String> = []
   private var lastTapped: String?
   /// Buttons left for the system's list at a tap, because the phone was locked. The notification says so.
@@ -118,9 +118,9 @@ public struct AlarmButtons: Equatable {
   /// `unlocked` is asked only for a button that requires it, as the system does for its own list.
   public mutating func begin(_ id: String, unlocked: () -> Bool) -> Start {
     guard isPressable(id), let record = record(id) else { return .nothing }
-    phases = phases.filter { spent.contains($0.key) }
+    phases = phases.filter { spent.contains($0.key) || $0.value == .unanswered }
     if record.action.authenticationRequired, !unlocked() {
-      // Every button the lock stops goes with it; one that was sent stays, to say what became of it.
+      // Every button the lock stops goes with it; one the hub answered stays, to say what became of it.
       records.removeAll { $0.action.authenticationRequired && !spent.contains($0.identifier) }
       movedToMenu = true
       return .movedToMenu
@@ -134,7 +134,7 @@ public struct AlarmButtons: Equatable {
   public mutating func finish(_ id: String, outcome: ActionOutcome) {
     let phase = Self.phase(for: outcome)
     phases[id] = phase
-    if !Self.neverLeft(outcome) { spent.insert(id) }
+    if !Self.neverLeft(outcome), phase != .unanswered { spent.insert(id) }
   }
 
   /// Outcomes that prove the hub was not asked. `openApp` is not an answer to a rule button: the executor found another

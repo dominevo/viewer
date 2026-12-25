@@ -44,7 +44,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         return self?.alarmSlot.canDraw == true
       },
       unlocked: { [log] in DeviceLockProbe.isProvenUnlocked(log: log) },
-      hold: Self.holdProcess,
+      // Closing the notification suspends this process.
+      hold: { FinishingTime.hold { ProcessInfo.processInfo.performExpiringActivity(withReason: "alarm-button", using: $0) } },
       send: { [weak self] id, answer in
         guard let self, let executor = self.executor else { return answer(.failed("no-credentials")) }
         executor.respond(actionIdentifier: id, userInfo: self.pushUserInfo, requestIdentifier: self.notificationID, completion: answer)
@@ -493,15 +494,6 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     listedWithout = alarmPanel.inside
     ActionBar.apply(userInfo: pushUserInfo, to: extensionContext, hidingVerdicts: verdictsHidden, drawnInside: alarmPanel.inside,
       choosingMute: choosingMute)
-  }
-
-  /// Closing the notification suspends this process: the system is asked for the time to finish a request.
-  private static func holdProcess() -> () -> Void {
-    let finished = DispatchSemaphore(value: 0)
-    ProcessInfo.processInfo.performExpiringActivity(withReason: "alarm-button") { expired in
-      if expired { finished.signal() } else { finished.wait() }
-    }
-    return { finished.signal() }
   }
 
   /// The alarm's buttons changed: they are redrawn, and the system's list holds the ones that are not drawn.
