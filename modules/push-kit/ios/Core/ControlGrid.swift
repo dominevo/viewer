@@ -111,6 +111,10 @@ public enum DeviceLock {
   /// `errSecSuccess` (0) and `errSecDuplicateItem` (-25299): readable, so unlocked. `errSecInteractionNotAllowed`
   /// (-25308): locked. Anything else says nothing, and is read as unlocked: the double tap still guards the run.
   public static func isLocked(keychainStatus: Int32) -> Bool { keychainStatus == -25308 }
+
+  /// The strict reading, for a button that must not run on a locked phone and has no second tap to guard it: only an item
+  /// that was read, or was there already, proves the phone unlocked.
+  public static func isProvenUnlocked(keychainStatus: Int32) -> Bool { keychainStatus == 0 || keychainStatus == -25299 }
 }
 
 /// What a tap on a cell does before the arm / run path.

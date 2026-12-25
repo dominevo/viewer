@@ -6231,6 +6231,35 @@
     }
   },
   "native": {
+    "alarm": {
+      "arm": "Arm",
+      "mode": {
+        "home": "Home",
+        "away": "Away",
+        "night": "Night",
+        "vacation": "Vacation",
+        "custom_bypass": "Custom"
+      },
+      "exclude": "Exclude {{device}}",
+      "untilDisarmed": "until the alarm is disarmed",
+      "sending": "Sending…",
+      "sent": {
+        "arm": "Arm request sent: {{mode}}",
+        "armAnyway": "Arm request sent",
+        "disarm": "Disarm request sent",
+        "exclude": "Exclusion sent"
+      },
+      "unanswered": "No answer from the hub. It may have received it: check in the app.",
+      "movedToMenu": "Not sent: the iPhone is locked. Use the button in the list below.",
+      "failed": {
+        "refused": "The hub refused it. Open the app.",
+        "used": "This button was already used. Check the alarm in the app.",
+        "expired": "This button is no longer valid. Open the app.",
+        "notAllowed": "Not sent. Open the app to sign in to the hub.",
+        "hubFailed": "It didn't work. Open the app.",
+        "notSent": "Not sent. Try again."
+      }
+    },
     "ask": {
       "right": "Right",
       "wrong": "Wrong",

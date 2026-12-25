@@ -7,11 +7,13 @@ import UserNotificationsUI
 enum ActionBar {
   /// `hidingVerdicts` is true only once the review set has loaded with a box: the review panel then answers for the Correct / Wrong
   /// buttons. Called again when it does, and the buttons it hides come back only on a new notification.
+  /// `drawnInside`: the buttons the notification draws itself.
   /// `choosingMute`: the mute durations are open.
-  static func apply(userInfo: [AnyHashable: Any], to context: NSExtensionContext?, hidingVerdicts: Bool, choosingMute: Bool) {
+  static func apply(userInfo: [AnyHashable: Any], to context: NSExtensionContext?, hidingVerdicts: Bool, drawnInside: Set<String>, choosingMute: Bool) {
     let records = ButtonRecord.decode(userInfo: userInfo)
     guard
-      let actions = ActionCategoryBuilder.actionsToShow(for: records, hidingVerdicts: hidingVerdicts, choosingMute: choosingMute)
+      let actions = ActionCategoryBuilder.actionsToShow(
+        for: records, hidingVerdicts: hidingVerdicts, drawnInside: drawnInside, choosingMute: choosingMute)
     else { return }
     context?.notificationActions = actions
   }

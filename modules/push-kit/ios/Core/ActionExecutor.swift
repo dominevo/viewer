@@ -239,6 +239,9 @@ public final class ActionExecutor {
     }
   }
 
+  /// The outcome of a rule button whose request never left the phone.
+  static let notSentReason = "not-sent"
+
   /// A rule button: `POST action/<dlv>/<code>` with the device credential. 200 is done; a 404/410 (gone), a
   /// 409 (already used, or refused with the action's own reason), a 401 and the rest are a visible failure, never
   /// retried here.
@@ -263,8 +266,9 @@ public final class ActionExecutor {
       log?.warning("the hub refused a rule action", ["status": response.status, "reason": refusal.logReason])
       return .failed(refusal.logReason)
     } catch {
-      log?.warning("rule action request failed", ["reason": PushActionAccess.category(of: error)])
-      return .failed("network")
+      let notSent = PushActionAccess.neverLeft(error)
+      log?.warning("rule action request failed", ["reason": PushActionAccess.category(of: error), "sent": notSent ? "no" : "maybe"])
+      return .failed(notSent ? Self.notSentReason : "network")
     }
   }
 
@@ -401,6 +405,15 @@ public struct PushActionAccess: Equatable {
       return "tls"
     default: return "other"
     }
+  }
+
+  /// Whether the error proves that no connection to the hub was made, so nothing was sent. A connection lost or a timeout
+  /// proves nothing.
+  static func neverLeft(_ error: Error) -> Bool {
+    guard let code = (error as? URLError)?.code else { return false }
+    return [
+      .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff, .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost,
+    ].contains(code)
   }
 
   public init?(userInfo: [AnyHashable: Any]) {

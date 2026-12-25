@@ -33,6 +33,29 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private var askHeight: NSLayoutConstraint?
   /// The block of the content on screen was handed to the coordinator: a second `contentChanged` does not restart it.
   private var askStarted = false
+  /// The alarm's buttons (planning#1550), drawn below the area. Only while the slot draws
+  /// them are they off the system's list.
+  private let alarmSlot = AlarmSlot()
+  private lazy var alarmPanel = AlarmPanel(
+    AlarmPanel.Ports(
+      canDraw: { [weak self] in
+        // The slot enters the stack when the view loads.
+        self?.loadViewIfNeeded()
+        return self?.alarmSlot.canDraw == true
+      },
+      unlocked: { [log] in DeviceLockProbe.isProvenUnlocked(log: log) },
+      hold: Self.holdProcess,
+      send: { [weak self] id, answer in
+        guard let self, let executor = self.executor else { return answer(.failed("no-credentials")) }
+        executor.respond(actionIdentifier: id, userInfo: self.pushUserInfo, requestIdentifier: self.notificationID, completion: answer)
+      },
+      deliver: { work in DispatchQueue.main.async(execute: work) },
+      now: { ProcessInfo.processInfo.systemUptime },
+      changed: { [weak self] in self?.alarmChanged($0) },
+      dropped: { [log] in log.info("an alarm button did nothing", ["reason": $0]) }))
+  private var alarmHeight: NSLayoutConstraint?
+  /// The buttons the system's list was last set without.
+  private var listedWithout: Set<String> = []
   /// `content/<dlv>`: the reference the area is read with, when the push carries one.
   private var contentPath: String?
   private var reviewCanvasHeight: NSLayoutConstraint?
@@ -195,6 +218,13 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     askSlot.onAdvance = { [weak askRead] in askRead?.advance() }
     askSlot.onOpen = { [weak self] in self?.openApp() }
     self.askRead = askRead
+    alarmSlot.translatesAutoresizingMaskIntoConstraints = false
+    alarmSlot.isHidden = true
+    alarmSlot.onTraitChange = { [weak self] in self?.refreshSize() }
+    alarmSlot.onTap = { [weak self] in self?.alarmPanel.tap($0) }
+    alarmSlot.onPlaced = { [weak self] in self?.alarmPanel.placed(top: Double($0), height: Double($1)) }
+    alarmHeight = alarmSlot.heightAnchor.constraint(equalToConstant: 0)
+    alarmHeight?.isActive = true
     let review = ReviewCoordinator(canvas: reviewCanvas, panel: reviewPanel, log: log)
     review.onChange = { [weak self] in self?.refreshSize() }
     review.onPhase = { [weak self] phase, picture in self?.reviewMoved(to: phase, picture: picture) }
@@ -211,6 +241,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     stack.addArrangedSubview(strip)
     stack.addArrangedSubview(contentSlot)
     stack.addArrangedSubview(askSlot)
+    stack.addArrangedSubview(alarmSlot)
     stack.addArrangedSubview(reviewPanel)
     stack.addArrangedSubview(controlsPlaceholder)
     stack.addArrangedSubview(controlsRow)
@@ -245,10 +276,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     let panel = NotificationPanel.shown(selected: session?.selectedID)
     let reviewShown = panel == .review && review?.phase == .ready
     let canvasHeight = reviewShown ? reviewCanvas.preferredHeight(forWidth: width) : 0
-    let mediaState: ContentSizing.PartState = reviewShown ? .loaded(Double(canvasHeight)) : mediaPartState(width: width)
-    let media = reviewShown ? nil : ContentSizing.height(of: mediaState, waited: waited)
-    if mediaHeight?.constant != CGFloat(media ?? 0) { mediaHeight?.constant = CGFloat(media ?? 0) }
-    mediaView.isHidden = media == nil
+    var mediaState: ContentSizing.PartState = reviewShown ? .loaded(Double(canvasHeight)) : mediaPartState(width: width)
     reviewCanvas.isHidden = !reviewShown
     if reviewCanvasHeight?.constant != canvasHeight { reviewCanvasHeight?.constant = canvasHeight }
     let areaState = panel.part(contentSlot.isShowing ? .loaded(Double(contentSlot.height(forWidth: width))) : .hidden, of: .general)
@@ -265,6 +293,11 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     let askBlockHeight = CGFloat(ContentSizing.height(of: askState, waited: waited) ?? 0)
     askSlot.isHidden = askBlockHeight <= 0
     if askHeight?.constant != askBlockHeight { askHeight?.constant = askBlockHeight }
+    // The alarm's buttons belong to neither panel: they are on no other list, so they are there whichever picture is selected.
+    let alarmButtonsHeight = alarmSlot.height(forWidth: width)
+    let alarmState = alarmButtonsHeight > 0 ? ContentSizing.PartState.loaded(Double(alarmButtonsHeight)) : .hidden
+    alarmSlot.isHidden = alarmButtonsHeight <= 0
+    if alarmHeight?.constant != alarmButtonsHeight { alarmHeight?.constant = alarmButtonsHeight }
     let panelState = panel.part(.loaded(Double(reviewPanel.height(forWidth: width))), of: .review)
     let panelHeight = CGFloat(ContentSizing.height(of: panelState, waited: waited) ?? 0)
     reviewPanel.isHidden = panelHeight <= 0
@@ -286,14 +319,31 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     let chipsHeight = ContentSizing.height(of: chips, waited: waited)
     controlsPlaceholder.isHidden = controlsRow.isHidden == false || chipsHeight == nil
     controlsPlaceholderHeight?.constant = CGFloat(chipsHeight ?? 0)
-    let total = ContentSizing.totalHeight(
-      states: [
-        fitted(header).map { .loaded($0) } ?? .hidden, mediaState,
-        strip.isHidden ? .hidden : .loaded(Double(MediaStrip.height)),
-        areaState, askState, panelState, chips,
-      ], waited: waited)
+    let others: [ContentSizing.PartState] = [
+      fitted(header).map { .loaded($0) } ?? .hidden, strip.isHidden ? .hidden : .loaded(Double(MediaStrip.height)),
+      areaState, askState, alarmState, panelState, chips,
+    ]
+    if !reviewShown, alarmSlot.isShowing, pictureCanShrink, let wanted = ContentSizing.height(of: mediaState, waited: waited) {
+      mediaState = .loaded(
+        ContentSizing.pictureHeight(
+          wanted, others: ContentSizing.totalHeight(states: others, waited: waited) + ContentSizing.spacing,
+          room: Double(UIScreen.main.bounds.height) * ContentSizing.viewedShare))
+    }
+    let media = reviewShown ? nil : ContentSizing.height(of: mediaState, waited: waited)
+    if mediaHeight?.constant != CGFloat(media ?? 0) { mediaHeight?.constant = CGFloat(media ?? 0) }
+    mediaView.isHidden = media == nil
+    let total = ContentSizing.totalHeight(states: others + [mediaState], waited: waited)
     let size = CGSize(width: width, height: CGFloat(total))
     if preferredContentSize != size { preferredContentSize = size }
+  }
+
+  /// The pane holds a still picture or the place of one: a clip and a live view keep their shape and their controls.
+  private var pictureCanShrink: Bool {
+    if session?.selectedID.flatMap({ session?.model.tile(id: $0) })?.kind == .live { return false }
+    switch mediaView.kind {
+    case .image?, .gif?, nil: return true
+    case .video?, .audio?, .live?: return false
+    }
   }
 
   private var layoutWidth: CGFloat { view.bounds.width > 0 ? view.bounds.width : UIScreen.main.bounds.width }
@@ -391,6 +441,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
       openIcon: OpenAppButton.icon(fromUserInfo: content.userInfo) { CatalogIcons.path(for: $0) != nil })
     pushUserInfo = content.userInfo
     verdictsHidden = false
+    alarmPanel.show(ButtonRecord.decode(userInfo: pushUserInfo), delivery: ActionExecutor.notificationId(pushUserInfo))
     applyButtons()
     showMedia(of: content, id: notification.request.identifier)
     refreshSize()
@@ -439,7 +490,26 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
 
   /// The one place the button list is set, from the notification on screen and what is open in it.
   private func applyButtons() {
-    ActionBar.apply(userInfo: pushUserInfo, to: extensionContext, hidingVerdicts: verdictsHidden, choosingMute: choosingMute)
+    listedWithout = alarmPanel.inside
+    ActionBar.apply(userInfo: pushUserInfo, to: extensionContext, hidingVerdicts: verdictsHidden, drawnInside: alarmPanel.inside,
+      choosingMute: choosingMute)
+  }
+
+  /// Closing the notification suspends this process: the system is asked for the time to finish a request.
+  private static func holdProcess() -> () -> Void {
+    let finished = DispatchSemaphore(value: 0)
+    ProcessInfo.processInfo.performExpiringActivity(withReason: "alarm-button") { expired in
+      if expired { finished.signal() } else { finished.wait() }
+    }
+    return { finished.signal() }
+  }
+
+  /// The alarm's buttons changed: they are redrawn, and the system's list holds the ones that are not drawn.
+  private func alarmChanged(_ announcement: String?) {
+    alarmSlot.show(alarmPanel.drawn, in: self)
+    if alarmPanel.inside != listedWithout { applyButtons() }
+    refreshSize()
+    if let announcement { UIAccessibility.post(notification: .announcement, argument: announcement) }
   }
 
   // MARK: media

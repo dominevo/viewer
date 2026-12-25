@@ -6231,6 +6231,35 @@
     }
   },
   "native": {
+    "alarm": {
+      "arm": "Inserisci",
+      "mode": {
+        "home": "Casa",
+        "away": "Fuori",
+        "night": "Notte",
+        "vacation": "Vacanza",
+        "custom_bypass": "Personalizzato"
+      },
+      "exclude": "Escludi {{device}}",
+      "untilDisarmed": "fino al disinserimento",
+      "sending": "Invio…",
+      "sent": {
+        "arm": "Inserimento {{mode}} inviato",
+        "armAnyway": "Inserimento inviato",
+        "disarm": "Disinserimento inviato",
+        "exclude": "Esclusione inviata"
+      },
+      "unanswered": "Nessuna risposta dall'hub. Potrebbe averlo ricevuto: controlla nell'app.",
+      "movedToMenu": "Non inviato: l'iPhone è bloccato. Usa il pulsante nell'elenco qui sotto.",
+      "failed": {
+        "refused": "L'hub l'ha rifiutato. Apri l'app.",
+        "used": "Questo pulsante è già stato usato. Controlla l'allarme nell'app.",
+        "expired": "Questo pulsante non è più valido. Apri l'app.",
+        "notAllowed": "Non inviato. Apri l'app per accedere all'hub.",
+        "hubFailed": "Non ha funzionato. Apri l'app.",
+        "notSent": "Non inviato. Riprova."
+      }
+    },
     "ask": {
       "right": "Giusta",
       "wrong": "Sbagliata",

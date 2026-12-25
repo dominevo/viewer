@@ -92,8 +92,16 @@ final class RuleActionTests: XCTestCase {
     XCTAssertEqual(a, .failed("no-credentials"))
     XCTAssertTrue(none.requests.isEmpty)
     let down = BodyHTTP()
-    down.failure = URLError(.notConnectedToInternet)
-    let b = await run(down)
-    XCTAssertEqual(b, .failed("network"))
+    // Only an error that proves no connection was made says "not sent"; after the others the hub may have run it.
+    for code: URLError.Code in [.notConnectedToInternet, .cannotFindHost, .cannotConnectToHost] {
+      down.failure = URLError(code)
+      let b = await run(down)
+      XCTAssertEqual(b, .failed("not-sent"), "\(code)")
+    }
+    for code: URLError.Code in [.timedOut, .networkConnectionLost, .secureConnectionFailed, .cancelled] {
+      down.failure = URLError(code)
+      let b = await run(down)
+      XCTAssertEqual(b, .failed("network"), "\(code)")
+    }
   }
 }

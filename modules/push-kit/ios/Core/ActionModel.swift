@@ -103,12 +103,16 @@ public struct ActionModel: Equatable {
   /// A Correct / Wrong answer about the detection (`verdict: true` on the wire). The app hides these buttons once it can
   /// draw the review panel; any other app and the watch keep them. Default false: a button the sender did not mark is not one.
   public let verdict: Bool
+  /// What this rule button does to the alarm (`alarm` on the wire): the app draws it inside the notification. Nil for any other
+  /// button, and for all of them when the hub sends no marker.
+  public let alarm: AlarmMark?
 
   public init(
     type: ActionType, value: String?, title: String? = nil, icon: String? = nil,
     destructive: Bool = false, authenticationRequired: Bool = false, typed: Bool = false, minutes: Int? = nil,
-    ruleCode: String? = nil, verdict: Bool = false
+    ruleCode: String? = nil, verdict: Bool = false, alarm: AlarmMark? = nil
   ) {
+    self.alarm = alarm
     self.verdict = verdict
     self.ruleCode = ruleCode
     self.typed = typed
@@ -135,7 +139,7 @@ public struct ActionModel: Equatable {
         type: .rule, value: nil, title: title, icon: ActionModel.nonEmpty(raw["icon"] as? String),
         destructive: (raw["destructive"] as? Bool) ?? false,
         authenticationRequired: (raw["authenticationRequired"] as? Bool) ?? false, ruleCode: code,
-        verdict: (raw["verdict"] as? Bool) ?? false)
+        verdict: (raw["verdict"] as? Bool) ?? false, alarm: AlarmMark(raw: raw["alarm"]))
       return
     }
     if let name = raw["t"] as? String,
