@@ -10,6 +10,7 @@
  * never write a policy the hub refuses.
  */
 import { describe, expect, it } from 'vitest'
+import type { z } from 'zod'
 import {
   imageModesForKind as hubImageModesForKind,
   ncMediaPolicyError,
@@ -122,7 +123,41 @@ describe('the clip window defaults', () => {
   })
 })
 
+/**
+ * Every field of the hub's policy, set to a legal value that is not its default. A field the hub adds is missing
+ * here, and the first case below fails until it is listed and the save keeps it.
+ */
+const EVERY_FIELD: Required<z.output<typeof HubMediaPolicySchema>> = {
+  image: 'crop',
+  gif: true,
+  clip: true,
+  audio: true,
+  live: true,
+  liveTransport: 'hls',
+  liveProfile: 'mid',
+  devices: false,
+  clipPreRollSec: 3,
+  clipPostRollSec: 7,
+  clipSpeed: 4,
+  profile: 'high',
+  linkedCameras: 'each',
+  wakeSleepingCamera: false,
+}
+
 describe('the save payload', () => {
+  it('knows every field the hub stores', () => {
+    expect(Object.keys(EVERY_FIELD).sort()).toEqual(Object.keys(HubMediaPolicySchema.shape).sort())
+  })
+
+  it('keeps every one of them: a sensor rule can carry them all', () => {
+    const sensor = { delivery: 'device-event', conditions: {} } as const
+    expect(ruleKindOf(sensor)).toBe('sensor')
+    const stored = HubMediaPolicySchema.parse(EVERY_FIELD)
+    expect(ncMediaPolicyError(stored, sensor)).toBeNull()
+    const saved = pruneMediaPolicy(normalizeMediaPolicy(NcMediaPolicySchema.parse(stored), sensor), 'sensor')
+    expect(saved).toEqual(stored)
+  })
+
   it('passes the hub\'s schema unchanged and its save guard, for every kind and every stored policy', () => {
     for (const rule of RULES) {
       const kind = ruleKindOf(rule)

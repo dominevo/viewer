@@ -904,9 +904,11 @@ export function pruneMediaPolicy(media: NcMediaPolicy, kind: NcRuleKind): NcMedi
   const cutsFootage = media.gif === true || media.clip === true
   return {
     ...(media.image !== undefined ? { image } : {}),
-    // Stored by the admin UI, with no phone control: carried unchanged (planning#1339), so a save removes only
+    // Stored by the admin UI or the API, with no phone control: carried unchanged (planning#1339), so a save removes only
     // what the phone owns.
     ...(media.live !== undefined ? { live: media.live } : {}),
+    ...(media.liveTransport !== undefined ? { liveTransport: media.liveTransport } : {}),
+    ...(media.liveProfile !== undefined ? { liveProfile: media.liveProfile } : {}),
     ...(media.audio !== undefined ? { audio: media.audio } : {}),
     ...(media.gif === true ? { gif: true } : {}),
     ...(media.clip === true ? { clip: true } : {}),

@@ -561,6 +561,12 @@ describe('media policy — absence IS the default', () => {
     expect(pruneMediaPolicy({ live: false }, 'detection')).toEqual({ live: false })
   })
 
+  it('carries how the live view plays through a phone save, the default included (planning#1359)', () => {
+    const authored = { live: true, liveTransport: 'hls', liveProfile: 'mid' } as const
+    expect(pruneMediaPolicy(authored, 'detection')).toEqual(authored)
+    expect(pruneMediaPolicy({ liveTransport: 'webrtc' }, 'detection')).toEqual({ liveTransport: 'webrtc' })
+  })
+
   it('drops the cut fields with no gif/clip to cut', () => {
     expect(pruneMediaPolicy({ clipPreRollSec: 10, clipPostRollSec: 20, profile: 'high' }, 'detection')).toEqual({})
     expect(pruneMediaPolicy({ clipSpeed: 4 }, 'detection')).toEqual({})
