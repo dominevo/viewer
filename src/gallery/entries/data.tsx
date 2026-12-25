@@ -7,6 +7,7 @@ import { CatalogIconPicker } from '../../components/ui/CatalogIconPicker.js'
 import { CodeBlock } from '../../components/ui/CodeBlock.js'
 import { PaletteRoleSwatches } from '../../components/ui/PaletteRoleSwatches.js'
 import { SaveDiscardBar } from '../../components/ui/SaveDiscardBar.js'
+import { Slider } from '../../components/ui/Slider.js'
 import { TextField } from '../../components/ui/TextField.js'
 import { JobProgress } from '../../components/ui/JobProgress.js'
 import { LogView } from '../../components/ui/LogView.js'
@@ -73,6 +74,9 @@ export const DATA_ENTRIES: readonly GalleryEntry[] = [
   { file: `${F}OptionRow.tsx`, component: 'OptionRow', variant: 'long-text', state: 'wrong', render: () => <OptionRow label="The river that runs through the middle of the old town and then out to the sea past the harbour" state="wrong" onPress={noop} /> },
   { file: `${F}SegmentedControl.tsx`, component: 'SegmentedControl', variant: 'solid', state: 'default', render: () => <SegmentedControl options={NAV_OPTIONS} value="live" onChange={noop} /> },
   { file: `${F}SegmentedControl.tsx`, component: 'SegmentedControl', variant: 'solid-small', state: 'default', render: () => <SegmentedControl size="sm" options={NAV_OPTIONS} value="recorded" onChange={noop} /> },
+  { file: `${F}Slider.tsx`, component: 'Slider', variant: 'default', state: 'default', render: () => <Slider label="Position" valueText="35%" value={35} min={0} max={100} step={1} onCommit={noop} /> },
+  { file: `${F}Slider.tsx`, component: 'Slider', variant: 'default', state: 'unknown', render: () => <Slider label="Position" valueText="Unknown" value={null} min={0} max={100} step={1} onCommit={noop} /> },
+  { file: `${F}Slider.tsx`, component: 'Slider', variant: 'default', state: 'disabled', render: () => <Slider label="Position" valueText="35%" value={35} min={0} max={100} step={1} onCommit={noop} disabled /> },
   { file: `${F}TextField.tsx`, component: 'TextField', variant: 'default', state: 'empty', render: () => <TextField label="Name" placeholder="Living room temperature" value="" onChangeText={noop} /> },
   { file: `${F}TextField.tsx`, component: 'TextField', variant: 'suffix', state: 'filled', render: () => <TextField label="Maximum" value="100" suffix="%" onChangeText={noop} /> },
   { file: `${F}TextField.tsx`, component: 'TextField', variant: 'default', state: 'error', render: () => <TextField label="Name" value="" error="Give the widget a name." onChangeText={noop} /> },
