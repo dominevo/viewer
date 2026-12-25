@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-// @ts-expect-error -- build script, plain JavaScript
 import { contentPolicy, pdfPageStamp } from '../../../../scripts/lib/pdf-page.mjs'
 
 const html = readFileSync(new URL('../../../../assets/pdf/pdf-page.html', import.meta.url), 'utf8')

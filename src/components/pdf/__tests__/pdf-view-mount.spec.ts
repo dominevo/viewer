@@ -94,7 +94,7 @@ describe('PdfView', () => {
   })
 
   it('opens a web link only when links are allowed, and only after the person agrees to the address', async () => {
-    const openURL = vi.spyOn(Linking, 'openURL').mockResolvedValue(true)
+    const openURL = vi.spyOn(Linking, 'openURL').mockResolvedValue(undefined)
     const link = { t: 'link', url: 'https://example.com/booking' }
     show()
     openFour()
