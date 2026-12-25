@@ -9,7 +9,7 @@
  * How a hub that REFUSES TO ANSWER is told apart, by the error of the call:
  * - no such procedure (a hub before the capability), or the capability with no provider: `not-supported`;
  * - `FORBIDDEN` (the person does not hold the feature): `hub-not-permitted`;
- * - a rejection with no answer of the hub in it (the transport failed the call when its socket closed):
+ * - a run the sdk could not send, or whose socket closed before the answer:
  *   `hub-unreachable`, whatever the connection state says at that instant;
  * - anything else is a failed call, never "not configured".
  *
@@ -17,8 +17,10 @@
  * answers a breach of them as a refused call with no word of the contract in it. They are the bounds of
  * `ai-assist.cap.ts` on the hub; one that grows there is only reached once it grows here.
  */
+import { isCommandOutcomeUnknownError, isHubNotConnectedError } from '@dominevo/sdk'
+
 import { isForbiddenError } from '../auth/forbidden.js'
-import { isMissingProcedureError, trpcErrorCode } from '../auth/missing-procedure.js'
+import { isMissingProcedureError } from '../auth/missing-procedure.js'
 import type {
   AiEngineLanguage,
   AiEngineOutcome,
@@ -105,30 +107,16 @@ export function hubStatusOfError(error: unknown): AiHubEngineStatus | null {
 }
 
 /**
- * What the transport's error was made FROM when a socket went: the socket's own `close` or `error` event, or the
- * transport's error for a socket that closed or never opened. Any other cause is a failure on this side (an
- * answer the transformer could not read, a message that could not be written), which is an `error`.
+ * The call was sent and its socket went before the hub answered: the run may be working there still. A call that
+ * was never sent (`isHubNotConnectedError`) is not this: it left nothing on the hub to stop.
  */
-function isSocketGone(cause: unknown): boolean {
-  if (field(cause, 'name') === 'TRPCWebSocketClosedError') return true
-  const type = field(cause, 'type')
-  return !(cause instanceof Error) && (type === 'close' || type === 'error')
-}
-
-/**
- * The call ended with no answer of the hub in it, because its socket went. The transport fails every call in
- * flight when the socket closes, before the connection state changes, with its own error whose cause is that
- * close. An answer of the hub always carries a code and is never this.
- */
-export function isHubUnanswered(error: unknown): boolean {
-  return field(error, 'name') === 'TRPCClientError' && trpcErrorCode(error) === null && isSocketGone(field(error, 'cause'))
-}
+export const isHubUnanswered = (error: unknown): boolean => isCommandOutcomeUnknownError(error)
 
 /** How a run ends when its call was rejected. `connected` is the link as it is NOW. */
 export function hubFailureOfError(error: unknown, connected: boolean): AiFailure {
   if (isHubWithoutAssist(error)) return { status: 'unavailable', reason: 'not-supported' }
   if (isForbiddenError(error)) return { status: 'unavailable', reason: 'hub-not-permitted' }
-  if (isHubUnanswered(error)) return { status: 'unavailable', reason: 'hub-unreachable' }
+  if (isHubNotConnectedError(error) || isHubUnanswered(error)) return { status: 'unavailable', reason: 'hub-unreachable' }
   return connected ? ERROR : { status: 'unavailable', reason: 'hub-unreachable' }
 }
 

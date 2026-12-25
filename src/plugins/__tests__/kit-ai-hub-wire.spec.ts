@@ -16,7 +16,7 @@ import {
 } from '../kit-ai-hub-wire.js'
 import { TRPCClientError } from '@trpc/client'
 
-import { BROKEN, SOCKET_CLOSED, UNREADABLE_ANSWER, FORBIDDEN, HUB_LIMITS, NO_PROCEDURE, NO_PROVIDER, hubAvailable } from './kit-ai-hub-fakes.js'
+import { BROKEN, NEVER_SENT, SOCKET_CLOSED, UNREADABLE_ANSWER, FORBIDDEN, HUB_LIMITS, NO_PROCEDURE, NO_PROVIDER, hubAvailable } from './kit-ai-hub-fakes.js'
 
 const OWN = { contextTokens: null, maxInputChars: 7, maxOutputChars: 7, maxBatch: 1 }
 
@@ -83,19 +83,16 @@ describe('a call the hub rejected', () => {
 })
 
 describe('a call the transport failed', () => {
-  it('has no answer of the hub in it and is unreachable, whatever the link says at that instant', () => {
-    expect(isHubUnanswered(SOCKET_CLOSED)).toBe(true)
-    expect(hubFailureOfError(SOCKET_CLOSED, true)).toEqual({ status: 'unavailable', reason: 'hub-unreachable' })
-    expect(hubFailureOfError(SOCKET_CLOSED, false)).toEqual({ status: 'unavailable', reason: 'hub-unreachable' })
+  it('is a hub out of reach, sent or not, whatever the link says at that instant', () => {
+    for (const error of [SOCKET_CLOSED, NEVER_SENT]) {
+      expect(hubFailureOfError(error, true)).toEqual({ status: 'unavailable', reason: 'hub-unreachable' })
+      expect(hubFailureOfError(error, false)).toEqual({ status: 'unavailable', reason: 'hub-unreachable' })
+    }
   })
 
-  it('is every way the transport says its socket went: the close event, the error event, and its own closed error', () => {
-    class TRPCWebSocketClosedError extends Error {
-      override name = 'TRPCWebSocketClosedError'
-    }
-    for (const cause of [{ type: 'close' }, { type: 'error' }, new TRPCWebSocketClosedError('WebSocket closed'), new TRPCWebSocketClosedError('Closed before connection was established')]) {
-      expect(isHubUnanswered(TRPCClientError.from(cause))).toBe(true)
-    }
+  it('may be running on the hub only when it was sent', () => {
+    expect(isHubUnanswered(SOCKET_CLOSED)).toBe(true)
+    expect(isHubUnanswered(NEVER_SENT)).toBe(false)
   })
 
   it('is not an error the hub answered, nor one made on this side', () => {

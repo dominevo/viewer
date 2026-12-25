@@ -5,7 +5,7 @@ import { AI_HUB_ORPHANS_KEPT, AI_HUB_STATUS_ATTEMPTS, AI_HUB_STATUS_FRESH_MS, AI
 import { AI_HUB_BOUNDS } from '../kit-ai-hub-wire.js'
 import { field } from '../kit-ai-parse.js'
 import { flush, pretend } from './kit-ai-fakes.js'
-import { BROKEN, SOCKET_CLOSED, UNREADABLE_ANSWER, CLIENT, FORBIDDEN, HUB_LIMITS, NO_PROCEDURE, NO_PROVIDER, OTHER_CLIENT, hubAvailable, hubRig, textRequest, translateRequest } from './kit-ai-hub-fakes.js'
+import { BROKEN, NEVER_SENT, SOCKET_CLOSED, UNREADABLE_ANSWER, CLIENT, FORBIDDEN, HUB_LIMITS, NO_PROCEDURE, NO_PROVIDER, OTHER_CLIENT, hubAvailable, hubRig, textRequest, translateRequest } from './kit-ai-hub-fakes.js'
 
 const UNREACHABLE = { state: 'unavailable', reason: 'hub-unreachable' }
 const DONE_TEXT = { status: 'done', reach: 'hub-local', result: { kind: 'text', text: 'An answer', truncated: false } }
@@ -305,6 +305,20 @@ describe('a run', () => {
     await flush()
     expect(rig.hub.cancels).toEqual(['run-1'])
     expect(rig.hub.translate).toHaveLength(1)
+  })
+
+  it('a run that was never sent is unreachable and leaves nothing to stop on the hub', async () => {
+    const rig = hubRig()
+    await rig.ready()
+    const run = rig.engine.model?.generate(textRequest())
+    rig.hub.generate[0]?.reject(NEVER_SENT)
+    expect(await run?.result).toEqual({ status: 'unavailable', reason: 'hub-unreachable' })
+    rig.link.set({ client: CLIENT, connected: false, person: 'person-a' })
+    rig.link.set({ client: CLIENT, connected: true, person: 'person-a' })
+    rig.hub.availability.at(-1)?.answer(hubAvailable())
+    await flush()
+    expect(rig.hub.cancels).toEqual([])
+    expect(rig.hub.generate).toHaveLength(1)
   })
 
   it('a dropped run of one person is not stopped in the name of another', async () => {

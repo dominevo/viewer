@@ -1,4 +1,5 @@
 /** Test doubles for the hub engine specs: the hub's calls driven by hand, a link, and the hub's own answers. */
+import { CommandOutcomeUnknownError, HubNotConnectedError } from '@dominevo/sdk'
 import { TRPCClientError } from '@trpc/client'
 
 import type { AiEngineTextRequest, AiEngineTranslateRequest } from '../kit-ai-engine.js'
@@ -118,8 +119,10 @@ function fakeHubChat(client: AiHubClient, body: HubChatBody, signal: AbortSignal
 export const FORBIDDEN = { message: 'refused', data: { code: 'FORBIDDEN' } }
 export const NO_PROCEDURE = { message: 'refused', data: { code: 'NOT_FOUND' } }
 export const NO_PROVIDER = { message: 'refused', data: { code: 'PRECONDITION_FAILED', capRouteReason: 'no-provider' } }
-/** What the transport rejects a call in flight with when its socket closes: its own error, no answer of the hub. */
-export const SOCKET_CLOSED = TRPCClientError.from({ type: 'close', code: 1006, reason: '', wasClean: false })
+/** What a call that was sent is rejected with when its socket goes before the answer: it may have run. */
+export const SOCKET_CLOSED = new CommandOutcomeUnknownError()
+/** What a call that never reached the socket is rejected with: it did not run and never will. */
+export const NEVER_SENT = new HubNotConnectedError()
 /** The same transport's error for an answer it could not read: a failure on this side, with no code either. */
 export const UNREADABLE_ANSWER = TRPCClientError.from(new Error('Unable to transform response from server'))
 export const BROKEN = { message: 'the call broke', data: { code: 'INTERNAL_SERVER_ERROR' } }
