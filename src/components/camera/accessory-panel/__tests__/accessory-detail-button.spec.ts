@@ -62,7 +62,7 @@ describe('the row opens the device detail', () => {
       React.createElement(AccessoryDeviceList, { deviceId: 101, cameraName: 'Front door', editing: true }),
       { hub: HUB },
     )
-    await screen.findByLabelText('Rename Faretto')
+    await screen.findByLabelText('Customise Faretto')
     expect(screen.queryAllByLabelText('Details of Faretto')).toHaveLength(0)
   })
 })

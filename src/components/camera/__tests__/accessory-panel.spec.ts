@@ -174,15 +174,8 @@ describe('the "+" is a LOCAL addition', () => {
     await waitFor(() => {
       expect(cameraAccessoryPrefs(useCameraPrefsStore.getState().prefs, CAMERA_ID).added).toEqual([900])
     })
-    // The row is drawn from the local document, flagged as such… In EDIT mode
-    // the name is the inline rename FIELD, not a text node (the prompt it
-    // replaced could not be presented from a modal host — see
-    // `accessory-panel/__tests__/accessory-rename-inline.spec.ts`), so the row
-    // is identified by the field that carries its name.
-    expect((await findByLabelText('Rename Fountain plug')) as HTMLInputElement).toHaveProperty(
-      'value',
-      'Fountain plug',
-    )
+    // The row is drawn from the local document, flagged as such.
+    expect((await findByTestId('device-edit-name-900')).textContent).toBe('Fountain plug')
     expect((await findByTestId('device-edit-state-900')).textContent).toContain('Added here')
     // …and the hub was never asked to change anything.
     expect(hubCalls().filter((c) => c.kind === 'mutate')).toEqual([])
@@ -213,13 +206,9 @@ describe('customisations apply to both origins, and hide is local', () => {
     })
     expect(cameraAccessoryPrefs(useCameraPrefsStore.getState().prefs, CAMERA_ID).byId[800]).toEqual({ hidden: true })
     expect(hubCalls().filter((c) => c.kind === 'mutate')).toEqual([])
-    // Still there for the operator to bring back — as the edit mode's rename
-    // field, which is what the name is drawn as once the pencil is on.
+    // Still there for the operator to bring back.
     fireEvent.click(await findByLabelText('Customise the devices'))
-    expect((await findByLabelText('Rename Patio siren')) as HTMLInputElement).toHaveProperty(
-      'value',
-      'Patio siren',
-    )
+    await findByLabelText('Customise Patio siren')
   })
 })
 

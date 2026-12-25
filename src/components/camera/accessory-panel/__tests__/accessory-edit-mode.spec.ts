@@ -198,7 +198,7 @@ describe('the row in edit mode is the row of view mode', () => {
 describe('a state that is not known is never drawn as off', () => {
   it('claims nothing while the hub has not answered', async () => {
     mount({ levels: { designsHang: true } })
-    await screen.findByLabelText('Rename Kitchen')
+    await screen.findByLabelText('Customise Kitchen')
     expect(stateText(LAMP).trim()).toBe('')
   })
 
@@ -322,7 +322,7 @@ describe('no device command in edit mode', () => {
     fireEvent.click(await screen.findByTestId(open))
     await waitFor(() => expect(screen.getByTestId(`device-row-state-${BLIND}`).textContent).toContain('again'))
     toggle()
-    await screen.findByLabelText('Rename Room 3')
+    await screen.findByLabelText('Customise Room 3')
     expect(stateText(BLIND)).not.toContain('again')
     toggle()
     fireEvent.click(await screen.findByTestId(open))
@@ -334,7 +334,7 @@ describe('no device command in edit mode', () => {
 describe('the commands of the list', () => {
   it('moves a row, and stops at both ends', async () => {
     mount({})
-    await screen.findByLabelText('Rename Kitchen')
+    await screen.findByLabelText('Customise Kitchen')
     expect(screen.getByLabelText('Move Kitchen up').getAttribute('aria-disabled')).toBe('true')
     expect(screen.getByLabelText('Move Room 2 down').getAttribute('aria-disabled')).toBe('true')
     fireEvent.click(screen.getByLabelText('Move Kitchen down'))
@@ -362,9 +362,10 @@ describe('the commands of the list', () => {
     await waitFor(() => expect(accessories().added).toEqual([]))
   })
 
-  it('opens the icon choice from the tile', async () => {
+  it('opens the device\'s sheet from the row, and the icon choice from there', async () => {
     mount({})
-    fireEvent.click(await screen.findByLabelText('Change the icon of Kitchen'))
+    fireEvent.click(await screen.findByLabelText('Customise Kitchen'))
+    fireEvent.click(await screen.findByTestId('device-sheet-icon'))
     await screen.findByText('Icon for Kitchen')
   })
 })
@@ -372,7 +373,7 @@ describe('the commands of the list', () => {
 describe('the marks that say what can be tapped', () => {
   it('the icon, the name and the add card are dashed', async () => {
     mount({})
-    await screen.findByLabelText('Rename Kitchen')
+    await screen.findByLabelText('Customise Kitchen')
     for (const id of [`device-edit-tile-mark-${LAMP}`, `device-edit-name-mark-${LAMP}`, 'device-edit-add']) {
       const style = getComputedStyle(screen.getByTestId(id))
       expect(style.borderTopStyle, id).toBe('dashed')
@@ -382,20 +383,18 @@ describe('the marks that say what can be tapped', () => {
 
   it('the marks of the icon and the name are drawn in the accent ink', async () => {
     mount({})
-    await screen.findByLabelText('Rename Kitchen')
+    await screen.findByLabelText('Customise Kitchen')
     const inks = [accentInk('light'), accentInk('dark')].map(rgb)
     for (const id of [`device-edit-tile-mark-${LAMP}`, `device-edit-name-mark-${LAMP}`]) {
       expect(inks, id).toContain(getComputedStyle(screen.getByTestId(id)).borderTopColor)
     }
   })
 
-  it('the name can be tapped over the whole text column, not only on its letters', async () => {
+  it('one tap target covers the icon, the name and the state', async () => {
     mount({})
-    const field = await screen.findByLabelText('Rename Kitchen')
-    const { position, left, right } = getComputedStyle(field)
-    expect({ position, left, right }).toEqual({ position: 'absolute', left: '0px', right: '0px' })
-    // What it is stretched over is the column itself: the box that also holds the state line.
-    expect(field.parentElement).toBe(screen.getByTestId(`device-edit-state-${LAMP}`).parentElement)
+    const target = await screen.findByLabelText('Customise Kitchen')
+    for (const id of ['tile', 'name', 'state']) expect(target.contains(screen.getByTestId(`device-edit-${id}-${LAMP}`)), id).toBe(true)
+    expect(target.contains(screen.getByLabelText('Hide Kitchen'))).toBe(false)
   })
 
   it('an icon picked on this phone wins over the hub\'s, with and without a design', async () => {
@@ -410,20 +409,5 @@ describe('the marks that say what can be tapped', () => {
     await waitFor(() => expect(stateText(LAMP)).toContain('On'))
     const marked = screen.getByTestId(`device-edit-name-mark-${LAMP}`).parentElement?.parentElement
     expect(marked?.textContent).toBe('Kitchen')
-  })
-
-  it('an emptied field shows the hub\'s name it falls back to', async () => {
-    mount({})
-    const field = await screen.findByLabelText('Rename Kitchen')
-    fireEvent.change(field, { target: { value: '' } })
-    expect(field.getAttribute('placeholder')).toBe('Kitchen')
-  })
-
-  it('leaving the field untouched stores no name', async () => {
-    mount({})
-    const field = await screen.findByLabelText('Rename Kitchen')
-    fireEvent.focus(field)
-    fireEvent.blur(field)
-    expect(accessories().byId[LAMP]).toBeUndefined()
   })
 })

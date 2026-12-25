@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The rename of a linked device happens IN THE ROW, with no second window.
+ * The rename of a linked device is a FIELD in its sheet, never a dialog from the root.
  *
  * ## What it was, and what it cost
  *
@@ -22,22 +22,22 @@
  *
  * ## What it is now
  *
- * The mechanism the operator asked for by name — the one
- * `CamerasManageScreen` uses: an inline `TextInput` in the row, draft held
- * locally, committed on blur or submit. No dialog exists to be presented from
- * anywhere, so no host can refuse it.
+ * An inline `TextInput` in the Name row of the device's sheet
+ * (`AccessoryDeviceSheet`, planning#1543), draft held locally, committed on
+ * blur or submit. The sheet renders inside the panel's subtree, and the field
+ * inside the sheet: no dialog exists for a host to refuse.
  *
  * ## What this pins, and what it cannot
  *
  * The UIKit refusal itself is unreachable from vitest — there is no view
  * controller here. What IS pinnable, and is the whole point, is that the
- * rename completes with NOTHING mounted above the panel: the field is in the
- * row, the write lands in the local prefs store, and no dialog (`role=alert`,
+ * rename completes with NO dialog raised: the field is in the
+ * sheet, the write lands in the local prefs store, and no dialog (`role=alert`,
  * which is what the confirm card wears) is ever raised. Disarm the inline
  * field and every assertion below goes red.
  */
 import React from 'react'
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { mountScreen } from '../../../../testing/mount.js'
@@ -77,6 +77,12 @@ function storedName(): string | undefined {
   return cameraAccessoryPrefs(useCameraPrefsStore.getState().prefs, CAMERA_ID).byId[LIGHT_ID]?.name
 }
 
+/** Opens the device's sheet and makes its Name row a field. */
+async function openName(label: string): Promise<void> {
+  fireEvent.click(await screen.findByLabelText(`Customise ${label}`))
+  fireEvent.click(await screen.findByTestId('device-sheet-name'))
+}
+
 /** The rename control, whatever it is drawn as. */
 function renameField(): HTMLElement {
   return screen.getByLabelText(`Rename ${HUB_NAME}`)
@@ -91,9 +97,8 @@ async function mountEditing(): Promise<void> {
     }),
     { hub: HUB },
   )
-  await waitFor(() => {
-    expect(renameField()).toBeTruthy()
-  })
+  await openName(HUB_NAME)
+  expect(renameField()).toBeTruthy()
 }
 
 beforeEach(() => {
@@ -105,11 +110,9 @@ afterEach(() => {
   useCameraPrefsStore.setState({ prefs: DEFAULTS })
 })
 
-describe('the rename is a field in the row, not a window over the app', () => {
+describe('the rename is a field in the sheet, not a window over the app', () => {
   it('is a text input the operator can type into', async () => {
     await mountEditing()
-    // A `Pressable` renders as a div here; the point of the change is that the
-    // editable surface IS the row.
     expect(renameField().tagName.toLowerCase()).toBe('input')
     expect((renameField() as HTMLInputElement).value).toBe(HUB_NAME)
   })
@@ -155,37 +158,45 @@ describe('the rename is a field in the row, not a window over the app', () => {
       }),
       { hub: HUB },
     )
-    const field = await screen.findByLabelText('Rename Vecchio')
+    await openName('Vecchio')
+    const field = screen.getByLabelText('Rename Vecchio')
     expect((field as HTMLInputElement).value).toBe('Vecchio')
     fireEvent.change(field, { target: { value: '   ' } })
     fireEvent.blur(field)
     await waitFor(() => {
       expect(storedName()).toBeUndefined()
     })
-    // …and the field must now SHOW what the row fell back to. Leaving the
-    // three spaces on screen beside a row the rest of the app calls
-    // "Faretto front door" is the field lying about the state it just wrote —
-    // the draft is re-seeded whenever the row's label moves under it.
+    // …and the row must now SHOW what it fell back to, not the three spaces.
     await waitFor(() => {
-      expect((screen.getByLabelText(`Rename ${HUB_NAME}`) as HTMLInputElement).value).toBe(HUB_NAME)
+      expect(screen.getByTestId('device-sheet-name').textContent).toContain(HUB_NAME)
     })
   })
 
-  it('re-seeds when the name changes from OUTSIDE the field', async () => {
-    // A profile sync, a second surface, or the row simply being recomposed:
-    // whatever moves the label, the field follows it. Without this the
-    // operator types into a box showing a name nothing else agrees with.
+  it('the row follows a name changed from OUTSIDE it', async () => {
     await mountEditing()
-    fireEvent.change(renameField(), { target: { value: 'a mezzo scrivere' } })
-    useCameraPrefsStore.getState().updateCameraAccessories(CAMERA_ID, (p) => ({
-      ...p,
-      byId: { ...p.byId, [LIGHT_ID]: { name: 'Luce vialetto' } },
-    }))
-    await waitFor(() => {
-      expect((screen.getByLabelText('Rename Luce vialetto') as HTMLInputElement).value).toBe(
-        'Luce vialetto',
-      )
-    })
+    fireEvent.blur(renameField())
+    act(() =>
+      useCameraPrefsStore.getState().updateCameraAccessories(CAMERA_ID, (p) => ({
+        ...p,
+        byId: { ...p.byId, [LIGHT_ID]: { name: 'Luce vialetto' } },
+      })),
+    )
+    await waitFor(() => expect(screen.getByTestId('device-sheet-name').textContent).toContain('Luce vialetto'))
+  })
+
+  it('opening the field and leaving it stores nothing', async () => {
+    await mountEditing()
+    fireEvent.blur(renameField())
+    await screen.findByTestId('device-sheet-name')
+    expect(storedName()).toBeUndefined()
+  })
+
+  it('what was typed is kept when the sheet is closed before the field is left', async () => {
+    await mountEditing()
+    fireEvent.change(renameField(), { target: { value: 'Luce cancello' } })
+    fireEvent.click(screen.getByTestId('device-sheet-back'))
+    await waitFor(() => expect(storedName()).toBe('Luce cancello'))
+    expect(screen.queryByTestId('device-sheet')).toBeNull()
   })
 
   it('never writes the hub — the name lives in the viewer’s prefs only', async () => {
@@ -201,9 +212,9 @@ describe('the rename is a field in the row, not a window over the app', () => {
 })
 
 describe('the other edit operations of the row survive the change', () => {
-  it('still offers the icon, reorder and hide controls beside the field', async () => {
+  it('still offers the icon, reorder and hide controls beside the sheet', async () => {
     await mountEditing()
-    expect(screen.getByLabelText(`Change the icon of ${HUB_NAME}`)).toBeTruthy()
+    expect(screen.getByTestId('device-sheet-icon')).toBeTruthy()
     expect(screen.getByLabelText(`Move ${HUB_NAME} up`)).toBeTruthy()
     expect(screen.getByLabelText(`Move ${HUB_NAME} down`)).toBeTruthy()
     expect(screen.getByLabelText(`Hide ${HUB_NAME}`)).toBeTruthy()
