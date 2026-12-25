@@ -184,10 +184,13 @@ export function TabFace({
   icon: Icon,
   label,
   active,
+  labelSize,
 }: {
   readonly icon: LucideIcon
   readonly label: string
   readonly active: boolean
+  /** A size already fitted to the bar, the system's text size included (`fitBottomNav`); absent = the usual one. */
+  readonly labelSize?: number
 }): React.JSX.Element {
   const { colors, mode } = useTheme()
   const lit = useSharedValue<number>(active ? 1 : 0)
@@ -200,7 +203,7 @@ export function TabFace({
   const layer = (color: string): React.JSX.Element => (
     <>
       <Icon size={BOTTOM_NAV_ICON_SIZE} color={color} />
-      <Text style={[pillStyles.label, { color }]} numberOfLines={1}>
+      <Text style={[pillStyles.label, { color }, labelSize === undefined ? null : { fontSize: labelSize }]} numberOfLines={1} allowFontScaling={labelSize === undefined}>
         {label}
       </Text>
     </>

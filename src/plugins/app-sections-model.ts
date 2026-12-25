@@ -4,12 +4,12 @@
  */
 
 /**
- * An app has at most this many sections of its own (4 before host API 26; the kit exports it as
+ * An app has at most this many sections of its own (4 before host API 26, 5 before 32; the kit exports it as
  * `KIT_MAX_APP_SECTIONS`). Settings is the kit's: an entry beside them while the bar has room, a toolbar action otherwise.
  */
-export const MAX_APP_SECTIONS = 5
+export const MAX_APP_SECTIONS = 6
 /** The bar never holds more entries than this, Settings included. */
-export const MAX_BAR_ENTRIES = 5
+export const MAX_BAR_ENTRIES = 6
 /** The id of the Settings entry the kit appends; an app cannot use it for a section of its own. */
 export const SETTINGS_SECTION_ID = 'settings'
 
@@ -27,7 +27,7 @@ export interface SectionCheck<S extends SectionDecl> {
 }
 
 /**
- * More than 5 sections, a missing icon, a duplicate id or the reserved Settings id throws in
+ * More than 6 sections, a missing icon, a duplicate id or the reserved Settings id throws in
  * development; in production the bad section is dropped (or the list truncated) and the problem is
  * returned for the caller to log.
  */

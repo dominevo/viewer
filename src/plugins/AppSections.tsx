@@ -1,11 +1,11 @@
 /**
  * AppSections — the section selector of an addon app (host API 4, planning#960 §2.2). The app
- * lists 1..5 sections (4 before host API 26); the kit draws the viewer's own bottom bar (the same `BottomNavCapsule` as `BottomNavBar`) always at the bottom (width-capped on a large window, no side list), appends a Settings entry
- * only when the app has something to show for this user and the bar has room (never more than five entries: with five sections, as with one, Settings is the toolbar action and a pushed screen), hides the selector while a pushed screen
+ * lists 1..6 sections (4 before host API 26, 5 before 32); the kit draws the viewer's own bottom bar (the same `BottomNavCapsule` as `BottomNavBar`) always at the bottom (width-capped on a large window, no side list), appends a Settings entry
+ * only when the app has something to show for this user and the bar has room (never more than six entries: with six sections, as with one, Settings is the toolbar action and a pushed screen), hides the selector while a pushed screen
  * is mounted (`useAppSectionsHidden`) and keeps the active section in memory per `stateKey` so a remount returns to it (lost on app restart; never written to disk).
  */
 import React, { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTranslation } from 'react-i18next'
 
@@ -13,7 +13,8 @@ import { KitScreenScroll } from '../components/ui/KitScreenScroll.js'
 import { hapticTap } from '../lib/haptics.js'
 import { log } from '../lib/logger.js'
 import { BottomNavInsetProvider } from '../navigation/bottom-nav-inset.js'
-import { bottomNavFootprint } from '../navigation/bottom-nav-metrics.js'
+import { fitBottomNav, slotPillTarget } from '../navigation/bottom-nav-fit.js'
+import { BOTTOM_NAV_LABEL_SIZE, BOTTOM_NAV_MIN_LABEL_SIZE, bottomNavCompact, bottomNavFootprint } from '../navigation/bottom-nav-metrics.js'
 import { TabFace } from '../navigation/BottomNavBar.js'
 import { BottomNavCapsule, bottomNavItemStyle } from '../navigation/BottomNavCapsule.js'
 import { tabPillTarget } from '../navigation/tab-pill.js'
@@ -34,6 +35,7 @@ import {
   settingsPushedOverBar,
   toggleHidden,
   type SectionDecl,
+  type SettingsPlacement,
 } from './app-sections-model.js'
 import { registerHostBack } from './host-back.js'
 import { useFrameVisible } from './kit-frame.js'
@@ -62,7 +64,7 @@ export interface KitAppSettings {
 }
 
 export interface AppSectionsProps {
-  /** 1..5 (`KIT_MAX_APP_SECTIONS`; a host before API 26 keeps the first 4), order = bar order. */
+  /** 1..6 (`KIT_MAX_APP_SECTIONS`; a host before API 26 keeps the first 4, one before 32 the first 5), order = bar order. */
   readonly sections: readonly KitAppSection[]
   /** The section shown first when none was restored. */
   readonly initial?: string
@@ -79,9 +81,13 @@ export interface AppSectionsProps {
   readonly persistent?: React.ReactNode
 }
 
+/** Where the app's Settings is: a bar entry, the toolbar action, or nowhere (nothing in it for this user). */
+export type KitAppSettingsPlacement = SettingsPlacement
+
 interface SectionsContextValue {
   readonly setHidden: (owner: string, hidden: boolean) => void
   readonly settingsAction: KitHeaderAction | null
+  readonly placement: KitAppSettingsPlacement
 }
 
 const SectionsContext = createContext<SectionsContextValue | null>(null)
@@ -98,11 +104,16 @@ export function useAppSectionsHidden(hidden: boolean): void {
 }
 
 /**
- * A one-section app has no selector, and a five-section app has no room left in it: their Settings
+ * A one-section app has no selector, and a six-section app has no room left in it: their Settings
  * (when it has content) is this toolbar action, for the app's own `ScreenToolbar`. `null` in every other case.
  */
 export function useAppSectionsSettingsAction(): KitHeaderAction | null {
   return useContext(SectionsContext)?.settingsAction ?? null
+}
+
+/** Host API 32: which of the three cases the app is in, so it never has to work it out from a number of sections. */
+export function useAppSectionsSettingsPlacement(): KitAppSettingsPlacement {
+  return useContext(SectionsContext)?.placement ?? 'none'
 }
 
 export function AppSections({ sections, initial, settings, onChange, stateKey = 'app', persistent }: AppSectionsProps): React.JSX.Element {
@@ -117,7 +128,8 @@ export function AppSections({ sections, initial, settings, onChange, stateKey = 
   const kept = checked.sections
   const settingsVisible = settingsEntryVisible({ hasRender: settings?.render !== undefined, hasSchema: settings?.schema !== undefined, isAdmin })
   const placementInput = useMemo(() => ({ sectionCount: kept.length, settingsVisible }), [kept.length, settingsVisible])
-  const settingsIsEntry = settingsPlacement(placementInput) === 'entry'
+  const placement = settingsPlacement(placementInput)
+  const settingsIsEntry = placement === 'entry'
   const entries = useMemo(
     () => [...kept.map((s): SectionDecl => s), ...(settingsIsEntry ? [{ id: SETTINGS_SECTION_ID, label: t('v2.appSections.settings'), icon: 'settings' }] : [])],
     [kept, settingsIsEntry, t],
@@ -162,7 +174,7 @@ export function AppSections({ sections, initial, settings, onChange, stateKey = 
     () => (chrome.settingsAsAction ? { id: 'app-settings', icon: 'settings', label: t('v2.appSections.settings'), onPress: () => select(SETTINGS_SECTION_ID) } : null),
     [chrome.settingsAsAction, t, select],
   )
-  const ctx = useMemo<SectionsContextValue>(() => ({ setHidden, settingsAction }), [setHidden, settingsAction])
+  const ctx = useMemo<SectionsContextValue>(() => ({ setHidden, settingsAction, placement }), [setHidden, settingsAction, placement])
 
   // Settings reached from the toolbar is a pushed screen: Back returns to the section it was opened from.
   const frameVisible = useFrameVisible()
@@ -236,15 +248,26 @@ interface BarProps {
 /** The viewer's glass capsule over the section entries: the same `BottomNavCapsule` as `BottomNavBar`. */
 function SectionsBottomBar({ entries, sections, active, insetBottom, onSelect }: BarProps): React.JSX.Element {
   const { colors } = useTheme()
+  const compact = bottomNavCompact(entries.length)
+  const { fontScale } = useWindowDimensions()
+  const [rowWidth, setRowWidth] = useState(0)
+  const [measured, setMeasured] = useState<Readonly<Record<string, number>>>({})
+  const labels = entries.map((e) => e.label)
+  const fit = compact ? fitBottomNav({ rowWidth, labelWidths: labels.map((label) => measured[label]), fontScale }) : null
+  // Drawn at the smallest size until the labels are measured, a frame later: never cut, never overlapping.
+  const labelSize = compact ? { labelSize: fit?.labelSize ?? BOTTOM_NAV_MIN_LABEL_SIZE } : {}
   return (
     <BottomNavCapsule
       absolute
       testID="app-sections-bar"
       pillTestID="app-sections-pill"
       insetBottom={insetBottom}
-      pillFor={(rowWidth) => tabPillTarget(active, entries.map((e) => ({ segment: e.id })), rowWidth)}
+      compact={compact}
+      onRowWidth={setRowWidth}
+      pillFor={(width) => (fit === null ? tabPillTarget(active, entries.map((e) => ({ segment: e.id })), width) : slotPillTarget(entries.findIndex((e) => e.id === active), fit.slots))}
     >
-      {entries.map((entry) => {
+      {compact ? <LabelProbe labels={labels} onWidth={(label, width) => setMeasured((prev) => (prev[label] === width ? prev : { ...prev, [label]: width }))} /> : null}
+      {entries.map((entry, index) => {
         const badge = sections.find((s) => s.id === entry.id)?.badge
         return (
           <Pressable
@@ -254,12 +277,12 @@ function SectionsBottomBar({ entries, sections, active, insetBottom, onSelect }:
             accessibilityState={{ selected: entry.id === active }}
             accessibilityLabel={entry.label}
             onPress={() => onSelect(entry.id)}
-            style={bottomNavItemStyle}
+            style={fit === null ? bottomNavItemStyle : [bottomNavItemStyle, { flex: fit.slots[index] }]}
           >
-            <TabFace icon={kitIconFor(entry.icon)} label={entry.label} active={entry.id === active} />
+            <TabFace icon={kitIconFor(entry.icon)} label={entry.label} active={entry.id === active} {...labelSize} />
             {badge === undefined || badge === false ? null : (
               <View style={[styles.badge, { backgroundColor: colors.danger }]} testID={`app-section-${entry.id}-badge`}>
-                {typeof badge === 'number' ? <Text style={[styles.badgeText, { color: colors.dangerOn }]}>{badge > 99 ? '99+' : String(badge)}</Text> : null}
+                {typeof badge === 'number' ? <Text style={[styles.badgeText, { color: colors.dangerOn }]} allowFontScaling={!compact}>{badge > 99 ? '99+' : String(badge)}</Text> : null}
               </View>
             )}
           </Pressable>
@@ -269,11 +292,30 @@ function SectionsBottomBar({ entries, sections, active, insetBottom, onSelect }:
   )
 }
 
+/** The labels at the bar's usual size, drawn nowhere and read by nobody: only their widths are wanted. */
+function LabelProbe({ labels, onWidth }: { readonly labels: readonly string[]; readonly onWidth: (label: string, width: number) => void }): React.JSX.Element {
+  return (
+    <View style={styles.probe} pointerEvents="none" aria-hidden importantForAccessibility="no-hide-descendants" testID="app-sections-label-probe">
+      <View style={styles.probeRow}>
+        {[...new Set(labels)].map((label) => (
+          <Text key={label} style={styles.probeLabel} numberOfLines={1} allowFontScaling={false} onLayout={(e) => onWidth(label, e.nativeEvent.layout.width)}>
+            {label}
+          </Text>
+        ))}
+      </View>
+    </View>
+  )
+}
+
 const styles = StyleSheet.create({
   root: { flex: 1 },
   content: { flex: 1 },
   persistent: { ...StyleSheet.absoluteFill },
   settingsBody: { padding: SPACING.lg, gap: SPACING.lg },
+  // Wide enough that no label is squeezed by its neighbours while it is measured.
+  probe: { position: 'absolute', width: 0, height: 0, overflow: 'hidden', opacity: 0 },
+  probeRow: { flexDirection: 'row', width: 4000 },
+  probeLabel: { fontSize: BOTTOM_NAV_LABEL_SIZE, flexShrink: 0 },
   badge: { position: 'absolute', top: SPACING.xs, right: '28%', minWidth: 8, height: 8, borderRadius: 4, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 },
   badgeText: { fontSize: 9 },
 })
