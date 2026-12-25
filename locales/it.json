@@ -6490,6 +6490,10 @@
   "native": {
     "alarm": {
       "arm": "Inserisci",
+      "changeMode": "Cambia modalità",
+      "current": "Attuale",
+      "disarm": "Disarma",
+      "disarmedNow": "L'allarme è disinserito",
       "mode": {
         "home": "Casa",
         "away": "Fuori",
@@ -6514,7 +6518,9 @@
         "expired": "Questo pulsante non è più valido. Apri l'app.",
         "notAllowed": "Non inviato. Apri l'app per accedere all'hub.",
         "hubFailed": "Non ha funzionato. Apri l'app.",
-        "notSent": "Non inviato. Riprova."
+        "notSent": "Non inviato. Riprova.",
+        "sameMode": "L'allarme è già in questa modalità. Non è cambiato nulla.",
+        "notDisarmed": "L'allarme non è più disinserito. Non è cambiato nulla: usa la sua ultima notifica o l'app."
       }
     },
     "ask": {

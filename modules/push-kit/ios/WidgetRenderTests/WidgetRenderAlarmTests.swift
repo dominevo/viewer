@@ -26,6 +26,12 @@ private let disarm = button("disarm", "Disarma", AlarmMark(role: .disarm), destr
 private func exclude(_ device: String?, camera: Bool = true) -> ButtonRecord {
   button("exclude", "Escludi fino al disinserimento", AlarmMark(role: .bypassInput, device: device, camera: camera))
 }
+/// What the hub sends for an alarm in `current`: Disarm says it, the other modes follow.
+private func live(_ current: String, exclude device: ButtonRecord? = nil, titles: [String] = ["Disarma"]) -> [ButtonRecord] {
+  [button("disarm", titles[0], AlarmMark(role: .disarm, current: current), destructive: true)] + (device.map { [$0] } ?? [])
+    + modes.filter { $0.identifier != current }
+}
+private let disarmedModes = [button("home", "Arma casa", AlarmMark(role: .arm, mode: "home", current: "disarmed"))] + modes.dropFirst()
 private let longName = "Telecamera del vialetto d'ingresso accanto al garage"
 
 private func buttons(_ records: [ButtonRecord], tapped: String? = nil, outcome: ActionOutcome? = nil) throws -> AlarmButtons {
@@ -67,6 +73,7 @@ private struct Notification: View {
   let scheme: ColorScheme
   var type: DynamicTypeSize = .large
   var width: CGFloat = usual
+  var languages = ["it"]
 
   private var palette: Palette { (scheme == .light ? PaletteScheme.light : PaletteScheme.dark).palette }
 
@@ -82,7 +89,7 @@ private struct Notification: View {
         NotificationContentView(
           area: NotificationContentFitter.area(of: draw, width: Double(width), typeSize: type), pages: NotificationPages())
       }
-      AlarmButtonsView(buttons: buttons, languages: ["it"])
+      AlarmButtonsView(buttons: buttons, languages: languages)
     }
     .padding(.bottom, CGFloat(ContentSizing.bottomPadding))
     .frame(width: width)
@@ -93,8 +100,8 @@ private struct Notification: View {
 }
 
 @MainActor
-private func height(_ buttons: AlarmButtons, type: DynamicTypeSize = .large, width: CGFloat = usual) -> CGFloat {
-  let renderer = ImageRenderer(content: AlarmButtonsView(buttons: buttons, languages: ["it"]).frame(width: width).environment(\.dynamicTypeSize, type))
+private func height(_ buttons: AlarmButtons, type: DynamicTypeSize = .large, width: CGFloat = usual, language: String = "it") -> CGFloat {
+  let renderer = ImageRenderer(content: AlarmButtonsView(buttons: buttons, languages: [language]).frame(width: width).environment(\.dynamicTypeSize, type))
   renderer.scale = 1
   return CGFloat(renderer.cgImage?.height ?? 0)
 }
@@ -115,10 +122,26 @@ struct WidgetRenderAlarmTests {
     #expect(height(try buttons([disarm, exclude(longName)])) > height(try buttons([disarm, exclude("Camera")])) + 10)
   }
 
+  /// A tile whose words went to a second line would be taller. "Custom" is the longest mode of every language.
+  @Test("three modes are one row in every language, the current one and large text included", arguments: NativeStrings.tables.keys.sorted())
+  @MainActor
+  func oneRow(language: String) throws {
+    let long = button("custom_bypass", "Arma personalizzato", AlarmMark(role: .arm, mode: "custom_bypass"))
+    for type in [DynamicTypeSize.large, .accessibility2] {
+      for width in [usual, narrow] {
+        func tall(_ records: [ButtonRecord]) throws -> CGFloat { height(try buttons(records), type: type, width: width, language: language) }
+        let one = try tall(Array(live("home").prefix(1)))
+        #expect(try tall(live("home")) == one)
+        #expect(try tall(live("night")) == one)
+        #expect(try tall(Array(live("home").prefix(2)) + [long]) <= one + 40)
+      }
+    }
+  }
+
   @Test("the buttons and the least picture leave room on a small iPhone")
   @MainActor
   func smallPhone() throws {
-    let worst = height(try buttons([disarm, exclude(longName)]), width: narrow)
+    let worst = height(try buttons(live("home", exclude: exclude(longName))), width: narrow)
     #expect(Double(worst) + ContentSizing.minPictureHeight < 568 * ContentSizing.viewedShare)
   }
 
@@ -141,6 +164,26 @@ struct WidgetRenderAlarmTests {
       let incident = [disarm, exclude("Camera Porch")]
       let scenes: [(String, Notification)] = [
         ("1-disarmed", disarmed(try buttons(modes))),
+        ("7a-disarmed", disarmed(try buttons(disarmedModes))),
+        ("7b-arming", Notification(
+          title: "Inserimento Fuori: 30 s", line: "4 attivi, 1 saltato", draw: armed, buttons: try buttons(live("away")), scheme: scheme)),
+        ("7c-armed-home", Notification(
+          title: "Allarme attivo: Casa", line: "4 attivi, 1 saltato", draw: armed, buttons: try buttons(live("home")), scheme: scheme)),
+        ("7d-pending", Notification(
+          title: "Ritardo di ingresso: Notte, 20 s", line: "Intrusione notte su Camera Porch", draw: triggered, picture: 160,
+          buttons: try buttons(live("night", exclude: exclude("Camera Porch"))), scheme: scheme)),
+        ("7e-triggered", alarm(try buttons(live("home", exclude: exclude("Camera Porch"))), picture: 160)),
+        ("7f-refused", Notification(
+          title: "Inserimento Fuori rifiutato", line: "2 dispositivi aperti", draw: refused, buttons: try buttons([armAnyway] + modes), scheme: scheme)),
+        ("7g-already-in-mode", disarmed(try buttons(disarmedModes, tapped: "home", outcome: .failed("http-409-already-in-mode")))),
+        ("7h-no-longer-disarmed", disarmed(try buttons(disarmedModes, tapped: "away", outcome: .failed("http-409-not-disarmed")))),
+        ("7i-mode-sent", alarm(try buttons(live("home", exclude: exclude("Camera Porch")), tapped: "away", outcome: .completed), picture: 120)),
+        ("7j-large-text", alarm(try buttons(live("home", exclude: exclude("Camera Porch"))), picture: 120, type: .accessibility2)),
+        ("7k-large-text-small-iphone", disarmed(try buttons(disarmedModes), type: .accessibility2, width: narrow)),
+        // The app has no German words: it says them in English, beside the titles the hub sent.
+        ("7l-german", Notification(
+          title: "Alarm aktiv: Zuhause", line: "4 aktiv, 1 übersprungen", buttons: try buttons(live("home", titles: ["Deaktivieren"])),
+          scheme: scheme, languages: ["de"])),
         ("1b-sending", disarmed(try buttons(modes, tapped: "away"))),
         ("1c-sent", disarmed(try buttons(modes, tapped: "away", outcome: .completed))),
         ("1d-unanswered", disarmed(try buttons(modes, tapped: "away", outcome: .failed("network")))),

@@ -6490,6 +6490,10 @@
   "native": {
     "alarm": {
       "arm": "Arm",
+      "changeMode": "Change mode",
+      "current": "Current",
+      "disarm": "Disarm",
+      "disarmedNow": "The alarm is disarmed",
       "mode": {
         "home": "Home",
         "away": "Away",
@@ -6514,7 +6518,9 @@
         "expired": "This button is no longer valid. Open the app.",
         "notAllowed": "Not sent. Open the app to sign in to the hub.",
         "hubFailed": "It didn't work. Open the app.",
-        "notSent": "Not sent. Try again."
+        "notSent": "Not sent. Try again.",
+        "sameMode": "The alarm is already in this mode. Nothing changed.",
+        "notDisarmed": "The alarm is no longer disarmed. Nothing changed: use its latest notification or the app."
       }
     },
     "ask": {
