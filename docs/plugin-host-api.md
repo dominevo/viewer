@@ -841,3 +841,33 @@ useRuleTargetsText(): (targets, options, isMine: boolean, knownTargets?: readonl
 **The words.** An app that draws its own list passes the rule's `knownTargets`. A destination that is off says so beside its name. `goneIds` holds only the ones the hub says are gone; one without a name is counted as one with an unknown name. `sendsNothing` is also set when `knownTargets` is present and every chosen destination is gone or off. Without the parameter nothing is called gone. `AppRulesPage` and `RuleForm` do all this by themselves, from the rule they are given.
 
 An older host ignores the parameter, and calls every id gone that `options` lacks. An app that relies on the new words declares `hostApi: 30`; one that also runs on an older host passes the parameter anyway.
+
+### A PDF on the screen (Host API 31, planning#1577)
+
+`KitPdfView` shows a PDF the same way on iOS, Android and the web: a page counter and two zoom buttons over a column of pages. **Check the export exists (`typeof kit.KitPdfView === 'function'`)**, or declare `hostApi: 31`.
+
+```
+KitPdfView({
+  source: { url: string } | { bytes: Uint8Array },
+  maxBytes?: number,                                  // at most, and by default, 25 MB
+  webLinks?: boolean,                                 // default false
+  onRetry?: () => void,
+  failureActions?: readonly { label: string; onPress: () => void }[],   // two are drawn, one beside "Retry"
+  failureText?: (failure: KitPdfFailure) => string | undefined,
+  testID?: string,
+})
+```
+
+It fills its parent, which needs a height. It draws no title and no close button: those belong to the screen.
+
+**The source.** `url` is an absolute address or a path on the connected hub; the kit adds the hub's credential where the address may have it. A redirect is refused. A one-time address works once, so pass `onRetry` and give a new `source` there; without it "Retry" reads the same address again. Hold `bytes` in state or a memo: a new array is a new file.
+
+**When it does not open.** `failure.why` is `damaged`, `password`, `tooLarge` (with `size`, `null` when unknown, and `limit`), `tooManyPages` (over 10 000), `unreachable` (with the hub's `status` and `reason`, each `null` when unknown) or `failed`. The kit has words for all of them; `failureText` replaces the explaining line, for a refusal of your own server. `failureActions` are the other ways to the file, such as Download.
+
+**The file is untrusted.** It is drawn by a page bundled with the app that has no network, no storage and no way to the app's data. Scripts and forms in the file never run. Links do nothing, unless `webLinks` is set: then a tap on an http or https link shows the address and opens it outside the app after the person agrees.
+
+**Nothing is kept.** The file stays in memory and is dropped when the view closes. The server that gives the address must answer `Cache-Control: no-store`, or the system may keep a copy of its own.
+
+**Limits.** Only the pages on the screen and one on each side are drawn, twelve at most, and the others are released. A file in Chinese, Japanese or Korean that does not carry its own character maps may show pages without that text.
+
+**Rebuilding the page.** `assets/pdf/pdf-page.html` is built from `embed/pdf/` and `shared/pdf/` by `npm run build:pdf-page` and committed. A spec fails when the sources changed and the page was not rebuilt.
