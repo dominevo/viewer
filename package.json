@@ -26,6 +26,7 @@
     "ui:find": "node scripts/ui/cli.mjs find",
     "ui:show": "node scripts/ui/cli.mjs show",
     "ui:tokens": "node scripts/ui/cli.mjs tokens",
+    "build:pdf-page": "node scripts/build-pdf-page.mjs",
     "ui:check": "node scripts/ui/cli.mjs check",
     "ui:catalogue": "node scripts/ui/cli.mjs catalogue",
     "ui:pointers": "node scripts/ui/cli.mjs pointers",
