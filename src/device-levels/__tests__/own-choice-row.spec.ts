@@ -3,12 +3,12 @@
  *
  * What a chosen value and "no controls" do to the drawn row (planning#1543).
  */
-import { cleanup, screen } from '@testing-library/react'
+import { cleanup, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { DeviceTile } from '@dominevo/types/client'
+import type { TileChoiceOptions } from '@dominevo/types/client'
 
 import '../../app/i18n.js'
-import { BLIND_ID, FIXTURE_TILES, HALL_ID, KITCHEN_ID, PLUG_ID } from '../fixtures/row-fixtures.js'
+import { BLIND_ID, FIXTURE_TILES, KITCHEN_ID, PLUG_ID } from '../fixtures/row-fixtures.js'
 import { itemOf, mount, nodeOf, PHONE_LIST, WIDE_LIST } from './row-test-kit.js'
 
 vi.stubGlobal('__DEV__', true)
@@ -17,41 +17,51 @@ vi.mock('expo-modules-core', () => ({ requireOptionalNativeModule: () => null })
 
 afterEach(() => cleanup())
 
-function withValue(id: number, text: string, over: Partial<DeviceTile> = {}): Record<number, DeviceTile> {
-  return { ...FIXTURE_TILES, [id]: { ...FIXTURE_TILES[id]!, value: { key: 'x', params: {}, text }, ...over } }
-}
-
 const stateOf = async (id: number): Promise<string> => {
   await screen.findByTestId(`device-row-${id}`)
   return nodeOf(`device-row-state-${id}`).textContent ?? ''
 }
 
-describe('a value chosen for a device whose headline is its state', () => {
-  it('is said after the state', async () => {
-    mount([itemOf(PLUG_ID, vi.fn())], { tiles: withValue(PLUG_ID, '8 W') }, PHONE_LIST)
+const POWER = 'measurement:power'
+const CHOSEN = new Map([[PLUG_ID, { primaryValue: POWER }]])
+const tiles = { ...FIXTURE_TILES, [PLUG_ID]: { ...FIXTURE_TILES[PLUG_ID]!, value: { key: 'x', params: {}, text: '8 W' } } }
+const offering = (...keys: string[]): TileChoiceOptions => ({
+  deviceId: PLUG_ID,
+  stored: null,
+  stale: [],
+  values: keys.map((key) => ({ key, label: { key, params: {}, text: key }, display: null })),
+  controls: [],
+  automatic: { value: null, primaryControl: null, secondaryControls: [] },
+})
+
+describe('a value on the tile', () => {
+  it('is no choice by itself, and nothing more is asked', async () => {
+    const ownOptions = vi.fn(() => offering(POWER))
+    mount([itemOf(PLUG_ID, vi.fn())], { tiles, ownOptions }, PHONE_LIST)
+    expect(await stateOf(PLUG_ID)).toBe('Off')
+    expect(ownOptions).not.toHaveBeenCalled()
+  })
+
+  it('is said after the state when this person chose it', async () => {
+    mount([itemOf(PLUG_ID, vi.fn())], { tiles, ownOptions: () => offering(POWER) }, PHONE_LIST, undefined, CHOSEN)
     expect(await stateOf(PLUG_ID)).toBe('Off · 8 W')
   })
 
-  it('is not said twice when the state text carries it', async () => {
-    mount([itemOf(KITCHEN_ID, vi.fn())], { tiles: withValue(KITCHEN_ID, '60%') }, PHONE_LIST)
-    expect((await stateOf(KITCHEN_ID)).match(/60%/g)).toHaveLength(1)
+  it.each<readonly [string, (() => TileChoiceOptions | null) | undefined]>([
+    ['the device no longer offers it', () => offering('measurement:temperature')],
+    ['the hub offers nothing', () => null],
+    ['the hub knows no such choice', undefined],
+  ])('is not said when %s', async (_, ownOptions) => {
+    mount([itemOf(PLUG_ID, vi.fn())], { tiles, ...(ownOptions === undefined ? {} : { ownOptions }) }, PHONE_LIST, undefined, CHOSEN)
+    await stateOf(PLUG_ID)
+    await waitFor(() => expect(nodeOf(`device-row-state-${PLUG_ID}`).textContent).toBe('Off'))
   })
 
-  it('is not said beside a state that is not known', async () => {
-    mount([itemOf(PLUG_ID, vi.fn())], {
-      tiles: withValue(PLUG_ID, '8 W', {
-        state: 'unknown',
-        primary: null,
-        stateText: { key: 'u', params: {}, text: 'Unknown' },
-        rowActions: [{ id: 'power', parts: [{ type: 'action', icon: 'power', label: { key: 'x', params: {}, text: 'On' }, confirm: null, needsInput: false, command: { via: 'run', action: 'turnOn' } }] }],
-      }),
-    })
-    expect(await stateOf(PLUG_ID)).toBe('Unknown')
-  })
-
-  it('a value headline keeps its own slot, once', async () => {
-    mount([itemOf(HALL_ID, vi.fn())], {}, PHONE_LIST)
-    expect((await stateOf(HALL_ID)).match(/21\.5/g)).toHaveLength(1)
+  it('stays while the hub cannot be read', async () => {
+    mount([itemOf(PLUG_ID, vi.fn())], { tiles, ownOptions: () => Promise.reject(new Error('socket hang up')) }, PHONE_LIST, undefined, CHOSEN)
+    await stateOf(PLUG_ID)
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(await stateOf(PLUG_ID)).toBe('Off · 8 W')
   })
 })
 

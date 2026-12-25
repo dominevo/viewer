@@ -17,6 +17,11 @@ export interface LevelRowData {
   readonly tile: DeviceTile
   /** A reading by its source key (`null` for one with no value); `null` itself while `readValues` is pending or failed. */
   readonly values: ReadonlyMap<string, ReadValueResult | null> | null
+  /**
+   * The value this person chose for their own row, by the hub's key, and only while the device offers it. Absent = the
+   * row says what its design says (`tile.value` alone is no choice: the hub fills it for many devices).
+   */
+  readonly ownValue?: string
 }
 
 /** One part of the state text: `priority` 0 is never dropped, a higher number drops first. */

@@ -9,12 +9,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { TileChoiceOptionsSchema, type DeviceTile, type TileChoice, type TileChoiceOptions, type TileChoicePatch } from '@dominevo/types/client'
+import { type DeviceTile, type TileChoice, type TileChoiceOptions, type TileChoicePatch } from '@dominevo/types/client'
 
 import { capMutateOrThrow, capQuery } from '../data/cap-query.js'
 import { LEVEL_DESIGNS_ROOT, LEVEL_TILES_ROOT, useLevelClient } from '../device-levels/level-client.js'
 import { heroLocale, type HeroLocale } from '../hero/hero-view.js'
 import { log } from '../lib/logger.js'
+import { ownOptionsQuery, parsedOptions } from './own-options-query.js'
 import { TILE_CHOICE_ROOT } from './tile-choice-keys.js'
 import { tileChoiceState, type TileChoiceRead, type TileChoiceState } from './tile-choice-model.js'
 
@@ -29,17 +30,6 @@ const choiceKey = (locale: HeroLocale, deviceId: number): ChoiceKey => [...TILE_
 export interface UseTileChoiceOptions {
   /** The hub confirmed the session is an administrator. Not confirmed ⇒ nothing is asked and nothing held is shown. */
   readonly admin: boolean
-}
-
-/** The hub's answer, checked: `null` is the hub saying the device offers no choice. */
-function parsedOptions(raw: unknown, deviceId: number): TileChoiceOptions | null {
-  if (raw === null) return null
-  const parsed = TileChoiceOptionsSchema.safeParse(raw)
-  if (!parsed.success) {
-    log.warn('device-tile-choice', 'the hub answered a tile choice this viewer cannot read', { deviceId })
-    throw new Error('unreadable tile choice')
-  }
-  return parsed.data
 }
 
 async function readChoice(client: Record<string, unknown> | null, deviceId: number, locale: HeroLocale): Promise<TileChoiceOptions | null> {
@@ -78,16 +68,7 @@ export function useOwnTileChoice(deviceId: number): TileChoiceState {
   const { client, connected } = useLevelClient()
   const { i18n } = useTranslation()
   const locale = heroLocale(i18n.language)
-  const query = useQuery<TileChoiceOptions | null>({
-    queryKey: [...TILE_CHOICE_ROOT, 'own', locale, deviceId],
-    enabled: connected,
-    staleTime: 0,
-    retry: false,
-    queryFn: async () => {
-      if (client === null) throw new Error('not connected')
-      return parsedOptions(await capQuery(client, 'deviceTiles', 'getOwnTileChoiceOptions', { deviceId, locale }, { rethrow: true }), deviceId)
-    },
-  })
+  const query = useQuery({ ...ownOptionsQuery(client, locale, deviceId), enabled: connected, staleTime: 0 })
   if (query.data !== undefined) return tileChoiceState({ status: 'answered', options: query.data })
   return tileChoiceState({ status: connected && query.isError ? 'failed' : 'pending' })
 }

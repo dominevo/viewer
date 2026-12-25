@@ -20,8 +20,8 @@ afterEach(() => cleanup())
 
 const GROUP_ID = 300
 const KITCHEN = FIXTURE_TILES[KITCHEN_ID]!
-const POWER = { primaryValue: 'sensor.power' }
-const SWITCH = { primaryControl: 'switch' }
+const POWER = { primaryValue: 'measurement:power' }
+const SWITCH = { primaryControl: 'turnOn' }
 
 function choicesOf(input: unknown): unknown {
   return typeof input === 'object' && input !== null && 'choices' in input ? input.choices : 'no key'
@@ -97,7 +97,7 @@ describe('a change of choice', () => {
 
   it('a read that fails under the new choice leaves the old row, whose commands still carry the old choice', async () => {
     const list = items(KITCHEN_ID)
-    const fails = (input: unknown): boolean => JSON.stringify(choicesOf(input)).includes('switch')
+    const fails = (input: unknown): boolean => JSON.stringify(choicesOf(input)).includes('turnOn')
     const hub = mount(
       list,
       { tilesRejectFor: (_, input) => fails(input), designsFor: (input) => (fails(input) ? 'reject' : 'ok') },

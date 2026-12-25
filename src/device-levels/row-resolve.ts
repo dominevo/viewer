@@ -7,6 +7,7 @@ import { LEVEL_ACTION_ICONS, LEVEL_FALLBACK_ICON, type DeviceTile, type WidgetCo
 import { tileTone } from '../hero/device-tone.js'
 import type { ActionEffect, ActionView, LevelRowData, ReadValueResult, RowView, StatePart, StepperView } from './row-types.js'
 import type { ActionSpec, RowSpec } from './row-spec.js'
+import { isUnread, partOfValue, saysValue } from './own-value.js'
 import { numberText, stepTargets } from './row-steps.js'
 import { unitControls, type UnitControls } from './row-units.js'
 import {
@@ -22,10 +23,8 @@ import {
   type WireControl,
 } from './tile-wire.js'
 
-const SEPARATOR = ' · '
 const SECONDARY_PREFIX = 'tile.secondary.'
 const STATE_TEXT_BIND = 'tile.stateText'
-const TILE_VALUE_BIND = 'tile.value'
 /** What a value the tile does not carry is drawn as. */
 const PLACEHOLDER = '\u2014'
 
@@ -54,7 +53,7 @@ function secondaryNumber(tile: DeviceTile, bind: string): number | null {
 function stateText(data: LevelRowData, bind: string, unit: string | null): string | null {
   const { tile } = data
   if (bind === STATE_TEXT_BIND) return tile.stateText.text
-  if (bind === TILE_VALUE_BIND) return tile.value?.text ?? null
+  if (bind === 'tile.value') return tile.value?.text ?? null
   if (bind.startsWith(SECONDARY_PREFIX)) {
     const value = secondaryNumber(tile, bind)
     return value === null ? null : numberText(value, unit ?? '')
@@ -75,15 +74,29 @@ function stateParts(spec: RowSpec, data: LevelRowData): readonly StatePart[] {
   return out
 }
 
-/**
- * A chosen value on a device whose headline is its state (planning#1543): the hub sends it as `tile.value` and its Row
- * design has no slot for it, so it is said right after the state and never dropped, being what somebody asked for.
- */
-function withChosenValue(spec: RowSpec, tile: DeviceTile): RowSpec {
-  if (spec.valueBind !== null || tile.value === null || spec.state.some((part) => part.bind === TILE_VALUE_BIND)) return spec
-  const at = spec.state.findIndex((part) => part.bind === STATE_TEXT_BIND) + 1
-  const chosen = { bind: TILE_VALUE_BIND, kind: 'text' as const, unit: null, priority: 0, gates: [] }
-  return { ...spec, state: [...spec.state.slice(0, at), chosen, ...spec.state.slice(at)] }
+interface Said {
+  readonly value: string | null
+  readonly state: readonly StatePart[]
+}
+
+/** The headline and the state strip as the design has them. */
+function designSaid(spec: RowSpec, data: LevelRowData): Said {
+  return { value: spec.valueBind === null ? null : stateText(data, spec.valueBind, null), state: stateParts(spec, data) }
+}
+
+/** The state and the one value this person chose, each said once ({@link LevelRowData.ownValue}). */
+function ownSaid(spec: RowSpec, data: LevelRowData, key: string): Said {
+  const part = partOfValue(key, spec.state)
+  const drawn = part === undefined || !gatesOpen(data.tile, part.gates) ? null : stateText(data, part.bind, part.unit)
+  const chosen = drawn ?? data.tile.value?.text ?? ''
+  const state = data.tile.stateText.text
+  const words = (text: string): readonly StatePart[] => (text === '' ? [] : [{ text, priority: 0, kind: 'text' }])
+  if (chosen === '' || isUnread(chosen)) return { value: null, state: words(state) }
+  const rest = isUnread(state) || saysValue(state, chosen) ? '' : state
+  // A design with a value headline leads with the value; any other says the state first, and keeps the state's own
+  // words when they are the value.
+  if (spec.valueBind !== null) return { value: chosen, state: words(rest) }
+  return { value: null, state: saysValue(state, chosen) ? words(state) : [...words(rest), ...words(chosen)] }
 }
 
 /** The control id a command key names: `primary.cover.open` -> `cover.open`, `row.<id>` -> `<id>`. */
@@ -251,8 +264,11 @@ export function resolveRow(spec: RowSpec, data: LevelRowData, name: string | nul
   const units = unitControls(tile, design, remoteLabel)
   // With no known state the row says so and nothing else: a last level or a headline beside it would read as a state.
   const unknown = units !== null && tile.state === 'unknown'
-  const value = spec.valueBind === null || unknown ? null : stateText(data, spec.valueBind, null)
-  const strip = unknown ? { ...spec, state: spec.state.filter((part) => part.bind === STATE_TEXT_BIND) } : withChosenValue(spec, tile)
+  const said = unknown
+    ? { value: null, state: stateParts({ ...spec, state: spec.state.filter((part) => part.bind === STATE_TEXT_BIND) }, data) }
+    : data.ownValue === undefined
+      ? designSaid(spec, data)
+      : ownSaid(spec, data, data.ownValue)
   const { actions, stepper } = units ?? design
   return {
     iconKey: tile.icon,
@@ -260,8 +276,8 @@ export function resolveRow(spec: RowSpec, data: LevelRowData, name: string | nul
     // The hub's own word: an open cover or a heating thermostat is lit too. An older hub does not send it.
     lit: tile.lit ?? tile.state === 'on',
     name: name ?? data.design.name,
-    state: stateParts(strip, data),
-    value,
+    state: said.state,
+    value: said.value,
     actions,
     stepper,
     fromUnits: units !== null,

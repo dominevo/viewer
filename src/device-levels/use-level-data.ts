@@ -28,6 +28,7 @@ import {
 import { LEVEL_RETRY } from './level-retry.js'
 import { parseRowDesign, type RowSpec } from './row-spec.js'
 import { losesCommands } from './row-units.js'
+import { useNotOffered } from './use-offered-values.js'
 import {
   choiceMapOf,
   choicesField,
@@ -344,6 +345,7 @@ export function useLevelData(deviceIds: readonly number[], choices: OwnChoices =
   const wanted = useMemo(() => wantedReadings(specs), [specs])
   const wantedIds = useMemo(() => new Set(wanted.map((w) => w.deviceId)), [wanted])
   const values = useValues(wanted)
+  const notOffered = useNotOffered(ids, choices, RECONCILE_MS)
   return useMemo(() => {
     const stateOf = (deviceId: number): RowState => {
       // No connection means no answer is coming: the present row, not a placeholder that never goes.
@@ -365,6 +367,7 @@ export function useLevelData(deviceIds: readonly number[], choices: OwnChoices =
         const held = specs.get(deviceId)
         const slot = tiles.held?.get(deviceId)
         if (held === undefined || slot === undefined || designs.failed) return null
+        const ownValue = notOffered.has(deviceId) ? undefined : slot.choice?.primaryValue
         return {
           spec: held.spec,
           choice: slot.choice,
@@ -375,9 +378,10 @@ export function useLevelData(deviceIds: readonly number[], choices: OwnChoices =
             controls: held.entry.controls,
             tile: slot.tile,
             values: wantedIds.has(deviceId) ? (values?.get(deviceId) ?? null) : NO_READINGS,
+            ...(ownValue === undefined ? {} : { ownValue }),
           },
         }
       },
     }
-  }, [connected, designs, specs, standIns, tiles, values, wantedIds])
+  }, [connected, designs, notOffered, specs, standIns, tiles, values, wantedIds])
 }
