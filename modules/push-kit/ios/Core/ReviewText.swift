@@ -65,6 +65,15 @@ public enum ReviewText {
     NativeText.text("review.was", ["name": name], preferredLanguages: preferredLanguages)
   }
 
+  /// What an answer of this phone says, an imprecise box included: the box's own words, both when it says two things.
+  static func answerWords(_ answerID: String, boxOff: Bool, of box: ReviewBox, preferredLanguages: [String]) -> String? {
+    let words = box.text(ofAnswer: answerID)
+    guard boxOff else { return words }
+    let off = box.text(ofAnswer: ReviewAnswerID.boxOff) ?? text(.boxOffShort, preferredLanguages: preferredLanguages)
+    guard answerID != ReviewAnswerID.correct, let words else { return off }
+    return "\(words), \(off)"
+  }
+
   public static func answeredLine(_ answer: ReviewAnswered?, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
     guard let words = answer?.text else { return text(.already, preferredLanguages: preferredLanguages) }
     return NativeText.text("review.answeredAs", ["answer": words], preferredLanguages: preferredLanguages)

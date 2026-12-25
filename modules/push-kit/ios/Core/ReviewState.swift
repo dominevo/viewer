@@ -29,7 +29,7 @@ public enum ReviewWireResult: Equatable {
 
 /// What a box shows after a send: the wire result, with the answer a save settled.
 public enum ReviewBoxResult: Equatable {
-  case saved(answerID: String)
+  case saved(answerID: String, boxOff: Bool = false)
   /// Somebody answered this box first; that answer stands.
   case already(ReviewAnswered?)
   /// `text` is the hub's own wording, shown as received.
@@ -92,10 +92,12 @@ public struct ReviewState: Equatable {
   // MARK: answers
 
   /// What a box has answered: its own answer from the hub, or the one a send just settled.
-  public func answered(_ boxID: String) -> ReviewAnswered? {
+  public func answered(_ boxID: String, preferredLanguages: [String] = Locale.preferredLanguages) -> ReviewAnswered? {
     guard let box = review.box(id: boxID) else { return nil }
     switch results[boxID] {
-    case .saved(let answerID)?: return ReviewAnswered(answerID: answerID, text: box.text(ofAnswer: answerID))
+    case .saved(let answerID, let boxOff)?:
+      let words = ReviewText.answerWords(answerID, boxOff: boxOff, of: box, preferredLanguages: preferredLanguages)
+      return ReviewAnswered(answerID: answerID, text: words, boxOff: boxOff)
     case .already(let found)?:
       return (found ?? box.answered).map { worded($0, by: box) }
     default: return box.answered.map { worded($0, by: box) }
@@ -231,7 +233,7 @@ public struct ReviewState: Equatable {
     case .results(let entries):
       for sent in inFlight {
         switch entries.first(where: { $0.boxID == sent.boxID })?.result {
-        case .saved?: next.results[sent.boxID] = .saved(answerID: sent.answerID); next.choices[sent.boxID] = nil
+        case .saved?: next.results[sent.boxID] = .saved(answerID: sent.answerID, boxOff: sent.boxOff); next.choices[sent.boxID] = nil
         case .already(let found)?: next.results[sent.boxID] = .already(found); next.choices[sent.boxID] = nil
         case .refused(let text)?: next.results[sent.boxID] = .refused(text: text)
         // The hub left this box out: nothing says it was saved, the choice stays and a repeat is safe.

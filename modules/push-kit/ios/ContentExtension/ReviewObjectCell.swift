@@ -7,6 +7,7 @@ final class ReviewObjectCell: UIControl {
   private static let iconSide: CGFloat = 22
   private static let iconGap: CGFloat = 10
   private static let stackedGap: CGFloat = 4
+  private static let smallestScale: CGFloat = 0.6
 
   private let cell: ReviewCell
   /// The icon over the text instead of beside it (`needsStacking`), the same for every cell of a panel.
@@ -81,17 +82,29 @@ final class ReviewObjectCell: UIControl {
   func needsStacking(width: CGFloat) -> Bool {
     guard !icon.isHidden else { return false }
     let room = width - GridCellStyle.leadingInset - Self.iconSide - Self.iconGap - GridCellStyle.trailingInset
-    let widest = [titleLabel, detailLabel].flatMap { label in
-      (label.text ?? "").split(separator: " ").map { ceil((String($0) as NSString).size(withAttributes: [.font: label.font as Any]).width) }
-    }
-    return widest.contains { $0 > room }
+    return max(
+      Self.widestWord(of: titleLabel.text, font: GridCellStyle.nameFont), Self.widestWord(of: detailLabel.text, font: GridCellStyle.lineFont)) > room
   }
 
   /// Where the text starts: after an icon beside it.
   private var textLeft: CGFloat { GridCellStyle.leadingInset + (icon.isHidden || isStacked ? 0 : Self.iconSide + Self.iconGap) }
 
+  /// With the largest text a single word can be wider than the whole cell, and would be cut in two: that line is drawn
+  /// smaller, as much as the word needs.
+  private func fit(_ label: UILabel, _ base: UIFont, to room: CGFloat) {
+    let widest = Self.widestWord(of: label.text, font: base)
+    let wanted = widest > room ? base.withSize(max(base.pointSize * Self.smallestScale, floor(base.pointSize * room / widest))) : base
+    if label.font != wanted { label.font = wanted }
+  }
+
+  private static func widestWord(of text: String?, font: UIFont) -> CGFloat {
+    (text ?? "").split(whereSeparator: \.isWhitespace).map { ceil((String($0) as NSString).size(withAttributes: [.font: font]).width) }.max() ?? 0
+  }
+
   private func textHeights(width: CGFloat) -> (title: CGFloat, detail: CGFloat, total: CGFloat) {
     let room = CGSize(width: max(1, width - textLeft - GridCellStyle.trailingInset), height: .greatestFiniteMagnitude)
+    fit(titleLabel, GridCellStyle.nameFont, to: room.width)
+    fit(detailLabel, GridCellStyle.lineFont, to: room.width)
     let title = ceil(titleLabel.sizeThatFits(room).height)
     guard !detailLabel.isHidden else { return (title, 0, title) }
     let detail = ceil(detailLabel.sizeThatFits(room).height)

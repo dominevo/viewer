@@ -256,6 +256,19 @@ final class ReviewLabelSendTests: XCTestCase {
     XCTAssertNil(after.markingBoxOff(true).results["b1"])
   }
 
+  func testASavedImpreciseBoxIsReadAsOneWhileAnotherObjectWasRefused() throws {
+    func saved(_ change: (ReviewState) -> ReviewState) throws -> ReviewState {
+      try XCTUnwrap(change(LabelFixtures.state()).beginningSend()).state.finishing(
+        .results([ReviewResultEntry(boxID: "b1", result: .saved), ReviewResultEntry(boxID: "b2", result: .refused(text: "No"))]))
+    }
+    let confirmed = try saved { $0.markingBoxOff(true) }
+    XCTAssertEqual(confirmed.answered("b1", preferredLanguages: ["it"]), ReviewAnswered(answerID: "correct", text: "Box impreciso", boxOff: true))
+    let corrected = try saved { $0.choosing("wrong-as:cat").markingBoxOff(true) }
+    XCTAssertEqual(
+      corrected.answered("b1", preferredLanguages: ["it"]), ReviewAnswered(answerID: "wrong-as:cat", text: "Gatto, Box impreciso", boxOff: true))
+    XCTAssertEqual(try saved { $0 }.answered("b1")?.boxOff, false)
+  }
+
   // MARK: one tap (the watch)
 
   func testOneTapSendsThatBoxAloneWithNoMarks() throws {
