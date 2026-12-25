@@ -23,7 +23,7 @@ interface Asked {
 }
 
 function phone(disk: () => Promise<void> = async () => undefined, browser: Pick<SessionRenewerDeps, 'crossTab' | 'withLock'> = {}) {
-  const stored = { token: 'access-1', refresh: 'csr_1' }
+  const stored: { token: string; refresh: string | null } = { token: 'access-1', refresh: 'csr_1' }
   /** How the keychain is read; by default at once. */
   const reads = { next: async (): Promise<string | null> => stored.refresh }
   const asked: Asked[] = []
@@ -55,6 +55,57 @@ beforeEach(() => {
   vi.useFakeTimers()
 })
 afterEach(() => void vi.useRealTimers())
+
+/** One lock for one tab: nobody to wait for. */
+const BROWSER: Pick<SessionRenewerDeps, 'crossTab' | 'withLock'> = { crossTab: true, withLock: (_name, fn) => fn() }
+
+/** Renewed, and the store refused the new pair: it is only in memory, and the store takes writes again. */
+async function onlyInMemory(browser?: Pick<SessionRenewerDeps, 'crossTab' | 'withLock'>) {
+  const store = { full: true }
+  const p = phone(async () => {
+    if (store.full) throw new Error('full')
+  }, browser)
+  const first = p.renew()
+  await settle()
+  p.asked[0]?.headers()
+  p.asked[0]?.body(pair(2))
+  expect((await first).status).toBe('renewed')
+  expect(p.stored.refresh).toBe('csr_1')
+  store.full = false
+  return p
+}
+
+describe('a pair that is only in memory, at the next refresh', () => {
+  it.each([
+    ['signed out', null],
+    ['stored another session', 'csr_other'],
+  ])('another tab %s: it is not written over that, with a hub that does not answer', async (_name, refresh) => {
+    const { stored, asked, renew } = await onlyInMemory(BROWSER)
+    stored.refresh = refresh
+    void renew()
+    await settle()
+    expect(asked).toHaveLength(2)
+    expect(stored).toEqual({ token: 'access-1', refresh })
+  })
+
+  it('the person signs out while the store is read for it: it is not stored, and nothing is sent', async () => {
+    const { stored, asked, reads, renewer, renew } = await onlyInMemory()
+    let read: () => void = () => undefined
+    const slow = new Promise<void>((resolve) => (read = resolve))
+    reads.next = async () => {
+      await slow
+      return stored.refresh
+    }
+    const next = renew()
+    await settle()
+    await renewer.forget('a')
+    stored.refresh = null
+    read()
+    expect((await next).status).toBe('superseded')
+    expect(stored).toEqual({ token: 'access-1', refresh: null })
+    expect(asked).toHaveLength(1)
+  })
+})
 
 describe('a refresh answered after its limit', () => {
   it('headers at 19 s, body at 21 s: the caller is let go at 20 s, and the new pair is stored', async () => {
@@ -217,6 +268,18 @@ describe('a refresh answered after its limit', () => {
     p.asked[1]?.body(pair(3))
     expect((await next).status).toBe('renewed')
     expect(p.stored.refresh).toBe('csr_3')
+  })
+
+  it('in a browser, where another tab signed out meanwhile: it is not stored', async () => {
+    const { stored, asked, renew } = phone(undefined, BROWSER)
+    void renew()
+    await vi.advanceTimersByTimeAsync(20 * SEC)
+    stored.refresh = null
+    asked[0]?.headers()
+    asked[0]?.body(pair(2))
+    await settle()
+    expect(stored).toEqual({ token: 'access-1', refresh: null })
+    expect(JSON.stringify(lines)).toContain('dropped')
   })
 
   it('a process that was asleep over the limit hears the answer that came meanwhile before it gives up', async () => {

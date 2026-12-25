@@ -192,6 +192,82 @@ describe('a renewal and its retry key', () => {
     expect(world.sent[1]).toEqual(world.sent[0])
   })
 
+  describe('a stored key that never becomes readable', () => {
+    const clock = { now: 0 }
+    const minute = (n = 1): void => void (clock.now += n * 60_000)
+    /** A key is in the slot, its answer was lost, and from now on no read of the slot succeeds. */
+    const blocked = async () => {
+      const p = await signedIn()
+      await p.start().renew()
+      clock.now = Date.now()
+      vi.spyOn(Date, 'now').mockImplementation(() => clock.now)
+      native.refuse = (what) => what === `?${SLOT}`
+      return { ...p, slot: p.keychain.get(SLOT) }
+    }
+
+    it('five starts a minute apart: the fifth sends the token without a key, and the slot is left alone', async () => {
+      const { keychain, world, start, slot } = await blocked()
+      for (let i = 0; i < 4; i++) {
+        expect((await start().renew()).status).toBe('failed')
+        minute()
+      }
+      expect(world.sent).toHaveLength(1)
+      await start().renew()
+      expect(world.sent.slice(1)).toEqual([{ refreshToken: 'csr_1' }])
+      expect(keychain.get(SLOT)).toBe(slot)
+      const said = JSON.stringify(lines)
+      expect(said).toContain('goes without it')
+      expect(said).not.toContain('csr_1')
+      expect(said).not.toContain(world.sent[0]?.retryKey)
+    })
+
+    it('many reads within a minute count as one', async () => {
+      const { world, start } = await blocked()
+      const { renew } = start()
+      for (let i = 0; i < 12; i++) expect((await renew()).status).toBe('failed')
+      expect(world.sent).toHaveLength(1)
+    })
+
+    it('a read that succeeds starts the count again', async () => {
+      const { world, start } = await blocked()
+      const fail = async (): Promise<void> => {
+        expect((await start().renew()).status).toBe('failed')
+        minute()
+      }
+      for (let i = 0; i < 4; i++) await fail()
+      native.refuse = () => false
+      await start().renew()
+      expect(world.sent[1]).toEqual(world.sent[0])
+      native.refuse = (what) => what === `?${SLOT}`
+      for (let i = 0; i < 4; i++) await fail()
+      expect(world.sent).toHaveLength(2)
+    })
+
+    it('the next token does not wait again, and has a key once the slot can be read', async () => {
+      const { world, start } = await blocked()
+      for (let i = 0; i < 4; i++) {
+        await start().renew()
+        minute()
+      }
+      world.answers = [2, 'lost', 'lost']
+      expect((await start().renew()).status).toBe('renewed')
+      await start().renew()
+      expect(world.sent.slice(1)).toEqual([{ refreshToken: 'csr_1' }, { refreshToken: 'csr_2' }])
+      native.refuse = () => false
+      await start().renew()
+      expect(world.sent[3]).toEqual({ refreshToken: 'csr_2', retryKey: expect.stringMatching(KEY) })
+    })
+
+    it.each(['sign-out', 'removal'])('a %s deletes the count', async (how) => {
+      const { disk, store, start } = await blocked()
+      await start().renew()
+      expect(disk.size).toBe(1)
+      if (how === 'removal') await store.removeServer(HUB)
+      else await store.clearToken(HUB, 'sign-out')
+      expect([...disk.keys()].filter((key) => key !== 'v2.servers')).toEqual([])
+    })
+  })
+
   it('it cannot be read while the app that made it still runs: the same key is sent', async () => {
     const { world, start } = await signedIn()
     const { renew } = start()

@@ -17,11 +17,41 @@ export interface RetryKeyVault {
   getRetryKey(serverId: string): Promise<string | null>
   setRetryKey(serverId: string, value: string): Promise<void>
   clearRetryKey(serverId: string): Promise<void>
+  /** How often the slot could not be read ({@link Misses}); no secret, and kept where a keychain that fails does not matter. */
+  getRetryKeyMisses(serverId: string): Promise<string | null>
+  setRetryKeyMisses(serverId: string, value: string | null): Promise<void>
 }
 
 /** The one place that decides whether a hub is sent the key. Every one is: a hub that does not know it ignores it. */
 export function sendsRetryKey(_serverId: string): boolean {
   return true
+}
+
+/**
+ * A slot that never becomes readable must not end all renewals. After this many failed reads, each at least this long
+ * after the one before, the token is sent without a key, as an app without retry keys sends it.
+ */
+const MISS_LIMIT = 5
+const MISS_APART_MS = 50_000
+
+/** Failed reads in a row. On the disk: an app that is killed between two tries would never reach the limit. */
+interface Misses {
+  readonly count: number
+  /** When the last one was counted. */
+  readonly at: number
+}
+
+function parseMisses(raw: string | null): Misses | null {
+  if (raw === null) return null
+  try {
+    const held: unknown = JSON.parse(raw)
+    if (typeof held !== 'object' || held === null) return null
+    const count: unknown = Reflect.get(held, 'count')
+    const at: unknown = Reflect.get(held, 'at')
+    return typeof count === 'number' && typeof at === 'number' ? { count, at } : null
+  } catch {
+    return null
+  }
 }
 
 const KEY_BYTES = 32
@@ -45,7 +75,7 @@ export type RetryKey =
   | { readonly kind: 'key'; readonly key: string }
   /** It could not be made or stored: the refresh goes without. A key that a restart would forget proves nothing. */
   | { readonly kind: 'none' }
-  /** There may be one already, and another one would make this phone look like the thief: do not refresh now. */
+  /** There may be one already, and going without it could end the session: do not refresh now. Bounded by {@link MISS_LIMIT}. */
   | { readonly kind: 'unreadable' }
 
 export interface RetryKeys {
@@ -62,7 +92,36 @@ const NONE: RetryKey = { kind: 'none' }
 export function createRetryKeys(vault: RetryKeyVault): RetryKeys {
   /** Stored ones, for a keychain that cannot be read for a moment. */
   const inMemory = new Map<string, { readonly refreshToken: string; readonly key: string }>()
+  /** The failed reads of each slot, for a disk that does not take them either. */
+  const misses = new Map<string, Misses>()
   const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err))
+
+  const storeMisses = async (serverId: string, value: Misses | null): Promise<void> => {
+    try {
+      await vault.setRetryKeyMisses(serverId, value === null ? null : JSON.stringify(value))
+    } catch (err) {
+      log.warn('session', 'The failed reads of the retry key could not be noted', { message: messageOf(err) })
+    }
+  }
+
+  /** One more failed read: whether the renewal waits for the key, or goes without. */
+  const missed = async (serverId: string, reason: string, unwanted: () => boolean): Promise<RetryKey> => {
+    const onDisk = await vault.getRetryKeyMisses(serverId).then(parseMisses, () => null)
+    if (unwanted()) return NONE
+    const before = misses.get(serverId) ?? onDisk
+    const now = Date.now()
+    // Either way: a clock that was set back must not stop the count.
+    const counts = before === null || Math.abs(now - before.at) >= MISS_APART_MS
+    const held: Misses = counts ? { count: (before?.count ?? 0) + 1, at: now } : before
+    misses.set(serverId, held)
+    if (counts) await storeMisses(serverId, held)
+    if (held.count < MISS_LIMIT) {
+      log.warn('session', 'The retry key cannot be read: the renewal waits', { message: reason, failedReads: held.count })
+      return { kind: 'unreadable' }
+    }
+    log.warn('session', 'The retry key can still not be read: the renewal goes without it', { message: reason, failedReads: held.count })
+    return NONE
+  }
 
   return {
     async keyFor(serverId, refreshToken, unwanted) {
@@ -72,9 +131,10 @@ export function createRetryKeys(vault: RetryKeyVault): RetryKeys {
       try {
         slot = await vault.getRetryKey(serverId)
       } catch (err) {
-        log.warn('session', 'The retry key cannot be read: the renewal waits', { message: messageOf(err) })
-        return { kind: 'unreadable' }
+        return missed(serverId, messageOf(err), unwanted)
       }
+      misses.delete(serverId)
+      await storeMisses(serverId, null)
       if (unwanted()) return NONE
       let key = heldKey(slot, refreshToken)
       if (key === null) {
@@ -97,6 +157,9 @@ export function createRetryKeys(vault: RetryKeyVault): RetryKeys {
         log.warn('session', 'A used retry key could not be deleted', { message: messageOf(err) })
       }
     },
-    forget: (serverId) => void inMemory.delete(serverId),
+    forget: (serverId) => {
+      inMemory.delete(serverId)
+      misses.delete(serverId)
+    },
   }
 }

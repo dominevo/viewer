@@ -82,12 +82,15 @@ export interface SessionRenewerDeps {
 
 /** The vault's slot for retry keys; `null` for one that has none. */
 function retryVaultOf(vault: SessionVault): RetryKeyVault | null {
-  const { getRetryKey, setRetryKey, clearRetryKey } = vault
+  const { getRetryKey, setRetryKey, clearRetryKey, getRetryKeyMisses, setRetryKeyMisses } = vault
   if (getRetryKey === undefined || setRetryKey === undefined || clearRetryKey === undefined) return null
+  if (getRetryKeyMisses === undefined || setRetryKeyMisses === undefined) return null
   return {
     getRetryKey: (serverId) => getRetryKey.call(vault, serverId),
     setRetryKey: (serverId, value) => setRetryKey.call(vault, serverId, value),
     clearRetryKey: (serverId) => clearRetryKey.call(vault, serverId),
+    getRetryKeyMisses: (serverId) => getRetryKeyMisses.call(vault, serverId),
+    setRetryKeyMisses: (serverId, value) => setRetryKeyMisses.call(vault, serverId, value),
   }
 }
 
@@ -213,7 +216,8 @@ export function createSessionRenewer(deps: SessionRenewerDeps): SessionRenewer {
     if (pair === undefined) return true
     const onDisk = await deps.vault.getRefreshToken(serverId)
     if (stale()) return false
-    // In a browser another tab may have stored a session since: not to be written over with this one.
+    // In a browser another tab may have signed out or stored a session since: not to be written over with this one.
+    if (onDisk === null && crossTab()) return false
     if (onDisk !== null && onDisk !== pair.onDisk && onDisk !== pair.renewed.refreshToken) return false
     return keep(serverId, pair.renewed, pair.onDisk, stale)
   }
