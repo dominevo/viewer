@@ -1,7 +1,11 @@
 name: iOS build (Mac mini)
+# scripts/ci/run-mac-ios-build.mjs finds the run it started by the request at the end.
+run-name: "iOS build ${{ inputs.tag || 'main' }} [${{ inputs.request }}]"
 
 # The iOS app built with the iOS 27 SDK on our own Mac (planning#1286): GitHub's
-# hosted `xcode-27` machines are never acquired for this account.
+# hosted `xcode-27` machines are never acquired for this account. A native release
+# starts it (`ios-mac` in native-beta-release.yml) and builds on a hosted machine
+# when this one does not answer or fails before the upload.
 #
 # SECURITY: this repository is public and the runner is a machine at home.
 # - The runner group `ios-build` accepts THIS file at refs/heads/main only.
@@ -23,6 +27,10 @@ on:
         required: false
         type: boolean
         default: true
+      request:
+        description: "Set by the release that starts this build; leave it empty"
+        required: false
+        type: string
 
 permissions:
   contents: read

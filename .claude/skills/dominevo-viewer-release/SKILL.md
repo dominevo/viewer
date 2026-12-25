@@ -136,15 +136,20 @@ literal on purpose — it is the OTA compatibility pin.
   bundle), syncs the lockfile, commits, pushes and pushes tag
   `beta-<version>`. Nothing is built locally; on failure `app.config.ts` is
   restored from `.backup`.
-  - The tag starts `.github/workflows/native-beta-release.yml`, on GitHub-hosted
-    runners with NO EAS Build (planning#1203). Job `android` (ubuntu: `expo
+  - The tag starts `.github/workflows/native-beta-release.yml`, with NO EAS
+    Build (planning#1203). Job `android` (ubuntu: `expo
     prebuild -p android`, JDK 17, `./gradlew :app:assembleRelease`, signed by
     `plugins/withAndroidReleaseSigning.js` from the keystore secrets, uploads
-    `dominevo-beta.apk`), job `ios` (macos-15, Xcode 26: `expo prebuild -p ios`,
+    `dominevo-beta.apk`). iOS is built on our own Mac with the iOS 27 SDK
+    (planning#1286): job `ios-mac` starts `ios-build.yml` for the tag and waits.
+    When no Mac takes it in 15 minutes, or it fails before the upload, job `ios`
+    builds on a hosted machine (macos-26, Xcode 26). When the upload may have
+    started, `ios-mac` is red and nothing else builds: look in App Store Connect
+    first, a build number is accepted once. Both builds do the same: `expo prebuild -p ios`,
     `pod install`, `xcodebuild archive` + `-exportArchive` with automatic
     signing through the App Store Connect API key, `xcrun altool --upload-app`
     to TestFlight; the app and both push-kit extensions, service and content,
-    are signed automatically), then job `release` creates ONE GitHub release
+    are signed automatically). Then job `release` creates ONE GitHub release
     `beta-<version>` with `dominevo-beta.apk` and notes from
     `scripts/lib/release-notes.js`: install text, the `en` what's-new lines and
     the TestFlight build line. If iOS fails the release still publishes the APK
@@ -166,7 +171,7 @@ literal on purpose — it is the OTA compatibility pin.
   - Prove iOS signing before a real tag: `gh workflow run native-beta-release.yml
     -f tag=beta-<existing version>` is a DRY RUN by default (iOS archive + export
     only; no Android, TestFlight, release or server dispatch). A real re-run
-    needs `-f dry_run=false`.
+    needs `-f dry_run=false`. Add `-f ios_builder=hosted` to leave the Mac out.
   - The workflow refuses a tag that differs from `package.json`. Re-run by hand:
     `gh workflow run native-beta-release.yml -f tag=beta-<version> -f dry_run=false` (the tag must
     exist); an existing release gets the APK replaced (`--clobber`).

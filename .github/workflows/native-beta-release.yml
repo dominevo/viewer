@@ -1,10 +1,11 @@
 name: Native beta release
 
 # A `beta-<version>` tag (pushed by `npm run release:native:*`) builds Android and
-# iOS on GitHub-hosted runners, with no EAS Build (planning#1203): the APK on
-# ubuntu (expo prebuild + gradle), the iOS app on macOS (expo prebuild + xcodebuild
-# with automatic signing through an App Store Connect API key, uploaded to
-# TestFlight). ONE GitHub release is created after both.
+# iOS with no EAS Build (planning#1203): the APK on ubuntu (expo prebuild + gradle),
+# the iOS app on our own Mac (ios-build.yml, started by the job `ios-mac`,
+# planning#1286), or on a hosted macOS machine (job `ios`) when the Mac does not
+# answer or fails before its upload. Both sign automatically through an App Store
+# Connect API key and upload to TestFlight. ONE GitHub release is created after both.
 #
 # Secrets (names only; the operator steps are in
 # .claude/skills/dominevo-viewer-release/SKILL.md):
@@ -30,6 +31,12 @@ on:
         required: false
         type: boolean
         default: true
+      ios_builder:
+        description: "mac = our own Mac, with the hosted machine behind it; hosted = the hosted machine only"
+        required: false
+        type: choice
+        options: [mac, hosted]
+        default: mac
 
 permissions:
   contents: write
@@ -150,7 +157,41 @@ jobs:
           path: dominevo-beta.apk
           if-no-files-found: error
 
+  ios-mac:
+    # Red = the upload may have started on the Mac: then nothing else builds this
+    # number, because Apple refuses a second upload of it.
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.ios_builder == 'hosted') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: write
+    outputs:
+      result: ${{ steps.build.outputs.result }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Build on the Mac and wait for it
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: |
+          TAG="$INPUT_TAG"
+          if [ -z "$TAG" ] && [ "$REF_TYPE" = "tag" ]; then TAG="$REF_NAME"; fi
+          if [ -z "$TAG" ]; then TAG="beta-$(node -p "require('./package.json').version")"; fi
+          export TAG
+          node scripts/ci/run-mac-ios-build.mjs
+
   ios:
+    # The machine behind the Mac: it runs only when the Mac certainly uploaded nothing.
+    needs: [ios-mac]
+    if: ${{ !cancelled() && (needs.ios-mac.outputs.result == 'fallback' || needs.ios-mac.result == 'skipped') }}
     # macos-26: its newest Xcode is 26.6; macos-15 stops at 26.3, whose Swift
     # cannot build the ExpoModulesJSI xcframework phase of the Expo SDK 58 pods.
     # The `xcode-27` image (iOS 27 SDK, required by the store from April 2027,
@@ -320,8 +361,8 @@ jobs:
   testflight:
     # An accepted upload is not an accepted build: Apple refuses some only while it processes them
     # (planning#1497). Red means testers do not get the build, and the server is not asked to pin it.
-    needs: [ios]
-    if: ${{ needs.ios.result == 'success' && !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+    needs: [ios-mac, ios]
+    if: ${{ !cancelled() && (needs.ios-mac.outputs.result == 'done' || needs.ios.result == 'success') && !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
@@ -340,7 +381,7 @@ jobs:
 
   release:
     # Android is the asset: publish whenever it succeeded, and say so when iOS did not.
-    needs: [android, ios]
+    needs: [android, ios-mac, ios]
     if: ${{ always() && needs.android.result == 'success' }}
     runs-on: ubuntu-latest
     env:
@@ -359,7 +400,7 @@ jobs:
       - name: Release notes
         env:
           VERSION: ${{ needs.android.outputs.version }}
-          IOS_STATUS: ${{ needs.ios.result }}
+          IOS_STATUS: ${{ needs.ios-mac.outputs.result == 'done' && 'success' || needs.ios-mac.result == 'failure' && 'failure' || needs.ios.result }}
         run: |
           BUILD_NUMBER=$(node -p "require('./public/native-release.json').buildNumber")
           node scripts/lib/release-notes.js "$VERSION" --build-number "$BUILD_NUMBER" --ios-status "$IOS_STATUS" > release-notes.md
@@ -378,9 +419,11 @@ jobs:
 
   pin:
     # The pinned bundle carries `native-release.json`, which offers this build to every phone, so it goes to the server
-    # only once TestFlight has the iPhone build too (planning#1545). When the ios job found no runner, `gh run rerun
-    # <run> --failed` builds it again and this job then runs.
+    # only once TestFlight has the iPhone build too (planning#1545). When the hosted ios job found no runner, `gh run
+    # rerun <run> --failed` builds it again and this job then runs. The condition is spelled out: a skipped job
+    # anywhere before this one (`ios`, when the Mac built the app) would skip it too.
     needs: [android, release, testflight]
+    if: ${{ !cancelled() && needs.android.result == 'success' && needs.release.result == 'success' && needs.testflight.result == 'success' }}
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
