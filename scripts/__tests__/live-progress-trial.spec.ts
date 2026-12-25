@@ -1,15 +1,17 @@
+import { spawnSync } from 'node:child_process'
 import { constants, createDecipheriv, createPrivateKey, generateKeyPairSync, privateDecrypt } from 'node:crypto'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 // @ts-expect-error untyped ops helper
-import { MAX_PAYLOAD_BYTES, activityIdOf, buildPush, documentOf, payloadBytes, readOptions, run } from '../../modules/push-kit/scripts/live-progress-trial.mjs'
+import { MAX_PAYLOAD_BYTES, activityIdOf, buildPush, documentOf, failureText, payloadBytes, readOptions, run } from '../../modules/push-kit/scripts/live-progress-trial.mjs'
 
 const pair = generateKeyPairSync('rsa', { modulusLength: 2048 })
 const jwk = JSON.stringify(pair.publicKey.export({ format: 'jwk' }))
 const CREDENTIAL = 'rdc_a-secret-of-the-test'
 const config = { relayBaseUrl: 'https://relay.example', credential: CREDENTIAL, publicKeyJwk: jwk, keyFingerprint: 'f'.repeat(43) }
+const SCRIPT = path.join(__dirname, '../../modules/push-kit/scripts/live-progress-trial.mjs')
 const NOW = 1_798_000_000_000
 
 function open(sealed: string): unknown {
@@ -45,8 +47,15 @@ describe('live progress test sender', () => {
   })
 
   it('stays under the 4 KB of ActivityKit with three long rows, a poster and a design key', () => {
-    const o = options(['--kind', 'list', '--title', 'Dishwasher of the upstairs kitchen, by the window', '--poster', `artifact:art_${'x'.repeat(28)}`])
+    const title = 'Dishwasher of the upstairs kitchen, by the window'
+    const image = `artifact:art_${'x'.repeat(28)}`
+    const design = `design:${'d'.repeat(43)}`
+    const o = options(['--kind', 'list', '--title', title, '--poster', image, '--design', design])
     const push = buildPush('start', config, o, NOW)
+    expect(open(push.payload.aps['content-state'].e)).toMatchObject({
+      design: { v: 1, key: design },
+      items: [{ title, image }, { title }, { title }],
+    })
     expect(payloadBytes(push)).toBeLessThanOrEqual(MAX_PAYLOAD_BYTES - 300)
   })
 
@@ -78,5 +87,36 @@ describe('live progress test sender', () => {
   it('refuses a private file others can read, and an update before any start', async () => {
     await expect(run([privateFile(0o644), 'start'])).rejects.toThrow(/chmod 600/)
     await expect(run([privateFile(), 'update'])).rejects.toThrow(/run start first/)
+  })
+
+  /** The command as the operator runs it: what reaches the terminal, and nothing sent (every case stops before a request). */
+  const terminal = (text: string, ...args: string[]) => {
+    const file = privateFile()
+    writeFileSync(file, text)
+    const { stdout, stderr, status } = spawnSync(process.execPath, [SCRIPT, file, 'start', ...args], { encoding: 'utf8' })
+    return { status, text: `${stdout}${stderr}` }
+  }
+
+  it('never prints a credential with a newline in it', () => {
+    const answer = terminal(JSON.stringify({ ...config, relayBaseUrl: 'https://127.0.0.1:1', credential: `${CREDENTIAL}\nmore` }))
+    expect(answer.text).not.toContain('secret-of')
+    expect(answer).toEqual({ status: 1, text: 'the credential in the private file has not the form rdc_... (one line, no spaces)\n' })
+  })
+
+  it('never prints the start of a credential without quotes', () => {
+    const answer = terminal(`{"credential": ${CREDENTIAL}, "relayBaseUrl": "https://127.0.0.1:1"}`)
+    expect(answer.text).not.toContain('rdc_')
+    expect(answer).toEqual({ status: 1, text: 'the private file is not valid JSON\n' })
+  })
+
+  it('says a fixed text for an error it does not know, a refused option or a broken key', () => {
+    expect(failureText(new Error(`header ${CREDENTIAL}`))).toBe('the command failed for an unexpected reason')
+    expect(terminal(JSON.stringify(config), `--${CREDENTIAL}`).text).not.toContain(CREDENTIAL)
+    expect(terminal(JSON.stringify({ ...config, publicKeyJwk: '{"kty":"RSA"}' })).text).toBe('the publicKeyJwk in the private file is not a public key\n')
+  })
+
+  it('says the relay did not answer without repeating what was asked', async () => {
+    const fetch = vi.fn().mockRejectedValue(new Error(`Bearer ${CREDENTIAL}`))
+    await expect(run([privateFile(), 'start'], { fetch, now: NOW })).rejects.toThrow(/^the relay could not be reached$/)
   })
 })

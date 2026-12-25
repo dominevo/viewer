@@ -97,7 +97,7 @@ final class LiveLookTests: XCTestCase {
 
   func testHiddenNamesKeepOnlyTheTimes() {
     let item = LiveItem(
-      id: "d7", title: "Lavatrice", subtitle: "Centrifuga", icon: "washing-machine", startedAt: start, endsAt: end, note: "Bagno",
+      id: "d7", title: "Lavatrice", subtitle: "Centrifuga", icon: "washing-machine", startedAt: start, endsAt: end, note: "Kitchen",
       imageId: "art_1")
     for (stale, state) in [(false, LiveState.running), (true, .running), (false, .done), (false, .paused), (false, .failed)] {
       let shown = LiveItem(
@@ -105,12 +105,20 @@ final class LiveLookTests: XCTestCase {
         note: item.note, imageId: item.imageId)
       let look = look(shown, stale: stale, hide: true)
       let words = "\(look)"
-      for secret in ["Lavatrice", "Centrifuga", "Bagno", "washing-machine", "art_1"] {
+      for secret in ["Lavatrice", "Centrifuga", "Kitchen", "washing-machine", "art_1"] {
         XCTAssertFalse(words.contains(secret), "\(state) shows \(secret)")
       }
     }
     XCTAssertEqual(look(item, hide: true).title, "Qualcosa è in funzione")
     XCTAssertEqual(look(item, hide: true).figure, .countdown(from: start, to: end))
+  }
+
+  func testAHiddenRunThatFailedIsNotCalledRunning() {
+    let failed = washer(state: .failed, start: start, end: end)
+    XCTAssertEqual(look(failed, hide: true).title, "Qualcosa si è fermato")
+    XCTAssertEqual(look(failed, hide: true).subtitle, "Interruzione per errore")
+    XCTAssertEqual(look(failed, hide: true, language: "en").title, "Something stopped")
+    XCTAssertEqual(look(failed).title, "Lavatrice")
   }
 
   func testTheCompactIslandSaysTheEndTimeWhileMoreThanAnHourIsLeft() {
@@ -123,7 +131,7 @@ final class LiveLookTests: XCTestCase {
   func testEveryWordExistsInBothLanguages() {
     for key in [
       "started", "runningSince", "ends", "endsShort", "since", "elapsed", "complete", "waiting", "due", "noNews", "finished", "took",
-      "failed", "paused", "queued", "more", "hiddenRunning", "hiddenDone", "openApp", "unreadable",
+      "failed", "paused", "queued", "more", "hiddenRunning", "hiddenDone", "hiddenFailed", "openApp", "unreadable",
     ] {
       for language in ["en", "it"] {
         XCTAssertNotNil(NativeStrings.tables[language]?["live.\(key)"], "\(language) \(key)")

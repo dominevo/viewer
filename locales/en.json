@@ -6765,6 +6765,7 @@
       "more": "+{{count}} more",
       "hiddenRunning": "Something is running",
       "hiddenDone": "Something finished",
+      "hiddenFailed": "Something stopped",
       "openApp": "Open the app to see it",
       "unreadable": "Something is running at home"
     }

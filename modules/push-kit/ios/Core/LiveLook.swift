@@ -61,7 +61,7 @@ public struct LiveLook: Equatable {
     let words = LiveWords(timeZone: timeZone, languages: preferredLanguages)
     let hidden = document.hideNames
     let finished = item.state == .done || item.state == .failed
-    let title = hidden ? words.text(item.state == .done ? "hiddenDone" : "hiddenRunning") : item.title
+    let title = hidden ? words.text(hiddenTitleKey(item.state)) : item.title
     let shortTitle = title
     let icon = hidden ? "house" : item.icon
     let subtitle = hidden ? nil : item.subtitle
@@ -129,6 +129,14 @@ public struct LiveLook: Equatable {
     return look(
       subtitle: words.text("runningSince", ["time": since]), shortSubtitle: words.text("since", ["time": since]),
       figure: .elapsed(since: start), caption: words.text("elapsed"), rowCaption: words.text("elapsed"))
+  }
+
+  private static func hiddenTitleKey(_ state: LiveState) -> String {
+    switch state {
+    case .done: return "hiddenDone"
+    case .failed: return "hiddenFailed"
+    default: return "hiddenRunning"
+    }
   }
 
   /// A card that cannot be opened, where there is room for one row: something runs, open the app.

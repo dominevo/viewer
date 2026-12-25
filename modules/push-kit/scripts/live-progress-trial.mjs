@@ -12,7 +12,7 @@
  *
  * Options: --kind time|elapsed|fraction|list  --title <text>  --started <minutes ago>  --ends <minutes from now>
  *          --fraction <0..1>  --stale <minutes from now>  --priority 5|10  --poster artifact:<id>  --hide-names
- *          --keep <minutes the finished card stays>  --dry-run (print sizes, send nothing)
+ *          --keep <minutes the finished card stays>  --design <key> (reserved: today's app ignores it)  --dry-run (print sizes, send nothing)
  */
 import { Buffer } from 'node:buffer'
 import { constants, createCipheriv, createHash, createPublicKey, publicEncrypt, randomBytes } from 'node:crypto'
@@ -25,6 +25,26 @@ export const ATTRIBUTES_TYPE = 'DominevoLiveAttributes'
 export const MAX_PAYLOAD_BYTES = 4096
 export const KINDS = ['time', 'elapsed', 'fraction', 'list']
 const MINUTE = 60_000
+/** As the relay makes one; a line break or a space in it would end up in an error text of `fetch`. */
+const CREDENTIAL = /^rdc_[A-Za-z0-9_-]+$/
+const USAGE = 'usage: live-progress-trial.mjs <private.json> <start|update|end> [options, see the top of the file]'
+
+/** An error whose text is written here, word for word: the only kind that is printed. */
+class TrialError extends Error {}
+
+/** What may reach the terminal. A library's own message can quote the credential (JSON.parse and fetch both do). */
+export function failureText(error) {
+  return error instanceof TrialError ? error.message : 'the command failed for an unexpected reason'
+}
+
+/** Runs `step`; whatever it throws becomes `text`. The cause is dropped on purpose. */
+function saying(text, step) {
+  try {
+    return step()
+  } catch {
+    throw new TrialError(text)
+  }
+}
 
 /** The hub's envelope: `base64(JSON{k,i,p,t})`, AES-256-GCM under a key wrapped with RSA-OAEP (SHA-256). */
 export function sealFor(publicKeyJwk, value) {
@@ -53,14 +73,14 @@ function rows(options, now) {
   const picture = options.poster === undefined ? {} : { image: options.poster }
   const base = { tone: 'primary', state: 'running', startedAt }
   const endsAt = now + options.ends * MINUTE
-  const time = { ...base, id: 't1', title: options.title, subtitle: 'Cotton 40', icon: 'washing-machine', endsAt, endsAtSource: 'device', ...picture }
-  const elapsed = { ...base, id: 't2', title: 'Dryer', icon: 'wind', note: 'It does not say when it ends.' }
-  const fraction = { ...base, id: 't3', title: 'Mower', subtitle: 'Mowing', icon: 'tractor', fraction: options.fraction }
+  const time = { ...base, id: 't1', title: options.title ?? 'Washing machine', subtitle: 'Cotton 40', icon: 'washing-machine', endsAt, endsAtSource: 'device', ...picture }
+  const elapsed = { ...base, id: 't2', title: options.title ?? 'Dryer', icon: 'wind', note: 'It does not say when it ends.' }
+  const fraction = { ...base, id: 't3', title: options.title ?? 'Mower', subtitle: 'Mowing', icon: 'tractor', fraction: options.fraction }
   switch (options.kind) {
     case 'elapsed':
-      return [{ ...elapsed, title: options.title, ...picture }]
+      return [{ ...elapsed, ...picture }]
     case 'fraction':
-      return [{ ...fraction, title: options.title, ...picture }]
+      return [{ ...fraction, ...picture }]
     case 'list':
       return [time, fraction, elapsed]
     default:
@@ -76,6 +96,7 @@ export function documentOf(event, options, now) {
     at: now,
     more: 0,
     ...(options.hideNames ? { hideNames: true } : {}),
+    ...(options.design === undefined ? {} : { design: { v: 1, key: options.design } }),
     items: event === 'end' ? items.map((item) => ({ ...item, state: 'done', endsAt: now, note: '0.8 kWh' })) : items,
   }
 }
@@ -113,49 +134,55 @@ export function payloadBytes(push) {
 }
 
 export function readConfig(path) {
-  const mode = statSync(path).mode & 0o777
-  if ((mode & 0o077) !== 0) throw new Error(`the private file is readable by others (${mode.toString(8)}): run chmod 600 on it`)
-  const raw = JSON.parse(readFileSync(path, 'utf8'))
+  const mode = saying('the private file cannot be read', () => statSync(path).mode & 0o777)
+  if ((mode & 0o077) !== 0) throw new TrialError(`the private file is readable by others (${mode.toString(8)}): run chmod 600 on it`)
+  const text = saying('the private file cannot be read', () => readFileSync(path, 'utf8'))
+  const raw = saying('the private file is not valid JSON', () => JSON.parse(text))
+  if (typeof raw !== 'object' || raw === null) throw new TrialError('the private file is not a JSON object')
   for (const key of ['relayBaseUrl', 'credential', 'publicKeyJwk', 'keyFingerprint']) {
-    if (typeof raw[key] !== 'string' && !(key === 'publicKeyJwk' && typeof raw[key] === 'object')) throw new Error(`the private file has no ${key}`)
+    if (typeof raw[key] !== 'string' && !(key === 'publicKeyJwk' && typeof raw[key] === 'object')) throw new TrialError(`the private file has no ${key}`)
   }
-  if (!raw.relayBaseUrl.startsWith('https://')) throw new Error('relayBaseUrl must be https')
+  if (!CREDENTIAL.test(raw.credential)) throw new TrialError('the credential in the private file has not the form rdc_... (one line, no spaces)')
+  if (!raw.relayBaseUrl.startsWith('https://') || !URL.canParse(raw.relayBaseUrl)) throw new TrialError('relayBaseUrl must be an https address')
   // Pasted from the log it may be an object instead of text.
-  return { ...raw, publicKeyJwk: typeof raw.publicKeyJwk === 'string' ? raw.publicKeyJwk : JSON.stringify(raw.publicKeyJwk) }
+  const publicKeyJwk = typeof raw.publicKeyJwk === 'string' ? raw.publicKeyJwk : JSON.stringify(raw.publicKeyJwk)
+  saying('the publicKeyJwk in the private file is not a public key', () => createPublicKey({ key: JSON.parse(publicKeyJwk), format: 'jwk' }))
+  return { ...raw, publicKeyJwk }
 }
 
 function number(value, fallback, name) {
   if (value === undefined) return fallback
   const parsed = Number(value)
-  if (!Number.isFinite(parsed)) throw new Error(`--${name} is not a number`)
+  if (!Number.isFinite(parsed)) throw new TrialError(`--${name} is not a number`)
   return parsed
 }
 
 export function readOptions(argv) {
-  const { values, positionals } = parseArgs({
+  const { values, positionals } = saying(USAGE, () => parseArgs({
     args: argv,
     allowPositionals: true,
     options: {
       kind: { type: 'string' }, title: { type: 'string' }, started: { type: 'string' }, ends: { type: 'string' },
       fraction: { type: 'string' }, stale: { type: 'string' }, priority: { type: 'string' }, poster: { type: 'string' },
-      keep: { type: 'string' }, 'hide-names': { type: 'boolean' }, 'dry-run': { type: 'boolean' },
+      keep: { type: 'string' }, design: { type: 'string' }, 'hide-names': { type: 'boolean' }, 'dry-run': { type: 'boolean' },
     },
-  })
+  }))
   const [path, event] = positionals
   if (path === undefined || !['start', 'update', 'end'].includes(event)) {
-    throw new Error('usage: live-progress-trial.mjs <private.json> <start|update|end> [options]')
+    throw new TrialError(USAGE)
   }
   const kind = values.kind ?? 'time'
-  if (!KINDS.includes(kind)) throw new Error(`--kind is one of ${KINDS.join(', ')}`)
+  if (!KINDS.includes(kind)) throw new TrialError(`--kind is one of ${KINDS.join(', ')}`)
   const priority = number(values.priority, event === 'update' ? 5 : 10, 'priority')
-  if (priority !== 5 && priority !== 10) throw new Error('--priority is 5 or 10')
+  if (priority !== 5 && priority !== 10) throw new TrialError('--priority is 5 or 10')
   const ends = number(values.ends, 42, 'ends')
   return {
     path,
     event,
     options: {
       kind, priority, ends,
-      title: values.title ?? 'Washing machine',
+      title: values.title,
+      design: values.design,
       started: number(values.started, 5, 'started'),
       fraction: number(values.fraction, 0.4, 'fraction'),
       stale: number(values.stale, ends + 2, 'stale'),
@@ -182,20 +209,22 @@ export async function run(argv, { fetch: send = fetch, now = Date.now() } = {}) 
   const config = readConfig(path)
   const stateFile = `${path}.state.json`
   const { activityId } = readState(stateFile)
-  if (event !== 'start' && activityId === undefined) throw new Error('no activity was started from this file: run start first')
+  if (event !== 'start' && activityId === undefined) throw new TrialError('no activity was started from this file: run start first')
   const push = buildPush(event, config, options, now, activityId)
   const bytes = payloadBytes(push)
-  if (bytes > MAX_PAYLOAD_BYTES) throw new Error(`the payload is ${bytes} bytes, more than ${MAX_PAYLOAD_BYTES}`)
+  if (bytes > MAX_PAYLOAD_BYTES) throw new TrialError(`the payload is ${bytes} bytes, more than ${MAX_PAYLOAD_BYTES}`)
   if (options.dryRun) return { event, bytes, sent: false }
   const response = await send(`${config.relayBaseUrl.replace(/\/+$/, '')}/api/v1/relay/push`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${config.credential}` },
     body: JSON.stringify(push),
+  }).catch(() => {
+    throw new TrialError('the relay could not be reached')
   })
   const body = await response.json().catch(() => ({}))
   const ok = response.status >= 200 && response.status < 300
   if (ok && event === 'start') {
-    if (typeof body.activityId !== 'string') throw new Error('the relay named no activity: is it the version with Live Activities?')
+    if (typeof body.activityId !== 'string') throw new TrialError('the relay named no activity: is it the version with Live Activities?')
     writeFileSync(stateFile, JSON.stringify({ activityId: body.activityId, startedAt: now }))
   }
   return {
@@ -217,7 +246,7 @@ if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.a
     process.stdout.write(`${JSON.stringify(answer)}\n`)
     if (answer.sent !== true && answer.http !== undefined) process.exitCode = 1
   } catch (error) {
-    process.stderr.write(`${error instanceof Error ? error.message : 'failed'}\n`)
+    process.stderr.write(`${failureText(error)}\n`)
     process.exitCode = 1
   }
 }

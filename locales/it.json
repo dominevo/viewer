@@ -6765,6 +6765,7 @@
       "more": "+{{count}} altri",
       "hiddenRunning": "Qualcosa è in funzione",
       "hiddenDone": "Qualcosa ha finito",
+      "hiddenFailed": "Qualcosa si è fermato",
       "openApp": "Apri l'app per vedere",
       "unreadable": "Qualcosa è in funzione a casa"
     }

@@ -29,7 +29,7 @@ private let done = LiveItem(
   id: "1", title: "Lavatrice", icon: "washing-machine", state: .done, startedAt: ago(100), endsAt: ago(10), note: "0,8 kWh")
 private let overdue = LiveItem(id: "1", title: "Lavatrice", icon: "washing-machine", startedAt: ago(95), endsAt: ago(5))
 private let long = LiveItem(
-  id: "4", title: "Lavastoviglie della cucina al piano di sopra", subtitle: "Programma intensivo con asciugatura extra",
+  id: "4", title: "Lavastoviglie grande accanto alla finestra", subtitle: "Programma intensivo con asciugatura extra",
   icon: "washing-machine", startedAt: ago(20), endsAt: ahead(100), endIsEstimate: true)
 
 private struct Case {

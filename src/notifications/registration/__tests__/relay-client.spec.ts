@@ -373,3 +373,37 @@ describe('relay client: the widget token (planning#1443)', () => {
     expect(t.hashes.assert[0]).toEqual(['KEY-ID+/=', b64Sha(canonical)])
   })
 })
+
+/** Native code signs with the same App Attest key (Live Activity tokens): the relay refuses the assertion that comes second. */
+describe('relay client: an assertion that lost the race', () => {
+  const DEVICE = { relayDeviceId: REGISTERED.relayDeviceId, appAttestKeyId: 'KEY-ID+/=' }
+  const issued = (challenge: string) => ({ status: 200, body: { challenge } })
+  const lost = { status: 401, body: { statusCode: 401, message: 'assertion refused', error: 'Unauthorized' } }
+
+  it('signs a new challenge and sends the token again', async () => {
+    const t = setup([issued(CHALLENGE), lost, issued('B'.repeat(43)), { status: 200, body: {} }])
+    expect(await t.client.setVoipToken({ ...DEVICE, voipToken: 'cd34' })).toEqual({ ok: true, value: undefined })
+    expect(t.calls.map((call) => call.init.headers['x-relay-challenge'])).toEqual([undefined, CHALLENGE, undefined, 'B'.repeat(43)])
+    expect(t.calls[3]?.init.body).toBe(t.calls[1]?.init.body)
+    expect(t.hashes.assert).toHaveLength(2)
+  })
+
+  it('does the same for a revoke', async () => {
+    const t = setup([issued(CHALLENGE), lost, issued(CHALLENGE), { status: 200, body: {} }])
+    expect(await t.client.revokeByAssertion(DEVICE)).toEqual({ ok: true, value: undefined })
+  })
+
+  it('tries once more, not forever', async () => {
+    const t = setup([issued(CHALLENGE), lost, issued(CHALLENGE), lost, issued(CHALLENGE), { status: 200 }])
+    expect(await t.client.updateToken({ ...DEVICE, apnsToken: 'ab12' })).toEqual({ ok: false, reason: 'unauthorized' })
+    expect(t.calls).toHaveLength(4)
+  })
+
+  it('does not repeat any other refusal', async () => {
+    for (const reply of [{ status: 401, body: { message: 'invalid or expired challenge' } }, { status: 401 }, { status: 403, body: { message: 'assertion refused' } }]) {
+      const t = setup([issued(CHALLENGE), reply])
+      expect(await t.client.updateToken({ ...DEVICE, apnsToken: 'ab12' })).toEqual({ ok: false, reason: 'unauthorized' })
+      expect(t.calls).toHaveLength(2)
+    }
+  })
+})
