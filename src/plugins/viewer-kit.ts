@@ -393,6 +393,7 @@ export { useKitKeepKeys, type KitKeptKeys } from './kit-keep-keys.js'
 export { KIT_KEEPABLE_KEYS, type KitKeepableKey } from './kit-keep-keys-model.js'
 
 // Host API 29: the notification rules of the apps, as a page, a form and the calls behind them (planning#1504).
+// Host API 30: what the hub knows of a rule's destinations (`knownTargets`), and a last parameter for it in `RuleTargetsText`.
 export { AppRulesPage, type AppRulesPageProps } from './kit-rules-page.js'
 export { RuleForm, type RuleFormProps, type RuleFormWords, type RuleFieldHint, type RuleDraft } from './kit-rule-form.js'
 export { useAppRules, useRuleTargetsText, type AppRules, type AppRulesOptions, type AppRulesState, type AppRulesData, type SaveAppRule, type TestAppRule, type RuleTargetsText } from './kit-app-rules.js'
@@ -400,6 +401,7 @@ export {
   changeOutcome,
   type AppRule,
   type AppRuleKind,
+  type AppRuleKnownTarget,
   type AppRuleSourceView,
   type AppRuleStatus,
   type AppRuleTargetOption,

@@ -1,8 +1,8 @@
-# Plugin host API (version 29)
+# Plugin host API (version 30)
 
 The contract between the viewer shell and an addon that ships a React Native app (planning#908).
 A change here that is not backwards compatible raises `HOST_API` (`src/plugins/host-registry.ts`).
-Versions 2 to 19 and 21 to 29 are additive over 1, and 20 renames one field (see its section): the host accepts bundles declaring `hostApi` 1 to 29 and refuses 30 with
+Versions 2 to 19 and 21 to 30 are additive over 1, and 20 renames one field (see its section): the host accepts bundles declaring `hostApi` 1 to 30 and refuses 31 with
 the "update the app" screen; a bundle declaring 10 on a host that only knows 9 is refused the same way. An app
 built for 4 keeps loading on a host at 5. API 4 adds kit exports only (below), no module id; API 5 adds the module id `react-native-webview`.
 
@@ -823,6 +823,21 @@ changeOutcome(raw: unknown): RuleOutcome   // for an app that calls `appRules` i
 
 **`RuleForm`** draws the form a kind declares over a draft of its own. `onSave` gets the changed settings only, `onTest` gets every setting. A field this app cannot draw is named and keeps its value. `words` replaces the general titles ("Edit digest"). `fieldHints`, by field key, says what the form's schema cannot: `emptyText` is what nothing chosen means ("All"), and `restsWhile` names the field that decides while it holds something.
 
-**Whose rules.** Nothing is asked until the hub said who is asking: until then `state` is `pending`, or `failed` when that read failed, and `retry` asks it again. For an administrator, scope `'all'` answers everybody's rules, while the destinations offered are the administrator's own. A caller that uses scope `'all'` with `RuleForm` must pass `ownerUserId` (the owner of the rule that is open), or the form offers the wrong person's destinations and shows the chosen ones as no longer available.
+**Whose rules.** Nothing is asked until the hub said who is asking: until then `state` is `pending`, or `failed` when that read failed, and `retry` asks it again. For an administrator, scope `'all'` answers everybody's rules, while the destinations offered are the administrator's own. A caller that uses scope `'all'` with `RuleForm` must pass `ownerUserId` (the owner of the rule that is open), or the form offers the wrong person's destinations.
 
-**Destinations.** What an empty choice means is the hub's answer, in the rule's `targets`; the list and the form say the same. `ids` with none: nothing is sent. `own-devices` (an older hub): the phones and tablets of the rule's owner. For a new rule, with no destination chosen nothing is sent. `useRuleTargetsText` says so and sets `sendsNothing`: draw that as a warning on a rule that is on. A chosen destination that is no longer offered stays chosen and is listed in `goneIds`. `not-shown` means that this person is not told where the rule sends; it is never sent back.
+**Destinations.** What an empty choice means is the hub's answer, in the rule's `targets`; the list and the form say the same. `ids` with none: nothing is sent. `own-devices` (an older hub): the phones and tablets of the rule's owner. For a new rule, with no destination chosen nothing is sent. `useRuleTargetsText` says so and sets `sendsNothing`: draw that as a warning on a rule that is on. A chosen destination that is gone stays chosen and is listed in `goneIds`; what makes one gone is under Host API 30. `not-shown` means that this person is not told where the rule sends; it is never sent back.
+
+## Host API 30
+
+API 30 adds no module id and no new value export: it adds what the hub knows of the destinations a rule already names (planning#1504). The type `AppRuleKnownTarget` is new, `SourceRule` and `AppRule` may carry `knownTargets`, a target option may carry `enabled`, and the function `useRuleTargetsText` returns takes one more, optional parameter.
+
+```
+AppRuleKnownTarget = { id: string; label: string; enabled: boolean }
+useRuleTargetsText(): (targets, options, isMine: boolean, knownTargets?: readonly AppRuleKnownTarget[]) => TargetsText
+```
+
+**What the hub knows.** `knownTargets` is about every id of the rule's `targets`. Present: an id that is missing there and in the options is gone, and one with `enabled: false` receives nothing. Absent (an older hub, or a destination that could not be read or may not be shown): nothing is known, so nothing is claimed. `targetOptions` may be incomplete: an id that is missing there is not gone. An option without `enabled` is neither on nor off.
+
+**The words.** An app that draws its own list passes the rule's `knownTargets`. A destination that is off says so beside its name. `goneIds` holds only the ones the hub says are gone; one without a name is counted as "name not known". `sendsNothing` is also set when `knownTargets` is present and every chosen destination is gone or off. Without the parameter nothing is called gone. `AppRulesPage` and `RuleForm` do all this by themselves, from the rule they are given.
+
+An older host ignores the parameter, and calls every id gone that `options` lacks. An app that relies on the new words declares `hostApi: 30`; one that also runs on an older host passes the parameter anyway.
