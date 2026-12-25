@@ -8,11 +8,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import React from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { DeviceSearchItem, DeviceSearchRequires } from '@dominevo/types'
 
 import { ThemeProvider } from '../../../theme/theme-provider.js'
 import '../../../app/i18n.js'
 import { newDraft, type WidgetDraft } from '../widget-draft.js'
+import type { PreviewContent } from '../preview-content.js'
 import type { SaveResult } from '../widget-save.js'
+import { EMPTY_SEARCH, OUTDOOR, STATION, STATION_ID, OUTDOOR_ID, deviceEnd, stationGauge } from '../fixtures/designer-fixtures.js'
 import { CreateFlow } from '../create/CreateFlow.js'
 import { useUnsavedChangesGuard } from '../../../hooks/unsaved-changes-guard.js'
 
@@ -22,14 +25,30 @@ vi.mock('expo-router', () => ({ useNavigation: () => ({ dispatch: vi.fn() }) }))
 vi.mock('expo-router/react-navigation', () => ({ usePreventRemove: () => undefined }))
 const confirm = vi.hoisted(() => vi.fn<(options: unknown) => Promise<boolean>>())
 vi.mock('../../../components/ui/confirm.js', () => ({ useConfirm: () => confirm }))
+// The hub's own rule, in small: a device answers with the values of the capabilities ASKED for, and with none without an ask.
+const hub = vi.hoisted((): { items: readonly DeviceSearchItem[]; missingIds: readonly number[]; answered: boolean } => ({ items: [], missingIds: [], answered: true }))
 vi.mock('../../../components/device-value-picker/use-device-search.js', () => ({
-  useResolvedDevices: () => ({ result: undefined, isError: false }),
+  useResolvedDevices: (ids: readonly number[], requires: DeviceSearchRequires | undefined) => {
+    const caps = requires?.caps ?? []
+    const items = hub.items.filter((i) => ids.includes(i.id)).map((i) => ({ ...i, values: i.values.filter((v) => caps.includes(v.cap)) }))
+    return { result: hub.answered ? { ...EMPTY_SEARCH, items, missingIds: hub.missingIds.filter((id) => ids.includes(id)) } : undefined, isError: false }
+  },
 }))
-vi.mock('../WidgetFamilyPreview.js', () => ({ WidgetFamilyPreview: () => null }))
+const preview = vi.hoisted((): { last: PreviewContent | null } => ({ last: null }))
+vi.mock('../WidgetFamilyPreview.js', () => ({
+  WidgetFamilyPreview: ({ content }: { readonly content: PreviewContent }) => {
+    preview.last = content
+    return null
+  },
+}))
 
 afterEach(() => {
   cleanup()
   confirm.mockReset()
+  hub.items = []
+  hub.missingIds = []
+  hub.answered = true
+  preview.last = null
   useUnsavedChangesGuard.setState({ dirtyCount: 0 })
 })
 
@@ -91,5 +110,26 @@ describe('CreateFlow delete', () => {
   it('offers no Delete for a design that is not saved yet', () => {
     mount({ ...bound }, false)
     expect(screen.queryByTestId('widget-delete')).toBeNull()
+  })
+})
+
+describe('CreateFlow preview readings', () => {
+  it('asks the hub for the values of the type and of the ends, so the preview shows them (value and ends of one device)', () => {
+    hub.items = [STATION]
+    mount(stationGauge(), true)
+    expect(preview.last?.headline).toBe('12.5 °C')
+    expect(preview.last?.fraction).toBeCloseTo(0.5)
+  })
+
+  it('reads an end of another device too', () => {
+    hub.items = [STATION, OUTDOOR]
+    mount({ ...stationGauge(), rangeMax: deviceEnd(OUTDOOR_ID, 'numeric-sensor', 'value') }, true)
+    expect(preview.last?.fraction).toBeCloseTo(7.5 / 15)
+  })
+
+  it('reads a value under a capability the pickers do not list, because the design names it', () => {
+    hub.items = [{ ...STATION, values: [{ cap: 'custom-meter', path: 'level', label: 'Level', reading: '7 %' }] }]
+    mount({ ...newDraft('w1'), bindings: [{ key: 'main', deviceId: STATION_ID, cap: 'custom-meter', path: 'level' }] }, true)
+    expect(preview.last?.headline).toBe('7 %')
   })
 })

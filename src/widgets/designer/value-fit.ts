@@ -108,3 +108,22 @@ export function fittingEnds(main: DeviceValueOption | undefined, items: readonly
 
 /** The ask for a gauge end: any numeric capability. */
 export const RANGE_END_REQUIRES: DeviceSearchRequires = { caps: NUMERIC_VALUE_CAPS, mode: 'any' }
+
+/** What a draft binds, as far as the resolve cares. */
+export interface ResolveAsk {
+  readonly type: WidgetType
+  /** Every binding the draft reads: its values and, for a gauge, the device ends. */
+  readonly bindings: readonly { readonly cap?: string }[]
+}
+
+/**
+ * What the designer asks for when it resolves the picked devices: the type's capabilities, the ends' ones for a gauge, and
+ * the capabilities the design itself names. The hub answers only the values that are ASKED for, so a resolve without this
+ * reads no value at all and the preview is empty.
+ */
+export function resolveRequiresFor({ type, bindings }: ResolveAsk): DeviceSearchRequires {
+  if (type === 'camera') return CAMERA_REQUIRES
+  const ends = type === 'gauge' ? NUMERIC_VALUE_CAPS : []
+  const named = bindings.flatMap((b) => (b.cap === undefined ? [] : [b.cap]))
+  return { caps: [...new Set([...(searchRequiresFor(type).caps ?? []), ...ends, ...named])], mode: 'any' }
+}

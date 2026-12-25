@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import type { DeviceSearchItem, DeviceValueOption } from '@dominevo/types'
@@ -26,6 +26,7 @@ import {
 } from '../widget-draft.js'
 import { bindingKey, readBindingsOf, readingsOf, tapOpensDevice } from '../widget-readings.js'
 import type { SaveResult } from '../widget-save.js'
+import { resolveRequiresFor } from '../value-fit.js'
 import { FinalStep } from './FinalStep.js'
 import { StepPill } from './StepPill.js'
 import { ValueStep } from './ValueStep.js'
@@ -71,11 +72,12 @@ export function CreateFlow({ initial, existing, onSave, onDelete, onClose }: Cre
   useRegisterUnsavedChanges(dirty)
   const errors = showErrors ? validateDraft(draft) : NO_ERRORS
 
-  const resolved = useResolvedDevices(readBindingsOf(draft).map((b) => b.deviceId), undefined)
+  const bindings = readBindingsOf(draft)
+  const resolved = useResolvedDevices(bindings.map((b) => b.deviceId), resolveRequiresFor({ type: draft.type, bindings }))
   const { byId } = indexResolved(resolved.result)
   const firstDevice = draft.bindings[0] === undefined ? undefined : byId.get(draft.bindings[0].deviceId)
   const defaultIconKey = defaultIconKeyFor(firstDevice?.type)
-  const content = useMemo(() => buildPreviewContent(draft, readingsOf(draft, byId), bindingKey, defaultIconKey), [draft, byId, defaultIconKey])
+  const content = buildPreviewContent(draft, readingsOf(draft, byId), bindingKey, defaultIconKey)
 
   const update = (patch: Partial<WidgetDraft>): void =>
     setDraft((d) => {
