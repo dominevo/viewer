@@ -3,7 +3,10 @@ import Foundation
 /// The review's words, from the app's locale files through `NativeText`. The hub's own wording (an answer's `text`,
 /// a refusal's `text`) is never passed through here: it is shown as received.
 public enum ReviewText {
-  public enum Label: String { case tile, title, more, send, sending, notSent, retry, saved, already, refused, expired, credentialRefused, notAllowed }
+  public enum Label: String {
+    case tile, title, more, send, sending, notSent, retry, saved, already, refused, expired, credentialRefused, notAllowed
+    case whatIsIt, anotherAnimal, allLabels, boxOff, boxOffShort
+  }
 
   public static func text(_ label: Label, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
     NativeText.text("review.\(label.rawValue)", preferredLanguages: preferredLanguages)
@@ -39,6 +42,36 @@ public enum ReviewText {
     count > 1
       ? NativeText.text("review.sendMany", ["count": String(count)], preferredLanguages: preferredLanguages)
       : text(.send, preferredLanguages: preferredLanguages)
+  }
+
+  /// "Confirm 2 objects", "Save 1 correction", "Save 1 correction and confirm 1".
+  public static func confirmTitle(corrections: Int, confirmed: Int, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    let key: String
+    switch (corrections, confirmed) {
+    case (0, 1): key = "confirmOne"
+    case (0, _): key = "confirmMany"
+    case (1, 0): key = "saveOne"
+    case (_, 0): key = "saveMany"
+    case (1, _): key = "saveOneConfirm"
+    default: key = "saveManyConfirm"
+    }
+    return NativeText.text(
+      "review.\(key)", ["count": String(corrections == 0 ? confirmed : corrections), "confirmed": String(confirmed)],
+      preferredLanguages: preferredLanguages)
+  }
+
+  /// "was Dog", under the label that takes its place.
+  public static func was(_ name: String, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    NativeText.text("review.was", ["name": name], preferredLanguages: preferredLanguages)
+  }
+
+  /// What an answer of this phone says, an imprecise box included: the box's own words, both when it says two things.
+  static func answerWords(_ answerID: String, boxOff: Bool, of box: ReviewBox, preferredLanguages: [String]) -> String? {
+    let words = box.text(ofAnswer: answerID)
+    guard boxOff else { return words }
+    let off = box.text(ofAnswer: ReviewAnswerID.boxOff) ?? text(.boxOffShort, preferredLanguages: preferredLanguages)
+    guard answerID != ReviewAnswerID.correct, let words else { return off }
+    return "\(words), \(off)"
   }
 
   public static func answeredLine(_ answer: ReviewAnswered?, preferredLanguages: [String] = Locale.preferredLanguages) -> String {

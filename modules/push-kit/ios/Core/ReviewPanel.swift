@@ -53,7 +53,8 @@ public enum ReviewPhase: Equatable {
 
 /// One object of the panel, as its cell shows it.
 public struct ReviewCell: Equatable {
-  public enum Tone: Equatable { case chosen, settled, refused }
+  /// `corrected` is what changes about an object; `settled` is a muted fact.
+  public enum Tone: Equatable { case chosen, corrected, settled, refused }
 
   /// The line under the title.
   public struct Detail: Equatable {
@@ -66,6 +67,8 @@ public struct ReviewCell: Equatable {
   }
 
   public let id: String
+  /// The catalog icon of the object's label; nil for one shown without labels.
+  public let icon: String?
   public let title: String
   public let detail: Detail?
   public let isSelected: Bool
@@ -74,6 +77,8 @@ public struct ReviewCell: Equatable {
 /// What the Send button is now.
 public enum ReviewSendAction: Equatable {
   case send(count: Int)
+  /// Objects with labels: every one goes, changed or confirmed as it stands.
+  case confirm(corrections: Int, confirmed: Int)
   case sending
   /// The last send did not save what is still chosen: the same button repeats it.
   case retry
@@ -83,8 +88,9 @@ extension ReviewState {
   /// Every object in the hub's order, so a cell never moves when another is picked.
   public func cells(preferredLanguages: [String] = Locale.preferredLanguages) -> [ReviewCell] {
     review.boxes.map { box in
-      ReviewCell(
-        id: box.id, title: ReviewText.summary(of: box, preferredLanguages: preferredLanguages),
+      let label = isAnswered(box.id) ? nil : label(of: box)
+      return ReviewCell(
+        id: box.id, icon: label?.icon, title: label?.text ?? ReviewText.summary(of: box, preferredLanguages: preferredLanguages),
         detail: detail(of: box, preferredLanguages: preferredLanguages), isSelected: box.id == selectedBoxID)
     }
   }
@@ -101,7 +107,17 @@ extension ReviewState {
     if let answered = answered(box.id) {
       return ReviewCell.Detail(text: ReviewText.answeredLine(answered, preferredLanguages: preferredLanguages), tone: .settled)
     }
+    if let label = label(of: box) { return labelDetail(of: box, label: label, preferredLanguages: preferredLanguages) }
     return choices[box.id].flatMap { box.text(ofAnswer: $0) }.map { ReviewCell.Detail(text: $0, tone: .chosen) }
+  }
+
+  /// What the object was called before, else that its box is imprecise, else how sure the detection was.
+  private func labelDetail(of box: ReviewBox, label: ReviewLabel, preferredLanguages: [String]) -> ReviewCell.Detail? {
+    if !label.isCurrent, let before = box.currentLabel {
+      return ReviewCell.Detail(text: ReviewText.was(before.text, preferredLanguages: preferredLanguages), tone: .corrected)
+    }
+    if isBoxOff(box) { return ReviewCell.Detail(text: ReviewText.text(.boxOffShort, preferredLanguages: preferredLanguages), tone: .corrected) }
+    return ReviewText.percent(box.score).map { ReviewCell.Detail(text: "\($0)%", tone: .settled) }
   }
 
   /// nil when nothing can be sent any more: every object is answered, or the review ended.
@@ -110,7 +126,10 @@ extension ReviewState {
     guard ended == nil, !allAnswered else { return nil }
     let pending = sendable
     let refused = !pending.isEmpty && pending.allSatisfy { if case .refused? = results[$0.boxID] { return true } else { return false } }
-    return notSent || refused ? .retry : .send(count: pending.count)
+    if notSent || refused { return .retry }
+    guard !pending.isEmpty, pending.allSatisfy({ review.box(id: $0.boxID)?.hasLabels == true }) else { return .send(count: pending.count) }
+    let corrections = pending.filter(\.isCorrection).count
+    return .confirm(corrections: corrections, confirmed: pending.count - corrections)
   }
 }
 
@@ -131,6 +150,10 @@ public enum ReviewPanelLayout {
     case cells(heights: [Double], minimum: Double)
     /// The answers, wrapping.
     case chips([Size])
+    /// The words over the block that follows, close to it.
+    case heading(height: Double)
+    /// The labels: cells of one size in `columns`.
+    case tiles(heights: [Double], minimum: Double, columns: Int)
     /// A note or Send, across the whole width.
     case line(height: Double)
   }
@@ -148,14 +171,30 @@ public enum ReviewPanelLayout {
   /// The width inside the margins, for a chip, a note or Send.
   public static func innerWidth(_ width: Double) -> Double { ControlGrid.cellWidth(width: width, columns: 1) }
 
+  /// Between two label tiles, both ways.
+  public static let tileGap: Double = 8
+  /// A tile's own air, left and right of its word.
+  public static let tileInset: Double = 4
+
+  public static func tileWidth(columns: Int, width: Double) -> Double {
+    (innerWidth(width) - tileGap * Double(columns - 1)) / Double(columns)
+  }
+
+  /// Four in a row, fewer when the widest single word would not fit its tile (large text): a word is never broken.
+  public static func tileColumns(widestWord: Double, width: Double) -> Int {
+    [4, 3, 2].first { tileWidth(columns: $0, width: width) - 2 * tileInset >= widestWord } ?? 1
+  }
+
   /// One list of frames per block, in the order of its parts, and the height of the whole panel.
   public static func place(_ blocks: [Block], width: Double) -> (frames: [[ReviewRect]], height: Double) {
     let inner = innerWidth(width)
     let left = PanelMargins.side
     var frames: [[ReviewRect]] = []
     var bottom = PanelMargins.top
+    var gap = 0.0
     for block in blocks {
-      let top = frames.isEmpty ? bottom : bottom + blockGap
+      let top = bottom + gap
+      gap = blockGap
       let placed: [ReviewRect]
       switch block {
       case .cells(let heights, let minimum):
@@ -163,6 +202,17 @@ public enum ReviewPanelLayout {
         let rows = ControlGrid.rowHeights(cellHeights: heights, width: width, minimum: minimum, columns: columns)
         placed = ControlGrid.cellFrames(rowHeights: rows, count: heights.count, width: width, columns: columns, top: top)
       case .chips(let sizes): placed = flow(sizes, left: left, top: top, width: inner)
+      case .heading(let height):
+        placed = [ReviewRect(x: left, y: top, width: inner, height: height)]
+        gap = tileGap
+      case .tiles(let heights, let minimum, let columns):
+        let tile = tileWidth(columns: columns, width: width)
+        let height = max(minimum, heights.max() ?? minimum)
+        placed = heights.indices.map { index in
+          ReviewRect(
+            x: left + Double(index % columns) * (tile + tileGap), y: top + Double(index / columns) * (height + tileGap), width: tile,
+            height: height)
+        }
       case .line(let height): placed = [ReviewRect(x: left, y: top, width: inner, height: height)]
       }
       frames.append(placed)
@@ -191,13 +241,12 @@ public enum ReviewPanelLayout {
 
   // MARK: while it loads
 
-  /// The usual panel: a row of objects, two rows of answers, Send. Held from the start, so it does not grow under the eye.
-  public static func reservedHeight(rowHeight: Double, tapHeight: Double) -> Double {
-    rowHeight + 3 * tapHeight + ControlGrid.rowGap + 2 * blockGap + PanelMargins.vertical
+  /// The usual panel: a row of objects, the heading and two rows of labels, the switch, Send. Held from the start, so it
+  /// does not grow under the eye.
+  public static func reservedHeight(rowHeight: Double, tapHeight: Double, headingHeight: Double, tileHeight: Double) -> Double {
+    rowHeight + headingHeight + 2 * tileHeight + 2 * tapHeight + 2 * tileGap + 3 * blockGap + PanelMargins.vertical
   }
 
   /// The placeholder block, inside the same margins the panel will have.
-  public static func reservedFrame(width: Double, rowHeight: Double, tapHeight: Double) -> ReviewRect {
-    ControlGrid.blockFrame(width: width, height: reservedHeight(rowHeight: rowHeight, tapHeight: tapHeight))
-  }
+  public static func reservedFrame(width: Double, height: Double) -> ReviewRect { ControlGrid.blockFrame(width: width, height: height) }
 }

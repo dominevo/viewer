@@ -11,7 +11,12 @@ enum DeviceLockProbe {
     kSecAttrAccount as String: "probe",
   ]
 
-  static func isLocked(log: PushKitLog) -> Bool {
+  static func isLocked(log: PushKitLog) -> Bool { DeviceLock.isLocked(keychainStatus: status(log: log)) }
+
+  /// The strict answer (`DeviceLock.isProvenUnlocked`). The keychain closes a few seconds after the phone is locked.
+  static func isProvenUnlocked(log: PushKitLog) -> Bool { DeviceLock.isProvenUnlocked(keychainStatus: status(log: log)) }
+
+  private static func status(log: PushKitLog) -> OSStatus {
     var read = query
     read[kSecReturnAttributes as String] = true
     var status = SecItemCopyMatching(read as CFDictionary, nil)
@@ -24,6 +29,6 @@ enum DeviceLockProbe {
     if status != errSecSuccess, status != errSecItemNotFound, status != errSecDuplicateItem, status != -25308 {
       log.info("lock probe unexpected status", ["status": Int(status)])
     }
-    return DeviceLock.isLocked(keychainStatus: status)
+    return status
   }
 }

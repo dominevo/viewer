@@ -1,5 +1,6 @@
 import XCTest
 
+@testable import PushKitCore
 @testable import WatchCore
 
 final class WatchHubWireTests: XCTestCase {
@@ -138,7 +139,8 @@ final class WatchHubWireTests: XCTestCase {
     XCTAssertEqual(paired["paired"] as? Bool, true)
     XCTAssertEqual(paired["hubBase"] as? String, "https://a")
     XCTAssertEqual(paired["hubBases"] as? [String], ["https://a"])
-    XCTAssertEqual(Set(paired.keys), ["kind", "paired", "hubBase", "hubBases", "unkeyedHubBases"])
+    XCTAssertEqual(Set(paired.keys), ["kind", "paired", "hubBase", "hubBases", "unkeyedHubBases", WatchMuteFact.reportKey])
+    XCTAssertEqual(paired[WatchMuteFact.reportKey] as? Bool, true, "this app draws the mute durations by itself")
     let unpaired = WatchPairingReport.body(WatchPairingBook())
     XCTAssertEqual(unpaired["paired"] as? Bool, false)
     XCTAssertNil(unpaired["hubBase"])

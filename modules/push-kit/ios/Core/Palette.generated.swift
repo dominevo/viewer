@@ -32,6 +32,7 @@ public struct Palette: Equatable {
   public let onPicture: PaletteColor
   public let neutralFill: PaletteColor
   public let neutralOn: PaletteColor
+  public let accentInk: PaletteColor
 
   public init(
     background: PaletteColor,
@@ -63,7 +64,8 @@ public struct Palette: Equatable {
     favourite: PaletteColor,
     onPicture: PaletteColor,
     neutralFill: PaletteColor,
-    neutralOn: PaletteColor
+    neutralOn: PaletteColor,
+    accentInk: PaletteColor
   ) {
     self.background = background
     self.surface = surface
@@ -95,6 +97,7 @@ public struct Palette: Equatable {
     self.onPicture = onPicture
     self.neutralFill = neutralFill
     self.neutralOn = neutralOn
+    self.accentInk = accentInk
   }
 
   public static let dark = Palette(
@@ -127,7 +130,8 @@ public struct Palette: Equatable {
     favourite: PaletteColor(0xff4d6d),
     onPicture: PaletteColor(0xffffff),
     neutralFill: PaletteColor(0x44403c),
-    neutralOn: PaletteColor(0xfafaf9)
+    neutralOn: PaletteColor(0xfafaf9),
+    accentInk: PaletteColor(0xf59e42)
   )
 
   public static let light = Palette(
@@ -160,6 +164,7 @@ public struct Palette: Equatable {
     favourite: PaletteColor(0xff4d6d),
     onPicture: PaletteColor(0xffffff),
     neutralFill: PaletteColor(0x57534e),
-    neutralOn: PaletteColor(0xffffff)
+    neutralOn: PaletteColor(0xffffff),
+    accentInk: PaletteColor(0x92400e)
   )
 }

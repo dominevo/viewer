@@ -40,7 +40,7 @@ struct WatchReviewView: View {
         if let trouble = review.trouble { troubleView(trouble) }
         ForEach(review.options, id: \.self) { option in
           ReviewCapsuleButton(
-            title: WatchReviewText.title(of: option, box: box), running: option == review.sendingAnswer.map(WatchReview.Option.answer)
+            title: WatchReviewText.title(of: option, box: box), glyph: WatchReviewText.icon(of: option, box: box), running: option == review.sendingAnswer.map(WatchReview.Option.answer)
           ) {
             switch option {
             case .answer(let id): actions.answer(id)
@@ -70,9 +70,9 @@ struct WatchReviewView: View {
 
   private var objects: some View {
     VStack(alignment: .leading, spacing: 6) {
-      Text(WatchReviewText.text(.whichObject)).font(.headline).foregroundStyle(WatchPalette.foreground).padding(.horizontal, 4)
+      Text(WatchReviewText.objectsTitle(of: review.box)).font(.headline).foregroundStyle(WatchPalette.foreground).padding(.horizontal, 4)
       ForEach(review.objects, id: \.self) { id in
-        ReviewCapsuleButton(title: WatchReviewText.object(id), running: id == review.sendingAnswer) { actions.answer(id) }
+        ReviewCapsuleButton(title: WatchReviewText.object(id, of: review.box), running: id == review.sendingAnswer) { actions.answer(id) }
           .disabled(review.isSending)
       }
     }
@@ -194,12 +194,12 @@ private struct ReviewCropView: View {
           Self.path(of: zone, in: frame), with: .color(WatchPalette.color(WatchPalette.palette.info)),
           style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
       }
-      if let subject = review.subject, !review.path.isEmpty {
+      if let subject = review.subject, !(review.path + review.pathAfter).isEmpty {
         let asked = subject.id == box.id
         let ink = asked ? WatchPalette.palette.primary : WatchPalette.palette.onPicture
         context.withCGContext { cgContext in
           ReviewPathDrawing.draw(
-            review.path, in: frame, color: CGColor(srgbRed: ink.red, green: ink.green, blue: ink.blue, alpha: 1), width: asked ? 1.5 : 1,
+            review, in: frame, color: CGColor(srgbRed: ink.red, green: ink.green, blue: ink.blue, alpha: 1), width: asked ? 1.5 : 1,
             context: cgContext)
         }
       }

@@ -11,10 +11,12 @@ final class MuteGroupTests: XCTestCase {
   private let link: [String: Any] = ["t": 5, "v": "POST::https://hub.example.test/x?sig=1", "title": "Mute this subject"]
 
   /// The notification as the service extension leaves it, and the category it registered.
-  private func notification(_ acts: [[String: Any]], language: String = "en") throws -> (userInfo: [AnyHashable: Any], category: [UNNotificationAction]) {
+  private func notification(_ acts: [[String: Any]], language: String = "en", grouped: Bool = false) throws -> (
+    userInfo: [AnyHashable: Any], category: [UNNotificationAction]
+  ) {
     let blob = try JSONSerialization.data(withJSONObject: ["act": acts])
     let payload = try PushPayload.parse(userInfo: ["e": "sealed", "n": "dlv_AbCdEfGhIjKlMnOpQrStUv"], language: language) { _ in blob }
-    let built = ActionCategoryBuilder.build(categoryId: "C", actions: payload.actions, hasToken: false, hasHubAccess: true)
+    let built = ActionCategoryBuilder.build(categoryId: "C", actions: payload.actions, hasToken: false, hasHubAccess: true, groupsMutes: grouped)
     let userInfo: [AnyHashable: Any] = [
       "n": "dlv_AbCdEfGhIjKlMnOpQrStUv", PushKitUserInfo.hub: "https://hub.example.test", PushKitUserInfo.capability: "AbC",
       PushKitUserInfo.buttons: ActionCategoryBuilder.userInfoValue(for: built.buttons),
@@ -73,6 +75,77 @@ final class MuteGroupTests: XCTestCase {
     XCTAssertEqual(MuteGroup.title(.open, preferredLanguages: ["it-IT"]), "Silenzia")
     XCTAssertEqual(MuteGroup.title(.back, preferredLanguages: ["en"]), "Back")
     XCTAssertEqual(MuteGroup.title(.back, preferredLanguages: ["it-IT"]), "Indietro")
+  }
+
+  // MARK: the system's category
+
+  /// The list the system draws before our view runs is the one our view then sets, so nothing changes under the finger.
+  func testTheCategoryHoldsOneMuteWhereTheDurationsWere() throws {
+    let acts: [[String: Any]] = [["t": "MARK_AS_READ"], snooze30, ["t": "POSTPONE", "v": 60], snooze120, link]
+    let (plain, grouped) = (try notification(acts), try notification(acts, grouped: true))
+    let ours = shown(grouped.userInfo, choosing: false)
+    XCTAssertEqual(grouped.category.map(\.identifier), ["pk.0", MuteGroup.openId, "pk.2", "pk.4"])
+    XCTAssertEqual(grouped.category.map(\.identifier), ours.map(\.identifier))
+    XCTAssertEqual(grouped.category.map(\.title), ours.map(\.title))
+    XCTAssertEqual(grouped.category.map(\.icon), ours.map(\.icon))
+    XCTAssertEqual(grouped.category[1].options, .foreground, "where no view of ours runs it opens the app")
+    XCTAssertEqual(
+      ButtonRecord.decode(userInfo: grouped.userInfo), ButtonRecord.decode(userInfo: plain.userInfo),
+      "the notification keeps every duration under the identifier it had")
+    XCTAssertEqual(plain.category.map(\.identifier), ["pk.0", "pk.1", "pk.2", "pk.3", "pk.4"])
+  }
+
+  func testTheCategoryKeepsASingleDurationAndOnesThatNeedAnUnlock() throws {
+    XCTAssertEqual(try notification([snooze30, link], grouped: true).category.map(\.identifier), ["pk.0", "pk.1"])
+    let durations = [30, 120].map {
+      ActionModel(type: .snooze, value: nil, title: "Mute \($0)", authenticationRequired: $0 == 120, typed: true, minutes: $0)
+    }
+    let built = ActionCategoryBuilder.build(categoryId: "C", actions: durations, hasToken: false, hasHubAccess: true, groupsMutes: true)
+    XCTAssertEqual(built.category?.actions.map(\.identifier), ["pk.0", "pk.1"], "only the system can ask for the unlock")
+  }
+
+  func testTheCategoryGroupsOnlyWhatTheWatchCanSendAndDraw() throws {
+    let userInfo = try notification([snooze30, snooze120]).userInfo
+    XCTAssertTrue(MuteGroup.groupsCategory(userInfo: userInfo, watchDraws: true))
+    XCTAssertFalse(MuteGroup.groupsCategory(userInfo: userInfo, watchDraws: false))
+    XCTAssertFalse(MuteGroup.groupsCategory(userInfo: userInfo.filter { $0.key as? String != PushKitUserInfo.capability }, watchDraws: true))
+    XCTAssertFalse(MuteGroup.groupsCategory(userInfo: userInfo.merging(["n": "not-a-delivery"]) { $1 }, watchDraws: true))
+  }
+
+  func testWhatIsNotKnownOfTheWatchCountsAsNotDrawing() throws {
+    let suite = "mute-watch-\(UUID().uuidString)"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let fact = WatchMuteFact(defaults: defaults, servicePrefix: "p")
+    let now = Date(timeIntervalSince1970: 1_000_000)
+    XCTAssertFalse(fact.watchDraws(now: now), "never written")
+    fact.record(paired: false, installed: false, report: [:], at: now)
+    XCTAssertTrue(fact.watchDraws(now: now), "no watch to lose them")
+    XCTAssertTrue(fact.watchDraws(now: now.addingTimeInterval(23 * 3600)))
+    XCTAssertFalse(fact.watchDraws(now: now.addingTimeInterval(25 * 3600)), "one may have been paired since")
+    fact.record(paired: true, installed: false, report: [:], at: now)
+    XCTAssertFalse(fact.watchDraws(now: now), "a watch without our app")
+    fact.record(paired: true, installed: true, report: ["kind": "watch-pair-state"], at: now)
+    XCTAssertFalse(fact.watchDraws(now: now), "an app that does not say it, an older one")
+    fact.record(paired: true, installed: true, report: [WatchMuteFact.reportKey: true], at: now)
+    XCTAssertTrue(fact.watchDraws(now: now))
+    XCTAssertTrue(fact.watchDraws(now: now.addingTimeInterval(6.9 * 24 * 3600)))
+    XCTAssertFalse(fact.watchDraws(now: now.addingTimeInterval(7.1 * 24 * 3600)), "too old to be known")
+  }
+
+  func testMuteOpensTheNotificationWhereNoViewOfOursRuns() async throws {
+    var it = try notification([snooze30, snooze120], grouped: true).userInfo
+    it[PushKitUserInfo.tapURL] = "dominevo://event/1"
+    let suite = "mute-open-\(UUID().uuidString)"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let (http, store) = (BodyHTTP(), PendingIntentStore(defaults: defaults, servicePrefix: "p"))
+    let outcome = await ActionExecutor(intents: store, http: http, credentials: nil)
+      .outcome(actionIdentifier: MuteGroup.openId, userInfo: it, requestIdentifier: "REQ")
+    XCTAssertEqual(outcome, .openApp)
+    XCTAssertEqual(store.peek(now: Date())?.url, "dominevo://event/1")
+    XCTAssertEqual(store.peek(now: Date())?.requestIdentifier, "REQ")
+    XCTAssertTrue(http.requests.isEmpty, "nothing is muted by opening")
   }
 
   // MARK: the taps

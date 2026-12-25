@@ -21,6 +21,8 @@ enum PaletteColors {
   static let foreground = dynamic { $0.foreground }
   static let foregroundMuted = dynamic { $0.foregroundMuted }
   static let primary = dynamic { $0.primary }
+  /// The accent as ink: an accent text on a surface.
+  static let accentInk = dynamic { $0.accentInk }
   static let onPicture = dynamic { $0.onPicture }
 
   /// The category's colour, optionally tinted over the surface (`overSurface`: opaque) or at an alpha.

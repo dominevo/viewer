@@ -98,6 +98,48 @@ final class WatchReviewTests: XCTestCase {
     XCTAssertEqual(asking.answering("wrong-as:animal")?.answers, [ReviewAnswerChoice(boxID: "b1", answerID: "wrong-as:animal")])
   }
 
+  // MARK: labels
+
+  private func labelled() -> ReviewBox {
+    let plain = box("b1", "dog")
+    return ReviewBox(
+      id: "b1", className: "dog", score: 0.64, bbox: plain.bbox, answers: plain.answers,
+      labels: [
+        ReviewLabel(id: "wrong-as:person", className: "person", text: "Persona"),
+        ReviewLabel(id: "correct", className: "dog", text: "Cane", isCurrent: true),
+        ReviewLabel(id: "wrong-as:horse", className: "horse", text: "Cavallo", isOtherAnimal: true),
+        ReviewLabel(id: "wrong-as:deer", className: "deer", text: "Cervo", isOtherAnimal: true),
+        ReviewLabel(id: "wrong", className: "none", text: "Niente"),
+      ])
+  }
+
+  func testLabelsAreListedInTheirOwnWordsWithTheOtherAnimalsBehindOneButton() {
+    let review = ready([labelled()])
+    XCTAssertEqual(review.options, [.answer("correct"), .answer("wrong-as:person"), .other, .answer("wrong"), .answer("box-off")])
+    XCTAssertEqual(
+      review.options.map { WatchReviewText.title(of: $0, box: labelled(), preferredLanguages: italian) },
+      ["Cane", "Persona", "Altro animale", "Niente", "Box impreciso"])
+    XCTAssertEqual(review.options.map { WatchReviewText.icon(of: $0, box: labelled()) }, ["dog", "user", "ellipsis", "ban", nil])
+    XCTAssertEqual(review.objects.map { WatchReviewText.object($0, of: labelled(), preferredLanguages: italian) }, ["Cavallo", "Cervo"])
+    XCTAssertEqual(WatchReviewText.objectsTitle(of: labelled(), preferredLanguages: italian), "Altro animale")
+    XCTAssertEqual(WatchReviewText.objectsTitle(of: box("b", "person"), preferredLanguages: italian), "Che cos'è?")
+  }
+
+  func testATapOnALabelIsOneAnswerWithoutMarksAndIsReadBackInItsWord() throws {
+    let other = ReviewBox(id: "b2", className: "dog", bbox: ReviewBBox(x: 0, y: 0, w: 1, h: 1), answers: [], labels: labelled().labels)
+    let started = try XCTUnwrap(ready([labelled(), other]).choosingOther().answering("wrong-as:deer"))
+    XCTAssertEqual(started.answers, [ReviewAnswerChoice(boxID: "b1", answerID: "wrong-as:deer")], "the other object is not confirmed with it")
+    let saved = started.review.finishing(results("saved"))
+    XCTAssertEqual(WatchReviewText.doneLine(saved, preferredLanguages: italian), "Cane · È: Cervo")
+    XCTAssertEqual(try XCTUnwrap(ready([labelled()]).answering("correct")).answers, [ReviewAnswerChoice(boxID: "b1", answerID: "correct")])
+  }
+
+  func testAnAnswerThatAlsoCallsTheBoxImpreciseKeepsTheHubsWords() throws {
+    let both = ReviewAnswered(answerID: "wrong-as:person", text: "Persona, riquadro impreciso", boxOff: true)
+    let answered = ReviewBox(id: "b1", className: "dog", bbox: ReviewBBox(x: 0, y: 0, w: 1, h: 1), answers: [], labels: labelled().labels, answered: both)
+    XCTAssertEqual(WatchReviewText.doneLine(ready([answered]), preferredLanguages: italian), "Cane · Persona, riquadro impreciso")
+  }
+
   // MARK: sending
 
   func testATapSendsOnceAndNamesTheAnswerOnItsWay() throws {

@@ -4,10 +4,18 @@ import Foundation
 public struct ReviewAnswerChoice: Equatable {
   public let boxID: String
   public let answerID: String
-  public init(boxID: String, answerID: String) {
+  /// The box around the object is imprecise. Never beside "nothing there".
+  public let boxOff: Bool
+  /// Nobody tapped a label on this box: the current one goes as it stood.
+  public let untouched: Bool
+  public init(boxID: String, answerID: String, boxOff: Bool = false, untouched: Bool = false) {
     self.boxID = boxID
     self.answerID = answerID
+    self.boxOff = boxOff
+    self.untouched = untouched
   }
+
+  public var isCorrection: Bool { answerID != ReviewAnswerID.correct || boxOff }
 }
 
 /// What the hub said about one box of a send, as it came.
@@ -21,7 +29,7 @@ public enum ReviewWireResult: Equatable {
 
 /// What a box shows after a send: the wire result, with the answer a save settled.
 public enum ReviewBoxResult: Equatable {
-  case saved(answerID: String)
+  case saved(answerID: String, boxOff: Bool = false)
   /// Somebody answered this box first; that answer stands.
   case already(ReviewAnswered?)
   /// `text` is the hub's own wording, shown as received.
@@ -58,9 +66,12 @@ public enum ReviewEnd: Equatable { case expired, credentialRefused }
 public struct ReviewState: Equatable {
   public let review: ReviewSet
   public private(set) var selectedBoxID: String?
-  /// Boxes whose "Something else" entry was opened.
+  /// Boxes whose "Something else" or "Another animal" entry is open.
   public private(set) var moreShown: Set<String> = []
+  /// The answers somebody tapped. A box with labels is sent without one too, with its current label.
   public private(set) var choices: [String: String] = [:]
+  /// Boxes whose switch says the box is imprecise.
+  private var boxesOff: Set<String> = []
   public private(set) var sending = false
   public private(set) var notSent = false
   /// Set by the send that found it out.
@@ -81,14 +92,20 @@ public struct ReviewState: Equatable {
   // MARK: answers
 
   /// What a box has answered: its own answer from the hub, or the one a send just settled.
-  public func answered(_ boxID: String) -> ReviewAnswered? {
+  public func answered(_ boxID: String, preferredLanguages: [String] = Locale.preferredLanguages) -> ReviewAnswered? {
     guard let box = review.box(id: boxID) else { return nil }
     switch results[boxID] {
-    case .saved(let answerID)?: return ReviewAnswered(answerID: answerID, text: box.text(ofAnswer: answerID))
+    case .saved(let answerID, let boxOff)?:
+      let words = ReviewText.answerWords(answerID, boxOff: boxOff, of: box, preferredLanguages: preferredLanguages)
+      return ReviewAnswered(answerID: answerID, text: words, boxOff: boxOff)
     case .already(let found)?:
-      return (found ?? box.answered).map { ReviewAnswered(answerID: $0.answerID, text: $0.text ?? box.text(ofAnswer: $0.answerID)) }
-    default: return box.answered.map { ReviewAnswered(answerID: $0.answerID, text: $0.text ?? box.text(ofAnswer: $0.answerID)) }
+      return (found ?? box.answered).map { worded($0, by: box) }
+    default: return box.answered.map { worded($0, by: box) }
     }
+  }
+
+  private func worded(_ answer: ReviewAnswered, by box: ReviewBox) -> ReviewAnswered {
+    ReviewAnswered(answerID: answer.answerID, text: answer.text ?? box.text(ofAnswer: answer.answerID), boxOff: answer.boxOff)
   }
 
   /// Also when the hub said an answer stands without saying which.
@@ -99,15 +116,24 @@ public struct ReviewState: Equatable {
 
   public var allAnswered: Bool { !review.boxes.isEmpty && review.boxes.allSatisfy { isAnswered($0.id) } }
 
-  /// The answers to send, in box order: a choice on a box that is still unanswered.
+  /// The answers to send, in box order, of the boxes still unanswered: every one with labels, and one without only when an
+  /// answer was chosen for it.
   public var sendable: [ReviewAnswerChoice] {
     review.boxes.compactMap { box in
-      guard !isAnswered(box.id), let answerID = choices[box.id], box.answers.contains(where: { $0.id == answerID }) else {
-        return nil
+      guard !isAnswered(box.id) else { return nil }
+      if let label = label(of: box) {
+        let off = isBoxOff(box)
+        return ReviewAnswerChoice(
+          boxID: box.id, answerID: label.id, boxOff: off, untouched: choices[box.id] == nil && label.isCurrent && !off)
       }
-      return ReviewAnswerChoice(boxID: box.id, answerID: answerID)
+      return choices[box.id].map { ReviewAnswerChoice(boxID: box.id, answerID: $0) }
     }
   }
+
+  /// "Nothing there" leaves no box to call imprecise, whatever the switch said before.
+  public func isBoxOff(_ box: ReviewBox) -> Bool { boxesOff.contains(box.id) && label(of: box)?.id != ReviewAnswerID.nothing }
+
+  private func isOpen(_ box: ReviewBox) -> Bool { !sending && ended == nil && !isAnswered(box.id) }
 
   public var canSend: Bool { !sending && ended == nil && !sendable.isEmpty }
 
@@ -128,23 +154,52 @@ public struct ReviewState: Equatable {
     return next
   }
 
-  /// Picks an answer for the selected box; picking the chosen one again takes it back. Ignored while sending, for an
-  /// answered box and for an answer the box does not list.
-  public func choosing(_ answerID: String) -> ReviewState {
-    guard !sending, ended == nil, let box = selectedBox, !isAnswered(box.id), box.answers.contains(where: { $0.id == answerID })
-    else { return self }
+  /// Back from "Another animal" to the first labels.
+  public func hidingMore() -> ReviewState {
+    guard let id = selectedBoxID else { return self }
     var next = self
-    if choices[box.id] == answerID { next.choices[box.id] = nil } else { next.choices[box.id] = answerID }
-    // A refusal's line belongs to the choice it refused.
-    if case .refused? = next.results[box.id] { next.results[box.id] = nil }
+    next.moreShown.remove(id)
     return next
+  }
+
+  /// Picks an answer for the selected box. Among labels one is always chosen; picking a chosen answer again takes it back.
+  /// Ignored while sending, for an answered box and for an answer the box does not list.
+  public func choosing(_ answerID: String) -> ReviewState {
+    guard let box = selectedBox, isOpen(box) else { return self }
+    var next = self
+    if box.hasLabels {
+      guard box.label(id: answerID) != nil else { return self }
+      next.choices[box.id] = answerID
+    } else {
+      guard box.answers.contains(where: { $0.id == answerID }) else { return self }
+      next.choices[box.id] = choices[box.id] == answerID ? nil : answerID
+    }
+    next.dropRefusal(of: box)
+    return next
+  }
+
+  /// The "imprecise box" switch of the selected box; only where it is offered.
+  public func markingBoxOff(_ off: Bool) -> ReviewState {
+    guard let box = selectedBox, isOpen(box), let label = label(of: box), label.id != ReviewAnswerID.nothing else { return self }
+    var next = self
+    if off { next.boxesOff.insert(box.id) } else { next.boxesOff.remove(box.id) }
+    next.dropRefusal(of: box)
+    return next
+  }
+
+  /// A refusal's line belongs to the choice it refused.
+  private mutating func dropRefusal(of box: ReviewBox) {
+    if case .refused? = results[box.id] { results[box.id] = nil }
   }
 
   /// Starts a send: the answers to POST with the state that says so. nil when one is already running or nothing can go,
   /// which is what keeps a double tap from sending twice.
   public func beginningSend() -> (state: ReviewState, answers: [ReviewAnswerChoice])? {
     guard canSend else { return nil }
-    let answers = sendable
+    return starting(sendable)
+  }
+
+  private func starting(_ answers: [ReviewAnswerChoice]) -> (state: ReviewState, answers: [ReviewAnswerChoice]) {
     var next = self
     next.sending = true
     next.notSent = false
@@ -155,14 +210,14 @@ public struct ReviewState: Equatable {
 
   /// One tap that sends (the watch): the answer replaces every choice still held, so only the box on screen goes, and the
   /// send starts at once. The same answer again after a send that failed is a repeat, never a take-back. nil while a send
-  /// runs, for an answered box and for an answer the box does not list.
+  /// runs, for an answered box and for an answer the box does not list. With labels it is any of them, or an answer the hub
+  /// still lists beside them; nothing goes with it, and no other box is confirmed.
   public func answering(_ answerID: String) -> (state: ReviewState, answers: [ReviewAnswerChoice])? {
-    guard !sending, ended == nil, let box = selectedBox, !isAnswered(box.id), box.answers.contains(where: { $0.id == answerID })
-    else { return nil }
+    guard let box = selectedBox, isOpen(box), box.text(ofAnswer: answerID) != nil else { return nil }
     var next = self
     next.choices = [box.id: answerID]
-    if case .refused? = next.results[box.id] { next.results[box.id] = nil }
-    return next.beginningSend()
+    next.dropRefusal(of: box)
+    return next.starting([ReviewAnswerChoice(boxID: box.id, answerID: answerID)])
   }
 
   public func finishing(_ outcome: ReviewSendOutcome) -> ReviewState {
@@ -178,7 +233,7 @@ public struct ReviewState: Equatable {
     case .results(let entries):
       for sent in inFlight {
         switch entries.first(where: { $0.boxID == sent.boxID })?.result {
-        case .saved?: next.results[sent.boxID] = .saved(answerID: sent.answerID); next.choices[sent.boxID] = nil
+        case .saved?: next.results[sent.boxID] = .saved(answerID: sent.answerID, boxOff: sent.boxOff); next.choices[sent.boxID] = nil
         case .already(let found)?: next.results[sent.boxID] = .already(found); next.choices[sent.boxID] = nil
         case .refused(let text)?: next.results[sent.boxID] = .refused(text: text)
         // The hub left this box out: nothing says it was saved, the choice stays and a repeat is safe.
@@ -195,8 +250,14 @@ public struct ReviewState: Equatable {
   private func stands(_ sent: ReviewAnswerChoice) -> Bool {
     switch results[sent.boxID] {
     case .saved?: return true
-    case .already(let found)?: return found?.answerID == sent.answerID
+    case .already(let found)?: return found.map { Self.standing($0.answerID, $0.boxOff) == Self.standing(sent.answerID, sent.boxOff) } ?? false
     case .refused?, nil: return false
     }
+  }
+
+  /// One spelling for the one answer that has two: `correct` with an imprecise box is `box-off`.
+  private static func standing(_ answerID: String, _ boxOff: Bool) -> [String] {
+    if answerID == ReviewAnswerID.boxOff || (answerID == ReviewAnswerID.correct && boxOff) { return [ReviewAnswerID.boxOff] }
+    return boxOff ? [answerID, ReviewAnswerID.boxOff] : [answerID]
   }
 }

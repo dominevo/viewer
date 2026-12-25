@@ -8,7 +8,7 @@ final class ReviewTapView: UIControl {
     case filled
   }
 
-  private static let minimumHeight: CGFloat = 44
+  static let minimumHeight: CGFloat = 44
   private static let inset: CGFloat = 12
   private static let verticalRoom: CGFloat = 20
   private static var font: UIFont { UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: .systemFont(ofSize: 15, weight: .semibold)) }
@@ -25,6 +25,7 @@ final class ReviewTapView: UIControl {
     label.font = Self.font
     label.adjustsFontForContentSizeCategory = true
     label.numberOfLines = 0
+    label.textAlignment = .center
     label.text = text
     label.isUserInteractionEnabled = false
     addSubview(label)

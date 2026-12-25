@@ -19,6 +19,9 @@ const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 export const TOKENS_FILE = path.join(ROOT, 'src/theme/tokens.ts')
 export const PALETTE_FILE = path.join(ROOT, 'modules/push-kit/ios/Core/Palette.generated.swift')
 
+/** The accent as ink (`accentInk` of tokens.ts): a function of the mode, not a key of the two literals. */
+export const ACCENT_INK = 'accentInk'
+
 /** The tokens the native side carries, in the order of the Swift struct. */
 export const TOKENS = [
   'background',
@@ -51,6 +54,7 @@ export const TOKENS = [
   'onPicture',
   'neutralFill',
   'neutralOn',
+  ACCENT_INK,
 ]
 
 /** The `key: '#rrggbb'` entries of one `const <mode>: ColorTokens = { ... }` literal of tokens.ts. */
@@ -63,10 +67,18 @@ export function readMode(source, mode) {
   return out
 }
 
+/** What `accentInk(mode)` answers: the brown amber constant in light, the dark palette's own `primaryFill` in dark. */
+function accentInkOf(source, mode, table) {
+  if (mode === 'dark') return table.get('primaryFill')
+  return /^const LIGHT_ACCENT_INK = '(#[0-9a-fA-F]{6})'$/m.exec(source)?.[1].toLowerCase()
+}
+
 export function readPalettes(source = fs.readFileSync(TOKENS_FILE, 'utf8')) {
   const palettes = {}
   for (const mode of ['dark', 'light']) {
     const table = readMode(source, mode)
+    const ink = accentInkOf(source, mode, table)
+    if (ink !== undefined) table.set(ACCENT_INK, ink)
     const missing = TOKENS.filter((token) => !table.has(token))
     if (missing.length > 0) throw new Error(`tokens.ts ${mode}: no opaque #rrggbb value for ${missing.join(', ')}`)
     palettes[mode] = table

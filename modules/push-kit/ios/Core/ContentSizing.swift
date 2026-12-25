@@ -46,6 +46,16 @@ public enum ContentSizing {
   /// Placeholder height of a media pane that has no picture yet: 16:9 of the width, bounded like a clip.
   public static func reservedMediaHeight(width: Double) -> Double { min(width * 9 / 16, maxMediaHeight) }
 
+  /// How much of the screen's height an expanded notification is taken to show without scrolling: the rest is the system's
+  /// margins and its own buttons.
+  public static let viewedShare: Double = 0.75
+
+  /// A picture above buttons that must be reached: it gives up height, down to `minPictureHeight`, so that it and the `others`
+  /// (every other part, gaps included) fit `room`. One already lower than that keeps its height.
+  public static func pictureHeight(_ wanted: Double, others: Double, room: Double) -> Double {
+    min(wanted, max(minPictureHeight, room - others))
+  }
+
   /// What one part contributes after `waited` seconds. A loading part never shrinks below its reservation (nor
   /// below what it already measures) and holds it until the timeout, then falls back to what it measures.
   public static func height(of part: PartState, waited: Double) -> Double? {

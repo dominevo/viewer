@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { accentInk } from '../../src/theme/tokens'
 // @ts-expect-error plain .mjs script
 import { TOKENS, drift, expectedSource, readMode, readPalettes } from '../generate-native-palette.mjs'
 
@@ -32,6 +33,12 @@ describe('the native palette generator', () => {
     expect(values('dark')).toEqual(['#f59e42', '#0c0a09'])
     expect(values('light')).toEqual(['#e67e22', '#0c0a09'])
     expect(expectedSource(palettes)).not.toContain('primaryTone')
+  })
+
+  it('carries the accent ink as the app computes it, not the amber fill (planning#1499)', () => {
+    const palettes = readPalettes()
+    for (const mode of ['dark', 'light'] as const) expect(palettes[mode].get('accentInk')).toBe(accentInk(mode))
+    expect(expectedSource(palettes)).toContain('public let accentInk: PaletteColor')
   })
 
   it('refuses a token that is missing or not an opaque #rrggbb', () => {

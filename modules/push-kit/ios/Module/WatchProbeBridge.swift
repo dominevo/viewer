@@ -63,6 +63,8 @@ public final class WatchProbeBridge: NSObject, WCSessionDelegate {
 
   func activate() -> State {
     guard WCSession.isSupported() else {
+      // An iPad: no Watch can be paired with it.
+      muteFact?.record(paired: false, installed: false, report: [:])
       return State(supported: false, paired: false, installed: false, reachable: false, activated: false)
     }
     let session = WCSession.default
@@ -76,9 +78,19 @@ public final class WatchProbeBridge: NSObject, WCSessionDelegate {
     // Before activation completes `isWatchAppInstalled` reads false (or stale): paired, installed and reachable are
     // reported only from an activated session, and the `watch-state` event sent when activation completes corrects JS.
     let activated = session.activationState == .activated
+    recordMuteFact(session)
     return State(
       supported: true, paired: activated && session.isPaired, installed: activated && session.isWatchAppInstalled,
       reachable: activated && session.isReachable, activated: activated, lastContactAt: lastContactAt)
+  }
+
+  private var muteFact: WatchMuteFact? { (try? PushKitConfig.load()).flatMap(WatchMuteFact.init(config:)) }
+
+  /// The service extension groups the mute durations by this (`WatchMuteFact`).
+  private func recordMuteFact(_ session: WCSession) {
+    guard session.activationState == .activated else { return }
+    muteFact?.record(
+      paired: session.isPaired, installed: session.isWatchAppInstalled, report: session.receivedApplicationContext)
   }
 
   private func deliverPairingState(_ session: WCSession) {
@@ -231,6 +243,7 @@ public final class WatchProbeBridge: NSObject, WCSessionDelegate {
   /// The watch became usable (activated, paired, app installed, reachable): JS sends the favourites then, not only at
   /// start, so a watch paired later receives the list.
   private func announceState(_ session: WCSession) {
+    recordMuteFact(session)
     var body: [String: Any] = [
       "kind": "watch-state", "paired": session.isPaired, "installed": session.isWatchAppInstalled,
       "reachable": session.isReachable, "activated": session.activationState == .activated,
@@ -252,6 +265,7 @@ public final class WatchProbeBridge: NSObject, WCSessionDelegate {
   /// The watch's pairing state (a flag and a hub address): the latest value wins.
   public func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
     noteContact()
+    recordMuteFact(session)
     deliver(applicationContext)
   }
   public func sessionDidBecomeInactive(_ session: WCSession) {}

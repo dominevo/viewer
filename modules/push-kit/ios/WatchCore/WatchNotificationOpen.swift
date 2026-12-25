@@ -1,4 +1,5 @@
 import Foundation
+import UserNotifications
 
 #if canImport(PushKitCore)
   import PushKitCore
@@ -108,9 +109,9 @@ public enum WatchNotificationOpen {
     }
   }
 
-  /// What the page offers and how many buttons stay on the phone. A delivery past its lifetime is missed: the capability
-  /// its typed actions present lives as long as the delivery, so a tap could only be refused and nothing is offered (and
-  /// nothing is said about the phone). A typed action with no capability or hub address in the payload cannot be accepted.
+  /// What the page offers and how many buttons stay on the phone. A delivery past its lifetime is missed: it
+  /// offers the mute durations alone, and nothing is said about the phone. Their capability outlives the delivery (the hub
+  /// takes it for an hour at least); one refused later shows as failed. A typed action with no capability or hub address in the payload cannot be accepted.
   public static func split(_ buttons: [ButtonRecord], missed: Bool, hasAccess: Bool) -> (run: [ButtonRecord], leftToPhone: Int) {
     var run: [ButtonRecord] = []
     var left = 0
@@ -119,10 +120,15 @@ public enum WatchNotificationOpen {
         left += 1
         continue
       }
-      if missed { continue }
+      if missed && !(MuteGroup.isDuration(button.action) && hasAccess) { continue }
       if button.action.typed && !hasAccess { left += 1 } else { run.append(button) }
     }
     return (run, left)
+  }
+
+  /// A plain tap, or the system's "Mute" when the long look left it there: the page has the durations.
+  public static func isOpening(_ actionIdentifier: String) -> Bool {
+    actionIdentifier == UNNotificationDefaultActionIdentifier || actionIdentifier == MuteGroup.openId
   }
 
   /// Only a product category opens the page; any other (the probe's) opens the app as it always did.

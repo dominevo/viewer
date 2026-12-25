@@ -58,11 +58,19 @@ public enum ReviewClient {
       var request = HubRoute.request(
         .pipelineAnalytics, segments: segments, method: "POST", credentials: credentials, timeout: timeout)
     else { return nil }
-    let body: [String: Any] = ["answers": answers.map { ["boxId": $0.boxID, "answerId": $0.answerID] }]
+    let body: [String: Any] = ["answers": answers.map(wire)]
     guard let data = try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys]) else { return nil }
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     request.httpBody = data
     return request
+  }
+
+  /// The two marks are there only when they are true: an older hub never sees them, it sends no labels to set them on.
+  private static func wire(_ answer: ReviewAnswerChoice) -> [String: Any] {
+    var entry: [String: Any] = ["boxId": answer.boxID, "answerId": answer.answerID]
+    if answer.boxOff { entry["boxOff"] = true }
+    if answer.untouched { entry["untouched"] = true }
+    return entry
   }
 
   // MARK: reading an answer
@@ -182,6 +190,6 @@ public enum ReviewClient {
 
   private static func answered(_ raw: Any?) -> ReviewAnswered? {
     guard let object = raw as? [String: Any], let id = text(object["answerId"]) else { return nil }
-    return ReviewAnswered(answerID: id, text: text(object["text"]))
+    return ReviewAnswered(answerID: id, text: text(object["text"]), boxOff: (object["boxOff"] as? Bool) ?? false)
   }
 }
