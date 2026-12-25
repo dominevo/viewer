@@ -45,8 +45,6 @@ function addExtensionTarget(project, { options, spec, iosRoot, kitIosDir, versio
     // MainInterface and the extension never instantiates its controller.
     addStoryboard(project, spec.storyboard.fileName, generatedGroup, target.uuid);
   }
-  // A watch widget's images (the launcher's mark): a catalog compiled into THIS extension.
-  if (spec.assetCatalog) addAssetCatalog(project, spec.assetCatalog, generatedGroup, target.uuid);
   // The intent parameter titles: one `Localizable.strings` per language, in THIS extension's Resources phase.
   const stringLanguages = Object.keys(spec.localizedStrings || {});
   if (stringLanguages.length > 0) addLocalizedStrings(project, "Localizable.strings", stringLanguages, generatedGroup, target.uuid);

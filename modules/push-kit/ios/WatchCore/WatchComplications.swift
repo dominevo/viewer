@@ -16,7 +16,6 @@ import Foundation
 
 public enum WatchComplicationKind {
   /// The widget kinds the watch widget bundle declares; the app reloads the device one when a read changed a state.
-  public static let launcher = "DominevoWatchLauncher"
   public static let device = "DominevoWatchDevice"
   /// The walkie complication: one device or group to talk to.
   public static let talk = "DominevoWatchTalk"
@@ -505,7 +504,7 @@ public enum WatchComplicationPicker {
 public enum WatchComplicationText {
   public enum Label: Equatable {
     case appName, unknown, chooseDevice, deviceFallbackName
-    case launcherName, launcherDescription, deviceName, deviceDescription
+    case deviceName, deviceDescription
     case tapOpenDevice, tapOpenApp, tapTypeName, deviceTypeName
     case talkName, talkDescription, talkFallbackName, chooseTarget, parameterTarget, talkTargetTypeName
     case runningNotRunning, runningFinished, runningEnds, runningEnergy, runningName, runningDescription
@@ -539,8 +538,6 @@ public enum WatchComplicationText {
     case .unknown: return t("unknown")
     case .chooseDevice: return t("chooseDevice")
     case .deviceFallbackName: return t("deviceFallbackName")
-    case .launcherName: return t("launcherName")
-    case .launcherDescription: return t("launcherDescription")
     case .deviceName: return t("deviceName")
     case .deviceDescription: return t("deviceDescription")
     case .tapOpenDevice: return t("tapOpenDevice")

@@ -6595,8 +6595,6 @@
         "deviceFallbackName": "Device",
         "parameterDevice": "Device",
         "parameterTap": "When tapped",
-        "launcherName": "Dominevo",
-        "launcherDescription": "Opens Dominevo on your watch.",
         "deviceName": "Device",
         "deviceDescription": "The state of one device. Tap to open it or the app.",
         "tapOpenDevice": "Open the device",

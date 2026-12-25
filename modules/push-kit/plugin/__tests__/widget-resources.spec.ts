@@ -3,9 +3,9 @@ import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
-import { calendarUsageInfoPlist, calendarWidgetLocalizedStrings, designWidgetLocalizedStrings, devicesWidgetLocalizedStrings, iosWidgetLocalizedStrings, resolveOptions, widgetAssetContents, widgetLocalizedStrings, widgetSpecs } from '../options'
+import { calendarUsageInfoPlist, calendarWidgetLocalizedStrings, designWidgetLocalizedStrings, devicesWidgetLocalizedStrings, iosWidgetLocalizedStrings, resolveOptions, widgetLocalizedStrings, widgetSpecs } from '../options'
 
-const { writeWidgetAssets, writeWidgetStrings } = createRequire(import.meta.url)('../index')
+const { writeWidgetStrings } = createRequire(import.meta.url)('../index')
 
 const ios = { bundleIdentifier: 'app.example.viewer', appleTeamId: 'TEAM123456' }
 const ROOT = path.resolve(__dirname, '../../../..')
@@ -15,24 +15,12 @@ const catalogs = Object.fromEntries(
 
 describe('the watch widget resources', () => {
   const options = resolveOptions({ ios }, { watch: true, watchWidgets: true })
-  const [spec] = widgetSpecs(options)
 
-  it('writes the launcher mark as an image set with its Contents.json and the image', async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pushkit-widget-assets-'))
-    await writeWidgetAssets(dir, spec, path.join(ROOT, options.watchIcon))
-    const catalog = spec.assetCatalog
-    if (catalog === undefined) throw new Error('the watch widget declares no asset catalog')
-    const imageSet = path.join(dir, catalog, 'DominevoMark.imageset')
-    const contents = widgetAssetContents('mark.png')
-    expect(JSON.parse(fs.readFileSync(path.join(dir, catalog, 'Contents.json'), 'utf8'))).toEqual(contents.catalog)
-    expect(JSON.parse(fs.readFileSync(path.join(imageSet, 'Contents.json'), 'utf8'))).toEqual(contents.mark)
-    expect(contents.mark.images[0].filename).toBe('mark.png')
-    expect(fs.statSync(path.join(imageSet, 'mark.png')).size).toBeGreaterThan(0)
-  })
-
-  it('refuses a missing watch icon instead of writing an empty image set', async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pushkit-widget-assets-'))
-    await expect(writeWidgetAssets(dir, spec, path.join(dir, 'nope.png'))).rejects.toThrow(/watch icon not found/)
+  it('offers no complication that only opens the app, and carries no picture for one', () => {
+    const watchWidgets = path.join(ROOT, 'modules/push-kit/ios/WatchWidgets')
+    const source = fs.readdirSync(watchWidgets).map((file) => fs.readFileSync(path.join(watchWidgets, file), 'utf8')).join('\n')
+    expect(source).not.toMatch(/Launcher|DominevoMark/)
+    expect(widgetSpecs(options).some((spec) => 'assetCatalog' in spec)).toBe(false)
   })
 
   it('translates every App Intents title literal of the widget, keyed by its English text', () => {

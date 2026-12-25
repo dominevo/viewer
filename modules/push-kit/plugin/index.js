@@ -39,7 +39,6 @@ const {
   watchAssetContents,
   widgetSpecs,
   widgetEntitlements,
-  widgetAssetContents,
   INTENT_ACTIVITY,
   unique,
 } = require("./options");
@@ -132,10 +131,9 @@ function withPushKit(config, props) {
       fs.mkdirSync(widgetDir, { recursive: true });
       fs.writeFileSync(path.join(widgetDir, "Info.plist"), plist.build(spec.infoPlist));
       fs.writeFileSync(path.join(widgetDir, `${spec.name}.entitlements`), plist.build(widgetEntitlements(options, spec)));
-      if (spec.assetCatalog) await writeWidgetAssets(widgetDir, spec, path.resolve(cfg.modRequest.projectRoot, options.watchIcon));
       // Intent titles are build-time literals: each widget extension gets its own table, keyed by the English text.
       const catalogs = readLocaleCatalogs(cfg.modRequest.projectRoot);
-      const localizedStrings = spec.assetCatalog ? widgetLocalizedStrings(catalogs) : iosWidgetLocalizedStrings(catalogs);
+      const localizedStrings = spec.platform === "watchos" ? widgetLocalizedStrings(catalogs) : iosWidgetLocalizedStrings(catalogs);
       writeWidgetStrings(widgetDir, localizedStrings);
       addExtensionTarget(cfg.modResults, {
         options,
@@ -179,17 +177,6 @@ async function writeWatchAssets(watchDir, watch, iconPath) {
   fs.writeFileSync(path.join(watchDir, watch.assetCatalog, "Contents.json"), JSON.stringify(contents.catalog, null, 2));
   fs.writeFileSync(path.join(iconSet, "Contents.json"), JSON.stringify(contents.appIcon, null, 2));
   await sharp(iconPath).resize(1024, 1024).removeAlpha().png().toFile(path.join(iconSet, "icon.png"));
-}
-
-/** The launcher complication's mark: the watch icon, scaled down, as the `DominevoMark` image set of the widget's catalog. */
-async function writeWidgetAssets(widgetDir, spec, iconPath) {
-  if (!fs.existsSync(iconPath)) throw new Error(`push-kit: watch icon not found: ${iconPath}`);
-  const contents = widgetAssetContents("mark.png");
-  const imageSet = path.join(widgetDir, spec.assetCatalog, "DominevoMark.imageset");
-  fs.mkdirSync(imageSet, { recursive: true });
-  fs.writeFileSync(path.join(widgetDir, spec.assetCatalog, "Contents.json"), JSON.stringify(contents.catalog, null, 2));
-  fs.writeFileSync(path.join(imageSet, "Contents.json"), JSON.stringify(contents.mark, null, 2));
-  await sharp(iconPath).resize(256, 256).png().toFile(path.join(imageSet, "mark.png"));
 }
 
 /** One `<language>.lproj/Localizable.strings` per language: the intent parameter titles. */
@@ -237,5 +224,4 @@ function withEasExtension(config, options) {
 
 module.exports = withPushKit;
 module.exports.withEasExtension = withEasExtension;
-module.exports.writeWidgetAssets = writeWidgetAssets;
 module.exports.writeWidgetStrings = writeWidgetStrings;

@@ -357,7 +357,7 @@ describe('the widget extension targets in the project', () => {
     expect(wrist).not.toContain('DominevoWatchApp.swift')
   })
 
-  it('compiles an asset catalog into the watch widget only', () => {
+  it('compiles an asset catalog into the watch app only: no widget carries a picture of its own', () => {
     const { project } = build()
     const objects = project.hash.project.objects
     const resourcesOf = (name: string) => {
@@ -367,9 +367,7 @@ describe('the widget extension targets in the project', () => {
         .filter(Boolean)
         .flatMap((phase: { files: { comment: string }[] }) => phase.files.map((f) => f.comment.split(' ')[0]))
     }
-    expect(resourcesOf(options.watchWidgetsName)).toContain('WidgetAssets.xcassets')
-    expect(resourcesOf(options.widgetsName)).not.toContain('WidgetAssets.xcassets')
-    // The watch app keeps its own catalog.
+    for (const name of [options.watchWidgetsName, options.widgetsName]) expect(resourcesOf(name).join()).not.toContain('.xcassets')
     expect(resourcesOf(options.watchName)).toContain('Assets.xcassets')
   })
 
