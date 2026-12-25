@@ -9,6 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, waitFor } from '@testing-library/react'
 import React from 'react'
 
+import { CommandOutcomeUnknownError, HubNotConnectedError } from '@dominevo/sdk'
+
 import { resetStubConnection } from '../../testing/connection-stub.js'
 import { routerCalls, setTestSearchParams } from '../../testing/native-stubs/expo-router.js'
 import { mountScreen } from '../../testing/mount.js'
@@ -127,6 +129,25 @@ describe('CalendarScreen', () => {
     const error = await waitFor(() => view.getByTestId('calendar-detail-error'))
     expect(error.textContent).toBe('The calendar source is not reachable right now.')
     expect(view.getByTestId('calendar-detail-header')).toBeTruthy()
+  })
+
+  it.each([
+    ['with no answer', new CommandOutcomeUnknownError(), 'Connection lost: it is not known whether the command was carried out. Check before trying again.'],
+    ['that was never sent', new HubNotConnectedError(), 'Not connected: the command was not sent.'],
+    ['that failed otherwise', new Error('store down'), 'The hub did not answer. Nothing was changed.'],
+  ])('a save and a delete %s say what is known', async (_what, error, words) => {
+    const fail = (): never => {
+      throw error
+    }
+    for (const button of ['calendar-form-save', 'calendar-form-delete']) {
+      const view = mountScreen(React.createElement(CalendarScreen), { hub: { ...hub({ deleteEvent: fail }), 'calendarsEdit.updateEvent': fail } })
+      fireEvent.click(await view.findByLabelText(/^Meeting,/))
+      const title = await view.findByTestId('calendar-form-title')
+      fireEvent.change(title, { target: { value: 'Moved' } })
+      fireEvent.click(view.getByTestId(button))
+      expect((await view.findByTestId('calendar-form-error')).textContent).toBe(words)
+      cleanup()
+    }
   })
 
   it('an accepted delete leaves nothing open, so the screen answers again', async () => {

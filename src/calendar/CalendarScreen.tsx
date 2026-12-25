@@ -16,6 +16,7 @@ import { SegmentedControl, type SegmentOption } from '../components/ui/Segmented
 import { SHEET_ICON_BUTTON_SIZE, SheetIconButton } from '../components/ui/SheetHeader.js'
 import { SkeletonBox } from '../components/ui/SkeletonBox.js'
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, FoldVertical, List, Plus, UnfoldVertical } from '../lib/icons.js'
+import { commandErrorText } from '../lib/command-error-text.js'
 import { log } from '../lib/logger.js'
 import { useDateLocale } from '../lib/date-locale.js'
 import { useWideDetailLayout } from '../hooks/use-responsive.js'
@@ -175,8 +176,8 @@ export function CalendarScreen(): React.JSX.Element {
       if (!sheets.isCurrent(instance)) return
       if (result.ok) show(SHEET_CLOSED)
       else setSheetError(t(REFUSAL_KEYS[result.reason]))
-    } catch {
-      if (sheets.isCurrent(instance)) setSheetError(t('v2.calendarApp.refusal.failed'))
+    } catch (error) {
+      if (sheets.isCurrent(instance)) setSheetError(commandErrorText(t, error, t('v2.calendarApp.refusal.failed')))
     }
   }
 
@@ -190,8 +191,8 @@ export function CalendarScreen(): React.JSX.Element {
       if (!sheets.isCurrent(instance)) return
       if (result.ok) show(SHEET_CLOSED)
       else setSheetError(t(REFUSAL_KEYS[result.reason]))
-    } catch {
-      if (sheets.isCurrent(instance)) setSheetError(t('v2.calendarApp.refusal.failed'))
+    } catch (error) {
+      if (sheets.isCurrent(instance)) setSheetError(commandErrorText(t, error, t('v2.calendarApp.refusal.failed')))
     }
   }
 

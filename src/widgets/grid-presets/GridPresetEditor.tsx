@@ -41,6 +41,7 @@ import {
   type PlaceResult,
 } from './grid-preset-model.js'
 import { GRID_PRESET_LABEL_MAX, GRID_PRESET_NAME_MAX } from '@dominevo/types/client'
+import { commandErrorText } from '../../lib/command-error-text.js'
 import { outcomeOf, refusalOutcome, type RefusalOutcome } from './grid-preset-refusals.js'
 import type { GridPreset, GridPresetDensity, GridPresetDraft, GridPresetFamily } from './grid-preset-types.js'
 import { GridPreview } from './GridPreview.js'
@@ -53,7 +54,7 @@ const WIDTH_CONTROL = 180
 const WAITING_NAME = '…'
 const DENSITIES: readonly GridPresetDensity[] = ['compact', 'extended']
 
-type Problem = RefusalOutcome | { readonly kind: 'error'; readonly key?: string }
+type Problem = RefusalOutcome | { readonly kind: 'error'; readonly key?: string; readonly cause?: unknown }
 
 export interface GridPresetEditorProps {
   /** The preset being edited; `null` creates a new one. */
@@ -113,9 +114,9 @@ export function GridPresetEditor({ initial, initialSlot, onClose }: GridPresetEd
       const outcome = outcomeOf(result, shape)
       if (outcome.kind === 'saved') leave(onClose)
       else setProblem(outcome)
-    } catch {
-      // A thrown store failure is not a refusal: the hub could not read or write, and nothing was saved.
-      setProblem({ kind: 'error' })
+    } catch (cause) {
+      // A thrown store failure is not a refusal: nothing was saved, unless the answer itself was lost.
+      setProblem({ kind: 'error', cause })
     } finally {
       busy.current = false
     }
@@ -207,8 +208,8 @@ export function GridPresetEditor({ initial, initialSlot, onClose }: GridPresetEd
       const outcome = await deleteWithConfirm({ id: stored.id, name: stored.name })
       if (outcome === 'deleted') leave(onClose)
       else if (outcome === 'not-found') setProblem(refusalOutcome('not-found', undefined, shape))
-    } catch {
-      setProblem({ kind: 'error', key: 'v2.gridPresets.error.delete' })
+    } catch (cause) {
+      setProblem({ kind: 'error', key: 'v2.gridPresets.error.delete', cause })
     } finally {
       busy.current = false
     }
@@ -344,7 +345,7 @@ function ProblemLine({ problem, onReload }: { readonly problem: Problem; readonl
   const { colors } = useTheme()
   const text =
     problem.kind === 'error'
-      ? t(problem.key ?? 'v2.gridPresets.error.save')
+      ? commandErrorText(t, problem.cause, t(problem.key ?? 'v2.gridPresets.error.save'))
       : problem.kind === 'stale'
         ? t('v2.gridPresets.refusal.stale')
         : t(problem.key, problem.params)

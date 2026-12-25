@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import React from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { CommandOutcomeUnknownError, HubNotConnectedError } from '@dominevo/sdk'
 
 import { ThemeProvider } from '../../../theme/theme-provider.js'
 import '../../../app/i18n.js'
@@ -295,6 +296,34 @@ describe('Delete grid', () => {
     answer = new Error('store down')
     fireEvent.click(screen.getByTestId('grid-delete'))
     await waitFor(() => expect(screen.getByTestId('grid-problem').textContent).toContain('could not delete'))
+  })
+})
+
+describe('A save or a delete with no answer', () => {
+  const problem = (): string => screen.getByTestId('grid-problem').textContent ?? ''
+
+  it.each([
+    ['whose outcome is not known', new CommandOutcomeUnknownError(), en.v2.commandError.outcomeUnknown],
+    ['that was never sent', new HubNotConnectedError(), en.v2.commandError.notSent],
+  ])('%s says that, and not that nothing was changed', async (_what, error, words) => {
+    const fail = (): never => {
+      throw error
+    }
+    serve({ saveGridPreset: fail, deleteGridPreset: fail })
+    dialogs.prompt.mockResolvedValueOnce('Den')
+    dialogs.confirm.mockResolvedValue(true)
+    mount()
+    await openPreset()
+    fireEvent.click(screen.getByTestId('grid-editor-name'))
+    await waitFor(() => expect(screen.getByTestId('grid-editor-name').textContent).toContain('Den'))
+    fireEvent.click(screen.getByTestId('grid-editor-save'))
+    await waitFor(() => expect(problem()).toBe(words))
+
+    cleanup()
+    mount()
+    await openPreset()
+    fireEvent.click(screen.getByTestId('grid-delete'))
+    await waitFor(() => expect(problem()).toBe(words))
   })
 })
 
