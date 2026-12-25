@@ -54,19 +54,6 @@ export const OPENS_FAMILIES_BY_ROLE: readonly string[] = ['gate', 'garage']
 /** Device types whose primary action the widget never runs from the Home Screen: a tap opens the device. */
 export const OPENS_DEVICE_TYPES: readonly string[] = Object.keys(OPENS_FAMILY_BY_DEVICE_TYPE)
 
-/**
- * The units the renderer converts a reading to (`WidgetUnits.scales`). `Auto` — no unit — shows the device's own
- * display rule. A unit the renderer cannot convert for a quantity is shown as the hub sent it.
- */
-export const WIDGET_UNITS: readonly string[] = [
-  '°C', '°F', 'K',
-  'W', 'kW', 'MW',
-  'Wh', 'kWh', 'MWh',
-  '%',
-  'Pa', 'hPa', 'mbar', 'kPa', 'bar', 'psi', 'mmHg',
-  'm', 'mm', 'cm', 'km', 'in', 'ft', 'mi',
-]
-
 /** Decimals: `null` is Auto (the device's display rule), else 0...`MAX_DECIMALS` (the schema allows 10; five is plenty on a widget). */
 export const MAX_DECIMALS = 5
 

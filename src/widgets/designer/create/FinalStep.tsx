@@ -18,7 +18,7 @@ import { useTheme } from '../../../theme/theme-provider.js'
 import { SCREEN_GUTTER, SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
 import { formatsOf, variantsFor, type WidgetFamily, type WidgetVariant } from '../create-flow.js'
 import { DEFAULT_ICON_KEY, type PreviewContent } from '../preview-content.js'
-import { MAX_DECIMALS, WIDGET_COLOR_CHOICES, WIDGET_UNITS, tapsFor, typeHasLook } from '../widget-design-rules.js'
+import { MAX_DECIMALS, WIDGET_COLOR_CHOICES, tapsFor, typeHasLook } from '../widget-design-rules.js'
 import type { DraftBinding, DraftErrors, WidgetDraft } from '../widget-draft.js'
 import { WidgetFamilyPreview } from '../WidgetFamilyPreview.js'
 import { GaugeValueRow, ScaleSection, TrendWindowRow } from './GaugeSections.js'
@@ -30,6 +30,10 @@ export interface FinalStepProps {
   readonly content: PreviewContent
   /** What the hub answered about a device end. */
   readonly describe: (binding: DraftBinding) => PickedDescription
+  /** The units the values can be shown in; empty when there is no choice. */
+  readonly units: readonly string[]
+  /** The unit the widget shows. */
+  readonly shownUnit: string | null
   /** Back to the Value page (a gauge's value, ends and zones). */
   readonly onEditValue: () => void
   readonly defaultIconKey?: IconKey
@@ -70,6 +74,8 @@ export function FinalStep({
   errors,
   content,
   describe,
+  units,
+  shownUnit,
   onEditValue,
   defaultIconKey = DEFAULT_ICON_KEY,
   opensDevice,
@@ -87,7 +93,7 @@ export function FinalStep({
   const variants = variantsFor(draft.type)
   const look = typeHasLook(draft.type)
   const choices = WIDGET_COLOR_CHOICES.map((c) => ({ id: c.id, role: c.role, label: t(`v2.widgets.color.${c.id}`) }))
-  const units = [{ value: '', label: t('v2.widgets.field.auto') }, ...WIDGET_UNITS.map((u) => ({ value: u, label: u }))]
+  const unitOptions = [{ value: '', label: t('v2.widgets.field.auto') }, ...units.map((u) => ({ value: u, label: u }))]
   const tapOptions = tapsFor(draft.type).map((id) => ({ value: id, label: t(`v2.widgets.tap.${id}`) }))
   const hasWindow = (draft.variant === 'trend' || draft.type === 'line')
   return (
@@ -111,7 +117,7 @@ export function FinalStep({
                 testID="widget-name"
               />
             </View>
-            {draft.type === 'gauge' ? <GaugeValueRow draft={draft} errors={errors} describe={describe} onPress={onEditValue} /> : null}
+            {draft.type === 'gauge' ? <GaugeValueRow draft={draft} errors={errors} shownUnit={shownUnit} describe={describe} onPress={onEditValue} /> : null}
             <SelectRow<WidgetFamily>
               label={t('v2.widgets.create.format.label')}
               options={formats.map((id) => ({ value: id, label: t(`v2.widgets.family.${id}`) }))}
@@ -154,12 +160,14 @@ export function FinalStep({
           ) : null}
           {look && draft.type !== 'control' ? (
             <Section title={t('v2.widgets.section.format')} testID="widget-section-format">
-              <SelectRow<string>
-                label={t('v2.widgets.field.unit')}
-                options={units}
-                value={draft.unit ?? ''}
-                onChange={(unit) => update({ unit: unit === '' ? null : unit })}
-              />
+              {units.length === 0 ? null : (
+                <SelectRow<string>
+                  label={t('v2.widgets.field.unit')}
+                  options={unitOptions}
+                  value={draft.unit !== null && units.includes(draft.unit) ? draft.unit : ''}
+                  onChange={(unit) => update({ unit: unit === '' ? null : unit })}
+                />
+              )}
               <StepperRow
                 label={t('v2.widgets.field.decimals')}
                 value={draft.precision ?? -1}

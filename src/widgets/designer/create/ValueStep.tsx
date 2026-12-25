@@ -21,6 +21,8 @@ export interface ValueStepProps {
   readonly errors: DraftErrors
   /** The gauge's own value, so a device end is the same quantity. */
   readonly mainOption: DeviceValueOption | undefined
+  /** The unit the gauge shows, which its fixed ends are typed in. */
+  readonly shownUnit: string | null
   /** What the hub answered about a device end. */
   readonly describe: (binding: DraftBinding) => PickedDescription
   /** A page with one value alone: it is picked, go on. */
@@ -86,7 +88,7 @@ function ValueRow({ draft, binding, index, caption, onChange, onCaption, onRemov
  * Step 3: the value (or the camera, or up to four rows). Picking the single value goes straight on; a list takes its
  * rows and a Continue, a gauge its ends and zones and a Continue. The picker lists only what the type can draw, so a gauge never offers a text value.
  */
-export function ValueStep({ draft, update, errors, mainOption, describe, onPicked, onContinue }: ValueStepProps): React.JSX.Element {
+export function ValueStep({ draft, update, errors, mainOption, shownUnit, describe, onPicked, onContinue }: ValueStepProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const [pending, setPending] = useState(false)
@@ -174,7 +176,7 @@ export function ValueStep({ draft, update, errors, mainOption, describe, onPicke
         onRemove={null}
       />
       {problem}
-      {gauge ? <RangeSections draft={draft} update={update} errors={errors} mainOption={mainOption} describe={describe} /> : null}
+      {gauge ? <RangeSections draft={draft} update={update} errors={errors} mainOption={mainOption} shownUnit={shownUnit} describe={describe} /> : null}
       {first === undefined ? null : next}
     </View>
   )

@@ -1,7 +1,6 @@
 import React, { useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
-import type { DeviceSearchItem, DeviceValueOption } from '@dominevo/types'
 
 import { describePicked, indexResolved, type PickedDescription } from '../../../components/device-value-picker/device-value-picker-model.js'
 import { useResolvedDevices } from '../../../components/device-value-picker/use-device-search.js'
@@ -28,9 +27,10 @@ import {
   type DraftErrors,
   type WidgetDraft,
 } from '../widget-draft.js'
-import { bindingKey, readBindingsOf, readingsOf, tapOpensDevice } from '../widget-readings.js'
+import { bindingKey, optionOfPick, readBindingsOf, readingsOf, tapOpensDevice } from '../widget-readings.js'
 import type { SaveResult } from '../widget-save.js'
 import { resolveRequiresFor } from '../value-fit.js'
+import { hubUnitOf, unitChoices, withFittingUnit, withUnit, type PickedOptions } from '../value-units.js'
 import { FinalStep } from './FinalStep.js'
 import { StepPill } from './StepPill.js'
 import { ValueStep } from './ValueStep.js'
@@ -59,13 +59,6 @@ function shownErrors(shown: ShownErrors, draft: WidgetDraft): DraftErrors {
   return shown === 'all' ? errors : valuePageErrors(errors)
 }
 
-/** The value the draft's first binding points at, for the quantity check of a gauge end. */
-function optionOf(draft: WidgetDraft, item: DeviceSearchItem | undefined): DeviceValueOption | undefined {
-  const binding = draft.bindings[0]
-  if (binding === undefined || item === undefined) return undefined
-  return item.values.find((v) => v.cap === binding.cap && v.path === binding.path) ?? (item.values.length === 1 ? item.values[0] : undefined)
-}
-
 /**
  * The create flow (planning#1412): where, what, value, then the final page with the preview and every setting. Tapping
  * an option advances, except a gauge's value: its ends are on the same page, which is left with Continue. Back keeps the
@@ -90,18 +83,30 @@ export function CreateFlow({ initial, existing, onSave, onDelete, onClose }: Cre
   const { byId, missing } = indexResolved(resolved.result)
   const describe = (binding: DraftBinding): PickedDescription => describePicked(pickedOf(binding), byId.get(binding.deviceId), missing)
   const firstDevice = draft.bindings[0] === undefined ? undefined : byId.get(draft.bindings[0].deviceId)
-  const mainOption = optionOf(draft, firstDevice)
+  const options: PickedOptions = draft.bindings.map((b) => optionOfPick(pickedOf(b), byId.get(b.deviceId)))
+  const mainOption = options[0]
+  const shownUnit = draft.unit ?? hubUnitOf(mainOption)
   const defaultIconKey = defaultIconKeyFor(firstDevice?.type)
   const content = buildPreviewContent(draft, readingsOf(draft, byId), bindingKey, defaultIconKey)
 
-  const update = (patch: Partial<WidgetDraft>): void =>
+  // What follows from a new value waits for the hub to say what it is: only then is the unit known not to fit.
+  const [pickPending, setPickPending] = useState(false)
+  if (pickPending && draft.bindings.every((b) => byId.has(b.deviceId) || missing.has(b.deviceId))) {
+    setPickPending(false)
+    setDraft((d) => withFittingUnit(d, options))
+  }
+
+  const update = (patch: Partial<WidgetDraft>): void => {
+    if (patch.bindings !== undefined) setPickPending(patch.bindings.length > 0)
     setDraft((d) => {
       let next: WidgetDraft = { ...d, ...patch }
+      if (patch.unit !== undefined) next = withUnit({ ...next, unit: d.unit }, patch.unit, mainOption)
       if (patch.type !== undefined) next = withTapFitting(withType(next, patch.type))
       if (patch.place !== undefined) next = withPlace(next, patch.place)
       if (patch.variant !== undefined) next = withVariant({ ...next, variant: d.variant }, patch.variant)
       return next
     })
+  }
 
   const save = (): void => {
     setShown('all')
@@ -172,6 +177,8 @@ export function CreateFlow({ initial, existing, onSave, onDelete, onClose }: Cre
           errors={errors}
           content={content}
           describe={describe}
+          units={unitChoices(options)}
+          shownUnit={shownUnit}
           onEditValue={() => setStep('value')}
           defaultIconKey={defaultIconKey}
           opensDevice={tapOpensDevice(draft, byId)}
@@ -217,6 +224,7 @@ export function CreateFlow({ initial, existing, onSave, onDelete, onClose }: Cre
             update={update}
             errors={errors}
             mainOption={mainOption}
+            shownUnit={shownUnit}
             describe={describe}
             onPicked={() => setStep(nextStep('value'))}
             onContinue={leaveValue}

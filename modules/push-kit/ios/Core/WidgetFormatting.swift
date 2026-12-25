@@ -1,8 +1,9 @@
 import Foundation
 
-/// Units the widget converts from a quantity's BASE unit to the one the operator wants shown. The base units are the
-/// hub's read contract: temperature degC, power W, energy Wh, percent %, pressure Pa, length m. A quantity or unit not
-/// listed here is never converted: the number is shown as the hub sent it, with the unit text as given.
+/// Units the widget converts from a quantity's BASE unit to the one the operator wants shown. The quantities and their base
+/// units are the hub's read contract (`QUANTITY_BASE` in `@dominevo/types`): degC, hPa, m/s, mm, W, kWh and so on; the unit
+/// with factor 1 is the base. A quantity not listed here has one unit only and is never converted. The designer offers
+/// exactly these units (`unit-scales.ts`, pinned to this table and to the hub's by a spec).
 public enum WidgetUnits {
   /// `base = shown * factor + offset`.
   private struct Scale {
@@ -16,18 +17,73 @@ public enum WidgetUnits {
       "°F": Scale(factor: 5.0 / 9.0, offset: -32.0 * 5.0 / 9.0),
       "K": Scale(factor: 1, offset: -273.15),
     ],
-    "power": ["W": Scale(factor: 1, offset: 0), "kW": Scale(factor: 1000, offset: 0), "MW": Scale(factor: 1_000_000, offset: 0)],
-    "energy": ["Wh": Scale(factor: 1, offset: 0), "kWh": Scale(factor: 1000, offset: 0), "MWh": Scale(factor: 1_000_000, offset: 0)],
-    "percent": ["%": Scale(factor: 1, offset: 0)],
     "pressure": [
-      "Pa": Scale(factor: 1, offset: 0), "hPa": Scale(factor: 100, offset: 0), "mbar": Scale(factor: 100, offset: 0),
-      "kPa": Scale(factor: 1000, offset: 0), "bar": Scale(factor: 100_000, offset: 0),
-      "psi": Scale(factor: 6894.757, offset: 0), "mmHg": Scale(factor: 133.322, offset: 0),
+      "hPa": Scale(factor: 1, offset: 0),
+      "mbar": Scale(factor: 1, offset: 0),
+      "kPa": Scale(factor: 10, offset: 0),
+      "Pa": Scale(factor: 0.01, offset: 0),
+      "bar": Scale(factor: 1000, offset: 0),
+      "inHg": Scale(factor: 33.8639, offset: 0),
+      "mmHg": Scale(factor: 1.33322, offset: 0),
+      "psi": Scale(factor: 68.9476, offset: 0),
+    ],
+    "speed": [
+      "m/s": Scale(factor: 1, offset: 0),
+      "km/h": Scale(factor: 1.0 / 3.6, offset: 0),
+      "mph": Scale(factor: 0.44704, offset: 0),
+      "kn": Scale(factor: 0.514444, offset: 0),
+    ],
+    "precipitation": [
+      "mm": Scale(factor: 1, offset: 0),
+      "cm": Scale(factor: 10, offset: 0),
+      "in": Scale(factor: 25.4, offset: 0),
+    ],
+    "precipitation-rate": [
+      "mm/h": Scale(factor: 1, offset: 0),
+      "in/h": Scale(factor: 25.4, offset: 0),
     ],
     "length": [
-      "m": Scale(factor: 1, offset: 0), "mm": Scale(factor: 0.001, offset: 0), "cm": Scale(factor: 0.01, offset: 0),
-      "km": Scale(factor: 1000, offset: 0), "in": Scale(factor: 0.0254, offset: 0), "ft": Scale(factor: 0.3048, offset: 0),
+      "m": Scale(factor: 1, offset: 0),
+      "mm": Scale(factor: 0.001, offset: 0),
+      "cm": Scale(factor: 0.01, offset: 0),
+      "km": Scale(factor: 1000, offset: 0),
+      "in": Scale(factor: 0.0254, offset: 0),
+      "ft": Scale(factor: 0.3048, offset: 0),
       "mi": Scale(factor: 1609.344, offset: 0),
+    ],
+    "power": [
+      "W": Scale(factor: 1, offset: 0),
+      "kW": Scale(factor: 1000, offset: 0),
+    ],
+    "energy": [
+      "kWh": Scale(factor: 1, offset: 0),
+      "Wh": Scale(factor: 0.001, offset: 0),
+      "MWh": Scale(factor: 1000, offset: 0),
+    ],
+    "voltage": [
+      "V": Scale(factor: 1, offset: 0),
+      "mV": Scale(factor: 0.001, offset: 0),
+    ],
+    "current": [
+      "A": Scale(factor: 1, offset: 0),
+      "mA": Scale(factor: 0.001, offset: 0),
+    ],
+    "mass": [
+      "kg": Scale(factor: 1, offset: 0),
+      "g": Scale(factor: 0.001, offset: 0),
+      "lb": Scale(factor: 0.453592, offset: 0),
+      "oz": Scale(factor: 0.0283495, offset: 0),
+    ],
+    "volume": [
+      "L": Scale(factor: 1, offset: 0),
+      "mL": Scale(factor: 0.001, offset: 0),
+      "gal": Scale(factor: 3.785411784, offset: 0),
+    ],
+    "duration": [
+      "s": Scale(factor: 1, offset: 0),
+      "min": Scale(factor: 60, offset: 0),
+      "h": Scale(factor: 3600, offset: 0),
+      "d": Scale(factor: 86400, offset: 0),
     ],
   ]
 
@@ -80,9 +136,12 @@ public enum WidgetFormatter {
     return tight ? "\(number)\(unit)" : "\(number)\u{00A0}\(unit)"
   }
 
-  /// The unit the value is drawn in: the design's own, else the hub's display unit.
+  /// The unit the value is drawn in: the design's own, else the hub's display unit. A design's unit the reading's quantity
+  /// cannot be converted to (it was picked for another value) is not written beside a number it does not belong to.
   public static func unit(_ value: WidgetValue, format: WidgetFormat) -> String? {
-    format.unit ?? value.display?.unit
+    guard let asked = format.unit else { return value.display?.unit }
+    guard let quantity = value.quantity, let hub = value.display?.unit, WidgetUnits.canonical(asked) != WidgetUnits.canonical(hub) else { return asked }
+    return WidgetUnits.convert(0, quantity: quantity, to: asked) == nil ? hub : asked
   }
 
   /// The numeric value converted for display and formatted with its unit; "—" when there is no number.

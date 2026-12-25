@@ -17,7 +17,6 @@ import {
   OPENS_FAMILIES_BY_ROLE,
   OPENS_FAMILY_BY_DEVICE_TYPE,
   WIDGET_COLOR_CHOICES,
-  WIDGET_UNITS,
   tapsFor,
 } from '../widget-design-rules.js'
 import { variantTrees } from '../widget-variant-trees.js'
@@ -25,7 +24,6 @@ import { variantTrees } from '../widget-variant-trees.js'
 const IOS = join(__dirname, '../../../../modules/push-kit/ios')
 const read = (path: string): string => readFileSync(join(IOS, path), 'utf8')
 const design = read('Core/WidgetDesign.swift')
-const formatting = read('Core/WidgetFormatting.swift')
 const palette = read('Core/PaletteCategory.swift')
 
 /** How many values (`value` nodes) the rows tree of a list draws in a family of a place. */
@@ -64,12 +62,6 @@ describe('tapsFor', () => {
   it('keeps a camera picture to the camera or the app', () => {
     expect(tapsFor('camera')).toEqual(['open-camera-live', 'open-app'])
     expect(tapsFor('value')).toContain('primary-action')
-  })
-})
-
-describe('WIDGET_UNITS (WidgetUnits.scales)', () => {
-  it('lists only units the renderer converts', () => {
-    for (const unit of WIDGET_UNITS) expect(formatting.includes(`"${unit}":`), unit).toBe(true)
   })
 })
 

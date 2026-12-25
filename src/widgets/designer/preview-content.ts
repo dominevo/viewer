@@ -2,8 +2,8 @@
  * What the designer's preview shows (planning#1353): the RN twin of `WidgetContent.swift`. Pure — no React.
  *
  * The preview reads the hub's display string of a value (`reading`, e.g. "21.5 °C") and splits it into a number and a
- * unit. It applies the decimals; it does NOT convert units (the renderer does, from the raw reading), so a unit
- * override shows the hub's own unit here. The nothing-picked state shows a dash.
+ * unit. It applies the decimals; the readings arrive in the design's unit already (`readingsOf`). The nothing-picked
+ * state shows a dash.
  */
 import type { GaugeScale } from './gauge-scale.js'
 import { MULTI_ROW_LIMIT, colorChoiceOf, WIDGET_COLOR_CHOICES } from './widget-design-rules.js'

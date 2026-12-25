@@ -28,10 +28,12 @@ const confirm = vi.hoisted(() => vi.fn<(options: unknown) => Promise<boolean>>()
 vi.mock('../../../components/ui/confirm.js', () => ({ useConfirm: () => confirm }))
 // The hub's own rule, in small: a device answers with the values of the capabilities ASKED for, and with none without an ask.
 const hub = vi.hoisted((): { items: readonly DeviceSearchItem[]; missingIds: readonly number[]; answered: boolean } => ({ items: [], missingIds: [], answered: true }))
-// The picker's sheet, in small: one press picks the station's temperature.
+// The picker's sheet, in small: one press picks the value the spec put there.
+const TEMPERATURE: PickedValue = { deviceId: 7, cap: 'weather-station', path: 'temperature' }
+const sheet = vi.hoisted((): { next: PickedValue | null } => ({ next: null }))
 vi.mock('../../../components/device-value-picker/DeviceValueSheet.js', () => ({
   DeviceValueSheet: ({ onChange }: { readonly onChange: (next: readonly PickedValue[]) => void }) =>
-    React.createElement('button', { 'data-testid': 'pick-temperature', onClick: () => onChange([{ deviceId: 7, cap: 'weather-station', path: 'temperature' }]) }),
+    React.createElement('button', { 'data-testid': 'pick-value', onClick: () => onChange(sheet.next === null ? [] : [sheet.next]) }),
 }))
 vi.mock('../../../components/device-value-picker/use-device-search.js', () => ({
   useResolvedDevices: (ids: readonly number[], requires: DeviceSearchRequires | undefined) => {
@@ -198,7 +200,8 @@ describe('CreateFlow value page', () => {
     fireEvent.click(screen.getByTestId('create-place-watch'))
     fireEvent.click(screen.getByTestId(`create-type-${type}`))
     fireEvent.click(screen.getByTestId('dvp-add'))
-    fireEvent.click(screen.getByTestId('pick-temperature'))
+    sheet.next = TEMPERATURE
+    fireEvent.click(screen.getByTestId('pick-value'))
   }
 
   it('keeps a gauge on the page of its value after the pick, with its ends there, and goes on with Continue', () => {
@@ -250,5 +253,45 @@ describe('CreateFlow value page', () => {
     fireEvent.click(screen.getByTestId('widget-save-bar-save'))
     expect(screen.getByTestId('create-step-final')).toBeTruthy()
     expect(onSave).not.toHaveBeenCalled()
+  })
+})
+
+describe('CreateFlow units', () => {
+  const POWER: PickedValue = { deviceId: 9, cap: 'power-meter', path: 'power' }
+  const METER: DeviceSearchItem = { ...OUTDOOR, values: [{ cap: 'power-meter', path: 'power', label: 'Power', reading: '450 W', unit: null, quantity: 'power' }] }
+
+  it('shows the value and the ends in the unit of the design', () => {
+    hub.items = [STATION]
+    mount({ ...stationGauge(), unit: '°F' }, true)
+    expect(preview.last?.headline).toBe('54.5 °F')
+    expect(preview.last?.fraction).toBeCloseTo(0.5)
+  })
+
+  it('offers no unit for a value whose quantity has only one', () => {
+    hub.items = [STATION]
+    const humidity = { ...newDraft('w1'), name: 'H', bindings: [{ key: 'main', deviceId: STATION_ID, cap: 'weather-station', path: 'humidity' }] }
+    mount(humidity, true)
+    expect(screen.queryByText('Unit')).toBeNull()
+    expect(screen.getByText('Decimals')).toBeTruthy()
+    cleanup()
+    mount(stationGauge(), true)
+    expect(screen.getByText('Unit')).toBeTruthy()
+  })
+
+  it('drops a unit the new value cannot be shown in, and keeps one it can', () => {
+    hub.items = [STATION, METER]
+    const onSave = vi.fn<(draft: WidgetDraft) => SaveResult>(() => 'saved')
+    const saved = (unit: string, next: PickedValue): string | null => {
+      sheet.next = next
+      mount({ ...newDraft('w1'), name: 'N', unit, bindings: [{ key: 'main', deviceId: STATION_ID, cap: 'weather-station', path: 'humidity' }] }, true, onSave)
+      fireEvent.click(screen.getByTestId('create-back'))
+      fireEvent.click(screen.getByTestId('dvp-add'))
+      fireEvent.click(screen.getByTestId('pick-value'))
+      fireEvent.click(screen.getByTestId('widget-save-bar-save'))
+      cleanup()
+      return onSave.mock.lastCall?.[0].unit ?? null
+    }
+    expect(saved('kW', TEMPERATURE)).toBeNull()
+    expect(saved('kW', POWER)).toBe('kW')
   })
 })

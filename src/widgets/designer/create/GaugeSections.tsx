@@ -35,6 +35,8 @@ interface SectionProps {
   readonly update: (patch: Partial<WidgetDraft>) => void
   readonly errors: DraftErrors
   readonly mainOption: DeviceValueOption | undefined
+  /** The unit the gauge shows, which its fixed ends are typed in. */
+  readonly shownUnit: string | null
   /** What the hub answered about a device end, so its row names the device and its value. */
   readonly describe: (binding: DraftBinding) => PickedDescription
 }
@@ -60,9 +62,9 @@ function summaryOf(end: DraftRangeEnd, suffix: string | undefined, describe: Sec
 }
 
 /** What the gauge measures and between which ends, in one row of the last page: it opens the Value page. */
-export function GaugeValueRow({ draft, errors, describe, onPress }: Pick<SectionProps, 'draft' | 'errors' | 'describe'> & { readonly onPress: () => void }): React.JSX.Element {
+export function GaugeValueRow({ draft, errors, shownUnit, describe, onPress }: Pick<SectionProps, 'draft' | 'errors' | 'shownUnit' | 'describe'> & { readonly onPress: () => void }): React.JSX.Element {
   const { t } = useTranslation()
-  const suffix = draft.unit ?? undefined
+  const suffix = shownUnit ?? undefined
   const first = draft.bindings[0]
   const range = [draft.rangeMin, draft.rangeMax].map((end) => summaryOf(end, suffix, describe, t).value ?? NO_READING).join(' – ')
   const problem = Object.keys(valuePageErrors(errors)).length > 0
@@ -79,11 +81,11 @@ export function GaugeValueRow({ draft, errors, describe, onPress }: Pick<Section
 }
 
 /** The ends of a gauge and, for the zones variant, its thresholds: each a fixed number or a device value. */
-export function RangeSections({ draft, update, errors, mainOption, describe }: SectionProps): React.JSX.Element | null {
+export function RangeSections({ draft, update, errors, mainOption, shownUnit, describe }: SectionProps): React.JSX.Element | null {
   const { t } = useTranslation()
   const [open, setOpen] = useState<OpenEnd>(null)
   if (draft.type !== 'gauge') return null
-  const suffix = draft.unit ?? undefined
+  const suffix = shownUnit ?? undefined
   const zones = draft.variant === 'zones'
   const setZone = (index: number, end: DraftRangeEnd): void => update({ zones: draft.zones.map((z, i) => (i === index ? end : z)) })
   const error = (key: 'rangeMin' | 'rangeMax' | 'zone0' | 'zone1'): string | undefined => (errors[key] === undefined ? undefined : t(`v2.widgets.errors.${errors[key]}`))
