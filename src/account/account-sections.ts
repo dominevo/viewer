@@ -7,6 +7,8 @@
  *                   overlay document) · appPrefs (order and hidden apps)
  *   viewer.cameras  prefs (names, hidden, order, highlight,
  *                   clip / recording source, accessories)
+ *   viewer.rows     choices (the value and the controls people chose for
+ *                   their devices' rows: the same store, apart in the account)
  *   viewer.grids    grids (definitions; the layout is per device) ·
  *                   wallSpans (the tile sizes of the derived walls)
  *
@@ -38,7 +40,8 @@ import { APP_PREFS_STORAGE_KEY, useAppPrefsStore } from '../store/app-prefs-stor
 import { APP_PREFS_DEFAULTS } from '../apps/app-prefs.js'
 import { OVERLAY_CONFIG_STORAGE_KEY, useOverlayConfigStore } from '../store/overlay-config-store.js'
 import { OVERLAY_DEFAULTS } from '../components/camera/overlay/overlay-config.js'
-import { CAMERA_PREFS_STORAGE_KEY, useCameraPrefsStore } from '../store/camera-prefs-store.js'
+import { rowChoicesOf, withRowChoices } from '../accessories/row-choices.js'
+import { CAMERA_PREFS_STORAGE_KEY, parseCameraPrefs, useCameraPrefsStore, type AppCameraPrefs } from '../store/camera-prefs-store.js'
 import { accountGridsOf, useGridStore } from '../store/grid-store.js'
 import { WIDGETS_PREFERENCE_NAMESPACE } from '@dominevo/types/client'
 import {
@@ -89,6 +92,10 @@ async function cachedJson(base: string, serverId: string, fallback: unknown): Pr
   } catch {
     return fallback
   }
+}
+
+async function cachedCameraPrefs(serverId: string): Promise<AppCameraPrefs> {
+  return parseCameraPrefs(await AsyncStorage.getItem(scopedStorageKey(CAMERA_PREFS_STORAGE_KEY, serverId)))
 }
 
 export function buildAccountSections(): readonly AccountSection[] {
@@ -170,9 +177,19 @@ export function buildAccountSections(): readonly AccountSection[] {
       store: useCameraPrefsStore,
       slice: (s) => s.prefs,
       scope: (s) => (s.hydrated ? s.serverId : null),
-      read: (s) => s.prefs,
+      read: (s) => withRowChoices(s.prefs, {}),
       apply: (v) => useCameraPrefsStore.getState().applyAccount(v),
-      readCached: (id) => cachedJson(CAMERA_PREFS_STORAGE_KEY, id, { byId: {}, order: [] }),
+      readCached: async (id) => withRowChoices(await cachedCameraPrefs(id), {}),
+    }),
+    section({
+      namespace: 'viewer.rows',
+      name: 'choices',
+      store: useCameraPrefsStore,
+      slice: (s) => s.prefs,
+      scope: (s) => (s.hydrated ? s.serverId : null),
+      read: (s) => rowChoicesOf(s.prefs),
+      apply: (v) => useCameraPrefsStore.getState().applyAccountRowChoices(v),
+      readCached: async (id) => rowChoicesOf(await cachedCameraPrefs(id)),
     }),
     section({
       namespace: 'viewer.grids',

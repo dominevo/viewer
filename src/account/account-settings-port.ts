@@ -6,7 +6,7 @@
  * Settings live at two levels (operator decision 2026-10-21): DEVICE (never
  * leaves this install) and ACCOUNT (per user, per hub, stored on the hub and
  * synced to every device that signs in as that user). Each account setting is
- * in exactly ONE of three namespaces; a namespace's document is a record of
+ * in exactly ONE namespace; a namespace's document is a record of
  * SECTIONS — one per viewer store that contributes — whose values are the
  * store's own persisted shape.
  *
@@ -19,8 +19,12 @@ import { WIDGETS_PREFERENCE_NAMESPACE } from '@dominevo/types/client'
 /**
  * The account namespaces. Each account setting is in exactly one. `viewer.widgets`
  * is the hub's published `WIDGETS_PREFERENCE_NAMESPACE` (the widget designs).
+ *
+ * A write replaces a whole namespace with the fields THIS build knows, so a field added to an existing one is wiped by
+ * the next write of an app that has not been updated. `viewer.rows` is apart from `viewer.cameras` for that
+ * (`accessories/row-choices.ts`): an app that does not know a namespace neither reads nor writes it.
  */
-export const ACCOUNT_NAMESPACES = ['viewer.app', 'viewer.cameras', 'viewer.grids', WIDGETS_PREFERENCE_NAMESPACE] as const
+export const ACCOUNT_NAMESPACES = ['viewer.app', 'viewer.cameras', 'viewer.rows', 'viewer.grids', WIDGETS_PREFERENCE_NAMESPACE] as const
 
 export type AccountNamespace = (typeof ACCOUNT_NAMESPACES)[number]
 

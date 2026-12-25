@@ -30,7 +30,7 @@ import { createMemoryAccountPort, type MemoryAccountPort } from '../memory-accou
 
 const HUB = 'hub-a'
 const GRID_OF_A = 'Grid of A'
-const NAMESPACES: readonly AccountNamespace[] = ['viewer.app', 'viewer.cameras', 'viewer.grids', 'viewer.widgets']
+const NAMESPACES: readonly AccountNamespace[] = ['viewer.app', 'viewer.cameras', 'viewer.rows', 'viewer.grids', 'viewer.widgets']
 
 function documents(port: MemoryAccountPort): Readonly<Record<string, AccountDocument | undefined>> {
   return Object.fromEntries(NAMESPACES.map((ns) => [ns, port.row(ns)?.value]))

@@ -137,6 +137,7 @@ function emptyMeta(): Meta {
   return {
     'viewer.app': EMPTY_META,
     'viewer.cameras': EMPTY_META,
+    'viewer.rows': EMPTY_META,
     'viewer.grids': EMPTY_META,
     [WIDGETS_PREFERENCE_NAMESPACE]: EMPTY_META,
   }

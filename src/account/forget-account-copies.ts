@@ -14,7 +14,8 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { WIDGETS_PREFERENCE_NAMESPACE } from '@dominevo/types/client'
-import { CAMERA_PREFS_STORAGE_KEY, resetCameraPrefsEntry, useCameraPrefsStore } from '../store/camera-prefs-store.js'
+import { rowChoicesOf, withRowChoices } from '../accessories/row-choices.js'
+import { CAMERA_PREFS_STORAGE_KEY, parseCameraPrefs, resetCameraPrefsEntry, useCameraPrefsStore } from '../store/camera-prefs-store.js'
 import { useGridStore } from '../store/grid-store.js'
 import { scopedStorageKey, useServerScopeStore } from '../store/server-scope.js'
 import { WIDGET_DESIGNS_STORAGE_KEY, useWidgetDesignsStore } from '../store/widget-designs-store.js'
@@ -46,11 +47,21 @@ export async function flushAccountEdits(): Promise<void> {
   }
 }
 
-async function forgetCameraPrefs(serverId: string): Promise<void> {
-  if (useCameraPrefsStore.getState().serverId === serverId) {
-    useCameraPrefsStore.setState({ prefs: resetCameraPrefsEntry() })
-  }
-  await AsyncStorage.removeItem(scopedStorageKey(CAMERA_PREFS_STORAGE_KEY, serverId))
+/** What stays of one hub's camera preferences: `viewer.cameras` and `viewer.rows` are two records over one document. */
+interface CameraPrefsKept {
+  readonly cameras: boolean
+  readonly rows: boolean
+}
+
+async function forgetCameraPrefs(serverId: string, kept: CameraPrefsKept): Promise<void> {
+  const key = scopedStorageKey(CAMERA_PREFS_STORAGE_KEY, serverId)
+  const loaded = useCameraPrefsStore.getState().serverId === serverId
+  const held = loaded ? useCameraPrefsStore.getState().prefs : parseCameraPrefs(await AsyncStorage.getItem(key))
+  const rows = kept.rows ? rowChoicesOf(held) : {}
+  const prefs = withRowChoices(kept.cameras ? held : resetCameraPrefsEntry(), rows)
+  if (loaded) useCameraPrefsStore.setState({ prefs })
+  if (kept.cameras || Object.keys(rows).length > 0) await AsyncStorage.setItem(key, JSON.stringify(prefs))
+  else await AsyncStorage.removeItem(key)
 }
 
 async function forgetGrids(serverId: string): Promise<void> {
@@ -99,7 +110,8 @@ export async function forgetAccountCopies(serverId: string, extent: ForgetExtent
   await forgetSyncBase(serverId, metaKey)
   const goes = (ns: AccountNamespace): boolean => extent === 'everything' || meta[ns].revision !== null
   // Cameras before the app: the overlay document can be seeded from the camera preferences.
-  if (goes('viewer.cameras')) await forgetCameraPrefs(serverId)
+  const kept = { cameras: !goes('viewer.cameras'), rows: !goes('viewer.rows') }
+  if (!kept.cameras || !kept.rows) await forgetCameraPrefs(serverId, kept)
   if (goes('viewer.app')) await resetAppCopies(serverId)
   if (goes('viewer.grids')) {
     await forgetGrids(serverId)

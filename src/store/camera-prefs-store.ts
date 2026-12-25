@@ -16,7 +16,8 @@
  * field, never throwing.
  *
  * EVERYTHING HERE IS AN ACCOUNT SETTING (per user, per hub; synced as the
- * `viewer.cameras` namespace by `account/account-settings-sync.ts`): this
+ * `viewer.cameras` namespace by `account/account-settings-sync.ts`, the value
+ * and the controls chosen for a row as `viewer.rows`): this
  * device keeps one cached copy per hub (`server-scope.ts`). The per-camera
  * state that describes the DEVICE (stream tier, last audio choice) lives in
  * `camera-local-store.ts` — see why there.
@@ -31,6 +32,7 @@ import {
   parseAccessoryPrefs,
   type CameraAccessoryPrefs,
 } from '../accessories/accessory-prefs.js'
+import { rowChoicesOf, withRowChoices } from '../accessories/row-choices.js'
 import { migrateDeviceLocalOnce } from './device-local-migration.js'
 import {
   HIGHLIGHT_SOUND_TONES,
@@ -398,8 +400,11 @@ interface CameraPrefsState {
     id: number,
     update: (current: CameraAccessoryPrefs) => CameraAccessoryPrefs,
   ) => void
-  /** Adopt a document from the account (validated here). */
+  /** Adopt a document from the account (validated here). The choices for the
+   *  rows are another record of the account: those held here stay. */
   applyAccount: (raw: unknown) => void
+  /** Adopt the account's choices for the rows, and only those. */
+  applyAccountRowChoices: (raw: unknown) => void
 }
 
 /** Persist the current prefs. Best-effort: a storage failure is logged but never
@@ -482,7 +487,13 @@ export const useCameraPrefsStore = create<CameraPrefsState>((set, get) => ({
   },
 
   applyAccount: (raw) => {
-    const prefs = parseCameraPrefs(JSON.stringify(raw))
+    const prefs = withRowChoices(parseCameraPrefs(JSON.stringify(raw)), rowChoicesOf(get().prefs))
+    set({ prefs })
+    persist(prefs)
+  },
+
+  applyAccountRowChoices: (raw) => {
+    const prefs = withRowChoices(get().prefs, raw)
     set({ prefs })
     persist(prefs)
   },
