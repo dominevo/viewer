@@ -47,6 +47,7 @@ import { useServer } from '../app/ServerProvider.js'
 import { useStreamDebugStore } from '../store/stream-debug-store.js'
 import { isPlaybackStatsReply } from './stream-debug-sample.js'
 import { EmbedLogRouter, streamStatsFromSample } from './embed-log-route.js'
+import { useConnection } from '../connection/ConnectionProvider.js'
 import { useLiveHubUrl } from '../connection/use-live-hub-url.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { StreamPoster } from '../components/camera/StreamPoster.js'
@@ -237,6 +238,8 @@ export const LiveViewWebView = forwardRef<LiveViewHandle, LiveViewProps>(functio
 ) {
   const { token } = useServer()
   const serverUrl = useLiveHubUrl()
+  // The same connection `useLiveHubUrl` reads: the hub this surface loads from.
+  const connection = useConnection()
   const { colors } = useTheme()
   const { t } = useTranslation()
   const webViewRef = useRef<React.ComponentRef<typeof WebView>>(null)
@@ -633,6 +636,7 @@ go();})(); true;`
   const autoRetry = useHostAutoRetry({
     deviceId,
     state,
+    connection,
     reason: status.reason,
     rebuild: rebuildSurface,
   })

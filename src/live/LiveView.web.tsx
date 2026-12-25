@@ -4,6 +4,7 @@
  * bridge instead of RN injectedJavaScript. Registers a per-device `EmbedChannel`
  * so the talk button (`use-intercom.web`) can post `setMic` / read `micState`.
  */
+import { useConnection } from '../connection/ConnectionProvider.js'
 import { useLiveHubUrl } from '../connection/use-live-hub-url.js'
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { View, Text, ActivityIndicator, Pressable, StyleSheet } from 'react-native'
@@ -95,6 +96,8 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
 
   // The route the app actually resolved, never the saved profile URL (which can be a dead domain).
   const serverUrl = useLiveHubUrl()
+  // The same connection `useLiveHubUrl` reads: the hub this surface loads from.
+  const connection = useConnection()
 
   const buildConfig = useCallback(
     () =>
@@ -304,6 +307,7 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
   const autoRetry = useHostAutoRetry({
     deviceId,
     state,
+    connection,
     reason: status.reason,
     rebuild: rebuildSurface,
   })

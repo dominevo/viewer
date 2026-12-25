@@ -7,6 +7,12 @@
  * schedules the next surface rebuild — and the manual control just resets the
  * budget and fires now.
  *
+ * The one thing that holds it is the app's own hub connection: a rebuild loads
+ * the page from the hub, so with the hub away it can only fail — and it kills
+ * the embed, whose inner loop retries by itself on the hub's return. While the
+ * hub is away nothing is rebuilt and no attempt is spent; on the return both
+ * timers start afresh from the player's current state.
+ *
  * Everything it does is logged, at `warn` or above, stamped with the camera.
  * `logger.ts` ships only `warn`/`error` outside DEBUG MODE, so an `info` retry
  * line would never reach the hub; and a line without `deviceId` cannot be
@@ -15,8 +21,9 @@
  * forget either.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { ConnectionContextValue } from '../connection/ConnectionProvider.js'
 import { log, type LogLevel } from '../lib/logger.js'
-import { nextHostRetry } from './host-retry-schedule.js'
+import { FAST_FIRST_DELAY_MS, nextHostRetry } from './host-retry-schedule.js'
 import type { PlayerConnectionState } from './live-view-types.js'
 
 /**
@@ -29,11 +36,26 @@ import type { PlayerConnectionState } from './live-view-types.js'
  */
 const STUCK_CONNECTING_MS = 25_000
 
+/** The part of the app's hub connection the loop is held on. */
+export type HostRetryConnection = Pick<ConnectionContextValue, 'state' | 'startingUp'>
+
+/**
+ * Is the hub known to be away? Any state but `connected` counts, so a drop
+ * holds the loop at once, without the grace the offline banner waits for. A
+ * cold start also reads `connecting`, but there the page and the app dial side
+ * by side and nothing says the hub is away: `startingUp` keeps the loop live.
+ */
+function isHubAway(connection: HostRetryConnection): boolean {
+  return connection.state !== 'connected' && !connection.startingUp
+}
+
 export interface HostAutoRetryInput {
   /** The camera every line of this loop is grouped by. */
   readonly deviceId: number
-  /** The player's current lifecycle state — the loop's only trigger. */
+  /** The player's current lifecycle state — the loop's trigger. */
   readonly state: PlayerConnectionState
+  /** The app's connection to the hub the surface loads from (`useConnection`). */
+  readonly connection: HostRetryConnection
   /** Why it failed, when it did. Carried into the log lines only. */
   readonly reason?: string
   /** Rebuild the player surface (WebView / iframe reload). */
@@ -55,7 +77,8 @@ export interface HostAutoRetry {
    * a spinner blink, not a red card they have to think about.
    *
    * It covers the first attempt ONLY. A second failure is a real one and is
-   * shown immediately, retry button and all.
+   * shown immediately, retry button and all. With the hub away the attempt
+   * does not come, so the hiding ends when it would have fired.
    */
   readonly settling: boolean
 }
@@ -73,15 +96,19 @@ function logRetry(
 export function useHostAutoRetry({
   deviceId,
   state,
+  connection,
   reason,
   rebuild,
 }: HostAutoRetryInput): HostAutoRetry {
+  const hubAway = isHubAway(connection)
   const attemptsRef = useRef(0)
+  /** The loop was held and has not started afresh yet. */
+  const heldRef = useRef(false)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   // Render-affecting, so state rather than a ref.
   const [settling, setSettling] = useState(false)
-  // The mutable pieces ride refs so the scheduling effect keys on `state`
-  // alone: a changing `reason` (or a new `rebuild` identity from a re-render)
+  // The mutable pieces ride refs so the scheduling effect keys on `state` and
+  // `hubAway` alone: a changing `reason` (or a new `rebuild` identity from a re-render)
   // must not restart an in-flight backoff — that would pin the delay at the
   // first step forever.
   const rebuildRef = useRef(rebuild)
@@ -99,7 +126,7 @@ export function useHostAutoRetry({
   }, [])
 
   // The scheduler owns `settling` as well as the timer, and both move exactly
-  // ONCE per player-state transition — not per render, which is what the
+  // ONCE per player-state or hub transition — not per render, which is what the
   // cascading-render rule is about. Splitting the flag into its own derived
   // value would mean reading `attemptsRef` during render, which the refs rule
   // forbids for better reasons. Disabled deliberately, at the one call site.
@@ -109,9 +136,30 @@ export function useHostAutoRetry({
     // once an hour must never inherit the count from the last outage.
     if (state === 'playing') {
       attemptsRef.current = 0
+      heldRef.current = false
       setSettling(false)
       clearTimer()
       return undefined
+    }
+    if (hubAway) {
+      // Logged once per hold: the inner loop moves the state while we wait.
+      if (!heldRef.current) {
+        logRetry('warn', deviceId, 'auto-retry held — the hub is away', { state, reason: reasonRef.current })
+      }
+      heldRef.current = true
+      const hidden = state === 'error' && attemptsRef.current === 0
+      setSettling(hidden)
+      if (!hidden) return undefined
+      timerRef.current = setTimeout(() => {
+        timerRef.current = null
+        setSettling(false)
+      }, FAST_FIRST_DELAY_MS)
+      return clearTimer
+    }
+    if (heldRef.current) {
+      // Attempts spent on the outage say nothing about the hub that is back.
+      heldRef.current = false
+      attemptsRef.current = 0
     }
     // `connecting` covers both the cold start and the in-flight rebuild, so it
     // is normally the loop's cue to stand down and let the inner one work.
@@ -176,7 +224,7 @@ export function useHostAutoRetry({
       rebuildRef.current()
     }, action.delayMs)
     return clearTimer
-  }, [state, deviceId, clearTimer])
+  }, [state, hubAway, deviceId, clearTimer])
   /* eslint-enable react-hooks/set-state-in-effect */
 
   const retryNow = useCallback((): void => {
