@@ -74,6 +74,13 @@ describe('deviceStateInvalidationKeys', () => {
     }
   })
 
+  it('a device\'s own event reads its open page again, no other device\'s, and never for telemetry', () => {
+    const of = (capName: string) => deviceStateInvalidationKeys({ data: { deviceId: 9, capName } })
+    expect(of('cover')).toContainEqual(['v2', 'hero', 'model', '9'])
+    expect(of('cover').filter((key) => key[1] === 'hero')).toHaveLength(1)
+    expect(of('audio-metrics').some((key) => key[1] === 'hero')).toBe(false)
+  })
+
   it('an event without a cap name keeps the old broad fan-out (unknown is not "irrelevant")', () => {
     const keys = deviceStateInvalidationKeys({ data: { deviceId: 9 } })
     expect(has(keys, ['v2', 'camera-badges'])).toBe(true)

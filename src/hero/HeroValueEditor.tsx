@@ -58,7 +58,7 @@ export function HeroValueEditor({
   disabled,
 }: {
   readonly spec: ValueEditorSpec
-  readonly caller: HeroCaller
+  readonly caller: Pick<HeroCaller, 'pending' | 'runValue'>
   readonly disabled: boolean
 }): React.JSX.Element {
   const { t } = useTranslation()

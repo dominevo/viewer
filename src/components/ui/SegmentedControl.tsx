@@ -14,7 +14,8 @@ export interface SegmentOption<T extends string> {
 
 interface SegmentedControlProps<T extends string> {
   readonly options: readonly SegmentOption<T>[]
-  readonly value: T
+  /** `null` = the choice is not known: no segment is marked. */
+  readonly value: T | null
   readonly onChange: (value: T) => void
   /**
    * `solid` (default): the track on the page background, for a control inside
@@ -30,6 +31,12 @@ interface SegmentedControlProps<T extends string> {
    * control inside an anchored menu (`DisplayMenu`).
    */
   readonly size?: 'md' | 'sm'
+  /** The chosen segment's own fill and ink on a quiet track (`surfaceHover`, no edge): a device page's choices. */
+  readonly paint?: { readonly fill: string; readonly ink: string }
+  readonly disabled?: boolean
+  /** What the segments choose, for a screen reader. */
+  readonly label?: string
+  readonly testID?: string
 }
 
 /** A simple equal-width segmented control. The active segment is filled with the
@@ -41,6 +48,10 @@ export function SegmentedControl<T extends string>({
   onChange,
   variant = 'solid',
   size = 'md',
+  paint,
+  disabled = false,
+  label,
+  testID,
 }: SegmentedControlProps<T>) {
   const { colors, mode } = useTheme()
   const glass = variant === 'glass'
@@ -56,7 +67,8 @@ export function SegmentedControl<T extends string>({
   return (
     <View
       onLayout={glass ? onLayout : undefined}
-      testID={glass ? 'segmented-control-glass' : undefined}
+      testID={testID ?? (glass ? 'segmented-control-glass' : undefined)}
+      accessibilityLabel={label}
       style={{
         flexDirection: 'row',
         borderRadius: RADIUS.lg,
@@ -64,6 +76,8 @@ export function SegmentedControl<T extends string>({
         gap: SPACING.xs,
         ...(glass
           ? { overflow: 'hidden' }
+          : paint !== undefined
+          ? { backgroundColor: colors.surfaceHover, borderRadius: RADIUS.xl, opacity: disabled ? 0.5 : 1 }
           : { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1 }),
       }}
     >
@@ -82,7 +96,8 @@ export function SegmentedControl<T extends string>({
           <Pressable
             key={option.value}
             accessibilityRole="button"
-            accessibilityState={{ selected: active }}
+            accessibilityState={{ selected: active, disabled }}
+            disabled={disabled}
             // Re-picking the ALREADY active segment still answers the touch:
             // the press happened, and silence would read as a missed tap.
             onPress={() => { hapticTap(); onChange(option.value) }}
@@ -95,13 +110,13 @@ export function SegmentedControl<T extends string>({
               paddingVertical: size === 'sm' ? SPACING.sm : SPACING.md,
               paddingHorizontal: SPACING.xs,
               borderRadius: RADIUS.md,
-              backgroundColor: active && !glass ? colors.primary : 'transparent',
+              backgroundColor: active && paint !== undefined ? paint.fill : active && !glass ? colors.primary : 'transparent',
             }}
           >
             <Text
               numberOfLines={1}
               style={{
-                color: active ? (glass ? accentInk(mode) : colors.primaryForeground) : colors.foregroundMuted,
+                color: active ? (glass ? accentInk(mode) : (paint?.ink ?? colors.primaryForeground)) : paint === undefined ? colors.foregroundMuted : colors.foreground,
                 fontSize: size === 'sm' ? TYPOGRAPHY.size.sm : TYPOGRAPHY.size.md,
                 fontWeight: active ? TYPOGRAPHY.weight.bold : TYPOGRAPHY.weight.regular,
               }}

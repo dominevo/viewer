@@ -4713,7 +4713,9 @@
         "notSettable": "This power switch only reports its state; it cannot be switched from here.",
         "noPowerSource": "No power source is linked.",
         "generic": "The request was refused."
-      }
+      },
+      "restartMessageDevice": "Power is cut for a few seconds and then restored. What the device is doing stops.",
+      "powerOffMessageDevice": "The device stays without power until someone turns it back on. What it is doing stops."
     },
     "deviceValuePicker": {
       "title": "Choose a device",
@@ -6058,6 +6060,112 @@
         "cloudPhotosLog": "Your hub does not save the text or the photos in its logs.",
         "continue": "Continue",
         "notNow": "Not now"
+      }
+    },
+    "devicePage": {
+      "on": "On",
+      "off": "Off",
+      "timerLeft": "{{time}} left",
+      "consumption": "Consumption",
+      "activity": "Activity",
+      "phase": "Phase",
+      "running": "Running",
+      "notRunning": "Not running",
+      "values": "Values",
+      "battery": "Battery",
+      "link": "Connection",
+      "consumables": "Consumables",
+      "toReplace_one": "{{count}} to replace",
+      "toReplace_other": "{{count}} to replace",
+      "ownChoice": "Value and controls in the list",
+      "powerUnknown": "Unknown",
+      "bothAsk": "Both ask for confirmation.",
+      "restartAsks": "It asks for confirmation.",
+      "age": {
+        "now": "just now",
+        "minutes": "{{count}} min",
+        "hours": "{{count}} h",
+        "days_one": "{{count}} day",
+        "days_other": "{{count}} days",
+        "for": "for {{age}}",
+        "ago": "{{age}} ago"
+      },
+      "confirm": {
+        "offWhileRunning": {
+          "title": "Turn off while running?",
+          "message": "The device is running. Cutting its power now interrupts what it is doing.",
+          "action": "Turn off"
+        },
+        "unlock": {
+          "title": "Unlock?",
+          "message": "The lock will open.",
+          "action": "Unlock"
+        },
+        "install": {
+          "title": "Install the update?",
+          "message": "The device may restart and be unavailable for a while.",
+          "action": "Install"
+        },
+        "press": {
+          "title": "Run it now?",
+          "message": "The device acts as soon as you confirm.",
+          "action": "Run"
+        }
+      },
+      "row": {
+        "runFor": "Run for",
+        "motionTrigger": "Motion",
+        "contact": "Contact",
+        "cycle": "Cycle",
+        "cover": "Position",
+        "valve": "Valve",
+        "vacuum": "Cleaning",
+        "vacuumSuction": "Suction",
+        "mower": "Mowing",
+        "humidifier": "Humidifier",
+        "automation": "Automation",
+        "script": "Script",
+        "button": "Action",
+        "mode": "Mode",
+        "fan": "Fan",
+        "setpoint": "Target temperature",
+        "circuit": "Circuit",
+        "power": "Power"
+      },
+      "measure": {
+        "temperature": "Temperature",
+        "humidity": "Humidity",
+        "power": "Power",
+        "contact": "Contact",
+        "motion": "Motion",
+        "illuminance": "Light",
+        "co2": "CO₂",
+        "voc": "VOC",
+        "pm25": "PM2.5",
+        "pm10": "PM10",
+        "aqi": "Air quality index",
+        "text": "State"
+      },
+      "consumable": {
+        "replace": "Mark as replaced",
+        "replaceTitle": "Mark {{name}} as replaced?",
+        "replaceMessage": "Its counter starts again from the beginning.",
+        "replaceFailed": "Could not mark it as replaced.",
+        "replaced": "replaced {{when}}",
+        "leftHours_one": "{{count}} hour left",
+        "leftHours_other": "{{count}} hours left",
+        "leftDays_one": "{{count}} day left",
+        "leftDays_other": "{{count}} days left",
+        "leftCount_one": "{{count}} use left",
+        "leftCount_other": "{{count}} uses left",
+        "leftKm": "{{km}} km left",
+        "status": {
+          "attention": "To replace",
+          "replace": "To replace",
+          "low": "Low",
+          "empty": "Empty",
+          "full": "Full"
+        }
       }
     }
   },

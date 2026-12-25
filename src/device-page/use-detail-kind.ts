@@ -1,0 +1,21 @@
+/** The hub's model of the device whose detail is open, and which of the two details it gets (`native-page.ts`). */
+import type { HeroModel } from '@dominevo/types'
+import { useDeviceIdentity } from '../data/device-detail-status.js'
+import { useLevelClient } from '../device-levels/level-client.js'
+import { useCanActuate } from '../hooks/use-user-scope.js'
+import { useHeroModel } from '../hero/use-hero.js'
+import { detailKind, nativePageCovers, type DetailKind } from './native-page.js'
+
+export type DeviceDetailChoice =
+  | { readonly kind: 'native'; readonly model: HeroModel }
+  | { readonly kind: Exclude<DetailKind, 'native'> }
+
+export function useDetailKind(deviceId: number): DeviceDetailChoice {
+  const identity = useDeviceIdentity(deviceId).data ?? null
+  const query = useHeroModel(deviceId, useCanActuate())
+  const { connected, connecting } = useLevelClient()
+  const model = query.data
+  const kind = detailKind({ knownType: identity?.type ?? null, model, failed: query.isError, reachable: connected || connecting })
+  if (kind === 'native') return model != null && nativePageCovers(model) ? { kind, model } : { kind: 'pending' }
+  return { kind }
+}

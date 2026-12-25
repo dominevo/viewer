@@ -8,6 +8,7 @@ import React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 
+import { cover } from '../../../../device-page/fixtures/device-models.js'
 import { mountScreen } from '../../../../testing/mount.js'
 import { routerCalls } from '../../../../testing/native-stubs/expo-router.js'
 import { measureRowLists } from '../../../../testing/row-list-layout.js'
@@ -58,5 +59,28 @@ describe('Devices panel: list -> detail -> back', () => {
     // The list is back. The document stays mounted, hidden, for the next device.
     await waitFor(() => expect(screen.getByTestId('card-webview')).toBe(card))
     expect(screen.getAllByLabelText('Details of Faretto')[0]).toBe(details)
+  })
+
+  it('the app\'s own page opens the person\'s value and controls for the row, over the page', async () => {
+    const blind = { ...cover, deviceId: 900 }
+    mountScreen(React.createElement(CameraAccessoryPanel, { deviceId: 101, cameraName: 'Front door' }), {
+      hub: {
+        ...HUB,
+        'auth.me': { id: 'u1', username: 'tester', isAdmin: true },
+        'deviceManager.listAll': (input?: unknown) =>
+          typeof input === 'object' && input !== null && 'isCamera' in input && input.isCamera === true
+            ? [{ id: 101, name: 'Front door', type: 'camera', online: true, isCamera: true, features: [] }]
+            : [{ id: 900, name: 'Faretto', type: 'cover', online: true }],
+        'heroLayout.getHeroModel': blind,
+      },
+    })
+    await measureRowLists()
+    fireEvent.click((await screen.findAllByLabelText('Details of Faretto'))[0]!)
+    fireEvent.click(await screen.findByTestId('device-page-open-own-choice'))
+    expect(await screen.findByTestId('device-sheet-name')).toBeTruthy()
+    expect(screen.getByTestId('device-page')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('device-sheet-back'))
+    await waitFor(() => expect(screen.queryByTestId('device-sheet-name')).toBeNull())
+    expect(screen.getByTestId('device-page')).toBeTruthy()
   })
 })

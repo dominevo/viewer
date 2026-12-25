@@ -83,7 +83,8 @@ export function useHeroRowModels(
 export function useHeroModel(deviceId: number, canActuate: boolean): UseQueryResult<HeroModel | null> {
   const { controller, state } = useConnection()
   return useQuery<HeroModel | null>({
-    queryKey: [...HERO_QUERY_ROOT, 'model', deviceId, canActuate],
+    // The id is text: the live invalidation bridge names one device's entry by a prefix of strings.
+    queryKey: [...HERO_QUERY_ROOT, 'model', String(deviceId), canActuate],
     enabled: state === 'connected',
     staleTime: RECONCILE_MS,
     refetchInterval: RECONCILE_MS,

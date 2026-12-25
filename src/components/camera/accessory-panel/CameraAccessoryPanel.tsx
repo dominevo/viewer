@@ -108,6 +108,8 @@ export function CameraAccessoryPanel({
     setRetained(null)
   })
   const { height: windowHeight } = useWindowDimensions()
+  // The person's own value and controls, asked for from the device's page: the sheet the list's edit mode opens.
+  const [ownChoiceFor, setOwnChoiceFor] = useState<number | null>(null)
   const openDetails = (row: AccessoryPanelRow): void => {
     const parked = deviceCardSession()
     if (parked?.phase === 'parked') {
@@ -139,11 +141,13 @@ export function CameraAccessoryPanel({
             deviceId={card.id}
             deviceName={card.name}
             active={detail !== null}
+            onOwnChoice={() => setOwnChoiceFor(card.id)}
             cardHeight={fillDetail ? undefined : deviceSheetHeight(sheetPresentation(Platform.OS), windowHeight)}
             leading={
               <SheetIconButton
                 icon={ChevronLeft}
                 label={t('v2.common.back')}
+                round
                 onPress={() => setDetail(null)}
                 testID="accessory-detail-back"
               />
@@ -151,8 +155,7 @@ export function CameraAccessoryPanel({
           />
         </View>
       )}
-      <View style={detail === null ? styles.panel : styles.hidden}>
-      <View style={styles.sectionHeader}>
+      <View style={detail === null ? styles.sectionHeader : styles.hidden}>
         <Text style={[styles.sectionLabel, { color: colors.foregroundMuted }]}>
           {t('v2.cameraDetail.devices')}
         </Text>
@@ -177,8 +180,16 @@ export function CameraAccessoryPanel({
           )}
         </Pressable>
       </View>
-      <AccessoryDeviceList deviceId={deviceId} cameraName={cameraName} editing={editing} onOpenDetails={openDetails} />
-
+      <AccessoryDeviceList
+        deviceId={deviceId}
+        cameraName={cameraName}
+        editing={editing}
+        onOpenDetails={openDetails}
+        hidden={detail !== null}
+        ownChoiceFor={detail === null ? null : ownChoiceFor}
+        onOwnChoiceClose={() => setOwnChoiceFor(null)}
+      />
+      <View style={detail === null ? styles.panel : styles.hidden}>
       <PowerSourceRow deviceId={deviceId} />
 
       {isAdmin ? (

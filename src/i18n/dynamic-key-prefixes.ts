@@ -46,6 +46,8 @@ export const DYNAMIC_KEY_FAMILIES: readonly DynamicKeyFamily[] = [
   { pattern: "v2.activity.state.*", values: {"file":"src/activity/activity-present.ts","symbol":"ActivityRowState"} },
   { pattern: "v2.cameraMenu.density_*", values: {"file":"src/store/settings-store.ts","symbol":"TimelineDensityPreset"} },
   { pattern: "v2.capability.*", values: { open: "hub capability names (`defaultValue` = the capability name)" } },
+  { pattern: "v2.devicePage.age.*", values: ["minutes","hours","days"] },
+  { pattern: "v2.devicePage.consumable.status.*", values: ["attention","replace","low","empty","full"] },
   { pattern: "v2.clips.export.failure.*", values: { open: "hub export failure codes (the detail is drawn beside it)" } },
   { pattern: "v2.clips.export.profile.*", values: ["high","low"] },
   { pattern: "v2.device.details.storage.*", values: {"file":"src/screens/account/CertificateDetailsSheet.tsx","symbol":"KeyStorageKey"} },

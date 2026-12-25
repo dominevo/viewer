@@ -65,6 +65,11 @@ export interface AccessoryDeviceListProps {
   readonly cameraName: string
   readonly editing: boolean
   readonly onOpenDetails?: (row: AccessoryPanelRow) => void
+  /** The rows are not on screen (a device's page is): only the sheets are drawn. */
+  readonly hidden?: boolean
+  /** The device whose sheet is asked for from its own page, outside edit mode. */
+  readonly ownChoiceFor?: number | null
+  readonly onOwnChoiceClose?: () => void
 }
 
 const NOTHING_CHOSEN: AccessoryCustomisation = {}
@@ -84,6 +89,9 @@ export function AccessoryDeviceList({
   cameraName,
   editing,
   onOpenDetails,
+  hidden = false,
+  ownChoiceFor = null,
+  onOwnChoiceClose,
 }: AccessoryDeviceListProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
@@ -116,8 +124,11 @@ export function AccessoryDeviceList({
   const [adding, setAdding] = useState(false)
   // The device whose sheet is open, and how the list draws its rows: the sheet previews the row the same way.
   const [sheet, setSheet] = useState<{ readonly id: number; readonly density: RowDensity } | null>(null)
+  // How the rows were drawn when one opened its page, for a sheet asked for from there.
+  const [detailDensity, setDetailDensity] = useState<RowDensity>('compact')
   // Leaving edit mode, or a device that left the list, takes its sheet away.
-  const opened = editing && sheet !== null ? rows.find((r) => r.device.id === sheet.id) : undefined
+  const wanted = ownChoiceFor !== null ? { id: ownChoiceFor, density: detailDensity } : editing ? sheet : null
+  const opened = wanted === null ? undefined : rows.find((r) => r.device.id === wanted.id)
 
   const addRow = editing ? <AccessoryAddCard onPress={() => setAdding(true)} /> : null
 
@@ -164,7 +175,10 @@ export function AccessoryDeviceList({
     ].filter((badge): badge is string => badge !== null),
     noControls: prefs.byId[row.device.id]?.noControls,
     openLabel: t('v2.deviceDetail.openFor', { device: row.label }),
-    onOpen: () => openAccessory(row, router, onOpenDetails),
+    onOpen: () => {
+      setDetailDensity(rowDensity(rowListWidth.current) ?? 'compact')
+      openAccessory(row, router, onOpenDetails)
+    },
   })
 
   const sheets = (
@@ -179,18 +193,21 @@ export function AccessoryDeviceList({
           onClose={() => setAdding(false)}
         />
       ) : null}
-      {opened !== undefined && sheet !== null ? (
+      {opened !== undefined && wanted !== null ? (
         <AccessoryDeviceSheet
           row={opened}
           own={prefs.byId[opened.device.id] ?? NOTHING_CHOSEN}
           item={itemOf(opened)}
           data={levels}
-          density={sheet.density}
+          density={wanted.density}
           renderFallback={renderFallback}
           canActuate={canActuate}
           presentCommands={hasPresentCommand(opened, rowModelFor(rowModels.data?.byId, opened.device.id))}
           actions={actions}
-          onClose={() => setSheet(null)}
+          onClose={() => {
+            setSheet(null)
+            onOwnChoiceClose?.()
+          }}
         />
       ) : null}
       {remote !== null && mayOpenRemote ? (
@@ -201,7 +218,7 @@ export function AccessoryDeviceList({
 
   if (loading) {
     return (
-      <View style={styles.center}>
+      <View style={hidden ? styles.hidden : styles.center}>
         <ActivityIndicator color={colors.primary} />
       </View>
     )
@@ -209,7 +226,7 @@ export function AccessoryDeviceList({
 
   if (rows.length === 0) {
     return (
-      <View style={styles.list}>
+      <View style={hidden ? styles.hidden : styles.list}>
         <Text style={[styles.empty, { fontSize: ui.font.sm, color: colors.foregroundSubtle }]}>
           {t('v2.cameraDetail.devicesEmpty')}
         </Text>
@@ -224,8 +241,10 @@ export function AccessoryDeviceList({
     )
   }
 
+  // A sheet is drawn beside the rows, never inside them: hidden rows would hide it too.
   return (
-    <View style={styles.list}>
+    <>
+    <View style={hidden ? styles.hidden : styles.list}>
       {editing ? (
         <Text style={[styles.editHint, { fontSize: ui.font.xs, color: colors.foregroundSubtle }]}>
           {t('v2.accessoryPanel.customiseHint')}
@@ -244,12 +263,14 @@ export function AccessoryDeviceList({
         />
       )}
       {addRow}
-      {sheets}
     </View>
+    {sheets}
+    </>
   )
 }
 
 const styles = StyleSheet.create({
+  hidden: { display: 'none' },
   center: { paddingVertical: SPACING.lg, alignItems: 'center' },
   empty: { fontSize: 13, paddingTop: SPACING.md, textAlign: 'center' },
   hint: { fontSize: 11, paddingBottom: SPACING.md, textAlign: 'center' },

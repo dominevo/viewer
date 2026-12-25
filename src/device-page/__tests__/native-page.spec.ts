@@ -1,0 +1,58 @@
+/** Which detail a device gets is decided once, from what the hub's model provides. */
+import { describe, expect, it } from 'vitest'
+import type { HeroModel } from '@dominevo/types'
+import { parseHeroModel } from '../../hero/hero-parse.js'
+import { detailKind, isNativeKind, nativePageCovers } from '../native-page.js'
+import { cover, heater, modelOf, SAMPLE_MODELS, tx } from '../fixtures/device-models.js'
+
+const ask = (part: Partial<Parameters<typeof detailKind>[0]>) => detailKind({ knownType: null, model: undefined, failed: false, reachable: true, ...part })
+
+describe('nativePageCovers', () => {
+  it('draws every kind the model describes in full', () => {
+    for (const model of Object.values(SAMPLE_MODELS)) expect(nativePageCovers(model), model.type).toBe(true)
+    for (const type of ['water-heater', 'cover', 'valve', 'vacuum', 'lawn-mower', 'humidifier', 'heat-pump', 'button', 'script', 'automation', 'image', 'sensor']) {
+      expect(isNativeKind({ type, role: null }), type).toBe(true)
+    }
+  })
+
+  it('leaves every other kind, a plain plug included, to the web card', () => {
+    for (const type of ['light', 'climate', 'lock', 'media-player', 'fan', 'alarm-panel', 'washer', 'camera', 'switch']) {
+      expect(nativePageCovers(modelOf(1, type, 'x', ['plug', 'primary'], 'on', tx('On'))), type).toBe(false)
+    }
+  })
+
+  it('leaves a model with a part it cannot draw to the web card, so no control disappears', () => {
+    const bar: HeroModel = { ...cover, rows: cover.rows.map((r) => ({ ...r, progress: 0.4 })) }
+    expect(nativePageCovers(bar)).toBe(false)
+    const newRow: HeroModel = { ...cover, rows: [...cover.rows, { id: 'program', icon: 'play', status: null, controls: [] }] }
+    expect(nativePageCovers(newRow)).toBe(false)
+    const raw: unknown = { ...cover, rows: [{ ...cover.rows[0], controls: [{ kind: 'dial', id: 'new' }] }] }
+    const parsed = parseHeroModel(raw)
+    expect(parsed !== null && nativePageCovers(parsed)).toBe(false)
+  })
+})
+
+describe('detailKind', () => {
+  it('is pending until the hub has answered, for a kind that may be drawn here', () => {
+    expect(ask({})).toBe('pending')
+    expect(ask({ knownType: 'cover' })).toBe('pending')
+    // A switch is a plug or a heater: only the model says.
+    expect(ask({ knownType: 'switch' })).toBe('pending')
+  })
+
+  it('opens the web card at once for a kind never drawn here', () => {
+    expect(ask({ knownType: 'light' })).toBe('web')
+  })
+
+  it('follows the model once it is there, even over a failed re-read', () => {
+    expect(ask({ model: heater })).toBe('native')
+    expect(ask({ model: heater, failed: true })).toBe('native')
+    expect(ask({ model: { ...heater, role: null } })).toBe('web')
+  })
+
+  it('falls back to the web card, which has its own retry, when no model can come', () => {
+    expect(ask({ model: null })).toBe('web')
+    expect(ask({ failed: true })).toBe('web')
+    expect(ask({ reachable: false })).toBe('web')
+  })
+})

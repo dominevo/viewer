@@ -49,7 +49,7 @@ afterEach(() => cleanup())
 describe('the Tile button of a device page', () => {
   it('opens the section in place over the mounted card, and goes back', async () => {
     mountFan({ 'auth.me': ADMIN, 'deviceTiles.getTileChoice': fanOptions() })
-    const card = screen.getByTestId('card-webview')
+    const card = await screen.findByTestId('card-webview')
     fireEvent.click(await screen.findByTestId('device-tile-open'))
     expect(await screen.findByTestId('tile-choice-row-value')).toBeTruthy()
     expect(screen.queryByTestId('device-tile-open')).toBeNull()

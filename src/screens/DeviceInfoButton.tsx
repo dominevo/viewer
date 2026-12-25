@@ -21,6 +21,8 @@ import { deviceInfoFacts, type DeviceInfoFact } from './device-info-facts.js'
 
 export interface DeviceInfoButtonProps {
   readonly deviceId: number
+  /** Round, beside a round back button. */
+  readonly round?: boolean
 }
 
 /** Height of one fact row, for placing the menu before it is measured. */
@@ -46,7 +48,7 @@ function useDeviceInfoFacts(deviceId: number, t: Translate): readonly DeviceInfo
   )
 }
 
-export function DeviceInfoButton({ deviceId }: DeviceInfoButtonProps): React.JSX.Element {
+export function DeviceInfoButton({ deviceId, round = false }: DeviceInfoButtonProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const anchorRef = useRef<ViewInstance>(null)
@@ -64,9 +66,10 @@ export function DeviceInfoButton({ deviceId }: DeviceInfoButtonProps): React.JSX
 
   return (
     <>
-      <View ref={anchorRef} collapsable={false}>
+      <View ref={anchorRef} collapsable={false} style={round ? styles.edge : null}>
         <SheetIconButton
           icon={Info}
+          round={round}
           label={t('v2.deviceInfo.open')}
           onPress={openMenu}
           testID="device-info-button"
@@ -95,6 +98,8 @@ export function DeviceInfoButton({ deviceId }: DeviceInfoButtonProps): React.JSX
 }
 
 const styles = StyleSheet.create({
+  // The round button keeps a gap for a title after it; at the end of the header there is none.
+  edge: { marginRight: -SPACING.sm },
   list: { paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm, gap: SPACING.sm },
   row: { gap: 2 },
   label: { fontSize: TYPOGRAPHY.size.xs, fontWeight: TYPOGRAPHY.weight.medium },

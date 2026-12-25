@@ -1,0 +1,233 @@
+/**
+ * page-model — what the device page draws, as pure data read off the hub's hero model (planning#1422).
+ *
+ * The page has fixed places (headline, buttons, adjustments, values, the rows that open another page) and this module
+ * puts every part of the model in one of them, once: a value the headline or the consumption already says is not said
+ * again. A part the hub lists in `gated` keeps its value and loses its controls. Unknown stays unknown all the way
+ * (`null`), never off and never zero.
+ */
+import type { HeroAction, HeroControl, HeroMeasurement, HeroModel, HeroRow, HeroText } from '@dominevo/types'
+import { isNotReported } from '@dominevo/types/client'
+import { deviceTone, rowLit, type DeviceTone } from '../hero/device-tone.js'
+import { heroText, type HeroLocale } from '../hero/hero-view.js'
+import { ROW_LABEL_KEYS } from './native-page.js'
+
+export type HeroPill = NonNullable<HeroRow['pills']>[number]
+
+/** A text of the page: the hub's own words, or a key of the app's catalogue. */
+export type PageLabel = { readonly text: string } | { readonly key: string }
+
+export interface PowerButton {
+  readonly id: string
+  /** `null` = not known: both commands are offered, neither as the current one. */
+  readonly on: boolean | null
+  readonly turnOn: HeroAction
+  readonly turnOff: HeroAction
+}
+
+export type AdjustControl = Exclude<HeroControl, { readonly kind: 'action' }>
+
+export interface AdjustBlock {
+  readonly key: string
+  /** Drawn above the block when it differs from the one before ("System"). */
+  readonly group: string | null
+  /** The row's own name and value: only for a kind that repeats (a circuit), where the control's label is not enough. */
+  readonly heading: { readonly label: PageLabel; readonly value: string | null } | null
+  readonly pills: readonly HeroPill[]
+  readonly controls: readonly AdjustControl[]
+}
+
+export interface ValueRow {
+  readonly key: string
+  readonly label: PageLabel
+  /** `null` = not reported. */
+  readonly value: string | null
+  /** A clock time, printed in the person's own time zone instead of `value`. */
+  readonly at: number | null
+}
+
+export interface PageView {
+  readonly headline: string
+  readonly headlineSince: { readonly at: number; readonly kind: 'updated' | 'changed' } | null
+  readonly subline: string
+  readonly icon: string
+  readonly tone: DeviceTone
+  readonly lit: boolean
+  readonly offline: boolean
+  readonly artworkUrl: string | null
+  readonly power: PowerButton | null
+  readonly timer: boolean
+  readonly actions: readonly { readonly key: string; readonly actions: readonly HeroAction[] }[]
+  readonly adjustments: readonly AdjustBlock[]
+  readonly values: readonly ValueRow[]
+}
+
+const MEASURE_LABEL_KEYS: Readonly<Record<string, string>> = {
+  temperature: 'v2.devicePage.measure.temperature',
+  humidity: 'v2.devicePage.measure.humidity',
+  power: 'v2.devicePage.measure.power',
+  contact: 'v2.devicePage.measure.contact',
+  motion: 'v2.devicePage.measure.motion',
+  illuminance: 'v2.devicePage.measure.illuminance',
+  co2: 'v2.devicePage.measure.co2',
+  voc: 'v2.devicePage.measure.voc',
+  pm25: 'v2.devicePage.measure.pm25',
+  pm10: 'v2.devicePage.measure.pm10',
+  aqi: 'v2.devicePage.measure.aqi',
+  text: 'v2.devicePage.measure.text',
+}
+
+/** The hub's side tiles name these quantities in the same words: one of the two is drawn. */
+const TILE_NAME_OF: Readonly<Record<string, string>> = {
+  temperature: 'Temperature',
+  humidity: 'Humidity',
+  power: 'Power',
+  co2: 'CO₂',
+  voc: 'VOC',
+  pm25: 'PM2.5',
+  pm10: 'PM10',
+  aqi: 'AQI',
+}
+
+/** Rows that repeat under one kind: each says its own name and value. */
+const NAMED_ROWS: ReadonlySet<string> = new Set(['circuit', 'system-mode', 'heat-pump-power'])
+/** The timer has its own button; its row is not drawn a second time. */
+const TIMER_ROW = 'run-for'
+
+function reported(text: HeroText, locale: HeroLocale): string | null {
+  return isNotReported(text) ? null : heroText(text, locale)
+}
+
+/** The number of a reading with its unit; a unit that is a word takes a space, `°` and `%` do not. */
+export function withUnit(value: string, unit: string | null): string {
+  if (unit === null || unit === '') return value
+  return /^[°%]/.test(unit) ? `${value}${unit}` : `${value} ${unit}`
+}
+
+function measured(m: HeroMeasurement, locale: HeroLocale): string | null {
+  const value = reported(m.value, locale)
+  return value === null ? null : withUnit(value, m.unit)
+}
+
+/** The row toggle that is the device's own power (a humidifier, an automation), when it has no power slot. */
+function powerToggle(rows: readonly HeroRow[]): Extract<HeroControl, { kind: 'toggle' }> | null {
+  for (const row of rows) {
+    for (const control of row.controls) {
+      if (control.kind === 'toggle' && (control.id === 'automation.enabled' || control.id.endsWith('.power'))) return control
+    }
+  }
+  return null
+}
+
+function powerOf(model: HeroModel, rows: readonly HeroRow[]): PowerButton | null {
+  if (model.ownPower !== null) {
+    if (model.gated.includes('own-power')) return null
+    const { on, turnOn, turnOff } = model.ownPower
+    return { id: 'own-power', on, turnOn, turnOff }
+  }
+  const toggle = powerToggle(rows)
+  return toggle === null ? null : { id: toggle.id, on: toggle.on, turnOn: toggle.turnOn, turnOff: toggle.turnOff }
+}
+
+function rowLabel(row: HeroRow, locale: HeroLocale): PageLabel {
+  return row.label === undefined ? { key: ROW_LABEL_KEYS[row.id] ?? 'v2.devicePage.row.mode' } : { text: heroText(row.label, locale) }
+}
+
+function adjustmentsOf(rows: readonly HeroRow[], power: PowerButton | null, locale: HeroLocale): readonly AdjustBlock[] {
+  return rows.flatMap((row, index): readonly AdjustBlock[] => {
+    if (row.id === TIMER_ROW) return []
+    const controls = row.controls.filter((c): c is AdjustControl => c.kind !== 'action' && c.id !== power?.id)
+    const named = NAMED_ROWS.has(row.id)
+    const pills = row.pills ?? []
+    if (controls.length === 0 && pills.length === 0 && !named) return []
+    // A row that only repeats its one control's name says nothing of its own.
+    const only = controls.length === 1 && row.status === null && row.label !== undefined && controls[0]?.label.en === row.label.en
+    const heading = named && !only ? { label: rowLabel(row, locale), value: row.status === null ? null : (reported(row.status, locale) ?? '—') } : null
+    return [{ key: `${row.id}-${index}`, group: row.group === undefined ? null : heroText(row.group, locale), heading, pills, controls }]
+  })
+}
+
+function headlineMeasurement(model: HeroModel): HeroMeasurement | null {
+  if (model.measurement !== undefined) return model.measurement
+  return model.type === 'sensor' ? (model.measurements?.[0] ?? null) : null
+}
+
+function sublineOf(model: HeroModel, headline: string, lead: HeroMeasurement | null, locale: HeroLocale): string {
+  if (lead !== null) return reported(lead.word, locale) ?? ''
+  const drawnElsewhere = new Set<string>(['battery', 'link', 'air-quality', ...(model.consumption === null ? [] : ['power', 'energy'])])
+  const caption = model.caption === undefined ? [] : [heroText(model.caption, locale)]
+  const facts = model.facts.filter((f) => !drawnElsewhere.has(f.id) && !isNotReported(f.text)).map((f) => heroText(f.text, locale))
+  return [...new Set([...caption, ...facts])].filter((text) => text !== '' && text !== headline).join(' · ')
+}
+
+function valuesOf(model: HeroModel, lead: HeroMeasurement | null, said: readonly string[], locale: HeroLocale): readonly ValueRow[] {
+  const spent = new Set((model.consumption?.detail ?? []).map((d) => d.label.en))
+  if (model.consumption?.kind === 'power') spent.add('Power')
+  // A control already says its own value.
+  for (const row of model.rows) if (!model.gated.includes(row.id)) for (const c of row.controls) if (c.kind !== 'action') spent.add(c.label.en)
+  const leadName = lead === null ? undefined : TILE_NAME_OF[lead.quantity]
+  const tiles = [...model.sideTiles.left, ...model.sideTiles.right].filter((tile) => !spent.has(tile.label.en) && tile.label.en !== leadName)
+  const named = new Set(tiles.map((tile) => tile.label.en))
+  const measurements = (model.measurements ?? []).filter((m) => {
+    const name = TILE_NAME_OF[m.quantity]
+    return m.quantity !== lead?.quantity && (name === undefined || (!named.has(name) && !spent.has(name)))
+  })
+  // A row that only says something (a contact) and that nothing above has said.
+  const spoken = model.rows.filter((row) => row.controls.length === 0 && (row.pills ?? []).length === 0 && !NAMED_ROWS.has(row.id) && row.placement !== 'scene' && row.id !== TIMER_ROW && !model.gated.includes(row.id))
+  return [
+    ...tiles.map((tile, i): ValueRow => ({ key: `tile-${i}`, label: { text: heroText(tile.label, locale) }, value: reported(tile.value, locale), at: tile.at ?? null })),
+    ...measurements.map((m): ValueRow => ({ key: `measure-${m.quantity}`, label: { key: MEASURE_LABEL_KEYS[m.quantity] ?? 'v2.devicePage.measure.text' }, value: measured(m, locale), at: null })),
+    ...spoken.flatMap((row, i): readonly ValueRow[] => {
+      const value = row.status === null ? null : reported(row.status, locale)
+      return value === null || said.includes(value) ? [] : [{ key: `row-${i}`, label: rowLabel(row, locale), value, at: null }]
+    }),
+    ...model.badges.flatMap((badge): readonly ValueRow[] => {
+      if (badge.id === 'battery') return [{ key: 'battery', label: { key: 'v2.devicePage.battery' }, value: badge.value === null ? null : `${badge.value}%`, at: null }]
+      if (badge.id === 'network-link') return [{ key: 'link', label: { key: 'v2.devicePage.link' }, value: linkText(badge.value, reported(badge.label, locale)), at: null }]
+      return []
+    }),
+  ]
+}
+
+function linkText(signal: number | null, label: string | null): string | null {
+  const parts = [label, signal === null ? null : `${signal}%`].filter((p): p is string => p !== null)
+  return parts.length === 0 ? null : parts.join(' · ')
+}
+
+export function pageView(model: HeroModel, locale: HeroLocale): PageView {
+  const rows = model.rows.map((row) => (model.gated.includes(row.id) ? { ...row, controls: [] } : row))
+  const lead = headlineMeasurement(model)
+  const headline = (lead === null ? null : measured(lead, locale)) ?? (lead === null || model.state === 'offline' ? heroText(model.title, locale) : '—')
+  const subline = sublineOf(model, headline, lead, locale)
+  const power = powerOf(model, rows)
+  const lit = rowLit(model.state)
+  return {
+    headline,
+    headlineSince: lead === null || lead.since === null || model.state === 'offline' ? null : { at: lead.since, kind: lead.sinceKind },
+    subline: subline === headline ? '' : subline,
+    icon: model.look.icon,
+    tone: deviceTone(model.look.tone, lit),
+    lit,
+    offline: model.state === 'offline',
+    artworkUrl: model.background.kind === 'artwork' ? model.background.url : null,
+    power,
+    timer: model.timedRun !== null && !model.gated.includes('timed-run'),
+    actions: rows.flatMap((row, index) => {
+      if (row.id === TIMER_ROW) return []
+      const actions = row.controls.flatMap((c) => (c.kind === 'action' ? [c.action] : []))
+      return actions.length === 0 ? [] : [{ key: `${row.id}-${index}`, actions }]
+    }),
+    adjustments: adjustmentsOf(rows, power, locale),
+    values: valuesOf(model, lead, [headline, subline], locale),
+  }
+}
+
+/** The command a link asks to confirm (`device/<id>?confirm=garage-open`); `null` when this device has none for the word. */
+export function linkedAction(model: HeroModel, word: string): HeroAction | null {
+  const id = word === 'garage-open' ? 'cover.open' : word === 'garage-close' ? 'cover.close' : null
+  if (id === null || model.gated.includes('cover')) return null
+  for (const row of model.rows) {
+    for (const control of row.controls) if (control.kind === 'action' && control.action.id === id) return control.action
+  }
+  return null
+}

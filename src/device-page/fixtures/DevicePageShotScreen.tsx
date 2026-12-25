@@ -1,0 +1,59 @@
+// i18n-ok-file: dev-only screen for the device page's screenshots (planning#1422); never shown to an operator
+import React, { useMemo, useState } from 'react'
+import { StyleSheet, View } from 'react-native'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+
+import { useServer } from '../../app/ServerProvider.js'
+import { ConnectionContext } from '../../connection/ConnectionProvider.js'
+import { SystemController } from '../../connection/system-controller.js'
+import { SheetIconButton } from '../../components/ui/SheetHeader.js'
+import { ChevronLeft } from '../../lib/icons.js'
+import { meQueryKey, toSessionUser } from '../../data/use-me.js'
+import { DeviceDetailBody } from '../../screens/DeviceDetailBody.js'
+import { useTheme } from '../../theme/theme-provider.js'
+import { RADIUS, SPACING } from '../../theme/tokens.js'
+import { SAMPLE_MODELS, type SampleModel } from './device-models.js'
+import { seedDevicePage } from './seed-device-page.js'
+
+const noop = (): void => undefined
+
+const isSample = (name: string): name is SampleModel => Object.prototype.hasOwnProperty.call(SAMPLE_MODELS, name)
+
+export interface DevicePageShotScreenProps {
+  /** A name of `SAMPLE_MODELS`; any other name draws the page before the hub has answered. */
+  readonly sample: string
+  readonly width: number | null
+  readonly admin: boolean
+}
+
+/** The real detail body over answers put in the cache: no hub, no sign-in. Opened only through `app/dev/device-page.tsx`. */
+export function DevicePageShotScreen({ sample, width, admin }: DevicePageShotScreenProps): React.JSX.Element {
+  const { server, sessionToken } = useServer()
+  const { colors } = useTheme()
+  const model = isSample(sample) ? SAMPLE_MODELS[sample] : null
+  const [client] = useState(() => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Number.POSITIVE_INFINITY } } })
+    queryClient.setQueryData(meQueryKey(server?.serverUrl ?? null, sessionToken), toSessionUser({ id: 'u1', username: 'tester', isAdmin: admin }))
+    if (model !== null) seedDevicePage(queryClient, model, Date.now())
+    return queryClient
+  })
+  // Never told to connect: the page draws the seeded answers, and a command is refused as on a phone with no hub.
+  const [controller] = useState(() => new SystemController({ serverUrl: 'http://hub.invalid', candidates: [] }))
+  const connection = useMemo(() => ({ controller, state: model === null ? ('connecting' as const) : ('disconnected' as const), startingUp: false }), [controller, model])
+  return (
+    <ConnectionContext.Provider value={connection}>
+    <QueryClientProvider client={client}>
+      <View style={[styles.page, { backgroundColor: colors.surface }]}>
+        <View style={[styles.sheet, { backgroundColor: colors.background }, width === null ? null : { width, alignSelf: 'center' }]}>
+          <DeviceDetailBody deviceId={model?.deviceId ?? 0} deviceName={model?.name ?? 'Sample device'} leading={<SheetIconButton round icon={ChevronLeft} label="Back" onPress={noop} />} onOwnChoice={noop} />
+        </View>
+      </View>
+    </QueryClientProvider>
+    </ConnectionContext.Provider>
+  )
+}
+
+const styles = StyleSheet.create({
+  page: { flex: 1 },
+  sheet: { flex: 1, padding: SPACING.xl, borderRadius: RADIUS.xl },
+})

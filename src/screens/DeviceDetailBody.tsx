@@ -2,8 +2,11 @@
  * DeviceDetailBody — what one device's detail IS: a header that names the
  * device by its name alone (no provider chip; reachability is the card's own
  * Offline chip). An info button at the top-right opens those facts. Under the
- * header is the hub's device card (`/embed/device/<id>?host=viewer`, drawn
- * `bare`) in a WebView / iframe.
+ * header is the app's own page for the kinds the hub's model describes in full
+ * (`DevicePage`), and for every other kind the hub's device card
+ * (`/embed/device/<id>?host=viewer`, drawn `bare`) in a WebView / iframe. The
+ * choice is `useDetailKind`'s alone; until the hub has said what the device is,
+ * placeholders are drawn, never one of the two looks.
  *
  * ONE body for every home it has: the `/device/:id` route's sheet
  * ({@link DeviceDetailScreen}) and the Devices panel, where it REPLACES the list
@@ -22,6 +25,11 @@ import { useDeviceIdentity } from '../data/device-detail-status.js'
 import { useIsAdmin } from '../data/use-me.js'
 import { DeviceCardEmbed } from '../device-embed/DeviceCardEmbed.js'
 import { noteDeviceEmbedTap, resetDeviceEmbedClock } from '../device-embed/device-embed-timing.js'
+import { ConsumablesPage } from '../device-page/ConsumablesPage.js'
+import { DevicePage, type DeviceSubpage } from '../device-page/DevicePage.js'
+import { PagePlaceholder } from '../device-page/PagePlaceholder.js'
+import { PowerPage } from '../device-page/PowerPage.js'
+import { useDetailKind } from '../device-page/use-detail-kind.js'
 import { DeviceTileSection } from '../device-tile-choice/DeviceTileSection.js'
 import { useTileChoice } from '../device-tile-choice/use-tile-choice.js'
 import { ChevronLeft, LayoutGrid } from '../lib/icons.js'
@@ -40,7 +48,14 @@ export interface DeviceDetailBodyProps {
   readonly cardHeight?: number
   /** False while the sheet is parked: the card is not on screen. */
   readonly active?: boolean
+  /** Opens the person's own value and controls for this device's row; absent where the opener has no row. */
+  readonly onOwnChoice?: () => void
 }
+
+const SUBPAGE_TITLE_KEYS = {
+  power: 'v2.powerSource.title',
+  consumables: 'v2.devicePage.consumables',
+} as const satisfies Record<DeviceSubpage, string>
 
 export function DeviceDetailBody({
   deviceId,
@@ -49,6 +64,7 @@ export function DeviceDetailBody({
   leading,
   cardHeight,
   active = true,
+  onOwnChoice,
 }: DeviceDetailBodyProps): React.JSX.Element {
   const { t } = useTranslation()
   const device = useDeviceIdentity(deviceId).data
@@ -63,24 +79,36 @@ export function DeviceDetailBody({
   useEffect(() => setTileOpen(false), [deviceId])
   // The section is open only over an answer that offers a choice; if that goes, the card is back.
   const tile = tileOpen && choice.kind === 'offered' ? choice.options : null
+  const detail = useDetailKind(deviceId)
+  const [opened, setOpened] = useState<{ readonly deviceId: number; readonly page: DeviceSubpage } | null>(null)
+  const subpage = opened?.deviceId === deviceId ? opened.page : null
+  // A page is open only while the model still has the part it draws.
+  const model = detail.kind === 'native' ? detail.model : null
+  const consumables = model?.consumables ?? null
+  const open = subpage === null || model === null || (subpage === 'power' ? model.powerSupply === null : consumables === null) ? null : subpage
+  // The web document stays mounted while the next device is being asked for: the panel keeps it warm between devices.
+  const [decided, setDecided] = useState<'web' | 'native' | null>(null)
+  if (detail.kind !== 'pending' && decided !== detail.kind) setDecided(detail.kind)
+  const back = tile !== null ? () => setTileOpen(false) : open !== null ? () => setOpened(null) : null
+  const place = cardHeight === undefined ? styles.cardFill : { height: cardHeight, marginTop: SPACING.md }
   return (
     <>
       <View style={styles.headerRow}>
-        {tile === null ? (
+        {back === null ? (
           leading
         ) : (
-          <SheetIconButton icon={ChevronLeft} label={t('v2.common.back')} onPress={() => setTileOpen(false)} testID="device-tile-back" />
+          <SheetIconButton round icon={ChevronLeft} label={t('v2.common.back')} onPress={back} testID={tile !== null ? 'device-tile-back' : 'device-subpage-back'} />
         )}
         <View style={styles.headerTitle}>
           <SheetHeader
-            title={name}
+            title={open === null ? name : t(SUBPAGE_TITLE_KEYS[open])}
             actions={
-              tile === null ? (
+              back === null ? (
                 <>
                   {choice.kind === 'offered' ? (
                     <SheetIconButton icon={LayoutGrid} label={t('v2.deviceTile.open')} onPress={() => setTileOpen(true)} testID="device-tile-open" />
                   ) : null}
-                  <DeviceInfoButton deviceId={deviceId} />
+                  <DeviceInfoButton deviceId={deviceId} round={onClose === undefined} />
                 </>
               ) : undefined
             }
@@ -90,13 +118,25 @@ export function DeviceDetailBody({
         </View>
       </View>
       {tile === null ? null : (
-        <View style={cardHeight === undefined ? styles.cardFill : { height: cardHeight, marginTop: SPACING.md }}>
+        <View style={place}>
           <DeviceTileSection deviceId={deviceId} deviceName={name} options={tile} />
         </View>
       )}
-      <View style={tile !== null ? styles.hidden : cardHeight === undefined ? styles.cardFill : { height: cardHeight, marginTop: SPACING.md }}>
-        <DeviceCardEmbed deviceId={deviceId} bottomInset={0} active={active && tile === null} />
-      </View>
+      {detail.kind === 'web' ? null : (
+        <View style={tile !== null ? styles.hidden : place}>
+          {model === null ? <PagePlaceholder /> : null}
+          {model !== null && open === null ? (
+            <DevicePage key={deviceId} deviceId={deviceId} deviceName={name} model={model} active={active && tile === null} onOpen={(page) => setOpened({ deviceId, page })} onOwnChoice={onOwnChoice} />
+          ) : null}
+          {model !== null && open === 'power' ? <PowerPage key={deviceId} deviceId={deviceId} mayAct={!model.gated.includes('power-supply')} /> : null}
+          {consumables !== null && open === 'consumables' ? <ConsumablesPage key={deviceId} deviceId={deviceId} consumables={consumables} /> : null}
+        </View>
+      )}
+      {detail.kind === 'web' || (detail.kind === 'pending' && decided === 'web') ? (
+        <View style={tile !== null || detail.kind === 'pending' ? styles.hidden : place}>
+          <DeviceCardEmbed deviceId={deviceId} bottomInset={0} active={active && tile === null && detail.kind === 'web'} />
+        </View>
+      ) : null}
     </>
   )
 }

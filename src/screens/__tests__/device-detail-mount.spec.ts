@@ -123,16 +123,18 @@ describe('DeviceDetailScreen', () => {
     expect(screen.queryByText('History')).toBeNull()
   })
 
-  it('signs the page in through the seeded session, never through the URL', () => {
+  it('signs the page in through the seeded session, never through the URL', async () => {
     mountPlug()
+    await screen.findByTestId('card-webview')
     const view = lastWebView()
     expect(view.source.uri).not.toContain('viewer-token')
     expect(view.injectedJavaScriptBeforeContentLoaded).toContain(ADMIN_ACCESS_TOKEN_KEY)
     expect(view.injectedJavaScriptBeforeContentLoaded).toContain('"viewer-token"')
   })
 
-  it('follows nothing off the hub, and a bounce to sign-in is a failure, not a login form', () => {
+  it('follows nothing off the hub, and a bounce to sign-in is a failure, not a login form', async () => {
     mountPlug()
+    await screen.findByTestId('card-webview')
     const view = lastWebView()
     expect(view.onShouldStartLoadWithRequest({ url: 'http://hub.test:8080/embed/device/23' })).toBe(true)
     expect(view.onShouldStartLoadWithRequest({ url: 'https://elsewhere.example/' })).toBe(false)
@@ -143,8 +145,9 @@ describe('DeviceDetailScreen', () => {
     expect(screen.getByTestId('card-webview')).toBeTruthy()
   })
 
-  it('shows a spinner until the card for this device is ready, not when the document loads', () => {
+  it('shows a spinner until the card for this device is ready, not when the document loads', async () => {
     mountPlug()
+    await screen.findByTestId('card-webview')
     expect(screen.getByTestId('device-card-loading')).toBeTruthy()
     act(() => lastWebView().onLoadEnd())
     expect(screen.getByTestId('device-card-loading')).toBeTruthy()
@@ -154,7 +157,7 @@ describe('DeviceDetailScreen', () => {
     expect(screen.queryByTestId('device-card-loading')).toBeNull()
   })
 
-  it('keeps one document when the token or the device changes, and messages the page', () => {
+  it('keeps one document when the token or the device changes, and messages the page', async () => {
     let setId: ((id: number) => void) | null = null
     function Harness(): React.ReactElement {
       const [id, set] = React.useState(22)
@@ -171,7 +174,7 @@ describe('DeviceDetailScreen', () => {
       })
     }
     mountScreen(React.createElement(Harness), { hub: PLUG_HUB })
-    const node = screen.getByTestId('card-webview')
+    const node = await screen.findByTestId('card-webview')
     act(() => lastWebView().onLoadEnd())
     act(() => tokenBox.set('viewer-token-2'))
     expect(screen.getByTestId('card-webview')).toBe(node)

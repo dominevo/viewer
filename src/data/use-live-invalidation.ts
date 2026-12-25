@@ -134,6 +134,9 @@ export function deviceStateInvalidationKeys(event: unknown): readonly (readonly 
   if (known === null || BADGE_CAP_SET.has(known)) keys.push(['v2', 'camera-badges'])
   if (known === null || !TELEMETRY_CAPS.has(known)) {
     keys.push(['v2', 'accessories'], ['v2', 'cap-status'], ['v2', 'linked-devices'])
+    // The open device page draws ONE device's model: only that device's own events read it again.
+    const deviceId = readEventField(event, 'deviceId')
+    if (typeof deviceId === 'number') keys.push(['v2', 'hero', 'model', String(deviceId)])
   }
   return keys
 }

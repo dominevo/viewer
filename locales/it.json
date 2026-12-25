@@ -4713,7 +4713,9 @@
         "notSettable": "Questo interruttore riporta solo il suo stato; non si può comandare da qui.",
         "noPowerSource": "Nessuna sorgente di alimentazione collegata.",
         "generic": "La richiesta è stata rifiutata."
-      }
+      },
+      "restartMessageDevice": "L'alimentazione viene tolta per qualche secondo e poi ripristinata. Quello che il dispositivo sta facendo si interrompe.",
+      "powerOffMessageDevice": "Il dispositivo resta senza alimentazione finché qualcuno non la riaccende. Quello che sta facendo si interrompe."
     },
     "deviceValuePicker": {
       "title": "Scegli un dispositivo",
@@ -6058,6 +6060,112 @@
         "cloudPhotosLog": "Il tuo hub non salva il testo né le foto nei registri.",
         "continue": "Continua",
         "notNow": "Non ora"
+      }
+    },
+    "devicePage": {
+      "on": "Acceso",
+      "off": "Spento",
+      "timerLeft": "Mancano {{time}}",
+      "consumption": "Consumi",
+      "activity": "Attività",
+      "phase": "Fase",
+      "running": "In funzione",
+      "notRunning": "Fermo",
+      "values": "Valori",
+      "battery": "Batteria",
+      "link": "Connessione",
+      "consumables": "Consumabili",
+      "toReplace_one": "{{count}} da cambiare",
+      "toReplace_other": "{{count}} da cambiare",
+      "ownChoice": "Valore e comandi nell'elenco",
+      "powerUnknown": "Sconosciuta",
+      "bothAsk": "Entrambi chiedono conferma.",
+      "restartAsks": "Chiede conferma.",
+      "age": {
+        "now": "adesso",
+        "minutes": "{{count}} min",
+        "hours": "{{count}} h",
+        "days_one": "{{count}} giorno",
+        "days_other": "{{count}} giorni",
+        "for": "da {{age}}",
+        "ago": "{{age}} fa"
+      },
+      "confirm": {
+        "offWhileRunning": {
+          "title": "Spegnere mentre è in funzione?",
+          "message": "Il dispositivo è in funzione. Togliere l'alimentazione ora interrompe quello che sta facendo.",
+          "action": "Spegni"
+        },
+        "unlock": {
+          "title": "Aprire la serratura?",
+          "message": "La serratura si aprirà.",
+          "action": "Apri"
+        },
+        "install": {
+          "title": "Installare l'aggiornamento?",
+          "message": "Il dispositivo potrebbe riavviarsi e non essere disponibile per un po'.",
+          "action": "Installa"
+        },
+        "press": {
+          "title": "Eseguire adesso?",
+          "message": "Il dispositivo agisce appena confermi.",
+          "action": "Esegui"
+        }
+      },
+      "row": {
+        "runFor": "Accendi per",
+        "motionTrigger": "Movimento",
+        "contact": "Contatto",
+        "cycle": "Ciclo",
+        "cover": "Posizione",
+        "valve": "Valvola",
+        "vacuum": "Pulizia",
+        "vacuumSuction": "Aspirazione",
+        "mower": "Taglio",
+        "humidifier": "Umidificatore",
+        "automation": "Automazione",
+        "script": "Script",
+        "button": "Azione",
+        "mode": "Modalità",
+        "fan": "Ventola",
+        "setpoint": "Temperatura desiderata",
+        "circuit": "Circuito",
+        "power": "Potenza"
+      },
+      "measure": {
+        "temperature": "Temperatura",
+        "humidity": "Umidità",
+        "power": "Potenza",
+        "contact": "Contatto",
+        "motion": "Movimento",
+        "illuminance": "Luminosità",
+        "co2": "CO₂",
+        "voc": "VOC",
+        "pm25": "PM2.5",
+        "pm10": "PM10",
+        "aqi": "Indice di qualità dell'aria",
+        "text": "Stato"
+      },
+      "consumable": {
+        "replace": "Segna come sostituito",
+        "replaceTitle": "Segnare {{name}} come sostituito?",
+        "replaceMessage": "Il suo contatore riparte dall'inizio.",
+        "replaceFailed": "Impossibile segnarlo come sostituito.",
+        "replaced": "sostituito {{when}}",
+        "leftHours_one": "resta {{count}} ora",
+        "leftHours_other": "restano {{count}} ore",
+        "leftDays_one": "resta {{count}} giorno",
+        "leftDays_other": "restano {{count}} giorni",
+        "leftCount_one": "resta {{count}} utilizzo",
+        "leftCount_other": "restano {{count}} utilizzi",
+        "leftKm": "restano {{km}} km",
+        "status": {
+          "attention": "Da cambiare",
+          "replace": "Da cambiare",
+          "low": "Quasi finito",
+          "empty": "Vuoto",
+          "full": "Pieno"
+        }
       }
     }
   },
