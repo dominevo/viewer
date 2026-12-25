@@ -40,6 +40,7 @@ import {
   useNcRules,
   useNcSnoozes,
 } from '../../data/use-notification-center.js'
+import { commandErrorText } from '../../lib/command-error-text.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING } from '../../theme/tokens.js'
 import {
@@ -326,7 +327,9 @@ export function SnoozeTab() {
       </View>
 
       {createSnooze.isError ? (
-        <Text style={{ color: colors.danger, fontSize: 13 }}>{t('v2.nc.snooze.createError')}</Text>
+        <Text style={{ color: colors.danger, fontSize: 13 }}>
+          {commandErrorText(t, createSnooze.error, t('v2.nc.snooze.createError'))}
+        </Text>
       ) : null}
         </>
       )}

@@ -181,6 +181,10 @@ function PhaseBody({ phase }: { readonly phase: ClipExportPhase }): React.ReactE
       </>
     )
   }
+  // Not "The export failed": the sentence stands alone.
+  if (phase.kind === 'unanswered') {
+    return <Text style={[styles.status, { color: colors.danger }]}>{t(phase.messageKey)}</Text>
+  }
   if (phase.kind === 'failed') {
     return (
       <>

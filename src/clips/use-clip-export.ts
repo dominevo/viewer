@@ -41,6 +41,7 @@ import { useCallback, useState } from 'react'
 import { useActivityStore } from '../activity/activity-instance.js'
 import { exportItemFrom } from '../activity/activity-model.js'
 import { useCreateExport, useExport, type CreateExportInput } from '../data/use-exports.js'
+import { commandErrorKey } from '../lib/command-error-text.js'
 import { log } from '../lib/logger.js'
 import type { Clip } from './clip-model.js'
 import {
@@ -67,6 +68,15 @@ export interface UseClipExport {
   readonly reset: () => void
 }
 
+/**
+ * The ask itself failed: there is no record and there never will be. Not a
+ * clip-export failure token — nothing in that vocabulary produced it — so it
+ * travels as the prose it is.
+ */
+function failedAsk(detail: string): ClipExportPhase {
+  return { kind: 'failed', failure: { code: null, detail } }
+}
+
 /** `cameraName` is what the Activity row is titled with. */
 export function useClipExport(cameraName: string): UseClipExport {
   const createExport = useCreateExport()
@@ -81,7 +91,7 @@ export function useClipExport(cameraName: string): UseClipExport {
    * shape this build cannot read) are the same thing to the operator — the ask
    * did not take — and both must stop the modal claiming the job is running.
    */
-  const [askFailed, setAskFailed] = useState<string | null>(null)
+  const [askFailed, setAskFailed] = useState<ClipExportPhase | null>(null)
 
   // Polls while the job is active; disabled until there is an id.
   const tracked = useExport(exportId)
@@ -101,7 +111,7 @@ export function useClipExport(cameraName: string): UseClipExport {
               clipId: clip.clipId,
               profile,
             })
-            setAskFailed('no-record')
+            setAskFailed(failedAsk('no-record'))
             return
           }
           log.info('clips', 'clip export queued', {
@@ -120,7 +130,8 @@ export function useClipExport(cameraName: string): UseClipExport {
             profile,
             error: detail,
           })
-          setAskFailed(detail)
+          const messageKey = commandErrorKey(e)
+          setAskFailed(messageKey === undefined ? failedAsk(detail) : { kind: 'unanswered', messageKey })
         }
       })()
     },
@@ -146,10 +157,7 @@ export function useClipExport(cameraName: string): UseClipExport {
 
   const phase = ((): ClipExportPhase => {
     if (clipId === null) return IDLE_CLIP_EXPORT
-    // The ask itself failed: there is no record and there never will be. Not a
-    // clip-export failure token — nothing in that vocabulary produced it — so
-    // it travels as the prose it is.
-    if (askFailed !== null) return { kind: 'failed', failure: { code: null, detail: askFailed } }
+    if (askFailed !== null) return askFailed
     if (exportId === null) return { kind: 'asked' }
     return resolveClipExportPhase(tracked.data ?? null)
   })()

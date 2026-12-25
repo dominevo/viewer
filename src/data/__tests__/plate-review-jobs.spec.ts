@@ -1,3 +1,4 @@
+import { CommandOutcomeUnknownError } from '@dominevo/sdk'
 import { describe, it, expect, vi } from 'vitest'
 
 import { plateApplySuggestionsJob, plateAssignJob, plateDeleteJob, type PlateJobPorts } from '../plate-review-jobs.js'
@@ -37,6 +38,12 @@ describe('plate jobs run on the Activity queue', () => {
     await expect(plateAssignJob(p, t, { plateIds: ['a'], target: { vehicleId: 'v', name: 'n' } }).run(context)).rejects.toThrow(
       'assignFailed',
     )
+  })
+
+  it('apply suggestions with no answer: not said to have failed', async () => {
+    const p = ports({ assign: vi.fn(async () => Promise.reject(new CommandOutcomeUnknownError())) })
+    const job = plateApplySuggestionsJob(p, t, [{ vehicleId: 'v1', name: 'A', plateIds: ['a'] }])
+    await expect(job.run(context)).rejects.toThrow(/^v2\.commandError\.outcomeUnknown$/)
   })
 
   it('apply suggestions: one deferred write per vehicle, ONE flush at the end', async () => {

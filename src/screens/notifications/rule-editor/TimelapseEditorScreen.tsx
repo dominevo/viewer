@@ -114,7 +114,7 @@ function TimelapseEditorForm({ rule, readOnly, seed, onLeave }: TimelapseEditorF
   const { colors } = useTheme()
   const confirm = useConfirm()
   const targetsQuery = useNcTargets()
-  const errorText = useNcErrorText()
+  const errorText = useNcErrorText('command')
   const upsert = useNcUpsertTimelapseRule()
   // Who is saving decides which stored targets survive (`target-ownership.ts`);
   // while that is unknown, Save waits rather than guessing either way.

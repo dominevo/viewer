@@ -10,6 +10,8 @@
 import React, { useCallback, useEffect, useRef } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
+import { commandErrorText, commandErrorTitle } from '../../../lib/command-error-text.js'
+import { log } from '../../../lib/logger.js'
 import { RotateCcw, Square, Timer } from '../../../lib/icons.js'
 import { useNotice } from '../../ui/confirm.js'
 import { useTimedRunActions, useNow, useTimedRunStatus } from '../../../data/use-timed-run.js'
@@ -62,25 +64,32 @@ export function useTimedRunController(deviceId: number, online: boolean): TimedR
           message: t(refusalMessageKey(outcome.reason)),
         })
       }
+    } catch (error: unknown) {
+      log.warn('accessories', 'timed run failed', { deviceId, error: error instanceof Error ? error.message : String(error) })
+      notice({
+        title: commandErrorTitle(t, error, t('v2.accessories.timedRun.refusedTitle')),
+        message: commandErrorText(t, error, t(refusalMessageKey('command-failed'))),
+      })
     } finally {
       inFlight.current = false
     }
-  }, [actions, notice, quickRun, t])
+  }, [actions, deviceId, notice, quickRun, t])
 
   const stop = useCallback(async () => {
     if (inFlight.current) return
     inFlight.current = true
     try {
-      if (!(await actions.cancel())) {
-        notice({
-          title: t('v2.accessories.timedRun.cancelFailedTitle'),
-          message: t('v2.accessories.timedRun.cancelFailed'),
-        })
-      }
+      await actions.cancel()
+    } catch (error: unknown) {
+      log.warn('accessories', 'timed run cancel failed', { deviceId, error: error instanceof Error ? error.message : String(error) })
+      notice({
+        title: commandErrorTitle(t, error, t('v2.accessories.timedRun.cancelFailedTitle')),
+        message: commandErrorText(t, error, t('v2.accessories.timedRun.cancelFailed')),
+      })
     } finally {
       inFlight.current = false
     }
-  }, [actions, notice, t])
+  }, [actions, deviceId, notice, t])
 
   const rawLeft = remainingSeconds(activeUntil, now)
   // The deadline passed but the status still says armed: one refresh, idle meanwhile.

@@ -126,7 +126,7 @@ function capProblem(error: string | null, t: Translate): string | null {
 export function AlarmControl({ deviceId, online, extras }: AlarmControlProps) {
   const { t } = useTranslation()
   const { colors } = useTheme()
-  const errorText = useNcErrorText()
+  const errorText = useNcErrorText('command')
   const status = useAlarmStatus(deviceId, online)
   const verdict = useAdminVerdict()
   const nc = useNcAlarmRow(deviceId)

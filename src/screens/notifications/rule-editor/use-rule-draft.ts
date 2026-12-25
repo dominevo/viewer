@@ -193,7 +193,7 @@ export function useDiscardOrphanDraft(key: string | undefined): () => void {
 
 export function useRuleDraft(params: RuleDraftParams): UseRuleDraft {
   const router = useRouter()
-  const errorText = useNcErrorText()
+  const errorText = useNcErrorText('command')
   const { t } = useTranslation()
   const rulesQuery = useNcRules()
   const targetsQuery = useNcTargets()

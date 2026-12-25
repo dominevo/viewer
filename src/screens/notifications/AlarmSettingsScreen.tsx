@@ -97,7 +97,7 @@ import {
   type AlarmReadState,
 } from './AlarmSettingsSections.js'
 import { ConfirmFooter } from '../../components/ui/Button.js'
-import { commandErrorText } from '../../lib/command-error-text.js'
+import { commandErrorText, readErrorText } from '../../lib/command-error-text.js'
 
 interface QueryStateSource {
   readonly data: unknown
@@ -153,7 +153,7 @@ export function AlarmSettingsSection({ guardLeave = true }: AlarmSettingsSection
 
 function AlarmSettingsBody({ guardLeave }: { readonly guardLeave: boolean }) {
   const { t } = useTranslation()
-  const errorText = useNcErrorText()
+  const errorText = useNcErrorText('read')
   const config = useNcAlarmConfig()
   if (config.data === undefined) {
     if (!config.isError) return <EditorNotice />
@@ -210,11 +210,15 @@ function SwitchNoticeLine({ notice }: SwitchNoticeLineProps) {
         <AlarmNote
           tone="danger"
           testID="alarm-switch-failed"
-          text={t('v2.nc.alarm.table.notice.failed', {
-            name: notice.write.name,
-            mode: modeName(notice.write.mode),
-            error: notice.error,
-          })}
+          text={commandErrorText(
+            t,
+            notice.error,
+            t('v2.nc.alarm.table.notice.failed', {
+              name: notice.write.name,
+              mode: modeName(notice.write.mode),
+              error: notice.error.message,
+            }),
+          )}
         />
       )
   }
@@ -241,7 +245,8 @@ function referencedIds(config: NcAlarmConfig): number[] {
 function AlarmSettingsForm({ config, panelId, guardLeave }: AlarmSettingsFormProps) {
   const [modeTab, setModeTab] = useState<AlarmArmMode | null>(null)
   const { t } = useTranslation()
-  const errorText = useNcErrorText()
+  const readText = useNcErrorText('read')
+  const commandText = useNcErrorText('command')
   const confirm = useConfirm()
   const [edits, setEdits] = useState<AlarmSettingsEdits>(EMPTY_ALARM_EDITS)
   // The settings as they were at the first edit: a later answer that differs
@@ -335,7 +340,7 @@ function AlarmSettingsForm({ config, panelId, guardLeave }: AlarmSettingsFormPro
   const candidatesSettled = openingsState !== 'pending' && !names.isLoading
   const sensors = useNcAlarmSensors(candidatesSettled ? sensorIds : NO_IDS, alarmActive, focused)
   const sensorsRead: AlarmSensorsRead = sensors.isError
-    ? { status: 'failed', error: commandErrorText(t, sensors.error, errorMessage(sensors.error)) }
+    ? { status: 'failed', error: readErrorText(t, sensors.error, errorMessage(sensors.error)) }
     : sensors.data !== undefined
       ? { status: 'answered', sensors: sensors.data.sensors }
       : { status: 'pending' }
@@ -435,8 +440,8 @@ function AlarmSettingsForm({ config, panelId, guardLeave }: AlarmSettingsFormPro
       setRefreshError(error instanceof Error ? error : new Error(String(error)))
     })
   }
-  const refreshErrorText = errorText(refreshError)
-  const saveError = errorText(save.error)
+  const refreshErrorText = readText(refreshError)
+  const saveError = commandText(save.error)
 
   // One mode at a time; until the operator picks one, the first mode that checks a sensor.
   const activeRow =
@@ -502,7 +507,7 @@ function AlarmSettingsForm({ config, panelId, guardLeave }: AlarmSettingsFormPro
       ) : null}
       {changedElsewhere || mergedElsewhere ? <AlarmNote text={t('v2.nc.alarm.changedElsewhere')} tone="warning" testID="alarm-changed-elsewhere" /> : null}
       {saveError !== null ? (
-        <AlarmNote text={t('v2.nc.alarm.saveFailed', { error: saveError })} tone="danger" />
+        <AlarmNote text={commandErrorText(t, save.error, t('v2.nc.alarm.saveFailed', { error: saveError }))} tone="danger" />
       ) : null}
       {notLanded ? <AlarmNote text={t('v2.nc.alarm.saveNotLanded')} tone="danger" testID="alarm-save-not-landed" /> : null}
       {dirty ? <AlarmNote text={t('v2.nc.alarm.unsaved')} tone="warning" /> : null}

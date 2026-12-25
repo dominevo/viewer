@@ -327,7 +327,7 @@ function capUnsupportedError(capKey: string, method: string): NcLocalizedError {
  */
 export function useCapMutator(deviceId: number): CapMutator {
   const { controller } = useConnection()
-  const errorText = useNcErrorText()
+  const errorText = useNcErrorText('command')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const run = useCallback(

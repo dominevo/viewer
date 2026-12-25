@@ -16,8 +16,10 @@ import {
   type UseMutationResult,
   type UseQueryResult,
 } from '@tanstack/react-query'
+import { HubNotConnectedError } from '@dominevo/sdk'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { isRecord, capQuery, capMutateOrThrow } from './cap-query.js'
+import { CommandAnswerUnreadableError } from '../lib/command-error-text.js'
 import { log } from '../lib/logger.js'
 
 // ── Shared vocab ────────────────────────────────────────────────────────────
@@ -138,8 +140,15 @@ function toEventFootprint(raw: unknown): EventStoreFootprint | null {
   return { totalRows: num(raw.totalRows), totalBytes: num(raw.totalBytes), devices }
 }
 
-function toEventPruneCounts(raw: unknown): EventPruneCounts {
-  if (!isRecord(raw)) throw new Error('event counts unreadable')
+/** The command ran and its answer is not one this app knows: the detail is for the log, the person reads a sentence. */
+function unreadableAnswer(method: string, tags: Record<string, unknown>): CommandAnswerUnreadableError {
+  const error = new CommandAnswerUnreadableError(`${method} answer unreadable`)
+  log.warn('storage', error.message, tags)
+  return error
+}
+
+function toEventPruneCounts(raw: unknown, method: string, tags: Record<string, unknown>): EventPruneCounts {
+  if (!isRecord(raw)) throw unreadableAnswer(method, tags)
   return { motion: num(raw.motion), object: num(raw.object), audio: num(raw.audio) }
 }
 
@@ -208,7 +217,7 @@ export function usePruneFootage(): UseMutationResult<
   return useMutation({
     mutationFn: async ({ deviceId, reason }) => {
       const system = controller.getSystem()
-      if (!system) throw new Error('not connected')
+      if (!system) throw new HubNotConnectedError()
       const input = { deviceId, ...(reason !== undefined ? { reason } : {}) }
       const raw = await capMutateOrThrow(
         system.trpcClient as Record<string, unknown>,
@@ -216,7 +225,7 @@ export function usePruneFootage(): UseMutationResult<
         'pruneFootage',
         input,
       )
-      if (!isRecord(raw)) throw new Error('pruneFootage answer unreadable')
+      if (!isRecord(raw)) throw unreadableAnswer('pruneFootage', { deviceId })
       return {
         floorMs: numOrNull(raw.floorMs),
         deletedBuckets: num(raw.deletedBuckets),
@@ -241,7 +250,7 @@ export function useDeleteFootprint(): UseMutationResult<
   return useMutation({
     mutationFn: async ({ deviceId, fromMs, toMs }) => {
       const system = controller.getSystem()
-      if (!system) throw new Error('not connected')
+      if (!system) throw new HubNotConnectedError()
       const input = {
         deviceId,
         ...(fromMs !== undefined ? { fromMs } : {}),
@@ -253,7 +262,7 @@ export function useDeleteFootprint(): UseMutationResult<
         'deleteFootprint',
         input,
       )
-      if (!isRecord(raw)) throw new Error('deleteFootprint answer unreadable')
+      if (!isRecord(raw)) throw unreadableAnswer('deleteFootprint', { deviceId })
       return { deletedBuckets: num(raw.deletedBuckets), reclaimedBytes: num(raw.reclaimedBytes) }
     },
     onSettled: () => {
@@ -301,7 +310,7 @@ export function usePruneEvents(): UseMutationResult<
   return useMutation({
     mutationFn: async ({ olderThanMs, reason }) => {
       const system = controller.getSystem()
-      if (!system) throw new Error('not connected')
+      if (!system) throw new HubNotConnectedError()
       const input = { olderThanMs, ...(reason !== undefined ? { reason } : {}) }
       const raw = await capMutateOrThrow(
         system.trpcClient as Record<string, unknown>,
@@ -309,7 +318,7 @@ export function usePruneEvents(): UseMutationResult<
         'pruneEvents',
         input,
       )
-      return toEventPruneCounts(raw)
+      return toEventPruneCounts(raw, 'pruneEvents', { olderThanMs })
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: EVENT_FOOTPRINT_KEY })
@@ -324,14 +333,14 @@ export function useDeleteDeviceEvents(): UseMutationResult<EventPruneCounts, Err
   return useMutation({
     mutationFn: async (deviceId) => {
       const system = controller.getSystem()
-      if (!system) throw new Error('not connected')
+      if (!system) throw new HubNotConnectedError()
       const raw = await capMutateOrThrow(
         system.trpcClient as Record<string, unknown>,
         'pipelineAnalytics',
         'deleteDeviceEvents',
         { deviceId },
       )
-      return toEventPruneCounts(raw)
+      return toEventPruneCounts(raw, 'deleteDeviceEvents', { deviceId })
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: EVENT_FOOTPRINT_KEY })

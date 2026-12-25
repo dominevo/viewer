@@ -246,7 +246,7 @@ describe('the editor stays open, draft intact, and says why in the app language 
 describe('useNcErrorText (m6)', () => {
   const seen: { text: NcErrorText | null } = { text: null }
   function TextProbe(): null {
-    const text = useNcErrorText()
+    const text = useNcErrorText('command')
     useEffect(() => {
       seen.text = text
     })

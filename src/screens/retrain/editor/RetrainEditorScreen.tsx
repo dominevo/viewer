@@ -66,6 +66,7 @@ import { useEditorSession } from '../../../retrain/use-editor-session.js'
 import { annotationsAreValid } from '../../../retrain/validate.js'
 import { buildVocabulary } from '../../../retrain/vocabulary.js'
 import { IDENTITY_VIEWPORT, centerOnBox, type Size, type Viewport } from '../../../retrain/viewport.js'
+import { commandErrorText } from '../../../lib/command-error-text.js'
 import { retrainFrameHref } from '../../../navigation/retrain-routes.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { RADIUS, SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
@@ -131,7 +132,8 @@ export function RetrainEditorScreen({ frameId, deviceId, collectionId }: Retrain
   const [showRemoved, setShowRemoved] = useState(true)
   const [conflict, setConflict] = useState<number | null>(null)
   const [flash, setFlash] = useState<'saved' | null>(null)
-  const [saveFailed, setSaveFailed] = useState(false)
+  // What the last save failed with; `null` when it did not.
+  const [saveError, setSaveError] = useState<Error | null>(null)
   const [saving, setSaving] = useState(false)
   const [menuAnchor, setMenuAnchor] = useState<{ x: number; y: number; width: number; height: number } | null>(null)
   const menuButton = useRef<ViewInstance>(null)
@@ -315,14 +317,14 @@ export function RetrainEditorScreen({ frameId, deviceId, collectionId }: Retrain
       forceReseed.current = true
       session.markSaved()
       setConflict(null)
-      setSaveFailed(false)
+      setSaveError(null)
       setFlash('saved')
       await stored.refetch()
     } catch (err: unknown) {
       const refused = parseRetrainRevisionConflict(err instanceof Error ? err.message : '')
       // Keep what the operator did on screen either way; replacing it is theirs to choose.
       if (refused !== null) setConflict(refused.currentRevision)
-      else setSaveFailed(true)
+      else setSaveError(err instanceof Error ? err : new Error(String(err)))
     } finally {
       setSaving(false)
     }
@@ -346,7 +348,8 @@ export function RetrainEditorScreen({ frameId, deviceId, collectionId }: Retrain
       frameId: frame.frameId,
       complete: frame.complete !== true,
     }, {
-      onError: () => notice({ title: t('v2.retrain.editor.allBoxed'), message: t('v2.retrain.editor.completeFailed') }),
+      onError: (error) =>
+        notice({ title: t('v2.retrain.editor.allBoxed'), message: commandErrorText(t, error, t('v2.retrain.editor.completeFailed')) }),
     })
   }, [frame, setComplete, notice, t])
 
@@ -450,10 +453,10 @@ export function RetrainEditorScreen({ frameId, deviceId, collectionId }: Retrain
           </Pressable>
         </View>
       ) : null}
-      {saveFailed ? (
+      {saveError !== null ? (
         <View style={[styles.banner, { backgroundColor: colors.dangerFill }]} testID="retrain-save-failed">
           <Text style={[styles.bannerText, { color: colors.dangerOn }]}>
-            {t('v2.retrain.editor.saveFailed', 'Could not save. Your edits are still here; try again.')}
+            {commandErrorText(t, saveError, t('v2.retrain.editor.saveFailed', 'Could not save. Your edits are still here; try again.'))}
           </Text>
         </View>
       ) : null}

@@ -4,6 +4,7 @@
  * The camera's power row: a Row like the devices' (tile, "Power", the state under it) with two neutral icon buttons,
  * Restart and Power. Cutting the power asks first; giving it back does not.
  */
+import { CommandOutcomeUnknownError, HubNotConnectedError } from '@dominevo/sdk'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import React from 'react'
@@ -202,6 +203,22 @@ describe('commands', () => {
     await waitFor(() => expect(toggle().getAttribute('aria-busy')).toBe('true'))
     expect(restart().getAttribute('aria-busy')).not.toBe('true')
     expect(inert(restart())).toBe(true)
+  })
+
+  it.each([
+    ['whose outcome is not known', new CommandOutcomeUnknownError(), 'Connection lost: it is not known whether the command was carried out. Check before trying again.'],
+    ['that was never sent', new HubNotConnectedError(), 'Not connected: the command was not sent.'],
+    ['that failed otherwise', new Error('boom'), 'Could not reach the hub. Try again.'],
+  ])('a restart %s says that', async (_what, error, words) => {
+    mount(status(true), {
+      'powerSource.forceRestart': () => {
+        throw error
+      },
+    })
+    await stateText()
+    fireEvent.click(restart())
+    fireEvent.click(await screen.findByText('Restart'))
+    expect(await screen.findByText(words)).toBeTruthy()
   })
 
   it('a refusal is read under the row', async () => {

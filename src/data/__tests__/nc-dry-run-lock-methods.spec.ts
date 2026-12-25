@@ -18,7 +18,7 @@ vi.mock('../../connection/ConnectionProvider.js', () => ({
 }))
 
 const { NcDryRunUnknownLockMethodError, useNcDryRunRule, withoutActions } = await import('../use-nc-rule-test.js')
-const { ncErrorKey } = await import('../nc-errors.js')
+const { ncReadErrorKey } = await import('../nc-errors.js')
 const { default: en } = await import('../../../locales/en.json')
 const { default: it_ } = await import('../../../locales/it.json')
 
@@ -50,7 +50,7 @@ describe('withoutActions and lockMethods', () => {
   })
 
   it('the refusal is translated in both locales', () => {
-    const key = ncErrorKey(new NcDryRunUnknownLockMethodError())
+    const key = ncReadErrorKey(new NcDryRunUnknownLockMethodError())
     expect(key).toBe('v2.nc.rules.test.dryRun.unknownLockMethod')
     expect(en.v2.nc.rules.test.dryRun.unknownLockMethod).toBeTruthy()
     expect(it_.v2.nc.rules.test.dryRun.unknownLockMethod).toBeTruthy()
@@ -76,6 +76,6 @@ describe('useNcDryRunRule', () => {
       })
     })
     expect(mutate).not.toHaveBeenCalled()
-    expect(ncErrorKey(failure)).toBe('v2.nc.rules.test.dryRun.unknownLockMethod')
+    expect(ncReadErrorKey(failure)).toBe('v2.nc.rules.test.dryRun.unknownLockMethod')
   })
 })

@@ -11,11 +11,13 @@
  *
  * `everywhere` ends every session of the user. An older hub's `logout` takes
  * no input and refuses that one: `unsupported`, so the screen can say so
- * instead of pretending.
+ * instead of pretending. With no answer at all it is `unknown`: the hub may
+ * have ended them.
  */
 import { postTrpcMutation, type FetchLike, type WireOutcome } from './hub-auth-wire.js'
 
-export type LogoutOutcome = 'done' | 'unsupported' | 'failed'
+/** `unknown` only for `everywhere`; a plain sign-out leaves the phone signed out either way. */
+export type LogoutOutcome = 'done' | 'unsupported' | 'unknown' | 'failed'
 
 export interface LogoutInput {
   readonly serverUrl: string
@@ -38,6 +40,7 @@ function post(input: LogoutInput, bearer: string): Promise<WireOutcome> {
 function verdict(outcome: WireOutcome, everywhere: boolean): LogoutOutcome {
   if (outcome.status === 'ok') return 'done'
   if (everywhere && outcome.status === 'error' && outcome.httpStatus === 400) return 'unsupported'
+  if (everywhere && outcome.status === 'error' && outcome.httpStatus === undefined) return 'unknown'
   return 'failed'
 }
 

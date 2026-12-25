@@ -23,7 +23,7 @@ import type { LinkOutcome } from '../../../auth/web-link-popup.js'
 import { useLinkFlow } from './use-link-flow.js'
 import { useReauth } from '../../settings/sign-in/ReauthSheet.js'
 import { EmptyState, ErrorState } from '../../../components/ui/EmptyState.js'
-import { commandErrorText } from '../../../lib/command-error-text.js'
+import { commandErrorText, commandErrorTitle } from '../../../lib/command-error-text.js'
 
 export function LinkedAccountsSection() {
   const { t } = useTranslation()
@@ -53,7 +53,7 @@ export function LinkedAccountsSection() {
           if (outcome !== null) report(outcome)
         },
         (err: unknown) => {
-          notice({ title: t('v2.signIn.linked.failed'), message: commandErrorText(t, err, err instanceof Error ? err.message : String(err)) })
+          notice({ title: commandErrorTitle(t, err, t('v2.signIn.linked.failed')), message: commandErrorText(t, err, err instanceof Error ? err.message : String(err)) })
         },
       )
   }
@@ -119,7 +119,7 @@ function LinkedRow({ account }: { readonly account: LinkedAccount }) {
       if (!ok) return
       unlink.mutate(
         { provider: account.provider, subject: account.subject },
-        { onError: (err) => notice({ title: t('v2.signIn.linked.unlinkFailed'), message: commandErrorText(t, err, err.message) }) },
+        { onError: (err) => notice({ title: commandErrorTitle(t, err, t('v2.signIn.linked.unlinkFailed')), message: commandErrorText(t, err, err.message) }) },
       )
     })
   }

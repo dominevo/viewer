@@ -34,6 +34,7 @@ import { useTranslation } from 'react-i18next'
 import { compactRow, COMPACT_GLYPH } from '../../../device-levels/compact-row.js'
 import { IconGroup } from '../../../device-levels/IconGroup.js'
 import { tilePaint } from '../../../device-levels/row-paint.js'
+import { commandErrorText } from '../../../lib/command-error-text.js'
 import { Plug, Power, RotateCw } from '../../../lib/icons.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
@@ -118,9 +119,9 @@ export function PowerSourceRow({ deviceId }: PowerSourceRowProps): React.JSX.Ele
         setOutcomeFailed(!result.accepted)
         setOutcome(describe(result))
       },
-      onError: () => {
+      onError: (error) => {
         setOutcomeFailed(true)
-        setOutcome(t('v2.powerSource.failed'))
+        setOutcome(commandErrorText(t, error, t('v2.powerSource.failed')))
       },
     })
   }

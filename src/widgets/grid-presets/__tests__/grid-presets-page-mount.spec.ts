@@ -371,6 +371,38 @@ describe('Save and delete are not re-entered', () => {
     await screen.findByTestId('grid-presets-list')
   })
 
+  it('a delete whose outcome is not known reads the list again', async () => {
+    serve({
+      deleteGridPreset: () => {
+        throw new CommandOutcomeUnknownError()
+      },
+    })
+    dialogs.confirm.mockResolvedValue(true)
+    mount()
+    await openPreset()
+    const before = callsOf('listGridPresets').length
+    fireEvent.click(screen.getByTestId('grid-delete'))
+    await screen.findByTestId('grid-problem')
+    await waitFor(() => expect(callsOf('listGridPresets').length).toBeGreaterThan(before))
+  })
+
+  it('a save whose outcome is not known reads the list again and keeps what was typed', async () => {
+    serve({
+      saveGridPreset: () => {
+        throw new CommandOutcomeUnknownError()
+      },
+    })
+    dialogs.prompt.mockResolvedValueOnce('Den')
+    mount()
+    await openPreset()
+    fireEvent.click(screen.getByTestId('grid-editor-name'))
+    await waitFor(() => expect(screen.getByTestId('grid-editor-name').textContent).toContain('Den'))
+    const before = callsOf('listGridPresets').length
+    fireEvent.click(screen.getByTestId('grid-editor-save'))
+    await waitFor(() => expect(callsOf('listGridPresets').length).toBeGreaterThan(before))
+    expect(screen.getByTestId('grid-editor-name').textContent).toContain('Den')
+  })
+
   it('two taps on Delete grid ask once', async () => {
     serve({ deleteGridPreset: () => ({ deleted: true }) })
     dialogs.confirm.mockResolvedValue(true)

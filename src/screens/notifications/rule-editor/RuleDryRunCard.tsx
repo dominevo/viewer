@@ -43,7 +43,7 @@ export function RuleDryRunCard({ form, rule, catalog }: RuleDryRunCardProps) {
   const { colors } = useTheme()
   const targetsQuery = useNcTargets()
   const dryRun = useNcDryRunRule()
-  const errorText = useNcErrorText()
+  const errorText = useNcErrorText('read')
   const { reset } = dryRun
   const ownTargetIds = useMemo(() => (targetsQuery.data ?? []).map((tgt) => tgt.id), [targetsQuery.data])
   const valid = isRuleFormValid(form, {

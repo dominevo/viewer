@@ -9,6 +9,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient, type UseMutati
 import { useCallback, useEffect, useMemo } from 'react'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { capMutateOrThrow, capQuery } from '../data/cap-query.js'
+import { rereadWhenUnknown } from '../data/reread-when-unknown.js'
 import { useHasFeature, useMe } from '../data/use-me.js'
 import { answerOf, type AnswerState } from './calendar-answers.js'
 import { isHidden, type CalendarPrefs } from './calendar-prefs.js'
@@ -90,7 +91,7 @@ export interface EventWriters {
   readonly remove: UseMutationResult<CalendarWriteResult, Error, { readonly calendarId: string; readonly eventId: string }>
 }
 
-/** The three writes. A typed refusal comes back as the answer; a transport failure throws. The events window is refetched after an accepted write. */
+/** The three writes. A typed refusal comes back as the answer; a transport failure throws. The events window is refetched after an accepted write, and after one whose outcome is not known. */
 export function useEventWriters(): EventWriters {
   const client = useTrpcClient()
   const queryClient = useQueryClient()
@@ -100,17 +101,21 @@ export function useEventWriters(): EventWriters {
     },
     [queryClient],
   )
+  const reread = rereadWhenUnknown(queryClient, [...QUERY_ROOT, 'events'])
   const create = useMutation({
     mutationFn: (input: { readonly calendarId: string; readonly event: CalendarEventDraft }) => capMutateOrThrow(client(), 'calendarsEdit', 'createEvent', input),
     onSuccess: refresh,
+    onError: reread,
   })
   const update = useMutation({
     mutationFn: (input: { readonly calendarId: string; readonly eventId: string; readonly event: CalendarEventDraft }) => capMutateOrThrow(client(), 'calendarsEdit', 'updateEvent', input),
     onSuccess: refresh,
+    onError: reread,
   })
   const remove = useMutation({
     mutationFn: (input: { readonly calendarId: string; readonly eventId: string }) => capMutateOrThrow(client(), 'calendarsEdit', 'deleteEvent', input),
     onSuccess: refresh,
+    onError: reread,
   })
   return { create, update, remove }
 }

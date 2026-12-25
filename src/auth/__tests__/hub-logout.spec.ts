@@ -80,4 +80,17 @@ describe('logoutFromHub', () => {
       await logoutFromHub({ serverUrl: 'https://hub', token: 'a', refreshToken: null, everywhere: false, fetchFn }),
     ).toBe('failed')
   })
+
+  it('"everywhere" with no answer is unknown: the hub may have ended them all', async () => {
+    const fetchFn: FetchLike = async () => {
+      throw new TypeError('Network request failed')
+    }
+    expect(
+      await logoutFromHub({ serverUrl: 'https://hub', token: 'a', refreshToken: null, everywhere: true, fetchFn }),
+    ).toBe('unknown')
+    // An answer, even an error, is not a lost one.
+    expect(
+      await logoutFromHub({ serverUrl: 'https://hub', token: 'a', refreshToken: null, everywhere: true, fetchFn: scripted([{ status: 500 }]).fetchFn }),
+    ).toBe('failed')
+  })
 })

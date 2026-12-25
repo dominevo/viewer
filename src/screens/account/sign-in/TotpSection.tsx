@@ -28,7 +28,7 @@ import { Field, Panel, PanelText } from '../../settings/sign-in/form-parts.js'
 import { qrPath } from './qr-path.js'
 import { useReauth } from '../../settings/sign-in/ReauthSheet.js'
 import { Button } from '../../../components/ui/Button.js'
-import { commandErrorText } from '../../../lib/command-error-text.js'
+import { commandErrorText, commandErrorTitle } from '../../../lib/command-error-text.js'
 
 const QR_SIZE_PT = 184
 
@@ -46,7 +46,7 @@ export function TotpSection() {
   const handleSetup = (): void => {
     setup.mutate(undefined, {
       onSuccess: setEnrollment,
-      onError: (err) => notice({ title: t('v2.signIn.totp.setupFailed'), message: commandErrorText(t, err, err.message) }),
+      onError: (err) => notice({ title: commandErrorTitle(t, err, t('v2.signIn.totp.setupFailed')), message: commandErrorText(t, err, err.message) }),
     })
   }
 
@@ -61,7 +61,7 @@ export function TotpSection() {
       .then((proof) => {
         if (proof === null) return
         disable.mutate(proof.reauthToken, {
-          onError: (err) => notice({ title: t('v2.signIn.totp.disableFailed'), message: commandErrorText(t, err, err.message) }),
+          onError: (err) => notice({ title: commandErrorTitle(t, err, t('v2.signIn.totp.disableFailed')), message: commandErrorText(t, err, err.message) }),
         })
       })
   }

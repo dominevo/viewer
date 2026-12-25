@@ -36,7 +36,8 @@ import { Pencil, Trash2 } from '../../lib/icons.js'
 import { hapticAction, hapticTap } from '../../lib/haptics.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING } from '../../theme/tokens.js'
-import { ncErrorKey } from '../../data/nc-errors.js'
+import { ncCommandErrorKey } from '../../data/nc-errors.js'
+import { commandErrorText } from '../../lib/command-error-text.js'
 import { useConfirm } from '../ui/confirm.js'
 import { switchWebPaint } from '../ui/switch-paint.js'
 import type { RuleRowActions, RuleSnoozeSwitch } from './rule-row.js'
@@ -67,18 +68,18 @@ interface RuleActionRowProps {
   readonly snooze?: RuleActionSnooze
 }
 
-/** A flip the hub did not accept: which switch, which way, and why it failed. */
+/** A flip the hub did not accept, or did not answer: which switch, and what is said about it. */
 interface FlipFailure {
   readonly which: 'enable' | 'snooze'
-  readonly asked: boolean
-  readonly message: string
+  /** The whole line under the row. */
+  readonly text: string
 }
 
 /** One in-flight flip per switch. */
 function useFlip(
   which: FlipFailure['which'],
   onFailure: (failure: FlipFailure | undefined) => void,
-  errorText: (error: unknown) => string,
+  failureText: (error: unknown, which: FlipFailure['which'], asked: boolean) => string,
 ) {
   const [asked, setAsked] = useState<boolean | undefined>(undefined)
   const flip = (next: boolean, send: (next: boolean) => Promise<unknown>): void => {
@@ -89,7 +90,7 @@ function useFlip(
       () => setAsked(undefined),
       (error: unknown) => {
         setAsked(undefined)
-        onFailure({ which, asked: next, message: errorText(error) })
+        onFailure({ which, text: failureText(error, which, next) })
       },
     )
   }
@@ -111,12 +112,21 @@ export function RuleActionRow({
   const { colors } = useTheme()
   const confirm = useConfirm()
   const [failure, setFailure] = useState<FlipFailure | undefined>(undefined)
-  const errorText = (error: unknown): string => {
-    const key = ncErrorKey(error)
-    return key !== undefined ? t(key) : error instanceof Error ? error.message : String(error)
+  const failureText = (error: unknown, which: FlipFailure['which'], asked: boolean): string => {
+    const key = ncCommandErrorKey(error)
+    const reason = key !== undefined ? t(key) : error instanceof Error ? error.message : String(error)
+    // With no answer the sentence stands alone: "could not be switched" is not known.
+    return commandErrorText(
+      t,
+      error,
+      t(which === 'enable' ? 'v2.nc.rules.enableFailed' : 'v2.nc.rules.snoozeFailed', {
+        state: t(asked ? 'v2.nc.rules.enableStateOn' : 'v2.nc.rules.enableStateOff'),
+        error: reason,
+      }),
+    )
   }
-  const enable = useFlip('enable', setFailure, errorText)
-  const snoozeFlip = useFlip('snooze', setFailure, errorText)
+  const enable = useFlip('enable', setFailure, failureText)
+  const snoozeFlip = useFlip('snooze', setFailure, failureText)
   const showSnooze = actions.snoozeSwitch && snooze !== undefined
 
   // Delete asks through the app's shared confirm dialog — the SAME one the
@@ -214,10 +224,7 @@ export function RuleActionRow({
             testID={`rule-row-${failure.which}-error-${ruleId}`}
             style={{ color: colors.danger, fontSize: 12, lineHeight: 16 }}
           >
-            {t(failure.which === 'enable' ? 'v2.nc.rules.enableFailed' : 'v2.nc.rules.snoozeFailed', {
-              state: t(failure.asked ? 'v2.nc.rules.enableStateOn' : 'v2.nc.rules.enableStateOff'),
-              error: failure.message,
-            })}
+            {failure.text}
           </Text>
         </View>
       ) : null}

@@ -18,7 +18,7 @@ import type { FaceRescoreClient, FaceRescoreStatus } from './face-rescore.js'
 import type { AnalyzeAssignPlanEntry } from './face-cluster-review.js'
 import type { SuggestionAssignEntry } from './face-review-suggestions.js'
 import { suggestionPlanFaceCount } from './face-review-suggestions.js'
-import { commandErrorForPerson, commandErrorText } from '../lib/command-error-text.js'
+import { commandErrorForPerson, commandErrorKey, commandErrorText, type CommandErrorKey } from '../lib/command-error-text.js'
 
 /** What a job needs from the hub and from the query cache. */
 export interface FaceJobPorts {
@@ -114,6 +114,8 @@ export function applySuggestionsJob(
     jobKind: 'face-apply-suggestions',
     title: t('v2.faceReview.jobs.applyTitle', { count: total }),
     run: async (context) => {
+      /** Why a write got no answer, for a pass that assigned nothing. */
+      let lost: CommandErrorKey | undefined
       let assigned = 0
       let handled = 0
       context.progress(0, total)
@@ -124,6 +126,7 @@ export function applySuggestionsJob(
             assigned += result.assigned
           } catch (error: unknown) {
             logError('face-assign', 'an apply-suggestions write threw', { identityId: entry.identityId, asked: entry.faceIds.length }, error)
+            lost ??= commandErrorKey(error)
           }
           handled += entry.faceIds.length
           context.progress(handled, total)
@@ -132,7 +135,7 @@ export function applySuggestionsJob(
         // Even a pass that wrote nothing leaves the screen on the window it was derived from.
         await ports.flush()
       }
-      if (assigned === 0) throw new Error(t('v2.faceReview.assignFailed'))
+      if (assigned === 0) throw new Error(t(lost ?? 'v2.faceReview.assignFailed'))
       return { summary: t('v2.faceReview.applySuggestionsResult', { count: assigned, groups: plan.length, total }) }
     },
   }

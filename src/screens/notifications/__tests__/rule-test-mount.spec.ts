@@ -10,6 +10,7 @@
  *    answered (never judged while it is pending);
  *  - Test now really delivers only after the confirm, and says what came back.
  */
+import { CommandOutcomeUnknownError } from '@dominevo/sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, screen as dom } from '@testing-library/react'
 import React, { useState } from 'react'
@@ -222,5 +223,20 @@ describe('Test now (mounted)', () => {
     expect(dom.getByText('devices: This rule names no camera.')).toBeTruthy()
     const sent = hubCalls().find((call) => actionOf(call.input) === 'nc.testRule')
     expect(inputOf(sent?.input)).toEqual({ ruleId: 'r1' })
+  })
+
+  it('with no answer it does not claim the test could not be run', async () => {
+    const base = hub(true)
+    mountScreen(React.createElement(RuleTestNowCard, { rule }), {
+      hub: {
+        ...base,
+        'addons.custom': (): unknown => {
+          throw new CommandOutcomeUnknownError()
+        },
+      },
+    })
+    fireEvent.click(await dom.findByText('Test now'))
+    fireEvent.click(await dom.findByText('Send test'))
+    await dom.findByText('Connection lost: it is not known whether the command was carried out. Check before trying again.')
   })
 })

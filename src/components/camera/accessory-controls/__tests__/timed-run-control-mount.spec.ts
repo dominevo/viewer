@@ -4,6 +4,7 @@
  * The quick-run pill, mounted over the real hooks with only the wire faked:
  * visibility, run, cancel + remaining time, and a refusal said in words.
  */
+import { CommandOutcomeUnknownError, HubNotConnectedError } from '@dominevo/sdk'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, screen as dom } from '@testing-library/react'
 import React from 'react'
@@ -99,6 +100,23 @@ describe('TimedRunControl', () => {
     })
     await act(async () => { fireEvent.click(await dom.findByRole('button', { name: 'Stop' })) })
     await dom.findByText('The timer is still running.')
+  })
+
+  it.each([
+    ['Stop', 'timedRun.cancel', new CommandOutcomeUnknownError(), 'Outcome unknown', 'Connection lost: it is not known whether the command was carried out. Check before trying again.'],
+    ['Restart', 'timedRun.runFor', new CommandOutcomeUnknownError(), 'Outcome unknown', 'Connection lost: it is not known whether the command was carried out. Check before trying again.'],
+    ['Stop', 'timedRun.cancel', new HubNotConnectedError(), 'Could not cancel the timer', 'Not connected: the command was not sent.'],
+  ])('%s with no answer says what is known', async (label, path, error, title, words) => {
+    setTestPlatform('web')
+    mount({
+      'timedRun.getStatus': {
+        activeUntil: Date.now() + 600_000, requestedBy: 'u', quickRun: { duration: 30, unit: 'min' }, lastFetchedAt: 1,
+      },
+      [path]: () => { throw error },
+    })
+    await act(async () => { fireEvent.click(await dom.findByRole('button', { name: label })) })
+    await dom.findByText(words)
+    expect(dom.getByText(title)).toBeTruthy()
   })
 
   it('an expired deadline still marked armed shows idle', async () => {

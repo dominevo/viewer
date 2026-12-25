@@ -10,6 +10,7 @@
 import { z } from 'zod'
 import { capMutateOrThrow } from '../data/cap-query.js'
 import { isQueryDeadlineError, withQueryDeadline } from '../data/query-deadline.js'
+import { commandErrorKey } from '../lib/command-error-text.js'
 import { log } from '../lib/logger.js'
 import { listOwnDevices } from '../personal-device/registration.js'
 import { registrationDeps } from '../personal-device/runtime.js'
@@ -111,6 +112,6 @@ export async function sendSelfTestPush(draft: TestPushDraft, deps: SelfTestPushD
   } catch (error: unknown) {
     log.warn('settings', 'test push failed', { error: error instanceof Error ? error.message : String(error) }) // i18n-ok: log detail
     if (domainCodeOf(error) === GROUP_NOT_FOUND_CODE) return { kind: 'error', key: 'v2.testPush.groupNotFound', reason: 'group-not-found' }
-    return { kind: 'error', key: isQueryDeadlineError(error) ? 'v2.testPush.timeout' : 'v2.testPush.status.failed' }
+    return { kind: 'error', key: isQueryDeadlineError(error) ? 'v2.testPush.timeout' : (commandErrorKey(error) ?? 'v2.testPush.status.failed') }
   }
 }

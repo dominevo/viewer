@@ -9,6 +9,7 @@
 import { useCallback } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 
+import { isMissingProcedureError } from '../auth/missing-procedure.js'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { capMutateOrThrow, capQuery } from './cap-query.js'
 import { RECONCILE_MS } from './reconcile.js'
@@ -46,7 +47,11 @@ export function usePtzAutotrack(deviceId: number, enabled: boolean): PtzAutotrac
         { deviceId },
         // A failed read stays an error: it keeps the last answer and is asked again when the connection is back.
         { rethrow: true },
-      )
+      ).catch((error: unknown) => {
+        // No autotrack on this hub or camera is an answer: kept as `null`, not asked again as a failure.
+        if (isMissingProcedureError(error)) return null
+        throw error
+      })
       return parseAutotrackStatus(raw)
     },
   })

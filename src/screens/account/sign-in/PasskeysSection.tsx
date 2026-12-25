@@ -27,7 +27,7 @@ import type { PasskeyEntry } from '../../../data/sign-in-methods.js'
 import { usePasskeyEnrolment } from './use-passkey-enrolment.js'
 import { useReauth } from '../../settings/sign-in/ReauthSheet.js'
 import { EmptyState, ErrorState } from '../../../components/ui/EmptyState.js'
-import { commandErrorText } from '../../../lib/command-error-text.js'
+import { commandErrorText, commandErrorTitle } from '../../../lib/command-error-text.js'
 
 export function PasskeysSection() {
   const { t } = useTranslation()
@@ -58,7 +58,7 @@ export function PasskeysSection() {
           value={secondFactorOn}
           onValueChange={(enabled) => {
             setSecondFactor.mutate(enabled, {
-              onError: (err) => notice({ title: t('v2.signIn.saveFailed'), message: commandErrorText(t, err, err.message) }),
+              onError: (err) => notice({ title: commandErrorTitle(t, err, t('v2.signIn.saveFailed')), message: commandErrorText(t, err, err.message) }),
             })
           }}
           last={enrol === null}
@@ -107,7 +107,7 @@ function PasskeyRow({ passkey }: { readonly passkey: PasskeyEntry }) {
         if (proof === null) return
         remove.mutate(
           { credentialId: passkey.credentialId, reauthToken: proof.reauthToken },
-          { onError: (err) => notice({ title: t('v2.signIn.passkeys.removeFailed'), message: commandErrorText(t, err, err.message) }) },
+          { onError: (err) => notice({ title: commandErrorTitle(t, err, t('v2.signIn.passkeys.removeFailed')), message: commandErrorText(t, err, err.message) }) },
         )
       })
   }

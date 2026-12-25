@@ -3,8 +3,17 @@ import { afterAll, describe, expect, it } from 'vitest'
 
 import i18n from '../../app/i18n.js'
 import { NOT_FOR_YOUR_ACCOUNT_KEY, refusalAwareKey } from '../../auth/forbidden.js'
-import { ncErrorKey, ncNotConnectedError } from '../../data/nc-errors.js'
-import { commandErrorForPerson, commandErrorKey, commandErrorText } from '../command-error-text.js'
+import { ncCommandErrorKey, ncNotConnectedError, ncReadErrorKey } from '../../data/nc-errors.js'
+import {
+  CommandAnswerUnreadableError,
+  commandErrorForPerson,
+  commandErrorKey,
+  commandErrorShortText,
+  commandErrorText,
+  commandErrorTitle,
+  isCommandOutcomeUnknown,
+  readErrorText,
+} from '../command-error-text.js'
 
 const WORDS = {
   en: {
@@ -37,10 +46,42 @@ describe('what a person reads when a command got no answer', () => {
     expect(commandErrorForPerson(i18n.t, refused)).toBe(refused)
   })
 
+  it.each([
+    ['en', 'Not sent', 'Outcome unknown', 'Not connected to the hub'],
+    ['it', 'Non inviato', 'Esito sconosciuto', "Non connesso all'hub"],
+  ])('has a short form, a neutral title and a sentence for a read, in %s', async (language, notSent, unknown, read) => {
+    await i18n.changeLanguage(language)
+    expect(commandErrorShortText(i18n.t, new HubNotConnectedError(), 'other')).toBe(notSent)
+    expect(commandErrorShortText(i18n.t, new CommandOutcomeUnknownError(), 'other')).toBe(unknown)
+    expect(commandErrorShortText(i18n.t, new Error('no'), 'other')).toBe('other')
+    // A command that was not sent did fail: only the unknown outcome changes the title.
+    expect(commandErrorTitle(i18n.t, new CommandOutcomeUnknownError(), 'Could not save')).toBe(unknown)
+    expect(commandErrorTitle(i18n.t, new HubNotConnectedError(), 'Could not save')).toBe('Could not save')
+    for (const error of [new HubNotConnectedError(), new CommandOutcomeUnknownError()]) {
+      expect(readErrorText(i18n.t, error, 'other')).toBe(read)
+    }
+    expect(readErrorText(i18n.t, new Error('no'), 'other')).toBe('other')
+  })
+
+  it('an answer that cannot be read is a command that ran, not one that failed', async () => {
+    await i18n.changeLanguage('en')
+    const error = new CommandAnswerUnreadableError('pruneFootage answer unreadable')
+    expect(isCommandOutcomeUnknown(error)).toBe(true)
+    expect(isCommandOutcomeUnknown(new HubNotConnectedError())).toBe(false)
+    expect(commandErrorText(i18n.t, error, 'other')).toBe('The hub answered, but its answer could not be read. Check before trying again.')
+    expect(commandErrorShortText(i18n.t, error, 'other')).toBe('Outcome unknown')
+  })
+
+  it('a notification-center read never speaks of a command', () => {
+    expect(ncReadErrorKey(new CommandOutcomeUnknownError())).toBe('v2.personalDevice.hubNoClient')
+    expect(ncReadErrorKey(ncNotConnectedError())).toBe('v2.nc.rules.editor.notConnected')
+    expect(ncReadErrorKey(new Error('the hub refused'))).toBeUndefined()
+  })
+
   it('is what the two older choosers of a failure text answer too', () => {
-    expect(ncErrorKey(new HubNotConnectedError())).toBe('v2.commandError.notSent')
-    expect(ncErrorKey(ncNotConnectedError())).toBe('v2.nc.rules.editor.notConnected')
-    expect(ncErrorKey(new Error('the hub refused'))).toBeUndefined()
+    expect(ncCommandErrorKey(new HubNotConnectedError())).toBe('v2.commandError.notSent')
+    expect(ncCommandErrorKey(ncNotConnectedError())).toBe('v2.nc.rules.editor.notConnected')
+    expect(ncCommandErrorKey(new Error('the hub refused'))).toBeUndefined()
     expect(refusalAwareKey(new CommandOutcomeUnknownError(), 'fallback')).toBe('v2.commandError.outcomeUnknown')
     expect(refusalAwareKey(new Error('FORBIDDEN: no'), 'fallback')).toBe(NOT_FOR_YOUR_ACCOUNT_KEY)
     expect(refusalAwareKey(new Error('the hub refused'), 'fallback')).toBe('fallback')

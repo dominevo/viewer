@@ -123,7 +123,9 @@ function AuditRow({ row, identityId, flagThreshold, serverUrl, mediaHeaders }: R
         commandErrorText(
           t,
           error,
-          error instanceof Error && error.message.length > 0 ? error.message : t('v2.faceReview.auditRemoveFailed'),
+          error instanceof Error && error.message.length > 0
+            ? `${t('v2.faceReview.auditRemoveFailed')} ${error.message}`
+            : t('v2.faceReview.auditRemoveFailed'),
         ),
       )
     }
@@ -181,7 +183,7 @@ function AuditRow({ row, identityId, flagThreshold, serverUrl, mediaHeaders }: R
         )}
         {failure !== null ? (
           <Text style={[styles.failure, { color: colors.danger }]}>
-            {t('v2.faceReview.auditRemoveFailed')} {failure}
+            {failure}
           </Text>
         ) : null}
       </View>

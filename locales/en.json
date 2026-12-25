@@ -444,7 +444,10 @@
     },
     "commandError": {
       "notSent": "Not connected: the command was not sent.",
-      "outcomeUnknown": "Connection lost: it is not known whether the command was carried out. Check before trying again."
+      "outcomeUnknown": "Connection lost: it is not known whether the command was carried out. Check before trying again.",
+      "notSentShort": "Not sent",
+      "outcomeUnknownShort": "Outcome unknown",
+      "unreadable": "The hub answered, but its answer could not be read. Check before trying again."
     },
     "common": {
       "connecting": "Connecting…",

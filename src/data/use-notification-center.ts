@@ -50,6 +50,7 @@ import {
   type Target,
   type TargetKind,
 } from './notification-center.js'
+import { rereadWhenUnknown } from './reread-when-unknown.js'
 import type { NcPruneRecord } from './nc-prunes.js'
 import { restoreHeldBackKinds, restoreHeldBackVars } from '../components/notifications/template-field.js'
 import { hubKeepsSummaryDelivery } from '../components/notifications/system-event-delivery.js'
@@ -656,6 +657,7 @@ export function useNcSetRuleSnooze() {
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: SNOOZES_KEY })
     },
+    onError: rereadWhenUnknown(queryClient, SNOOZES_KEY),
   })
 }
 
@@ -918,6 +920,7 @@ export function useNcCreateSnooze() {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: SNOOZES_KEY })
     },
+    onError: rereadWhenUnknown(queryClient, SNOOZES_KEY),
   })
 }
 
@@ -934,5 +937,6 @@ export function useNcCancelSnooze() {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: SNOOZES_KEY })
     },
+    onError: rereadWhenUnknown(queryClient, SNOOZES_KEY),
   })
 }

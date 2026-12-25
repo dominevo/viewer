@@ -14,7 +14,7 @@ import { CommandOutcomeUnknownError, HubNotConnectedError } from '@dominevo/sdk'
 import { resetStubConnection } from '../../testing/connection-stub.js'
 import { routerCalls, setTestSearchParams } from '../../testing/native-stubs/expo-router.js'
 import { mountScreen } from '../../testing/mount.js'
-import type { HubResponses } from '../../testing/hub-stub.js'
+import { hubCalls, type HubResponses } from '../../testing/hub-stub.js'
 import { setTestPlatform } from '../../testing/platform-control.js'
 import { log } from '../../lib/logger.js'
 import { CalendarScreen } from '../CalendarScreen.js'
@@ -146,6 +146,27 @@ describe('CalendarScreen', () => {
       fireEvent.change(title, { target: { value: 'Moved' } })
       fireEvent.click(view.getByTestId(button))
       expect((await view.findByTestId('calendar-form-error')).textContent).toBe(words)
+      cleanup()
+    }
+  })
+
+  it('reads the events again after a delete whose outcome is not known, and not after one never sent', async () => {
+    const reads = (): number => hubCalls().filter((call) => call.path === 'calendarsRead.listEvents').length
+    for (const [error, more] of [[new CommandOutcomeUnknownError(), true], [new HubNotConnectedError(), false]] as const) {
+      const view = mountScreen(React.createElement(CalendarScreen), {
+        hub: hub({
+          deleteEvent: () => {
+            throw error
+          },
+        }),
+      })
+      fireEvent.click(await view.findByLabelText(/^Meeting,/))
+      const button = await view.findByTestId('calendar-form-delete')
+      const before = reads()
+      fireEvent.click(button)
+      await view.findByTestId('calendar-form-error')
+      if (more) await waitFor(() => expect(reads()).toBeGreaterThan(before))
+      else expect(reads()).toBe(before)
       cleanup()
     }
   })

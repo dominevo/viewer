@@ -11,8 +11,8 @@ import { useTranslation } from 'react-i18next'
 import type { DeviceTile, TileChoice } from '@dominevo/types/client'
 
 import { capMutateOrThrow } from '../data/cap-query.js'
-import { ncErrorKey } from '../data/nc-errors.js'
 import { heroLocale } from '../hero/hero-view.js'
+import { commandErrorShortText } from '../lib/command-error-text.js'
 import { log } from '../lib/logger.js'
 import { LEVEL_DESIGNS_ROOT, LEVEL_TILES_ROOT, useLevelClient } from './level-client.js'
 import type { ActionEffect } from './row-types.js'
@@ -107,8 +107,7 @@ export function useRowRunner(deviceId: number, tile: DeviceTile, { choice, desig
       } catch (err: unknown) {
         // The detail goes to the log; the screen shows the app's own translated text.
         log.warn('device-levels', 'a row action failed', { deviceId, error: err instanceof Error ? err.message : String(err) })
-        const key = err instanceof Error ? ncErrorKey(err) : undefined
-        setError(key !== undefined ? t(key) : t('v2.deviceRow.runFailed'))
+        setError(commandErrorShortText(t, err, t('v2.deviceRow.runFailed')))
       } finally {
         setPending(false)
         await reread()

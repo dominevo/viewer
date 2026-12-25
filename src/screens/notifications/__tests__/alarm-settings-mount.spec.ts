@@ -15,6 +15,7 @@
  *  - Save sends only what changed, and re-reads config and status on settle;
  *  - the Notification Center offers the Alarm section to a confirmed admin only.
  */
+import { CommandOutcomeUnknownError, HubNotConnectedError } from '@dominevo/sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, screen as dom, within } from '@testing-library/react'
 import React from 'react'
@@ -337,6 +338,19 @@ function awayCell(cell: 'state' | 'coverage' | 'place', id: number): string {
   return dom.getByTestId(`alarm-cell-${cell}-away-${String(id)}`).textContent ?? ''
 }
 
+/** The working hub, with one action that fails with `error`. */
+function failingAction(action: string, error: Error): Readonly<Record<string, unknown>> {
+  const base = hub()
+  return {
+    ...base,
+    'addons.custom': (input?: unknown): unknown => {
+      if (field(input, 'action') === action) throw error
+      const inner = base['addons.custom']
+      return typeof inner === 'function' ? inner(input) : undefined
+    },
+  }
+}
+
 describe('a deep link is a state, never a blank form', () => {
   it('a non-admin reads that only an administrator configures the alarm, and nothing is asked', async () => {
     mountScreen(React.createElement(AlarmSettingsScreen), { hub: hub({ isAdmin: false }) })
@@ -350,6 +364,16 @@ describe('a deep link is a state, never a blank form', () => {
     await dom.findByText(/Couldn't confirm your role/)
     expect(dom.getByText('Try again')).toBeTruthy()
     expect(dom.queryByText('Save')).toBeNull()
+  })
+
+  it.each([new HubNotConnectedError(), new CommandOutcomeUnknownError()])('a config read with no connection never speaks of a command (%s)', async (error) => {
+    mountScreen(React.createElement(AlarmSettingsScreen), { hub: failingAction('nc.getAlarmConfig', error) })
+    await dom.findByText("Couldn't load the alarm settings: Not connected to the hub")
+  })
+
+  it('a sensors read with no connection never speaks of a command', async () => {
+    mountScreen(React.createElement(AlarmSettingsScreen), { hub: failingAction('nc.getAlarmSensors', new CommandOutcomeUnknownError()) })
+    await vi.waitFor(() => expect(awayCell('state', CONTACT)).toBe('State unknown — Not connected to the hub'), { timeout: 3000 })
   })
 
   it('a failed config read is said, retried on request, and never written', async () => {
@@ -664,6 +688,14 @@ describe('a switch writes ONE edit, one at a time', () => {
     const line = await dom.findByTestId('alarm-switch-failed')
     expect(line.textContent).toBe('Could not change Back door for Away: hub exploded')
   })
+
+  it('a write with no answer is not said to have failed', async () => {
+    mountScreen(React.createElement(AlarmSettingsScreen), { hub: failingAction('nc.setAlarmConfig', new CommandOutcomeUnknownError()) })
+    await dom.findByTestId(`alarm-row-away-${String(CONTACT)}`)
+    await pressAway(CONTACT)
+    const line = await dom.findByTestId('alarm-switch-failed')
+    expect(line.textContent).toBe('Connection lost: it is not known whether the command was carried out. Check before trying again.')
+  })
 })
 
 describe('a controllable opening: Blocks is opt-in, Secure on arm is opt-out', () => {
@@ -847,6 +879,19 @@ describe('an edit made while someone else changed the config', () => {
     // The other exit delay is kept and 99 stays removed — only this draft's delay is sent.
     expect(customCalls('nc.setAlarmConfig')[0]).toEqual({ patch: { entryDelaySec: 45 } })
     await dom.findByTestId('alarm-changed-elsewhere')
+  })
+
+  it('a save whose outcome is not known is not said to have failed', async () => {
+    mountScreen(React.createElement(AlarmSettingsScreen), { hub: failingAction('nc.setAlarmConfig', new CommandOutcomeUnknownError()) })
+    await dom.findByTestId('alarm-delay-entryDelaySec')
+    await act(async () => {
+      fireEvent.change(dom.getByTestId('alarm-delay-entryDelaySec'), { target: { value: '45' } })
+    })
+    await act(async () => {
+      fireEvent.click(dom.getByText('Save'))
+    })
+    await dom.findByText('Connection lost: it is not known whether the command was carried out. Check before trying again.')
+    expect(dom.queryByText(/Couldn't save/)).toBeNull()
   })
 
   it('a failed re-read saves NOTHING, says so, and keeps the draft', async () => {

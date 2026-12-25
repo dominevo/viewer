@@ -5,8 +5,8 @@
  * timeline selection's Save and the event card's clip download. One function so
  * the three things that follow a `createExport` cannot drift apart — the
  * Activity item (so the progress shows up in the Activity list), the notice, and
- * the rule that a `null` from the hub (`capMutate` swallows an absent cap) is
- * reported as a failure, never as "saved".
+ * the rule that a create which failed, or answered no record, is reported and
+ * never read as "saved".
  */
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -14,7 +14,8 @@ import { useTranslation } from 'react-i18next'
 import { useActivityStore } from '../activity/activity-instance.js'
 import { exportItemFrom } from '../activity/activity-model.js'
 import { useNotice } from '../components/ui/confirm.js'
-import { useCreateExport } from '../data/use-exports.js'
+import { useCreateExport, type ExportRecord } from '../data/use-exports.js'
+import { commandErrorText } from '../lib/command-error-text.js'
 import { log } from '../lib/logger.js'
 import type { SelectionCommit } from './selection-commit.js'
 
@@ -57,10 +58,19 @@ export function useRunExport(deviceId: number, cameraName: string, options: RunE
         fromMs: input.fromMs,
         toMs: input.toMs,
       })
-      const rec = await createExport.mutateAsync(input)
-      // `capMutate` swallows an absent cap to `null`. Reporting "saved" on
-      // a null would be a lie about the one act in this cycle the operator
-      // cannot repeat from memory.
+      let rec: ExportRecord | null
+      try {
+        rec = await createExport.mutateAsync(input)
+      } catch (error: unknown) {
+        log.warn('exports', 'createExport failed', {
+          deviceId: target?.deviceId ?? deviceId,
+          error: error instanceof Error ? error.message : String(error),
+        })
+        notice({ title: t('v2.exportSelection.title'), message: commandErrorText(t, error, t('v2.exportSelection.failed')) })
+        return
+      }
+      // Reporting "saved" on an answer with no record would be a lie about the
+      // one act in this cycle the operator cannot repeat from memory.
       if (rec !== null) addActivity(exportItemFrom(rec, name, Date.now()))
       if (rec === null || (announce ?? announceStart)) {
         notice({

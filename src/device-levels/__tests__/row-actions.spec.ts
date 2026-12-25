@@ -5,6 +5,7 @@
  * one-armed-row-per-list rule, what the runner does with a refusal, a throw and a device still moving, the labels a
  * screen reader gets, and what is sent as `unlocked`.
  */
+import { CommandOutcomeUnknownError, HubNotConnectedError } from '@dominevo/sdk'
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -102,6 +103,16 @@ describe('the runner', () => {
     await screen.findByTestId(`device-row-${KITCHEN_ID}`)
     fireEvent.click(nodeOf(`device-row-action-${KITCHEN_ID}-turnOff`))
     await waitFor(() => expect(nodeOf(`device-row-state-${KITCHEN_ID}`).textContent).toBe('Could not send the command'))
+  })
+
+  it.each([
+    [new HubNotConnectedError(), 'Not sent'],
+    [new CommandOutcomeUnknownError(), 'Outcome unknown'],
+  ])('says a command with no answer in words that fit the one line (%s)', async (error, words) => {
+    mount([itemOf(KITCHEN_ID, vi.fn())], { runResult: error })
+    await screen.findByTestId(`device-row-${KITCHEN_ID}`)
+    fireEvent.click(nodeOf(`device-row-action-${KITCHEN_ID}-turnOff`))
+    await waitFor(() => expect(nodeOf(`device-row-state-${KITCHEN_ID}`).textContent).toBe(words))
   })
 
   it('shows the translated failure for a thrown error and never its raw message', async () => {

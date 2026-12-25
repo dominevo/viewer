@@ -12,6 +12,8 @@ import { useTranslation } from 'react-i18next'
 
 import { useNotice } from '../components/ui/confirm.js'
 import { useHubJobActions } from '../data/use-hub-jobs.js'
+import { commandErrorText, commandErrorTitle } from '../lib/command-error-text.js'
+import { log } from '../lib/logger.js'
 import { useActivityStore } from './activity-instance.js'
 import { hasFinishedJobs } from './activity-jobs.js'
 import {
@@ -89,9 +91,17 @@ export function useActivityList(visible: boolean, dismissSurface: () => void): A
         return
       }
       if (action === 'cancel') {
-        const answer = await hubActions.cancel(job.jobId)
-        if (!answer.accepted) {
-          notice({ title: t('v2.activity.cancelRefused.title'), message: t(cancelRefusalKey(answer.reason)) })
+        try {
+          const answer = await hubActions.cancel(job.jobId)
+          if (!answer.accepted) {
+            notice({ title: t('v2.activity.cancelRefused.title'), message: t(cancelRefusalKey(answer.reason)) })
+          }
+        } catch (error: unknown) {
+          log.warn('activity', 'job cancel failed', { jobId: job.jobId, error: error instanceof Error ? error.message : String(error) })
+          notice({
+            title: commandErrorTitle(t, error, t('v2.activity.cancelRefused.title')),
+            message: commandErrorText(t, error, t(cancelRefusalKey(null))),
+          })
         }
       }
     },

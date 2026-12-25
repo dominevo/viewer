@@ -81,6 +81,12 @@ describe.each(COMMANDS)('$path', (command) => {
     await waitFor(() => expect(readsOf(command.read)).toBe(2))
   })
 
+  it('an answer the app cannot read is said in the language of the app, never as a developer line', async () => {
+    await run(command, () => 'garbled')
+    expect(await screen.findByText('The hub answered, but its answer could not be read. Check before trying again.')).toBeTruthy()
+    expect(screen.queryByText(/unreadable/)).toBeNull()
+  })
+
   it('an answer of zero reads as zero', async () => {
     await run(command, () => command.zero)
     expect(await screen.findByText(command.zeroText)).toBeTruthy()

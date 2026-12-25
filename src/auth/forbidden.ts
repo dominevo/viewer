@@ -108,7 +108,8 @@ export const NOT_FOR_YOUR_ACCOUNT_KEY = 'v2.access.notForYourAccount'
  * The i18n key for a failed action's message: a refusal says the action is
  * not available for this account — never the generic failure, which would
  * send the person looking for a fault that is not there. A command that was not
- * sent, or whose outcome is unknown, says that instead.
+ * sent, or whose outcome is unknown, says that instead. For commands only: a failed read
+ * is `readErrorText`'s.
  */
 export function refusalAwareKey(err: unknown, fallbackKey: string): string {
   return isForbiddenError(err) ? NOT_FOR_YOUR_ACCOUNT_KEY : (commandErrorKey(err) ?? fallbackKey)

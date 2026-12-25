@@ -11,6 +11,7 @@ import { useConnection } from '../connection/ConnectionProvider.js'
 import { capMutateOrThrow } from './cap-query.js'
 import { log } from '../lib/logger.js'
 import { parseDiscard, type DiscardLabelValue, type DiscardView } from '../../shared/events/events-discard.js'
+import { rereadWhenUnknown } from './reread-when-unknown.js'
 import { trackByIdQueryKey } from './use-track-by-id.js'
 import type { DiscardedRead } from './use-discarded-tracks.js'
 
@@ -19,11 +20,20 @@ interface Answer {
   readonly label: DiscardLabelValue | null
 }
 
+interface Failure {
+  readonly key: string
+  readonly error: Error
+}
+
+const DISCARDED_TRACKS_KEY = ['v2', 'analytics', 'discarded-tracks'] as const
+const DISCARDED_FEED_KEY = ['v2', 'events-discarded'] as const
+
 export interface LabelDiscardedResult {
   /** What the hub last said for THIS track, else the label the row carried. */
   readonly label: DiscardLabelValue | undefined
   readonly pending: boolean
-  readonly failed: boolean
+  /** What the last write failed with; `null` when it did not. */
+  readonly error: Error | null
   readonly toggle: (value: DiscardLabelValue) => void
 }
 
@@ -55,12 +65,12 @@ export function publishDiscardLabel(
 ): void {
   qc.setQueryData<Labelled | null>(trackByIdQueryKey(deviceId, trackId), (old) =>
     old === undefined || old === null ? old : relabel(old, deviceId, trackId, label))
-  qc.setQueriesData<DiscardedRead>({ queryKey: ['v2', 'analytics', 'discarded-tracks'] }, (old) =>
+  qc.setQueriesData<DiscardedRead>({ queryKey: DISCARDED_TRACKS_KEY }, (old) =>
     old === undefined || old.kind !== 'rows'
       ? old
       : { kind: 'rows', events: old.events.map((e) => relabel(e, deviceId, trackId, label)) })
   qc.setQueriesData<{ pages: { rows: readonly Labelled[] }[]; pageParams: unknown[] }>(
-    { queryKey: ['v2', 'events-discarded'] },
+    { queryKey: DISCARDED_FEED_KEY },
     (old) => old === undefined
       ? old
       : { ...old, pages: old.pages.map((p) => ({ ...p, rows: p.rows.map((r) => relabel(r, deviceId, trackId, label)) })) },
@@ -77,7 +87,7 @@ export function useLabelDiscarded(
   const key = `${deviceId}:${trackId}`
   const [answer, setAnswer] = useState<Answer | null>(null)
   const [pending, setPending] = useState(false)
-  const [failedKey, setFailedKey] = useState<string | null>(null)
+  const [failure, setFailure] = useState<Failure | null>(null)
 
   const current = answer !== null && answer.key === key ? (answer.label ?? undefined) : initial
 
@@ -86,7 +96,7 @@ export function useLabelDiscarded(
     if (!system || pending) return
     const next = current === value ? null : value
     setPending(true)
-    setFailedKey(null)
+    setFailure(null)
     void capMutateOrThrow(
       system.trpcClient as Record<string, unknown>,
       'pipelineAnalytics',
@@ -101,10 +111,13 @@ export function useLabelDiscarded(
       })
       .catch((e: unknown) => {
         log.warn('discarded-tracks', `label write failed: ${e instanceof Error ? e.message : String(e)}`, { deviceId })
-        setFailedKey(key)
+        const error = e instanceof Error ? e : new Error(String(e))
+        setFailure({ key, error })
+        // It may have been saved: the rows this app holds are read again.
+        rereadWhenUnknown(queryClient, trackByIdQueryKey(deviceId, trackId), DISCARDED_TRACKS_KEY, DISCARDED_FEED_KEY)(error)
       })
       .finally(() => setPending(false))
   }, [controller, queryClient, pending, current, deviceId, trackId, key])
 
-  return { label: current, pending, failed: failedKey === key, toggle }
+  return { label: current, pending, error: failure !== null && failure.key === key ? failure.error : null, toggle }
 }

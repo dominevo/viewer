@@ -4,7 +4,7 @@
  * Sign-in methods mounted against a stub hub: what each section shows, and
  * which self-service procedure each control calls with what.
  */
-import { HubNotConnectedError } from '@dominevo/sdk'
+import { CommandOutcomeUnknownError, HubNotConnectedError } from '@dominevo/sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import React from 'react'
@@ -25,6 +25,11 @@ const browser = vi.hoisted(() => ({
 }))
 vi.mock('expo-web-browser', () => browser)
 vi.mock('expo-linking', () => browser)
+vi.mock('../../../connection/server-scope.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../connection/server-scope.js')>()
+  return { ...actual, useServerScope: () => ({ ...actual.useServerScope(), signOut: auth.signOut }) }
+})
+const auth = vi.hoisted(() => ({ signOut: vi.fn(async (): Promise<string> => 'done') }))
 // The harness signs no server in; these screens build hub URLs from it.
 vi.mock('../../../app/ServerProvider.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../app/ServerProvider.js')>()
@@ -351,6 +356,52 @@ describe('Account → Sign-in methods', () => {
     await waitFor(() => {
       expect(hubCalls().find((c) => c.path === 'auth.revokeOwnSession')?.input).toEqual({ id: 'ls_mac' })
     })
+  })
+
+  it('a session whose sign-out got no answer is not said to be still signed in', async () => {
+    setTestPlatform('web')
+    mountServerTab('Security', {
+      hub: {
+        ...HUB,
+        'auth.revokeOwnSession': () => {
+          throw new CommandOutcomeUnknownError()
+        },
+      },
+    })
+    const section = await screen.findByText('Active sessions')
+    act(() => {
+      fireEvent.click(section)
+    })
+    const other = await screen.findByTestId('session-ls_mac')
+    act(() => {
+      fireEvent.click(within(other).getByText('Sign out'))
+    })
+    await pressDialogButton('Sign out', 1)
+    expect(await screen.findByText('Connection lost: it is not known whether the command was carried out. Check before trying again.')).toBeTruthy()
+    expect(screen.getByText('Outcome unknown')).toBeTruthy()
+  })
+
+  it.each([
+    ['got no answer', 'unknown', 'Outcome unknown', true],
+    ['failed', 'failed', 'Could not reach the hub. Nothing was signed out.', false],
+  ])('a sign-out everywhere that %s says what is known', async (_what, outcome, title, rereads) => {
+    setTestPlatform('web')
+    auth.signOut.mockResolvedValueOnce(outcome)
+    mountServerTab('Security', { hub: HUB })
+    const section = await screen.findByText('Active sessions')
+    act(() => {
+      fireEvent.click(section)
+    })
+    const reads = (): number => hubCalls().filter((c) => c.path === 'auth.listOwnSessions').length
+    const row = await screen.findByText('Sign out everywhere')
+    const before = reads()
+    act(() => {
+      fireEvent.click(row)
+    })
+    await pressDialogButton('Sign out everywhere', 1)
+    expect(await screen.findByText(title)).toBeTruthy()
+    if (rereads) await waitFor(() => expect(reads()).toBeGreaterThan(before))
+    else expect(reads()).toBe(before)
   })
 
   it('a hub without login sessions draws no Active sessions section', async () => {

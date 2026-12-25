@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 
 import { useTheme } from '../../../theme/theme-provider.js'
 import { RADIUS, SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
+import { commandErrorText } from '../../../lib/command-error-text.js'
 import { hapticTap } from '../../../lib/haptics.js'
 import { useIsAdmin } from '../../../data/use-me.js'
 import { useLabelDiscarded } from '../../../data/use-label-discarded.js'
@@ -87,9 +88,9 @@ export function DiscardReasonBlock({ deviceId, trackId, discard }: DiscardReason
               )
             })}
           </View>
-          {labelling.failed ? (
+          {labelling.error !== null ? (
             <Text testID="discard-label-failed" style={[styles.line, { color: colors.danger }]}>
-              {t('v2.discard.labelFailed')}
+              {commandErrorText(t, labelling.error, t('v2.discard.labelFailed'))}
             </Text>
           ) : null}
         </View>

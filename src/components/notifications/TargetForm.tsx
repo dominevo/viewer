@@ -37,7 +37,7 @@ import {
   type NcConfigValues,
   type NcFormField,
 } from './target-form.js'
-import { commandErrorText } from '../../lib/command-error-text.js'
+import { commandErrorText, readErrorText } from '../../lib/command-error-text.js'
 
 interface TargetFormProps {
   readonly kind: TargetKind
@@ -345,7 +345,7 @@ function DiscoveredSelectControl({
   else if (!settled || query.isLoading || query.isFetching) status = t('v2.nc.targets.form.loadingOptions')
   else if (query.isError) {
     status = t('v2.nc.targets.form.discoverFailed', {
-      message: commandErrorText(t, query.error, query.error instanceof Error ? query.error.message : String(query.error)),
+      message: readErrorText(t, query.error, query.error instanceof Error ? query.error.message : String(query.error)),
     })
   } else status = t('v2.nc.targets.form.discoverEmpty')
 

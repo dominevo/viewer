@@ -15,7 +15,7 @@ import type {
   NcSystemEventDelivery,
   NcTimelapseRuleClearableKey,
 } from './notification-center.js'
-import { commandErrorKey } from '../lib/command-error-text.js'
+import { commandErrorKey, readErrorKey } from '../lib/command-error-text.js'
 
 /** An app-raised error with the translation key a screen shows for it. */
 export class NcLocalizedError extends Error {
@@ -85,9 +85,19 @@ export function assertClearsLanded<K extends NcAnyClearableKey>(
   if (kept.length > 0) throw new NcHubTooOldToClearError(kept)
 }
 
-/** The i18n key for an app-raised error or a command that got no answer, or `undefined` for a hub refusal. */
-export function ncErrorKey(error: unknown): string | undefined {
+/*
+ * Reads and commands both travel as mutations (`addons.custom`), so a lost connection rejects both with the same two
+ * errors. Only the caller knows which one it asked: there is one function for each, and no shared one to pick by mistake.
+ */
+
+/** The i18n key for a COMMAND's app-raised error or missing answer, or `undefined` for a hub refusal. */
+export function ncCommandErrorKey(error: unknown): string | undefined {
   return error instanceof NcLocalizedError ? error.i18nKey : commandErrorKey(error)
+}
+
+/** The same for a READ, which never speaks of a command. */
+export function ncReadErrorKey(error: unknown): string | undefined {
+  return error instanceof NcLocalizedError ? error.i18nKey : readErrorKey(error)
 }
 
 /** What the editor says when a hub older than D647 kept a summary rule as instant. */

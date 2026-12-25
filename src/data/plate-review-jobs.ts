@@ -8,7 +8,7 @@ import type { JobRequest } from '../activity/activity-store.js'
 import { log } from '../lib/logger.js'
 import type { Translate } from './export-format.js'
 import type { PlateSuggestionEntry } from './plate-review.js'
-import { commandErrorForPerson } from '../lib/command-error-text.js'
+import { commandErrorForPerson, commandErrorKey, type CommandErrorKey } from '../lib/command-error-text.js'
 
 export interface PlateJobPorts {
   readonly assign: (input: {
@@ -80,6 +80,8 @@ export function plateApplySuggestionsJob(
     jobKind: 'plate-apply-suggestions',
     title: t('v2.plateReview.jobs.applyTitle', { count: total }),
     run: async (context) => {
+      /** Why a write got no answer, for a pass that assigned nothing. */
+      let lost: CommandErrorKey | undefined
       let assigned = 0
       let handled = 0
       context.progress(0, total)
@@ -90,6 +92,7 @@ export function plateApplySuggestionsJob(
             assigned += result.assigned
           } catch (error: unknown) {
             logError('plate-assign', 'an apply-suggestions write threw', { vehicleId: entry.vehicleId, asked: entry.plateIds.length }, error)
+            lost ??= commandErrorKey(error)
           }
           handled += entry.plateIds.length
           context.progress(handled, total)
@@ -97,7 +100,7 @@ export function plateApplySuggestionsJob(
       } finally {
         await ports.flush()
       }
-      if (assigned === 0) throw new Error(t('v2.plateReview.assignFailed'))
+      if (assigned === 0) throw new Error(t(lost ?? 'v2.plateReview.assignFailed'))
       return { summary: t('v2.plateReview.applySuggestionsResult', { count: assigned, groups: plan.length, total }) }
     },
   }

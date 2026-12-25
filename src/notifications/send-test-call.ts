@@ -9,6 +9,7 @@ import { z } from 'zod'
 import type { CapInput, CapOutput } from '../data/cap-types.js'
 import { capMutateOrThrow } from '../data/cap-query.js'
 import { isQueryDeadlineError, withQueryDeadline } from '../data/query-deadline.js'
+import { commandErrorKey } from '../lib/command-error-text.js'
 import { log } from '../lib/logger.js'
 import { liveSelfTestPushDeps, ownMissKey, savedHubTarget, type SelfTestPushDeps } from './send-test-push.js'
 import { getBoundHubClient } from './registration/runtime.js'
@@ -83,6 +84,6 @@ export async function sendSelfTestCall(draft: TestCallDraft, deps: SelfTestCallD
     return { kind: 'done', result: await deps.call({ ...draft, deviceId: own.deviceId, installationId: own.installationId }) }
   } catch (error: unknown) {
     log.warn('settings', 'test call failed', { error: error instanceof Error ? error.message : String(error) }) // i18n-ok: log detail
-    return { kind: 'error', key: isQueryDeadlineError(error) ? 'v2.testPush.timeout' : 'v2.testPush.status.failed' }
+    return { kind: 'error', key: isQueryDeadlineError(error) ? 'v2.testPush.timeout' : (commandErrorKey(error) ?? 'v2.testPush.status.failed') }
   }
 }

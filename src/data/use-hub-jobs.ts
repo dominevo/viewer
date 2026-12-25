@@ -14,6 +14,7 @@
 import { useCallback } from 'react'
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 
+import { HubNotConnectedError } from '@dominevo/sdk'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import {
   listPollMs,
@@ -23,7 +24,7 @@ import {
   type HubJobItem,
   type HubJobsSummary,
 } from '../activity/hub-jobs-model.js'
-import { isCapClient, isRecord, capQuery, capMutate } from './cap-query.js'
+import { isCapClient, isRecord, capQuery, capMutate, capMutateOrThrow } from './cap-query.js'
 
 const JOBS_KEY = ['v2', 'hub-jobs'] as const
 
@@ -87,7 +88,7 @@ export interface CancelAnswer {
 }
 
 export interface HubJobActions {
-  /** Asks the producer to stop; the state changes only when it says so. */
+  /** Asks the producer to stop; the state changes only when it says so. Rejects when the hub gave no answer. */
   readonly cancel: (jobId: string) => Promise<CancelAnswer>
   /** Hides a finished job from this user's list. */
   readonly dismiss: (jobId: string) => Promise<boolean>
@@ -105,7 +106,8 @@ export function useHubJobActions(): HubJobActions {
   const cancelMutation = useMutation({
     mutationFn: async (jobId: string): Promise<CancelAnswer> => {
       const client = controller.getSystem()?.trpcClient
-      const raw = isCapClient(client) ? await capMutate(client, 'jobs', 'cancel', { jobId }) : null
+      if (!isCapClient(client)) throw new HubNotConnectedError()
+      const raw = await capMutateOrThrow(client, 'jobs', 'cancel', { jobId })
       if (!isRecord(raw)) return { accepted: false, reason: null }
       return { accepted: raw.accepted === true, reason: raw.reason }
     },

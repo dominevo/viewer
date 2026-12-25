@@ -5,6 +5,7 @@
  * served values (a cell keeps typed text of its own), an invalid number blocks Save, and a Save sends
  * only the keys that changed.
  */
+import { CommandOutcomeUnknownError, HubNotConnectedError } from '@dominevo/sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import React from 'react'
@@ -12,6 +13,7 @@ import React from 'react'
 import { hubCalls } from '../../testing/hub-stub.js'
 import { resetStubConnection } from '../../testing/connection-stub.js'
 import { mountScreen } from '../../testing/mount.js'
+import { setTestPlatform } from '../../testing/platform-control.js'
 import { SettingsSchemaForm } from '../kit-settings-form.js'
 
 vi.mock('../../connection/ConnectionProvider.js', async () => (await import('../../testing/connection-stub.js')).connectionStubModule())
@@ -32,9 +34,9 @@ const SCHEMA = {
   ],
 }
 
-function mount(): void {
+function mount(save: unknown = { success: true }): void {
   mountScreen(React.createElement(SettingsSchemaForm, { addonId: 'media-library', cap: 'media-library' }), {
-    hub: { 'addonSettings.getScopedSettings': SCHEMA, 'addonSettings.updateScopedSettings': { success: true } },
+    hub: { 'addonSettings.getScopedSettings': SCHEMA, 'addonSettings.updateScopedSettings': save },
   })
 }
 const input = (label: string): HTMLInputElement => screen.getByLabelText(label) as HTMLInputElement
@@ -50,6 +52,22 @@ beforeEach(resetStubConnection)
 afterEach(cleanup)
 
 describe('SettingsSchemaForm', () => {
+  it.each([
+    ['whose outcome is not known is not titled a failure', new CommandOutcomeUnknownError(), 'Outcome unknown', 'Connection lost: it is not known whether the command was carried out. Check before trying again.'],
+    ['that was never sent is', new HubNotConnectedError(), 'The settings were not saved', 'Not connected: the command was not sent.'],
+  ])('a save %s', async (_what, error, title, words) => {
+    setTestPlatform('web')
+    mount(() => {
+      throw error
+    })
+    await ready()
+    type('Name', 'beta')
+    fireEvent.click(button('Save'))
+    expect(await screen.findByText(title)).toBeTruthy()
+    expect(screen.getByText(words)).toBeTruthy()
+    setTestPlatform('ios')
+  })
+
   it('shows the served value again after Discard, with no invalid message left', async () => {
     mount()
     await ready()

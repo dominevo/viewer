@@ -1,3 +1,4 @@
+import { CommandOutcomeUnknownError } from '@dominevo/sdk'
 import { describe, expect, it, vi } from 'vitest'
 
 import { sendSelfTestPush, type SelfTestPushDeps } from '../send-test-push.js'
@@ -35,5 +36,11 @@ describe('sendSelfTestPush', () => {
     const d = deps()
     d.call.mockRejectedValueOnce(new Error('boom'))
     expect(await sendSelfTestPush({ kinds: [], cameraDeviceId: null }, d)).toEqual({ kind: 'error', key: 'v2.testPush.status.failed' })
+  })
+
+  it('a push with no answer may have been sent: it is not called a failure', async () => {
+    const d = deps()
+    d.call.mockRejectedValueOnce(new CommandOutcomeUnknownError())
+    expect(await sendSelfTestPush({ kinds: [], cameraDeviceId: null }, d)).toEqual({ kind: 'error', key: 'v2.commandError.outcomeUnknown' })
   })
 })

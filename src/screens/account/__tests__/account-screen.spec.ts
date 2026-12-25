@@ -7,6 +7,7 @@
  * expiry highlighted), opened, extended and revoked, a new one minted and shown
  * once.
  */
+import { CommandOutcomeUnknownError } from '@dominevo/sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import React from 'react'
@@ -145,6 +146,30 @@ describe('Account → Tokens', () => {
     await waitFor(() => {
       expect(hubCalls().find((c) => c.path === 'auth.revokeToken')?.input).toEqual({ id: 'mine' })
     })
+  })
+
+  it('a revoke whose outcome is not known is not titled a failure', async () => {
+    mountServerTab('Security', {
+      hub: {
+        ...HUB,
+        'auth.revokeToken': () => {
+          throw new CommandOutcomeUnknownError()
+        },
+      },
+    })
+    await screen.findByText('Kitchen wall')
+    act(() => {
+      fireEvent.click(screen.getByTestId('token-row-mine'))
+    })
+    act(() => {
+      fireEvent.click(screen.getByTestId('token-revoke'))
+    })
+    const confirmButtons = await screen.findAllByText('Revoke')
+    act(() => {
+      fireEvent.click(confirmButtons[confirmButtons.length - 1] as HTMLElement)
+    })
+    expect(await screen.findByText('Connection lost: it is not known whether the command was carried out. Check before trying again.')).toBeTruthy()
+    expect(screen.getByText('Outcome unknown')).toBeTruthy()
   })
 
   it('Extend moves the expiry of that token in place', async () => {

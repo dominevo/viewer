@@ -25,6 +25,7 @@
  *    (or one the hub answered without applying) puts the switch back and says
  *    why. A switch showing a state the hub did not accept is a lie.
  */
+import { CommandOutcomeUnknownError } from '@dominevo/sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, screen as dom, within } from '@testing-library/react'
 import React from 'react'
@@ -499,6 +500,29 @@ describe('the enable switch', () => {
     const error = await dom.findByTestId('rule-row-enable-error-mine-off')
     expect(error.textContent).toContain('forbidden: rule not owned')
     expect(enabledSwitch('mine-off').checked).toBe(false)
+  })
+
+  it.each([
+    ['nc.updateRule', 'enable'],
+    ['nc.createSnooze', 'snooze'],
+  ])('%s with no answer is not said to have failed', async (action, which) => {
+    const base = hub('applies')
+    mountScreen(React.createElement(RulesTab), {
+      hub: {
+        ...base,
+        'addons.custom': (input?: unknown): unknown => {
+          if (field(input, 'action') === action) throw new CommandOutcomeUnknownError()
+          return base['addons.custom'](input)
+        },
+      },
+    })
+    await dom.findByTestId('rule-row-actions-mine-off')
+    await vi.waitFor(() => expect(snoozeSwitch('mine-off').disabled).toBe(false))
+    await act(async () => {
+      fireEvent.click(which === 'enable' ? enabledSwitch('mine-off') : snoozeSwitch('mine-off'))
+    })
+    const error = await dom.findByTestId(`rule-row-${which}-error-mine-off`)
+    expect(error.textContent).toBe('Connection lost: it is not known whether the command was carried out. Check before trying again.')
   })
 
   it('a hub that answers success WITHOUT applying it is a failure too', async () => {

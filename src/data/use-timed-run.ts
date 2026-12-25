@@ -32,10 +32,10 @@ export function useNow(active: boolean): number {
 
 export interface TimedRunActions {
   readonly pending: boolean
-  /** Starts the device's quick run; a refusal comes back as its typed reason. */
+  /** Starts the device's quick run; a refusal comes back as its typed reason, a call that failed rejects. */
   readonly run: (quickRun: TimedRunQuickRun) => Promise<TimedRunOutcome>
-  /** False when the hub refused or could not be reached. */
-  readonly cancel: () => Promise<boolean>
+  /** Rejects when the hub refused or gave no answer. */
+  readonly cancel: () => Promise<void>
 }
 
 export function useTimedRunActions(deviceId: number, refetch: () => void): TimedRunActions {
@@ -58,8 +58,6 @@ export function useTimedRunActions(deviceId: number, refetch: () => void): Timed
       setPending(true)
       try {
         return toTimedRunOutcome(await call('runFor', { duration: quickRun.duration, unit: quickRun.unit }))
-      } catch {
-        return { ok: false, reason: 'command-failed' }
       } finally {
         setPending(false)
         refetch()
@@ -68,13 +66,10 @@ export function useTimedRunActions(deviceId: number, refetch: () => void): Timed
     [call, refetch],
   )
 
-  const cancel = useCallback(async (): Promise<boolean> => {
+  const cancel = useCallback(async (): Promise<void> => {
     setPending(true)
     try {
       await call('cancel', {})
-      return true
-    } catch {
-      return false
     } finally {
       setPending(false)
       refetch()

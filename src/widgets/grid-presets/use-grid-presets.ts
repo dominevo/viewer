@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next'
 import { useConfirm } from '../../components/ui/confirm.js'
 import { useOptionalConnection } from '../../connection/ConnectionProvider.js'
 import { capMutateOrThrow, capQuery, isCapClient } from '../../data/cap-query.js'
+import { rereadWhenUnknown } from '../../data/reread-when-unknown.js'
 import type { GridPreset, GridPresetInput, GridPresetSaveResult } from './grid-preset-types.js'
 
 const KEY = ['v2', 'grid-presets'] as const
@@ -71,6 +72,7 @@ export function useSaveGridPreset(): UseMutationResult<GridPresetSaveResult, Err
       return capMutateOrThrow(client, 'deviceTiles', 'saveGridPreset', { preset })
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: KEY }),
+    onError: rereadWhenUnknown(queryClient, KEY),
   })
 }
 
@@ -85,6 +87,7 @@ export function useDeleteGridPreset(): UseMutationResult<boolean, Error, string>
       return answer.deleted
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: KEY }),
+    onError: rereadWhenUnknown(queryClient, KEY),
   })
 }
 

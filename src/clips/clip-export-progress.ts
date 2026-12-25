@@ -38,6 +38,7 @@
  */
 
 import { UNKNOWN_PROGRESS, progressFrom, type Progress } from '../lib/progress.js'
+import type { CommandErrorKey } from '../lib/command-error-text.js'
 import type { ExportRecord } from '../data/use-exports.js'
 
 /**
@@ -95,6 +96,8 @@ export type ClipExportPhase =
   | { readonly kind: 'working'; readonly progress: Progress }
   | { readonly kind: 'ready'; readonly exportId: string; readonly fileBytes: number | null }
   | { readonly kind: 'failed'; readonly failure: ClipExportFailureText | null }
+  /** The ask got no answer: whether there is an export is not known, or it was never sent. */
+  | { readonly kind: 'unanswered'; readonly messageKey: CommandErrorKey }
 
 export const IDLE_CLIP_EXPORT: ClipExportPhase = { kind: 'idle' }
 export const ASKED_CLIP_EXPORT: ClipExportPhase = { kind: 'asked' }

@@ -246,7 +246,7 @@ export interface LevelsClientOptions {
   /** What run / runControl answer. `refused` is the hub's `stale`, `denied` its `no-access`. */
   /** What getOwnTileChoiceOptions answers by device id; absent = a hub without the method. */
   readonly ownOptions?: (deviceId: number) => TileChoiceOptions | null | Promise<TileChoiceOptions | null>;
-  readonly runResult?: "ok" | "refused" | "denied" | "pending" | "throw" | "hang";
+  readonly runResult?: "ok" | "refused" | "denied" | "pending" | "throw" | "hang" | Error;
 }
 
 interface RunAnswer {
@@ -257,6 +257,7 @@ interface RunAnswer {
 }
 
 function runAnswer(result: LevelsClientOptions["runResult"]): RunAnswer | Promise<RunAnswer> {
+  if (result instanceof Error) throw result;
   if (result === "throw") throw new Error("socket hang up");
   // A send the hub has not answered yet: the row stays in its pending look.
   if (result === "hang") return new Promise(() => undefined);

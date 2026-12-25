@@ -130,6 +130,11 @@ describe('a job whose command got no answer', () => {
     await expect(job.run(context())).rejects.toThrow(/^v2\.commandError\.notSent$/)
   })
 
+  it('fails an apply-suggestions pass that assigned nothing with the same sentence', async () => {
+    const job = applySuggestionsJob(lost, t, [{ identityId: 'p1', name: 'Ada', faceIds: ['a'] }])
+    await expect(job.run(context())).rejects.toThrow(/^v2\.commandError\.notSent$/)
+  })
+
   it('names it among the reasons of a similar-groups pass', async () => {
     const job = analyzeAssignJob(lost, t, [{ identityId: 'p1', faceIds: ['a'], representativeFaceId: 'a' }])
     await expect(job.run(context())).rejects.toThrow('v2.faceReview.analyzeAssignFailed v2.commandError.notSent')

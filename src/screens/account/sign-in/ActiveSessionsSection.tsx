@@ -23,7 +23,7 @@ import { isAdminFrame } from '../../../shell/admin-frame.js'
 import { useServerScope } from '../../../connection/server-scope.js'
 import { useOwnSessions, useRevokeSession } from '../../../data/use-sign-in-methods.js'
 import { describeClient, type LoginSession } from '../../../data/login-sessions.js'
-import { commandErrorText } from '../../../lib/command-error-text.js'
+import { commandErrorText, commandErrorTitle } from '../../../lib/command-error-text.js'
 
 interface ActiveSessionsSectionProps {
   /** Settings → Account folds it under its title; Sign-in methods does not. */
@@ -49,6 +49,10 @@ export function ActiveSessionsSection({ collapsible }: ActiveSessionsSectionProp
       .then((ok) => (ok ? signOut({ everywhere: true }) : null))
       .then((outcome) => {
         if (outcome === 'unsupported') notice({ title: t('v2.signIn.sessions.everywhereUnsupported') })
+        if (outcome === 'unknown') {
+          notice({ title: t('v2.commandError.outcomeUnknownShort'), message: t('v2.commandError.outcomeUnknown') })
+          void sessions.refetch()
+        }
         if (outcome === 'failed') notice({ title: t('v2.signIn.sessions.everywhereFailed') })
       })
   }
@@ -123,7 +127,7 @@ function SessionRow({ session, last }: { readonly session: LoginSession; readonl
     }).then((ok) => {
       if (!ok) return
       revoke.mutate(session.id, {
-        onError: (err) => notice({ title: t('v2.signIn.sessions.revokeFailed'), message: commandErrorText(t, err, err.message) }),
+        onError: (err) => notice({ title: commandErrorTitle(t, err, t('v2.signIn.sessions.revokeFailed')), message: commandErrorText(t, err, err.message) }),
       })
     })
   }

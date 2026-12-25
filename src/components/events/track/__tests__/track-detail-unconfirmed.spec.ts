@@ -5,6 +5,7 @@
  * for an admin only, the hub's answer as the state, and none of the sections
  * or actions that cannot work on a detection that has only a key frame.
  */
+import { CommandOutcomeUnknownError } from '@dominevo/sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, waitFor } from '@testing-library/react'
 import React from 'react'
@@ -166,5 +167,17 @@ describe('detail of an unconfirmed detection', () => {
     fireEvent.click(btn)
     await waitFor(() => expect(byId(c, 'discard-label-failed')).not.toBeNull())
     expect(byId(c, 'discard-label-correct-discard')?.getAttribute('aria-checked')).not.toBe('true')
+  })
+
+  it('a label write with no answer says that, not that it was not saved', async () => {
+    const write = vi.fn(() => { throw new CommandOutcomeUnknownError() })
+    const c = mount(track(DISCARD), hub(true, { 'pipelineAnalytics.labelDiscardedTrack': write }))
+    const btn = await waitFor(() => {
+      const el = byId(c, 'discard-label-correct-discard')
+      expect(el).not.toBeNull()
+      return el as HTMLElement
+    })
+    fireEvent.click(btn)
+    await waitFor(() => expect(byId(c, 'discard-label-failed')?.textContent).toBe('Connection lost: it is not known whether the command was carried out. Check before trying again.'))
   })
 })

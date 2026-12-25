@@ -20,8 +20,10 @@ import {
   type UseMutationResult,
   type UseQueryResult,
 } from '@tanstack/react-query'
+import { HubNotConnectedError } from '@dominevo/sdk'
 import { useConnection } from '../connection/ConnectionProvider.js'
-import { isRecord, capQuery, capMutate } from './cap-query.js'
+import { isRecord, capQuery, capMutate, capMutateOrThrow } from './cap-query.js'
+import { rereadWhenUnknown } from './reread-when-unknown.js'
 import type { CapInput } from './cap-types.js'
 import { log } from '../lib/logger.js'
 
@@ -281,8 +283,8 @@ export function useCreateExport(): UseMutationResult<ExportRecord | null, Error,
   return useMutation<ExportRecord | null, Error, CreateExportInput>({
     mutationFn: async (input) => {
       const system = controller.getSystem()
-      if (!system) throw new Error('not connected')
-      const raw = await capMutate(
+      if (!system) throw new HubNotConnectedError()
+      const raw = await capMutateOrThrow(
         system.trpcClient as Record<string, unknown>,
         'recordingExport',
         'createExport',
@@ -293,6 +295,7 @@ export function useCreateExport(): UseMutationResult<ExportRecord | null, Error,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: EXPORTS_KEY })
     },
+    onError: rereadWhenUnknown(queryClient, EXPORTS_KEY),
   })
 }
 

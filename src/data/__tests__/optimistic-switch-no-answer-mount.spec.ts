@@ -5,6 +5,7 @@
  * only a stand-in: the switch ends on what the hub says, also when it can be asked only after the connection is back.
  */
 import { CommandOutcomeUnknownError, HubNotConnectedError } from '@dominevo/sdk'
+import { useQueryClient } from '@tanstack/react-query'
 import { act, cleanup, waitFor } from '@testing-library/react'
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -12,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resetStubConnection, setStubConnection } from '../../testing/connection-stub.js'
 import { hubCalls } from '../../testing/hub-stub.js'
 import { mountScreen } from '../../testing/mount.js'
+import { ptzAutotrackKey } from '../ptz-autotrack.js'
 import { useCameraSwitches, useSetCameraSwitch } from '../use-camera-switches.js'
 import { usePtzAutotrack } from '../use-ptz-autotrack.js'
 
@@ -147,5 +149,24 @@ describe.each(SUBJECTS)('$name', (subject) => {
     await turnOn(false, error, false)
     await waitFor(() => expect(shown.current?.value).toBe(false))
     expect(reads(subject)).toBe(1)
+  })
+})
+
+describe('autotrack on a camera without it', () => {
+  afterEach(cleanup)
+
+  it('is an answer of "none", asked once, not a failed read', async () => {
+    const seen: { current: unknown } = { current: undefined }
+    function Probe(): null {
+      const autotrack = usePtzAutotrack(101, true)
+      const cached = useQueryClient().getQueryState(ptzAutotrackKey(101))
+      React.useEffect(() => {
+        seen.current = { value: autotrack.value, status: cached?.status, data: cached?.data }
+      })
+      return null
+    }
+    mountScreen(React.createElement(Probe), { hub: {} })
+    await waitFor(() => expect(seen.current).toEqual({ value: null, status: 'success', data: null }))
+    expect(hubCalls().filter((call) => call.path === 'ptzAutotrack.getStatus')).toHaveLength(1)
   })
 })

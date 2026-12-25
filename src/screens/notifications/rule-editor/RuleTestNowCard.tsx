@@ -16,6 +16,7 @@ import { RuleErrorBanner } from '../../../components/notifications/RuleFormField
 import { useNcErrorText } from '../../../components/notifications/use-nc-error-text.js'
 import { ruleTestNowLines } from '../../../components/notifications/rule-test-result.js'
 import type { NcViewerRule } from '../../../data/notification-center.js'
+import { commandErrorText } from '../../../lib/command-error-text.js'
 import { useNcTestRule } from '../../../data/use-nc-rule-test.js'
 import { RuleTestCard } from './RuleTestCard.js'
 import { RuleTestLines } from './RuleTestLines.js'
@@ -28,7 +29,7 @@ export function RuleTestNowCard({ rule }: RuleTestNowCardProps) {
   const { t } = useTranslation()
   const confirm = useConfirm()
   const testRule = useNcTestRule()
-  const errorText = useNcErrorText()
+  const errorText = useNcErrorText('command')
 
   const run = async (): Promise<void> => {
     const ok = await confirm({
@@ -50,7 +51,10 @@ export function RuleTestNowCard({ rule }: RuleTestNowCardProps) {
       onPress={() => void run()}
     >
       {testRule.error ? (
-        <RuleErrorBanner message={t('v2.nc.rules.test.unavailable', { message: errorText(testRule.error) })} />
+        // With no answer the sentence stands alone: that the test could not be run is not known.
+        <RuleErrorBanner
+          message={commandErrorText(t, testRule.error, t('v2.nc.rules.test.unavailable', { message: errorText(testRule.error) }))}
+        />
       ) : null}
       {testRule.data !== undefined ? <RuleTestLines lines={ruleTestNowLines(testRule.data)} /> : null}
     </RuleTestCard>
