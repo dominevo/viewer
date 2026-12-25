@@ -4,18 +4,20 @@
  * All events"), where a menu has no room to explain. A destructive choice is `tone: 'danger'`; a plain
  * yes / no is `useConfirm`'s, not this.
  *
- * Rows that do not fit the window scroll; the title and Cancel stay in view (planning#1577).
+ * Rows that do not fit the window scroll; the title and Cancel stay in view, and the last row in sight is cut in half
+ * so that it is plain there are more (planning#1577).
  *
  * Presentational: the caller closes the sheet in `onPress` or leaves it to `onClose`.
  */
-import React from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import React, { useState } from 'react'
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { hapticTap } from '../../lib/haptics.js'
 import { ChevronRight } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { ICON, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
+import { peekHeight } from './action-sheet-model.js'
 import { Button } from './Button.js'
 import { SheetHeader } from './SheetHeader.js'
 import { SheetModal } from './SheetModal.js'
@@ -37,10 +39,46 @@ export interface ActionSheetProps {
   readonly testID?: string
 }
 
+/** The height the sheet left for the rows, and the window and number of rows it was measured with. */
+interface MeasuredRoom {
+  readonly for: string
+  readonly height: number
+}
+
+interface RowsPeek {
+  readonly maxHeight: number | undefined
+  readonly onRowLayout: (id: string, event: LayoutChangeEvent) => void
+  readonly onRowsLayout: (event: LayoutChangeEvent) => void
+}
+
+/** Measures the rows and the room they have, and caps the view half-way through a row when they do not all fit. */
+function useRowsPeek(actions: readonly ActionSheetAction[]): RowsPeek {
+  const { height: windowHeight } = useWindowDimensions()
+  const [heights, setHeights] = useState<Readonly<Record<string, number>>>({})
+  const [room, setRoom] = useState<MeasuredRoom | null>(null)
+  // Another window or list leaves another room: the cap comes off, and the view is measured again.
+  const measuredFor = `${windowHeight}:${actions.length}`
+  const rowHeights = actions.flatMap(({ id }) => heights[id] ?? [])
+  const maxHeight = room?.for === measuredFor && rowHeights.length === actions.length ? peekHeight(rowHeights, room.height) : undefined
+  return {
+    maxHeight,
+    onRowLayout: (id, { nativeEvent }) => {
+      const { height } = nativeEvent.layout
+      setHeights((before) => (before[id] === height ? before : { ...before, [id]: height }))
+    },
+    onRowsLayout: ({ nativeEvent }) => {
+      const { height } = nativeEvent.layout
+      // A capped view reports its cap, which is not the room it has.
+      if (maxHeight === undefined || height > maxHeight + 1) setRoom({ for: measuredFor, height })
+    },
+  }
+}
+
 export function ActionSheet({ visible, title, actions, onClose, testID }: ActionSheetProps): React.JSX.Element {
   const { colors } = useTheme()
   const { t } = useTranslation()
   const insets = useSafeAreaInsets()
+  const { maxHeight, onRowLayout, onRowsLayout } = useRowsPeek(actions)
   return (
     <SheetModal
       visible={visible}
@@ -50,13 +88,14 @@ export function ActionSheet({ visible, title, actions, onClose, testID }: Action
       sheetStyle={[styles.sheet, { backgroundColor: colors.backgroundElevated, paddingBottom: insets.bottom + SPACING.xl }]}
     >
       <SheetHeader title={title} onClose={onClose} />
-      <ScrollView testID={testID === undefined ? undefined : `${testID}-rows`} style={styles.rows} alwaysBounceVertical={false}>
+      <ScrollView testID={testID === undefined ? undefined : `${testID}-rows`} style={[styles.rows, { maxHeight }]} onLayout={onRowsLayout} alwaysBounceVertical={false}>
         {actions.map((action, index) => (
           <Pressable
             key={action.id}
             accessibilityRole="button"
             accessibilityLabel={action.label}
             testID={testID === undefined ? undefined : `${testID}-${action.id}`}
+            onLayout={(event) => onRowLayout(action.id, event)}
             onPress={() => {
               hapticTap()
               action.onPress()

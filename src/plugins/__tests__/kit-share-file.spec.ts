@@ -62,6 +62,14 @@ describe('shareKitFile', () => {
     expect(ctl.shared).toEqual([{ uri: 'file:///cache/kit-share/rules.csv', mime: 'text/csv', fileName: 'rules.csv' }])
   })
 
+  it('writes to an address that decodes to the name, not out of the folder', async () => {
+    ctl.os = 'ios'
+    await shareKitFile({ name: '%2E%2E%2Fa#b.txt', mimeType: 'text/plain', text: 'x' })
+    expect(ctl.written.map((w) => w.uri)).toEqual(['file:///cache/kit-share/%252E%252E%252Fa%23b.txt'])
+    expect(ctl.shared[0]?.uri).toBe('file:///cache/kit-share/%252E%252E%252Fa%23b.txt')
+    expect(ctl.shared[0]?.fileName).toBe('%2E%2E%2Fa#b.txt')
+  })
+
   it('says failed when the share sheet or the download refuses, or the file cannot be written', async () => {
     ctl.accept = false
     expect(await shareKitFile({ name: 'a.txt', mimeType: 'text/plain', text: 'x' })).toBe('failed')
@@ -77,5 +85,25 @@ describe('shareKitFile', () => {
     expect(safeFileName('a/b\\c.txt')).toBe('a_b_c.txt')
     expect(safeFileName('.hidden')).toBe('hidden')
     expect(safeFileName('  ')).toBe('file')
+  })
+
+  it('shortens the stem of a long name and keeps its extension', () => {
+    expect(safeFileName(`${'x'.repeat(300)}.pdf`)).toBe(`${'x'.repeat(236)}.pdf`)
+    expect(safeFileName('x'.repeat(300))).toBe('x'.repeat(240))
+    // Not an extension: a sentence with a full stop in it.
+    expect(safeFileName(`a.${'y'.repeat(300)}`)).toBe(`a.${'y'.repeat(238)}`)
+    expect(safeFileName(`${'x'.repeat(130)}.conf`)).toBe(`${'x'.repeat(130)}.conf`)
+  })
+
+  it('counts bytes, not letters, and never cuts a character in two', () => {
+    for (const letter of ['é', '写', '😀']) {
+      const name = safeFileName(`a${letter.repeat(200)}.pdf`)
+      expect(new TextEncoder().encode(name).length).toBeLessThanOrEqual(240)
+      expect(name).toMatch(new RegExp(`^a(${letter})+\\.pdf$`, 'u'))
+    }
+  })
+
+  it('half a character in the name does not stop the share', () => {
+    expect(safeFileName('a\ud83d.txt')).toBe('a_.txt')
   })
 })

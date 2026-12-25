@@ -761,6 +761,6 @@ describe('host API 31 (planning#1577)', () => {
   })
 
   it('the doc names every addition, how to find them, and what a browser cannot do', () => {
-    for (const word of ["mode: 'plain'", '`onFollowChange`', '`onLoadEarlier`', "`imageCache: 'memory'`", '`fitStage`', '`zoomImage`', '`canShare`', '`shareTemporary`', '`needs-tap`', '`unavailable`', '`maxBarActions`', 'ActionSheet', "'plainLogLines' in"]) expect(section, word).toContain(word)
+    for (const word of ["mode: 'plain'", '`onFollowChange`', '`onLoadEarlier`', '`openAtEnd`', "`imageCache: 'memory'`", '`fitStage`', '`zoomImage`', '`canShare`', '`shareTemporary`', '`needs-tap`', '`unavailable`', '`maxBarActions`', 'ActionSheet', "'plainLogLines' in"]) expect(section, word).toContain(word)
   })
 })

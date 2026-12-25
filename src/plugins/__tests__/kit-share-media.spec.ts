@@ -68,6 +68,12 @@ describe('shareKitMedia', () => {
     expect(ctl.shared).toEqual([{ uri: 'file:///cache/kit-share/a.jpg', mime: 'image/jpeg', fileName: 'a.jpg' }])
   })
 
+  it('native: the name cannot leave the folder or lose its end when the address is decoded', async () => {
+    await shareKitMedia({ ...target, fileName: '%2E%2E%2Fa#b.jpg' })
+    expect(ctl.downloads[0]!.target).toBe('file:///cache/kit-share/%252E%252E%252Fa%23b.jpg')
+    expect(ctl.shared[0]!.fileName).toBe('%2E%2E%2Fa#b.jpg')
+  })
+
   it('a refused download (401) is failed and nothing is shared', async () => {
     ctl.status = 401
     expect(await shareKitMedia(target)).toBe('failed')

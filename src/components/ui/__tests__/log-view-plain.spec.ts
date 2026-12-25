@@ -14,6 +14,7 @@ interface StubListProps {
   readonly ListEmptyComponent?: React.ReactNode
   readonly onScroll: (event: unknown) => void
   readonly onContentSizeChange: () => void
+  readonly maintainVisibleContentPosition?: { readonly startRenderingFromBottom?: boolean }
 }
 const list = vi.hoisted(() => ({ props: null as unknown, toIndex: [] as number[], toEnd: 0 }))
 
@@ -138,6 +139,56 @@ describe('LogView plain', () => {
     expect(onLoadEarlier).toHaveBeenCalledTimes(1)
     scrollTo(4500)
     expect(onFollowChange.mock.calls).toEqual([[false], [true]])
+  })
+
+  it('asks for the earlier lines again after a load that failed', () => {
+    const onLoadEarlier = vi.fn()
+    const view = mount({ hasEarlier: true, onLoadEarlier })
+    scrollTo(4500)
+    scrollTo(100)
+    expect(onLoadEarlier).toHaveBeenCalledTimes(1)
+    view.set({ loadingEarlier: true })
+    view.set({ loadingEarlier: false }) // the same first line: nothing came
+    scrollTo(50)
+    expect(onLoadEarlier).toHaveBeenCalledTimes(2)
+  })
+
+  it('a result near the end does not resume the follow', async () => {
+    const onFollowChange = vi.fn()
+    mount({ onFollowChange })
+    scrollTo(4500)
+    search('error')
+    await waitFor(() => expect(screen.getByText('1 of 3')).toBeTruthy())
+    scrollTo(1000)
+    scrollTo(4500)
+    expect(follow().getAttribute('aria-checked')).toBe('false')
+    expect(onFollowChange.mock.calls).toEqual([[false]])
+  })
+
+  it('opens at the end when it follows, or when asked to, and at the start otherwise', () => {
+    const opensAtEnd = (props: Partial<LogViewPlainProps>): boolean => {
+      mount(props)
+      const at = listProps().maintainVisibleContentPosition?.startRenderingFromBottom === true
+      cleanup()
+      return at
+    }
+    expect(opensAtEnd({})).toBe(true)
+    expect(opensAtEnd({ initialFollow: false })).toBe(false)
+    expect(opensAtEnd({ initialFollow: false, openAtEnd: true })).toBe(true)
+    expect(opensAtEnd({ followable: false })).toBe(false)
+    expect(opensAtEnd({ followable: false, openAtEnd: true })).toBe(true)
+    expect(opensAtEnd({ openAtEnd: false })).toBe(false)
+  })
+
+  it('opening at the end is not a wish to follow; coming back to it is', () => {
+    const onFollowChange = vi.fn()
+    mount({ initialFollow: false, openAtEnd: true, onFollowChange })
+    scrollTo(4400)
+    scrollTo(4500)
+    expect(onFollowChange).not.toHaveBeenCalled()
+    scrollTo(3000)
+    scrollTo(4500)
+    expect(onFollowChange.mock.calls).toEqual([[true]])
   })
 
   it('a small file has no follow and no part line, and can carry a note', () => {

@@ -20,6 +20,7 @@ import {
   earlierWanted,
   followAfterScroll,
   MAX_MATCHES,
+  nearEnd,
   plainRows,
   rowMarks,
   rowOfMatch,
@@ -44,6 +45,8 @@ export interface LogViewPlainProps {
   readonly followable?: boolean
   /** Follow the end on mount. Default on. */
   readonly initialFollow?: boolean
+  /** Open at the end of the text instead of its start, without following it. Default: only when it follows on mount. */
+  readonly openAtEnd?: boolean
   /** Read the file again only while this says so. Also called when a search or a scroll up stops the follow. */
   readonly onFollowChange?: (following: boolean) => void
   /** Which part of the file is loaded ("Last 1 MB of 48 MB"), in the caller's words. */
@@ -72,6 +75,7 @@ export function LogPlainView({
   lines,
   followable = true,
   initialFollow = true,
+  openAtEnd = followable && initialFollow,
   onFollowChange,
   partLabel,
   hasEarlier = false,
@@ -90,6 +94,8 @@ export function LogPlainView({
   const marks = useMemo(() => rowMarks(rows, search.matches), [rows, search.matches])
   const topLine = useRef(lines[0]?.id ?? 0)
   const lastOffset = useRef(0)
+  /** Opened at the end, and still there: the list scrolling itself to it is not the person reaching it. */
+  const atOpeningEnd = useRef(openAtEnd)
 
   const follow = (next: boolean): void => {
     if (next === following) return
@@ -112,8 +118,9 @@ export function LogPlainView({
       distanceFromEnd: distanceFromEnd(contentSize.height, layoutMeasurement.height, contentOffset.y),
     }
     lastOffset.current = contentOffset.y
+    if (step.to < step.from && !nearEnd(step)) atOpeningEnd.current = false
     // A result on the last lines is not a wish to follow them.
-    if (followable && (following || !search.searching)) follow(followAfterScroll(following, step))
+    if (followable && (following || !(search.searching || atOpeningEnd.current))) follow(followAfterScroll(following, step))
     if (earlierWanted(step)) askEarlier('scroll')
   }
 
@@ -207,7 +214,7 @@ export function LogPlainView({
           onContentSizeChange={() => {
             if (following) list.current?.scrollToEnd({ animated: false })
           }}
-          maintainVisibleContentPosition={followable && initialFollow ? FROM_THE_END : undefined}
+          maintainVisibleContentPosition={openAtEnd ? FROM_THE_END : undefined}
           testID={testID === undefined ? undefined : `${testID}-list`}
         />
       </View>

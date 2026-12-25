@@ -13,7 +13,7 @@ import * as FileSystem from 'expo-file-system/legacy'
 import { log } from '../lib/logger.js'
 import { shareFile } from '../lib/share-file.js'
 import { useAuthHeaders, useHubUrl } from './kit-hub-url.js'
-import { safeFileName, type KitShareFileResult } from './kit-share-file.js'
+import { fileAddress, safeFileName, type KitShareFileResult } from './kit-share-file.js'
 import { mediaFileName, mediaMimeType } from './kit-share-media-model.js'
 import { canShareFile, shareTemporaryCopy, type KitShareCandidate, type KitShareTemporaryOptions, type KitShareTemporaryResult } from './kit-share-temporary.js'
 
@@ -65,7 +65,7 @@ async function shareOnNative({ url, headers, fileName, mime }: MediaShareTarget)
   const folder = `${FileSystem.cacheDirectory ?? ''}${SHARE_FOLDER}`
   await FileSystem.deleteAsync(folder, { idempotent: true })
   await FileSystem.makeDirectoryAsync(folder, { intermediates: true })
-  const { uri, status } = await FileSystem.downloadAsync(url, `${folder}${fileName}`, {
+  const { uri, status } = await FileSystem.downloadAsync(url, fileAddress(folder, fileName), {
     headers: headers ?? {},
     // FOREGROUND: the default background session aborts the app on iOS 27.
     sessionType: FileSystem.FileSystemSessionType.FOREGROUND,

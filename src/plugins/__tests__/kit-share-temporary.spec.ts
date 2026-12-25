@@ -26,8 +26,11 @@ const ctl = vi.hoisted(() => ({
   /** The download never answers until it is cancelled. */
   hangs: false,
   cancelled: 0,
+  downloads: 0,
   deleteFails: false,
   warnings: [] as string[],
+  /** What making the folder waits for. */
+  mkdir: null as null | Promise<void>,
 }))
 
 vi.mock('react-native', () => ({ Platform: { get OS() { return ctl.os } } }))
@@ -44,13 +47,14 @@ vi.mock('expo-sharing', () => ({
 vi.mock('expo-file-system/legacy', () => ({
   cacheDirectory: 'file:///cache/',
   FileSystemSessionType: { FOREGROUND: 1 },
-  makeDirectoryAsync: async () => undefined,
+  makeDirectoryAsync: async () => void (await ctl.mkdir),
   deleteAsync: async (uri: string) => {
     if (ctl.deleteFails) throw new Error('busy')
     for (const file of [...ctl.files]) if (file.startsWith(uri)) ctl.files.delete(file)
   },
   createDownloadResumable: (_url: string, target: string, options: { headers: Record<string, string>; sessionType: number }, onData: (p: Progress) => void) => ({
     downloadAsync: async () => {
+      ctl.downloads += 1
       expect(options.sessionType).toBe(1)
       ctl.files.add(target)
       ctl.progress.forEach(onData)
@@ -61,6 +65,7 @@ vi.mock('expo-file-system/legacy', () => ({
   }),
 }))
 
+import { safeFileName } from '../kit-share-file.js'
 import { canShareFile, shareTemporaryCopy, sweepTemporaryShares, type TemporaryShareTarget } from '../kit-share-temporary.js'
 
 const TARGET: TemporaryShareTarget = { url: 'https://hub/f?path=app.conf', headers: { Authorization: 'Bearer t' }, fileName: 'app.conf', mime: 'text/plain' }
@@ -76,10 +81,13 @@ beforeEach(() => {
   ctl.progress = []
   ctl.hangs = false
   ctl.cancelled = 0
+  ctl.downloads = 0
   ctl.deleteFails = false
   ctl.warnings = []
+  ctl.mkdir = null
 })
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   Reflect.deleteProperty(navigator, 'share')
   Reflect.deleteProperty(navigator, 'canShare')
@@ -120,6 +128,31 @@ describe('on a phone', () => {
     expect([...ctl.files]).toEqual([])
   })
 
+  it('a cancel while the folder is being made starts no download', async () => {
+    let made = (): void => undefined
+    ctl.mkdir = new Promise((resolve) => (made = resolve))
+    const abort = new AbortController()
+    const running = shareTemporaryCopy(TARGET, { signal: abort.signal })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    abort.abort()
+    made()
+    expect(await running).toBe('cancelled')
+    expect(ctl.downloads).toBe(0)
+    expect(ctl.duringPanel).toEqual([])
+  })
+
+  it.each(['%2E%2E%2F%2E%2E%2Fdatabases%2Fstate', 'a#b.txt', '100%.txt', 'what?.txt', 'été 写.pdf'])('the copy of %s stays in its own folder, under its own name', async (name) => {
+    const fileName = safeFileName(name)
+    await shareTemporaryCopy({ ...TARGET, fileName })
+    // What the native side makes of the address: it is parsed as a URI, and its path decoded once.
+    const address = new URL(ctl.duringPanel[0] ?? '')
+    expect([address.search, address.hash]).toEqual(['', ''])
+    const segments = address.pathname.split('/').map(decodeURIComponent)
+    expect(segments.slice(0, 3)).toEqual(['', 'cache', 'kit-share-temporary'])
+    expect(segments).toHaveLength(5)
+    expect(segments[4]).toBe(fileName)
+  })
+
   it('one share never deletes the copy of another', async () => {
     let close = (): void => undefined
     ctl.panel = () => new Promise<void>((resolve) => (close = resolve))
@@ -141,9 +174,11 @@ describe('on a phone', () => {
   })
 
   it('iOS gets no type: a declared one makes the module keep a second, renamed copy. Android needs it', async () => {
+    vi.useFakeTimers()
     await shareTemporaryCopy(TARGET)
     ctl.os = 'android'
     await shareTemporaryCopy(TARGET)
+    await vi.runAllTimersAsync()
     expect(ctl.panelOptions).toEqual([undefined, { mimeType: 'text/plain' }])
   })
 
@@ -167,6 +202,27 @@ describe('on a phone', () => {
     expect(ctl.files.size).toBe(1)
     close()
     await running
+  })
+
+  it('Android: the answer comes at once, the copy goes a minute later, and the sweep leaves it alone until then', async () => {
+    vi.useFakeTimers()
+    ctl.os = 'android'
+    expect(await shareTemporaryCopy(TARGET)).toBe('shared')
+    await vi.advanceTimersByTimeAsync(59_000)
+    await sweepTemporaryShares()
+    expect(ctl.files.size).toBe(1)
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(ctl.files.size).toBe(0)
+    ctl.files.add('file:///cache/kit-share-temporary/old/app.conf')
+    await sweepTemporaryShares()
+    expect(ctl.files.size).toBe(0)
+  })
+
+  it('Android: a copy no app was given is deleted at once', async () => {
+    ctl.os = 'android'
+    ctl.status = 403
+    expect(await shareTemporaryCopy(TARGET)).toBe('failed')
+    expect(ctl.files.size).toBe(0)
   })
 
   it('can always share', () => expect(canShareFile()).toBe(true))
@@ -218,6 +274,53 @@ describe('in a browser', () => {
     expect(await shareTemporaryCopy(TARGET)).toBe('needs-tap')
     setNavigator(async () => Promise.reject(new Error('x')), () => true)
     expect(await shareTemporaryCopy(TARGET)).toBe('failed')
+  })
+
+  describe('after needs-tap', () => {
+    const noGesture = async (): Promise<void> => Promise.reject(new DOMException('no gesture', 'NotAllowedError'))
+
+    beforeEach(async () => {
+      vi.useFakeTimers()
+      setNavigator(noGesture, () => true)
+      expect(await shareTemporaryCopy(TARGET)).toBe('needs-tap')
+      expect(fetch).toHaveBeenCalledTimes(1)
+    })
+    afterEach(() => vi.runAllTimersAsync())
+
+    it('the next call shares the bytes that already came, and then lets go of them', async () => {
+      const shared: File[] = []
+      setNavigator(async (data) => void shared.push(...(data.files ?? [])), () => true)
+      expect(await shareTemporaryCopy(TARGET)).toBe('shared')
+      expect(shared.map((f) => [f.name, f.size])).toEqual([['app.conf', 9]])
+      expect(fetch).toHaveBeenCalledTimes(1)
+      expect(await shareTemporaryCopy(TARGET)).toBe('shared')
+      expect(fetch).toHaveBeenCalledTimes(2)
+    })
+
+    it('a second refusal keeps them for one more tap', async () => {
+      expect(await shareTemporaryCopy(TARGET)).toBe('needs-tap')
+      setNavigator(async () => undefined, () => true)
+      expect(await shareTemporaryCopy(TARGET)).toBe('shared')
+      expect(fetch).toHaveBeenCalledTimes(1)
+    })
+
+    it.each([
+      ['another address', { url: 'https://hub/f?path=other.conf' }],
+      ['another name', { fileName: 'other.conf' }],
+      ['another credential', { headers: { Authorization: 'Bearer other' } }],
+    ])('%s is fetched, and the kept bytes are dropped', async (_what, change) => {
+      setNavigator(async () => undefined, () => true)
+      expect(await shareTemporaryCopy({ ...TARGET, ...change })).toBe('shared')
+      expect(await shareTemporaryCopy(TARGET)).toBe('shared')
+      expect(fetch).toHaveBeenCalledTimes(3)
+    })
+
+    it('they are dropped after two minutes', async () => {
+      await vi.advanceTimersByTimeAsync(120_000)
+      setNavigator(async () => undefined, () => true)
+      expect(await shareTemporaryCopy(TARGET)).toBe('shared')
+      expect(fetch).toHaveBeenCalledTimes(2)
+    })
   })
 
   it('a refusal of the hub is failed, a cancel is cancelled', async () => {

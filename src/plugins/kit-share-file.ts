@@ -25,11 +25,55 @@ export interface KitShareFile {
   readonly share: (request: KitShareFileRequest) => Promise<KitShareFileResult>
 }
 
+/** A phone's file system takes a name of 255 bytes; the rest is left for the " (1)" a destination may add. */
+const MAX_NAME_BYTES = 240
+/** A longer end is not an extension but a sentence with a full stop in it. */
+const MAX_EXTENSION_BYTES = 32
+
+/** Of one character, as UTF-8. */
+function characterBytes(character: string): number {
+  const code = character.codePointAt(0) ?? 0
+  return code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4
+}
+
+const utf8Bytes = (text: string): number => [...text].reduce((sum, character) => sum + characterBytes(character), 0)
+
+/** The start of `text` that fits in `limit` bytes, whole characters only. */
+function firstBytes(text: string, limit: number): string {
+  let kept = ''
+  let used = 0
+  for (const character of text) {
+    used += characterBytes(character)
+    if (used > limit) break
+    kept += character
+  }
+  return kept
+}
+
+/** A name too long is shortened before its extension, which tells the destination what the file is. */
+function shortenName(name: string): string {
+  if (utf8Bytes(name) <= MAX_NAME_BYTES) return name
+  const dot = name.lastIndexOf('.')
+  const end = dot > 0 ? name.slice(dot) : ''
+  const extension = utf8Bytes(end) <= MAX_EXTENSION_BYTES ? end : ''
+  return `${firstBytes(name.slice(0, name.length - extension.length), MAX_NAME_BYTES - utf8Bytes(extension))}${extension}`
+}
+
+/** Half of a two-part character, which no address can carry. */
+const isHalfCharacter = (character: string): boolean => /^[\ud800-\udfff]$/.test(character)
+
 /** A name that cannot leave the cache folder or hide as a dotfile; an empty one becomes `file`. */
 export function safeFileName(name: string): string {
-  const cleaned = name.replace(/[\\/\u0000-\u001f:*?"<>|]+/g, '_').replace(/^\.+/, '').trim()
-  return cleaned === '' ? 'file' : cleaned.slice(0, 120)
+  const whole = [...name].map((character) => (isHalfCharacter(character) ? '_' : character)).join('')
+  const cleaned = whole.replace(/[\\/\u0000-\u001f:*?"<>|]+/g, '_').replace(/^\.+/, '').trim()
+  return cleaned === '' ? 'file' : shortenName(cleaned)
 }
+
+/**
+ * The address of a file called `fileName` in `folder`. The phone parses it as a URI and decodes its path, so a name
+ * put in as it is could leave the folder (`%2E%2E%2F`) or lose its end (`a#b.txt`).
+ */
+export const fileAddress = (folder: string, fileName: string): string => `${folder}${encodeURIComponent(fileName)}`
 
 /** The cache subfolder shared files are written to. */
 const SHARE_FOLDER = 'kit-share/'
@@ -53,7 +97,7 @@ async function shareOnNative({ name, mimeType, text }: KitShareFileRequest): Pro
   // Earlier shared files are not kept: the folder is emptied before each write.
   await FileSystem.deleteAsync(folder, { idempotent: true })
   await FileSystem.makeDirectoryAsync(folder, { intermediates: true })
-  const uri = `${folder}${fileName}`
+  const uri = fileAddress(folder, fileName)
   await FileSystem.writeAsStringAsync(uri, text, { encoding: FileSystem.EncodingType.UTF8 })
   return (await shareFile({ uri, mime: mimeType, fileName })) ? 'shared' : 'failed'
 }

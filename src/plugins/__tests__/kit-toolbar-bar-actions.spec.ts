@@ -67,6 +67,11 @@ describe('ScreenToolbar maxBarActions', () => {
     expect(pressed).toHaveBeenCalledWith('delete')
   })
 
+  it('draws one when one is asked for', () => {
+    draw({ maxBarActions: 1 })
+    expect(buttons()).toEqual(['Back', 'Edit', 'More actions'])
+  })
+
   it('without it nothing changes: every action that fits the width is drawn', () => {
     draw({})
     expect(buttons()).toEqual(['Back', 'Edit', 'Share', 'Download', 'Delete'])

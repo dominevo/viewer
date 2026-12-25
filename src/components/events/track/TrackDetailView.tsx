@@ -894,6 +894,8 @@ export const TrackDetailView = memo(function TrackDetailView({
                     source={largeSource}
                     style={StyleSheet.absoluteFill}
                     contentFit="contain"
+                    // A browser would drag the `img` away as a file, and cancel the pan.
+                    draggable={false}
                     cachePolicy="memory-disk"
                     // Memory-safe zoom: a native keyFrame can be 3840×2160 (~2.2MB
                     // JPEG). `allowDownscaling` decodes to the ~display size (not the

@@ -848,7 +848,7 @@ API 31 adds no module id. It adds what an app needs to show, share and act on a 
 
 ```
 LogView(props: LogViewProps | LogViewPlainProps)
-LogViewPlainProps = { mode: 'plain'; lines: PlainLogLine[]; followable?; initialFollow?; onFollowChange?(following); partLabel?;
+LogViewPlainProps = { mode: 'plain'; lines: PlainLogLine[]; followable?; initialFollow?; openAtEnd?; onFollowChange?(following); partLabel?;
                       hasEarlier?; loadingEarlier?; onLoadEarlier?(); note?: { icon: 'info' | 'lock'; text }; empty?; testID? }
 plainLogLines(text)   appendLogText(lines, text)   prependLogText(lines, text)      // PlainLogLine[], PlainLogLine = { id: number; text: string }
 MediaViewer(props):   + imageCache?: 'memory' | 'memory-disk'; fitStage?: boolean; zoomImage?: boolean
@@ -861,15 +861,16 @@ SearchField(props):   + onSubmit?()                                       // Ent
 
 **A text file or a raw log.** `LogView` with `mode: 'plain'` draws the text as it is, without levels, and brings its own search (every result marked, a count, previous and next), its follow switch and its line about the loaded part. It has no margin of its own. Build `lines` with the three functions, never by hand: they join a line that a read cut in two, and their ids hold the reader's place when text arrives on either side.
 - Follow: the end stays in view as text is added. A scroll up or a search stops it, reaching the end resumes it. `onFollowChange` says so: read the file again only while it is on. `followable: false` for a file that does not grow.
+- `openAtEnd` opens the text at its last line without following it, for the last part of a large file. Without it only a view that follows on mount opens there; a view that follows goes to the end whatever it says.
 - Earlier lines: with `hasEarlier`, `onLoadEarlier` is called by the link and when the person scrolls up to the first line, once at a time. Set `loadingEarlier` while it runs.
 - The search covers the loaded lines, and says so when `partLabel` or `hasEarlier` is set. It stops at 50000 results.
 
 **An image that is not to be kept.** `imageCache: 'memory'` writes no copy of the image on the device; the default also keeps one on disk. In a browser the server's `Cache-Control` decides, so send `no-store`. `fitStage` caps the stage so that the details stay in the window. `zoomImage` adds pinch, double tap and wheel to an image.
 
-**A share that leaves nothing behind.** `shareTemporary` deletes its copy when the panel closes, also after a cancel or a failure, and the next start of the app deletes what a killed app left. It never throws, and never downloads in a browser: `unavailable` instead. `needs-tap` is the browser saying that the tap is too long ago (a large file took its time): offer a button that shares again. Hide the action when `canShare` is false. `share` is what it was, and keeps its copy until the next share.
+**A share that leaves nothing behind.** `shareTemporary` deletes its copy when the panel closes, also after a cancel or a failure, and the next start of the app deletes what a killed app left. On Android the answer comes when the person is back in this app, which can be before the other app has read the file: there the copy is deleted about a minute after the answer, and an app that reads it later than that does not find it. If this app is in the background or closed when the minute ends, the copy is deleted when it comes back or at its next start. It never throws, and never downloads in a browser: `unavailable` instead. `needs-tap` is the browser saying that the tap is too long ago (a large file took its time): offer a button that shares again. The same request (same address, name and type) made within two minutes shares the bytes that already came, without a second download; then they are dropped. A long name is shortened before its extension. Hide the action when `canShare` is false. `share` is what it was, and keeps its copy until the next share.
 
 **The bar of a pushed screen.** `maxBarActions` keeps at most that many actions in the bar (0 to 2, a larger number is 2) and puts the rest behind the three dots. An action with `overflow: true` is always behind them, so mark only those that never belong in the bar.
 
-`ActionSheet`, and the sheet a `DataList` row opens on a phone, scroll the rows that do not fit; the title and Cancel stay. Nothing to pass.
+`ActionSheet`, and the sheet a `DataList` row opens on a phone, scroll the rows that do not fit; the title and Cancel stay. `ActionSheet` then ends half-way through a row, so that it is plain there are more. Nothing to pass.
 
 An older host ignores the new props: its `LogView` cannot draw a plain line, so test `'plainLogLines' in kit` first, and `'shareTemporary' in useKitShareMedia()` before a share. An app that relies on them declares `hostApi: 31`.

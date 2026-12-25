@@ -169,10 +169,12 @@ export interface ScrollStep {
   readonly distanceFromEnd: number
 }
 
+export const nearEnd = ({ distanceFromEnd }: ScrollStep): boolean => distanceFromEnd <= TAIL_THRESHOLD
+
 /** Going up stops the follow and reaching the end resumes it. Text that arrives below moves nobody, so it does neither. */
-export function followAfterScroll(following: boolean, { from, to, distanceFromEnd }: ScrollStep): boolean {
-  if (following) return !(to < from && distanceFromEnd > TAIL_THRESHOLD)
-  return to > from && distanceFromEnd <= TAIL_THRESHOLD
+export function followAfterScroll(following: boolean, step: ScrollStep): boolean {
+  if (following) return !(step.to < step.from && !nearEnd(step))
+  return step.to > step.from && nearEnd(step)
 }
 
 /** How near the top (px) the earlier lines are asked for. */

@@ -6,11 +6,13 @@
  */
 import React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
 
 import { mountScreen } from '../../../testing/mount.js'
 import { ActionSheet, type ActionSheetAction } from '../ActionSheet.js'
 import { DataListRowMenu } from '../DataListRowMenu.js'
+import { deliverLayoutTo } from '../../../testing/layout-control.js'
+import { peekHeight } from '../action-sheet-model.js'
 import { setTestViewport } from '../../../testing/viewport-control.js'
 
 afterEach(cleanup)
@@ -49,6 +51,56 @@ describe('ActionSheet scrolling', () => {
     expect(document.activeElement).toBe(last)
     fireEvent.click(last)
     expect(pressed).toHaveBeenCalledWith('a10')
+  })
+})
+
+describe('peekHeight', () => {
+  const eleven = Array.from({ length: 11 }, () => 60)
+
+  it('ends the rows half-way through one when they do not all fit', () => {
+    expect(peekHeight(eleven, 500)).toBe(450) // seven and a half
+    expect(peekHeight(eleven, 510)).toBe(510)
+    expect(peekHeight([60, 40, 80, 60], 190)).toBe(140) // rows of their own heights
+  })
+
+  it('leaves alone rows that fit, a rounding, and a view with no room for one and a half', () => {
+    expect(peekHeight(eleven, 660)).toBeUndefined()
+    expect(peekHeight(eleven, 659.5)).toBeUndefined()
+    expect(peekHeight(eleven, 80)).toBeUndefined()
+  })
+})
+
+describe('the hint of more rows', () => {
+  const scroller = (): HTMLElement => screen.getByTestId('sheet-rows')
+  /** What a device reports: every row, then the view the sheet left for them. */
+  const layOut = (count: number, room: number): void => {
+    for (let i = 0; i < count; i += 1) deliverLayoutTo(screen.getByTestId(`sheet-a${i}`), { width: 300, height: 60 })
+    deliverLayoutTo(scroller(), { width: 300, height: room })
+  }
+
+  it('cuts the last visible row in half when there are more below', () => {
+    mountSheet(rows(11))
+    layOut(11, 500)
+    expect(scroller().style.maxHeight).toBe('450px')
+    // The view now reports the height it was given; that is not less room.
+    deliverLayoutTo(scroller(), { width: 300, height: 449.5 })
+    expect(scroller().style.maxHeight).toBe('450px')
+  })
+
+  it('does nothing when every row fits', () => {
+    mountSheet(rows(3))
+    layOut(3, 180)
+    expect(scroller().style.maxHeight).toBe('')
+  })
+
+  it('measures again when the window changes', () => {
+    setTestViewport({ width: 390, height: 844 })
+    mountSheet(rows(11))
+    layOut(11, 500)
+    act(() => setTestViewport({ width: 390, height: 600 }))
+    expect(scroller().style.maxHeight).toBe('')
+    deliverLayoutTo(scroller(), { width: 300, height: 300 })
+    expect(scroller().style.maxHeight).toBe('270px')
   })
 })
 
