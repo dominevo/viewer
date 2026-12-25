@@ -9,6 +9,7 @@ export function ringReplyPorts(): RingReplyPorts {
     client: (serverId) => (serverId === null || getBoundHubServerId() === serverId ? getBoundHubClient() : null),
     deviceIdFor: personalDeviceIdAtHub,
     installationId: personalInstallationId,
+    now: () => Date.now(),
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     warn: (message, detail) => log.warn('ring', message, detail),
   }
