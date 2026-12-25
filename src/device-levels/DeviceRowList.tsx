@@ -37,6 +37,8 @@ export interface DeviceRowListProps {
   readonly data: LevelData
   /** The present row of a device the hub has no drawable design for (yet). */
   readonly renderFallback: (item: LevelListItem) => React.ReactNode
+  /** What the present rows are drawn from is still being read: they wait too, instead of changing once it is here. */
+  readonly fallbackPending?: boolean
   /**
    * The host's memory of this list's width. A host that unmounts the list and mounts it again in the same place
    * (Edit, then Done) passes one, so the list comes back drawn instead of empty for the frame its width takes.
@@ -53,7 +55,7 @@ export interface RowListWidthMemory {
   current: number | null
 }
 
-export function DeviceRowList({ items, data, renderFallback, widthMemory, onOpenRemote }: DeviceRowListProps): React.JSX.Element {
+export function DeviceRowList({ items, data, renderFallback, fallbackPending = false, widthMemory, onOpenRemote }: DeviceRowListProps): React.JSX.Element {
   const [width, setWidth] = useState<number | null>(() => widthMemory?.current ?? null)
   // A width of 0 is a list that is not laid out (its panel hidden while a detail is open in place), not a narrow
   // one: it is not a measure, and the list keeps the Row it had.
@@ -79,7 +81,7 @@ export function DeviceRowList({ items, data, renderFallback, widthMemory, onOpen
           const row = state === 'ready' ? data.rowOf(item.deviceId) : null
           return (
             <View key={item.deviceId} style={cell}>
-              {state === 'pending' ? (
+              {state === 'pending' || (row === null && fallbackPending) ? (
                 <View style={density === 'compact' ? styles.placeholderCompact : styles.placeholder} testID={`device-row-pending-${item.deviceId}`}>
                   <SkeletonBox style={styles.skeleton} />
                 </View>

@@ -37,10 +37,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
       en: [
         'Apps: “Reload” is now inside the ⋯ menu, next to “About this app”.',
         'In a browser, a picture opened full screen no longer stays blank.',
+        'A camera’s devices no longer show the old rows while the app connects.',
       ],
       it: [
         'App: «Ricarica» ora sta nel menu ⋯, accanto a «Informazioni sull’app».',
         'Nel browser, una foto aperta a schermo intero non resta più vuota.',
+        'I dispositivi di una telecamera non mostrano più le vecchie righe in caricamento.',
       ],
     },
   },

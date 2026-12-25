@@ -24,17 +24,20 @@ export const LevelsFixtureHub = createContext<Record<string, unknown> | null>(nu
 export interface LevelClient {
   readonly client: Record<string, unknown> | null
   readonly connected: boolean
+  /** The first connection, or a new one after a loss, is on its way: an answer may still come. */
+  readonly connecting: boolean
 }
 
 export function useLevelClient(): LevelClient {
   const fixture = useContext(LevelsFixtureHub)
   const connection = useOptionalConnection()
-  if (fixture !== null) return { client: fixture, connected: true }
+  if (fixture !== null) return { client: fixture, connected: true, connecting: false }
   if (connection === null) throw new Error('useConnection must be used within ConnectionProvider')
   const system = connection.controller.getSystem()
   return {
     client: system !== null && system !== undefined && isCapClient(system.trpcClient) ? system.trpcClient : null,
     connected: connection.state === 'connected',
+    connecting: connection.state === 'connecting',
   }
 }
 

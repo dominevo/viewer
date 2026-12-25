@@ -4,7 +4,8 @@
  *
  * Each device is `pending` until the hub has answered for it, `ready` with a drawable design and tile, or `legacy`
  * once the hub said `unavailable` / `failed` for it (or the call itself failed): only `legacy` is the caller's
- * present row, and `pending` is a placeholder, so a row is never drawn old-then-new. What the client already holds
+ * present row, and `pending` is a placeholder, so a row is never drawn old-then-new; that holds while the app is
+ * still connecting too. What the client already holds
  * for a device survives a change of the id list, so only a newly added device waits. A reading still pending or
  * failed is `null` in `LevelRowData.values` (unknown), never an empty map (no readings).
  *
@@ -325,7 +326,7 @@ function tilesOf(slots: ReadonlyMap<number, TileSlot> | undefined): ReadonlyMap<
 /** `choices`: the person's own, by row. A caller with none sends the hub exactly what it always sent. */
 export function useLevelData(deviceIds: readonly number[], choices: OwnChoices = NO_CHOICES): LevelData {
   const ids = useMemo(() => idsKey(deviceIds), [deviceIds])
-  const { connected } = useLevelClient()
+  const { connected, connecting } = useLevelClient()
   // The tiles say which rows stand in for a container; the design of such a row is read for its child.
   const tiles = useTiles(ids, choices)
   const standIns = useMemo(() => standInsOf(tilesOf(tiles.held)), [tiles.held])
@@ -348,8 +349,9 @@ export function useLevelData(deviceIds: readonly number[], choices: OwnChoices =
   const notOffered = useNotOffered(ids, choices, RECONCILE_MS)
   return useMemo(() => {
     const stateOf = (deviceId: number): RowState => {
-      // No connection means no answer is coming: the present row, not a placeholder that never goes.
-      if (!connected || designs.failed) return 'legacy'
+      // With no connection no answer is coming: the present row, not a placeholder that never goes, and not a state
+      // that may be old. While the app connects one is: a placeholder, or what the client holds.
+      if (!(connected || connecting) || designs.failed) return 'legacy'
       const slot = designs.held?.get(deviceId)
       // Not read yet, or read for another device than the tile now names: its own design is being read. When that
       // read failed there is nothing to wait for: the present row, never another device's design.
@@ -383,5 +385,5 @@ export function useLevelData(deviceIds: readonly number[], choices: OwnChoices =
         }
       },
     }
-  }, [connected, designs, notOffered, specs, standIns, tiles, values, wantedIds])
+  }, [connected, connecting, designs, notOffered, specs, standIns, tiles, values, wantedIds])
 }

@@ -100,7 +100,7 @@ export function AccessoryDeviceList({
   const rowModels = useHeroRowModels(fallbackIds, canActuate)
   // The present row reads its power live beside the model; the edit row has only the model, which may be minutes old:
   // it is read again on entering edit.
-  const { connected } = useLevelClient()
+  const { connected, connecting } = useLevelClient()
   const { refetch: rereadModels } = rowModels
   const rereads = editing && connected && fallbackIds.length > 0
   useEffect(() => {
@@ -147,7 +147,8 @@ export function AccessoryDeviceList({
         onOpenDetails={onOpenDetails}
         model={rowModelFor(rowModels.data?.byId, row.device.id)}
         customIcon={prefs.byId[row.device.id]?.icon ?? null}
-        noControls={prefs.byId[row.device.id]?.noControls}
+        // With no connection there is nobody to take a command.
+        noControls={prefs.byId[row.device.id]?.noControls === true || !(connected || connecting)}
       />
     )
   }
@@ -239,6 +240,7 @@ export function AccessoryDeviceList({
           widthMemory={rowListWidth}
           onOpenRemote={mayOpenRemote ? setRemote : undefined}
           renderFallback={renderFallback}
+          fallbackPending={connected && rowModels.isPending}
         />
       )}
       {addRow}
