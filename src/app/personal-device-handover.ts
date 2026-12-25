@@ -10,10 +10,20 @@
  * same person: its positions go when it ends (`settleNobody`).
  */
 import { log } from '../lib/logger.js'
+import { directReports } from '../personal-device/direct-hub.js'
 import { clearPersonalDeviceForSignOut } from '../personal-device/sign-out.js'
 
 /** The most a sign-out or a sign-in waits. Nothing old is sent or written from the call on, so going on is safe. */
 const CLEAR_WAIT_MS = 2_000
+
+/**
+ * The first step of leaving a hub, before the hub is told: a position report still on its way ends, and its answer is
+ * not heard. The positions stay on the phone until {@link forgetPersonalDevice}: a sign-out that does not come through
+ * leaves the person, and his trail, as they were.
+ */
+export function stopPositionReports(serverId: string): void {
+  directReports.stop(serverId)
+}
 
 /** Answers whether all of it is gone. Never throws, and never holds anybody up: what is left is deleted before the
  *  next read of this hub's settings. */

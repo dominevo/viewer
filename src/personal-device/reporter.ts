@@ -13,7 +13,7 @@ import { buildFixReport, buildReport, type RawReadings } from './build-report.js
 import { reportGate, type GateRefusal, type ReportTrigger } from './cadence.js'
 import { allowsDeletion, type EnvelopeRecord } from './envelope-proof.js'
 import { isCurrent, toPersonalFix, type PersonalFix } from './fix.js'
-import type { PersonalDeviceHubApi, ReportFailureReason, ReportInput } from './hub-calls.js'
+import type { ReportFailureReason, ReportInput, ReportPort } from './hub-calls.js'
 import type { PositionAccess } from './position-access.js'
 import type { PersonalDeviceSettings } from './settings.js'
 import { isSingledOut, nextBatch, type TrailBatch } from './trail.js'
@@ -52,8 +52,8 @@ export interface ReporterDeps {
   /** Read the sensors the settings ask for; the position only when `wantPosition`. */
   readonly collect: (settings: PersonalDeviceSettings, takenAt: number, wantPosition: boolean) => Promise<RawReadings>
   readonly positionAccess: (settings: PersonalDeviceSettings) => Promise<PositionAccess | null>
-  /** The connected hub, or null; a wake may have to wait for it. */
-  readonly hub: () => Promise<PersonalDeviceHubApi | null>
+  /** The way to the hub now, or null; the open app may have to wait for its connection. */
+  readonly hub: () => Promise<ReportPort | null>
   readonly trail: (deviceId: number) => TrailPort
   /** Register this phone again; the hub's id for it, or null when that failed. */
   readonly register: (settings: PersonalDeviceSettings) => Promise<number | null>

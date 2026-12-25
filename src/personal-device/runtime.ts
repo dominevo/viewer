@@ -10,21 +10,29 @@
  *    500 m minimum distance, deliveries may be batched up to 1 h. Never the continuous `DEFAULT` live updates.
  *
  * Every position is written to the trail on disk before anything else happens to it, and stays there until the hub
- * accepted a report that carried it (planning#1317): a wake that finds no hub connection waits a short while for one,
- * and what could not be sent goes with the next wake that can, or when the app is opened.
+ * accepted a report that carried it (planning#1317): what could not be sent goes with the next wake that can, or when
+ * the app is opened.
+ *
+ * With the app closed a report is a request of its own (`direct-report.ts`): the socket of the connection is closed in
+ * the background, and waiting for it is what used to end every such wake. The open app reports over its connection, and
+ * so does a hub known only by http. One loop runs them all, so the two never carry the same positions at one time.
  */
+import { AppState } from 'react-native'
 import { createPersonalDeviceIdentity } from '../notifications/registration/device-identity.js'
 import { createHubPushApi } from '../notifications/registration/hub-push-calls.js'
 import { defaultDeviceName } from '../device-cert/runtime.js'
 import { getBoundHubClient, getBoundHubServerId } from '../notifications/registration/runtime.js'
 import { isQueryDeadlineError, withQueryDeadline } from '../data/query-deadline.js'
+import { classifyPresence } from '../connection/background-suspend.js'
 import { log } from '../lib/logger.js'
 import { useServerScopeStore } from '../store/server-scope.js'
 import { isPaused, reportGate, spacingWaitMs, type ReportTrigger } from './cadence.js'
 import { countCrossing, countDropped, countFixes, countReport } from './delivery-log.js'
 import { toPersonalFix, type RawFix } from './fix.js'
 import { holdFixes, takeHeldFixes } from './held-fixes.js'
-import { createPersonalDeviceHubApi, REPORT_DEADLINE_MS, type HubPlace, type PersonalDeviceHubApi } from './hub-calls.js'
+import { directReports } from './direct-hub.js'
+import type { DirectHub } from './direct-report.js'
+import { createPersonalDeviceHubApi, REPORT_DEADLINE_MS, type HubPlace, type PersonalDeviceHubApi, type ReportPort } from './hub-calls.js'
 import { readLocationSnapshot } from './location-permission.js'
 import { planBackgroundDelivery, resolveBackgroundLocation } from './background-location.js'
 import { deliveredSince } from './delivery-owner.js'
@@ -72,8 +80,45 @@ function currentHubApi(): PersonalDeviceHubApi | null {
   return boundHubMatches(getBoundHubServerId(), usePersonalDeviceStore.getState().serverId) ? createPersonalDeviceHubApi(client) : null
 }
 
-/** The connected hub, waiting for it a while. */
-async function hubForReport(): Promise<PersonalDeviceHubApi | null> {
+/** The socket is closed only here: behind a notification shade or a call (`inactive`) the connection still works. */
+function appClosed(): boolean {
+  return classifyPresence(AppState.currentState ?? 'unknown') === 'background'
+}
+
+/** What the wake under way opened before its position was read, for the first report that follows. */
+let opened: { readonly serverId: string; readonly hub: DirectHub } | null = null
+
+function takeOpened(serverId: string): DirectHub | null {
+  const kept = opened
+  opened = null
+  return kept !== null && kept.serverId === serverId && kept.hub.usable() ? kept.hub : null
+}
+
+async function openDirect(serverId: string, startedAt: number): Promise<DirectHub | null> {
+  try {
+    return await directReports.open(serverId, startedAt)
+  } catch (error: unknown) {
+    log.warn('personal-device', 'the addresses of the hub could not be read', { error: errorText(error) })
+    return null
+  }
+}
+
+/** Starts looking for the hub at the moment of the wake. `false` = this report needs the connection. */
+async function openForWake(serverId: string, startedAt: number): Promise<boolean> {
+  if (!appClosed()) return false
+  const hub = takeOpened(serverId) ?? (await openDirect(serverId, startedAt))
+  if (hub === null) return false
+  opened = { serverId, hub }
+  return true
+}
+
+/** With the app closed a request of its own; else the connected hub, waiting for it a while. */
+async function hubForReport(serverId: string): Promise<ReportPort | null> {
+  if (appClosed()) {
+    // One that waited for the hub's spacing starts its seconds again: it runs only if the OS still lets it.
+    const direct = takeOpened(serverId) ?? (await openDirect(serverId, Date.now()))
+    if (direct !== null) return direct
+  }
   const now = currentHubApi()
   if (now !== null) return now
   const until = Date.now() + HUB_WAIT_MS
@@ -114,6 +159,10 @@ function settingsSince(serverId: string, epoch: number): PersonalDeviceSettings 
 
 /** Bounded like a report: a call that never answers would hold the loop, and every later position, until a restart. */
 async function registerAgain(serverId: string, settings: PersonalDeviceSettings): Promise<number | null> {
+  if (appClosed()) {
+    log.info('personal-device', 'registering again waits until the app is opened: the positions are kept')
+    return null
+  }
   const deps = boundHubMatches(getBoundHubServerId(), serverId) ? registrationDeps() : null
   if (deps === null) return null
   const name = settings.deviceName !== '' ? settings.deviceName : defaultDeviceName()
@@ -141,7 +190,7 @@ function reporterDepsFor(serverId: string, epoch: number): ReporterDeps {
     installationId: () => identity.installationId(),
     collect: collectReadings,
     positionAccess: async (settings) => positionAccessOf(settings, await readLocationSnapshot()),
-    hub: hubForReport,
+    hub: () => hubForReport(serverId),
     trail: (deviceId) => trailOn(serverId, deviceId),
     register: (settings) => registerAgain(serverId, settings),
     log: reporterLog,
@@ -257,9 +306,10 @@ export async function keepFixes(raw: readonly RawFix[]): Promise<boolean> {
 }
 
 /** Report for the hub of this wake, unless another one is connected: the positions then wait for their own hub. */
-async function reportForWake(trigger: 'location-update' | 'region'): Promise<ReportOutcome> {
+async function reportForWake(trigger: 'location-update' | 'region', startedAt: number): Promise<ReportOutcome> {
   const serverId = await hubOfWake()
   if (serverId === null) return { kind: 'gated', reason: 'no-device' }
+  if (await openForWake(serverId, startedAt)) return reportNow(trigger)
   const bound = getBoundHubServerId()
   if (getBoundHubClient() !== null && !boundHubMatches(bound, serverId)) {
     log.warn('personal-device', 'position not reported yet: the connected hub is not the one these settings belong to', { settingsHub: serverId, connectedHub: bound })
@@ -268,13 +318,14 @@ async function reportForWake(trigger: 'location-update' | 'region'): Promise<Rep
   return reportNow(trigger)
 }
 
-export async function sendTrail(): Promise<void> {
-  await reportForWake('location-update')
+export async function sendTrail(startedAt: number = Date.now()): Promise<void> {
+  await reportForWake('location-update', startedAt)
 }
 
 export async function handleBackgroundFix(fix: RawFix): Promise<void> {
+  const startedAt = Date.now()
   await keepFixes([fix])
-  await sendTrail()
+  await sendTrail(startedAt)
 }
 
 /**
@@ -282,6 +333,7 @@ export async function handleBackgroundFix(fix: RawFix): Promise<void> {
  * the position), so the crossing is logged here and a FRESH position is kept and sent: it proves the verdict.
  */
 export async function handleRegionEvent(crossing: 'enter' | 'exit', placeId: string | null): Promise<void> {
+  const startedAt = Date.now()
   log.info('personal-device', 'place crossed', { crossing, placeId })
   const serverId = await serverOfWake()
   if (serverId === null) return
@@ -293,10 +345,14 @@ export async function handleRegionEvent(crossing: 'enter' | 'exit', placeId: str
   }
   // Not known whether it is wanted: `keepFixes` holds its position until that can be read.
   if (settings === null) log.warn('personal-device', 'place crossed while the settings cannot be read: its position is held, not reported', { crossing })
-  else await countCrossing(serverId)
+  else {
+    await countCrossing(serverId)
+    // While the position is read, the hub is looked for.
+    if (settings.location && !isPaused(settings, startedAt)) await openForWake(serverId, startedAt)
+  }
   const fix = await readFix(true)
   if (fix !== null) await keepFixes([fix])
-  const outcome = await reportForWake('region')
+  const outcome = await reportForWake('region', startedAt)
   // A crossing that goes unreported is the one thing a place automation cannot recover from: say why.
   if (outcome.kind !== 'sent') log.info('personal-device', 'place crossing not reported', { crossing, placeId, outcome: outcome.kind, reason: 'reason' in outcome ? outcome.reason : undefined })
 }
