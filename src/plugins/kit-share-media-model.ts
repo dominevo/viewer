@@ -41,11 +41,11 @@ function extensionOf(name: string): string | null {
   return dot > 0 && dot < name.length - 1 ? name.slice(dot + 1).toLowerCase() : null
 }
 
-/** The mime the request names, else the one the name or URL's extension implies, else `image/jpeg` (a hub still is a JPEG). */
-export function mediaMimeType(url: string, fileName?: string, mimeType?: string): string {
+/** The mime the request names, else the one the name or URL's extension implies, else `fallback` (a hub still is a JPEG). */
+export function mediaMimeType(url: string, fileName?: string, mimeType?: string, fallback = 'image/jpeg'): string {
   if (mimeType !== undefined && mimeType !== '') return mimeType
   const ext = extensionOf(fileName ?? '') ?? extensionOf(lastSegment(url))
-  return (ext !== null ? MIME_BY_EXTENSION[ext] : undefined) ?? 'image/jpeg'
+  return (ext !== null ? MIME_BY_EXTENSION[ext] : undefined) ?? fallback
 }
 
 /** The name offered to the destination: the one given, else the URL's file name, always with an extension that matches the mime. */
