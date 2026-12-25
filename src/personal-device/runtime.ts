@@ -329,6 +329,27 @@ export async function handleBackgroundFix(fix: RawFix): Promise<void> {
 }
 
 /**
+ * How long a crossed place waits for its position. With the app closed the same few seconds must also carry the
+ * report, so it gets half of them.
+ */
+const CROSSING_FIX_MS = { open: 8_000, closed: 4_000 } as const
+
+let crossingRead: Promise<RawFix | null> | null = null
+
+/** One precise position for the places crossed together: leaving one and entering the next is one movement. */
+function crossingFix(): Promise<RawFix | null> {
+  crossingRead ??= readFix(true, { waitMs: appClosed() ? CROSSING_FIX_MS.closed : CROSSING_FIX_MS.open })
+    .catch((error: unknown) => {
+      log.warn('personal-device', 'the position at a place crossing could not be read', { error: errorText(error) })
+      return null
+    })
+    .finally(() => {
+      crossingRead = null
+    })
+  return crossingRead
+}
+
+/**
  * A place's circle was crossed. The report schema carries no enter/exit tag (the hub derives the place verdict from
  * the position), so the crossing is logged here and a FRESH position is kept and sent: it proves the verdict.
  */
@@ -350,8 +371,9 @@ export async function handleRegionEvent(crossing: 'enter' | 'exit', placeId: str
     // While the position is read, the hub is looked for.
     if (settings.location && !isPaused(settings, startedAt)) await openForWake(serverId, startedAt)
   }
-  const fix = await readFix(true)
+  const fix = await crossingFix()
   if (fix !== null) await keepFixes([fix])
+  else log.info('personal-device', 'place crossed without a fresh position', { crossing, placeId })
   const outcome = await reportForWake('region', startedAt)
   // A crossing that goes unreported is the one thing a place automation cannot recover from: say why.
   if (outcome.kind !== 'sent') log.info('personal-device', 'place crossing not reported', { crossing, placeId, outcome: outcome.kind, reason: 'reason' in outcome ? outcome.reason : undefined })

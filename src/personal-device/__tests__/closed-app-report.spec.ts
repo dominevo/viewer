@@ -349,3 +349,66 @@ describe('signing out while a request is under way', () => {
     expect([reports().length, world.socket.length]).toEqual([1, 0])
   })
 })
+
+describe('entering or leaving a place with the app closed', () => {
+  const crossings = (): unknown[] => world.lines.filter((line) => String(line[1]).startsWith('place crossed without')).map((line) => line[2])
+
+  it('one precise fix is asked for, and a point from before the crossing does not stand in for it', async () => {
+    const { keepFixes, handleRegionEvent } = await freshProcess()
+    await keepFixes([fix(START - 9 * MIN)])
+    world.position = fix(START)
+    const work = handleRegionEvent('exit', 'p1')
+    await pass(50)
+    await work
+    expect(world.fixAsks).toEqual([[true, { waitMs: 4 * SEC }]])
+    expect(sentTimes(0)).toEqual([START - 9 * MIN, START])
+  })
+
+  it('looking for the hub, renewing and reading the position share the 8 s', async () => {
+    world.keychain.set('v2.token.hub-a', jwt('secret-old', -MIN))
+    world.refresh = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 3 * SEC))
+      return new Response(JSON.stringify({ result: { data: { json: { token: NEXT, refreshToken: 'csr_2' } } } }))
+    }
+    world.fixTakes = 4 * SEC
+    world.position = fix(START)
+    const { handleRegionEvent } = await freshProcess()
+    const work = handleRegionEvent('enter', 'p1')
+    await pass(5 * SEC)
+    await work
+    expect(reports().map((request) => request.bearer)).toEqual([`Bearer ${NEXT}`])
+    expect(onDisk()).toEqual([])
+  })
+
+  it('two places crossed together share one fix', async () => {
+    world.fixTakes = SEC
+    world.position = fix(START)
+    const { handleRegionEvent } = await freshProcess()
+    const both = Promise.all([handleRegionEvent('exit', 'p1'), handleRegionEvent('enter', 'p2')])
+    await pass(MIN)
+    await both
+    expect(world.fixAsks).toHaveLength(1)
+    expect(onDisk()).toEqual([])
+  })
+
+  it('no fix in time: it is logged, and what the phone still holds is sent', async () => {
+    const { keepFixes, handleRegionEvent } = await freshProcess()
+    await keepFixes([fix(START - 9 * MIN)])
+    const work = handleRegionEvent('exit', 'p1')
+    await pass(50)
+    await work
+    expect(crossings()).toEqual([{ crossing: 'exit', placeId: 'p1' }])
+    expect(sentTimes(0)).toEqual([START - 9 * MIN])
+  })
+
+  it('the open app may wait 8 s for it', async () => {
+    phase = 'active'
+    world.socketAnswer = async () => ({ accepted: true })
+    world.position = fix(START)
+    const { handleRegionEvent } = await freshProcess()
+    const work = handleRegionEvent('enter', 'p1')
+    await pass(50)
+    await work
+    expect(world.fixAsks).toEqual([[true, { waitMs: 8 * SEC }]])
+  })
+})

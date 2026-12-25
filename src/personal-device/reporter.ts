@@ -75,12 +75,17 @@ function ready(deps: ReporterDeps, trigger: ReportTrigger): Ready | ReportOutcom
   return settings.deviceId === null ? { kind: 'gated', reason: 'no-device' } : { settings, deviceId: settings.deviceId }
 }
 
+/** How old a position may be to stand for where the phone is after a crossing. */
+const CROSSING_FIX_MAX_AGE_MS = 2 * 60_000
+
 /** Reads the sensors and writes a fresh position to disk BEFORE anything is sent. */
 async function readSensors(deps: ReporterDeps, trail: TrailPort, trigger: ReportTrigger, settings: PersonalDeviceSettings): Promise<RawReadings> {
   const takenAt = deps.now()
   const newest = (await trail.read()).fixes.at(-1)
   // The fix that woke the app is on disk already: where the phone is now needs no second reading.
-  const known = (trigger === 'location-update' || trigger === 'region') && newest !== undefined && isCurrent(newest, takenAt)
+  // A point from before the crossing says where the phone was, on the other side of the circle.
+  const recent = newest !== undefined && isCurrent(newest, takenAt)
+  const known = trigger === 'location-update' ? recent : trigger === 'region' && recent && takenAt - newest.fixAt <= CROSSING_FIX_MAX_AGE_MS
   const readings = await deps.collect(settings, takenAt, settings.location && trigger !== 'rest-of-trail' && !known)
   if (readings.location === null || readings.location === undefined) return readings
   const fresh = toPersonalFix(readings.location, deps.now())

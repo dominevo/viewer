@@ -24,6 +24,7 @@ const SENSOR_WAIT_MS = 2_000
 const FIX_WAIT_MS = 8_000
 /** A cached position this young may stand in for a fresh read while the app is in the background. */
 const LAST_KNOWN_MAX_AGE_MS = 2 * 60 * 1000
+const LAST_KNOWN_WAIT_MS = 500
 
 function soft<T>(what: string, run: () => Promise<T>): Promise<T | undefined> {
   return run().catch((error: unknown) => {
@@ -61,17 +62,27 @@ function fixFrom(position: { coords: { latitude: number; longitude: number; accu
   }
 }
 
-/** A fresh fix when asked (foreground, or a background wake that needs the position NOW), else a young cached one. */
-export async function readFix(foreground: boolean): Promise<RawFix | null> {
+/** A precise read, and how long it may take. */
+export interface PreciseRead {
+  readonly waitMs: number
+}
+
+/**
+ * A fresh fix when asked (foreground, or a background wake that needs the position NOW), else a young cached one with
+ * its own time. `precise` is for a crossed place: near its edge an ordinary reading can fall on the wrong side.
+ */
+export async function readFix(foreground: boolean, precise?: PreciseRead): Promise<RawFix | null> {
   const Location = loadLocation()
   if (Location === null) return null
   const permission = await Location.getForegroundPermissionsAsync()
   if (!permission.granted) return null
   if (foreground) {
-    const fresh = await withTimeout(Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }), FIX_WAIT_MS)
+    const fresh = await withTimeout(Location.getCurrentPositionAsync({ accuracy: precise === undefined ? Location.Accuracy.Balanced : Location.Accuracy.High }), precise?.waitMs ?? FIX_WAIT_MS)
     if (fresh !== undefined) return fixFrom(fresh)
   }
-  const cached = await Location.getLastKnownPositionAsync({ maxAge: LAST_KNOWN_MAX_AGE_MS })
+  const lastKnown = Location.getLastKnownPositionAsync({ maxAge: LAST_KNOWN_MAX_AGE_MS })
+  // A crossing has seconds in all: an answer that does not come must not hold its report up.
+  const cached = precise === undefined ? await lastKnown : ((await withTimeout(lastKnown, LAST_KNOWN_WAIT_MS)) ?? null)
   return cached === null ? null : fixFrom(cached)
 }
 
