@@ -31,6 +31,11 @@ const world = vi.hoisted(() => ({
   updates: false,
   regions: true,
   queue: [] as unknown[],
+  /** The upload iOS has; `uploader` = this binary can have one. */
+  uploader: false,
+  upload: null as { uploadId: string; hubId: string; state: 'queued' } | null,
+  cancel: (async () => undefined) as () => Promise<unknown>,
+  begin: (async () => undefined) as () => Promise<unknown>,
   start: (async () => undefined) as () => Promise<unknown>,
 }))
 
@@ -138,6 +143,25 @@ vi.mock('../native.js', () => ({
       if (world.hangDrain) await new Promise(() => undefined)
       return world.queue.splice(0)
     },
+    ...(world.uploader
+      ? {
+          backgroundUploadVersion: 1,
+          beginWork: async () => 1,
+          endWork: async () => undefined,
+          releaseWake: async () => undefined,
+          readUpload: async () => world.upload,
+          startUpload: async ({ uploadId, hubId }: { uploadId: string; hubId: string }) => {
+            await world.begin()
+            world.upload = { uploadId, hubId, state: 'queued' }
+            return true
+          },
+          cancelUpload: async (hubId: string) => {
+            await world.cancel()
+            if (world.upload?.hubId === hubId) world.upload = null
+          },
+          addListener: () => ({ remove: () => undefined }),
+        }
+      : {}),
   }),
 }))
 
@@ -196,6 +220,10 @@ beforeEach(() => {
   world.updates = false
   world.regions = true
   world.queue = [fix(START - 5)]
+  world.uploader = false
+  world.upload = null
+  world.cancel = async () => undefined
+  world.begin = async () => undefined
 })
 
 describe('clearPersonalDeviceForSignOut', () => {
@@ -801,5 +829,84 @@ describe('opening the app while a native call never answers', () => {
     await vi.advanceTimersByTimeAsync(21_000)
     expect(await cleared).toBe(false)
     expect(world.disk.get(MARK)).toContain('"delivery":true')
+  })
+})
+
+describe('an upload iOS still has (planning#1317)', () => {
+  const uploadOf = (hubId: string) => ({ uploadId: 'u1', hubId, state: 'queued' as const })
+  const request = { uploadId: 'u2', hubId: 'hub-a', url: 'https://hub.test', token: 't', body: '{}', seconds: 60 }
+  const upload = { state: 'outstanding', uploadId: 'u1', keys: ['k'] }
+  const trailOfA = { deviceId: 7, fixes: [{ latitude: 10, longitude: 20, fixAt: START - MIN }], limit: null, upload }
+  beforeEach(() => {
+    world.uploader = true
+    world.upload = uploadOf('hub-a')
+    world.disk.set(TRAIL_A, JSON.stringify(trailOfA))
+  })
+
+  it('goes with the person who signs out; that of another hub does not', async () => {
+    expect(await (await freshPhone()).signOut('hub-a')).toBe(true)
+    expect([world.upload, stored('hub-a')]).toEqual([null, []])
+    world.upload = uploadOf('hub-b')
+    await (await freshPhone()).signOut('hub-a')
+    expect(world.upload).toEqual(uploadOf('hub-b'))
+  })
+
+  it('could not be cancelled, or the app ended first: the next start does it before the hub is read', async () => {
+    world.cancel = () => new Promise(() => undefined)
+    void (await freshPhone()).signOut('hub-a')
+    await vi.advanceTimersByTimeAsync(10)
+    expect(world.disk.has(MARK)).toBe(true)
+    world.cancel = async () => undefined
+    expect(await (await freshPhone()).store.loadPersonalDeviceSettings('hub-a')).toEqual(DEFAULT_SETTINGS)
+    expect([world.upload, world.disk.has(MARK)]).toEqual([null, false])
+
+    world.upload = uploadOf('hub-a')
+    world.cancel = async () => Promise.reject(new Error('busy'))
+    expect(await (await freshPhone()).signOut('hub-a')).toBe(false)
+    world.cancel = async () => undefined
+    await (await freshPhone()).store.loadPersonalDeviceSettings('hub-a')
+    expect(world.upload).toBeNull()
+  })
+
+  it('one that is being started as the person signs out does not outlive it, and none begins after it', async () => {
+    world.upload = null
+    const { signOut } = await freshPhone()
+    const { trailUploads } = await import('../trail-upload.js')
+    let left = false
+    let begun: () => void = () => undefined
+    world.begin = () => new Promise<void>((resolve) => (begun = resolve))
+    const starting = trailUploads.start(request, () => !left)
+    await vi.advanceTimersByTimeAsync(10)
+    left = true
+    const cleared = signOut('hub-a')
+    const late = trailUploads.start(request, () => !left)
+    await vi.advanceTimersByTimeAsync(10)
+    begun()
+    expect([await starting, await cleared, await late, world.upload]).toEqual([true, true, false, null])
+  })
+
+  it('another hub takes the delivery over: it ends, and its positions stay for its own hub', async () => {
+    world.scope = 'hub-b'
+    const { runtime, store } = await freshPhone()
+    await store.loadPersonalDeviceSettings('hub-b')
+    await runtime.syncBackgroundDelivery()
+    expect(world.upload).toBeNull()
+    expect(JSON.parse(world.disk.get(TRAIL_A) ?? 'null')).toMatchObject({ fixes: trailOfA.fixes })
+  })
+
+  it('it cannot be cancelled then: the other hub starts all the same', async () => {
+    world.scope = 'hub-b'
+    world.cancel = async () => Promise.reject(new Error('busy'))
+    const { runtime, store } = await freshPhone()
+    await store.loadPersonalDeviceSettings('hub-b')
+    await runtime.syncBackgroundDelivery()
+    expect([world.monitoring, ownerOnDisk()]).toEqual([true, { serverId: 'hub-b', since: Date.now() }])
+  })
+
+  it('reporting is switched off: it ends with the positions', async () => {
+    world.disk.set(`${PREFIX}@hub-a`, JSON.stringify({ ...person, enabled: false }))
+    const { runtime } = await freshPhone()
+    await settle(runtime.onForeground('hub-a'))
+    expect([world.upload, world.disk.has(TRAIL_A)]).toEqual([null, false])
   })
 })

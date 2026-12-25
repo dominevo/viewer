@@ -557,6 +557,7 @@ async function forgetUnwantedTrail(): Promise<void> {
   const { serverId, settings, loaded } = usePersonalDeviceStore.getState()
   // Settings that could not be read are not "switched off".
   if (serverId === null || !loaded || (settings.enabled && settings.location)) return
+  await trailUploads.cancel(serverId).catch((error: unknown) => log.warn('personal-device', 'an upload could not be cancelled', { error: errorText(error) }))
   await forgetTrail(serverId).catch((error: unknown) => log.warn('personal-device', 'unsent positions could not be deleted', { error: errorText(error) }))
 }
 

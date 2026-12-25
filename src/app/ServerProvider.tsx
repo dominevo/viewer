@@ -454,7 +454,7 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
       // revoke is authorised by (and a retry holds aside).
       if (wasActive) await flushAccountEdits()
       if (target !== undefined) await revokePushForRemovedHub(targetId)
-      if (target !== undefined) stopPositionReports(targetId)
+      if (target !== undefined) await stopPositionReports(targetId)
       if (target !== undefined) await endSessionOnHub(store, target, false, LOGOUT_WAIT_MS)
       // A removed hub leaves no live credential behind: revoke if reachable, forget either way.
       if (target !== undefined) await forgetDeviceForServer(store, target)
@@ -486,7 +486,7 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
     discardPendingDeepLink()
     // The account copies go with the session: what is still unsent leaves now.
     await flushAccountEdits()
-    if (server !== null) stopPositionReports(server.id)
+    if (server !== null) await stopPositionReports(server.id)
     // The hub first: once the tokens are dropped here nothing can end it.
     const ended = server === null ? 'done' : await endSessionOnHub(store, server, everywhere, everywhere ? null : LOGOUT_WAIT_MS)
     if (everywhere && ended !== 'done') return ended
@@ -596,7 +596,7 @@ export function ServerProvider({ children, createClient = createQueryClient }: S
       const target = (await store.getServers()).find((s) => s.id === targetId)
       if (target === undefined) return 'done'
       const everywhere = options?.everywhere === true
-      stopPositionReports(targetId)
+      await stopPositionReports(targetId)
       const ended = await endSessionOnHub(store, target, everywhere, everywhere ? null : LOGOUT_WAIT_MS)
       // "Everywhere" signs out here only when the hub did, as for the active server.
       if (everywhere && ended !== 'done') return ended
