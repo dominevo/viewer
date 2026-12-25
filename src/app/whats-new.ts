@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.227',
+    date: '2026-12-25',
+    notes: {
+      en: [
+        'Apps: the bottom bar holds up to six entries, Settings included.',
+        'Apps: search forgives a typing slip and finds words written together.',
+        'In a browser, a link to a section of Media opens that section.',
+      ],
+      it: [
+        'App: la barra in basso ospita fino a sei voci, Impostazioni comprese.',
+        'App: la ricerca perdona un errore di battitura e trova le parole scritte unite.',
+        'Nel browser, un link a una sezione di Media apre quella sezione.',
+      ],
+    },
+  },
+  {
     version: '0.1.226',
     date: '2026-12-25',
     notes: {
