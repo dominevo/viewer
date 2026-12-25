@@ -37,6 +37,8 @@ final class ReviewCoordinator {
     panel.onSelectBox = { [weak self] id in self?.apply { $0.selecting(id) } }
     panel.onChoose = { [weak self] id in self?.apply { $0.choosing(id) } }
     panel.onMore = { [weak self] in self?.apply { $0.revealingMore() } }
+    panel.onLess = { [weak self] in self?.apply { $0.hidingMore() } }
+    panel.onBoxOff = { [weak self] off in self?.apply { $0.markingBoxOff(off) } }
     panel.onSend = { [weak self] in self?.send() }
   }
 

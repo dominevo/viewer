@@ -174,8 +174,20 @@ public struct WatchReview: Equatable {
 
   /// The object's answers as the screen lists them: right, nothing there, the other objects behind one button, an
   /// imprecise box, then anything this build does not know.
+  ///
+  /// With labels: the current one first (a tap on it confirms), the others in the hub's order with the other animals behind
+  /// one button, and an imprecise box while the hub still lists that answer.
   public var options: [Option] {
     guard let ids = box?.answers.map(\.id) else { return [] }
+    if let box, let current = box.currentLabel {
+      let others = box.firstLabels.compactMap { entry -> Option? in
+        switch entry {
+        case .label(let label): return label.isCurrent ? nil : .answer(label.id)
+        case .otherAnimals: return .other
+        }
+      }
+      return [.answer(current.id)] + others + ids.filter { $0 == ReviewAnswerID.boxOff }.map(Option.answer)
+    }
     let known = ["correct", "wrong", "box-off"]
     var options = ids.filter { $0 == "correct" }.map(Option.answer) + ids.filter { $0 == "wrong" }.map(Option.answer)
     if !objects.isEmpty { options.append(.other) }
@@ -183,8 +195,11 @@ public struct WatchReview: Equatable {
     return options + ids.filter { !known.contains($0) && !$0.hasPrefix(Self.objectPrefix) }.map(Option.answer)
   }
 
-  /// The answers that name another object.
-  public var objects: [String] { box?.answers.map(\.id).filter { $0.hasPrefix(Self.objectPrefix) } ?? [] }
+  /// The answers behind that button: those that name another object, or the other animals.
+  public var objects: [String] {
+    if let box, box.hasLabels { return box.otherAnimals.map(\.id) }
+    return box?.answers.map(\.id).filter { $0.hasPrefix(Self.objectPrefix) } ?? []
+  }
 
   /// The class an "it is something else" answer names.
   static func objectClass(of answerID: String) -> String? {

@@ -17,6 +17,15 @@ public struct ReviewRect: Equatable {
     point.x >= x && point.x <= x + width && point.y >= y && point.y <= y + height
   }
 
+  /// Whole inside this one; a hair over the edge is rounding.
+  func contains(_ other: ReviewRect) -> Bool {
+    other.x >= x - 0.001 && other.y >= y - 0.001 && other.x + other.width <= x + width + 0.001 && other.y + other.height <= y + height + 0.001
+  }
+
+  func overlaps(_ other: ReviewRect) -> Bool {
+    x < other.x + other.width && other.x < x + width && y < other.y + other.height && other.y < y + height
+  }
+
   func expanded(by amount: Double) -> ReviewRect {
     ReviewRect(x: x - amount, y: y - amount, width: width + 2 * amount, height: height + 2 * amount)
   }

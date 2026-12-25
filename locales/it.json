@@ -6315,7 +6315,19 @@
       "box": "{{name}}, {{score}} per cento",
       "boxPlain": "{{name}}",
       "boxAnswered": "{{name}}, risposto: {{answer}}",
-      "zone": "Zona {{name}}"
+      "zone": "Zona {{name}}",
+      "whatIsIt": "Che cos'è?",
+      "anotherAnimal": "Altro animale",
+      "allLabels": "Tutte le etichette",
+      "was": "era {{name}}",
+      "boxOff": "Il riquadro è impreciso",
+      "boxOffShort": "Riquadro impreciso",
+      "confirmOne": "Conferma 1 oggetto",
+      "confirmMany": "Conferma {{count}} oggetti",
+      "saveOne": "Salva 1 correzione",
+      "saveMany": "Salva {{count}} correzioni",
+      "saveOneConfirm": "Salva 1 correzione e conferma {{confirmed}}",
+      "saveManyConfirm": "Salva {{count}} correzioni e conferma {{confirmed}}"
     },
     "walkie": {
       "title": "Interfono",

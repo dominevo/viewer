@@ -74,7 +74,7 @@ final class ReviewCanvasView: UIView {
     for zone in state.review.zones { drawZone(zone, in: area) }
     drawPath(state, in: area)
     // Over the path, so a name it crosses stays readable.
-    for zone in state.review.zones { drawZoneName(zone, in: area) }
+    drawZoneNames(state, in: area)
     // The selected box last, so it is never hidden under another one.
     let others = state.review.boxes.filter { $0.id != state.selectedBoxID }
     for box in others + (state.selectedBox.map { [$0] } ?? []) {
@@ -91,7 +91,7 @@ final class ReviewCanvasView: UIView {
   private func drawPath(_ state: ReviewState, in area: ReviewRect) {
     guard let subject = state.review.subject, let context = UIGraphicsGetCurrentContext() else { return }
     ReviewPathDrawing.draw(
-      state.review.path, in: area, color: color(of: subject, state: state).resolvedColor(with: traitCollection).cgColor,
+      state.review, in: area, color: color(of: subject, state: state).resolvedColor(with: traitCollection).cgColor,
       width: subject.id == state.selectedBoxID ? Self.selectedPathWidth : Self.otherPathWidth, context: context)
   }
 
@@ -112,7 +112,13 @@ final class ReviewCanvasView: UIView {
     }
   }
 
-  private var zoneColor: UIColor { PaletteColors.role(.info).resolvedColor(with: traitCollection) }
+  /// A zone and its name lie on the picture and on a dark pill, whatever the appearance: the dark palette's colours.
+  private static let zoneColor = PaletteColors.fixed(Palette.dark.info)
+  private static let zoneFillOpacity: CGFloat = 0.12
+  /// The names grow with the text size up to here: larger, they would cover the picture that is judged.
+  private static let largestName: CGFloat = 18
+  private static let pillColor = PaletteColors.fixed(Palette.dark.background, alpha: 0.85)
+  private static let pillInset = CGSize(width: 9, height: 3)
 
   private func drawZone(_ zone: ReviewZone, in area: ReviewRect) {
     let points = zone.points.map { ReviewGeometry.viewPoint(of: $0, in: area) }
@@ -123,19 +129,39 @@ final class ReviewCanvasView: UIView {
     path.close()
     path.lineWidth = 1.5
     path.setLineDash(Self.zoneDash, count: Self.zoneDash.count, phase: 0)
-    zoneColor.setStroke()
+    Self.zoneColor.withAlphaComponent(Self.zoneFillOpacity).setFill()
+    path.fill()
+    Self.zoneColor.setStroke()
     path.stroke()
   }
 
-  /// At the zone's first corner.
-  private func drawZoneName(_ zone: ReviewZone, in area: ReviewRect) {
-    guard let name = zone.name, !name.isEmpty, let corner = zone.points.first else { return }
-    let first = ReviewGeometry.viewPoint(of: corner, in: area)
+  /// Each name on its pill, where `ReviewZoneNames` puts it. A name longer than the picture is cut with dots.
+  private func drawZoneNames(_ state: ReviewState, in area: ReviewRect) {
+    let named = state.review.zones.filter { $0.name?.isEmpty == false }
+    let paragraph = NSMutableParagraphStyle()
+    paragraph.alignment = .center
+    paragraph.lineBreakMode = .byTruncatingTail
     let attributes: [NSAttributedString.Key: Any] = [
-      .font: UIFontMetrics(forTextStyle: .caption2).scaledFont(for: .systemFont(ofSize: 11, weight: .semibold)),
-      .foregroundColor: zoneColor,
+      .font: UIFontMetrics(forTextStyle: .caption1).scaledFont(for: .systemFont(ofSize: 12, weight: .bold), maximumPointSize: Self.largestName),
+      .foregroundColor: Self.zoneColor, .paragraphStyle: paragraph,
     ]
-    (name as NSString).draw(at: CGPoint(x: first.x + 4, y: first.y + 3), withAttributes: attributes)
+    let names = named.map { zone -> ReviewZoneNames.Name in
+      let text = ((zone.name ?? "") as NSString).size(withAttributes: attributes)
+      return ReviewZoneNames.Name(
+        outline: zone.points.map { ReviewGeometry.viewPoint(of: $0, in: area) },
+        width: min(Double(ceil(text.width) + 2 * Self.pillInset.width), area.width), height: Double(ceil(text.height) + 2 * Self.pillInset.height))
+    }
+    let boxes = state.review.boxes.map { ReviewGeometry.viewRect(of: $0.bbox, in: area) }
+    for (zone, place) in zip(named, ReviewZoneNames.place(names, in: area, avoiding: boxes)) {
+      guard let place else { continue }
+      let frame = CGRect(place)
+      let pill = UIBezierPath(roundedRect: frame.insetBy(dx: 0.5, dy: 0.5), cornerRadius: frame.height / 2)
+      Self.pillColor.setFill()
+      pill.fill()
+      Self.zoneColor.setStroke()
+      pill.stroke()
+      ((zone.name ?? "") as NSString).draw(in: frame.insetBy(dx: Self.pillInset.width, dy: Self.pillInset.height), withAttributes: attributes)
+    }
   }
 
   // MARK: touch

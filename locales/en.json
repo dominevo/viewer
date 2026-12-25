@@ -6315,7 +6315,19 @@
       "box": "{{name}}, {{score}} percent",
       "boxPlain": "{{name}}",
       "boxAnswered": "{{name}}, answered: {{answer}}",
-      "zone": "Zone {{name}}"
+      "zone": "Zone {{name}}",
+      "whatIsIt": "What is it?",
+      "anotherAnimal": "Another animal",
+      "allLabels": "All labels",
+      "was": "was {{name}}",
+      "boxOff": "The box is imprecise",
+      "boxOffShort": "Imprecise box",
+      "confirmOne": "Confirm 1 object",
+      "confirmMany": "Confirm {{count}} objects",
+      "saveOne": "Save 1 correction",
+      "saveMany": "Save {{count}} corrections",
+      "saveOneConfirm": "Save 1 correction and confirm {{confirmed}}",
+      "saveManyConfirm": "Save {{count}} corrections and confirm {{confirmed}}"
     },
     "walkie": {
       "title": "Intercom",

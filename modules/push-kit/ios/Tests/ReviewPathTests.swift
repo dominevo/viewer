@@ -71,6 +71,36 @@ final class ReviewPathDecodeTests: XCTestCase {
   }
 }
 
+/// The path after the picture: the same reading as `path`, on its own field.
+final class ReviewPathAfterDecodeTests: XCTestCase {
+  private func decode(_ members: String) throws -> ReviewSet {
+    let json =
+      #"{"v":1,"frame":{"path":"\#(ReviewFixtures.path)/frame","width":10,"height":10},"subjectBoxId":"a","boxes":["#
+      + #"{"id":"a","class":"c","bbox":{"x":0,"y":0,"w":0.1,"h":0.1},"answers":[{"id":"x","text":"X"}]}]"# + members + "}"
+    return try XCTUnwrap(ReviewSetDecoder.decode(Data(json.utf8), reference: ReviewFixtures.path))
+  }
+
+  func testItIsReadBesideThePathAndAloneAndNeverMixedWithIt() throws {
+    let both = try decode(#","path":[[0.1,0.1],[0.2,0.2]],"pathAfter":[[0.2,0.2],[0.3,0.3]]"#)
+    XCTAssertEqual(both.path, [ReviewPoint(x: 0.1, y: 0.1), ReviewPoint(x: 0.2, y: 0.2)])
+    XCTAssertEqual(both.pathAfter, [ReviewPoint(x: 0.2, y: 0.2), ReviewPoint(x: 0.3, y: 0.3)])
+    let alone = try decode(#","pathAfter":[[0.05,0.05],[0.3,0.3]]"#)
+    XCTAssertEqual(alone.path, [])
+    XCTAssertEqual(alone.pathAfter.count, 2)
+    XCTAssertEqual(try decode(#","path":[[0.1,0.1],[0.2,0.2]]"#).pathAfter, [])
+    XCTAssertEqual(try decode(#","pathAfter":[[0.1,0.1]]"#).pathAfter, [])
+    XCTAssertEqual(alone.with(frame: both.frame).pathAfter, alone.pathAfter)
+  }
+
+  func testALongOneIsThinnedKeepingItsEnds() throws {
+    let points = (0..<500).map { "[\(Double($0) / 499),0.5]" }.joined(separator: ",")
+    let after = try decode(#","pathAfter":[\#(points)]"#).pathAfter
+    XCTAssertEqual(after.count, ReviewSetDecoder.maxPathPoints)
+    XCTAssertEqual(after.first?.x, 0)
+    XCTAssertEqual(after.last?.x, 1)
+  }
+}
+
 /// The drawing both surfaces use, read back as pixels.
 final class ReviewPathDrawingTests: XCTestCase {
   private struct Pixel: Equatable {
@@ -83,7 +113,7 @@ final class ReviewPathDrawingTests: XCTestCase {
   private let line = CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)
 
   /// `path` over a plain `ground`, read with the origin at the top left like the views draw.
-  private func render(_ path: [ReviewPoint], in frame: ReviewRect, ground: CGFloat) throws -> (Double, Double) -> Pixel {
+  private func render(_ path: [ReviewPoint], after: [ReviewPoint] = [], in frame: ReviewRect, ground: CGFloat) throws -> (Double, Double) -> Pixel {
     let context = try XCTUnwrap(
       CGContext(
         data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4, space: XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)),
@@ -92,7 +122,9 @@ final class ReviewPathDrawingTests: XCTestCase {
     context.fill(CGRect(x: 0, y: 0, width: side, height: side))
     context.translateBy(x: 0, y: CGFloat(side))
     context.scaleBy(x: 1, y: -1)
-    ReviewPathDrawing.draw(path, in: frame, color: line, width: 4, context: context)
+    let set = ReviewSet(
+      deviceID: nil, frame: ReviewFrame(path: "", width: 1, height: 1), subjectBoxID: nil, boxes: [], zones: [], path: path, pathAfter: after)
+    ReviewPathDrawing.draw(set, in: frame, color: line, width: 4, context: context)
     let bytes = Data(bytes: try XCTUnwrap(context.data), count: side * side * 4)
     let side = side
     return { x, y in
@@ -141,13 +173,25 @@ final class ReviewPathDrawingTests: XCTestCase {
     XCTAssertTrue(casings.allSatisfy { $0.red >= 118 }, "one casing under dot and line, never two on top of each other")
   }
 
+  func testThePartAfterThePictureIsDashedAndHasNoDot() throws {
+    let whole = ReviewRect(x: 0, y: 0, width: 100, height: 100)
+    let after = [ReviewPoint(x: 0.1, y: 0.5), ReviewPoint(x: 0.9, y: 0.5)]
+    let pixel = try render([], after: after, in: whole, ground: 1)
+    let line = (12...88).map { pixel(Double($0), 50) }
+    XCTAssertTrue(line.contains(red), "the line's own colour")
+    XCTAssertTrue(line.contains(white), "with holes")
+    XCTAssertEqual(pixel(10, 44), white, "no dot at its start")
+    let solid = try render(after, in: whole, ground: 1)
+    XCTAssertTrue((12...88).allSatisfy { solid(Double($0), 50) == red })
+  }
+
   /// Neither view is compiled here: that each one draws the path, over the zones and under the zone names and the
   /// boxes, is read off its source. The watch draws no names.
   func testBothSurfacesDrawThePathAboveTheZonesAndBelowTheBoxes() throws {
     let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
     for (file, body, steps) in [
-      ("ContentExtension/ReviewCanvasView.swift", "func draw(_ rect: CGRect)", ["drawZone(zone", "drawPath(state", "drawZoneName(zone", "drawBox(box", "state.review.path, in: area"]),
-      ("Watch/WatchReviewView.swift", "struct ReviewCropView", ["in review.zones", "ReviewPathDrawing.draw(", "review.path, in: frame", "in review.boxes", "of: box.bbox, in: frame"]),
+      ("ContentExtension/ReviewCanvasView.swift", "func draw(_ rect: CGRect)", ["drawZone(zone", "drawPath(state", "drawZoneNames(state", "drawBox(box", "state.review, in: area"]),
+      ("Watch/WatchReviewView.swift", "struct ReviewCropView", ["in review.zones", "ReviewPathDrawing.draw(", "review, in: frame", "in review.boxes", "of: box.bbox, in: frame"]),
     ] {
       let source = try String(contentsOf: root.appendingPathComponent(file), encoding: .utf8)
       var rest = source[try XCTUnwrap(source.range(of: body), file).upperBound...]

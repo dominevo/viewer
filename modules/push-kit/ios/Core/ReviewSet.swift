@@ -42,9 +42,12 @@ public struct ReviewAnswerOption: Equatable {
 public struct ReviewAnswered: Equatable {
   public let answerID: String
   public let text: String?
-  public init(answerID: String, text: String? = nil) {
+  /// The box was called imprecise beside the answer.
+  public let boxOff: Bool
+  public init(answerID: String, text: String? = nil, boxOff: Bool = false) {
     self.answerID = answerID
     self.text = text
+    self.boxOff = boxOff
   }
 }
 
@@ -56,11 +59,13 @@ public struct ReviewBox: Equatable {
   public let score: Double?
   public let bbox: ReviewBBox
   public let answers: [ReviewAnswerOption]
+  /// Empty from an older hub.
+  public let labels: [ReviewLabel]
   public let answered: ReviewAnswered?
 
   public init(
     id: String, className: String, label: String? = nil, score: Double? = nil, bbox: ReviewBBox,
-    answers: [ReviewAnswerOption], answered: ReviewAnswered? = nil
+    answers: [ReviewAnswerOption], labels: [ReviewLabel] = [], answered: ReviewAnswered? = nil
   ) {
     self.id = id
     self.className = className
@@ -68,11 +73,12 @@ public struct ReviewBox: Equatable {
     self.score = score
     self.bbox = bbox
     self.answers = answers
+    self.labels = labels
     self.answered = answered
   }
 
   /// The wording of an answer of this box, when the box lists it.
-  public func text(ofAnswer answerID: String) -> String? { answers.first { $0.id == answerID }?.text }
+  public func text(ofAnswer answerID: String) -> String? { answers.first { $0.id == answerID }?.text ?? label(id: answerID)?.text }
 }
 
 public struct ReviewZone: Equatable {
@@ -116,9 +122,13 @@ public struct ReviewSet: Equatable {
   /// Where the subject came from, oldest point first, the last one at its box. Empty when the hub sent none, else at least
   /// two points.
   public let path: [ReviewPoint]
+  /// Where the subject went after the picture, up to the sending. It goes on from the end of `path`, or from the subject's
+  /// box without one. Empty when the hub sent none, else at least two points.
+  public let pathAfter: [ReviewPoint]
 
   public init(
-    deviceID: Int?, frame: ReviewFrame, subjectBoxID: String?, boxes: [ReviewBox], zones: [ReviewZone], path: [ReviewPoint] = []
+    deviceID: Int?, frame: ReviewFrame, subjectBoxID: String?, boxes: [ReviewBox], zones: [ReviewZone], path: [ReviewPoint] = [],
+    pathAfter: [ReviewPoint] = []
   ) {
     self.deviceID = deviceID
     self.frame = frame
@@ -126,12 +136,13 @@ public struct ReviewSet: Equatable {
     self.boxes = boxes
     self.zones = zones
     self.path = path
+    self.pathAfter = pathAfter
   }
 
-  /// The same set over a frame whose size is the picture's own. Boxes, zones and path are fractions of the picture, so they
+  /// The same set over a frame whose size is the picture's own. Boxes, zones and paths are fractions of the picture, so they
   /// stay where the hub put them whatever size the hub declared.
   public func with(frame: ReviewFrame) -> ReviewSet {
-    ReviewSet(deviceID: deviceID, frame: frame, subjectBoxID: subjectBoxID, boxes: boxes, zones: zones, path: path)
+    ReviewSet(deviceID: deviceID, frame: frame, subjectBoxID: subjectBoxID, boxes: boxes, zones: zones, path: path, pathAfter: pathAfter)
   }
 
   public func box(id: String) -> ReviewBox? { boxes.first { $0.id == id } }
@@ -163,7 +174,7 @@ public enum ReviewSetDecoder {
     let subject = (root["subjectBoxId"] as? String).flatMap { id in boxes.contains { $0.id == id } ? id : nil }
     return ReviewSet(
       deviceID: number(root["deviceId"]).flatMap { Int(exactly: $0) }, frame: frame, subjectBoxID: subject,
-      boxes: Array(boxes), zones: Array(zones), path: path(root["path"]))
+      boxes: Array(boxes), zones: Array(zones), path: path(root["path"]), pathAfter: path(root["pathAfter"]))
   }
 
   /// A JSON number, never a boolean (NSNumber bridges both).
@@ -205,10 +216,11 @@ public enum ReviewSetDecoder {
     let unique = answers.filter { seen.insert($0.id).inserted }.prefix(maxAnswersPerBox)
     let settled = answered(object["answered"])
     // A box with nothing to tap and nothing already answered is no box: the review would hide the buttons for nothing.
-    guard !unique.isEmpty || settled != nil else { return nil }
+    let labels = labels(object["labels"])
+    guard !unique.isEmpty || !labels.isEmpty || settled != nil else { return nil }
     return ReviewBox(
       id: id, className: className, label: text(object["label"]), score: number(object["score"]).map(clamp), bbox: bbox,
-      answers: Array(unique), answered: settled)
+      answers: Array(unique), labels: labels, answered: settled)
   }
 
   private static func bbox(_ raw: Any?) -> ReviewBBox? {
@@ -229,9 +241,26 @@ public enum ReviewSetDecoder {
     return ReviewAnswerOption(id: id, text: words, more: (object["more"] as? Bool) ?? false)
   }
 
+  /// The labels of a box, or none: without exactly one current label called `correct` nothing could be preselected, so the
+  /// box shows its answers. A bad entry is dropped alone.
+  private static func labels(_ raw: Any?) -> [ReviewLabel] {
+    var seen = Set<String>()
+    let labels = ((raw as? [Any]) ?? []).compactMap(label).filter { seen.insert($0.id).inserted }.prefix(maxAnswersPerBox)
+    let current = labels.filter(\.isCurrent)
+    guard current.count == 1, current.first?.id == ReviewAnswerID.correct else { return [] }
+    return Array(labels)
+  }
+
+  private static func label(_ raw: Any) -> ReviewLabel? {
+    guard let object = raw as? [String: Any], let id = identifier(object["id"]), let words = text(object["text"]) else { return nil }
+    return ReviewLabel(
+      id: id, className: text(object["class"]) ?? "", text: words, isCurrent: (object["current"] as? Bool) ?? false,
+      isOtherAnimal: object["group"] as? String == "animal")
+  }
+
   private static func answered(_ raw: Any?) -> ReviewAnswered? {
     guard let object = raw as? [String: Any], let id = identifier(object["answerId"]) else { return nil }
-    return ReviewAnswered(answerID: id, text: text(object["text"]))
+    return ReviewAnswered(answerID: id, text: text(object["text"]), boxOff: (object["boxOff"] as? Bool) ?? false)
   }
 
   private static func point(_ raw: Any) -> ReviewPoint? {

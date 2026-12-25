@@ -189,6 +189,7 @@ final class ReviewCellsTests: XCTestCase {
 
 final class ReviewPanelLayoutTests: XCTestCase {
   private let width = 361.0
+  private let held = ReviewPanelLayout.reservedHeight(rowHeight: 64, tapHeight: 44, headingHeight: 16, tileHeight: 60)
 
   /// The device grid's own frames for as many cells: the review panel must sit exactly there.
   private func grid(_ count: Int) -> [ReviewRect] {
@@ -243,7 +244,7 @@ final class ReviewPanelLayoutTests: XCTestCase {
     for count in [1, 2] {
       let placed = ReviewPanelLayout.place(
         [.cells(heights: Array(repeating: 40, count: count), minimum: 64), .chips([chip]), .line(height: 44)], width: width)
-      for block in placed.frames + [grid(2), [ReviewPanelLayout.reservedFrame(width: width, rowHeight: 64, tapHeight: 44)]] {
+      for block in placed.frames + [grid(2), [ReviewPanelLayout.reservedFrame(width: width, height: held)]] {
         XCTAssertEqual(block.first?.x, PanelMargins.side)
         XCTAssertEqual(block.last.map { $0.x + $0.width } ?? 0, width - PanelMargins.side, accuracy: 0.001)
       }
@@ -273,18 +274,17 @@ final class ReviewPanelLayoutTests: XCTestCase {
     }
     let review = ReviewPanelLayout.place([.cells(heights: [40, 40], minimum: 64), .line(height: 44)], width: width)
     XCTAssertEqual(room(review.height, review.frames[1][0]), PanelMargins.side, accuracy: 0.001)
-    let held = ReviewPanelLayout.reservedFrame(width: width, rowHeight: 64, tapHeight: 44)
-    XCTAssertEqual(room(ReviewPanelLayout.reservedHeight(rowHeight: 64, tapHeight: 44), held), PanelMargins.side, accuracy: 0.001)
+    XCTAssertEqual(room(held, ReviewPanelLayout.reservedFrame(width: width, height: held)), PanelMargins.side, accuracy: 0.001)
   }
 
   func testTheSpaceHeldWhileLoadingIsThatOfAUsualPanel() {
     let usual = ReviewPanelLayout.place(
       [
-        .cells(heights: [40, 40], minimum: 64),
-        .chips(Array(repeating: ReviewPanelLayout.Size(width: 150, height: 44), count: 4)), .line(height: 44),
+        .cells(heights: [40, 40], minimum: 64), .heading(height: 16), .tiles(heights: Array(repeating: 60, count: 8), minimum: 60, columns: 4),
+        .line(height: 44), .line(height: 44),
       ], width: width)
-    XCTAssertEqual(ReviewPanelLayout.reservedHeight(rowHeight: 64, tapHeight: 44), usual.height)
-    let block = ReviewPanelLayout.reservedFrame(width: width, rowHeight: 64, tapHeight: 44)
+    XCTAssertEqual(held, usual.height)
+    let block = ReviewPanelLayout.reservedFrame(width: width, height: held)
     XCTAssertEqual(block.x, grid(2)[0].x)
     XCTAssertEqual(block.y, grid(2)[0].y)
     XCTAssertEqual(block.x + block.width, grid(2)[1].x + grid(2)[1].width, accuracy: 0.001)

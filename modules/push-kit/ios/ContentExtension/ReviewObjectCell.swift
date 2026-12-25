@@ -1,9 +1,17 @@
 import UIKit
 
 /// One object of the review, drawn as a cell of the device grid (`GridCellStyle`): what it was taken for and how surely,
-/// and under it the answer chosen for it or how sending it ended. The selected one has the primary border.
+/// and under it the answer chosen for it or how sending it ended. One with labels wears its label's icon. The selected one
+/// has the primary border.
 final class ReviewObjectCell: UIControl {
+  private static let iconSide: CGFloat = 22
+  private static let iconGap: CGFloat = 10
+  private static let stackedGap: CGFloat = 4
+
   private let cell: ReviewCell
+  /// The icon over the text instead of beside it (`needsStacking`), the same for every cell of a panel.
+  var isStacked = false { didSet { setNeedsLayout() } }
+  private let icon = UIImageView()
   private let titleLabel = UILabel()
   private let detailLabel = UILabel()
 
@@ -17,6 +25,9 @@ final class ReviewObjectCell: UIControl {
     detailLabel.font = GridCellStyle.lineFont
     detailLabel.text = cell.detail?.text
     detailLabel.isHidden = cell.detail == nil
+    icon.image = cell.icon.flatMap { CatalogIconImage.image(for: $0, side: Self.iconSide) }
+    icon.isHidden = cell.icon == nil
+    addSubview(icon)
     for label in [titleLabel, detailLabel] {
       label.adjustsFontForContentSizeCategory = true
       label.numberOfLines = 0
@@ -41,9 +52,11 @@ final class ReviewObjectCell: UIControl {
 
   private func refreshColors() {
     titleLabel.textColor = PaletteColors.foreground
+    icon.tintColor = PaletteColors.foreground
     switch cell.detail?.tone {
     case .refused?: detailLabel.textColor = PaletteColors.role(.danger)
     case .chosen?: detailLabel.textColor = PaletteColors.foreground
+    case .corrected?: detailLabel.textColor = PaletteColors.accentInk
     case .settled?, nil: detailLabel.textColor = PaletteColors.foregroundMuted
     }
     backgroundColor = PaletteColors.surface.resolvedColor(with: traitCollection)
@@ -58,10 +71,27 @@ final class ReviewObjectCell: UIControl {
   }
 
   /// The two lines whole at `width`, with the grid cell's air around them.
-  func requiredHeight(width: CGFloat) -> CGFloat { ceil(textHeights(width: width).total + 2 * GridCellStyle.verticalInset) }
+  func requiredHeight(width: CGFloat) -> CGFloat {
+    let text = textHeights(width: width).total
+    let content = icon.isHidden ? text : isStacked ? Self.iconSide + Self.stackedGap + text : max(text, Self.iconSide)
+    return ceil(content + 2 * GridCellStyle.verticalInset)
+  }
+
+  /// With large text a word can be wider than the room the icon leaves beside it, and would be cut in two.
+  func needsStacking(width: CGFloat) -> Bool {
+    guard !icon.isHidden else { return false }
+    let room = width - GridCellStyle.leadingInset - Self.iconSide - Self.iconGap - GridCellStyle.trailingInset
+    let widest = [titleLabel, detailLabel].flatMap { label in
+      (label.text ?? "").split(separator: " ").map { ceil((String($0) as NSString).size(withAttributes: [.font: label.font as Any]).width) }
+    }
+    return widest.contains { $0 > room }
+  }
+
+  /// Where the text starts: after an icon beside it.
+  private var textLeft: CGFloat { GridCellStyle.leadingInset + (icon.isHidden || isStacked ? 0 : Self.iconSide + Self.iconGap) }
 
   private func textHeights(width: CGFloat) -> (title: CGFloat, detail: CGFloat, total: CGFloat) {
-    let room = CGSize(width: max(1, width - GridCellStyle.leadingInset - GridCellStyle.trailingInset), height: .greatestFiniteMagnitude)
+    let room = CGSize(width: max(1, width - textLeft - GridCellStyle.trailingInset), height: .greatestFiniteMagnitude)
     let title = ceil(titleLabel.sizeThatFits(room).height)
     guard !detailLabel.isHidden else { return (title, 0, title) }
     let detail = ceil(detailLabel.sizeThatFits(room).height)
@@ -71,10 +101,13 @@ final class ReviewObjectCell: UIControl {
   override func layoutSubviews() {
     super.layoutSubviews()
     let heights = textHeights(width: bounds.width)
-    let width = max(0, bounds.width - GridCellStyle.leadingInset - GridCellStyle.trailingInset)
-    let top = (bounds.height - heights.total) / 2
-    titleLabel.frame = CGRect(x: GridCellStyle.leadingInset, y: top, width: width, height: heights.title)
+    let width = max(0, bounds.width - textLeft - GridCellStyle.trailingInset)
+    let over = isStacked && !icon.isHidden ? Self.iconSide + Self.stackedGap : 0
+    let top = (bounds.height - heights.total - over) / 2 + over
+    icon.frame = CGRect(
+      x: GridCellStyle.leadingInset, y: over > 0 ? top - over : (bounds.height - Self.iconSide) / 2, width: Self.iconSide, height: Self.iconSide)
+    titleLabel.frame = CGRect(x: textLeft, y: top, width: width, height: heights.title)
     detailLabel.frame = CGRect(
-      x: GridCellStyle.leadingInset, y: top + heights.title + GridCellStyle.lineSpacing, width: width, height: heights.detail)
+      x: textLeft, y: top + heights.title + GridCellStyle.lineSpacing, width: width, height: heights.detail)
   }
 }

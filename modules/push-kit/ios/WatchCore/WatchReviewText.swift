@@ -34,9 +34,9 @@ public enum WatchReviewText {
     own("position", preferredLanguages, ["index": String(index), "count": String(count)])
   }
 
-  /// An answer as its button and the done line say it.
+  /// An answer as its button says it: a label in its own word.
   public static func answer(_ id: String, of box: ReviewBox, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
-    known(id, preferredLanguages) ?? box.text(ofAnswer: id) ?? ReviewText.text(.already, preferredLanguages: preferredLanguages)
+    box.label(id: id)?.text ?? known(id, preferredLanguages) ?? box.text(ofAnswer: id) ?? ReviewText.text(.already, preferredLanguages: preferredLanguages)
   }
 
   private static func known(_ id: String, _ languages: [String]) -> String? {
@@ -48,16 +48,31 @@ public enum WatchReviewText {
     }
   }
 
+  /// The catalog icon of a label's button; nil without labels.
+  public static func icon(of option: WatchReview.Option, box: ReviewBox) -> String? {
+    switch option {
+    case .answer(let id): return box.label(id: id)?.icon
+    case .other: return box.hasLabels ? ReviewLabelIcon.otherAnimal : nil
+    }
+  }
+
+  /// The words over the list behind "Something else" or "Another animal".
+  public static func objectsTitle(of box: ReviewBox?, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    box?.hasLabels == true
+      ? ReviewText.text(.anotherAnimal, preferredLanguages: preferredLanguages) : text(.whichObject, preferredLanguages: preferredLanguages)
+  }
+
   /// The object an "it is something else" answer names, for the list of objects.
-  public static func object(_ answerID: String, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
-    WatchReview.objectClass(of: answerID).map { ReviewText.className($0, preferredLanguages: preferredLanguages) } ?? answerID
+  public static func object(_ answerID: String, of box: ReviewBox? = nil, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    box?.label(id: answerID)?.text
+      ?? WatchReview.objectClass(of: answerID).map { ReviewText.className($0, preferredLanguages: preferredLanguages) } ?? answerID
   }
 
   public static func title(of option: WatchReview.Option, box: ReviewBox, preferredLanguages: [String] = Locale.preferredLanguages)
     -> String
   {
     switch option {
-    case .other: return ReviewText.text(.more, preferredLanguages: preferredLanguages)
+    case .other: return ReviewText.text(box.hasLabels ? .anotherAnimal : .more, preferredLanguages: preferredLanguages)
     case .answer(let id): return answer(id, of: box, preferredLanguages: preferredLanguages)
     }
   }
@@ -70,9 +85,19 @@ public enum WatchReviewText {
   public static func doneLine(_ review: WatchReview, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
     guard let box = review.box else { return "" }
     let name = name(of: box, preferredLanguages: preferredLanguages)
-    guard let standing = review.state?.answered(box.id), let words = known(standing.answerID, preferredLanguages) ?? standing.text
+    guard let standing = review.state?.answered(box.id), let words = words(standing, of: box, preferredLanguages)
     else { return name }
     return own("chosen", preferredLanguages, ["name": name, "answer": words])
+  }
+
+  /// "Correct", "It is: Deer": the short words, with the label's own word where the answer names one. An answer that says two
+  /// things keeps the hub's text.
+  private static func words(_ standing: ReviewAnswered, of box: ReviewBox, _ languages: [String]) -> String? {
+    if standing.boxOff, let text = standing.text { return text }
+    if let label = box.label(id: standing.answerID), WatchReview.objectClass(of: label.id) != nil {
+      return own("itIs", languages, ["name": label.text])
+    }
+    return known(standing.answerID, languages) ?? standing.text
   }
 
   public static func next(_ box: ReviewBox, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
