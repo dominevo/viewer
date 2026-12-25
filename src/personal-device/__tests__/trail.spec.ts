@@ -78,13 +78,13 @@ describe('the trail', () => {
   })
 
   it('belongs to one registration', () => {
-    expect(trailOf(addFixes(own, [at(1)]), 8)).toEqual({ deviceId: 8, fixes: [], limit: null })
+    expect(trailOf(addFixes(own, [at(1)]), 8)).toEqual({ deviceId: 8, fixes: [], limit: null, upload: null })
   })
 
   it('reads back what it wrote, and drops what is not a fix', () => {
-    const trail: Trail = { deviceId: 7, fixes: [{ ...at(1), accuracy: 5 }, at(2)], limit: 4 }
+    const trail: Trail = { deviceId: 7, fixes: [{ ...at(1), accuracy: 5 }, at(2)], limit: 4, upload: { state: 'outstanding', uploadId: 'u1', keys: ['1/10/20'] } }
     expect(parseTrail(JSON.parse(JSON.stringify(trail)))).toEqual(trail)
-    expect(parseTrail({ deviceId: 7, fixes: [at(1), null, { latitude: 95, longitude: 1, fixAt: 2 }], limit: 0 })).toEqual({ deviceId: 7, fixes: [at(1)], limit: null })
+    expect(parseTrail({ deviceId: 7, fixes: [at(1), null, { latitude: 95, longitude: 1, fixAt: 2 }], limit: 0 })).toEqual({ deviceId: 7, fixes: [at(1)], limit: null, upload: null })
     expect(parseTrail('x')).toEqual(EMPTY_TRAIL)
   })
 })
