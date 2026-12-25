@@ -348,6 +348,7 @@ final class NotificationService: UNNotificationServiceExtension {
     // And the content reference: the area is drawn by the content extension, from the file of the prefetch or from the hub.
     if let reference = ContentHandOver.userInfoValue(for: payload) {
       content.userInfo[PushKitUserInfo.contentPath] = reference
+      content.userInfo[PushKitUserInfo.bodyRepeatsContent] = ContentHandOver.bodyRepeats(in: payload)
       log.info("content reference handed over")
     } else if payload.contentIsMalformed {
       log.warning("content reference refused: not a content/<dlv> path")

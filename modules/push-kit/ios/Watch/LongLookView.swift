@@ -91,7 +91,8 @@ struct NotificationBody: View {
       }
       let text = WatchContent.text(
         whole: model.fullText, asBefore: showsFullText ? model.fullText : model.bodyText, phase: content.phase,
-        offersRest: showsFullText, opened: textOpened)
+        offersRest: showsFullText, opened: textOpened,
+        repeats: model.bodyRepeats)
       WatchBodyText(text: text, muted: WatchPalette.muted) { textOpened = true }
       sceneBanner
       if !model.tiles.tiles.isEmpty, model.scene != .noLongerAvailable {

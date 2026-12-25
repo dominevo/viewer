@@ -98,6 +98,22 @@ final class WatchContentTests: XCTestCase {
     }
   }
 
+  /// planning#1607: a text that only says the drawn content again is not shown over it, and is there without it.
+  func testATextThatRepeatsTheContentIsNotShownOverIt() throws {
+    let shown = NotificationContentLoad.Phase.shown(try content("alarm-armed"))
+    func text(_ phase: NotificationContentLoad.Phase, page: Bool) -> WatchContent.BodyText {
+      WatchContent.text(whole: "one\ntwo", asBefore: "one\ntwo", phase: phase, offersRest: page, repeats: true)
+    }
+    for page in [true, false] {
+      XCTAssertEqual(text(shown, page: page), WatchContent.BodyText(text: "", isSummary: true))
+      for phase in [.none, .loading, .refused(.gone), .refused(.askOnPhone)] as [NotificationContentLoad.Phase] {
+        XCTAssertEqual(text(phase, page: page), WatchContent.BodyText(text: "one\ntwo"), "\(phase)")
+      }
+    }
+    XCTAssertTrue(try source("Watch/LongLookView.swift").contains("repeats: model.bodyRepeats"))
+    XCTAssertTrue(try source("Watch/LongLookModel.swift").contains("bodyRepeats = ContentHandOver.bodyRepeats(fromUserInfo: snapshot.userInfo)"))
+  }
+
   func testOneLongParagraphIsShownWholeOverAContent() throws {
     let phase = NotificationContentLoad.Phase.shown(try content("alarm-armed"))
     let paragraph = String(repeating: "Water the plants on the balcony. ", count: 12).trimmingCharacters(in: .whitespaces)

@@ -50,6 +50,42 @@ final class ContentWiringTests: XCTestCase {
     XCTAssertEqual(full.inheritingHubAccess(from: trimmed).contentPath, path, "what this payload carries wins, or stays")
   }
 
+  // MARK: a text that only says the content again (planning#1607)
+
+  func testTheMarkOfATextThatRepeatsTheContentTravelsWithTheReference() throws {
+    let marked = try parse(["content": path, "rep": 1])
+    XCTAssertTrue(marked.bodyRepeatsContent)
+    XCTAssertTrue(ContentHandOver.bodyRepeats(in: marked))
+    XCTAssertTrue(ContentHandOver.bodyRepeats(fromUserInfo: [PushKitUserInfo.contentPath: path, PushKitUserInfo.bodyRepeatsContent: true]))
+  }
+
+  func testATextIsNeverLeftOutWithoutTheMarkOrWithoutAContent() throws {
+    XCTAssertFalse(ContentHandOver.bodyRepeats(in: try parse(["content": path])), "the sender's own words")
+    for other in [0, 2, "1", [1]] as [Any] {
+      XCTAssertFalse(ContentHandOver.bodyRepeats(in: try parse(["content": path, "rep": other])), "\(other)")
+    }
+    XCTAssertFalse(ContentHandOver.bodyRepeats(in: try parse(["rep": 1])), "nothing is drawn")
+    XCTAssertFalse(ContentHandOver.bodyRepeats(in: try parse(["content": "content/7", "rep": 1])))
+    XCTAssertFalse(ContentHandOver.bodyRepeats(fromUserInfo: [PushKitUserInfo.contentPath: path]))
+    XCTAssertFalse(ContentHandOver.bodyRepeats(fromUserInfo: [PushKitUserInfo.bodyRepeatsContent: true]))
+  }
+
+  /// The mark speaks of the content it came with: one payload's mark is never read onto the content of the other.
+  func testTheMarkComesFromThePayloadThatSuppliesTheContent() throws {
+    let trimmed = try parse(["more": "push/delivery/\(ref)"])
+    let marked = try parse(["content": path, "rep": 1])
+    let plain = try parse(["content": path])
+    XCTAssertTrue(trimmed.inheritingHubAccess(from: marked).bodyRepeatsContent)
+    XCTAssertFalse(plain.inheritingHubAccess(from: marked).bodyRepeatsContent)
+    XCTAssertTrue(marked.inheritingHubAccess(from: plain).bodyRepeatsContent)
+  }
+
+  func testTheTextIsLeftOutOnlyWhileTheAreaIsDrawn() {
+    XCTAssertTrue(ContentHandOver.leavesBodyOut(repeats: true, areaHeight: 120))
+    XCTAssertFalse(ContentHandOver.leavesBodyOut(repeats: true, areaHeight: 0), "cleared, refused, or another panel is up")
+    XCTAssertFalse(ContentHandOver.leavesBodyOut(repeats: false, areaHeight: 120))
+  }
+
   func testTheReviewAndContentReferencesAreIndependent() throws {
     let both = try parse(["content": path, "review": "review/\(ref)"])
     XCTAssertEqual(both.contentPath, path)
@@ -105,6 +141,22 @@ final class ContentWiringTests: XCTestCase {
     let prune = try XCTUnwrap(code.range(of: "prefetcher.prune(protected: Set(items.map(MediaCache.fileName(for:)) + [keptContent]"))
     let read = try XCTUnwrap(code.range(of: "contentRead?.start("))
     XCTAssertLessThan(prune.lowerBound, read.lowerBound)
+  }
+
+  /// The text goes and comes back where the height is set, from the height the area really has and before the header is
+  /// measured: one change of size, never two.
+  func testTheTextIsLeftOutInTheSameMeasureAsTheArea() throws {
+    let service = try code("ServiceExtension/NotificationService.swift")
+    XCTAssertTrue(service.contains("content.userInfo[PushKitUserInfo.bodyRepeatsContent] = ContentHandOver.bodyRepeats(in: payload)"))
+    let code = try code("ContentExtension/NotificationViewController.swift")
+    XCTAssertTrue(code.contains("bodyRepeats = ContentHandOver.bodyRepeats(fromUserInfo: content.userInfo)"))
+    let area = try XCTUnwrap(code.range(of: "let areaHeight = "))
+    let text = try XCTUnwrap(code.range(of: "header.leaveBodyOut(ContentHandOver.leavesBodyOut(repeats: bodyRepeats, areaHeight: Double(areaHeight)))"))
+    let measured = try XCTUnwrap(code.range(of: "fitted(header)"))
+    XCTAssertLessThan(area.lowerBound, text.lowerBound)
+    XCTAssertLessThan(text.lowerBound, measured.lowerBound)
+    let header = try self.code("ContentExtension/Header.swift")
+    XCTAssertTrue(header.contains("bodyLabel.text = ([bodyIsOut ? \"\" : body] + notes)"), "a line of ours stays when the text goes")
   }
 
   /// The rules are `KeptControls` and `MediaCache.keep`: neither file writes the folder in another way.

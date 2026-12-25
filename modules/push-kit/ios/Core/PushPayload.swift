@@ -80,6 +80,9 @@ public struct PushPayload: Equatable {
   public let reviewValue: String?
   /// The sealed `content` value as sent (`content/<dlv>`), unchecked: `contentPath` is the validated reading.
   public let contentValue: String?
+  /// The hub made the text out of the content it names (`rep: 1`): the opened notification draws the content and leaves the
+  /// text out (`ContentHandOver`). False for the sender's own words, and for a hub that does not say.
+  public let bodyRepeatsContent: Bool
 
   /// `decrypt` receives the sealed string and returns the plaintext JSON bytes.
   /// A payload with a sealed part that cannot be opened throws: the caller
@@ -134,7 +137,7 @@ public struct PushPayload: Equatable {
       ttlSeconds: positive(sensitive["ttl"]), eventKind: string(sensitive, "kind"), asleep: sensitive["asleep"] as? Bool,
       deviceId: deviceId(sensitive["deviceId"]), openIcon: OpenAppButton.icon(inPayload: sensitive["open"]),
       openDestination: OpenAppButton.destination(inPayload: sensitive["open"]), reviewValue: string(sensitive, "review"),
-      contentValue: string(sensitive, "content"))
+      contentValue: string(sensitive, "content"), bodyRepeatsContent: (sensitive["rep"] as? NSNumber) == 1)
   }
 
   /// A whole number above zero, else nil: a string, a boolean, a fraction or 0 and below is "no device".
@@ -244,7 +247,8 @@ extension PushPayload {
       ttlSeconds: ttlSeconds ?? other.ttlSeconds, eventKind: eventKind ?? other.eventKind, asleep: asleep ?? other.asleep,
       deviceId: deviceId ?? other.deviceId, openIcon: openIcon ?? other.openIcon,
       openDestination: openDestination ?? other.openDestination, reviewValue: reviewValue ?? other.reviewValue,
-      contentValue: contentValue ?? other.contentValue)
+      contentValue: contentValue ?? other.contentValue,
+      bodyRepeatsContent: contentValue == nil ? other.bodyRepeatsContent : bodyRepeatsContent)
   }
 
   /// nil means "deliver as a plain notification": the sender asked to skip the

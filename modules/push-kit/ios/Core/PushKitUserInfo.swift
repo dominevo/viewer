@@ -18,6 +18,8 @@ public enum PushKitUserInfo {
   public static let reviewPath = "pushKitReviewPath"
   /// The hub path (`content/<dlv>`) of the sealed `content` reference: the area the app describes, read by the content extension.
   public static let contentPath = "pushKitContentPath"
+  /// `Bool`: the text only says that content again (`ContentHandOver.bodyRepeats`).
+  public static let bodyRepeatsContent = "pushKitBodyRepeatsContent"
   /// `[[String: String]]`, the ordered media of the push: `{"kind": "IMAGE|GIF|VIDEO|AUDIO", "path": "artifact:<id>"}` (see
   /// `MediaHandOver`). The first still is also the notification attachment.
   public static let media = "pushKitMedia"

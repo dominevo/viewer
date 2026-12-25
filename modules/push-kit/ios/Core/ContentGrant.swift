@@ -17,4 +17,17 @@ public enum ContentHandOver {
   public static func path(fromUserInfo userInfo: [AnyHashable: Any]) -> String? {
     (userInfo[PushKitUserInfo.contentPath] as? String).flatMap { NotificationContentClient.segments(of: $0) != nil ? $0 : nil }
   }
+
+  // MARK: a text that only says the content again (planning#1607)
+
+  /// True when the hub made the text out of a content this push can really name.
+  public static func bodyRepeats(in payload: PushPayload) -> Bool { payload.bodyRepeatsContent && payload.contentPath != nil }
+
+  public static func bodyRepeats(fromUserInfo userInfo: [AnyHashable: Any]) -> Bool {
+    (userInfo[PushKitUserInfo.bodyRepeatsContent] as? Bool) == true && path(fromUserInfo: userInfo) != nil
+  }
+
+  /// The opened notification leaves such a text out only while the area is on screen. A content that is still being read,
+  /// that failed or that was cleared has no height, and the text is there.
+  public static func leavesBodyOut(repeats: Bool, areaHeight: Double) -> Bool { repeats && areaHeight > 0 }
 }

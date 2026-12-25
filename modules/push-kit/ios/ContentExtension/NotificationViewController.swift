@@ -59,6 +59,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private var listedWithout: Set<String> = []
   /// `content/<dlv>`: the reference the area is read with, when the push carries one.
   private var contentPath: String?
+  /// The text only says the content again: it is left out while the area is drawn.
+  private var bodyRepeats = false
   private var reviewCanvasHeight: NSLayoutConstraint?
   private var reviewPanelHeight: NSLayoutConstraint?
   /// `review/<dlv>`: the reference the review set is read with, when the push carries one.
@@ -283,6 +285,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     let areaState = panel.part(contentSlot.isShowing ? .loaded(Double(contentSlot.height(forWidth: width))) : .hidden, of: .general)
     let areaHeight = CGFloat(ContentSizing.height(of: areaState, waited: waited) ?? 0)
     contentSlot.isHidden = areaHeight <= 0
+    // Before the header is measured below, so the text leaves and the area comes in one change of height.
+    header.leaveBodyOut(ContentHandOver.leavesBodyOut(repeats: bodyRepeats, areaHeight: Double(areaHeight)))
     // Measured once per width and text size (the host keeps it); the coordinator logs the first and any change of the flag.
     if areaHeight > 0 { contentRead?.drawn(clipped: contentSlot.isClipped) }
     if contentHeight?.constant != areaHeight { contentHeight?.constant = areaHeight }
@@ -540,6 +544,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     reviewPath = ReviewHandOver.path(fromUserInfo: content.userInfo)
     reviewPicture = nil
     contentPath = ContentHandOver.path(fromUserInfo: content.userInfo)
+    bodyRepeats = ContentHandOver.bodyRepeats(fromUserInfo: content.userInfo)
     contentRead?.replaced()
     contentSlot.clear()
     resetAsk()

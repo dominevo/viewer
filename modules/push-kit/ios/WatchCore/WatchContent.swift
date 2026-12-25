@@ -49,11 +49,14 @@ public enum WatchContent {
 
   /// Until a content is drawn, what the view shows without one (`asBefore`), so a read that ends in nothing moves nothing.
   /// Over a drawn content, the first line that says something, whole: the tree need not repeat the text, so a page that
-  /// `offersRest` can open it. The long look does not; its "Open notification" leads to that page.
+  /// `offersRest` can open it. The long look does not; its "Open notification" leads to that page. A text that only
+  /// `repeats` the content is not shown over it at all.
   public static func text(
-    whole: String, asBefore: String, phase: NotificationContentLoad.Phase, offersRest: Bool, opened: Bool = false
+    whole: String, asBefore: String, phase: NotificationContentLoad.Phase, offersRest: Bool, opened: Bool = false,
+    repeats: Bool = false
   ) -> BodyText {
     guard case .shown = phase else { return BodyText(text: asBefore) }
+    guard !repeats else { return BodyText(text: "", isSummary: true) }
     let lines = whole.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     guard let first = lines.first else { return BodyText(text: "", isSummary: true) }
     guard offersRest, lines.count > 1 else { return BodyText(text: first, isSummary: true) }

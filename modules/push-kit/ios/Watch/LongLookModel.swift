@@ -44,6 +44,8 @@ final class LongLookModel: ObservableObject {
   @Published private(set) var bodyText = ""
   /// The notification's own text, whatever the media: the page shows it, the long look only when it has no media.
   private(set) var fullText = ""
+  /// That text only says the content again: it is not shown over the drawn content.
+  private(set) var bodyRepeats = false
   /// The area the notification's own app describes, when the push carries one; its pages live as long as this model.
   let content = WatchContentLoader()
   /// False on the page, which draws no linked-device rows and so asks the hub for none.
@@ -128,6 +130,7 @@ final class LongLookModel: ObservableObject {
     detail = [snapshot.subtitle, age].filter { !$0.isEmpty }.joined(separator: " · ")
     bodyText = model.tiles.isEmpty ? snapshot.body : ""
     fullText = snapshot.body
+    bodyRepeats = ContentHandOver.bodyRepeats(fromUserInfo: snapshot.userInfo)
     content.start(userInfo: snapshot.userInfo, hub: hub)
     // The camera is the sealed device id (vetoed only by a device list that says it is not one), else the answer of
     // the live grant's exchange; with neither the Live tile is dropped rather than left dead.

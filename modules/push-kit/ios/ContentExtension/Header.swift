@@ -20,6 +20,11 @@ final class HeaderView: UIStackView {
   private static let openSide: CGFloat = 40
   private static let openGlyph: CGFloat = 19
 
+  /// The notification's text, the lines of our own under it, and whether the text is left out for the area that says it.
+  private var body = ""
+  private var notes: [String] = []
+  private var bodyIsOut = false
+
   /// A tap on the text, or on the round button, opens the app, like a tap on the collapsed notification.
   var onTap: (() -> Void)?
 
@@ -120,14 +125,28 @@ final class HeaderView: UIStackView {
     titleLabel.text = title
     subtitleLabel.text = subtitle
     subtitleLabel.isHidden = subtitle.isEmpty
-    bodyLabel.text = body
-    bodyLabel.isHidden = body.isEmpty
+    self.body = body
+    notes = []
+    bodyIsOut = false
+    drawBody()
+  }
+
+  /// True while the content area on screen says what the text says: only the text goes, never a line of `appendToBody`.
+  func leaveBodyOut(_ out: Bool) {
+    guard out != bodyIsOut else { return }
+    bodyIsOut = out
+    drawBody()
   }
 
   /// A line under the text, when the media pane has nowhere to say it.
   func appendToBody(_ text: String) {
-    bodyLabel.text = [bodyLabel.text, text].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
-    bodyLabel.isHidden = false
+    notes.append(text)
+    drawBody()
+  }
+
+  private func drawBody() {
+    bodyLabel.text = ([bodyIsOut ? "" : body] + notes).filter { !$0.isEmpty }.joined(separator: "\n")
+    bodyLabel.isHidden = bodyLabel.text?.isEmpty != false
   }
 
   @objc private func tapped() { onTap?() }
