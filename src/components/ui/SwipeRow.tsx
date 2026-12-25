@@ -38,7 +38,16 @@ const BACK_EDGE = 24
 const isDev = (): boolean => typeof __DEV__ !== 'undefined' && __DEV__
 
 /** The one open row of the app: opening another closes it. */
-const openRow: { close: (() => void) | null } = { close: null }
+interface OpenRow {
+  /** Identity only: the row's own offset. */
+  readonly owner: object
+  readonly close: () => void
+}
+const openRow: { current: OpenRow | null } = { current: null }
+
+function releaseOpenRow(owner: object): void {
+  if (openRow.current?.owner === owner) openRow.current = null
+}
 
 export function SwipeRow({ actions, enabled = true, children, testID }: SwipeRowProps): React.JSX.Element {
   const { t } = useTranslation()
@@ -55,7 +64,7 @@ export function SwipeRow({ actions, enabled = true, children, testID }: SwipeRow
 
   const close = useCallback((): void => {
     setOpen(false)
-    if (openRow.close === close) openRow.close = null
+    releaseOpenRow(offset)
     if (reduced) {
       offset.set(0)
       setRevealed(false)
@@ -69,8 +78,8 @@ export function SwipeRow({ actions, enabled = true, children, testID }: SwipeRow
   }, [offset, reduced])
 
   const settleOpen = useCallback((): void => {
-    if (openRow.close !== null && openRow.close !== close) openRow.close()
-    openRow.close = close
+    if (openRow.current !== null && openRow.current.owner !== offset) openRow.current.close()
+    openRow.current = { owner: offset, close }
     setOpen(true)
     hapticTap()
     offset.set(timingTo(-width, MOTION.sheet.ms, reduced))
@@ -79,12 +88,7 @@ export function SwipeRow({ actions, enabled = true, children, testID }: SwipeRow
   useEffect(() => {
     if (!active) close()
   }, [active, close])
-  useEffect(
-    () => () => {
-      if (openRow.close === close) openRow.close = null
-    },
-    [close],
-  )
+  useEffect(() => () => releaseOpenRow(offset), [offset])
 
   const pan = useMemo(() => {
     const gesture = Gesture.Pan().enabled(active).runOnJS(true).failOffsetY([-GIVE_UP, GIVE_UP]).hitSlop({ left: -BACK_EDGE })
