@@ -126,7 +126,8 @@ export const AccessoryEditRow = memo(function AccessoryEditRow({
           onOpen(row)
         }}
         accessibilityRole="button"
-        accessibilityLabel={t('v2.accessoryPanel.customise', vars)}
+        // The button's label replaces its text for a screen reader, so it says the state and the badges too.
+        accessibilityLabel={[t('v2.accessoryPanel.customise', vars), ...said.map((part) => part.text)].join(', ')}
         testID={`device-edit-open-${id}`}
         style={styles.opener}
       >

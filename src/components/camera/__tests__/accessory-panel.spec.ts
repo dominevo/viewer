@@ -208,7 +208,7 @@ describe('customisations apply to both origins, and hide is local', () => {
     expect(hubCalls().filter((c) => c.kind === 'mutate')).toEqual([])
     // Still there for the operator to bring back.
     fireEvent.click(await findByLabelText('Customise the devices'))
-    await findByLabelText('Customise Patio siren')
+    await findByLabelText(/^Customise Patio siren/)
   })
 })
 

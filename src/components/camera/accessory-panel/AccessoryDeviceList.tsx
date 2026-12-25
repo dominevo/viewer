@@ -32,6 +32,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { useRouter } from 'expo-router'
+import type { HeroRowModel } from '@dominevo/types'
 
 import { useTheme } from '../../../theme/theme-provider.js'
 import { SPACING } from '../../../theme/tokens.js'
@@ -44,10 +45,12 @@ import { rowDensity, type RowDensity } from '../../../device-levels/row-layout.j
 import type { RemoteTarget } from '../../../device-levels/row-types.js'
 import type { OwnChoices } from '../../../device-levels/stand-in.js'
 import { useLevelData } from '../../../device-levels/use-level-data.js'
+import { rowControls } from '../../../hero/HeroRowBody.js'
 import { rowModelFor } from '../../../hero/hero-view.js'
 import { useAccessoryPanel } from '../../../accessories/use-accessory-panel.js'
 import type { AccessoryPanelRow } from '../../../accessories/accessory-panel-rows.js'
 import type { AccessoryCustomisation } from '../../../accessories/accessory-prefs.js'
+import { pickAccessoryControl } from '../accessory-controls/control-registry.js'
 import { useTimelineScale } from '../theater/TimelineScaleProvider.js'
 import { RemoteSheet } from '../remote/RemoteSheet.js'
 import { AccessoryEditRow } from './AccessoryEditRow.js'
@@ -69,6 +72,11 @@ const NOTHING_CHOSEN: AccessoryCustomisation = {}
 /** The own choices of a document, by device. */
 export function choicesIn(byId: Readonly<Record<number, AccessoryCustomisation>>): OwnChoices {
   return new Map(Object.entries(byId).flatMap(([id, own]) => (own.choice === undefined ? [] : [[Number(id), own.choice] as const])))
+}
+
+/** The present row (a device without the hub's design) has a command: its model's, or the one its features give it. */
+function hasPresentCommand(row: AccessoryPanelRow, model: HeroRowModel | null): boolean {
+  return pickAccessoryControl(row.device).kind !== 'none' || (model !== null && rowControls(model).length > 0)
 }
 
 export function AccessoryDeviceList({
@@ -178,6 +186,8 @@ export function AccessoryDeviceList({
           data={levels}
           density={sheet.density}
           renderFallback={renderFallback}
+          canActuate={canActuate}
+          presentCommands={hasPresentCommand(opened, rowModelFor(rowModels.data?.byId, opened.device.id))}
           actions={actions}
           onClose={() => setSheet(null)}
         />

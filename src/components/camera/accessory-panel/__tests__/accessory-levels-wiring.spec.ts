@@ -116,7 +116,7 @@ describe('the Devices panel in view mode', () => {
     await measureRowLists(ROW_LIST_PHONE)
     await screen.findByTestId('device-row-900')
     act(() => flip.toggle())
-    await screen.findByLabelText('Customise Faretto')
+    await screen.findByLabelText(/^Customise Faretto/)
     expect(screen.queryByTestId('device-row-list')).toBeNull()
     act(() => flip.toggle())
     // jsdom delivers no layout: the row is there only because the host remembered the width, and it is the same Row.

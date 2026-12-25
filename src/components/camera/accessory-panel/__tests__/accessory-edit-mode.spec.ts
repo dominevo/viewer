@@ -195,10 +195,26 @@ describe('the row in edit mode is the row of view mode', () => {
   })
 })
 
+describe('what a screen reader says of the tap target', () => {
+  const label = (id: number): string | null => screen.getByTestId(`device-edit-open-${id}`).getAttribute('aria-label')
+  it('is the state, with Offline, Hidden and Added here', async () => {
+    seed({ added: [PLUG] })
+    mount({ linked: [LAMP] })
+    await waitFor(() => expect(label(LAMP)).toBe('Customise Kitchen, On'))
+    expect(label(PLUG)).toBe('Customise Room 2, Off, Added here')
+    fireEvent.click(screen.getByLabelText('Hide Kitchen'))
+    await waitFor(() => expect(label(LAMP)).toBe('Customise Kitchen, On, Hidden'))
+  })
+  it('says Offline for a device the hub does not reach', async () => {
+    mount({ offline: [LAMP] })
+    await waitFor(() => expect(label(LAMP)).toBe('Customise Kitchen, Offline'))
+  })
+})
+
 describe('a state that is not known is never drawn as off', () => {
   it('claims nothing while the hub has not answered', async () => {
     mount({ levels: { designsHang: true } })
-    await screen.findByLabelText('Customise Kitchen')
+    await screen.findByLabelText(/^Customise Kitchen/)
     expect(stateText(LAMP).trim()).toBe('')
   })
 
@@ -322,7 +338,7 @@ describe('no device command in edit mode', () => {
     fireEvent.click(await screen.findByTestId(open))
     await waitFor(() => expect(screen.getByTestId(`device-row-state-${BLIND}`).textContent).toContain('again'))
     toggle()
-    await screen.findByLabelText('Customise Room 3')
+    await screen.findByLabelText(/^Customise Room 3/)
     expect(stateText(BLIND)).not.toContain('again')
     toggle()
     fireEvent.click(await screen.findByTestId(open))
@@ -334,7 +350,7 @@ describe('no device command in edit mode', () => {
 describe('the commands of the list', () => {
   it('moves a row, and stops at both ends', async () => {
     mount({})
-    await screen.findByLabelText('Customise Kitchen')
+    await screen.findByLabelText(/^Customise Kitchen/)
     expect(screen.getByLabelText('Move Kitchen up').getAttribute('aria-disabled')).toBe('true')
     expect(screen.getByLabelText('Move Room 2 down').getAttribute('aria-disabled')).toBe('true')
     fireEvent.click(screen.getByLabelText('Move Kitchen down'))
@@ -364,7 +380,7 @@ describe('the commands of the list', () => {
 
   it('opens the device\'s sheet from the row, and the icon choice from there', async () => {
     mount({})
-    fireEvent.click(await screen.findByLabelText('Customise Kitchen'))
+    fireEvent.click(await screen.findByLabelText(/^Customise Kitchen/))
     fireEvent.click(await screen.findByTestId('device-sheet-icon'))
     await screen.findByText('Icon for Kitchen')
   })
@@ -373,7 +389,7 @@ describe('the commands of the list', () => {
 describe('the marks that say what can be tapped', () => {
   it('the icon, the name and the add card are dashed', async () => {
     mount({})
-    await screen.findByLabelText('Customise Kitchen')
+    await screen.findByLabelText(/^Customise Kitchen/)
     for (const id of [`device-edit-tile-mark-${LAMP}`, `device-edit-name-mark-${LAMP}`, 'device-edit-add']) {
       const style = getComputedStyle(screen.getByTestId(id))
       expect(style.borderTopStyle, id).toBe('dashed')
@@ -383,7 +399,7 @@ describe('the marks that say what can be tapped', () => {
 
   it('the marks of the icon and the name are drawn in the accent ink', async () => {
     mount({})
-    await screen.findByLabelText('Customise Kitchen')
+    await screen.findByLabelText(/^Customise Kitchen/)
     const inks = [accentInk('light'), accentInk('dark')].map(rgb)
     for (const id of [`device-edit-tile-mark-${LAMP}`, `device-edit-name-mark-${LAMP}`]) {
       expect(inks, id).toContain(getComputedStyle(screen.getByTestId(id)).borderTopColor)
@@ -392,7 +408,7 @@ describe('the marks that say what can be tapped', () => {
 
   it('one tap target covers the icon, the name and the state', async () => {
     mount({})
-    const target = await screen.findByLabelText('Customise Kitchen')
+    const target = await screen.findByLabelText(/^Customise Kitchen/)
     for (const id of ['tile', 'name', 'state']) expect(target.contains(screen.getByTestId(`device-edit-${id}-${LAMP}`)), id).toBe(true)
     expect(target.contains(screen.getByLabelText('Hide Kitchen'))).toBe(false)
   })

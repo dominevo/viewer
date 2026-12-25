@@ -153,6 +153,11 @@ export interface SheetModalProps {
   readonly dialogLabel?: string
   /** Back gesture, Esc on the web, and (unless overridden) a backdrop tap. */
   readonly onClose: () => void
+  /**
+   * The back gesture and Esc, for a sheet of more than one page: they go back a page there. Defaults to `onClose`; a
+   * backdrop tap and a drag down still close the sheet.
+   */
+  readonly onBack?: () => void
   /** The card. */
   readonly children: React.ReactNode
   /** The card's own style — background, padding, radii, height cap. */
@@ -189,6 +194,7 @@ function isTextEntry(el: Element | null): boolean {
 export function SheetModal({
   visible,
   onClose,
+  onBack,
   children,
   sheetStyle,
   scrimColor = DEFAULT_SCRIM,
@@ -412,7 +418,7 @@ export function SheetModal({
       animationType={sheetAnimation(presentation)}
       transparent
       supportedOrientations={MODAL_ORIENTATIONS}
-      onRequestClose={onClose}
+      onRequestClose={onBack ?? onClose}
     >
       {/* A Modal is a separate native window outside the app's gesture root…
           and the window a confirm / notice / prompt raised while this sheet is

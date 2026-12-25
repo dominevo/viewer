@@ -79,7 +79,7 @@ function storedName(): string | undefined {
 
 /** Opens the device's sheet and makes its Name row a field. */
 async function openName(label: string): Promise<void> {
-  fireEvent.click(await screen.findByLabelText(`Customise ${label}`))
+  fireEvent.click(await screen.findByLabelText(new RegExp(`^Customise ${label}`)))
   fireEvent.click(await screen.findByTestId('device-sheet-name'))
 }
 

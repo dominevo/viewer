@@ -53,6 +53,10 @@ export interface AccessoryDeviceSheetProps {
   readonly data: LevelData
   readonly density: RowDensity
   readonly renderFallback: (item: LevelListItem) => React.ReactNode
+  /** This person may command devices; one who only watches is offered no controls. */
+  readonly canActuate: boolean
+  /** The present row (no hub design) has a command. */
+  readonly presentCommands: boolean
   readonly actions: Pick<AccessoryPanelActions, 'rename' | 'setIcon' | 'setValue' | 'setControls'>
   readonly onClose: () => void
 }
@@ -60,11 +64,16 @@ export interface AccessoryDeviceSheetProps {
 type Page = 'device' | 'value' | 'controls'
 
 /** What the drawn row can hold. A present row (no hub design) draws its own controls whatever is chosen. */
-function roomOf(data: LevelData, deviceId: number, density: RowDensity): RowRoom {
+function roomOf(data: LevelData, deviceId: number, density: RowDensity, presentCommands: boolean, own: AccessoryCustomisation, canActuate: boolean): RowRoom {
   const drawn = data.rowOf(deviceId)
-  if (data.stateOf(deviceId) !== 'ready' || drawn === null) return { fixedControls: true, stepper: false }
-  const { actions } = resolveRow(drawn.spec, drawn.data)
-  return { fixedControls: drawn.data.tile.kind === 'media', stepper: density === 'regular' || compactHoldsStepper(actions) }
+  const ready = data.stateOf(deviceId) === 'ready' && drawn !== null
+  const view = ready ? resolveRow(drawn.spec, drawn.data) : null
+  const has = view === null ? presentCommands : view.actions.length > 0 || view.stepper !== null
+  return {
+    fixedControls: view === null || view.fromUnits,
+    stepper: view !== null && (density === 'regular' || compactHoldsStepper(view.actions)),
+    commands: canActuate && (has || own.noControls === true),
+  }
 }
 
 export function AccessoryDeviceSheet({
@@ -74,6 +83,8 @@ export function AccessoryDeviceSheet({
   data,
   density,
   renderFallback,
+  canActuate,
+  presentCommands,
   actions,
   onClose,
 }: AccessoryDeviceSheetProps): React.JSX.Element {
@@ -87,7 +98,7 @@ export function AccessoryDeviceSheet({
   const options = choice.kind === 'offered' ? choice.options : null
   const mine: OwnChoice = { choice: own.choice, noControls: own.noControls === true }
   const state = data.stateOf(id)
-  const room = roomOf(data, id, density)
+  const room = roomOf(data, id, density, presentCommands, own, canActuate)
   // Only the hub's own Row draws a chosen value.
   const values = options === null || state !== 'ready' ? null : valueRows(options, mine)
   const controls = options === null || state === 'pending' ? null : controlsView(options, mine, room)
@@ -98,8 +109,8 @@ export function AccessoryDeviceSheet({
   const none = t('v2.deviceTile.none')
   const controlsSummary = (view: ControlsView): string => {
     if (view.mode === 'automatic') return automatic
-    const names = view.rows.filter((r) => r.ticked).map((r) => r.label)
-    return view.mode === 'none' || names.length === 0 ? none : names.join(', ')
+    if (view.mode === 'none') return none
+    return view.rows.filter((r) => r.ticked).map((r) => r.label).join(', ')
   }
   const title = shown === 'device' ? row.label : t(shown === 'value' ? 'v2.accessoryPanel.value' : 'v2.accessoryPanel.controls')
   const note = {
@@ -171,41 +182,49 @@ export function AccessoryDeviceSheet({
     </Section>
   )
 
+  // Where one control at most can be on the row the list is a single choice; else every row of it can be ticked.
+  const several = controls?.single === false
   const controlsPage = options === null || controls === null ? null : (
     <Section sunken>
-      <Row
-        label={automatic}
-        checked={controls.mode === 'automatic'}
-        onPress={tap(() => actions.setControls(id, { kind: 'automatic' }))}
-        testID="device-sheet-control-automatic"
-      />
-      {controls.rows.map((control) => (
+      <View accessibilityRole={several ? undefined : 'radiogroup'}>
         <Row
-          key={control.id}
-          label={control.label}
-          checked={control.ticked}
-          multiple
-          onPress={tap(() => {
-            const pick = toggledControls(options, mine, room, control.id)
-            if (pick !== null) actions.setControls(id, pick)
-          })}
-          testID={`device-sheet-control-${control.id}`}
+          label={automatic}
+          checked={controls.mode === 'automatic'}
+          multiple={several}
+          onPress={tap(() => actions.setControls(id, { kind: 'automatic' }))}
+          testID="device-sheet-control-automatic"
         />
-      ))}
-      <Row
-        label={none}
-        checked={controls.mode === 'none'}
-        onPress={tap(() => actions.setControls(id, { kind: 'none' }))}
-        last
-        testID="device-sheet-control-none"
-      />
+        {controls.rows.map((control) => (
+          <Row
+            key={control.id}
+            label={control.label}
+            checked={control.ticked}
+            multiple={several}
+            onPress={tap(() => {
+              const pick = toggledControls(options, mine, room, control.id)
+              if (pick !== null) actions.setControls(id, pick)
+            })}
+            testID={`device-sheet-control-${control.id}`}
+          />
+        ))}
+        <Row
+          label={none}
+          checked={controls.mode === 'none'}
+          multiple={several}
+          onPress={tap(() => actions.setControls(id, { kind: 'none' }))}
+          last
+          testID="device-sheet-control-none"
+        />
+      </View>
     </Section>
   )
+  const back = shown === 'device' ? onClose : (): void => setPage('device')
 
   return (
     <SheetModal
       visible
       onClose={onClose}
+      onBack={back}
       scrimColor={colors.scrim}
       backdropLabel={t('v2.common.close')}
       dialogLabel={title}
@@ -219,7 +238,7 @@ export function AccessoryDeviceSheet({
             icon={ChevronLeft}
             round
             label={shown === 'device' ? t('v2.common.close') : t('v2.common.back')}
-            onPress={shown === 'device' ? onClose : () => setPage('device')}
+            onPress={back}
             testID="device-sheet-back"
           />
         }

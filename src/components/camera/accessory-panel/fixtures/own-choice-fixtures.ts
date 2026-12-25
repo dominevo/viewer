@@ -15,17 +15,17 @@ export const LOCK_ID = 403
 export const PLUG_ID = 404
 
 const text = (value: string): TileText => ({ key: `spec.${value}`, params: {}, text: value })
-const POWER = { id: 'switch', kind: 'toggle' as const, label: text('Accendi e spegni'), slots: ['primary' as const] }
-const LEVEL = { id: 'level', kind: 'stepper' as const, label: text('Luminosità'), slots: ['secondary' as const] }
+const POWER = { id: 'turnOn', kind: 'toggle' as const, label: text('Accendi e spegni'), slots: ['primary' as const] }
+const LEVEL = { id: 'setLevel', kind: 'stepper' as const, label: text('Luminosità'), slots: ['secondary' as const] }
 
 const device = (id: number, name: string, type: string): AccessoryPanelDevice => ({
   id, name, type, online: true, features: [], location: null, role: null, displayIcon: null,
 })
 export const SAMPLE_DEVICES: readonly AccessoryPanelDevice[] = [
-  device(LIGHT_ID, 'Luce vialetto', 'light'),
-  device(BLIND_ID, 'Tapparella soggiorno', 'cover'),
-  device(LOCK_ID, 'Porta ingresso', 'lock'),
-  device(PLUG_ID, 'Presa cucina', 'switch'),
+  device(LIGHT_ID, 'Driveway light', 'light'),
+  device(BLIND_ID, 'Living room blind', 'cover'),
+  device(LOCK_ID, 'Front door', 'lock'),
+  device(PLUG_ID, 'Kitchen plug', 'switch'),
 ]
 
 const OPTIONS: Readonly<Record<number, TileChoiceOptions>> = {
@@ -33,18 +33,17 @@ const OPTIONS: Readonly<Record<number, TileChoiceOptions>> = {
     deviceId: LIGHT_ID,
     stored: null,
     stale: [],
-    values: [{ key: 'level', label: text('Luminosità'), display: text('60%') }],
+    values: [{ key: 'control:setLevel', label: text('Luminosità'), display: text('60%') }],
     controls: [POWER, LEVEL],
-    automatic: { value: null, primaryControl: POWER, secondaryControls: ['level'] },
+    automatic: { value: null, primaryControl: POWER, secondaryControls: ['setLevel'] },
   },
   [PLUG_ID]: {
     deviceId: PLUG_ID,
     stored: null,
     stale: [],
     values: [
-      { key: 'power', label: text('Potenza'), display: text('8 W') },
-      { key: 'energy', label: text('Energia oggi'), display: text('0,12 kWh') },
-      { key: 'signal', label: text('Segnale'), display: text('Buono') },
+      { key: 'measurement:power', label: text('Potenza'), display: text('8 W') },
+      { key: 'side:vocab:hero.core.powerMeter.tiles.left.label.else', label: text('Energia oggi'), display: text('0,12 kWh') },
     ],
     controls: [POWER],
     automatic: { value: null, primaryControl: POWER, secondaryControls: [] },
@@ -53,10 +52,10 @@ const OPTIONS: Readonly<Record<number, TileChoiceOptions>> = {
 
 const off = { ...tileAction('Spegni'), id: 'turnOff' as const }
 const TILES: Readonly<Record<number, DeviceTile>> = {
-  [LIGHT_ID]: tileOf(LIGHT_ID, 'Luce vialetto', { icon: 'lightbulb', tone: 'primary', stateText: 'Accesa · 60%', secondary: [{ type: 'level', value: 60, step: 10 }], primary: off }),
-  [BLIND_ID]: { ...tileOf(BLIND_ID, 'Tapparella soggiorno', { icon: 'blinds', tone: 'primary', stateText: 'Aperta · 70%', primary: null }), kind: 'cover', state: 'open', lit: true },
-  [LOCK_ID]: { ...tileOf(LOCK_ID, 'Porta ingresso', { icon: 'lock', tone: 'success', stateText: 'Chiusa a chiave', primary: { ...tileAction('Apri'), id: 'unlock' } }), kind: 'lock', state: 'locked', lit: true },
-  [PLUG_ID]: { ...tileOf(PLUG_ID, 'Presa cucina', { icon: 'plug', tone: 'primary', stateText: 'Accesa', primary: off }), kind: 'switch' },
+  [LIGHT_ID]: tileOf(LIGHT_ID, 'Driveway light', { icon: 'lightbulb', tone: 'primary', stateText: 'Accesa · 60%', secondary: [{ type: 'level', value: 60, step: 10 }], primary: off }),
+  [BLIND_ID]: { ...tileOf(BLIND_ID, 'Living room blind', { icon: 'blinds', tone: 'primary', stateText: 'Aperta · 70%', primary: null }), kind: 'cover', state: 'open', lit: true },
+  [LOCK_ID]: { ...tileOf(LOCK_ID, 'Front door', { icon: 'lock', tone: 'success', stateText: 'Chiusa a chiave', primary: { ...tileAction('Apri'), id: 'unlock' } }), kind: 'lock', state: 'locked', lit: true },
+  [PLUG_ID]: { ...tileOf(PLUG_ID, 'Kitchen plug', { icon: 'plug', tone: 'primary', stateText: 'Accesa', primary: off }), kind: 'switch' },
 }
 
 const COVER = [

@@ -3850,7 +3850,7 @@
       "stateValue": "Stato",
       "controls": "Controlli",
       "controlsNote": "Gli altri comandi restano nella pagina del dispositivo.",
-      "onlyYou": "Vale solo per te, in questa camera.",
+      "onlyYou": "Vale solo per te, in questa telecamera.",
       "iconTitle": "Icona per {{device}}",
       "iconDefault": "Icona predefinita",
       "iconSearchPlaceholder": "Cerca icone",

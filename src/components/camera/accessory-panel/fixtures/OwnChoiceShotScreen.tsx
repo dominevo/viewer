@@ -77,6 +77,8 @@ function Panel(): React.JSX.Element {
           data={data}
           density="compact"
           renderFallback={() => null}
+          canActuate
+          presentCommands={false}
           actions={{
             rename: (id, name) => setPrefs((p) => setAccessoryNameEntry(p, id, name)),
             setIcon: (id, icon) => setPrefs((p) => setAccessoryIconEntry(p, id, icon)),
