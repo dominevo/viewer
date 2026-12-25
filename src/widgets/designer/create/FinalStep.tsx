@@ -2,7 +2,7 @@ import React from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import type { DeviceValueOption, IconKey } from '@dominevo/types'
+import type { IconKey } from '@dominevo/types'
 
 import type { PickedDescription } from '../../../components/device-value-picker/device-value-picker-model.js'
 import { Button } from '../../../components/ui/Button.js'
@@ -21,17 +21,17 @@ import { DEFAULT_ICON_KEY, type PreviewContent } from '../preview-content.js'
 import { MAX_DECIMALS, WIDGET_COLOR_CHOICES, WIDGET_UNITS, tapsFor, typeHasLook } from '../widget-design-rules.js'
 import type { DraftBinding, DraftErrors, WidgetDraft } from '../widget-draft.js'
 import { WidgetFamilyPreview } from '../WidgetFamilyPreview.js'
-import { RangeSections, ScaleSection, TrendWindowRow } from './GaugeSections.js'
+import { GaugeValueRow, ScaleSection, TrendWindowRow } from './GaugeSections.js'
 
 export interface FinalStepProps {
   readonly draft: WidgetDraft
   readonly update: (patch: Partial<WidgetDraft>) => void
   readonly errors: DraftErrors
   readonly content: PreviewContent
-  /** The gauge's own value, so a device end is the same quantity. */
-  readonly mainOption: DeviceValueOption | undefined
   /** What the hub answered about a device end. */
   readonly describe: (binding: DraftBinding) => PickedDescription
+  /** Back to the Value page (a gauge's value, ends and zones). */
+  readonly onEditValue: () => void
   readonly defaultIconKey?: IconKey
   /** A primary-action tap on this device only opens it. */
   readonly opensDevice: boolean
@@ -69,8 +69,8 @@ export function FinalStep({
   update,
   errors,
   content,
-  mainOption,
   describe,
+  onEditValue,
   defaultIconKey = DEFAULT_ICON_KEY,
   opensDevice,
   existing,
@@ -111,6 +111,7 @@ export function FinalStep({
                 testID="widget-name"
               />
             </View>
+            {draft.type === 'gauge' ? <GaugeValueRow draft={draft} errors={errors} describe={describe} onPress={onEditValue} /> : null}
             <SelectRow<WidgetFamily>
               label={t('v2.widgets.create.format.label')}
               options={formats.map((id) => ({ value: id, label: t(`v2.widgets.family.${id}`) }))}
@@ -130,7 +131,6 @@ export function FinalStep({
               />
             ) : null}
           </Section>
-          <RangeSections draft={draft} update={update} errors={errors} mainOption={mainOption} describe={describe} />
           <ScaleSection draft={draft} update={update} />
           {hasWindow ? (
             <Section title={t('v2.widgets.create.window.title')} testID="widget-section-window">

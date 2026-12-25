@@ -15,9 +15,11 @@ import { ICON, SCREEN_GUTTER, SPACING, TYPOGRAPHY } from '../../../theme/tokens.
 import { nextStep, previousStep, type CreateStep } from '../create-flow.js'
 import { buildPreviewContent, defaultIconKeyFor } from '../preview-content.js'
 import {
+  hasErrors,
   pickedOf,
   sameDraft,
   validateDraft,
+  valuePageErrors,
   withPlace,
   withTapFitting,
   withType,
@@ -48,6 +50,15 @@ export interface CreateFlowProps {
 
 const NO_ERRORS: DraftErrors = {}
 
+/** Which problems are shown: none until asked, the Value page's after its Continue, every one after a Save. */
+type ShownErrors = 'none' | 'value' | 'all'
+
+function shownErrors(shown: ShownErrors, draft: WidgetDraft): DraftErrors {
+  if (shown === 'none') return NO_ERRORS
+  const errors = validateDraft(draft)
+  return shown === 'all' ? errors : valuePageErrors(errors)
+}
+
 /** The value the draft's first binding points at, for the quantity check of a gauge end. */
 function optionOf(draft: WidgetDraft, item: DeviceSearchItem | undefined): DeviceValueOption | undefined {
   const binding = draft.bindings[0]
@@ -57,8 +68,8 @@ function optionOf(draft: WidgetDraft, item: DeviceSearchItem | undefined): Devic
 
 /**
  * The create flow (planning#1412): where, what, value, then the final page with the preview and every setting. Tapping
- * an option advances; Back keeps the choices. The edits live in one local draft; the final page's Save writes the design
- * once and Discard puts the draft back to what is stored.
+ * an option advances, except a gauge's value: its ends are on the same page, which is left with Continue. Back keeps the
+ * choices. The edits live in one local draft; the final page's Save writes the design once and Discard puts the draft back to what is stored.
  */
 export function CreateFlow({ initial, existing, onSave, onDelete, onClose }: CreateFlowProps): React.JSX.Element {
   const { t } = useTranslation()
@@ -67,18 +78,19 @@ export function CreateFlow({ initial, existing, onSave, onDelete, onClose }: Cre
   const [step, setStep] = useState<CreateStep>(existing ? 'final' : 'where')
   const [saved, setSaved] = useState(initial)
   const [draft, setDraft] = useState(initial)
-  const [showErrors, setShowErrors] = useState(false)
+  const [shown, setShown] = useState<ShownErrors>('none')
   const [saveProblem, setSaveProblem] = useState<Exclude<SaveResult, 'saved'> | null>(null)
 
   const dirty = !sameDraft(draft, saved)
   useRegisterUnsavedChanges(dirty)
-  const errors = showErrors ? validateDraft(draft) : NO_ERRORS
+  const errors = shownErrors(shown, draft)
 
   const bindings = readBindingsOf(draft)
   const resolved = useResolvedDevices(bindings.map((b) => b.deviceId), resolveRequiresFor({ type: draft.type, bindings }))
   const { byId, missing } = indexResolved(resolved.result)
   const describe = (binding: DraftBinding): PickedDescription => describePicked(pickedOf(binding), byId.get(binding.deviceId), missing)
   const firstDevice = draft.bindings[0] === undefined ? undefined : byId.get(draft.bindings[0].deviceId)
+  const mainOption = optionOf(draft, firstDevice)
   const defaultIconKey = defaultIconKeyFor(firstDevice?.type)
   const content = buildPreviewContent(draft, readingsOf(draft, byId), bindingKey, defaultIconKey)
 
@@ -92,8 +104,13 @@ export function CreateFlow({ initial, existing, onSave, onDelete, onClose }: Cre
     })
 
   const save = (): void => {
-    setShowErrors(true)
-    if (Object.keys(validateDraft(draft)).length > 0) return
+    setShown('all')
+    const found = validateDraft(draft)
+    if (hasErrors(found)) {
+      // The problem is on the page before: go to it, or Save would seem to do nothing.
+      if (hasErrors(valuePageErrors(found))) setStep('value')
+      return
+    }
     const result = onSave(draft)
     if (result === 'saved') {
       setSaveProblem(null)
@@ -102,6 +119,12 @@ export function CreateFlow({ initial, existing, onSave, onDelete, onClose }: Cre
     } else {
       setSaveProblem(result)
     }
+  }
+
+  /** The Value page is left only when what is on it is complete; else its problems show and it stays. */
+  const leaveValue = (): void => {
+    if (hasErrors(valuePageErrors(validateDraft(draft)))) setShown((s) => (s === 'all' ? s : 'value'))
+    else setStep(nextStep('value'))
   }
 
   useLeaveGuard(dirty, () =>
@@ -148,8 +171,8 @@ export function CreateFlow({ initial, existing, onSave, onDelete, onClose }: Cre
           update={update}
           errors={errors}
           content={content}
-          mainOption={optionOf(draft, firstDevice)}
           describe={describe}
+          onEditValue={() => setStep('value')}
           defaultIconKey={defaultIconKey}
           opensDevice={tapOpensDevice(draft, byId)}
           existing={existing}
@@ -158,7 +181,7 @@ export function CreateFlow({ initial, existing, onSave, onDelete, onClose }: Cre
           onSave={save}
           onDiscard={() => {
             setDraft(saved)
-            setShowErrors(false)
+            setShown('none')
             setSaveProblem(null)
           }}
           onDelete={() => void remove()}
@@ -189,7 +212,15 @@ export function CreateFlow({ initial, existing, onSave, onDelete, onClose }: Cre
             }}
           />
         ) : (
-          <ValueStep draft={draft} update={update} errors={errors} onDone={() => setStep(nextStep('value'))} />
+          <ValueStep
+            draft={draft}
+            update={update}
+            errors={errors}
+            mainOption={mainOption}
+            describe={describe}
+            onPicked={() => setStep(nextStep('value'))}
+            onContinue={leaveValue}
+          />
         )}
       </KitScreenScroll>
     </View>

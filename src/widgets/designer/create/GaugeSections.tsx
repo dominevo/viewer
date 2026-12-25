@@ -19,6 +19,7 @@ import {
   MAX_ZONE_THRESHOLDS,
   SINGLE_SCALE,
   TREND_WINDOWS,
+  valuePageErrors,
   type DraftBinding,
   type DraftErrors,
   type DraftRangeEnd,
@@ -26,6 +27,7 @@ import {
   type TrendWindow,
   type WidgetDraft,
 } from '../widget-draft.js'
+import { NO_READING } from '../preview-content.js'
 import { RangeEndSheet } from './RangeEndSheet.js'
 
 interface SectionProps {
@@ -55,6 +57,25 @@ function summaryOf(end: DraftRangeEnd, suffix: string | undefined, describe: Sec
   const text = end.text.trim()
   if (text === '') return { value: t('v2.widgets.create.end.unset') }
   return { value: suffix === undefined ? text : `${text} ${suffix}` }
+}
+
+/** What the gauge measures and between which ends, in one row of the last page: it opens the Value page. */
+export function GaugeValueRow({ draft, errors, describe, onPress }: Pick<SectionProps, 'draft' | 'errors' | 'describe'> & { readonly onPress: () => void }): React.JSX.Element {
+  const { t } = useTranslation()
+  const suffix = draft.unit ?? undefined
+  const first = draft.bindings[0]
+  const range = [draft.rangeMin, draft.rangeMax].map((end) => summaryOf(end, suffix, describe, t).value ?? NO_READING).join(' – ')
+  const problem = Object.keys(valuePageErrors(errors)).length > 0
+  return (
+    <Row
+      label={t('v2.widgets.create.valueAndRange')}
+      description={first === undefined ? t('v2.widgets.field.valueEmpty') : pickedLabel(describe(first), t, false)}
+      value={range}
+      {...(problem ? { error: t('v2.widgets.errors.incomplete') } : {})}
+      onPress={onPress}
+      testID="widget-value-and-range"
+    />
+  )
 }
 
 /** The ends of a gauge and, for the zones variant, its thresholds: each a fixed number or a device value. */

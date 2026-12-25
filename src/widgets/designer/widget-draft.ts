@@ -321,6 +321,15 @@ export type DraftErrorKey = 'name' | 'value' | 'rangeMin' | 'rangeMax' | 'zone0'
 
 export type DraftErrors = Readonly<Partial<Record<DraftErrorKey, string>>>
 
+/** The errors whose field is on the Value page (the value, the ends, the zones); the rest are on the last page. */
+export function valuePageErrors(errors: DraftErrors): DraftErrors {
+  return Object.fromEntries(Object.entries(errors).filter(([key]) => key !== 'name'))
+}
+
+export function hasErrors(errors: DraftErrors): boolean {
+  return Object.keys(errors).length > 0
+}
+
 /** The number typed in a fixed range end, or `null` when it is empty or not a number. */
 export function parseFixed(text: string): number | null {
   const trimmed = text.trim().replace(',', '.')

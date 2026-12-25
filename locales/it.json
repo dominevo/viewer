@@ -4985,7 +4985,8 @@
         "refused": {
           "title": "Da ricreare",
           "note": "Creato prima che i widget avessero una posizione. Eliminalo e crealo di nuovo."
-        }
+        },
+        "valueAndRange": "Valore e intervallo"
       },
       "example": {
         "name": "Esempio: {{name}}"
@@ -5091,7 +5092,8 @@
         "deviceRequired": "Scegli il valore di un dispositivo.",
         "rangeOrder": "Il massimo deve superare il minimo.",
         "numberRequired": "Inserisci un numero.",
-        "zoneOrder": "Ogni soglia deve essere sopra la precedente."
+        "zoneOrder": "Ogni soglia deve essere sopra la precedente.",
+        "incomplete": "Qui manca o non va qualcosa. Apri per correggere."
       },
       "preview": {
         "snapshotTime": "Ora"

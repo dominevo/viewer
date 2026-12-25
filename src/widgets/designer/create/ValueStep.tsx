@@ -1,7 +1,9 @@
 import React, { useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
+import type { DeviceValueOption } from '@dominevo/types'
 
+import type { PickedDescription } from '../../../components/device-value-picker/device-value-picker-model.js'
 import { CAMERA_REQUIRES } from '../../../components/device-value-picker/picked-devices.js'
 import { DeviceValueField } from '../../../components/device-value-picker/DeviceValueField.js'
 import { Button } from '../../../components/ui/Button.js'
@@ -11,13 +13,20 @@ import { SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
 import { MULTI_MAX_ROWS } from '../widget-design-rules.js'
 import { LABEL_MAX, bindingOf, pickedOf, type DraftBinding, type DraftErrors, type WidgetDraft } from '../widget-draft.js'
 import { fittingItems, searchRequiresFor } from '../value-fit.js'
+import { RangeSections } from './GaugeSections.js'
 
 export interface ValueStepProps {
   readonly draft: WidgetDraft
   readonly update: (patch: Partial<WidgetDraft>) => void
   readonly errors: DraftErrors
-  /** The value is picked: go on. */
-  readonly onDone: () => void
+  /** The gauge's own value, so a device end is the same quantity. */
+  readonly mainOption: DeviceValueOption | undefined
+  /** What the hub answered about a device end. */
+  readonly describe: (binding: DraftBinding) => PickedDescription
+  /** A page with one value alone: it is picked, go on. */
+  readonly onPicked: () => void
+  /** Continue was pressed. */
+  readonly onContinue: () => void
 }
 
 function setBinding(bindings: readonly DraftBinding[], index: number, next: DraftBinding | null): readonly DraftBinding[] {
@@ -75,9 +84,9 @@ function ValueRow({ draft, binding, index, caption, onChange, onCaption, onRemov
 
 /**
  * Step 3: the value (or the camera, or up to four rows). Picking the single value goes straight on; a list takes its
- * rows and a Continue. The picker lists only what the type can draw, so a gauge never offers a text value.
+ * rows and a Continue, a gauge its ends and zones and a Continue. The picker lists only what the type can draw, so a gauge never offers a text value.
  */
-export function ValueStep({ draft, update, errors, onDone }: ValueStepProps): React.JSX.Element {
+export function ValueStep({ draft, update, errors, mainOption, describe, onPicked, onContinue }: ValueStepProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const [pending, setPending] = useState(false)
@@ -85,7 +94,7 @@ export function ValueStep({ draft, update, errors, onDone }: ValueStepProps): Re
   const problem = error === undefined ? null : <Text style={[styles.problem, { color: colors.danger }]}>{error}</Text>
   const lead = <Text style={[styles.lead, { color: colors.foregroundMuted }]}>{t(`v2.widgets.create.value.lead.${draft.type}`)}</Text>
   const next = (
-    <Button label={t('v2.widgets.create.continue')} onPress={onDone} disabled={draft.bindings.length === 0} testID="create-continue" />
+    <Button label={t('v2.widgets.create.continue')} onPress={onContinue} disabled={draft.bindings.length === 0} testID="create-continue" />
   )
 
   if (draft.type === 'camera') {
@@ -104,7 +113,7 @@ export function ValueStep({ draft, update, errors, onDone }: ValueStepProps): Re
           onChange={(picks) => {
             const picked = picks[picks.length - 1]
             update({ bindings: picked === undefined ? [] : [bindingOf(picked)] })
-            if (picked !== undefined) onDone()
+            if (picked !== undefined) onPicked()
           }}
           testID="widget-camera"
         />
@@ -148,6 +157,7 @@ export function ValueStep({ draft, update, errors, onDone }: ValueStepProps): Re
   }
 
   const first = draft.bindings[0]
+  const gauge = draft.type === 'gauge'
   return (
     <View style={styles.root} testID="create-step-value">
       {lead}
@@ -158,12 +168,13 @@ export function ValueStep({ draft, update, errors, onDone }: ValueStepProps): Re
         caption={false}
         onChange={(picked) => {
           update({ bindings: picked === null ? [] : [picked] })
-          if (picked !== null) onDone()
+          if (picked !== null && !gauge) onPicked()
         }}
         onCaption={() => undefined}
         onRemove={null}
       />
       {problem}
+      {gauge ? <RangeSections draft={draft} update={update} errors={errors} mainOption={mainOption} describe={describe} /> : null}
       {first === undefined ? null : next}
     </View>
   )

@@ -17,6 +17,7 @@ import type { PreviewContent } from '../preview-content.js'
 import type { SaveResult } from '../widget-save.js'
 import { EMPTY_SEARCH, OUTDOOR, STATION, STATION_ID, OUTDOOR_ID, deviceEnd, stationGauge } from '../fixtures/designer-fixtures.js'
 import { CreateFlow } from '../create/CreateFlow.js'
+import type { PickedValue } from '../../../components/device-value-picker/device-value-picker-model.js'
 import { useUnsavedChangesGuard } from '../../../hooks/unsaved-changes-guard.js'
 
 vi.stubGlobal('__DEV__', true)
@@ -27,6 +28,11 @@ const confirm = vi.hoisted(() => vi.fn<(options: unknown) => Promise<boolean>>()
 vi.mock('../../../components/ui/confirm.js', () => ({ useConfirm: () => confirm }))
 // The hub's own rule, in small: a device answers with the values of the capabilities ASKED for, and with none without an ask.
 const hub = vi.hoisted((): { items: readonly DeviceSearchItem[]; missingIds: readonly number[]; answered: boolean } => ({ items: [], missingIds: [], answered: true }))
+// The picker's sheet, in small: one press picks the station's temperature.
+vi.mock('../../../components/device-value-picker/DeviceValueSheet.js', () => ({
+  DeviceValueSheet: ({ onChange }: { readonly onChange: (next: readonly PickedValue[]) => void }) =>
+    React.createElement('button', { 'data-testid': 'pick-temperature', onClick: () => onChange([{ deviceId: 7, cap: 'weather-station', path: 'temperature' }]) }),
+}))
 vi.mock('../../../components/device-value-picker/use-device-search.js', () => ({
   useResolvedDevices: (ids: readonly number[], requires: DeviceSearchRequires | undefined) => {
     const caps = requires?.caps ?? []
@@ -58,7 +64,7 @@ const mount = (initial: WidgetDraft, existing: boolean, onSave: (draft: WidgetDr
 const typeName = (name: string): void => void fireEvent.change(screen.getByTestId('widget-name'), { target: { value: name } })
 
 /** Reaches the page that holds the gauge's ends. */
-const openRange = (): void => undefined
+const openRange = (): void => void fireEvent.click(screen.getByTestId('widget-value-and-range'))
 
 const bound = { ...newDraft('w1'), bindings: [{ key: 'main', deviceId: 7 }] }
 
@@ -183,5 +189,66 @@ describe('CreateFlow errors', () => {
     expect(under('widget-range-max')).toBe('Pick a device value.')
     expect(under('widget-zone-0')).toBe('Enter a number.')
     expect(under('widget-zone-1')).toBe('Enter a number.')
+  })
+})
+
+describe('CreateFlow value page', () => {
+  const upToValue = (type: string): void => {
+    mount(newDraft('w1'), false)
+    fireEvent.click(screen.getByTestId('create-place-watch'))
+    fireEvent.click(screen.getByTestId(`create-type-${type}`))
+    fireEvent.click(screen.getByTestId('dvp-add'))
+    fireEvent.click(screen.getByTestId('pick-temperature'))
+  }
+
+  it('keeps a gauge on the page of its value after the pick, with its ends there, and goes on with Continue', () => {
+    hub.items = [STATION]
+    upToValue('gauge')
+    expect(screen.getByTestId('create-step-value')).toBeTruthy()
+    expect(screen.getByTestId('widget-range-min')).toBeTruthy()
+    expect(screen.getByTestId('create-step-pill').textContent).toContain('3')
+    fireEvent.click(screen.getByTestId('create-continue'))
+    expect(screen.getByTestId('create-step-final')).toBeTruthy()
+    expect(screen.queryByTestId('widget-range-min')).toBeNull()
+  })
+
+  it('goes straight on for a type with one value', () => {
+    hub.items = [STATION]
+    upToValue('value')
+    expect(screen.getByTestId('create-step-final')).toBeTruthy()
+  })
+
+  it('reaches the value, the ends and the zones of a stored gauge from its last page', () => {
+    hub.items = [STATION]
+    mount({ ...stationGauge(), variant: 'zones', zones: [{ kind: 'fixed', text: '10' }] }, true)
+    const row = screen.getByTestId('widget-value-and-range').textContent
+    expect(row).toContain('Weather station › Temperature')
+    expect(row).toContain('5 °C – 20 °C')
+    openRange()
+    expect(screen.getByTestId('widget-value-0')).toBeTruthy()
+    expect(screen.getByTestId('widget-zone-0')).toBeTruthy()
+  })
+
+  it('stays on the page while an end is wrong, and says it there', () => {
+    hub.items = [STATION]
+    mount({ ...stationGauge(), rangeMin: { kind: 'fixed', text: 'abc' } }, true)
+    openRange()
+    expect(screen.queryByTestId('widget-range-min-error')).toBeNull()
+    fireEvent.click(screen.getByTestId('create-continue'))
+    expect(screen.getByTestId('widget-range-min-error')).toBeTruthy()
+  })
+
+  it('a Save with a wrong end goes to the page of the end; with only the name missing it stays', () => {
+    const onSave = vi.fn()
+    mount({ ...stationGauge(), rangeMin: { kind: 'fixed', text: 'abc' } }, true, onSave)
+    typeName('Other')
+    fireEvent.click(screen.getByTestId('widget-save-bar-save'))
+    expect(screen.getByTestId('widget-range-min-error')).toBeTruthy()
+    cleanup()
+    mount(stationGauge(), true, onSave)
+    typeName('')
+    fireEvent.click(screen.getByTestId('widget-save-bar-save'))
+    expect(screen.getByTestId('create-step-final')).toBeTruthy()
+    expect(onSave).not.toHaveBeenCalled()
   })
 })

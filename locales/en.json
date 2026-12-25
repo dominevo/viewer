@@ -4985,7 +4985,8 @@
         "refused": {
           "title": "Needs re-creating",
           "note": "Made before widgets had a place. Delete it and create it again."
-        }
+        },
+        "valueAndRange": "Value and range"
       },
       "example": {
         "name": "Example: {{name}}"
@@ -5091,7 +5092,8 @@
         "deviceRequired": "Pick a device value.",
         "rangeOrder": "The maximum must be above the minimum.",
         "numberRequired": "Enter a number.",
-        "zoneOrder": "Each threshold must be above the one before."
+        "zoneOrder": "Each threshold must be above the one before.",
+        "incomplete": "Something is missing or wrong here. Open to fix it."
       },
       "preview": {
         "snapshotTime": "Now"
