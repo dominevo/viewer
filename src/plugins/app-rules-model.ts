@@ -527,12 +527,36 @@ export interface TargetsText {
   readonly sendsNothing?: true
 }
 
+/** What `targetsText` needs when it words ONE field of a form, whose choice may not be saved yet. */
+export interface DraftTargets {
+  /** The stored destinations: the hub's word is about these, never about one that is picked and not saved. */
+  readonly storedIds: readonly string[]
+  /** Every destination the rule would have, the ones of its other fields included. */
+  readonly ruleIds: readonly string[]
+}
+
+function idsIn(value: unknown): readonly string[] {
+  return Array.isArray(value) ? value.filter(isId) : []
+}
+
+/** `stored` and `values`: the settings of the form as the hub holds them, and as they are now. */
+export function draftTargets(kind: AppRuleKind, rule: SourceRule | null, stored: RuleConfig, values: RuleConfig): DraftTargets {
+  const keys = ruleFormFields(kind).flatMap(({ key, draw }) => (draw === 'target' ? [key] : []))
+  const storedIds = rule?.targets.kind === 'ids' ? rule.targets.ids : []
+  const inForm = new Set(keys.flatMap((key) => idsIn(stored[key])))
+  // The rule keeps the ones that no field of this form holds.
+  return { storedIds, ruleIds: [...storedIds.filter((id) => !inForm.has(id)), ...keys.flatMap((key) => idsIn(values[key]))] }
+}
+
 /** A chosen destination. `unknown`: neither the choices nor the hub's word about the rule name it, which does not make it gone. */
 type ChosenTarget =
   | { readonly state: 'named'; readonly id: string; readonly label: string; readonly enabled?: boolean }
   | { readonly state: 'gone' | 'unknown'; readonly id: string }
 
-/** `known` is about `judgedIds` alone: only one of those can be gone. */
+/**
+ * `known` is about `judgedIds` alone. One of those that is missing there is gone, whatever the choices say: they are
+ * another read and may be older.
+ */
 function chosenTargets(
   ids: readonly string[],
   options: readonly AppRuleTargetOption[],
@@ -542,11 +566,16 @@ function chosenTargets(
   return ids.map((id) => {
     const offered = options.find((option) => option.id === id)
     const held = known?.find((target) => target.id === id)
+    if (known !== undefined && held === undefined && judgedIds.includes(id)) return { state: 'gone', id }
     const label = offered?.label ?? held?.label
     // The hub's word about the rule decides whether it reaches anybody, so it goes before the choices here.
     if (label !== undefined) return { state: 'named', id, label, enabled: held?.enabled ?? offered?.enabled }
-    return { state: known !== undefined && judgedIds.includes(id) ? 'gone' : 'unknown', id }
+    return { state: 'unknown', id }
   })
+}
+
+function receivesNothing(target: ChosenTarget): boolean {
+  return target.state === 'gone' || (target.state === 'named' && target.enabled === false)
 }
 
 /** A destination's name, and that it is off when that is known. */
@@ -556,8 +585,8 @@ function targetLabel(t: TFunction, label: string, enabled: boolean | undefined):
 
 /**
  * `isMine`: the rule belongs to the person who reads this. Somebody else's devices are "their", never "my".
- * `known`: the rule's `knownTargets`; without it nothing is called gone. `judgedIds`: the ids it is about, when `targets`
- * holds a choice that is not saved yet.
+ * `known`: the rule's `knownTargets`; without it nothing is called gone. `draft`: `targets` is one field of a form;
+ * absent, it is the whole rule as stored.
  */
 export function targetsText(
   t: TFunction,
@@ -565,7 +594,7 @@ export function targetsText(
   options: readonly AppRuleTargetOption[] | null,
   isMine: boolean,
   known?: readonly AppRuleKnownTarget[],
-  judgedIds?: readonly string[],
+  draft?: DraftTargets,
 ): TargetsText {
   if (targets.kind === 'own-devices') {
     return isMine
@@ -574,16 +603,17 @@ export function targetsText(
   }
   if (targets.kind === 'not-shown') return { text: t('v2.appRules.targetsNotShown'), goneIds: [] }
   if (targets.ids.length === 0) return { text: t('v2.appRules.targetsNobody'), goneIds: [], sendsNothing: true }
-  if (options === null) return { text: t('v2.appRules.targetsUnread'), goneIds: [] }
-  const chosen = chosenTargets(targets.ids, options, known, judgedIds ?? targets.ids)
+  const stateOf = (ids: readonly string[]): readonly ChosenTarget[] => chosenTargets(ids, options ?? [], known, draft?.storedIds ?? targets.ids)
+  const chosen = stateOf(targets.ids)
   const goneIds = chosen.flatMap((target) => (target.state === 'gone' ? [target.id] : []))
   const unknown = chosen.filter((target) => target.state === 'unknown').length
+  if (options === null && unknown > 0) return { text: t('v2.appRules.targetsUnread'), goneIds }
   const names = [
     ...chosen.flatMap((target) => (target.state === 'named' ? [targetLabel(t, target.label, target.enabled)] : [])),
     ...(unknown > 0 ? [t('v2.appRules.targetsUnknown', { count: unknown })] : []),
     ...(goneIds.length > 0 ? [t('v2.appRules.targetsGone', { count: goneIds.length })] : []),
   ].join(', ')
-  const reachesNobody = known !== undefined && chosen.every((target) => target.state === 'gone' || (target.state === 'named' && target.enabled === false))
+  const reachesNobody = known !== undefined && chosen.every(receivesNothing) && stateOf(draft?.ruleIds ?? []).every(receivesNothing)
   return reachesNobody ? { text: t('v2.appRules.targetsNoneReceive', { names }), goneIds, sendsNothing: true } : { text: names, goneIds }
 }
 

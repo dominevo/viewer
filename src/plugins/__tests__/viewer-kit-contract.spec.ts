@@ -732,6 +732,6 @@ describe('host API 30 (planning#1504)', () => {
 
   it('exports the type, and the doc says what present, absent and off mean', () => {
     expect(kit).toMatch(/type AppRuleKnownTarget,[^}]*\} from '.\/app-rules-model.js'/)
-    for (const word of ['`knownTargets`', '`enabled`', 'Absent', 'gone', '`goneIds`', '`sendsNothing`', 'no new value export']) expect(section, word).toContain(word)
+    for (const word of ['`knownTargets`', '`enabled`', 'Absent', 'gone', '`goneIds`', '`sendsNothing`', 'no new value export', 'whatever the options say']) expect(section, word).toContain(word)
   })
 })

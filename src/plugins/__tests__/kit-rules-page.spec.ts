@@ -124,7 +124,7 @@ describe('what is known of the destinations of a rule', () => {
   it('one the choices lack is not called gone when the hub does not say so', async () => {
     mount({ 'appRules.list': { rules: fixture.listTargetsUnread.rules, sources: OK }, 'appRules.listSources': { ...SOURCES, targetOptions: fixture.listSourcesTargetsIncomplete.targetOptions } })
     await screen.findByText('Morning')
-    expect(rowOf('d-1').textContent).toContain('Phone, 1 with a name not known')
+    expect(rowOf('d-1').textContent).toContain('Phone, 1 with an unknown name')
     expect(rowOf('d-1').textContent).not.toContain('no longer available')
   })
 
@@ -136,13 +136,19 @@ describe('what is known of the destinations of a rule', () => {
     expect(within(screen.getByTestId('rule-form')).getByTestId('rule-nothing-sent').textContent).toBe('Phone (off): nothing is sent')
   })
 
+  it('the choices could not be read: the row still says what the hub knows', async () => {
+    mount({ ...sent({ knownTargets: OFF }), 'appRules.listSources': { ...SOURCES, targetOptions: null } })
+    await screen.findByText('Morning')
+    expect(within(rowOf('d-1')).getByTestId('rule-nothing-sent').textContent).toBe('Phone (off): nothing is sent')
+  })
+
   it('after a change the row says what its answer knows, also when that is nothing', async () => {
     let reads = 0
     const list = { rules: [{ ...digest, summary: undefined, targets: { kind: 'ids', ids: ['t-phone', 't-gone'] } }], sources: OK }
     mount({ 'appRules.list': () => (reads++ === 0 ? list : new Promise(() => undefined)), 'appRules.setEnabled': { status: 'saved', rule: { ...fixture.changes['saved-targets-unread'].rule, targets: { kind: 'ids', ids: ['t-phone', 't-gone'] } } } })
     await screen.findByText('Phone, 1 no longer available')
     await act(async () => void fireEvent.click(within(rowOf('d-1')).getByRole('switch')))
-    expect(await screen.findByText('Phone, 1 with a name not known')).toBeTruthy()
+    expect(await screen.findByText('Phone, 1 with an unknown name')).toBeTruthy()
   })
 })
 

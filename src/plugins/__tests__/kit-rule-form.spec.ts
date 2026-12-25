@@ -248,9 +248,9 @@ describe('the destinations', () => {
 
   it('one that is only missing from the choices has no name, is not called gone, and stays chosen', async () => {
     mount({ rule: sentTo(['t-other', 't-phone']) })
-    expect(within(row('targetIds')).getByText('Phone, 1 with a name not known')).toBeTruthy()
+    expect(within(row('targetIds')).getByText('Phone, 1 with an unknown name')).toBeTruthy()
     press(row('targetIds'))
-    expect(screen.getByTestId('rule-pick-targetIds-option-t-other').textContent).toBe('Name not known')
+    expect(screen.getByTestId('rule-pick-targetIds-option-t-other').textContent).toBe('Unknown name')
     pick('targetIds', 't-hall')
     await save()
     expect(onSave.mock.calls[0]?.[0].config).toEqual({ targetIds: ['t-other', 't-phone', 't-hall'] })
@@ -277,7 +277,7 @@ describe('the destinations', () => {
     pick('targetIds', 't-hall')
     expect(within(row('targetIds')).getByText('Phone, Hall')).toBeTruthy()
     act(() => lose())
-    expect(within(row('targetIds')).getByText('Phone, 1 with a name not known')).toBeTruthy()
+    expect(within(row('targetIds')).getByText('Phone, 1 with an unknown name')).toBeTruthy()
   })
 
   it('every chosen one off or gone, and the hub said so: a warning, never an error, and it may be saved', () => {
@@ -285,6 +285,36 @@ describe('the destinations', () => {
     expect(screen.getByTestId('rule-nothing-sent').textContent).toBe('Phone (off), 1 no longer available: nothing is sent')
     expect(screen.queryByRole('alert')).toBeNull()
     expect(isOff(button('Save'))).toBe(false)
+  })
+
+  it('one the hub says is gone reads as gone in the row and in the picker, whatever the choices still offer', () => {
+    mount({ rule: sentTo(['t-phone'], []) })
+    expect(screen.getByTestId('rule-nothing-sent').textContent).toBe('1 no longer available: nothing is sent')
+    press(row('targetIds'))
+    expect(screen.getByTestId('rule-pick-targetIds-option-t-phone').textContent).toBe('No longer available')
+  })
+
+  it('choices that could not be read: what the hub knows of the rule is said, and the picker stays closed', () => {
+    mount({ targetOptions: null, rule: sentTo(['t-phone', 't-hall'], [PHONE, { id: 't-hall', label: 'Hall', enabled: false }]) })
+    expect(within(row('targetIds')).getByText('Phone, Hall (off)')).toBeTruthy()
+    expect(isOff(row('targetIds'))).toBe(true)
+    cleanup()
+    mount({ targetOptions: null, rule: sentTo(['t-phone'], [{ ...PHONE, enabled: false }]) })
+    expect(screen.getByTestId('rule-nothing-sent').textContent).toBe('Phone (off): nothing is sent')
+  })
+
+  it('a field whose destinations are all off does not say that nothing is sent while another field reaches somebody', () => {
+    const fields = ['targetIds', 'alsoTo'].map((key) => ({ type: 'notification-target-multiselect', key, label: key }))
+    const kind = kindFrom({ ...DIGEST, form: { sections: [{ id: 'a', title: 'A', fields }] } })
+    const off = { ...PHONE, enabled: false }
+    const rule: SourceRule = { ...sentTo(['t-phone', 't-hall'], [off, { id: 't-hall', label: 'Hall', enabled: true }]), config: { targetIds: ['t-phone'], alsoTo: ['t-hall'] } }
+    mount({ kind, rule })
+    expect(within(row('targetIds')).getByText('Phone (off)')).toBeTruthy()
+    expect(screen.queryByTestId('rule-nothing-sent')).toBeNull()
+    cleanup()
+    // One in a setting this form does not draw counts too.
+    mount({ kind, rule: { ...rule, config: { targetIds: ['t-phone'] } } })
+    expect(within(row('targetIds')).getByText('Phone (off)')).toBeTruthy()
   })
 
   it('the warning goes as soon as one that may receive it is picked', () => {

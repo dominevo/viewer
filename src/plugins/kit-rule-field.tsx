@@ -14,7 +14,7 @@ import { ToggleRow } from '../components/ui/ToggleRow.js'
 import { useDateLocale } from '../lib/date-locale.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { SPACING, TYPOGRAPHY } from '../theme/tokens.js'
-import { targetChoices, targetsText, type AppRuleKnownTarget, type AppRuleTargetOption, type AppRuleTargets, type RuleFormField } from './app-rules-model.js'
+import { targetChoices, targetsText, type AppRuleKnownTarget, type AppRuleTargetOption, type AppRuleTargets, type DraftTargets, type RuleFormField } from './app-rules-model.js'
 import { sendTimesOf, timesText, withSendTimes } from './app-rules-times.js'
 import { FieldCell, type CellProps } from './kit-settings-fields.js'
 import type { SettingsField } from './settings-form-model.js'
@@ -36,8 +36,8 @@ export interface RuleFieldProps extends Pick<CellProps, 'value' | 'original' | '
   readonly noTargets: AppRuleTargets
   /** What the hub knows of the STORED destinations of the rule; absent: nothing. */
   readonly knownTargets?: readonly AppRuleKnownTarget[]
-  /** The stored destinations: `knownTargets` says nothing about one that is picked here and not saved yet. */
-  readonly storedTargetIds: readonly string[]
+  /** The destinations of the whole rule: stored, and as the form holds them now. */
+  readonly draftTargets: DraftTargets
   /** The rule belongs to the person who reads it. */
   readonly isMine: boolean
   /** The rule is not stored yet: what is still missing is not an error before the person was at the field. */
@@ -114,20 +114,22 @@ export function NothingSentText({ text, tone = 'warning' }: NothingSentTextProps
   )
 }
 
-function TargetRow({ entry, value, onChange, last, readOnly, resting, targetOptions, noTargets, knownTargets, storedTargetIds, isMine, isNew }: RuleFieldProps): React.JSX.Element {
+function TargetRow({ entry, value, onChange, last, readOnly, resting, targetOptions, noTargets, knownTargets, draftTargets, isMine, isNew }: RuleFieldProps): React.JSX.Element {
   const { t } = useTranslation()
   const [visited, setVisited] = useState(false)
   const chosen = stringsOf(value)
   const unread = targetOptions === null && !readOnly
   const targets: AppRuleTargets = chosen.length === 0 ? noTargets : { kind: 'ids', ids: chosen }
-  const { text, sendsNothing } = targetsText(t, targets, targetOptions, isMine, knownTargets, storedTargetIds)
-  const warns = sendsNothing === true && !unread
+  const { text, sendsNothing } = targetsText(t, targets, targetOptions, isMine, knownTargets, draftTargets)
+  // Nothing chosen and nothing to choose from: that the choices could not be read comes first.
+  const unreadEmpty = unread && chosen.length === 0
+  const warns = sendsNothing === true && !unreadEmpty
   // Only a required field with nothing chosen keeps the rule from being saved.
   const tone: NothingSentTone = !entry.required || readOnly || chosen.length > 0 ? 'warning' : isNew && !visited ? 'missing' : 'refused'
-  const options: readonly SelectorOption[] = targetChoices(t, chosen, targetOptions ?? [], knownTargets, storedTargetIds)
+  const options: readonly SelectorOption[] = targetChoices(t, chosen, targetOptions ?? [], knownTargets, draftTargets.storedIds)
   return (
     <>
-      <OpeningRow entry={entry} last={last} text={unread ? t('v2.appRules.targetsUnread') : warns ? undefined : text} disabled={unread || resting} readOnly={readOnly} onOpen={() => setVisited(true)}>
+      <OpeningRow entry={entry} last={last} text={unreadEmpty ? t('v2.appRules.targetsUnread') : warns ? undefined : text} disabled={unread || resting} readOnly={readOnly} onOpen={() => setVisited(true)}>
         {(close) => (
           <Selector
             kind="multi"

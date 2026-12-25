@@ -16,8 +16,10 @@ import {
   readAppRuleSources,
   ruleFormSections,
   ruleFormValues,
+  targetChoices,
   targetsText,
   type AppRuleKind,
+  type TargetsText,
 } from '../app-rules-model.js'
 
 
@@ -336,9 +338,9 @@ describe('targetsText', () => {
 
   it('one that is only missing from the choices is never called gone: its name is not known', () => {
     const targets = { kind: 'ids', ids: ['t-phone', 't-other'] } as const
-    expect(targetsText(en, targets, options, true)).toEqual({ text: 'Phone, 1 with a name not known', goneIds: [] })
-    expect(targetsText(it_, targets, options, true)).toEqual({ text: 'Phone, 1 con nome non noto', goneIds: [] })
-    expect(targetsText(en, { kind: 'ids', ids: ['a', 'b'] }, [], true)).toEqual({ text: '2 with a name not known', goneIds: [] })
+    expect(targetsText(en, targets, options, true)).toEqual({ text: 'Phone, 1 with an unknown name', goneIds: [] })
+    expect(targetsText(it_, targets, options, true)).toEqual({ text: 'Phone, 1 con nome sconosciuto', goneIds: [] })
+    expect(targetsText(en, { kind: 'ids', ids: ['a', 'b'] }, [], true)).toEqual({ text: '2 with an unknown name', goneIds: [] })
   })
 
   it('a name comes from the choices, then from what the hub knows of the rule', () => {
@@ -351,7 +353,7 @@ describe('targetsText', () => {
     const targets = { kind: 'ids', ids: ['t-phone', 't-hall', 't-desk'] } as const
     const offered = [phone, hall, { id: 't-desk', label: 'Desk' }]
     expect(targetsText(en, targets, offered, true).text).toBe('Phone, Hall (off), Desk')
-    expect(targetsText(it_, targets, offered, true).text).toBe('Phone, Hall (disattivato), Desk')
+    expect(targetsText(it_, targets, offered, true).text).toBe('Phone, Hall (non riceve), Desk')
     expect(targetsText(en, targets, options, true, [phone, hall, { id: 't-desk', label: 'Desk', enabled: true }]).text).toBe('Phone, Hall (off), Desk')
   })
 
@@ -364,7 +366,7 @@ describe('targetsText', () => {
   it('every chosen one gone or off, and the hub said so: nothing is sent', () => {
     const targets = { kind: 'ids', ids: ['t-hall', 't-gone'] } as const
     expect(targetsText(en, targets, options, true, [hall])).toEqual({ text: 'Hall (off), 1 no longer available: nothing is sent', goneIds: ['t-gone'], sendsNothing: true })
-    expect(targetsText(it_, targets, options, true, [hall])).toEqual({ text: 'Hall (disattivato), 1 non più disponibile: non viene inviato nulla', goneIds: ['t-gone'], sendsNothing: true })
+    expect(targetsText(it_, targets, options, true, [hall])).toEqual({ text: 'Hall (non riceve), 1 non più disponibile: non viene inviato nulla', goneIds: ['t-gone'], sendsNothing: true })
     expect(targetsText(en, targets, options, true, [])).toEqual({ text: '2 no longer available: nothing is sent', goneIds: ['t-hall', 't-gone'], sendsNothing: true })
   })
 
@@ -375,14 +377,41 @@ describe('targetsText', () => {
 
   it('what the hub knows is about the ids it judged: another one is not gone', () => {
     const targets = { kind: 'ids', ids: ['t-hall', 't-new'] } as const
-    expect(targetsText(en, targets, options, true, [hall], ['t-hall'])).toEqual({ text: 'Hall (off), 1 with a name not known', goneIds: [] })
+    expect(targetsText(en, targets, options, true, [hall], { storedIds: ['t-hall'], ruleIds: ['t-hall', 't-new'] })).toEqual({ text: 'Hall (off), 1 with an unknown name', goneIds: [] })
+  })
+
+  it('one the hub says is gone is gone, also when older choices still offer it', () => {
+    const targets = { kind: 'ids', ids: ['t-phone'] } as const
+    expect(targetsText(en, targets, [phone], true, [])).toEqual({ text: '1 no longer available: nothing is sent', goneIds: ['t-phone'], sendsNothing: true })
+    expect(targetChoices(en, ['t-phone'], [phone], [], ['t-phone'])).toEqual([{ value: 't-phone', label: 'No longer available' }])
+    // Picked here and not saved: the hub said nothing about it.
+    expect(targetChoices(en, ['t-phone'], [phone], [], [])).toEqual([{ value: 't-phone', label: 'Phone' }])
+  })
+
+  it('choices that could not be read take nothing from what the hub knows of the rule', () => {
+    const targets = { kind: 'ids', ids: ['t-phone', 't-hall', 't-gone'] } as const
+    expect(targetsText(en, targets, null, true, [phone, hall])).toEqual({ text: 'Phone, Hall (off), 1 no longer available', goneIds: ['t-gone'] })
+    expect(targetsText(en, { kind: 'ids', ids: ['t-hall'] }, null, true, [hall])).toEqual({ text: 'Hall (off): nothing is sent', goneIds: [], sendsNothing: true })
+  })
+
+  it('choices that could not be read, and one nobody can name: they could not be read', () => {
+    const targets = { kind: 'ids', ids: ['t-hall', 't-new'] } as const
+    expect(targetsText(en, targets, null, true, [hall], { storedIds: ['t-hall'], ruleIds: ['t-hall', 't-new'] })).toEqual({ text: 'Destinations could not be read. Yours are kept as they are.', goneIds: [] })
+  })
+
+  it('"nothing is sent" is about the whole rule, not about one of its fields', () => {
+    const targets = { kind: 'ids', ids: ['t-hall'] } as const
+    const say = (ruleIds: readonly string[]): TargetsText => targetsText(en, targets, options, true, [hall, phone], { storedIds: ['t-hall', 't-phone', 't-gone'], ruleIds })
+    expect(say(['t-hall', 't-phone'])).toEqual({ text: 'Hall (off)', goneIds: [] })
+    expect(say(['t-hall', 't-new'])).toEqual({ text: 'Hall (off)', goneIds: [] })
+    expect(say(['t-hall', 't-gone'])).toEqual({ text: 'Hall (off): nothing is sent', goneIds: [], sendsNothing: true })
   })
 
   it('the contract: a rule whose targets were not all read makes no claim', () => {
     const offered = present(readAppRuleSources(fixture.listSourcesTargetsIncomplete)).targetOptions
     const [rule] = present(readAppRuleList(fixture.listTargetsUnread)).rules
     const { targets, knownTargets } = present(rule)
-    expect(targetsText(en, targets, offered, true, knownTargets)).toEqual({ text: 'Phone, 1 with a name not known', goneIds: [] })
+    expect(targetsText(en, targets, offered, true, knownTargets)).toEqual({ text: 'Phone, 1 with an unknown name', goneIds: [] })
   })
 
   it('the contract: a house rule whose one device is off and whose other one is gone', () => {

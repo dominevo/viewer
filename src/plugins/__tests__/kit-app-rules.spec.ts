@@ -100,7 +100,7 @@ describe('useRuleTargetsText', () => {
   it('claims that one is gone only for an app that hands over what the hub knows of the rule', () => {
     const { result } = renderHook(() => useRuleTargetsText())
     const targets = { kind: 'ids', ids: ['p-1'] } as const
-    expect(result.current(targets, [], true)).toEqual({ text: '1 with a name not known', goneIds: [] })
+    expect(result.current(targets, [], true)).toEqual({ text: '1 with an unknown name', goneIds: [] })
     expect(result.current(targets, [], true, [])).toEqual({ text: '1 no longer available: nothing is sent', goneIds: ['p-1'], sendsNothing: true })
   })
 })

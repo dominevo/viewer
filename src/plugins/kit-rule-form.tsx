@@ -21,6 +21,7 @@ import { useTheme } from '../theme/theme-provider.js'
 import { SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 import {
   configPatch,
+  draftTargets,
   fullConfig,
   ruleFormSections,
   ruleFormValues,
@@ -145,10 +146,10 @@ function OpenRuleForm({ kind, rule, targetOptions, onSave, onDelete, onTest, onC
     [kind, values],
   )
   const drawn = sections.flatMap((section) => section.fields)
+  const targetsOfRule = draftTargets(kind, rule, initial, values)
   const patch = configPatch(kind, stored, draft)
   // What an empty choice means is the hub's to say, and it says it of a stored rule; a new one is sent to nobody.
   const noTargets: AppRuleTargets = rule === null || rule.targets.kind === 'ids' ? { kind: 'ids', ids: [] } : rule.targets
-  const storedTargetIds = rule?.targets.kind === 'ids' ? rule.targets.ids : []
   // Destinations that could not be read cannot be chosen here either: a stored rule keeps its own.
   const mayStayEmpty = rule !== null && (targetOptions === null || noTargets.kind === 'own-devices')
   const isMissing = ({ key, required, draw, field }: RuleFormField): boolean =>
@@ -244,7 +245,7 @@ function OpenRuleForm({ kind, rule, targetOptions, onSave, onDelete, onTest, onC
                   targetOptions={targetOptions}
                   noTargets={noTargets}
                   knownTargets={rule?.knownTargets}
-                  storedTargetIds={storedTargetIds}
+                  draftTargets={targetsOfRule}
                   isMine={isMine}
                   isNew={rule === null}
                   issues={issues.get(entry.key) ?? []}
