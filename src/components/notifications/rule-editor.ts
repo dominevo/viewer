@@ -875,9 +875,14 @@ export function parseMediaProfile(value: string): NcCamProfile | undefined {
   return value === 'high' || value === 'mid' || value === 'low' ? value : undefined
 }
 
-/** Roll defaults the hub applies when the field is absent (cap docblock). */
-export const NC_CLIP_PRE_ROLL_DEFAULT_SEC = 3
-export const NC_CLIP_POST_ROLL_DEFAULT_SEC = 7
+/**
+ * The roll the hub cuts when the field is absent. Copies, because the hub's
+ * constants are not on the `@dominevo/types/client` entry;
+ * `rule-media-image-parity.spec.ts` holds them to the published ones. The save
+ * drops a value equal to these, so a wrong copy loses the person's choice.
+ */
+export const NC_CLIP_PRE_ROLL_DEFAULT_SEC = 4
+export const NC_CLIP_POST_ROLL_DEFAULT_SEC = 6
 /** Bounds the cap enforces on both roll fields. */
 export const NC_CLIP_ROLL_MIN_SEC = 0
 export const NC_CLIP_ROLL_MAX_SEC = 30

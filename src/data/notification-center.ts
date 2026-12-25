@@ -756,7 +756,7 @@ export const NcMediaPolicySchema = z.object({
   gif: z.boolean().optional(),
   /** Also attach a short MP4 of the same cut. */
   clip: z.boolean().optional(),
-  /** Seconds of footage BEFORE / AFTER the event instant. Defaults 3 / 7. */
+  /** Seconds of footage BEFORE / AFTER the event instant. Absent = the hub's 4 / 6. */
   clipPreRollSec: z.number().int().min(0).max(30).optional(),
   clipPostRollSec: z.number().int().min(0).max(30).optional(),
   /** Which stream profile the footage is cut from. Absent = the cheapest. */

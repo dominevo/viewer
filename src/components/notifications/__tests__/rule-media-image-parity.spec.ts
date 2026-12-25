@@ -15,6 +15,8 @@ import {
   ncMediaPolicyError,
   normalizeNcMediaPolicy,
   resolveNcMediaImage as hubResolveNcMediaImage,
+  NC_CLIP_POST_ROLL_DEFAULT_SEC as HUB_POST_ROLL_SEC,
+  NC_CLIP_PRE_ROLL_DEFAULT_SEC as HUB_PRE_ROLL_SEC,
   NC_MEDIA_IMAGE_DEFAULT as HUB_DEFAULT,
   NC_MEDIA_IMAGE_MODES as HUB_MODES,
   NC_RULE_KIND_SPECS,
@@ -34,7 +36,7 @@ import {
   normalizeMediaPolicy,
   resolveNcMediaImage,
 } from '../rule-media-image.js'
-import { pruneMediaPolicy } from '../rule-editor.js'
+import { NC_CLIP_POST_ROLL_DEFAULT_SEC, NC_CLIP_PRE_ROLL_DEFAULT_SEC, pruneMediaPolicy } from '../rule-editor.js'
 import { ruleKindOf } from '@dominevo/types/client'
 
 const KINDS = NC_RULE_KIND_SPECS.map((spec) => spec.kind)
@@ -110,6 +112,13 @@ describe('rule-media-image mirrors the hub', () => {
       expect(mirror.success, JSON.stringify(wire)).toBe(hub.success)
       expect(mirror.data, JSON.stringify(wire)).toEqual(hub.data)
     }
+  })
+})
+
+describe('the clip window defaults', () => {
+  it('are the hub\'s: the save drops a value equal to them, and the hub then cuts its own', () => {
+    expect(NC_CLIP_PRE_ROLL_DEFAULT_SEC).toBe(HUB_PRE_ROLL_SEC)
+    expect(NC_CLIP_POST_ROLL_DEFAULT_SEC).toBe(HUB_POST_ROLL_SEC)
   })
 })
 

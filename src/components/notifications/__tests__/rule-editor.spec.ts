@@ -525,8 +525,8 @@ describe('media policy — absence IS the default', () => {
     expect(pruneMediaPolicy({}, 'sound')).toEqual({})
     // A toggle turned back off writes nothing, not `false`.
     expect(pruneMediaPolicy({ image: 'crop', gif: false, clip: false }, 'detection')).toEqual({ image: 'crop' })
-    // 3 / 7 are the roll defaults; 2x the speed default.
-    expect(pruneMediaPolicy({ gif: true, clipPreRollSec: 3, clipPostRollSec: 7 }, 'detection')).toEqual({ gif: true })
+    // 4 / 6 are the hub's roll defaults; 2x the speed default.
+    expect(pruneMediaPolicy({ gif: true, clipPreRollSec: 4, clipPostRollSec: 6 }, 'detection')).toEqual({ gif: true })
     expect(pruneMediaPolicy({ clip: true, clipSpeed: 2 }, 'detection')).toEqual({ clip: true })
   })
 
@@ -534,6 +534,11 @@ describe('media policy — absence IS the default', () => {
     for (const image of ['clean', 'crop', 'none'] as const) {
       expect(pruneMediaPolicy({ image }, 'detection')).toEqual({ image })
     }
+  })
+
+  it('keeps a picked 3 s before and 7 s after: dropped, the hub would cut its own 4 and 6', () => {
+    const picked = { clip: true, clipPreRollSec: 3, clipPostRollSec: 7 }
+    expect(pruneMediaPolicy(picked, 'detection')).toEqual(picked)
   })
 
   it('keeps a value the operator actually moved off its default', () => {
