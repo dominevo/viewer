@@ -23,6 +23,7 @@ import { isAdminFrame } from '../../../shell/admin-frame.js'
 import { useServerScope } from '../../../connection/server-scope.js'
 import { useOwnSessions, useRevokeSession } from '../../../data/use-sign-in-methods.js'
 import { describeClient, type LoginSession } from '../../../data/login-sessions.js'
+import { commandErrorText } from '../../../lib/command-error-text.js'
 
 interface ActiveSessionsSectionProps {
   /** Settings → Account folds it under its title; Sign-in methods does not. */
@@ -122,7 +123,7 @@ function SessionRow({ session, last }: { readonly session: LoginSession; readonl
     }).then((ok) => {
       if (!ok) return
       revoke.mutate(session.id, {
-        onError: (err) => notice({ title: t('v2.signIn.sessions.revokeFailed'), message: err.message }),
+        onError: (err) => notice({ title: t('v2.signIn.sessions.revokeFailed'), message: commandErrorText(t, err, err.message) }),
       })
     })
   }

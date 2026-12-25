@@ -442,6 +442,10 @@
     "palette": {
       "unknown": "Palette unreadable ({{reason}}). Using the Dominevo preset."
     },
+    "commandError": {
+      "notSent": "Not connected: the command was not sent.",
+      "outcomeUnknown": "Connection lost: it is not known whether the command was carried out. Check before trying again."
+    },
     "common": {
       "connecting": "Connecting…",
       "online": "Online",

@@ -30,6 +30,7 @@ import {
 } from '../../data/use-notification-center.js'
 import type { Target, TargetKind } from '../../data/notification-center.js'
 import { EmptyState, ErrorState } from '../../components/ui/EmptyState.js'
+import { commandErrorText } from '../../lib/command-error-text.js'
 
 type EditorState =
   | { readonly mode: 'closed' }
@@ -118,7 +119,7 @@ export function TargetsTab() {
           setTestOutcome({
             targetId: target.id,
             ok: false,
-            error: err instanceof Error ? err.message : undefined,
+            error: err instanceof Error ? commandErrorText(t, err, err.message) : undefined,
           }),
       },
     )

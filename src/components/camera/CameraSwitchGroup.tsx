@@ -87,6 +87,7 @@ import {
   unavailableReasonKey,
   type CameraSwitchRow,
 } from '../../data/camera-switches.js'
+import { commandErrorText } from '../../lib/command-error-text.js'
 
 export interface CameraSwitchGroupProps {
   readonly deviceId: number
@@ -221,9 +222,13 @@ export function CameraSwitchGroup({ deviceId }: CameraSwitchGroupProps): React.J
         <View style={styles.stateRow}>
           <TriangleAlert size={14} color={colors.danger} />
           <Text style={[styles.stateText, { color: colors.danger }]}>
-            {t('v2.cameraSwitches.writeFailed', {
-              reason: setSwitch.error instanceof Error ? setSwitch.error.message : '',
-            })}
+            {commandErrorText(
+              t,
+              setSwitch.error,
+              t('v2.cameraSwitches.writeFailed', {
+                reason: setSwitch.error instanceof Error ? setSwitch.error.message : '',
+              }),
+            )}
           </Text>
         </View>
       ) : null}

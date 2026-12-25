@@ -25,6 +25,7 @@ import type { ReauthProof } from '../../../data/sign-in-actions.js'
 import { passkeyCeremonyAvailable, runPasskeyAssertion } from '../../../auth/webauthn-assertion.js'
 import { Field, PanelText } from './form-parts.js'
 import { Button } from '../../../components/ui/Button.js'
+import { commandErrorText } from '../../../lib/command-error-text.js'
 
 type RequestProof = (action: string) => Promise<ReauthProof | null>
 
@@ -76,7 +77,7 @@ export function ReauthProvider({ children }: { readonly children: React.ReactNod
     setBusy('password')
     setError(null)
     calls.prove({ password }).then(settle, (err: unknown) => {
-      setError(errorMessage(err, t('v2.signIn.reauth.wrongPassword')))
+      setError(commandErrorText(t, err, errorMessage(err, t('v2.signIn.reauth.wrongPassword'))))
       setBusy(null)
     })
   }
@@ -90,7 +91,7 @@ export function ReauthProvider({ children }: { readonly children: React.ReactNod
       .then(runPasskeyAssertion)
       .then((passkeyResponse) => calls.prove({ passkeyResponse }))
       .then(settle, (err: unknown) => {
-        setError(errorMessage(err, t('v2.signIn.reauth.passkeyFailed')))
+        setError(commandErrorText(t, err, errorMessage(err, t('v2.signIn.reauth.passkeyFailed'))))
         setBusy(null)
       })
   }

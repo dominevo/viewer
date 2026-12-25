@@ -42,6 +42,7 @@ import {
   usePruneFootage,
   useDeleteFootprint,
 } from '../../../data/use-storage-management.js'
+import { commandErrorText } from '../../../lib/command-error-text.js'
 
 export interface StorageManagementPanelProps {
   readonly deviceId: number
@@ -107,7 +108,7 @@ export function StorageManagementPanel({
                 buckets: r?.deletedBuckets ?? 0,
               }),
             }),
-          onError: (e) => notice({ title: t('v2.storage.title', 'Storage'), message: e.message }),
+          onError: (e) => notice({ title: t('v2.storage.title', 'Storage'), message: commandErrorText(t, e, e.message) }),
         },
       )
     })()
@@ -143,7 +144,7 @@ export function StorageManagementPanel({
               buckets: r?.deletedBuckets ?? 0,
             }),
           }),
-        onError: (e) => notice({ title: t('v2.storage.title', 'Storage'), message: e.message }),
+        onError: (e) => notice({ title: t('v2.storage.title', 'Storage'), message: commandErrorText(t, e, e.message) }),
       })
     })()
   }

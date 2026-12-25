@@ -8,6 +8,7 @@ import type { JobRequest } from '../activity/activity-store.js'
 import { log } from '../lib/logger.js'
 import type { Translate } from './export-format.js'
 import type { PlateSuggestionEntry } from './plate-review.js'
+import { commandErrorForPerson } from '../lib/command-error-text.js'
 
 export interface PlateJobPorts {
   readonly assign: (input: {
@@ -62,7 +63,7 @@ export function plateAssignJob(ports: PlateJobPorts, t: Translate, input: PlateA
         }
       } catch (error: unknown) {
         logError('plate-assign', 'the assign job threw', { asked: input.plateIds.length }, error)
-        throw error instanceof Error ? error : new Error(t('v2.plateReview.assignFailed'))
+        throw error instanceof Error ? commandErrorForPerson(t, error) : new Error(t('v2.plateReview.assignFailed'))
       }
     },
   }

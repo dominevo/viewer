@@ -41,6 +41,7 @@ import { useNotice } from '../../ui/confirm.js'
 import { PickerSheet } from '../../ui/PickerSheet.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { RADIUS, SPACING } from '../../../theme/tokens.js'
+import { commandErrorText } from '../../../lib/command-error-text.js'
 
 export interface SendFrameToTrainingControlProps {
   readonly deviceId: number
@@ -154,7 +155,7 @@ export function SendFrameToTrainingControl({
         title: t('v2.theater.training.refusedTitle', 'Could not add frame'),
         message: isForbiddenError(err)
           ? t(NOT_FOR_YOUR_ACCOUNT_KEY)
-          : err instanceof Error ? err.message : String(err),
+          : commandErrorText(t, err, err instanceof Error ? err.message : String(err)),
       })
     }
   }, [collectionId, instant, send, deviceId, list, notice, t])

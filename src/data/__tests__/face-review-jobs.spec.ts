@@ -1,3 +1,4 @@
+import { HubNotConnectedError } from '@dominevo/sdk'
 import { describe, it, expect } from 'vitest'
 
 import { analyzeAssignJob, applySuggestionsJob, assignJob, rescoreJob, type FaceJobPorts } from '../face-review-jobs.js'
@@ -118,5 +119,19 @@ describe('recompute job', () => {
 
   it('fails when offline', async () => {
     await expect(rescoreJob(ports(), t, { start: true, fallbackRows: [] }).run(context())).rejects.toThrow('offline')
+  })
+})
+
+describe('a job whose command got no answer', () => {
+  const lost = ports({ assign: () => Promise.reject(new HubNotConnectedError()) })
+
+  it('fails with the translated sentence', async () => {
+    const job = assignJob(lost, t, { faceIds: ['a'], target: { identityId: 'p1', name: 'Ada' } })
+    await expect(job.run(context())).rejects.toThrow(/^v2\.commandError\.notSent$/)
+  })
+
+  it('names it among the reasons of a similar-groups pass', async () => {
+    const job = analyzeAssignJob(lost, t, [{ identityId: 'p1', faceIds: ['a'], representativeFaceId: 'a' }])
+    await expect(job.run(context())).rejects.toThrow('v2.faceReview.analyzeAssignFailed v2.commandError.notSent')
   })
 })

@@ -48,7 +48,7 @@ export function RemoteScreen({ deviceId, deviceName }: RemoteScreenProps): React
   const commands = useRemoteDescription(deviceId, true, true)
   const layout = useRemoteLayout(deviceId, true, true)
   const status = useMediaPlayerStatus(deviceId, true)
-  const { press, selectSource, failure, detail } = useRemotePress(deviceId)
+  const { press, selectSource, failure, detail, unanswered } = useRemotePress(deviceId)
   const bound = new Set(commands.data?.roles ?? [])
   const waiting = commands.isLoading || (layout.isLoading && layout.data == null)
   const title = deviceName === '' ? t('v2.accessories.remote') : t('v2.remote.title', { name: deviceName })
@@ -102,7 +102,7 @@ export function RemoteScreen({ deviceId, deviceName }: RemoteScreenProps): React
             testID="remote-failure"
             style={[styles.failure, { color: colors.danger, borderColor: colors.danger }]}
           >
-            {remoteFailureText(t(`v2.remote.failure.${failure}`), detail)}
+            {unanswered !== null ? t(unanswered) : remoteFailureText(t(`v2.remote.failure.${failure}`), detail)}
           </Text>
         ) : null}
       </ScrollView>

@@ -20,6 +20,7 @@ import { mintInput, mintProblem, type MintRequest, type TokenPermission } from '
 import { TokenMintFields, type CameraChoice, type TokenDraft } from './TokenMintFields.js'
 import { TokenReveal } from './TokenReveal.js'
 import { Button } from '../ui/Button.js'
+import { commandErrorText } from '../../lib/command-error-text.js'
 
 const EMPTY_DRAFT: TokenDraft = { label: '', permission: 'view', duration: '30d', cameras: 'all', picked: [] }
 
@@ -86,7 +87,7 @@ function NewTokenBody({ onClose, cameras, permissions }: NewTokenBodyProps) {
       { ...mintInput(request), reauthToken },
       {
         onSuccess: (minted) => setSecret(minted.token),
-        onError: (err) => setError(err.message.length > 0 ? err.message : t('v2.tokens.createFailed')),
+        onError: (err) => setError(commandErrorText(t, err, err.message.length > 0 ? err.message : t('v2.tokens.createFailed'))),
       },
     )
   }

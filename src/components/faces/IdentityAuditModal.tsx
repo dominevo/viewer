@@ -54,6 +54,7 @@ import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING, withAlpha } from '../../theme/tokens.js'
 import { MODAL_ORIENTATIONS } from '../ui/modal-orientations.js'
 import { DialogWindow } from '../ui/DialogHost.js'
+import { commandErrorText } from '../../lib/command-error-text.js'
 
 export interface IdentityAuditModalProps {
   /** Null = closed. The person to analyse when open. */
@@ -119,9 +120,11 @@ function AuditRow({ row, identityId, flagThreshold, serverUrl, mediaHeaders }: R
         error: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
       })
       setFailure(
-        error instanceof Error && error.message.length > 0
-          ? error.message
-          : t('v2.faceReview.auditRemoveFailed'),
+        commandErrorText(
+          t,
+          error,
+          error instanceof Error && error.message.length > 0 ? error.message : t('v2.faceReview.auditRemoveFailed'),
+        ),
       )
     }
   }

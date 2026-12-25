@@ -37,6 +37,7 @@ import {
   type NcConfigValues,
   type NcFormField,
 } from './target-form.js'
+import { commandErrorText } from '../../lib/command-error-text.js'
 
 interface TargetFormProps {
   readonly kind: TargetKind
@@ -63,7 +64,7 @@ export function TargetForm({ kind, target, onCancel, onSaved }: TargetFormProps)
   const setValue = (key: string, next: unknown): void =>
     setValues((prev) => ({ ...prev, [key]: next }))
 
-  const serverError = upsert.error instanceof Error ? upsert.error.message : null
+  const serverError = upsert.error instanceof Error ? commandErrorText(t, upsert.error, upsert.error.message) : null
 
   const handleSave = (): void => {
     const trimmed = name.trim()
@@ -344,7 +345,7 @@ function DiscoveredSelectControl({
   else if (!settled || query.isLoading || query.isFetching) status = t('v2.nc.targets.form.loadingOptions')
   else if (query.isError) {
     status = t('v2.nc.targets.form.discoverFailed', {
-      message: query.error instanceof Error ? query.error.message : String(query.error),
+      message: commandErrorText(t, query.error, query.error instanceof Error ? query.error.message : String(query.error)),
     })
   } else status = t('v2.nc.targets.form.discoverEmpty')
 

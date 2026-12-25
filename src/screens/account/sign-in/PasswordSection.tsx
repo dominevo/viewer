@@ -13,6 +13,7 @@ import { useChangePassword } from '../../../data/use-sign-in-methods.js'
 import { MIN_PASSWORD_LENGTH, passwordFormProblem } from '../../../data/sign-in-methods.js'
 import { Field, Panel, PanelText } from '../../settings/sign-in/form-parts.js'
 import { Button } from '../../../components/ui/Button.js'
+import { commandErrorText } from '../../../lib/command-error-text.js'
 
 export function PasswordSection() {
   const { t } = useTranslation()
@@ -46,7 +47,7 @@ export function PasswordSection() {
           reset()
           notice({ title: t('v2.signIn.password.changed') })
         },
-        onError: (err) => setError(err.message),
+        onError: (err) => setError(commandErrorText(t, err, err.message)),
       },
     )
   }

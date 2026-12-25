@@ -4,6 +4,7 @@
  * Sign-in methods mounted against a stub hub: what each section shows, and
  * which self-service procedure each control calls with what.
  */
+import { HubNotConnectedError } from '@dominevo/sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import React from 'react'
@@ -228,6 +229,28 @@ describe('Account → Sign-in methods', () => {
         newPassword: 'new-secret-1',
       })
     })
+  })
+
+  it('a password change that was never sent says so', async () => {
+    setTestPlatform('ios')
+    mountServerTab('Security', {
+      hub: {
+        ...HUB,
+        'auth.changeOwnPassword': () => {
+          throw new HubNotConnectedError()
+        },
+      },
+    })
+    act(() => {
+      fireEvent.click(screen.getByText('Change password'))
+    })
+    await typeInto('password-current', 'old-secret')
+    await typeInto('password-new', 'new-secret-1')
+    await typeInto('password-confirm', 'new-secret-1')
+    act(() => {
+      fireEvent.click(screen.getByTestId('password-save'))
+    })
+    expect(await screen.findByText('Not connected: the command was not sent.')).toBeTruthy()
   })
 
   it('TOTP setup on the web shows the QR and the grouped key, and confirms the typed code', async () => {

@@ -36,6 +36,7 @@ import { usePtzAutotrack } from '../../data/use-ptz-autotrack.js'
 import { ToggleRow } from '../ui/ToggleRow.js'
 import { useCanActuate } from '../../hooks/use-user-scope.js'
 import { useNotice } from '../ui/confirm'
+import { commandErrorText } from '../../lib/command-error-text.js'
 
 interface PtzControlsProps {
   readonly deviceId: number
@@ -116,7 +117,7 @@ export function PtzControls({ deviceId, hasFeature, onInteract }: PtzControlsPro
     autotrack.setEnabled(next).catch((error: unknown) => {
       notice({
         title: t('v2.ptz.autotrack'),
-        message: error instanceof Error ? error.message : t('v2.ptz.autotrackFailed'),
+        message: commandErrorText(t, error, error instanceof Error ? error.message : t('v2.ptz.autotrackFailed')),
         dismissLabel: t('v2.common.ok'),
       })
     })

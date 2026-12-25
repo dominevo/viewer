@@ -9,6 +9,7 @@
  * also dumps the rendered page as standalone HTML per theme and width, for
  * the web screenshots (the viewer's own Expo web build needs a live hub).
  */
+import { CommandOutcomeUnknownError } from '@dominevo/sdk'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import AsyncStorage from '@react-native-async-storage/async-storage'
@@ -269,6 +270,16 @@ describe('RemoteScreen', () => {
     })
     fireEvent.click(await screen.findByTestId('remote-key-pw'))
     expect((await screen.findByTestId('remote-failure')).textContent).toContain('FORBIDDEN: not allowed')
+  })
+
+  it('a press whose answer was lost says so, without telling the person to try again', async () => {
+    mountScreen(screenFor("TV"), {
+      hub: hub({ 'remote.sendCommand': () => { throw new CommandOutcomeUnknownError() } }),
+    })
+    fireEvent.click(await screen.findByTestId('remote-key-pw'))
+    expect((await screen.findByTestId('remote-failure')).textContent).toBe(
+      'Connection lost: it is not known whether the command was carried out. Check before trying again.',
+    )
   })
 
   it('an unwired key does nothing', async () => {

@@ -34,6 +34,7 @@ import {
 import { TokenMintFields, type TokenDraft } from './TokenMintFields.js'
 import { useTokenText } from './token-text.js'
 import { Button } from '../ui/Button.js'
+import { commandErrorText } from '../../lib/command-error-text.js'
 
 /** What the snippet's placeholder resolves to. */
 export type ShareTokenChoice =
@@ -127,7 +128,7 @@ function CreateShareToken({ kind, deviceIds, defaultLabel, minted, onMinted }: C
             { ...mintInput(request), reauthToken: null },
             {
               onSuccess: (out) => onMinted(out.token),
-              onError: (err) => setError(err.message.length > 0 ? err.message : t('v2.tokens.createFailed')),
+              onError: (err) => setError(commandErrorText(t, err, err.message.length > 0 ? err.message : t('v2.tokens.createFailed'))),
             },
           )
         }}

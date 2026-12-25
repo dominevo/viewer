@@ -23,6 +23,7 @@ import { useTheme } from '../theme/theme-provider.js'
 import { SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 import { FieldCell } from './kit-settings-fields.js'
 import { buildPatch, fieldVisible, initialValues, parseSettingsSchema, type SettingsSchema, type SettingsValues } from './settings-form-model.js'
+import { commandErrorText } from '../lib/command-error-text.js'
 
 export type SettingsScope = 'cluster' | 'device-defaults' | 'node'
 
@@ -87,7 +88,7 @@ export function SettingsSchemaForm({ addonId, cap, scope = 'cluster', nodeId, se
     },
     onError: (error: Error) => {
       log.warn('plugin:settings-form', 'save refused', { addonId, cap, message: error.message })
-      notice({ title: t('v2.kitSettings.saveFailed'), message: error.message })
+      notice({ title: t('v2.kitSettings.saveFailed'), message: commandErrorText(t, error, error.message) })
     },
   })
 

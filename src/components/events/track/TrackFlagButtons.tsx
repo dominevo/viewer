@@ -75,6 +75,7 @@ import { debugNotePresets } from './debug-note-presets.js'
 import { useDebugStatusStore } from '../../../store/debug-status-store.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { RADIUS, SPACING } from '../../../theme/tokens.js'
+import { commandErrorText } from '../../../lib/command-error-text.js'
 
 export interface TrackFlagButtonsProps {
   readonly deviceId: number
@@ -224,7 +225,7 @@ export function TrackFlagButtons({
         // the refusal below — stop meaning anything.
         onError: (err) => {
           hapticResult(false)
-          onError?.(err.message)
+          onError?.(commandErrorText(t, err, err.message))
         },
         onSettled: () => setPending(null),
       },
@@ -271,7 +272,7 @@ export function TrackFlagButtons({
         },
         onError: (err) => {
           hapticResult(false)
-          onError?.(err.message)
+          onError?.(commandErrorText(t, err, err.message))
         },
         onSettled: () => setPending(null),
       },
@@ -309,7 +310,7 @@ export function TrackFlagButtons({
           },
           onError: (err) => {
             hapticResult(false)
-            onError?.(err.message)
+            onError?.(commandErrorText(t, err, err.message))
           },
           onSettled: () => setPending(null),
         },
@@ -331,7 +332,7 @@ export function TrackFlagButtons({
           },
         onError: (err) => {
           hapticResult(false)
-          onError?.(err.message)
+          onError?.(commandErrorText(t, err, err.message))
         },
         onSettled: () => setPending(null),
       },

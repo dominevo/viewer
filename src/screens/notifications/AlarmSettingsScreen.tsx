@@ -97,6 +97,7 @@ import {
   type AlarmReadState,
 } from './AlarmSettingsSections.js'
 import { ConfirmFooter } from '../../components/ui/Button.js'
+import { commandErrorText } from '../../lib/command-error-text.js'
 
 interface QueryStateSource {
   readonly data: unknown
@@ -334,7 +335,7 @@ function AlarmSettingsForm({ config, panelId, guardLeave }: AlarmSettingsFormPro
   const candidatesSettled = openingsState !== 'pending' && !names.isLoading
   const sensors = useNcAlarmSensors(candidatesSettled ? sensorIds : NO_IDS, alarmActive, focused)
   const sensorsRead: AlarmSensorsRead = sensors.isError
-    ? { status: 'failed', error: errorMessage(sensors.error) }
+    ? { status: 'failed', error: commandErrorText(t, sensors.error, errorMessage(sensors.error)) }
     : sensors.data !== undefined
       ? { status: 'answered', sensors: sensors.data.sensors }
       : { status: 'pending' }

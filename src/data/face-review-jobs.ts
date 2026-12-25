@@ -18,6 +18,7 @@ import type { FaceRescoreClient, FaceRescoreStatus } from './face-rescore.js'
 import type { AnalyzeAssignPlanEntry } from './face-cluster-review.js'
 import type { SuggestionAssignEntry } from './face-review-suggestions.js'
 import { suggestionPlanFaceCount } from './face-review-suggestions.js'
+import { commandErrorForPerson, commandErrorText } from '../lib/command-error-text.js'
 
 /** What a job needs from the hub and from the query cache. */
 export interface FaceJobPorts {
@@ -45,9 +46,8 @@ export interface RescoreTarget {
 /** How many `face.rescoreTrack` probes the fallback runs at once. */
 export const RESCORE_FALLBACK_CONCURRENCY = 4
 
-function describeError(error: unknown): string {
-  if (error instanceof Error && error.message.length > 0) return error.message
-  return String(error)
+function describeError(t: Translate, error: unknown): string {
+  return commandErrorText(t, error, error instanceof Error && error.message.length > 0 ? error.message : String(error))
 }
 
 function logError(scope: string, message: string, fields: Record<string, unknown>, error: unknown): void {
@@ -95,7 +95,7 @@ export function assignJob(ports: FaceJobPorts, t: Translate, input: AssignJobInp
         }
       } catch (error: unknown) {
         logError('face-assign', 'the assign job threw', { asked: input.faceIds.length }, error)
-        throw error instanceof Error ? error : new Error(t('v2.faceReview.assignFailed'))
+        throw error instanceof Error ? commandErrorForPerson(t, error) : new Error(t('v2.faceReview.assignFailed'))
       }
     },
   }
@@ -162,7 +162,7 @@ export function analyzeAssignJob(
             const result = await ports.assign({ faceIds: entry.faceIds, identityId: entry.identityId, defer: true })
             assigned += result.assigned
           } catch (error: unknown) {
-            reasons.add(describeError(error))
+            reasons.add(describeError(t, error))
             logError('face-assign', 'a similar-group write threw', { identityId: entry.identityId, asked: entry.faceIds.length }, error)
           }
           handled += entry.faceIds.length
@@ -271,7 +271,7 @@ export function rescoreJob(ports: FaceJobPorts, t: Translate, input: RescoreJobI
         return { summary: t('v2.faceReview.recomputeIdle') }
       } catch (error: unknown) {
         logError('face-rescore', 'archive recompute threw', {}, error)
-        throw error instanceof Error ? error : new Error(t('v2.faceReview.recomputeFailed', { error: '' }))
+        throw error instanceof Error ? commandErrorForPerson(t, error) : new Error(t('v2.faceReview.recomputeFailed', { error: '' }))
       }
     },
   }

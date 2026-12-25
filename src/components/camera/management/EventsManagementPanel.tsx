@@ -36,6 +36,7 @@ import {
   useDeleteDeviceEvents,
   type EventPruneCounts,
 } from '../../../data/use-storage-management.js'
+import { commandErrorText } from '../../../lib/command-error-text.js'
 
 export interface EventsManagementPanelProps {
   readonly deviceId: number
@@ -106,7 +107,7 @@ export function EventsManagementPanel({
                 count: totalCount(c),
               }),
             }),
-          onError: (e) => notice({ title: t('v2.eventsMgmt.title', 'Events'), message: e.message }),
+          onError: (e) => notice({ title: t('v2.eventsMgmt.title', 'Events'), message: commandErrorText(t, e, e.message) }),
         },
       )
     })()
@@ -134,7 +135,7 @@ export function EventsManagementPanel({
               count: totalCount(c),
             }),
           }),
-        onError: (e) => notice({ title: t('v2.eventsMgmt.title', 'Events'), message: e.message }),
+        onError: (e) => notice({ title: t('v2.eventsMgmt.title', 'Events'), message: commandErrorText(t, e, e.message) }),
       })
     })()
   }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { capQuery, capMutate, capMutateOrThrowUntyped } from './cap-query.js'
 import {
@@ -15,6 +16,7 @@ import {
 } from './navigation-controls.js'
 import { createDriveCadence, type DriveCadence } from './navigation-drive-cadence.js'
 import { RECONCILE_MS } from './reconcile.js'
+import { commandErrorText } from '../lib/command-error-text.js'
 
 export interface NavigationController {
   /** Feature flags for THIS device, or null while unknown / cap absent. */
@@ -54,6 +56,7 @@ const NO_ENTRIES: readonly NavigationEntry[] = Object.freeze([])
  * `useDeviceCapNames`): probing a non-robot's cap would error.
  */
 export function useNavigation(deviceId: number, enabled: boolean): NavigationController {
+  const { t } = useTranslation()
   const { controller, state } = useConnection()
   const [error, setError] = useState<string | null>(null)
   const [driving, setDriving] = useState<NavigationDirection | null>(null)
@@ -105,9 +108,9 @@ export function useNavigation(deviceId: number, enabled: boolean): NavigationCon
         .then(() => {
           void refetchStatus()
         })
-        .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
+        .catch((e: unknown) => setError(commandErrorText(t, e, e instanceof Error ? e.message : String(e))))
     },
-    [client, deviceId, refetchStatus],
+    [client, deviceId, refetchStatus, t],
   )
 
   // One cadence per (client, device): the sinks close over both, so a device

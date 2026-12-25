@@ -14,6 +14,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useConnection } from '../../../../connection/ConnectionProvider.js'
 import { isRecord, capQuery } from '../../../../data/cap-query.js'
 import {
@@ -21,6 +22,7 @@ import {
   FACE_ID_RESOLUTION_QUERY,
 } from '../../../../data/use-face-gallery.js'
 import { log } from '../../../../lib/logger.js'
+import { commandErrorText } from '../../../../lib/command-error-text.js'
 
 // ─── Types ─────────────────────────────────────────────────────────────────
 
@@ -146,6 +148,7 @@ async function callMutate(
 
 export function useFaceInfo(deviceId: number, trackId: string | undefined): FaceInfoResult {
   const { controller, state } = useConnection()
+  const { t } = useTranslation()
   const [faceInfo, setFaceInfo] = useState<FaceInfo | null>(null)
   const [identities, setIdentities] = useState<IdentityInfo[]>([])
   const [loading, setLoading] = useState(false)
@@ -206,11 +209,11 @@ export function useFaceInfo(deviceId: number, trackId: string | undefined): Face
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       log.warn('theater:detail:face', 'assignFace failed', { faceId, identityId, error: msg })
-      setError(msg)
+      setError(commandErrorText(t, err, msg))
     } finally {
       setMutating(false)
     }
-  }, [controller, fetchAll])
+  }, [controller, fetchAll, t])
 
   const unassign = useCallback(async (faceId: string): Promise<void> => {
     setMutating(true)
@@ -224,11 +227,11 @@ export function useFaceInfo(deviceId: number, trackId: string | undefined): Face
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       log.warn('theater:detail:face', 'unassignFace failed', { faceId, error: msg })
-      setError(msg)
+      setError(commandErrorText(t, err, msg))
     } finally {
       setMutating(false)
     }
-  }, [controller, fetchAll])
+  }, [controller, fetchAll, t])
 
   // Disassociate a person from EVERY event: resolve all faces linked to
   // `identityId` (FACE_ID_RESOLUTION_QUERY — `filter:'all'`, mirroring the
@@ -257,11 +260,11 @@ export function useFaceInfo(deviceId: number, trackId: string | undefined): Face
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       log.warn('theater:detail:face', 'unassignAll failed', { identityId, error: msg })
-      setError(msg)
+      setError(commandErrorText(t, err, msg))
     } finally {
       setMutating(false)
     }
-  }, [controller, fetchAll])
+  }, [controller, fetchAll, t])
 
   const createAndAssign = useCallback(async (faceId: string, name: string): Promise<void> => {
     setMutating(true)
@@ -279,11 +282,11 @@ export function useFaceInfo(deviceId: number, trackId: string | undefined): Face
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       log.warn('theater:detail:face', 'createAndAssign failed', { faceId, name, error: msg })
-      setError(msg)
+      setError(commandErrorText(t, err, msg))
     } finally {
       setMutating(false)
     }
-  }, [controller, fetchAll])
+  }, [controller, fetchAll, t])
 
   const clearError = useCallback(() => { setError(null) }, [])
 

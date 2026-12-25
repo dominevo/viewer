@@ -27,6 +27,7 @@ import {
   type UseMutationResult,
   type UseQueryResult,
 } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import {
   alarmSensorReadChunks,
   alarmSensorsHubTooOld,
@@ -58,6 +59,7 @@ import { RECONCILE_MS } from './reconcile.js'
 import { ncNotConnectedError } from './nc-errors.js'
 import { useAdminVerdict } from './use-me.js'
 import { ncClientForTrpc } from './use-notification-center.js'
+import { commandErrorText } from '../lib/command-error-text.js'
 
 const ALARM_STATUS_KEY = ['v2', 'nc', 'alarm-status'] as const
 const ALARM_CONFIG_KEY = ['v2', 'nc', 'alarm-config'] as const
@@ -384,6 +386,7 @@ export function alarmSwitchPress(
  */
 export function useNcAlarmSwitch(): NcAlarmSwitch {
   const { controller } = useConnection()
+  const { t } = useTranslation()
   const queryClient = useQueryClient()
   const invalidate = useInvalidateAlarm()
   const gate = useRef<AlarmSwitchWrite | null>(null)
@@ -402,7 +405,7 @@ export function useNcAlarmSwitch(): NcAlarmSwitch {
         void invalidate()
       }
     } catch (error) {
-      setNotice({ kind: 'failed', write, error: errorMessage(error) })
+      setNotice({ kind: 'failed', write, error: commandErrorText(t, error, errorMessage(error)) })
       void invalidate()
     } finally {
       gate.current = null

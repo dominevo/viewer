@@ -442,6 +442,10 @@
     "palette": {
       "unknown": "Tavolozza illeggibile ({{reason}}). Uso il preset Dominevo."
     },
+    "commandError": {
+      "notSent": "Non connesso: il comando non è stato inviato.",
+      "outcomeUnknown": "Connessione persa: non si sa se il comando è stato eseguito. Controlla prima di riprovare."
+    },
     "common": {
       "connecting": "Connessione…",
       "online": "Online",

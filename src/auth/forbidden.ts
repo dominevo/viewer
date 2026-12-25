@@ -19,6 +19,7 @@
  * stable here.
  */
 import { log } from '../lib/logger.js'
+import { commandErrorKey } from '../lib/command-error-text.js'
 
 /** Grep for this in the device logs, in Settings → Logs, and in Loki. */
 export const SCOPE_GATE_LOG_SCOPE = 'scope-gate'
@@ -106,8 +107,9 @@ export const NOT_FOR_YOUR_ACCOUNT_KEY = 'v2.access.notForYourAccount'
 /**
  * The i18n key for a failed action's message: a refusal says the action is
  * not available for this account — never the generic failure, which would
- * send the person looking for a fault that is not there.
+ * send the person looking for a fault that is not there. A command that was not
+ * sent, or whose outcome is unknown, says that instead.
  */
 export function refusalAwareKey(err: unknown, fallbackKey: string): string {
-  return isForbiddenError(err) ? NOT_FOR_YOUR_ACCOUNT_KEY : fallbackKey
+  return isForbiddenError(err) ? NOT_FOR_YOUR_ACCOUNT_KEY : (commandErrorKey(err) ?? fallbackKey)
 }

@@ -36,7 +36,7 @@ export function RemoteSheet({ deviceId, deviceName, onClose }: RemoteSheetProps)
   const { height: windowHeight } = useWindowDimensions()
   const commands = useRemoteDescription(deviceId, true)
   const layout = useRemoteLayout(deviceId, true)
-  const { press, selectSource, failure, detail } = useRemotePress(deviceId)
+  const { press, selectSource, failure, detail, unanswered } = useRemotePress(deviceId)
   const status = useMediaPlayerStatus(deviceId, true)
   const bound = new Set(commands.data?.roles ?? [])
   const answered = !commands.isLoading && !layout.isLoading
@@ -75,7 +75,7 @@ export function RemoteSheet({ deviceId, deviceName, onClose }: RemoteSheetProps)
         ) : null}
         {failure !== null ? (
           <Text accessibilityRole="alert" style={[styles.note, { color: colors.danger }]}>
-            {remoteFailureText(t(`v2.remote.failure.${failure}`), detail)}
+            {unanswered !== null ? t(unanswered) : remoteFailureText(t(`v2.remote.failure.${failure}`), detail)}
           </Text>
         ) : null}
       </ScrollView>

@@ -9,6 +9,7 @@ import {
   type RemoteDescription,
   type RemoteLayout,
 } from '../components/camera/remote/remote-layout.js'
+import { commandErrorKey, type CommandErrorKey } from '../lib/command-error-text.js'
 
 /**
  * The `remote` extension of a media player (an infrared TV): which roles a press
@@ -122,6 +123,8 @@ export interface RemotePress {
   readonly failure: RemotePressFailure | null
   /** The hub's own words for this failure, when it sent any. */
   readonly detail: string | null
+  /** The press was not sent, or nobody knows whether it ran: the sentence that stands for `failure` and `detail`. */
+  readonly unanswered: CommandErrorKey | null
 }
 
 function detailOf(raw: unknown): string | null {
@@ -143,9 +146,11 @@ export function useRemotePress(deviceId: number): RemotePress {
   const { controller } = useConnection()
   const [failure, setFailure] = useState<RemotePressFailure | null>(null)
   const [detail, setDetail] = useState<string | null>(null)
+  const [unanswered, setUnanswered] = useState<CommandErrorKey | null>(null)
   const send = useCallback(
     async (method: 'sendCommand' | 'sendMediaCommand', input: Record<string, unknown>): Promise<boolean> => {
       const system = controller.getSystem()
+      setUnanswered(null)
       if (!system) {
         setFailure('unreachable')
         setDetail(null)
@@ -166,6 +171,7 @@ export function useRemotePress(deviceId: number): RemotePress {
       } catch (e: unknown) {
         setFailure('unreachable')
         setDetail(thrownMessage(e))
+        setUnanswered(commandErrorKey(e) ?? null)
         return false
       }
     },
@@ -178,5 +184,5 @@ export function useRemotePress(deviceId: number): RemotePress {
     },
     [send],
   )
-  return { press, selectSource, failure, detail }
+  return { press, selectSource, failure, detail, unanswered }
 }

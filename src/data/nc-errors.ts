@@ -15,6 +15,7 @@ import type {
   NcSystemEventDelivery,
   NcTimelapseRuleClearableKey,
 } from './notification-center.js'
+import { commandErrorKey } from '../lib/command-error-text.js'
 
 /** An app-raised error with the translation key a screen shows for it. */
 export class NcLocalizedError extends Error {
@@ -84,9 +85,9 @@ export function assertClearsLanded<K extends NcAnyClearableKey>(
   if (kept.length > 0) throw new NcHubTooOldToClearError(kept)
 }
 
-/** The i18n key for an app-raised error, or `undefined` for a hub refusal. */
+/** The i18n key for an app-raised error or a command that got no answer, or `undefined` for a hub refusal. */
 export function ncErrorKey(error: unknown): string | undefined {
-  return error instanceof NcLocalizedError ? error.i18nKey : undefined
+  return error instanceof NcLocalizedError ? error.i18nKey : commandErrorKey(error)
 }
 
 /** What the editor says when a hub older than D647 kept a summary rule as instant. */

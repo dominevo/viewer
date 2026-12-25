@@ -1,6 +1,8 @@
 import { useCallback, useMemo } from 'react'
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { useConnection } from '../connection/ConnectionProvider.js'
+import { commandErrorText } from '../lib/command-error-text.js'
 
 /** Per-camera PTZ availability, mirroring the server `ptz` cap's
  *  `getOptions` descriptor (`packages/types/src/capabilities/ptz.cap.ts`).
@@ -83,6 +85,7 @@ export function usePtz(
   onError?: (message: string) => void,
 ): PtzController {
   const { controller, state } = useConnection()
+  const { t } = useTranslation()
 
   const optionsQuery: UseQueryResult<PtzOptions | null> = useQuery<PtzOptions | null>({
     queryKey: ['v2', 'ptz', 'options', deviceId],
@@ -142,9 +145,9 @@ export function usePtz(
     // the Home button would be dead and mute forever, which is exactly the
     // silent no-op the server change removed. Report it instead.
     void system.trpcClient.ptz.goHome.mutate({ deviceId }).catch((err: unknown) => {
-      onError?.(err instanceof Error ? err.message : String(err))
+      onError?.(commandErrorText(t, err, err instanceof Error ? err.message : String(err)))
     })
-  }, [controller, deviceId, onError, home])
+  }, [controller, deviceId, onError, home, t])
 
   const options = optionsQuery.data ?? null
   const supportsPresets = options?.supportsPresets ?? false

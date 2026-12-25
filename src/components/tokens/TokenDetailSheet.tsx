@@ -23,6 +23,7 @@ import {
 } from '../../data/account-tokens.js'
 import { useTokenText } from './token-text.js'
 import { Button } from '../ui/Button.js'
+import { commandErrorText } from '../../lib/command-error-text.js'
 
 interface TokenDetailSheetProps {
   readonly token: AccountToken | null
@@ -72,7 +73,7 @@ function TokenDetailBody({ token, onClose }: { readonly token: AccountToken; rea
       { id: token.id, expiresIn: durationToExpiresIn(duration) },
       {
         onSuccess: onClose,
-        onError: (err) => notice({ title: t('v2.tokens.extendFailed'), message: err.message }),
+        onError: (err) => notice({ title: t('v2.tokens.extendFailed'), message: commandErrorText(t, err, err.message) }),
       },
     )
   }
@@ -86,7 +87,7 @@ function TokenDetailBody({ token, onClose }: { readonly token: AccountToken; rea
       if (!ok) return
       revoke.mutate(token.id, {
         onSuccess: onClose,
-        onError: (err) => notice({ title: t('v2.tokens.revokeFailed'), message: err.message }),
+        onError: (err) => notice({ title: t('v2.tokens.revokeFailed'), message: commandErrorText(t, err, err.message) }),
       })
     })
   }
