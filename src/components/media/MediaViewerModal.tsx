@@ -17,10 +17,10 @@
  * component invents no URL and no auth scheme of its own.
  */
 import { useVideoAudioClaim } from '../../live/use-video-audio-claim.js'
-import React, { memo, type ReactNode } from 'react'
+import React, { memo, useMemo, type ReactElement, type ReactNode } from 'react'
 // ui-check-ok: full-screen media viewer; SheetModal is a layout change (pre-existing)
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { Image } from 'expo-image'
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { Gesture, GestureDetector, GestureHandlerRootView, type GestureType } from 'react-native-gesture-handler'
 import Video from 'react-native-video'
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { X } from '../../lib/icons.js'
@@ -29,6 +29,8 @@ import { RADIUS, SPACING } from '../../theme/tokens.js'
 import { log } from '../../lib/logger.js'
 import { MODAL_ORIENTATIONS } from '../ui/modal-orientations.js'
 import { DialogWindow } from '../ui/DialogHost.js'
+import { MediaStageImage, type MediaImageCache } from './MediaStageImage.js'
+import { mediaStageHeight } from './media-stage-model.js'
 
 /** What the stage should draw. */
 export type ViewerMedia =
@@ -65,6 +67,15 @@ export interface MediaViewerModalProps {
   readonly onMediaError: () => void
   readonly closeLabel: string
   readonly onClose: () => void
+  /**
+   * Host API 31. `memory` keeps an image in memory only, so nothing of it is written on the device: for a file that is
+   * not the hub's own media. Default `memory-disk`.
+   */
+  readonly imageCache?: MediaImageCache
+  /** Host API 31: cap the stage so that the details stay in the window (a 16:9 stage fills a desktop). */
+  readonly fitStage?: boolean
+  /** Host API 31: an image zooms (pinch, double tap, wheel). Nothing for a video or a sound. */
+  readonly zoomImage?: boolean
 }
 
 export const MediaViewerModal = memo(function MediaViewerModal(props: MediaViewerModalProps) {
@@ -95,16 +106,24 @@ function MediaViewerBody({
   onMediaError,
   closeLabel,
   onClose,
+  imageCache = 'memory-disk',
+  fitStage = false,
+  zoomImage = false,
 }: MediaViewerModalProps) {
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
+  const frame = useWindowDimensions()
+  const hostScroll = useMemo(() => Gesture.Native(), [])
+  const zooms = zoomImage && media.kind === 'image'
+  const stageWidth = frame.width - 2 * SPACING.xl
+  const stageHeight = mediaStageHeight({ stageWidth, windowHeight: frame.height, fit: fitStage })
   // The stage plays from mount (`paused={false}`) and holds the audio until it pauses, ends or fails.
   const claim = useVideoAudioClaim({
     enabled: media.kind === 'video' || media.kind === 'audio',
     sourceKey: media.kind === 'unavailable' ? '' : media.url,
   })
 
-  return (
+  const content = (
     <View style={[styles.root, { backgroundColor: colors.background, paddingTop: insets.top }]}>
       <View style={[styles.bar, { borderBottomColor: colors.border }]}>
         <Text style={[styles.barTitle, { color: colors.foreground }]} numberOfLines={1}>
@@ -122,87 +141,100 @@ function MediaViewerBody({
         </Pressable>
       </View>
 
-      <ScrollView
-        contentContainerStyle={{
-          padding: SPACING.xl,
-          paddingBottom: insets.bottom + SPACING['3xl'],
-          gap: SPACING.xl,
-        }}
-      >
-        <View style={[styles.stage, { backgroundColor: `${accent}14`, borderColor: colors.border }]}>
-          {media.kind === 'unavailable' ? (
-            <View style={[StyleSheet.absoluteFill, styles.stageCenter]}>
-              <Text
-                style={{
-                  color: media.severity === 'danger' ? colors.danger : colors.foregroundMuted,
-                  fontSize: 14,
-                  textAlign: 'center',
+      <StageScroll gesture={zooms ? hostScroll : undefined}>
+        <ScrollView
+          contentContainerStyle={{
+            padding: SPACING.xl,
+            paddingBottom: insets.bottom + SPACING['3xl'],
+            gap: SPACING.xl,
+          }}
+        >
+          <View style={[styles.stage, fitStage ? { height: stageHeight } : styles.stageWide, { backgroundColor: `${accent}14`, borderColor: colors.border }]}>
+            {media.kind === 'unavailable' ? (
+              <View style={[StyleSheet.absoluteFill, styles.stageCenter]}>
+                <Text
+                  style={{
+                    color: media.severity === 'danger' ? colors.danger : colors.foregroundMuted,
+                    fontSize: 14,
+                    textAlign: 'center',
+                  }}
+                >
+                  {media.message}
+                </Text>
+              </View>
+            ) : media.kind === 'video' || media.kind === 'audio' ? (
+              <Video
+                source={media.headers === undefined ? { uri: media.url } : { uri: media.url, headers: media.headers }}
+                style={StyleSheet.absoluteFill}
+                resizeMode="contain"
+                controls
+                paused={false}
+                onEnd={claim.onEnd}
+                onPlaybackStateChanged={claim.onPlaybackStateChanged}
+                onError={(e: unknown) => {
+                  claim.onError()
+                  // Named, never silent: a stage that simply stays black is
+                  // indistinguishable from an app that hung.
+                  log.warn('media-viewer', 'video playback failed', { mediaId, error: String(e) })
+                  onMediaError()
                 }}
+              />
+            ) : (
+              <MediaStageImage
+                url={media.url}
+                headers={media.headers}
+                cache={imageCache}
+                zoom={zooms ? { width: stageWidth, height: stageHeight, hostScroll } : undefined}
+                onError={() => {
+                  log.warn('media-viewer', 'image failed to load', { mediaId })
+                  onMediaError()
+                }}
+              />
+            )}
+          </View>
+
+          {beforeMeta}
+
+          <View style={[styles.metaCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            {metaRows.map((row, index) => (
+              <View
+                key={row.key}
+                style={[
+                  styles.metaRow,
+                  index < metaRows.length - 1
+                    ? { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }
+                    : null,
+                ]}
               >
-                {media.message}
-              </Text>
-            </View>
-          ) : media.kind === 'video' || media.kind === 'audio' ? (
-            <Video
-              source={media.headers === undefined ? { uri: media.url } : { uri: media.url, headers: media.headers }}
-              style={StyleSheet.absoluteFill}
-              resizeMode="contain"
-              controls
-              paused={false}
-              onEnd={claim.onEnd}
-              onPlaybackStateChanged={claim.onPlaybackStateChanged}
-              onError={(e: unknown) => {
-                claim.onError()
-                // Named, never silent: a stage that simply stays black is
-                // indistinguishable from an app that hung.
-                log.warn('media-viewer', 'video playback failed', { mediaId, error: String(e) })
-                onMediaError()
-              }}
-            />
-          ) : (
-            <Image
-              source={media.headers === undefined ? { uri: media.url } : { uri: media.url, headers: media.headers }}
-              style={StyleSheet.absoluteFill}
-              contentFit="contain"
-              cachePolicy="memory-disk"
-              transition={120}
-              onError={() => {
-                log.warn('media-viewer', 'image failed to load', { mediaId })
-                onMediaError()
-              }}
-            />
-          )}
-        </View>
+                <Text style={[styles.metaLabel, { color: colors.foregroundMuted }]} numberOfLines={1}>
+                  {row.label}
+                </Text>
+                <Text style={[styles.metaValue, { color: colors.foreground }]} numberOfLines={2}>
+                  {row.value}
+                </Text>
+              </View>
+            ))}
+          </View>
 
-        {beforeMeta}
-
-        <View style={[styles.metaCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          {metaRows.map((row, index) => (
-            <View
-              key={row.key}
-              style={[
-                styles.metaRow,
-                index < metaRows.length - 1
-                  ? { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }
-                  : null,
-              ]}
-            >
-              <Text style={[styles.metaLabel, { color: colors.foregroundMuted }]} numberOfLines={1}>
-                {row.label}
-              </Text>
-              <Text style={[styles.metaValue, { color: colors.foreground }]} numberOfLines={2}>
-                {row.value}
-              </Text>
-            </View>
-          ))}
-        </View>
-
-        {footerHint !== undefined ? (
-          <Text style={[styles.hint, { color: colors.foregroundSubtle }]}>{footerHint}</Text>
-        ) : null}
-      </ScrollView>
+          {footerHint !== undefined ? (
+            <Text style={[styles.hint, { color: colors.foregroundSubtle }]}>{footerHint}</Text>
+          ) : null}
+        </ScrollView>
+      </StageScroll>
     </View>
   )
+  // A Modal is its own native window: gestures need their root inside it.
+  return zooms ? <GestureHandlerRootView style={styles.root}>{content}</GestureHandlerRootView> : content
+}
+
+interface StageScrollProps {
+  /** Set when the picture zooms: the page scroll then waits for a pinch on it. */
+  readonly gesture: GestureType | undefined
+  readonly children: ReactElement
+}
+
+function StageScroll({ gesture, children }: StageScrollProps): ReactElement {
+  return gesture === undefined ? children : <GestureDetector gesture={gesture}>{children}</GestureDetector>
 }
 
 const styles = StyleSheet.create({
@@ -219,11 +251,11 @@ const styles = StyleSheet.create({
   barBtn: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   stage: {
     width: '100%',
-    aspectRatio: 16 / 9,
     borderRadius: RADIUS.lg,
     borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
   },
+  stageWide: { aspectRatio: 16 / 9 },
   stageCenter: { alignItems: 'center', justifyContent: 'center', padding: SPACING.xl },
   metaCard: { borderWidth: 1, borderRadius: RADIUS.lg, paddingHorizontal: SPACING.lg },
   metaRow: {

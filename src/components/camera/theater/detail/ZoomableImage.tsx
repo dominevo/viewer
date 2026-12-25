@@ -88,6 +88,8 @@ export interface ZoomableImageProps {
    * nothing scrolls around the picture.
    */
   readonly hostScroll?: GestureType
+  /** What shows around a picture that does not fill the box: black (default), or `none` for the host's own surface. */
+  readonly letterbox?: 'black' | 'none'
   readonly children: React.ReactNode
 }
 
@@ -97,6 +99,7 @@ export const ZoomableImage = memo(function ZoomableImage({
   resetKey,
   contentAspect,
   hostScroll,
+  letterbox = 'black',
   children,
 }: ZoomableImageProps) {
   const { colors } = useTheme()
@@ -432,14 +435,15 @@ export const ZoomableImage = memo(function ZoomableImage({
 
   // A render failure in the wrapped image (e.g. an oversized/corrupt frame the
   // decoder rejects) falls back to a placeholder instead of crashing the app.
+  const bars = letterbox === 'none' ? styles.bare : null
   const fallback = (
-    <View style={[styles.fallback, { width, height }]}>
+    <View style={[styles.fallback, bars, { width, height }]}>
       <ImageOff size={40} color={colors.foregroundSubtle} />
     </View>
   )
 
   return (
-    <View ref={containerRef} onLayout={onLayout} style={[styles.container, { width, height }]}>
+    <View ref={containerRef} onLayout={onLayout} style={[styles.container, bars, { width, height }]}>
       <GestureDetector gesture={gesture} touchAction={pictureTouchAction(zoomed)}>
         <Animated.View style={[{ width, height }, contentStyle]}>
           <RenderErrorBoundary resetKey={resetKey} fallback={fallback}>
@@ -456,4 +460,5 @@ const styles = StyleSheet.create({
   container: { overflow: 'hidden', backgroundColor: '#000' },
   // ui-check-ok: same letterbox black behind the failed picture
   fallback: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#000' },
+  bare: { backgroundColor: 'transparent' },
 })
