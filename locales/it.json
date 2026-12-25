@@ -5576,6 +5576,46 @@
       "option": {
         "right": "Giusta",
         "wrong": "Sbagliata"
+      },
+      "pdf": {
+        "page": "Pagina {{page}} di {{pages}}",
+        "opening": "Apertura del PDF…",
+        "document": "Documento PDF",
+        "zoomIn": "Ingrandisci",
+        "zoomOut": "Riduci",
+        "pageFailed": "Questa pagina non si può mostrare",
+        "linkTitle": "Aprire questo indirizzo nel browser?",
+        "linkOpen": "Apri",
+        "failed": {
+          "damaged": {
+            "title": "Questo PDF non si può leggere",
+            "body": "Il file è danneggiato, oppure non è un PDF."
+          },
+          "password": {
+            "title": "Questo PDF è protetto",
+            "body": "Per aprirlo serve una password, quindi qui non si può mostrare."
+          },
+          "tooLarge": {
+            "title": "PDF troppo grande per l'anteprima",
+            "body": "È di {{size}}; qui si possono mostrare PDF fino a {{limit}}."
+          },
+          "tooLargeUnknown": {
+            "title": "PDF troppo grande per l'anteprima",
+            "body": "Qui si possono mostrare PDF fino a {{limit}}."
+          },
+          "tooManyPages": {
+            "title": "PDF troppo lungo per l'anteprima",
+            "body": "Ha più pagine di quante se ne possano mostrare qui."
+          },
+          "unreachable": {
+            "title": "Il file non si è aperto",
+            "body": "Non è stato possibile leggerlo. Controlla la connessione e riprova."
+          },
+          "failed": {
+            "title": "Il PDF non si è aperto",
+            "body": "Qualcosa è andato storto nel mostrarlo. Riprova."
+          }
+        }
       }
     },
     "wall": {

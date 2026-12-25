@@ -844,7 +844,7 @@ An older host ignores the parameter, and calls every id gone that `options` lack
 
 ## Host API 31
 
-API 31 adds no module id. It adds what an app needs to show, share and act on a file that is not the hub's own (planning#1577). Every addition is optional: an app that asks for none keeps what it has.
+API 31 adds no module id. It adds what an app needs to show, share and act on a file that is not the hub's own (planning#1577): one new part, `KitPdfView`, and additions to parts that exist. Every addition is optional: an app that asks for none keeps what it has.
 
 ```
 LogView(props: LogViewProps | LogViewPlainProps)
@@ -857,6 +857,7 @@ useKitShareMedia():   + canShare(file?: { fileName?; mimeType? }): boolean
 KitShareTemporaryResult = 'shared' | 'cancelled' | 'unavailable' | 'needs-tap' | 'failed'
 ScreenToolbar(props): + maxBarActions?: number
 SearchField(props):   + onSubmit?()                                       // Enter; the field keeps the focus
+KitPdfView(props)                                                         // a PDF; its props are below
 ```
 
 **A text file or a raw log.** `LogView` with `mode: 'plain'` draws the text as it is, without levels, and brings its own search (every result marked, a count, previous and next), its follow switch and its line about the loaded part. It has no margin of its own. Build `lines` with the three functions, never by hand: they join a line that a read cut in two, and their ids hold the reader's place when text arrives on either side.
@@ -873,4 +874,34 @@ SearchField(props):   + onSubmit?()                                       // Ent
 
 `ActionSheet`, and the sheet a `DataList` row opens on a phone, scroll the rows that do not fit; the title and Cancel stay. `ActionSheet` then ends half-way through a row, so that it is plain there are more. Nothing to pass.
 
-An older host ignores the new props: its `LogView` cannot draw a plain line, so test `'plainLogLines' in kit` first, and `'shareTemporary' in useKitShareMedia()` before a share. An app that relies on them declares `hostApi: 31`.
+An older host ignores the new props: its `LogView` cannot draw a plain line, so test `'plainLogLines' in kit` first, `'KitPdfView' in kit` before a PDF, and `'shareTemporary' in useKitShareMedia()` before a share. An app that relies on them declares `hostApi: 31`.
+
+### A PDF on the screen
+
+`KitPdfView` shows a PDF the same way on iOS, Android and the web: a page counter and two zoom buttons over a column of pages.
+
+```
+KitPdfView({
+  source: { url: string } | { bytes: Uint8Array },
+  maxBytes?: number,                                  // at most, and by default, 25 MB
+  webLinks?: boolean,                                 // default false
+  onRetry?: () => void,
+  failureActions?: readonly { label: string; onPress: () => void }[],   // two are drawn, one beside "Retry"
+  failureText?: (failure: KitPdfFailure) => string | undefined,
+  testID?: string,
+})
+```
+
+It fills its parent, which needs a height. It draws no title and no close button: those belong to the screen.
+
+**The source.** `url` is an absolute address or a path on the connected hub; the kit adds the hub's credential where the address may have it. A redirect is refused. A one-time address works once, so pass `onRetry` and give a new `source` there; without it "Retry" reads the same address again. Hold `bytes` in state or a memo: a new array is a new file.
+
+**When it does not open.** `failure.why` is `damaged`, `password`, `tooLarge` (with `size`, `null` when unknown, and `limit`), `tooManyPages` (over 10 000), `unreachable` (with the hub's `status` and `reason`, each `null` when unknown) or `failed` (also when the page itself did not start within 20 seconds). A download that receives nothing for 30 seconds is `unreachable`. The kit has words for all of them; `failureText` replaces the explaining line, for a refusal of your own server. `failureActions` are the other ways to the file, such as Download.
+
+**The file is untrusted.** It is drawn by a page bundled with the app that may make no request and has no storage and no access to the app's data. Scripts and forms in the file never run. A content policy does not stop a page from moving itself to another address; that would take a flaw in the PDF code. The phone app refuses such a move, and wherever the page is found at another address the view closes it and shows `failed`; on the web, and on Android when the app answers late, this happens after the request has left. Links do nothing, unless `webLinks` is set: then a tap on an http or https link shows the address (the site in full, a long rest cut) and opens it outside the app after the person agrees.
+
+**Nothing is kept.** The file stays in memory and is dropped when the view closes. The server that gives the address must answer `Cache-Control: no-store`, or the system may keep a copy of its own.
+
+**Limits.** Only the pages on the screen and one on each side are drawn, twelve at most, and the others are released. A file in Chinese, Japanese or Korean that does not carry its own character maps may show pages without that text.
+
+**Rebuilding the page.** `assets/pdf/pdf-page.html` is built from `embed/pdf/` and `shared/pdf/` by `npm run build:pdf-page` and committed. A spec fails when the sources changed and the page was not rebuilt.

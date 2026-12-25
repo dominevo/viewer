@@ -417,3 +417,9 @@ export {
   type SourceRule,
   type TargetsText,
 } from './app-rules-model.js'
+
+// Host API 31: a PDF on the screen (planning#1577).
+export { PdfView as KitPdfView, type PdfViewProps as KitPdfViewProps } from '../components/pdf/PdfView.js'
+export type { PdfAction as KitPdfAction } from '../components/pdf/PdfFailureView.js'
+export type { PdfSource as KitPdfSource } from '../components/pdf/pdf-source.js'
+export type { PdfFailure as KitPdfFailure } from '../components/pdf/pdf-view-model.js'
