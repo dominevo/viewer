@@ -932,12 +932,12 @@ API 33 adds no module id. It adds what a list needs to be searched with mistakes
 
 **`fuzzySearch(items, query, textOf)`** returns the items that match, best first, equal ones in their original order. An empty query returns every item as it was. `textOf` gives one text or several (the title and the original title; `null` is skipped) and the best one counts. **`fuzzyScore(text, query): number | null`** is the rule for one text: 0 is best, higher is worse, `null` is no match.
 
-- Case, accents, apostrophes and punctuation do not count: "dinverno" and "d'inverno" find the same title.
+- Case, accents, apostrophes and punctuation do not count: "dinverno" and "d'inverno" find the same title. A word split by punctuation counts joined too ("spiderman" finds "Spider-Man", "dont" finds "Don't"), and two words of the query count as one ("spider man" finds "Spiderman").
 - Every word of the query must match a word of the text: whole, as its beginning, or with a few mistakes (a wrong, missing or extra letter, two neighbours swapped). The order of the words does not matter.
-- Mistakes allowed: none in a word of up to 3 letters or with a digit in it ("2023" never finds 2024), one up to 7 letters, two from 8. From 5 letters a mistake is forgiven in a word still being typed as well, when its first letter is right.
+- Mistakes allowed: none in a word of up to 3 letters or with a digit in it ("2023" never finds 2024), in one of 4 only two neighbours swapped ("faor" finds "faro", "list" does not find "Lost"), one mistake from 5 to 7 letters, two from 8. Up to 7 letters the first letter has to be right, or swapped with the second. From 5 letters a mistake is forgiven in a word still being typed as well, when its first letter is right.
 - It does not look inside a word: "vento" does not find "Controvento". `matchesQuery` does, and is unchanged.
 
-The words of the texts are kept between two keys, so a list of a few thousand titles can be searched at every key.
+The words of the last list searched are kept until the next search, so a list of a few thousand titles can be searched at every key; an empty query lets them go.
 
 **`DataListRow` `selection?: { shown; checked; disabled?; onToggle }`** is the row of a list that is choosing.
 
@@ -950,7 +950,7 @@ The words of the texts are kept between two keys, so a list of a few thousand ti
 
 While choosing, `menu`, `control`, `trailing` (the chevron) and the swipe are not offered. Keep facts in `values`, `badges` and `subtitle`: they stay.
 
-**`SelectionBar({ actions, note?, visible?, children, testID? })`** wraps the page and floats what can be done with the chosen items over its lower edge, above the bar of `AppSections` when there is one, at the right on a large window. An action is `{ id; label; icon; onPress; disabled?; destructive?; busy? }`: one is a full-width button, two to four are equal tiles, and a fifth throws in development and is dropped in production. `note` is one line under them.
+**`SelectionBar({ actions, note?, visible?, children, testID? })`** wraps the page and floats what can be done with the chosen items over its lower edge, above the bar of `AppSections` when there is one, at the right on a large window. An action is `{ id; label; icon; onPress; disabled?; destructive?; busy? }`: one is a full-width button, two to four are equal tiles, and a fifth throws in development and is dropped in production. With no action there is no bar, as with `visible={false}`. `note` is one line under them.
 
 ```tsx
 <SelectionBar visible={choosing} actions={[{ id: 'delete', label: t('deleteCount'), icon: 'trash', destructive: true, disabled: chosen.size === 0, onPress: remove }]} note={t('filesKept')}>
@@ -959,6 +959,7 @@ While choosing, `menu`, `control`, `trailing` (the chevron) and the swipe are no
 ```
 
 - The kit reserves the space. Inside `children` the bottom inset already counts the panel, so `KitScreenScroll` and `DataList` end above it with nothing to do. A scroller of your own adds `useKitBottomInset()`, read in a component **below** `SelectionBar`, not in the one that draws it.
+- What `AppSections` draws in `persistent` lies over the page and over this panel, and the kit does not count it: hide it or lift it while choosing.
 - Keep it mounted and switch `visible`: the page is not remounted and the list keeps its place.
 - The panel has no count and no way out: put them in the `ScreenToolbar` (`title`, `onBack`), and confirm a destructive action with `useConfirm`.
 
@@ -967,6 +968,8 @@ While choosing, `menu`, `control`, `trailing` (the chevron) and the swipe are no
 - a screen reader offers the actions on the row itself;
 - in a web window from `KIT_WIDE_BREAKPOINT` up there is no swipe: the row's `menu` is the way, and a row without a `menu` shows these in one;
 - in a narrow web window with a keyboard only the `menu` is reachable, so give the row one there too.
+
+**Give a row that swipes the item's id as its `key`**, `DataListRow` and `SwipeRow` alike: whether it is open is the row's own state, and a list that reuses its rows would show another item with Delete open.
 
 **`SwipeRow({ actions, enabled?, children, testID? })`** is the same swipe around a row of your own. Spread **`swipeAccessibility(actions)`** on that row's `Pressable`, give the row a menu for a wide window, and pass `enabled={false}` while the list is choosing.
 

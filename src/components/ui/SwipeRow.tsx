@@ -5,6 +5,9 @@
  *
  * A swipe is a shortcut, never the only way: spread `swipeAccessibility(actions)` on the row inside for a screen reader,
  * and give the row a menu where there is no swipe (`swipeOffered`). `DataListRow` does both by itself.
+ *
+ * Whether it is open is the component's own state: `key` the row by its item, or a list that reuses its rows shows another
+ * item with its actions open.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
@@ -20,6 +23,7 @@ import { ICON, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 import type { DataListMenuItem } from './DataListRowMenu.js'
 import { SWIPE_ACTION_WIDTH, checkSwipeActions, restsOpen, swipeOffered, swipeOffset } from './swipe-row-model.js'
 
+/** Give it the item's id as `key`: an open row must not become another item's. */
 export interface SwipeRowProps {
   /** One or two; a third is refused in development and dropped in production. */
   readonly actions: readonly DataListMenuItem[]
@@ -62,20 +66,20 @@ export function SwipeRow({ actions, enabled = true, children, testID }: SwipeRow
   // The actions are in the tree only while some of them can be seen: a closed row has nothing hidden to focus.
   const [revealed, setRevealed] = useState(false)
 
-  const close = useCallback((): void => {
-    setOpen(false)
+  // Once shut the actions leave the tree, in the animation's callback: a still row starts none.
+  const slideShut = useCallback((): void => {
     releaseOpenRow(offset)
-    if (reduced) {
-      offset.set(0)
-      setRevealed(false)
-      return
-    }
     offset.set(
-      withTiming(0, { duration: MOTION.sheet.ms, easing: MOTION_EASE }, (finished) => {
+      withTiming(0, { duration: reduced ? 0 : MOTION.sheet.ms, easing: MOTION_EASE }, (finished) => {
         if (finished === true) runOnJS(setRevealed)(false)
       }),
     )
   }, [offset, reduced])
+
+  const close = useCallback((): void => {
+    setOpen(false)
+    slideShut()
+  }, [slideShut])
 
   const settleOpen = useCallback((): void => {
     if (openRow.current !== null && openRow.current.owner !== offset) openRow.current.close()
@@ -85,9 +89,10 @@ export function SwipeRow({ actions, enabled = true, children, testID }: SwipeRow
     offset.set(timingTo(-width, MOTION.sheet.ms, reduced))
   }, [close, offset, reduced, width])
 
+  if (!active && open) setOpen(false)
   useEffect(() => {
-    if (!active) close()
-  }, [active, close])
+    if (!active && revealed) slideShut()
+  }, [active, revealed, slideShut])
   useEffect(() => () => releaseOpenRow(offset), [offset])
 
   const pan = useMemo(() => {

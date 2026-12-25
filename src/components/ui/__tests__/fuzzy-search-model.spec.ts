@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { fuzzyScore, fuzzySearch } from '../fuzzy-search-model.js'
 
 const TITLES = ['Il faro d’inverno', 'Cronache di Porto Sale', 'Controvento', 'Gli orologiai di Vetro', 'Linea 47', 'L’ultima estate a Borgo Chiaro', 'Nebbia a mezzogiorno', 'Stazione Ambra']
@@ -19,6 +19,25 @@ describe('fuzzySearch: what it forgives', () => {
     ['lin 47', 'Linea 47'],
   ])('%s finds %s, first', (query, title) => {
     expect(find(query)[0]).toBe(title)
+  })
+
+  it.each([
+    ['dont look up', "Don't Look Up"],
+    ["don't look up", 'Dont Look Up'],
+    ['spiderman', 'Spider-Man'],
+    ['spider-man', 'Spiderman'],
+    ['spider man', 'Spiderman'],
+    ['spider ma', 'Spiderman'],
+    ['spidreman', 'Spider-Man'],
+    ['xmen', 'X-Men'],
+    ['bobs burgers', 'Bob’s Burgers'],
+    ['lora legale', "L'ora legale"],
+    ['ora legale', "L'ora legale"],
+    ['911', '9-1-1'],
+    ['shield', 'S.H.I.E.L.D.'],
+    ['s.h.i.e.l.d.', 'Shield'],
+  ])('a word split by punctuation is found joined, and the reverse: %s finds %s', (query, title) => {
+    expect(find(query, ['Altro', title])).toEqual([title])
   })
 
   it('ignores accents and punctuation on both sides', () => {
@@ -45,6 +64,21 @@ describe('fuzzySearch: what it does not find', () => {
     expect(find('s03e04', ['S03E05', 'S03E04'])).toEqual(['S03E04'])
   })
 
+  it('forgives only a swap in a word of four letters', () => {
+    expect(find('list', ['Lost'])).toEqual([])
+    expect(find('cosa', ['Casa'])).toEqual([])
+    expect(find('stat', ['Star Wars'])).toEqual([])
+    expect(find('faor', ['Faro'])).toEqual(['Faro'])
+    expect(find('afro', ['Faro'])).toEqual(['Faro'])
+  })
+
+  it('wants the first letter right in a word of up to seven', () => {
+    expect(find('park', ['Dark'])).toEqual([])
+    expect(find('corto', ['Il porto'])).toEqual([])
+    expect(find('trail', ['Rail'])).toEqual([])
+    expect(find('oprto', ['Il porto'])).toEqual(['Il porto'])
+  })
+
   it('allows one mistake in a middle word and two in a long one, not more', () => {
     expect(find('foru', ['Faro'])).toEqual([])
     expect(find('corntovnto', ['Controvento'])).toEqual([])
@@ -62,7 +96,7 @@ describe('fuzzySearch: what it does not find', () => {
 
 describe('fuzzySearch: the order', () => {
   it('puts whole words before beginnings before mistakes', () => {
-    expect(find('porto', ['Il corto', 'Portofino', 'Porto Sale'])).toEqual(['Porto Sale', 'Portofino', 'Il corto'])
+    expect(find('porto', ['Il posto', 'Portofino', 'Porto Sale'])).toEqual(['Porto Sale', 'Portofino', 'Il posto'])
   })
 
   it('keeps the original order on a tie', () => {
@@ -92,12 +126,33 @@ describe('fuzzySearch: the order', () => {
   })
 })
 
+describe('fuzzySearch: the words it keeps', () => {
+  /** How many texts were split by `run`: each is normalised once, and so is the query. */
+  const split = (run: () => void): number => {
+    const normalize = vi.spyOn(String.prototype, 'normalize')
+    run()
+    const calls = normalize.mock.calls.length
+    normalize.mockRestore()
+    return calls
+  }
+
+  it('are those of the last list only, and none after an empty query', () => {
+    const films = ['Alba', 'Bosco', 'Cielo']
+    find('alba', films)
+    expect(split(() => find('bosco', films))).toBe(1)
+    find('duna', ['Duna'])
+    expect(split(() => find('bosco', films))).toBe(1 + films.length)
+    find('', films)
+    expect(split(() => find('bosco', films))).toBe(1 + films.length)
+  })
+})
+
 describe('fuzzyScore', () => {
   it('is 0 at best, higher for worse, null for no match', () => {
     expect(fuzzyScore('Porto', '')).toBe(0)
     expect(fuzzyScore('Porto', 'porto')).toBe(0)
     const beginning = fuzzyScore('Portofino', 'porto') ?? Number.NaN
-    const mistake = fuzzyScore('Corto', 'porto') ?? Number.NaN
+    const mistake = fuzzyScore('Posto', 'porto') ?? Number.NaN
     expect(beginning).toBeGreaterThan(0)
     expect(mistake).toBeGreaterThan(beginning)
     expect(fuzzyScore('Porto', 'vetro')).toBeNull()

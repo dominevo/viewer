@@ -21,7 +21,7 @@ import { SwipeRow } from '../SwipeRow.js'
 vi.stubGlobal('__DEV__', true)
 vi.mock('expo-modules-core', () => ({ requireOptionalNativeModule: () => null }))
 
-// The web renderer drops the props a native screen reader reads: what a Pressable was given is kept here.
+// The web renderer drops the props a native screen reader reads: what a Pressable or a View was given is kept here.
 const given: { props: Partial<SwipeAccessibilityProps> & { readonly testID?: string } }[] = []
 vi.mock('react-native', async (original) => {
   const rn = await original<typeof import('react-native')>()
@@ -31,6 +31,23 @@ vi.mock('react-native', async (original) => {
     Pressable: (props: React.ComponentProps<typeof rn.Pressable> & Partial<SwipeAccessibilityProps>) => {
       given.push({ props })
       return createElement(rn.Pressable, props)
+    },
+    View: (props: React.ComponentProps<typeof rn.View> & Partial<SwipeAccessibilityProps>) => {
+      given.push({ props })
+      return createElement(rn.View, props)
+    },
+  }
+})
+
+// Every animation a row starts goes through here.
+const timing = vi.hoisted(() => vi.fn())
+vi.mock('react-native-reanimated', async (original) => {
+  const reanimated = await original<typeof import('react-native-reanimated')>()
+  return {
+    ...reanimated,
+    withTiming: (...args: Parameters<typeof reanimated.withTiming>) => {
+      timing(args[0])
+      return reanimated.withTiming(...args)
     },
   }
 })
@@ -69,6 +86,7 @@ beforeEach(() => {
   detectedGestures.length = 0
   given.length = 0
   read.mockClear()
+  timing.mockClear()
   remove.mockClear()
   setTestPlatform('ios')
   setTestViewport({ width: 390, height: 844 })
@@ -130,6 +148,32 @@ describe('SwipeRow', () => {
     view.rerender(wrap(swipe('a', false)))
     expect(screen.queryByTestId('a-delete')).toBeNull()
     expect(latest().__args['enabled']).toEqual([false])
+  })
+
+  it('a closed row animates nothing when it mounts, nor when a choice starts and ends', () => {
+    const view = render(wrap(swipe('a', false)))
+    view.rerender(wrap(swipe('a')))
+    view.rerender(wrap(swipe('a', false)))
+    expect(timing).not.toHaveBeenCalled()
+  })
+
+  it('stays closed when it is enabled again', () => {
+    const view = render(wrap(swipe('a')))
+    drag(-150)
+    timing.mockClear()
+    view.rerender(wrap(swipe('a', false)))
+    expect(timing.mock.calls).toEqual([[0]])
+    view.rerender(wrap(swipe('a')))
+    expect(screen.queryByTestId('a-close')).toBeNull()
+    expect(screen.queryByTestId('a-delete')).toBeNull()
+  })
+
+  it('an open row is closed for another item when its key is the item', () => {
+    const view = render(wrap(swipe('a')))
+    drag(-150)
+    view.rerender(wrap(swipe('b')))
+    expect(screen.queryByTestId('b-delete')).toBeNull()
+    expect(screen.queryByTestId('b-close')).toBeNull()
   })
 
   it('does not swipe in a wide web window', () => {

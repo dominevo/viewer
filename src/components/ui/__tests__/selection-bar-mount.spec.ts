@@ -59,9 +59,14 @@ describe('SelectionBar', () => {
     expect(screen.getAllByRole('progressbar')).toHaveLength(1)
   })
 
-  it('refuses a fifth action, and none, in development', () => {
-    expect(() => render(tree({ actions: ['a', 'b', 'c', 'd', 'e'].map((id) => act(id)) }, 72))).toThrow(/1 to 4/)
-    expect(() => render(tree({ actions: [] }, 72))).toThrow(/1 to 4/)
+  it('refuses a fifth action in development', () => {
+    expect(() => render(tree({ actions: ['a', 'b', 'c', 'd', 'e'].map((id) => act(id)) }, 72))).toThrow(/at most 4/)
+  })
+
+  it('with no action at all is not visible: no panel, no room taken', () => {
+    render(tree({ actions: [], note: 'Files stay.' }, 72))
+    expect(screen.queryByTestId('bar')).toBeNull()
+    expect(inset()).toBe(72)
   })
 
   it('reserves its own room on top of the section bar, and gives it back', () => {

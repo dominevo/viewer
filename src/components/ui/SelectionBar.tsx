@@ -2,7 +2,8 @@
  * SelectionBar — what can be done with the chosen items: one to four actions on a panel that floats over the page's lower
  * edge, above the section bar when there is one (host API 33). It wraps the page, so it can reserve its own room: every
  * scroller inside that reads the bottom inset (`KitScreenScroll`, `DataList`, `useBottomNavInset`) ends above the panel.
- * The page stays mounted while `visible` changes, so a list keeps its place.
+ * The page stays mounted while `visible` changes, so a list keeps its place. What `AppSections.persistent` draws is above the
+ * page and this bar and is not counted: the app hides or lifts it while choosing.
  */
 import React, { useState } from 'react'
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native'
@@ -30,11 +31,11 @@ export interface SelectionBarAction {
 }
 
 export interface SelectionBarProps {
-  /** 1..4: one is a full-width button, two to four are equal tiles. A fifth is refused in development, dropped in production. */
+  /** Up to 4: none draws no bar, one is a full-width button, two to four are equal tiles. A fifth is refused in development, dropped in production. */
   readonly actions: readonly SelectionBarAction[]
   /** One line under the actions (what is not touched, how far a running action is). */
   readonly note?: string
-  /** Default true. */
+  /** Default true. Without actions there is no bar either. */
   readonly visible?: boolean
   /** The page the bar floats over. */
   readonly children: React.ReactNode
@@ -51,10 +52,11 @@ export function SelectionBar({ actions, note, visible = true, children, testID }
   const [height, setHeight] = useState(SELECTION_BAR_MIN_HEIGHT)
   const place = selectionBarPlace({ navInset, safeBottom: insets.bottom, height, windowWidth })
   const shown = visible ? checkSelectionActions(actions, isDev()) : []
+  const drawn = shown.length > 0
   return (
     <View style={styles.root}>
-      <BottomNavInsetProvider inset={visible ? place.reserved : navInset}>{children}</BottomNavInsetProvider>
-      {visible ? (
+      <BottomNavInsetProvider inset={drawn ? place.reserved : navInset}>{children}</BottomNavInsetProvider>
+      {drawn ? (
         <View pointerEvents="box-none" style={[styles.place, { bottom: place.bottom }, place.wide ? styles.placeWide : null]}>
           <View
             testID={testID}

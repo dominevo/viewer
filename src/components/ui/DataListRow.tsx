@@ -98,7 +98,7 @@ export interface DataListRowProps {
   readonly dimmed?: boolean
   /** Host API 33: the row in a list that is choosing. */
   readonly selection?: DataListRowSelection
-  /** Host API 33: one or two actions a swipe to the left reveals, and a screen reader offers; in a menu where there is no swipe and no `menu`. */
+  /** Host API 33: one or two actions a swipe to the left reveals, and a screen reader offers; in a menu where there is no swipe and no `menu`. Give the row the item's id as `key`. */
   readonly swipeActions?: readonly DataListMenuItem[]
 }
 
@@ -142,18 +142,10 @@ export const DataListRow = memo(function DataListRow({
   }
   const swiped = swipeActions !== undefined && swipeActions.length > 0 ? swipeActions : undefined
   const rowMenu = menu ?? (swiped !== undefined && !swipeOffered(Platform.OS, windowWidth) ? swiped : undefined)
-  const row = (
-    <Pressable
-      testID={testID}
-      onPress={press}
-      disabled={press === undefined}
-      accessibilityRole={box !== null ? 'checkbox' : press === undefined ? 'text' : 'button'}
-      accessibilityLabel={a11y}
-      {...(choosing ? { accessibilityState: { disabled: inert, ...(box === null ? {} : { checked: box.checked }) }, 'aria-disabled': inert } : {})}
-      {...(box === null ? {} : { 'aria-checked': box.checked })}
-      {...(swiped === undefined || choosing ? {} : swipeAccessibility(swiped))}
-      style={({ pressed }) => [styles.row, dimmed || inert ? styles.dimmed : null, { backgroundColor: pressed ? colors.surfaceHover : colors.surface }]}
-    >
+  const look = [styles.row, dimmed || inert ? styles.dimmed : null]
+  const spoken = { accessibilityLabel: a11y, ...(swiped === undefined || choosing ? {} : swipeAccessibility(swiped)) }
+  const content = (
+    <>
       {box === null ? null : <TickBox checked={box.checked} {...(testID === undefined ? {} : { testID: `${testID}-box` })} />}
       {thumbnail !== undefined ? (
         <View style={[styles.thumb, { backgroundColor: colors.backgroundElevated }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -209,6 +201,25 @@ export const DataListRow = memo(function DataListRow({
           <View style={[styles.dot, { backgroundColor: tone }]} />
         )
       ) : null}
+    </>
+  )
+  // A row with nothing to press is not a disabled button: on the web `disabled` would count for every control inside it.
+  const row = press === undefined && !choosing ? (
+    <View testID={testID} accessible accessibilityRole="text" {...spoken} style={[look, { backgroundColor: colors.surface }]}>
+      {content}
+    </View>
+  ) : (
+    <Pressable
+      testID={testID}
+      onPress={press}
+      disabled={press === undefined}
+      accessibilityRole={box !== null ? 'checkbox' : press === undefined ? 'text' : 'button'}
+      {...spoken}
+      {...(choosing ? { accessibilityState: { disabled: inert, ...(box === null ? {} : { checked: box.checked }) }, 'aria-disabled': inert } : {})}
+      {...(box === null ? {} : { 'aria-checked': box.checked })}
+      style={({ pressed }) => [look, { backgroundColor: pressed ? colors.surfaceHover : colors.surface }]}
+    >
+      {content}
     </Pressable>
   )
   if (swiped === undefined) return row

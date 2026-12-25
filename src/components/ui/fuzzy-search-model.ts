@@ -10,30 +10,38 @@ import { foldText } from './search-filter-model.js'
 const PREFIX_COST = 1
 const MISTAKE_COST = 10
 
-/** A word shorter than this, typed or in the text, gets no tolerance: one letter off is another word. */
-const MIN_FORGIVEN = 4
+/** The length that forgives only two neighbours swapped ("faor" for "faro"): with another letter it is another word ("list", "lost"). */
+const SWAP_ONLY = 4
+
+/** From this many letters a word may have two mistakes, and its first letter may be one of them. */
+const MIN_LONG = 8
 
 /** From this many letters a mistake is also forgiven in a word still being typed ("orolgia" for "orologiai"). */
 const MIN_LOOSE_PREFIX = 5
 
-/** Splitting is most of the work, and a list is searched again at every key with the same texts: their words are kept. */
-const KEPT_TEXTS = 10_000
-const keptWords = new Map<string, readonly string[]>()
+/** Two words of the query are also tried as one ("spider man" for "Spiderman") when the first has this many letters: "la m" is not "lam". */
+const MIN_JOINED = 3
 
-/** Letters, digits and nothing else make a word: an apostrophe, a dash or a colon separates two. */
-function wordsOf(text: string): readonly string[] {
-  const kept = keptWords.get(text)
-  if (kept !== undefined) return kept
-  const words = foldText(text).split(/[^\p{L}\p{N}]+/u).filter((w) => w !== '')
-  if (keptWords.size >= KEPT_TEXTS) keptWords.clear()
-  keptWords.set(text, words)
-  return words
+/** The parts of a text between two spaces, each split where a letter or digit is not: "Spider-Man" is one chunk of two words. */
+function chunksOf(text: string): readonly (readonly string[])[] {
+  return foldText(text)
+    .split(/\s+/u)
+    .map((chunk) => chunk.split(/[^\p{L}\p{N}]+/u).filter((w) => w !== ''))
+    .filter((parts) => parts.length > 0)
 }
+
+/** The words of a text: an apostrophe, a dash or a dot separates two, which also count joined ("spider", "man" and "spiderman"). */
+function wordsOf(text: string): readonly string[] {
+  return chunksOf(text).flatMap((parts) => (parts.length > 1 ? [...parts, parts.join('')] : parts))
+}
+
+/** Splitting is much of the work, and a list is searched again at every key: the words of the last list searched are kept, no others. */
+let keptWords: ReadonlyMap<string, readonly string[]> = new Map()
 
 /** How many mistakes a query word may have. */
 function toleranceOf(word: string): number {
-  if (word.length < MIN_FORGIVEN || /\p{N}/u.test(word)) return 0
-  return word.length < 8 ? 1 : 2
+  if (word.length <= SWAP_ONLY || /\p{N}/u.test(word)) return 0
+  return word.length < MIN_LONG ? 1 : 2
 }
 
 interface Distance {
@@ -78,10 +86,25 @@ function tooManyForeignLetters(query: string, word: string, max: number): boolea
   return false
 }
 
+/** The same letters but for two neighbours swapped. */
+function isOneSwap(a: string, b: string): boolean {
+  if (a.length !== b.length) return false
+  let i = 0
+  while (i < a.length && a[i] === b[i]) i += 1
+  return i < a.length - 1 && a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2)
+}
+
+/** People get the first letter right, or swap it with the second. Another first letter is another word ("park", "dark"). */
+function startsAlike(query: string, word: string): boolean {
+  return query[0] === word[0] || (query[0] === word[1] && query[1] === word[0])
+}
+
 /** The cost of one query word against one word of the text, or `null`. */
-function wordCost(query: string, word: string, tolerance: number): number | null {
+function wordCost({ text: query, tolerance, swapOnly }: QueryWord, word: string): number | null {
   if (word.startsWith(query)) return word.length === query.length ? 0 : PREFIX_COST
-  if (tolerance === 0 || word.length < MIN_FORGIVEN || word.length < query.length - tolerance) return null
+  if (swapOnly) return isOneSwap(query, word) ? MISTAKE_COST : null
+  if (tolerance === 0 || word.length < SWAP_ONLY || word.length < query.length - tolerance) return null
+  if (query.length < MIN_LONG && !startsAlike(query, word)) return null
   const loosePrefix = query.length >= MIN_LOOSE_PREFIX && word[0] === query[0]
   if (!loosePrefix && word.length > query.length + tolerance) return null
   if (tooManyForeignLetters(query, word, tolerance)) return null
@@ -95,25 +118,72 @@ function wordCost(query: string, word: string, tolerance: number): number | null
 interface QueryWord {
   readonly text: string
   readonly tolerance: number
+  readonly swapOnly: boolean
 }
 
-function parseQuery(query: string): readonly QueryWord[] {
-  return wordsOf(query).map((text) => ({ text, tolerance: toleranceOf(text) }))
+/** Neighbouring words of the query read as one: `count` words from the one it is listed under. */
+interface JoinedWords {
+  readonly count: number
+  readonly word: QueryWord
+  /** Added to its cost: words a space separates are two words first. */
+  readonly extra: number
 }
 
-function scoreWords(words: readonly string[], query: readonly QueryWord[]): number | null {
-  let total = 0
-  for (const q of query) {
-    let best: number | null = null
-    for (const word of words) {
-      const cost = wordCost(q.text, word, q.tolerance)
-      if (cost !== null && (best === null || cost < best)) best = cost
-      if (best === 0) break
-    }
-    if (best === null) return null
-    total += best
+interface QueryStep {
+  readonly word: QueryWord
+  readonly joined: readonly JoinedWords[]
+}
+
+const exactly = (text: string): QueryWord => ({ text, tolerance: 0, swapOnly: false })
+const forgiving = (text: string): QueryWord => ({ text, tolerance: toleranceOf(text), swapOnly: text.length === SWAP_ONLY && !/\p{N}/u.test(text) })
+
+function parseQuery(query: string): readonly QueryStep[] {
+  const chunks = chunksOf(query)
+  const words = chunks.flat()
+  const chunkAt = new Map<number, readonly string[]>()
+  let at = 0
+  for (const parts of chunks) {
+    if (parts.length > 1) chunkAt.set(at, parts)
+    at += parts.length
   }
-  return total
+  return words.map((text, i) => {
+    const chunk = chunkAt.get(i)
+    const next = words[i + 1]
+    return {
+      word: forgiving(text),
+      joined: [
+        ...(chunk === undefined ? [] : [{ count: chunk.length, word: forgiving(chunk.join('')), extra: 0 }]),
+        ...(next === undefined || text.length < MIN_JOINED ? [] : [{ count: 2, word: exactly(text + next), extra: PREFIX_COST }]),
+      ],
+    }
+  })
+}
+
+/** The cost of a query word against the closest word of the text; `Infinity` = none. */
+function closest(words: readonly string[], query: QueryWord): number {
+  let best = Infinity
+  for (const word of words) {
+    const cost = wordCost(query, word)
+    if (cost !== null && cost < best) best = cost
+    if (best === 0) break
+  }
+  return best
+}
+
+function scoreWords(words: readonly string[], query: readonly QueryStep[]): number | null {
+  // From the last word back: `rest[i]` is the least the words from `i` on cost.
+  const rest = new Array<number>(query.length + 1).fill(0)
+  for (let i = query.length - 1; i >= 0; i -= 1) {
+    const step = query[i]
+    if (step === undefined) continue
+    let best = closest(words, step.word) + (rest[i + 1] ?? Infinity)
+    for (const { count, word, extra } of step.joined) {
+      if (best > 0) best = Math.min(best, closest(words, word) + extra + (rest[i + count] ?? Infinity))
+    }
+    rest[i] = best
+  }
+  const total = rest[0] ?? 0
+  return total === Infinity ? null : total
 }
 
 /** How well `text` answers `query`: `0` is best, higher is worse, `null` = no match. An empty query answers 0. */
@@ -127,15 +197,25 @@ export function fuzzyScore(text: string, query: string): number | null {
  */
 export function fuzzySearch<T>(items: readonly T[], query: string, textOf: (item: T) => string | readonly (string | null | undefined)[]): readonly T[] {
   const parsed = parseQuery(query)
-  if (parsed.length === 0) return items
+  if (parsed.length === 0) {
+    keptWords = new Map()
+    return items
+  }
+  const words = new Map<string, readonly string[]>()
+  const scoreOf = (text: string): number | null => {
+    const split = words.get(text) ?? keptWords.get(text) ?? wordsOf(text)
+    words.set(text, split)
+    return scoreWords(split, parsed)
+  }
   const found = items.flatMap((item) => {
     const given = textOf(item)
     const texts = typeof given === 'string' ? [given] : given
     const scores = texts.flatMap((text) => {
-      const score = text === null || text === undefined ? null : scoreWords(wordsOf(text), parsed)
+      const score = text === null || text === undefined ? null : scoreOf(text)
       return score === null ? [] : [score]
     })
     return scores.length === 0 ? [] : [{ item, score: Math.min(...scores) }]
   })
+  keptWords = words
   return found.sort((a, b) => a.score - b.score).map((f) => f.item)
 }

@@ -34,8 +34,9 @@ export function selectionBarPlace({ navInset, safeBottom, height, windowWidth }:
   return { bottom, reserved: bottom + height + GAP, wide: windowWidth >= WIDE_TABLE_MIN_WIDTH }
 }
 
+/** A bar without actions is not drawn, so none is not an error. */
 export function checkSelectionActions<T>(actions: readonly T[], dev: boolean): readonly T[] {
-  if (actions.length >= 1 && actions.length <= MAX_SELECTION_ACTIONS) return actions
-  if (dev) throw new Error(`SelectionBar: 1 to ${String(MAX_SELECTION_ACTIONS)} actions, got ${String(actions.length)}`)
+  if (actions.length <= MAX_SELECTION_ACTIONS) return actions
+  if (dev) throw new Error(`SelectionBar: at most ${String(MAX_SELECTION_ACTIONS)} actions, got ${String(actions.length)}`)
   return actions.slice(0, MAX_SELECTION_ACTIONS)
 }

@@ -804,6 +804,6 @@ describe('host API 33 (planning#1602)', () => {
     for (const prop of ['selection?: DataListRowSelection', 'swipeActions?: readonly DataListMenuItem[]']) expect(row).toContain(`readonly ${prop}`)
     expect(read('../../components/ui/FilterChips.tsx')).toContain('readonly leading?: React.ReactNode')
     expect(read('../../components/ui/FilterChip.tsx')).toContain('readonly leading?: ReactNode')
-    for (const word of ['`matchesQuery` does, and is unchanged', '`selection?:', '`swipeActions?`', '`useKitBottomInset()`', '`visible`', '`leading?: ReactNode`', '`busy?`', '`inline?`']) expect(section, word).toContain(word)
+    for (const word of ['`matchesQuery` does, and is unchanged', '`selection?:', '`swipeActions?`', '`useKitBottomInset()`', '`visible`', '`leading?: ReactNode`', '`busy?`', '`inline?`', '`key`', '`persistent`']) expect(section, word).toContain(word)
   })
 })
