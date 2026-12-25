@@ -11,6 +11,7 @@ import React, { useEffect } from 'react'
 
 import { mountScreen } from '../../testing/mount.js'
 import { useServer, type ServerContextValue } from '../ServerProvider.js'
+import { sharedSessionRenewer } from '../shared-renewer.js'
 import { signInWrite, ServerStore } from '../../connection/server-store.js'
 import { asyncKvStore } from '../kv-async-storage.js'
 import { secureKvStore } from '../kv-secure-storage.js'
@@ -93,8 +94,10 @@ beforeEach(async () => {
   serverNameAnswer = null
   await store.removeServer(HUB.id)
 })
-afterEach(() => {
+afterEach(async () => {
   cleanup()
+  // Each test is a cold start: a refresh the last one left hanging died with its process.
+  await sharedSessionRenewer().forget(HUB.id)
   seen.server = null
   vi.unstubAllGlobals()
 })

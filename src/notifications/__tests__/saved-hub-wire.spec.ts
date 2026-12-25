@@ -119,3 +119,16 @@ describe('saved path group-not-found', () => {
     expect(outcome).toEqual({ kind: 'error', key: 'v2.testPush.groupNotFound', reason: 'group-not-found' })
   })
 })
+
+describe('with the app’s one renewer', () => {
+  it('a 401 is renewed by it, not by a refresh of its own that could rotate the token twice (planning#1317)', async () => {
+    script.answers = [unauthorized, { status: 'ok', data: { ok: true } }]
+    const renewWith = vi.fn(async () => ({ status: 'renewed' as const, token: 'tok-shared' }))
+    const lookup = await openSavedHub(storeFake(), 'hub-2', undefined, renewWith)
+    if (lookup.kind !== 'found') throw new Error('expected found')
+    await lookup.caller.mutate('a.b', {}, 1_000)
+    expect(renewWith).toHaveBeenCalledWith('hub-2', { serverUrl: 'https://cabin.example.com', currentToken: 'tok-old' })
+    expect(calls.map((call) => [call.procedure, call.bearer])).toEqual([['a.b', 'tok-old'], ['a.b', 'tok-shared']])
+    expect(written).toEqual([])
+  })
+})

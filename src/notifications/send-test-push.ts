@@ -10,6 +10,7 @@
 import { z } from 'zod'
 import { capMutateOrThrow } from '../data/cap-query.js'
 import { isQueryDeadlineError, withQueryDeadline } from '../data/query-deadline.js'
+import { renewSessionInBackground } from '../app/shared-renewer.js'
 import { commandErrorKey } from '../lib/command-error-text.js'
 import { log } from '../lib/logger.js'
 import { listOwnDevices } from '../personal-device/registration.js'
@@ -50,7 +51,7 @@ export interface SavedHubTarget {
 export function savedHubTarget(serverId: string | undefined): SavedHubTarget | null {
   if (serverId === undefined || serverId === getBoundHubServerId()) return null
   let opened: ReturnType<typeof openSavedHub> | null = null
-  const open = (): ReturnType<typeof openSavedHub> => (opened ??= openSavedHub(savedHubStore(), serverId))
+  const open = (): ReturnType<typeof openSavedHub> => (opened ??= openSavedHub(savedHubStore(), serverId, undefined, renewSessionInBackground))
   return {
     own: async () => {
       const lookup = await open()

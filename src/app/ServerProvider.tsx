@@ -10,8 +10,7 @@ import {
 } from '../connection/server-switch.js'
 import { clearElectedOrigins } from '../connection/trusted-origins.js'
 import { secureKvStore } from './kv-secure-storage.js'
-import { REFUSAL_PROBE_TIMEOUT_MS } from '../auth/guard-refusal.js'
-import { identityProbeDeps, probeIdentity, verifyServerCandidates } from '../connection/server-reachability.js'
+import { identityProbeDeps, verifyServerCandidates } from '../connection/server-reachability.js'
 import { renewAcrossCandidates } from '../auth/renew-across-candidates.js'
 import { log } from '../lib/logger.js'
 import { clearHubSession } from '../auth/hub-session-exchange.js'
@@ -46,15 +45,16 @@ import { useAppStore } from '../apps/app-store.js'
 import { discardPendingDeepLink } from '../navigation/pending-deep-link.js'
 import { logoutFromHub, type LogoutOutcome } from '../auth/hub-logout.js'
 import type { RenewOutcome } from '../auth/refresh-session.js'
-import { createSessionRenewer, type SessionRenewer } from '../auth/session-renewer.js'
+import type { SessionRenewer } from '../auth/session-renewer.js'
 import { PER_SESSION_QUERY_PREFIXES, sessionIdentity } from './session-key.js'
 import { customServerName, fetchServerName } from '../connection/server-name.js'
 import { useSessionNotice } from '../auth/session-notice-store.js'
+import { sharedSessionRenewer } from './shared-renewer.js'
 import { useSessionRenewal, type AttachSystem, type RenewReason } from './use-session-renewal.js'
 import { unpairWatchHub } from '../watch-probe/watch-unpair.js'
 import { revokePushForRemovedHub } from '../notifications/registration/runtime.js'
 import { reopenWithCertificate } from './certificate-reopen.js'
-import { deviceTargetsFor, forgetDeviceForServer, noteDeviceRefreshAnswer } from '../device-cert/device-sign-in.js'
+import { deviceTargetsFor, forgetDeviceForServer } from '../device-cert/device-sign-in.js'
 import { deviceCertDeps } from '../device-cert/deps.js'
 import { setAutoLogin } from '../device-cert/device-session.js'
 import { switchToCertificateSession, type SwitchOutcome as CertSwitchOutcome } from '../device-cert/switch-session.js'
@@ -194,19 +194,9 @@ interface ServerProviderProps {
  *  new one from `createClient` to each next one (`use-person-client.ts`). */
 export function ServerProvider({ children, createClient = createQueryClient }: ServerProviderProps) {
   const store = useMemo(() => new ServerStore(asyncKvStore, { secrets: secureKvStore }), [])
-  // One renewer per store: its single-flight and unsaved-rotation memory must
-  // be shared by the boot, a switch, the timer and the 401 handler.
-  const renewer = useMemo(
-    () =>
-      createSessionRenewer({
-        vault: store,
-        // A refusal signs out only when the refusing address proves to be the hub (a stale address may belong to another device).
-        verifyHub: async (serverUrl) => (await probeIdentity(serverUrl, REFUSAL_PROBE_TIMEOUT_MS, identityProbeDeps())) !== null,
-        // A refresh bound to a device certificate feeds the revocation counter (D855).
-        onDeviceAnswer: (serverId, serverUrl, answer) => noteDeviceRefreshAnswer(serverId, serverUrl, answer),
-      }),
-    [store],
-  )
+  // The app's one renewer: its single flight and unsaved-rotation memory must be shared by the boot, a switch, the
+  // timer, the 401 handler and the reports of the closed app (`shared-renewer.ts`).
+  const renewer = sharedSessionRenewer()
   const { client: queryClient, epoch: personEpoch, startNext: startNextPerson } = usePersonClient(useQueryClient(), createClient)
   const [loading, setLoading] = useState(true)
   /** The boot installed an expired token: renew it once mounted. */

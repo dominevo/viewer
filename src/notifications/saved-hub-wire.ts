@@ -5,6 +5,7 @@
  * refresh token, and the renewed pair is written back to the store, so the next connection to that hub starts from it.
  */
 import { z } from 'zod'
+import type { BackgroundRenewer } from '../auth/background-renewal.js'
 import { postTrpcMutation, type FetchLike, type WireOutcome } from '../auth/hub-auth-wire.js'
 import type { ServerConfig, SessionWrite } from '../connection/server-store.js'
 
@@ -44,8 +45,11 @@ function failure(outcome: Exclude<WireOutcome, { status: 'ok' }>): SavedHubCallE
   return new SavedHubCallError(message, domainCode)
 }
 
-/** The saved server `serverId`, with its stored session; never the live client, never the active server's. */
-export async function openSavedHub(store: SavedHubStore, serverId: string, fetchFn?: FetchLike): Promise<SavedHubLookup> {
+/**
+ * The saved server `serverId`, with its stored session; never the live client, never the active server's. `renewWith`
+ * is the app's one renewer: with the app running it must be given, or this renewal could meet another of the same hub.
+ */
+export async function openSavedHub(store: SavedHubStore, serverId: string, fetchFn?: FetchLike, renewWith?: BackgroundRenewer): Promise<SavedHubLookup> {
   const found = (await store.getServers()).find((candidate) => candidate.id === serverId)
   if (found === undefined) return { kind: 'unknown-server' }
   const baseUrl = found.serverUrl
@@ -54,6 +58,12 @@ export async function openSavedHub(store: SavedHubStore, serverId: string, fetch
   const fetchOpt = fetchFn === undefined ? {} : { fetchFn }
 
   async function renew(): Promise<boolean> {
+    if (renewWith !== undefined && token !== null) {
+      const renewed = await renewWith(serverId, { serverUrl: baseUrl, currentToken: token, ...fetchOpt })
+      if (renewed.status !== 'renewed') return false
+      token = renewed.token
+      return true
+    }
     const refreshToken = await store.getRefreshToken(serverId)
     if (refreshToken === null) return false
     const outcome = await postTrpcMutation({ baseUrl, procedure: 'auth.refreshSession', input: { refreshToken }, timeoutMs: 15_000, ...fetchOpt })

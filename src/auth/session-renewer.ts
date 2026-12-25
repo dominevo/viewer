@@ -34,7 +34,10 @@ export interface SessionVault {
   setSession(serverId: string, write: SessionWrite): Promise<void>
 }
 
-export type RenewRequest = Omit<RenewInput, 'refreshToken'>
+export type RenewRequest = Omit<RenewInput, 'refreshToken'> & {
+  /** Nobody is there to react to the answer (`background-renewal.ts`): it may end nothing. */
+  readonly background?: true
+}
 
 export interface SessionRenewer {
   renew(serverId: string, request: RenewRequest): Promise<RenewOutcome>
@@ -94,12 +97,12 @@ export function createSessionRenewer(deps: SessionRenewerDeps): SessionRenewer {
   /** Vault writes under way: a sign-out clears the slot only after them. */
   const writing = new Map<string, Promise<void>>()
 
-  const crossTab = deps.crossTab ?? Platform.OS === 'web'
+  const crossTab = (): boolean => deps.crossTab ?? Platform.OS === 'web'
   const withLock = deps.withLock ?? browserLock
 
   /** A live token another tab stored since this tab's `currentToken`: use it, rotate nothing. */
   const adoptStored = async (serverId: string, request: RenewRequest): Promise<RenewOutcome | null> => {
-    if (!crossTab || deps.vault.getToken === undefined) return null
+    if (!crossTab() || deps.vault.getToken === undefined) return null
     const stored = await deps.vault.getToken(serverId)
     if (stored === null) return null
     const otherPerson = isOtherTokenUser(request.currentToken, stored)
@@ -115,7 +118,7 @@ export function createSessionRenewer(deps: SessionRenewerDeps): SessionRenewer {
   const run = async (serverId: string, request: RenewRequest): Promise<RenewOutcome> => {
     const startedAs = generationOf(serverId)
     const stale = (): boolean => generationOf(serverId) !== startedAs
-    const outcome = crossTab
+    const outcome = crossTab()
       ? await withLock(`dominevo-session-renew:${serverId}`, async () => {
           const adopted = await adoptStored(serverId, request)
           return adopted ?? refresh(serverId, request, stale)
@@ -130,7 +133,7 @@ export function createSessionRenewer(deps: SessionRenewerDeps): SessionRenewer {
 
   /** The token of another person who signed in from another tab since this renewal left. */
   const signedInMeanwhile = async (serverId: string, own: string): Promise<string | null> => {
-    if (!crossTab || deps.vault.getToken === undefined) return null
+    if (!crossTab() || deps.vault.getToken === undefined) return null
     const stored = await deps.vault.getToken(serverId)
     return stored !== null && isOtherTokenUser(own, stored) ? stored : null
   }
@@ -141,13 +144,20 @@ export function createSessionRenewer(deps: SessionRenewerDeps): SessionRenewer {
       : await deps.vault.getRefreshToken(serverId)
     // Signed out while the token was being read: it must not be spent.
     if (stale()) return SUPERSEDED
-    const outcome = await renew({ ...request, refreshToken })
+    const { background, ...input } = request
+    const answered = await renew({ ...input, refreshToken })
+    // "Nothing to renew with" is said of the caller's means, and the app would take it for the end of the session.
+    const outcome: RenewOutcome =
+      background === true && answered.status === 'unavailable'
+        ? { status: 'failed', message: 'nothing to renew with in the background' } // i18n-ok: logged diagnostic, never shown
+        : answered
     // Whatever the hub answered: a refusal too would have the caller clear HIS session.
     const own = outcome.status === 'renewed' ? outcome.token : request.currentToken
     const other = await signedInMeanwhile(serverId, own)
     if (stale()) return SUPERSEDED
     // Said of this session's own certificate, whoever is signed in by now.
-    if (outcome.status === 'refused' && outcome.deviceRefusal !== undefined) {
+    // A refusal in the background is asked for again, and counted, when the app is opened.
+    if (outcome.status === 'refused' && outcome.deviceRefusal !== undefined && background !== true) {
       deps.onDeviceAnswer?.(serverId, request.serverUrl, { kind: 'refusal', reason: outcome.deviceRefusal })
     }
     if (other !== null) return { status: 'replaced', token: other }
