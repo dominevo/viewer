@@ -12,6 +12,7 @@ import { SlidingGlassPill } from '../components/ui/SlidingGlassPill.js'
 import { SPACING } from '../theme/tokens.js'
 import type { TabPillTarget } from './tab-pill.js'
 import {
+  BOTTOM_NAV_COMPACT_SIDE_MARGIN,
   BOTTOM_NAV_MAX_WIDTH,
   BOTTOM_NAV_ROW_HEIGHT,
   BOTTOM_NAV_SIDE_MARGIN,
@@ -27,13 +28,17 @@ export interface BottomNavCapsuleProps {
   readonly pillFor: (rowWidth: number) => TabPillTarget
   /** Pin the box to the bottom of its parent (a bar drawn over a screen's content). */
   readonly absolute?: boolean
+  /** Six entries: less side margin and inner padding, the same height (`bottomNavCompact`). */
+  readonly compact?: boolean
+  /** The width of the entries row, whenever it is measured. */
+  readonly onRowWidth?: (rowWidth: number) => void
   /** Drawn after the entries row, inside the capsule (the account cluster). */
   readonly trailing?: React.ReactNode
-  /** The entries; each one is `flex: 1` inside the row. */
+  /** The entries; each one is `flex: 1` inside the row, or has the width a compact bar fitted for it. */
   readonly children: React.ReactNode
 }
 
-export function BottomNavCapsule({ testID, pillTestID, insetBottom, pillFor, absolute = false, trailing, children }: BottomNavCapsuleProps): React.JSX.Element {
+export function BottomNavCapsule({ testID, pillTestID, insetBottom, pillFor, absolute = false, compact = false, onRowWidth, trailing, children }: BottomNavCapsuleProps): React.JSX.Element {
   const [rowWidth, setRowWidth] = useState(0)
   return (
     <View
@@ -43,13 +48,20 @@ export function BottomNavCapsule({ testID, pillTestID, insetBottom, pillFor, abs
       style={[
         styles.box,
         absolute ? styles.absolute : null,
+        compact ? styles.compactBox : null,
         { height: bottomNavFootprint({ visible: true, insetBottom }), paddingBottom: bottomNavPaddingBottom(insetBottom) },
       ]}
     >
       <View style={styles.capped} pointerEvents="box-none">
         <GlassGroup>
-          <GlassSurface variant="bar" style={styles.capsule} contentStyle={styles.capsuleRow}>
-            <View style={styles.itemsRow} onLayout={(e) => setRowWidth(e.nativeEvent.layout.width)}>
+          <GlassSurface variant="bar" style={styles.capsule} contentStyle={compact ? [styles.capsuleRow, styles.compactRow] : styles.capsuleRow}>
+            <View
+              style={styles.itemsRow}
+              onLayout={(e) => {
+                setRowWidth(e.nativeEvent.layout.width)
+                onRowWidth?.(e.nativeEvent.layout.width)
+              }}
+            >
               {rowWidth > 0 ? <SlidingGlassPill target={pillFor(rowWidth)} testID={pillTestID} /> : null}
               {children}
             </View>
@@ -68,9 +80,11 @@ export const bottomNavItemStyle = StyleSheet.create({
 
 const styles = StyleSheet.create({
   box: { paddingHorizontal: BOTTOM_NAV_SIDE_MARGIN, justifyContent: 'flex-end', alignItems: 'center' },
+  compactBox: { paddingHorizontal: BOTTOM_NAV_COMPACT_SIDE_MARGIN },
   absolute: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   capped: { width: '100%', maxWidth: BOTTOM_NAV_MAX_WIDTH },
   capsule: { height: BOTTOM_NAV_ROW_HEIGHT },
   capsuleRow: { flexDirection: 'row', alignItems: 'center', height: BOTTOM_NAV_ROW_HEIGHT, padding: SPACING.sm },
+  compactRow: { padding: SPACING.xs },
   itemsRow: { flex: 1, flexDirection: 'row', alignSelf: 'stretch' },
 })

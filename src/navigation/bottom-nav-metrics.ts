@@ -51,6 +51,35 @@ export const BOTTOM_NAV_SIDE_MARGIN = 12
 export const BOTTOM_NAV_MAX_WIDTH = 520
 
 /**
+ * From this many entries on a bar is drawn compact: closer to the sides of the window, less inner
+ * padding, and a label size and slot widths fitted to the row (`bottom-nav-fit.ts`). A bar with
+ * fewer entries is not touched by any of the numbers below. The capsule's height never changes.
+ */
+export const BOTTOM_NAV_COMPACT_ENTRIES = 6
+
+export function bottomNavCompact(entries: number): boolean {
+  return entries >= BOTTOM_NAV_COMPACT_ENTRIES
+}
+
+/** Gap (pt) between a compact capsule and the sides of the window. */
+export const BOTTOM_NAV_COMPACT_SIDE_MARGIN = 4
+
+/** Narrowest entry (pt) of a compact bar: a finger's width. */
+export const BOTTOM_NAV_MIN_SLOT = 44
+
+/**
+ * Free width (pt) a compact entry keeps around its label, both sides together. The lit pill and the
+ * ends of the capsule are round: at the height of the label the curve takes about 5 pt a side.
+ */
+export const BOTTOM_NAV_LABEL_AIR = 12
+
+/** Smallest label (pt) a compact bar shrinks to; under it a label that does not fit ends in an ellipsis. */
+export const BOTTOM_NAV_MIN_LABEL_SIZE = 9
+
+/** Largest label (pt) that fits under the glyph in a compact capsule, whatever the system's text size. */
+export const BOTTOM_NAV_MAX_LABEL_SIZE = 20
+
+/**
  * The gap under the capsule: it floats just above the home indicator, so the
  * inset minus the indicator's own breathing room, never less than the fallback.
  * A negative or non-finite inset is not trusted.
