@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { placePopover, POPOVER_GAP, type WindowRect } from '../popover-placement.js'
+import { DROPDOWN_GAP } from '../../../ui/dropdown-placement.js'
 
 /**
  * Where the playback bar's speed / overflow menu opens on web, once it is
@@ -20,14 +21,14 @@ describe('placePopover', () => {
   it('opens UPWARD when the room above holds the menu', () => {
     const p = placePopover(chipAt(500), MENU, VIEWPORT)
     expect(p.direction).toBe('up')
-    expect(p.top).toBe(500 - POPOVER_GAP - MENU.height)
+    expect(p.top).toBe(500 - DROPDOWN_GAP - MENU.height)
   })
 
   it('flips DOWN when the chip sits near the top (the rail, under the toolbar)', () => {
     // The operator's layout: the bar is the first thing under a ~50pt header.
     const p = placePopover(chipAt(110), MENU, VIEWPORT)
     expect(p.direction).toBe('down')
-    expect(p.top).toBe(110 + 35 + POPOVER_GAP)
+    expect(p.top).toBe(110 + 35 + DROPDOWN_GAP)
   })
 
   it('never places the menu outside the window', () => {

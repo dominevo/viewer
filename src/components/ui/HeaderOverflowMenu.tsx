@@ -15,6 +15,7 @@ import React, { useCallback, useMemo, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { MoreHorizontal, type LucideIcon } from '../../lib/icons.js'
+import { MENU } from '../../theme/tokens.js'
 import type { HeaderAction } from '../ScreenHeader.js'
 import { AnchoredMenu } from './AnchoredMenu.js'
 import type { AnchorRect } from './dropdown-placement.js'
@@ -83,8 +84,8 @@ export function useHeaderOverflowMenu(
       onRequestClose={close}
       anchor={anchor}
       align="end"
-      minWidth={240}
-      estimatedHeight={items.length * ROW_ESTIMATE + 16}
+      fit
+      estimatedHeight={items.length * ROW_ESTIMATE + 2 * MENU.inset}
     >
       {items.map((item) => (
         <View key={item.id} style={item.disabled === true ? styles.inert : null} pointerEvents={item.disabled === true ? 'none' : 'auto'}>

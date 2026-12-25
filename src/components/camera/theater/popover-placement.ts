@@ -16,6 +16,8 @@
  */
 
 /** A rectangle in window coordinates. */
+import { DROPDOWN_GAP } from '../../ui/dropdown-placement.js'
+
 export interface WindowRect {
   readonly x: number
   readonly y: number
@@ -43,7 +45,7 @@ export interface PopoverPlacement {
   readonly top: number
 }
 
-/** Space kept between the menu and the anchor, and between the menu and the window edge. */
+/** Space kept between the menu and the window edge. */
 export const POPOVER_GAP = 4
 
 /**
@@ -58,8 +60,8 @@ export function placePopover(
   viewport: ViewportSize,
   preferred: PopoverDirection = 'up',
 ): PopoverPlacement {
-  const roomAbove = anchor.y - POPOVER_GAP * 2
-  const roomBelow = viewport.height - (anchor.y + anchor.height) - POPOVER_GAP * 2
+  const roomAbove = anchor.y - DROPDOWN_GAP - POPOVER_GAP
+  const roomBelow = viewport.height - (anchor.y + anchor.height) - DROPDOWN_GAP - POPOVER_GAP
   const fitsUp = menu.height <= roomAbove
   const fitsDown = menu.height <= roomBelow
   const direction: PopoverDirection =
@@ -73,8 +75,8 @@ export function placePopover(
 
   const rawTop =
     direction === 'up'
-      ? anchor.y - POPOVER_GAP - menu.height
-      : anchor.y + anchor.height + POPOVER_GAP
+      ? anchor.y - DROPDOWN_GAP - menu.height
+      : anchor.y + anchor.height + DROPDOWN_GAP
   const top = clamp(rawTop, POPOVER_GAP, viewport.height - POPOVER_GAP - menu.height)
 
   const rawLeft = anchor.x + anchor.width - menu.width

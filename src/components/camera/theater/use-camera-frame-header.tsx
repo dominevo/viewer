@@ -37,7 +37,7 @@ import { fitCameraBar } from './camera-bar-fit.js'
 import type { ShellActionDecl } from '../../../shell/shell-frame-types.js'
 import { useShellHeader } from '../../../shell/use-shell-header.js'
 import { useTheme } from '../../../theme/theme-provider.js'
-import { GLASS_BAR_BADGES, SPACING } from '../../../theme/tokens.js'
+import { accentInk, GLASS_BAR_BADGES, MENU, SPACING } from '../../../theme/tokens.js'
 import type { TimelineToolbarInlineProps } from './TimelineToolbarInline.js'
 
 export const CAMERA_BAR_TEST_IDS = {
@@ -71,7 +71,7 @@ export interface CameraFrameHeaderProps extends TimelineToolbarInlineProps {
 
 export function useCameraFrameHeader(props: CameraFrameHeaderProps): React.JSX.Element | null {
   const { t } = useTranslation()
-  const { colors } = useTheme()
+  const { colors, mode } = useTheme()
   const status = useStatusDetail()
   const qualityRef = useRef<ViewInstance>(null)
   const [qualityAnchor, setQualityAnchor] = useState<AnchorRect | null>(null)
@@ -336,15 +336,16 @@ export function useCameraFrameHeader(props: CameraFrameHeaderProps): React.JSX.E
           onRequestClose={closeQuality}
           anchor={qualityAnchor}
           align="end"
+          fit
           minWidth={132}
-          estimatedHeight={qualityOptions.length * MENU_ROW_ESTIMATE + 16}
+          estimatedHeight={qualityOptions.length * MENU_ROW_ESTIMATE + 2 * MENU.inset}
         >
           {qualityOptions.map((option) => (
             <MenuRow
               key={option.value}
               label={option.label}
               selected={option.value === qualityValue}
-              trailing={option.value === qualityValue ? <Check size={14} color={colors.primary} /> : undefined}
+              trailing={option.value === qualityValue ? <Check size={14} color={accentInk(mode)} /> : undefined}
               onPress={() => {
                 hapticTap()
                 onSelectQuality?.(option.value)

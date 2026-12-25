@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next'
 import { kitIconFor } from '../../plugins/kit-shell.js'
 import { MoreHorizontal, X } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
-import { SPACING } from '../../theme/tokens.js'
+import { MENU, SPACING } from '../../theme/tokens.js'
 import { AnchoredMenu } from './AnchoredMenu.js'
 import type { AnchorRect } from './dropdown-placement.js'
 import { WIDE_TABLE_MIN_WIDTH } from './data-list-table-model.js'
@@ -69,7 +69,7 @@ export function DataListRowMenu({ items, testID }: { readonly items: readonly Da
         <MoreHorizontal size={20} color={colors.foregroundMuted} />
       </Pressable>
       {open && width >= WIDE_TABLE_MIN_WIDTH ? (
-        <AnchoredMenu visible onRequestClose={close} anchor={anchor} align="end" minWidth={220} estimatedHeight={items.length * 48 + 16}>
+        <AnchoredMenu visible onRequestClose={close} anchor={anchor} align="end" fit estimatedHeight={items.length * 48 + 2 * MENU.inset}>
           <View>{rows}</View>
         </AnchoredMenu>
       ) : null}

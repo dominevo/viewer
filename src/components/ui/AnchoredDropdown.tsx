@@ -12,7 +12,7 @@ import React from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { Check } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
-import { SPACING } from '../../theme/tokens.js'
+import { accentInk, CONTROL, MENU, menuHighlight, SPACING } from '../../theme/tokens.js'
 import { AnchoredMenu } from './AnchoredMenu.js'
 import type { AnchorRect, DropdownAlign, DropdownPlacement } from './dropdown-placement.js'
 
@@ -35,7 +35,7 @@ export interface AnchoredDropdownProps<T extends string | number> {
   readonly preferredPlacement?: DropdownPlacement
 }
 
-const ROW_HEIGHT = 40
+const ROW_HEIGHT = CONTROL.lg
 const DETAIL_EXTRA = 18
 
 export function AnchoredDropdown<T extends string | number>({
@@ -49,10 +49,10 @@ export function AnchoredDropdown<T extends string | number>({
   minWidth = 200,
   preferredPlacement,
 }: AnchoredDropdownProps<T>): React.JSX.Element | null {
-  const { colors } = useTheme()
+  const { colors, mode } = useTheme()
   const estimatedHeight = options.reduce(
     (sum, o) => sum + ROW_HEIGHT + (o.detail ? DETAIL_EXTRA : 0),
-    8,
+    2 * MENU.inset,
   )
 
   return (
@@ -61,7 +61,8 @@ export function AnchoredDropdown<T extends string | number>({
       onRequestClose={onRequestClose}
       anchor={anchor}
       align={align}
-      minWidth={minWidth}
+      fit
+      minWidth={Math.max(minWidth, anchor?.width ?? 0)}
       estimatedHeight={estimatedHeight}
       preferredPlacement={preferredPlacement}
     >
@@ -79,13 +80,13 @@ export function AnchoredDropdown<T extends string | number>({
               }}
               style={({ pressed }) => [
                 styles.row,
-                { backgroundColor: pressed ? colors.surfaceHover : 'transparent' },
+                { backgroundColor: pressed ? menuHighlight(mode) : 'transparent' },
               ]}
             >
               <View style={styles.rowText}>
                 <Text
                   style={{
-                    color: selected ? colors.primary : colors.foreground,
+                    color: selected ? accentInk(mode) : colors.foreground,
                     fontSize: 14,
                     fontWeight: selected ? '600' : '500',
                   }}
@@ -98,7 +99,7 @@ export function AnchoredDropdown<T extends string | number>({
                   </Text>
                 ) : null}
               </View>
-              {selected ? <Check size={16} color={colors.primary} /> : null}
+              {selected ? <Check size={16} color={accentInk(mode)} /> : null}
             </Pressable>
           )
         })}
@@ -114,7 +115,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: SPACING.md,
     paddingHorizontal: SPACING.lg,
-    paddingVertical: SPACING.sm,
+    minHeight: ROW_HEIGHT,
+    paddingVertical: SPACING.md,
+    borderRadius: MENU.rowRadius,
   },
-  rowText: { flex: 1, gap: 2 },
+  rowText: { flexGrow: 1, flexShrink: 1, gap: 2 },
 })

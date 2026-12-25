@@ -14,7 +14,7 @@ import type { SelectorLabels, SelectorOption, SelectorPresentation } from '@domi
 
 import { Check, ChevronDown, ChevronRight } from '../../../lib/icons.js'
 import { useTheme } from '../../../theme/theme-provider.js'
-import { CONTROL, RADIUS, SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
+import { accentInk, CONTROL, dangerInk, MENU, menuHighlight, RADIUS, SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
 import { Button } from '../Button.js'
 import { SectionLabel } from '../SectionLabel.js'
 import { SkeletonBox } from '../SkeletonBox.js'
@@ -178,7 +178,7 @@ export function SelectorList({
       {visible.map((section) => (
         <View key={section.id} style={styles.section}>
           {section.hint !== undefined ? (
-            <Text style={[styles.hint, { color: colors.foregroundSubtle }]}>{section.hint}</Text>
+            <Text style={[styles.hint, { color: colors.foregroundMuted }]}>{section.hint}</Text>
           ) : null}
           {showTitle(section) ? header(section) : null}
           <View style={styles.list}>
@@ -208,7 +208,7 @@ interface SelectorGroupHeaderProps {
  * chevron when groups fold, and its Select all / Clear, which never shrinks away on a narrow phone.
  */
 function SelectorGroupHeader({ section, kind, labels, onSelectSection, expanded, onToggle, testID }: SelectorGroupHeaderProps): React.JSX.Element {
-  const { colors } = useTheme()
+  const { colors, mode } = useTheme()
   const { t } = useTranslation()
   const allTicked = selectorSectionAllTicked(section)
   const own = selectorSectionSelectedCount(section)
@@ -250,7 +250,7 @@ function SelectorGroupHeader({ section, kind, labels, onSelectSection, expanded,
           testID={testID !== undefined ? `${testID}-bulk` : undefined}
           onPress={() => onSelectSection(section.id, allTicked ? 'none' : 'all')}
         >
-          <Text style={[styles.groupAction, { color: allTicked ? colors.foregroundMuted : colors.primary }]}>
+          <Text style={[styles.groupAction, { color: allTicked ? colors.foregroundMuted : accentInk(mode) }]}>
             {allTicked ? labels.clear : t('v2.selector.selectAll')}
           </Text>
         </Pressable>
@@ -273,11 +273,11 @@ interface SelectorRowProps {
 }
 
 function SelectorRow({ kind, option, selected, depth, compact, renderIcon, onPress, testID }: SelectorRowProps): React.JSX.Element {
-  const { colors } = useTheme()
+  const { colors, mode } = useTheme()
   const disabled = option.disabled === true
   const a11y = selectorRowAccessibility(kind, selected, disabled)
   const marked = selected && kind !== 'menu'
-  const ink = disabled ? colors.foregroundDisabled : option.tone === 'danger' ? colors.danger : colors.foreground
+  const ink = disabled ? colors.foregroundDisabled : option.tone === 'danger' ? dangerInk(mode) : colors.foreground
   return (
     <Pressable
       testID={testID}
@@ -289,15 +289,15 @@ function SelectorRow({ kind, option, selected, depth, compact, renderIcon, onPre
       {...(a11y.state.checked !== undefined ? { 'aria-checked': a11y.state.checked } : {})}
       aria-disabled={disabled}
       accessibilityLabel={option.label}
-      style={[
+      style={({ pressed }) => [
         styles.row,
-        compact ? styles.rowCompact : null,
-        depth > 0 ? { paddingLeft: SPACING.sm + depth * SPACING.xl } : null,
-        { backgroundColor: marked ? colors.primary + '22' : 'transparent' },
+        compact ? styles.rowCompact : styles.rowMenu,
+        depth > 0 ? { paddingLeft: (compact ? SPACING.sm : SPACING.lg) + depth * SPACING.xl } : null,
+        { backgroundColor: marked ? colors.primary + '22' : pressed ? menuHighlight(mode) : 'transparent' },
       ]}
     >
       {option.iconId !== undefined && renderIcon !== undefined
-        ? renderIcon(option.iconId, selected && kind !== 'menu' ? colors.primary : colors.foregroundMuted)
+        ? renderIcon(option.iconId, selected && kind !== 'menu' ? accentInk(mode) : colors.foregroundMuted)
         : null}
       <View style={styles.rowText}>
         <Text numberOfLines={1} style={[styles.rowLabel, { color: ink }]}>
@@ -313,12 +313,12 @@ function SelectorRow({ kind, option, selected, depth, compact, renderIcon, onPre
         <Text style={[styles.rowCount, { color: colors.foregroundMuted }]}>{String(option.count)}</Text>
       ) : null}
       {kind === 'multi' ? (
-        <View style={[styles.box, { borderColor: selected ? colors.primary : colors.border }]}>
-          {selected ? <Check size={14} color={colors.primary} /> : null}
+        <View style={[styles.box, { borderColor: selected ? colors.primary : colors.foregroundSubtle }]}>
+          {selected ? <Check size={14} color={accentInk(mode)} /> : null}
         </View>
       ) : null}
       {kind === 'single' ? (
-        <View style={styles.mark}>{selected ? <Check size={16} color={colors.primary} /> : null}</View>
+        <View style={styles.mark}>{selected ? <Check size={16} color={accentInk(mode)} /> : null}</View>
       ) : null}
     </Pressable>
   )
@@ -349,6 +349,8 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.md,
   },
   rowCompact: { minHeight: CONTROL.lg },
+  /** In an anchored menu: the menu's own inset highlight (`MENU`). */
+  rowMenu: { borderRadius: MENU.rowRadius, paddingHorizontal: SPACING.lg },
   rowCount: { fontSize: TYPOGRAPHY.size.sm },
   rowDetail: { fontSize: TYPOGRAPHY.size.sm },
   rowLabel: { fontSize: TYPOGRAPHY.size.md },

@@ -69,7 +69,7 @@ import { IDENTITY_VIEWPORT, centerOnBox, type Size, type Viewport } from '../../
 import { commandErrorText } from '../../../lib/command-error-text.js'
 import { retrainFrameHref } from '../../../navigation/retrain-routes.js'
 import { useTheme } from '../../../theme/theme-provider.js'
-import { RADIUS, SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
+import { accentInk, MENU, menuHighlight, RADIUS, SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
 import { RetrainCanvas } from './RetrainCanvas.js'
 import { RetrainEditorPanel } from './RetrainEditorPanel.js'
 import { RetrainReviewSummary } from './RetrainReviewSummary.js'
@@ -641,17 +641,17 @@ function MenuItem({
   readonly disabled?: boolean
   readonly onPress: () => void
 }) {
-  const { colors } = useTheme()
+  const { colors, mode } = useTheme()
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="menuitem"
       accessibilityState={{ disabled, checked }}
-      style={[styles.menuItem, { opacity: disabled ? 0.4 : 1 }]}
+      style={({ pressed }) => [styles.menuItem, { opacity: disabled ? 0.4 : 1, backgroundColor: pressed ? menuHighlight(mode) : 'transparent' }]}
     >
       <Text style={[styles.menuText, { color: colors.foreground }]}>{label}</Text>
-      {checked === true ? <Check size={16} color={colors.primary} /> : null}
+      {checked === true ? <Check size={16} color={accentInk(mode)} /> : null}
     </Pressable>
   )
 }
@@ -698,6 +698,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: SPACING.xl,
+    borderRadius: MENU.rowRadius,
     gap: SPACING.lg,
   },
   menuText: { fontSize: TYPOGRAPHY.size.md },

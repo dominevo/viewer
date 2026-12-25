@@ -1,7 +1,8 @@
 /**
  * MenuRow — the ONE row of an anchored menu: icon, fixed gap, label
  * left-aligned, trailing slot, one height and padding. A destructive row
- * changes colour and nothing else.
+ * changes colour and nothing else. The pressed row is an inset highlight,
+ * concentric with the menu card (`MENU`).
  *
  * The layout lives on an inner `View`, never on the `Pressable`: a row can be
  * wrapped by a `TabTrigger asChild`, which re-styles its child, and a layout
@@ -13,7 +14,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 
 import type { LucideIcon } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
-import { RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
+import { CONTROL, dangerInk, MENU, menuHighlight, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 
 export interface MenuRowProps {
   /** The row's glyph. Omit when `leading` draws the icon (an app's own image). */
@@ -37,7 +38,8 @@ export interface MenuRowProps {
 export const MENU_ROW_ICON_SIZE = 18
 
 export function MenuRow({ icon: Icon, leading, label, description, onPress, destructive = false, trailing, selected, testID, disabled = false }: MenuRowProps): React.JSX.Element {
-  const { colors } = useTheme()
+  const { colors, mode } = useTheme()
+  const ink = disabled ? colors.foregroundDisabled : destructive ? dangerInk(mode) : colors.foreground
   return (
     <Pressable
       testID={testID}
@@ -46,20 +48,22 @@ export function MenuRow({ icon: Icon, leading, label, description, onPress, dest
       accessibilityRole="menuitem"
       accessibilityState={selected === undefined && !disabled ? undefined : { ...(selected !== undefined ? { selected } : {}), disabled }}
     >
-      <View style={styles.row} testID={testID === undefined ? undefined : `${testID}-row`}>
-        {leading ?? (Icon === undefined ? null : <Icon size={MENU_ROW_ICON_SIZE} color={disabled ? colors.foregroundDisabled : destructive ? colors.danger : colors.foregroundMuted} />)}
-        <View style={styles.text}>
-          <Text numberOfLines={1} style={[styles.label, { color: disabled ? colors.foregroundDisabled : destructive ? colors.danger : colors.foreground }]}>
-            {label}
-          </Text>
-          {description === undefined || description === '' ? null : (
-            <Text numberOfLines={1} style={[styles.description, { color: colors.foregroundMuted }]}>
-              {description}
+      {({ pressed }) => (
+        <View style={[styles.row, pressed ? { backgroundColor: menuHighlight(mode) } : null]} testID={testID === undefined ? undefined : `${testID}-row`}>
+          {leading ?? (Icon === undefined ? null : <Icon size={MENU_ROW_ICON_SIZE} color={disabled || destructive ? ink : colors.foregroundMuted} />)}
+          <View style={styles.text}>
+            <Text numberOfLines={1} style={[styles.label, { color: ink }]}>
+              {label}
             </Text>
-          )}
+            {description === undefined || description === '' ? null : (
+              <Text numberOfLines={1} style={[styles.description, { color: colors.foregroundMuted }]}>
+                {description}
+              </Text>
+            )}
+          </View>
+          {trailing}
         </View>
-        {trailing}
-      </View>
+      )}
     </Pressable>
   )
 }
@@ -71,10 +75,12 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-start',
     gap: SPACING.lg,
     paddingHorizontal: SPACING.xl,
+    minHeight: CONTROL.lg,
     paddingVertical: SPACING.md,
-    borderRadius: RADIUS.md,
+    borderRadius: MENU.rowRadius,
   },
-  text: { flex: 1, gap: 1 },
+  // Grown, not `flex: 1`: a zero basis would give a menu sized to its entries nothing to measure.
+  text: { flexGrow: 1, flexShrink: 1, gap: 1 },
   description: { fontSize: TYPOGRAPHY.size.sm, textAlign: 'left' },
   label: { fontSize: TYPOGRAPHY.size.md, fontWeight: TYPOGRAPHY.weight.regular, textAlign: 'left' },
 })

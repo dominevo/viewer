@@ -18,7 +18,7 @@ import type { AnchorRect } from '../components/ui/dropdown-placement.js'
 import { useViewportSize } from '../hooks/use-viewport-size.js'
 import { Activity, X } from '../lib/icons.js'
 import { useTheme } from '../theme/theme-provider.js'
-import { SPACING } from '../theme/tokens.js'
+import { accentInk, SPACING } from '../theme/tokens.js'
 import { POPOVER_MIN_WIDTH } from '../navigation/popover-metrics.js'
 import { activityPopoverSize } from './activity-popover-size.js'
 import { ActivityRow } from './ActivityRow.js'
@@ -34,7 +34,7 @@ export interface ActivityPopoverProps {
 
 export function ActivityPopover({ visible, onClose, anchor, menuAlign }: ActivityPopoverProps): React.JSX.Element {
   const { t } = useTranslation()
-  const { colors } = useTheme()
+  const { colors, mode } = useTheme()
   const { listed, listFailed, canClearFinished, nowMs, clearFinished, clearItem, onDownload, onShare, onOpenResult } =
     useActivityList(visible, onClose)
 
@@ -60,7 +60,7 @@ export function ActivityPopover({ visible, onClose, anchor, menuAlign }: Activit
         <View style={styles.headerActions}>
           {canClearFinished ? (
             <Pressable onPress={clearFinished} hitSlop={8} accessibilityRole="button">
-              <Text style={[styles.clear, { color: colors.primary }]}>{t('v2.activity.clearFinished')}</Text>
+              <Text style={[styles.clear, { color: accentInk(mode) }]}>{t('v2.activity.clearFinished')}</Text>
             </Pressable>
           ) : null}
           <Pressable onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('v2.common.close')}>
@@ -104,13 +104,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: SPACING.xl,
+    paddingHorizontal: SPACING.lg,
     paddingVertical: SPACING.lg,
   },
   heading: { fontSize: 16, fontWeight: '700' },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: SPACING.lg },
   clear: { fontSize: 13, fontWeight: '600' },
-  list: { paddingHorizontal: SPACING.lg, paddingBottom: SPACING.lg, gap: SPACING.md },
+  list: { paddingHorizontal: SPACING.sm, paddingBottom: SPACING.sm, gap: SPACING.md },
   empty: { alignItems: 'center', justifyContent: 'center', gap: SPACING.md, paddingHorizontal: SPACING['2xl'], paddingVertical: SPACING['2xl'] },
   emptyTitle: { fontSize: 15, fontWeight: '600' },
   hubNote: { fontSize: 12, paddingHorizontal: SPACING.xs },

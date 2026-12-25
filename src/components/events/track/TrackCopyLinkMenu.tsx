@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next'
 
 import { Globe, Smartphone } from '../../../lib/icons.js'
 import { useTheme } from '../../../theme/theme-provider.js'
-import { SPACING } from '../../../theme/tokens.js'
+import { MENU, SPACING } from '../../../theme/tokens.js'
 import { useHubPublicEndpoint } from '../../../data/use-hub-public-endpoint.js'
 import { AnchoredMenu } from '../../ui/AnchoredMenu.js'
 import type { AnchorRect } from '../../ui/dropdown-placement.js'
@@ -20,7 +20,7 @@ export const TRACK_COPY_APP_LINK_TEST_ID = 'track-copy-app-link'
 export const TRACK_COPY_PUBLIC_LINK_TEST_ID = 'track-copy-public-link'
 
 const MENU_WIDTH = 260
-const MENU_HEIGHT = 2 * 48 + 8
+const MENU_HEIGHT = 2 * 48 + 2 * MENU.inset
 
 export interface TrackCopyLinkMenuProps {
   readonly visible: boolean
@@ -66,7 +66,7 @@ function OpenMenu({ anchor, onClose, onCopyApp, onCopyPublic }: TrackCopyLinkMen
         />
       )}
       {reason !== null ? (
-        <Text style={[styles.reason, { color: colors.foregroundSubtle }]}>{reason}</Text>
+        <Text style={[styles.reason, { color: colors.foregroundMuted }]}>{reason}</Text>
       ) : null}
     </AnchoredMenu>
   )

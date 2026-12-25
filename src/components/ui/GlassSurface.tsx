@@ -17,7 +17,7 @@ import { Platform, StyleSheet, View, type StyleProp, type ViewProps, type ViewSt
 import { BlurView } from 'expo-blur'
 
 import { useTheme } from '../../theme/theme-provider.js'
-import { GLASS, RADIUS, withAlpha } from '../../theme/tokens.js'
+import { GLASS, RADIUS, withAlpha, type ColorTokens, type ThemeMode } from '../../theme/tokens.js'
 import { hasNativeGlass, loadGlassContainer, loadGlassView, resolveGlassMode, type GlassMode } from './glass-mode.js'
 
 /** Resolved once at import: the native view never changes for the life of the binary, and a
@@ -38,8 +38,12 @@ export interface GlassSurfaceProps extends Pick<ViewProps, 'testID' | 'pointerEv
   readonly fill?: boolean
   /** Press feedback on iOS glass. */
   readonly interactive?: boolean
-  /** `bar` = the darker, more opaque wash of the tab bar (see `GLASS.bar`). */
-  readonly variant?: 'floating' | 'bar'
+  /**
+   * `bar` = the darker, more opaque wash of the tab bar (see `GLASS.bar`). `menu` = the dense glass of the anchored
+   * menus and popovers (see `GLASS.menu`): its wash is a layer over the blur or the native glass on every platform, so
+   * the contrast it guarantees does not depend on what the system draws, and it carries its own rim and shadow.
+   */
+  readonly variant?: 'floating' | 'bar' | 'menu'
   /** Padding inside the surface (kept off `style` so it never reaches the shadow box). */
   readonly contentStyle?: StyleProp<ViewStyle>
   /**
@@ -53,10 +57,10 @@ export interface GlassSurfaceProps extends Pick<ViewProps, 'testID' | 'pointerEv
   readonly shadow?: boolean
   /**
    * Lay the `bar` wash UNDER the native iOS glass too (it is already the fill
-   * of the blur and solid fallbacks). A MENU needs it: the system glass is
-   * nearly clear over a busy picture grid, and inside a parent that fades in
-   * from opacity 0 (every anchored menu) it may not be drawn at all — the
-   * People `⋯` menu read as bare text over the faces (operator, 2026-10-22).
+   * of the blur and solid fallbacks): the system glass is nearly clear over a
+   * busy picture grid, and inside a parent that fades in from opacity 0 it may
+   * not be drawn at all — the People `⋯` menu read as bare text over the faces
+   * (operator, 2026-10-22). The `menu` variant always lays its wash.
    *
    * A `floating` surface gets the blur fallback's own wash (`backgroundElevated`
    * at `GLASS.tintAlpha`) and its `tint` on top, so a disc that mounts under a
@@ -67,8 +71,8 @@ export interface GlassSurfaceProps extends Pick<ViewProps, 'testID' | 'pointerEv
   /**
    * No see-through: the surface is the palette tone of its variant at full
    * opacity, drawn the same way on every platform (no native glass, no blur).
-   * Menus and popovers use it so what sits behind them never shows through
-   * (operator, 2026-11-27).
+   * The apps rail uses it. Menus and popovers do not (they did from 2026-11-27
+   * to 2026-12-25): they are the `menu` variant.
    */
   readonly opaque?: boolean
 }
@@ -101,8 +105,11 @@ export function GlassSurface({
 
   const look = useMemo(() => {
     const shadowColor = theme === 'dark' ? colors.background : colors.foreground
+    const menu = variant === 'menu' ? menuLook(colors, theme, effective, reduced) : null
     const dropShadow: ViewStyle =
-      effective === 'solid' && Platform.OS === 'android'
+      menu !== null
+        ? { boxShadow: menu.shadow }
+        : effective === 'solid' && Platform.OS === 'android'
         ? { elevation: 4 }
         : { boxShadow: `0 6px 18px ${withAlpha(shadowColor, theme === 'dark' ? 0.5 : 0.18)}` }
     const hairline = withAlpha(colors.foreground, GLASS.hairlineAlpha[theme])
@@ -114,7 +121,7 @@ export function GlassSurface({
         : colors.backgroundElevated
       : (bar ?? withAlpha(colors.backgroundElevated, GLASS.solidAlpha))
     const opaqueFill = variant === 'bar' ? colors[GLASS.bar.tone[theme]] : colors.backgroundElevated
-    return { dropShadow, hairline, fill, solid: opaque ? opaqueFill : solid, bar }
+    return { dropShadow, hairline, fill, solid: opaque ? opaqueFill : solid, bar, menu }
   }, [colors, theme, effective, reduced, variant, opaque])
 
   // `flexGrow` lets a surface given a definite box (absoluteFill behind a row of
@@ -123,7 +130,30 @@ export function GlassSurface({
   const wash = tint ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: tint }]} /> : null
 
   let surface: React.JSX.Element
-  if (effective === 'glass' && NativeGlass) {
+  if (look.menu !== null) {
+    const layers = (
+      <>
+        <View testID="menu-glass-wash" pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: look.menu.wash }]} />
+        {wash}
+        <View style={contentStyle}>{children}</View>
+      </>
+    )
+    surface =
+      effective === 'glass' && NativeGlass ? (
+        <NativeGlass glassEffectStyle="regular" colorScheme={theme} isInteractive={interactive} style={clip}>
+          {layers}
+        </NativeGlass>
+      ) : effective === 'blur' && Platform.OS === 'web' ? (
+        // Not `BlurView`: on the web it paints a tint of its own over `style`, on top of which this wash would be a solid.
+        <View style={[clip, WEB_MENU_BACKDROP]}>{layers}</View>
+      ) : effective === 'blur' ? (
+        <BlurView tint={theme} intensity={GLASS.menu.blur.intensity} style={clip}>
+          {layers}
+        </BlurView>
+      ) : (
+        <View style={clip}>{layers}</View>
+      )
+  } else if (effective === 'glass' && NativeGlass) {
     surface = (
       <NativeGlass
         glassEffectStyle="regular"
@@ -175,14 +205,49 @@ export function GlassSurface({
       {surface}
       {/* The native glass draws no rim of its own: over a flat page the group would vanish. The blur and solid
           surfaces carry their edge on the surface itself. A sibling layer, so it never fights the native view. */}
-      {effective === 'glass' ? (
+      {look.menu !== null || effective === 'glass' ? (
         <View
           pointerEvents="none"
-          style={[StyleSheet.absoluteFill, styles.edge, { borderRadius: radius, borderColor: look.hairline }]}
+          style={[
+            StyleSheet.absoluteFill,
+            styles.edge,
+            { borderRadius: radius, borderColor: look.menu?.edge ?? look.hairline },
+            look.menu === null ? null : { boxShadow: look.menu.rim },
+          ]}
         />
       ) : null}
     </View>
   )
+}
+
+interface WebBackdropStyle extends ViewStyle {
+  readonly backdropFilter: string
+  readonly WebkitBackdropFilter: string
+}
+
+const WEB_MENU_BACKDROP: WebBackdropStyle = {
+  backdropFilter: GLASS.menu.blur.web,
+  WebkitBackdropFilter: GLASS.menu.blur.web,
+}
+
+interface MenuLook {
+  readonly wash: string
+  readonly edge: string
+  /** The light top edge, inside the hairline. */
+  readonly rim: string
+  readonly shadow: string
+}
+
+/** The dense glass of the menus (`GLASS.menu`): opaque under Reduce Transparency, nearly so where there is no blur. */
+function menuLook(colors: ColorTokens, theme: ThemeMode, mode: GlassMode, reduced: boolean): MenuLook {
+  const { tone, alpha, solidAlpha, rimAlpha, shadow } = GLASS.menu
+  const dark = theme === 'dark'
+  return {
+    wash: reduced ? colors[tone] : withAlpha(colors[tone], mode === 'solid' ? solidAlpha : alpha[theme]),
+    edge: reduced ? colors.border : withAlpha(colors.foreground, GLASS.hairlineAlpha[theme]),
+    rim: `inset 0 1px 0 ${withAlpha(dark ? colors.foreground : colors.onPicture, rimAlpha[theme])}`,
+    shadow: `0 ${String(shadow.offsetY)}px ${String(shadow.blur)}px ${withAlpha(dark ? colors.mediaBlack : colors.foreground, shadow.alpha[theme])}`,
+  }
 }
 
 /** Blur / solid: on unless `shadow` is false. Native glass: only when `shadow` is true (a group over a flat page). */

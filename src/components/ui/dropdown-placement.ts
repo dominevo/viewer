@@ -54,7 +54,8 @@ export interface PlacedDropdown {
   readonly placement: DropdownPlacement
 }
 
-export const DROPDOWN_GAP = 4
+/** A menu stands off its button — `MENU.gap` (tokens.ts), kept literal so this file stays RN-free. */
+export const DROPDOWN_GAP = 8
 export const DROPDOWN_PADDING = 8
 /** The side inset — `SCREEN_GUTTER` (tokens.ts), kept literal so this file stays RN-free. */
 export const DROPDOWN_GUTTER = 16

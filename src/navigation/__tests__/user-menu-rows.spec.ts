@@ -15,11 +15,11 @@ describe('the shell sheet has ONE row structure', () => {
   })
 
   it('a destructive row only changes colour', () => {
-    expect(row).toContain('destructive ? colors.danger')
+    expect(row).toContain('destructive ? dangerInk(mode)')
   })
 
   it('the layout sits on an inner View, so a wrapper cannot re-style it', () => {
-    const pressable = row.slice(row.indexOf('<Pressable'), row.indexOf('<View style={styles.row}'))
+    const pressable = row.slice(row.indexOf('<Pressable'), row.indexOf('<View style={[styles.row,'))
     expect(pressable).not.toContain('style=')
     expect(row).toContain("justifyContent: 'flex-start'")
     expect(row).toContain("textAlign: 'left'")

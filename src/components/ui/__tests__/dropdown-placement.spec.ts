@@ -19,7 +19,7 @@ describe('placeAnchoredDropdown', () => {
       windowSize: WINDOW,
     })
     expect(placed.placement).toBe('below')
-    expect(placed.top).toBe(400 + 32 + 4)
+    expect(placed.top).toBe(400 + 32 + 8)
     // align end: menu.right === trigger.right
     expect(placed.left).toBe(220 + 140 - 220)
   })
@@ -42,7 +42,7 @@ describe('placeAnchoredDropdown', () => {
       windowSize: WINDOW,
     })
     expect(placed.placement).toBe('above')
-    expect(placed.top + Math.min(240, placed.maxHeight)).toBeLessThanOrEqual(780 - 4)
+    expect(placed.top + Math.min(240, placed.maxHeight)).toBeLessThanOrEqual(780 - 8)
   })
 
   it('honours preferredPlacement=above even when there is room below', () => {
@@ -54,7 +54,7 @@ describe('placeAnchoredDropdown', () => {
       preferredPlacement: 'above',
     })
     expect(placed.placement).toBe('above')
-    expect(placed.top + Math.min(220, placed.maxHeight)).toBeLessThanOrEqual(400 - 4)
+    expect(placed.top + Math.min(220, placed.maxHeight)).toBeLessThanOrEqual(400 - 8)
   })
 
   it('honours preferredPlacement=below even when space above is larger', () => {
@@ -65,7 +65,7 @@ describe('placeAnchoredDropdown', () => {
       preferredPlacement: 'below',
     })
     expect(placed.placement).toBe('below')
-    expect(placed.top).toBe(780 + 32 + 4)
+    expect(placed.top).toBe(780 + 32 + 8)
   })
 
   it('clamps a menu that would overflow the right edge', () => {
@@ -116,7 +116,7 @@ describe('placeAnchoredDropdown', () => {
     })
     expect(placed.placement).toBe('below')
     expect(placed.maxHeight).toBeGreaterThan(200)
-    expect(placed.top).toBe(4.5 + 38 + 4)
+    expect(placed.top).toBe(4.5 + 38 + 8)
   })
 
   it('ignores preferredPlacement=below when the trigger sits at the bottom', () => {

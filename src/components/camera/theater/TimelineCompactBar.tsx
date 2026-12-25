@@ -26,7 +26,7 @@ import {
 } from '../../../lib/icons.js'
 import { hapticTap } from '../../../lib/haptics.js'
 import { useTheme } from '../../../theme/theme-provider.js'
-import { controlHitSlop, ICON, RADIUS, SPACING } from '../../../theme/tokens.js'
+import { controlHitSlop, ICON, MENU, RADIUS, SPACING } from '../../../theme/tokens.js'
 import { useKindPaint } from '../../../../shared/palette.js'
 import { AnchoredMenu } from '../../ui/AnchoredMenu.js'
 import { MenuRow } from '../../ui/MenuRow.js'
@@ -57,7 +57,7 @@ export const compactZoomOptionTestId = (value: ZoomMenuValue): string => `timeli
 export const compactMoreRowTestId = (id: string): string => `timeline-compact-more-${id}`
 
 /** Height of one menu row, for placing a menu before it is measured. */
-const MENU_ROW_ESTIMATE = 40
+const MENU_ROW_ESTIMATE = 44
 
 const GLYPH = ICON.sm
 const HIT_SLOP = controlHitSlop(COMPACT_CONTROL_HEIGHT)
@@ -382,8 +382,9 @@ function BarMenu({
         onRequestClose={close}
         anchor={anchor}
         align="end"
+        fit
         minWidth={160}
-        estimatedHeight={rows * MENU_ROW_ESTIMATE + SPACING.md}
+        estimatedHeight={rows * MENU_ROW_ESTIMATE + 2 * MENU.inset}
       >
         <View testID={menuTestID}>{children(close)}</View>
       </AnchoredMenu>
@@ -423,7 +424,7 @@ const styles = StyleSheet.create({
   heading: {
     fontSize: 11,
     fontWeight: '600',
-    paddingHorizontal: SPACING.md,
+    paddingHorizontal: SPACING.xl,
     paddingTop: SPACING.sm,
   },
   zoomValue: { fontVariant: ['tabular-nums'] },

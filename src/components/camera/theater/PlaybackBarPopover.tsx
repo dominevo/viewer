@@ -18,9 +18,8 @@ import { useTranslation } from 'react-i18next'
 // ui-check-ok: a popover portalled to the window on the web (RNW's Modal), not a sheet
 import { Modal, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native'
 
-import { SPACING } from '../../../theme/tokens.js'
+import { MENU } from '../../../theme/tokens.js'
 import { GlassPanel } from '../../ui/GlassPanel.js'
-import { useTimelineScale } from './TimelineScaleProvider.js'
 import {
   placePopover,
   type PopoverDirection,
@@ -46,7 +45,6 @@ export function PlaybackBarPopover(props: PlaybackBarPopoverProps): React.JSX.El
 
 function PortalledMenu({ onClose, anchorRef, children }: PlaybackBarPopoverProps): React.JSX.Element {
   const { t } = useTranslation()
-  const ui = useTimelineScale()
   const viewport = useWindowDimensions()
   const [anchor, setAnchor] = useState<WindowRect | null>(null)
   const [size, setSize] = useState<PopoverSize | null>(null)
@@ -72,7 +70,6 @@ function PortalledMenu({ onClose, anchorRef, children }: PlaybackBarPopoverProps
           accessibilityLabel={t('v2.playback.closeMenu')}
         />
         <GlassPanel
-          radius={ui.radius.lg}
           onLayout={(e) => {
             const { width, height } = e.nativeEvent.layout
             setSize((prev) => (prev?.width === width && prev.height === height ? prev : { width, height }))
@@ -96,7 +93,7 @@ function PortalledMenu({ onClose, anchorRef, children }: PlaybackBarPopoverProps
 const styles = StyleSheet.create({
   menu: {
     minWidth: 84,
-    paddingVertical: SPACING.xs,
+    padding: MENU.inset,
   },
   portalMenu: {
     position: 'absolute',

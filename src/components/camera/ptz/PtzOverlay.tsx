@@ -21,7 +21,7 @@ import React from 'react'
 import { ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useViewportSize } from '../../../hooks/use-viewport-size.js'
-import { SPACING } from '../../../theme/tokens.js'
+import { MENU, SPACING } from '../../../theme/tokens.js'
 import { GlassPanel } from '../../ui/GlassPanel.js'
 import { OVERLAY_DISC_SIZE, type OverlayEdgePad } from '../OverlayDiscGroup.js'
 import { PtzControls } from '../PtzControls.js'
@@ -62,6 +62,7 @@ export function PtzOverlay({ deviceId, visible, edgePad, onInteract }: PtzOverla
         ]}
       >
         <ScrollView
+          style={styles.scroll}
           contentContainerStyle={styles.body}
           showsVerticalScrollIndicator={false}
           bounces={false}
@@ -75,5 +76,7 @@ export function PtzOverlay({ deviceId, visible, edgePad, onInteract }: PtzOverla
 
 const styles = StyleSheet.create({
   panel: { position: 'absolute' },
-  body: { padding: SPACING.lg },
+  // The panel does not clip (its shadow is outside its box), so the scroller takes its corners.
+  scroll: { borderRadius: MENU.radius },
+  body: { padding: SPACING.xl },
 })

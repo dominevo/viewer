@@ -4,8 +4,8 @@
  * the face grid on iOS (operator, 2026-10-22). The native system glass is
  * nearly clear over pictures and may not draw at all inside a parent that
  * fades in from opacity 0 — which is every anchored menu — so the menu fill
- * lays the dense `bar` wash under it. The tab-level section selector wears the
- * same material.
+ * lays its own dense wash over it (`GLASS.menu`). The tab-level section
+ * selector wears the tab bar's glass.
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import React from 'react'
@@ -28,10 +28,10 @@ describe('the menu glass', () => {
     expect(read('components/ui/HeaderOverflowMenu.tsx')).toContain('<AnchoredMenu')
   })
 
-  it('the menu fill asks for the dense wash, and the native glass draws it when asked', () => {
-    expect(read('components/ui/GlassPanel.tsx')).toMatch(/<GlassSurface[^>]*\bdense\b/)
+  it('the menu fill is the menu glass, and a dense surface draws its wash on the native glass too', () => {
+    expect(read('components/ui/GlassPanel.tsx')).toMatch(/<GlassSurface[^>]*variant="menu"/)
     const surface = read('components/ui/GlassSurface.tsx')
-    const nativeBranch = surface.slice(surface.indexOf('<NativeGlass'), surface.indexOf('</NativeGlass>'))
+    const nativeBranch = surface.slice(surface.lastIndexOf('<NativeGlass'), surface.lastIndexOf('</NativeGlass>'))
     expect(nativeBranch).toMatch(/dense \? \(\s*<View[^>]*denseWash\(look\)/)
   })
 

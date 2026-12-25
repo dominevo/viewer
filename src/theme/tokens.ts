@@ -227,6 +227,7 @@ export function controlHitSlop(size: number): { top: number; bottom: number; lef
  * - `hairlineAlpha`: the specular edge, a `foreground` at this alpha.
  * - `solidAlpha`: Android, where there is no blur — a translucent solid, never
  *   a faked blur. Reduce Transparency drops to 1 (opaque) plus a `border`.
+ * - `bar` and `menu`: the denser washes of the tab bar and of the anchored menus.
  */
 export const GLASS = {
   blurIntensity: 60,
@@ -242,7 +243,42 @@ export const GLASS = {
     tone: { dark: 'background', light: 'surfaceHover' },
     alpha: { dark: 0.9, light: 0.9 },
   },
+  /**
+   * The anchored menus and popovers: DENSE glass (operator, 2026-12-25; they were opaque from 2026-11-27 because the page
+   * showed through). The colour behind passes softly, shapes and text do not. `alpha` is the thinnest wash that holds
+   * every menu ink at 4.5:1 over the worst page, pure white in dark and pure black in light: `menu-glass-contrast.spec`
+   * computes it, so thin it there first. `solidAlpha` is Android, which has no blur. `rimAlpha` is the light top edge
+   * (`foreground` in dark, `onPicture` in light) and `shadow` the drop that detaches the card from the page.
+   */
+  menu: {
+    tone: 'backgroundElevated',
+    alpha: { dark: 0.89, light: 0.87 },
+    solidAlpha: 0.97,
+    blur: { intensity: 80, web: 'saturate(180%) blur(26px)' },
+    rimAlpha: { dark: 0.22, light: 0.9 },
+    shadow: { offsetY: 14, blur: 38, alpha: { dark: 0.67, light: 0.2 } },
+  },
 } as const
+
+/**
+ * The geometry of an anchored menu. The rows sit `inset` inside the card, so a pressed row's highlight is concentric with
+ * the card's corner (`rowRadius` = `radius` - `inset`). `gap` detaches the card from its button. `minWidth` / `maxWidth`
+ * bound a menu that is as wide as its entries (`AnchoredMenu` `fit`); the viewport's gutters bound every menu.
+ */
+export const MENU = {
+  radius: 26,
+  inset: SPACING.md,
+  rowRadius: 18,
+  gap: 8,
+  minWidth: 180,
+  maxWidth: 360,
+  highlightAlpha: { dark: 0.09, light: 0.07 },
+} as const
+
+/** The fill of a pressed menu row. */
+export function menuHighlight(mode: ThemeMode): string {
+  return withAlpha(THEME[mode].foreground, MENU.highlightAlpha[mode])
+}
 
 /**
  * The glass group standard (planning#1302, "Bar 40"): ONE bar for every group of glass controls —
@@ -350,6 +386,14 @@ const LIGHT_ACCENT_INK = '#92400e'
  */
 export function accentInk(mode: ThemeMode): string {
   return mode === 'light' ? LIGHT_ACCENT_INK : dark.primaryFill
+}
+
+/** The deeper red {@link dangerInk} takes in light: `danger` is 4.8:1 on white, which leaves the menu glass no room. */
+const LIGHT_DANGER_INK = '#b91c1c'
+
+/** `danger` as INK on the menu glass: a destructive row, a failure's reason. The same red as `danger` in dark. */
+export function dangerInk(mode: ThemeMode): string {
+  return mode === 'light' ? LIGHT_DANGER_INK : dark.danger
 }
 
 /** The logo's own artwork colours (the splash animation) — brand art, the same in both themes. */

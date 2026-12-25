@@ -6,12 +6,18 @@
  * Transparent scrim: a dimmed overlay reads as a page-level modal, which
  * is the thing this exists to replace.
  *
- * The card is the tab bar's `bar` tone, OPAQUE (2026-11-27, operator; it was
- * translucent glass from 2026-10-21): nothing behind a menu shows through, so
- * every menu in the app (the `⋯` menus, the Library filter / sort menus, the
- * select dropdowns, the account and activity popovers) is one material.
+ * The card is DENSE GLASS (operator, 2026-12-25; it was opaque from 2026-11-27,
+ * and thin glass before that): the colour behind passes softly, shapes and text
+ * do not. Every menu in the app (the `⋯` menus, the Library filter / sort menus,
+ * the select dropdowns, the activity popover) is this one material,
+ * `GLASS.menu`, and this one geometry, `MENU`: detached from its button, soft
+ * corners, rows inset so their highlight is concentric with the card.
+ *
+ * The card does not clip: its shadow is drawn outside its box. The body inside
+ * it is what clips, at the card's own radius, so a scrolled list is cut by the
+ * corner and never by a straight edge above it.
  */
-import React, { useEffect, useMemo } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 // ui-check-ok: the kit anchored menu owns its Modal, like SheetModal (pre-existing)
 import {
   Modal,
@@ -19,12 +25,13 @@ import {
   StyleSheet,
   View,
   ViewStyle,
+  type LayoutChangeEvent,
 } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
 import { MOTION, menuOrigin, springTo, useReducedMotion } from '../../theme/motion.js'
 import { useViewportSize } from '../../hooks/use-viewport-size.js'
 import { useTheme } from '../../theme/theme-provider.js'
-import { RADIUS, SPACING } from '../../theme/tokens.js'
+import { MENU } from '../../theme/tokens.js'
 import { useDialogBlocker } from './DialogHost.js'
 import { MenuGlassFill } from './GlassPanel.js'
 import {
@@ -33,6 +40,7 @@ import {
   type AnchorRect,
   type DropdownAlign,
   type DropdownPlacement,
+  type Size,
 } from './dropdown-placement.js'
 import { KeyboardAwareScrollView } from './KeyboardInset.js'
 import { MODAL_ORIENTATIONS } from './modal-orientations.js'
@@ -43,11 +51,17 @@ export interface AnchoredMenuProps {
   readonly anchor: AnchorRect | null
   readonly children: React.ReactNode
   readonly align?: DropdownAlign
+  /** The least width of the BODY; the card adds its inset (`MENU.inset`) at each side. */
   readonly minWidth?: number
   /**
-   * The exact width of the card. Absent ⟺ at least `minWidth` and at least the
-   * anchor's own width; present, the card is that wide whatever the anchor is
-   * (a menu sized to its content).
+   * As wide as its entries, between `minWidth` (default `MENU.minWidth`, here
+   * the card's) and `MENU.maxWidth`, inside the gutters. For a menu of rows; a
+   * body that stretches (a filter list) has no width of its own to be sized to.
+   */
+  readonly fit?: boolean
+  /**
+   * The exact width of the body. Absent ⟺ at least `minWidth`, and a card at
+   * least as wide as the anchor; present, that wide whatever the anchor is.
    */
   readonly width?: number
   readonly estimatedHeight?: number
@@ -66,13 +80,17 @@ export interface AnchoredMenuProps {
 /** Tallest a menu is assumed to be (px) when placing it; also the cap of a sheet-height body. */
 export const MENU_MAX_ESTIMATE = 480
 
+/** The body's width when a caller states none. */
+const DEFAULT_BODY_WIDTH = 240
+
 export function AnchoredMenu({
   visible,
   onRequestClose,
   anchor,
   children,
   align = 'start',
-  minWidth = 240,
+  minWidth,
+  fit = false,
   width,
   estimatedHeight = MENU_MAX_ESTIMATE,
   preferredPlacement,
@@ -84,11 +102,24 @@ export function AnchoredMenu({
 
   // Never wider than the viewport inside its gutters: a card wider than that
   // is clamped to the left gutter and cut at the right one.
-  const menuWidth = Math.min(
-    width !== undefined ? width : Math.max(minWidth, anchor?.width ?? 0),
-    window.width - 2 * DROPDOWN_GUTTER,
+  const available = window.width - 2 * DROPDOWN_GUTTER
+  const chrome = 2 * MENU.inset
+  const leastWidth = Math.min(
+    fit
+      ? (minWidth ?? MENU.minWidth)
+      : width !== undefined
+        ? width + chrome
+        : Math.max((minWidth ?? DEFAULT_BODY_WIDTH) + chrome, anchor?.width ?? 0),
+    available,
   )
-  const height = Math.min(MENU_MAX_ESTIMATE, estimatedHeight)
+  // Placed from the estimate on the first frame (still transparent), from the card's own box after it.
+  const [measured, setMeasured] = useState<Size | null>(null)
+  const onCardLayout = useCallback((event: LayoutChangeEvent): void => {
+    const { width: w, height: h } = event.nativeEvent.layout
+    setMeasured((prev) => (prev?.width === w && prev.height === h ? prev : { width: w, height: h }))
+  }, [])
+  const menuWidth = fit ? Math.min(Math.max(leastWidth, measured?.width ?? 0), available) : leastWidth
+  const height = measured?.height ?? Math.min(MENU_MAX_ESTIMATE, estimatedHeight)
 
   const placed = useMemo(() => {
     if (anchor === null) return null
@@ -124,10 +155,9 @@ export function AnchoredMenu({
   const origin = menuOrigin(anchor ?? { x: 0, width: 0 }, { left: placed.left, width: menuWidth }, placed.placement)
 
   const menuStyle: ViewStyle = {
-    top: placed.top,
-    left: placed.left,
-    width: menuWidth,
+    left: placed.left - DROPDOWN_GUTTER,
     maxHeight: placed.maxHeight,
+    ...(fit ? { minWidth: leastWidth, maxWidth: Math.max(leastWidth, Math.min(MENU.maxWidth, available)) } : { width: menuWidth }),
   }
 
   return (
@@ -154,9 +184,16 @@ export function AnchoredMenu({
             {highlight}
           </View>
         ) : null}
-        <Animated.View style={[styles.menu, menuStyle, { transformOrigin: [origin.x, origin.y, 0] }, openStyle]}>
+        {/* The lane spans the gutters whatever the card's place is, so a fitted card is offered the whole width. */}
+        <View style={[styles.lane, { top: placed.top }]} pointerEvents="box-none">
+        <Animated.View
+          testID="anchored-menu-card"
+          onLayout={onCardLayout}
+          style={[styles.menu, menuStyle, { transformOrigin: [origin.x, origin.y, 0] }, openStyle]}
+        >
         <MenuGlassFill />
         <Pressable
+          testID="anchored-menu-body"
           onPress={(e) => {
             e.stopPropagation()
           }}
@@ -164,6 +201,7 @@ export function AnchoredMenu({
         >
           <KeyboardAwareScrollView
             bounces={false}
+            contentContainerStyle={styles.content}
             keyboardShouldPersistTaps="handled"
             nestedScrollEnabled
           >
@@ -171,6 +209,7 @@ export function AnchoredMenu({
           </KeyboardAwareScrollView>
         </Pressable>
         </Animated.View>
+        </View>
       </Pressable>
     </Modal>
   )
@@ -180,19 +219,10 @@ const styles = StyleSheet.create({
   scrim: {
     flex: 1,
   },
-  menuBody: { flexShrink: 1 },
+  menuBody: { flexShrink: 1, borderRadius: MENU.radius, overflow: 'hidden' },
+  content: { padding: MENU.inset },
+  lane: { position: 'absolute', left: DROPDOWN_GUTTER, right: DROPDOWN_GUTTER, zIndex: 40 },
   highlight: { position: 'absolute' },
-  menu: {
-    position: 'absolute',
-    borderRadius: RADIUS.lg,
-    paddingVertical: SPACING.xs,
-    overflow: 'hidden',
-    elevation: 12,
-    zIndex: 40,
-    // ui-check-ok: shadow colour is theme-independent (pre-existing)
-    shadowColor: '#000',
-    shadowOpacity: 0.35,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 8 },
-  },
+  // Relative, not absolute: `left` then moves the card without narrowing the width it is offered.
+  menu: { position: 'relative', alignSelf: 'flex-start' },
 })

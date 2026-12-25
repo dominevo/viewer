@@ -146,10 +146,10 @@ export function SelectorSurface({
 
 const styles = StyleSheet.create({
   popoverAction: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: SPACING.md, paddingTop: SPACING.sm },
-  // No width of its own: the card's width owns it; a body wider than the card
+  // No side padding: the card's inset is the rows' own. No width of its own: the card's width owns it; a body wider than the card
   // was cut at the card's right edge.
-  popoverBody: { paddingHorizontal: SPACING.md, paddingBottom: SPACING.sm },
-  popoverWindow: { maxHeight: POPOVER_WINDOW_HEIGHT, paddingHorizontal: SPACING.md, paddingBottom: SPACING.sm },
+  popoverBody: { paddingBottom: SPACING.xs },
+  popoverWindow: { maxHeight: POPOVER_WINDOW_HEIGHT },
   popoverSearch: { paddingTop: SPACING.sm },
   sheetBody: { paddingHorizontal: SPACING.lg, paddingBottom: SPACING.sm },
   sheetHeaderRight: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },

@@ -130,7 +130,7 @@ describe('the dense wash', () => {
 
   it('the native glass draws the dense wash and the tint inside the surface', () => {
     const src = readFileSync(join(process.cwd(), 'src/components/ui/GlassSurface.tsx'), 'utf8')
-    const native = src.slice(src.indexOf('<NativeGlass'), src.indexOf('</NativeGlass>'))
+    const native = src.slice(src.lastIndexOf('<NativeGlass'), src.lastIndexOf('</NativeGlass>'))
     expect(native).toMatch(/denseWash\(look\)/)
     expect(native).toMatch(/\{dense \? wash : null\}/)
   })

@@ -286,8 +286,8 @@ const styles = StyleSheet.create({
   card: {
     maxWidth: '100%',
     minWidth: 150,
-    paddingVertical: SPACING.md,
-    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.lg,
+    paddingHorizontal: SPACING.xl,
     gap: SPACING.xs,
   },
   title: {

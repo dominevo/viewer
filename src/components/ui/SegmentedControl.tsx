@@ -3,7 +3,7 @@ import { Pressable, Text, View, type LayoutChangeEvent } from 'react-native'
 import { hapticTap } from '../../lib/haptics.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { accentInk, SPACING, RADIUS, TYPOGRAPHY } from '../../theme/tokens.js'
-import { MenuGlassFill } from './GlassPanel.js'
+import { GlassSurface } from './GlassSurface.js'
 import { SlidingGlassPill } from './SlidingGlassPill.js'
 import { segmentPillTarget } from './segment-pill.js'
 
@@ -18,7 +18,7 @@ interface SegmentedControlProps<T extends string> {
   readonly onChange: (value: T) => void
   /**
    * `solid` (default): the track on the page background, for a control inside
-   * a card. `glass`: the track is the menus' glass (`MenuGlassFill`) — the
+   * a card. `glass`: the track is the tab bar's glass (`GlassSurface` `bar`) — the
    * tab-level section selector (`ScopeBar`), operator 2026-10-22. The chosen
    * segment is marked by the tab bar's sliding glass pill (`SlidingGlassPill`),
    * with `RADIUS.md` corners — more rectangular than the tab bar's capsule.
@@ -67,7 +67,7 @@ export function SegmentedControl<T extends string>({
           : { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1 }),
       }}
     >
-      {glass ? <MenuGlassFill radius={RADIUS.lg} opaque={false} /> : null}
+      {glass ? <GlassSurface fill radius={RADIUS.lg} variant="bar" shadow={false} dense pointerEvents="none" /> : null}
       {glass && trackWidth > 0 ? (
         <SlidingGlassPill
           target={pill}

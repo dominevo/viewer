@@ -11,11 +11,12 @@
  * count, afterwards from the list's measured content height.
  */
 import { MENU_MAX_ESTIMATE } from '../components/ui/AnchoredMenu.js'
+import { MENU } from '../theme/tokens.js'
 
 /** Height of the popover's own header row, px. */
 export const ACTIVITY_HEADER_PX = 52
 /** Vertical chrome `AnchoredMenu` adds around the body, px. */
-export const ACTIVITY_CHROME_PX = 8
+export const ACTIVITY_CHROME_PX = 2 * MENU.inset
 /** First-frame guess for one row (head + progress strip), px. */
 export const ACTIVITY_ROW_ESTIMATE_PX = 84
 /** Gap between rows and the list's bottom padding, px (mirrors the list style). */

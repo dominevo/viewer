@@ -60,7 +60,7 @@ import { hitSlopFor } from './timeline-scale-tokens.js'
 import { hapticTap } from '../../../lib/haptics.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { useKindPaint } from '../../../../shared/palette.js'
-import { GLASS_BAR, RADIUS, TABULAR, TYPOGRAPHY } from '../../../theme/tokens.js'
+import { GLASS_BAR, MENU, RADIUS, TABULAR, TYPOGRAPHY } from '../../../theme/tokens.js'
 import { glassAccentPaint } from '../../ui/GlassActionBar.js'
 import { GlassPressable } from '../../ui/GlassButton.js'
 import { GlassSurface } from '../../ui/GlassSurface.js'
@@ -1401,6 +1401,7 @@ const styles = StyleSheet.create({
   },
   menuItem: {
     alignItems: 'center',
+    borderRadius: MENU.rowRadius,
   },
   /** A verb in a menu: icon then label, left-aligned. */
   menuVerb: {

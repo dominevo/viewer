@@ -26,7 +26,7 @@ import {
 } from '../lib/icons.js'
 import { progressFrom } from '../lib/progress.js'
 import { useTheme } from '../theme/theme-provider.js'
-import { RADIUS, SPACING, TABULAR } from '../theme/tokens.js'
+import { dangerInk, RADIUS, SPACING, TABULAR } from '../theme/tokens.js'
 import type { JobKind } from './activity-model.js'
 import { hubJobClear, type DisplayItem, type HubJobItem } from './hub-jobs-model.js'
 import {
@@ -86,7 +86,7 @@ export const ActivityRow = memo(function ActivityRow({
   onOpenResult,
 }: ActivityRowProps): React.JSX.Element {
   const { t, i18n } = useTranslation()
-  const { colors } = useTheme()
+  const { colors, mode } = useTheme()
   const locale = useDateLocale()
   const [busy, setBusy] = useState<'download' | 'share' | 'restart' | 'open' | null>(null)
   const [stripWidth, setStripWidth] = useState(0)
@@ -188,18 +188,18 @@ export const ActivityRow = memo(function ActivityRow({
       ) : null}
 
       {state === 'failed' && item.kind === 'export' && item.error !== null ? (
-        <Text style={[styles.reason, { color: colors.danger }]} numberOfLines={2}>
+        <Text style={[styles.reason, { color: dangerInk(mode) }]} numberOfLines={2}>
           {item.error}
         </Text>
       ) : null}
       {jobFailure !== null ? (
-        <Text style={[styles.reason, { color: colors.danger }]} numberOfLines={2}>
+        <Text style={[styles.reason, { color: dangerInk(mode) }]} numberOfLines={2}>
           {jobFailure}
         </Text>
       ) : null}
 
       {updateFailure !== null ? (
-        <Text style={[styles.reason, { color: colors.danger }]} numberOfLines={2}>
+        <Text style={[styles.reason, { color: dangerInk(mode) }]} numberOfLines={2}>
           {updateFailure}
         </Text>
       ) : null}
