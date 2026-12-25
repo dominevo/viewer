@@ -31,18 +31,17 @@ const item = (over: Partial<GlassActionBarItem>): GlassActionBarItem => ({
 })
 
 const read = (rel: string): string => readFileSync(path.join(__dirname, rel), 'utf8')
-const face = (label: string): HTMLElement => screen.getByLabelText(label).firstElementChild as HTMLElement
 
 describe('GlassActionBar segment states', () => {
   it('an active segment is filled with its tint; an inactive one is not', () => {
     mountBar([item({ id: 'on', label: 'On', active: true, activeTint: '#fbbf24' }), item({ id: 'off', label: 'Off' })])
-    expect(getComputedStyle(face('On')).backgroundColor).toBe('rgb(251, 191, 36)')
-    expect(getComputedStyle(face('Off')).backgroundColor).toBe('rgba(0, 0, 0, 0)')
+    expect(getComputedStyle(screen.getByTestId('segment-wash-on')).backgroundColor).toBe('rgb(251, 191, 36)')
+    expect(screen.queryByTestId('segment-wash-off')).toBeNull()
   })
 
   it('an active segment with no tint gets the primary wash, not nothing', () => {
     mountBar([item({ label: 'On', active: true })])
-    expect(getComputedStyle(face('On')).backgroundColor).toMatch(/^rgba\(/)
+    expect(getComputedStyle(screen.getByTestId('segment-wash-a')).backgroundColor).toMatch(/^rgba\(/)
   })
 
   it('the hint reaches the native accessibilityHint, and the disabled step-back carries it', () => {

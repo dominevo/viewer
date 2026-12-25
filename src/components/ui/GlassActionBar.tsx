@@ -89,6 +89,28 @@ function isReadout(entry: GlassActionBarEntry): entry is GlassActionBarReadout {
   return 'readout' in entry
 }
 
+/** How far a lit segment's wash reaches past the segment, per side. */
+export interface SegmentWashReach {
+  readonly left: number
+  readonly right: number
+}
+
+/**
+ * The wash of a lit segment fills the capsule up to its end: the row's side padding belongs to the end segment, or a lit
+ * `⋯` reads as a disc inside a wider capsule. Zero between neighbours, beside `leading` / `trailing`, and in a flush bar.
+ */
+export function segmentWashReach(
+  index: number,
+  count: number,
+  bar: { readonly leading: boolean; readonly trailing: boolean; readonly flush: boolean },
+): SegmentWashReach {
+  const pad = bar.flush ? 0 : GLASS_BAR.padX
+  return {
+    left: index === 0 && !bar.leading ? pad : 0,
+    right: index === count - 1 && !bar.trailing ? pad : 0,
+  }
+}
+
 export interface GlassActionBarProps {
   readonly items: readonly GlassActionBarEntry[]
   /** Non-button content before the segments (a status), inside the same pill. */
@@ -137,10 +159,12 @@ export function GlassActionBar({
   // glass view (`flexGrow: 1`) grows to whatever height its parent offers: in the camera header that
   // was the 52 pt bar row, so the pill drew ~52 pt with its segments stuck to the top (planning#1294).
   const box = { height }
+  const hasLeading = leading !== undefined && leading !== null
+  const hasTrailing = trailing !== undefined && trailing !== null
   return (
     <GlassSurface shadow={shadow} variant={variant} dense={dense} style={box} contentStyle={[styles.row, box, flush ? styles.flush : null]} testID={testID}>
-      {leading === undefined || leading === null ? null : <View style={styles.leading}>{leading}</View>}
-      {items.map((item) => {
+      {hasLeading ? <View style={styles.leading}>{leading}</View> : null}
+      {items.map((item, index) => {
         if (isDivider(item)) {
           return <View key={item.id} style={[styles.divider, { backgroundColor: colors.border }]} />
         }
@@ -160,6 +184,7 @@ export function GlassActionBar({
         const tone = active && item.activeInk !== undefined ? item.activeInk : active || item.accent === true ? accentInk(mode) : colors.foreground
         const wordOnly = item.appearance === 'badge' && item.caption !== undefined
         const Icon = item.icon
+        const reach = segmentWashReach(index, items.length, { leading: hasLeading, trailing: hasTrailing, flush })
         return (
           <View key={item.id} ref={item.anchorRef} collapsable={false}>
             <GlassPressable
@@ -170,9 +195,19 @@ export function GlassActionBar({
               testID={item.testID}
               hitSlop={slop}
               hint={item.hint}
-              style={[item.caption === undefined ? styles.segment : styles.captioned, { height }, active ? { backgroundColor: item.activeTint ?? withAlpha(colors.primary, 0.3), borderRadius: RADIUS.pill } : null, item.caption === undefined ? { width: segmentWidth } : [{ minWidth: segmentWidth }, captionPad], item.disabled === true ? styles.disabled : null]}
+              style={[item.caption === undefined ? styles.segment : styles.captioned, { height }, item.caption === undefined ? { width: segmentWidth } : [{ minWidth: segmentWidth }, captionPad], item.disabled === true ? styles.disabled : null]}
               onPress={item.onPress}
             >
+              {active ? (
+                <View
+                  testID={`segment-wash-${item.id}`}
+                  pointerEvents="none"
+                  style={[
+                    styles.wash,
+                    { left: -reach.left, right: -reach.right, backgroundColor: item.activeTint ?? withAlpha(colors.primary, 0.3) },
+                  ]}
+                />
+              ) : null}
               {wordOnly ? null : (item.glyph ?? (Icon === undefined ? null : <Icon size={GLASS_BAR.glyph} color={tone} />))}
               {item.caption === undefined ? null : (
                 <Text style={[styles.caption, { color: tone }]} numberOfLines={1}>
@@ -190,9 +225,9 @@ export function GlassActionBar({
           </View>
         )
       })}
-      {trailing === undefined || trailing === null ? null : (
+      {hasTrailing ? (
         <View style={[styles.trailing, trailingInset === undefined ? null : { paddingHorizontal: trailingInset }]}>{trailing}</View>
-      )}
+      ) : null}
     </GlassSurface>
   )
 }
@@ -204,6 +239,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: GLASS_BAR.padX,
   },
   flush: { paddingHorizontal: 0 },
+  wash: { position: 'absolute', top: 0, bottom: 0, borderRadius: RADIUS.pill },
   segment: {
     alignItems: 'center',
     justifyContent: 'center',
