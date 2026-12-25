@@ -35,11 +35,13 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     date: '2026-12-25',
     notes: {
       en: [
+        'Menus are drawn in dense glass, with softer corners and as wide as their entries.',
         'Apps: the bottom bar holds up to six entries, Settings included.',
         'Apps: search forgives a typing slip and finds words written together.',
         'In a browser, a link to a section of Media opens that section.',
       ],
       it: [
+        'I menu sono in vetro denso, con angoli più morbidi e larghi quanto le loro voci.',
         'App: la barra in basso ospita fino a sei voci, Impostazioni comprese.',
         'App: la ricerca perdona un errore di battitura e trova le parole scritte unite.',
         'Nel browser, un link a una sezione di Media apre quella sezione.',
