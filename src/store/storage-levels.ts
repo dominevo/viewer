@@ -98,7 +98,7 @@ export const STORAGE_KEY_LEVELS: readonly StorageKeyLevel[] = [
   { key: 'v2.refresh.', match: 'prefix', level: 'device', what: 'per-server refresh token (secure store)' },
   { key: 'v2.retrykey.', match: 'prefix', level: 'device', what: 'per-server retry key of a session refresh under way (secure store)' },
   { key: 'v2.retrykeymisses.', match: 'prefix', level: 'device', what: 'how often that retry key could not be read, per server (no secret)' },
-  { key: 'v2.heldsession.', match: 'prefix', level: 'device', what: 'a removed server\'s session, kept until its push revoke is answered (secure store)' },
+  { key: 'v2.heldsession.', match: 'prefix', level: 'device', what: 'a removed server\'s session and the retry key of its renewal, kept until its push revoke is answered (secure store)' },
   { key: 'v2.hubLoginBounced', match: 'exact', level: 'device', what: 'hub login bounce flag (web session)' },
   { key: 'dominevo.runtime.exit-marker.v1', match: 'exact', level: 'device', what: 'last runtime exit' },
   { key: 'dominevo.activity.v1.', match: 'prefix', level: 'device', what: 'per-server activity list' },

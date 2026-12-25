@@ -77,6 +77,8 @@ export interface HeldSession {
   readonly serverUrl: string
   readonly token: string
   readonly refreshToken: string | null
+  /** The retry-key slot of its renewal (`auth/retry-key.ts`), bound to the refresh token. Never logged. */
+  readonly retryKey?: string
 }
 
 /** One server's credentials: the access token, and the refresh token a
@@ -367,7 +369,17 @@ export class ServerStore {
   async holdSession(server: ServerConfig): Promise<boolean> {
     const token = await this.secrets.getItem(K_TOKEN(server.id))
     if (token === null) return false
-    const held: HeldSession = { serverUrl: server.serverUrl, token, refreshToken: await this.secrets.getItem(K_REFRESH(server.id)) }
+    // A renewal may have been under way, its answer lost: only the key it was sent with can repeat it.
+    const retryKey = await this.getRetryKey(server.id).catch((err: unknown) => {
+      log.warn('session', 'The retry key could not be kept with the held session', { message: err instanceof Error ? err.message : String(err) })
+      return null
+    })
+    const held: HeldSession = {
+      serverUrl: server.serverUrl,
+      token,
+      refreshToken: await this.secrets.getItem(K_REFRESH(server.id)),
+      ...(retryKey === null ? {} : { retryKey }),
+    }
     await this.secrets.setItem(K_HELD(server.id), JSON.stringify(held))
     return true
   }
@@ -382,7 +394,13 @@ export class ServerStore {
       const token: unknown = Reflect.get(parsed, 'token')
       const refreshToken: unknown = Reflect.get(parsed, 'refreshToken')
       if (typeof serverUrl !== 'string' || typeof token !== 'string') return null
-      return { serverUrl, token, refreshToken: typeof refreshToken === 'string' ? refreshToken : null }
+      const retryKey: unknown = Reflect.get(parsed, 'retryKey')
+      return {
+        serverUrl,
+        token,
+        refreshToken: typeof refreshToken === 'string' ? refreshToken : null,
+        ...(typeof retryKey === 'string' ? { retryKey } : {}),
+      }
     } catch {
       return null
     }

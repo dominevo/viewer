@@ -51,7 +51,7 @@ export interface SavedHubTarget {
 export function savedHubTarget(serverId: string | undefined): SavedHubTarget | null {
   if (serverId === undefined || serverId === getBoundHubServerId()) return null
   let opened: ReturnType<typeof openSavedHub> | null = null
-  const open = (): ReturnType<typeof openSavedHub> => (opened ??= openSavedHub(savedHubStore(), serverId, undefined, renewSessionInBackground))
+  const open = (): ReturnType<typeof openSavedHub> => (opened ??= openSavedHub(savedHubStore(), serverId, renewSessionInBackground))
   return {
     own: async () => {
       const lookup = await open()

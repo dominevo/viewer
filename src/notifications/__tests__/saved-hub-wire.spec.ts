@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { BackgroundRenewal, BackgroundRenewer } from '../../auth/background-renewal.js'
 
 interface Call {
   readonly procedure: string
@@ -28,86 +29,61 @@ vi.mock('../../personal-device/registration.js', () => ({ listOwnDevices: async 
 const { openSavedHub, SavedHubCallError } = await import('../saved-hub-wire.js')
 const { sendSelfTestPush, liveSelfTestPushDeps } = await import('../send-test-push.js')
 
-const written: Array<{ id: string; write: unknown }> = []
-const state = { token: 'tok-old' as string | null, refresh: 'ref-old' as string | null }
+const state = { token: 'tok-old' as string | null }
 function storeFake() {
   return {
     getServers: async () => [{ id: 'hub-2', label: 'Cabin', serverUrl: 'https://cabin.example.com' }],
     getToken: async () => state.token,
-    getRefreshToken: async () => state.refresh,
-    setSession: async (id: string, write: unknown) => {
-      written.push({ id, write })
-    },
   }
 }
 const unauthorized = { status: 'unauthorized', message: null }
 
 beforeEach(() => {
   calls.length = 0
-  written.length = 0
+  renewWith.mockReset()
   script.answers = []
   state.token = 'tok-old'
-  state.refresh = 'ref-old'
 })
 
+const renewWith = vi.fn<BackgroundRenewer>()
+const renewed = async (): Promise<BackgroundRenewal> => ({ status: 'renewed', token: 'tok-new' })
+
 async function caller() {
-  const lookup = await openSavedHub(storeFake(), 'hub-2')
+  const lookup = await openSavedHub(storeFake(), 'hub-2', renewWith)
   if (lookup.kind !== 'found') throw new Error('expected found')
   return lookup.caller
 }
 
 describe('openSavedHub', () => {
-  it('(a) renews once on 401, retries with the new bearer, writes the session under the same server id (keep when no new refresh token)', async () => {
-    script.answers = [unauthorized, { status: 'ok', data: { token: 'tok-new' } }, { status: 'ok', data: { status: 'sent' } }]
-    const answer = await (await caller()).mutate('personalDeviceApp.sendSelfTestPush', { a: 1 }, 1000)
-    expect(answer).toEqual({ status: 'sent' })
+  it('a 401 is renewed once by the app’s one renewer, and the call goes again with the new token', async () => {
+    renewWith.mockImplementation(renewed)
+    script.answers = [unauthorized, { status: 'ok', data: { status: 'sent' } }]
+    expect(await (await caller()).mutate('personalDeviceApp.sendSelfTestPush', { a: 1 }, 1000)).toEqual({ status: 'sent' })
+    expect(renewWith.mock.calls).toEqual([['hub-2', { serverUrl: 'https://cabin.example.com', currentToken: 'tok-old' }]])
     expect(calls.map((c) => [c.procedure, c.bearer])).toEqual([
       ['personalDeviceApp.sendSelfTestPush', 'tok-old'],
-      ['auth.refreshSession', undefined],
       ['personalDeviceApp.sendSelfTestPush', 'tok-new'],
     ])
-    expect(calls[1]?.input).toEqual({ refreshToken: 'ref-old' })
-    expect(written).toEqual([{ id: 'hub-2', write: { token: 'tok-new', refresh: { kind: 'keep' } } }])
   })
 
-  it('(a) a rotated refresh token is replaced', async () => {
-    script.answers = [unauthorized, { status: 'ok', data: { token: 'tok-new', refreshToken: 'ref-new' } }, { status: 'ok', data: {} }]
-    await (await caller()).mutate('p', {}, 1000)
-    expect(written).toEqual([{ id: 'hub-2', write: { token: 'tok-new', refresh: { kind: 'replace', token: 'ref-new' } } }])
-  })
-
-  it('(b) no refresh token: SavedHubCallError, no refresh call', async () => {
-    state.refresh = null
+  it('not renewed: the error, and the call is not repeated', async () => {
+    renewWith.mockImplementation(async () => ({ status: 'refused' }))
     script.answers = [unauthorized]
     await expect((await caller()).mutate('p', {}, 1000)).rejects.toBeInstanceOf(SavedHubCallError)
-    expect(calls.map((c) => c.procedure)).toEqual(['p'])
-    expect(written).toEqual([])
+    expect(calls).toHaveLength(1)
   })
 
-  it('(c) the refresh itself is refused: one renew, then the error, no loop', async () => {
+  it('a retry that is refused again does not renew twice', async () => {
+    renewWith.mockImplementation(renewed)
     script.answers = [unauthorized, unauthorized]
     await expect((await caller()).mutate('p', {}, 1000)).rejects.toBeInstanceOf(SavedHubCallError)
-    expect(calls.map((c) => c.procedure)).toEqual(['p', 'auth.refreshSession'])
-    expect(written).toEqual([])
+    expect(renewWith).toHaveBeenCalledTimes(1)
   })
 
-  it('(c) a retry that is refused again does not renew twice', async () => {
-    script.answers = [unauthorized, { status: 'ok', data: { token: 'tok-new' } }, unauthorized]
-    await expect((await caller()).mutate('p', {}, 1000)).rejects.toBeInstanceOf(SavedHubCallError)
-    expect(calls.filter((c) => c.procedure === 'auth.refreshSession')).toHaveLength(1)
-  })
-
-  it('(d) an invalid refresh answer: the error, nothing written', async () => {
-    script.answers = [unauthorized, { status: 'ok', data: { nope: true } }]
-    await expect((await caller()).mutate('p', {}, 1000)).rejects.toBeInstanceOf(SavedHubCallError)
-    expect(written).toEqual([])
-    expect(calls).toHaveLength(2)
-  })
-
-  it('(e) an unknown server and a saved server without a session make no wire call', async () => {
-    expect((await openSavedHub(storeFake(), 'hub-nope')).kind).toBe('unknown-server')
+  it('an unknown server and a saved server without a session make no wire call', async () => {
+    expect((await openSavedHub(storeFake(), 'hub-nope', renewWith)).kind).toBe('unknown-server')
     state.token = null
-    expect((await openSavedHub(storeFake(), 'hub-2')).kind).toBe('no-session')
+    expect((await openSavedHub(storeFake(), 'hub-2', renewWith)).kind).toBe('no-session')
     expect(calls).toEqual([])
   })
 })
@@ -117,18 +93,5 @@ describe('saved path group-not-found', () => {
     script.answers = [{ status: 'forbidden', message: 'no', domainCode: 'personal-device.group-not-found' }]
     const outcome = await sendSelfTestPush({ kinds: [], cameraDeviceId: null, groupId: 'g' }, liveSelfTestPushDeps('hub-2'))
     expect(outcome).toEqual({ kind: 'error', key: 'v2.testPush.groupNotFound', reason: 'group-not-found' })
-  })
-})
-
-describe('with the app’s one renewer', () => {
-  it('a 401 is renewed by it, not by a refresh of its own that could rotate the token twice (planning#1317)', async () => {
-    script.answers = [unauthorized, { status: 'ok', data: { ok: true } }]
-    const renewWith = vi.fn(async () => ({ status: 'renewed' as const, token: 'tok-shared' }))
-    const lookup = await openSavedHub(storeFake(), 'hub-2', undefined, renewWith)
-    if (lookup.kind !== 'found') throw new Error('expected found')
-    await lookup.caller.mutate('a.b', {}, 1_000)
-    expect(renewWith).toHaveBeenCalledWith('hub-2', { serverUrl: 'https://cabin.example.com', currentToken: 'tok-old' })
-    expect(calls.map((call) => [call.procedure, call.bearer])).toEqual([['a.b', 'tok-old'], ['a.b', 'tok-shared']])
-    expect(written).toEqual([])
   })
 })
