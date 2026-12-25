@@ -24,19 +24,20 @@
 import { Platform } from 'react-native'
 import { log } from '../lib/logger.js'
 import type { SessionWrite } from '../connection/server-store.js'
+import { dropRetryKey, retryKeyFor, sendsRetryKey, type RetryKeyVault } from './retry-key.js'
 import { hasCredentialClaim, isJwtExpired, isOtherTokenUser } from './session-token.js'
 import { guardRefusal, type VerifyHub } from './guard-refusal.js'
 import { renewSession, type Renewed, type RenewInput, type RenewOutcome } from './refresh-session.js'
 
 /** Where a server's credentials live (the `ServerStore` fits). */
-export interface SessionVault {
+export interface SessionVault extends Partial<RetryKeyVault> {
   /** The stored access token; lets a tab adopt a renewal another tab stored. */
   getToken?(serverId: string): Promise<string | null>
   getRefreshToken(serverId: string): Promise<string | null>
   setSession(serverId: string, write: SessionWrite): Promise<void>
 }
 
-export type RenewRequest = Omit<RenewInput, 'refreshToken' | 'onLate' | 'signal'> & {
+export type RenewRequest = Omit<RenewInput, 'refreshToken' | 'retryKey' | 'onLate' | 'signal'> & {
   /** Nobody is there to react to the answer (`background-renewal.ts`): it may end nothing. */
   readonly background?: true
 }
@@ -77,6 +78,17 @@ export interface SessionRenewerDeps {
   readonly verifyHub?: VerifyHub
   /** Injected for tests. */
   readonly renew?: (input: RenewInput) => Promise<RenewOutcome>
+}
+
+/** The vault's slot for retry keys; `null` for one that has none. */
+function retryVaultOf(vault: SessionVault): RetryKeyVault | null {
+  const { getRetryKey, setRetryKey, clearRetryKey } = vault
+  if (getRetryKey === undefined || setRetryKey === undefined || clearRetryKey === undefined) return null
+  return {
+    getRetryKey: (serverId) => getRetryKey.call(vault, serverId),
+    setRetryKey: (serverId, value) => setRetryKey.call(vault, serverId, value),
+    clearRetryKey: (serverId) => clearRetryKey.call(vault, serverId),
+  }
 }
 
 /** One renewal and who shares it. */
@@ -139,6 +151,20 @@ export function createSessionRenewer(deps: SessionRenewerDeps): SessionRenewer {
     deps.onDeviceAnswer?.(serverId, flight.serverUrl, { kind: 'refusal', reason })
   }
 
+  const retryVault = retryVaultOf(deps.vault)
+
+  /** The key to send with this token, stored first: a sign-out waits for that write like for any other. */
+  const retryKeyOf = async (vault: RetryKeyVault, serverId: string, refreshToken: string, stale: () => boolean): Promise<string | null> => {
+    const made = retryKeyFor(vault, serverId, refreshToken, stale)
+    const write = made.then(() => undefined)
+    writing.set(serverId, write)
+    try {
+      return await made
+    } finally {
+      if (writing.get(serverId) === write) writing.delete(serverId)
+    }
+  }
+
   /** The refresh token to present: a rotation the vault refused outranks the vault's copy. */
   const heldToken = (serverId: string): string | null | Promise<string | null> =>
     unsaved.has(serverId) ? (unsaved.get(serverId) ?? null) : deps.vault.getRefreshToken(serverId)
@@ -147,10 +173,12 @@ export function createSessionRenewer(deps: SessionRenewerDeps): SessionRenewer {
   const keep = async (serverId: string, renewed: Renewed, presented: string | null, stale: () => boolean): Promise<void> => {
     written.set(serverId, (written.get(serverId) ?? 0) + 1)
     // A renewal that did not rotate the refresh token must not wipe the one held.
-    const write = deps.vault.setSession(serverId, {
+    const stored = deps.vault.setSession(serverId, {
       token: renewed.token,
       refresh: renewed.refreshToken === null ? { kind: 'keep' } : { kind: 'replace', token: renewed.refreshToken },
     })
+    // Part of the same write: a later one would take the key of the next refresh.
+    const write = retryVault === null || renewed.refreshToken === null ? stored : stored.then(() => dropRetryKey(retryVault, serverId))
     writing.set(serverId, write)
     try {
       await write
@@ -206,6 +234,8 @@ export function createSessionRenewer(deps: SessionRenewerDeps): SessionRenewer {
     const refreshToken = await heldToken(serverId)
     // Signed out while the token was being read: it must not be spent.
     if (stale()) return SUPERSEDED
+    const retryKey = retryVault === null || refreshToken === null || !sendsRetryKey(serverId) ? null : await retryKeyOf(retryVault, serverId, refreshToken, stale)
+    if (stale()) return SUPERSEDED
     const { background, ...input } = request
     const onLate = (renewed: Renewed): void => {
       const late = (): Promise<void> => keepLate(serverId, renewed, refreshToken, () => stale() || control.signal.aborted)
@@ -214,7 +244,7 @@ export function createSessionRenewer(deps: SessionRenewerDeps): SessionRenewer {
         log.warn('session', 'A late renewal could not be kept', { message: err instanceof Error ? err.message : String(err) }),
       )
     }
-    const answered = await renew({ ...input, refreshToken, onLate, signal: control.signal })
+    const answered = await renew({ ...input, refreshToken, ...(retryKey === null ? {} : { retryKey }), onLate, signal: control.signal })
     // "Nothing to renew with" is said of the caller's means, and the app would take it for the end of the session.
     const outcome: RenewOutcome =
       background === true && answered.status === 'unavailable'

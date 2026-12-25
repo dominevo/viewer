@@ -70,6 +70,8 @@ export interface RenewInput {
   /** The live, authenticated client; `null` when not connected. */
   readonly client: RenewClient | null
   readonly fetchFn?: FetchLike
+  /** Shows the hub that a repeated refresh is this phone's own (`retry-key.ts`). */
+  readonly retryKey?: string
   /** A new pair that arrived after this renewal had answered `failed` for want of time: the hub has rotated by then. */
   readonly onLate?: (renewed: Renewed) => void
   /** Ends the refresh, also after it answered `failed`: nothing late is told any more. */
@@ -94,11 +96,11 @@ const REFRESH_TIMEOUT_MS = 20_000
 
 type RefreshStep = RenewOutcome | { readonly status: 'missing' }
 
-async function refreshWithToken({ serverUrl, fetchFn, onLate, signal }: RenewInput, refreshToken: string): Promise<RefreshStep> {
+async function refreshWithToken({ serverUrl, fetchFn, retryKey, onLate, signal }: RenewInput, refreshToken: string): Promise<RefreshStep> {
   const outcome = await postTrpcMutation({
     baseUrl: serverUrl,
     procedure: 'auth.refreshSession',
-    input: { refreshToken },
+    input: { refreshToken, ...(retryKey !== undefined ? { retryKey } : {}) },
     ...(fetchFn !== undefined ? { fetchFn } : {}),
     ...(signal !== undefined ? { signal } : {}),
     ...(onLate === undefined

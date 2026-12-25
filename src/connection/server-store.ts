@@ -56,6 +56,10 @@ export const sessionTokenKey = K_TOKEN
  *  secret: never in the plain kv, never logged. */
 // i18n-ok: a persisted-storage key, never a translation key
 const K_REFRESH = (serverId: string): string => `v2.refresh.${secretKeySafe(serverId)}`
+/** Per-server retry key of a refresh under way (`auth/retry-key.ts`), in the SECRETS store. Holds the refresh token it
+ *  is bound to: as secret as that one, never logged. */
+// i18n-ok: a persisted-storage key, never a translation key
+const K_RETRY = (serverId: string): string => `v2.retrykey.${secretKeySafe(serverId)}`
 /** A removed server's session kept for its pending revoke, in the SECRETS store. */
 // i18n-ok: a persisted-storage key, never a translation key
 const K_HELD = (serverId: string): string => `v2.heldsession.${secretKeySafe(serverId)}`
@@ -238,6 +242,7 @@ export class ServerStore {
     await this.kv.setItem(K_SERVERS, JSON.stringify(servers.filter((s) => s.id !== id)))
     await this.secrets.removeItem(K_TOKEN(id))
     await this.secrets.removeItem(K_REFRESH(id))
+    await this.clearRetryKey(id)
     await this.kv.removeItem(K_ENDPOINTS(id))
     await this.kv.removeItem(K_PINNED_ROUTE(id))
     if ((await this.kv.getItem(K_ACTIVE)) === id) await this.kv.removeItem(K_ACTIVE)
@@ -317,6 +322,18 @@ export class ServerStore {
     return this.secrets.getItem(K_REFRESH(serverId))
   }
 
+  async getRetryKey(serverId: string): Promise<string | null> {
+    return this.secrets.getItem(K_RETRY(serverId))
+  }
+
+  async setRetryKey(serverId: string, value: string): Promise<void> {
+    await this.secrets.setItem(K_RETRY(serverId), value)
+  }
+
+  async clearRetryKey(serverId: string): Promise<void> {
+    await this.secrets.removeItem(K_RETRY(serverId))
+  }
+
   /** Copy a server's session aside so a revoke the hub could not answer yet can be retried after the removal. */
   async holdSession(server: ServerConfig): Promise<boolean> {
     const token = await this.secrets.getItem(K_TOKEN(server.id))
@@ -353,6 +370,7 @@ export class ServerStore {
   /** Sign out of ONE server: its tokens go, every other server keeps its own. */
   async clearToken(serverId: string, reason: RefreshClearReason): Promise<void> {
     await this.secrets.removeItem(K_TOKEN(serverId))
+    await this.clearRetryKey(serverId)
     await this.clearRefresh(serverId, reason)
   }
 
