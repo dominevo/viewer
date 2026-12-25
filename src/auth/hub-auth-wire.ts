@@ -114,7 +114,7 @@ interface ReadError {
   readonly trpcCode?: string
 }
 
-async function readError(response: Response): Promise<ReadError> {
+async function readError(response: Answer): Promise<ReadError> {
   try {
     const parsed = TrpcErrorEnvelopeSchema.safeParse(await response.json())
     if (!parsed.success) return { message: null, domainCode: null }
@@ -125,7 +125,7 @@ async function readError(response: Response): Promise<ReadError> {
   }
 }
 
-async function readErrorMessage(response: Response): Promise<string | null> {
+async function readErrorMessage(response: Answer): Promise<string | null> {
   return (await readError(response)).message
 }
 
@@ -135,8 +135,16 @@ export function trpcUrl(baseUrl: string, procedure: string, queryInput?: unknown
   return queryInput === undefined ? base : `${base}?input=${encodeURIComponent(JSON.stringify({ json: queryInput }))}`
 }
 
+/** What an answer is read from: a live one, or one that was stored (`readTrpcAnswer`). */
+type Answer = Pick<Response, 'status' | 'ok' | 'json'>
+
+/** An answer somebody else received and stored, read as if it had just come. */
+export function readTrpcAnswer(status: number, body: string): Promise<WireOutcome> {
+  return readOutcome({ status, ok: status >= 200 && status < 300, json: async () => JSON.parse(body) })
+}
+
 /** Reads a tRPC answer into the wire outcome, whichever verb carried it. */
-async function readOutcome(response: Response): Promise<WireOutcome> {
+async function readOutcome(response: Answer): Promise<WireOutcome> {
   if (response.status === 401) return { status: 'unauthorized', message: await readErrorMessage(response) }
   if (response.status === 403) {
     const refusal = await readError(response)

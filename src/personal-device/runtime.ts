@@ -13,6 +13,9 @@
  * accepted a report that carried it (planning#1317): what could not be sent goes with the next wake that can, or when
  * the app is opened.
  *
+ * What did not reach the hub is handed to iOS where the app can do that (`hand-over.ts`): one batch, which the system
+ * uploads by itself. It stays in the trail until the hub's answer is known, and is ended before the app sends itself.
+ *
  * With the app closed a report is a request of its own (`direct-report.ts`): the socket of the connection is closed in
  * the background, and waiting for it is what used to end every such wake. The open app reports over its connection, and
  * so does a hub known only by http, or one that none of its https addresses reaches from here. One loop runs them all, so the two never carry the same positions at one time.
@@ -31,8 +34,9 @@ import { countCrossing, countDropped, countFixes, countReport } from './delivery
 import { toPersonalFix, type RawFix } from './fix.js'
 import { holdFixes, takeHeldFixes } from './held-fixes.js'
 import { directReports } from './direct-hub.js'
-import type { DirectHub, StretchOptions } from './direct-report.js'
-import { createPersonalDeviceHubApi, REPORT_DEADLINE_MS, type HubPlace, type PersonalDeviceHubApi, type ReportInput, type ReportPort, type ReportResult } from './hub-calls.js'
+import type { DirectHub, DirectResult, StretchOptions } from './direct-report.js'
+import { clearTheWay, handOver, settleUpload } from './hand-over.js'
+import { createPersonalDeviceHubApi, REPORT_DEADLINE_MS, type HubPlace, type PersonalDeviceHubApi, type ReportInput, type ReportPort } from './hub-calls.js'
 import { readLocationSnapshot } from './location-permission.js'
 import { planBackgroundDelivery, resolveBackgroundLocation } from './background-location.js'
 import { deliveredSince } from './delivery-owner.js'
@@ -53,7 +57,9 @@ import {
 } from './settings-store.js'
 import { registerThisDevice, type RegistrationDeps } from './registration.js'
 import type { PersonalDeviceSettings } from './settings.js'
-import { forgetTrail, trailFor, type TrailPort } from './trail-store.js'
+import { forgetTrail, trailFor, type UploadTrailPort } from './trail-store.js'
+import { trailUploads } from './trail-upload.js'
+import { beginWakeWork, type WakeWork } from './wake-work.js'
 
 /** How long a report waits for the hub connection; a wake, and an app just opened, start without one. */
 const HUB_WAIT_MS = 20_000
@@ -85,6 +91,32 @@ function appClosed(): boolean {
   return classifyPresence(AppState.currentState ?? 'unknown') === 'background'
 }
 
+/** The wakes under way, the newest last: its seconds are the ones that count. */
+let wakes: readonly WakeWork[] = []
+
+function currentWake(): WakeWork | null {
+  return wakes.at(-1) ?? null
+}
+
+/** Asks iOS for more time while `run` works for a wake, and gives it back whatever comes of it. */
+async function duringWake<T>(startedAt: number, run: () => Promise<T>): Promise<T> {
+  if (!appClosed()) return run()
+  const wake = await beginWakeWork(startedAt)
+  wakes = [...wakes, wake]
+  try {
+    return await run()
+  } finally {
+    wakes = wakes.filter((other) => other !== wake)
+    wake.end()
+  }
+}
+
+/** What a stretch of this wake may take. Once its time is over, a report that follows runs only if iOS still lets it. */
+function wakeLimits(): StretchOptions {
+  const wake = currentWake()
+  return wake === null || wake.over.aborted ? {} : { held: wake.held, over: wake.over }
+}
+
 /** What the wake under way opened before its position was read, for the first report that follows. */
 let opened: { readonly serverId: string; readonly epoch: number; readonly hub: DirectHub } | null = null
 
@@ -114,7 +146,7 @@ async function openForWake(serverId: string, startedAt: number): Promise<boolean
   // The hub was left while this wake read its position: the report finds that out (`leaving`).
   const epoch = settingsEpoch(serverId)
   if (openedIsStopped(serverId, epoch)) return true
-  const hub = takeOpened(serverId) ?? (await openDirect(serverId, startedAt))
+  const hub = takeOpened(serverId) ?? (await openDirect(serverId, startedAt, wakeLimits()))
   if (hub === null) return false
   opened = { serverId, epoch, hub }
   return true
@@ -136,34 +168,88 @@ function leaving(serverId: string, epoch: number): boolean {
   return before !== stops
 }
 
-/** With the app closed a request of its own; else the connected hub. */
-async function hubForReport(serverId: string, epoch: number): Promise<ReportPort | null> {
-  if (leaving(serverId, epoch)) return null
-  if (appClosed()) {
-    // One that waited for the hub's spacing starts its seconds again: it runs only if the OS still lets it.
-    const direct = takeOpened(serverId) ?? (await openDirect(serverId, Date.now(), { followUp: true }))
-    if (direct !== null) return { report: (input) => reportDirect(direct, input, () => settingsSince(serverId, epoch) !== null) }
-  }
-  return connectedHub()
+/** One report on its way: what is learnt meanwhile about handing it to iOS. */
+interface Attempt {
+  readonly trail: UploadTrailPort | null
+  /** The hub it was sent to, while the same report may still be handed over. */
+  unheardBy: DirectHub | null
+  /** iOS has the oldest positions, and the hub does not answer from here. */
+  underWay: boolean
 }
 
-/** At home the https name may answer nobody while the connection finds the hub at its local address. */
-async function reportDirect(direct: DirectHub, input: ReportInput, wanted: () => boolean): Promise<ReportResult> {
+function uploadDeps(serverId: string, trail: UploadTrailPort) {
+  return { serverId, trail, uploads: trailUploads, log: reporterLog } as const
+}
+
+async function uploadUnderWay(trail: UploadTrailPort | null): Promise<boolean> {
+  return trail !== null && trailUploads.available() && (await trail.read()).upload?.state === 'outstanding'
+}
+
+/** With the app closed a request of its own; else the connected hub. */
+async function hubForReport(serverId: string, epoch: number, attempt: Attempt): Promise<ReportPort | null> {
+  if (leaving(serverId, epoch)) return null
+  const { trail } = attempt
+  const busy = await uploadUnderWay(trail)
+  if (appClosed()) {
+    // One that waited for the hub's spacing starts its seconds again: it runs only if the OS still lets it.
+    const direct = takeOpened(serverId) ?? (await openDirect(serverId, Date.now(), { ...wakeLimits(), held: false, followUp: true }))
+    if (busy && (direct === null || !(await direct.reachable()))) {
+      log.info('personal-device', 'the hub does not answer from here, and iOS already has positions to send: these wait')
+      attempt.underWay = true
+      return null
+    }
+    if (busy && trail !== null) await clearTheWay(uploadDeps(serverId, trail))
+    if (direct !== null) {
+      return {
+        report: async (input) => {
+          const result = await reportDirect(direct, input, () => settingsSince(serverId, epoch) !== null)
+          attempt.unheardBy = result.mayHandOver === true ? direct : null
+          return result
+        },
+      }
+    }
+    return connectedHub()
+  }
+  const hub = await connectedHub()
+  // Only now: without a connection the upload is the only way the positions have.
+  if (hub !== null && busy && trail !== null) await clearTheWay(uploadDeps(serverId, trail))
+  return hub
+}
+
+/**
+ * At home the https name may answer nobody while the connection finds the hub at its local address. It is waited for
+ * until the positions must be handed to iOS, where that is possible.
+ */
+async function reportDirect(direct: DirectHub, input: ReportInput, wanted: () => boolean): Promise<DirectResult> {
   const result = await direct.report(input)
   if (result.noAddress !== true) return result
-  const hub = await connectedHub()
+  const { over } = wakeLimits()
+  const hub = await untilOver(connectedHub(over), over)
   // The person may have left while it was waited for.
   if (hub === null || direct.stopped() || !wanted()) return result
   log.info('personal-device', 'no https address of the hub answered: the report goes over the connection')
-  return hub.report(input)
+  const answer = await untilOver(hub.report(input), over)
+  if (answer === null) return result
+  return !answer.ok && answer.reason === 'unreachable' ? { ...answer, mayHandOver: true } : answer
+}
+
+/** The result of `work`, or null once `over` says that there is no more time to wait for it. */
+function untilOver<T>(work: Promise<T>, over: AbortSignal | undefined): Promise<T | null> {
+  if (over === undefined) return work
+  return new Promise((resolve, reject) => {
+    const stop = (): void => resolve(null)
+    if (over.aborted) stop()
+    over.addEventListener('abort', stop)
+    work.then(resolve, reject).finally(() => over.removeEventListener('abort', stop))
+  })
 }
 
 /** The connected hub, waiting for it a while. */
-async function connectedHub(): Promise<PersonalDeviceHubApi | null> {
+async function connectedHub(over?: AbortSignal): Promise<PersonalDeviceHubApi | null> {
   const now = currentHubApi()
   if (now !== null) return now
   const until = Date.now() + HUB_WAIT_MS
-  while (Date.now() < until) {
+  while (Date.now() < until && over?.aborted !== true) {
     await new Promise((resolve) => setTimeout(resolve, HUB_POLL_MS))
     const api = currentHubApi()
     if (api !== null) return api
@@ -186,7 +272,7 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-function trailOn(serverId: string, deviceId: number): TrailPort {
+function trailOn(serverId: string, deviceId: number): UploadTrailPort {
   return trailFor(serverId, deviceId, (count) => void countDropped(serverId, count))
 }
 
@@ -220,7 +306,7 @@ async function registerAgain(serverId: string, settings: PersonalDeviceSettings)
 /** What the reports of the running loop taught about the report itself (`envelope-proof.ts`). */
 let envelope = createEnvelopeRecord()
 
-function reporterDepsFor(serverId: string, epoch: number): ReporterDeps {
+function reporterDepsFor(serverId: string, epoch: number, attempt: Attempt): ReporterDeps {
   return {
     now: () => Date.now(),
     settings: () => settingsSince(serverId, epoch),
@@ -231,10 +317,47 @@ function reporterDepsFor(serverId: string, epoch: number): ReporterDeps {
     installationId: () => identity.installationId(),
     collect: collectReadings,
     positionAccess: async (settings) => positionAccessOf(settings, await readLocationSnapshot()),
-    hub: () => hubForReport(serverId, epoch),
+    hub: () => hubForReport(serverId, epoch, attempt),
     trail: (deviceId) => trailOn(serverId, deviceId),
     register: (settings) => registerAgain(serverId, settings),
     log: reporterLog,
+  }
+}
+
+/** Learn what became of the last upload, before anything is sent: what was accepted must not go again. */
+async function settleLastUpload(serverId: string, epoch: number): Promise<void> {
+  const settings = settingsSince(serverId, epoch)
+  if (settings === null || settings.deviceId === null || !trailUploads.available()) return
+  try {
+    const accepted = await settleUpload(uploadDeps(serverId, trailOn(serverId, settings.deviceId)), Date.now())
+    const now = settingsSince(serverId, epoch)
+    if (accepted === null || now === null) return
+    if (accepted.at > (now.lastAcceptedAt ?? 0)) await patchPersonalDeviceSettings({ lastAcceptedAt: accepted.at })
+    await countReport(serverId, settings.deviceId, { kind: 'sent', left: accepted.left, carried: accepted.carried, longestWaitMs: accepted.longestWaitMs })
+  } catch (error: unknown) {
+    log.warn('personal-device', 'what became of the last upload could not be noted', { error: errorText(error) })
+  }
+}
+
+/** The hub did not hear this report: iOS gets the oldest batch, once in a wake. null = it stays as it is. */
+async function handOverAfter(serverId: string, epoch: number, attempt: Attempt): Promise<ReportOutcome | null> {
+  const { unheardBy, trail } = attempt
+  const deviceId = settingsSince(serverId, epoch)?.deviceId ?? null
+  if (unheardBy === null || trail === null || deviceId === null || !appClosed() || !trailUploads.available()) return null
+  if (currentWake()?.takeHandOver() !== true) return null
+  try {
+    const carried = await handOver({
+      ...uploadDeps(serverId, trail),
+      deviceId,
+      installationId: () => identity.installationId(),
+      target: () => unheardBy.uploadTarget(),
+      wanted: () => !unheardBy.stopped() && settingsSince(serverId, epoch) !== null,
+      now: () => Date.now(),
+    })
+    return carried === null ? null : { kind: 'handed-over', carried }
+  } catch (error: unknown) {
+    log.warn('personal-device', 'the positions could not be handed to the system', { error: errorText(error) })
+    return null
   }
 }
 
@@ -243,10 +366,14 @@ async function reportOnce(trigger: ReportTrigger): Promise<ReportOutcome> {
   if (serverId === null) return { kind: 'gated', reason: 'no-device' }
   if (!loaded) return { kind: 'gated', reason: 'settings-unknown' }
   const epoch = settingsEpoch(serverId)
-  const outcome = await runReport(reporterDepsFor(serverId, epoch), trigger).catch((error: unknown): ReportOutcome => {
+  await settleLastUpload(serverId, epoch)
+  const attempt: Attempt = { trail: settings.deviceId === null ? null : trailOn(serverId, settings.deviceId), unheardBy: null, underWay: false }
+  const ran = await runReport(reporterDepsFor(serverId, epoch, attempt), trigger).catch((error: unknown): ReportOutcome => {
     log.warn('personal-device', 'report threw', { error: errorText(error) })
     return { kind: 'failed', reason: 'exception', retry: false }
   })
+  const failed = ran.kind === 'failed' ? await handOverAfter(serverId, epoch, attempt) : null
+  const outcome: ReportOutcome = attempt.underWay && ran.kind === 'no-hub' ? { kind: 'gated', reason: 'upload-under-way' } : (failed ?? ran)
   if (settingsEpoch(serverId) === epoch) await countReport(serverId, settings.deviceId, outcome)
   return outcome
 }
@@ -361,17 +488,19 @@ async function reportForWake(trigger: 'location-update' | 'region', startedAt: n
 }
 
 export async function sendTrail(startedAt: number = Date.now()): Promise<void> {
-  await reportForWake('location-update', startedAt)
+  await duringWake(startedAt, () => reportForWake('location-update', startedAt))
 }
 
 export async function handleBackgroundFix(fix: RawFix, startedAt: number = Date.now()): Promise<void> {
-  await keepFixes([fix])
-  await sendTrail(startedAt)
+  await duringWake(startedAt, async () => {
+    await keepFixes([fix])
+    await reportForWake('location-update', startedAt)
+  })
 }
 
 /**
- * How long a crossed place waits for its position. With the app closed the same few seconds must also carry the
- * report, so it gets half of them.
+ * How long a crossed place waits for its position. With the app closed, and no more time from iOS, the same few
+ * seconds must also carry the report, so it gets half of them.
  */
 const CROSSING_FIX_MS = { open: 8_000, closed: 4_000 } as const
 
@@ -379,7 +508,7 @@ let crossingRead: Promise<RawFix | null> | null = null
 
 /** One precise position for the places crossed together: leaving one and entering the next is one movement. */
 function crossingFix(): Promise<RawFix | null> {
-  crossingRead ??= readFix(true, { waitMs: appClosed() ? CROSSING_FIX_MS.closed : CROSSING_FIX_MS.open })
+  crossingRead ??= readFix(true, { waitMs: appClosed() && currentWake()?.held !== true ? CROSSING_FIX_MS.closed : CROSSING_FIX_MS.open })
     .catch((error: unknown) => {
       log.warn('personal-device', 'the position at a place crossing could not be read', { error: errorText(error) })
       return null
@@ -394,7 +523,11 @@ function crossingFix(): Promise<RawFix | null> {
  * A place's circle was crossed. The report schema carries no enter/exit tag (the hub derives the place verdict from
  * the position), so the crossing is logged here and a FRESH position is kept and sent: it proves the verdict.
  */
-export async function handleRegionEvent(crossing: 'enter' | 'exit', placeId: string | null, startedAt: number = Date.now()): Promise<void> {
+export function handleRegionEvent(crossing: 'enter' | 'exit', placeId: string | null, startedAt: number = Date.now()): Promise<void> {
+  return duringWake(startedAt, () => reportCrossing(crossing, placeId, startedAt))
+}
+
+async function reportCrossing(crossing: 'enter' | 'exit', placeId: string | null, startedAt: number): Promise<void> {
   log.info('personal-device', 'place crossed', { crossing, placeId })
   const serverId = await serverOfWake()
   if (serverId === null) return
@@ -481,8 +614,10 @@ export async function onForeground(serverId: string): Promise<void> {
     await forgetUnwantedTrail()
     return
   }
+  // An upload may have reported meanwhile: "too soon" is judged with that.
+  await settleLastUpload(serverId, settingsEpoch(serverId))
   await syncOrGoOn()
   // Too soon for a fresh reading does not mean too soon for what could not be sent while the app was closed.
-  if (reportGate(settings, Date.now(), 'foreground').send) await reportNow('foreground')
+  if (reportGate(loadedSettingsOf(serverId) ?? settings, Date.now(), 'foreground').send) await reportNow('foreground')
   else if (await trailWaiting()) await reportNow('location-update')
 }

@@ -24,11 +24,14 @@ export type ReportOutcome =
   | { readonly kind: 'sent'; readonly left: number; readonly carried: number; readonly longestWaitMs: number }
   /**
    * `hub-changed`: another hub's settings were loaded meanwhile, or the person signed out; this report belongs to
-   * nobody any more. `settings-unknown`: the phone could not read them.
+   * nobody any more. `settings-unknown`: the phone could not read them. `upload-under-way`: iOS has the oldest
+   * positions, and no address of the hub answers now.
    */
-  | { readonly kind: 'gated'; readonly reason: GateRefusal | 'hub-changed' | 'settings-unknown' }
+  | { readonly kind: 'gated'; readonly reason: GateRefusal | 'hub-changed' | 'settings-unknown' | 'upload-under-way' }
   | { readonly kind: 'empty' }
   | { readonly kind: 'no-hub' }
+  /** It did not reach the hub, and iOS sends `carried` positions by itself now; they stay on disk until it did. */
+  | { readonly kind: 'handed-over'; readonly carried: number }
   /** The hub answered that it did not take the report: everything is kept. */
   | { readonly kind: 'refused'; readonly reason: string }
   /** The hub refused a batch as malformed: a smaller one, or one without positions, goes next; `dropped` were deleted. */
