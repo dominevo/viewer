@@ -3,6 +3,8 @@ import { StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import type { DeviceValueOption } from '@dominevo/types'
 
+import type { PickedDescription } from '../../../components/device-value-picker/device-value-picker-model.js'
+import { pickedLabel, type PickedLabelT } from '../../../components/device-value-picker/picked-label.js'
 import { Button } from '../../../components/ui/Button.js'
 import { PaletteRoleSwatches } from '../../../components/ui/PaletteRoleSwatches.js'
 import { Row } from '../../../components/ui/Row.js'
@@ -17,6 +19,7 @@ import {
   MAX_ZONE_THRESHOLDS,
   SINGLE_SCALE,
   TREND_WINDOWS,
+  type DraftBinding,
   type DraftErrors,
   type DraftRangeEnd,
   type DraftScale,
@@ -30,19 +33,32 @@ interface SectionProps {
   readonly update: (patch: Partial<WidgetDraft>) => void
   readonly errors: DraftErrors
   readonly mainOption: DeviceValueOption | undefined
+  /** What the hub answered about a device end, so its row names the device and its value. */
+  readonly describe: (binding: DraftBinding) => PickedDescription
 }
 
 type OpenEnd = 'min' | 'max' | 0 | 1 | null
 
-function summaryOf(end: DraftRangeEnd, suffix: string | undefined, t: (key: string) => string): string {
-  if (end.kind === 'device') return end.binding === null ? t('v2.widgets.create.end.unset') : t('v2.widgets.create.end.fromDevice')
+interface EndSummary {
+  /** The number at the right of the row: the typed one, or the device's reading. */
+  readonly value?: string
+  /** The device value the end is taken from. */
+  readonly description?: string
+}
+
+function summaryOf(end: DraftRangeEnd, suffix: string | undefined, describe: SectionProps['describe'], t: PickedLabelT): EndSummary {
+  if (end.kind === 'device') {
+    if (end.binding === null) return { value: t('v2.widgets.create.end.unset') }
+    const picked = describe(end.binding)
+    return { description: pickedLabel(picked, t, false), ...(picked.reading !== null ? { value: picked.reading } : {}) }
+  }
   const text = end.text.trim()
-  if (text === '') return t('v2.widgets.create.end.unset')
-  return suffix === undefined ? text : `${text} ${suffix}`
+  if (text === '') return { value: t('v2.widgets.create.end.unset') }
+  return { value: suffix === undefined ? text : `${text} ${suffix}` }
 }
 
 /** The ends of a gauge and, for the zones variant, its thresholds: each a fixed number or a device value. */
-export function RangeSections({ draft, update, errors, mainOption }: SectionProps): React.JSX.Element | null {
+export function RangeSections({ draft, update, errors, mainOption, describe }: SectionProps): React.JSX.Element | null {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const [open, setOpen] = useState<OpenEnd>(null)
@@ -77,8 +93,8 @@ export function RangeSections({ draft, update, errors, mainOption }: SectionProp
   return (
     <>
       <Section title={t('v2.widgets.section.range')} testID="widget-section-range">
-        <Row label={t('v2.widgets.field.rangeMin')} value={summaryOf(draft.rangeMin, suffix, t)} onPress={() => setOpen('min')} testID="widget-range-min" />
-        <Row label={t('v2.widgets.field.rangeMax')} value={summaryOf(draft.rangeMax, suffix, t)} onPress={() => setOpen('max')} last testID="widget-range-max" />
+        <Row label={t('v2.widgets.field.rangeMin')} {...summaryOf(draft.rangeMin, suffix, describe, t)} onPress={() => setOpen('min')} testID="widget-range-min" />
+        <Row label={t('v2.widgets.field.rangeMax')} {...summaryOf(draft.rangeMax, suffix, describe, t)} onPress={() => setOpen('max')} last testID="widget-range-max" />
         {error('rangeMin') === undefined && error('rangeMax') === undefined ? null : (
           <Text style={[styles.problem, { color: colors.danger }]}>{error('rangeMax') ?? error('rangeMin')}</Text>
         )}
@@ -89,7 +105,7 @@ export function RangeSections({ draft, update, errors, mainOption }: SectionProp
             <Row
               key={index}
               label={t('v2.widgets.create.zone.threshold', { count: index + 1 })}
-              value={summaryOf(end, suffix, t)}
+              {...summaryOf(end, suffix, describe, t)}
               onPress={() => setOpen(index === 0 ? 0 : 1)}
               last={index === draft.zones.length - 1 && draft.zones.length >= MAX_ZONE_THRESHOLDS}
               testID={`widget-zone-${String(index)}`}

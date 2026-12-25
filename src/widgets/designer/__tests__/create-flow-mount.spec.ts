@@ -55,6 +55,9 @@ afterEach(() => {
 const mount = (initial: WidgetDraft, existing: boolean, onSave: (draft: WidgetDraft) => SaveResult = vi.fn(), onDelete: () => void = vi.fn(), onClose: () => void = vi.fn()) =>
   render(React.createElement(ThemeProvider, null, React.createElement(CreateFlow, { initial, existing, onSave, onDelete, onClose })))
 
+/** Reaches the page that holds the gauge's ends. */
+const openRange = (): void => undefined
+
 const bound = { ...newDraft('w1'), bindings: [{ key: 'main', deviceId: 7 }] }
 
 describe('CreateFlow steps', () => {
@@ -131,5 +134,32 @@ describe('CreateFlow preview readings', () => {
     hub.items = [{ ...STATION, values: [{ cap: 'custom-meter', path: 'level', label: 'Level', reading: '7 %' }] }]
     mount({ ...newDraft('w1'), bindings: [{ key: 'main', deviceId: STATION_ID, cap: 'custom-meter', path: 'level' }] }, true)
     expect(preview.last?.headline).toBe('7 %')
+  })
+})
+
+describe('CreateFlow gauge ends from a device', () => {
+  const minRow = (): string => screen.getByTestId('widget-range-min').textContent
+
+  it('names the device and its value, with the reading', () => {
+    hub.items = [STATION]
+    mount(stationGauge(), true)
+    openRange()
+    expect(minRow()).toContain('Weather station › Lowest temperature')
+    expect(minRow()).toContain('5 °C')
+  })
+
+  it('says offline and not found, and only the id while the hub has not answered', () => {
+    hub.items = [{ ...STATION, online: false }]
+    hub.missingIds = [99]
+    mount({ ...stationGauge(), rangeMax: deviceEnd(99, 'numeric-sensor', 'value') }, true)
+    openRange()
+    expect(minRow()).toContain('(offline)')
+    expect(screen.getByTestId('widget-range-max').textContent).toContain('Device #99 not found')
+    cleanup()
+    hub.answered = false
+    mount(stationGauge(), true)
+    openRange()
+    expect(minRow()).toContain('Device #7')
+    expect(minRow()).not.toContain('Weather station')
   })
 })

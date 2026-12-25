@@ -4926,8 +4926,7 @@
           "device": "Da un dispositivo",
           "noDevice": "Nessun valore scelto",
           "done": "Fatto",
-          "unset": "Non impostato",
-          "fromDevice": "Da un dispositivo"
+          "unset": "Non impostato"
         },
         "zone": {
           "title": "Zone",

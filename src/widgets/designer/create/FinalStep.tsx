@@ -1,9 +1,10 @@
 import React from 'react'
-import { StyleSheet, View } from 'react-native'
+import { StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { DeviceValueOption, IconKey } from '@dominevo/types'
 
+import type { PickedDescription } from '../../../components/device-value-picker/device-value-picker-model.js'
 import { Button } from '../../../components/ui/Button.js'
 import { CatalogIconPicker } from '../../../components/ui/CatalogIconPicker.js'
 import { KitScreenScroll } from '../../../components/ui/KitScreenScroll.js'
@@ -13,13 +14,12 @@ import { Section } from '../../../components/ui/Section.js'
 import { SelectRow } from '../../../components/ui/SelectRow.js'
 import { StepperRow } from '../../../components/ui/StepperRow.js'
 import { TextField } from '../../../components/ui/TextField.js'
-import { Text } from 'react-native'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { SCREEN_GUTTER, SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
 import { formatsOf, variantsFor, type WidgetFamily, type WidgetVariant } from '../create-flow.js'
 import { DEFAULT_ICON_KEY, type PreviewContent } from '../preview-content.js'
 import { MAX_DECIMALS, WIDGET_COLOR_CHOICES, WIDGET_UNITS, tapsFor, typeHasLook } from '../widget-design-rules.js'
-import type { DraftErrors, WidgetDraft } from '../widget-draft.js'
+import type { DraftBinding, DraftErrors, WidgetDraft } from '../widget-draft.js'
 import { WidgetFamilyPreview } from '../WidgetFamilyPreview.js'
 import { RangeSections, ScaleSection, TrendWindowRow } from './GaugeSections.js'
 
@@ -30,6 +30,8 @@ export interface FinalStepProps {
   readonly content: PreviewContent
   /** The gauge's own value, so a device end is the same quantity. */
   readonly mainOption: DeviceValueOption | undefined
+  /** What the hub answered about a device end. */
+  readonly describe: (binding: DraftBinding) => PickedDescription
   readonly defaultIconKey?: IconKey
   /** A primary-action tap on this device only opens it. */
   readonly opensDevice: boolean
@@ -68,6 +70,7 @@ export function FinalStep({
   errors,
   content,
   mainOption,
+  describe,
   defaultIconKey = DEFAULT_ICON_KEY,
   opensDevice,
   existing,
@@ -127,7 +130,7 @@ export function FinalStep({
               />
             ) : null}
           </Section>
-          <RangeSections draft={draft} update={update} errors={errors} mainOption={mainOption} />
+          <RangeSections draft={draft} update={update} errors={errors} mainOption={mainOption} describe={describe} />
           <ScaleSection draft={draft} update={update} />
           {hasWindow ? (
             <Section title={t('v2.widgets.create.window.title')} testID="widget-section-window">

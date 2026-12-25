@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import type { DeviceSearchItem, DeviceValueOption } from '@dominevo/types'
 
-import { indexResolved } from '../../../components/device-value-picker/device-value-picker-model.js'
+import { describePicked, indexResolved, type PickedDescription } from '../../../components/device-value-picker/device-value-picker-model.js'
 import { useResolvedDevices } from '../../../components/device-value-picker/use-device-search.js'
 import { useConfirm } from '../../../components/ui/confirm.js'
 import { KitScreenScroll } from '../../../components/ui/KitScreenScroll.js'
@@ -15,12 +15,14 @@ import { ICON, SCREEN_GUTTER, SPACING, TYPOGRAPHY } from '../../../theme/tokens.
 import { nextStep, previousStep, type CreateStep } from '../create-flow.js'
 import { buildPreviewContent, defaultIconKeyFor } from '../preview-content.js'
 import {
+  pickedOf,
   sameDraft,
   validateDraft,
   withPlace,
   withTapFitting,
   withType,
   withVariant,
+  type DraftBinding,
   type DraftErrors,
   type WidgetDraft,
 } from '../widget-draft.js'
@@ -74,7 +76,8 @@ export function CreateFlow({ initial, existing, onSave, onDelete, onClose }: Cre
 
   const bindings = readBindingsOf(draft)
   const resolved = useResolvedDevices(bindings.map((b) => b.deviceId), resolveRequiresFor({ type: draft.type, bindings }))
-  const { byId } = indexResolved(resolved.result)
+  const { byId, missing } = indexResolved(resolved.result)
+  const describe = (binding: DraftBinding): PickedDescription => describePicked(pickedOf(binding), byId.get(binding.deviceId), missing)
   const firstDevice = draft.bindings[0] === undefined ? undefined : byId.get(draft.bindings[0].deviceId)
   const defaultIconKey = defaultIconKeyFor(firstDevice?.type)
   const content = buildPreviewContent(draft, readingsOf(draft, byId), bindingKey, defaultIconKey)
@@ -146,6 +149,7 @@ export function CreateFlow({ initial, existing, onSave, onDelete, onClose }: Cre
           errors={errors}
           content={content}
           mainOption={optionOf(draft, firstDevice)}
+          describe={describe}
           defaultIconKey={defaultIconKey}
           opensDevice={tapOpensDevice(draft, byId)}
           existing={existing}

@@ -4926,8 +4926,7 @@
           "device": "From a device",
           "noDevice": "No device value picked",
           "done": "Done",
-          "unset": "Not set",
-          "fromDevice": "From a device"
+          "unset": "Not set"
         },
         "zone": {
           "title": "Zones",
