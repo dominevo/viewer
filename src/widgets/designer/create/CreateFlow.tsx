@@ -12,6 +12,7 @@ import { ChevronLeft } from '../../../lib/icons.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { ICON, SCREEN_GUTTER, SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
 import { nextStep, previousStep, type CreateStep } from '../create-flow.js'
+import { NOTHING_FILLED, withPickedDefaults } from '../picked-defaults.js'
 import { buildPreviewContent, defaultIconKeyFor } from '../preview-content.js'
 import {
   hasErrors,
@@ -89,11 +90,14 @@ export function CreateFlow({ initial, existing, onSave, onDelete, onClose }: Cre
   const defaultIconKey = defaultIconKeyFor(firstDevice?.type)
   const content = buildPreviewContent(draft, readingsOf(draft, byId), bindingKey, defaultIconKey)
 
-  // What follows from a new value waits for the hub to say what it is: whether the unit still fits.
+  // What follows from a new value waits for the hub to say what it is: whether the unit fits, the usual ends, the name.
   const [pickPending, setPickPending] = useState(false)
+  const [filled, setFilled] = useState(NOTHING_FILLED)
   if (pickPending && draft.bindings.every((b) => byId.has(b.deviceId) || missing.has(b.deviceId))) {
     setPickPending(false)
-    setDraft((d) => withFittingUnit(d, options))
+    const next = withPickedDefaults(withFittingUnit(draft, options), mainOption, firstDevice?.name, filled)
+    setDraft(next.draft)
+    setFilled(next.filled)
   }
 
   const update = (patch: Partial<WidgetDraft>): void => {

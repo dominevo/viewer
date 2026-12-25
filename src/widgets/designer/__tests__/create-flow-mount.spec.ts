@@ -297,7 +297,53 @@ describe('CreateFlow units', () => {
   })
 })
 
-describe('CreateFlow unit switches', () => {
+describe('CreateFlow fills in what nobody typed', () => {
+  const PRESSURE: PickedValue = { deviceId: STATION_ID, cap: 'weather-station', path: 'pressure' }
+  const UV: PickedValue = { deviceId: STATION_ID, cap: 'weather-station', path: 'uvIndex' }
+  const repick = (next: PickedValue): void => {
+    sheet.next = next
+    fireEvent.click(screen.getByTestId('dvp-add'))
+    fireEvent.click(screen.getByTestId('pick-value'))
+  }
+  const ends = (): readonly (string | null)[] => ['widget-range-min', 'widget-range-max'].map((id) => screen.getByTestId(id).textContent)
+
+  it('suggests the usual ends of the value, another value its own, and none for one that has none', () => {
+    hub.items = [STATION]
+    mount({ ...newDraft('w1', 'watch', 'gauge'), name: '' }, true)
+    fireEvent.click(screen.getByTestId('create-back'))
+    repick(TEMPERATURE)
+    expect(ends().join()).toMatch(/-10 °C.*40 °C/)
+    repick(PRESSURE)
+    expect(ends().join()).toMatch(/980 hPa.*1040 hPa/)
+    repick(UV)
+    expect(ends().join()).not.toMatch(/\d/)
+  })
+
+  it('leaves an end the person set, and a name the person typed', () => {
+    hub.items = [STATION]
+    const onSave = vi.fn<(draft: WidgetDraft) => SaveResult>(() => 'saved')
+    mount({ ...stationGauge(), name: 'Mine', rangeMin: { kind: 'fixed', text: '3' }, rangeMax: { kind: 'fixed', text: '30' } }, true, onSave)
+    fireEvent.click(screen.getByTestId('create-back'))
+    repick(PRESSURE)
+    fireEvent.click(screen.getByTestId('create-continue'))
+    fireEvent.click(screen.getByTestId('widget-save-bar-save'))
+    expect(onSave.mock.lastCall?.[0]).toMatchObject({ name: 'Mine', rangeMin: { text: '3' }, rangeMax: { text: '30' } })
+  })
+
+  it('names the widget after the device until the person types a name', () => {
+    hub.items = [STATION, OUTDOOR]
+    const onSave = vi.fn<(draft: WidgetDraft) => SaveResult>(() => 'saved')
+    mount(newDraft('w1', 'watch', 'value'), true, onSave)
+    const pick = (next: PickedValue): void => {
+      fireEvent.click(screen.getByTestId('create-back'))
+      repick(next)
+    }
+    pick(TEMPERATURE)
+    pick({ deviceId: OUTDOOR_ID, cap: 'numeric-sensor', path: 'value' })
+    fireEvent.click(screen.getByTestId('widget-save-bar-save'))
+    expect(onSave.mock.lastCall?.[0].name).toBe('Balcony thermometer')
+  })
+
   it('hides the units the switches turn off, the ends only for a gauge', () => {
     hub.items = [STATION]
     const onSave = vi.fn<(draft: WidgetDraft) => SaveResult>(() => 'saved')
