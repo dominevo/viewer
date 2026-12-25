@@ -9,7 +9,7 @@ import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING, THEME, TYPOGRAPHY, withAlpha, type ColorTokens } from '../../theme/tokens.js'
 import { isRoundFamily, type WidgetFamily, type WidgetPlace } from './create-flow.js'
 import { previewShows, previewText, type PreviewContent } from './preview-content.js'
-import { GAUGE_FACE, ICON_SIZE, INK_LEVEL, SPACE_SIZE, TEXT_SIZE, zoneLevel, type PreviewSize, type PreviewSpace } from './preview-metrics.js'
+import { BAR_HEIGHT, GAUGE_FACE, HOME_MARGIN, ICON_SIZE, INK_LEVEL, SPACE_SIZE, TEXT_SIZE, ringGapShare, ringLabelShare, rowLabelShare, zoneLevel, type PreviewSize, type PreviewSpace } from './preview-metrics.js'
 import { FULL_SWEEP, PreviewRing, PreviewSpark, PreviewStrip } from './preview-shapes.js'
 import type { TreeNode } from './widget-variant-trees.js'
 
@@ -125,25 +125,54 @@ function IconNode({ node, content, paint }: NodeProps): React.JSX.Element {
   return <CatalogIcon iconKey={key} size={ICON_SIZE[sizeOf(node)]} color={inkOf(node, paint)} />
 }
 
+/** An end written on a round face. One with no answer keeps the place of the other (`place`), so that one does not move. */
+function FaceLabel({ text, place = '', color, fontSize }: { readonly text: string; readonly place?: string; readonly color: string; readonly fontSize: number }): React.JSX.Element {
+  if (text === '') return <View style={{ width: place.length * fontSize * 0.6 }} />
+  return <Text numberOfLines={1} style={[styles.faceLabel, { color, fontSize, lineHeight: fontSize * 1.2 }]}>{text}</Text>
+}
+
+/** Whether a tree is the three rows of a round face, which take the whole of it (`WidgetDraw.faceRows`). */
+function isFaceRows(node: TreeNode): boolean {
+  const binds = childrenOf(node).map((child) => str(child.bind))
+  return node.kind === 'column' && binds.length === 3 && binds[0] === 'main.min' && binds[2] === 'main.max'
+}
+
+/** The minimum, the value and the maximum as the whole of a round face, sized from the face. */
+function FaceRows({ content, paint, room }: NodeProps): React.JSX.Element {
+  const side = Math.min(room.width, room.height)
+  const low = content.low ?? ''
+  const high = content.high ?? ''
+  const fontSize = side * rowLabelShare(low, high)
+  const height = fontSize * 1.2
+  const outer = (offset: number): { readonly top: number; readonly height: number } => ({ top: side * (0.5 + offset) - height / 2, height })
+  return (
+    <View style={[styles.faceRows, { width: side, height: side }]} testID="widget-preview-rows">
+      <View style={[styles.faceRow, outer(-GAUGE_FACE.rowOffset)]}><FaceLabel text={low} color={paint.muted} fontSize={fontSize} /></View>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.4} style={[styles.faceNumber, { color: paint.text, fontSize: side * GAUGE_FACE.rowNumber, width: side * 0.9 }]}>
+        {previewText(content, 'main.number')}
+      </Text>
+      <View style={[styles.faceRow, outer(GAUGE_FACE.rowOffset)]}><FaceLabel text={high} color={paint.muted} fontSize={fontSize} /></View>
+    </View>
+  )
+}
+
 /** The ring that is the whole of a round face, with the range ends at the foot of the open arc (`GaugeFace`). */
 function RingFace({ node, content, paint, room }: NodeProps): React.JSX.Element {
   const side = Math.min(room.width, room.height)
   const stroke = side * GAUGE_FACE.line
   const full = node.style === 'full'
-  const label = (text: string | null): React.JSX.Element => (
-    <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={[styles.faceLabel, { color: paint.muted, fontSize: side * GAUGE_FACE.label, lineHeight: side * GAUGE_FACE.label * 1.2 }]}>
-      {text ?? ''}
-    </Text>
-  )
+  const low = content.low ?? ''
+  const high = content.high ?? ''
+  const fontSize = side * ringLabelShare(low, high)
   return (
     <PreviewRing size={side} stroke={stroke} fraction={content.fraction} track={paint.track} fill={paint.accent} {...ringLook(node, content, paint)}>
       <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.4} style={[styles.faceNumber, { color: paint.text, fontSize: side * GAUGE_FACE.number, width: side - stroke * 3 }]}>
         {previewText(content, 'main.number')}
       </Text>
       {full ? null : (
-        <View style={[styles.faceLabels, { width: side * GAUGE_FACE.labels, gap: side * 0.04 }]} testID="widget-preview-ends">
-          {label(content.low)}
-          {label(content.high)}
+        <View style={[styles.faceLabels, { gap: side * ringGapShare(low, high), top: side * GAUGE_FACE.labelCenter - fontSize * 0.6, height: fontSize * 1.2 }]} testID="widget-preview-ends">
+          <FaceLabel text={low} place={high} color={paint.muted} fontSize={fontSize} />
+          <FaceLabel text={high} place={low} color={paint.muted} fontSize={fontSize} />
         </View>
       )}
     </PreviewRing>
@@ -203,6 +232,30 @@ function Snapshot({ content }: Pick<NodeProps, 'content'>): React.JSX.Element {
   )
 }
 
+/** A line of text is this much taller than its size. */
+const LINE = 1.2
+
+/** The height a node takes by itself; a ring and a spacer take what is left. */
+function heightOf(node: TreeNode, content: PreviewContent): number {
+  if (!previewShows(content, node.showIf)) return 0
+  switch (node.kind) {
+    case 'text':
+    case 'value':
+      return TEXT_SIZE[sizeOf(node)] * LINE
+    case 'icon':
+      return ICON_SIZE[sizeOf(node)]
+    case 'gauge':
+      return node.style === 'bar' || node.style === 'zones' ? BAR_HEIGHT * 2 : 0
+    case 'row':
+      return Math.max(0, ...childrenOf(node).map((child) => heightOf(child, content)))
+    default:
+      return 0
+  }
+}
+
+const isSpacer = (node: TreeNode): boolean => node.kind === 'spacer'
+const isDial = (node: TreeNode): boolean => node.kind === 'gauge' && node.style !== 'bar' && node.style !== 'zones'
+
 const CHART_STYLES = ['area', 'extremes', 'bars'] as const
 
 /** One node of a design's tree and what is under it. */
@@ -211,15 +264,19 @@ function PreviewNode(props: NodeProps): React.JSX.Element | null {
   if (!previewShows(content, node.showIf)) return null
   const pad = spaceOf(node.pad)
   const box = { padding: pad, gap: spaceOf(node.space) }
-  const inner = { ...props, centred: false, room: { width: room.width - pad * 2, height: room.height - pad * 2 } }
-  const nested = childrenOf(node).map((child, index) => <PreviewNode key={index} {...inner} node={child} />)
+  const children = childrenOf(node)
+  // A ring in a column has the height the other rows leave it.
+  const taken = node.kind === 'column' && children.some(isDial) ? children.reduce((sum, child) => sum + heightOf(child, content), box.gap * (children.length - 1)) : 0
+  const inner = { ...props, centred: false, room: { width: room.width - pad * 2, height: room.height - pad * 2 - taken } }
+  if (round && isFaceRows(node)) return <FaceRows {...props} />
+  const nested = children.map((child, index) => <PreviewNode key={index} {...inner} node={child} />)
   switch (node.kind) {
     case 'column': {
       // A chart, a bar or a spacer inside takes the whole width; a column beside something hugs what it holds.
-      return <View style={[styles.column, node.align === 'center' && styles.centred, (round || centred) && styles.middled, box]}>{nested}</View>
+      return <View style={[styles.column, node.align === 'center' && styles.centred, (round || centred) && styles.middled, children.some(isSpacer) && styles.tall, box]}>{nested}</View>
     }
     case 'row':
-      return <View style={[styles.row, node.align === 'center' && styles.rowCentred, box]}>{nested}</View>
+      return <View style={[styles.row, node.align === 'center' && styles.rowCentred, children.some((child) => childrenOf(child).some(isSpacer)) && styles.filling, box]}>{nested}</View>
     case 'grid':
       return (
         <View style={[styles.grid, { padding: pad, rowGap: box.gap }]}>
@@ -257,6 +314,8 @@ export function WidgetFamilyPreview({ place, family, content, look = 'colour', t
   const paint = paintOf(colors, content, place, shownLook)
   const round = isRoundFamily(family)
   const size = previewSize(place, family)
+  const margin = place === 'home' ? HOME_MARGIN * 2 : 0
+  const room = size === undefined ? { width: 0, height: 0 } : { width: size.width - margin, height: size.height - margin }
   const tree = content.trees[family]
   const surface = place === 'home' ? [styles.home, { backgroundColor: colors.surface, borderColor: colors.border }] : round ? { borderRadius: RADIUS.pill, backgroundColor: colors.neutralFill } : null
   return (
@@ -265,7 +324,7 @@ export function WidgetFamilyPreview({ place, family, content, look = 'colour', t
       accessibilityLabel={t(`v2.widgets.family.${family}`)}
       style={[styles.base, size, (round || family === 'accessoryInline') && styles.middle, surface]}
     >
-      {tree === undefined ? null : <PreviewNode node={tree} content={content} paint={paint} round={round} room={size ?? { width: 0, height: 0 }} />}
+      {tree === undefined ? null : <PreviewNode node={tree} content={content} paint={paint} round={round} room={room} />}
     </View>
   )
 }
@@ -273,9 +332,11 @@ export function WidgetFamilyPreview({ place, family, content, look = 'colour', t
 const styles = StyleSheet.create({
   base: { overflow: 'hidden', justifyContent: 'center' },
   middle: { alignItems: 'center' },
-  home: { borderRadius: RADIUS.xl, borderWidth: StyleSheet.hairlineWidth, justifyContent: 'flex-start' },
+  home: { borderRadius: RADIUS.xl, borderWidth: StyleSheet.hairlineWidth, padding: HOME_MARGIN - StyleSheet.hairlineWidth },
   column: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
   centred: { alignItems: 'center' },
+  filling: { flexGrow: 1 },
+  tall: { alignSelf: 'stretch' },
   middled: { justifyContent: 'center' },
   row: { flexDirection: 'row', minWidth: 0 },
   rowCentred: { alignItems: 'center' },
@@ -286,8 +347,10 @@ const styles = StyleSheet.create({
   text: { flexShrink: 1, fontWeight: TYPOGRAPHY.weight.regular },
   strong: { fontWeight: TYPOGRAPHY.weight.bold },
   faceNumber: { textAlign: 'center', fontWeight: TYPOGRAPHY.weight.bold },
-  faceLabels: { position: 'absolute', bottom: 0, flexDirection: 'row' },
-  faceLabel: { flex: 1, textAlign: 'center', fontWeight: TYPOGRAPHY.weight.medium },
+  faceLabels: { position: 'absolute', flexDirection: 'row', alignItems: 'center' },
+  faceRows: { alignItems: 'center', justifyContent: 'center' },
+  faceRow: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
+  faceLabel: { textAlign: 'center', fontWeight: TYPOGRAPHY.weight.medium },
   snapshot: { flex: 1, alignSelf: 'stretch' },
   snapshotPicture: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   snapshotCaption: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: SPACING.md },

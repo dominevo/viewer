@@ -100,18 +100,12 @@
           "showIf": "main.hasMax"
         }
       ],
-      "pad": "m",
-      "space": "xs"
+      "space": "xs",
+      "grow": true
     },
     "medium": {
       "kind": "row",
       "children": [
-        {
-          "kind": "icon",
-          "bind": "design.icon",
-          "size": "xl",
-          "ink": "accent"
-        },
         {
           "kind": "column",
           "children": [
@@ -120,6 +114,9 @@
               "bind": "design.name",
               "size": "s",
               "ink": "muted"
+            },
+            {
+              "kind": "spacer"
             },
             {
               "kind": "row",
@@ -144,7 +141,7 @@
             {
               "kind": "value",
               "bind": "main",
-              "size": "xxl",
+              "size": "display",
               "weight": "semibold"
             },
             {
@@ -167,11 +164,11 @@
               "align": "center",
               "showIf": "main.hasMax"
             }
-          ]
+          ],
+          "grow": true
         }
       ],
-      "pad": "m",
-      "space": "m",
+      "space": "l",
       "align": "center"
     }
   },

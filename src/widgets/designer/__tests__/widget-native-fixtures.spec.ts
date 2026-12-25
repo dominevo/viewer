@@ -33,6 +33,7 @@ const DESIGNS: Readonly<Record<string, WidgetDraft>> = {
   'home-bar': at('home', withVariant(station, 'bar')),
   'home-zones': at('home', zoned),
   'home-stack': at('home', withVariant(station, 'stack')),
+  'home-stack-icon': at('home', { ...withVariant(station, 'stack'), icon: 'thermometer' }),
   'home-stack-range-unit': at('home', { ...withVariant(station, 'stack'), showRangeUnit: true }),
 }
 
@@ -42,6 +43,12 @@ describe('the designs Swift draws', () => {
     // The hub's schema drops what it does not know: every source, end and node must come back as written.
     expect(WidgetDesignSchema.parse(design)).toEqual(design)
     await expect(`${JSON.stringify(design, null, 2)}\n`).toMatchFileSnapshot(join(DIR, `${name}.json`))
+  })
+
+  it('the three rows draw an icon only when the person picked one', () => {
+    const icons = (draft: WidgetDraft): boolean => JSON.stringify(designFromDraft(draft).sizes.medium).includes('design.icon')
+    expect(icons(DESIGNS['home-stack'] ?? station)).toBe(false)
+    expect(icons(DESIGNS['home-stack-icon'] ?? station)).toBe(true)
   })
 
   it('writes one source for the value and one for each device end, of one device or of two', () => {

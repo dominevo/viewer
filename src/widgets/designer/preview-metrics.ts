@@ -3,15 +3,45 @@
  * round face's shares (`GaugeFace`) and the levels of ink a one-hue face keeps (`DrawInk.level`). `preview-metrics.spec.ts`
  * compares every number with the Swift source.
  */
-export const TEXT_SIZE = { xxs: 8, xs: 10, s: 12, m: 14, l: 18, xl: 22, xxl: 28 } as const
-export const ICON_SIZE = { xxs: 10, xs: 14, s: 18, m: 22, l: 26, xl: 40, xxl: 56 } as const
+export const TEXT_SIZE = { xxs: 8, xs: 10, s: 12, m: 14, l: 18, xl: 22, xxl: 28, display: 34 } as const
+export const ICON_SIZE = { xxs: 10, xs: 14, s: 18, m: 22, l: 26, xl: 40, xxl: 56, display: 72 } as const
 export const SPACE_SIZE = { none: 0, xs: 2, s: 4, m: 8, l: 12, xl: 16 } as const
 
 export type PreviewSize = keyof typeof TEXT_SIZE
 export type PreviewSpace = keyof typeof SPACE_SIZE
 
 /** A ring that fills a round face, as shares of the face's side. */
-export const GAUGE_FACE = { line: 0.09, number: 0.38, label: 0.17, labels: 0.62 } as const
+export const GAUGE_FACE = { line: 0.09, number: 0.38, label: 0.17, labels: 0.52, labelCenter: 0.85, gap: 0.05, wideGap: 0.16, rowNumber: 0.44, rowLabel: 0.19, rowWidth: 0.56, rowOffset: 0.32 } as const
+
+/** The width of a label in ems: figures are one width, a point or a sign less. */
+function ems(text: string): number {
+  return [...text].reduce((sum, char) => sum + (char === '.' || char === ',' ? 0.32 : char === '-' || char === '\u2212' ? 0.48 : 0.66), 0)
+}
+
+/** An end with no answer keeps the room of the other. */
+function pairEms(low: string, high: string): number {
+  return low === '' || high === '' ? 2 * Math.max(ems(low), ems(high)) : ems(low) + ems(high)
+}
+
+/** The space between the two ends of a ring (`GaugeFace.ringGap`). */
+export function ringGapShare(low: string, high: string): number {
+  return Math.min(GAUGE_FACE.wideGap, GAUGE_FACE.labels - pairEms(low, high) * ringLabelShare(low, high))
+}
+
+/** The ONE size of the two ends of a ring (`GaugeFace.ringLabel`), as a share of the face. */
+export function ringLabelShare(low: string, high: string): number {
+  const width = pairEms(low, high)
+  return width > 0 ? Math.min(GAUGE_FACE.label, (GAUGE_FACE.labels - GAUGE_FACE.gap) / width) : GAUGE_FACE.label
+}
+
+/** The ONE size of the two outer rows of a round face (`GaugeFace.rowLabels`). */
+export function rowLabelShare(low: string, high: string): number {
+  const width = Math.max(ems(low), ems(high))
+  return width > 0 ? Math.min(GAUGE_FACE.rowLabel, GAUGE_FACE.rowWidth / width) : GAUGE_FACE.rowLabel
+}
+
+/** What the Home Screen insets a design by: the system's content margin and the widget's own. */
+export const HOME_MARGIN = 18
 
 export const BAR_HEIGHT = 6
 

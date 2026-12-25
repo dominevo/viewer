@@ -87,6 +87,23 @@ describe('WidgetFamilyPreview draws the design', () => {
     expect(text({ ...stack, showUnit: false, showRangeUnit: true }, 'accessoryRectangular')).toBe('5°C12.520°C')
   })
 
+  it('three rows on a round face grow with it, and both ends of a face share one size', () => {
+    const wide = new Map([['7 weather-station temperature', '1018'], ['7 weather-station temperatureMin', '980'], ['7 weather-station temperatureMax', '1040']])
+    const sizes = (draft: WidgetDraft): ReadonlyMap<string, string> => {
+      cleanup()
+      const { container } = render(React.createElement(ThemeProvider, null, React.createElement(WidgetFamilyPreview, { place: draft.place, family: 'accessoryCircular', content: buildPreviewContent(draft, wide, byPath) })))
+      return new Map([...container.querySelectorAll<HTMLElement>('div')].filter((d) => d.children.length === 0 && d.textContent !== '').map((d) => [d.textContent ?? '', getComputedStyle(d).fontSize]))
+    }
+    for (const variant of ['arc', 'stack'] as const) {
+      const drawn = sizes({ ...stationGauge(), variant })
+      expect(drawn.get('980')).toBeTruthy()
+      expect(drawn.get('980')).toBe(drawn.get('1040'))
+    }
+    // 0.44 of a 50 pt watch face and of the 76 pt one of the lock screen.
+    expect(sizes({ ...stationGauge(), variant: 'stack' }).get('1018')).toBe('22px')
+    expect(sizes({ ...stationGauge(), variant: 'stack', place: 'lock' }).get('1018')).toBe('33.44px')
+  })
+
   it('in one hue the scale and the zone colours are gone', () => {
     const drawn = buildPreviewContent({ ...stationGauge(), scale: { mode: 'value', from: 'info', mid: null, to: 'danger' } }, station, byPath)
     const arcs = (look: 'colour' | 'oneHue'): readonly string[] => {

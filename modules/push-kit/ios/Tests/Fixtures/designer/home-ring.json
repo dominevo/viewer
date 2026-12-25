@@ -48,7 +48,7 @@
           "kind": "gauge",
           "bind": "main",
           "style": "ring",
-          "size": "xl",
+          "size": "display",
           "ink": "accent",
           "center": {
             "kind": "column",
@@ -90,7 +90,6 @@
           "showIf": "main.hasRange"
         }
       ],
-      "pad": "m",
       "space": "xs",
       "align": "center"
     },
@@ -101,12 +100,12 @@
           "kind": "gauge",
           "bind": "main",
           "style": "ring",
-          "size": "xl",
+          "size": "display",
           "ink": "accent",
           "center": {
             "kind": "text",
             "bind": "main.number",
-            "size": "l",
+            "size": "xxl",
             "weight": "semibold",
             "shrink": true
           },
@@ -124,7 +123,7 @@
             {
               "kind": "value",
               "bind": "main",
-              "size": "m",
+              "size": "xxl",
               "weight": "semibold"
             },
             {
@@ -139,10 +138,10 @@
               ],
               "showIf": "main.hasRange"
             }
-          ]
+          ],
+          "space": "xs"
         }
       ],
-      "pad": "m",
       "space": "m",
       "align": "center"
     }

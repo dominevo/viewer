@@ -29,6 +29,8 @@ export interface TreeOptions {
   readonly scale: TreeScale | null
   /** The unit beside the value, and beside the range ends. A round face has no room for the ends' one. */
   readonly units: TreeUnits
+  /** The person picked an icon. Without one the native side has only its neutral circle, so the three rows draw none. */
+  readonly icon: boolean
 }
 
 export interface TreeUnits {
@@ -36,7 +38,7 @@ export interface TreeUnits {
   readonly range: boolean
 }
 
-type Size = 'xxs' | 'xs' | 's' | 'm' | 'l' | 'xl' | 'xxl'
+type Size = 'xxs' | 'xs' | 's' | 'm' | 'l' | 'xl' | 'xxl' | 'display'
 type Props = Readonly<Record<string, unknown>>
 
 const text = (bind: string, size: Size, extra: Props = {}): TreeNode => ({ kind: 'text', bind, size, ...extra })
@@ -107,14 +109,18 @@ function valueTrend(options: TreeOptions): Trees {
 
 // ---------------------------------------------------------------- gauge
 
+// The Home Screen already insets a design (`HOME_MARGIN`): a gauge adds no inset of its own, so it has the whole height.
+
 function ringTrees(style: 'ring' | 'full', options: TreeOptions): Trees {
   const { units } = options
   const ring = (size: Size, center: TreeNode): TreeNode => gaugeNode(style, size, options, center)
   const big = centred('l', { weight: 'semibold', shrink: true })
+  const large = centred('xxl', { weight: 'semibold', shrink: true })
   const beside = column([name(), value('main', 'm', units), range(units)])
+  // On the Home Screen the ring asks for more than there is: it takes the height the other rows leave it.
   return {
-    small: column([ring('xl', units.value ? column([big, UNIT], { align: 'center' }) : big), name(), range(units)], { ...card, align: 'center' }),
-    medium: row([ring('xl', big), beside], { pad: 'm', space: 'm', align: 'center' }),
+    small: column([ring('display', units.value ? column([big, UNIT], { align: 'center' }) : big), name(), range(units)], { space: 'xs', align: 'center' }),
+    medium: row([ring('display', large), column([name(), value('main', 'xxl', units), range(units)], { space: 'xs' })], { space: 'm', align: 'center' }),
     accessoryCircular: ring('l', centred('s')),
     accessoryRectangular: row([ring('l', centred('s', { shrink: true })), beside], { space: 's', align: 'center' }),
     accessoryInline: value('main', 's', units),
@@ -126,8 +132,8 @@ function barTrees(style: 'bar' | 'zones', options: TreeOptions): Trees {
   const strip = (size: Size): TreeNode => gaugeNode(style, size, options)
   const round = ringTrees('ring', options)
   return {
-    small: column([name(), value('main', 'xl', units), strip('m'), ends(units)], { ...card, space: 's' }),
-    medium: column([name(), value('main', 'xl', units), strip('m'), ends(units)], { pad: 'm', space: 's' }),
+    small: column([name(), SPACER, value('main', 'xxl', units), strip('m'), ends(units)], { space: 's' }),
+    medium: column([name(), SPACER, value('main', 'display', units), strip('m'), ends(units)], { space: 's' }),
     accessoryCircular: orSpacer(round.accessoryCircular),
     // The ends sit beside the bar: a face has no height for a line of their own.
     accessoryRectangular: column([name(), value('main', 'm', units), row([endText('min', 'xs', units), strip('s'), endText('max', 'xs', units)], { space: 'xs', align: 'center' })]),
@@ -136,15 +142,15 @@ function barTrees(style: 'bar' | 'zones', options: TreeOptions): Trees {
 }
 
 /** Three rows: the minimum, the value, the maximum. The value is the large one, so it reads as the current one. */
-function stackTrees({ units }: TreeOptions): Trees {
+function stackTrees({ units, icon: picked }: TreeOptions): Trees {
   const arrow: Readonly<Record<End, string>> = { min: 'arrow-down-to-line', max: 'arrow-up-to-line' }
   const shown: Readonly<Record<End, string>> = { min: 'main.hasMin', max: 'main.hasMax' }
   const end = (side: End, size: Size): TreeNode =>
     row([{ kind: 'icon', key: arrow[side], size: 'xs', ink: 'muted' }, endText(side, size, units)], { space: 'xs', align: 'center', showIf: shown[side] })
   const rows = (small: Size, big: Size): readonly TreeNode[] => [end('min', small), value('main', big, units), end('max', small)]
   return {
-    small: column([name(), SPACER, ...rows('m', 'xxl')], card),
-    medium: row([icon('xl', { ink: 'accent' }), column([name(), ...rows('m', 'xxl')])], { pad: 'm', space: 'm', align: 'center' }),
+    small: column([name(), SPACER, ...rows('m', 'xxl')], { space: 'xs', grow: true }),
+    medium: row([...(picked ? [icon('xxl', { ink: 'accent' })] : []), column([name(), SPACER, ...rows('m', 'display')], { grow: true })], { space: 'l', align: 'center' }),
     accessoryCircular: column(
       [text('main.min', 'xxs', { ink: 'muted' }), centred('m', { weight: 'semibold', shrink: true }), text('main.max', 'xxs', { ink: 'muted' })],
       { align: 'center' },

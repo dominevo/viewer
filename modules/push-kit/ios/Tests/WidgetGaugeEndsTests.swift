@@ -63,6 +63,43 @@ final class WidgetGaugeEndsTests: XCTestCase {
     XCTAssertEqual([look.low, look.high], ["41", "68"])
   }
 
+  /// The three rows alone on a round face take the whole of it; on a wide one they stay a column.
+  func testThreeRowsOnARoundFaceTakeTheWholeOfIt() throws {
+    let rows = #"{"kind":"column","align":"center","children":[{"kind":"text","bind":"main.min","size":"xxs","ink":"muted"},{"kind":"text","bind":"main.number","size":"m"},{"kind":"text","bind":"main.max","size":"xxs","ink":"muted"}]}"#
+    func draw(_ family: String, _ size: WidgetSizeClass, max: WidgetValue) throws -> WidgetDraw {
+      WidgetInterpreter(
+        design: try design(tree: rows, family: family), data: WidgetData(values: ["main": station, "min": celsius(5), "max": max]),
+        locale: Locale(identifier: "en_US"), languages: ["en"]
+      ).draw(size)
+    }
+    guard case .faceRows(let low, .text(let value, _, _, _, _, _), let high) = try draw("accessoryCircular", .accessoryCircular, max: celsius(20)) else {
+      return XCTFail("not the whole face")
+    }
+    XCTAssertEqual([low, value, high], ["5", "12.5", "20"])
+    guard case .faceRows("5", _, "") = try draw("accessoryCircular", .accessoryCircular, max: .missing()) else { return XCTFail("a missing end is empty") }
+    guard case .stack = try draw("accessoryRectangular", .accessoryRectangular, max: celsius(20)) else { return XCTFail("a wide face keeps its column") }
+  }
+
+  /// Both ends share the largest size that fits them: the longer one decides, and short ones keep the full size.
+  func testTheEndsOfAFaceShareOneSizeThatFitsBoth() {
+    XCTAssertEqual(GaugeFace.ringLabel("5", "20"), GaugeFace.label)
+    let size = GaugeFace.ringLabel("980", "1040")
+    XCTAssertLessThan(size, GaugeFace.label)
+    XCTAssertEqual((GaugeFace.ems("980") + GaugeFace.ems("1040")) * size + GaugeFace.gap, GaugeFace.labels, accuracy: 0.0001)
+    XCTAssertEqual(GaugeFace.ringGap("980", "1040"), GaugeFace.gap, accuracy: 0.0001)
+    XCTAssertEqual(GaugeFace.ringGap("5", "20"), GaugeFace.wideGap)
+    // The lower corners of the pair stay inside the circle, for short labels and long ones (a figure is 0.72 em tall).
+    for (low, high) in [("5", "20"), ("-20", "40"), ("980", "1040"), ("0", "100")] {
+      let size = GaugeFace.ringLabel(low, high)
+      let half = ((GaugeFace.ems(low) + GaugeFace.ems(high)) * size + GaugeFace.ringGap(low, high)) / 2
+      let bottom = GaugeFace.labelCenter - 0.5 + size * 0.36
+      XCTAssertLessThanOrEqual((half * half + bottom * bottom).squareRoot(), 0.5, "\(low) \(high)")
+    }
+    XCTAssertEqual(GaugeFace.ringLabel("1040", ""), GaugeFace.ringLabel("", "1040"))
+    XCTAssertEqual(GaugeFace.rowLabels("5", "20"), GaugeFace.rowLabel)
+    XCTAssertEqual(GaugeFace.ems("-1040") * GaugeFace.rowLabels("5", "-1040"), GaugeFace.rowWidth, accuracy: 0.0001)
+  }
+
   func testAnEndWithNoAnswerIsAnEmptyLabelAndNoFill() throws {
     let values = ["main": station, "min": celsius(5), "max": WidgetValue.missing()]
     let (fraction, look) = try XCTUnwrap(gauge(design(tree: ring), values))

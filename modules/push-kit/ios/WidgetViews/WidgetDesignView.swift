@@ -321,6 +321,7 @@ struct WidgetDrawView: View {
       return AnyView(CatalogIconView(key: key, side: WidgetScale.icon(size)).foregroundStyle(color(ink)).widgetAccentable(ink.isAccent))
     case .gauge(let fraction, let look, let size, let ink, let center):
       return gauge(fraction: fraction, look: look, size: size, ink: ink, center: center)
+    case .faceRows(let low, let center, let high): return faceRows(low: low, center: center, high: high)
     case .sparkline(let spark, let ink, let size):
       return AnyView(sparkline(spark, ink: ink, size: size).widgetAccentable(ink.isAccent))
     case .image(let data): return picture(data)
@@ -561,14 +562,16 @@ struct WidgetDrawView: View {
         let line = side * CGFloat(GaugeFace.line)
         ZStack {
           arcs(fraction: fraction, look: look, ink: ink, side: side, line: line)
-          faceCenter(center, side: side, line: line)
+          faceCenter(center, points: side * CGFloat(GaugeFace.number), width: max(side - line * 3, 0))
           if look.style == .ring, look.low != nil || look.high != nil {
-            HStack(spacing: side * 0.04) {
-              faceLabel(look.low, side: side, alignment: .center)
-              faceLabel(look.high, side: side, alignment: .center)
+            let low = look.low ?? "", high = look.high ?? ""
+            let points = side * CGFloat(GaugeFace.ringLabel(low, high))
+            // An end with no answer keeps its place, so the other one stays under its own end of the arc.
+            HStack(spacing: side * CGFloat(GaugeFace.ringGap(low, high))) {
+              faceLabel(low.isEmpty ? high : low, points: points).opacity(low.isEmpty ? 0 : 1)
+              faceLabel(high.isEmpty ? low : high, points: points).opacity(high.isEmpty ? 0 : 1)
             }
-            .frame(width: side * CGFloat(GaugeFace.labels))
-            .position(x: side / 2, y: side - side * CGFloat(GaugeFace.label) * 0.5)
+            .position(x: side / 2, y: side * CGFloat(GaugeFace.labelCenter))
           }
         }
         .frame(width: side, height: side)
@@ -576,19 +579,34 @@ struct WidgetDrawView: View {
       })
   }
 
-  @ViewBuilder private func faceCenter(_ center: WidgetDraw?, side: CGFloat, line: CGFloat) -> some View {
+  /// The minimum, the value and the maximum on a round face: the value holds the middle, the ends share one size.
+  private func faceRows(low: String, center: WidgetDraw, high: String) -> AnyView {
+    AnyView(
+      GeometryReader { proxy in
+        let side = min(proxy.size.width, proxy.size.height)
+        let points = side * CGFloat(GaugeFace.rowLabels(low, high))
+        ZStack {
+          faceCenter(center, points: side * CGFloat(GaugeFace.rowNumber), width: side * 0.9)
+          faceLabel(low, points: points).offset(y: -side * CGFloat(GaugeFace.rowOffset))
+          faceLabel(high, points: points).offset(y: side * CGFloat(GaugeFace.rowOffset))
+        }
+        .frame(width: side, height: side)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+      })
+  }
+
+  @ViewBuilder private func faceCenter(_ center: WidgetDraw?, points: CGFloat, width: CGFloat) -> some View {
     if case .text(let value, _, _, let ink, _, _)? = center {
-      Text(value).font(.system(size: side * CGFloat(GaugeFace.number), weight: .semibold).monospacedDigit())
+      Text(value).font(.system(size: points, weight: .semibold).monospacedDigit())
         .foregroundStyle(color(ink)).lineLimit(1).minimumScaleFactor(0.4)
-        .frame(width: max(side - line * 3, 0))
+        .frame(width: width)
     } else if let center {
-      node(center).frame(width: max(side - line * 3, 0))
+      node(center).frame(width: width)
     }
   }
 
-  private func faceLabel(_ text: String?, side: CGFloat, alignment: Alignment) -> some View {
-    Text(text ?? "").font(.system(size: side * CGFloat(GaugeFace.label), weight: .medium).monospacedDigit())
-      .foregroundStyle(color(.muted)).lineLimit(1).minimumScaleFactor(0.5).frame(maxWidth: .infinity, alignment: alignment)
+  private func faceLabel(_ text: String, points: CGFloat) -> some View {
+    Text(text).font(.system(size: points, weight: .medium).monospacedDigit()).foregroundStyle(color(.muted)).fixedSize()
   }
 
   /// The track, the filled part and the marker of a ring `side` wide.

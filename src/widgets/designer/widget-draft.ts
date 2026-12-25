@@ -467,7 +467,7 @@ export function designFromDraft(draft: WidgetDraft): WidgetDesignRecord {
     : undefined
   const sources = sourcesOf(draft)
   const keys = sources.map((s) => s.key)
-  const trees = variantTrees(draft.place, draft.type, draft.variant, { keys: draft.type === 'list' ? keys : [MAIN_KEY], scale: treeScale(draft), units: { value: draft.showUnit, range: draft.showRangeUnit } })
+  const trees = variantTrees(draft.place, draft.type, draft.variant, { keys: draft.type === 'list' ? keys : [MAIN_KEY], scale: treeScale(draft), units: { value: draft.showUnit, range: draft.showRangeUnit }, icon: draft.icon !== null })
   const families = formatsOf(draft.place).filter((family) => trees[family] !== undefined)
   return {
     version: 2,

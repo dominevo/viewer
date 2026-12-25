@@ -51,9 +51,12 @@
           "ink": "muted"
         },
         {
+          "kind": "spacer"
+        },
+        {
           "kind": "value",
           "bind": "main",
-          "size": "xl",
+          "size": "xxl",
           "weight": "semibold"
         },
         {
@@ -84,7 +87,6 @@
           ]
         }
       ],
-      "pad": "m",
       "space": "s"
     },
     "medium": {
@@ -97,9 +99,12 @@
           "ink": "muted"
         },
         {
+          "kind": "spacer"
+        },
+        {
           "kind": "value",
           "bind": "main",
-          "size": "xl",
+          "size": "display",
           "weight": "semibold"
         },
         {
@@ -130,7 +135,6 @@
           ]
         }
       ],
-      "pad": "m",
       "space": "s"
     }
   },

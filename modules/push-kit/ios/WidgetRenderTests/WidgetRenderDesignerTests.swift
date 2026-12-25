@@ -62,6 +62,8 @@ private struct Face: View {
       if look == .night { Color.red.mask { inked } } else { inked.opacity(look == .dimmed ? 0.5 : 1) }
     }
     .frame(width: points.width, height: points.height)
+    // A round face masks what is outside its circle.
+    .clipShape(size.isRound ? AnyShape(Circle()) : AnyShape(Rectangle()))
     .background(size.isRound ? AnyView(Circle().fill(.white.opacity(0.12))) : AnyView(Color.clear))
     .padding(6)
     .background(Color.black)
@@ -153,15 +155,16 @@ struct WidgetRenderDesignerTests {
     try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
     for (label, look, scheme) in [("dark", Look.colour, ColorScheme.dark), ("light", .colour, .light), ("tinted", .night, .dark)] {
       var rows: [(String, [AnyView])] = []
-      for name in ["home-ring", "home-bar", "home-zones", "home-stack", "home-stack-range-unit"] {
+      for name in ["home-ring", "home-bar", "home-zones", "home-stack", "home-stack-range-unit", "home-stack-icon"] {
         var cells: [AnyView] = []
         for (size, width) in [(WidgetSizeClass.small, 155.0), (.medium, 329.0)] {
           let drawn = try await draw(name, size)
           let palette = (scheme == .light ? PaletteScheme.light : PaletteScheme.dark).palette
           cells.append(
             AnyView(
-              WidgetDrawView(draw: drawn).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .frame(width: width, height: 155).environment(\.colorScheme, scheme)
+              // The room the design widget has: the system's content margin and its own inset, its content in the middle.
+              WidgetDrawView(draw: drawn).frame(width: width - 36, height: 155 - 36).padding(18)
+                .environment(\.colorScheme, scheme)
                 .environment(\.widgetRenderingMode, look == .night ? .accented : .fullColor)
                 .background(palette.surface.swiftUI).clipShape(RoundedRectangle(cornerRadius: 20))))
         }

@@ -186,7 +186,45 @@ public enum GaugeFace {
   public static let number = 0.38
   public static let label = 0.17
   /// The room the two labels share between the ends of the arc.
-  public static let labels = 0.62
+  public static let labels = 0.52
+  /// How far down the face the labels sit: between the ends of the arc, and wholly inside the circle that masks the face.
+  public static let labelCenter = 0.85
+  /// The space between the two labels: at least `gap`, and up to `wideGap` when they are short.
+  public static let gap = 0.05
+  public static let wideGap = 0.16
+  /// The value of the three rows, which has the middle of the face to itself.
+  public static let rowNumber = 0.44
+  public static let rowLabel = 0.19
+  /// The room a row above or below the value has inside the circle.
+  public static let rowWidth = 0.56
+  /// How far from the middle of the face the two outer rows sit.
+  public static let rowOffset = 0.32
+
+  /// The width of a label in ems: figures are one width, a point or a sign less.
+  public static func ems(_ text: String) -> Double {
+    text.reduce(0) { $0 + ($1 == "." || $1 == "," ? 0.32 : $1 == "-" || $1 == "\u{2212}" ? 0.48 : 0.66) }
+  }
+
+  /// The ONE size of the two ends of a ring: the largest that fits both side by side.
+  public static func ringLabel(_ low: String, _ high: String) -> Double {
+    let width = pairEms(low, high)
+    return width > 0 ? min(label, (labels - gap) / width) : label
+  }
+
+  public static func ringGap(_ low: String, _ high: String) -> Double {
+    min(wideGap, labels - pairEms(low, high) * ringLabel(low, high))
+  }
+
+  /// An end with no answer keeps the room of the other.
+  private static func pairEms(_ low: String, _ high: String) -> Double {
+    low.isEmpty || high.isEmpty ? 2 * max(ems(low), ems(high)) : ems(low) + ems(high)
+  }
+
+  /// The ONE size of the two outer rows: the largest that fits the longer of them.
+  public static func rowLabels(_ low: String, _ high: String) -> Double {
+    let width = max(ems(low), ems(high))
+    return width > 0 ? min(rowLabel, rowWidth / width) : rowLabel
+  }
 }
 
 /// A gauge's colour scale with its roles resolved. The colours come from the palette at paint time, so a dark or light
@@ -249,6 +287,8 @@ public indirect enum WidgetDraw: Equatable, Sendable {
   case timer(Date, countdown: Bool, size: WidgetSize, weight: WidgetWeight, ink: DrawInk)
   case icon(key: String, size: WidgetSize, ink: DrawInk)
   case gauge(fraction: Double?, look: DrawGaugeLook, size: WidgetSize, ink: DrawInk, center: WidgetDraw?)
+  /// The minimum, the value and the maximum as the whole of a round face, sized from the face (`GaugeFace`).
+  case faceRows(low: String, center: WidgetDraw, high: String)
   /// A series of at least two points; fewer is the dash notice, never a flat line at zero.
   case sparkline(DrawSparkline, ink: DrawInk, size: WidgetSize)
   /// A camera picture; nil draws the camera's placeholder, never a stale one.
@@ -366,6 +406,13 @@ public struct WidgetInterpreter {
     // A ring alone on a round face takes the whole face.
     if size.isRound, case .gauge(let fraction, let look, let token, let ink, let center) = drawn, look.style == .ring || look.style == .full {
       return .gauge(fraction: fraction, look: look.filling, size: token, ink: ink, center: center)
+    }
+    // The three rows alone on a round face are the whole of it too.
+    if size.isRound, case .stack(.column, _, _, _, let rows) = drawn, rows.count == 3,
+      case .text(let low, _, _, .muted, _, _) = rows[0], case .text(_, _, _, let ink, _, _) = rows[1], ink != .muted,
+      case .text(let high, _, _, .muted, _, _) = rows[2]
+    {
+      return .faceRows(low: low, center: rows[1], high: high)
     }
     return drawn
   }
