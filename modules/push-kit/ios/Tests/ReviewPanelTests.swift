@@ -337,7 +337,12 @@ final class ReviewPanelWiringTests: XCTestCase {
   /// A button of the list and the panel's Send end the notification through one function, by the same rule.
   func testAFullSaveClosesTheNotificationWhereAButtonDoes() throws {
     let code = try code(controller)
-    XCTAssertTrue(code.contains("review.onFullySaved = { [weak self] in self?.end(.close) }"))
+    XCTAssertTrue(code.contains("review.onFullySaved = { [weak self] in self?.reviewDone() }"))
+    let done = try XCTUnwrap(code.components(separatedBy: "private func reviewDone() {").last?.components(separatedBy: "\n  }").first)
+    let removed = try XCTUnwrap(done.range(of: "removeDeliveredNotifications(withIdentifiers: [id])"), "nothing is left to do with it")
+    let closed = try XCTUnwrap(done.range(of: "end(.close)"))
+    XCTAssertTrue(removed.lowerBound < closed.lowerBound, "iOS may stop the extension as soon as it closes")
+    XCTAssertEqual(code.components(separatedBy: "removeDeliveredNotifications").count, 2, "no other end takes it off the list")
     XCTAssertTrue(code.contains("self.end(outcome.tapEnd, answering: completion)"))
     XCTAssertEqual(code.components(separatedBy: "dismissNotificationContentExtension()").count, 2)
   }

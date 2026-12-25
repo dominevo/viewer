@@ -229,7 +229,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     let review = ReviewCoordinator(canvas: reviewCanvas, panel: reviewPanel, log: log)
     review.onChange = { [weak self] in self?.refreshSize() }
     review.onPhase = { [weak self] phase, picture in self?.reviewMoved(to: phase, picture: picture) }
-    review.onFullySaved = { [weak self] in self?.end(.close) }
+    review.onFullySaved = { [weak self] in self?.reviewDone() }
     self.review = review
     controls.onOpenApp = { [weak self] in self?.openApp() }
     self.controls = controls
@@ -487,6 +487,14 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
       extensionContext?.dismissNotificationContentExtension()
     case (.closeAndForward, nil): openApp()
     }
+  }
+
+  /// Every object is answered and the hub took it: nothing is left to do with this notification, so it also leaves the
+  /// notification list. Only here: iOS has no "read" for one that was merely expanded, and that one stays.
+  private func reviewDone() {
+    let id = notificationID
+    if !id.isEmpty { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [id]) }
+    end(.close)
   }
 
   /// The one place the button list is set, from the notification on screen and what is open in it.
