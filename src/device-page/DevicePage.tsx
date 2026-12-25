@@ -24,6 +24,7 @@ import { agoLabel } from '../personal-device/status.js'
 import { Adjustments } from './Adjustments.js'
 import { sinceText, useClock } from './age.js'
 import { ConsumptionCard } from './ConsumptionCard.js'
+import { DayChartCard } from './history/charts/DayChartCard.js'
 import { PageArtwork } from './PageArtwork.js'
 import { ActionButtons, PowerButtons } from './PageButtons.js'
 import { PageCard, ValueLine } from './PageCard.js'
@@ -118,6 +119,7 @@ export function DevicePage({ deviceId, deviceName, model, active, onOpen, onOwnC
           ))}
         </PageCard>
       )}
+      <DayChartCard deviceId={deviceId} tone={view.tone} now={now} />
       <Section sunken testID="device-page-links">
         {links.map(({ key, ...row }, index) => (
           <Row key={key} {...row} last={index === links.length - 1} testID={`device-page-open-${key}`} />

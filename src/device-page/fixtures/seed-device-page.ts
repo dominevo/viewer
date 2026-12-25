@@ -6,10 +6,14 @@ import type { HeroModel } from '@dominevo/types'
 import type { PowerSourceStatus } from '../../data/power-source.js'
 import { powerSourceKey } from '../../data/use-power-source.js'
 import { DEVICE_PAST_ROOT } from '../history/past-keys.js'
+import { lastDays, windowBefore, windowOf } from '../history/charts/chart-window.js'
+import { parseHistory, parseSeries } from '../history/charts/series.js'
+import { readKey } from '../history/charts/use-charts.js'
 import { parseOperations } from '../history/operation-parse.js'
 import { parseRuns } from '../history/run-model.js'
 import type { ConsumableDetail } from '../use-consumables.js'
 import { samplePast, sampleRuns } from './past-operations.js'
+import { sampleHistory, sampleSeries } from './past-values.js'
 
 const DAY = 86_400_000
 
@@ -33,5 +37,12 @@ export function seedDevicePage(client: QueryClient, model: HeroModel, now: numbe
   }
   client.setQueryData([...DEVICE_PAST_ROOT, 'operations', id], { pages: [parseOperations(samplePast(now))], pageParams: [null] })
   client.setQueryData([...DEVICE_PAST_ROOT, 'runs', id], { pages: [parseRuns(sampleRuns(now))], pageParams: [null] })
+  for (const language of ['it-IT', 'en-GB', 'en-US']) client.setQueryData([...DEVICE_PAST_ROOT, 'series', id, language], parseSeries(sampleSeries(now), language, language === 'it-IT' ? 'Energia' : 'Energy'))
+  for (const series of parseSeries(sampleSeries(now), 'en', 'Energy') ?? []) {
+    for (const period of ['day', 'week', 'month', 'custom'] as const) {
+      const window = windowOf(period, now, lastDays(now, 3))
+      for (const w of [window, windowBefore(window)]) client.setQueryData(readKey(id, series, w), parseHistory(sampleHistory(series.key, w.from, w.to), series.scope))
+    }
+  }
   client.setQueryData([...DEVICE_PAST_ROOT, 'names'], { actions: new Map([['a-1', 'Evening off']]), blocks: new Map(), addons: new Map() })
 }

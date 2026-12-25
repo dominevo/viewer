@@ -33,6 +33,7 @@ import { PowerPage } from '../device-page/PowerPage.js'
 import { useDetailKind } from '../device-page/use-detail-kind.js'
 import { DeviceTileSection } from '../device-tile-choice/DeviceTileSection.js'
 import { useTileChoice } from '../device-tile-choice/use-tile-choice.js'
+import { deviceTone } from '../hero/device-tone.js'
 import { ChevronLeft, LayoutGrid } from '../lib/icons.js'
 import { SPACING } from '../theme/tokens.js'
 import { DeviceInfoButton } from './DeviceInfoButton.js'
@@ -130,7 +131,7 @@ export function DeviceDetailBody({
           {model !== null && open === null ? (
             <DevicePage key={deviceId} deviceId={deviceId} deviceName={name} model={model} active={active && tile === null} onOpen={(page) => setOpened({ deviceId, page })} onOwnChoice={onOwnChoice} />
           ) : null}
-          {model !== null && open === 'history' ? <HistoryPage key={deviceId} deviceId={deviceId} runs={model.rows.some((row) => row.id === 'cycle')} /> : null}
+          {model !== null && open === 'history' ? <HistoryPage key={deviceId} deviceId={deviceId} tone={deviceTone(model.look.tone, true)} runs={model.rows.some((row) => row.id === 'cycle')} /> : null}
           {model !== null && open === 'power' ? <PowerPage key={deviceId} deviceId={deviceId} mayAct={!model.gated.includes('power-supply')} /> : null}
           {consumables !== null && open === 'consumables' ? <ConsumablesPage key={deviceId} deviceId={deviceId} consumables={consumables} /> : null}
         </View>

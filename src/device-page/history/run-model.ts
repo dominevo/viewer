@@ -47,6 +47,14 @@ export function parseRuns(raw: unknown): RunsPage | null {
   return { runs, nextCursor: typeof raw.nextCursor === 'string' ? raw.nextCursor : null }
 }
 
+/** "1 h 12 min", "3 h". */
+export function lengthText(ms: number, t: Translate): string {
+  const minutes = Math.round(ms / 60_000)
+  if (minutes < 60) return t('v2.devicePage.run.minutes', { minutes })
+  const hours = Math.floor(minutes / 60)
+  return minutes % 60 === 0 ? t('v2.devicePage.run.wholeHours', { hours }) : t('v2.devicePage.run.hours', { hours, minutes: minutes % 60 })
+}
+
 export function runTitle(run: DeviceRun, now: number, language: string, t: Translate): string {
   const day = friendlyDateLabel(run.startedAt, now, language, { today: t('v2.devicePage.history.today'), yesterday: t('v2.devicePage.history.yesterday') })
   const time = new Date(run.startedAt).toLocaleTimeString(language, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
@@ -55,8 +63,7 @@ export function runTitle(run: DeviceRun, now: number, language: string, t: Trans
 
 /** "Cotton · 1 h 12 min · 0.8 kWh · Completed". */
 export function runFacts(run: DeviceRun, language: string, t: Translate): string {
-  const minutes = run.durationMs === null ? null : Math.round(run.durationMs / 60_000)
-  const length = minutes === null ? null : minutes < 60 ? t('v2.devicePage.run.minutes', { minutes }) : t('v2.devicePage.run.hours', { hours: Math.floor(minutes / 60), minutes: minutes % 60 })
+  const length = run.durationMs === null ? null : lengthText(run.durationMs, t)
   const energy = run.energyKwh === null ? null : `${new Intl.NumberFormat(language, { maximumFractionDigits: 2 }).format(run.energyKwh)} kWh`
   return [run.program, length, energy, t(run.outcome === null ? 'v2.devicePage.run.running' : OUTCOME_KEYS[run.outcome])].filter((part) => part !== null).join(' · ')
 }

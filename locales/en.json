@@ -6216,7 +6216,8 @@
           "value": "Field",
           "call": "Call",
           "reference": "Reference"
-        }
+        },
+        "operations": "Operations"
       },
       "run": {
         "title": "Cycles",
@@ -6228,7 +6229,37 @@
         "unknown": "End not known",
         "running": "Running",
         "minutes": "{{minutes}} min",
-        "hours": "{{hours}} h {{minutes}} min"
+        "hours": "{{hours}} h {{minutes}} min",
+        "wholeHours": "{{hours}} h"
+      },
+      "charts": {
+        "title": "Charts",
+        "lastDay": "{{name}}, last 24 hours",
+        "period": {
+          "day": "24 hours",
+          "week": "7 days",
+          "month": "30 days",
+          "custom": "Choose"
+        },
+        "from": "From",
+        "to": "To",
+        "shown": "Values shown",
+        "shownCount": "{{shown}} of {{total}}",
+        "compare": "Compare with the period before",
+        "yes": "Yes",
+        "no": "No",
+        "before": "Period before: {{value}}",
+        "beforeMean": "Period before: {{value}} on average",
+        "beforeUnknown": "Period before: not known",
+        "failed": "Could not be read",
+        "nothingHere": "Nothing recorded in this period",
+        "empty": "No value recorded yet",
+        "unreadable": "The recorded values could not be read",
+        "refused": {
+          "title": "Charts are for administrators",
+          "body": "The hub lets only an administrator read the recorded values. The operations are open to you."
+        },
+        "energy": "Energy"
       }
     }
   },

@@ -114,6 +114,7 @@ describe('the names of automations', () => {
 
   it('are read for an administrator', async () => {
     await openHistory(named, { admin: true })
+    fireEvent.click(await screen.findByText('Operations'))
     await waitFor(() => expect(screen.getByTestId(row('op-3')).textContent).toContain('Evening off'))
   })
 

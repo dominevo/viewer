@@ -1,0 +1,67 @@
+/** The reads of the charts. The hub refuses them to anyone but an administrator, so nobody else is asked to try. */
+import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
+
+import { useConnection } from '../../../connection/ConnectionProvider.js'
+import { capQuery } from '../../../data/cap-query.js'
+import { useAdminVerdict } from '../../../data/use-me.js'
+import { DEVICE_PAST_ROOT } from '../past-keys.js'
+import { readable, useClientOrThrow } from '../use-past.js'
+import type { TimeWindow } from './chart-window.js'
+import { inOrder, parseHistory, parseSeries, type HistoryAnswer, type Series } from './series.js'
+
+const LIST_STALE_MS = 60_000
+/** More than a phone is wide; a longer window comes back in coarser parts. */
+const MAX_POINTS = 800
+
+export type SeriesList =
+  | { readonly status: 'pending' }
+  /** This person may not read it. */
+  | { readonly status: 'refused' }
+  | { readonly status: 'error'; readonly retry: () => void }
+  | { readonly status: 'ok'; readonly series: readonly Series[] }
+
+export function useSeriesList(deviceId: number, language: string): SeriesList {
+  const { t } = useTranslation()
+  const client = useClientOrThrow()
+  const { state } = useConnection()
+  const verdict = useAdminVerdict()
+  const { data, isError, refetch } = useQuery({
+    queryKey: [...DEVICE_PAST_ROOT, 'series', deviceId, language],
+    enabled: verdict === 'admin' && state === 'connected',
+    staleTime: LIST_STALE_MS,
+    queryFn: async () => readable('listSeries', deviceId, parseSeries(await capQuery(client(), 'deviceHistory', 'listSeries', { deviceId }, { rethrow: true }), language, t('v2.devicePage.charts.energy'))),
+  })
+  if (verdict === 'pending') return { status: 'pending' }
+  if (verdict !== 'admin') return { status: 'refused' }
+  if (data !== undefined) return { status: 'ok', series: inOrder(data) }
+  return isError ? { status: 'error', retry: () => void refetch() } : { status: 'pending' }
+}
+
+export type ChartRead = { readonly status: 'pending' } | { readonly status: 'error'; readonly retry: () => void } | { readonly status: 'ok'; readonly answer: HistoryAnswer }
+
+export const readKey = (deviceId: number, series: Series, { from, to }: TimeWindow): readonly unknown[] => [...DEVICE_PAST_ROOT, 'points', deviceId, series.id, to - from, from]
+
+const FROM_AT = 6
+const sameSpan = (a: readonly unknown[] | undefined, b: readonly unknown[]): boolean => a !== undefined && b.every((part, i) => i === FROM_AT || a[i] === part)
+
+/** One series over one window; `null` = not asked. A read that fails is its own card's, and leaves the others. */
+export function useChartRead(deviceId: number, series: Series, window: TimeWindow | null): ChartRead {
+  const client = useClientOrThrow()
+  const { state } = useConnection()
+  const { from, to } = window ?? { from: 0, to: 0 }
+  const queryKey = readKey(deviceId, series, { from, to })
+  const { data, isError, refetch } = useQuery({
+    queryKey,
+    enabled: window !== null && state === 'connected',
+    staleTime: LIST_STALE_MS,
+    // The next step of the same window keeps the drawing; another period starts from a placeholder.
+    placeholderData: (previous: HistoryAnswer | undefined, asked: { readonly queryKey: readonly unknown[] } | undefined) => (sameSpan(asked?.queryKey, queryKey) ? previous : undefined),
+    queryFn: async () => {
+      const input = { deviceId, key: series.key, scope: series.scope, from, to, resolution: 'auto', maxPoints: MAX_POINTS } as const
+      return readable('history query', deviceId, parseHistory(await capQuery(client(), 'deviceHistory', 'query', input, { rethrow: true }), series.scope))
+    },
+  })
+  if (data !== undefined) return { status: 'ok', answer: data }
+  return isError ? { status: 'error', retry: () => void refetch() } : { status: 'pending' }
+}

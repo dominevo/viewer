@@ -6216,7 +6216,8 @@
           "value": "Campo",
           "call": "Chiamata",
           "reference": "Riferimento"
-        }
+        },
+        "operations": "Operazioni"
       },
       "run": {
         "title": "Cicli",
@@ -6228,7 +6229,37 @@
         "unknown": "Fine non nota",
         "running": "In corso",
         "minutes": "{{minutes}} min",
-        "hours": "{{hours}} h {{minutes}} min"
+        "hours": "{{hours}} h {{minutes}} min",
+        "wholeHours": "{{hours}} h"
+      },
+      "charts": {
+        "title": "Grafici",
+        "lastDay": "{{name}}, ultime 24 ore",
+        "period": {
+          "day": "24 ore",
+          "week": "7 giorni",
+          "month": "30 giorni",
+          "custom": "Scegli"
+        },
+        "from": "Dal",
+        "to": "Al",
+        "shown": "Valori mostrati",
+        "shownCount": "{{shown}} di {{total}}",
+        "compare": "Confronta col periodo prima",
+        "yes": "Sì",
+        "no": "No",
+        "before": "Periodo prima: {{value}}",
+        "beforeMean": "Periodo prima: {{value}} in media",
+        "beforeUnknown": "Periodo prima: non noto",
+        "failed": "Non si è potuto leggere",
+        "nothingHere": "Nulla di registrato in questo periodo",
+        "empty": "Ancora nessun valore registrato",
+        "unreadable": "I valori registrati non si sono potuti leggere",
+        "refused": {
+          "title": "I grafici sono per gli amministratori",
+          "body": "L'hub fa leggere i valori registrati solo a un amministratore. Le operazioni le puoi vedere."
+        },
+        "energy": "Energia"
       }
     }
   },
