@@ -31,6 +31,30 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.225',
+    date: '2026-12-25',
+    notes: {
+      en: [
+        'Position: when the hub does not answer, points stay on the phone until it takes them.',
+        'Position: iOS delivers the waiting points even while the app is closed.',
+        'Alarm notifications: large mode buttons inside the opened notification.',
+        'Notifications: the mute durations are behind one “Mute” button.',
+        'Review: zone names are readable, inside their zone.',
+        'Review: once every answer is saved, the notification also leaves the list.',
+        'A lost answer while the sign-in renews no longer signs you out.',
+      ],
+      it: [
+        'Posizione: se l’hub non risponde, i punti restano sul telefono finché li accetta.',
+        'Posizione: iOS consegna i punti in attesa anche con l’app chiusa.',
+        'Notifiche di allarme: grandi pulsanti delle modalità dentro la notifica aperta.',
+        'Notifiche: le durate del silenzio stanno dietro un solo pulsante «Silenzia».',
+        'Revisione: i nomi delle zone si leggono, dentro la loro zona.',
+        'Revisione: salvate tutte le risposte, la notifica sparisce anche dall’elenco.',
+        'Una risposta persa durante il rinnovo dell’accesso non ti fa più uscire.',
+      ],
+    },
+  },
+  {
     version: '0.1.224',
     date: '2026-12-25',
     notes: {
