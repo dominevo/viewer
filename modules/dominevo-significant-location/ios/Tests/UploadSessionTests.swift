@@ -1,4 +1,3 @@
-import Network
 import XCTest
 
 @testable import SignificantLocationCore
@@ -134,52 +133,5 @@ final class WorkHoldsTests: XCTestCase {
     _ = holds.begin { _ in }
     _ = holds.begin { _ in }
     XCTAssertNil(holds.begin { _ in })
-  }
-}
-
-/// Answers every request with one text, and remembers what it was sent.
-private final class LocalServer {
-  private let listener: NWListener
-  private let lock = NSLock()
-  private var requests: [String] = []
-  let port: UInt16
-
-  var heard: [String] {
-    lock.lock()
-    defer { lock.unlock() }
-    return requests
-  }
-
-  init(answer: @escaping (String) -> String) throws {
-    listener = try NWListener(using: .tcp, on: .any)
-    let ready = DispatchSemaphore(value: 0)
-    listener.stateUpdateHandler = { if case .ready = $0 { ready.signal() } }
-    let box = Handler()
-    listener.newConnectionHandler = { box.accept?($0) }
-    listener.start(queue: .global())
-    guard ready.wait(timeout: .now() + 5) == .success, let bound = listener.port else { throw URLError(.cannotConnectToHost) }
-    port = bound.rawValue
-    box.accept = { [weak self] connection in
-      connection.start(queue: .global())
-      self?.read(connection, had: Data(), answer: answer)
-    }
-  }
-  deinit { listener.cancel() }
-
-  private final class Handler { var accept: ((NWConnection) -> Void)? }
-
-  private func read(_ connection: NWConnection, had: Data, answer: @escaping (String) -> String) {
-    connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [weak self] data, _, ended, _ in
-      let all = had + (data ?? Data())
-      let text = String(decoding: all, as: UTF8.self)
-      guard text.contains("\r\n\r\n") || ended else {
-        self?.read(connection, had: all, answer: answer)
-        return
-      }
-      self?.lock.lock()
-      self?.requests.append(text)
-      self?.lock.unlock()
-      connection.send(content: Data(answer(text).utf8), completion: .contentProcessed { _ in connection.cancel() })
-    }
   }
 }

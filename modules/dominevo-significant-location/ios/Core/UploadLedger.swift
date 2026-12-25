@@ -22,6 +22,15 @@ public struct UploadEntry: Codable, Equatable {
   public fileprivate(set) var answer: String?
   /// Epoch milliseconds.
   public fileprivate(set) var finishedAt: Double?
+
+  /// As the app's own code reads it; what is not known is left out.
+  public var asDictionary: [String: Any] {
+    var all: [String: Any] = ["uploadId": uploadId, "hubId": hubId, "state": state.rawValue]
+    if let status { all["status"] = status }
+    if let answer { all["answer"] = answer }
+    if let finishedAt { all["finishedAt"] = finishedAt }
+    return all
+  }
 }
 
 /// Keeps the entry and the body on disk (planning#1317). The app may be ended at any point: whatever is left is put
@@ -50,6 +59,11 @@ public final class UploadLedger {
   /// nil = there is none (a damaged one counts as none). Throws when the phone cannot say.
   public func entry() throws -> UploadEntry? {
     try locked { try read() }
+  }
+
+  /// Nothing was left here. A launch then has nothing to put right.
+  public var isEmpty: Bool {
+    locked { (try? names().isEmpty) ?? false }
   }
 
   /// Keeps `body` for the system to read and notes the upload. nil = not begun: there is one already, or the id cannot

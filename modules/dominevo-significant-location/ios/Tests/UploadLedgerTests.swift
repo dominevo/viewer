@@ -122,6 +122,16 @@ final class UploadLedgerTests: XCTestCase {
 
   // MARK: a launch
 
+  func testALaunchKnowsWhetherAnythingWasLeft() throws {
+    XCTAssertTrue(ledger().isEmpty)
+    let file = try begun()
+    XCTAssertFalse(ledger().isEmpty)
+    try FileManager.default.removeItem(at: folder.appendingPathComponent(UploadLedger.entryFile))
+    XCTAssertFalse(ledger().isEmpty, "a body alone counts")
+    try FileManager.default.removeItem(at: file)
+    XCTAssertTrue(ledger().isEmpty)
+  }
+
   func testALaunchKeepsTheEntryWhoseTaskIsStillThere() throws {
     try begun()
     XCTAssertEqual(try ledger().reconcile(taskIds: ["u1", "stray"]), ["stray"])
