@@ -167,6 +167,7 @@ vi.mock('../native.js', () => ({
 
 const PREFIX = 'dominevo.v2.personal-device'
 const OWNER = `${PREFIX}.delivery-owner`
+const PROVEN_A = `${PREFIX}.proven-address@hub-a`
 const person = { ...DEFAULT_SETTINGS, enabled: true, deviceId: 7, deviceName: 'phone-of-a', setupDone: true, backgroundLocation: true }
 const fix = (timestamp: number) => ({ latitude: 10, longitude: 20, timestamp })
 const stored = (serverId: string): string[] => [...world.disk.keys()].filter((key) => key.endsWith(`@${serverId}`))
@@ -228,9 +229,10 @@ beforeEach(() => {
 
 describe('clearPersonalDeviceForSignOut', () => {
   it('stops the delivery, empties the native queue and deletes the positions, the counts, the name and the switches', async () => {
+    world.disk.set(PROVEN_A, JSON.stringify(['https://hub.test']))
     const { runtime, store, signOut } = await freshPhone()
     await runtime.keepFixes([fix(START)])
-    expect(stored('hub-a')).toHaveLength(3)
+    expect(stored('hub-a')).toHaveLength(4)
     expect(await signOut('hub-a')).toBe(true)
     expect(stored('hub-a')).toEqual([])
     expect([world.monitoring, world.updates, world.regions, world.queue.length]).toEqual([false, false, false, 0])
@@ -600,6 +602,15 @@ describe('a sign-out that could not delete everything', () => {
     await next.store.loadPersonalDeviceSettings('hub-a')
     expect(world.queue).toHaveLength(0)
     expect(world.disk.has(MARK)).toBe(false)
+  })
+
+  it('the address that answered could not be forgotten: the next start does it', async () => {
+    world.disk.set(PROVEN_A, JSON.stringify(['https://hub.test']))
+    world.failRemoveOf = PROVEN_A
+    expect(await (await freshPhone()).signOut('hub-a')).toBe(false)
+    world.failRemoveOf = null
+    await (await freshPhone()).store.loadPersonalDeviceSettings('hub-a')
+    expect(world.disk.has(PROVEN_A)).toBe(false)
   })
 
   it('native code that failed to give its positions up is asked again at the next start', async () => {

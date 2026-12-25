@@ -90,7 +90,8 @@ export interface AcceptedUpload {
 
 /**
  * Apply what became of the last upload; to be called before anything is sent. What was accepted meanwhile, or null.
- * An upload still under way stays noted (`upload` in the trail). Never rejects because of iOS.
+ * An upload still under way stays noted (`upload` in the trail). One for another hub is ended: there is room for one
+ * only, and its positions are still in that hub's trail. Never rejects because of iOS.
  */
 export async function settleUpload({ serverId, trail, uploads, log }: UploadDeps, now: number): Promise<AcceptedUpload | null> {
   if (!uploads.available()) return null
@@ -100,6 +101,9 @@ export async function settleUpload({ serverId, trail, uploads, log }: UploadDeps
   } catch (error: unknown) {
     log.info('what became of the last upload cannot be read now', { error: errorText(error) })
     return null
+  }
+  if (entry !== null && entry.hubId !== serverId) {
+    await uploads.cancel(entry.hubId).catch((error: unknown) => log.warn('the upload for another hub could not be cancelled', { error: errorText(error) }))
   }
   const own = entry?.hubId === serverId ? entry : null
   const before = await trail.read()

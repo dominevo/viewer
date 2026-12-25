@@ -6,6 +6,7 @@ import { forgetDeliveryCount } from './delivery-log.js'
 import { directReports } from './direct-hub.js'
 import { clearMarked } from './pending-clear.js'
 import { clearPersonalDeviceSettings } from './settings-store.js'
+import { forgetProvenAddresses } from './proven-address.js'
 import { forgetTrail } from './trail-store.js'
 import { trailUploads } from './trail-upload.js'
 
@@ -17,7 +18,7 @@ import { trailUploads } from './trail-upload.js'
  *
  * It stops the background delivery and empties the native queue, unless another hub took the delivery over
  * (`delivery-owner.ts`), ends the upload iOS still has for the hub, and deletes the hub's unsent positions, its delivery
- * counts and its registration (name, id, every switch). A report in flight is safe: from the moment of the call, before the promise resolves, nothing it does
+ * counts, the addresses it answered at, and its registration (name, id, every switch). A report in flight is safe: from the moment of the call, before the promise resolves, nothing it does
  * is written or sent any more (a request of the closed app is ended and its answer not heard), so the caller may but need not await it. Never rejects; `false` =
  * something could not be deleted (logged). It is then tried again before the next read of this hub's personal-device
  * settings, also after a restart (`pending-clear.ts`).
@@ -28,6 +29,7 @@ export async function clearPersonalDeviceForSignOut(serverId: string): Promise<b
     { what: 'settings', work: clearPersonalDeviceSettings(serverId) },
     { what: 'positions', work: forgetTrail(serverId) },
     { what: 'upload', work: trailUploads.cancel(serverId) },
+    { what: 'proven addresses', work: forgetProvenAddresses(serverId) },
     { what: 'delivery counts', work: forgetDeliveryCount(serverId) },
   ])
 }

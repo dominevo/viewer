@@ -7,6 +7,7 @@ import type { FetchLike } from '../auth/hub-auth-wire.js'
 import { ServerStore } from '../connection/server-store.js'
 import { flushLogFile, log } from '../lib/logger.js'
 import { createDirectReports, httpsAddresses, type DirectReports } from './direct-report.js'
+import { provenAddresses } from './proven-address.js'
 
 /**
  * A redirect ends the request instead of moving on with the token and the positions. `expo/fetch` hands the mode to the
@@ -26,6 +27,7 @@ export const directReports: DirectReports = createDirectReports({
   token: (serverId) => store.getToken(serverId),
   renew: renewSessionInBackground,
   fetchFn: fetchWithoutRedirects,
+  proven: provenAddresses,
   log: (attempt) => {
     log.info('personal-device', 'report with the app closed', attempt)
     // The OS may end the process before the next flush.

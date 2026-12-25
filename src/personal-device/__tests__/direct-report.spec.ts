@@ -39,6 +39,9 @@ const world = {
   posts: [] as { url: string; bearer: string }[],
   asked: [] as { url: string; bearer: string | null }[],
   attempts: [] as DirectAttempt[],
+  /** What answered as a hub in an earlier stretch. */
+  proven: new Set<string>(),
+  provenReadable: true,
 }
 
 const reports = createDirectReports({
@@ -59,6 +62,14 @@ const reports = createDirectReports({
     if (/\/(api\/release-identity|health)$/.test(url)) return (world.probe.get(origin) ?? identity)()
     world.posts.push({ url: origin, bearer: bearer ?? '' })
     return (world.report.get(origin) ?? accepted)()
+  },
+  proven: {
+    keepOnly: async (_serverId, urls) => void (world.proven = new Set([...world.proven].filter((url) => urls.includes(url)))),
+    note: async (_serverId, url, wanted) => void (wanted() && world.proven.add(url)),
+    has: async (_serverId, url) => {
+      if (!world.provenReadable) throw new Error('locked')
+      return world.proven.has(url)
+    },
   },
   log: (attempt) => void world.attempts.push(attempt),
 })
@@ -95,6 +106,8 @@ beforeEach(() => {
   world.posts = []
   world.asked = []
   world.attempts = []
+  world.proven = new Set()
+  world.provenReadable = true
 })
 afterEach(() => void vi.useRealTimers())
 
@@ -367,6 +380,53 @@ describe('the log line', () => {
     expect(world.attempts).toHaveLength(2)
     expect(world.attempts[0]).toEqual({ outcome: 'accepted', route: 'public', addresses: 2, sends: 1, renewal: 'not-needed', ms: expect.any(Number) })
     expect(JSON.stringify(world.attempts)).not.toMatch(/hub\.test|secret|10\.12|20\.65|Bearer|h\.ey/)
+  })
+})
+
+describe('where an upload may go', () => {
+  const nobody = (): void => world.addresses.forEach(({ url }) => world.probe.set(url, never))
+  async function target(meanwhile: () => void = () => undefined): Promise<string | null> {
+    const hub = await reports.open('hub-a', Date.now())
+    if (hub === null) throw new Error('no https address')
+    await pass(3_000)
+    meanwhile()
+    return (await hub.uploadTarget())?.url ?? null
+  }
+
+  it('to the best address that answers as a hub now', async () => {
+    world.probe.set(PUBLIC, never)
+    expect(await target()).toBe(LAN)
+  })
+
+  it('nobody answers now: to the public one, only if that very address answered before', async () => {
+    nobody()
+    expect(await target()).toBeNull()
+    world.proven.add(PUBLIC)
+    expect(await target()).toBe(PUBLIC)
+    world.provenReadable = false
+    expect(await target()).toBeNull()
+  })
+
+  it('a saved or a local one that does not answer now never gets it, also when it did before', async () => {
+    world.addresses = [{ url: SAVED, kind: 'saved' }, { url: LAN, kind: 'lan-ipv4' }]
+    nobody()
+    expect(await target(() => (world.proven = new Set([SAVED, LAN])))).toBeNull()
+  })
+
+  it('what is kept: the public addresses that answered, while the hub has them, and none once the person left', async () => {
+    await target()
+    expect([...world.proven]).toEqual([PUBLIC])
+    world.addresses = [{ url: LAN, kind: 'lan-ipv4' }]
+    await target()
+    expect([...world.proven]).toEqual([])
+    world.addresses = [{ url: PUBLIC, kind: 'public' }]
+    let answer: () => void = () => undefined
+    world.probe.set(PUBLIC, () => new Promise((resolve) => (answer = () => void identity().then(resolve))))
+    await reports.open('hub-a', Date.now())
+    reports.stop('hub-a')
+    answer()
+    await pass(100)
+    expect([...world.proven]).toEqual([])
   })
 })
 

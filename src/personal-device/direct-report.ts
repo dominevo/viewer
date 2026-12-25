@@ -14,9 +14,15 @@
  *  - no log line has it, nor an address or a position.
  *
  * What does not reach the hub from here can be handed to iOS (`hand-over.ts`): `mayHandOver` says of which report that
- * is true, `uploadTarget` where to. Two of the rules above are weaker for it. With no address answering, the
- * token goes to the public https name unproven, by its certificate alone. And iOS follows a redirect of an upload
- * without asking: the token stays behind, but a 307 or 308 repeats the positions to where it points.
+ * is true, `uploadTarget` where to.
+ *
+ * What is checked for an upload, and what is not:
+ *  - it goes to an address that answered as a Dominevo hub in this stretch, or else to a public name of the hub that
+ *    did so before, exactly that address (`proven-address.ts`). Any other one gets nothing;
+ *  - "answered as a hub" is the public identity of a hub, asked without following a redirect. It does not say WHICH
+ *    hub it is. That, and who has the name by the time iOS sends, rests on the certificate alone;
+ *  - iOS follows a redirect of the upload itself without asking. The token stays behind, but a 307 or 308, from the
+ *    hub or from a proxy or tunnel in front of it, repeats the positions and the installation id to where it points.
  *
  * Every report answers in the vocabulary of `hub-calls.ts`, so the reporter treats it like one over the socket.
  */
@@ -26,6 +32,7 @@ import { decodeJwtExpMs, isJwtExpired } from '../auth/session-token.js'
 import type { DiscoveredEndpoint } from '../connection/endpoint-discovery.js'
 import { probeIdentity, SERVER_REACH_TIMEOUT_MS } from '../connection/server-reachability.js'
 import { isNotMine, type ReportFailureReason, type ReportInput, type ReportPort, type ReportResult } from './hub-calls.js'
+import type { ProvenAddresses } from './proven-address.js'
 
 /** iOS suspends the app about 10 s after a position woke it. */
 export const STRETCH_MS = 8_000
@@ -77,6 +84,7 @@ export interface DirectReportDeps {
   readonly renew: BackgroundRenewer
   /** Must refuse redirects. */
   readonly fetchFn: FetchLike
+  readonly proven: ProvenAddresses
   readonly log: (attempt: DirectAttempt) => void
 }
 
@@ -115,7 +123,7 @@ export interface DirectHub extends ReportPort {
   stopped(): boolean
   /** One of the addresses answers as the hub now. */
   reachable(): Promise<boolean>
-  /** For an upload: the best address that answered, else the public one. null = none, or no session good enough. */
+  /** For an upload: the best address that answered, else a public one that did before. null = none, or no session good enough. */
   uploadTarget(): Promise<UploadTarget | null>
 }
 
@@ -150,7 +158,7 @@ interface Verified {
   has(address: HubAddress): boolean
 }
 
-function verify(addresses: readonly HubAddress[], fetchFn: FetchLike): Verified {
+function verify(addresses: readonly HubAddress[], fetchFn: FetchLike, onFound: (address: HubAddress) => void): Verified {
   const found: HubAddress[] = []
   let pending = addresses.length
   let waiting: (() => void)[] = []
@@ -161,7 +169,10 @@ function verify(addresses: readonly HubAddress[], fetchFn: FetchLike): Verified 
   }
   for (const address of addresses) {
     void probeIdentity(address.url, SERVER_REACH_TIMEOUT_MS, { fetchImpl: fetchFn }).then((identity) => {
-      if (identity !== null) found.push(address)
+      if (identity !== null) {
+        found.push(address)
+        onFound(address)
+      }
       pending -= 1
       news()
     })
@@ -267,7 +278,10 @@ export function createDirectReports(deps: DirectReportDeps): DirectReports {
     if (stopped()) control.abort()
     else track(serverId, { until, control })
     const left = (): number => until - deps.now()
-    const verified = verify(signal.aborted ? [] : addresses, deps.fetchFn)
+    const verified = verify(signal.aborted ? [] : addresses, deps.fetchFn, ({ kind, url }) => {
+      // Not noted: the next stretch in which it answers does it.
+      if (kind === 'public') void deps.proven.note(serverId, url, () => !stopped()).catch(() => undefined)
+    })
     let renewal: DirectAttempt['renewal'] = 'not-needed'
     /** The session as far as it is known; null while it is not, or not good. */
     let current: string | null = null
@@ -370,9 +384,17 @@ export function createDirectReports(deps: DirectReportDeps): DirectReports {
     options.over?.addEventListener('abort', runOut)
     if (options.over?.aborted === true) runOut()
 
+    /** A public name that answered as a hub before. A phone that cannot say has none. */
+    async function provenBefore(): Promise<HubAddress | undefined> {
+      for (const address of addresses) {
+        if (address.kind === 'public' && (await deps.proven.has(serverId, address.url).catch(() => false))) return address
+      }
+      return undefined
+    }
+
     async function uploadTarget(): Promise<UploadTarget | null> {
       const proven = addresses.find((address) => verified.has(address))
-      const address = proven ?? addresses.find(({ kind }) => kind === 'public')
+      const address = proven ?? (await provenBefore())
       if (address === undefined || current === null || stopped()) return null
       let token = current
       if (proven !== undefined && renewal === 'not-needed' && !signal.aborted && isJwtExpired(token, deps.now(), UPLOAD_RENEW_UNDER_MS)) {
@@ -417,6 +439,9 @@ export function createDirectReports(deps: DirectReportDeps): DirectReports {
     async open(serverId, startedAt, options) {
       const stopsBefore = stopsOf(serverId)
       const addresses = await deps.addresses(serverId)
+      const publicUrls = addresses.filter(({ kind }) => kind === 'public').map(({ url }) => url)
+      // Fails only with the phone's storage; an address the hub no longer has is not asked for either way.
+      void deps.proven.keepOnly(serverId, publicUrls).catch(() => undefined)
       return addresses.length === 0 ? null : hubFor(serverId, startedAt, addresses, options ?? {}, stopsBefore)
     },
     stops: stopsOf,

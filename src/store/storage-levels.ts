@@ -120,6 +120,7 @@ export const STORAGE_KEY_LEVELS: readonly StorageKeyLevel[] = [
   { key: 'dominevo.v2.assistant-consent.', match: 'prefix', level: 'device', what: 'the assistant: where the person agreed their texts may go, per hub and signed-in user' },
   { key: 'dominevo.v2.personal-device', match: 'per-hub', level: 'device', what: 'personal-device reporting settings of this phone, per hub' },
   { key: 'dominevo.v2.personal-device.trail', match: 'per-hub', level: 'device', what: 'positions of this phone the hub has not accepted yet, and which of them iOS is uploading, per hub' },
+  { key: 'dominevo.v2.personal-device.proven-address', match: 'per-hub', level: 'device', what: 'public addresses of the hub that answered as a hub: an upload by iOS may go there (no secret)' },
   { key: 'dominevo.v2.personal-device.delivery', match: 'per-hub', level: 'device', what: 'counts of the background position delivery since the last log line, per hub' },
   { key: 'dominevo.v2.personal-device.active-hub', match: 'exact', level: 'device', what: 'the hub whose personal-device settings a background wake uses' },
   { key: 'dominevo.v2.personal-device.delivery-owner', match: 'exact', level: 'device', what: 'the hub the background position delivery was last started for, and since when' },

@@ -75,7 +75,8 @@ final class UploadRequestTests: XCTestCase {
   }
 
   /// A session in the background follows redirects without asking. The system must then leave the session token
-  /// behind. (On a 307 or 308 it does send the body on; only the hub itself, behind its certificate, can ask for that.)
+  /// behind. (On a 307 or 308 it does send the body on. The hub can ask for that, and so can a proxy or
+  /// tunnel in front of it.)
   func testARedirectDoesNotTakeTheTokenToAnotherOrigin() throws {
     let other = try LocalServer { _ in "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" }
     let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

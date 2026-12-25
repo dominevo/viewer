@@ -193,7 +193,12 @@ async function hubForReport(serverId: string, epoch: number, attempt: Attempt): 
   if (appClosed()) {
     // One that waited for the hub's spacing starts its seconds again: it runs only if the OS still lets it.
     const direct = takeOpened(serverId) ?? (await openDirect(serverId, Date.now(), { ...wakeLimits(), held: false, followUp: true }))
-    if (busy && (direct === null || !(await direct.reachable()))) {
+    if (busy && trail !== null && (direct === null || !(await direct.reachable()))) {
+      const { over } = wakeLimits()
+      const hub = await untilOver(connectedHub(over), over)
+      const left = (): boolean => leaving(serverId, epoch) || direct?.stopped() === true
+      if (left()) return null
+      if (hub !== null) return besideUpload(hub, uploadDeps(serverId, trail), left)
       log.info('personal-device', 'the hub does not answer from here, and iOS already has positions to send: these wait')
       attempt.underWay = true
       return null
@@ -214,6 +219,23 @@ async function hubForReport(serverId: string, epoch: number, attempt: Attempt): 
   // Only now: without a connection the upload is the only way the positions have.
   if (hub !== null && busy && trail !== null) await clearTheWay(uploadDeps(serverId, trail))
   return hub
+}
+
+/**
+ * A report over the connection while iOS still has an upload, which ends only once the hub accepted this one: until
+ * then it is the only sure way. A position that arrives twice does no harm, the hub skips it.
+ */
+function besideUpload(hub: ReportPort, deps: ReturnType<typeof uploadDeps>, left: () => boolean): ReportPort {
+  return {
+    async report(input) {
+      if (left()) return { ok: false, reason: 'unreachable', message: 'stopped' }
+      log.info('personal-device', 'no https address of the hub answered: the report goes over the connection')
+      // Not cut at the end of the wake: there is nothing to hand over then, and a late "accepted" still counts.
+      const answer = await hub.report(input)
+      if (answer.ok && answer.value.accepted) await clearTheWay(deps)
+      return answer
+    },
+  }
 }
 
 /**

@@ -145,6 +145,8 @@ async function pass(ms: number): Promise<void> {
 
 const TRAIL = 'dominevo.v2.personal-device.trail@hub-a'
 const SETTINGS = 'dominevo.v2.personal-device@hub-a'
+/** The public name answered as a hub before. */
+const provenBefore = (url = PUBLIC): void => void world.disk.set('dominevo.v2.personal-device.proven-address@hub-a', JSON.stringify([url]))
 const fix = (timestamp: number) => ({ latitude: 10.123456, longitude: 20.654321, timestamp })
 const reports = () => world.requests.filter((request) => request.path === '/trpc/personalDeviceApp.report')
 const timesOf = (input: unknown): number[] => ((input as ReportInput).locations ?? []).map((f) => f.fixAt)
@@ -245,6 +247,7 @@ describe('a report that did not reach the hub', () => {
   })
 
   it('no address answers: it goes to the public one, before iOS stops the app', async () => {
+    provenBefore()
     world.dark = true
     const { handleBackgroundFix } = await freshProcess()
     void handleBackgroundFix(fix(START - 5))
@@ -277,6 +280,7 @@ describe('a report that did not reach the hub', () => {
   })
 
   it('a connection that never answers does not use the time up: by 24 s it is handed over', async () => {
+    provenBefore()
     world.dark = true
     const { handleBackgroundFix } = await freshProcess()
     void handleBackgroundFix(fix(START - 5))
@@ -354,6 +358,42 @@ describe('a report that did not reach the hub', () => {
   })
 })
 
+describe('a public name that does not answer now', () => {
+  const moveTo = (url: string): void =>
+    void world.disk.set('v2.endpoints.hub-a', JSON.stringify([{ label: '', baseUrl: url, kind: 'public', interfaceKind: 'lan', plausible: true, plausibleReason: '', priority: 0 }]))
+  const works = async (at: number): Promise<void> => {
+    world.dark = false
+    vi.setSystemTime(at)
+    await wake(at)
+  }
+  const nobody = async (at: number): Promise<void> => {
+    world.dark = true
+    vi.setSystemTime(at)
+    await wake(at)
+  }
+
+  it('it never answered as a hub: nothing is handed over, the position stays on the phone', async () => {
+    await nobody(START)
+    expect([world.asked, stored().upload, onDisk()]).toEqual([[], null, [START]])
+  })
+
+  it('it did once, in an earlier wake: it is handed over', async () => {
+    await works(START)
+    await nobody(START + 20 * MIN)
+    expect(world.asked.map((request) => request.url)).toEqual([`${PUBLIC}/trpc/personalDeviceApp.report`])
+  })
+
+  it('the hub has another address since: that one must answer first, and the old one is forgotten', async () => {
+    await works(START)
+    moveTo('https://new.test')
+    world.disk.set('v2.servers', JSON.stringify([{ id: 'hub-a', label: 'a', serverUrl: 'https://new.test' }]))
+    await nobody(START + 20 * MIN)
+    moveTo(PUBLIC)
+    await nobody(START + 40 * MIN)
+    expect(world.asked).toEqual([])
+  })
+})
+
 describe('the token iOS keeps', () => {
   it('no longer than it is good for, and never more than two hours', async () => {
     world.answer = broken
@@ -376,6 +416,7 @@ describe('the token iOS keeps', () => {
   })
 
   it('an expired one that cannot be renewed is not handed over', async () => {
+    provenBefore()
     world.dark = true
     world.keychain.set('v2.token.hub-a', jwt('secret-old', -MIN))
     await wake(START - 5)
@@ -498,6 +539,57 @@ describe('a new wake while one is under way', () => {
     expect(world.steps).toEqual(['cancel', 'request'])
     expect(timesOf(reports()[0]?.input)).toEqual([START - 5, START + 10 * MIN])
     expect([onDisk(), stored().upload]).toEqual([[], null])
+  })
+
+  it('at home, only the connection answers: everything is sent over it, and the upload ends once that was accepted', async () => {
+    await underWay()
+    world.dark = true
+    world.socketAnswer = async () => ({ accepted: true })
+    const { handleBackgroundFix } = await freshProcess()
+    const work = handleBackgroundFix(fix(START + 10 * MIN))
+    await pass(3 * SEC)
+    world.bound = 'hub-a'
+    await pass(5 * SEC)
+    await work
+    expect(world.steps).toEqual(['socket', 'cancel'])
+    expect(world.socket.map(timesOf)).toEqual([[START - 5, START + 10 * MIN]])
+    expect([onDisk(), stored().upload]).toEqual([[], null])
+  })
+
+  it.each<[string, () => Promise<unknown>]>([
+    ['does not accept it', async () => ({ accepted: false, reason: 'trail-not-recorded' })],
+    ['never answers', () => new Promise(() => undefined)],
+  ])('the hub %s over the connection: the upload goes on', async (_name, answer) => {
+    await underWay()
+    world.dark = true
+    world.bound = 'hub-a'
+    world.socketAnswer = answer
+    await wake(START + 10 * MIN)
+    expect(world.socket.length).toBeGreaterThan(0)
+    expect([world.steps.includes('cancel'), world.entry?.state, world.asked.length]).toEqual([false, 'queued', 1])
+    expect(onDisk()).toEqual([START - 5, START + 10 * MIN])
+  })
+
+  it('the person leaves while the connection is waited for: nothing is sent over it', async () => {
+    await underWay()
+    world.dark = true
+    const { handleBackgroundFix } = await freshProcess()
+    const { directReports } = await import('../direct-hub.js')
+    const work = handleBackgroundFix(fix(START + 10 * MIN))
+    await pass(3 * SEC)
+    directReports.stop('hub-a')
+    world.bound = 'hub-a'
+    await pass(5 * MIN)
+    await work
+    expect(world.socket).toEqual([])
+  })
+
+  it('it is one for another hub: it ends, and this hub’s positions are handed over', async () => {
+    world.entry = { uploadId: 'theirs', hubId: 'hub-b', state: 'queued' }
+    world.answer = broken
+    await wake(START - 5)
+    expect(world.steps).toContain('upload')
+    expect(world.entry).toMatchObject({ hubId: 'hub-a', state: 'queued' })
   })
 
   it('nobody answers: the upload is left alone, and there is no second one', async () => {
