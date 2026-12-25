@@ -88,8 +88,10 @@ export interface TrpcMutationInput {
   /** 'include' on the cookie-authenticated exchange; omitted otherwise. */
   readonly credentials?: RequestCredentials
   readonly fetchFn?: FetchLike
-  /** Abandon the request after this long (a network `error` outcome). Omitted = no bound. */
+  /** Abandon the request, its answer's body included, after this long (a network `error` outcome). Omitted = no bound. */
   readonly timeoutMs?: number
+  /** Abandon it when the caller says so (a network `error` outcome). */
+  readonly signal?: AbortSignal
 }
 
 /** Superjson's own encoding of `undefined` — what a tRPC client sends for a
@@ -145,19 +147,41 @@ async function readOutcome(response: Response): Promise<WireOutcome> {
   }
 }
 
-async function send(url: string, init: RequestInit, opts: Pick<TrpcMutationInput, 'fetchFn' | 'timeoutMs'>): Promise<WireOutcome> {
-  const fetchFn = opts.fetchFn ?? fetch
-  const controller = opts.timeoutMs === undefined ? null : new AbortController()
-  const timer = controller === null ? null : setTimeout(() => controller.abort(), opts.timeoutMs)
+async function exchange(url: string, init: RequestInit, fetchFn: FetchLike): Promise<WireOutcome> {
   let response: Response
   try {
-    response = await fetchFn(url, { ...(controller !== null ? { signal: controller.signal } : {}), ...init })
+    response = await fetchFn(url, init)
   } catch (error) {
     return { status: 'error', message: error instanceof Error ? error.message : 'Network request failed' }
-  } finally {
-    if (timer !== null) clearTimeout(timer)
   }
   return readOutcome(response)
+}
+
+/**
+ * The limit and the caller's stop cover the whole exchange, the body too: a connection that dies after the headers
+ * would otherwise be waited for without end. What arrives after either is ignored.
+ */
+function send(url: string, init: RequestInit, opts: Pick<TrpcMutationInput, 'fetchFn' | 'timeoutMs' | 'signal'>): Promise<WireOutcome> {
+  const { timeoutMs, signal: stop } = opts
+  const fetchFn = opts.fetchFn ?? fetch
+  if (timeoutMs === undefined && stop === undefined) return exchange(url, init, fetchFn)
+  if (stop?.aborted === true) return Promise.resolve({ status: 'error', message: 'Request stopped' })
+  const controller = new AbortController()
+  return new Promise((resolve) => {
+    const end = (outcome: WireOutcome): void => {
+      if (timer !== null) clearTimeout(timer)
+      stop?.removeEventListener('abort', onStop)
+      resolve(outcome)
+    }
+    const abandon = (message: string): void => {
+      end({ status: 'error', message })
+      controller.abort()
+    }
+    const onStop = (): void => abandon('Request stopped')
+    const timer = timeoutMs === undefined ? null : setTimeout(() => abandon('Request timed out'), timeoutMs)
+    stop?.addEventListener('abort', onStop)
+    void exchange(url, { signal: controller.signal, ...init }, fetchFn).then(end)
+  })
 }
 
 /** POST one tRPC mutation. Never throws — callers branch on the outcome. */
