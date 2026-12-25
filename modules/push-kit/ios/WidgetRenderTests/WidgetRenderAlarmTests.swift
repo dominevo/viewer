@@ -164,6 +164,9 @@ struct WidgetRenderAlarmTests {
         ("5-small-iphone", alarm(try buttons([disarm, exclude(longName)]), picture: 120, width: narrow)),
         ("5b-small-iphone-modes", disarmed(try buttons(modes), width: narrow)),
         ("6-accessibility2-modes", disarmed(try buttons(modes, tapped: "away", outcome: .completed), type: .accessibility2)),
+        ("6c-accessibility2-unanswered", disarmed(try buttons(modes, tapped: "away", outcome: .failed("network")), type: .accessibility2)),
+        ("6d-accessibility2-disarm-unanswered", alarm(
+          try buttons(incident, tapped: "disarm", outcome: .failed("network")), picture: 120, type: .accessibility2, width: narrow)),
         ("6b-accessibility2-triggered", alarm(try buttons(incident), picture: 120, type: .accessibility2)),
       ]
       for (name, scene) in scenes { try writePNG(scene, to: directory.appendingPathComponent("\(name)-\(word).png")) }

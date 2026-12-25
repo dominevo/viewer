@@ -6249,7 +6249,7 @@
         "disarm": "Disarm request sent",
         "exclude": "Exclusion sent"
       },
-      "unanswered": "No answer from the hub. It may have received it: check in the app.",
+      "unanswered": "No answer from the hub. Press again or check in the app.",
       "movedToMenu": "Not sent: the iPhone is locked. Use the button in the list below.",
       "failed": {
         "refused": "The hub refused it. Open the app.",

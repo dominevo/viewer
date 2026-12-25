@@ -6249,7 +6249,7 @@
         "disarm": "Disinserimento inviato",
         "exclude": "Esclusione inviata"
       },
-      "unanswered": "Nessuna risposta dall'hub. Potrebbe averlo ricevuto: controlla nell'app.",
+      "unanswered": "Nessuna risposta dall'hub. Premi di nuovo o controlla nell'app.",
       "movedToMenu": "Non inviato: l'iPhone è bloccato. Usa il pulsante nell'elenco qui sotto.",
       "failed": {
         "refused": "L'hub l'ha rifiutato. Apri l'app.",
