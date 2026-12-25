@@ -1,4 +1,5 @@
 import Foundation
+import UserNotifications
 
 #if canImport(PushKitCore)
   import PushKitCore
@@ -123,6 +124,11 @@ public enum WatchNotificationOpen {
       if button.action.typed && !hasAccess { left += 1 } else { run.append(button) }
     }
     return (run, left)
+  }
+
+  /// A plain tap, or the system's "Mute" when the long look left it there: the page has the durations.
+  public static func isOpening(_ actionIdentifier: String) -> Bool {
+    actionIdentifier == UNNotificationDefaultActionIdentifier || actionIdentifier == MuteGroup.openId
   }
 
   /// Only a product category opens the page; any other (the probe's) opens the app as it always did.

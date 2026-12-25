@@ -77,7 +77,8 @@ public enum WatchPairingReport {
 
   /// `hubBase` is the active hub's address; `hubBases` every paired hub's, so the phone pairs a hub that is not listed.
   public static func body(_ book: WatchPairingBook) -> [String: Any] {
-    var body: [String: Any] = ["kind": kind, "paired": book.active != nil]
+    // Not about the pairing: this app draws the mute durations itself, so the phone may group them (`WatchMuteFact`).
+    var body: [String: Any] = ["kind": kind, "paired": book.active != nil, WatchMuteFact.reportKey: true]
     if let active = book.active { body["hubBase"] = active.hubBase }
     body["hubBases"] = book.records.map(\.hubBase)
     // Held, but the phone's id for the hub is not known: the phone pairs that hub once more so the watch learns it.

@@ -126,6 +126,28 @@ final class WatchNotificationRunsTests: XCTestCase {
     XCTAssertTrue(missed.durations.isEmpty)
   }
 
+  /// The category holds one "Mute" (`MuteGroup.groupsCategory`): the durations come from the notification itself.
+  func testTheOneMuteOfTheSystemLeavesItsListAndTheDurationsAreInTheBody() {
+    let list = ["pk.0", MuteGroup.openId, "pk.8"]
+    let grouped = plan(list, info())
+    XCTAssertEqual(grouped.shown, ["pk.0", "pk.8"])
+    XCTAssertEqual(grouped.durations.map(\.identifier), ["pk.1", "pk.2"])
+    XCTAssertEqual(plan(grouped.shown, info(), previous: grouped), grouped, "a second delivery")
+  }
+
+  func testMuteStaysToOpenThePageOnlyWhenTheBodyCannotDrawTheDurations() {
+    let list = ["pk.0", MuteGroup.openId, "pk.8"]
+    for plan in [plan(list, info(access: false)), plan(list, info(1))] {
+      XCTAssertEqual(plan.shown, list)
+      XCTAssertTrue(plan.durations.isEmpty)
+    }
+    XCTAssertEqual(plan(list, info(), missed: true).shown, [MuteGroup.openId, "pk.8"])
+    // The category of another notification: this one has nothing to mute.
+    XCTAssertEqual(plan(list, ["n": "dlv_AbCdEfGhIjKlMnOpQrStUv"]).shown, ["pk.0", "pk.8"])
+    // Its one duration is there as a button.
+    XCTAssertEqual(plan(["pk.1", MuteGroup.openId], info(1)).shown, ["pk.1"])
+  }
+
   func testASingleDurationStaysASystemButton() {
     let one = plan(["pk.0", "pk.1", "pk.8"], info(1))
     XCTAssertEqual(one.shown, ["pk.0", "pk.1", "pk.8"])
@@ -163,9 +185,10 @@ final class WatchNotificationRunsTests: XCTestCase {
     XCTAssertEqual(missed.shown, ["pk.1", "pk.2", "pk.8"])
     XCTAssertEqual(plan(missed.shown, info(), previous: missed), first)
     XCTAssertEqual(plan(first.shown, info(access: false), previous: first).shown, system)
-    // Another notification never inherits this one's list.
-    XCTAssertEqual(plan(first.shown, info(), previous: first, request: "r2").shown, first.shown)
-    XCTAssertTrue(plan(first.shown, info(), previous: first, request: "r2").durations.isEmpty)
+    // Another notification never inherits this one's list; its durations are its own.
+    let other = plan(first.shown, info(), previous: first, request: "r2")
+    XCTAssertEqual(other.all, first.shown)
+    XCTAssertEqual(other.durations.map(\.identifier), ["pk.1", "pk.2"])
   }
 
   // MARK: the request

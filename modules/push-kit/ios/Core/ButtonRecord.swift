@@ -82,14 +82,6 @@ extension ActionCategoryBuilder {
     for records: [ButtonRecord], hidingVerdicts: Bool = false, drawnInside: Set<String> = [], choosingMute: Bool = false
   ) -> [UNNotificationAction] {
     let visible = records.filter { !(hidingVerdicts && $0.action.verdict) && !drawnInside.contains($0.identifier) }
-    return MuteGroup.entries(for: visible, choosing: choosingMute).compactMap { entry in
-      switch entry {
-      case .open: return MuteGroup.notificationAction(.open)
-      case .back: return MuteGroup.notificationAction(.back)
-      case .button(let record):
-        guard let title = record.action.title else { return nil }
-        return notificationAction(identifier: record.identifier, title: title, action: record.action)
-      }
-    }
+    return MuteGroup.entries(for: visible, choosing: choosingMute).compactMap { MuteGroup.action(for: $0) }
   }
 }

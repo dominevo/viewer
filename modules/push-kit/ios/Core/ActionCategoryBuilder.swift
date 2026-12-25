@@ -24,11 +24,12 @@ public struct BuiltCategory {
 public enum ActionCategoryBuilder {
   public static let identifierPrefix = "pk."
 
-  public static func build(categoryId: String, actions: [ActionModel], hasToken: Bool, hasHubAccess: Bool = false)
-    -> BuiltCategory
-  {
+  /// `groupsMutes`: the mute durations are one "Mute" in the category (`MuteGroup.groupsCategory`). `buttons` is every
+  /// button either way, each under the identifier of its own place.
+  public static func build(
+    categoryId: String, actions: [ActionModel], hasToken: Bool, hasHubAccess: Bool = false, groupsMutes: Bool = false
+  ) -> BuiltCategory {
     var buttons: [ButtonDescriptor] = []
-    var notificationActions: [UNNotificationAction] = []
     var dropped: [DroppedAction] = []
     for action in actions {
       let resolved = action.resolve(hasToken: hasToken, hasHubAccess: hasHubAccess)
@@ -36,18 +37,16 @@ public enum ActionCategoryBuilder {
         dropped.append(DroppedAction(type: action.type, reason: reason.rawValue))
         continue
       }
-      guard let title = action.title else {
+      guard action.title != nil else {
         dropped.append(DroppedAction(type: action.type, reason: "missing-title"))
         continue
       }
-      let identifier = "\(identifierPrefix)\(notificationActions.count)"
-      notificationActions.append(
-        notificationAction(identifier: identifier, title: title, action: action))
-      buttons.append(ButtonDescriptor(identifier: identifier, action: action))
+      buttons.append(ButtonDescriptor(identifier: "\(identifierPrefix)\(buttons.count)", action: action))
     }
-    guard !notificationActions.isEmpty else { return BuiltCategory(category: nil, buttons: [], dropped: dropped) }
+    guard !buttons.isEmpty else { return BuiltCategory(category: nil, buttons: [], dropped: dropped) }
+    let records = buttons.map { ButtonRecord(identifier: $0.identifier, action: $0.action) }
     let category = UNNotificationCategory(
-      identifier: categoryId, actions: notificationActions, intentIdentifiers: [], options: [])
+      identifier: categoryId, actions: MuteGroup.categoryActions(for: records, grouped: groupsMutes), intentIdentifiers: [], options: [])
     return BuiltCategory(category: category, buttons: buttons, dropped: dropped)
   }
 

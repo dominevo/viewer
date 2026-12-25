@@ -191,12 +191,15 @@ final class NotificationService: UNNotificationServiceExtension {
     _ payload: PushPayload, config: PushKitConfig, token: String?, content: UNMutableNotificationContent
   ) async {
     let hubAccess = PushActionAccess(hub: payload.hub, key: payload.capability)
-    let built = ActionCategoryBuilder.build(
-      categoryId: config.categoryId, actions: payload.actions, hasToken: token != nil, hasHubAccess: hubAccess != nil)
     if let hubAccess = hubAccess {
       content.userInfo[PushKitUserInfo.hub] = hubAccess.hub
       content.userInfo[PushKitUserInfo.capability] = hubAccess.key
     }
+    let groupsMutes = MuteGroup.groupsCategory(
+      userInfo: content.userInfo, watchDraws: WatchMuteFact(config: config)?.watchDraws() ?? false)
+    let built = ActionCategoryBuilder.build(
+      categoryId: config.categoryId, actions: payload.actions, hasToken: token != nil, hasHubAccess: hubAccess != nil,
+      groupsMutes: groupsMutes)
     for dropped in built.dropped {
       log.warning("an action was not shown", ["type": dropped.type.rawValue, "reason": dropped.reason])
     }
@@ -220,7 +223,7 @@ final class NotificationService: UNNotificationServiceExtension {
       center.setNotificationCategories(CategoryMerge.merge(existing: existing, adding: category))
       chosen = category.identifier
       let registered = await center.notificationCategories().map(\.identifier).sorted()
-      log.info("categories registered", ["chosen": chosen, "registered": registered.joined(separator: ",")])
+      log.info("categories registered", ["chosen": chosen, "registered": registered.joined(separator: ","), "mutesGrouped": groupsMutes])
     }
     categoryId = chosen
     content.categoryIdentifier = chosen

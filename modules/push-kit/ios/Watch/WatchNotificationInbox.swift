@@ -54,8 +54,8 @@ final class WatchNotificationInbox: ObservableObject {
 }
 
 /// The watch app's notification delegate. Its one job is the default action of a product notification, which the long
-/// look asks for with `performNotificationDefaultAction()` (or the system delivers on a plain tap). Any other category
-/// (the probe's) and any button only open the app, as before the delegate existed. It presents nothing: without a
+/// look asks for with `performNotificationDefaultAction()` (or the system delivers on a plain tap), and the system's "Mute". Any
+/// other category (the probe's) and any other button only open the app, as before the delegate existed. It presents nothing: without a
 /// `willPresent` the foreground behaviour is the system's.
 final class WatchNotificationResponder: NSObject, UNUserNotificationCenterDelegate {
   static let shared = WatchNotificationResponder()
@@ -68,7 +68,7 @@ final class WatchNotificationResponder: NSObject, UNUserNotificationCenterDelega
     withCompletionHandler completionHandler: @escaping () -> Void
   ) {
     let category = response.notification.request.content.categoryIdentifier
-    guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+    guard WatchNotificationOpen.isOpening(response.actionIdentifier),
       WatchNotificationOpen.opensPage(category: category, productCategories: LongLookCategories.all)
     else {
       log.notice("notification response ignored: not a product default action")

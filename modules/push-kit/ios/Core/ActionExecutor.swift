@@ -189,7 +189,8 @@ public final class ActionExecutor {
     switch actionIdentifier {
     case UNNotificationDismissActionIdentifier:
       return .ignored("dismissed")
-    case UNNotificationDefaultActionIdentifier:
+    // "Mute" reaches here only from a list the system drew with no view of ours: the notification opens, nothing is muted.
+    case UNNotificationDefaultActionIdentifier, MuteGroup.openId:
       return open(url: tapURL, notificationId: notificationId, requestIdentifier: requestIdentifier, action: actionIdentifier)
     default:
       guard let button = ButtonRecord.find(identifier: actionIdentifier, in: userInfo) else {
