@@ -5491,6 +5491,15 @@
       },
       "logs": {
         "follow": "Follow",
+        "search": "Search the text",
+        "match": "{{current}} of {{total}}",
+        "matchLoaded": "{{current}} of {{total}} in the loaded part",
+        "noMatch": "No results",
+        "noMatchLoaded": "No results in the loaded part",
+        "previous": "Previous result",
+        "next": "Next result",
+        "loadEarlier": "Load earlier lines",
+        "loadingEarlier": "Loading earlier lines…",
         "level": {
           "error": "Error",
           "warn": "Warn",

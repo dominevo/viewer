@@ -11,10 +11,12 @@ export interface SearchFieldProps {
   readonly onChange: (value: string) => void
   readonly placeholder?: string
   readonly autoFocus?: boolean
+  /** Enter, or the keyboard's search key. The field keeps the focus. */
+  readonly onSubmit?: () => void
   readonly testID?: string
 }
 
-export function SearchField({ value, onChange, placeholder, autoFocus, testID }: SearchFieldProps): React.JSX.Element {
+export function SearchField({ value, onChange, placeholder, autoFocus, onSubmit, testID }: SearchFieldProps): React.JSX.Element {
   const { colors } = useTheme()
   const { t } = useTranslation()
   const hint = placeholder ?? t('v2.kit.search.placeholder', { defaultValue: 'Search' })
@@ -32,6 +34,8 @@ export function SearchField({ value, onChange, placeholder, autoFocus, testID }:
         placeholderTextColor={colors.foregroundSubtle}
         accessibilityLabel={hint}
         returnKeyType="search"
+        onSubmitEditing={onSubmit}
+        submitBehavior={onSubmit === undefined ? undefined : 'submit'}
         style={[styles.input, { color: colors.foreground }]}
       />
       {value !== '' ? (

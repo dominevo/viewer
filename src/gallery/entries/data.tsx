@@ -10,6 +10,7 @@ import { SaveDiscardBar } from '../../components/ui/SaveDiscardBar.js'
 import { TextField } from '../../components/ui/TextField.js'
 import { JobProgress } from '../../components/ui/JobProgress.js'
 import { LogView } from '../../components/ui/LogView.js'
+import { plainLogLines } from '../../components/ui/log-plain-model.js'
 import type { LogViewLine } from '../../components/ui/log-view-model.js'
 import { OptionRow } from '../../components/ui/OptionRow.js'
 import { ProgressRing } from '../../components/ui/ProgressRing.js'
@@ -30,6 +31,7 @@ const F = 'src/components/ui/'
 const THUMB_PX = 48
 const THUMB_URI = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill-opacity="0.5"/></svg>')}`
 const SERIES = [12, 18, 15, 30, 42, null, null, 35, 28, 40, 55, 48]
+const PLAIN = plainLogLines('server:\n  address: 0.0.0.0\n  port: 8080\n')
 const LOGS: readonly LogViewLine[] = [
   { id: '1', time: '2026-12-13T10:20:30.100Z', level: 'debug', message: 'poll tick', scope: 'scheduler' },
   { id: '2', time: '2026-12-13T10:20:31.200Z', level: 'info', message: 'runner started', scope: 'orchestrator' },
@@ -115,6 +117,7 @@ export const DATA_ENTRIES: readonly GalleryEntry[] = [
   { file: `${F}ProgressStrip.tsx`, component: 'ProgressStrip', variant: 'known', state: 'default', render: () => <StripFixture progress={{ kind: 'known', fraction: 0.4 }} /> },
   { file: `${F}ProgressStrip.tsx`, component: 'ProgressStrip', variant: 'unknown', state: 'sweeping', render: () => <StripFixture progress={{ kind: 'unknown' }} /> },
   { file: `${F}LogView.tsx`, component: 'LogView', variant: 'lines', state: 'default', render: () => <View style={styles.logs}><LogView lines={LOGS} /></View> },
+  { file: `${F}LogView.tsx`, component: 'LogView', variant: 'plain', state: 'default', render: () => <View style={styles.logs}><LogView mode="plain" lines={PLAIN} partLabel="Last 1 MB of 48 MB" /></View> },
   { file: `${F}CodeBlock.tsx`, component: 'CodeBlock', variant: 'json', state: 'default', render: () => <CodeBlock code={{ node: 'hub-main', runners: [{ id: 'pipeline', state: 'running' }] }} /> },
 ]
 

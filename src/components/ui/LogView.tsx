@@ -3,18 +3,25 @@
  * filter, and a follow-the-tail toggle. Lines are given oldest first; the tail is the end. Scrolling
  * away from the end stops following; reaching it again resumes. Promoted from the scraper's local
  * logs screen. Loading / failed / empty are the caller's (`EmptyState`, `SkeletonBox`): pass them as `empty`.
+ *
+ * `mode: 'plain'` is a text without levels instead: a file, a raw log (`LogPlainView`).
  */
 import React, { useMemo, useRef, useState } from 'react'
-import { FlatList, Pressable, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
+import { FlatList, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
 import { useTranslation } from 'react-i18next'
-import { ArrowDown } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
-import { RADIUS, SPACING, TABULAR, TYPOGRAPHY, type ColorTokens } from '../../theme/tokens.js'
+import { SPACING, TABULAR, TYPOGRAPHY, type ColorTokens } from '../../theme/tokens.js'
+import { LogFollowSwitch } from './LogFollowSwitch.js'
+import { LogPlainView, type LogViewPlainProps } from './LogPlainView.js'
 import { mono } from './mono-font.js'
 import { SegmentedTabs } from './SegmentedTabs.js'
 import { distanceFromEnd, filterLogLines, LOG_LEVELS, nextFollow, shortTime, type LogLevel, type LogViewLine } from './log-view-model.js'
 
+export type { LogViewNote, LogViewPlainProps } from './LogPlainView.js'
+
 export interface LogViewProps {
+  /** Default: lines with a level and a time. */
+  readonly mode?: 'levels'
   readonly lines: readonly LogViewLine[]
   /** Controlled threshold; omit for the view to keep its own (default `info`). */
   readonly level?: LogLevel
@@ -31,7 +38,11 @@ function levelColor(colors: ColorTokens, level: LogLevel): string {
   return level === 'error' ? colors.danger : level === 'warn' ? colors.warning : level === 'info' ? colors.foregroundMuted : colors.foregroundSubtle
 }
 
-export function LogView({ lines, level, onLevelChange, query = '', initialFollow = true, empty, testID }: LogViewProps): React.JSX.Element {
+export function LogView(props: LogViewProps | LogViewPlainProps): React.JSX.Element {
+  return props.mode === 'plain' ? <LogPlainView {...props} /> : <LogLevelsView {...props} />
+}
+
+function LogLevelsView({ lines, level, onLevelChange, query = '', initialFollow = true, empty, testID }: LogViewProps): React.JSX.Element {
   const { colors } = useTheme()
   const { t } = useTranslation()
   const [ownLevel, setOwnLevel] = useState<LogLevel>('info')
@@ -64,18 +75,7 @@ export function LogView({ lines, level, onLevelChange, query = '', initialFollow
             }}
           />
         </View>
-        <Pressable
-          accessibilityRole="switch"
-          accessibilityLabel={t('v2.kit.logs.follow', { defaultValue: 'Follow' })}
-          accessibilityState={{ checked: following }}
-          onPress={toggle}
-          style={[styles.follow, { backgroundColor: following ? colors.primary : colors.surface, borderColor: colors.border }]}
-        >
-          <ArrowDown size={14} color={following ? colors.primaryForeground : colors.foregroundMuted} />
-          <Text style={[styles.followText, { color: following ? colors.primaryForeground : colors.foregroundMuted }]}>
-            {t('v2.kit.logs.follow', { defaultValue: 'Follow' })}
-          </Text>
-        </Pressable>
+        <LogFollowSwitch following={following} onToggle={toggle} />
       </View>
       <FlatList
         ref={list}
@@ -107,8 +107,6 @@ const styles = StyleSheet.create({
   page: { flex: 1, gap: SPACING.lg },
   bar: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md },
   levels: { flex: 1, minWidth: 0 },
-  follow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, paddingHorizontal: SPACING.lg, paddingVertical: SPACING.lg, borderRadius: RADIUS.lg, borderWidth: StyleSheet.hairlineWidth },
-  followText: { fontSize: TYPOGRAPHY.size.sm, fontWeight: TYPOGRAPHY.weight.bold },
   line: { paddingVertical: SPACING.md, gap: SPACING.xs, borderBottomWidth: StyleSheet.hairlineWidth },
   meta: { fontSize: TYPOGRAPHY.size.xs },
   message: { fontSize: TYPOGRAPHY.size.sm },
