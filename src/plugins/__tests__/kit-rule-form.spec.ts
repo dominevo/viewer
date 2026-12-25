@@ -325,6 +325,15 @@ describe('the destinations', () => {
     expect(within(row('targetIds')).getByText('Phone (off), Hall')).toBeTruthy()
   })
 
+  it('the warning comes as soon as the one that receives is swapped for one that is off', () => {
+    mount({ targetOptions: [{ id: 't-phone', label: 'Phone', enabled: true }, { id: 't-hall', label: 'Hall', enabled: false }], rule: sentTo(['t-phone'], [PHONE]) })
+    expect(screen.queryByTestId('rule-nothing-sent')).toBeNull()
+    press(row('targetIds'))
+    pick('targetIds', 't-phone')
+    pick('targetIds', 't-hall')
+    expect(screen.getByTestId('rule-nothing-sent').textContent).toBe('Hall (off): nothing is sent')
+  })
+
   const EMPTY: SourceRule = { ...RULE, config: { ...RULE.config, targetIds: [] } }
 
   it('nothing chosen, and the hub says these are the own devices: whose they are, no warning, saved without them', async () => {
