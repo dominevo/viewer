@@ -166,6 +166,9 @@ public enum CalendarTint: String, Codable, Hashable, Sendable, CaseIterable {
 
 extension WidgetSizeClass {
   /// The lock screen and the watch: no container background, so a tinted background never reaches them.
+  /// A face with no room for rows: a circle or a corner.
+  public var isRound: Bool { self == .accessoryCircular || self == .accessoryCorner }
+
   public var isAccessory: Bool {
     switch self {
     case .accessoryCircular, .accessoryRectangular, .accessoryInline, .accessoryCorner: return true

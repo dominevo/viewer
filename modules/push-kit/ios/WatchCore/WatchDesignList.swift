@@ -58,5 +58,5 @@ public enum WatchDesignList {
   }
 
   /// The round families draw their content centred in the canvas; the wide ones start at the leading edge.
-  public static func centred(_ family: WidgetSizeClass) -> Bool { family == .accessoryCircular || family == .accessoryCorner }
+  public static func centred(_ family: WidgetSizeClass) -> Bool { family.isRound }
 }

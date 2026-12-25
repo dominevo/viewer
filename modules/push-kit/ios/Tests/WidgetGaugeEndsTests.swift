@@ -1,0 +1,125 @@
+import XCTest
+
+@testable import PushKitCore
+
+/// The ends of a gauge taken from devices (planning#1617), from the document to what is drawn: the value and its ends as three
+/// paths of ONE device (a weather station), or an end on another device.
+final class WidgetGaugeEndsTests: XCTestCase {
+  private let station = WidgetValue(
+    value: .number(12.5), quantity: "temperature", display: WidgetValueDisplay(unit: "°C", precision: 1))
+
+  private func celsius(_ number: Double) -> WidgetValue {
+    WidgetValue(value: .number(number), quantity: "temperature", display: WidgetValueDisplay(unit: "°C", precision: 0))
+  }
+
+  private func design(maxDevice: Int = 7, zones: Bool = false, unit: String? = nil, tree: String, family: String = "accessoryCircular") throws -> WidgetDesign {
+    let format = unit.map { #""format":{"unit":"\#($0)"},"# } ?? ""
+    let cuts = zones ? #","zones":[{"kind":"source","key":"z0"}]"# : ""
+    let extra = zones ? #",{"key":"z0","kind":"device","deviceId":7,"cap":"weather-station","path":"dewPoint"}"# : ""
+    let json = """
+      {"version":2,"place":"watch","id":"g","name":"Garden","families":["\(family)"],"tap":"open-app","sources":[
+        {"key":"main","kind":"device","deviceId":7,"cap":"weather-station","path":"temperature",\(format)
+         "range":{"min":{"kind":"source","key":"min"},"max":{"kind":"source","key":"max"}\(cuts)}},
+        {"key":"min","kind":"device","deviceId":7,"cap":"weather-station","path":"temperatureMin"},
+        {"key":"max","kind":"device","deviceId":\(maxDevice),"cap":"weather-station","path":"temperatureMax"}\(extra)],
+       "sizes":{"\(family)":\(tree)}}
+      """
+    return try JSONDecoder.widget().decode(WidgetDesign.self, from: Data(json.utf8))
+  }
+
+  private let ring = #"{"kind":"gauge","bind":"main","style":"ring","size":"l","center":{"kind":"text","bind":"main.number","size":"s"}}"#
+
+  private func gauge(_ design: WidgetDesign, _ values: [String: WidgetValue], family: WidgetSizeClass = .accessoryCircular) -> (Double?, DrawGaugeLook)? {
+    let draw = WidgetInterpreter(design: design, data: WidgetData(values: values), locale: Locale(identifier: "en_US"), languages: ["en"]).draw(family)
+    guard case .gauge(let fraction, let look, _, _, _) = draw else { return nil }
+    return (fraction, look)
+  }
+
+  private func texts(_ values: [String: WidgetValue], binds: [String], unit: String? = nil) throws -> [String] {
+    let children = binds.map { #"{"kind":"text","bind":"\#($0)","size":"s"}"# }.joined(separator: ",")
+    let design = try design(unit: unit, tree: #"{"kind":"column","children":[\#(children)]}"#)
+    let draw = WidgetInterpreter(design: design, data: WidgetData(values: values), locale: Locale(identifier: "en_US"), languages: ["en"]).draw(.accessoryCircular)
+    guard case .stack(_, _, _, _, let drawn) = draw else { return [] }
+    return drawn.compactMap { if case .text(let text, _, _, _, _, _) = $0 { return text } else { return nil } }
+  }
+
+  /// Every source is asked, the ends too, each at its own path; the answers land on the source they were asked for.
+  func testTheValueAndItsEndsAreAllAskedForAndRead() async throws {
+    let asked = Asked(answers: ["temperature": station, "temperatureMin": celsius(5), "temperatureMax": celsius(20)])
+    for device in [7, 9] {
+      let design = try design(maxDevice: device, tree: ring)
+      let data = await WidgetData.read(design, values: asked)
+      let (fraction, look) = try XCTUnwrap(gauge(design, data.values))
+      XCTAssertEqual(fraction ?? -1, 0.5, accuracy: 0.0001)
+      XCTAssertEqual([look.low, look.high], ["5", "20"])
+      let seen = await asked.last
+      XCTAssertEqual(seen, ["7 temperature", "7 temperatureMin", "\(device) temperatureMax"])
+    }
+  }
+
+  func testTheEndsAreShownInTheUnitOfTheValue() throws {
+    let (fraction, look) = try XCTUnwrap(gauge(design(unit: "°F", tree: ring), ["main": station, "min": celsius(5), "max": celsius(20)]))
+    XCTAssertEqual(fraction ?? -1, 0.5, accuracy: 0.0001)
+    XCTAssertEqual([look.low, look.high], ["41", "68"])
+  }
+
+  func testAnEndWithNoAnswerIsAnEmptyLabelAndNoFill() throws {
+    let values = ["main": station, "min": celsius(5), "max": WidgetValue.missing()]
+    let (fraction, look) = try XCTUnwrap(gauge(design(tree: ring), values))
+    XCTAssertNil(fraction)
+    XCTAssertEqual(look.low, "5")
+    XCTAssertNil(look.high)
+    XCTAssertEqual(try texts(values, binds: ["main.min", "main.max", "main.maxText", "main.range", "main.number"]), ["5", "", "", "", "12.5"])
+  }
+
+  func testAZoneOfADeviceSplitsTheRangeAndOneWithNoAnswerDoesNot() throws {
+    let bar = #"{"kind":"gauge","bind":"main","style":"zones","size":"s"}"#
+    let all = ["main": station, "min": celsius(5), "max": celsius(20), "z0": celsius(8)]
+    let family = WidgetSizeClass.accessoryRectangular
+    let split = try XCTUnwrap(gauge(design(zones: true, tree: bar, family: "accessoryRectangular"), all, family: family)).1
+    XCTAssertEqual(split.zones.map(\.to), [0.2, 1])
+    let blind = try XCTUnwrap(gauge(design(zones: true, tree: bar, family: "accessoryRectangular"), all.merging(["z0": .missing()]) { $1 }, family: family)).1
+    XCTAssertEqual(blind.zones, [])
+  }
+
+  func testTheEndsWithAndWithoutTheirUnit() throws {
+    let values = ["main": station, "min": celsius(5), "max": celsius(20)]
+    XCTAssertEqual(
+      try texts(values, binds: ["main.min", "main.minText", "main.range", "main.rangeText", "main.number", "main.text"]),
+      ["5", "5°C", "5 – 20", "5 – 20°C", "12.5", "12.5°C"])
+  }
+
+  func testAStateHasNoNumberSoItsWordIsShown() throws {
+    XCTAssertEqual(try texts(["main": WidgetValue(value: .text("open"))], binds: ["main.number"]), ["Open"])
+  }
+
+  func testOnlyARingAloneOnARoundFaceFillsIt() throws {
+    let values = ["main": station, "min": celsius(5), "max": celsius(20)]
+    XCTAssertTrue(try XCTUnwrap(gauge(design(tree: ring), values)).1.fills)
+    XCTAssertFalse(try XCTUnwrap(gauge(design(tree: ring, family: "accessoryRectangular"), values, family: .accessoryRectangular)).1.fills)
+  }
+
+  func testInksStayApartInOneHue() {
+    XCTAssertGreaterThan(DrawInk.foreground.level, DrawInk.muted.level)
+    XCTAssertGreaterThan(DrawInk.muted.level, DrawInk.subtle.level)
+    XCTAssertGreaterThan(DrawInk.subtle.level, DrawInk.trackLevel)
+    XCTAssertLessThan(DrawInk.role(.primary).levelUnderContent, DrawInk.muted.level)
+    XCTAssertEqual((0..<3).map { DrawInk.zoneLevel($0, of: 3) }, [0.35, 0.625, 0.9])
+    XCTAssertTrue(DrawInk.role(.info).isAccent(weight: .regular))
+    XCTAssertTrue(DrawInk.foreground.isAccent(weight: .semibold))
+    XCTAssertFalse(DrawInk.foreground.isAccent(weight: .regular))
+    XCTAssertFalse(DrawInk.muted.isAccent(weight: .semibold))
+  }
+}
+
+private actor Asked: WidgetValueSource {
+  private let answers: [String: WidgetValue]
+  private(set) var last: [String] = []
+
+  init(answers: [String: WidgetValue]) { self.answers = answers }
+
+  func values(for sources: [WidgetSource]) async -> [WidgetValue] {
+    last = sources.map { "\($0.deviceId ?? 0) \($0.path ?? "")" }
+    return sources.map { answers[$0.path ?? ""] ?? .missing() }
+  }
+}

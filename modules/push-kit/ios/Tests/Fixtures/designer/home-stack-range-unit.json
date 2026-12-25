@@ -1,0 +1,179 @@
+{
+  "version": 2,
+  "id": "w1",
+  "name": "Temperature",
+  "place": "home",
+  "families": [
+    "small",
+    "medium"
+  ],
+  "sources": [
+    {
+      "key": "main",
+      "kind": "device",
+      "deviceId": 7,
+      "cap": "weather-station",
+      "path": "temperature",
+      "range": {
+        "min": {
+          "kind": "source",
+          "key": "min"
+        },
+        "max": {
+          "kind": "source",
+          "key": "max"
+        }
+      }
+    },
+    {
+      "key": "min",
+      "kind": "device",
+      "deviceId": 7,
+      "cap": "weather-station",
+      "path": "temperatureMin"
+    },
+    {
+      "key": "max",
+      "kind": "device",
+      "deviceId": 7,
+      "cap": "weather-station",
+      "path": "temperatureMax"
+    }
+  ],
+  "sizes": {
+    "small": {
+      "kind": "column",
+      "children": [
+        {
+          "kind": "text",
+          "bind": "design.name",
+          "size": "s",
+          "ink": "muted"
+        },
+        {
+          "kind": "spacer"
+        },
+        {
+          "kind": "row",
+          "children": [
+            {
+              "kind": "icon",
+              "key": "arrow-down-to-line",
+              "size": "xs",
+              "ink": "muted"
+            },
+            {
+              "kind": "text",
+              "bind": "main.minText",
+              "size": "m",
+              "ink": "muted"
+            }
+          ],
+          "space": "xs",
+          "align": "center",
+          "showIf": "main.hasMin"
+        },
+        {
+          "kind": "value",
+          "bind": "main",
+          "size": "xxl",
+          "weight": "semibold"
+        },
+        {
+          "kind": "row",
+          "children": [
+            {
+              "kind": "icon",
+              "key": "arrow-up-to-line",
+              "size": "xs",
+              "ink": "muted"
+            },
+            {
+              "kind": "text",
+              "bind": "main.maxText",
+              "size": "m",
+              "ink": "muted"
+            }
+          ],
+          "space": "xs",
+          "align": "center",
+          "showIf": "main.hasMax"
+        }
+      ],
+      "pad": "m",
+      "space": "xs"
+    },
+    "medium": {
+      "kind": "row",
+      "children": [
+        {
+          "kind": "icon",
+          "bind": "design.icon",
+          "size": "xl",
+          "ink": "accent"
+        },
+        {
+          "kind": "column",
+          "children": [
+            {
+              "kind": "text",
+              "bind": "design.name",
+              "size": "s",
+              "ink": "muted"
+            },
+            {
+              "kind": "row",
+              "children": [
+                {
+                  "kind": "icon",
+                  "key": "arrow-down-to-line",
+                  "size": "xs",
+                  "ink": "muted"
+                },
+                {
+                  "kind": "text",
+                  "bind": "main.minText",
+                  "size": "m",
+                  "ink": "muted"
+                }
+              ],
+              "space": "xs",
+              "align": "center",
+              "showIf": "main.hasMin"
+            },
+            {
+              "kind": "value",
+              "bind": "main",
+              "size": "xxl",
+              "weight": "semibold"
+            },
+            {
+              "kind": "row",
+              "children": [
+                {
+                  "kind": "icon",
+                  "key": "arrow-up-to-line",
+                  "size": "xs",
+                  "ink": "muted"
+                },
+                {
+                  "kind": "text",
+                  "bind": "main.maxText",
+                  "size": "m",
+                  "ink": "muted"
+                }
+              ],
+              "space": "xs",
+              "align": "center",
+              "showIf": "main.hasMax"
+            }
+          ]
+        }
+      ],
+      "pad": "m",
+      "space": "m",
+      "align": "center"
+    }
+  },
+  "tap": "open-device"
+}

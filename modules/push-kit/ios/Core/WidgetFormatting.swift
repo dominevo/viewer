@@ -110,7 +110,8 @@ public enum WidgetFormatter {
 
   /// The number with `precision` fraction digits (the locale's separator), or as many as it needs up to one when no
   /// precision is asked. A negative precision counts as none.
-  public static func number(_ value: Double, precision: Int?, locale: Locale = .current) -> String {
+  /// `trimmed` drops the zeros that say nothing (a gauge end is "5", not "5.0").
+  public static func number(_ value: Double, precision: Int?, trimmed: Bool = false, locale: Locale = .current) -> String {
     guard value.isFinite else { return dash }
     let formatter = NumberFormatter()
     formatter.locale = locale
@@ -120,7 +121,7 @@ public enum WidgetFormatter {
     formatter.roundingMode = .halfUp
     if let precision {
       let digits = Swift.max(0, Swift.min(precision, 6))
-      formatter.minimumFractionDigits = digits
+      formatter.minimumFractionDigits = trimmed ? 0 : digits
       formatter.maximumFractionDigits = digits
     } else {
       formatter.minimumFractionDigits = 0
@@ -165,6 +166,12 @@ public enum WidgetFormatter {
   public static func bareNumber(_ base: Double, like value: WidgetValue, format: WidgetFormat, locale: Locale = .current) -> String {
     let shown = unit(value, format: format).flatMap { WidgetUnits.convert(base, quantity: value.quantity, to: $0) } ?? base
     return number(shown, precision: format.precision ?? value.display?.precision, locale: locale)
+  }
+
+  /// A gauge end (base unit in) in the unit the value is shown in, without the zeros the value keeps.
+  public static func end(_ base: Double, like value: WidgetValue, format: WidgetFormat, locale: Locale = .current) -> String {
+    let shown = unit(value, format: format).flatMap { WidgetUnits.convert(base, quantity: value.quantity, to: $0) } ?? base
+    return number(shown, precision: format.precision ?? value.display?.precision, trimmed: true, locale: locale)
   }
 
   /// A change of the value over a window, signed (`+0.8 °C`, `-1.5 °C`, `0 °C`): a difference converts by the unit's scale

@@ -99,6 +99,30 @@ final class WidgetValueWireTests: XCTestCase {
     XCTAssertEqual(WidgetGauge.fraction(source: gauge.sources[0], values: data.values), 0.512)
   }
 
+  /// The designs the app's designer writes (planning#1617): the hub is asked for the value and for both ends, each by its own
+  /// device and path, and the answers draw the ring and its labels.
+  func testTheDesignersGaugeAsksTheHubForItsDeviceEnds() async throws {
+    let answer = #"{"value":12.5,"quantity":"temperature","display":{"unit":"°C","precision":1}}"#
+    let low = #"{"value":5,"quantity":"temperature","display":{"unit":"°C","precision":0}}"#
+    let high = #"{"value":20,"quantity":"temperature","display":{"unit":"°C","precision":0}}"#
+    let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/designer")
+    let station = ["7 weather-station temperature", "7 weather-station temperatureMin"]
+    for (name, end) in [("watch-ring", "7 weather-station temperatureMax"), ("watch-ring-two-devices", "9 numeric-sensor value")] {
+      let design = try JSONDecoder.widget().decode(WidgetDesign.self, from: Data(contentsOf: fixtures.appendingPathComponent("\(name).json")))
+      let hub = ScriptedHub(HTTPResponse(status: 200, body: body([answer, low, high].joined(separator: ","))))
+      let data = await WidgetData.read(design, values: HubWidgetValueSource(credentials: credentials, http: hub))
+      let sent = try XCTUnwrap(hub.requests.first?.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems?.first?.value })
+      let input = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(sent.utf8)) as? [String: [String: [[String: Any]]]])
+      let asked = (input["json"]?["items"] ?? []).map { "\($0["deviceId"] ?? "") \($0["cap"] ?? "") \($0["path"] ?? "")" }
+      XCTAssertEqual(hub.requests.count, 1)
+      XCTAssertEqual(asked, station + [end], name)
+      let draw = WidgetInterpreter(design: design, data: data, locale: Locale(identifier: "en_US"), languages: ["en"]).draw(.accessoryCircular)
+      guard case .gauge(let fraction, let look, _, _, _) = draw else { return XCTFail("\(name) draws no gauge") }
+      XCTAssertEqual(fraction ?? -1, 0.5, accuracy: 0.0001)
+      XCTAssertEqual([look.low, look.high], ["5", "20"])
+    }
+  }
+
   func testNoCredentialNoAnswerAndAnExpiredCredentialAreMissingNeverZero() async {
     let expired = ApiCredentials(endpoint: credentials.endpoint, token: "tok", expiresAt: Date(timeIntervalSince1970: 1))
     let offline = ScriptedHub(nil)
