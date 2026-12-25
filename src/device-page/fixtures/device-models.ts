@@ -55,7 +55,7 @@ export function modelOf(deviceId: number, type: string, name: string, look: read
   }
 }
 
-const row = (id: HeroRow['id'], icon: HeroRow['icon'], controls: readonly HeroControl[], part: Partial<HeroRow> = {}): HeroRow => ({ id, icon, status: null, controls: [...controls], ...part })
+export const row = (id: HeroRow['id'], icon: HeroRow['icon'], controls: readonly HeroControl[], part: Partial<HeroRow> = {}): HeroRow => ({ id, icon, status: null, controls: [...controls], ...part })
 
 const switchPower = (on: boolean | null): HeroModel['ownPower'] => ({ source: 'switch', on, assumed: false, turnOn: act('own-power.on', ON, 'power', 'switch', 'setOn'), turnOff: act('own-power.off', OFF, 'power', 'switch', 'setOff') })
 

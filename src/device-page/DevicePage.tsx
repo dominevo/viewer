@@ -17,7 +17,7 @@ import { useHasFeature } from '../data/use-me.js'
 import { peekDeviceCardConfirm, subscribeDeviceCardSession, takeDeviceCardConfirm } from '../device-embed/device-card-session.js'
 import { heroLocale, heroText } from '../hero/hero-view.js'
 import { useCanActuate } from '../hooks/use-user-scope.js'
-import { Gamepad2, Package, Plug, SlidersHorizontal } from '../lib/icons.js'
+import { Gamepad2, History, Package, Plug, SlidersHorizontal } from '../lib/icons.js'
 import { POWER_STATE_KEYS } from '../power-source/use-power-source-control.js'
 import { remoteRoute } from '../remote/remote-route.js'
 import { agoLabel } from '../personal-device/status.js'
@@ -33,7 +33,7 @@ import { PageScroll } from './PageScroll.js'
 import { usePageCommands, type PageCommands } from './use-page-commands.js'
 
 /** The pages a device page opens in its own place. */
-export type DeviceSubpage = 'power' | 'consumables'
+export type DeviceSubpage = 'history' | 'power' | 'consumables'
 
 export interface DevicePageProps {
   readonly deviceId: number
@@ -86,6 +86,7 @@ export function DevicePage({ deviceId, deviceName, model, active, onOpen, onOwnC
   const attention = model.consumables?.attention ?? 0
   const links: readonly (RowProps & { readonly key: string })[] = [
     ...(mayRemote ? [{ key: 'remote', label: t('v2.hero.remote'), icon: Gamepad2, onPress: () => router.push(remoteRoute(deviceId, deviceName)) }] : []),
+    { key: 'history', label: t('v2.devicePage.history.open'), icon: History, onPress: () => onOpen('history') },
     ...(supply === null ? [] : [{ key: 'power', label: t('v2.powerSource.title'), icon: Plug, value: t(POWER_STATE_KEYS[supply.on === null ? 'unknown' : supply.on ? 'on' : 'off']), onPress: () => onOpen('power') }]),
     ...(model.consumables === null || model.consumables.items.length === 0
       ? []
@@ -117,13 +118,11 @@ export function DevicePage({ deviceId, deviceName, model, active, onOpen, onOwnC
           ))}
         </PageCard>
       )}
-      {links.length === 0 ? null : (
-        <Section sunken testID="device-page-links">
-          {links.map(({ key, ...row }, index) => (
-            <Row key={key} {...row} last={index === links.length - 1} testID={`device-page-open-${key}`} />
-          ))}
-        </Section>
-      )}
+      <Section sunken testID="device-page-links">
+        {links.map(({ key, ...row }, index) => (
+          <Row key={key} {...row} last={index === links.length - 1} testID={`device-page-open-${key}`} />
+        ))}
+      </Section>
     </PageScroll>
   )
 }

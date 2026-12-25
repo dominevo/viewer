@@ -5,7 +5,11 @@ import type { HeroModel } from '@dominevo/types'
 
 import type { PowerSourceStatus } from '../../data/power-source.js'
 import { powerSourceKey } from '../../data/use-power-source.js'
+import { DEVICE_PAST_ROOT } from '../history/past-keys.js'
+import { parseOperations } from '../history/operation-parse.js'
+import { parseRuns } from '../history/run-model.js'
 import type { ConsumableDetail } from '../use-consumables.js'
+import { samplePast, sampleRuns } from './past-operations.js'
 
 const DAY = 86_400_000
 
@@ -27,4 +31,7 @@ export function seedDevicePage(client: QueryClient, model: HeroModel, now: numbe
     const known = details(now)
     client.setQueryData(['v2', 'cap-status', 'consumables', id], model.consumables.items.flatMap((item) => known[item.key] ?? []))
   }
+  client.setQueryData([...DEVICE_PAST_ROOT, 'operations', id], { pages: [parseOperations(samplePast(now))], pageParams: [null] })
+  client.setQueryData([...DEVICE_PAST_ROOT, 'runs', id], { pages: [parseRuns(sampleRuns(now))], pageParams: [null] })
+  client.setQueryData([...DEVICE_PAST_ROOT, 'names'], { actions: new Map([['a-1', 'Evening off']]), blocks: new Map(), addons: new Map() })
 }

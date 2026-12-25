@@ -6166,6 +6166,69 @@
           "empty": "Empty",
           "full": "Full"
         }
+      },
+      "history": {
+        "open": "History and operations",
+        "title": "History",
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "on": "On",
+        "off": "Off",
+        "everyone": "Everyone",
+        "more": "Show more",
+        "moreFailed": "The next ones could not be loaded. Try again.",
+        "empty": "Nothing has happened yet",
+        "unreadable": "The operations could not be read",
+        "command": "Command",
+        "by": {
+          "automation": "Automation",
+          "addon": "Add-on",
+          "device": "By the device",
+          "schedule": "Schedule",
+          "composition": "A composed device",
+          "node": "Another node",
+          "unknown": "Not known who",
+          "slot": "User {{slot}}"
+        },
+        "method": {
+          "pin": "PIN",
+          "rfid": "Card",
+          "fingerprint": "Fingerprint",
+          "fingerVein": "Finger vein",
+          "face": "Face",
+          "biometric": "Biometric",
+          "manual": "Manual",
+          "remote": "Remote",
+          "auto": "Automatic",
+          "schedule": "Scheduled",
+          "unknown": "Unknown method"
+        },
+        "outcome": {
+          "ok": "Done",
+          "failed": "Failed",
+          "device": "Reported by the device"
+        },
+        "detail": {
+          "command": "Command",
+          "outcome": "Outcome",
+          "reason": "Reason",
+          "when": "When",
+          "value": "Field",
+          "call": "Call",
+          "reference": "Reference"
+        }
+      },
+      "run": {
+        "title": "Cycles",
+        "empty": "No cycle yet",
+        "unreadable": "The cycles could not be read",
+        "completed": "Completed",
+        "aborted": "Stopped",
+        "error": "Error",
+        "unknown": "End not known",
+        "running": "Running",
+        "minutes": "{{minutes}} min",
+        "hours": "{{hours}} h {{minutes}} min"
       }
     }
   },

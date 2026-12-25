@@ -6166,6 +6166,69 @@
           "empty": "Vuoto",
           "full": "Pieno"
         }
+      },
+      "history": {
+        "open": "Storico e operazioni",
+        "title": "Storico",
+        "today": "Oggi",
+        "yesterday": "Ieri",
+        "on": "Acceso",
+        "off": "Spento",
+        "everyone": "Tutti",
+        "more": "Mostra altre",
+        "moreFailed": "Le successive non si sono potute caricare. Riprova.",
+        "empty": "Ancora nessuna operazione",
+        "unreadable": "Le operazioni non si sono potute leggere",
+        "command": "Comando",
+        "by": {
+          "automation": "Automazione",
+          "addon": "Componente",
+          "device": "Dal dispositivo",
+          "schedule": "Programma",
+          "composition": "Un dispositivo composto",
+          "node": "Un altro nodo",
+          "unknown": "Autore non noto",
+          "slot": "Utente {{slot}}"
+        },
+        "method": {
+          "pin": "PIN",
+          "rfid": "Tessera",
+          "fingerprint": "Impronta",
+          "fingerVein": "Vene del dito",
+          "face": "Volto",
+          "biometric": "Biometrico",
+          "manual": "Manuale",
+          "remote": "Da remoto",
+          "auto": "Automatico",
+          "schedule": "Programmato",
+          "unknown": "Metodo sconosciuto"
+        },
+        "outcome": {
+          "ok": "Eseguito",
+          "failed": "Non riuscito",
+          "device": "Riferito dal dispositivo"
+        },
+        "detail": {
+          "command": "Comando",
+          "outcome": "Esito",
+          "reason": "Motivo",
+          "when": "Quando",
+          "value": "Campo",
+          "call": "Chiamata",
+          "reference": "Riferimento"
+        }
+      },
+      "run": {
+        "title": "Cicli",
+        "empty": "Ancora nessun ciclo",
+        "unreadable": "I cicli non si sono potuti leggere",
+        "completed": "Completato",
+        "aborted": "Interrotto",
+        "error": "Errore",
+        "unknown": "Fine non nota",
+        "running": "In corso",
+        "minutes": "{{minutes}} min",
+        "hours": "{{hours}} h {{minutes}} min"
       }
     }
   },

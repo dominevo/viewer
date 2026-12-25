@@ -26,6 +26,7 @@ import { useIsAdmin } from '../data/use-me.js'
 import { DeviceCardEmbed } from '../device-embed/DeviceCardEmbed.js'
 import { noteDeviceEmbedTap, resetDeviceEmbedClock } from '../device-embed/device-embed-timing.js'
 import { ConsumablesPage } from '../device-page/ConsumablesPage.js'
+import { HistoryPage } from '../device-page/history/HistoryPage.js'
 import { DevicePage, type DeviceSubpage } from '../device-page/DevicePage.js'
 import { PagePlaceholder } from '../device-page/PagePlaceholder.js'
 import { PowerPage } from '../device-page/PowerPage.js'
@@ -53,6 +54,7 @@ export interface DeviceDetailBodyProps {
 }
 
 const SUBPAGE_TITLE_KEYS = {
+  history: 'v2.devicePage.history.title',
   power: 'v2.powerSource.title',
   consumables: 'v2.devicePage.consumables',
 } as const satisfies Record<DeviceSubpage, string>
@@ -85,7 +87,7 @@ export function DeviceDetailBody({
   // A page is open only while the model still has the part it draws.
   const model = detail.kind === 'native' ? detail.model : null
   const consumables = model?.consumables ?? null
-  const open = subpage === null || model === null || (subpage === 'power' ? model.powerSupply === null : consumables === null) ? null : subpage
+  const open = subpage === null || model === null || (subpage === 'power' && model.powerSupply === null) || (subpage === 'consumables' && consumables === null) ? null : subpage
   // The web document stays mounted while the next device is being asked for: the panel keeps it warm between devices.
   const [decided, setDecided] = useState<'web' | 'native' | null>(null)
   if (detail.kind !== 'pending' && decided !== detail.kind) setDecided(detail.kind)
@@ -128,6 +130,7 @@ export function DeviceDetailBody({
           {model !== null && open === null ? (
             <DevicePage key={deviceId} deviceId={deviceId} deviceName={name} model={model} active={active && tile === null} onOpen={(page) => setOpened({ deviceId, page })} onOwnChoice={onOwnChoice} />
           ) : null}
+          {model !== null && open === 'history' ? <HistoryPage key={deviceId} deviceId={deviceId} runs={model.rows.some((row) => row.id === 'cycle')} /> : null}
           {model !== null && open === 'power' ? <PowerPage key={deviceId} deviceId={deviceId} mayAct={!model.gated.includes('power-supply')} /> : null}
           {consumables !== null && open === 'consumables' ? <ConsumablesPage key={deviceId} deviceId={deviceId} consumables={consumables} /> : null}
         </View>
