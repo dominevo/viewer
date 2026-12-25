@@ -60,13 +60,16 @@ function summaryOf(end: DraftRangeEnd, suffix: string | undefined, describe: Sec
 /** The ends of a gauge and, for the zones variant, its thresholds: each a fixed number or a device value. */
 export function RangeSections({ draft, update, errors, mainOption, describe }: SectionProps): React.JSX.Element | null {
   const { t } = useTranslation()
-  const { colors } = useTheme()
   const [open, setOpen] = useState<OpenEnd>(null)
   if (draft.type !== 'gauge') return null
   const suffix = draft.unit ?? undefined
   const zones = draft.variant === 'zones'
   const setZone = (index: number, end: DraftRangeEnd): void => update({ zones: draft.zones.map((z, i) => (i === index ? end : z)) })
   const error = (key: 'rangeMin' | 'rangeMax' | 'zone0' | 'zone1'): string | undefined => (errors[key] === undefined ? undefined : t(`v2.widgets.errors.${errors[key]}`))
+  const errorOf = (key: Parameters<typeof error>[0]): { readonly error?: string } => {
+    const message = error(key)
+    return message === undefined ? {} : { error: message }
+  }
   const sheet = (): React.JSX.Element | null => {
     if (open === null) return null
     const isZone = typeof open === 'number'
@@ -93,11 +96,8 @@ export function RangeSections({ draft, update, errors, mainOption, describe }: S
   return (
     <>
       <Section title={t('v2.widgets.section.range')} testID="widget-section-range">
-        <Row label={t('v2.widgets.field.rangeMin')} {...summaryOf(draft.rangeMin, suffix, describe, t)} onPress={() => setOpen('min')} testID="widget-range-min" />
-        <Row label={t('v2.widgets.field.rangeMax')} {...summaryOf(draft.rangeMax, suffix, describe, t)} onPress={() => setOpen('max')} last testID="widget-range-max" />
-        {error('rangeMin') === undefined && error('rangeMax') === undefined ? null : (
-          <Text style={[styles.problem, { color: colors.danger }]}>{error('rangeMax') ?? error('rangeMin')}</Text>
-        )}
+        <Row label={t('v2.widgets.field.rangeMin')} {...summaryOf(draft.rangeMin, suffix, describe, t)} {...errorOf('rangeMin')} onPress={() => setOpen('min')} testID="widget-range-min" />
+        <Row label={t('v2.widgets.field.rangeMax')} {...summaryOf(draft.rangeMax, suffix, describe, t)} {...errorOf('rangeMax')} onPress={() => setOpen('max')} last testID="widget-range-max" />
       </Section>
       {zones ? (
         <Section title={t('v2.widgets.create.zone.title')} testID="widget-section-zones">
@@ -106,6 +106,7 @@ export function RangeSections({ draft, update, errors, mainOption, describe }: S
               key={index}
               label={t('v2.widgets.create.zone.threshold', { count: index + 1 })}
               {...summaryOf(end, suffix, describe, t)}
+              {...errorOf(index === 0 ? 'zone0' : 'zone1')}
               onPress={() => setOpen(index === 0 ? 0 : 1)}
               last={index === draft.zones.length - 1 && draft.zones.length >= MAX_ZONE_THRESHOLDS}
               testID={`widget-zone-${String(index)}`}
@@ -118,9 +119,6 @@ export function RangeSections({ draft, update, errors, mainOption, describe }: S
             {draft.zones.length > 1 ? (
               <Button kind="secondary" label={t('v2.widgets.create.zone.remove')} onPress={() => update({ zones: draft.zones.slice(0, -1) })} testID="widget-zone-remove" />
             ) : null}
-            {error('zone0') === undefined && error('zone1') === undefined ? null : (
-              <Text style={[styles.problem, { color: colors.danger }]}>{error('zone0') ?? error('zone1')}</Text>
-            )}
           </View>
         </Section>
       ) : null}
@@ -193,7 +191,6 @@ export function ScaleSection({ draft, update }: Pick<SectionProps, 'draft' | 'up
 }
 
 const styles = StyleSheet.create({
-  problem: { fontSize: TYPOGRAPHY.size.sm, paddingHorizontal: SPACING.lg, paddingBottom: SPACING.md },
   actions: { padding: SPACING.lg, gap: SPACING.md },
   stops: { padding: SPACING.lg, gap: SPACING.lg },
   stop: { fontSize: TYPOGRAPHY.size.sm },

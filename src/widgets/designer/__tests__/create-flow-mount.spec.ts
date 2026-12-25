@@ -7,7 +7,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import React from 'react'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { DeviceSearchItem, DeviceSearchRequires } from '@dominevo/types'
 
 import { ThemeProvider } from '../../../theme/theme-provider.js'
@@ -54,6 +54,8 @@ afterEach(() => {
 
 const mount = (initial: WidgetDraft, existing: boolean, onSave: (draft: WidgetDraft) => SaveResult = vi.fn(), onDelete: () => void = vi.fn(), onClose: () => void = vi.fn()) =>
   render(React.createElement(ThemeProvider, null, React.createElement(CreateFlow, { initial, existing, onSave, onDelete, onClose })))
+
+const typeName = (name: string): void => void fireEvent.change(screen.getByTestId('widget-name'), { target: { value: name } })
 
 /** Reaches the page that holds the gauge's ends. */
 const openRange = (): void => undefined
@@ -161,5 +163,25 @@ describe('CreateFlow gauge ends from a device', () => {
     openRange()
     expect(minRow()).toContain('Device #7')
     expect(minRow()).not.toContain('Weather station')
+  })
+})
+
+describe('CreateFlow errors', () => {
+  it('puts every problem of the ends and the zones under its own row, all at once', () => {
+    const broken: WidgetDraft = {
+      ...stationGauge(),
+      variant: 'zones',
+      rangeMin: { kind: 'fixed', text: 'abc' },
+      rangeMax: { kind: 'device', binding: null },
+      zones: [{ kind: 'fixed', text: '' }, { kind: 'fixed', text: 'x' }],
+    }
+    mount(broken, true)
+    typeName('')
+    fireEvent.click(screen.getByTestId('widget-save-bar-save'))
+    const under = (row: string): string | null => within(screen.getByTestId(row)).getByTestId(`${row}-error`).textContent
+    expect(under('widget-range-min')).toBe('Enter a number.')
+    expect(under('widget-range-max')).toBe('Pick a device value.')
+    expect(under('widget-zone-0')).toBe('Enter a number.')
+    expect(under('widget-zone-1')).toBe('Enter a number.')
   })
 })
