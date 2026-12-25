@@ -3,6 +3,8 @@
  * tappable, and the app asks it again before it opens anything (the page's word is not enough).
  */
 const MAX_URL_LENGTH = 2_048
+/** The longest name DNS can carry. The host is shown whole, so a longer one would push the answer buttons off the screen. */
+const MAX_HOST_LENGTH = 253
 /** What follows the host is cut here for reading: a long address must not push the answer buttons off the screen. */
 const MAX_SHOWN_REST = 120
 
@@ -12,7 +14,7 @@ export function openableLink(raw: unknown): string | null {
   try {
     const url = new URL(raw)
     if (url.protocol !== 'https:' && url.protocol !== 'http:') return null
-    if (url.username !== '' || url.password !== '' || url.hostname === '') return null
+    if (url.username !== '' || url.password !== '' || url.hostname === '' || url.hostname.length > MAX_HOST_LENGTH) return null
     return url.href
   } catch {
     return null

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PDF_LIMITS } from '../../../../shared/pdf/pdf-limits.js'
 import type { PdfHostMessage } from '../../../../shared/pdf/pdf-messages.js'
+import { emitAppState, setTestAppState } from '../../../testing/app-state-control.js'
 import { handOver } from '../pdf-handover.js'
 import { isPdfPageAddress, PDF_FRAME_SANDBOX } from '../pdf-page-security.js'
 import { pdfByteLimit, readPdf } from '../pdf-source.js'
@@ -34,6 +35,7 @@ function slowBody(parts: number, size: number): { readonly body: ReadableStream<
 }
 
 afterEach(() => {
+  setTestAppState('active')
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
@@ -104,6 +106,22 @@ describe('reading the file', () => {
     await slow
     expect(done).toHaveBeenCalledWith({ kind: 'refused', status: null, reason: null })
     expect(stall.mock.calls[0]?.[1].signal.aborted).toBe(true)
+  })
+
+  it('does not count the time the app was away as a silence of the hub', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('fetch', vi.fn().mockReturnValue(new Promise(() => undefined)))
+    const done = vi.fn()
+    const reading = read().then(done)
+    await vi.advanceTimersByTimeAsync(PDF_LIMITS.downloadIdleMs - 1)
+    emitAppState('background')
+    await vi.advanceTimersByTimeAsync(PDF_LIMITS.downloadIdleMs * 3)
+    emitAppState('active')
+    await vi.advanceTimersByTimeAsync(PDF_LIMITS.downloadIdleMs - 1)
+    expect(done).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    await reading
+    expect(done).toHaveBeenCalledWith({ kind: 'refused', status: null, reason: null })
   })
 
   it('lets a caller lower the limit, never raise it', () => {

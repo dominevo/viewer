@@ -30,6 +30,7 @@ vi.mock('expo/fetch', () => ({ fetch: net.fetch }))
 import { PDF_LIMITS } from '../../../../shared/pdf/pdf-limits.js'
 import { log } from '../../../lib/logger.js'
 import i18n from '../../../app/i18n.js'
+import { emitAppState, setTestAppState } from '../../../testing/app-state-control.js'
 import { mountScreen } from '../../../testing/mount.js'
 import { PdfView, type PdfViewProps } from '../PdfView.js'
 
@@ -48,6 +49,7 @@ beforeEach(async () => {
 })
 afterEach(() => {
   cleanup()
+  setTestAppState('active')
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
@@ -178,6 +180,23 @@ describe('PdfView', () => {
     fireEvent.click(screen.getByText('Retry'))
     expect(screen.getByText('Opening the PDF…')).toBeTruthy()
     act(() => vi.advanceTimersByTime(PDF_LIMITS.helloMs))
+    expect(screen.getByText('The PDF did not open')).toBeTruthy()
+  })
+
+  it.each([
+    ['its first word', PDF_LIMITS.helloMs, (): void => undefined],
+    ['its next word with the file', PDF_LIMITS.silenceMs, (): void => say({ t: 'hello' })],
+  ])('does not count the time the app was away against %s', (_what, limit, before) => {
+    vi.useFakeTimers()
+    show()
+    before()
+    act(() => vi.advanceTimersByTime(limit - 1))
+    act(() => emitAppState('background'))
+    act(() => vi.advanceTimersByTime(limit * 3))
+    act(() => emitAppState('active'))
+    act(() => vi.advanceTimersByTime(limit - 1))
+    expect(screen.getByText('Opening the PDF…')).toBeTruthy()
+    act(() => vi.advanceTimersByTime(1))
     expect(screen.getByText('The PDF did not open')).toBeTruthy()
   })
 

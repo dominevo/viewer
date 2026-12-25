@@ -10,6 +10,12 @@ describe('links in a PDF', () => {
     expect(openableLink('HTTP://Example.com')).toBe('http://example.com/')
   })
 
+  it('refuses a host longer than a name can be: it is shown whole, and would push the answer off the screen', () => {
+    const host = (length: number): string => `${'a.'.repeat(length)}`.slice(0, length - 1) + 'b'
+    expect(openableLink(`https://${host(253)}/`)).toBe(`https://${host(253)}/`)
+    expect(openableLink(`https://${host(254)}/`)).toBeNull()
+  })
+
   it.each([
     'javascript:alert(1)', 'file:///etc/passwd', 'data:text/html,x', 'tel:123', 'mailto:a@example.com', 'app.dominevo.viewer://x', 'intent://x#Intent;end',
     ' https://example.com', '//example.com', 'example.com', '', 'https://', 'https://user:pw@example.com/', 'https://bank.example@evil.example/',

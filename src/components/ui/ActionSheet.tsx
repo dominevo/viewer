@@ -10,7 +10,7 @@
  * Presentational: the caller closes the sheet in `onPress` or leaves it to `onClose`.
  */
 import React, { useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native'
+import { Dimensions, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { hapticTap } from '../../lib/haptics.js'
@@ -57,9 +57,9 @@ function useRowsPeek(actions: readonly ActionSheetAction[]): RowsPeek {
   const [heights, setHeights] = useState<Readonly<Record<string, number>>>({})
   const [room, setRoom] = useState<MeasuredRoom | null>(null)
   // Another window or list leaves another room: the cap comes off, and the view is measured again.
-  const measuredFor = `${windowHeight}:${actions.length}`
+  const roomKey = (height: number): string => `${height}:${actions.length}`
   const rowHeights = actions.flatMap(({ id }) => heights[id] ?? [])
-  const maxHeight = room?.for === measuredFor && rowHeights.length === actions.length ? peekHeight(rowHeights, room.height) : undefined
+  const maxHeight = room?.for === roomKey(windowHeight) && rowHeights.length === actions.length ? peekHeight(rowHeights, room.height) : undefined
   return {
     maxHeight,
     onRowLayout: (id, { nativeEvent }) => {
@@ -68,8 +68,9 @@ function useRowsPeek(actions: readonly ActionSheetAction[]): RowsPeek {
     },
     onRowsLayout: ({ nativeEvent }) => {
       const { height } = nativeEvent.layout
-      // A capped view reports its cap, which is not the room it has.
-      if (maxHeight === undefined || height > maxHeight + 1) setRoom({ for: measuredFor, height })
+      // A capped view reports its cap, which is not the room it has. A resize can report the new room before this is
+      // drawn for the new window, and only once, so the window is read here and not taken from the last render.
+      if (maxHeight === undefined || Math.abs(height - maxHeight) > 1) setRoom({ for: roomKey(Dimensions.get('window').height), height })
     },
   }
 }

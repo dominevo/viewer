@@ -4,6 +4,7 @@
  */
 import { fetch } from 'expo/fetch'
 import { PDF_LIMITS } from '../../../shared/pdf/pdf-limits.js'
+import { foregroundTimeout } from '../../lib/foreground-timeout.js'
 
 /** Where the file is: an address (absolute, or a path on the connected hub), or its bytes. */
 export type PdfSource = { readonly url: string } | { readonly bytes: Uint8Array }
@@ -35,11 +36,11 @@ function declaredSize(headers: Headers): number | null {
   return Number.isSafeInteger(size) && size >= 0 ? size : null
 }
 
-/** `work`, or an error when it takes longer than a live connection does. */
+/** `work`, or an error when it takes longer than a live connection does. The time the app is away does not count. */
 async function beforeStall<T>(work: Promise<T>, onStall: () => void): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined
+  let stopClock = (): void => undefined
   const stall = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
+    stopClock = foregroundTimeout(() => {
       onStall()
       reject(new Error('the download stalled'))
     }, PDF_LIMITS.downloadIdleMs)
@@ -47,7 +48,7 @@ async function beforeStall<T>(work: Promise<T>, onStall: () => void): Promise<T>
   try {
     return await Promise.race([work, stall])
   } finally {
-    clearTimeout(timer)
+    stopClock()
   }
 }
 

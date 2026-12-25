@@ -102,6 +102,17 @@ describe('the hint of more rows', () => {
     deliverLayoutTo(scroller(), { width: 300, height: 300 })
     expect(scroller().style.maxHeight).toBe('270px')
   })
+
+  it('keeps the room it is told about before it is drawn for the new window: nobody says it twice', () => {
+    setTestViewport({ width: 390, height: 844 })
+    mountSheet(rows(11))
+    layOut(11, 500)
+    act(() => {
+      setTestViewport({ width: 390, height: 600 })
+      deliverLayoutTo(scroller(), { width: 300, height: 300 })
+    })
+    expect(scroller().style.maxHeight).toBe('270px')
+  })
 })
 
 describe('the row menu of a list on a phone', () => {

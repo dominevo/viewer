@@ -16,6 +16,7 @@ import { PDF_LIMITS } from '../../../shared/pdf/pdf-limits.js'
 import { linkForPerson, openableLink } from '../../../shared/pdf/pdf-links.js'
 import { parsePageMessage, type PdfPageColors, type PdfPageTexts } from '../../../shared/pdf/pdf-messages.js'
 import { ZoomIn, ZoomOut } from '../../lib/icons.js'
+import { foregroundTimeout } from '../../lib/foreground-timeout.js'
 import { log } from '../../lib/logger.js'
 import { useAuthHeaders, useHubUrl } from '../../plugins/kit-hub-url.js'
 import { useTheme } from '../../theme/theme-provider.js'
@@ -66,7 +67,7 @@ export function PdfView({ source, maxBytes, webLinks = false, onRetry, failureAc
   const pageReady = useRef(false)
   const handover = useRef<PdfHandover | null>(null)
   /** The page's next word is due before this ends: its first one, then those while it opens the file. */
-  const silence = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const silence = useRef<(() => void) | null>(null)
   const reading = useRef<AbortController | null>(null)
   const asking = useRef(false)
 
@@ -93,7 +94,7 @@ export function PdfView({ source, maxBytes, webLinks = false, onRetry, failureAc
   look.current = { colors: pageColors, texts }
 
   const hush = useCallback(() => {
-    if (silence.current !== null) clearTimeout(silence.current)
+    silence.current?.()
     silence.current = null
   }, [])
 
@@ -117,11 +118,11 @@ export function PdfView({ source, maxBytes, webLinks = false, onRetry, failureAc
     [release],
   )
 
-  /** The page has this long to say the next thing. */
+  /** The page has this long to say the next thing, not counting the time the app is away. */
   const expectWord = useCallback(
     (ms: number) => {
       hush()
-      silence.current = setTimeout(() => fail({ why: 'failed' }), ms)
+      silence.current = foregroundTimeout(() => fail({ why: 'failed' }), ms)
     },
     [hush, fail],
   )

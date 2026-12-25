@@ -9,9 +9,10 @@
  * handlers on a controlled clock.
  */
 import React from 'react'
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, createEvent, fireEvent, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StubGesture } from '../../../../../testing/native-stubs/gesture-handler.js'
+import { setTestPlatform } from '../../../../../testing/platform-control.js'
 import { ThemeProvider } from '../../../../../theme/theme-provider.js'
 import { ZoomableImage } from '../ZoomableImage.js'
 
@@ -121,6 +122,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  setTestPlatform('ios')
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   vi.useRealTimers()
@@ -167,5 +169,15 @@ describe('gallery ZoomableImage double tap', () => {
     up(5_350)
     doubleTap(5_350)
     expect(scaleNow()).toBe(zoomed)
+  })
+})
+
+describe('a mouse drag on the web', () => {
+  it('is left to the pan: the browser does not drag the picture away as a file', () => {
+    setTestPlatform('web')
+    mount()
+    const drag = createEvent.dragStart(view.getByTestId('picture'))
+    fireEvent(view.getByTestId('picture'), drag)
+    expect(drag.defaultPrevented).toBe(true)
   })
 })

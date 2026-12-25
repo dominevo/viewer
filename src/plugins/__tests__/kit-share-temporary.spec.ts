@@ -225,6 +225,30 @@ describe('on a phone', () => {
     expect(ctl.files.size).toBe(0)
   })
 
+  it('Android: a panel that never opened leaves no copy waiting', async () => {
+    ctl.os = 'android'
+    ctl.panel = async () => Promise.reject(new Error('no activity'))
+    expect(await shareTemporaryCopy(TARGET)).toBe('failed')
+    expect(ctl.files.size).toBe(0)
+  })
+
+  it('Android: the copy stays for as long as the panel is open, and its minute starts at the answer', async () => {
+    vi.useFakeTimers()
+    ctl.os = 'android'
+    let close = (): void => undefined
+    ctl.panel = () => new Promise<void>((resolve) => (close = resolve))
+    const running = shareTemporaryCopy(TARGET)
+    await vi.advanceTimersByTimeAsync(600_000)
+    await sweepTemporaryShares()
+    expect(ctl.files.size).toBe(1)
+    close()
+    expect(await running).toBe('shared')
+    await vi.advanceTimersByTimeAsync(59_000)
+    expect(ctl.files.size).toBe(1)
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(ctl.files.size).toBe(0)
+  })
+
   it('can always share', () => expect(canShareFile()).toBe(true))
 })
 

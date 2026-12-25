@@ -58,13 +58,6 @@ import {
   zoomBy,
 } from './zoom-math.js'
 
-/** A host node that can receive DOM wheel events (web only). Typed loosely so the
- *  file compiles without the DOM lib. */
-interface WheelTarget {
-  addEventListener(type: 'wheel', listener: (ev: { deltaY: number; preventDefault: () => void }) => void, opts?: { passive?: boolean }): void
-  removeEventListener(type: 'wheel', listener: (ev: { deltaY: number; preventDefault: () => void }) => void): void
-}
-
 export interface ZoomableImageProps {
   readonly width: number
   readonly height: number
@@ -409,12 +402,15 @@ export const ZoomableImage = memo(function ZoomableImage({
   )
 
   // Web-only: bridge the mouse wheel to a zoom around the content center, then
-  // re-clamp the pan so the edges stay pinned at the new scale.
+  // re-clamp the pan so the edges stay pinned at the new scale. The same node keeps
+  // the browser's own picture drag away from the pan.
   useEffect(() => {
-    if (Platform.OS !== 'web') return
-    const node = containerRef.current as unknown as WheelTarget | null
-    if (node === null || typeof node.addEventListener !== 'function') return
-    const onWheel = (ev: { deltaY: number; preventDefault: () => void }): void => {
+    if (Platform.OS !== 'web' || typeof HTMLElement === 'undefined') return
+    const node: unknown = containerRef.current
+    if (!(node instanceof HTMLElement)) return
+    // A browser drags an `img` away as a file, and that cancels the pan of the zoomed picture.
+    const onDragStart = (ev: DragEvent): void => ev.preventDefault()
+    const onWheel = (ev: WheelEvent): void => {
       ev.preventDefault()
       const next = zoomBy(scale.value, ev.deltaY < 0 ? 1.12 : 1 / 1.12)
       scale.value = next
@@ -426,7 +422,11 @@ export const ZoomableImage = memo(function ZoomableImage({
       savedTy.value = ty.value
     }
     node.addEventListener('wheel', onWheel, { passive: false })
-    return () => node.removeEventListener('wheel', onWheel)
+    node.addEventListener('dragstart', onDragStart)
+    return () => {
+      node.removeEventListener('wheel', onWheel)
+      node.removeEventListener('dragstart', onDragStart)
+    }
   }, [scale, savedScale, tx, ty, savedTx, savedTy, w, h, aspect])
 
   const contentStyle = useAnimatedStyle(() => ({

@@ -133,8 +133,10 @@ async function shareOnPhone(target: TemporaryShareTarget, options: KitShareTempo
     if (copy === null || isAborted(options.signal)) return 'cancelled'
     if (copy.status < 200 || copy.status >= 300) return 'failed'
     // iOS reads the type from the file name; a declared type that disagrees with it makes the module keep a renamed second copy.
-    handedOver = true
     await Sharing.shareAsync(copy.uri, Platform.OS === 'android' ? { mimeType: target.mime } : undefined)
+    // Only now: it rejects when the panel never opened, and then no app has the copy. While the panel is up nothing here
+    // runs, suspended or not, and the copy stays; an app killed there leaves it to `sweepTemporaryShares`.
+    handedOver = true
     return 'shared'
   } finally {
     if (handedOver && Platform.OS === 'android') setTimeout(() => void endShare(folder), READING_TIME_MS)
