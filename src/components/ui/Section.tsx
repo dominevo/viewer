@@ -25,6 +25,8 @@ interface SectionProps {
    * flips, so their state survives.
    */
   readonly bare?: boolean
+  /** The card is drawn on the page's own background: for a sheet, whose surface is the card's usual colour. */
+  readonly sunken?: boolean
   readonly children: React.ReactNode
 }
 
@@ -32,7 +34,7 @@ interface SectionProps {
  *  `surface` card (bordered, rounded) that wraps its rows. Rows draw their own
  *  dividers; the card just frames them. `collapsible` makes the title fold
  *  the card. */
-export function Section({ title, collapsible, defaultCollapsed, titleValue, testID, bare, children }: SectionProps) {
+export function Section({ title, collapsible, defaultCollapsed, titleValue, testID, bare, sunken = false, children }: SectionProps) {
   const { colors } = useTheme()
   const foldable = collapsible === true && title !== undefined && title.length > 0
   const [collapsed, setCollapsed] = useState(foldable && defaultCollapsed === true)
@@ -70,7 +72,7 @@ export function Section({ title, collapsible, defaultCollapsed, titleValue, test
             bare === true
               ? { flex: 1 }
               : {
-                  backgroundColor: colors.surface,
+                  backgroundColor: sunken ? colors.background : colors.surface,
                   borderColor: colors.border,
                   borderWidth: 1,
                   borderRadius: RADIUS.lg,

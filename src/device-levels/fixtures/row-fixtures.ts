@@ -5,6 +5,7 @@
  */
 import type {
   DeviceTile,
+  TileChoiceOptions,
   WidgetCommand,
   WidgetControl,
   WidgetDesign,
@@ -243,6 +244,8 @@ export interface LevelsClientOptions {
   /** What readValues does: answer (default), never answer, or reject. */
   readonly readings?: "ok" | "hang" | "reject";
   /** What run / runControl answer. `refused` is the hub's `stale`, `denied` its `no-access`. */
+  /** What getOwnTileChoiceOptions answers by device id; absent = a hub without the method. */
+  readonly ownOptions?: (deviceId: number) => TileChoiceOptions | null | Promise<TileChoiceOptions | null>;
   readonly runResult?: "ok" | "refused" | "denied" | "pending" | "throw" | "hang";
 }
 
@@ -303,6 +306,13 @@ export function levelsClient(options: LevelsClientOptions = {}): { readonly clie
           calls.tileInputs.push(input);
           if (options.tilesRejectFor?.(ids, input) === true) throw new Error("hub down");
           return { unchanged: false, tiles: ids.map((id) => tiles[id] ?? null), revision: "r" };
+        },
+      },
+      getOwnTileChoiceOptions: {
+        query: async (input: unknown) => {
+          if (options.ownOptions === undefined) throw new Error('No procedure found on path "deviceTiles.getOwnTileChoiceOptions"');
+          const id = typeof input === "object" && input !== null && "deviceId" in input ? Number(input.deviceId) : 0;
+          return options.ownOptions(id);
         },
       },
       readValues: {

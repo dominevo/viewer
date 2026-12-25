@@ -24,6 +24,8 @@ export interface SheetIconButtonProps {
   readonly onPress: () => void
   readonly tone?: 'neutral' | 'danger'
   readonly disabled?: boolean
+  /** A back button before the title: round, on the hover surface. */
+  readonly round?: boolean
   readonly testID?: string
 }
 
@@ -33,6 +35,7 @@ export function SheetIconButton({
   onPress,
   tone = 'neutral',
   disabled = false,
+  round = false,
   testID,
 }: SheetIconButtonProps): React.JSX.Element {
   const { colors } = useTheme()
@@ -45,7 +48,7 @@ export function SheetIconButton({
       accessibilityLabel={label}
       accessibilityState={{ disabled }}
       testID={testID}
-      style={[styles.iconBtn, { backgroundColor: colors.surface }, disabled ? styles.disabled : null]}
+      style={[styles.iconBtn, { backgroundColor: round ? colors.surfaceHover : colors.surface }, round ? styles.round : null, disabled ? styles.disabled : null]}
     >
       <Icon size={tone === 'danger' ? 16 : 18} color={tone === 'danger' ? colors.danger : colors.foreground} />
     </Pressable>
@@ -117,5 +120,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  round: { borderRadius: RADIUS.pill, marginRight: SPACING.sm },
   disabled: { opacity: 0.5 },
 })

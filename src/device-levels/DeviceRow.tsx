@@ -104,6 +104,8 @@ export interface DeviceRowProps {
   readonly compact?: boolean
   /** This person wants no command on the row: it says the state and opens the device. */
   readonly noControls?: boolean
+  /** A picture of the row (the preview of a choice): it draws the same and no press does anything. */
+  readonly inert?: boolean
   /** What the row is wide, as its list measured it. */
   readonly width: number
   /** Opens a media player's remote in place; absent = no remote button. */
@@ -137,6 +139,7 @@ export const DeviceRow = memo(function DeviceRow({
   badges = [],
   compact = false,
   noControls = false,
+  inert = false,
   width,
   onOpenRemote,
   openLabel,
@@ -182,10 +185,12 @@ export const DeviceRow = memo(function DeviceRow({
     (showsLabels(column, naturals, ACTION_GAP, slots) && showsLabels(column - besideStepper, naturals, ACTION_GAP, besideStepper > 0 ? naturals.length : slots))
 
   const open = (): void => {
+    if (inert) return
     hapticTap()
     onOpen()
   }
   const press = (action: ActionView): void => {
+    if (inert) return
     if (action.effect.kind === 'open') {
       onOpen()
       return
@@ -197,11 +202,13 @@ export const DeviceRow = memo(function DeviceRow({
     const { effect } = action
     arm.press(armKey(deviceId, action.id), action.confirm !== null, () => void runner.send(effect))
   }
-  const step = (stepper: StepperView, to: number): void =>
+  const step = (stepper: StepperView, to: number): void => {
+    if (inert) return
     void runner.send(
       stepper.controlId === null ? { kind: 'run', action: stepper.action } : { kind: 'control', controlId: stepper.controlId },
       to,
     )
+  }
 
   const paint = tilePaint({ tone: view.tone, lit: view.lit, offline }, colors)
   const nameColor = offline ? colors.foregroundMuted : colors.foreground

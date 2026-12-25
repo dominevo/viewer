@@ -82,7 +82,7 @@ function stateParts(spec: RowSpec, data: LevelRowData): readonly StatePart[] {
 function withChosenValue(spec: RowSpec, tile: DeviceTile): RowSpec {
   if (spec.valueBind !== null || tile.value === null || spec.state.some((part) => part.bind === TILE_VALUE_BIND)) return spec
   const at = spec.state.findIndex((part) => part.bind === STATE_TEXT_BIND) + 1
-  const chosen = { bind: TILE_VALUE_BIND, kind: 'value' as const, unit: null, priority: 0, gates: [] }
+  const chosen = { bind: TILE_VALUE_BIND, kind: 'text' as const, unit: null, priority: 0, gates: [] }
   return { ...spec, state: [...spec.state.slice(0, at), chosen, ...spec.state.slice(at)] }
 }
 

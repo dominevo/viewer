@@ -41,6 +41,13 @@ describe('Row as an option', () => {
     expect(readOnly.getAttribute('role')).toBe('radio')
     expect(readOnly.getAttribute('aria-checked')).toBe('false')
   })
+  it('shows its value before the check, whether or not it is chosen', () => {
+    expect(mount({ checked: false, value: '8 W', onPress: vi.fn() }).getByTestId('row').textContent).toBe('Automatic8 W')
+    cleanup()
+    const chosen = mount({ checked: true, value: '8 W', onPress: vi.fn() }).getByTestId('row')
+    expect(chosen.textContent).toBe('Automatic8 W')
+    expect(chosen.querySelectorAll('[data-testid="stub-Svg"]')).toHaveLength(1)
+  })
   it('a row that opens something stays a button with its chevron', () => {
     const row = mount({ onPress: vi.fn() }).getByTestId('row')
     expect(row.getAttribute('role')).toBe('button')

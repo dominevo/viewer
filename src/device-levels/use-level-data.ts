@@ -150,9 +150,7 @@ function refetchIn(partial: boolean | undefined, failed: boolean): number {
 /** The answer now, else the last one there was. */
 function useLastAnswer<T>(answered: ReadonlyMap<number, T> | undefined): ReadonlyMap<number, T> | undefined {
   const [last, setLast] = useState<ReadonlyMap<number, T> | undefined>(undefined)
-  useEffect(() => {
-    if (answered !== undefined) setLast(answered)
-  }, [answered])
+  if (answered !== undefined && answered !== last) setLast(answered)
   return answered ?? last
 }
 
