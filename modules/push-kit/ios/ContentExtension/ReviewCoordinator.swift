@@ -35,7 +35,7 @@ final class ReviewCoordinator {
     self.log = log
     canvas.onTapBox = { [weak self] id in self?.apply { $0.selecting(id) } }
     panel.onSelectBox = { [weak self] id in self?.apply { $0.selecting(id) } }
-    panel.onChoose = { [weak self] id in self?.apply { $0.choosing(id) } }
+    panel.onChoose = { [weak self] id in self?.answer(id) }
     panel.onMore = { [weak self] in self?.apply { $0.revealingMore() } }
     panel.onLess = { [weak self] in self?.apply { $0.hidingMore() } }
     panel.onBoxOff = { [weak self] off in self?.apply { $0.markingBoxOff(off) } }
@@ -126,6 +126,14 @@ final class ReviewCoordinator {
   private func apply(_ change: (ReviewState) -> ReviewState) {
     guard let current = state else { return }
     set(change(current))
+  }
+
+  private func answer(_ id: String) {
+    let before = state?.selectedBoxID
+    apply { $0.answeringOnScreen(id) }
+    // The answers under the finger are now another object's, and look the same: VoiceOver has to say which.
+    guard let box = state?.selectedBox, box.id != before else { return }
+    UIAccessibility.post(notification: .announcement, argument: ReviewText.accessibilityLabel(of: box, answered: nil))
   }
 
   private func set(_ next: ReviewState) {

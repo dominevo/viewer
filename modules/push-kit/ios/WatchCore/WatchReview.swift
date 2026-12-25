@@ -172,6 +172,13 @@ public struct WatchReview: Equatable {
     return state?.fullySaved == true && nextBox == nil
   }
 
+  /// After the hub's answer: an object just saved gives way to the next one that waits. An answer that was there already, or
+  /// that somebody else gave first, stays to be read, with the button that goes on.
+  public func goingOn() -> WatchReview {
+    guard case .done(saved: true) = screen, nextBox != nil else { return self }
+    return next()
+  }
+
   /// The object's answers as the screen lists them: right, nothing there, the other objects behind one button, an
   /// imprecise box, then anything this build does not know.
   ///

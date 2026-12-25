@@ -26,6 +26,40 @@ final class ReviewStateTests: XCTestCase {
     XCTAssertTrue(ReviewState(review: allDone).allAnswered)
   }
 
+  // MARK: the next object
+
+  private func three(_ answers: ReviewAnswered? = nil) -> ReviewState {
+    ReviewState(
+      review: ReviewFixtures.set(
+        [ReviewFixtures.box("b1"), ReviewFixtures.box("b2", answered: answers), ReviewFixtures.box("b3")], subject: "b1"))
+  }
+
+  func testAnAnswerSelectsTheNextObjectThatHasNone() {
+    let first = three().answeringOnScreen("correct")
+    XCTAssertEqual(first.choices, ["b1": "correct"])
+    XCTAssertEqual(first.selectedBoxID, "b2")
+    XCTAssertEqual(three(ReviewAnswered(answerID: "wrong")).answeringOnScreen("correct").selectedBoxID, "b3", "an answered one is passed over")
+    XCTAssertEqual(three().selecting("b3").answeringOnScreen("wrong").selectedBoxID, "b1", "round to the start")
+  }
+
+  func testTheLastAnswerAndATakenBackOneStay() {
+    let last = three().answeringOnScreen("correct").answeringOnScreen("wrong").answeringOnScreen("correct")
+    XCTAssertEqual(last.choices.count, 3)
+    XCTAssertEqual(last.selectedBoxID, "b3", "nothing is left: Send is what is next")
+    XCTAssertEqual(last.selecting("b1").answeringOnScreen("wrong").selectedBoxID, "b1", "a corrected answer stays to be read")
+    let back = three().choosing("correct").answeringOnScreen("correct")
+    XCTAssertEqual(back.choices, [:])
+    XCTAssertEqual(back.selectedBoxID, "b1", "taken back: it waits for its answer again")
+    XCTAssertEqual(three().answeringOnScreen("unknown"), three())
+  }
+
+  func testWithLabelsATapOnTheCurrentOneGoesOnToo() {
+    let state = LabelFixtures.state()
+    XCTAssertEqual(state.answeringOnScreen("correct").selectedBoxID, "b2")
+    XCTAssertEqual(state.markingBoxOff(true).selectedBoxID, "b1", "the switch is not the answer")
+    XCTAssertTrue(state.markingBoxOff(true).answeringOnScreen("correct").sendable[0].boxOff)
+  }
+
   // MARK: selecting
 
   func testATapSelectsAnyBoxOfTheSetAndOnlyThose() {

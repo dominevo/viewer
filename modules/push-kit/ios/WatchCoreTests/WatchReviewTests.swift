@@ -241,6 +241,24 @@ final class WatchReviewTests: XCTestCase {
     XCTAssertNil(done.nextBox)
   }
 
+  func testASavedObjectGivesWayToTheNextAndAnyOtherAnswerStays() throws {
+    let first = try sent().finishing(results("saved")).goingOn()
+    XCTAssertEqual(first.screen, .question)
+    XCTAssertEqual(first.box?.id, "b0")
+    let last = try sent(first, "wrong").finishing(results("saved", box: "b0"))
+    XCTAssertEqual(last.goingOn(), last)
+    XCTAssertTrue(last.goingOn().isComplete)
+    for stays in [results("already", more: #","answered":{"by":101}"#), results("refused"), .unreachable] {
+      let after = try sent().finishing(stays)
+      XCTAssertEqual(after.goingOn(), after, "there is something to read first")
+    }
+    let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+      .appendingPathComponent("Watch/WatchReviewModel.swift")
+    let model = try String(contentsOf: url, encoding: .utf8)
+    XCTAssertTrue(model.contains("saved = finished.screen == .done(saved: true)"), "the tap on the wrist is about this answer")
+    XCTAssertTrue(model.contains("review = finished.goingOn()"))
+  }
+
   func testTheReviewIsCompleteWhenTheLastAnswerIsSavedAndNothingIsLeftToAsk() throws {
     let one = [box("b1", "person")]
     XCTAssertTrue(try sent(ready(one)).finishing(results("saved")).isComplete)

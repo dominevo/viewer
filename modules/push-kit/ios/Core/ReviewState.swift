@@ -178,6 +178,17 @@ public struct ReviewState: Equatable {
     return next
   }
 
+  /// The tap on an answer in the panel: it is chosen, and the next object nobody judged yet is selected, in order and round to
+  /// the start. An answer taken back stays, and so does the last one: Send is what is next.
+  public func answeringOnScreen(_ answerID: String) -> ReviewState {
+    let chosen = choosing(answerID)
+    guard chosen != self, let id = selectedBoxID, chosen.choices[id] != nil,
+      let index = review.boxes.firstIndex(where: { $0.id == id })
+    else { return chosen }
+    let waiting = (review.boxes[(index + 1)...] + review.boxes[..<index]).first { chosen.choices[$0.id] == nil && !chosen.isAnswered($0.id) }
+    return waiting.map { chosen.selecting($0.id) } ?? chosen
+  }
+
   /// The "imprecise box" switch of the selected box; only where it is offered.
   public func markingBoxOff(_ off: Bool) -> ReviewState {
     guard let box = selectedBox, isOpen(box), let label = label(of: box), label.id != ReviewAnswerID.nothing else { return self }

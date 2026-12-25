@@ -96,8 +96,9 @@ final class WatchReviewModel: ObservableObject {
       let reply = await call(maxBody: ReviewSetDecoder.maxBodyBytes) {
         ReviewClient.submitRequest(path: path, answers: answers, credentials: $0)
       }
-      review = review.finishing(reply)
-      let saved = review.screen == .done(saved: true)
+      let finished = review.finishing(reply)
+      let saved = finished.screen == .done(saved: true)
+      review = finished.goingOn()
       WKInterfaceDevice.current().play(saved ? .success : .failure)
       log.notice("review answer finished saved=\(saved, privacy: .public)")
     }
