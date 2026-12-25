@@ -1,8 +1,8 @@
-# Plugin host API (version 30)
+# Plugin host API (version 31)
 
 The contract between the viewer shell and an addon that ships a React Native app (planning#908).
 A change here that is not backwards compatible raises `HOST_API` (`src/plugins/host-registry.ts`).
-Versions 2 to 19 and 21 to 30 are additive over 1, and 20 renames one field (see its section): the host accepts bundles declaring `hostApi` 1 to 30 and refuses 31 with
+Versions 2 to 19 and 21 to 31 are additive over 1, and 20 renames one field (see its section): the host accepts bundles declaring `hostApi` 1 to 31 and refuses 32 with
 the "update the app" screen; a bundle declaring 10 on a host that only knows 9 is refused the same way. An app
 built for 4 keeps loading on a host at 5. API 4 adds kit exports only (below), no module id; API 5 adds the module id `react-native-webview`.
 
@@ -841,3 +841,35 @@ useRuleTargetsText(): (targets, options, isMine: boolean, knownTargets?: readonl
 **The words.** An app that draws its own list passes the rule's `knownTargets`. A destination that is off says so beside its name. `goneIds` holds only the ones the hub says are gone; one without a name is counted as one with an unknown name. `sendsNothing` is also set when `knownTargets` is present and every chosen destination is gone or off. Without the parameter nothing is called gone. `AppRulesPage` and `RuleForm` do all this by themselves, from the rule they are given.
 
 An older host ignores the parameter, and calls every id gone that `options` lacks. An app that relies on the new words declares `hostApi: 30`; one that also runs on an older host passes the parameter anyway.
+
+## Host API 31
+
+API 31 adds no module id. It adds what an app needs to show, share and act on a file that is not the hub's own (planning#1577). Every addition is optional: an app that asks for none keeps what it has.
+
+```
+LogView(props: LogViewProps | LogViewPlainProps)
+LogViewPlainProps = { mode: 'plain'; lines: PlainLogLine[]; followable?; initialFollow?; onFollowChange?(following); partLabel?;
+                      hasEarlier?; loadingEarlier?; onLoadEarlier?(); note?: { icon: 'info' | 'lock'; text }; empty?; testID? }
+plainLogLines(text)   appendLogText(lines, text)   prependLogText(lines, text)      // PlainLogLine[], PlainLogLine = { id: number; text: string }
+MediaViewer(props):   + imageCache?: 'memory' | 'memory-disk'; fitStage?: boolean; zoomImage?: boolean
+useKitShareMedia():   + canShare(file?: { fileName?; mimeType? }): boolean
+                      + shareTemporary(request, options?: { onProgress?({ receivedBytes, totalBytes }); signal?: AbortSignal }): Promise<KitShareTemporaryResult>
+KitShareTemporaryResult = 'shared' | 'cancelled' | 'unavailable' | 'needs-tap' | 'failed'
+ScreenToolbar(props): + maxBarActions?: number
+SearchField(props):   + onSubmit?()                                       // Enter; the field keeps the focus
+```
+
+**A text file or a raw log.** `LogView` with `mode: 'plain'` draws the text as it is, without levels, and brings its own search (every result marked, a count, previous and next), its follow switch and its line about the loaded part. It has no margin of its own. Build `lines` with the three functions, never by hand: they join a line that a read cut in two, and their ids hold the reader's place when text arrives on either side.
+- Follow: the end stays in view as text is added. A scroll up or a search stops it, reaching the end resumes it. `onFollowChange` says so: read the file again only while it is on. `followable: false` for a file that does not grow.
+- Earlier lines: with `hasEarlier`, `onLoadEarlier` is called by the link and when the person scrolls up to the first line, once at a time. Set `loadingEarlier` while it runs.
+- The search covers the loaded lines, and says so when `partLabel` or `hasEarlier` is set. It stops at 50000 results.
+
+**An image that is not to be kept.** `imageCache: 'memory'` writes no copy of the image on the device; the default also keeps one on disk. In a browser the server's `Cache-Control` decides, so send `no-store`. `fitStage` caps the stage so that the details stay in the window. `zoomImage` adds pinch, double tap and wheel to an image.
+
+**A share that leaves nothing behind.** `shareTemporary` deletes its copy when the panel closes, also after a cancel or a failure, and the next start of the app deletes what a killed app left. It never throws, and never downloads in a browser: `unavailable` instead. `needs-tap` is the browser saying that the tap is too long ago (a large file took its time): offer a button that shares again. Hide the action when `canShare` is false. `share` is what it was, and keeps its copy until the next share.
+
+**The bar of a pushed screen.** `maxBarActions` keeps at most that many actions in the bar (0 to 2, a larger number is 2) and puts the rest behind the three dots. An action with `overflow: true` is always behind them, so mark only those that never belong in the bar.
+
+`ActionSheet`, and the sheet a `DataList` row opens on a phone, scroll the rows that do not fit; the title and Cancel stay. Nothing to pass.
+
+An older host ignores the new props: its `LogView` cannot draw a plain line, so test `'plainLogLines' in kit` first, and `'shareTemporary' in useKitShareMedia()` before a share. An app that relies on them declares `hostApi: 31`.

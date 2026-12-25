@@ -61,8 +61,10 @@ export type { TabOption } from '../components/ui/segmented-tabs-model.js'
 export { SearchField, type SearchFieldProps } from '../components/ui/SearchField.js'
 export { FilterChips, type FilterChipsProps, type FilterChipOption } from '../components/ui/FilterChips.js'
 export { matchesQuery, toggleChip, type ChipSelectMode } from '../components/ui/search-filter-model.js'
-export { LogView, type LogViewProps } from '../components/ui/LogView.js'
+// Host API 31: `mode: 'plain'`, a text without levels, and the functions that read it in pieces (planning#1577).
+export { LogView, type LogViewNote, type LogViewPlainProps, type LogViewProps } from '../components/ui/LogView.js'
 export { LOG_LEVELS, filterLogLines, type LogLevel, type LogViewLine } from '../components/ui/log-view-model.js'
+export { appendLogText, plainLogLines, prependLogText, type PlainLogLine } from '../components/ui/log-plain-model.js'
 export { JobProgress, type JobProgressProps } from '../components/ui/JobProgress.js'
 export { QUEUED as JOB_QUEUED, advanceJob, type JobError, type JobEvent, type JobState } from '../components/ui/job-progress-model.js'
 export { FormSheet, type FormSheetProps } from '../components/ui/FormSheet.js'
@@ -75,6 +77,7 @@ export { Timeline, type TimelineProps, type TimelineWindow, type TimelineThumbAr
 export type { TimelineItem, TimelineItemThumbnail } from '../components/camera/theater/timeline-item.js'
 export { useMediaDownload, type MediaDownloadRequest, type MediaDownloader } from '../components/media/use-media-download.js'
 export { MediaViewerModal as MediaViewer, type MediaViewerModalProps as MediaViewerProps, type ViewerMedia, type ViewerMetaRow } from '../components/media/MediaViewerModal.js'
+export type { MediaImageCache } from '../components/media/MediaStageImage.js'
 // Host API 8: the inset a scroller adds to clear the bottom bar (planning#1241).
 export { useBottomNavInset as useKitBottomInset, scrollBottomPadding as kitScrollBottomPadding } from '../navigation/bottom-nav-inset.js'
 // Host API 13: a screen scroller that clears the bottom bar by itself (planning#1268).
@@ -233,6 +236,8 @@ export { useKitClipboard, type KitClipboard } from './kit-clipboard.js'
 export { useKitShareFile, type KitShareFile, type KitShareFileRequest, type KitShareFileResult } from './kit-share-file.js'
 // Host API 16: an image / media by URL through the share sheet, and a hold on a Timeline entry (planning#1288).
 export { useKitShareMedia, type KitShareMedia, type KitShareMediaRequest } from './kit-share-media.js'
+// Host API 31: the types of `shareTemporary` and `canShare` (planning#1577).
+export type { KitShareCandidate, KitShareProgress, KitShareTemporaryOptions, KitShareTemporaryResult } from './kit-share-temporary.js'
 export { useKitFileUpload, type KitFileUpload, type KitPickKind, type KitPickOptions, type KitPickedFile, type KitUploadRequest, type KitUploadProgress, type KitUploadOptions, type KitUploadFailure, type KitUploadResult } from './kit-file-upload.js'
 // Host API 15: the files a person sent to an app from the system share sheet (planning#1264).
 export { useKitSharedFiles, type KitSharedFiles, type KitSharedFilesStatus } from './kit-shared-files.js'
