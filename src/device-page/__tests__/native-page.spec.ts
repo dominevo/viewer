@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { HeroModel } from '@dominevo/types'
 import { parseHeroModel } from '../../hero/hero-parse.js'
 import { detailKind, isNativeKind, nativePageCovers } from '../native-page.js'
+import { pageView } from '../page-model.js'
 import { cover, heater, modelOf, SAMPLE_MODELS, tx } from '../fixtures/device-models.js'
 
 const ask = (part: Partial<Parameters<typeof detailKind>[0]>) => detailKind({ knownType: null, model: undefined, failed: false, reachable: true, ...part })
@@ -29,6 +30,16 @@ describe('nativePageCovers', () => {
     const raw: unknown = { ...cover, rows: [{ ...cover.rows[0], controls: [{ kind: 'dial', id: 'new' }] }] }
     const parsed = parseHeroModel(raw)
     expect(parsed !== null && nativePageCovers(parsed)).toBe(false)
+  })
+})
+
+describe('a model of an older hub', () => {
+  it('without its later parts is read as not given, never as a link to nothing or a crash', () => {
+    const { badges: _b, consumables: _c, consumption: _u, remote: _r, timedRun: _t, powerSupply: _p, ...older } = cover
+    const parsed = parseHeroModel(older)
+    expect(parsed).toMatchObject({ badges: [], consumables: null, consumption: null, remote: null, timedRun: null, powerSupply: null })
+    expect(parsed === null ? null : pageView(parsed, 'en').headline).toBe('Open')
+    expect(parseHeroModel({ ...cover, consumables: {} })?.consumables).toBeNull()
   })
 })
 

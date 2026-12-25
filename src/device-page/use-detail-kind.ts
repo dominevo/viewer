@@ -10,9 +10,9 @@ export type DeviceDetailChoice =
   | { readonly kind: 'native'; readonly model: HeroModel }
   | { readonly kind: Exclude<DetailKind, 'native'> }
 
-export function useDetailKind(deviceId: number): DeviceDetailChoice {
-  const identity = useDeviceIdentity(deviceId).data ?? null
-  const query = useHeroModel(deviceId, useCanActuate())
+export function useDetailKind(deviceId: number, active: boolean): DeviceDetailChoice {
+  const identity = useDeviceIdentity(deviceId, active).data ?? null
+  const query = useHeroModel(deviceId, useCanActuate(), active)
   const { connected, connecting } = useLevelClient()
   const model = query.data
   const kind = detailKind({ knownType: identity?.type ?? null, model, failed: query.isError, reachable: connected || connecting })

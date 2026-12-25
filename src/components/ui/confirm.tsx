@@ -62,6 +62,8 @@ export interface ConfirmOptions {
   readonly cancelLabel?: string
   /** The danger fill on the confirm button. Deletions and resets. */
   readonly destructive?: boolean
+  /** Withdraws the question, as a cancel, when what it is about has left the screen. */
+  readonly signal?: AbortSignal
 }
 
 export interface NoticeOptions {
@@ -125,7 +127,7 @@ export function useConfirm(): ConfirmFn {
         confirmLabel: options.confirmLabel ?? t('v2.common.confirm'),
         cancelLabel: options.cancelLabel ?? t('v2.common.cancel'),
         destructive: options.destructive ?? false,
-      }),
+      }, options.signal),
     [queue, t],
   )
 }

@@ -2,16 +2,19 @@
  * Slider — a value on a track, moved by finger, pointer or keyboard.
  *
  * While it moves, `onPreview` says where the finger is; the value is sent once, by `onCommit`, when it is let go. An
- * unknown value (`null`) draws an empty track with no thumb, never the minimum. The drag holds the control lock, so the
- * sheet and the scroll around it stand still.
+ * unknown value (`null`) draws an empty track with no thumb, never the minimum.
+ *
+ * A finger put down on it has not chosen yet. Only when it goes sideways does the slider take the gesture and hold the
+ * control lock, so the sheet and the scroll around it stand still; one that goes up or down is scrolling, for as long as it
+ * stays down. So a scroll that starts here, and a tap, send nothing: what a slider moves can be a motor.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { StyleSheet, View, type AccessibilityActionEvent, type LayoutChangeEvent, type ViewProps } from 'react-native'
+import { Platform, StyleSheet, View, type AccessibilityActionEvent, type LayoutChangeEvent, type ViewProps, type ViewStyle } from 'react-native'
 
 import { useTheme } from '../../theme/theme-provider.js'
 import { CONTROL, RADIUS } from '../../theme/tokens.js'
 import { beginControlDrag, endControlDrag } from './control-drag-lock.js'
-import { fractionOf, snapValue, valueAt } from './slider-model.js'
+import { fractionOf, gestureOf, snapValue, valueAt } from './slider-model.js'
 
 type KeyDownEvent = Parameters<NonNullable<ViewProps['onKeyDown']>>[0]
 
@@ -24,11 +27,11 @@ type ResponderName =
   | 'onResponderRelease'
   | 'onResponderTerminate'
 
-interface Drag {
+interface FingerDown {
   /** Where on the track the finger went down (0..1), and where on the page that was. */
   readonly start: number
   readonly pageX: number
-  readonly value: number
+  readonly pageY: number
 }
 
 const TRACK = 6
@@ -53,7 +56,9 @@ export interface SliderProps {
 export function Slider({ label, valueText, value, min, max, step, onPreview, onCommit, disabled = false, fill, testID }: SliderProps): React.JSX.Element {
   const { colors } = useTheme()
   const [width, setWidth] = useState(0)
-  const [drag, setDrag] = useState<Drag | null>(null)
+  const [dragged, setDragged] = useState<number | null>(null)
+  /** `null` = no finger, or one that is scrolling. */
+  const down = useRef<FingerDown | null>(null)
   const range = useMemo(() => ({ min, max, step }), [min, max, step])
   const locked = useRef(false)
   const release = (): void => {
@@ -64,39 +69,52 @@ export function Slider({ label, valueText, value, min, max, step, onPreview, onC
   useEffect(() => release, [])
 
   const travel = width - THUMB
-  const show = (next: Drag | null): void => {
-    setDrag(next)
-    onPreview?.(next?.value ?? null)
+  const show = (next: number | null): void => {
+    setDragged(next)
+    onPreview?.(next)
   }
   /** Where the finger is on the page, from where it went down: a move that is skipped is made up by the next. */
-  const under = (from: Drag, pageX: number): number => valueAt(from.start + (pageX - from.pageX) / travel, range)
+  const under = (from: FingerDown, pageX: number): number => valueAt(from.start + (pageX - from.pageX) / travel, range)
   const live = (): boolean => !disabled && travel > 0
+  const end = (): void => {
+    down.current = null
+    release()
+    show(null)
+  }
   const touch: Pick<ViewProps, ResponderName> = {
-    onStartShouldSetResponder: live,
-    onMoveShouldSetResponder: live,
+    onStartShouldSetResponder: ({ nativeEvent }) => {
+      // A second finger is not a slide.
+      const alone = nativeEvent.touches.length <= 1
+      down.current = live() && alone ? { start: (nativeEvent.locationX - THUMB / 2) / travel, pageX: nativeEvent.pageX, pageY: nativeEvent.pageY } : null
+      return false
+    },
+    onMoveShouldSetResponder: ({ nativeEvent }) => {
+      const from = down.current
+      if (from === null || !live()) return false
+      const gesture = gestureOf(nativeEvent.pageX - from.pageX, nativeEvent.pageY - from.pageY)
+      if (gesture === 'scroll') down.current = null
+      return gesture === 'slide'
+    },
     onResponderTerminationRequest: () => false,
     onResponderGrant: ({ nativeEvent }) => {
+      if (down.current === null) return
       locked.current = true
       beginControlDrag()
-      const start = (nativeEvent.locationX - THUMB / 2) / travel
-      show({ start, pageX: nativeEvent.pageX, value: valueAt(start, range) })
+      show(under(down.current, nativeEvent.pageX))
     },
     onResponderMove: ({ nativeEvent }) => {
-      if (drag !== null) show({ ...drag, value: under(drag, nativeEvent.pageX) })
+      if (down.current !== null) show(under(down.current, nativeEvent.pageX))
     },
     onResponderRelease: ({ nativeEvent }) => {
-      release()
-      show(null)
-      if (drag !== null) onCommit(under(drag, nativeEvent.pageX))
+      const from = down.current
+      end()
+      if (from !== null && live()) onCommit(under(from, nativeEvent.pageX))
     },
     // Taken away before it was let go: nothing was chosen.
-    onResponderTerminate: () => {
-      release()
-      show(null)
-    },
+    onResponderTerminate: end,
   }
 
-  const shown = drag?.value ?? value
+  const shown = dragged ?? value
   const at = shown === null ? null : fractionOf(shown, range)
   const nudge = (direction: -1 | 1): void => {
     // One step from an unknown value is not a value.
@@ -120,12 +138,15 @@ export function Slider({ label, valueText, value, min, max, step, onPreview, onC
       tabIndex={disabled ? -1 : 0}
       accessibilityRole="adjustable"
       accessibilityLabel={label}
-      accessibilityValue={{ min, max, ...(shown === null ? {} : { now: shown }), text: valueText }}
+      aria-valuemin={min}
+      aria-valuemax={max}
+      aria-valuenow={shown ?? undefined}
+      aria-valuetext={valueText}
       accessibilityState={{ disabled }}
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
       onAccessibilityAction={(event: AccessibilityActionEvent) => nudge(event.nativeEvent.actionName === 'increment' ? 1 : -1)}
       onLayout={(event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width)}
-      style={[styles.touch, disabled ? styles.disabled : null]}
+      style={[styles.touch, WEB_TOUCH, disabled ? styles.disabled : null]}
     >
       <View style={[styles.track, styles.inert, { backgroundColor: colors.surfaceHover }]}>
         {at === null ? null : <View style={[styles.fill, { width: `${at * 100}%`, backgroundColor: fill ?? colors.primaryFill }]} />}
@@ -140,8 +161,11 @@ export function Slider({ label, valueText, value, min, max, step, onPreview, onC
   )
 }
 
+/** In a browser the page keeps the vertical scroll, and a drag selects no words. */
+const WEB_TOUCH: ViewStyle & { readonly touchAction?: 'pan-y'; readonly userSelect?: 'none' } = Platform.OS === 'web' ? { touchAction: 'pan-y', userSelect: 'none' } : {}
+
 const styles = StyleSheet.create({
-  touch: { height: CONTROL.md, justifyContent: 'center' },
+  touch: { height: CONTROL.lg, justifyContent: 'center' },
   disabled: { opacity: 0.5 },
   inert: { pointerEvents: 'none' },
   track: { height: TRACK, borderRadius: RADIUS.pill, marginHorizontal: THUMB / 2, overflow: 'hidden' },

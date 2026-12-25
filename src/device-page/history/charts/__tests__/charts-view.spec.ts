@@ -67,6 +67,17 @@ describe('who may read the values', () => {
     expect(hubCalls().filter((c) => c.path.startsWith('deviceHistory.'))).toEqual([])
   })
 
+  it('a person the hub could not name is not refused: the charts say they could not be read, and retry asks who it is again', async () => {
+    let known = false
+    await openCharts({ 'auth.me': () => { if (!known) throw new Error('timeout'); return { id: 'u9', username: 'reader', isAdmin: true } } })
+    const retry = await screen.findByTestId('device-charts-retry')
+    expect(screen.queryByTestId('device-charts-refused')).toBeNull()
+    expect(hubCalls().filter((c) => c.path.startsWith('deviceHistory.'))).toEqual([])
+    known = true
+    fireEvent.click(retry)
+    expect(await screen.findByTestId(`${card(TEMP)}-plot`)).toBeTruthy()
+  })
+
   it('a list that fails is an error with a retry, an empty one says nothing is recorded', async () => {
     await openCharts({ 'deviceHistory.listSeries': () => { throw new Error('boom') } })
     expect(await screen.findByTestId('device-charts-retry')).toBeTruthy()
@@ -149,7 +160,7 @@ describe('one card', () => {
       const [minutes, setMinutes] = React.useState(0)
       move = setMinutes
       const from = 1_800_000_000_000 + minutes * 60_000
-      return React.createElement(ChartCard, { deviceId: 1, series, compare: false, window: { from, to: from + 86_400_000 }, tone: 'primary' })
+      return React.createElement(ChartCard, { deviceId: 1, series, compare: false, window: { from, to: from + 86_400_000 }, now: from + 86_400_000, tone: 'primary' })
     }
     mountScreen(React.createElement(Moving), { hub: { 'deviceHistory.query': (input?: unknown) => (hold ? new Promise(() => undefined) : history(input)) } })
     await screen.findByTestId(`${card(TEMP)}-plot`)

@@ -29,7 +29,7 @@ const toggle = (on: boolean | null): HeroControl =>
 
 const runAction = vi.fn(async (_a: HeroAction) => undefined)
 const caller: HeroCaller = {
-  pending: false, error: null, runAction, runCall: async () => undefined, refresh: async () => undefined, runValue: async () => undefined,
+  pending: false, error: null, runAction, runCall: async () => true, refresh: async () => undefined, runValue: async () => undefined,
 }
 const mount = (control: HeroControl) =>
   mountScreen(React.createElement(HeroControlView, { control, locale: 'en', caller, online: true }), {})

@@ -17,9 +17,11 @@ export interface PageHeadlineProps {
   readonly offline: boolean
   readonly title: string
   readonly subtitle: string
+  /** Why the device failed, in its own words. */
+  readonly problem?: string | null
 }
 
-export function PageHeadline({ icon, tone, lit, offline, title, subtitle }: PageHeadlineProps): React.JSX.Element {
+export function PageHeadline({ icon, tone, lit, offline, title, subtitle, problem = null }: PageHeadlineProps): React.JSX.Element {
   const { colors } = useTheme()
   const paint = tilePaint({ tone, lit, offline }, colors)
   return (
@@ -32,6 +34,11 @@ export function PageHeadline({ icon, tone, lit, offline, title, subtitle }: Page
           {title}
         </Text>
         {subtitle === '' ? null : <Text style={[styles.subtitle, { color: colors.foregroundMuted }]}>{subtitle}</Text>}
+        {problem === null ? null : (
+          <Text accessibilityRole="alert" testID="device-page-problem" style={[styles.subtitle, { color: colors.danger }]}>
+            {problem}
+          </Text>
+        )}
       </View>
     </View>
   )

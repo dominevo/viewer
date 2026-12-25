@@ -1,25 +1,40 @@
 /**
  * use-page-commands — the one sender of a device page: which command is running, which one failed and why.
  *
- * One command at a time. A command counts as running until the page has read the device back, so a control never jumps
- * to its old value in between. A command the model wants confirmed asks first; a refusal keeps the hub's own reason and
- * is shown at the control it belongs to.
+ * One command at a time, and every one passes `commandRule` and the model's own question first: a control only says what it
+ * wants. The value that was sent stays on its control (`shown`) until the device reports another one, or for
+ * `SENT_VALUE_WAIT_MS` after the hub took the command; then the device is read again and its own value is shown. A refusal
+ * lets go of it at once, keeps the hub's own reason and is shown at the control it belongs to.
+ *
+ * A question belongs to the page on screen: leaving the page withdraws it, and it never comes back.
  */
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { HeroAction, HeroCall } from '@dominevo/types'
+import type { HeroAction, HeroCall, HeroModel } from '@dominevo/types'
 
 import { fireControlHaptic } from '../components/camera/accessory-controls/control-atoms.js'
-import { useConfirm } from '../components/ui/confirm.js'
+import { useConfirm, type ConfirmOptions } from '../components/ui/confirm.js'
+import { heroLocale, heroText } from '../hero/hero-view.js'
 import { useHeroCaller } from '../hero/use-hero.js'
+import { log } from '../lib/logger.js'
+import { commandRule } from './command-safety.js'
 import { callWithValue, type ValueControl } from './hero-args.js'
+import { isAwaited, reportedValue, switchedBy, withSentValues, type SentValue } from './sent-value.js'
+
+/** A motor or a cloud needs a few seconds to say where it is. */
+export const SENT_VALUE_WAIT_MS = 5_000
 
 export interface PageCommands {
   /** The control whose command is running; the others wait. */
   readonly runningId: string | null
   readonly failed: { readonly id: string; readonly reason: string } | null
-  readonly run: (id: string, action: HeroAction) => Promise<void>
+  /** The model to draw: the device's, with what was just sent and not reported yet. */
+  readonly shown: HeroModel
+  /** `linked`: a link asked for it, so the person is always asked. */
+  readonly run: (id: string, action: HeroAction, linked?: boolean) => Promise<void>
   readonly set: (control: ValueControl, value: string | number) => Promise<void>
+  /** Whether a command this sender does not send itself (the timer's) may go: asks where it has to. */
+  readonly allow: (label: string, call: Pick<HeroCall, 'cap' | 'method'>) => Promise<boolean>
 }
 
 interface ConfirmKeys {
@@ -35,55 +50,150 @@ const CONFIRM_KEYS = {
   press: { title: 'v2.devicePage.confirm.press.title', message: 'v2.devicePage.confirm.press.message', action: 'v2.devicePage.confirm.press.action' },
 } as const satisfies Record<NonNullable<HeroAction['confirm']>, ConfirmKeys>
 
-export function usePageCommands(deviceId: number): PageCommands {
-  const { t } = useTranslation()
+export interface PageCommandsInput {
+  readonly model: HeroModel
+  readonly name: string
+  /** On screen: a question is asked only then. */
+  readonly active: boolean
+}
+
+interface Request {
+  readonly label: string
+  readonly call: Pick<HeroCall, 'cap' | 'method'>
+  readonly confirm: HeroAction['confirm']
+  readonly linked: boolean
+  /** The word on the button that says yes. */
+  readonly yes: string
+}
+
+export function usePageCommands({ model, name, active }: PageCommandsInput): PageCommands {
+  const { t, i18n } = useTranslation()
+  const locale = heroLocale(i18n.language)
   const confirm = useConfirm()
-  const { runCall, error } = useHeroCaller(deviceId)
+  const { deviceId, role } = model
+  const { runCall, refresh, error } = useHeroCaller(deviceId)
   const [runningId, setRunningId] = useState<string | null>(null)
   const [lastId, setLastId] = useState<string | null>(null)
+  const [sent, setSent] = useState<readonly SentValue[]>([])
   const busy = useRef(false)
+  const latest = useRef(model)
+  latest.current = model
+
+  const visit = useRef<AbortController | null>(null)
+  useEffect(() => {
+    if (!active) return undefined
+    const here = new AbortController()
+    visit.current = here
+    return () => here.abort()
+  }, [active])
+
+  const waits = useRef<ReadonlySet<ReturnType<typeof setTimeout>> | null>(new Set())
+  useEffect(() => {
+    waits.current ??= new Set()
+    return () => {
+      waits.current?.forEach(clearTimeout)
+      waits.current = null
+    }
+  }, [])
+  // A report ends the wait for good: the same old value later is the device's own.
+  useEffect(() => {
+    if (sent.some((s) => !isAwaited(model, s))) setSent(sent.filter((s) => isAwaited(model, s)))
+  }, [model, sent])
+
+  const letGo = useCallback((value: SentValue): void => setSent((all) => all.filter((s) => s !== value)), [])
+  const hold = useCallback((value: SentValue): void => setSent((all) => [...all.filter((s) => s.id !== value.id), value]), [])
+  const letGoLater = useCallback(
+    (value: SentValue): void => {
+      if (waits.current === null) return
+      const wait = setTimeout(() => {
+        letGo(value)
+        void refresh()
+      }, SENT_VALUE_WAIT_MS)
+      waits.current = new Set([...waits.current, wait])
+    },
+    [letGo, refresh],
+  )
+
+  /** `null` = nothing to ask. */
+  const questionOf = useCallback(
+    ({ label, call, confirm: own, linked, yes }: Request): ConfirmOptions | 'never' | null => {
+      const rule = commandRule(role, call)
+      if (rule === 'never') {
+        log.warn('device-page', 'command refused: this device takes no position', { tags: { deviceId }, call: `${call.cap}.${call.method}` })
+        return 'never'
+      }
+      if (own !== null && !linked) {
+        const words = CONFIRM_KEYS[own]
+        return { title: t(words.title), message: t(words.message), confirmLabel: t(words.action), destructive: own === 'off-while-running' }
+      }
+      return rule === 'run' && !linked ? null : { title: `${label}: ${name}`, message: t(CONFIRM_KEYS.press.message), confirmLabel: yes }
+    },
+    [deviceId, name, role, t],
+  )
+  const ask = useCallback(
+    async (question: ConfirmOptions | 'never'): Promise<boolean> => {
+      const here = visit.current
+      if (question === 'never' || here === null) return false
+      return (await confirm({ ...question, signal: here.signal })) && !here.signal.aborted
+    },
+    [confirm],
+  )
 
   const send = useCallback(
-    async (id: string, call: HeroCall): Promise<void> => {
+    async (id: string, call: HeroCall, value: { readonly id: string; readonly value: SentValue['value']; readonly at: 'once' | 'after' } | null): Promise<void> => {
       if (busy.current) return
       busy.current = true
       setRunningId(id)
       setLastId(id)
+      const kept: SentValue | null = value === null ? null : { id: value.id, value: value.value, over: reportedValue(latest.current, value.id) }
+      if (kept !== null && value?.at === 'once') hold(kept)
       try {
-        await runCall(call)
+        const taken = await runCall(call)
+        if (kept === null) return
+        if (!taken) letGo(kept)
+        else {
+          if (value?.at === 'after') hold(kept)
+          letGoLater(kept)
+        }
       } finally {
         busy.current = false
         setRunningId(null)
       }
     },
-    [runCall],
+    [hold, letGo, letGoLater, runCall],
   )
 
   const run = useCallback(
-    async (id: string, action: HeroAction): Promise<void> => {
-      if (action.confirm !== null) {
-        const words = CONFIRM_KEYS[action.confirm]
-        const sure = await confirm({
-          title: t(words.title),
-          message: t(words.message),
-          confirmLabel: t(words.action),
-          destructive: action.confirm === 'off-while-running',
-        })
-        if (!sure) return
-      }
+    async (id: string, action: HeroAction, linked = false): Promise<void> => {
+      const label = heroText(action.label, locale)
+      const question = questionOf({ label, call: action.call, confirm: action.confirm, linked, yes: label })
+      if (question !== null && !(await ask(question))) return
       fireControlHaptic('action')
-      await send(id, action.call)
+      const switched = switchedBy(latest.current, action.id)
+      // A button that turns on becomes the one that turns off: not under the spinner of the first.
+      await send(id, action.call, switched === null ? null : { ...switched, at: 'after' })
     },
-    [confirm, send, t],
+    [ask, locale, questionOf, send],
   )
 
   const set = useCallback(
     async (control: ValueControl, value: string | number): Promise<void> => {
+      const question = questionOf({ label: heroText(control.label, locale), call: control.call, confirm: null, linked: false, yes: t(CONFIRM_KEYS.press.action) })
+      if (question !== null && !(await ask(question))) return
       fireControlHaptic('tap')
-      await send(control.id, callWithValue(control, value))
+      await send(control.id, callWithValue(control, value), { id: control.id, value, at: 'once' })
     },
-    [send],
+    [ask, locale, questionOf, send, t],
   )
 
-  return { runningId, failed: error !== null && lastId !== null ? { id: lastId, reason: error } : null, run, set }
+  const allow = useCallback(
+    async (label: string, call: Pick<HeroCall, 'cap' | 'method'>): Promise<boolean> => {
+      const question = questionOf({ label, call, confirm: null, linked: false, yes: t(CONFIRM_KEYS.press.action) })
+      return question === null || ask(question)
+    },
+    [ask, questionOf, t],
+  )
+
+  const shown = useMemo(() => withSentValues(model, sent), [model, sent])
+  return { runningId, failed: error !== null && lastId !== null ? { id: lastId, reason: error } : null, shown, run, set, allow }
 }

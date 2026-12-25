@@ -119,7 +119,9 @@ export type DialogQueueListener = () => void
 export type Unsubscribe = () => void
 
 export interface DialogQueue {
-  readonly confirm: (spec: ConfirmDialogSpec) => Promise<boolean>
+  /** `signal` withdraws the question when its reason has gone: it is taken off the screen, or out of the queue, and answers
+   *  FALSE like a cancel. */
+  readonly confirm: (spec: ConfirmDialogSpec, signal?: AbortSignal) => Promise<boolean>
   readonly notice: (spec: NoticeDialogSpec) => void
   readonly prompt: (spec: PromptDialogSpec) => Promise<string | null>
   /**
@@ -203,9 +205,28 @@ export function createDialogQueue(options: DialogQueueOptions = {}): DialogQueue
   }
 
   return {
-    confirm: (spec) =>
+    confirm: (spec, signal) =>
       new Promise<boolean>((resolve) => {
-        push({ ...spec, kind: 'confirm', id: takeId(), resolve })
+        if (signal?.aborted === true) {
+          resolve(false)
+          return
+        }
+        const id = takeId()
+        const withdraw = (): void => {
+          queue = queue.filter((request) => request.id !== id)
+          publish()
+          resolve(false)
+        }
+        signal?.addEventListener('abort', withdraw, { once: true })
+        push({
+          ...spec,
+          kind: 'confirm',
+          id,
+          resolve: (value) => {
+            signal?.removeEventListener('abort', withdraw)
+            resolve(value)
+          },
+        })
       }),
     notice: (spec) => {
       push({ ...spec, kind: 'notice', id: takeId() })

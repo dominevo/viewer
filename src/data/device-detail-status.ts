@@ -36,12 +36,12 @@ function isCallableNode(v: unknown): v is Record<string, unknown> {
 }
 
 /** One device's identity (name, type, online, features) — `null` while unanswered or unreadable.
- *  `null` deviceId skips the read (a device with no parent). */
-export function useDeviceIdentity(deviceId: number | null): UseQueryResult<DeviceIdentity | null> {
+ *  `null` deviceId skips the read (a device with no parent); not `active` = kept, and not read again. */
+export function useDeviceIdentity(deviceId: number | null, active = true): UseQueryResult<DeviceIdentity | null> {
   const { controller, state } = useConnection()
   return useQuery<DeviceIdentity | null>({
     queryKey: ['v2', 'device-identity', deviceId],
-    enabled: state === 'connected' && deviceId !== null,
+    enabled: active && state === 'connected' && deviceId !== null,
     staleTime: RECONCILE_MS,
     refetchInterval: deviceId === null ? false : RECONCILE_MS,
     queryFn: async () => {

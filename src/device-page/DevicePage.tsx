@@ -10,12 +10,11 @@ import { useTranslation } from 'react-i18next'
 import type { HeroModel } from '@dominevo/types'
 
 import { CatalogIcon } from '../components/CatalogIcon.js'
-import { useConfirm } from '../components/ui/confirm.js'
 import { Row, type RowProps } from '../components/ui/Row.js'
 import { Section } from '../components/ui/Section.js'
 import { useHasFeature } from '../data/use-me.js'
 import { peekDeviceCardConfirm, subscribeDeviceCardSession, takeDeviceCardConfirm } from '../device-embed/device-card-session.js'
-import { heroLocale, heroText } from '../hero/hero-view.js'
+import { heroLocale } from '../hero/hero-view.js'
 import { useCanActuate } from '../hooks/use-user-scope.js'
 import { Gamepad2, History, Package, Plug, SlidersHorizontal } from '../lib/icons.js'
 import { POWER_STATE_KEYS } from '../power-source/use-power-source-control.js'
@@ -48,10 +47,7 @@ export interface DevicePageProps {
 }
 
 /** A link asked for a garage door: the person confirms here, and only then it moves. */
-function useLinkedConfirm(model: HeroModel, name: string, active: boolean, commands: PageCommands): void {
-  const { t } = useTranslation()
-  const confirm = useConfirm()
-  const locale = heroLocale(useTranslation().i18n.language)
+function useLinkedConfirm(model: HeroModel, active: boolean, commands: PageCommands): void {
   // Read through a subscription, not a snapshot: two links with the same word in a row are two questions.
   useEffect(() => {
     const ask = (): void => {
@@ -59,14 +55,11 @@ function useLinkedConfirm(model: HeroModel, name: string, active: boolean, comma
       const word = takeDeviceCardConfirm(model.deviceId)
       const action = word === null ? null : linkedAction(model, word)
       if (action === null) return
-      const label = heroText(action.label, locale)
-      void confirm({ title: `${label}: ${name}`, message: t('v2.devicePage.confirm.press.message'), confirmLabel: label }).then((sure) => {
-        if (sure) void commands.run(action.id, { ...action, confirm: null })
-      })
+      void commands.run(action.id, action, true)
     }
     ask()
     return subscribeDeviceCardSession(ask)
-  }, [active, commands, confirm, locale, model, name, t])
+  }, [active, commands, model])
 }
 
 export function DevicePage({ deviceId, deviceName, model, active, onOpen, onOwnChoice }: DevicePageProps): React.JSX.Element {
@@ -74,11 +67,11 @@ export function DevicePage({ deviceId, deviceName, model, active, onOpen, onOwnC
   const router = useRouter()
   const locale = heroLocale(i18n.language)
   const now = useClock()
-  const commands = usePageCommands(deviceId)
+  const commands = usePageCommands({ model, name: deviceName, active })
   const canActuate = useCanActuate()
   const mayRemote = useHasFeature('device.remote') && canActuate && model.remote !== null && !model.gated.includes('remote')
-  const view = useMemo(() => pageView(model, locale), [model, locale])
-  useLinkedConfirm(model, deviceName, active, commands)
+  const view = useMemo(() => pageView(commands.shown, locale), [commands.shown, locale])
+  useLinkedConfirm(model, active, commands)
 
   const words = (label: PageLabel): string => ('text' in label ? label.text : t(label.key))
   const since = view.headlineSince === null ? '' : sinceText(view.headlineSince, now, (key, opts) => t(key, opts))
@@ -105,6 +98,7 @@ export function DevicePage({ deviceId, deviceName, model, active, onOpen, onOwnC
         offline={view.offline}
         title={view.headline}
         subtitle={[view.subline, since].filter((part) => part !== '').join(', ')}
+        problem={view.problem}
       />
       <PowerButtons {...shared} power={view.power} timerDeviceId={view.timer ? deviceId : null} />
       {view.actions.map((row) => (

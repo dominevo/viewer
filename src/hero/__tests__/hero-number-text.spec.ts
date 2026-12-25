@@ -51,7 +51,7 @@ const stubCaller: HeroCaller = {
   pending: false,
   error: null,
   runAction: async () => undefined,
-  runCall: async () => undefined,
+  runCall: async () => true,
   refresh: async () => undefined,
   runValue,
 }

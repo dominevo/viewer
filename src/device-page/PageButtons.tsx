@@ -62,7 +62,7 @@ export function PowerButtons({ power, timerDeviceId, locale, commands, tone, off
     <View style={styles.block}>
       <View style={styles.line}>
         {shown.map((action) => button(action, power?.on === true))}
-        {timerDeviceId === null ? null : <TimerButton deviceId={timerDeviceId} online={!offline} />}
+        {timerDeviceId === null ? null : <TimerButton deviceId={timerDeviceId} online={!offline} commands={commands} />}
       </View>
       {shown.map((action) => (
         <CommandFailure key={action.id} id={action.id} commands={commands} />
@@ -72,11 +72,15 @@ export function PowerButtons({ power, timerDeviceId, locale, commands, tone, off
 }
 
 /** The device's one-tap timed run; while it runs, the time left with stop and start-again. */
-function TimerButton({ deviceId, online }: { readonly deviceId: number; readonly online: boolean }): React.JSX.Element | null {
+function TimerButton({ deviceId, online, commands }: { readonly deviceId: number; readonly online: boolean; readonly commands: PageCommands }): React.JSX.Element | null {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const { quickRun, left, busy, start, stop, restart } = useTimedRunController(deviceId, online)
   if (quickRun === null) return null
+  const allowed = (label: string, method: string, act: () => Promise<void>): void => {
+    void commands.allow(label, { cap: 'timed-run', method }).then((sure) => (sure ? act() : undefined))
+  }
+  const runLabel = t('v2.accessories.timedRun.quickRun', { duration: quickRun.duration, unit: t(`v2.accessories.timedRun.unit.${quickRun.unit}`) })
   if (left === null) {
     return (
       <Button
@@ -84,9 +88,9 @@ function TimerButton({ deviceId, online }: { readonly deviceId: number; readonly
         size="xl"
         kind="neutral"
         icon={(ink) => <Timer size={ICON.lg} color={ink} />}
-        label={t('v2.accessories.timedRun.quickRun', { duration: quickRun.duration, unit: t(`v2.accessories.timedRun.unit.${quickRun.unit}`) })}
+        label={runLabel}
         disabled={busy}
-        onPress={() => void start()}
+        onPress={() => allowed(runLabel, 'runFor', start)}
         testID="device-page-timer"
       />
     )
@@ -96,8 +100,8 @@ function TimerButton({ deviceId, online }: { readonly deviceId: number; readonly
       <Text style={[styles.left, TABULAR, { color: colors.foreground }]} accessibilityLabel={t('v2.devicePage.timerLeft', { time: formatRemaining(left) })}>
         {formatRemaining(left)}
       </Text>
-      <Button size="xl" kind="neutral" icon={(ink) => <Square size={ICON.lg} color={ink} />} label={t('v2.accessories.timedRun.stop')} grow disabled={busy} onPress={() => void stop()} testID="device-page-timer-stop" />
-      <Button size="xl" kind="neutral" icon={(ink) => <RotateCcw size={ICON.lg} color={ink} />} label={t('v2.accessories.timedRun.restart')} grow disabled={busy} onPress={() => void restart()} testID="device-page-timer-restart" />
+      <Button size="xl" kind="neutral" icon={(ink) => <Square size={ICON.lg} color={ink} />} label={t('v2.accessories.timedRun.stop')} grow disabled={busy} onPress={() => allowed(t('v2.accessories.timedRun.stop'), 'cancel', stop)} testID="device-page-timer-stop" />
+      <Button size="xl" kind="neutral" icon={(ink) => <RotateCcw size={ICON.lg} color={ink} />} label={t('v2.accessories.timedRun.restart')} grow disabled={busy} onPress={() => allowed(runLabel, 'runFor', restart)} testID="device-page-timer-restart" />
     </View>
   )
 }

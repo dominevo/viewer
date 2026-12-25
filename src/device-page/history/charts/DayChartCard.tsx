@@ -16,5 +16,5 @@ export function DayChartCard({ deviceId, tone, now }: { readonly deviceId: numbe
   const { from, to } = windowOf('day', now, lastDays(now, 1))
   const window = useMemo(() => ({ from, to }), [from, to])
   if (main === null) return null
-  return <ChartCard deviceId={deviceId} series={main} compare={false} window={window} tone={tone} title={t('v2.devicePage.charts.lastDay', { name: main.name })} testID="device-page-day" />
+  return <ChartCard deviceId={deviceId} series={main} compare={false} window={window} now={now} tone={tone} title={t('v2.devicePage.charts.lastDay', { name: main.name })} testID="device-page-day" />
 }

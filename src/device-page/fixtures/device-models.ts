@@ -106,9 +106,12 @@ export const cover = modelOf(9103, 'cover', 'Sample blind', ['blinds', 'primary'
   ],
 })
 
+/** Moves a way in: every command asks, and it takes no position. */
+export const garage: HeroModel = { ...cover, deviceId: 9111, role: 'cover-garage', name: 'Sample garage', look: { ...cover.look, icon: 'warehouse' }, title: tx('Closed', 'Chiusa'), state: 'off', facts: [{ id: 'level', icon: null, text: tx('0%'), tone: 'primary' }], sideTiles: { left: [{ label: tx('Opening', 'Apertura'), value: tx('0%') }], right: [] } }
+
 export const vacuum = modelOf(9104, 'vacuum', 'Sample robot', ['bot', 'primary'], 'running', tx('Cleaning', 'Pulizia in corso'), {
-  facts: [{ id: 'progress', icon: null, text: tx('45%'), tone: 'primary' }],
-  badges: [{ id: 'battery', icon: 'battery', tone: 'success', value: 71, label: tx('Battery 71%') }],
+  // A robot reports its own battery: the hub sends it as a fact, with no badge.
+  facts: [{ id: 'battery', icon: 'battery', text: tx('Battery 71%', 'Batteria 71%'), tone: 'success' }, { id: 'progress', icon: null, text: tx('45%'), tone: 'primary' }],
   rows: [
     row('vacuum', 'bot', [
       asControl(act('vacuum.pause', tx('Pause', 'Pausa'), 'pause', 'vacuum-control', 'pause', { emphasis: 'primary' })),
@@ -154,6 +157,16 @@ export const automation = modelOf(9107, 'automation', 'Sample routine', ['workfl
   ],
 })
 
+export const failedAutomation: HeroModel = {
+  ...automation,
+  deviceId: 9112,
+  name: 'Sample evening routine',
+  state: 'alert',
+  look: { ...automation.look, tone: 'danger' },
+  title: tx('Failed', 'Non riuscita'),
+  rows: automation.rows.map((r) => ({ ...r, status: tx('Failed · Ran 2 h ago · The lamp did not answer · timeout', 'Non riuscita · Eseguita 2 h fa · The lamp did not answer · timeout') })),
+}
+
 export const button = modelOf(9108, 'button', 'Sample button', ['mouse-pointer-click', 'primary'], 'idle', tx('Ready', 'Pronto'), {
   rows: [row('button', 'mouse-pointer-click', [asControl(act('button.press', tx('Press', 'Premi'), 'mouse-pointer-click', 'button', 'press', { emphasis: 'primary', confirm: 'press' }))])],
 })
@@ -169,5 +182,5 @@ export const sensor = modelOf(9109, 'sensor', 'Sample sensor', ['thermometer', '
 
 export const unknownHeater: HeroModel = { ...heater, deviceId: 9110, name: 'Silent heater', state: 'unknown', title: tx('—'), look: { ...heater.look, tone: 'muted' }, ownPower: switchPower(null), consumption: null, timedRun: null, rows: [], powerSupply: supply(null) }
 
-export const SAMPLE_MODELS = { heater, waterHeater, cover, vacuum, humidifier, heatPump, automation, button, sensor, unknownHeater } as const satisfies Readonly<Record<string, HeroModel>>
+export const SAMPLE_MODELS = { heater, waterHeater, cover, garage, vacuum, humidifier, heatPump, automation, failedAutomation, button, sensor, unknownHeater } as const satisfies Readonly<Record<string, HeroModel>>
 export type SampleModel = keyof typeof SAMPLE_MODELS

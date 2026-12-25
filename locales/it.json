@@ -6151,6 +6151,7 @@
         "replaceTitle": "Segnare {{name}} come sostituito?",
         "replaceMessage": "Il suo contatore riparte dall'inizio.",
         "replaceFailed": "Impossibile segnarlo come sostituito.",
+        "unreadable": "I dettagli non si sono potuti leggere",
         "replaced": "sostituito {{when}}",
         "leftHours_one": "resta {{count}} ora",
         "leftHours_other": "restano {{count}} ore",

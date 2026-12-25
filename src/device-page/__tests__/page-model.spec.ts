@@ -5,7 +5,7 @@ import { linkedAction, pageView, withUnit, type PageView } from '../page-model.j
 import { callWithValue } from '../hero-args.js'
 import { fitsSegments, isStepped, levelText, pickerOptions } from '../adjust-model.js'
 import { ageOf } from '../age.js'
-import { automation, cover, heater, heatPump, humidifier, sensor, tx, unknownHeater, vacuum, waterHeater } from '../fixtures/device-models.js'
+import { automation, cover, failedAutomation, garage, heater, heatPump, humidifier, sensor, tx, unknownHeater, vacuum, waterHeater } from '../fixtures/device-models.js'
 
 const valueNames = (view: PageView): readonly string[] => view.values.map((v) => ('text' in v.label ? v.label.text : v.label.key))
 
@@ -73,6 +73,33 @@ describe('pageView', () => {
   it('does not repeat in the values what the consumption already says', () => {
     const twice: HeroModel = { ...heater, sideTiles: { left: [{ label: tx('Energy'), value: tx('42 kWh') }], right: [{ label: tx('Power'), value: tx('1180 W') }] } }
     expect(valueNames(pageView(twice, 'en'))).toEqual([])
+  })
+})
+
+describe('what a page must not lose', () => {
+  it('a robot\'s own battery, once: from its fact, or from its badge when it has one', () => {
+    const view = pageView(vacuum, 'it')
+    expect(view.subline).toBe('Batteria 71% · 45%')
+    expect(valueNames(view)).not.toContain('v2.devicePage.battery')
+    const badged = pageView({ ...vacuum, badges: [{ id: 'battery', icon: 'battery', tone: 'success', value: 71, label: tx('Battery 71%') }] }, 'en')
+    expect(badged.subline).toBe('45%')
+    expect(valueNames(badged)).toContain('v2.devicePage.battery')
+  })
+
+  it('why an automation or a script failed, in the hub\'s words and without what is said already', () => {
+    expect(pageView(failedAutomation, 'en')).toMatchObject({ headline: 'Failed', subline: '2 h ago', problem: 'The lamp did not answer · timeout' })
+    expect(pageView(failedAutomation, 'it').problem).toBe('The lamp did not answer · timeout')
+    const script: HeroModel = { ...failedAutomation, type: 'script', facts: [], rows: [{ ...failedAutomation.rows[0]!, id: 'script', status: tx('Failed · No such scene') }] }
+    expect(pageView(script, 'en').problem).toBe('No such scene')
+    // The hub knows no reason, or the device is not one that runs.
+    expect(pageView({ ...script, rows: [{ ...script.rows[0]!, status: tx('Failed') }] }, 'en').problem).toBeNull()
+    expect(pageView({ ...cover, rows: cover.rows.map((r) => ({ ...r, status: tx('Closed · 40%') })) }, 'en').problem).toBeNull()
+  })
+
+  it('a way in keeps its opening as a value and has no position to set', () => {
+    const view = pageView(garage, 'en')
+    expect(view.adjustments.flatMap((b) => b.controls.map((c) => c.id))).toEqual(['cover.tilt'])
+    expect(valueNames(view)).toContain('Opening')
   })
 })
 

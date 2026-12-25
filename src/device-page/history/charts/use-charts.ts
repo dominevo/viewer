@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 
 import { useConnection } from '../../../connection/ConnectionProvider.js'
 import { capQuery } from '../../../data/cap-query.js'
-import { useAdminVerdict } from '../../../data/use-me.js'
+import { useAdminVerdict, useMe } from '../../../data/use-me.js'
 import { DEVICE_PAST_ROOT } from '../past-keys.js'
 import { readable, useClientOrThrow } from '../use-past.js'
 import type { TimeWindow } from './chart-window.js'
@@ -26,6 +26,7 @@ export function useSeriesList(deviceId: number, language: string): SeriesList {
   const client = useClientOrThrow()
   const { state } = useConnection()
   const verdict = useAdminVerdict()
+  const me = useMe()
   const { data, isError, refetch } = useQuery({
     queryKey: [...DEVICE_PAST_ROOT, 'series', deviceId, language],
     enabled: verdict === 'admin' && state === 'connected',
@@ -33,6 +34,8 @@ export function useSeriesList(deviceId: number, language: string): SeriesList {
     queryFn: async () => readable('listSeries', deviceId, parseSeries(await capQuery(client(), 'deviceHistory', 'listSeries', { deviceId }, { rethrow: true }), language, t('v2.devicePage.charts.energy'))),
   })
   if (verdict === 'pending') return { status: 'pending' }
+  // Who is asking could not be read: nobody has been refused.
+  if (verdict === 'unknown') return { status: 'error', retry: () => void me.refetch() }
   if (verdict !== 'admin') return { status: 'refused' }
   if (data !== undefined) return { status: 'ok', series: inOrder(data) }
   return isError ? { status: 'error', retry: () => void refetch() } : { status: 'pending' }

@@ -79,7 +79,7 @@ function Charts({ deviceId, tone, series }: { readonly deviceId: number; readonl
         <Row icon={GitCompare} label={t('v2.devicePage.charts.compare')} value={t(compare ? 'v2.devicePage.charts.yes' : 'v2.devicePage.charts.no')} onPress={() => setCompare(!compare)} last testID="device-charts-compare" />
       </Section>
       {shown.map((s) => (
-        <ChartCard key={s.id} deviceId={deviceId} series={s} compare={compare} window={window} tone={tone} />
+        <ChartCard key={s.id} deviceId={deviceId} series={s} compare={compare} window={window} now={now} tone={tone} />
       ))}
       <MultiSelectSheet visible={choosing} title={t('v2.devicePage.charts.shown')} options={series.map((s) => ({ id: s.id, label: s.name }))} selected={shown.map((s) => s.id)} onDone={(ids) => { setChosen(ids); setChoosing(false) }} onClose={() => setChoosing(false)} testID="device-charts-values" />
       {picking === null ? null : (

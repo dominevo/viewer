@@ -86,11 +86,11 @@ describe('what is counted', () => {
     expect(bars).toHaveLength(24)
     expect(bars.slice(0, 4).map((b) => b.v)).toEqual([0.5, null, 1, null])
     expect(kwh.name).toBe('Energy')
-    expect(figureText(kwh, drawingOf(kwh, raw, DAY), wording)).toBe('1.5 kWh')
+    expect(figureText(kwh, drawingOf(kwh, raw, DAY, DAY.to), wording)).toBe('1.5 kWh')
   })
 
   it('nothing measured is not zero', () => {
-    const none = drawingOf(kwh, answer(rawAnswer('1h', [])), DAY)
+    const none = drawingOf(kwh, answer(rawAnswer('1h', [])), DAY, DAY.to)
     expect(isEmptyDrawing(none)).toBe(true)
     expect(figureOf(none)).toBeNull()
     expect(beforeText(kwh, none, wording)).toBe('beforeUnknown')
@@ -107,6 +107,19 @@ describe('states', () => {
   it('does not invent the state before the first record', () => {
     const times = statesOf(onOff, answer(rawAnswer('raw', [rawPoint(FROM + 6 * HOUR, { last: 1 })])), DAY)
     expect(times.segments[0]?.from).toBe(FROM + 6 * HOUR)
+  })
+
+  it('ends now, not at the end of a window that runs a step past it', () => {
+    const now = FROM + 20 * HOUR
+    const raw = drawingOf(onOff, answer(rawAnswer('raw', [rawPoint(FROM + 19 * HOUR, { last: 1 })], { t: 1, value: 0, state: null })), DAY, now)
+    expect(raw).toMatchObject({ kind: 'states', totals: [['false', 19 * HOUR], ['true', HOUR]] })
+    const mode = series('cap:climate-control.mode', 'enum')
+    const rolled = drawingOf(mode, answer(rawAnswer('1h', [rawPoint(FROM + 19.5 * HOUR, { state: 'heat', states: { heat: HOUR } })])), DAY, now)
+    expect(rolled).toMatchObject({ totals: [['heat', 0.5 * HOUR]] })
+    // A held line stops there too; a window that is over is drawn whole.
+    const line = drawingOf(temp, answer(rawAnswer('raw', [rawPoint(FROM, { last: 21 })])), DAY, now)
+    expect(line.kind === 'line' && line.points[line.points.length - 1]?.t).toBe(now)
+    expect(drawingOf(onOff, answer(rawAnswer('raw', [rawPoint(FROM, { last: 1 })])), DAY, now + 99 * HOUR)).toMatchObject({ totals: [['true', 24 * HOUR]] })
   })
 
   it('a rolled-up part is drawn in its longest state and counted exactly', () => {

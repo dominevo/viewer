@@ -125,10 +125,12 @@ export type Drawing =
   | { readonly kind: 'bars'; readonly bars: readonly Bar[] }
   | ({ readonly kind: 'states' } & StateTimes)
 
-export function drawingOf(series: Series, answer: HistoryAnswer, window: TimeWindow): Drawing {
-  if (series.kind === 'gauge') return { kind: 'line', points: lineOf(series, answer, window) }
+/** A window runs a step past now (`windowOf`); what stood until now is not drawn, nor counted, as standing after it. */
+export function drawingOf(series: Series, answer: HistoryAnswer, window: TimeWindow, now: number): Drawing {
   if (series.kind === 'counter') return { kind: 'bars', bars: barsOf(answer, window) }
-  return { kind: 'states', ...statesOf(series, answer, window) }
+  const known = { from: window.from, to: Math.min(window.to, now) }
+  if (series.kind === 'gauge') return { kind: 'line', points: lineOf(series, answer, known) }
+  return { kind: 'states', ...statesOf(series, answer, known) }
 }
 
 export function isEmptyDrawing(drawing: Drawing): boolean {

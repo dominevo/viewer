@@ -14,7 +14,7 @@ import { armDeviceCardConfirm, dropDeviceCard, presentDeviceCard } from '../../d
 import { DeviceDetailBody } from '../../screens/DeviceDetailBody.js'
 import { hubCalls, type HubResponses } from '../../testing/hub-stub.js'
 import { mountScreen } from '../../testing/mount.js'
-import { act as heroAct, cover, heater, modelOf, sensor, tx, unknownHeater, vacuum, waterHeater } from '../fixtures/device-models.js'
+import { act as heroAct, cover, failedAutomation, heater, modelOf, sensor, tx, unknownHeater, vacuum, waterHeater } from '../fixtures/device-models.js'
 
 vi.mock('react-native-webview', async () => {
   const { View } = await import('react-native')
@@ -202,6 +202,24 @@ describe('the pages it opens', () => {
     fireEvent.click(await screen.findByTestId('device-page-open-consumables'))
     expect(await screen.findByText(/2 h/)).toBeTruthy()
     expect(screen.queryByTestId('device-consumable-reset-anode')).toBeNull()
+  })
+
+  it('consumables: details that could not be read say so and can be asked for again', async () => {
+    let up = false
+    open(waterHeater, { 'consumables.getStatus': () => { if (!up) throw new Error('timeout'); return CONSUMABLES } })
+    fireEvent.click(await screen.findByTestId('device-page-open-consumables'))
+    const retry = await screen.findByTestId('device-consumables-retry')
+    // What the page already knows stays.
+    expect(screen.getByText('Anode')).toBeTruthy()
+    up = true
+    fireEvent.click(retry)
+    expect(await screen.findByText(/2 h/)).toBeTruthy()
+    expect(screen.queryByTestId('device-consumables-retry')).toBeNull()
+  })
+
+  it('a failed automation says why', async () => {
+    open(failedAutomation)
+    expect((await screen.findByTestId('device-page-problem')).textContent).toBe('The lamp did not answer · timeout')
   })
 
   it('the person\'s own value and controls have a row here, only where there is a list row to change', async () => {

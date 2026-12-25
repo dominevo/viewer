@@ -47,7 +47,10 @@ export function ConsumablesPage({ deviceId, consumables }: {
   const confirm = useConfirm()
   const now = useClock()
   const isAdmin = useIsAdmin()
-  const details = useConsumableDetails(deviceId).data ?? []
+  const read = useConsumableDetails(deviceId)
+  const details = read.data ?? []
+  // `null` is a read that failed: what is missing below is not known, and it says so.
+  const unread = read.data === null || read.isError
   const reset = useConsumableReset(deviceId)
   const [failed, setFailed] = useState<{ readonly key: string; readonly text: string } | null>(null)
   const translate: Translate = (key, opts) => t(key, opts)
@@ -61,6 +64,14 @@ export function ConsumablesPage({ deviceId, consumables }: {
 
   return (
     <PageScroll testID="device-consumables-page">
+      {unread ? (
+        <View style={styles.unread}>
+          <Text accessibilityRole="alert" style={[styles.note, styles.name, { color: colors.danger }]}>
+            {t('v2.devicePage.consumable.unreadable')}
+          </Text>
+          <Button kind="neutral" label={t('common.retry')} busy={read.isFetching} onPress={() => void read.refetch()} testID="device-consumables-retry" />
+        </View>
+      ) : null}
       <PageCard>
         {consumables.items.map((item, index) => {
           const detail = details.find((d) => d.key === item.key) ?? null
@@ -95,6 +106,7 @@ export function ConsumablesPage({ deviceId, consumables }: {
 }
 
 const styles = StyleSheet.create({
+  unread: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SPACING.lg },
   item: { gap: SPACING.lg },
   next: { borderTopWidth: 1, paddingTop: SPACING.xl },
   line: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: SPACING.xl },

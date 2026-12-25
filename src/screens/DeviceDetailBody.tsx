@@ -20,10 +20,12 @@
 import React, { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { StyleSheet, View } from 'react-native'
+import { SHEET_ANIMATION_MS } from '../components/ui/SheetModal.js'
 import { SheetHeader, SheetIconButton } from '../components/ui/SheetHeader.js'
 import { useDeviceIdentity } from '../data/device-detail-status.js'
 import { useIsAdmin } from '../data/use-me.js'
 import { DeviceCardEmbed } from '../device-embed/DeviceCardEmbed.js'
+import { deviceCardSession, subscribeDeviceCardSession } from '../device-embed/device-card-session.js'
 import { noteDeviceEmbedTap, resetDeviceEmbedClock } from '../device-embed/device-embed-timing.js'
 import { ConsumablesPage } from '../device-page/ConsumablesPage.js'
 import { HistoryPage } from '../device-page/history/HistoryPage.js'
@@ -54,6 +56,20 @@ export interface DeviceDetailBodyProps {
   readonly onOwnChoice?: () => void
 }
 
+/** False once a detail has been off screen for as long as it takes to slide away: nothing of the app's own page is kept. */
+function useOnScreen(active: boolean): boolean {
+  const [gone, setGone] = useState(!active)
+  useEffect(() => {
+    if (active) {
+      setGone(false)
+      return undefined
+    }
+    const slidAway = setTimeout(() => setGone(true), SHEET_ANIMATION_MS)
+    return () => clearTimeout(slidAway)
+  }, [active])
+  return active || !gone
+}
+
 const SUBPAGE_TITLE_KEYS = {
   history: 'v2.devicePage.history.title',
   power: 'v2.powerSource.title',
@@ -70,7 +86,7 @@ export function DeviceDetailBody({
   onOwnChoice,
 }: DeviceDetailBodyProps): React.JSX.Element {
   const { t } = useTranslation()
-  const device = useDeviceIdentity(deviceId).data
+  const device = useDeviceIdentity(deviceId, active).data
   const name = device?.name ?? (deviceName === '' ? `#${deviceId}` : deviceName)
   // A row press notes the tap first; a cold route (deep link) starts the clock here.
   useEffect(() => {
@@ -82,8 +98,27 @@ export function DeviceDetailBody({
   useEffect(() => setTileOpen(false), [deviceId])
   // The section is open only over an answer that offers a choice; if that goes, the card is back.
   const tile = tileOpen && choice.kind === 'offered' ? choice.options : null
-  const detail = useDetailKind(deviceId)
+  const detail = useDetailKind(deviceId, active)
   const [opened, setOpened] = useState<{ readonly deviceId: number; readonly page: DeviceSubpage } | null>(null)
+  // A new opening starts at the device's own page, so a link's question is asked there at once, never after a later Back.
+  const [wasActive, setWasActive] = useState(active)
+  if (wasActive !== active) {
+    setWasActive(active)
+    if (active) {
+      setOpened(null)
+      setTileOpen(false)
+    }
+  }
+  useEffect(() => {
+    if (!active) return undefined
+    return subscribeDeviceCardSession(() => {
+      const session = deviceCardSession()
+      if (session?.phase !== 'open' || session.deviceId !== deviceId) return
+      setOpened(null)
+      setTileOpen(false)
+    })
+  }, [active, deviceId])
+  const onScreen = useOnScreen(active)
   const subpage = opened?.deviceId === deviceId ? opened.page : null
   // A page is open only while the model still has the part it draws.
   const model = detail.kind === 'native' ? detail.model : null
@@ -111,7 +146,7 @@ export function DeviceDetailBody({
                   {choice.kind === 'offered' ? (
                     <SheetIconButton icon={LayoutGrid} label={t('v2.deviceTile.open')} onPress={() => setTileOpen(true)} testID="device-tile-open" />
                   ) : null}
-                  <DeviceInfoButton deviceId={deviceId} round={onClose === undefined} />
+                  <DeviceInfoButton deviceId={deviceId} round={onClose === undefined} active={active} />
                 </>
               ) : undefined
             }
@@ -125,7 +160,7 @@ export function DeviceDetailBody({
           <DeviceTileSection deviceId={deviceId} deviceName={name} options={tile} />
         </View>
       )}
-      {detail.kind === 'web' ? null : (
+      {detail.kind === 'web' || !onScreen ? null : (
         <View style={tile !== null ? styles.hidden : place}>
           {model === null ? <PagePlaceholder /> : null}
           {model !== null && open === null ? (

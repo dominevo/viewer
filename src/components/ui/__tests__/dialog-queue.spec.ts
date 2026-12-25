@@ -332,3 +332,26 @@ describe('a presentation that was never reported shown is asked again', () => {
     expect(queue.getSnapshot().attempt).toBe(1)
   })
 })
+
+describe('a question whose reason has gone', () => {
+  it('is withdrawn as a cancel, on screen or still waiting, and the next one takes its place', async () => {
+    const queue = createDialogQueue()
+    const first = new AbortController()
+    const second = new AbortController()
+    const answers = [queue.confirm(confirmSpec('A'), first.signal), queue.confirm(confirmSpec('B'), second.signal), queue.confirm(confirmSpec('C'))]
+    second.abort()
+    await expect(answers[1]).resolves.toBe(false)
+    expect(queue.getSnapshot().head?.title).toBe('A')
+    first.abort()
+    await expect(answers[0]).resolves.toBe(false)
+    expect(queue.getSnapshot().head?.title).toBe('C')
+  })
+
+  it('is never asked when it had gone already', async () => {
+    const queue = createDialogQueue()
+    const gone = new AbortController()
+    gone.abort()
+    await expect(queue.confirm(confirmSpec('A'), gone.signal)).resolves.toBe(false)
+    expect(queue.getSnapshot().head).toBeUndefined()
+  })
+})

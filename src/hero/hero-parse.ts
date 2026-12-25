@@ -67,6 +67,18 @@ export function isHeroModel(value: unknown): value is HeroModel {
   return value.ownPower === null || isRecord(value.ownPower)
 }
 
+/** The parts an older hub does not send are read as not given: a missing slot is `null`, a missing list is empty. */
 export function parseHeroModel(raw: unknown): HeroModel | null {
-  return isHeroModel(raw) ? raw : null
+  if (!isHeroModel(raw)) return null
+  const part: Partial<HeroModel> = raw
+  const consumables = part.consumables ?? null
+  return {
+    ...raw,
+    badges: part.badges ?? [],
+    remote: part.remote ?? null,
+    consumables: consumables !== null && Array.isArray(consumables.items) ? consumables : null,
+    consumption: part.consumption ?? null,
+    timedRun: part.timedRun ?? null,
+    powerSupply: part.powerSupply ?? null,
+  }
 }

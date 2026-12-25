@@ -26,6 +26,7 @@ export interface ChartCardProps {
   /** Reads the period before too. */
   readonly compare: boolean
   readonly window: TimeWindow
+  readonly now: number
   readonly tone: DeviceTone
   /** Replaces the name and its figure (the page's "last 24 hours"). */
   readonly title?: string
@@ -40,7 +41,7 @@ function laneInks(states: readonly string[], ink: string, colors: ColorTokens): 
   return new Map(states.filter((s) => !QUIET.includes(s)).map((s, i) => [s, inks[i % inks.length] ?? ink]))
 }
 
-export function ChartCard({ deviceId, series, compare, window, tone, title, testID }: ChartCardProps): React.JSX.Element {
+export function ChartCard({ deviceId, series, compare, window, now, tone, title, testID }: ChartCardProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const language = useDateLocale()
@@ -52,8 +53,8 @@ export function ChartCard({ deviceId, series, compare, window, tone, title, test
   const wording: ChartWording = { t: translate, language }
   const answer = read.status === 'ok' ? read.answer : null
   const beforeAnswer = compare && before.status === 'ok' ? before.answer : null
-  const drawing = useMemo(() => (answer === null ? null : drawingOf(series, answer, window)), [answer, series, window])
-  const past = useMemo(() => (beforeAnswer === null ? null : drawingOf(series, beforeAnswer, previous)), [beforeAnswer, previous, series])
+  const drawing = useMemo(() => (answer === null ? null : drawingOf(series, answer, window, now)), [answer, now, series, window])
+  const past = useMemo(() => (beforeAnswer === null ? null : drawingOf(series, beforeAnswer, previous, now)), [beforeAnswer, now, previous, series])
   const id = testID ?? `device-chart-${series.id}`
 
   const states = drawing?.kind === 'states'

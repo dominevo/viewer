@@ -75,7 +75,7 @@ const toggle = (on: boolean | null): HeroControl => ({
   kind: "toggle", id: "own-power", label: { en: "Power", it: "Power" }, on, turnOn: action("on", "Turn on"), turnOff: action("off", "Turn off"),
 });
 const CALLER: HeroCaller = {
-  pending: false, error: null, runAction: async () => undefined, runCall: async () => undefined,
+  pending: false, error: null, runAction: async () => undefined, runCall: async () => true,
   refresh: async () => undefined, runValue: async () => undefined,
 };
 

@@ -6151,6 +6151,7 @@
         "replaceTitle": "Mark {{name}} as replaced?",
         "replaceMessage": "Its counter starts again from the beginning.",
         "replaceFailed": "Could not mark it as replaced.",
+        "unreadable": "Their details could not be read",
         "replaced": "replaced {{when}}",
         "leftHours_one": "{{count}} hour left",
         "leftHours_other": "{{count}} hours left",

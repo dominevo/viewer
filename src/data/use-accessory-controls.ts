@@ -308,8 +308,8 @@ export interface CapMutator {
    */
   readonly error: string | null
   /** Invoke `<capKey>.<method>.mutate({ deviceId, ...args })`. Never rethrows:
-   *  a failure lands in `error`; the caller refetches status either way. */
-  readonly run: (capKey: string, method: string, args: Record<string, unknown>) => Promise<void>
+   *  a failure lands in `error` and answers `false`; the caller refetches status either way. */
+  readonly run: (capKey: string, method: string, args: Record<string, unknown>) => Promise<boolean>
 }
 
 /** The hub has no such router / method — the call was never sent. */
@@ -331,24 +331,26 @@ export function useCapMutator(deviceId: number): CapMutator {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const run = useCallback(
-    async (capKey: string, method: string, args: Record<string, unknown>): Promise<void> => {
+    async (capKey: string, method: string, args: Record<string, unknown>): Promise<boolean> => {
       setError(null)
       const system = controller.getSystem()
       if (!system) {
         setError(errorText(ncNotConnectedError()))
-        return
+        return false
       }
       const router = (system.trpcClient as Record<string, unknown>)[capKey]
       const fn = resolveMutate(router, method)
       if (!fn) {
         setError(errorText(capUnsupportedError(capKey, method)))
-        return
+        return false
       }
       setPending(true)
       try {
         await fn({ deviceId, ...args })
+        return true
       } catch (err: unknown) {
         setError(errorText(err instanceof Error ? err : new Error(String(err))))
+        return false
       } finally {
         setPending(false)
       }

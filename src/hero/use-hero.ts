@@ -79,13 +79,13 @@ export function useHeroRowModels(
   return query
 }
 
-/** The full hero model of one device; `null` when the hub does not know it. */
-export function useHeroModel(deviceId: number, canActuate: boolean): UseQueryResult<HeroModel | null> {
+/** The full hero model of one device; `null` when the hub does not know it. Not `active` = kept, and not read again. */
+export function useHeroModel(deviceId: number, canActuate: boolean, active = true): UseQueryResult<HeroModel | null> {
   const { controller, state } = useConnection()
   return useQuery<HeroModel | null>({
     // The id is text: the live invalidation bridge names one device's entry by a prefix of strings.
     queryKey: [...HERO_QUERY_ROOT, 'model', String(deviceId), canActuate],
-    enabled: state === 'connected',
+    enabled: active && state === 'connected',
     staleTime: RECONCILE_MS,
     refetchInterval: RECONCILE_MS,
     queryFn: async () => {
@@ -108,8 +108,8 @@ export interface HeroCaller {
   readonly error: string | null
   /** Send a hero action's cap call (the device id is added), then re-read the hero. */
   readonly runAction: (action: HeroAction) => Promise<void>
-  /** Send a cap call that is not (or not only) a hero action — a tile press the row model does not list — then re-read. */
-  readonly runCall: (call: HeroCall) => Promise<void>
+  /** Send a cap call that is not (or not only) a hero action — a tile press the row model does not list — then re-read. `false` = it did not go through (`error` says why). */
+  readonly runCall: (call: HeroCall) => Promise<boolean>
   /** Read the hero back now; a press that waits for the device's report polls with it. */
   readonly refresh: () => Promise<void>
   /** Send a value to a slider / picker's call. */
@@ -124,13 +124,14 @@ export function useHeroCaller(deviceId: number): HeroCaller {
     [queryClient],
   )
   const runCall = useCallback(
-    async (call: HeroCall): Promise<void> => {
-      await mutator.run(capRouterKey(call.cap), call.method, call.args)
+    async (call: HeroCall): Promise<boolean> => {
+      const taken = await mutator.run(capRouterKey(call.cap), call.method, call.args)
       await reread()
+      return taken
     },
     [mutator, reread],
   )
-  const runAction = useCallback((action: HeroAction): Promise<void> => runCall(action.call), [runCall])
+  const runAction = useCallback(async (action: HeroAction): Promise<void> => void (await runCall(action.call)), [runCall])
   const runValue = useCallback(
     async (call: { cap: string; method: string; valueArg: string }, value: string | number): Promise<void> => {
       await mutator.run(capRouterKey(call.cap), call.method, { [call.valueArg]: value })

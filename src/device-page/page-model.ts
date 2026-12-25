@@ -10,6 +10,7 @@ import type { HeroAction, HeroControl, HeroMeasurement, HeroModel, HeroRow, Hero
 import { isNotReported } from '@dominevo/types/client'
 import { deviceTone, rowLit, type DeviceTone } from '../hero/device-tone.js'
 import { heroText, type HeroLocale } from '../hero/hero-view.js'
+import { commandRule } from './command-safety.js'
 import { ROW_LABEL_KEYS } from './native-page.js'
 
 export type HeroPill = NonNullable<HeroRow['pills']>[number]
@@ -50,6 +51,8 @@ export interface PageView {
   readonly headline: string
   readonly headlineSince: { readonly at: number; readonly kind: 'updated' | 'changed' } | null
   readonly subline: string
+  /** Why an automation or a script failed, in the hub's words; `null` = nothing failed, or no reason is known. */
+  readonly problem: string | null
   readonly icon: string
   readonly tone: DeviceTone
   readonly lit: boolean
@@ -154,17 +157,31 @@ function headlineMeasurement(model: HeroModel): HeroMeasurement | null {
 
 function sublineOf(model: HeroModel, headline: string, lead: HeroMeasurement | null, locale: HeroLocale): string {
   if (lead !== null) return reported(lead.word, locale) ?? ''
-  const drawnElsewhere = new Set<string>(['battery', 'link', 'air-quality', ...(model.consumption === null ? [] : ['power', 'energy'])])
+  const drawnElsewhere = new Set<string>([...(model.badges.some((b) => b.id === 'battery') ? ['battery'] : []), 'link', 'air-quality', ...(model.consumption === null ? [] : ['power', 'energy'])])
   const caption = model.caption === undefined ? [] : [heroText(model.caption, locale)]
   const facts = model.facts.filter((f) => !drawnElsewhere.has(f.id) && !isNotReported(f.text)).map((f) => heroText(f.text, locale))
   return [...new Set([...caption, ...facts])].filter((text) => text !== '' && text !== headline).join(' · ')
 }
 
-function valuesOf(model: HeroModel, lead: HeroMeasurement | null, said: readonly string[], locale: HeroLocale): readonly ValueRow[] {
+/** What sets the parts of a status line apart, as the hub joins them. */
+const PART = ' · '
+const RUNNABLE_ROWS: ReadonlySet<string> = new Set(['automation', 'script'])
+
+/** The hub says the reason only at the end of the row's status: "Failed · Ran 2 h ago · <reason>". */
+function problemOf(model: HeroModel, locale: HeroLocale): string | null {
+  const status = model.rows.find((row) => RUNNABLE_ROWS.has(row.id))?.status ?? null
+  if (status === null) return null
+  const [, ...rest] = heroText(status, locale).split(PART)
+  const last = model.facts.find((fact) => fact.id === 'last-run')
+  const reason = last !== undefined && rest[0]?.includes(heroText(last.text, locale)) === true ? rest.slice(1) : rest
+  return reason.length === 0 ? null : reason.join(PART)
+}
+
+function valuesOf(model: HeroModel, rows: readonly HeroRow[], lead: HeroMeasurement | null, said: readonly string[], locale: HeroLocale): readonly ValueRow[] {
   const spent = new Set((model.consumption?.detail ?? []).map((d) => d.label.en))
   if (model.consumption?.kind === 'power') spent.add('Power')
   // A control already says its own value.
-  for (const row of model.rows) if (!model.gated.includes(row.id)) for (const c of row.controls) if (c.kind !== 'action') spent.add(c.label.en)
+  for (const row of rows) for (const c of row.controls) if (c.kind !== 'action') spent.add(c.label.en)
   const leadName = lead === null ? undefined : TILE_NAME_OF[lead.quantity]
   const tiles = [...model.sideTiles.left, ...model.sideTiles.right].filter((tile) => !spent.has(tile.label.en) && tile.label.en !== leadName)
   const named = new Set(tiles.map((tile) => tile.label.en))
@@ -194,8 +211,14 @@ function linkText(signal: number | null, label: string | null): string | null {
   return parts.length === 0 ? null : parts.join(' · ')
 }
 
+/** The rows with the controls this person gets on this device. */
+function offeredRows(model: HeroModel): readonly HeroRow[] {
+  const offered = (control: HeroControl): boolean => !('call' in control) || commandRule(model.role, control.call) !== 'never'
+  return model.rows.map((row) => ({ ...row, controls: model.gated.includes(row.id) ? [] : row.controls.filter(offered) }))
+}
+
 export function pageView(model: HeroModel, locale: HeroLocale): PageView {
-  const rows = model.rows.map((row) => (model.gated.includes(row.id) ? { ...row, controls: [] } : row))
+  const rows = offeredRows(model)
   const lead = headlineMeasurement(model)
   const headline = (lead === null ? null : measured(lead, locale)) ?? (lead === null || model.state === 'offline' ? heroText(model.title, locale) : '—')
   const subline = sublineOf(model, headline, lead, locale)
@@ -205,6 +228,7 @@ export function pageView(model: HeroModel, locale: HeroLocale): PageView {
     headline,
     headlineSince: lead === null || lead.since === null || model.state === 'offline' ? null : { at: lead.since, kind: lead.sinceKind },
     subline: subline === headline ? '' : subline,
+    problem: problemOf(model, locale),
     icon: model.look.icon,
     tone: deviceTone(model.look.tone, lit),
     lit,
@@ -218,7 +242,7 @@ export function pageView(model: HeroModel, locale: HeroLocale): PageView {
       return actions.length === 0 ? [] : [{ key: `${row.id}-${index}`, actions }]
     }),
     adjustments: adjustmentsOf(rows, power, locale),
-    values: valuesOf(model, lead, [headline, subline], locale),
+    values: valuesOf(model, rows, lead, [headline, subline], locale),
   }
 }
 

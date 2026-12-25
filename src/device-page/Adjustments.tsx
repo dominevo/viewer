@@ -118,14 +118,8 @@ function Label({ text, value, busy = false }: { readonly text: string; readonly 
 function Level({ control, locale, commands, disabled, paint }: ControlProps<Kind<'slider'>>): React.JSX.Element {
   const { i18n } = useTranslation()
   const [preview, setPreview] = useState<number | null>(null)
-  // The chosen value stays under the thumb until the device has been read back.
-  const [sent, setSent] = useState<number | null>(null)
-  const shown = preview ?? sent ?? control.value
+  const shown = preview ?? control.value
   const text = levelText(shown, control.unit, i18n.language)
-  const commit = (value: number): void => {
-    setSent(value)
-    void commands.set(control, value).finally(() => setSent(null))
-  }
   const label = heroText(control.label, locale)
   return (
     <>
@@ -138,7 +132,7 @@ function Level({ control, locale, commands, disabled, paint }: ControlProps<Kind
         max={control.max}
         step={control.step}
         onPreview={setPreview}
-        onCommit={commit}
+        onCommit={(value) => void commands.set(control, value)}
         disabled={disabled}
         fill={paint.fill}
         testID={`device-page-${control.id}`}

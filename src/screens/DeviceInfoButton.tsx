@@ -23,14 +23,16 @@ export interface DeviceInfoButtonProps {
   readonly deviceId: number
   /** Round, beside a round back button. */
   readonly round?: boolean
+  /** False while the detail is parked: its facts are not read again. */
+  readonly active?: boolean
 }
 
 /** Height of one fact row, for placing the menu before it is measured. */
 const ROW_ESTIMATE = 36
 
-function useDeviceInfoFacts(deviceId: number, t: Translate): readonly DeviceInfoFact[] {
-  const identity = useDeviceIdentity(deviceId).data ?? null
-  const parent = useDeviceIdentity(identity?.parentDeviceId ?? null).data ?? null
+function useDeviceInfoFacts(deviceId: number, active: boolean, t: Translate): readonly DeviceInfoFact[] {
+  const identity = useDeviceIdentity(deviceId, active).data ?? null
+  const parent = useDeviceIdentity(identity?.parentDeviceId ?? null, active).data ?? null
   const provider = useDeviceProviderLabel(identity?.provider ?? null)
   return deviceInfoFacts(
     {
@@ -48,14 +50,14 @@ function useDeviceInfoFacts(deviceId: number, t: Translate): readonly DeviceInfo
   )
 }
 
-export function DeviceInfoButton({ deviceId, round = false }: DeviceInfoButtonProps): React.JSX.Element {
+export function DeviceInfoButton({ deviceId, round = false, active = true }: DeviceInfoButtonProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const anchorRef = useRef<ViewInstance>(null)
   const [anchor, setAnchor] = useState<AnchorRect | null>(null)
   const [open, setOpen] = useState(false)
   const translate: Translate = (key, opts) => t(key, opts)
-  const facts = useDeviceInfoFacts(deviceId, translate)
+  const facts = useDeviceInfoFacts(deviceId, active, translate)
 
   const openMenu = (): void => {
     anchorRef.current?.measureInWindow((x, y, width, height) => {

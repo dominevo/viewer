@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { ThemeProvider } from '../../../theme/theme-provider.js'
 import { deliverLayoutTo } from '../../../testing/layout-control.js'
+import { isControlDragActive } from '../control-drag-lock.js'
 import { fractionOf, snapValue, valueAt } from '../slider-model.js'
 import { Slider } from '../Slider.js'
 
@@ -45,6 +46,7 @@ describe('Slider', () => {
     const unknown = mount(null)
     fireEvent.keyDown(unknown.node, { key: 'ArrowRight' })
     expect(unknown.onCommit).not.toHaveBeenCalled()
+    expect(unknown.node.getAttribute('aria-valuetext')).toBe('x')
     expect(unknown.node.getAttribute('aria-valuenow')).toBeNull()
     cleanup()
     const off = mount(60, true)
@@ -64,11 +66,58 @@ describe('Slider', () => {
     const node = screen.getByTestId('level')
     act(() => deliverLayoutTo(node, { width: 220, height: 32 }))
     fireEvent.mouseDown(node, { clientX: 50, button: 0, buttons: 1 })
+    expect(previews).toEqual([])
     for (const x of [70, 90, 110, 130]) fireEvent.mouseMove(node, { clientX: x, button: 0, buttons: 1 })
     expect(onCommit).not.toHaveBeenCalled()
     fireEvent.mouseUp(node, { clientX: 150, button: 0 })
     // Down at (50 - 10) / 200, then 100 of 200 further.
-    expect(previews.slice(0, 5)).toEqual([20, 30, 40, 50, 60])
+    expect([...new Set(previews)].slice(0, 4)).toEqual([30, 40, 50, 60])
     expect(onCommit.mock.calls).toEqual([[70]])
+  })
+
+  it('tells a screen reader its value, its range and its words', () => {
+    const { node } = mount(60)
+    expect(['now', 'min', 'max', 'text'].map((part) => node.getAttribute(`aria-value${part}`))).toEqual(['60', '0', '100', 'x'])
+    expect(node.getAttribute('role')).toBe('slider')
+  })
+
+  it('is tall enough for a finger', () => {
+    expect(Number.parseFloat(getComputedStyle(mount(60).node).height)).toBeGreaterThanOrEqual(44)
+  })
+
+  describe('a finger that did not mean to slide', () => {
+    const touch = (moves: readonly (readonly [number, number])[], end: 'mouseUp' | 'dragStart' = 'mouseUp') => {
+      const { onCommit, node } = mount(60)
+      act(() => deliverLayoutTo(node, { width: 220, height: 44 }))
+      fireEvent.mouseDown(node, { clientX: 50, clientY: 20, button: 0, buttons: 1 })
+      let dragged = isControlDragActive()
+      for (const [clientX, clientY] of moves) {
+        fireEvent.mouseMove(node, { clientX, clientY, button: 0, buttons: 1 })
+        dragged ||= isControlDragActive()
+      }
+      const during = node.getAttribute('aria-valuenow')
+      if (end === 'dragStart') fireEvent.dragStart(node)
+      else fireEvent.mouseUp(node, { clientX: moves.at(-1)?.[0] ?? 50, clientY: moves.at(-1)?.[1] ?? 20, button: 0 })
+      return { onCommit, dragged, during, after: node.getAttribute('aria-valuenow') }
+    }
+
+    it('scrolling: nothing is claimed or sent, not even when it drifts sideways later', () => {
+      expect(touch([[52, 30], [55, 50], [160, 70]])).toMatchObject({ dragged: false, during: '60', after: '60' })
+      cleanup()
+      expect(touch([[52, 30], [55, 50], [160, 70]]).onCommit).not.toHaveBeenCalled()
+    })
+
+    it('a tap on the track sends nothing', () => {
+      const { onCommit, dragged } = touch([[52, 21]])
+      expect(dragged).toBe(false)
+      expect(onCommit).not.toHaveBeenCalled()
+    })
+
+    it('a drag taken away puts the value back and sends nothing', () => {
+      const { onCommit, dragged, during, after } = touch([[90, 22]], 'dragStart')
+      expect({ dragged, during, after }).toEqual({ dragged: true, during: '40', after: '60' })
+      expect(onCommit).not.toHaveBeenCalled()
+      expect(isControlDragActive()).toBe(false)
+    })
   })
 })
