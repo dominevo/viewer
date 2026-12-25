@@ -30,7 +30,7 @@ const TrpcErrorEnvelopeSchema = z.object({
   error: z.object({
     json: z.object({
       message: z.string(),
-      data: z.object({ i18n: z.object({ code: z.string() }).optional() }).optional(),
+      data: z.object({ code: z.string().optional(), i18n: z.object({ code: z.string() }).optional() }).optional(),
     }),
   }),
 })
@@ -72,8 +72,9 @@ export type WireOutcome =
   /** 404 — the hub has no such procedure (an older hub). */
   | { readonly status: 'missing' }
   /** Anything else: network, 5xx, 429, a 400 (an input this hub does not
-   *  take), an unreadable answer. `httpStatus` when the hub answered. */
-  | { readonly status: 'error'; readonly message: string; readonly httpStatus?: number; readonly domainCode?: string | null }
+   *  take), an unreadable answer. `httpStatus` when anything answered;
+   *  `trpcCode` only when it was the hub, in its own envelope. */
+  | { readonly status: 'error'; readonly message: string; readonly httpStatus?: number; readonly domainCode?: string | null; readonly trpcCode?: string }
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
 
@@ -105,6 +106,7 @@ function trimTrailingSlash(url: string): string {
 interface ReadError {
   readonly message: string | null
   readonly domainCode: string | null
+  readonly trpcCode?: string
 }
 
 async function readError(response: Response): Promise<ReadError> {
@@ -112,7 +114,7 @@ async function readError(response: Response): Promise<ReadError> {
     const parsed = TrpcErrorEnvelopeSchema.safeParse(await response.json())
     if (!parsed.success) return { message: null, domainCode: null }
     const { message, data } = parsed.data.error.json
-    return { message, domainCode: data?.i18n?.code ?? null }
+    return { message, domainCode: data?.i18n?.code ?? null, ...(data?.code === undefined ? {} : { trpcCode: data.code }) }
   } catch {
     return { message: null, domainCode: null }
   }
@@ -137,7 +139,8 @@ async function readOutcome(response: Response): Promise<WireOutcome> {
   }
   if (response.status === 404) return { status: 'missing' }
   if (!response.ok) {
-    return { status: 'error', message: `HTTP ${response.status}`, httpStatus: response.status, domainCode: (await readError(response)).domainCode }
+    const { domainCode, trpcCode } = await readError(response)
+    return { status: 'error', message: `HTTP ${response.status}`, httpStatus: response.status, domainCode, ...(trpcCode === undefined ? {} : { trpcCode }) }
   }
   try {
     const envelope = TrpcResultEnvelopeSchema.parse(await response.json())

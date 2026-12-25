@@ -1,0 +1,301 @@
+/** A report as its own request (planning#1317): where the token may go, how long it may take, and what each answer means. */
+import { createServer, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { BackgroundRenewal } from '../../auth/background-renewal.js'
+import type { DiscoveredEndpoint } from '../../connection/endpoint-discovery.js'
+import { createDirectReports, httpsAddresses, STRETCH_MS, type DirectAttempt, type HubAddress } from '../direct-report.js'
+import type { ReportInput, ReportResult } from '../hub-calls.js'
+
+vi.mock('../../lib/logger.js', () => ({ flushLogFile: async () => undefined, log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
+
+const START = 1_800_000_000_000
+const LAN = 'https://lan.hub.test'
+const PUBLIC = 'https://public.hub.test'
+const SAVED = 'https://saved.hub.test'
+const input: ReportInput = { deviceId: 7, installationId: 'inst', at: 1, locations: [{ latitude: 10.123456, longitude: 20.654321, fixAt: 1 }] }
+
+const jwt = (name: string, expiresInMs = 7_200_000): string =>
+  `h.${Buffer.from(JSON.stringify({ userId: 'u', name, exp: Math.floor((START + expiresInMs) / 1000) })).toString('base64')}.s`
+const TOKEN = jwt('secret-one')
+const NEXT = jwt('secret-two')
+
+const json = (body: unknown, status = 200): Response => new Response(JSON.stringify(body), { status })
+const accepted = async (): Promise<Response> => json({ result: { data: { json: { accepted: true } } } })
+const refusal = (status: number, code: string, domain?: string): Response =>
+  json({ error: { json: { message: 'no', data: { code, ...(domain === undefined ? {} : { i18n: { code: domain } }) } } } }, status)
+const identity = async (): Promise<Response> => json({ productVersion: '1', serverVersion: '1' })
+const never = (): Promise<Response> => new Promise(() => undefined)
+
+const world = {
+  addresses: [] as HubAddress[],
+  token: null as string | null,
+  renewal: (async () => ({ status: 'renewed', token: NEXT })) as () => Promise<BackgroundRenewal>,
+  renewals: [] as string[],
+  probe: new Map<string, () => Promise<Response>>(),
+  report: new Map<string, () => Promise<Response>>(),
+  posts: [] as { url: string; bearer: string }[],
+  asked: [] as { url: string; bearer: string | null }[],
+  attempts: [] as DirectAttempt[],
+}
+
+const reports = createDirectReports({
+  now: () => Date.now(),
+  addresses: async () => world.addresses,
+  token: async () => world.token,
+  renew: async (_serverId, request) => {
+    world.renewals.push(request.serverUrl)
+    return world.renewal()
+  },
+  fetchFn: async (url, init) => {
+    const { origin } = new URL(url)
+    const bearer = new Headers(init?.headers).get('authorization')
+    world.asked.push({ url, bearer })
+    if (/\/(api\/release-identity|health)$/.test(url)) return (world.probe.get(origin) ?? identity)()
+    world.posts.push({ url: origin, bearer: bearer ?? '' })
+    return (world.report.get(origin) ?? accepted)()
+  },
+  log: (attempt) => void world.attempts.push(attempt),
+})
+
+/** The machine's own turn: reading an answer's body takes some, and the fake clock gives none. */
+const turn = globalThis.setImmediate
+/** `ms` of the phone's time, in steps the network of the test can follow. */
+async function pass(ms: number): Promise<void> {
+  const steps = 25
+  for (let i = 0; i < steps; i += 1) {
+    await vi.advanceTimersByTimeAsync(ms / steps)
+    await new Promise<void>((resolve) => void turn(resolve))
+  }
+}
+
+async function send(startedAt = Date.now()): Promise<ReportResult> {
+  const hub = await reports.open('hub-a', startedAt)
+  if (hub === null) throw new Error('no https address')
+  const answer = hub.report(input)
+  await pass(2 * STRETCH_MS)
+  return answer
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.setSystemTime(START)
+  world.addresses = [{ url: PUBLIC, kind: 'public' }, { url: LAN, kind: 'lan-ipv4' }]
+  world.token = TOKEN
+  world.renewal = async () => ({ status: 'renewed', token: NEXT })
+  world.renewals = []
+  world.probe = new Map()
+  world.report = new Map()
+  world.posts = []
+  world.asked = []
+  world.attempts = []
+})
+afterEach(() => void vi.useRealTimers())
+
+const endpoint = (baseUrl: string, kind: DiscoveredEndpoint['kind']): DiscoveredEndpoint => ({
+  label: '', baseUrl, kind, interfaceKind: 'lan', plausible: true, plausibleReason: '', priority: 0,
+})
+
+describe('the addresses', () => {
+  it('https only, each once, the public ones first, never this phone itself', () => {
+    const known = [endpoint(LAN, 'lan-ipv4'), endpoint('http://192.0.2.1:8080', 'lan-ipv4'), endpoint('https://localhost', 'loopback'), endpoint(PUBLIC, 'public'), endpoint(SAVED, 'public')]
+    expect(httpsAddresses(known, SAVED).map((a) => a.url)).toEqual([PUBLIC, SAVED, LAN])
+  })
+
+  it('a hub known only by http is not reported to from here', async () => {
+    expect(httpsAddresses([endpoint('http://192.0.2.1:8080', 'lan-ipv4')], 'http://hub.test')).toEqual([])
+    world.addresses = []
+    expect(await reports.open('hub-a', START)).toBeNull()
+    expect(world.asked).toEqual([])
+  })
+})
+
+describe('the token goes only to an address that answered as the hub', () => {
+  it.each([
+    ['another device answers there', async () => json({ hello: 1 })],
+    ['a web page answers there', async () => new Response('<html>')],
+    ['it refuses', async () => new Response(null, { status: 401 })],
+    ['a redirect ends the request', async () => Promise.reject(new Error('redirect'))],
+    ['nobody answers', never],
+  ])('%s: neither the token nor the position is sent', async (_name, probe) => {
+    world.probe.set(PUBLIC, probe)
+    world.probe.set(LAN, probe)
+    expect(await send()).toMatchObject({ ok: false, reason: 'unreachable' })
+    expect(world.posts).toEqual([])
+    expect(world.asked.every((call) => call.bearer === null)).toBe(true)
+    expect(world.attempts).toMatchObject([{ outcome: expect.stringMatching(/no-address|no-time/), sends: 0 }])
+  })
+
+  it('a dead address does not hold up the one that answers', async () => {
+    world.probe.set(PUBLIC, never)
+    const hub = await reports.open('hub-a', START)
+    const answer = hub?.report(input)
+    await pass(5)
+    expect(await answer).toMatchObject({ ok: true })
+    expect(world.posts.map((post) => post.url)).toEqual([LAN])
+  })
+})
+
+describe('what an answer means', () => {
+  it.each<[string, () => Promise<Response>, ReportResult | object]>([
+    ['accepted', accepted, { ok: true, value: { accepted: true } }],
+    ['too soon', async () => json({ result: { data: { json: { accepted: false, reason: 'too-soon' } } } }), { ok: true, value: { accepted: false, reason: 'too-soon' } }],
+    ['a reason this app does not know', async () => json({ result: { data: { json: { accepted: false, reason: 'trail-not-recorded' } } } }), { ok: true, value: { accepted: false, reason: 'trail-not-recorded' } }],
+    ['an answer without a verdict', async () => json({ result: { data: { json: {} } } }), { ok: false, reason: 'rejected' }],
+    ['malformed, in the hub’s own words', async () => refusal(400, 'BAD_REQUEST'), { ok: false, reason: 'invalid' }],
+    ['another person', async () => refusal(500, 'INTERNAL_SERVER_ERROR', 'personal-device.not-owner'), { ok: false, reason: 'not-mine' }],
+    ['another installation', async () => refusal(403, 'FORBIDDEN', 'personal-device.installation-mismatch'), { ok: false, reason: 'not-mine' }],
+    ['a restarting hub', async () => refusal(500, 'INTERNAL_SERVER_ERROR', 'personal-device.not-found'), { ok: false, reason: 'rejected' }],
+  ])('%s: settled at the first address', async (_name, answer, result) => {
+    world.report.set(PUBLIC, answer)
+    world.report.set(LAN, answer)
+    expect(await send()).toMatchObject(result)
+    expect(world.posts).toHaveLength(1)
+  })
+
+  it.each<[string, () => Promise<Response>]>([
+    ['a sign-in page with 200', async () => new Response('<html>')],
+    ['a 400 that is not the hub’s', async () => new Response('bad', { status: 400 })],
+    ['a dead tunnel', async () => new Response('bad gateway', { status: 502 })],
+    ['a redirect', async () => Promise.reject(new Error('redirect'))],
+  ])('%s is no answer: the other address is tried, and alone it keeps every position', async (_name, answer) => {
+    world.probe.set(LAN, () => new Promise((resolve) => setTimeout(() => void identity().then(resolve), 100)))
+    world.report.set(PUBLIC, answer)
+    expect(await send()).toEqual({ ok: true, value: { accepted: true } })
+    expect(world.posts.map((post) => post.url)).toEqual([PUBLIC, LAN])
+    world.report.set(LAN, answer)
+    expect(await send()).toMatchObject({ ok: false, reason: 'unreachable' })
+  })
+})
+
+describe('the session', () => {
+  it('an expired token is renewed first, at a proven address, and never sent', async () => {
+    world.token = jwt('secret-old', -1000)
+    world.probe.set(PUBLIC, async () => new Response(null, { status: 500 }))
+    expect(await send()).toMatchObject({ ok: true })
+    expect(world.renewals).toEqual([LAN])
+    expect(world.posts).toEqual([{ url: LAN, bearer: `Bearer ${NEXT}` }])
+  })
+
+  it('a token the hub refuses is renewed once and the report sent once more', async () => {
+    world.report.set(PUBLIC, async () => refusal(401, 'UNAUTHORIZED'))
+    expect(await send()).toMatchObject({ ok: false, reason: 'unauthorized' })
+    expect(world.renewals).toHaveLength(1)
+    expect(world.posts.map((post) => post.bearer)).toEqual([`Bearer ${TOKEN}`, `Bearer ${NEXT}`])
+  })
+
+  it('a renewal that would not have the time to end is not started', async () => {
+    world.token = jwt('secret-old', -1000)
+    expect(await send(START - 4_500)).toMatchObject({ ok: false, reason: 'unreachable' })
+    expect(world.renewals).toEqual([])
+    expect(world.attempts).toMatchObject([{ outcome: 'no-session', renewal: 'no-time' }])
+  })
+
+  it.each<BackgroundRenewal['status']>(['refused', 'not-now', 'failed'])('a renewal that is "%s": nothing is sent', async (status) => {
+    world.token = jwt('secret-old', -1000)
+    world.renewal = async () => (status === 'renewed' ? { status, token: NEXT } : { status })
+    expect(await send()).toMatchObject({ ok: false })
+    expect(world.posts).toEqual([])
+    expect(world.attempts).toMatchObject([{ outcome: 'no-session', renewal: status }])
+  })
+
+  it('a keychain that cannot be read: nothing is sent and nothing is renewed', async () => {
+    world.token = null
+    expect(await send()).toMatchObject({ ok: false })
+    expect([world.posts, world.renewals]).toEqual([[], []])
+  })
+})
+
+describe('the time', () => {
+  it('everything together ends 8 s after the wake, whatever hangs', async () => {
+    world.report.set(PUBLIC, never)
+    world.report.set(LAN, never)
+    const hub = await reports.open('hub-a', START)
+    const settled = vi.fn()
+    void hub?.report(input).then(settled)
+    await pass(STRETCH_MS - 25)
+    await vi.advanceTimersByTimeAsync(24)
+    expect(settled).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(settled).toHaveBeenCalledWith(expect.objectContaining({ ok: false, reason: 'unreachable' }))
+    expect(world.attempts).toMatchObject([{ outcome: 'no-time', sends: 2, ms: STRETCH_MS }])
+  })
+
+  it('a renewal that hangs does not hold the report', async () => {
+    world.token = jwt('secret-old', -1000)
+    world.renewal = () => new Promise(() => undefined)
+    expect(await send()).toMatchObject({ ok: false, reason: 'unreachable' })
+    expect(world.attempts).toMatchObject([{ ms: STRETCH_MS }])
+  })
+
+  it('a stretch with hardly any time left is not used', async () => {
+    const hub = await reports.open('hub-a', START - 6_500)
+    expect(hub?.usable()).toBe(false)
+  })
+})
+
+describe('the person leaves the hub', () => {
+  it('a request under way ends at once, and its late "accepted" is not heard', async () => {
+    let answer: (response: Response) => void = () => undefined
+    world.report.set(PUBLIC, () => new Promise((resolve) => (answer = resolve)))
+    const hub = await reports.open('hub-a', START)
+    const result = hub?.report(input)
+    await pass(10)
+    expect(world.posts).toHaveLength(1)
+    reports.stop('hub-a')
+    answer(await accepted())
+    expect(await result).toMatchObject({ ok: false, reason: 'unreachable' })
+    expect(world.attempts).toMatchObject([{ outcome: 'stopped' }])
+    expect(hub?.usable()).toBe(false)
+    // Not even to the other address.
+    await pass(STRETCH_MS)
+    expect(world.posts).toHaveLength(1)
+  })
+
+  it('before the request left: nothing is sent; another hub’s report goes on', async () => {
+    const hub = await reports.open('hub-a', START)
+    const other = await reports.open('hub-b', START)
+    reports.stop('hub-a')
+    expect(await hub?.report(input)).toMatchObject({ ok: false })
+    expect(world.posts).toEqual([])
+    expect(await other?.report(input)).toMatchObject({ ok: true })
+  })
+})
+
+describe('the log line', () => {
+  it('names the case, without a token, an address or a position', async () => {
+    await send()
+    world.report.set(PUBLIC, async () => new Response('x', { status: 502 }))
+    world.report.set(LAN, async () => refusal(500, 'INTERNAL_SERVER_ERROR', 'personal-device.not-owner'))
+    await send()
+    expect(world.attempts).toHaveLength(2)
+    expect(world.attempts[0]).toEqual({ outcome: 'accepted', route: 'public', addresses: 2, sends: 1, renewal: 'not-needed', ms: expect.any(Number) })
+    expect(JSON.stringify(world.attempts)).not.toMatch(/hub\.test|secret|10\.12|20\.65|Bearer|h\.ey/)
+  })
+})
+
+describe('a redirect to another origin', () => {
+  const servers: Server[] = []
+  const listen = (handler: Parameters<typeof createServer>[1]): Promise<string> =>
+    new Promise((resolve) => {
+      const server = createServer(handler)
+      servers.push(server)
+      server.listen(0, '127.0.0.1', () => resolve(`http://127.0.0.1:${String((server.address() as AddressInfo).port)}`))
+    })
+  afterEach(() => {
+    for (const server of servers.splice(0)) server.close()
+  })
+
+  it.each([301, 302, 307, 308])('%i is not followed: the other origin gets neither the token nor the body', async (status) => {
+    vi.useRealTimers()
+    const { fetchWithoutRedirects } = await import('../direct-hub.js')
+    let reached = 0
+    const elsewhere = await listen((_req, res) => {
+      reached += 1
+      res.end('{}')
+    })
+    const hub = await listen((_req, res) => res.writeHead(status, { location: `${elsewhere}/x` }).end())
+    await expect(fetchWithoutRedirects(`${hub}/trpc/a`, { method: 'POST', headers: { authorization: 'Bearer t' }, body: '{}' })).rejects.toThrow()
+    expect(reached).toBe(0)
+  })
+})

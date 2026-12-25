@@ -1,0 +1,285 @@
+// i18n-ok-file: diagnostic messages for the log, never shown
+/**
+ * A position report as its own HTTPS request (planning#1317).
+ *
+ * With the app closed there is no connection to ride on: its socket is closed on purpose, and a process the OS starts
+ * for a position has none yet. So the report goes out by itself, to whichever address of the hub answers, inside the
+ * few seconds the OS gives a wake. One {@link DirectHub} is one such stretch of work: its clock starts with the wake,
+ * and looking for an address and a session starts at once, while the position is still being read.
+ *
+ * What protects the session token:
+ *  - https only, with the platform's own certificate check. A hub known only by http is not reported to from here;
+ *  - an address gets it only after it answered as a Dominevo hub, under the name its certificate proves;
+ *  - no redirect is followed (the `fetchFn` of `direct-hub.ts`): neither the token nor a position moves on;
+ *  - no log line has it, nor an address or a position.
+ *
+ * Every report answers in the vocabulary of `hub-calls.ts`, so the reporter treats it like one over the socket.
+ */
+import type { BackgroundRenewer } from '../auth/background-renewal.js'
+import { postTrpcMutation, type FetchLike, type WireOutcome } from '../auth/hub-auth-wire.js'
+import { isJwtExpired } from '../auth/session-token.js'
+import type { DiscoveredEndpoint } from '../connection/endpoint-discovery.js'
+import { probeIdentity, SERVER_REACH_TIMEOUT_MS } from '../connection/server-reachability.js'
+import { isNotMine, type ReportFailureReason, type ReportInput, type ReportPort, type ReportResult } from './hub-calls.js'
+
+/** iOS suspends the app about 10 s after a position woke it. */
+export const STRETCH_MS = 8_000
+/** Less than this left: a report does not start in this stretch any more. */
+const MIN_REPORT_MS = 2_000
+const POST_LIMIT_MS = 5_000
+/** A renewal the OS cuts off may cost the rotated token, and with it the session: it starts only with time to end. */
+const MIN_RENEWAL_MS = 4_000
+/** A token this close to its end is renewed first: the hub judges it by its own clock. */
+const TOKEN_SKEW_MS = 60_000
+
+export interface HubAddress {
+  readonly url: string
+  readonly kind: DiscoveredEndpoint['kind'] | 'saved'
+}
+
+/** The https addresses this hub is known by; the ones reachable from anywhere first. */
+export function httpsAddresses(endpoints: readonly DiscoveredEndpoint[], serverUrl: string): readonly HubAddress[] {
+  const known: readonly HubAddress[] = endpoints.filter((e) => e.kind !== 'loopback').map((e) => ({ url: e.baseUrl, kind: e.kind }))
+  const ordered: readonly HubAddress[] = [...known.filter((a) => a.kind === 'public'), { url: serverUrl, kind: 'saved' }, ...known.filter((a) => a.kind !== 'public')]
+  const seen = new Set<string>()
+  return ordered.filter(({ url }) => {
+    if (!/^https:\/\//i.test(url) || seen.has(url)) return false
+    seen.add(url)
+    return true
+  })
+}
+
+export interface DirectReportDeps {
+  readonly now: () => number
+  /** The https addresses of a saved hub; none = it cannot be reported to from here. */
+  readonly addresses: (serverId: string) => Promise<readonly HubAddress[]>
+  /** The stored access token; null when there is none or it cannot be read now. */
+  readonly token: (serverId: string) => Promise<string | null>
+  readonly renew: BackgroundRenewer
+  /** Must refuse redirects. */
+  readonly fetchFn: FetchLike
+  readonly log: (attempt: DirectAttempt) => void
+}
+
+/** How one background report went, for the log: which case it was, and nothing about where or who. */
+export interface DirectAttempt {
+  readonly outcome: 'accepted' | 'not-accepted' | 'failed' | 'no-address' | 'no-session' | 'no-time' | 'stopped'
+  readonly reason?: string
+  /** The kind of the last address the report was sent to. */
+  readonly route?: HubAddress['kind']
+  readonly addresses: number
+  readonly sends: number
+  readonly renewal: 'not-needed' | 'renewed' | 'refused' | 'not-now' | 'failed' | 'no-time'
+  /** Since the wake. */
+  readonly ms: number
+}
+
+export interface DirectHub extends ReportPort {
+  /** There is still time for a report, and nobody stopped it. */
+  usable(): boolean
+}
+
+export interface DirectReports {
+  /** Begin a stretch of work that started at `startedAt`; null when this hub has no https address. */
+  open(serverId: string, startedAt: number): Promise<DirectHub | null>
+  /** The person leaves this hub: what is under way ends now, and its answer is not heard. */
+  stop(serverId: string): void
+}
+
+/** The addresses that proved to be a hub, in the order they answered. */
+interface Verified {
+  /** The `index`-th of them; null once no more can come. */
+  at(index: number): Promise<HubAddress | null>
+}
+
+function verify(addresses: readonly HubAddress[], fetchFn: FetchLike): Verified {
+  const found: HubAddress[] = []
+  let pending = addresses.length
+  let waiting: (() => void)[] = []
+  const news = (): void => {
+    const woken = waiting
+    waiting = []
+    for (const wake of woken) wake()
+  }
+  for (const address of addresses) {
+    void probeIdentity(address.url, SERVER_REACH_TIMEOUT_MS, { fetchImpl: fetchFn }).then((identity) => {
+      if (identity !== null) found.push(address)
+      pending -= 1
+      news()
+    })
+  }
+  return {
+    async at(index) {
+      while (found.length <= index && pending > 0) await new Promise<void>((resolve) => waiting.push(resolve))
+      return found[index] ?? null
+    },
+  }
+}
+
+type Session = { readonly token: string } | { readonly token: null; readonly why: 'none' | 'refused' | 'not-now' | 'failed' | 'no-address' | 'no-time' }
+
+/** `next`: this address did not bring the report to the hub, another one may. */
+type Judged = { readonly result: ReportResult; readonly next: boolean }
+
+const failed = (reason: ReportFailureReason, message: string, next = false): Judged => ({ result: { ok: false, reason, message }, next })
+
+/**
+ * The same verdicts as over the socket. `invalid` can cost a position (`envelope-proof.ts`), so it takes the hub's own
+ * words: a 400 from something in between is no answer.
+ */
+export function judge(outcome: WireOutcome): Judged {
+  switch (outcome.status) {
+    case 'ok': {
+      const accepted: unknown = typeof outcome.data === 'object' && outcome.data !== null ? Reflect.get(outcome.data, 'accepted') : undefined
+      if (accepted === true) return { result: { ok: true, value: { accepted: true } }, next: false }
+      if (accepted !== false) return failed('rejected', 'the hub answered something unexpected')
+      const reason: unknown = Reflect.get(Object(outcome.data), 'reason')
+      return { result: { ok: true, value: { accepted: false, reason: typeof reason === 'string' ? reason : 'unspecified' } }, next: false }
+    }
+    case 'unauthorized':
+      return failed('unauthorized', 'HTTP 401')
+    case 'forbidden':
+      return failed(isNotMine(outcome.domainCode) ? 'not-mine' : 'unauthorized', 'HTTP 403')
+    case 'missing':
+      return failed('unsupported', 'HTTP 404', true)
+    case 'error': {
+      if (isNotMine(outcome.domainCode)) return failed('not-mine', outcome.message)
+      if (outcome.trpcCode === 'BAD_REQUEST') return failed('invalid', outcome.message)
+      // Without the hub's envelope it was a proxy, a tunnel or a sign-in page that answered.
+      return outcome.trpcCode === undefined ? failed('unreachable', outcome.message, true) : failed('rejected', outcome.message)
+    }
+  }
+}
+
+export function createDirectReports(deps: DirectReportDeps): DirectReports {
+  interface Stretch {
+    readonly until: number
+    readonly control: AbortController
+  }
+  const open = new Map<string, Set<Stretch>>()
+
+  function track(serverId: string, stretch: Stretch): void {
+    const live = [...(open.get(serverId) ?? [])].filter((other) => other.until > deps.now())
+    open.set(serverId, new Set([...live, stretch]))
+  }
+
+  function hubFor(serverId: string, startedAt: number, addresses: readonly HubAddress[]): DirectHub {
+    const until = startedAt + STRETCH_MS
+    const control = new AbortController()
+    const { signal } = control
+    track(serverId, { until, control })
+    const left = (): number => until - deps.now()
+    const verified = verify(addresses, deps.fetchFn)
+    let renewal: DirectAttempt['renewal'] = 'not-needed'
+
+    async function renewed(currentToken: string, address: HubAddress): Promise<Session> {
+      if (left() < MIN_RENEWAL_MS) {
+        renewal = 'no-time'
+        return { token: null, why: 'no-time' }
+      }
+      // Never cut off: only this report stops waiting for it (the limit of the stretch), so its answer is stored.
+      const outcome = await deps.renew(serverId, { serverUrl: address.url, currentToken, fetchFn: deps.fetchFn })
+      renewal = outcome.status
+      return outcome.status === 'renewed' ? { token: outcome.token } : { token: null, why: outcome.status }
+    }
+
+    async function findSession(): Promise<Session> {
+      const stored = await deps.token(serverId)
+      if (stored === null) return { token: null, why: 'none' }
+      if (!isJwtExpired(stored, deps.now(), TOKEN_SKEW_MS)) return { token: stored }
+      const address = await verified.at(0)
+      if (address === null) return { token: null, why: 'no-address' }
+      return signal.aborted ? { token: null, why: 'not-now' } : renewed(stored, address)
+    }
+    const session: Promise<Session> = findSession().catch((): Session => ({ token: null, why: 'none' }))
+
+    let sends = 0
+    let route: HubAddress['kind'] | undefined
+    async function post(address: HubAddress, token: string, input: ReportInput): Promise<WireOutcome> {
+      if (signal.aborted) return { status: 'error', message: 'stopped' }
+      sends += 1
+      route = address.kind
+      const timeoutMs = Math.max(0, Math.min(POST_LIMIT_MS, left()))
+      return postTrpcMutation({ baseUrl: address.url, procedure: 'personalDeviceApp.report', input, bearer: token, fetchFn: deps.fetchFn, timeoutMs, signal })
+    }
+
+    async function send(input: ReportInput): Promise<{ readonly result: ReportResult; readonly outcome?: DirectAttempt['outcome'] }> {
+      const found = await session
+      if (found.token === null) {
+        if (found.why === 'no-address') return { result: failed('unreachable', 'no address answered as the hub').result, outcome: 'no-address' }
+        // The hub did not refuse the report: a renewal that did not come through may the next time.
+        const passing = found.why === 'failed' || found.why === 'no-time'
+        return { result: failed(passing ? 'unreachable' : 'unauthorized', `no session: ${found.why}`).result, outcome: 'no-session' }
+      }
+      let { token } = found
+      let last: ReportResult | null = null
+      for (let index = 0; ; index += 1) {
+        const address = await verified.at(index)
+        if (address === null) break
+        let answer = await post(address, token, input)
+        // Refused although its time is not over: renewed once, then sent once more.
+        if (answer.status === 'unauthorized' && renewal === 'not-needed' && !signal.aborted) {
+          const next = await renewed(token, address)
+          if (next.token !== null) {
+            token = next.token
+            answer = await post(address, token, input)
+          }
+        }
+        const judged = judge(answer)
+        last = judged.result
+        if (!judged.next || signal.aborted) return { result: last }
+      }
+      return last === null ? { result: failed('unreachable', 'no address answered as the hub').result, outcome: 'no-address' } : { result: last }
+    }
+
+    function note(result: ReportResult, outcome?: DirectAttempt['outcome']): void {
+      const judged = !result.ok ? 'failed' : result.value.accepted ? 'accepted' : 'not-accepted'
+      const reason = !result.ok ? result.reason : result.value.accepted ? undefined : result.value.reason
+      deps.log({
+        outcome: outcome ?? judged,
+        ...(reason === undefined ? {} : { reason }),
+        ...(route === undefined ? {} : { route }),
+        addresses: addresses.length,
+        sends,
+        renewal,
+        ms: deps.now() - startedAt,
+      })
+    }
+
+    return {
+      usable: () => !signal.aborted && left() >= MIN_REPORT_MS,
+      async report(input) {
+        let onStop: () => void = () => undefined
+        let late = false
+        const ended = new Promise<ReportResult>((resolve) => {
+          onStop = () => resolve(failed('unreachable', late ? 'no time left' : 'stopped').result)
+          if (signal.aborted) onStop()
+          else signal.addEventListener('abort', onStop)
+        })
+        const timer = setTimeout(() => {
+          late = true
+          control.abort()
+        }, Math.max(0, left()))
+        try {
+          const done = await Promise.race([send(input), ended.then((result) => ({ result, outcome: late ? ('no-time' as const) : ('stopped' as const) }))])
+          note(done.result, done.outcome)
+          return done.result
+        } finally {
+          clearTimeout(timer)
+          signal.removeEventListener('abort', onStop)
+        }
+      },
+    }
+  }
+
+  return {
+    async open(serverId, startedAt) {
+      const addresses = await deps.addresses(serverId)
+      return addresses.length === 0 ? null : hubFor(serverId, startedAt, addresses)
+    },
+    stop(serverId) {
+      for (const { control } of open.get(serverId) ?? []) control.abort()
+      open.delete(serverId)
+    },
+  }
+}
