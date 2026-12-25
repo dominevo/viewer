@@ -7,6 +7,7 @@
  * rollback, written against a `QueryClient` and an injected `write` so a spec
  * can drive it without React.
  */
+import { isCommandOutcomeUnknownError } from '@dominevo/sdk'
 import type { QueryClient } from '@tanstack/react-query'
 
 import { isRecord } from './cap-query.js'
@@ -60,6 +61,8 @@ export async function setAutotrackOptimistic(input: {
     await write(enabled)
   } catch (error) {
     if (previous !== undefined) queryClient.setQueryData<AutotrackStatus | null>(key, previous)
+    // The answer was lost, so the write may have run: read again. Not awaited, the caller has an error to show.
+    if (isCommandOutcomeUnknownError(error)) void queryClient.invalidateQueries({ queryKey: key })
     throw error
   }
   await queryClient.invalidateQueries({ queryKey: key })

@@ -2,9 +2,9 @@
  * use-ptz-autotrack — the camera's Autotrack switch over the hub's `ptz-autotrack` cap
  * (planning#1370). Model and rollback: `ptz-autotrack.ts`.
  *
- * `value` is `null` until the camera ANSWERED `getStatus`; a failure, a hub without the cap
- * or a camera without a provider all stay `null`, so the panel draws no switch rather than
- * an "off" nobody read.
+ * `value` is `null` until the camera ANSWERED `getStatus`; before that a failure, a hub without
+ * the cap or a camera without a provider all stay `null`, so the panel draws no switch rather
+ * than an "off" nobody read. A later read that fails keeps the last answer.
  */
 import { useCallback } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -44,6 +44,8 @@ export function usePtzAutotrack(deviceId: number, enabled: boolean): PtzAutotrac
         'ptzAutotrack',
         'getStatus',
         { deviceId },
+        // A failed read stays an error: it keeps the last answer and is asked again when the connection is back.
+        { rethrow: true },
       )
       return parseAutotrackStatus(raw)
     },

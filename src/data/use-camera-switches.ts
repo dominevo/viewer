@@ -36,6 +36,8 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query'
 
+import { isCommandOutcomeUnknownError } from '@dominevo/sdk'
+
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { capQuery, capMutateOrThrowUntyped } from './cap-query.js'
 import { RECONCILE_MS } from './reconcile.js'
@@ -113,6 +115,14 @@ export function useSetCameraSwitch(
   const { controller } = useConnection()
   const queryClient = useQueryClient()
   const key = cameraSwitchesKey(deviceId)
+  // `stream-broker` writes `DeviceInfo.disabled`, and recording writes the
+  // recording config — both are drawn by other surfaces from their own
+  // queries, so one flip has to move all of them or the list and the panel
+  // will disagree about the same camera.
+  const refreshOtherReaders = (): void => {
+    void queryClient.invalidateQueries({ queryKey: ['v2', 'cameras'] })
+    void queryClient.invalidateQueries({ queryKey: ['v2', 'recording'] })
+  }
 
   return useMutation<CameraSwitchGroupView, Error, SetCameraSwitchInput, CameraSwitchGroupView | undefined>({
     mutationFn: async ({ switchId, enabled }) => {
@@ -143,18 +153,18 @@ export function useSetCameraSwitch(
       }
       return previous
     },
-    onError: (_error, _input, previous) => {
+    onError: (error, _input, previous) => {
       // Put the operator's view back where the hub still has it.
       if (previous !== undefined) queryClient.setQueryData<CameraSwitchGroupView>(key, previous)
+      // The answer was lost, so the flip may have happened: read everything it moves again.
+      if (isCommandOutcomeUnknownError(error)) {
+        void queryClient.invalidateQueries({ queryKey: key })
+        refreshOtherReaders()
+      }
     },
     onSuccess: (group) => {
       queryClient.setQueryData<CameraSwitchGroupView>(key, group)
-      // `stream-broker` writes `DeviceInfo.disabled`, and recording writes the
-      // recording config — both are drawn by other surfaces from their own
-      // queries, so one flip has to move all of them or the list and the panel
-      // will disagree about the same camera.
-      void queryClient.invalidateQueries({ queryKey: ['v2', 'cameras'] })
-      void queryClient.invalidateQueries({ queryKey: ['v2', 'recording'] })
+      refreshOtherReaders()
     },
   })
 }

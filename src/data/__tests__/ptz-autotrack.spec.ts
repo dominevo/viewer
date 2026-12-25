@@ -3,6 +3,7 @@
  * answered, the answer's `enabled` once it did, and a real rollback when the write fails.
  */
 import { describe, expect, it } from 'vitest'
+import { CommandOutcomeUnknownError, HubNotConnectedError } from '@dominevo/sdk'
 import { QueryClient } from '@tanstack/react-query'
 
 import {
@@ -65,5 +66,19 @@ describe('setAutotrackOptimistic', () => {
       }),
     ).rejects.toThrow('camera refused')
     expect(autotrackSwitchValue(queryClient.getQueryData<AutotrackStatus>(key))).toBe(false)
+  })
+
+  it.each([
+    ['is stale, so it is read again, when nobody knows whether the write ran', new CommandOutcomeUnknownError(), true],
+    ['is kept when the write was never sent', new HubNotConnectedError(), false],
+    ['is kept when the write was refused', new Error('camera refused'), false],
+  ])('the previous status %s', async (_what, error, stale) => {
+    const queryClient = new QueryClient()
+    queryClient.setQueryData(key, status(false))
+    await expect(
+      setAutotrackOptimistic({ queryClient, key, enabled: true, write: () => Promise.reject(error) }),
+    ).rejects.toBe(error)
+    expect(autotrackSwitchValue(queryClient.getQueryData<AutotrackStatus>(key))).toBe(false)
+    expect(queryClient.getQueryState(key)?.isInvalidated).toBe(stale)
   })
 })
