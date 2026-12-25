@@ -4,7 +4,7 @@
  */
 import type { ViewInstance } from 'react-native'
 import React, { useRef, useState } from 'react'
-import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native'
 import { useTranslation } from 'react-i18next'
 
 import { kitIconFor } from '../../plugins/kit-shell.js'
@@ -83,7 +83,9 @@ export function DataListRowMenu({ items, testID }: { readonly items: readonly Da
             </PickerSheetButton>
           }
         >
-          <View style={styles.sheet}>{rows}</View>
+          <ScrollView testID={testID === undefined ? undefined : `${testID}-rows`} style={styles.scroll} contentContainerStyle={styles.sheet} alwaysBounceVertical={false}>
+            {rows}
+          </ScrollView>
         </PickerSheet>
       ) : null}
     </>
@@ -92,5 +94,7 @@ export function DataListRowMenu({ items, testID }: { readonly items: readonly Da
 
 const styles = StyleSheet.create({
   hit: { width: ROW_CONTROL_HIT, height: ROW_CONTROL_HIT, alignItems: 'center', justifyContent: 'center' },
+  // As tall as its rows, shorter when the sheet's height cap says so.
+  scroll: { flexGrow: 0, flexShrink: 1 },
   sheet: { paddingBottom: SPACING.lg },
 })

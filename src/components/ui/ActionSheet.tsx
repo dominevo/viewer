@@ -4,10 +4,12 @@
  * All events"), where a menu has no room to explain. A destructive choice is `tone: 'danger'`; a plain
  * yes / no is `useConfirm`'s, not this.
  *
+ * Rows that do not fit the window scroll; the title and Cancel stay in view (planning#1577).
+ *
  * Presentational: the caller closes the sheet in `onPress` or leaves it to `onClose`.
  */
 import React from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { hapticTap } from '../../lib/haptics.js'
@@ -48,7 +50,7 @@ export function ActionSheet({ visible, title, actions, onClose, testID }: Action
       sheetStyle={[styles.sheet, { backgroundColor: colors.backgroundElevated, paddingBottom: insets.bottom + SPACING.xl }]}
     >
       <SheetHeader title={title} onClose={onClose} />
-      <View>
+      <ScrollView testID={testID === undefined ? undefined : `${testID}-rows`} style={styles.rows} alwaysBounceVertical={false}>
         {actions.map((action, index) => (
           <Pressable
             key={action.id}
@@ -68,14 +70,17 @@ export function ActionSheet({ visible, title, actions, onClose, testID }: Action
             <ChevronRight size={ICON.lg} color={colors.foregroundSubtle} />
           </Pressable>
         ))}
-      </View>
+      </ScrollView>
       <Button label={t('v2.common.cancel')} kind="secondary" onPress={onClose} />
     </SheetModal>
   )
 }
 
 const styles = StyleSheet.create({
-  sheet: { paddingHorizontal: SPACING.xl, paddingTop: SPACING.xl, gap: SPACING.lg },
+  // Same cap as the picker sheets; on the web the dialog frame sets its own.
+  sheet: { maxHeight: '92%', paddingHorizontal: SPACING.xl, paddingTop: SPACING.xl, gap: SPACING.lg },
+  // As tall as its rows, shorter when the sheet's cap says so.
+  rows: { flexGrow: 0, flexShrink: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: SPACING.lg, paddingVertical: SPACING.lg },
   text: { flex: 1, minWidth: 0, gap: SPACING.xs },
   label: { fontSize: TYPOGRAPHY.size.lg, fontWeight: TYPOGRAPHY.weight.medium },
