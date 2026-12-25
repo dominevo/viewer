@@ -26,6 +26,7 @@ import {
   withoutNotShown,
   type AppRule,
   type AppRuleKind,
+  type AppRuleKnownTarget,
   type AppRuleList,
   type AppRuleSourceView,
   type AppRuleTargetOption,
@@ -127,13 +128,13 @@ function withoutRule(list: AppRuleList, gone: AppRule): AppRuleList {
   return { ...list, rules: list.rules.filter((held) => held.addonId !== gone.addonId || held.id !== gone.id) }
 }
 
-/** `isMine`: the rule belongs to the person who reads it. */
-export type RuleTargetsText = (targets: AppRuleTargets, options: readonly AppRuleTargetOption[] | null, isMine: boolean) => TargetsText
+/** `isMine`: the rule belongs to the person who reads it. `knownTargets`: the rule's own; without it nothing is called gone. */
+export type RuleTargetsText = (targets: AppRuleTargets, options: readonly AppRuleTargetOption[] | null, isMine: boolean, knownTargets?: readonly AppRuleKnownTarget[]) => TargetsText
 
 /** Where a rule sends, in the shell's words, for an app that draws its own list of rules. */
 export function useRuleTargetsText(): RuleTargetsText {
   const { t } = useTranslation()
-  return useCallback((targets, options, isMine) => targetsText(t, targets, options, isMine), [t])
+  return useCallback((targets, options, isMine, knownTargets) => targetsText(t, targets, options, isMine, knownTargets), [t])
 }
 
 export function useAppRules({ addonId, scope, ownerUserId }: AppRulesOptions): AppRules {

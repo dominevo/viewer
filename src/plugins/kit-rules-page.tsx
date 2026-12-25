@@ -96,7 +96,7 @@ function RuleRow({ rule, kind, isMine, targetOptions, onOpen, onToggle, last }: 
   const { colors } = useTheme()
   const [busy, setBusy] = useState(false)
   const name = rule.name === '' ? (kind?.label ?? '') : rule.name
-  const targets = targetsText(t, rule.targets, targetOptions, isMine)
+  const targets = targetsText(t, rule.targets, targetOptions, isMine, rule.knownTargets)
   const warns = targets.sendsNothing === true && rule.enabled
   const line = [rule.summary, warns ? undefined : targets.text].filter((part) => part !== undefined && part !== '').join(' · ')
   const toggle = async (enabled: boolean): Promise<void> => {

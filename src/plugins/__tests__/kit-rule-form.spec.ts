@@ -5,14 +5,14 @@
  * on its field, and what this app cannot draw or could not read is said and never sent.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { appRulesContractFixture as fixture } from '@dominevo/types/testing'
 import { act, cleanup, fireEvent, screen, waitFor, within, type RenderResult } from '@testing-library/react'
 import React from 'react'
 
 import { resetStubConnection } from '../../testing/connection-stub.js'
 import { mountScreen } from '../../testing/mount.js'
-import { readAppRuleSources, type AppRuleKind, type RuleOutcome, type SourceRule } from '../app-rules-model.js'
+import { readAppRuleSources, type AppRuleKind, type AppRuleKnownTarget, type RuleOutcome, type SourceRule } from '../app-rules-model.js'
 import { RuleForm, type RuleFormProps } from '../kit-rule-form.js'
-import fixture from './fixtures/app-rules-contract.json'
 
 const session = vi.hoisted(() => ({ me: { id: 'u-anna' } as { id: string } | undefined }))
 vi.mock('../../connection/ConnectionProvider.js', async () => (await import('../../testing/connection-stub.js')).connectionStubModule())
@@ -67,6 +67,11 @@ const RULE: SourceRule = {
   targets: { kind: 'ids', ids: ['t-phone'] },
   createdAt: 1,
   updatedAt: 2,
+}
+const PHONE: AppRuleKnownTarget = { id: 't-phone', label: 'Phone', enabled: true }
+/** `known` absent: the hub said nothing about these. */
+function sentTo(ids: readonly string[], known?: readonly AppRuleKnownTarget[]): SourceRule {
+  return { ...RULE, config: { ...RULE.config, targetIds: ids }, targets: { kind: 'ids', ids }, ...(known === undefined ? {} : { knownTargets: known }) }
 }
 const SAVED: RuleOutcome = { kind: 'saved', rule: RULE }
 
@@ -231,7 +236,7 @@ describe('the destinations', () => {
   })
 
   it('one that is gone stays chosen until it is removed, and its id is never shown', async () => {
-    mount({ rule: { ...RULE, config: { ...RULE.config, targetIds: ['t-gone', 't-phone'] } } })
+    mount({ rule: sentTo(['t-gone', 't-phone'], [PHONE]) })
     expect(within(row('targetIds')).getByText('Phone, 1 no longer available')).toBeTruthy()
     press(row('targetIds'))
     expect(screen.queryByText('t-gone')).toBeNull()
@@ -239,6 +244,55 @@ describe('the destinations', () => {
     pick('targetIds', 't-hall')
     await save()
     expect(onSave.mock.calls[0]?.[0].config).toEqual({ targetIds: ['t-gone', 't-phone', 't-hall'] })
+  })
+
+  it('one that is only missing from the choices has no name, is not called gone, and stays chosen', async () => {
+    mount({ rule: sentTo(['t-other', 't-phone']) })
+    expect(within(row('targetIds')).getByText('Phone, 1 with a name not known')).toBeTruthy()
+    press(row('targetIds'))
+    expect(screen.getByTestId('rule-pick-targetIds-option-t-other').textContent).toBe('Name not known')
+    pick('targetIds', 't-hall')
+    await save()
+    expect(onSave.mock.calls[0]?.[0].config).toEqual({ targetIds: ['t-other', 't-phone', 't-hall'] })
+  })
+
+  it('one the choices lack has its name from the rule, and one that is off says so, chosen or not', () => {
+    mount({ rule: sentTo(['t-phone', 't-desk'], [PHONE, { id: 't-desk', label: 'Desk', enabled: false }]), targetOptions: [PHONE, { id: 't-hall', label: 'Hall', enabled: false }, { id: 't-den', label: 'Den' }] })
+    expect(within(row('targetIds')).getByText('Phone, Desk (off)')).toBeTruthy()
+    press(row('targetIds'))
+    const words = ['t-phone', 't-hall', 't-den', 't-desk'].map((id) => screen.getByTestId(`rule-pick-targetIds-option-${id}`).textContent)
+    expect(words).toEqual(['Phone', 'Hall (off)', 'Den', 'Desk (off)'])
+  })
+
+  it('one picked here and not saved yet is never gone, even when the choices lose it', () => {
+    const rule = sentTo(['t-phone'], [PHONE])
+    let lose = (): void => undefined
+    const Host = (): React.JSX.Element => {
+      const [options, setOptions] = React.useState(OPTIONS)
+      lose = () => setOptions(OPTIONS.slice(0, 1))
+      return React.createElement(RuleForm, { visible: true, kind: KIND, rule, targetOptions: options, onSave, onDelete, onClose })
+    }
+    mountScreen(React.createElement(Host))
+    press(row('targetIds'))
+    pick('targetIds', 't-hall')
+    expect(within(row('targetIds')).getByText('Phone, Hall')).toBeTruthy()
+    act(() => lose())
+    expect(within(row('targetIds')).getByText('Phone, 1 with a name not known')).toBeTruthy()
+  })
+
+  it('every chosen one off or gone, and the hub said so: a warning, never an error, and it may be saved', () => {
+    mount({ rule: sentTo(['t-phone', 't-gone'], [{ ...PHONE, enabled: false }]) })
+    expect(screen.getByTestId('rule-nothing-sent').textContent).toBe('Phone (off), 1 no longer available: nothing is sent')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(isOff(button('Save'))).toBe(false)
+  })
+
+  it('the warning goes as soon as one that may receive it is picked', () => {
+    mount({ rule: sentTo(['t-phone'], [{ ...PHONE, enabled: false }]) })
+    press(row('targetIds'))
+    pick('targetIds', 't-hall')
+    expect(screen.queryByTestId('rule-nothing-sent')).toBeNull()
+    expect(within(row('targetIds')).getByText('Phone (off), Hall')).toBeTruthy()
   })
 
   const EMPTY: SourceRule = { ...RULE, config: { ...RULE.config, targetIds: [] } }

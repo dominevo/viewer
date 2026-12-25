@@ -1,11 +1,9 @@
 /**
- * The notification rules of the apps, read by hand guards over the frozen contract (planning#1504). The fixture is a
- * copy of the server's; its hash is checked, so it cannot drift from what the hub's own specs prove.
+ * The notification rules of the apps, read by hand guards over the frozen contract (planning#1504). The examples are
+ * the ones of `@dominevo/types`, which the hub's own specs prove.
  */
-import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { appRulesContractFixture as fixture } from '@dominevo/types/testing'
 
 import i18n from '../../app/i18n.js'
 import { log } from '../../lib/logger.js'
@@ -21,10 +19,7 @@ import {
   targetsText,
   type AppRuleKind,
 } from '../app-rules-model.js'
-import fixture from './fixtures/app-rules-contract.json'
 
-const FIXTURE_FILE = fileURLToPath(new URL('./fixtures/app-rules-contract.json', import.meta.url))
-const FIXTURE_SHA256 = 'a7306e8dc57bcfd16af2f986f40c6de4a5042f1d2f123029f5c2a2badd26eb27'
 
 const warn = vi.spyOn(log, 'warn').mockImplementation(() => undefined)
 beforeEach(() => warn.mockClear())
@@ -36,12 +31,6 @@ function present<T>(value: T | null | undefined): T {
 }
 const { ruleWithUnknownTargets, ruleDamaged, kindOfALaterVersion } = fixture.unreadable
 const calendarsSource = present(fixture.listSources.sources[0])
-
-describe('the contract fixture', () => {
-  it('is the server copy, byte for byte', () => {
-    expect(createHash('sha256').update(readFileSync(FIXTURE_FILE)).digest('hex')).toBe(FIXTURE_SHA256)
-  })
-})
 
 describe('readAppRuleSources', () => {
   it.each([
@@ -65,6 +54,11 @@ describe('readAppRuleSources', () => {
     const read = readAppRuleSources({ sources: [], targetOptions: [{ id: 't-phone', label: 'Phone' }, { id: 't-hall' }] })
     expect(read).toMatchObject({ targetOptions: null })
     expect(warn).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([['yes'], [null], [1]])('a target whose `enabled` is %j is kept, and nothing is known of it', (enabled) => {
+    const read = present(readAppRuleSources({ sources: [], targetOptions: [{ id: 't-phone', label: 'Phone', enabled }] }))
+    expect(read.targetOptions).toStrictEqual([{ id: 't-phone', label: 'Phone', kindId: undefined }])
   })
 
   it('leaves out a kind of a later version, counts it, logs it once without its form, and keeps the others', () => {
@@ -119,6 +113,23 @@ describe('readAppRuleList', () => {
     ])
   })
 
+  it.each([
+    ['not a list', 'all'],
+    ['a list with one damaged entry', [{ id: 't-phone', label: 'Phone', enabled: true }, { id: 't-hall', label: 'Hall' }]],
+    ['null', null],
+  ])('known targets that are %s are absent as a whole, and the rule is kept', (_what, knownTargets) => {
+    const read = present(readAppRuleList({ ...fixture.list, rules: [{ ...fixture.list.rules[0], knownTargets }] }))
+    expect(read.rules).toHaveLength(1)
+    expect(read.rules[0]).not.toHaveProperty('knownTargets')
+    expect(read.sources[0]).toMatchObject({ status: 'ok', skippedHere: 0 })
+    expect(warn).toHaveBeenCalledTimes(1)
+  })
+
+  it('known targets the hub left out are absent, not an empty list, and nothing is logged', () => {
+    expect(present(readAppRuleList(fixture.listTargetsUnread)).rules[0]).not.toHaveProperty('knownTargets')
+    expect(warn).not.toHaveBeenCalled()
+  })
+
   it('an addon the hub gave no status for is named when one of its rules is left out', () => {
     expect(readAppRuleList({ rules: [ruleDamaged], sources: [] })?.sources).toMatchObject([{ addonId: 'calendars', status: 'partial', skippedHere: 1 }])
   })
@@ -169,7 +180,8 @@ describe('changeOutcome', () => {
       deviceIds: [42],
     })
     expect(changeOutcome(changes['refused-unreadable'])).toMatchObject({ kind: 'refused', reason: 'rule-unreadable' })
-    expect(Object.keys(changes)).toHaveLength(8)
+    expect(changeOutcome(changes['saved-targets-unread'])).toEqual({ kind: 'saved', rule: changes['saved-targets-unread'].rule })
+    expect(Object.keys(changes)).toHaveLength(9)
   })
 
   it.each(['target-not-allowed', 'read-only'])('names the refusal %s', (code) => {
@@ -313,10 +325,75 @@ describe('targetsText', () => {
     })
   })
 
-  it('named targets; one no longer offered is said and kept', () => {
+  const phone = { id: 't-phone', label: 'Phone', enabled: true }
+  const hall = { id: 't-hall', label: 'Hall', enabled: false }
+
+  it('named targets; one the hub no longer knows is said and kept', () => {
     const targets = { kind: 'ids', ids: ['t-phone', 't-gone'] } as const
-    expect(targetsText(en, targets, options, true)).toEqual({ text: 'Phone, 1 no longer available', goneIds: ['t-gone'] })
-    expect(targetsText(it_, targets, options, true)).toEqual({ text: 'Phone, 1 non più disponibile', goneIds: ['t-gone'] })
+    expect(targetsText(en, targets, options, true, [phone])).toEqual({ text: 'Phone, 1 no longer available', goneIds: ['t-gone'] })
+    expect(targetsText(it_, targets, options, true, [phone])).toEqual({ text: 'Phone, 1 non più disponibile', goneIds: ['t-gone'] })
+  })
+
+  it('one that is only missing from the choices is never called gone: its name is not known', () => {
+    const targets = { kind: 'ids', ids: ['t-phone', 't-other'] } as const
+    expect(targetsText(en, targets, options, true)).toEqual({ text: 'Phone, 1 with a name not known', goneIds: [] })
+    expect(targetsText(it_, targets, options, true)).toEqual({ text: 'Phone, 1 con nome non noto', goneIds: [] })
+    expect(targetsText(en, { kind: 'ids', ids: ['a', 'b'] }, [], true)).toEqual({ text: '2 with a name not known', goneIds: [] })
+  })
+
+  it('a name comes from the choices, then from what the hub knows of the rule', () => {
+    const targets = { kind: 'ids', ids: ['t-phone', 't-desk'] } as const
+    const known = [{ ...phone, label: 'Older name' }, { id: 't-desk', label: 'Desk', enabled: true }]
+    expect(targetsText(en, targets, options, true, known)).toEqual({ text: 'Phone, Desk', goneIds: [] })
+  })
+
+  it('one that is off says so beside its name; one of which it is not known says nothing', () => {
+    const targets = { kind: 'ids', ids: ['t-phone', 't-hall', 't-desk'] } as const
+    const offered = [phone, hall, { id: 't-desk', label: 'Desk' }]
+    expect(targetsText(en, targets, offered, true).text).toBe('Phone, Hall (off), Desk')
+    expect(targetsText(it_, targets, offered, true).text).toBe('Phone, Hall (disattivato), Desk')
+    expect(targetsText(en, targets, options, true, [phone, hall, { id: 't-desk', label: 'Desk', enabled: true }]).text).toBe('Phone, Hall (off), Desk')
+  })
+
+  it('what the hub says of the rule decides whether one is on', () => {
+    const targets = { kind: 'ids', ids: ['t-phone'] } as const
+    expect(targetsText(en, targets, [phone], true, [{ ...phone, enabled: false }])).toMatchObject({ text: 'Phone (off): nothing is sent', sendsNothing: true })
+    expect(targetsText(en, targets, [{ ...phone, enabled: false }], true, [phone])).toEqual({ text: 'Phone', goneIds: [] })
+  })
+
+  it('every chosen one gone or off, and the hub said so: nothing is sent', () => {
+    const targets = { kind: 'ids', ids: ['t-hall', 't-gone'] } as const
+    expect(targetsText(en, targets, options, true, [hall])).toEqual({ text: 'Hall (off), 1 no longer available: nothing is sent', goneIds: ['t-gone'], sendsNothing: true })
+    expect(targetsText(it_, targets, options, true, [hall])).toEqual({ text: 'Hall (disattivato), 1 non più disponibile: non viene inviato nulla', goneIds: ['t-gone'], sendsNothing: true })
+    expect(targetsText(en, targets, options, true, [])).toEqual({ text: '2 no longer available: nothing is sent', goneIds: ['t-hall', 't-gone'], sendsNothing: true })
+  })
+
+  it('never claims that nothing is sent on the choices alone, or while one may receive it', () => {
+    expect(targetsText(en, { kind: 'ids', ids: ['t-hall'] }, [hall], true)).toEqual({ text: 'Hall (off)', goneIds: [] })
+    expect(targetsText(en, { kind: 'ids', ids: ['t-hall', 't-phone'] }, options, true, [hall, phone])).not.toHaveProperty('sendsNothing')
+  })
+
+  it('what the hub knows is about the ids it judged: another one is not gone', () => {
+    const targets = { kind: 'ids', ids: ['t-hall', 't-new'] } as const
+    expect(targetsText(en, targets, options, true, [hall], ['t-hall'])).toEqual({ text: 'Hall (off), 1 with a name not known', goneIds: [] })
+  })
+
+  it('the contract: a rule whose targets were not all read makes no claim', () => {
+    const offered = present(readAppRuleSources(fixture.listSourcesTargetsIncomplete)).targetOptions
+    const [rule] = present(readAppRuleList(fixture.listTargetsUnread)).rules
+    const { targets, knownTargets } = present(rule)
+    expect(targetsText(en, targets, offered, true, knownTargets)).toEqual({ text: 'Phone, 1 with a name not known', goneIds: [] })
+  })
+
+  it('the contract: a house rule whose one device is off and whose other one is gone', () => {
+    const offered = present(readAppRuleSources(fixture.listSourcesForAdministrator)).targetOptions
+    const [rule] = present(readAppRuleList(fixture.listForAdministrator)).rules
+    const { targets, knownTargets } = present(rule)
+    expect(targetsText(en, targets, offered, false, knownTargets)).toEqual({
+      text: 'Hall tablet (off), 1 no longer available: nothing is sent',
+      goneIds: ['t-gone'],
+      sendsNothing: true,
+    })
   })
 
   it('an empty list sends nothing, whoever reads it, and is never the own devices', () => {

@@ -5,6 +5,7 @@
  * administrator has the two views, and an addon that does not answer is a card of its own, never "no rules".
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { appRulesContractFixture as fixture } from '@dominevo/types/testing'
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import React from 'react'
 
@@ -12,7 +13,6 @@ import { resetStubConnection } from '../../testing/connection-stub.js'
 import { hubCalls, type HubResponses } from '../../testing/hub-stub.js'
 import { mountScreen } from '../../testing/mount.js'
 import { AppRulesPage, type AppRulesPageProps } from '../kit-rules-page.js'
-import fixture from './fixtures/app-rules-contract.json'
 
 const session = vi.hoisted(() => ({ me: { id: 'u-anna', isAdmin: false } as { id: string; isAdmin: boolean } | undefined, isError: false, refetch: vi.fn() }))
 vi.mock('../../connection/ConnectionProvider.js', async () => (await import('../../testing/connection-stub.js')).connectionStubModule())
@@ -93,7 +93,8 @@ describe('a person', () => {
 describe('where a rule sends', () => {
   it('no destination is a warning of its own; the own devices only when the hub says so', async () => {
     const [digest, reminders, house] = fixture.list.rules
-    mount({ 'appRules.list': { rules: [{ ...digest, config: { targetIds: [] }, targets: { kind: 'ids', ids: [] } }, reminders, house], sources: OK } })
+    const toOwnDevices = { ...reminders, targets: { kind: 'own-devices' }, knownTargets: undefined }
+    mount({ 'appRules.list': { rules: [{ ...digest, config: { targetIds: [] }, targets: { kind: 'ids', ids: [] } }, toOwnDevices, house], sources: OK } })
     await screen.findByText('Morning')
     expect(within(rowOf('d-1')).getByTestId('rule-nothing-sent').textContent).toBe('No destination: nothing is sent')
     expect(within(rowOf('d-1')).getByText('07:00 · 7 days ahead · every calendar')).toBeTruthy()
@@ -112,6 +113,36 @@ describe('where a rule sends', () => {
     expect(rowOf('d-1').textContent).toContain(words)
     fireEvent.click(screen.getByText('Morning'))
     expect(screen.getByTestId('rule-form').textContent).toContain(words)
+  })
+})
+
+describe('what is known of the destinations of a rule', () => {
+  const [digest] = fixture.list.rules
+  const sent = (rule: object): HubResponses => ({ 'appRules.list': { rules: [{ ...digest, summary: undefined, ...rule }], sources: OK } })
+  const OFF = [{ id: 't-phone', label: 'Phone', enabled: false }]
+
+  it('one the choices lack is not called gone when the hub does not say so', async () => {
+    mount({ 'appRules.list': { rules: fixture.listTargetsUnread.rules, sources: OK }, 'appRules.listSources': { ...SOURCES, targetOptions: fixture.listSourcesTargetsIncomplete.targetOptions } })
+    await screen.findByText('Morning')
+    expect(rowOf('d-1').textContent).toContain('Phone, 1 with a name not known')
+    expect(rowOf('d-1').textContent).not.toContain('no longer available')
+  })
+
+  it('every one off: the warning, in the row and in the form', async () => {
+    mount(sent({ knownTargets: OFF }))
+    await screen.findByText('Morning')
+    expect(within(rowOf('d-1')).getByTestId('rule-nothing-sent').textContent).toBe('Phone (off): nothing is sent')
+    fireEvent.click(screen.getByText('Morning'))
+    expect(within(screen.getByTestId('rule-form')).getByTestId('rule-nothing-sent').textContent).toBe('Phone (off): nothing is sent')
+  })
+
+  it('after a change the row says what its answer knows, also when that is nothing', async () => {
+    let reads = 0
+    const list = { rules: [{ ...digest, summary: undefined, targets: { kind: 'ids', ids: ['t-phone', 't-gone'] } }], sources: OK }
+    mount({ 'appRules.list': () => (reads++ === 0 ? list : new Promise(() => undefined)), 'appRules.setEnabled': { status: 'saved', rule: { ...fixture.changes['saved-targets-unread'].rule, targets: { kind: 'ids', ids: ['t-phone', 't-gone'] } } } })
+    await screen.findByText('Phone, 1 no longer available')
+    await act(async () => void fireEvent.click(within(rowOf('d-1')).getByRole('switch')))
+    expect(await screen.findByText('Phone, 1 with a name not known')).toBeTruthy()
   })
 })
 

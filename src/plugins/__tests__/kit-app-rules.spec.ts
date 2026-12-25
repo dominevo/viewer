@@ -8,6 +8,7 @@ import { act, cleanup, renderHook, waitFor, type RenderHookResult } from '@testi
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { appRulesContractFixture as fixture } from '@dominevo/types/testing'
 
 import { resetStubConnection, setStubConnection } from '../../testing/connection-stub.js'
 import { hubCalls, resetHubStub, setHubResponses, type HubResponses } from '../../testing/hub-stub.js'
@@ -15,7 +16,6 @@ import { log } from '../../lib/logger.js'
 import type { AppRule, AppRuleKind, RuleOutcome } from '../app-rules-model.js'
 import '../../app/i18n.js'
 import { useAppRules, useRuleTargetsText, type AppRules, type AppRulesData, type AppRulesOptions } from '../kit-app-rules.js'
-import fixture from './fixtures/app-rules-contract.json'
 
 const session = vi.hoisted(() => ({ me: { id: 'u-anna', isAdmin: false } as { id: string; isAdmin: boolean } | undefined, isError: false, fetchStatus: 'idle', refetch: vi.fn() }))
 vi.mock('../../connection/ConnectionProvider.js', async () => (await import('../../testing/connection-stub.js')).connectionStubModule())
@@ -95,6 +95,13 @@ describe('useRuleTargetsText', () => {
     const { result } = renderHook(() => useRuleTargetsText())
     expect(result.current({ kind: 'ids', ids: [] }, [], true)).toEqual({ text: 'No destination: nothing is sent', goneIds: [], sendsNothing: true })
     expect(result.current({ kind: 'ids', ids: ['p-1'] }, [{ id: 'p-1', label: 'Phone' }], true).text).toBe('Phone')
+  })
+
+  it('claims that one is gone only for an app that hands over what the hub knows of the rule', () => {
+    const { result } = renderHook(() => useRuleTargetsText())
+    const targets = { kind: 'ids', ids: ['p-1'] } as const
+    expect(result.current(targets, [], true)).toEqual({ text: '1 with a name not known', goneIds: [] })
+    expect(result.current(targets, [], true, [])).toEqual({ text: '1 no longer available: nothing is sent', goneIds: ['p-1'], sendsNothing: true })
   })
 })
 
