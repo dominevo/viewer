@@ -1035,13 +1035,10 @@
         },
         "mediaBadge": {
           "image": {
-            "scene-boxes": "Scena con riquadri",
-            "crop": "Ritaglio soggetto",
             "clean": "Scena pulita",
+            "crop": "Ritaglio soggetto",
             "none": "Nessuna immagine"
           },
-          "triggerZone": "Zona di attivazione",
-          "subjectPath": "Percorso del soggetto",
           "gif": "GIF",
           "clip": "Video",
           "profile": "Qualità {{profile}}"
@@ -1740,21 +1737,15 @@
           "advancedConditionsTitle": "Rilevamento",
           "imageLabel": "Immagine",
           "image": {
-            "scene-boxes": "Scena con riquadri",
-            "crop": "Ritaglio del soggetto",
             "clean": "Scena pulita",
+            "crop": "Ritaglio del soggetto",
             "none": "Nessuna immagine"
           },
           "imageHint": {
-            "scene-boxes": "L'intera scena al momento dell'evento: il soggetto evidenziato, ogni altro oggetto tracciato con un riquadro sottile, ciascuno con classe e confidenza.",
-            "crop": "Il soggetto ritagliato dal fotogramma al momento dell'evento.",
             "clean": "L'intera scena al momento dell'evento, senza nulla disegnato sopra.",
+            "crop": "Il soggetto ritagliato dal fotogramma al momento dell'evento.",
             "none": "Invia la notifica senza immagine."
           },
-          "showTriggerZoneLabel": "Disegna la zona che ha attivato la regola",
-          "showTriggerZoneHint": "Evidenzia la zona sulla scena. Non viene disegnata su un ritaglio del soggetto.",
-          "showSubjectPathLabel": "Mostra il percorso del soggetto",
-          "showSubjectPathHint": "Disegna la linea percorsa dal soggetto fino al momento della foto. Su un ritaglio, solo la parte al suo interno.",
           "conditionHint": {
             "minDwellSeconds": "Per quanti secondi il soggetto è rimasto in vista. Vale per le regole che scattano alla fine di una traccia.",
             "packagePhase": "Consegnato, ritirato, oppure entrambi.",

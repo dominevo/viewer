@@ -36,11 +36,10 @@ import { addonEventKindsMissing, pruneSystemEventForFamily } from './system-even
 import { reconcileOccupancyClasses } from './occupancy-condition.js'
 import { linkedCamerasApplies } from './rule-field-choices.js'
 import {
+  NC_MEDIA_IMAGE_DEFAULT,
   NC_MEDIA_IMAGE_MODES,
   normalizeMediaPolicy,
   resolveNcMediaImage,
-  subjectPathDrawable,
-  triggerZoneDrawable,
 } from './rule-media-image.js'
 import {
   actionsToForm,
@@ -104,12 +103,10 @@ export interface NcRuleFormState {
   /** Preserved per-target passthrough params — carried verbatim, not authored. */
   readonly targetParams: NcTargetParamsMap
   readonly priority: number
-  /** The WHOLE media policy — the picture mode (D897), the trigger-zone
-   *  outline, gif/clip and their roll seconds, and the footage profile. A
-   *  stored rule is read through `normalizeMediaPolicy` (the legacy
-   *  attach/frame/zoneCrop triple folded into `image`); an absent `image` is
-   *  the kind's default (`resolveNcMediaImage`). Every other field is
-   *  absent-means-default, and the editor only writes one the operator moved. */
+  /** The WHOLE media policy — the picture mode (D897), gif/clip and their roll
+   *  seconds, and the footage profile. Every field is absent-means-default,
+   *  `image` included (`resolveNcMediaImage`), and the editor only writes one
+   *  the operator moved. */
   readonly media: NcMediaPolicy
   readonly templateTitle: string
   readonly templateBody: string
@@ -185,7 +182,8 @@ export function emptyRuleForm(): NcRuleFormState {
     targetIds: [],
     targetParams: {},
     priority: 3,
-    media: {},
+    // A new rule stores the picture its editor shows, as the admin UI's does.
+    media: { image: NC_MEDIA_IMAGE_DEFAULT },
     templateTitle: '',
     templateBody: '',
     conditions: {},
@@ -715,12 +713,10 @@ export function formToInput(form: NcRuleFormState, options: FormToInputOptions =
     ...(schedule ? { schedule } : {}),
     ...systemEventDeliveryForSave(form),
     targets,
-    // ONE picture mode (D897), judged against the rule it is saved on: the
-    // kind decides which modes exist (a sound is never a crop, a system event
-    // has no picture) and the SAVED conditions decide whether a trigger zone
-    // can be drawn. The hub refuses anything else, so nothing else is written —
-    // the legacy attach/frame/zoneCrop triple included.
-    media: pruneMediaPolicy(form.media, { kind, conditions }),
+    // ONE picture mode (D897), judged against the kind it is saved on: a sound
+    // is never a crop, a system event has no picture. The hub refuses anything
+    // else, so nothing else is written.
+    media: pruneMediaPolicy(form.media, kind),
     throttle: {
       cooldownSec: form.cooldownSec,
       scope: options.preserve?.throttle.scope ?? 'rule-device',
@@ -866,11 +862,9 @@ export function parseMediaImage(value: string): NcMediaImage | undefined {
 
 // ── Media policy: the absent-means-default contract ─────────────────────────
 //
-// `image` is always written (the hub derives it from the kind otherwise, and
-// the admin UI writes it too). Every other field is optional and absent
-// carries a meaning: `gif`/`clip`/`showTriggerZone` absent = off, the roll
-// seconds absent = the hub's defaults, `profile` absent = the cheapest assigned
-// profile. The editor authors the default as absence — never `gif: false` —
+// Every field is optional and absent carries a meaning: `image` absent = the
+// clean scene, `gif`/`clip` absent = off, the roll seconds absent = the hub's
+// defaults, `profile` absent = the cheapest assigned profile. The editor authors the default as absence — never `gif: false` —
 // so a rule whose media the operator did not touch serializes as it arrived.
 
 /** Footage profile choices. `auto` is the UI stand-in for an ABSENT `profile`
@@ -890,37 +884,25 @@ export const NC_CLIP_ROLL_MAX_SEC = 30
 /** Absent `clipSpeed` on the cap means 2×. */
 export const NC_CLIP_SPEED_DEFAULT = 2
 
-/** What the save judges a media policy against: the rule's kind and its SAVED conditions. */
-export interface NcMediaPruneSubject {
-  readonly kind: NcRuleKind
-  readonly conditions: NcConditions
-}
-
 /**
- * The media policy as it is SAVED: the picture mode resolved for the kind,
- * `showTriggerZone` only where a zone can be drawn, and every other field
- * dropped when it equals its absent-means-default. Without the pruning the
- * editor would stamp `gif: false` and `clipPreRollSec: 3` onto every rule it
- * ever saved, turning "unset" into "explicitly the default".
+ * The media policy as it is SAVED: a picked picture mode clamped to the kind,
+ * an unpicked one left absent, and every other field dropped when it equals its
+ * absent-means-default. Without the pruning the editor would stamp `gif: false`
+ * and the default roll seconds onto every rule it ever saved, turning "unset"
+ * into "explicitly the default".
  */
-export function pruneMediaPolicy(media: NcMediaPolicy, subject: NcMediaPruneSubject): NcMediaPolicy {
+export function pruneMediaPolicy(media: NcMediaPolicy, kind: NcRuleKind): NcMediaPolicy {
   // A kind whose subject freezes no frame has no picture: every media control
   // on it is a knob that does nothing.
-  if (!ruleKindSpec(subject.kind).carriesMedia) return { image: 'none' }
-  const image = resolveNcMediaImage(media, subject.kind)
+  if (!ruleKindSpec(kind).carriesMedia) return { image: 'none' }
+  const image = resolveNcMediaImage(media, kind)
   const cutsFootage = media.gif === true || media.clip === true
   return {
-    image,
+    ...(media.image !== undefined ? { image } : {}),
     // Stored by the admin UI, with no phone control: carried unchanged (planning#1339), so a save removes only
     // what the phone owns.
     ...(media.live !== undefined ? { live: media.live } : {}),
     ...(media.audio !== undefined ? { audio: media.audio } : {}),
-    ...(media.showTriggerZone === true && triggerZoneDrawable(image, subject.conditions)
-      ? { showTriggerZone: true }
-      : {}),
-    ...(media.showSubjectPath === true && subjectPathDrawable(image, subject.kind)
-      ? { showSubjectPath: true }
-      : {}),
     ...(media.gif === true ? { gif: true } : {}),
     ...(media.clip === true ? { clip: true } : {}),
     ...(cutsFootage &&
@@ -941,11 +923,11 @@ export function pruneMediaPolicy(media: NcMediaPolicy, subject: NcMediaPruneSubj
       : {}),
     // How a SENSOR rule shows its linked cameras (ADR 0632). Only a sensor
     // has linked cameras to compose, and only a picture can be one.
-    ...(linkedCamerasApplies(subject.kind) && image !== 'none' && media.linkedCameras !== undefined
+    ...(linkedCamerasApplies(kind) && image !== 'none' && media.linkedCameras !== undefined
       ? { linkedCameras: media.linkedCameras }
       : {}),
     // Absent = wake (the hub's default); only the opt-out is ever written.
-    ...(linkedCamerasApplies(subject.kind) && image !== 'none' && media.wakeSleepingCamera === false
+    ...(linkedCamerasApplies(kind) && image !== 'none' && media.wakeSleepingCamera === false
       ? { wakeSleepingCamera: false }
       : {}),
     // Absent = the linked devices show (planning#1336); only the opt-out is ever written.

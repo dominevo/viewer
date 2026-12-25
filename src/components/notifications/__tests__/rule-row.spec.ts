@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import enLocale from '../../../../locales/en.json'
 import itLocale from '../../../../locales/it.json'
-import type { NcConditions, NcMediaPolicy, NcSnooze, NcViewerRule, Target } from '../../../data/notification-center.js'
+import type { NcMediaPolicy, NcSnooze, NcViewerRule, Target } from '../../../data/notification-center.js'
 import {
   buildRuleRowModel,
   isSystemEventRule,
@@ -35,7 +35,7 @@ function makeRule(overrides: Partial<NcViewerRule> = {}): NcViewerRule {
     delivery: 'immediate',
     conditions: {},
     targets: [{ targetId: 'tgt-mine' }],
-    media: { attach: 'best' },
+    media: {},
     throttle: { cooldownSec: 60, scope: 'rule-device' },
     priority: 3,
     createdBy: 'admin',
@@ -109,44 +109,28 @@ describe('buildRuleRowModel — personal (editable) rule', () => {
 })
 
 describe('ruleMediaBadges', () => {
-  const detection = (media: NcMediaPolicy, conditions: NcConditions = {}) => ({
+  const detection = (media: NcMediaPolicy) => ({
     delivery: 'immediate' as const,
-    conditions,
+    conditions: {},
     media,
   })
 
-  it('says nothing for the default policy — an ordinary rule stays quiet', () => {
+  it('says nothing for the default picture, the clean scene, whatever the kind', () => {
     expect(ruleMediaBadges(detection({}))).toEqual([])
-    // `crop` IS a detection rule's own default, so it is not a choice worth announcing.
-    expect(ruleMediaBadges(detection({ image: 'crop' }))).toEqual([])
-    expect(ruleMediaBadges(detection({ image: 'crop', gif: false, clip: false }))).toEqual([])
-    // A legacy `best` is the same subject crop (D897).
-    expect(ruleMediaBadges(detection({ attach: 'best' }))).toEqual([])
-    // A sensor's default is the clean scene.
+    expect(ruleMediaBadges(detection({ image: 'clean' }))).toEqual([])
+    expect(ruleMediaBadges(detection({ image: 'clean', gif: false, clip: false }))).toEqual([])
     expect(ruleMediaBadges({ delivery: 'device-event', conditions: {}, media: { image: 'clean' } })).toEqual([])
+    expect(ruleMediaBadges({ delivery: 'device-event', conditions: {}, media: {} })).toEqual([])
+  })
+
+  it('announces a crop and no picture: both are choices', () => {
+    expect(ruleMediaBadges(detection({ image: 'crop' })).map((b) => b.id)).toEqual(['image:crop'])
+    expect(ruleMediaBadges(detection({ image: 'none' })).map((b) => b.id)).toEqual(['image:none'])
   })
 
   it('announces the picture and the footage a rule ships, which is the whole reason it exists', () => {
-    const ids = ruleMediaBadges(
-      detection(
-        { image: 'clean', showTriggerZone: true, gif: true, clip: true, profile: 'low' },
-        { zones: { ids: ['z1'] } },
-      ),
-    ).map((badge) => badge.id)
-    expect(ids).toEqual(['image:clean', 'triggerZone', 'gif', 'clip', 'profile:low'])
-  })
-
-  it('announces the subject path a rule draws (D901)', () => {
-    expect(ruleMediaBadges(detection({ image: 'crop', showSubjectPath: true })).map((b) => b.id)).toEqual(['subjectPath'])
-    expect(ruleMediaBadges(detection({ image: 'none', showSubjectPath: true })).map((b) => b.id)).toEqual(['image:none'])
-  })
-
-  it('reads a legacy triple the way the hub does — a boxed frame is the boxed scene', () => {
-    expect(ruleMediaBadges(detection({ attach: 'best', frame: 'boxed' })).map((b) => b.id)).toEqual(['image:scene-boxes'])
-    // A legacy zone crop on a zone rule: the clean scene with the trigger zone drawn.
-    expect(
-      ruleMediaBadges(detection({ attach: 'best', zoneCrop: true }, { zones: { ids: ['z1'] } })).map((b) => b.id),
-    ).toEqual(['image:clean', 'triggerZone'])
+    const ids = ruleMediaBadges(detection({ image: 'crop', gif: true, clip: true, profile: 'low' })).map((badge) => badge.id)
+    expect(ids).toEqual(['image:crop', 'gif', 'clip', 'profile:low'])
   })
 
   it('a kind with no picture says nothing about one', () => {
@@ -167,15 +151,8 @@ describe('ruleMediaBadges', () => {
 
   it('every badge key exists in both locales', () => {
     const all = [
-      ...ruleMediaBadges(
-        detection(
-          { image: 'scene-boxes', showTriggerZone: true, showSubjectPath: true, gif: true, clip: true },
-          { zones: { ids: ['z1'] } },
-        ),
-      ),
-      ...(['scene-boxes', 'clean', 'none'] as const).flatMap((mode) => ruleMediaBadges(detection({ image: mode }))),
-      // A sensor's default is `clean`, so its crop is the one non-default left.
-      ...ruleMediaBadges({ delivery: 'device-event', conditions: {}, media: { image: 'crop' } }),
+      ...ruleMediaBadges(detection({ image: 'crop', gif: true, clip: true })),
+      ...ruleMediaBadges(detection({ image: 'none' })),
     ]
     for (const badge of all) {
       for (const locale of [enLocale, itLocale]) {

@@ -111,7 +111,7 @@ function makeRule(targetIds: readonly string[]): NcViewerRule {
     delivery: 'immediate',
     conditions: { classes: ['person'] },
     targets: targetIds.map((targetId) => ({ targetId })),
-    media: { attach: 'best' },
+    media: {},
     priority: 3,
     createdBy: 'me',
     createdAt: 10,

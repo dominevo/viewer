@@ -18,7 +18,7 @@
 import type { NcListedAction } from '../../data/listed-actions.js'
 import type { NcMediaPolicy, NcSchedule, NcSnooze, NcViewerRule, Target } from '../../data/notification-center.js'
 import { pruneMediaPolicy } from './rule-editor.js'
-import { normalizeMediaPolicy, resolveNcMediaImage, type NcMediaRuleSubject } from './rule-media-image.js'
+import { NC_MEDIA_IMAGE_DEFAULT, normalizeMediaPolicy, type NcMediaRuleSubject } from './rule-media-image.js'
 import { summaryScheduleOf } from './system-event-delivery.js'
 import { ruleKindOf, ruleKindSpec } from '@dominevo/types/client'
 import { kindLabelKey } from './rule-kind-nav.js'
@@ -303,26 +303,18 @@ export interface NcMediaBadgeSubject extends NcMediaRuleSubject {
 
 /**
  * Describe a rule's media policy as badges. Only NON-default choices produce
- * one — the policy is read the way the hub reads it (legacy triple folded,
- * D897) and pruned first, so absence (the wire default) is never advertised.
- * The picture mode is a badge only when it is not the kind's own default
- * (`crop` for a detection, `clean` for a sensor or a sound); the trigger-zone
- * outline, a gif, a clip and an explicit footage profile each yield one. A kind
- * with no picture says nothing.
+ * one — the policy is normalised and pruned first, so absence (the wire
+ * default) is never advertised. The picture is a badge only when it is not the
+ * clean scene, the default of every kind; a gif, a clip and an explicit footage
+ * profile each yield one. A kind with no picture says nothing.
  */
 export function ruleMediaBadges(rule: NcMediaBadgeSubject): readonly RuleMediaBadge[] {
   const kind = ruleKindOf(rule)
   if (!ruleKindSpec(kind).carriesMedia) return []
-  const policy = pruneMediaPolicy(normalizeMediaPolicy(rule.media, rule), { kind, conditions: rule.conditions })
+  const policy = pruneMediaPolicy(normalizeMediaPolicy(rule.media, rule), kind)
   const badges: RuleMediaBadge[] = []
-  if (policy.image !== undefined && policy.image !== resolveNcMediaImage({}, kind)) {
+  if (policy.image !== undefined && policy.image !== NC_MEDIA_IMAGE_DEFAULT) {
     badges.push({ id: `image:${policy.image}`, labelKey: `${MEDIA_BADGE_PREFIX}.image.${policy.image}` })
-  }
-  if (policy.showTriggerZone === true) {
-    badges.push({ id: 'triggerZone', labelKey: `${MEDIA_BADGE_PREFIX}.triggerZone` })
-  }
-  if (policy.showSubjectPath === true) {
-    badges.push({ id: 'subjectPath', labelKey: `${MEDIA_BADGE_PREFIX}.subjectPath` })
   }
   if (policy.gif === true) {
     badges.push({ id: 'gif', labelKey: `${MEDIA_BADGE_PREFIX}.gif` })

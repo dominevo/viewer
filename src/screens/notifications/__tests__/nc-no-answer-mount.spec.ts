@@ -37,7 +37,7 @@ const ADMIN_RULE = {
   delivery: 'immediate',
   conditions: { classes: ['person'] },
   targets: [{ targetId: 't1' }],
-  media: { attach: 'best' },
+  media: {},
   priority: 3,
   createdBy: 'admin',
   createdAt: 10,

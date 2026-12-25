@@ -33,10 +33,6 @@ const LINKED_LABEL = 'Linked cameras'
 const IMAGE_LABEL = 'Image'
 const DEVICES_LABEL = 'Linked devices'
 const WAKE_LABEL = 'Wake a sleeping battery camera for the picture'
-const TRIGGER_ZONE_LABEL = 'Draw the zone that triggered the rule'
-const SUBJECT_PATH_LABEL = "Show the subject's path"
-/** A rule a ZONE triggers — the only kind of rule that may draw it. */
-const ZONED = { classes: ['person'], zones: { ids: ['z-porch'] } }
 const CLIP_SPEED_LABEL = 'Playback speed'
 const EXEMPT_HINT = /no snooze can silence it/
 const MAX_REACHED = /At most 4 snooze buttons/
@@ -49,7 +45,7 @@ function makeRule(overrides: Record<string, unknown> = {}): NcViewerRule {
     delivery: 'immediate',
     conditions: { classes: ['person'] },
     targets: [{ targetId: 'tgt-a' }],
-    media: { attach: 'best' },
+    media: {},
     priority: 3,
     createdBy: 'me',
     createdAt: 10,
@@ -338,83 +334,52 @@ describe('media parity controls', () => {
     expect(sensor.queryByText(LINKED_LABEL)).not.toBeNull()
   })
 
-  it('a detection rule reads its legacy `best` as the subject crop, with that mode\'s one-line description', async () => {
+  it('a detection rule that stores no picture shows the clean scene, with that mode\'s one-line description', async () => {
     const log: HubLog = { updates: [], meAnswered: false, usersAsked: 0 }
     const detection = await open(log, true, makeRule())
-    expect(detection.queryAllByText('Subject crop').length).toBeGreaterThan(0)
-    expect(detection.queryByText('The subject cut out of the frame at the moment of the event.')).not.toBeNull()
+    expect(detection.queryAllByText('Clean scene').length).toBeGreaterThan(0)
+    expect(detection.queryByText('The whole scene at the moment of the event, with nothing drawn on it.')).not.toBeNull()
     expect(detection.queryByText('Attach a GIF')).not.toBeNull()
   })
 
-  it('"Draw the zone" is offered only on a rule a ZONE triggers, and only on a scene', async () => {
-    const plainLog: HubLog = { updates: [], meAnswered: false, usersAsked: 0 }
-    const plain = await open(plainLog, true, makeRule({ media: { image: 'clean' } }))
-    expect(plain.queryAllByText('Clean scene').length).toBeGreaterThan(0)
-    expect(plain.queryByText(TRIGGER_ZONE_LABEL)).toBeNull()
-    cleanup()
-    resetRuleDrafts()
-
-    const cropLog: HubLog = { updates: [], meAnswered: false, usersAsked: 0 }
-    const crop = await open(cropLog, true, makeRule({ conditions: ZONED, media: { image: 'crop' } }))
-    expect(crop.queryAllByText('Subject crop').length).toBeGreaterThan(0)
-    expect(crop.queryByText(TRIGGER_ZONE_LABEL)).toBeNull()
-    cleanup()
-    resetRuleDrafts()
-
-    const sceneLog: HubLog = { updates: [], meAnswered: false, usersAsked: 0 }
-    const scene = await open(sceneLog, true, makeRule({ conditions: ZONED, media: { image: 'scene-boxes' } }))
-    expect(scene.queryByText(TRIGGER_ZONE_LABEL)).not.toBeNull()
-    await press(switchFor(scene, TRIGGER_ZONE_LABEL))
-    await save()
-    expect(sceneLog.updates[0]).toMatchObject({ patch: { media: { image: 'scene-boxes', showTriggerZone: true } } })
-  })
-
-  it('"Show the subject\'s path" is OFF by default, offered on a crop too, saved when on, and gone with no picture (D901)', async () => {
-    const noneLog: HubLog = { updates: [], meAnswered: false, usersAsked: 0 }
-    const none = await open(noneLog, true, makeRule({ media: { image: 'none' } }))
-    expect(none.queryByText(SUBJECT_PATH_LABEL)).toBeNull()
-    cleanup()
-    resetRuleDrafts()
-
-    const log: HubLog = { updates: [], meAnswered: false, usersAsked: 0 }
-    const crop = await open(log, true, makeRule({ media: { image: 'crop' } }))
-    const pathSwitch = switchFor(crop, SUBJECT_PATH_LABEL)
-    expect(pathSwitch instanceof HTMLInputElement && pathSwitch.checked).toBe(false)
-    await press(pathSwitch)
-    await save()
-    expect(mediaOf(log.updates[0])).toEqual({ image: 'crop', showSubjectPath: true })
-  })
-
-  it('a stored subject-path flag opens switched on', async () => {
-    const log: HubLog = { updates: [], meAnswered: false, usersAsked: 0 }
-    const screen = await open(log, true, makeRule({ media: { image: 'clean', showSubjectPath: true } }))
-    const pathSwitch = switchFor(screen, SUBJECT_PATH_LABEL)
-    expect(pathSwitch instanceof HTMLInputElement && pathSwitch.checked).toBe(true)
-  })
-
-  it('a LEGACY zone crop saves as the clean scene with the zone drawn — and never writes the old fields', async () => {
+  it('a rule of an older hub with a drawn scene opens as the clean scene, and nothing about drawing is offered or saved', async () => {
     const log: HubLog = { updates: [], meAnswered: false, usersAsked: 0 }
     const screen = await open(
       log,
       true,
-      makeRule({ conditions: ZONED, media: { attach: 'best', frame: 'boxed', zoneCrop: true } }),
+      makeRule({
+        conditions: { classes: ['person'], zones: { ids: ['z-porch'] } },
+        media: { image: 'scene-boxes', showTriggerZone: true, showSubjectPath: true },
+      }),
     )
-    const zoneSwitch = switchFor(screen, TRIGGER_ZONE_LABEL)
-    expect(zoneSwitch instanceof HTMLInputElement && zoneSwitch.checked).toBe(true)
+    expect(screen.queryAllByText('Clean scene').length).toBeGreaterThan(0)
+    expect(screen.queryByText(/Draw the zone/)).toBeNull()
+    expect(screen.queryByText(/subject's path/)).toBeNull()
     await press(switchFor(screen, 'Attach a GIF'))
     await save()
-    expect(log.updates).toHaveLength(1)
-    const media = mediaOf(log.updates[0])
-    expect(media).toEqual({ image: 'clean', showTriggerZone: true, gif: true })
+    expect(mediaOf(log.updates[0])).toEqual({ image: 'clean', gif: true })
   })
 
-  it('an untouched SENSOR save writes the clean scene and leaves media.linkedCameras absent (the hub’s mosaic)', async () => {
+  it('the picture choice lists the clean scene first, then the crop, then none, and a pick is saved', async () => {
+    const log: HubLog = { updates: [], meAnswered: false, usersAsked: 0 }
+    const screen = await open(log, true, makeRule())
+    await press(screen.getByText(IMAGE_LABEL))
+    // The menu is drawn only once its anchor has been measured, a tick after the press.
+    const crop = await screen.findByText('Subject crop')
+    const shown = screen.getAllByText(/^(Clean scene|Subject crop|No image)$/).map((node) => node.textContent)
+    expect(shown.slice(-3)).toEqual(['Clean scene', 'Subject crop', 'No image'])
+    await press(crop)
+    await save()
+    expect(mediaOf(log.updates[0])).toEqual({ image: 'crop' })
+  })
+
+  it('an untouched SENSOR save leaves the picture and media.linkedCameras absent (the hub’s defaults)', async () => {
     const log: HubLog = { updates: [], meAnswered: false, usersAsked: 0 }
     const screen = await open(log, true, makeRule({ delivery: 'device-event', conditions: {} }))
     expect(screen.queryByText(LINKED_LABEL)).not.toBeNull()
     await save()
     expect(log.updates).toHaveLength(1)
-    expect(mediaOf(log.updates[0])).toEqual({ image: 'clean' })
+    expect(mediaOf(log.updates[0])).toEqual({})
   })
 
   it('a SENSOR rule with a picture offers "wake a sleeping camera", ON by default; turning it off writes an explicit false (D998)', async () => {
@@ -424,7 +389,7 @@ describe('media parity controls', () => {
     expect(wake instanceof HTMLInputElement && wake.checked).toBe(true)
     await press(wake)
     await save()
-    expect(mediaOf(log.updates[0])).toEqual({ image: 'clean', wakeSleepingCamera: false })
+    expect(mediaOf(log.updates[0])).toEqual({ wakeSleepingCamera: false })
   })
 
   it('"Linked devices" is ON by default and writes nothing; turning it off writes devices:false (planning#1336)', async () => {
@@ -434,14 +399,14 @@ describe('media parity controls', () => {
     expect(devices instanceof HTMLInputElement && devices.checked).toBe(true)
     await press(devices)
     await save()
-    expect(mediaOf(log.updates[0])).toEqual({ image: 'clean', devices: false })
+    expect(mediaOf(log.updates[0])).toEqual({ devices: false })
   })
 
   it('an untouched rule saves no devices field', async () => {
     const log: HubLog = { updates: [], meAnswered: false, usersAsked: 0 }
     await open(log, true, makeRule({ delivery: 'device-event', conditions: {} }))
     await save()
-    expect(mediaOf(log.updates[0])).toEqual({ image: 'clean' })
+    expect(mediaOf(log.updates[0])).toEqual({})
   })
 
   it('a stored devices:false round-trips', async () => {
@@ -519,8 +484,8 @@ describe('media parity controls', () => {
 })
 
 describe('snooze controls', () => {
-  const ALARM = { delivery: 'system-event', conditions: { systemEvent: { kinds: ['alarm-armed'] } }, media: { attach: 'none' } }
-  const OFFLINE = { delivery: 'system-event', conditions: { systemEvent: { kinds: ['device-offline'] } }, media: { attach: 'none' } }
+  const ALARM = { delivery: 'system-event', conditions: { systemEvent: { kinds: ['alarm-armed'] } }, media: { image: 'none' } }
+  const OFFLINE = { delivery: 'system-event', conditions: { systemEvent: { kinds: ['device-offline'] } }, media: { image: 'none' } }
 
   it('an ALARM rule shows them DISABLED, with the reason', async () => {
     const log: HubLog = { updates: [], meAnswered: false, usersAsked: 0 }

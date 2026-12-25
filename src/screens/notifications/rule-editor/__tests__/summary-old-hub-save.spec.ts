@@ -262,7 +262,7 @@ describe('switching an instant rule WITH active hours to Summary', () => {
     conditions: { systemEvent: { kinds: ['device-battery-low'] } },
     schedule: HOURS,
     targets: [{ targetId: 'tgt-a' }],
-    media: { attach: 'none' },
+    media: { image: 'none' },
     priority: 3,
     ...STAMP,
     readOnly: false,

@@ -188,7 +188,7 @@ describe('NcListRulesResultSchema — the operator\'s own configuration', () => 
       // `targets` is min(1) and `readOnly` / the server stamps are required —
       // a fixture that omits them tests the fixture, not the parser.
       targets: [{ targetId: 't1' }],
-      media: { attach: 'best' },
+      media: {},
       priority: 3,
       createdBy: 'u1',
       createdAt: 1,

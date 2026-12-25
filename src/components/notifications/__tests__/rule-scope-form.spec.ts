@@ -75,7 +75,7 @@ const RULE: NcRule = {
   delivery: 'track-end',
   conditions: {},
   targets: [{ targetId: 't' }],
-  media: { attach: 'best' },
+  media: {},
   throttle: { cooldownSec: 60, scope: 'rule-device' },
   priority: 3,
   createdBy: 'me',

@@ -703,25 +703,29 @@ export const NcRuleTargetSchema = z.object({
 export type NcRuleTarget = z.infer<typeof NcRuleTargetSchema>
 
 /**
- * The notification's PICTURE (mirrors `NcMediaImageSchema`, D897): one mode,
- * rendered by the hub at send time from the clean frame of the moment.
- *  - `scene-boxes` — the whole scene, the subject outlined and every other
- *                    tracked object outlined thin
- *  - `crop`        — the subject cut out of the frame
- *  - `clean`       — the whole scene with nothing drawn on it
- *  - `none`        — no picture
- * It replaces the `attach` × `frame` × `zoneCrop` triple; the editor reads a
- * legacy rule through `rule-media-image.ts` and never writes the triple.
+ * The notification's PICTURE (mirrors `NcMediaImageSchema`, D897, D1249): one
+ * mode, rendered by the hub at send time from the clean frame of the moment.
+ *  - `clean` — the whole scene. The default of a rule that stores no choice.
+ *  - `crop`  — the subject cut out of the frame
+ *  - `none`  — no picture
+ * Nothing is drawn on a rule's picture.
  */
-export const NcMediaImageSchema = z.enum(['scene-boxes', 'crop', 'clean', 'none'])
+export const NcMediaImageSchema = z.enum(['clean', 'crop', 'none'])
 export type NcMediaImage = z.infer<typeof NcMediaImageSchema>
 
+/** Retired picture values a hub older than D1249 still serves, and what each reads as. */
+const RETIRED_MEDIA_IMAGES: ReadonlyMap<string, NcMediaImage> = new Map([['scene-boxes', 'clean']])
+
 /**
- * @deprecated D897 — READ only, through `legacyImageMode`. The hub still
- * accepts and serves it on a rule nobody saved since; this editor never writes it.
+ * The ONE boundary for a hub that predates D1249, as the hub has one for an
+ * older app: its `scene-boxes` reads as `clean`, so the rule still parses
+ * instead of leaving the list. The drawing flags served beside it are unknown
+ * keys, which the object schema strips.
  */
-export const NcMediaFrameSchema = z.enum(['cropped', 'full', 'boxed'])
-export type NcMediaFrame = z.infer<typeof NcMediaFrameSchema>
+const NcMediaImageReadSchema = z.preprocess(
+  (value: NcMediaImage) => RETIRED_MEDIA_IMAGES.get(value) ?? value,
+  NcMediaImageSchema,
+)
 
 /**
  * How a SENSOR notification shows the cameras linked to the sensor (mirrors
@@ -738,26 +742,16 @@ export type NcCamProfile = z.infer<typeof NcCamProfileSchema>
 /**
  * Media attachment policy. Mirrors the cap's `NcMediaPolicySchema` IN FULL —
  * it deliberately did not, and because Zod strips unknown keys the viewer used
- * to read a rule, drop `frame`/`zoneCrop`/`gif`/`clip`/`profile` on the way in,
+ * to read a rule, drop `gif`/`clip`/`profile` on the way in,
  * and write them back missing on the way out. Every optional field here is
  * absent-means-default, so a rule the operator never touched round-trips byte
  * identical.
  */
 export const NcMediaPolicySchema = z.object({
-  /** The picture (D897). Absent on a rule nobody saved since: read through `resolveNcMediaImage`. */
-  image: NcMediaImageSchema.optional(),
-  /** Draw the zone that FIRED the rule on a scene picture — a zone-triggered rule only. */
-  showTriggerZone: z.boolean().optional(),
-  /** Draw the subject's path on the picture (D901) — any mode, a crop included; a tracked subject only. */
-  showSubjectPath: z.boolean().optional(),
+  /** The picture. Absent = `clean` whatever the kind (`resolveNcMediaImage`): resolved at use, never written back. */
+  image: NcMediaImageReadSchema.optional(),
   /** Also give the recipient a live view of the camera (planning#971): no phone switch; `pruneMediaPolicy` carries it unchanged. */
   live: z.boolean().optional(),
-  /** @deprecated D897 — read only (`legacyImageMode`), never written. */
-  attach: z.enum(['best', 'best-matching', 'keyFrame', 'none']).optional(),
-  /** @deprecated D897 — read only (`legacyImageMode`), never written. */
-  frame: NcMediaFrameSchema.optional(),
-  /** @deprecated D897 — read only (`legacyImageMode`), never written. */
-  zoneCrop: z.boolean().optional(),
   /** Also attach a short GIF cut from the clip ring around the event. */
   gif: z.boolean().optional(),
   /** Also attach a short MP4 of the same cut. */

@@ -1035,13 +1035,10 @@
         },
         "mediaBadge": {
           "image": {
-            "scene-boxes": "Boxed scene",
-            "crop": "Subject crop",
             "clean": "Clean scene",
+            "crop": "Subject crop",
             "none": "No image"
           },
-          "triggerZone": "Trigger zone",
-          "subjectPath": "Subject path",
           "gif": "GIF",
           "clip": "Clip",
           "profile": "{{profile}} quality"
@@ -1740,21 +1737,15 @@
           "advancedConditionsTitle": "Detection",
           "imageLabel": "Image",
           "image": {
-            "scene-boxes": "Scene with boxes",
-            "crop": "Subject crop",
             "clean": "Clean scene",
+            "crop": "Subject crop",
             "none": "No image"
           },
           "imageHint": {
-            "scene-boxes": "The whole scene at the moment of the event: the subject outlined, every other tracked object outlined thin, each with its class and confidence.",
-            "crop": "The subject cut out of the frame at the moment of the event.",
             "clean": "The whole scene at the moment of the event, with nothing drawn on it.",
+            "crop": "The subject cut out of the frame at the moment of the event.",
             "none": "Send the notification with no image."
           },
-          "showTriggerZoneLabel": "Draw the zone that triggered the rule",
-          "showTriggerZoneHint": "Outlines the zone on the scene. Not drawn on a subject crop.",
-          "showSubjectPathLabel": "Show the subject's path",
-          "showSubjectPathHint": "Draws the line the subject walked, up to the moment of the picture. On a crop, only the part inside it.",
           "conditionHint": {
             "minDwellSeconds": "How long the subject stayed in view, in seconds. Used by rules that fire when a track ends.",
             "packagePhase": "Delivered, picked up, or both.",

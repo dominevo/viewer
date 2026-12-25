@@ -163,7 +163,7 @@ describe('who sees the tests', () => {
     delivery: 'immediate',
     conditions: {},
     targets: [{ targetId: 't1' }],
-    media: { attach: 'none' },
+    media: { image: 'none' },
     priority: 3,
     createdBy: 'me',
     createdAt: 1,

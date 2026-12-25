@@ -102,7 +102,7 @@ describe('the rule overview carries the list', () => {
     delivery: 'device-event',
     conditions: { devices: [3223, 3229], sensorKinds: ['flood'] },
     targets: [{ targetId: 't1' }],
-    media: { attach: 'best' },
+    media: {},
     priority: 3,
     createdBy: 'me',
     createdAt: 10,

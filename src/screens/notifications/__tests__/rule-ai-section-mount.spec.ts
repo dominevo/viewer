@@ -128,7 +128,7 @@ function makeRule(overrides: Record<string, unknown>): NcViewerRule {
     delivery: 'immediate',
     conditions: {},
     targets: [{ targetId: 'tgt-a' }],
-    media: { attach: 'best' },
+    media: {},
     priority: 3,
     createdBy: 'me',
     createdAt: 10,
@@ -175,7 +175,7 @@ afterEach(() => {
 describe('the AI section is offered only to a rule that carries a picture', () => {
   it('is ABSENT on a system-event rule', async () => {
     const screen = await openEditor(
-      makeRule({ delivery: 'system-event', conditions: SYSTEM_CONDITIONS, media: { attach: 'none' } }),
+      makeRule({ delivery: 'system-event', conditions: SYSTEM_CONDITIONS, media: { image: 'none' } }),
     )
     expect(screen.queryByTestId(RULE_AI_SECTION_TEST_ID)).toBeNull()
     expect(screen.queryByText(AI_TOGGLE_LABEL)).toBeNull()

@@ -15,7 +15,6 @@ import { NC_PRIORITY_MAX, NC_PRIORITY_MIN } from '../../../../components/notific
 import { mediaBlurbKey } from '../../../../components/notifications/rule-editor-sections.js'
 import { TemplateField, TemplatePreview } from '../../../../components/notifications/TemplateField.js'
 import { varsForContext } from '../../../../components/notifications/template-field.js'
-import { formScopedConditions } from '../../../../components/notifications/rule-scope-form.js'
 import { RuleAiSection } from '../../../../components/notifications/RuleAiSection.js'
 import {
   useNcTargetKinds,
@@ -126,7 +125,6 @@ export function NotificationSection({ draft, patch, kind }: RuleSectionProps) {
           <MediaPolicyFields
             media={form.media}
             kind={kind}
-            conditions={formScopedConditions(form)}
             onChange={(next) => patch({ media: next })}
           />
           {mediaDropped !== undefined ? <Hint text={mediaDropped} last /> : null}

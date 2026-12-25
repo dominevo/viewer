@@ -74,7 +74,7 @@ function ruleOf(delivery: string, conditions: Record<string, unknown>) {
     delivery,
     conditions,
     targets: [{ targetId: 't1' }],
-    media: { attach: 'best' },
+    media: {},
     priority: 3,
     createdBy: 'me',
     createdAt: 10,

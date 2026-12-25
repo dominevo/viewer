@@ -50,7 +50,7 @@ const BASE_RULE = {
   delivery: 'immediate',
   conditions: { classes: ['person'] },
   targets: [{ targetId: 't1' }],
-  media: { attach: 'best' },
+  media: {},
   priority: 3,
   createdAt: 10,
   updatedAt: 20,

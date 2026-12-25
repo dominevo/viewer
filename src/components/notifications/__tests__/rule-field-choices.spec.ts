@@ -53,7 +53,7 @@ describe('timeZoneChoices', () => {
 describe('clip speed chips', () => {
   it('every chip is a speed the media schema accepts, and the default is one of them', () => {
     for (const speed of NC_CLIP_SPEED_CHOICES) {
-      expect(NcMediaPolicySchema.safeParse({ attach: 'best', clip: true, clipSpeed: speed }).success).toBe(true)
+      expect(NcMediaPolicySchema.safeParse({ clip: true, clipSpeed: speed }).success).toBe(true)
     }
     expect(NC_CLIP_SPEED_CHOICES).toContain(NC_CLIP_SPEED_DEFAULT)
   })
@@ -76,7 +76,7 @@ describe('bounds the steppers use', () => {
   it('the grouping stepper is the cap’s own 5..60, and every step it can land on parses', () => {
     expect(NC_GROUPING_STEPPER.min).toBe(5)
     expect(NC_GROUPING_STEPPER.max).toBe(60)
-    const base = { name: 'r', delivery: 'immediate', conditions: {}, targets: [], media: { attach: 'best' } }
+    const base = { name: 'r', delivery: 'immediate', conditions: {}, targets: [], media: {} }
     for (let sec = NC_GROUPING_STEPPER.min; sec <= NC_GROUPING_STEPPER.max; sec += NC_GROUPING_STEPPER.step) {
       expect(NcRuleInputSchema.safeParse({ ...base, groupingSec: sec }).success, `${sec} s`).toBe(true)
     }

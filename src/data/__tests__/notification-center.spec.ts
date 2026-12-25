@@ -8,7 +8,9 @@ import {
   NcSummaryRuleSchema,
   NcSummaryRuleInputSchema,
   NcViewerSummaryRuleSchema,
+  NcListRulesResultSchema,
   NcMediaPolicySchema,
+  NcRuleResultSchema,
   NcSystemEventKindSchema,
   NcTemplateVarDescriptorSchema,
   NcTemplatePreviewResultSchema,
@@ -255,14 +257,12 @@ describe('the digest mirror keeps EVERY field the addon stores (Task 13, full pa
 })
 
 describe('parse boundary — the schemas are a viewer-LOCAL mirror', () => {
-  it('keeps the whole media policy instead of stripping it to the attach mode', () => {
+  it('keeps the whole media policy instead of stripping it to the picture mode', () => {
     // Zod strips unknown keys, so a mirror missing a field silently DELETES it:
-    // the viewer read a rule, lost frame/zoneCrop/gif/clip/profile on the way in
-    // and wrote them back missing on the way out.
+    // the viewer read a rule, lost gif/clip/profile on the way in and wrote
+    // them back missing on the way out.
     const wire = {
-      attach: 'keyFrame',
-      frame: 'full',
-      zoneCrop: true,
+      image: 'crop',
       gif: true,
       clip: true,
       clipPreRollSec: 5,
@@ -270,6 +270,32 @@ describe('parse boundary — the schemas are a viewer-LOCAL mirror', () => {
       profile: 'low',
     }
     expect(NcMediaPolicySchema.parse(wire)).toEqual(wire)
+  })
+
+  it('reads the retired `scene-boxes` of an older hub as `clean`, wherever a rule is parsed', () => {
+    // An older hub still serves the retired picture and the drawing flags. The
+    // rule must stay in the list instead of being skipped as undecodable.
+    const stored = {
+      id: 'r-old',
+      name: 'Porch',
+      enabled: true,
+      delivery: 'immediate',
+      conditions: {},
+      targets: [{ targetId: 'tgt-a' }],
+      media: { image: 'scene-boxes', showTriggerZone: true, showSubjectPath: true, attach: 'best', zoneCrop: true, gif: true },
+      createdBy: 'me',
+      createdAt: 1,
+      updatedAt: 2,
+    }
+    const read = { image: 'clean', gif: true }
+    expect(NcListRulesResultSchema.parse({ rules: [{ ...stored, readOnly: false }] }).rules.map((r) => r.media)).toEqual([read])
+    expect(NcRuleResultSchema.parse({ rule: stored }).rule.media).toEqual(read)
+    expect(NcRulePatchSchema.parse({ media: stored.media }).media).toEqual(read)
+  })
+
+  it('keeps an absent picture absent, and refuses a value no hub ever served', () => {
+    expect(NcMediaPolicySchema.parse({ gif: true })).toEqual({ gif: true })
+    expect(NcMediaPolicySchema.safeParse({ image: 'boxed' }).success).toBe(false)
   })
 
   it('parses the occupancy condition descriptor the hub actually serves', () => {
@@ -313,7 +339,7 @@ describe('parse boundary — the schemas are a viewer-LOCAL mirror', () => {
         },
       },
       targets: [{ targetId: 'target-1' }],
-      media: { attach: 'none' },
+      media: { image: 'none' },
     })
     expect(rule.conditions.systemEvent).toEqual({
       kinds: ['camera-offline', 'addon-update-available'],
@@ -348,7 +374,7 @@ describe('recognition scope — the three states reach the mirror intact', () =>
     name: 'Someone I know',
     delivery: 'immediate',
     targets: [{ targetId: 'target-1' }],
-    media: { attach: 'best' },
+    media: {},
   }
 
   it('parses a rule whose plates.values is EMPTY instead of dropping the rule', () => {
@@ -587,7 +613,7 @@ describe('system-event kinds mirror — the four alarm additions round-trip', ()
         },
       },
       targets: [{ targetId: 'target-1' }],
-      media: { attach: 'none' },
+      media: { image: 'none' },
     })
     expect(rule.success).toBe(true)
     expect(rule.success && rule.data.conditions.systemEvent?.kinds).toEqual([
@@ -623,7 +649,7 @@ describe('system-event kinds mirror — a node restarting / updating (hub D723)'
       delivery: 'system-event',
       conditions: { systemEvent: { kinds: [kind] } },
       targets: [{ targetId: 'target-1' }],
-      media: { attach: 'none' },
+      media: { image: 'none' },
     })
     expect(rule.success && rule.data.conditions.systemEvent?.kinds).toEqual([kind])
   })
@@ -638,7 +664,7 @@ describe('persisted rule — the admin-authored fields survive a parse', () => {
     conditions: {},
     targets: [{ targetId: 't1' }],
     targetUsers: ['u-anna'],
-    media: { attach: 'best', linkedCameras: 'each' },
+    media: { linkedCameras: 'each' },
     throttle: { cooldownSec: 60, scope: 'rule-device' },
     priority: 3,
     actions: {
