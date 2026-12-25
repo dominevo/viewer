@@ -1,7 +1,8 @@
 import SwiftUI
 import WidgetKit
 
-/// The iOS widget extension: the design widget and the calendar widget, both drawn by the widget engine.
+/// The iOS widget extension: the design, calendar and devices widgets, drawn by the widget engine, and the Live
+/// Activity, which has its own layouts.
 @main
 struct DominevoWidgetBundle: WidgetBundle {
   var body: some Widget {
@@ -11,5 +12,6 @@ struct DominevoWidgetBundle: WidgetBundle {
     DominevoDeviceWidget()
     DominevoDevicesGridWidget()
     DominevoDevicesListWidget()
+    DominevoLiveActivity()
   }
 }

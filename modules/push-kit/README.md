@@ -62,6 +62,17 @@ node modules/push-kit/scripts/simulator-push.mjs --live "https://hub.example.com
 
 **One key and one registration per server (planning#1118).** `PushSlot` names a server's slot (a hash of the app's server key); keychain items are suffixed per slot and rotate current/next/prev per slot. The unsuffixed items of an earlier build are the `legacy` slot, never deleted: the app keeps it for the server whose confirmed registration carries that key. `PushKeyIndex` (shared group) maps the fingerprint of every current and previous key to its slot and is rebuilt on every commit, write and clear. The relay payload carries `f`, the fingerprint of the key the envelope was sealed for; the extension tries that slot first, then legacy, then the others (an old hub sends no `f`), and the slot whose key opens the push also supplies the endpoint and token for its buttons (`PushKitUserInfo.slot`). Android has no push-kit module: `native` is null there and nothing decrypts.
 
+## Live progress: a Live Activity (planning#1596, trial)
+
+A card on the Lock Screen, the Dynamic Island and the Watch that shows what is running. iOS 18 or later; on anything older, and on a phone that never receives a start, nothing happens. A native build is needed (no OTA).
+
+- **Sealed.** `DominevoLiveAttributes` and its state carry only `{v, f, e}`: version, fingerprint of the key, envelope. The widget extension opens them with the phone's push key (`LiveCard`). What it cannot open, or a newer version, is drawn as a card without details, and the reason is logged.
+- **Document.** `LiveDocument` ignores fields it does not know. `design: {v, key}` is reserved for a card design: a key to resolve from the app group, never the design itself (a payload is at most 4 KB). This build draws a fixed layout whatever it says.
+- **Tokens.** `LiveProgressCenter` starts with the app, without React Native. It sends the start token and each activity's update token to the relay with the registration `writeLiveSession` left in the keychain, tries again when that fails, and says when an activity is over.
+- **Name of an activity.** base64url(SHA-256(sealed attributes)): phone, relay and sender derive it alone.
+- **Log.** Category `live`; no token is ever written.
+- **Test sender.** `scripts/live-progress-trial.mjs` plays the hub for one phone; its header says how to use it.
+
 ## The ring: a doorbell press as an incoming call (planning#972)
 
 A press is delivered as a CALL push (PushKit), not as an alert. Plugin prop `ring: true` (set in `app.config.ts`) writes `PushKitRingEnabled` and the `voip` background mode; without it nothing here starts. Needs a native build, never an OTA.

@@ -166,6 +166,14 @@ function extensionEntitlements(options) {
 const RING_BACKGROUND_MODE = "voip";
 
 /**
+ * The Live Activity lives in the widget extension, and the APP must declare that it shows one (planning#1596). Without the
+ * widgets there is nothing to draw it. The system then lists the app's Live Activities switch in its Settings page.
+ */
+function liveActivityInfoPlistKeys(options) {
+  return options.widgets ? { NSSupportsLiveActivities: true } : {};
+}
+
+/**
  * App only: the switches `RingCallCenter` and `WalkiePhone` read. Empty when both are off. The walkie needs no
  * channel: its wake is a call push, reported by the same registry as the ring.
  */
@@ -699,6 +707,7 @@ module.exports = {
   resolveOptions,
   infoPlistKeys,
   ringInfoPlistKeys,
+  liveActivityInfoPlistKeys,
   backgroundModes,
   appEntitlements,
   extensionEntitlements,

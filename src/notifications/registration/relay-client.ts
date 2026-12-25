@@ -123,10 +123,20 @@ function stringField(value: unknown, key: string): string | null {
   return typeof field === 'string' && field !== '' ? field : null
 }
 
+interface RelayAnswer {
+  readonly status: number
+  readonly body: unknown
+}
+
+/** The relay's answer to an assertion whose counter was overtaken (`verifyAssertion` on the relay). */
+function isLostAssertion(answer: RelayAnswer): boolean {
+  return answer.status === 401 && stringField(answer.body, 'message') === 'assertion refused'
+}
+
 export function createRelayClient(deps: RelayClientDeps): RelayClient {
   const base = deps.baseUrl.replace(/\/+$/, '')
 
-  async function send(path: string, init: RelayFetchInit): Promise<{ status: number; body: unknown } | null> {
+  async function send(path: string, init: RelayFetchInit): Promise<RelayAnswer | null> {
     try {
       const response = await deps.fetch(`${base}${path}`, init)
       const body = await response.json().catch((): unknown => null)
@@ -144,28 +154,52 @@ export function createRelayClient(deps: RelayClientDeps): RelayClient {
     return value === null ? { ok: false, reason: 'rejected' } : { ok: true, value }
   }
 
-  /** One App Attest assertion over the raw body of a PATCH of the relay device. */
-  async function patchDevice(relayDeviceId: string, appAttestKeyId: string, body: string): Promise<RelayResult<void>> {
+  /**
+   * One request on the relay device, signed with an App Attest assertion over its raw body. Native code signs with the
+   * same key (`LiveRelayClient`), and the relay takes the key's counter only upwards: of two requests at once, the one
+   * that arrives second is refused. That answer, and no other, is asked again once with a new challenge.
+   */
+  async function asserted(
+    method: 'PATCH' | 'DELETE',
+    { relayDeviceId, appAttestKeyId }: { relayDeviceId: string; appAttestKeyId: string },
+    body?: string,
+  ): Promise<RelayResult<RelayAnswer>> {
+    const first = await assertedOnce(method, relayDeviceId, appAttestKeyId, body)
+    return first.ok && isLostAssertion(first.value) ? assertedOnce(method, relayDeviceId, appAttestKeyId, body) : first
+  }
+
+  async function assertedOnce(
+    method: 'PATCH' | 'DELETE',
+    relayDeviceId: string,
+    appAttestKeyId: string,
+    body: string | undefined,
+  ): Promise<RelayResult<RelayAnswer>> {
     const issued = await challenge()
     if (!issued.ok) return issued
     const path = `${API_PREFIX}/devices/${relayDeviceId}`
     let assertion: string
     try {
-      const canonical = ['v1', 'assert', 'PATCH', path, issued.value, toHex(sha256(encode(body)))].join('|')
+      const canonical = ['v1', 'assert', method, path, issued.value, toHex(sha256(encode(body ?? '')))].join('|')
       assertion = await deps.attest.assert(appAttestKeyId, clientDataHash(canonical))
     } catch {
       return { ok: false, reason: 'rejected' }
     }
     const answer = await send(path, {
-      method: 'PATCH',
+      method,
       headers: {
-        'content-type': 'application/json',
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
         'x-relay-challenge': issued.value,
         'x-relay-assertion': assertion,
       },
-      body,
+      ...(body === undefined ? {} : { body }),
     })
-    if (answer === null) return { ok: false, reason: 'unreachable' }
+    return answer === null ? { ok: false, reason: 'unreachable' } : { ok: true, value: answer }
+  }
+
+  async function patchDevice(relayDeviceId: string, appAttestKeyId: string, body: string): Promise<RelayResult<void>> {
+    const sent = await asserted('PATCH', { relayDeviceId, appAttestKeyId }, body)
+    if (!sent.ok) return sent
+    const answer = sent.value
     // A revoked device answers 403 {status:'revoked'}: not an authorization problem, the device must be made again.
     if (answer.status === 403 && stringField(answer.body, 'status') === 'revoked') return { ok: false, reason: 'rejected' }
     // A dead walkie token answers 410 {status:'gone', tokenKind}: the relay still knows the device, just not that token.
@@ -226,21 +260,9 @@ export function createRelayClient(deps: RelayClientDeps): RelayClient {
       patchDevice(relayDeviceId, appAttestKeyId, JSON.stringify({ widgetToken })),
 
     async revokeByAssertion({ relayDeviceId, appAttestKeyId }) {
-      const issued = await challenge()
-      if (!issued.ok) return issued
-      const path = `${API_PREFIX}/devices/${relayDeviceId}`
-      let assertion: string
-      try {
-        const canonical = ['v1', 'assert', 'DELETE', path, issued.value, toHex(sha256(encode('')))].join('|')
-        assertion = await deps.attest.assert(appAttestKeyId, clientDataHash(canonical))
-      } catch {
-        return { ok: false, reason: 'rejected' }
-      }
-      const answer = await send(path, {
-        method: 'DELETE',
-        headers: { 'x-relay-challenge': issued.value, 'x-relay-assertion': assertion },
-      })
-      if (answer === null) return { ok: false, reason: 'unreachable' }
+      const sent = await asserted('DELETE', { relayDeviceId, appAttestKeyId })
+      if (!sent.ok) return sent
+      const answer = sent.value
       if (answer.status === 404) return { ok: true, value: undefined }
       if (answer.status < 200 || answer.status >= 300) return { ok: false, reason: failureOf(answer.status) }
       return { ok: true, value: undefined }

@@ -42,6 +42,13 @@ export interface PushPublicKey {
 /** The native refusal names the App Attest provider acts on; matched on `code`. */
 export const APP_ATTEST_INVALID_KEY = 'ERR_APP_ATTEST_INVALID_KEY'
 
+/** What native code needs to give the relay a Live Activity's tokens for one hub (planning#1596). Not a credential. */
+export interface LiveRelaySession {
+  readonly baseUrl: string
+  readonly relayDeviceId: string
+  readonly appAttestKeyId: string
+}
+
 export type DecryptionFailureReason = 'missing-key' | 'decrypt-failed'
 
 export interface DecryptionFailure {
@@ -113,6 +120,9 @@ interface PushKitNative {
   appAttestKeyId?(options: { reset: boolean }): Promise<string>
   appAttestAttest?(keyId: string, clientDataHash: string): Promise<string>
   appAttestAssert?(keyId: string, clientDataHash: string): Promise<string>
+  /** Absent on a binary built before Live Activities; false where the system has none (before iOS 18, an iPad app on a Mac). */
+  liveProgressSupported?(): Promise<boolean>
+  writeLiveSession?(session: LiveRelaySession & { hubKey?: string }): Promise<void>
   readDecryptionFailure(): Promise<DecryptionFailure | null>
 }
 
@@ -129,6 +139,16 @@ export const isPushKitAvailable = native !== null
 
 function slotOf(hubKey: PushKeyHub): { hubKey?: string } {
   return hubKey === null ? {} : { hubKey }
+}
+
+/** Whether this binary and this phone can show a Live Activity. */
+export async function isLiveProgressSupported(): Promise<boolean> {
+  return (await native?.liveProgressSupported?.()) ?? false
+}
+
+/** Stored with the slot and cleared with it. Native code sends the tokens it already holds as soon as it is written. */
+export async function writeLiveSession(hubKey: PushKeyHub, session: LiveRelaySession): Promise<void> {
+  await native?.writeLiveSession?.({ ...session, ...slotOf(hubKey) })
 }
 
 /** Replaces one server's endpoint and token; an omitted optional removes its old value. Never touches the key. */

@@ -6745,6 +6745,29 @@
       "busyUntil": "Occupato fino alle {{time}}",
       "free": "Libero",
       "accessUsage": "Dominevo mostra i calendari dell'iPhone nel widget del calendario. Vengono letti solo su questo telefono e mai inviati all'hub."
+    },
+    "live": {
+      "started": "Inizio {{time}}",
+      "runningSince": "In funzione dalle {{time}}",
+      "ends": "Fine alle {{time}}",
+      "endsShort": "fine {{time}}",
+      "since": "dalle {{time}}",
+      "elapsed": "trascorsi",
+      "complete": "completato",
+      "waiting": "In attesa",
+      "due": "Doveva finire alle {{time}}",
+      "noNews": "Nessun aggiornamento da casa dalle {{time}}",
+      "finished": "{{name}}: ciclo finito",
+      "took": "{{time}} · durata {{duration}}",
+      "failed": "Interruzione per errore",
+      "paused": "In pausa",
+      "queued": "In coda",
+      "more": "+{{count}} altri",
+      "hiddenRunning": "Qualcosa è in funzione",
+      "hiddenDone": "Qualcosa ha finito",
+      "hiddenFailed": "Qualcosa si è fermato",
+      "openApp": "Apri l'app per vedere",
+      "unreadable": "Qualcosa è in funzione a casa"
     }
   }
 }

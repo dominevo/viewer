@@ -24,6 +24,7 @@ const {
   resolveOptions,
   infoPlistKeys,
   ringInfoPlistKeys,
+  liveActivityInfoPlistKeys,
   backgroundModes,
   appEntitlements,
   extensionEntitlements,
@@ -54,6 +55,7 @@ function withPushKit(config, props) {
       cfg.modResults,
       infoPlistKeys(options),
       ringInfoPlistKeys(options),
+      liveActivityInfoPlistKeys(options),
       calendarUsageInfoPlist(readLocaleCatalogs(cfg.modRequest.projectRoot)),
     );
     if (options.ring || options.walkie) {

@@ -26,6 +26,7 @@ import { chosenDeviceName } from '../../personal-device/settings-store.js'
 import { createPersonalDeviceIdentity } from './device-identity.js'
 import { createHubPushApi } from './hub-push-calls.js'
 import { createHubRelayProvider } from './hub-relay-provider.js'
+import { handOverLiveSession } from './live-session.js'
 import type { PushRegistrationProvider, PushWalkieTokens, WalkieTokenKind } from './provider.js'
 import { forgetWatchWalkie, readWalkieTokens } from './walkie-tokens.js'
 import { retryRemovedHubRevokes, revokeOnRemove, type RemovedHubDeps } from './removed-hub-revoke.js'
@@ -377,10 +378,28 @@ export function personalInstallationId(): Promise<string> {
   return createPersonalDeviceIdentity().installationId()
 }
 
-/** The registration is kept: hand the walkie channel the device it calls the hub as. */
+/** The registration is kept: hand native code what it needs of it (the walkie channel, the Live Activity). */
 async function afterRegistered(hubKey: string): Promise<void> {
   await configureWalkieIdentity(hubKey).catch((e: unknown) => {
     log.warn('notifications', 'walkie identity could not be handed over', { error: e instanceof Error ? e.message : String(e) })
+  })
+  await configureLiveProgress(hubKey).catch((e: unknown) => {
+    log.warn('notifications', 'live progress session could not be handed over', { error: e instanceof Error ? e.message : String(e) })
+  })
+}
+
+async function configureLiveProgress(hubKey: string): Promise<void> {
+  const kit = await import('dominevo-push-kit')
+  await handOverLiveSession(hubKey, {
+    supported: () => kit.isLiveProgressSupported(),
+    registration: (key) => metaStore.load(key),
+    relayBaseUrl: async () => {
+      const client = hubClientGetter?.() ?? null
+      const info = client === null ? null : await createHubPushApi(client).getPushRelayInfo()
+      return info !== null && info.ok ? info.value.relayBaseUrl : null
+    },
+    slotOf: registeredSlotHubKey,
+    write: (slot, session) => kit.writeLiveSession(slot, session),
   })
 }
 
