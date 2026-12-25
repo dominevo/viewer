@@ -10,25 +10,18 @@ import type { AppCatalog } from '../apps/app-catalog.js'
 export const MEDIA_APP_ID = 'media'
 
 /**
- * The path inside the plugin for a viewer media path: `/media` → `/`, `/media/series` → `/series`,
- * `/media/movie/<id>` → `/movie/<id>`, `/media/series/<id>` (+ `season`) → `/series/<id>?season=N`,
- * `/media/play/<id>`, `/media/search`, `/media/settings`, `/media/movies`. Anything else opens the root.
+ * The path inside the plugin for a viewer media path: what follows `/media`, as it is, and the
+ * `season` of a series page. The app owns its places and falls back by itself on one it does not
+ * know, so no list of them is kept here (planning#1587): `/media` → `/`, `/media/catalogue` →
+ * `/catalogue`, `/media/series/<id>` (+ `season`) → `/series/<id>?season=N`.
  */
 export function mediaPluginPath(pathname: string, season?: string | null): string {
-  const bare = (pathname.split('?')[0] ?? pathname).replace(/\/+$/, '')
+  const bare = pathname.split('?')[0] ?? pathname
   if (bare !== '/media' && !bare.startsWith('/media/')) return '/'
   const parts = bare.slice('/media'.length).split('/').filter((p) => p !== '')
-  const [head, id, ...rest] = parts
-  if (head === undefined) return '/'
-  if (rest.length === 0) {
-    if (id === undefined && (head === 'series' || head === 'movies' || head === 'search' || head === 'settings')) return `/${head}`
-    if (id !== undefined && (head === 'movie' || head === 'play')) return `/${head}/${id}`
-    if (id !== undefined && head === 'series') {
-      const n = season === undefined || season === null ? null : /^\d+$/.test(season) ? season : null
-      return n === null ? `/series/${id}` : `/series/${id}?season=${n}`
-    }
-  }
-  return '/'
+  const path = `/${parts.join('/')}`
+  const isSeriesPage = parts.length === 2 && parts[0] === 'series'
+  return isSeriesPage && season !== undefined && season !== null && /^\d+$/.test(season) ? `${path}?season=${season}` : path
 }
 
 export type MediaDeepLinkDecision =

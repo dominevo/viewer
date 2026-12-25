@@ -16,7 +16,10 @@ describe('mediaPluginPath: /media/... → the path inside the plugin', () => {
     ['/media/series/s1', undefined, '/series/s1'],
     ['/media/series/s1', '3', '/series/s1?season=3'],
     ['/media/series/s1', 'x', '/series/s1'],
-    ['/media/nonsense/deep/thing', undefined, '/'],
+    ['/media/catalogue', undefined, '/catalogue'],
+    ['/media/videos', undefined, '/videos'],
+    ['/media/catalogue/series/s1', undefined, '/catalogue/series/s1'],
+    ['/media/a/place/of/tomorrow/', undefined, '/a/place/of/tomorrow'],
     ['/cameras', undefined, '/'],
   ])('%s (season %s) → %s', (pathname, season, expected) => {
     expect(mediaPluginPath(pathname, season)).toBe(expected)
