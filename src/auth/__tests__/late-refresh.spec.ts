@@ -4,9 +4,13 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FetchLike } from '../hub-auth-wire.js'
-import { createSessionRenewer } from '../session-renewer.js'
+import { createSessionRenewer, type SessionRenewerDeps } from '../session-renewer.js'
 
-vi.mock('../../lib/logger.js', () => ({ log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
+const lines = vi.hoisted((): unknown[] => [])
+vi.mock('../../lib/logger.js', () => {
+  const line = (...a: unknown[]): void => void lines.push(a)
+  return { log: { debug: line, info: line, warn: line, error: line } }
+})
 
 const SEC = 1_000
 const pair = (n: number) => ({ result: { data: { json: { token: `access-${n}`, refreshToken: `csr_${n}` } } } })
@@ -18,8 +22,10 @@ interface Asked {
   readonly body: (body: unknown) => void
 }
 
-function phone(disk: () => Promise<void> = async () => undefined) {
+function phone(disk: () => Promise<void> = async () => undefined, browser: Pick<SessionRenewerDeps, 'crossTab' | 'withLock'> = {}) {
   const stored = { token: 'access-1', refresh: 'csr_1' }
+  /** How the keychain is read; by default at once. */
+  const reads = { next: async (): Promise<string | null> => stored.refresh }
   const asked: Asked[] = []
   const fetchFn: FetchLike = (_url, init) =>
     new Promise((resolve) => {
@@ -29,8 +35,9 @@ function phone(disk: () => Promise<void> = async () => undefined) {
       asked.push({ presented: input.refreshToken, signal: init?.signal, headers: () => resolve(Object.assign(new Response(null, { status: 200 }), { json: () => json })), body })
     })
   const renewer = createSessionRenewer({
+    ...browser,
     vault: {
-      getRefreshToken: async () => stored.refresh,
+      getRefreshToken: () => reads.next(),
       setSession: async (_id, write) => {
         await disk()
         stored.token = write.token
@@ -39,11 +46,14 @@ function phone(disk: () => Promise<void> = async () => undefined) {
     },
   })
   const renew = () => renewer.renew('a', { serverUrl: 'https://hub.test', currentToken: stored.token, client: null, fetchFn })
-  return { stored, asked, renewer, renew }
+  return { stored, asked, reads, renewer, renew }
 }
 const settle = () => vi.advanceTimersByTimeAsync(0)
 
-beforeEach(() => void vi.useFakeTimers())
+beforeEach(() => {
+  lines.length = 0
+  vi.useFakeTimers()
+})
 afterEach(() => void vi.useRealTimers())
 
 describe('a refresh answered after its limit', () => {
@@ -115,6 +125,98 @@ describe('a refresh answered after its limit', () => {
     stored()
     await settle()
     expect(asked[1]?.presented).toBe('csr_2')
+  })
+
+  it('an older answer that comes after a newer one is not stored over it: a hub without retry keys rotated twice', async () => {
+    const { stored, asked, renew } = phone()
+    void renew()
+    await vi.advanceTimersByTimeAsync(20 * SEC)
+    const next = renew()
+    await settle()
+    asked[1]?.headers()
+    asked[1]?.body(pair(3))
+    await next
+    asked[0]?.headers()
+    asked[0]?.body(pair(2))
+    await settle()
+    expect(stored).toEqual({ token: 'access-3', refresh: 'csr_3' })
+  })
+
+  it('the keychain cannot be read when it arrives: it is kept', async () => {
+    const { stored, asked, reads, renew } = phone()
+    void renew()
+    await vi.advanceTimersByTimeAsync(20 * SEC)
+    reads.next = async () => null
+    asked[0]?.headers()
+    asked[0]?.body(pair(2))
+    await settle()
+    expect(stored.refresh).toBe('csr_2')
+  })
+
+  it('a refresh that starts while the keychain is read for a late pair waits for it, and presents the new token', async () => {
+    const { stored, asked, reads, renew } = phone()
+    void renew()
+    await vi.advanceTimersByTimeAsync(20 * SEC)
+    let read: () => void = () => undefined
+    const slow = new Promise<void>((resolve) => (read = resolve))
+    reads.next = async () => {
+      await slow
+      return stored.refresh
+    }
+    asked[0]?.headers()
+    asked[0]?.body(pair(2))
+    await settle()
+    void renew()
+    await settle()
+    read()
+    await settle()
+    expect(asked.map((call) => call.presented)).toEqual(['csr_1', 'csr_2'])
+    expect(stored.refresh).toBe('csr_2')
+  })
+
+  it.each([
+    ['the person signed out', async (p: ReturnType<typeof phone>) => p.renewer.forget('a')],
+    ['another token is stored', async (p: ReturnType<typeof phone>) => void (p.stored.refresh = 'csr_other')],
+  ])('%s: that it was dropped is logged, without a token', async (_name, change) => {
+    const p = phone()
+    void p.renew()
+    await vi.advanceTimersByTimeAsync(20 * SEC)
+    await change(p)
+    p.asked[0]?.headers()
+    p.asked[0]?.body(pair(2))
+    await settle()
+    const said = JSON.stringify(lines)
+    expect(said).toContain('dropped')
+    expect(said).not.toMatch(/csr_|access-/)
+  })
+
+  it('in a browser the next refresh holds the lock the late pair waits for: it stores that pair itself', async () => {
+    let turn: Promise<unknown> = Promise.resolve()
+    const p = phone(undefined, {
+      crossTab: true,
+      withLock: (_name, fn) => {
+        const mine = turn.then(fn)
+        turn = mine.catch(() => undefined)
+        return mine
+      },
+    })
+    void p.renew()
+    await vi.advanceTimersByTimeAsync(20 * SEC)
+    // Another tab has the lock; the next refresh asks for it before the late pair does.
+    let release: () => void = () => undefined
+    turn = new Promise<void>((resolve) => (release = resolve))
+    const next = p.renew()
+    await settle()
+    p.asked[0]?.headers()
+    p.asked[0]?.body(pair(2))
+    await settle()
+    release()
+    await settle()
+    expect(p.asked.map((call) => call.presented)).toEqual(['csr_1', 'csr_2'])
+    p.asked[1]?.headers()
+    p.asked[1]?.body(pair(3))
+    expect((await next).status).toBe('renewed')
+    expect(p.stored.refresh).toBe('csr_3')
   })
 
   it('a process that was asleep over the limit hears the answer that came meanwhile before it gives up', async () => {

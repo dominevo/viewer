@@ -8,6 +8,8 @@ import { log } from '../lib/logger.js'
  *  in the app and by an in-memory mock in tests. */
 export interface KvStore {
   getItem(key: string): Promise<string | null>
+  /** Like `getItem`, but rejects when the store could not be read, where `getItem` may answer null. */
+  readItem?(key: string): Promise<string | null>
   setItem(key: string, value: string): Promise<void>
   removeItem(key: string): Promise<void>
 }
@@ -242,13 +244,13 @@ export class ServerStore {
     await this.kv.setItem(K_SERVERS, JSON.stringify(servers.filter((s) => s.id !== id)))
     await this.secrets.removeItem(K_TOKEN(id))
     await this.secrets.removeItem(K_REFRESH(id))
-    await this.clearRetryKey(id)
     await this.kv.removeItem(K_ENDPOINTS(id))
     await this.kv.removeItem(K_PINNED_ROUTE(id))
     if ((await this.kv.getItem(K_ACTIVE)) === id) await this.kv.removeItem(K_ACTIVE)
     if (removed !== undefined && (await this.kv.getItem(K_LAST_URL)) === removed.serverUrl) {
       await this.kv.removeItem(K_LAST_URL)
     }
+    await this.dropRetryKey(id)
   }
 
   /** Remember a sign-in ATTEMPT's URL (called on tap, before redirects). */
@@ -322,8 +324,10 @@ export class ServerStore {
     return this.secrets.getItem(K_REFRESH(serverId))
   }
 
+  /** Rejects when the slot could not be read: that is not an empty one. */
   async getRetryKey(serverId: string): Promise<string | null> {
-    return this.secrets.getItem(K_RETRY(serverId))
+    const { secrets } = this
+    return secrets.readItem === undefined ? secrets.getItem(K_RETRY(serverId)) : secrets.readItem(K_RETRY(serverId))
   }
 
   async setRetryKey(serverId: string, value: string): Promise<void> {
@@ -332,6 +336,15 @@ export class ServerStore {
 
   async clearRetryKey(serverId: string): Promise<void> {
     await this.secrets.removeItem(K_RETRY(serverId))
+  }
+
+  /** Last when a session goes: a key that cannot be deleted is bound to a dead token, and holds nothing else up. */
+  private async dropRetryKey(serverId: string): Promise<void> {
+    try {
+      await this.clearRetryKey(serverId)
+    } catch (err) {
+      log.warn('session', 'The retry key could not be deleted', { serverId, message: err instanceof Error ? err.message : String(err) })
+    }
   }
 
   /** Copy a server's session aside so a revoke the hub could not answer yet can be retried after the removal. */
@@ -370,8 +383,8 @@ export class ServerStore {
   /** Sign out of ONE server: its tokens go, every other server keeps its own. */
   async clearToken(serverId: string, reason: RefreshClearReason): Promise<void> {
     await this.secrets.removeItem(K_TOKEN(serverId))
-    await this.clearRetryKey(serverId)
     await this.clearRefresh(serverId, reason)
+    await this.dropRetryKey(serverId)
   }
 
   /**

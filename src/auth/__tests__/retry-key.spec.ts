@@ -5,11 +5,35 @@
  */
 import { randomBytes } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { secureKvStore } from '../../app/kv-secure-storage.js'
 import { ServerStore, signInWrite, type KvStore } from '../../connection/server-store.js'
 import type { FetchLike } from '../hub-auth-wire.js'
 import { createSessionRenewer } from '../session-renewer.js'
 
-const lines = vi.hoisted(() => [] as unknown[])
+/** The phone's keychain: what it holds, and what it refuses: `?key` a read, `key` a write, `-key` a deletion. */
+const native = vi.hoisted(() => ({ held: new Map<string, string>(), refuse: (_what: string): boolean => false }))
+vi.mock('expo-secure-store', () => {
+  const ask = (what: string): void => {
+    if (native.refuse(what)) throw new Error('locked')
+  }
+  return {
+    AFTER_FIRST_UNLOCK: 0,
+    getItemAsync: async (key: string) => {
+      ask(`?${key}`)
+      return native.held.get(key) ?? null
+    },
+    setItemAsync: async (key: string, value: string) => {
+      ask(key)
+      native.held.set(key, value)
+    },
+    deleteItemAsync: async (key: string) => {
+      ask(`-${key}`)
+      native.held.delete(key)
+    },
+  }
+})
+
+const lines = vi.hoisted((): unknown[] => [])
 vi.mock('../../lib/logger.js', () => {
   const line = (...a: unknown[]): void => void lines.push(a)
   return { log: { debug: line, info: line, warn: line, error: line } }
@@ -28,27 +52,19 @@ vi.mock('../../device-cert/pkce-expo.js', () => ({
 
 const HUB = 'https://hub.test'
 const SLOT = 'v2.retrykey.https_003a_002f_002fhub.test'
+const REFRESH_SLOT = 'v2.refresh.https_003a_002f_002fhub.test'
 const KEY = /^[A-Za-z0-9_-]{43}$/
 type Answer = 'lost' | number
 
-function memory(map: Map<string, string>, refuse: (key: string) => boolean = () => false): KvStore {
-  return {
-    getItem: async (key) => map.get(key) ?? null,
-    setItem: async (key, value) => {
-      if (refuse(key)) throw new Error('locked')
-      map.set(key, value)
-    },
-    removeItem: async (key) => {
-      if (refuse(`-${key}`)) throw new Error('locked')
-      map.delete(key)
-    },
-  }
+function memory(map: Map<string, string>): KvStore {
+  return { getItem: async (key) => map.get(key) ?? null, setItem: async (key, value) => void map.set(key, value), removeItem: async (key) => void map.delete(key) }
 }
 
 function phone() {
-  const keychain = new Map<string, string>()
-  const world = { refuse: (_key: string): boolean => false, answers: [] as Answer[], sent: [] as { refreshToken: string; retryKey?: string }[], slotAtSend: [] as (string | undefined)[] }
-  const store = new ServerStore(memory(new Map()), { secrets: memory(keychain, (key) => world.refuse(key)) })
+  const keychain = native.held
+  const disk = new Map<string, string>()
+  const world = { answers: [] as Answer[], sent: [] as { refreshToken: string; retryKey?: string }[], slotAtSend: [] as (string | undefined)[] }
+  const store = new ServerStore(memory(disk), { secrets: secureKvStore })
   const fetchFn: FetchLike = async (_url, init) => {
     world.sent.push(JSON.parse(String(init?.body)).json)
     world.slotAtSend.push(keychain.get(SLOT))
@@ -60,7 +76,7 @@ function phone() {
     const renewer = createSessionRenewer({ vault: store })
     return { renewer, renew: (id = HUB) => renewer.renew(id, { serverUrl: HUB, currentToken: 'access', client: null, fetchFn }) }
   }
-  return { keychain, world, store, start }
+  return { keychain, disk, world, store, start }
 }
 const signedIn = async () => {
   const p = phone()
@@ -70,6 +86,8 @@ const signedIn = async () => {
 
 beforeEach(() => {
   lines.length = 0
+  native.held.clear()
+  native.refuse = () => false
   generator.asked = []
   generator.missing = false
 })
@@ -108,9 +126,9 @@ describe('a renewal and its retry key', () => {
   it('killed between storing and deleting: the old key is not sent with the new token', async () => {
     const { world, start } = await signedIn()
     world.answers = [2, 3]
-    world.refuse = (key) => key === `-${SLOT}`
+    native.refuse = (key) => key === `-${SLOT}`
     expect((await start().renew()).status).toBe('renewed')
-    world.refuse = () => false
+    native.refuse = () => false
     await start().renew()
     expect(world.sent.map((input) => input.refreshToken)).toEqual(['csr_1', 'csr_2'])
     expect(world.sent[1]?.retryKey).toMatch(KEY)
@@ -138,7 +156,7 @@ describe('a renewal and its retry key', () => {
   it('the keychain takes no key: renewed without one', async () => {
     const { world, start } = await signedIn()
     world.answers = [2]
-    world.refuse = (key) => key === SLOT
+    native.refuse = (key) => key === SLOT
     expect((await start().renew()).status).toBe('renewed')
     expect(world.sent).toEqual([{ refreshToken: 'csr_1' }])
   })
@@ -154,9 +172,65 @@ describe('a renewal and its retry key', () => {
   it('the new token could not be stored: the key for the old one stays', async () => {
     const { keychain, world, start } = await signedIn()
     world.answers = [2]
-    world.refuse = (key) => key.startsWith('v2.refresh')
+    native.refuse = (key) => key.startsWith('v2.refresh')
     await start().renew()
     expect(keychain.get(SLOT)).toContain(world.sent[0]?.retryKey)
+  })
+
+  it('the stored key cannot be read after a restart: nothing is sent and nothing overwritten, and the next try has it', async () => {
+    const { keychain, world, start } = await signedIn()
+    await start().renew()
+    const slot = keychain.get(SLOT)
+    native.refuse = (what) => what === `?${SLOT}`
+    const { renew } = start()
+    expect((await renew()).status).toBe('failed')
+    expect(world.sent).toHaveLength(1)
+    expect(keychain.get(SLOT)).toBe(slot)
+    native.refuse = () => false
+    world.answers = [2]
+    expect((await renew()).status).toBe('renewed')
+    expect(world.sent[1]).toEqual(world.sent[0])
+  })
+
+  it('it cannot be read while the app that made it still runs: the same key is sent', async () => {
+    const { world, start } = await signedIn()
+    const { renew } = start()
+    await renew()
+    native.refuse = (what) => what === `?${SLOT}`
+    world.answers = [2]
+    expect((await renew()).status).toBe('renewed')
+    expect(world.sent[1]).toEqual(world.sent[0])
+  })
+
+  it('a new token only in memory: it goes to the disk first, and until then the key of the old one stays', async () => {
+    const { keychain, world, start } = await signedIn()
+    const { renew } = start()
+    world.answers = [2, 'lost', 'lost']
+    native.refuse = (what) => what.startsWith('v2.refresh')
+    await renew()
+    await renew()
+    expect(world.sent[1]).toEqual({ refreshToken: 'csr_2' })
+    expect(keychain.get(REFRESH_SLOT)).toBe('csr_1')
+    expect(keychain.get(SLOT)).toContain(world.sent[0]?.retryKey)
+    native.refuse = () => false
+    await renew()
+    expect(keychain.get(REFRESH_SLOT)).toBe('csr_2')
+    expect(world.sent[2]).toEqual({ refreshToken: 'csr_2', retryKey: expect.stringMatching(KEY) })
+    expect(world.sent[2]?.retryKey).not.toBe(world.sent[0]?.retryKey)
+  })
+
+  it.each(['sign-out', 'removal'])('a %s goes through when the key cannot be deleted', async (how) => {
+    const { keychain, disk, store, start } = await signedIn()
+    disk.set('v2.servers', JSON.stringify([{ id: HUB, label: 'hub', serverUrl: HUB }]))
+    disk.set('v2.activeServerId', HUB)
+    await store.setPinnedRouteUrl(HUB, 'https://route.test')
+    await start().renew()
+    native.refuse = (what) => what === `-${SLOT}`
+    if (how === 'removal') await store.removeServer(HUB)
+    else await store.clearToken(HUB, 'sign-out')
+    expect([...keychain.keys()]).toEqual([SLOT])
+    if (how === 'removal') expect([...disk.keys()]).toEqual(['v2.servers'])
+    expect(JSON.stringify(lines)).toContain('retry key')
   })
 
   it('each hub has its own', async () => {
@@ -205,7 +279,7 @@ describe('a renewal and its retry key', () => {
     const { world, start } = await signedIn()
     const { renew } = start()
     await renew()
-    world.refuse = (key) => key.includes('retrykey')
+    native.refuse = (key) => key.includes('retrykey')
     world.answers = [2]
     await renew()
     expect(world.sent[0]?.retryKey).toMatch(KEY)

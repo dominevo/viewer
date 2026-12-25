@@ -101,6 +101,26 @@ describe('what an answer in the background may not do', () => {
   })
 })
 
+describe('a refusal for a token that is not the stored one any more', () => {
+  it('ends nothing: the next renewal presents the one that is', async () => {
+    const slots: { refresh?: Map<string, string> } = {}
+    const { renewer, renew, refresh } = phone(async ({ refreshToken }) => {
+      if (refreshToken !== 'csr_1') return RENEWED
+      slots.refresh?.set('a', 'csr_9')
+      return { status: 'refused' }
+    })
+    slots.refresh = refresh
+    expect((await renewer.renew('a', { ...REQUEST, client: null })).status).toBe('failed')
+    expect((await renewer.renew('a', { ...REQUEST, client: null })).status).toBe('renewed')
+    expect(renew.mock.calls.map(([input]) => input.refreshToken)).toEqual(['csr_1', 'csr_9'])
+  })
+
+  it('for the stored one it is still a refusal', async () => {
+    const { renewer } = phone(async () => ({ status: 'refused' }))
+    expect((await renewer.renew('a', { ...REQUEST, client: null })).status).toBe('refused')
+  })
+})
+
 describe('a certificate refusal and an app that joins the background renewal', () => {
   const REFUSED: RenewOutcome = { status: 'refused', deviceRefusal: 'revoked' }
 
@@ -114,6 +134,15 @@ describe('a certificate refusal and an app that joins the background renewal', (
     expect((await Promise.all(app)).map((outcome) => outcome.status)).toEqual(['refused', 'refused'])
     await report
     expect(onDeviceAnswer.mock.calls).toEqual([['a', REQUEST.serverUrl, { kind: 'refusal', reason: 'revoked' }]])
+  })
+
+  it('counts once when the count itself makes the app ask again', async () => {
+    const { background, renewer, onDeviceAnswer } = phone(async () => REFUSED)
+    onDeviceAnswer.mockImplementation(() => {
+      if (onDeviceAnswer.mock.calls.length < 5) void renewer.renew('a', { ...REQUEST, client: null })
+    })
+    await Promise.all([renewer.renew('a', { ...REQUEST, client: null }), background('a', REQUEST)])
+    expect(onDeviceAnswer).toHaveBeenCalledTimes(1)
   })
 
   it('counts once when a report joins the app', async () => {

@@ -24,7 +24,7 @@
 import { Platform } from 'react-native'
 import { log } from '../lib/logger.js'
 import type { SessionWrite } from '../connection/server-store.js'
-import { dropRetryKey, retryKeyFor, sendsRetryKey, type RetryKeyVault } from './retry-key.js'
+import { createRetryKeys, sendsRetryKey, type RetryKey, type RetryKeys, type RetryKeyVault } from './retry-key.js'
 import { hasCredentialClaim, isJwtExpired, isOtherTokenUser } from './session-token.js'
 import { guardRefusal, type VerifyHub } from './guard-refusal.js'
 import { renewSession, type Renewed, type RenewInput, type RenewOutcome } from './refresh-session.js'
@@ -91,6 +91,13 @@ function retryVaultOf(vault: SessionVault): RetryKeyVault | null {
   }
 }
 
+/** A renewed session that is only in memory. */
+interface Unsaved {
+  readonly renewed: Renewed
+  /** The refresh token on the disk, which it outranks. */
+  readonly onDisk: string | null
+}
+
 /** One renewal and who shares it. */
 interface Flight {
   readonly serverUrl: string
@@ -116,7 +123,9 @@ export function createSessionRenewer(deps: SessionRenewerDeps): SessionRenewer {
   /** Ends the last refresh of a server, which may still be answered although nobody waits for it. */
   const lastRefresh = new Map<string, AbortController>()
   /** Rotations the vault refused to store; they outrank the vault's copy. */
-  const unsaved = new Map<string, string | null>()
+  const unsaved = new Map<string, Unsaved>()
+  /** Late pairs in hand and not stored yet; calling one does it, once. */
+  const landings = new Map<string, () => Promise<void>>()
   /** Which session of a server a renewal was started for (see {@link SessionRenewer.generation}). */
   const generations = new Map<string, number>()
   const generationOf = (serverId: string): number => generations.get(serverId) ?? 0
@@ -152,10 +161,11 @@ export function createSessionRenewer(deps: SessionRenewerDeps): SessionRenewer {
   }
 
   const retryVault = retryVaultOf(deps.vault)
+  const retryKeys = retryVault === null ? null : createRetryKeys(retryVault)
 
   /** The key to send with this token, stored first: a sign-out waits for that write like for any other. */
-  const retryKeyOf = async (vault: RetryKeyVault, serverId: string, refreshToken: string, stale: () => boolean): Promise<string | null> => {
-    const made = retryKeyFor(vault, serverId, refreshToken, stale)
+  const retryKeyOf = async (keys: RetryKeys, serverId: string, refreshToken: string, stale: () => boolean): Promise<RetryKey> => {
+    const made = keys.keyFor(serverId, refreshToken, stale)
     const write = made.then(() => undefined)
     writing.set(serverId, write)
     try {
@@ -166,11 +176,13 @@ export function createSessionRenewer(deps: SessionRenewerDeps): SessionRenewer {
   }
 
   /** The refresh token to present: a rotation the vault refused outranks the vault's copy. */
-  const heldToken = (serverId: string): string | null | Promise<string | null> =>
-    unsaved.has(serverId) ? (unsaved.get(serverId) ?? null) : deps.vault.getRefreshToken(serverId)
+  const heldToken = (serverId: string): string | null | Promise<string | null> => {
+    const pair = unsaved.get(serverId)
+    return pair === undefined ? deps.vault.getRefreshToken(serverId) : (pair.renewed.refreshToken ?? pair.onDisk)
+  }
 
-  /** Into the vault; when it refuses, into memory. */
-  const keep = async (serverId: string, renewed: Renewed, presented: string | null, stale: () => boolean): Promise<void> => {
+  /** Into the vault, answering true; when it refuses, into memory. */
+  const keep = async (serverId: string, renewed: Renewed, onDisk: string | null, stale: () => boolean): Promise<boolean> => {
     written.set(serverId, (written.get(serverId) ?? 0) + 1)
     // A renewal that did not rotate the refresh token must not wipe the one held.
     const stored = deps.vault.setSession(serverId, {
@@ -178,27 +190,60 @@ export function createSessionRenewer(deps: SessionRenewerDeps): SessionRenewer {
       refresh: renewed.refreshToken === null ? { kind: 'keep' } : { kind: 'replace', token: renewed.refreshToken },
     })
     // Part of the same write: a later one would take the key of the next refresh.
-    const write = retryVault === null || renewed.refreshToken === null ? stored : stored.then(() => dropRetryKey(retryVault, serverId))
+    const write = retryKeys === null || renewed.refreshToken === null ? stored : stored.then(() => retryKeys.drop(serverId))
     writing.set(serverId, write)
     try {
       await write
       unsaved.delete(serverId)
+      return true
     } catch (err) {
-      if (!stale()) unsaved.set(serverId, renewed.refreshToken ?? presented)
+      if (!stale()) unsaved.set(serverId, { renewed, onDisk })
       log.warn('session', 'Renewed session could not be stored', {
         message: err instanceof Error ? err.message : String(err),
       })
+      return false
     } finally {
       if (writing.get(serverId) === write) writing.delete(serverId)
     }
   }
 
-  const keepLate = async (serverId: string, renewed: Renewed, presented: string | null, unwanted: () => boolean): Promise<void> => {
+  /** Whether the pair that is only in memory reached the vault after all. */
+  const storeUnsaved = async (serverId: string, stale: () => boolean): Promise<boolean> => {
+    const pair = unsaved.get(serverId)
+    if (pair === undefined) return true
+    const onDisk = await deps.vault.getRefreshToken(serverId)
+    if (stale()) return false
+    // In a browser another tab may have stored a session since: not to be written over with this one.
+    if (onDisk !== null && onDisk !== pair.onDisk && onDisk !== pair.renewed.refreshToken) return false
+    return keep(serverId, pair.renewed, pair.onDisk, stale)
+  }
+
+  const keepLate = async (serverId: string, renewed: Renewed, presented: string | null, stale: () => boolean): Promise<void> => {
+    const dropped = (why: string): void => log.warn('session', 'A renewal answered after its time limit and was dropped', { why })
     const before = written.get(serverId)
     const held = await heldToken(serverId)
-    if (unwanted() || written.get(serverId) !== before || held !== presented) return
-    await keep(serverId, renewed, presented, unwanted)
-    log.info('session', 'A renewal answered after its time limit: its session is kept')
+    if (stale()) return dropped('the session ended')
+    if (written.get(serverId) !== before) return dropped('a newer session was stored')
+    // On a phone only this process writes the slot, and it did not: nothing there means it could not be read.
+    const unreadable = held === null && !crossTab()
+    if (held !== presented && !unreadable) return dropped('another refresh token is held')
+    if (await keep(serverId, renewed, unsaved.get(serverId)?.onDisk ?? presented, stale)) log.info('session', 'A renewal answered after its time limit: its session is kept')
+  }
+
+  /** A late pair arrived. From here on it is in hand: the next refresh stores it before it reads a token. */
+  const land = (serverId: string, renewed: Renewed, presented: string | null, stale: () => boolean): void => {
+    let landed: Promise<void> | null = null
+    const landing = (): Promise<void> =>
+      (landed ??= keepLate(serverId, renewed, presented, stale)
+        .catch((err: unknown) =>
+          log.warn('session', 'A late renewal could not be kept', { message: err instanceof Error ? err.message : String(err) }),
+        )
+        .finally(() => {
+          if (landings.get(serverId) === landing) landings.delete(serverId)
+        }))
+    landings.set(serverId, landing)
+    if (!crossTab()) void landing()
+    else void withLock(`dominevo-session-renew:${serverId}`, landing).catch(() => landing())
   }
 
   const run = async (serverId: string, request: RenewRequest, flight: Flight): Promise<RenewOutcome> => {
@@ -228,23 +273,23 @@ export function createSessionRenewer(deps: SessionRenewerDeps): SessionRenewer {
     lastRefresh.get(serverId)?.abort()
     const control = new AbortController()
     lastRefresh.set(serverId, control)
-    // A late pair may be on its way to the disk.
-    const late = writing.get(serverId)
-    if (late !== undefined) await late.catch(() => undefined)
+    // A late pair in hand goes to the disk first. Here, not after us: in a browser it waits for the lock we hold.
+    const landing = landings.get(serverId)
+    if (landing !== undefined) await landing()
+    const onlyInMemory = unsaved.has(serverId) && !(await storeUnsaved(serverId, stale))
     const refreshToken = await heldToken(serverId)
     // Signed out while the token was being read: it must not be spent.
     if (stale()) return SUPERSEDED
-    const retryKey = retryVault === null || refreshToken === null || !sendsRetryKey(serverId) ? null : await retryKeyOf(retryVault, serverId, refreshToken, stale)
+    // While a newer token is only in memory, the slot stays with the one a restart would find on the disk.
+    const retryKey: RetryKey =
+      retryKeys === null || refreshToken === null || onlyInMemory || !sendsRetryKey(serverId)
+        ? { kind: 'none' }
+        : await retryKeyOf(retryKeys, serverId, refreshToken, stale)
     if (stale()) return SUPERSEDED
+    if (retryKey.kind === 'unreadable') return { status: 'failed', message: 'the retry key cannot be read now' } // i18n-ok: logged diagnostic, never shown
     const { background, ...input } = request
-    const onLate = (renewed: Renewed): void => {
-      const late = (): Promise<void> => keepLate(serverId, renewed, refreshToken, () => stale() || control.signal.aborted)
-      const kept = crossTab() ? withLock(`dominevo-session-renew:${serverId}`, late) : late()
-      void kept.catch((err: unknown) =>
-        log.warn('session', 'A late renewal could not be kept', { message: err instanceof Error ? err.message : String(err) }),
-      )
-    }
-    const answered = await renew({ ...input, refreshToken, ...(retryKey === null ? {} : { retryKey }), onLate, signal: control.signal })
+    const onLate = (renewed: Renewed): void => land(serverId, renewed, refreshToken, stale)
+    const answered = await renew({ ...input, refreshToken, ...(retryKey.kind === 'key' ? { retryKey: retryKey.key } : {}), onLate, signal: control.signal })
     // "Nothing to renew with" is said of the caller's means, and the app would take it for the end of the session.
     const outcome: RenewOutcome =
       background === true && answered.status === 'unavailable'
@@ -260,10 +305,15 @@ export function createSessionRenewer(deps: SessionRenewerDeps): SessionRenewer {
       countRefusal(serverId, flight)
     }
     if (other !== null) return { status: 'replaced', token: other }
+    if (outcome.status === 'refused') {
+      const held = await heldToken(serverId)
+      // Another one took its place meanwhile: the hub said nothing about the session that has it.
+      if (held !== null && held !== refreshToken) return { status: 'failed', message: 'refused for a token that is not held any more' } // i18n-ok: logged diagnostic, never shown
+    }
     if (outcome.status !== 'renewed') return outcome
     // Only a refresh of a certificate-bound session says anything good about the credential.
     if (hasCredentialClaim(request.currentToken)) deps.onDeviceAnswer?.(serverId, request.serverUrl, { kind: 'success' })
-    await keep(serverId, outcome, refreshToken, stale)
+    await keep(serverId, outcome, unsaved.get(serverId)?.onDisk ?? refreshToken, stale)
     return outcome
   }
 
@@ -289,6 +339,7 @@ export function createSessionRenewer(deps: SessionRenewerDeps): SessionRenewer {
       generations.set(serverId, generationOf(serverId) + 1)
       inflight.delete(serverId)
       unsaved.delete(serverId)
+      retryKeys?.forget(serverId)
       // A failed write is logged where it was made; here only its end matters.
       await writing.get(serverId)?.catch(() => undefined)
     },

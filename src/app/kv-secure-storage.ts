@@ -14,17 +14,20 @@ import { log } from '../lib/logger.js'
  * answer `null` there and drop the operator onto the login screen.
  *
  * A READ that throws answers `null` and logs — a keychain hiccup must look
- * like "signed out", never crash the boot. A WRITE that throws propagates, so
+ * like "signed out", never crash the boot. Who must tell the two apart asks
+ * `readItem`, which throws. A WRITE that throws propagates, so
  * a sign-in that could not store its token says so instead of pretending.
  */
 const SECURE_OPTIONS: SecureStore.SecureStoreOptions = {
   keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK,
 }
 
+const readItem = (key: string): Promise<string | null> => SecureStore.getItemAsync(key, SECURE_OPTIONS)
+
 const nativeSecureKvStore: KvStore = {
   getItem: async (key) => {
     try {
-      return await SecureStore.getItemAsync(key, SECURE_OPTIONS)
+      return await readItem(key)
     } catch (err) {
       log.warn('server-store', 'Secure token read failed', {
         message: err instanceof Error ? err.message : String(err),
@@ -32,6 +35,7 @@ const nativeSecureKvStore: KvStore = {
       return null
     }
   },
+  readItem,
   setItem: (key, value) => SecureStore.setItemAsync(key, value, SECURE_OPTIONS),
   removeItem: (key) => SecureStore.deleteItemAsync(key, SECURE_OPTIONS),
 }
