@@ -4,9 +4,8 @@
  * `deleteFootprint`) and the `pipelineAnalytics` events-store management surface
  * (`getEventStoreFootprint` / `pruneEvents` / `deleteDeviceEvents`).
  *
- * The SDK proxy types may not yet carry these admin methods, so calls go through
- * the defensive `capQuery` / `capMutate` helpers (structural, NOT_FOUND → null),
- * same convention as `use-exports.ts`. The record shapes the UI reads are pinned
+ * The reads go through the defensive `capQuery` (a failure → null), the commands
+ * through `capMutateOrThrow` (a failure is said, never shown as an amount). The record shapes the UI reads are pinned
  * here, mirroring the caps' Zod schemas.
  */
 import {
@@ -18,7 +17,7 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query'
 import { useConnection } from '../connection/ConnectionProvider.js'
-import { isRecord, capQuery, capMutate } from './cap-query.js'
+import { isRecord, capQuery, capMutateOrThrow } from './cap-query.js'
 import { log } from '../lib/logger.js'
 
 // ── Shared vocab ────────────────────────────────────────────────────────────
@@ -140,7 +139,7 @@ function toEventFootprint(raw: unknown): EventStoreFootprint | null {
 }
 
 function toEventPruneCounts(raw: unknown): EventPruneCounts {
-  if (!isRecord(raw)) return { motion: 0, object: 0, audio: 0 }
+  if (!isRecord(raw)) throw new Error('event counts unreadable')
   return { motion: num(raw.motion), object: num(raw.object), audio: num(raw.audio) }
 }
 
@@ -165,6 +164,8 @@ export function invalidateFootageReads(queryClient: QueryClient): void {
   }
 }
 const EVENT_FOOTPRINT_KEY = ['v2', 'event-footprint'] as const
+
+/* The commands read the figures again after a failure too: one whose answer was lost may have run. */
 
 // ── Recording hooks ───────────────────────────────────────────────────────────
 
@@ -198,7 +199,7 @@ export function useStorageUsage(enabled = true): UseQueryResult<RecordingStorage
 
 /** Apply a camera's retention policy now (returns the retention floor). */
 export function usePruneFootage(): UseMutationResult<
-  PruneFootageResult | null,
+  PruneFootageResult,
   Error,
   { readonly deviceId: number; readonly reason?: OpsLogReason }
 > {
@@ -209,20 +210,20 @@ export function usePruneFootage(): UseMutationResult<
       const system = controller.getSystem()
       if (!system) throw new Error('not connected')
       const input = { deviceId, ...(reason !== undefined ? { reason } : {}) }
-      const raw = await capMutate(
+      const raw = await capMutateOrThrow(
         system.trpcClient as Record<string, unknown>,
         'recordingArchive',
         'pruneFootage',
         input,
       )
-      if (!isRecord(raw)) return null
+      if (!isRecord(raw)) throw new Error('pruneFootage answer unreadable')
       return {
         floorMs: numOrNull(raw.floorMs),
         deletedBuckets: num(raw.deletedBuckets),
         reclaimedBytes: num(raw.reclaimedBytes),
       }
     },
-    onSuccess: () => {
+    onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: STORAGE_KEY })
     },
   })
@@ -231,7 +232,7 @@ export function usePruneFootage(): UseMutationResult<
 /** Delete a camera's footage — the whole footprint, or a `[fromMs,toMs)` window
  *  when either bound is given. Destructive. */
 export function useDeleteFootprint(): UseMutationResult<
-  DeleteFootprintResult | null,
+  DeleteFootprintResult,
   Error,
   { readonly deviceId: number; readonly fromMs?: number; readonly toMs?: number }
 > {
@@ -246,16 +247,16 @@ export function useDeleteFootprint(): UseMutationResult<
         ...(fromMs !== undefined ? { fromMs } : {}),
         ...(toMs !== undefined ? { toMs } : {}),
       }
-      const raw = await capMutate(
+      const raw = await capMutateOrThrow(
         system.trpcClient as Record<string, unknown>,
         'recordingArchive',
         'deleteFootprint',
         input,
       )
-      if (!isRecord(raw)) return null
+      if (!isRecord(raw)) throw new Error('deleteFootprint answer unreadable')
       return { deletedBuckets: num(raw.deletedBuckets), reclaimedBytes: num(raw.reclaimedBytes) }
     },
-    onSuccess: () => {
+    onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: STORAGE_KEY })
       invalidateFootageReads(queryClient)
     },
@@ -302,7 +303,7 @@ export function usePruneEvents(): UseMutationResult<
       const system = controller.getSystem()
       if (!system) throw new Error('not connected')
       const input = { olderThanMs, ...(reason !== undefined ? { reason } : {}) }
-      const raw = await capMutate(
+      const raw = await capMutateOrThrow(
         system.trpcClient as Record<string, unknown>,
         'pipelineAnalytics',
         'pruneEvents',
@@ -310,7 +311,7 @@ export function usePruneEvents(): UseMutationResult<
       )
       return toEventPruneCounts(raw)
     },
-    onSuccess: () => {
+    onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: EVENT_FOOTPRINT_KEY })
     },
   })
@@ -324,7 +325,7 @@ export function useDeleteDeviceEvents(): UseMutationResult<EventPruneCounts, Err
     mutationFn: async (deviceId) => {
       const system = controller.getSystem()
       if (!system) throw new Error('not connected')
-      const raw = await capMutate(
+      const raw = await capMutateOrThrow(
         system.trpcClient as Record<string, unknown>,
         'pipelineAnalytics',
         'deleteDeviceEvents',
@@ -332,7 +333,7 @@ export function useDeleteDeviceEvents(): UseMutationResult<EventPruneCounts, Err
       )
       return toEventPruneCounts(raw)
     },
-    onSuccess: () => {
+    onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: EVENT_FOOTPRINT_KEY })
     },
   })

@@ -104,8 +104,8 @@ export function StorageManagementPanel({
               title: t('v2.storage.title', 'Storage'),
               message: t('v2.storage.pruneResult', {
                 defaultValue: 'Reclaimed {{bytes}} ({{buckets}} segments).',
-                bytes: formatBytes(r?.reclaimedBytes ?? 0),
-                buckets: r?.deletedBuckets ?? 0,
+                bytes: formatBytes(r.reclaimedBytes),
+                buckets: r.deletedBuckets,
               }),
             }),
           onError: (e) => notice({ title: t('v2.storage.title', 'Storage'), message: commandErrorText(t, e, e.message) }),
@@ -140,8 +140,8 @@ export function StorageManagementPanel({
             title: t('v2.storage.title', 'Storage'),
             message: t('v2.storage.deleteResult', {
               defaultValue: 'Reclaimed {{bytes}} ({{buckets}} segments).',
-              bytes: formatBytes(r?.reclaimedBytes ?? 0),
-              buckets: r?.deletedBuckets ?? 0,
+              bytes: formatBytes(r.reclaimedBytes),
+              buckets: r.deletedBuckets,
             }),
           }),
         onError: (e) => notice({ title: t('v2.storage.title', 'Storage'), message: commandErrorText(t, e, e.message) }),

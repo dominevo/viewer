@@ -28,12 +28,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
+import { isCommandOutcomeUnknownError, isHubNotConnectedError } from '@dominevo/sdk'
 
 import { useConfirm, useNotice } from '../components/ui/confirm.js'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { formatBytes } from '../data/export-format.js'
 import { useIsAdmin } from '../data/use-me.js'
 import { invalidateFootageReads, useDeleteFootprint } from '../data/use-storage-management.js'
+import { commandErrorText } from '../lib/command-error-text.js'
 import { log } from '../lib/logger.js'
 import {
   formatSelectionDuration,
@@ -51,6 +53,13 @@ import {
 import { useRunExport } from './use-run-export.js'
 
 type DeleteCommit = Extract<SelectionCommit, { readonly action: 'delete' }>
+
+/** The failure that is true of all `asked` commands together: "not sent" only when none was, "not known" when one is. */
+function sharedFailure(failures: readonly unknown[], asked: number): unknown {
+  const unknownOutcome = failures.find(isCommandOutcomeUnknownError)
+  if (unknownOutcome !== undefined) return unknownOutcome
+  return failures.length === asked && failures.every(isHubNotConnectedError) ? failures[0] : undefined
+}
 
 /** The screen's half of the timeline's `exportSelection` binding. */
 export interface ExportSelectionBinding {
@@ -143,22 +152,29 @@ export function useScopeExportSelection(
       })
       if (!proceed) return false
       let reclaimedBytes = 0
-      let failed = false
+      const failures: unknown[] = []
       for (const commit of commits) {
         log.info('recording', 'deleteFootprint from timeline selection', {
           deviceId: commit.request.deviceId,
           fromMs: commit.request.fromMs,
           toMs: commit.request.toMs,
         })
-        const result = await deleteFootprint.mutateAsync(commit.request)
-        if (result === null) failed = true
-        else reclaimedBytes += result.reclaimedBytes
+        try {
+          reclaimedBytes += (await deleteFootprint.mutateAsync(commit.request)).reclaimedBytes
+        } catch (error) {
+          // One camera that failed does not stop the others.
+          log.warn('recording', 'deleteFootprint from timeline selection failed', {
+            deviceId: commit.request.deviceId,
+            error: error instanceof Error ? error.message : String(error),
+          })
+          failures.push(error)
+        }
       }
       invalidateFootageReads(queryClient)
       notice({
         title: t('v2.deleteSelection.title'),
-        message: failed
-          ? t('v2.deleteSelection.failed')
+        message: failures.length > 0
+          ? commandErrorText(t, sharedFailure(failures, commits.length), t('v2.deleteSelection.failed'))
           : t('v2.deleteSelection.done', { span, size: formatBytes(reclaimedBytes) }),
       })
       return true
