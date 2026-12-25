@@ -5567,6 +5567,46 @@
       "option": {
         "right": "Right",
         "wrong": "Wrong"
+      },
+      "pdf": {
+        "page": "Page {{page}} of {{pages}}",
+        "opening": "Opening the PDF…",
+        "document": "PDF document",
+        "zoomIn": "Zoom in",
+        "zoomOut": "Zoom out",
+        "pageFailed": "This page cannot be shown",
+        "linkTitle": "Open this address in the browser?",
+        "linkOpen": "Open",
+        "failed": {
+          "damaged": {
+            "title": "This PDF cannot be read",
+            "body": "The file is damaged, or it is not a PDF."
+          },
+          "password": {
+            "title": "This PDF is protected",
+            "body": "It needs a password to open, so it cannot be shown here."
+          },
+          "tooLarge": {
+            "title": "PDF too large to preview",
+            "body": "It is {{size}}; PDFs up to {{limit}} can be shown here."
+          },
+          "tooLargeUnknown": {
+            "title": "PDF too large to preview",
+            "body": "PDFs up to {{limit}} can be shown here."
+          },
+          "tooManyPages": {
+            "title": "PDF too long to preview",
+            "body": "It has more pages than can be shown here."
+          },
+          "unreachable": {
+            "title": "The file did not open",
+            "body": "It could not be read. Check the connection and try again."
+          },
+          "failed": {
+            "title": "The PDF did not open",
+            "body": "Something went wrong while showing it. Try again."
+          }
+        }
       }
     },
     "wall": {

@@ -56,6 +56,8 @@ export const DYNAMIC_KEY_FAMILIES: readonly DynamicKeyFamily[] = [
   { pattern: "v2.exports.state.*", values: {"file":"src/data/use-exports.ts","symbol":"ExportState"} },
   { pattern: "v2.kit.job.*", values: ["queued","running","succeeded","failed"] },
   { pattern: "v2.kit.logs.level.*", values: ["error","warn","info","debug"] },
+  { pattern: "v2.kit.pdf.failed.*.body", values: ["damaged","password","tooLarge","tooLargeUnknown","tooManyPages","unreachable","failed"] },
+  { pattern: "v2.kit.pdf.failed.*.title", values: ["damaged","password","tooLarge","tooLargeUnknown","tooManyPages","unreachable","failed"] },
   { pattern: "v2.kit.secret.*", values: ["set","not-set","will-replace","will-clear"] },
   { pattern: "v2.library.macroClass.*", values: ["animal","face","package","person","plate","vehicle"] },
   { pattern: "v2.login.appError.*", values: ["failed","sso-not-linked","sso-state","state-expired","idp-error","idp-failed","provider-mismatch","provider-disabled","second-factor-required","passkey-failed","user-gone","invalid-bridge","not-app-flow","step-up-not-fresh","too-many-requests"] },
