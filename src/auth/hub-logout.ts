@@ -7,14 +7,18 @@
  * when there may be no connection (a server that is not the active one, an
  * app that cannot reach the hub). An access token that has already expired is
  * renewed first with the refresh token — otherwise the session it belongs to
- * would outlive the sign-out by up to 30 days.
+ * would outlive the sign-out by up to 30 days. The session the phone has stored
+ * is renewed by the app's one renewer, which stores the new pair: when the hub
+ * then does not end it, the person goes on with it (planning#1317).
  *
  * `everywhere` ends every session of the user. An older hub's `logout` takes
  * no input and refuses that one: `unsupported`, so the screen can say so
  * instead of pretending. With no answer at all it is `unknown`: the hub may
  * have ended them.
  */
+import type { BackgroundRenewal } from './background-renewal.js'
 import { postTrpcMutation, type FetchLike, type WireOutcome } from './hub-auth-wire.js'
+import { retryKeyOfOneTry } from './retry-key.js'
 
 /** `unknown` only for `everywhere`; a plain sign-out leaves the phone signed out either way. */
 export type LogoutOutcome = 'done' | 'unsupported' | 'unknown' | 'failed'
@@ -24,6 +28,8 @@ export interface LogoutInput {
   readonly token: string
   readonly refreshToken: string | null
   readonly everywhere: boolean
+  /** For the stored session, and only that one: renews it. Without it the session is stored nowhere, and renewed here. */
+  readonly renewStored?: () => Promise<BackgroundRenewal>
   readonly fetchFn?: FetchLike
 }
 
@@ -45,10 +51,16 @@ function verdict(outcome: WireOutcome, everywhere: boolean): LogoutOutcome {
 }
 
 async function renewed(input: LogoutInput, refreshToken: string): Promise<string | 'ended' | null> {
+  if (input.renewStored !== undefined) {
+    const renewal = await input.renewStored()
+    if (renewal.status === 'renewed') return renewal.token
+    return renewal.status === 'refused' ? 'ended' : null
+  }
+  const retryKey = retryKeyOfOneTry()
   const outcome = await postTrpcMutation({
     baseUrl: input.serverUrl,
     procedure: 'auth.refreshSession',
-    input: { refreshToken },
+    input: { refreshToken, ...(retryKey === null ? {} : { retryKey }) },
     ...(input.fetchFn !== undefined ? { fetchFn: input.fetchFn } : {}),
   })
   if (outcome.status === 'unauthorized') return 'ended'

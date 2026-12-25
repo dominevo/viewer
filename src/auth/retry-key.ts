@@ -58,6 +58,20 @@ const KEY_BYTES = 32
 /** 32 bytes in base64url. */
 const KEY_SHAPE = /^[A-Za-z0-9_-]{43}$/
 
+/** Throws where the app build has no random source. */
+function newKey(): string {
+  return bytesToBase64Url(expoPkcePrimitives.randomBytes(KEY_BYTES))
+}
+
+/** For the one refresh of a session that is stored nowhere: it is never repeated, so its key is not kept either. */
+export function retryKeyOfOneTry(): string | null {
+  try {
+    return newKey()
+  } catch {
+    return null
+  }
+}
+
 /** The key in this slot, when it was made for this token. */
 function heldKey(slot: string | null, refreshToken: string): string | null {
   if (slot === null) return null
@@ -139,7 +153,7 @@ export function createRetryKeys(vault: RetryKeyVault): RetryKeys {
       let key = heldKey(slot, refreshToken)
       if (key === null) {
         try {
-          key = bytesToBase64Url(expoPkcePrimitives.randomBytes(KEY_BYTES))
+          key = newKey()
           await vault.setRetryKey(serverId, JSON.stringify({ for: refreshToken, key }))
         } catch (err) {
           log.warn('session', 'No retry key for this renewal', { message: messageOf(err) })

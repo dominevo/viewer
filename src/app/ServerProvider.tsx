@@ -49,7 +49,7 @@ import type { SessionRenewer } from '../auth/session-renewer.js'
 import { PER_SESSION_QUERY_PREFIXES, sessionIdentity } from './session-key.js'
 import { customServerName, fetchServerName } from '../connection/server-name.js'
 import { useSessionNotice } from '../auth/session-notice-store.js'
-import { sharedSessionRenewer } from './shared-renewer.js'
+import { renewSessionInBackground, sharedSessionRenewer } from './shared-renewer.js'
 import { useSessionRenewal, type AttachSystem, type RenewReason } from './use-session-renewal.js'
 import { unpairWatchHub } from '../watch-probe/watch-unpair.js'
 import { revokePushForRemovedHub } from '../notifications/registration/runtime.js'
@@ -943,6 +943,7 @@ async function endSessionOnHub(
     token,
     refreshToken: await store.getRefreshToken(server.id),
     everywhere,
+    renewStored: () => renewSessionInBackground(server.id, { serverUrl: server.serverUrl, currentToken: token }),
   })
   if (waitMs === null) return ending
   let timer: ReturnType<typeof setTimeout> | undefined

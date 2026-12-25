@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { logoutFromHub } from '../hub-logout.js'
 import type { FetchLike } from '../hub-auth-wire.js'
+
+vi.mock('../../device-cert/pkce-expo.js', () => ({ expoPkcePrimitives: { randomBytes: (length: number) => new Uint8Array(length).fill(7) } }))
 
 interface Step {
   readonly status: number
@@ -56,6 +58,19 @@ describe('logoutFromHub', () => {
       'https://hub/trpc/auth.logout',
     ])
     expect(header(calls[2]![1], 'authorization')).toBe('Bearer fresh')
+    expect(JSON.parse(String(calls[1]?.[1].body))).toEqual({ json: { refreshToken: 'csr_1', retryKey: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/) } })
+  })
+
+  it.each([
+    [{ status: 'renewed', token: 'fresh' } as const, 'done', 2],
+    [{ status: 'refused' } as const, 'done', 1],
+    [{ status: 'failed' } as const, 'failed', 1],
+    [{ status: 'not-now' } as const, 'failed', 1],
+  ])('the stored session is renewed by whoever stores it, never here: %o', async (renewal, outcome, posts) => {
+    const { fetchFn, calls } = scripted([{ status: 401 }, { status: 200, json: { success: true } }])
+    const input = { serverUrl: 'https://hub', token: 'stale', refreshToken: 'csr_1', everywhere: true, renewStored: async () => renewal, fetchFn }
+    expect(await logoutFromHub(input)).toBe(outcome)
+    expect(calls.map((c) => c[0])).toEqual(Array.from({ length: posts }, () => 'https://hub/trpc/auth.logout'))
   })
 
   it('a session the hub already ended is done', async () => {
