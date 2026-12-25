@@ -2,16 +2,18 @@
  * PdfView — a PDF on the screen, the same on iOS, Android and the web: the page counter and the two zoom buttons over a
  * column of pages (planning#1577). The pages are drawn by a page bundled with the app (`embed/pdf/`), which opens only here.
  *
- * The file is untrusted. It is read into memory by the app and handed to a page that has no network, no storage and no way
- * out; what that page says back is checked (`parsePageMessage`), and a web link in the file opens only when the caller
- * allows links and the person confirms the address. Nothing is written to the device; closing the view drops everything.
+ * The file is untrusted. It is read into memory by the app and handed to a page that has no storage, may make no request and
+ * runs no script of the file. A content policy cannot stop a page from leaving its own address, which would take a flaw in
+ * the PDF code: the phone refuses that navigation, and a page that is found elsewhere is closed. What the page says back is
+ * checked (`parsePageMessage`), and a web link in the file opens only when the caller allows links and the person confirms it.
+ * Nothing is written to the device; closing the view drops everything.
  */
 import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { ActivityIndicator, Linking, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 
 import { PDF_LIMITS } from '../../../shared/pdf/pdf-limits.js'
-import { openableLink } from '../../../shared/pdf/pdf-links.js'
+import { linkForPerson, openableLink } from '../../../shared/pdf/pdf-links.js'
 import { parsePageMessage, type PdfPageColors, type PdfPageTexts } from '../../../shared/pdf/pdf-messages.js'
 import { ZoomIn, ZoomOut } from '../../lib/icons.js'
 import { log } from '../../lib/logger.js'
@@ -63,7 +65,9 @@ export function PdfView({ source, maxBytes, webLinks = false, onRetry, failureAc
   const file = useRef<Uint8Array | null>(null)
   const pageReady = useRef(false)
   const handover = useRef<PdfHandover | null>(null)
+  /** The page's next word is due before this ends: its first one, then those while it opens the file. */
   const silence = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const reading = useRef<AbortController | null>(null)
   const asking = useRef(false)
 
   const url = 'url' in source ? source.url : null
@@ -88,31 +92,53 @@ export function PdfView({ source, maxBytes, webLinks = false, onRetry, failureAc
   const look = useRef({ colors: pageColors, texts })
   look.current = { colors: pageColors, texts }
 
-  const fail = useCallback((failure: PdfFailure) => {
+  const hush = useCallback(() => {
     if (silence.current !== null) clearTimeout(silence.current)
-    file.current = null
-    log.info('pdf', 'not shown', { why: failure.why })
-    dispatch({ t: 'fail', failure })
+    silence.current = null
   }, [])
 
-  /** The page has this long to say the next thing while it opens the file. */
-  const expectWord = useCallback(() => {
-    if (silence.current !== null) clearTimeout(silence.current)
-    silence.current = setTimeout(() => fail({ why: 'failed' }), PDF_LIMITS.silenceMs)
-  }, [fail])
+  /** Ends the read and lets go of the file. */
+  const release = useCallback(() => {
+    hush()
+    reading.current?.abort()
+    reading.current = null
+    file.current = null
+    handover.current = null
+  }, [hush])
+
+  const fail = useCallback(
+    (failure: PdfFailure) => {
+      release()
+      // The hub's word helps to find out why; the address is a credential and stays out.
+      const answer = failure.why === 'unreachable' ? { status: failure.status, reason: failure.reason } : {}
+      log.info('pdf', 'not shown', { why: failure.why, ...answer })
+      dispatch({ t: 'fail', failure })
+    },
+    [release],
+  )
+
+  /** The page has this long to say the next thing. */
+  const expectWord = useCallback(
+    (ms: number) => {
+      hush()
+      silence.current = setTimeout(() => fail({ why: 'failed' }), ms)
+    },
+    [hush, fail],
+  )
 
   /** Once both are there, in whichever order they came. */
   const start = useCallback(() => {
     const bytes = file.current
     if (bytes === null || !pageReady.current || port.current === null) return
     file.current = null
-    expectWord()
+    expectWord(PDF_LIMITS.silenceMs)
     port.current.send({ t: 'init', ...look.current, links: webLinks })
     handover.current = handOver(port.current, bytes)
   }, [expectWord, webLinks])
 
   useEffect(() => {
     const stop = new AbortController()
+    reading.current = stop
     dispatch({ t: 'start' })
     const take = (result: PdfReadResult): void => {
       if (stop.signal.aborted) return
@@ -129,13 +155,10 @@ export function PdfView({ source, maxBytes, webLinks = false, onRetry, failureAc
       readPdf({ url: address, headers: access.current.authHeaders(address), maxBytes: limit, signal: stop.signal }).then(take, () => undefined)
     }
     return () => {
-      stop.abort()
-      file.current = null
-      handover.current = null
+      release()
       pageReady.current = false
-      if (silence.current !== null) clearTimeout(silence.current)
     }
-  }, [session.id, url, given, limit, start, fail])
+  }, [session.id, url, given, limit, start, fail, release])
 
   useEffect(() => {
     // Before it said hello the page hears nothing; `init` then carries the look of that moment.
@@ -147,7 +170,7 @@ export function PdfView({ source, maxBytes, webLinks = false, onRetry, failureAc
       if (asking.current) return
       asking.current = true
       try {
-        const yes = await confirm({ title: t('v2.kit.pdf.linkTitle'), message: address, confirmLabel: t('v2.kit.pdf.linkOpen') })
+        const yes = await confirm({ title: t('v2.kit.pdf.linkTitle'), message: linkForPerson(address), confirmLabel: t('v2.kit.pdf.linkOpen') })
         if (yes) await Linking.openURL(address)
       } catch (error) {
         log.warn('pdf', 'link not opened', { error: error instanceof Error ? error.message : String(error) })
@@ -163,25 +186,33 @@ export function PdfView({ source, maxBytes, webLinks = false, onRetry, failureAc
       const message = parsePageMessage(raw)
       if (message === null) return
       if (message.t === 'hello') {
+        // Only the first hello ends the wait: a page cannot use it to stop the clock while it opens the file.
+        if (!pageReady.current) hush()
         pageReady.current = true
         start()
       } else if (message.t === 'got') {
-        expectWord()
+        expectWord(PDF_LIMITS.silenceMs)
         handover.current?.taken(message.bytes)
       } else if (message.t === 'link') {
         const address = webLinks ? openableLink(message.url) : null
         if (address !== null) void askLink(address)
       } else {
-        if (message.t !== 'view' && silence.current !== null) clearTimeout(silence.current)
+        if (message.t === 'opened') hush()
+        if (message.t === 'failed') release()
         dispatch(message)
       }
     },
-    [start, expectWord, webLinks, askLink],
+    [start, expectWord, hush, release, webLinks, askLink],
   )
 
-  const onPort = useCallback((next: PdfPagePort | null) => {
-    port.current = next
-  }, [])
+  const onPort = useCallback(
+    (next: PdfPagePort | null) => {
+      port.current = next
+      // A page that cannot load (a missing file, a refused address) says nothing, and is told from a slow one only by time.
+      if (next !== null && !pageReady.current) expectWord(PDF_LIMITS.helloMs)
+    },
+    [expectWord],
+  )
   const onBroken = useCallback(
     (detail: string) => {
       log.warn('pdf', 'page broken', { detail })

@@ -27,6 +27,8 @@ vi.mock('../PdfPage.js', () => ({
 const net = vi.hoisted(() => ({ fetch: vi.fn<(url: string, init: { signal: AbortSignal; headers: Record<string, string> }) => Promise<Response>>() }))
 vi.mock('expo/fetch', () => ({ fetch: net.fetch }))
 
+import { PDF_LIMITS } from '../../../../shared/pdf/pdf-limits.js'
+import { log } from '../../../lib/logger.js'
 import i18n from '../../../app/i18n.js'
 import { mountScreen } from '../../../testing/mount.js'
 import { PdfView, type PdfViewProps } from '../PdfView.js'
@@ -46,6 +48,7 @@ beforeEach(async () => {
 })
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
@@ -99,7 +102,7 @@ describe('PdfView', () => {
     show()
     openFour()
     say(link)
-    expect(screen.queryByText('https://example.com/booking')).toBeNull()
+    expect(screen.queryByText('Open this address in the browser?')).toBeNull()
     cleanup()
 
     show({ webLinks: true })
@@ -107,8 +110,16 @@ describe('PdfView', () => {
     say({ t: 'link', url: 'javascript:alert(1)' })
     expect(screen.queryByText('Open this address in the browser?')).toBeNull()
     say(link)
-    expect(screen.getByText('https://example.com/booking')).toBeTruthy()
+    expect(screen.getByText(/^https:\/\/example\.com\s+\/booking$/)).toBeTruthy()
     expect(openURL).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('Cancel'))
+    await act(async () => { await Promise.resolve() })
+    expect(openURL).not.toHaveBeenCalled()
+
+    await waitFor(() => {
+      say(link)
+      expect(screen.getByText('Open')).toBeTruthy()
+    })
     fireEvent.click(screen.getByText('Open'))
     await waitFor(() => expect(openURL).toHaveBeenCalledWith('https://example.com/booking'))
   })
@@ -154,5 +165,75 @@ describe('PdfView', () => {
     openFour()
     expect(screen.getByText('Page 1 of 4')).toBeTruthy()
     expect(page.files).toHaveLength(2)
+  })
+
+  it('gives up on a page that never says hello, in seconds and not at once', () => {
+    vi.useFakeTimers()
+    show()
+    act(() => vi.advanceTimersByTime(PDF_LIMITS.helloMs - 1))
+    expect(screen.getByText('Opening the PDF…')).toBeTruthy()
+    act(() => vi.advanceTimersByTime(1))
+    expect(screen.getByText('The PDF did not open')).toBeTruthy()
+    // The next try waits again, for its own page.
+    fireEvent.click(screen.getByText('Retry'))
+    expect(screen.getByText('Opening the PDF…')).toBeTruthy()
+    act(() => vi.advanceTimersByTime(PDF_LIMITS.helloMs))
+    expect(screen.getByText('The PDF did not open')).toBeTruthy()
+  })
+
+  it('leaves a page that said hello alone while the file is still coming', () => {
+    vi.useFakeTimers()
+    net.fetch.mockReturnValue(new Promise(() => undefined))
+    show({ source: { url: 'https://files.example/slow' } })
+    say({ t: 'hello' })
+    act(() => vi.advanceTimersByTime(PDF_LIMITS.helloMs + 1))
+    expect(screen.getByText('Opening the PDF…')).toBeTruthy()
+  })
+
+  it('gives up on a page that goes quiet with the file, and not on one that opened it', () => {
+    vi.useFakeTimers()
+    show()
+    say({ t: 'hello' })
+    act(() => vi.advanceTimersByTime(PDF_LIMITS.silenceMs - 1))
+    say({ t: 'hello' })
+    expect(screen.getByText('Opening the PDF…')).toBeTruthy()
+    act(() => vi.advanceTimersByTime(1))
+    expect(screen.getByText('The PDF did not open')).toBeTruthy()
+    cleanup()
+
+    show()
+    openFour()
+    act(() => vi.advanceTimersByTime(PDF_LIMITS.silenceMs * 2))
+    expect(screen.getByText('Page 1 of 4')).toBeTruthy()
+  })
+
+  it.each([
+    ['the page broke', () => act(() => page.props?.onBroken('gone'))],
+    ['the page refused', () => say({ t: 'failed', why: 'failed' })],
+  ])('stops reading when it fails: %s', (_why, breakIt) => {
+    net.fetch.mockReturnValue(new Promise(() => undefined))
+    show({ source: { url: 'https://files.example/one-time' } })
+    const signal = net.fetch.mock.calls[0]?.[1].signal
+    breakIt()
+    expect(screen.getByText('The PDF did not open')).toBeTruthy()
+    expect(signal?.aborted).toBe(true)
+  })
+
+  it('logs why the hub refused, and never the address', async () => {
+    const info = vi.spyOn(log, 'info')
+    net.fetch.mockResolvedValue(new Response(JSON.stringify({ reason: 'denied' }), { status: 403 }))
+    show({ source: { url: 'https://files.example/one-time-secret' } })
+    expect(await screen.findByText('The file did not open')).toBeTruthy()
+    expect(info).toHaveBeenCalledWith('pdf', 'not shown', { why: 'unreachable', status: 403, reason: 'denied' })
+    expect(JSON.stringify(info.mock.calls)).not.toContain('one-time-secret')
+  })
+
+  it('shows the host of a long link by itself and cuts the rest', () => {
+    show({ webLinks: true })
+    openFour()
+    say({ t: 'link', url: `https://example.com/${'a'.repeat(1900)}` })
+    const shown = screen.getByText(/^https:\/\/example\.com/).textContent ?? ''
+    expect(shown.split('\n')[0]).toBe('https://example.com')
+    expect(shown.length).toBeLessThan(200)
   })
 })

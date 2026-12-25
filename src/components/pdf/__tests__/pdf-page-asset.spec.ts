@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { contentPolicy, pdfPageStamp } from '../../../../scripts/lib/pdf-page.mjs'
+import { assertBuilder, contentPolicy, ESBUILD_VERSION, PDFJS_VERSION, pdfPageStamp } from '../../../../scripts/lib/pdf-page.mjs'
 
 const html = readFileSync(new URL('../../../../assets/pdf/pdf-page.html', import.meta.url), 'utf8')
 const script = /<script>([\s\S]*)<\/script>/.exec(html)?.[1] ?? ''
@@ -9,6 +9,15 @@ const script = /<script>([\s\S]*)<\/script>/.exec(html)?.[1] ?? ''
 describe('the committed page that draws a PDF', () => {
   it('is built from the sources beside it (npm run build:pdf-page)', () => {
     expect(html).toContain(`<!-- ${String(pdfPageStamp())}\n`)
+  })
+
+  it('names the exact versions it was made with', () => {
+    expect(html).toContain(` pdfjs-dist ${PDFJS_VERSION} esbuild ${ESBUILD_VERSION}\n`)
+  })
+
+  it('is not built by another esbuild', () => {
+    expect(() => assertBuilder('0.0.1')).toThrow(`esbuild is 0.0.1, the page is made with ${ESBUILD_VERSION}`)
+    expect(() => assertBuilder(ESBUILD_VERSION)).not.toThrow()
   })
 
   it('runs one inline script, its own, and may reach nothing', () => {

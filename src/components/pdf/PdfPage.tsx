@@ -7,9 +7,8 @@ import { Image, Platform, StyleSheet } from 'react-native'
 import { WebView } from 'react-native-webview'
 
 import pdfPageAsset from '../../../assets/pdf/pdf-page.html'
-import { embedReadAccessUri } from '../../live/embed-source-uri.js'
 import type { PdfPageProps } from './pdf-page-props.js'
-import { isPdfPageAddress } from './pdf-page-security.js'
+import { isForeignAddress, isPdfPageAddress } from './pdf-page-security.js'
 
 export function PdfPage({ onPort, onMessage, onBroken, background, testID }: PdfPageProps): React.JSX.Element | null {
   const web = useRef<React.ComponentRef<typeof WebView>>(null)
@@ -28,16 +27,20 @@ export function PdfPage({ onPort, onMessage, onBroken, background, testID }: Pdf
   const onGone = useCallback((): void => onBroken('the page process ended'), [onBroken])
 
   if (uri === null) return null
-  const readAccess = embedReadAccessUri(uri)
   return (
     <WebView
       ref={web}
       testID={testID}
       source={{ uri }}
-      {...(readAccess === null ? {} : { allowingReadAccessToURL: readAccess })}
+      // This one file, not its folder: the page is self-contained.
+      allowingReadAccessToURL={uri}
       // Every address reaches the check below; a narrower list would hand the others to the system browser.
       originWhitelist={['*']}
       onShouldStartLoadWithRequest={({ url }) => isPdfPageAddress(url, uri)}
+      // Android goes on when the check above is not answered in time, so where the page ended up is looked at too.
+      onNavigationStateChange={({ url }) => {
+        if (isForeignAddress(url, uri)) onBroken('the page left its address')
+      }}
       setSupportMultipleWindows={false}
       javaScriptCanOpenWindowsAutomatically={false}
       allowFileAccess

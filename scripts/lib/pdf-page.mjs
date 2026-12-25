@@ -7,11 +7,13 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { build } from 'esbuild'
+import { build, version as esbuildVersion } from 'esbuild'
 
 const ROOT = resolve(import.meta.dirname, '../..')
 /** The version the committed page is made from. */
 export const PDFJS_VERSION = '6.5.438'
+/** The bundler that made it: another version writes other bytes from the same sources. */
+export const ESBUILD_VERSION = '0.28.2'
 export const PDF_PAGE = resolve(ROOT, 'assets/pdf/pdf-page.html')
 
 /** Decoders of scanned images (JBIG2, JPEG 2000) and the two fonts no system replaces well. */
@@ -37,7 +39,11 @@ function sourceFiles() {
 export function pdfPageStamp() {
   const hash = createHash('sha256')
   for (const file of sourceFiles()) hash.update(file).update('\0').update(readFileSync(resolve(ROOT, file))).update('\0')
-  return `pdf-page ${hash.digest('hex').slice(0, 16)} pdfjs-dist ${PDFJS_VERSION}`
+  return `pdf-page ${hash.digest('hex').slice(0, 16)} pdfjs-dist ${PDFJS_VERSION} esbuild ${ESBUILD_VERSION}`
+}
+
+export function assertBuilder(version) {
+  if (version !== ESBUILD_VERSION) throw new Error(`esbuild is ${version}, the page is made with ${ESBUILD_VERSION}`)
 }
 
 /** Text that can sit inside a script element: neither its end nor a comment's start may appear in it. */
@@ -98,6 +104,7 @@ export function contentPolicy(script) {
 }
 
 export async function buildPdfPage() {
+  assertBuilder(esbuildVersion)
   const dist = pdfjsFolder()
   if (!existsSync(dist)) throw new Error('pdfjs-dist is not installed: set PDFJS_DIST to an unpacked copy')
   const { version } = JSON.parse(readFileSync(resolve(dist, 'package.json'), 'utf8'))

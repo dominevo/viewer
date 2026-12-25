@@ -22,6 +22,13 @@ export const PDF_LIMITS = {
   maxPageTextChars: 20_000,
   /** Raw bytes in one message to the phone's page. A multiple of 3, so every part is whole base64. */
   chunkBytes: 393_216,
+  /**
+   * From the page's place on the screen to its first word: 2.25 MB read from the phone's files, or 750 KB from the hub
+   * (300 kbit/s is enough). A page that cannot load says nothing at all, so this is how long the person waits for the reason.
+   */
+  helloMs: 20_000,
+  /** No byte of the file for this long: the download is dead. A slow one that goes on is left alone. */
+  downloadIdleMs: 30_000,
   /** No word from the page for this long while it opens the file: it is not coming. */
   silenceMs: 60_000,
 } as const

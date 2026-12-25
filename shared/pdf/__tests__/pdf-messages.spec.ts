@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { openableLink } from '../pdf-links.js'
+import { linkForPerson, openableLink } from '../pdf-links.js'
 import { parsePageMessage } from '../pdf-messages.js'
 
 const said = (value: unknown) => parsePageMessage(JSON.stringify(value))
@@ -46,5 +46,20 @@ describe('what the page may say', () => {
     expect(parsePageMessage('{')).toBeNull()
     expect(parsePageMessage({ t: 'hello' })).toBeNull()
     expect(parsePageMessage(JSON.stringify({ t: 'hello', pad: 'x'.repeat(9000) }))).toBeNull()
+  })
+})
+
+describe('a link as the person reads it', () => {
+  it.each([
+    ['https://example.com/', 'https://example.com'],
+    ['http://example.com:8080/a?b=1#c', 'http://example.com:8080\n/a?b=1#c'],
+  ])('%s', (url, text) => expect(linkForPerson(url)).toBe(text))
+
+  it('never cuts the host, always cuts a long rest', () => {
+    const host = `${'a'.repeat(60)}.${'b'.repeat(60)}.example.com`
+    const [first, rest] = linkForPerson(`https://${host}/${'x'.repeat(1800)}`).split('\n')
+    expect(first).toBe(`https://${host}`)
+    expect(rest?.endsWith('…')).toBe(true)
+    expect(rest?.length).toBeLessThanOrEqual(121)
   })
 })

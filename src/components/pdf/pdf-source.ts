@@ -35,6 +35,22 @@ function declaredSize(headers: Headers): number | null {
   return Number.isSafeInteger(size) && size >= 0 ? size : null
 }
 
+/** `work`, or an error when it takes longer than a live connection does. */
+async function beforeStall<T>(work: Promise<T>, onStall: () => void): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const stall = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      onStall()
+      reject(new Error('the download stalled'))
+    }, PDF_LIMITS.downloadIdleMs)
+  })
+  try {
+    return await Promise.race([work, stall])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 async function refusalReason(response: Response): Promise<string | null> {
   try {
     const body: unknown = await response.json()
@@ -55,12 +71,12 @@ function join(parts: readonly Uint8Array[], size: number): Uint8Array {
   return out
 }
 
-async function readBody(body: ReadableStream<Uint8Array>, maxBytes: number): Promise<Uint8Array | null> {
+async function readBody(body: ReadableStream<Uint8Array>, maxBytes: number, onStall: () => void): Promise<Uint8Array | null> {
   const reader = body.getReader()
   const parts: Uint8Array[] = []
   let size = 0
   for (;;) {
-    const { done, value } = await reader.read()
+    const { done, value } = await beforeStall(reader.read(), onStall)
     if (done) return join(parts, size)
     size += value.length
     if (size > maxBytes) {
@@ -75,16 +91,17 @@ async function readBody(body: ReadableStream<Uint8Array>, maxBytes: number): Pro
 export async function readPdf({ url, headers, maxBytes, signal }: PdfReadRequest): Promise<PdfReadResult> {
   const stop = new AbortController()
   const onAbort = (): void => stop.abort()
+  const live = <T>(work: Promise<T>): Promise<T> => beforeStall(work, onAbort)
   signal.addEventListener('abort', onAbort)
   try {
-    const response = await fetch(url, { headers: headers ?? {}, redirect: 'error', signal: stop.signal })
-    if (!response.ok) return { kind: 'refused', status: response.status, reason: await refusalReason(response) }
+    const response = await live(fetch(url, { headers: headers ?? {}, redirect: 'error', signal: stop.signal }))
+    if (!response.ok) return { kind: 'refused', status: response.status, reason: await live(refusalReason(response)) }
     const size = declaredSize(response.headers)
     if (size !== null && size > maxBytes) {
       stop.abort()
       return { kind: 'tooLarge', size }
     }
-    const bytes = response.body === null ? new Uint8Array(await response.arrayBuffer()) : await readBody(response.body, maxBytes)
+    const bytes = response.body === null ? new Uint8Array(await live(response.arrayBuffer())) : await readBody(response.body, maxBytes, onAbort)
     if (bytes === null || bytes.length > maxBytes) return { kind: 'tooLarge', size }
     return { kind: 'bytes', bytes }
   } catch (error) {

@@ -33,7 +33,10 @@ function slowBody(parts: number, size: number): { readonly body: ReadableStream<
   return { body, taken: () => taken, cancelled: () => cancelled }
 }
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
 
 describe('reading the file', () => {
   it('returns the bytes in order, sends the credential and refuses a redirect', async () => {
@@ -75,6 +78,32 @@ describe('reading the file', () => {
       return new Response('late')
     }))
     await expect(read({ signal: stop.signal })).rejects.toThrow('aborted')
+  })
+
+  it('gives up on a hub that goes quiet, before the answer or in the middle of the file', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('fetch', vi.fn().mockReturnValue(new Promise(() => undefined)))
+    const never = read()
+    await vi.advanceTimersByTimeAsync(PDF_LIMITS.downloadIdleMs)
+    expect(await never).toEqual({ kind: 'refused', status: null, reason: null })
+
+    let feed: ReadableStreamDefaultController<Uint8Array> | null = null
+    const body = new ReadableStream<Uint8Array>({ start: (c) => { feed = c } })
+    const stall = vi.fn().mockResolvedValue(new Response(body))
+    vi.stubGlobal('fetch', stall)
+    const done = vi.fn()
+    const slow = read({ maxBytes: 100 }).then(done)
+    // Slow is fine for as long as something comes: this takes three times the limit.
+    for (let i = 0; i < 4; i++) {
+      await vi.advanceTimersByTimeAsync(PDF_LIMITS.downloadIdleMs * 0.75)
+      Reflect.apply(Reflect.get(feed ?? {}, 'enqueue'), feed, [new Uint8Array(1)])
+    }
+    await vi.advanceTimersByTimeAsync(PDF_LIMITS.downloadIdleMs - 1)
+    expect(done).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    await slow
+    expect(done).toHaveBeenCalledWith({ kind: 'refused', status: null, reason: null })
+    expect(stall.mock.calls[0]?.[1].signal.aborted).toBe(true)
   })
 
   it('lets a caller lower the limit, never raise it', () => {
@@ -140,6 +169,9 @@ describe('where the page may be', () => {
   it('is its own file and nowhere else', () => {
     expect(isPdfPageAddress(page, page)).toBe(true)
     expect(isPdfPageAddress(`${page}#x`, page)).toBe(true)
+    // The same file, as the system may spell it.
+    expect(isPdfPageAddress('file:///private/var/a%20b/@x/p.html', 'file:///var/a%20b/%40x/p.html')).toBe(true)
+    expect(isPdfPageAddress('file:///var/%', 'file:///var/%')).toBe(true)
     for (const url of ['https://example.com/', 'file:///app/other.html', `${page}?x`, 'about:blank', 'javascript:1']) expect(isPdfPageAddress(url, page)).toBe(false)
   })
   it('is an origin of its own on the web', () => {
