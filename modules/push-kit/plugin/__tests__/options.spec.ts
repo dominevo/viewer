@@ -11,6 +11,7 @@ import {
   backgroundModes,
   infoPlistKeys,
   resolveOptions,
+  liveActivityInfoPlistKeys,
   ringInfoPlistKeys,
   watchEntitlements,
   watchInfoPlist,
@@ -25,6 +26,13 @@ import { createRequire } from 'node:module'
 const { withEasExtension } = createRequire(import.meta.url)('../index')
 
 const ios = { bundleIdentifier: 'app.example.viewer', appleTeamId: 'TEAM123456' }
+
+describe('Live Activity (planning#1596)', () => {
+  it('is declared by the app exactly when the widget extension that draws it is built', () => {
+    expect(liveActivityInfoPlistKeys(resolveOptions({ ios }, { widgets: true }))).toEqual({ NSSupportsLiveActivities: true })
+    expect(liveActivityInfoPlistKeys(resolveOptions({ ios }))).toEqual({})
+  })
+})
 
 describe('push kit plugin options', () => {
   it('derives the groups from the bundle id of the variant', () => {

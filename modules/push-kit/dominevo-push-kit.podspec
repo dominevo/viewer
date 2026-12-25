@@ -19,6 +19,8 @@ Pod::Spec.new do |s|
   s.requires_arc   = true
   # The doorbell ring (planning#972): the call-push registry and the system call provider.
   s.frameworks     = 'PushKit', 'CallKit', 'WatchConnectivity', 'UserNotifications', 'WidgetKit'
+  # Live progress (planning#1596): newer than the lowest iOS the app runs on.
+  s.weak_frameworks = 'ActivityKit'
 
   s.dependency "ExpoModulesCore"
   s.dependency "ExpoNotifications"

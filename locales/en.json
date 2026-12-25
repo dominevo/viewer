@@ -6745,6 +6745,28 @@
       "busyUntil": "Busy until {{time}}",
       "free": "Free",
       "accessUsage": "Dominevo shows your iPhone calendars in its calendar widget. They are read on this phone only and never sent to the hub."
+    },
+    "live": {
+      "started": "Started {{time}}",
+      "runningSince": "Running since {{time}}",
+      "ends": "Ends at {{time}}",
+      "endsShort": "ends {{time}}",
+      "since": "since {{time}}",
+      "elapsed": "elapsed",
+      "complete": "complete",
+      "waiting": "Waiting",
+      "due": "Was due at {{time}}",
+      "noNews": "No update from home since {{time}}",
+      "finished": "{{name}}: finished",
+      "took": "{{time}} · took {{duration}}",
+      "failed": "Stopped with an error",
+      "paused": "Paused",
+      "queued": "Queued",
+      "more": "+{{count}} more",
+      "hiddenRunning": "Something is running",
+      "hiddenDone": "Something finished",
+      "openApp": "Open the app to see it",
+      "unreadable": "Something is running at home"
     }
   }
 }

@@ -98,6 +98,7 @@ export function resolveOptions(
   props?: PushKitPluginProps,
 ): PushKitOptions
 export function infoPlistKeys(options: PushKitOptions): Record<string, string>
+export function liveActivityInfoPlistKeys(options: PushKitOptions): Record<string, boolean>
 export function ringInfoPlistKeys(options: PushKitOptions): Record<string, string | boolean>
 export function backgroundModes(existing: string[] | undefined, options: PushKitOptions): string[]
 export function appEntitlements(existing: Entitlements, options: PushKitOptions): Entitlements

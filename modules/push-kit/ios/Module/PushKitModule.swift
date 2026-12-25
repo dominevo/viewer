@@ -27,6 +27,14 @@ struct RotateOptions: Record {
   @Field var hubKey: String?
 }
 
+/// What native code needs to speak to the relay for one hub (planning#1596).
+struct LiveSessionRecord: Record {
+  @Field var baseUrl: String = ""
+  @Field var relayDeviceId: String = ""
+  @Field var appAttestKeyId: String = ""
+  @Field var hubKey: String?
+}
+
 struct SlotOptions: Record {
   @Field var hubKey: String?
   /// Sign-out of the device: every slot, the legacy one included.
@@ -201,6 +209,21 @@ public final class PushKitModule: Module {
       self.askAnswers?.flush()
     }
 
+    AsyncFunction("liveProgressSupported") { () -> Bool in
+      if #available(iOS 18.0, *) { return true } else { return false }
+    }
+
+    // The relay session of one hub, for the tokens a Live Activity hands to native code.
+    AsyncFunction("writeLiveSession") { (record: LiveSessionRecord) async throws in
+      let config = try Self.config()
+      let session = LiveRelaySession(
+        baseUrl: record.baseUrl, relayDeviceId: record.relayDeviceId, appAttestKeyId: record.appAttestKeyId)
+      let slot = Self.slot(record.hubKey)
+      let sessions = LiveRelaySessionStore(config: config, store: KeychainSecretStore(accessGroup: nil))
+      if try sessions.read(slot) != session { try sessions.write(session, slot: slot) }
+      if #available(iOS 18.0, *) { await LiveProgressCenter.shared.sessionStored(slot: slot) }
+    }
+
     // When one server's extension credential expires (epoch ms), or nil: none held, or the hub dropped it.
     AsyncFunction("readCredentialExpiry") { (options: SlotOptions?) throws -> Double? in
       let config = try Self.config()
@@ -247,7 +270,9 @@ public final class PushKitModule: Module {
     AsyncFunction("clearRegistration") { (options: SlotOptions?) throws in
       let config = try Self.config()
       if options?.all == true {
+        let slots = PushKeyIndex(config: config, store: KeychainSecretStore(config: config)).slots()
         try RegistrationStore.clearAll(config: config, store: KeychainSecretStore(config: config))
+        try Self.clearLive(slots, config: config)
         ControlIconPicks(config: config)?.clearAll()
         // Signed out of the device: the widget has no designs and no credential, it asks to pick again.
         if WidgetDesignStore.appGroup()?.save(WidgetDesignList(designs: [])) == true {
@@ -260,6 +285,7 @@ public final class PushKitModule: Module {
       } else {
         // One server's slot: the others keep decrypting.
         try RegistrationStore(config: config, slot: Self.slot(options?.hubKey)).clear()
+        try Self.clearLive([Self.slot(options?.hubKey)], config: config)
         ControlIconPicks(config: config)?.clear(slot: Self.slot(options?.hubKey))
         // The designs written for this hub go with its credential; another hub's list is left alone.
         let slot = Self.slot(options?.hubKey)
@@ -292,6 +318,13 @@ public final class PushKitModule: Module {
   }
 
   private static func slot(_ hubKey: String?) -> PushSlot { hubKey.map { PushSlot.hub(key: $0) } ?? .legacy }
+
+  /// The Live Activity half of a sign-out: no session for the relay, and no card nobody can open any more.
+  private static func clearLive(_ slots: [PushSlot], config: PushKitConfig) throws {
+    let sessions = LiveRelaySessionStore(config: config, store: KeychainSecretStore(accessGroup: nil))
+    for slot in slots { try sessions.clear(slot) }
+    if #available(iOS 18.0, *) { Task { @MainActor in LiveProgressCenter.shared.endOrphans() } }
+  }
 
   private static func keyPair(_ hubKey: String?) throws -> PushKeyPair {
     PushKeyPair(config: try config(), slot: slot(hubKey))
