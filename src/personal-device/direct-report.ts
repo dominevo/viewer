@@ -14,7 +14,9 @@
  *  - no log line has it, nor an address or a position.
  *
  * What does not reach the hub from here can be handed to iOS (`hand-over.ts`): `mayHandOver` says of which report that
- * is true, `uploadTarget` where to.
+ * is true, `uploadTarget` where to. Two of the rules above are weaker for it. With no address answering, the
+ * token goes to the public https name unproven, by its certificate alone. And iOS follows a redirect of an upload
+ * without asking: the token stays behind, but a 307 or 308 repeats the positions to where it points.
  *
  * Every report answers in the vocabulary of `hub-calls.ts`, so the reporter treats it like one over the socket.
  */
