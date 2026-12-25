@@ -21,6 +21,8 @@ const world = vi.hoisted(() => ({
   disk: new Map<string, string>(),
   keychain: new Map<string, string>(),
   locked: false,
+  /** The https name answers nobody, as from inside a home network. */
+  dark: false,
   bound: 'hub-a' as string | null,
   socket: [] as unknown[],
   socketAnswer: (() => new Promise(() => undefined)) as () => Promise<unknown>,
@@ -156,6 +158,7 @@ beforeEach(() => {
   world.keychain.set('v2.token.hub-a', TOKEN)
   world.keychain.set('v2.refresh.hub-a', 'csr_1')
   world.locked = false
+  world.dark = false
   world.bound = 'hub-a'
   world.socket = []
   world.socketAnswer = () => new Promise(() => undefined)
@@ -171,6 +174,7 @@ beforeEach(() => {
   world.lines = []
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const path = new URL(url).pathname
+    if (world.dark) throw new Error('no route')
     if (path === '/api/release-identity') return new Response(JSON.stringify({ productVersion: '1', serverVersion: '1' }))
     const { json: input } = JSON.parse(String(init?.body)) as { json: unknown }
     world.requests.push({ path, bearer: new Headers(init?.headers).get('authorization'), input })
@@ -278,6 +282,83 @@ describe('a wake with the app closed', () => {
     await pass(50)
     await work
     expect(JSON.stringify(world.lines)).not.toMatch(/secret|csr_|hub\.test|10\.12|20\.65|Bearer/)
+  })
+})
+
+describe('no https address answers', () => {
+  it('a process started by the wake sends over its connection, as soon as it has one', async () => {
+    world.dark = true
+    world.bound = null
+    world.socketAnswer = async () => ({ accepted: true })
+    const { handleBackgroundFix } = await freshProcess()
+    const work = handleBackgroundFix(fix(START - 5))
+    await pass(3 * SEC)
+    expect(world.socket).toEqual([])
+    world.bound = 'hub-a'
+    await pass(5 * SEC)
+    await work
+    expect(world.socket).toHaveLength(1)
+    expect(world.requests).toEqual([])
+    expect(onDisk()).toEqual([])
+  })
+
+  it('signed out while it waits for the connection: nothing is sent', async () => {
+    world.dark = true
+    world.bound = null
+    world.socketAnswer = async () => ({ accepted: true })
+    const { handleBackgroundFix } = await freshProcess()
+    const { directReports } = await import('../direct-hub.js')
+    const work = handleBackgroundFix(fix(START - 5))
+    await pass(3 * SEC)
+    directReports.stop('hub-a')
+    world.bound = 'hub-a'
+    await pass(5 * MIN)
+    await work
+    expect(world.socket).toEqual([])
+  })
+
+  it.each([
+    ['before the report leaves', 0],
+    ['while it waits to go again', 5 * SEC],
+  ])('the hub is being left, %s: that report does not go, also not later', async (_name, after) => {
+    world.answer = async () => ({ accepted: false, reason: 'too-soon' })
+    world.fixTakes = SEC
+    world.position = fix(START)
+    const { handleRegionEvent } = await freshProcess()
+    const { directReports } = await import('../direct-hub.js')
+    const work = handleRegionEvent('exit', 'p1')
+    await pass(500 + after)
+    const sent = reports().length
+    directReports.stop('hub-a')
+    await pass(5 * MIN)
+    await work
+    expect(sent).toBe(after === 0 ? 0 : 1)
+    expect(reports()).toHaveLength(sent)
+    expect(onDisk()).toEqual([START])
+  })
+
+  it('an address that answered keeps the report to itself, whatever comes of it', async () => {
+    world.answer = async () => new Response(null, { status: 502 })
+    world.socketAnswer = async () => ({ accepted: true })
+    const { handleBackgroundFix } = await freshProcess()
+    const work = handleBackgroundFix(fix(START - 5))
+    await pass(5 * MIN)
+    await work
+    expect(world.socket).toEqual([])
+  })
+})
+
+describe('a report that has to go again', () => {
+  it('does not begin a renewal after the seconds of the wake', async () => {
+    world.keychain.set('v2.token.hub-a', jwt('secret-one', 65 * SEC))
+    world.answer = async () => ({ accepted: false, reason: 'too-soon' })
+    const { handleBackgroundFix } = await freshProcess()
+    const work = handleBackgroundFix(fix(START - 5))
+    await pass(5 * MIN)
+    await work
+    expect(reports()).toHaveLength(1)
+    expect(world.requests.filter((request) => request.path === '/trpc/auth.refreshSession')).toEqual([])
+    expect(onDisk()).toEqual([START - 5])
   })
 })
 

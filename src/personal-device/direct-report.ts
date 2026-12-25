@@ -15,7 +15,7 @@
  *
  * Every report answers in the vocabulary of `hub-calls.ts`, so the reporter treats it like one over the socket.
  */
-import type { BackgroundRenewer } from '../auth/background-renewal.js'
+import type { BackgroundRenewal, BackgroundRenewer } from '../auth/background-renewal.js'
 import { postTrpcMutation, type FetchLike, type WireOutcome } from '../auth/hub-auth-wire.js'
 import { isJwtExpired } from '../auth/session-token.js'
 import type { DiscoveredEndpoint } from '../connection/endpoint-discovery.js'
@@ -29,6 +29,12 @@ const MIN_REPORT_MS = 2_000
 const POST_LIMIT_MS = 5_000
 /** A renewal the OS cuts off may cost the rotated token, and with it the session: it starts only with time to end. */
 const MIN_RENEWAL_MS = 4_000
+/**
+ * A renewal that failed may have rotated the token at the hub, its answer lost. The hub takes the old one once more for
+ * 30 s, then ends the session: asking again within them is the rescue. Counted from before the first one left, with
+ * time to arrive. Once only: the hub knows no more than the last token but one.
+ */
+const REPEAT_WITHIN_MS = 25_000
 /** A token this close to its end is renewed first: the hub judges it by its own clock. */
 const TOKEN_SKEW_MS = 60_000
 
@@ -69,19 +75,35 @@ export interface DirectAttempt {
   readonly route?: HubAddress['kind']
   readonly addresses: number
   readonly sends: number
-  readonly renewal: 'not-needed' | 'renewed' | 'refused' | 'not-now' | 'failed' | 'no-time'
+  readonly renewal: 'not-needed' | 'renewed' | 'refused' | 'not-now' | 'failed' | 'no-time' | 'next-wake'
   /** Since the wake. */
   readonly ms: number
 }
 
+/** `noAddress`: no address answered as the hub, so nothing at all was sent. Another way may still reach it. */
+export type DirectResult = ReportResult & { readonly noAddress?: true }
+
 export interface DirectHub extends ReportPort {
+  report(input: ReportInput): Promise<DirectResult>
   /** There is still time for a report, and nobody stopped it. */
   usable(): boolean
+  /** The person left this hub since this stretch began. */
+  stopped(): boolean
+}
+
+export interface StretchOptions {
+  /**
+   * Not the seconds of a wake but some after them, which the OS may end at any moment: no renewal begins here, only
+   * one that failed is asked for once more.
+   */
+  readonly followUp?: boolean
 }
 
 export interface DirectReports {
   /** Begin a stretch of work that started at `startedAt`; null when this hub has no https address. */
-  open(serverId: string, startedAt: number): Promise<DirectHub | null>
+  open(serverId: string, startedAt: number, options?: StretchOptions): Promise<DirectHub | null>
+  /** How often this hub was left; another number = somebody left meanwhile. */
+  stops(serverId: string): number
   /** The person leaves this hub: what is under way ends now, and its answer is not heard. */
   stop(serverId: string): void
 }
@@ -90,6 +112,8 @@ export interface DirectReports {
 interface Verified {
   /** The `index`-th of them; null once no more can come. */
   at(index: number): Promise<HubAddress | null>
+  /** One of them answered by now. */
+  any(): boolean
 }
 
 function verify(addresses: readonly HubAddress[], fetchFn: FetchLike): Verified {
@@ -113,10 +137,11 @@ function verify(addresses: readonly HubAddress[], fetchFn: FetchLike): Verified 
       while (found.length <= index && pending > 0) await new Promise<void>((resolve) => waiting.push(resolve))
       return found[index] ?? null
     },
+    any: () => found.length > 0,
   }
 }
 
-type Session = { readonly token: string } | { readonly token: null; readonly why: 'none' | 'refused' | 'not-now' | 'failed' | 'no-address' | 'no-time' }
+type Session = { readonly token: string } | { readonly token: null; readonly why: 'none' | 'refused' | 'not-now' | 'failed' | 'no-address' | 'no-time' | 'next-wake' }
 
 /** `next`: this address did not bring the report to the hub, another one may. */
 type Judged = { readonly result: ReportResult; readonly next: boolean }
@@ -157,28 +182,59 @@ export function createDirectReports(deps: DirectReportDeps): DirectReports {
     readonly control: AbortController
   }
   const open = new Map<string, Set<Stretch>>()
+  /** How often each hub was left. */
+  const stops = new Map<string, number>()
+  const stopsOf = (serverId: string): number => stops.get(serverId) ?? 0
+  /** Per hub, the renewal that was sent and brought no answer; `token` = the one it was for. */
+  const unanswered = new Map<string, { readonly token: string; readonly sentAt: number; readonly repeated: boolean }>()
+
+  /** Renew, noting what is not answered: also while it is still under way, when this process may lose sight of it. */
+  async function renewOnce(serverId: string, currentToken: string, address: HubAddress, repeated: boolean): Promise<BackgroundRenewal> {
+    const before = unanswered.get(serverId)
+    const sentAt = repeated && before?.token === currentToken ? before.sentAt : deps.now()
+    unanswered.set(serverId, { token: currentToken, sentAt, repeated })
+    const outcome = await deps.renew(serverId, { serverUrl: address.url, currentToken, fetchFn: deps.fetchFn })
+    if (outcome.status !== 'failed' && unanswered.get(serverId)?.token === currentToken) unanswered.delete(serverId)
+    return outcome
+  }
+
+  function mayRepeat(serverId: string, currentToken: string): boolean {
+    const last = unanswered.get(serverId)
+    return last !== undefined && last.token === currentToken && !last.repeated && deps.now() - last.sentAt <= REPEAT_WITHIN_MS
+  }
 
   function track(serverId: string, stretch: Stretch): void {
     const live = [...(open.get(serverId) ?? [])].filter((other) => other.until > deps.now())
     open.set(serverId, new Set([...live, stretch]))
   }
 
-  function hubFor(serverId: string, startedAt: number, addresses: readonly HubAddress[]): DirectHub {
+  function hubFor(serverId: string, startedAt: number, addresses: readonly HubAddress[], followUp: boolean, stopsBefore: number): DirectHub {
     const until = startedAt + STRETCH_MS
     const control = new AbortController()
     const { signal } = control
-    track(serverId, { until, control })
+    const stopped = (): boolean => stopsOf(serverId) !== stopsBefore
+    if (stopped()) control.abort()
+    else track(serverId, { until, control })
     const left = (): number => until - deps.now()
-    const verified = verify(addresses, deps.fetchFn)
+    const verified = verify(signal.aborted ? [] : addresses, deps.fetchFn)
     let renewal: DirectAttempt['renewal'] = 'not-needed'
 
     async function renewed(currentToken: string, address: HubAddress): Promise<Session> {
+      const repeat = followUp && mayRepeat(serverId, currentToken)
+      if (followUp && !repeat) {
+        renewal = 'next-wake'
+        return { token: null, why: 'next-wake' }
+      }
       if (left() < MIN_RENEWAL_MS) {
         renewal = 'no-time'
         return { token: null, why: 'no-time' }
       }
-      // Never cut off: only this report stops waiting for it (the limit of the stretch), so its answer is stored.
-      const outcome = await deps.renew(serverId, { serverUrl: address.url, currentToken, fetchFn: deps.fetchFn })
+      // Only this report stops waiting for it, at the limit of the stretch. The renewer goes on, and keeps the new
+      // session also when it arrives after its own limit; what loses it is the end of the process.
+      let outcome = await renewOnce(serverId, currentToken, address, repeat)
+      if (outcome.status === 'failed' && !signal.aborted && left() >= MIN_RENEWAL_MS && mayRepeat(serverId, currentToken)) {
+        outcome = await renewOnce(serverId, currentToken, address, true)
+      }
       renewal = outcome.status
       return outcome.status === 'renewed' ? { token: outcome.token } : { token: null, why: outcome.status }
     }
@@ -203,12 +259,17 @@ export function createDirectReports(deps: DirectReportDeps): DirectReports {
       return postTrpcMutation({ baseUrl: address.url, procedure: 'personalDeviceApp.report', input, bearer: token, fetchFn: deps.fetchFn, timeoutMs, signal })
     }
 
-    async function send(input: ReportInput): Promise<{ readonly result: ReportResult; readonly outcome?: DirectAttempt['outcome'] }> {
+    const nowhere = (): { readonly result: DirectResult; readonly outcome: 'no-address' } => ({
+      result: { ...failed('unreachable', 'no address answered as the hub').result, noAddress: true },
+      outcome: 'no-address',
+    })
+
+    async function send(input: ReportInput): Promise<{ readonly result: DirectResult; readonly outcome?: DirectAttempt['outcome'] }> {
       const found = await session
       if (found.token === null) {
-        if (found.why === 'no-address') return { result: failed('unreachable', 'no address answered as the hub').result, outcome: 'no-address' }
+        if (found.why === 'no-address') return nowhere()
         // The hub did not refuse the report: a renewal that did not come through may the next time.
-        const passing = found.why === 'failed' || found.why === 'no-time'
+        const passing = found.why === 'failed' || found.why === 'no-time' || found.why === 'next-wake'
         return { result: failed(passing ? 'unreachable' : 'unauthorized', `no session: ${found.why}`).result, outcome: 'no-session' }
       }
       let { token } = found
@@ -229,7 +290,7 @@ export function createDirectReports(deps: DirectReportDeps): DirectReports {
         last = judged.result
         if (!judged.next || signal.aborted) return { result: last }
       }
-      return last === null ? { result: failed('unreachable', 'no address answered as the hub').result, outcome: 'no-address' } : { result: last }
+      return last === null ? nowhere() : { result: last }
     }
 
     function note(result: ReportResult, outcome?: DirectAttempt['outcome']): void {
@@ -248,6 +309,7 @@ export function createDirectReports(deps: DirectReportDeps): DirectReports {
 
     return {
       usable: () => !signal.aborted && left() >= MIN_REPORT_MS,
+      stopped,
       async report(input) {
         let onStop: () => void = () => undefined
         let late = false
@@ -261,7 +323,7 @@ export function createDirectReports(deps: DirectReportDeps): DirectReports {
           control.abort()
         }, Math.max(0, left()))
         try {
-          const done = await Promise.race([send(input), ended.then((result) => ({ result, outcome: late ? ('no-time' as const) : ('stopped' as const) }))])
+          const done = await Promise.race([send(input), ended.then((result) => (late && !verified.any() ? nowhere() : { result, outcome: late ? ('no-time' as const) : ('stopped' as const) }))])
           note(done.result, done.outcome)
           return done.result
         } finally {
@@ -273,11 +335,15 @@ export function createDirectReports(deps: DirectReportDeps): DirectReports {
   }
 
   return {
-    async open(serverId, startedAt) {
+    async open(serverId, startedAt, options) {
+      const stopsBefore = stopsOf(serverId)
       const addresses = await deps.addresses(serverId)
-      return addresses.length === 0 ? null : hubFor(serverId, startedAt, addresses)
+      return addresses.length === 0 ? null : hubFor(serverId, startedAt, addresses, options?.followUp === true, stopsBefore)
     },
+    stops: stopsOf,
     stop(serverId) {
+      stops.set(serverId, stopsOf(serverId) + 1)
+      unanswered.delete(serverId)
       for (const { control } of open.get(serverId) ?? []) control.abort()
       open.delete(serverId)
     },

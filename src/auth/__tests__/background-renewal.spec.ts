@@ -101,6 +101,33 @@ describe('what an answer in the background may not do', () => {
   })
 })
 
+describe('a certificate refusal and an app that joins the background renewal', () => {
+  const REFUSED: RenewOutcome = { status: 'refused', deviceRefusal: 'revoked' }
+
+  it('counts once for the app, whoever began it', async () => {
+    const hub = held()
+    const { background, renewer, onDeviceAnswer } = phone(hub.answer)
+    const report = background('a', REQUEST)
+    await turns()
+    const app = [renewer.renew('a', { ...REQUEST, client: null }), renewer.renew('a', { ...REQUEST, client: null })]
+    hub.give(REFUSED)
+    expect((await Promise.all(app)).map((outcome) => outcome.status)).toEqual(['refused', 'refused'])
+    await report
+    expect(onDeviceAnswer.mock.calls).toEqual([['a', REQUEST.serverUrl, { kind: 'refusal', reason: 'revoked' }]])
+  })
+
+  it('counts once when a report joins the app', async () => {
+    const hub = held()
+    const { background, renewer, onDeviceAnswer } = phone(hub.answer)
+    const app = renewer.renew('a', { ...REQUEST, client: null })
+    const report = background('a', REQUEST)
+    await turns()
+    hub.give(REFUSED)
+    await Promise.all([app, report])
+    expect(onDeviceAnswer).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('the app hears of a token renewed behind it', () => {
   it('once, with the server it belongs to', async () => {
     const heard: BackgroundRenewed[] = []

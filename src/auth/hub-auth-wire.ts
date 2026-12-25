@@ -93,6 +93,11 @@ export interface TrpcMutationInput {
   readonly timeoutMs?: number
   /** Abandon it when the caller says so (a network `error` outcome). */
   readonly signal?: AbortSignal
+  /**
+   * For a call whose answer must not be lost (a session refresh): at `timeoutMs` the caller is let go as usual, but the
+   * request stays open, and its answer is told here. Not after `signal`.
+   */
+  readonly onLate?: (outcome: WireOutcome) => void
 }
 
 /** Superjson's own encoding of `undefined` — what a tRPC client sends for a
@@ -160,28 +165,48 @@ async function exchange(url: string, init: RequestInit, fetchFn: FetchLike): Pro
   return readOutcome(response)
 }
 
+/** A timer this late means the process was asleep: the answer may be waiting right behind it. */
+const OVERDUE_MS = 1_000
+const WOKEN_WAIT_MS = 2_000
+
 /**
  * The limit and the caller's stop cover the whole exchange, the body too: a connection that dies after the headers
- * would otherwise be waited for without end. What arrives after either is ignored.
+ * would otherwise be waited for without end. What arrives after either is ignored, but see `onLate`.
  */
-function send(url: string, init: RequestInit, opts: Pick<TrpcMutationInput, 'fetchFn' | 'timeoutMs' | 'signal'>): Promise<WireOutcome> {
-  const { timeoutMs, signal: stop } = opts
+function send(url: string, init: RequestInit, opts: Pick<TrpcMutationInput, 'fetchFn' | 'timeoutMs' | 'signal' | 'onLate'>): Promise<WireOutcome> {
+  const { timeoutMs, signal: stop, onLate } = opts
   const fetchFn = opts.fetchFn ?? fetch
   if (timeoutMs === undefined && stop === undefined) return exchange(url, init, fetchFn)
   if (stop?.aborted === true) return Promise.resolve({ status: 'error', message: 'Request stopped' })
   const controller = new AbortController()
   return new Promise((resolve) => {
+    let timer: ReturnType<typeof setTimeout> | null = null
+    let ended = false
+    let letGo = false
     const end = (outcome: WireOutcome): void => {
+      if (ended) return
+      ended = true
       if (timer !== null) clearTimeout(timer)
       stop?.removeEventListener('abort', onStop)
-      resolve(outcome)
+      if (letGo) onLate?.(outcome)
+      else resolve(outcome)
     }
     const abandon = (message: string): void => {
+      if (letGo) ended = true
       end({ status: 'error', message })
       controller.abort()
     }
     const onStop = (): void => abandon('Request stopped')
-    const timer = timeoutMs === undefined ? null : setTimeout(() => abandon('Request timed out'), timeoutMs)
+    const limit = (ms: number): void => {
+      const due = Date.now() + ms
+      timer = setTimeout(() => {
+        if (onLate === undefined) return abandon('Request timed out')
+        if (Date.now() - due > OVERDUE_MS) return limit(WOKEN_WAIT_MS)
+        letGo = true
+        resolve({ status: 'error', message: 'Request timed out' })
+      }, ms)
+    }
+    if (timeoutMs !== undefined) limit(timeoutMs)
     stop?.addEventListener('abort', onStop)
     void exchange(url, { signal: controller.signal, ...init }, fetchFn).then(end)
   })

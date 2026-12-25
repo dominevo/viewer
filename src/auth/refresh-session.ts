@@ -22,7 +22,7 @@
  */
 import { deviceRefusalFromMessage } from '@dominevo/types/client'
 import { isUnauthorizedError } from './unauthorized.js'
-import { postTrpcMutation, type FetchLike } from './hub-auth-wire.js'
+import { postTrpcMutation, type FetchLike, type WireOutcome } from './hub-auth-wire.js'
 
 export type RenewOutcome =
   | {
@@ -46,6 +46,8 @@ export type RenewOutcome =
   /** The stored session is ANOTHER person's (web: a sign-in in another tab); `token` is his. */
   | { readonly status: 'replaced'; readonly token: string }
 
+export type Renewed = Extract<RenewOutcome, { readonly status: 'renewed' }>
+
 /**
  * The two handoff procedures, reached through a documented structural
  * boundary: the installed `AppRouter` type predates their inputs.
@@ -68,6 +70,10 @@ export interface RenewInput {
   /** The live, authenticated client; `null` when not connected. */
   readonly client: RenewClient | null
   readonly fetchFn?: FetchLike
+  /** A new pair that arrived after this renewal had answered `failed` for want of time: the hub has rotated by then. */
+  readonly onLate?: (renewed: Renewed) => void
+  /** Ends the refresh, also after it answered `failed`: nothing late is told any more. */
+  readonly signal?: AbortSignal
 }
 
 function readString(value: unknown, key: string): string | null {
@@ -88,18 +94,27 @@ const REFRESH_TIMEOUT_MS = 20_000
 
 type RefreshStep = RenewOutcome | { readonly status: 'missing' }
 
-async function refreshWithToken(
-  serverUrl: string,
-  refreshToken: string,
-  fetchFn: FetchLike | undefined,
-): Promise<RefreshStep> {
+async function refreshWithToken({ serverUrl, fetchFn, onLate, signal }: RenewInput, refreshToken: string): Promise<RefreshStep> {
   const outcome = await postTrpcMutation({
     baseUrl: serverUrl,
     procedure: 'auth.refreshSession',
     input: { refreshToken },
     ...(fetchFn !== undefined ? { fetchFn } : {}),
+    ...(signal !== undefined ? { signal } : {}),
+    ...(onLate === undefined
+      ? {}
+      : {
+          onLate: (late) => {
+            const step = refreshStepOf(late)
+            if (step.status === 'renewed') onLate(step)
+          },
+        }),
     timeoutMs: REFRESH_TIMEOUT_MS,
   })
+  return refreshStepOf(outcome)
+}
+
+function refreshStepOf(outcome: WireOutcome): RefreshStep {
   switch (outcome.status) {
     case 'ok': {
       const token = readString(outcome.data, 'token')
@@ -159,7 +174,7 @@ async function renewOverConnection(client: RenewClient, currentToken: string): P
 /** Renew the session — see the module doc for which path runs when. */
 export async function renewSession(input: RenewInput): Promise<RenewOutcome> {
   if (input.refreshToken !== null) {
-    const refreshed = await refreshWithToken(input.serverUrl, input.refreshToken, input.fetchFn)
+    const refreshed = await refreshWithToken(input, input.refreshToken)
     // A hub that no longer has refreshSession (a downgrade) renews the old way.
     if (refreshed.status !== 'missing') return refreshed
   }

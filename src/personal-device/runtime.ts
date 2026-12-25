@@ -15,7 +15,7 @@
  *
  * With the app closed a report is a request of its own (`direct-report.ts`): the socket of the connection is closed in
  * the background, and waiting for it is what used to end every such wake. The open app reports over its connection, and
- * so does a hub known only by http. One loop runs them all, so the two never carry the same positions at one time.
+ * so does a hub known only by http, or one that none of its https addresses reaches from here. One loop runs them all, so the two never carry the same positions at one time.
  */
 import { AppState } from 'react-native'
 import { createPersonalDeviceIdentity } from '../notifications/registration/device-identity.js'
@@ -31,8 +31,8 @@ import { countCrossing, countDropped, countFixes, countReport } from './delivery
 import { toPersonalFix, type RawFix } from './fix.js'
 import { holdFixes, takeHeldFixes } from './held-fixes.js'
 import { directReports } from './direct-hub.js'
-import type { DirectHub } from './direct-report.js'
-import { createPersonalDeviceHubApi, REPORT_DEADLINE_MS, type HubPlace, type PersonalDeviceHubApi, type ReportPort } from './hub-calls.js'
+import type { DirectHub, StretchOptions } from './direct-report.js'
+import { createPersonalDeviceHubApi, REPORT_DEADLINE_MS, type HubPlace, type PersonalDeviceHubApi, type ReportInput, type ReportPort, type ReportResult } from './hub-calls.js'
 import { readLocationSnapshot } from './location-permission.js'
 import { planBackgroundDelivery, resolveBackgroundLocation } from './background-location.js'
 import { deliveredSince } from './delivery-owner.js'
@@ -86,7 +86,7 @@ function appClosed(): boolean {
 }
 
 /** What the wake under way opened before its position was read, for the first report that follows. */
-let opened: { readonly serverId: string; readonly hub: DirectHub } | null = null
+let opened: { readonly serverId: string; readonly epoch: number; readonly hub: DirectHub } | null = null
 
 function takeOpened(serverId: string): DirectHub | null {
   const kept = opened
@@ -94,9 +94,14 @@ function takeOpened(serverId: string): DirectHub | null {
   return kept !== null && kept.serverId === serverId && kept.hub.usable() ? kept.hub : null
 }
 
-async function openDirect(serverId: string, startedAt: number): Promise<DirectHub | null> {
+/** The hub was left since `opened` began, and whoever left it is not gone from this phone yet. */
+function openedIsStopped(serverId: string, epoch: number): boolean {
+  return opened !== null && opened.serverId === serverId && opened.epoch === epoch && opened.hub.stopped()
+}
+
+async function openDirect(serverId: string, startedAt: number, options?: StretchOptions): Promise<DirectHub | null> {
   try {
-    return await directReports.open(serverId, startedAt)
+    return await directReports.open(serverId, startedAt, options)
   } catch (error: unknown) {
     log.warn('personal-device', 'the addresses of the hub could not be read', { error: errorText(error) })
     return null
@@ -106,19 +111,55 @@ async function openDirect(serverId: string, startedAt: number): Promise<DirectHu
 /** Starts looking for the hub at the moment of the wake. `false` = this report needs the connection. */
 async function openForWake(serverId: string, startedAt: number): Promise<boolean> {
   if (!appClosed()) return false
+  // The hub was left while this wake read its position: the report finds that out (`leaving`).
+  const epoch = settingsEpoch(serverId)
+  if (openedIsStopped(serverId, epoch)) return true
   const hub = takeOpened(serverId) ?? (await openDirect(serverId, startedAt))
   if (hub === null) return false
-  opened = { serverId, hub }
+  opened = { serverId, epoch, hub }
   return true
 }
 
-/** With the app closed a request of its own; else the connected hub, waiting for it a while. */
-async function hubForReport(serverId: string): Promise<ReportPort | null> {
+/** Per hub and person, what `directReports.stops` said when the loop under way first reported to it. */
+let stopsInLoop = new Map<string, number>()
+
+/** The hub is being left (its registration goes only after the hub was told): this loop sends nothing more for them. */
+function leaving(serverId: string, epoch: number): boolean {
+  if (openedIsStopped(serverId, epoch)) {
+    opened = null
+    return true
+  }
+  const stops = directReports.stops(serverId)
+  const person = `${epoch}:${serverId}`
+  const before = stopsInLoop.get(person) ?? stops
+  stopsInLoop.set(person, before)
+  return before !== stops
+}
+
+/** With the app closed a request of its own; else the connected hub. */
+async function hubForReport(serverId: string, epoch: number): Promise<ReportPort | null> {
+  if (leaving(serverId, epoch)) return null
   if (appClosed()) {
     // One that waited for the hub's spacing starts its seconds again: it runs only if the OS still lets it.
-    const direct = takeOpened(serverId) ?? (await openDirect(serverId, Date.now()))
-    if (direct !== null) return direct
+    const direct = takeOpened(serverId) ?? (await openDirect(serverId, Date.now(), { followUp: true }))
+    if (direct !== null) return { report: (input) => reportDirect(direct, input, () => settingsSince(serverId, epoch) !== null) }
   }
+  return connectedHub()
+}
+
+/** At home the https name may answer nobody while the connection finds the hub at its local address. */
+async function reportDirect(direct: DirectHub, input: ReportInput, wanted: () => boolean): Promise<ReportResult> {
+  const result = await direct.report(input)
+  if (result.noAddress !== true) return result
+  const hub = await connectedHub()
+  // The person may have left while it was waited for.
+  if (hub === null || direct.stopped() || !wanted()) return result
+  log.info('personal-device', 'no https address of the hub answered: the report goes over the connection')
+  return hub.report(input)
+}
+
+/** The connected hub, waiting for it a while. */
+async function connectedHub(): Promise<PersonalDeviceHubApi | null> {
   const now = currentHubApi()
   if (now !== null) return now
   const until = Date.now() + HUB_WAIT_MS
@@ -190,7 +231,7 @@ function reporterDepsFor(serverId: string, epoch: number): ReporterDeps {
     installationId: () => identity.installationId(),
     collect: collectReadings,
     positionAccess: async (settings) => positionAccessOf(settings, await readLocationSnapshot()),
-    hub: () => hubForReport(serverId),
+    hub: () => hubForReport(serverId, epoch),
     trail: (deviceId) => trailOn(serverId, deviceId),
     register: (settings) => registerAgain(serverId, settings),
     log: reporterLog,
@@ -220,6 +261,7 @@ async function trailWaiting(): Promise<boolean> {
 const requestReport = createReportLoop({
   begin: () => {
     envelope = createEnvelopeRecord()
+    stopsInLoop = new Map()
   },
   run: reportOnce,
   spacing: async () => {
@@ -322,8 +364,7 @@ export async function sendTrail(startedAt: number = Date.now()): Promise<void> {
   await reportForWake('location-update', startedAt)
 }
 
-export async function handleBackgroundFix(fix: RawFix): Promise<void> {
-  const startedAt = Date.now()
+export async function handleBackgroundFix(fix: RawFix, startedAt: number = Date.now()): Promise<void> {
   await keepFixes([fix])
   await sendTrail(startedAt)
 }
@@ -353,8 +394,7 @@ function crossingFix(): Promise<RawFix | null> {
  * A place's circle was crossed. The report schema carries no enter/exit tag (the hub derives the place verdict from
  * the position), so the crossing is logged here and a FRESH position is kept and sent: it proves the verdict.
  */
-export async function handleRegionEvent(crossing: 'enter' | 'exit', placeId: string | null): Promise<void> {
-  const startedAt = Date.now()
+export async function handleRegionEvent(crossing: 'enter' | 'exit', placeId: string | null, startedAt: number = Date.now()): Promise<void> {
   log.info('personal-device', 'place crossed', { crossing, placeId })
   const serverId = await serverOfWake()
   if (serverId === null) return

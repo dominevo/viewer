@@ -32,7 +32,7 @@ describe('region task', () => {
     const run = await regionTask()
     await run({ data: { eventType: 1, region: { identifier: 'p1' } }, error: null })
     await run({ data: { eventType: 2, region: { identifier: 'p2' } }, error: null })
-    expect(captured.handle.mock.calls).toEqual([['enter', 'p1'], ['exit', 'p2']])
+    expect(captured.handle.mock.calls.map((call) => call.slice(0, 2))).toEqual([['enter', 'p1'], ['exit', 'p2']])
   })
   it('ignores an error body and an unknown event', async () => {
     const run = await regionTask()

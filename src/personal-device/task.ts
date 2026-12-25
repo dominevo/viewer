@@ -7,6 +7,7 @@
  */
 import { loadLocationNext, loadSignificantLocation, loadTaskManager } from './native.js'
 import { attachSignificantDelivery } from './significant-delivery.js'
+import { wakeStartedAt } from './wake-clock.js'
 
 export const PERSONAL_DEVICE_TASK = 'dominevo.personal-device.position'
 /** Enter/exit of the hub's places: a different task type, so a different name. */
@@ -21,6 +22,7 @@ const REGION_EVENT_EXIT = 2
 
 if (taskManager !== null) {
   taskManager.defineTask<{ readonly eventType?: number; readonly region?: { readonly identifier?: string } }>(PERSONAL_DEVICE_REGION_TASK, async ({ data, error }) => {
+    const startedAt = wakeStartedAt()
     const { log } = await import('../lib/logger.js')
     if (error !== null) {
       log.warn('personal-device', 'region monitoring error', { error: error.message })
@@ -30,7 +32,7 @@ if (taskManager !== null) {
     if (crossing === null) return
     try {
       const { handleRegionEvent } = await import('./runtime.js')
-      await handleRegionEvent(crossing, data?.region?.identifier ?? null)
+      await handleRegionEvent(crossing, data?.region?.identifier ?? null, startedAt)
     } catch (failure: unknown) {
       log.warn('personal-device', 'region event could not be handled', { error: failure instanceof Error ? failure.message : String(failure) })
     }
@@ -41,6 +43,7 @@ if (next !== null) {
   next.defineLocationTask({
     taskName: PERSONAL_DEVICE_TASK,
     onPosition: (position) => {
+      const startedAt = wakeStartedAt()
       void (async () => {
         const { handleBackgroundFix } = await import('./runtime.js')
         await handleBackgroundFix({
@@ -51,7 +54,7 @@ if (next !== null) {
           speed: position.speed,
           timestamp: position.timestamp,
           mocked: position.mocked,
-        })
+        }, startedAt)
       })().catch(async (error: unknown) => {
         const { log } = await import('../lib/logger.js')
         log.warn('personal-device', 'background position could not be handled', { error: error instanceof Error ? error.message : String(error) })
@@ -68,7 +71,7 @@ const significant = loadSignificantLocation()
 if (significant !== null) {
   void attachSignificantDelivery(significant, {
     keep: async (fixes) => (await import('./runtime.js')).keepFixes(fixes),
-    send: async () => (await import('./runtime.js')).sendTrail(),
+    send: async (startedAt) => (await import('./runtime.js')).sendTrail(startedAt),
     onError: (error: unknown) => {
       void import('../lib/logger.js').then(({ log }) => log.warn('personal-device', 'significant-change fix could not be handled', { error: error instanceof Error ? error.message : String(error) }))
     },

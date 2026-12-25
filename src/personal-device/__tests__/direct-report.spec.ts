@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BackgroundRenewal } from '../../auth/background-renewal.js'
 import type { DiscoveredEndpoint } from '../../connection/endpoint-discovery.js'
-import { createDirectReports, httpsAddresses, STRETCH_MS, type DirectAttempt, type HubAddress } from '../direct-report.js'
+import { createDirectReports, httpsAddresses, STRETCH_MS, type DirectHub, type DirectAttempt, type HubAddress } from '../direct-report.js'
 import type { ReportInput, ReportResult } from '../hub-calls.js'
 
 vi.mock('../../lib/logger.js', () => ({ flushLogFile: async () => undefined, log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
@@ -29,6 +29,8 @@ const never = (): Promise<Response> => new Promise(() => undefined)
 
 const world = {
   addresses: [] as HubAddress[],
+  /** Reading them from the disk takes this long. */
+  reading: Promise.resolve(),
   token: null as string | null,
   renewal: (async () => ({ status: 'renewed', token: NEXT })) as () => Promise<BackgroundRenewal>,
   renewals: [] as string[],
@@ -41,7 +43,10 @@ const world = {
 
 const reports = createDirectReports({
   now: () => Date.now(),
-  addresses: async () => world.addresses,
+  addresses: async () => {
+    await world.reading
+    return world.addresses
+  },
   token: async () => world.token,
   renew: async (_serverId, request) => {
     world.renewals.push(request.serverUrl)
@@ -82,6 +87,7 @@ beforeEach(() => {
   vi.setSystemTime(START)
   world.addresses = [{ url: PUBLIC, kind: 'public' }, { url: LAN, kind: 'lan-ipv4' }]
   world.token = TOKEN
+  world.reading = Promise.resolve()
   world.renewal = async () => ({ status: 'renewed', token: NEXT })
   world.renewals = []
   world.probe = new Map()
@@ -191,6 +197,13 @@ describe('the session', () => {
     expect(world.attempts).toMatchObject([{ outcome: 'no-session', renewal: 'no-time' }])
   })
 
+  it('says when no address answered, and only then', async () => {
+    expect(await send()).not.toHaveProperty('noAddress')
+    for (const origin of [PUBLIC, LAN]) world.probe.set(origin, never)
+    expect(await send()).toMatchObject({ ok: false, noAddress: true })
+    expect(world.posts).toHaveLength(1)
+  })
+
   it.each<BackgroundRenewal['status']>(['refused', 'not-now', 'failed'])('a renewal that is "%s": nothing is sent', async (status) => {
     world.token = jwt('secret-old', -1000)
     world.renewal = async () => (status === 'renewed' ? { status, token: NEXT } : { status })
@@ -259,6 +272,89 @@ describe('the person leaves the hub', () => {
     expect(await hub?.report(input)).toMatchObject({ ok: false })
     expect(world.posts).toEqual([])
     expect(await other?.report(input)).toMatchObject({ ok: true })
+  })
+})
+
+describe('a hub that is left while its stretch begins', () => {
+  it('during the reading of its addresses: nobody is asked and nothing is sent', async () => {
+    let read: () => void = () => undefined
+    world.reading = new Promise((resolve) => (read = resolve))
+    const opening = reports.open('hub-a', START)
+    reports.stop('hub-a')
+    read()
+    const hub = await opening
+    expect(hub?.stopped()).toBe(true)
+    expect(await hub?.report(input)).toMatchObject({ ok: false })
+    await pass(STRETCH_MS)
+    expect(world.asked).toEqual([])
+  })
+
+  it('while an address is still being checked: the session is not renewed any more', async () => {
+    world.token = jwt('secret-old', -1000)
+    let answer: (response: Response) => void = () => undefined
+    world.addresses = [{ url: PUBLIC, kind: 'public' }]
+    world.probe.set(PUBLIC, () => new Promise((resolve) => (answer = resolve)))
+    await reports.open('hub-a', START)
+    await pass(10)
+    reports.stop('hub-a')
+    answer(await identity())
+    await pass(50)
+    expect(world.renewals).toEqual([])
+  })
+})
+
+describe('a stretch that follows the one of the wake', () => {
+  const FAILED = async (): Promise<BackgroundRenewal> => ({ status: 'failed' })
+  async function through(hub: DirectHub | null): Promise<ReportResult | undefined> {
+    const answer = hub?.report(input)
+    await pass(2 * STRETCH_MS)
+    return answer
+  }
+  beforeEach(() => void (world.token = jwt('secret-old', -1000)))
+
+  it('does not begin a renewal: how long the OS still lets it run is not known', async () => {
+    expect(await through(await reports.open('hub-a', START, { followUp: true }))).toMatchObject({ ok: false, reason: 'unreachable' })
+    expect(world.renewals).toEqual([])
+    expect(world.attempts).toMatchObject([{ outcome: 'no-session', renewal: 'next-wake' }])
+  })
+
+  it('nor for a token the hub refused', async () => {
+    world.token = TOKEN
+    world.report.set(PUBLIC, async () => refusal(401, 'UNAUTHORIZED'))
+    await through(await reports.open('hub-a', START, { followUp: true }))
+    expect(world.renewals).toEqual([])
+  })
+
+  it('a renewal that failed is asked once more at once, in the same stretch', async () => {
+    const answers: BackgroundRenewal[] = [{ status: 'failed' }, { status: 'renewed', token: NEXT }]
+    world.renewal = async () => answers.shift() ?? { status: 'refused' }
+    expect(await through(await reports.open('hub-a', START))).toMatchObject({ ok: true })
+    expect(world.renewals).toHaveLength(2)
+  })
+
+  it('one that failed with no time left is asked once more by the next stretch, and only once', async () => {
+    world.renewal = () => new Promise((resolve) => setTimeout(() => resolve({ status: 'failed' }), 5_000))
+    const first = await reports.open('hub-a', START)
+    void first?.report(input)
+    await pass(10_000)
+    expect(world.renewals).toHaveLength(1)
+    world.renewal = FAILED
+    const second = await reports.open('hub-a', Date.now(), { followUp: true })
+    void second?.report(input)
+    await pass(1_000)
+    expect(world.renewals).toHaveLength(2)
+    const third = await reports.open('hub-a', Date.now(), { followUp: true })
+    void third?.report(input)
+    await pass(1_000)
+    expect(world.renewals).toHaveLength(2)
+  })
+
+  it('but not once the hub may take the old token for a stolen one', async () => {
+    world.renewal = () => new Promise((resolve) => setTimeout(() => resolve({ status: 'failed' }), 5_000))
+    void (await reports.open('hub-a', START))?.report(input)
+    await pass(26_000)
+    await through(await reports.open('hub-a', Date.now(), { followUp: true }))
+    expect(world.renewals).toHaveLength(1)
   })
 })
 
