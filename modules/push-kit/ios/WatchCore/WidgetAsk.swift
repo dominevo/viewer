@@ -9,19 +9,27 @@ import Foundation
 ///
 /// Read from the tile the command belongs to, and the only place that decides it: for the controls the phone builds from a tile
 /// (`WidgetTileControls`), for the commands of a design the hub drew (`LevelData`, which may come from a hub that did not mark them
-/// yet), and again at tap time against a tile read then (`WidgetTileControls.offer`).
+/// yet), and again at tap time against a tile read then: `WidgetTileControls.offer` for an action of the tile, and
+/// `WidgetTileCommand` for a control of a design. A stop alone is sent without that read: it never asks.
 enum WidgetAsk {
   /// It asks, and no word says what: the page opens without a prompt and nothing runs.
   static let unnamed = ""
 
   /// The question of `action` on this tile, as the hub's confirmation word; nil when it runs at once.
   static func word(_ action: String, _ operand: WidgetOperand, on tile: WatchTile) -> String? {
-    // `close` and `control:cover.close` are the same movement.
-    let verb = action.split(whereSeparator: { $0 == "." || $0 == ":" }).last.map(String.init) ?? action
+    let verb = verb(action)
     if isWayIn(tile) { return movement(verb, operand) }
-    if tile.kind == "alarm", verb == "disarm" || operand == .text("disarmed") { return WatchTileConfirm.disarm.rawValue }
+    // `cancel` is what an alarm offers while it is arming: the hub runs a disarm.
+    if tile.kind == "alarm", ["disarm", "cancel"].contains(verb) || operand == .text("disarmed") { return WatchTileConfirm.disarm.rawValue }
     return tile.primary.flatMap { $0.id == verb ? $0.confirm?.rawValue : nil }
   }
+
+  /// The last word of an action: `close` and `control:cover.close` are the same movement.
+  private static func verb(_ action: String) -> String {
+    action.split(whereSeparator: { $0 == "." || $0 == ":" }).last.map(String.init) ?? action
+  }
+
+  static func isStop(_ action: String) -> Bool { verb(action) == "stop" }
 
   /// The same command with its question. One that carries a question already, or only opens the page, is left as it is.
   static func marked(_ command: WidgetCommand, on tile: WatchTile) -> WidgetCommand {

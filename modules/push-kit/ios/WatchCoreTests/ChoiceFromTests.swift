@@ -211,14 +211,15 @@ final class ChoiceFromTests: XCTestCase {
   }
 
   func testADesignControlTapRunsControlWithTheCommandsChoiceFrom() async throws {
-    let chosen = FakeHub([okRun])
+    let chosen = FakeHub([tiles(choiceFrom: #","choiceFrom":300"#), okRun])
     let command = WidgetCommand(ref: .device(101), action: "control:level", operand: .number(40), slot: Self.slot, choiceFrom: 300)
     let outcome = await WidgetTileCommand.run(
       command: command, unlocked: false, credentials: credentials, http: chosen, signedInSlot: Self.slot)
     XCTAssertEqual(outcome, .done)
+    XCTAssertEqual(try query(chosen.calls("getTiles").first)["deviceIds"] as? [Int], [300], "read through the id the tile stood in for")
     XCTAssertEqual(try body(chosen.calls("runControl").first)["choiceFrom"] as? Int, 300)
 
-    let plain = FakeHub([okRun])
+    let plain = FakeHub([tiles(), okRun])
     let bare = WidgetCommand(ref: .device(101), action: "control:level", operand: .number(40), slot: Self.slot)
     _ = await WidgetTileCommand.run(
       command: bare, unlocked: false, credentials: credentials, http: plain, signedInSlot: Self.slot)

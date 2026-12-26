@@ -254,6 +254,8 @@ struct LevelEntry: TimelineEntry {
   var title: String?
   /// The role whose fill tints the whole widget; nil is the system background.
   let background: CalendarTint?
+  /// The address of the whole widget (`LevelWidgetPage`); nil where each button has a link of its own.
+  var page: URL? = nil
 
   static func placeholder(_ frame: CGSize) -> LevelEntry {
     LevelEntry(
@@ -309,7 +311,8 @@ enum DevicesTimeline {
     }
     DesignHub.log.flush()
     let hint = cells.isEmpty ? (picks.isEmpty ? WidgetText.devicesPick() : WidgetText.devicesUnavailable()) : nil
-    let entry = LevelEntry(date: now, grid: plan.grid, cells: cells, hidden: plan.hidden, hint: hint, background: background)
+    let entry = LevelEntry(date: now, grid: plan.grid, cells: cells, hidden: plan.hidden, hint: hint, background: background,
+      page: LevelWidgetPage.url(size: size(family), devices: devices, scheme: DeviceButton.scheme))
     return Timeline(entries: [entry], policy: .after(now.addingTimeInterval(DesignTimeline.refreshInterval)))
   }
 }
@@ -378,6 +381,7 @@ struct LevelEntryView: View {
         }
       }
     }
+    .widgetURL(entry.page)
     .containerBackground(for: .widget) { backdrop }
   }
 

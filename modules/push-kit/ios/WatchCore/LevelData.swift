@@ -131,9 +131,9 @@ enum LevelData {
     data.values = device.values.mapValues { $0.choosing(from) }
     data.records["tile"] = tileRecord(device)
     // The design names no container: every command it carries takes the choice of the tile it is drawn with (planning#1420).
-    // Nor does it know the tile's state or, from an older hub, that a command asks: the tile says it (`WidgetAsk`).
+    // Nor does it always say that a command asks (an older hub) or is guarded (the chips of an alarm): the tile says both.
     func own(_ command: WidgetCommand) -> WidgetCommand {
-      WidgetAsk.marked(command.stamped(slot: device.slot).choosing(from), on: device.tile)
+      WidgetAsk.marked(command.stamped(slot: device.slot).choosing(from).guarding(device.tile.guarded), on: device.tile)
     }
     data.records["commands"] = device.commands.mapValues { .command(own($0)) }
     data.records["controls"] = device.controls.mapValues { .controls([$0.mapCommands(own)]) }

@@ -134,6 +134,36 @@ final class WidgetAskTests: XCTestCase {
     XCTAssertEqual(WidgetTapPlan.resolve(design: design, tile: try wire(role: "blind", guarded: false, primary: "open")), .run(deviceId: 5))
   }
 
+  /// During the entry delay the hub's `arming` offers `cancel`, with no question, and what it runs is a disarm.
+  func testCancellingAnArmingAlarmIsADisarmAndAsks() throws {
+    let arming = try wire(kind: "alarm", role: "alarm", guarded: true, primary: "cancel", state: "arming", secondary: "")
+    let row = try XCTUnwrap(WidgetTileControls.primary(arming))
+    XCTAssertEqual(effect(row), .deviceOpen)
+    XCTAssertEqual(row.confirm, "disarm")
+    XCTAssertFalse(WidgetTileControls.offers(tile: arming, command: WidgetCommand(ref: .device(5), action: "cancel", guarded: true)))
+    let level = try XCTUnwrap(LevelData.primaryCommand(arming, slot: Self.slot))
+    XCTAssertEqual(level.action, .deviceOpen)
+    XCTAssertEqual(level.command.confirm, "disarm")
+    // A script's cancel is no disarm.
+    let script = try wire(kind: "action", role: "script", guarded: false, primary: "cancel", secondary: "")
+    XCTAssertEqual(effect(WidgetTileControls.primary(script)), .deviceRun)
+  }
+
+  // MARK: a small widget
+
+  /// A small widget takes one address for all its links: with none of its own, a button that opens the page would open the app.
+  func testASmallWidgetOpensThePageOfItsDevice() throws {
+    let gate = try cover("gate", guarded: true)
+    XCTAssertEqual(LevelWidgetPage.url(size: .small, devices: [gate], scheme: "app")?.absoluteString, "app://device/104")
+    XCTAssertNil(LevelWidgetPage.url(size: .medium, devices: [gate], scheme: "app"), "a larger one has a link per button")
+    XCTAssertNil(LevelWidgetPage.url(size: .small, devices: [], scheme: "app"))
+    let standIn = try LevelInterpreterTests.device("cover", slot: Self.slot) { $0["choiceFrom"] = 300 }
+    XCTAssertEqual(
+      LevelWidgetPage.url(size: .small, devices: [standIn], scheme: "app")?.absoluteString, "app://device/300", "the container's page")
+    // What acts at once keeps acting: the address is for the links alone.
+    XCTAssertEqual(drawn(gate, .small).filter { $0.command?.action == "control:cover.stop" }.map(\.action), [.deviceRun])
+  }
+
   // MARK: the designs the hub draws
 
   private func cover(_ role: String, guarded: Bool, primary: String = "close", confirm: String? = nil, commands: [String: WidgetCommand]? = nil) throws -> LevelDevice {
@@ -201,8 +231,12 @@ final class WidgetAskTests: XCTestCase {
     XCTAssertEqual(drawn(moving).map(\.lit), [false, true, false])
   }
 
-  func testTheDisarmedChipOfADesignOpensThePage() throws {
-    let device = try LevelInterpreterTests.device("alarm", slot: Self.slot)
+  /// The hub sends the chips of a design with no guard of their own: the tile's is theirs, or the tap is refused as out of date.
+  func testTheDisarmedChipOfADesignOpensThePageAndTheArmingOnesRun() throws {
+    let device = try LevelInterpreterTests.device("alarm", slot: Self.slot) { tile in
+      let options = ["disarmed", "away"].map { ["value": $0, "label": ["text": $0]] as [String: Any] }
+      tile["secondary"] = [["type": "modes", "current": "disarmed", "options": options] as [String: Any]]
+    }
     func chip(_ value: String) -> WidgetControlButton {
       WidgetControlButton(id: value, icon: nil, label: value, command: WidgetCommand(ref: .device(109), action: "setMode", operand: .text(value)))
     }
@@ -211,5 +245,9 @@ final class WidgetAskTests: XCTestCase {
     guard case .controls(let list)? = LevelData.data(alarm).records["controls"]?["extra.modes"], case .chips(let found, _, _)? = list.first
     else { return XCTFail("no chips") }
     XCTAssertEqual(found.map { effect($0.command) }, [.deviceOpen, .deviceRun])
+    for command in found.compactMap(\.command) {
+      XCTAssertTrue(command.guarded)
+      XCTAssertTrue(WidgetTileControls.offers(tile: alarm.tile, command: command), "\(command.operand)")
+    }
   }
 }

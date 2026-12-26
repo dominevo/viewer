@@ -445,10 +445,12 @@ struct RunPrimaryActionIntent: AppIntent {
 /// What a device button does in a widget: run its command through the existing intent, or open the device's page (with the word of
 /// the confirmation it asks first). A button with no command is drawn, never tappable, and said once per `owner`.
 enum DeviceButton {
+  /// The app's URL scheme, as the plugin wrote it.
+  static var scheme: String { Bundle.main.object(forInfoDictionaryKey: WidgetDeepLink.schemeKey) as? String ?? "" }
+
   static func wrap(_ asked: WidgetAction, _ command: WidgetCommand?, _ child: AnyView, owner: String) -> AnyView {
     let action = WidgetDeepLink.effectiveAction(asked, command)
     guard let command else { return inert(action, child, owner: owner) }
-    let scheme = Bundle.main.object(forInfoDictionaryKey: WidgetDeepLink.schemeKey) as? String ?? ""
     switch action {
     case .deviceRun:
       // The pending look of THIS button only. `invalidatableContent` would dim every button carrying it while any intent

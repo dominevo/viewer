@@ -122,6 +122,12 @@ public struct WidgetCommand: Equatable, Sendable, Codable {
     WidgetCommand(ref: ref, action: action, operand: operand, guarded: guarded, slot: slot, confirm: confirm, choiceFrom: choiceFrom)
   }
 
+  /// The same command for a tile that is guarded (or not): a guard of the command's own is kept.
+  public func guarding(_ tileGuarded: Bool) -> WidgetCommand {
+    WidgetCommand(
+      ref: ref, action: action, operand: operand, guarded: guarded || tileGuarded, slot: slot, confirm: confirm, choiceFrom: choiceFrom)
+  }
+
   /// The command as one string, the only shape an App Intent parameter carries it in.
   public var json: String? {
     (try? JSONEncoder().encode(self)).flatMap { String(data: $0, encoding: .utf8) }
