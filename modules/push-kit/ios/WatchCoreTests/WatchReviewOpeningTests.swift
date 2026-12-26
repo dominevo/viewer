@@ -26,7 +26,7 @@ final class WatchReviewOpeningTests: XCTestCase {
     var shelf = WatchNotificationShelf<[AnyHashable: Any]>()
     shelf.offer(taken, content: push, now: 1_020)
     let pending = try XCTUnwrap(shelf.pending(now: 1_050))
-    guard case .notification(let opening) = WatchDeepLink.resolve(.notification(pending), pool: WatchTilePool(), load: .loading) else {
+    guard case .notification(let opening) = WatchDeepLink.resolve(.notification(pending), containers: nil, load: .loading) else {
       return XCTFail("a review waits for no device list")
     }
     XCTAssertTrue(shelf.claim(pending))

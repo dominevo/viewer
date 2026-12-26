@@ -10,8 +10,9 @@ struct WatchHomeView: View {
   @ObservedObject private var pairing = WatchPairingStatus.shared
   @Environment(\.scenePhase) private var scenePhase
   @State private var liveSession: WatchFullScreenLive?
-  /// A complication's link not yet answered (the first read is still going), and the device row it opened.
-  @State private var pendingLink: (target: WatchDeepLink.Target, since: Date)?
+  /// A widget's link not yet opened (the hub has not listed its devices), and the page the last link opened.
+  @State private var pendingLink: WatchDeepLink.Target?
+  @State private var linked: WatchRoute?
   /// Every pushed page, one path: Back pops exactly one entry.
   @State private var path: [WatchRoute] = []
   @ObservedObject private var inbox = WatchNotificationInbox.shared
@@ -20,34 +21,38 @@ struct WatchHomeView: View {
   /// The lookup in flight, cancelled when the hub is about to change.
   @State private var lookup: Task<Void, Never>?
 
-  /// Opens the linked device's row once its tile is there; a device the hub did not answer, or a failed read, lands on
-  /// the home. A loaded home whose tile is still on the way waits a bounded while (re-checked when the grace ends).
-  /// Nothing runs: the row only opens.
+  /// Opens what a widget's tap asked for: the device's own page, or a container's page. Until the hub listed its devices
+  /// the link waits on a page of its own, which says why when it cannot go on; the device's page takes its place when the
+  /// list arrives. Nothing runs.
   private func resolveLink() {
-    guard let link = pendingLink else { return }
-    let waited = Date().timeIntervalSince(link.since)
-    switch WatchDeepLink.resolve(link.target, pool: model.pool, load: model.load, waited: waited) {
-    case .pending:
-      Task {
-        try? await Task.sleep(nanoseconds: UInt64((WatchDeepLink.loadedGrace + 0.1) * 1_000_000_000))
-        resolveLink()
-      }
-      return
-    case .open(let id):
-      // The same link twice is one page, as before.
-      if path.last != .linkedDevice(id) { path.append(.linkedDevice(id)) }
-    case .talk(let target):
-      if path.last != .talk(target) { path.append(.talk(target)) }
+    guard let target = pendingLink else { return }
+    let resolution = WatchDeepLink.resolve(target, containers: model.sections?.containers, load: model.load)
+    switch resolution {
     case .notification(let opening):
-      guard let link = notificationLink(of: link.target) else { break }
+      pendingLink = nil
+      guard let link = notificationLink(of: target) else { return }
       open(opening, link: link)
-    case .home:
-      // A link that lands on the home closes the page an earlier link opened.
-      switch path.last {
-      case .linkedDevice, .talk: path.removeLast()
-      default: break
-      }
+      return
+    case .wait, .open:
+      // The live view is a sheet over the pages: it would hide the one the tap asked for.
+      endLive()
+      land(resolution)
+      if case .open = resolution { pendingLink = nil }
+    case .talk, .home:
+      land(resolution)
+      pendingLink = nil
     }
+  }
+
+  private func land(_ resolution: WatchDeepLink.Resolution) {
+    let next = WatchLinkPath.landing(resolution, path: path, linked: linked)
+    if next != path { path = next }
+    linked = resolution == .home ? nil : next.last
+  }
+
+  /// The person left the waiting page: a list that arrives later must not pull them to the device.
+  private func dropLeftLink() {
+    guard case .device(let id)? = pendingLink, !WatchLinkPath.waits(for: id, path: path) else { return }
     pendingLink = nil
   }
 
@@ -95,7 +100,7 @@ struct WatchHomeView: View {
 
   private func takeNotification() {
     guard let link = inbox.current() else { return }
-    pendingLink = (.notification(link), Date())
+    pendingLink = .notification(link)
     resolveLink()
   }
 
@@ -114,11 +119,13 @@ struct WatchHomeView: View {
             }
           case .room(let id): RoomDetail(model: model, favourites: favourites, roomId: id)
           case .container(let id): ContainerPage(model: model, favourites: favourites, containerId: id)
-          case .device(let id): WatchDeviceDetailView(deviceId: id, poolTile: model.pool.tile(id))
-          case .deviceFocused(let id, let focus): WatchDeviceDetailView(deviceId: id, poolTile: model.pool.tile(id), focus: focus)
+          // Keyed by the route: a link that replaces the page on screen never shows the first device's content.
+          case .device(let id): WatchDeviceDetailView(deviceId: id, poolTile: model.pool.tile(id)).id(route)
+          case .deviceFocused(let id, let focus):
+            WatchDeviceDetailView(deviceId: id, poolTile: model.pool.tile(id), focus: focus).id(route)
           case .deviceChosen(let id, let from, let focus):
-            WatchDeviceDetailView(deviceId: id, poolTile: model.pool.tile(from), choiceFrom: from, focus: focus)
-          case .linkedDevice(let id): LinkedDevicePage(model: model, favourites: favourites, deviceId: id)
+            WatchDeviceDetailView(deviceId: id, poolTile: model.pool.tile(from), choiceFrom: from, focus: focus).id(route)
+          case .linkWait(let id): LinkWaitPage(model: model, deviceId: id)
           case .diagnostics: DiagnosticsView()
           case .walkie: WalkiePage()
           case .talk(let target): WalkieTargetPage(target: target)
@@ -167,11 +174,12 @@ struct WatchHomeView: View {
     }
     .onOpenURL { url in
       guard let target = WatchDeepLink.parse(url) else { return }
-      pendingLink = (target, Date())
+      pendingLink = target
       resolveLink()
     }
-    .onChange(of: model.pool) { resolveLink() }
+    .onChange(of: model.sections) { resolveLink() }
     .onChange(of: model.load) { resolveLink() }
+    .onChange(of: path) { dropLeftLink() }
   }
 }
 
@@ -281,20 +289,16 @@ private struct SettingsPage: View {
   }
 }
 
-/// The row of the device a complication opened: the same row as the pages, so its own swipes are the only thing that
-/// runs.
-private struct LinkedDevicePage: View {
+/// Where a widget's tap waits for the hub's list of devices: a spinner, or why there is none (no access, not paired, the
+/// hub not reachable, with Retry). The device's page replaces it as soon as the list arrives.
+private struct LinkWaitPage: View {
   @ObservedObject var model: WatchHomeModel
-  @ObservedObject var favourites: WatchFavouritesModel
   let deviceId: Int
 
   var body: some View {
-    List {
-      if let tile = model.pool.tile(deviceId) {
-        TileRow(controller: model.controller, tile: tile, favourites: favourites, thumbnailEpoch: model.thumbnailEpoch)
-      }
-    }
-    .refreshButton(model)
+    PageFrame(
+      model: model, title: model.pool.tile(deviceId)?.name ?? "", emptyText: "", state: WatchLinkPath.waitState(load: model.load)
+    ) { EmptyView() }
   }
 }
 
@@ -323,7 +327,7 @@ final class WatchFullScreenLive: Identifiable {
 
 // MARK: Pages
 
-/// The refresh of every page that reads from the hub (the lists, the detail, the linked device, the walkie targets), one
+/// The refresh of every page that reads from the hub (the lists, the detail, the page a widget's tap waits on, the walkie targets), one
 /// placement: the bottom bar, so it never competes with the back button (leading) or the devices filter (trailing). A
 /// page with nothing to read (the home, which only navigates, settings, diagnostics, the live view) has none. The bar
 /// floats over the content, so the modifier reserves `reservedHeight` at the end of the page's content (a bottom safe
