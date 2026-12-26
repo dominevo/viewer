@@ -123,7 +123,7 @@ describe('the question the hub states', () => {
   const asking = (word: string): HeroModel => ({
     ...cover,
     role: 'cover-from-a-newer-hub',
-    rows: cover.rows.map((r) => ({ ...r, controls: r.controls.map((c) => (c.kind === 'slider' ? { ...c, ...{ confirm: word } } : c)) })),
+    rows: cover.rows.map((r) => ({ ...r, controls: r.controls.map((c) => (c.kind === 'slider' ? Object.assign({}, c, { confirm: word }) : c)) })),
   })
   it.each(['press', 'a-word-from-a-newer-hub'])('a slider that says it asks (%s) is not moved on one touch', async (word) => {
     await open(asking(word))

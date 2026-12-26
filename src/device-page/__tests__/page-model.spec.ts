@@ -110,7 +110,7 @@ describe('what is wrong, as a newer hub states it', () => {
   const offline: HeroModel = { ...cover, state: 'offline', title: tx('Offline', 'Non raggiungibile') }
 
   it('the faults are the problem line, in the person\'s language and once each', () => {
-    const model: HeroModel = { ...cover, ...{ faults: [fault('Motor blocked', { since: NOW }), fault('Low battery'), fault('Low battery')] } }
+    const model: HeroModel = Object.assign({}, cover, { faults: [fault('Motor blocked', { since: NOW }), fault('Low battery'), fault('Low battery')] })
     expect(pageView(model, 'en').problem).toBe('Motor blocked · Low battery')
     expect(pageView(model, 'it').problem).toBe('Motor blocked it · Low battery it')
   })
@@ -128,8 +128,8 @@ describe('what is wrong, as a newer hub states it', () => {
 
   it('a hub without the fields, one with no faults and an unreadable answer say nothing', () => {
     expect(pageView(cover, 'en').problem).toBeNull()
-    for (const faults of [[], 'broken', [null, { label: 'Motor' }, {}]]) expect(pageView({ ...cover, ...{ faults } }, 'en').problem).toBeNull()
-    expect(pageView({ ...offline, ...{ offlineSince: 'yesterday' } }, 'en').headlineSince).toBeNull()
+    for (const faults of [[], 'broken', [null, { label: 'Motor' }, {}]]) expect(pageView(Object.assign({}, cover, { faults }), 'en').problem).toBeNull()
+    expect(pageView(Object.assign({}, offline, { offlineSince: 'yesterday' }), 'en').headlineSince).toBeNull()
   })
 })
 

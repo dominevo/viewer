@@ -5,7 +5,8 @@ import { modelOf, tx } from '../../device-page/fixtures/device-models.js'
 import { createHeroPagesOf } from '../hero-live.js'
 
 const siren = modelOf(20, 'siren', 'Sample siren', ['siren', 'muted'], 'off', tx('Off'))
-const lockWith = (door: unknown): HeroModel => ({ ...modelOf(10, 'lock', 'Sample lock', ['lock', 'success'], 'on', tx('Locked')), ...{ page: { lock: { door, doorOpen: false, latch: null } } } })
+type LockDoor = NonNullable<NonNullable<HeroModel['page']>['lock']>['door']
+const lockWith = (door: LockDoor): HeroModel => ({ ...modelOf(10, 'lock', 'Sample lock', ['lock', 'success'], 'on', tx('Locked')), ...{ page: { lock: { door, doorOpen: false, latch: null } } } })
 const event = (deviceId: number, capName: string, slice?: unknown): unknown => ({ data: { deviceId, capName, slice } })
 
 describe('the pages an event reads again', () => {
