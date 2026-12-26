@@ -28,7 +28,7 @@ function mountTile(
   const onOpen = vi.fn()
   mountScreen(
     React.createElement(QuickActionTile, {
-      deviceId: 7, name: 'Lamp', online: true, icon: 'lightbulb', tone: 'warning', onOpen, openLabel: 'Open Lamp', ...props,
+      deviceId: 7, name: 'Lamp', online: true, device: { type: 'light', role: null }, icon: 'lightbulb', tone: 'warning', onOpen, openLabel: 'Open Lamp', ...props,
     }),
     { hub: { ...ADMIN, ...hub } },
   )

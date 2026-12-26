@@ -14,6 +14,7 @@ import { armDeviceCardConfirm, dropDeviceCard, presentDeviceCard } from '../../d
 import { DeviceDetailBody } from '../../screens/DeviceDetailBody.js'
 import { hubCalls, type HubResponses } from '../../testing/hub-stub.js'
 import { mountScreen } from '../../testing/mount.js'
+import { kindSample } from '../fixtures/kind-models.js'
 import { act as heroAct, cover, failedAutomation, heater, modelOf, sensor, tx, unknownHeater, vacuum, waterHeater } from '../fixtures/device-models.js'
 
 vi.mock('react-native-webview', async () => {
@@ -58,7 +59,7 @@ describe('which detail a device gets', () => {
   })
 
   it('keeps the web card for every other kind', async () => {
-    open(modelOf(9120, 'light', 'Sample lamp', ['lightbulb', 'primary'], 'on', tx('On')))
+    open(modelOf(9120, 'climate', 'Sample thermostat', ['thermometer', 'primary'], 'on', tx('On')))
     expect(await screen.findByTestId('card-webview')).toBeTruthy()
     expect(screen.queryByTestId('device-page')).toBeNull()
   })
@@ -82,6 +83,17 @@ describe('which detail a device gets', () => {
 })
 
 describe('commands of a device page', () => {
+  it('a plug restarts only after a question that names it, and an unknown one offers both commands', async () => {
+    open(kindSample('plug'))
+    fireEvent.click(await screen.findByTestId('device-page-switch.power-cycle'))
+    expect(await screen.findByText('Restart: Sample plug')).toBeTruthy()
+    expect(sent('switch.powerCycle')).toEqual([])
+    cleanup()
+    open(kindSample('plugUnknown'))
+    expect(await screen.findByTestId('device-page-own-power.on')).toBeTruthy()
+    expect(screen.getByTestId('device-page-own-power.off')).toBeTruthy()
+  })
+
   it('sends the model\'s own call, shows it running and holds the others until the device is read back', async () => {
     let answer: (v: unknown) => void = () => undefined
     open(vacuum, { 'vacuumControl.pause': () => new Promise((resolve) => { answer = resolve }) })

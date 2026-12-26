@@ -8,18 +8,21 @@ import type { HeroControl } from '@dominevo/types'
 import { useTranslation } from 'react-i18next'
 import { heroLocale } from './hero-view.js'
 import { HeroIconSegments } from './HeroIconGroup.js'
-import { useHeroCaller } from './use-hero.js'
+import type { NamedDevice } from '../hooks/use-siren-question.js'
+import { useRowHeroCaller } from './use-hero.js'
 
 export interface HeroToggleSegmentsProps {
   readonly deviceId: number
   readonly online: boolean
   readonly controls: readonly HeroControl[]
+  readonly device: NamedDevice
 }
 
-export function HeroToggleSegments({ deviceId, online, controls }: HeroToggleSegmentsProps): React.JSX.Element | null {
+export function HeroToggleSegments({ deviceId, online, controls, device }: HeroToggleSegmentsProps): React.JSX.Element | null {
   const { i18n } = useTranslation()
-  const caller = useHeroCaller(deviceId)
+  const locale = heroLocale(i18n.language)
+  const caller = useRowHeroCaller(deviceId, device, locale)
   const toggles = controls.filter((control) => control.kind === 'toggle')
   if (toggles.length === 0) return null
-  return <HeroIconSegments controls={toggles} locale={heroLocale(i18n.language)} caller={caller} online={online} />
+  return <HeroIconSegments controls={toggles} locale={locale} caller={caller} online={online} />
 }

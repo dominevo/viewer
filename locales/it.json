@@ -443,6 +443,7 @@
       "unknown": "Tavolozza illeggibile ({{reason}}). Uso il preset Dominevo."
     },
     "commandError": {
+      "refused": "Il dispositivo non ha eseguito il comando.",
       "notSent": "Non connesso: il comando non è stato inviato.",
       "outcomeUnknown": "Connessione persa: non si sa se il comando è stato eseguito. Controlla prima di riprovare.",
       "notSentShort": "Non inviato",
@@ -1557,7 +1558,7 @@
               "play": "Riproduci",
               "open": "Apri",
               "close": "Chiudi",
-              "lock": "Blocca",
+              "lock": "Chiudi a chiave",
               "unlock": "Sblocca",
               "arm": "Inserisci",
               "arm-home": "Inserisci — in casa",
@@ -3032,7 +3033,7 @@
       "off": "Spento",
       "dimUp": "Più luminoso",
       "dimDown": "Meno luminoso",
-      "lock": "Blocca",
+      "lock": "Chiudi",
       "unlock": "Sblocca",
       "open": "Apri",
       "close": "Chiudi",
@@ -6184,7 +6185,12 @@
         "fan": "Ventola",
         "setpoint": "Temperatura desiderata",
         "circuit": "Circuito",
-        "power": "Potenza"
+        "power": "Potenza",
+        "brightness": "Luminosità",
+        "color": "Colore",
+        "control": "Valore",
+        "lock": "Serratura",
+        "siren": "Sirena"
       },
       "measure": {
         "temperature": "Temperatura",
@@ -6317,6 +6323,33 @@
           "body": "L'hub fa leggere i valori registrati solo a un amministratore. Le operazioni le puoi vedere."
         },
         "energy": "Energia"
+      },
+      "light": {
+        "white": "Bianco",
+        "colour": "Colore"
+      },
+      "lock": {
+        "lock": "Chiudi",
+        "retry": "Riprova",
+        "closeDoorFirst": "Prima chiudi la porta"
+      },
+      "fan": {
+        "speed": "Velocità",
+        "mode": "Modalità",
+        "direction": "Direzione",
+        "forward": "Estate",
+        "reverse": "Inverno",
+        "oscillation": "Oscillazione",
+        "sweep": "Ampiezza",
+        "from": "Da",
+        "to": "A",
+        "fixed": "Angolo fisso"
+      },
+      "siren": {
+        "duration": "Durata",
+        "plays": "Ripetizioni",
+        "default": "Predefinita",
+        "seconds": "{{count}} s"
       }
     }
   },

@@ -19,6 +19,10 @@ function put(args: Args, path: readonly string[], value: string | number): Args 
   return { ...args, [head]: put(isArgs(inner) ? inner : {}, rest, value) }
 }
 
+/** A white is shown and chosen in kelvin; the command takes it in mired. */
+const MIRED_ARG = 'color.colorTemperature'
+
 export function callWithValue(control: Pick<ValueControl, 'call' | 'valueArg'>, value: string | number): HeroCall {
-  return { ...control.call, args: put(control.call.args, control.valueArg.split('.'), value) }
+  const sent = control.valueArg === MIRED_ARG && typeof value === 'number' ? Math.round(1_000_000 / value) : value
+  return { ...control.call, args: put(control.call.args, control.valueArg.split('.'), sent) }
 }

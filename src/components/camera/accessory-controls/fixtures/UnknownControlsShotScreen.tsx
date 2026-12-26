@@ -81,7 +81,7 @@ const CALLER: HeroCaller = {
 
 interface Pair { readonly name: string; readonly draw: (id: number) => React.JSX.Element }
 const PAIRS: readonly Pair[] = [
-  { name: "Kitchen light (switch)", draw: (id) => <SwitchControl deviceId={id} online /> },
+  { name: "Kitchen light (switch)", draw: (id) => <SwitchControl deviceId={id} online device={{ type: "light", role: null, name: "Kitchen light" }} /> },
   { name: "Hallway lamp (brightness)", draw: (id) => <BrightnessControl deviceId={id} online /> },
   { name: "Bedroom fan", draw: (id) => <FanControl deviceId={id} online /> },
   { name: "Humidifier", draw: (id) => <HumidifierControl deviceId={id} online /> },

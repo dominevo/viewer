@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next'
 import { commandErrorText, commandErrorTitle } from '../../../lib/command-error-text.js'
 import { log } from '../../../lib/logger.js'
 import { RotateCcw, Square, Timer } from '../../../lib/icons.js'
+import { useSirenQuestion, type MayRun, type NamedDevice } from '../../../hooks/use-siren-question.js'
 import { useNotice } from '../../ui/confirm.js'
 import { useTimedRunActions, useNow, useTimedRunStatus } from '../../../data/use-timed-run.js'
 import {
@@ -25,6 +26,8 @@ import { IconButton, PillButton } from './control-atoms.js'
 export interface TimedRunControlProps {
   readonly deviceId: number
   readonly online: boolean
+  /** What the timer runs: a siren is asked for first. */
+  readonly device: NamedDevice
 }
 
 export interface TimedRunController {
@@ -39,8 +42,8 @@ export interface TimedRunController {
   readonly restart: () => Promise<void>
 }
 
-/** The one owner of the countdown and the start / stop / restart calls. */
-export function useTimedRunController(deviceId: number, online: boolean): TimedRunController {
+/** The one owner of the countdown and the start / stop / restart calls. `mayRun` is asked before every run, never before a stop. */
+export function useTimedRunController(deviceId: number, online: boolean, mayRun: MayRun): TimedRunController {
   const { t } = useTranslation()
   const notice = useNotice()
   const status = useTimedRunStatus(deviceId, online)
@@ -57,6 +60,9 @@ export function useTimedRunController(deviceId: number, online: boolean): TimedR
     if (inFlight.current || quickRun === null) return
     inFlight.current = true
     try {
+      const { duration, unit } = quickRun
+      const label = t('v2.accessories.timedRun.quickRun', { duration, unit: t(`v2.accessories.timedRun.unit.${unit}`) })
+      if (!(await mayRun(label, { cap: 'timed-run', method: 'runFor' }))) return
       const outcome = await actions.run(quickRun)
       if (!outcome.ok) {
         notice({
@@ -73,7 +79,7 @@ export function useTimedRunController(deviceId: number, online: boolean): TimedR
     } finally {
       inFlight.current = false
     }
-  }, [actions, deviceId, notice, quickRun, t])
+  }, [actions, deviceId, mayRun, notice, quickRun, t])
 
   const stop = useCallback(async () => {
     if (inFlight.current) return
@@ -134,9 +140,9 @@ export function TimedRunArmedGroup({ left, disabled, onStop, onRestart }: TimedR
  * The timed run as segments of the device's icon group: a timer while idle, and
  * stop · restart while armed. The time left is `TimedRunTime`, drawn beside the group.
  */
-export function TimedRunItems({ deviceId, online }: TimedRunControlProps) {
+export function TimedRunItems({ deviceId, online, device }: TimedRunControlProps) {
   const { t } = useTranslation()
-  const { quickRun, left, busy, start, stop, restart } = useTimedRunController(deviceId, online)
+  const { quickRun, left, busy, start, stop, restart } = useTimedRunController(deviceId, online, useSirenQuestion(device))
   if (quickRun === null) return null
   if (left !== null) {
     return (
@@ -161,9 +167,9 @@ export function TimedRunItems({ deviceId, online }: TimedRunControlProps) {
 }
 
 /** The time left of an armed timed run, as text; nothing while idle. */
-export function TimedRunTime({ deviceId, online }: TimedRunControlProps) {
+export function TimedRunTime({ deviceId, online, device }: TimedRunControlProps) {
   const { colors } = useTheme()
-  const { left } = useTimedRunController(deviceId, online)
+  const { left } = useTimedRunController(deviceId, online, useSirenQuestion(device))
   if (left === null) return null
   return (
     <Text style={[styles.time, TABULAR, { color: colors.foreground }]} numberOfLines={1}>
@@ -172,9 +178,9 @@ export function TimedRunTime({ deviceId, online }: TimedRunControlProps) {
   )
 }
 
-export function TimedRunControl({ deviceId, online }: TimedRunControlProps) {
+export function TimedRunControl({ deviceId, online, device }: TimedRunControlProps) {
   const { t } = useTranslation()
-  const { quickRun, left, busy, start, stop, restart } = useTimedRunController(deviceId, online)
+  const { quickRun, left, busy, start, stop, restart } = useTimedRunController(deviceId, online, useSirenQuestion(device))
 
   // The control is optional: nothing while the status loads, errors or has no quick run.
   if (quickRun === null) return null

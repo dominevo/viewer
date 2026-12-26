@@ -45,12 +45,13 @@ async function press(name: string): Promise<void> {
     fireEvent.click(el)
   })
 }
+const Lamp = (props: { deviceId: number; online: boolean }) => React.createElement(SwitchControl, { ...props, device: { type: 'light', role: null, name: 'Lamp' } })
 const mount = (c: React.FunctionComponent<{ deviceId: number; online: boolean }>, hub: Record<string, unknown>) =>
   mountScreen(React.createElement(c, { deviceId: ID, online: true }), { hub })
 
 describe('SwitchControl', () => {
   it('unknown: On and Off, each explicit, neither active', async () => {
-    mount(SwitchControl, { 'switch.getStatus': null, 'switch.setState': null })
+    mount(Lamp, { 'switch.getStatus': null, 'switch.setState': null })
     const on = await dom.findByRole('button', { name: 'On' })
     expect(selected(on)).toBe(false)
     expect(selected(dom.getByRole('button', { name: 'Off' }))).toBe(false)
@@ -59,7 +60,7 @@ describe('SwitchControl', () => {
     expect(mutations('switch.setState')).toEqual([{ deviceId: ID, on: false }, { deviceId: ID, on: true }])
   })
   it('known: one pill, toggles from the value', async () => {
-    mount(SwitchControl, { 'switch.getStatus': { on: true }, 'switch.setState': null })
+    mount(Lamp, { 'switch.getStatus': { on: true }, 'switch.setState': null })
     const k = await dom.findByRole('button', { name: 'On' })
     expect(selected(k)).toBe(true)
     expect(dom.queryByRole('button', { name: 'Off' })).toBeNull()
@@ -67,7 +68,7 @@ describe('SwitchControl', () => {
     expect(mutations('switch.setState')).toEqual([{ deviceId: ID, on: false }])
   })
   it('loading: spinner, no buttons', () => {
-    mount(SwitchControl, { 'switch.getStatus': () => new Promise(() => undefined) })
+    mount(Lamp, { 'switch.getStatus': () => new Promise(() => undefined) })
     expect(dom.queryByRole('button')).toBeNull()
   })
 })

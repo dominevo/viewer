@@ -22,10 +22,12 @@ import { useCanActuate } from '../hooks/use-user-scope.js'
 import { hapticAction, hapticTap } from '../lib/haptics.js'
 import type { AccessoryControlKind } from '../components/camera/accessory-controls/control-registry.js'
 import type { DeviceTone } from './device-tone.js'
-import { controlView, type ControlView } from './hero-view.js'
+import { controlView, heroLocale, type ControlView } from './hero-view.js'
 import { HeroSceneTile } from './HeroSceneTile.js'
 import { useRowArm } from './row-arm.js'
-import { useHeroCaller } from './use-hero.js'
+import type { CommandedDevice } from '../device-page/command-safety.js'
+import { useSirenQuestion } from '../hooks/use-siren-question.js'
+import { useRowHeroCaller } from './use-hero.js'
 import {
   TILE_FAILED_MS, TILE_PULSE_MAX_MS, coverPlan, coverState, lockPlan, lockState, switchPlan, switchState,
   tilePulsing, tileQuickKind, tileTint, type TileDeviceState, type TilePlan,
@@ -36,6 +38,8 @@ export interface QuickActionTileProps {
   /** What the row is called; named in the button's accessibility label. */
   readonly name: string
   readonly online: boolean
+  /** What it is: a siren is asked for before it sounds. */
+  readonly device: CommandedDevice
   readonly controlKind: AccessoryControlKind
   /** The hub row model, when the row has one: its power toggle drives the types the registry has no cap for. */
   readonly model?: HeroRowModel | null
@@ -179,15 +183,18 @@ function TileFrame({ deviceId, name, online, icon, tone, muted = false, testID, 
 
 function SwitchTile(props: QuickActionTileProps): React.JSX.Element {
   const status = useSwitchStatus(props.deviceId, props.online)
+  const { t } = useTranslation()
   const mutator = useCapMutator(props.deviceId)
+  const mayRun = useSirenQuestion({ ...props.device, name: props.name })
   const on = status.data?.on ?? null
   // An unknown state (`on === null`) has no plan: the tap opens the device, whose page offers On and Off both (planning#1465).
   const plan = switchPlan(on)
   const press = useCallback(async () => {
     if (plan === null) return
+    if (!(await mayRun(t(plan.label === 'powerOn' ? 'v2.accessories.powerOn' : 'v2.accessories.powerOff'), plan.call))) return
     await mutator.run(plan.call.cap, plan.call.method, plan.call.args)
     void status.refetch()
-  }, [mutator, plan, status])
+  }, [mayRun, mutator, plan, status, t])
   return (
     <TileFrame
       {...props}
@@ -251,7 +258,8 @@ function LockTile(props: QuickActionTileProps): React.JSX.Element {
 }
 
 function HeroPowerTile({ power, ...props }: QuickActionTileProps & { readonly power: PowerView }): React.JSX.Element {
-  const caller = useHeroCaller(props.deviceId)
+  const { i18n } = useTranslation()
+  const caller = useRowHeroCaller(props.deviceId, { ...props.device, name: props.name }, heroLocale(i18n.language))
   const state: TileDeviceState = power.look === 'on' ? 'on' : power.look === 'off' ? 'off' : 'unknown'
   // An unknown state toggles nothing: one tap cannot hold two directions, so the tap opens the device, and the
   // device page draws the On / Off pair (planning#1465).

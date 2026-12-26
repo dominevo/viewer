@@ -2,6 +2,7 @@
 import React, { useMemo, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { HeroModel } from '@dominevo/types'
 
 import { useServer } from '../../app/ServerProvider.js'
 import { ConnectionContext } from '../../connection/ConnectionProvider.js'
@@ -12,15 +13,16 @@ import { meQueryKey, toSessionUser } from '../../data/use-me.js'
 import { DeviceDetailBody } from '../../screens/DeviceDetailBody.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING } from '../../theme/tokens.js'
-import { SAMPLE_MODELS, type SampleModel } from './device-models.js'
+import { heatPump } from './device-models.js'
+import { earlierSamples, kindSamples } from './kind-models.js'
 import { seedDevicePage } from './seed-device-page.js'
 
 const noop = (): void => undefined
 
-const isSample = (name: string): name is SampleModel => Object.prototype.hasOwnProperty.call(SAMPLE_MODELS, name)
+const SAMPLES: ReadonlyMap<string, HeroModel> = new Map([...earlierSamples(), ['heatPump', heatPump], ...kindSamples()])
 
 export interface DevicePageShotScreenProps {
-  /** A name of `SAMPLE_MODELS`; any other name draws the page before the hub has answered. */
+  /** A name of the generated samples, or `heatPump`; any other name draws the page before the hub has answered. */
   readonly sample: string
   readonly width: number | null
   readonly admin: boolean
@@ -30,7 +32,7 @@ export interface DevicePageShotScreenProps {
 export function DevicePageShotScreen({ sample, width, admin }: DevicePageShotScreenProps): React.JSX.Element {
   const { server, sessionToken } = useServer()
   const { colors } = useTheme()
-  const model = isSample(sample) ? SAMPLE_MODELS[sample] : null
+  const model = SAMPLES.get(sample) ?? null
   const [client] = useState(() => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Number.POSITIVE_INFINITY } } })
     queryClient.setQueryData(meQueryKey(server?.serverUrl ?? null, sessionToken), toSessionUser({ id: 'u1', username: 'tester', isAdmin: admin }))

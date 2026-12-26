@@ -2,7 +2,7 @@
 import { vocabTextFor, type Locale } from '@dominevo/types/client'
 
 import '../../lib/framework-catalogs.js'
-import { withUnit } from '../page-model.js'
+import { withUnit } from '../adjust-model.js'
 import { CAP_WORDS } from './cap-words.generated.js'
 
 interface CapWord {

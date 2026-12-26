@@ -30,7 +30,7 @@ function calls(path: string): readonly unknown[] {
 }
 
 function mount(hub: Readonly<Record<string, unknown>>) {
-  return mountScreen(React.createElement(TimedRunControl, { deviceId: DEVICE, online: true }), { hub })
+  return mountScreen(React.createElement(TimedRunControl, { deviceId: DEVICE, online: true, device: { type: 'switch', role: null, name: 'Heater' } }), { hub })
 }
 
 describe('TimedRunControl', () => {

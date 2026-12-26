@@ -79,6 +79,7 @@ export const AccessoryRow = memo(function AccessoryRow({
         deviceId={row.device.id}
         name={row.label}
         online={row.device.online}
+        device={row.device}
         model={{ ...model, primary: null, extras: undefined }}
         customIcon={customIcon}
         caption={captionText}
@@ -94,6 +95,7 @@ export const AccessoryRow = memo(function AccessoryRow({
         deviceId={row.device.id}
         name={row.label}
         online={row.device.online}
+        device={row.device}
         model={model}
         customIcon={customIcon}
         controlKind={pickAccessoryControl(row.device).kind}
@@ -104,7 +106,7 @@ export const AccessoryRow = memo(function AccessoryRow({
             device={row.device}
             // A device the registry has no control for (a pet fountain) keeps its model toggle (the pump) in the group beside its timer.
             leading={pickAccessoryControl(row.device).kind === 'none' && rowControls(model).some((control) => control.kind === 'toggle')
-              ? <HeroToggleSegments deviceId={row.device.id} online={row.device.online} controls={rowControls(model)} />
+              ? <HeroToggleSegments deviceId={row.device.id} online={row.device.online} controls={rowControls(model)} device={row.device} />
               : null}
           />
         ) : null}

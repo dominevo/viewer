@@ -34,7 +34,8 @@ import { isPrimaryGated } from './hero-parse.js'
 import { heroLocale, rowView, toneColor } from './hero-view.js'
 import { RowArmContext, useArmedConfirm, type RowArm } from './row-arm.js'
 import { armCaptionKey } from './tile-action.js'
-import { useHeroCaller } from './use-hero.js'
+import type { CommandedDevice } from '../device-page/command-safety.js'
+import { useRowHeroCaller } from './use-hero.js'
 
 /** Width from which the trailing fact is drawn: the web row's `sm` breakpoint. */
 export const ROW_FACT_MIN_WIDTH = 640
@@ -44,6 +45,8 @@ export interface HeroRowBodyProps {
   /** What the row is called: the operator's local name, else the hub's (never the model's own). */
   readonly name: string
   readonly online: boolean
+  /** What it is: a siren is asked for before it sounds. */
+  readonly device: CommandedDevice
   /** A real model: a row without one is the legacy row, drawn by the caller. */
   readonly model: HeroRowModel
   /** An icon the operator picked on this phone; replaces the state icon, keeps the tone. */
@@ -96,14 +99,14 @@ export function HeroRowBody(props: HeroRowBodyProps): React.JSX.Element {
   )
 }
 
-function HeroRowContent({ deviceId, name, online, model, customIcon = null, caption = null, fallbackControl = null, shortcuts = null, controlKind = 'none', onOpen, openLabel, arm }: HeroRowBodyProps & { readonly arm: RowArm }): React.JSX.Element {
+function HeroRowContent({ deviceId, name, online, device, model, customIcon = null, caption = null, fallbackControl = null, shortcuts = null, controlKind = 'none', onOpen, openLabel, arm }: HeroRowBodyProps & { readonly arm: RowArm }): React.JSX.Element {
   const { t, i18n } = useTranslation()
   const { colors } = useTheme()
   const { width } = useWindowDimensions()
-  const caller = useHeroCaller(deviceId)
   const router = useRouter()
   const controls = rowControls(model)
   const locale = heroLocale(i18n.language)
+  const caller = useRowHeroCaller(deviceId, { type: device.type, role: device.role, name }, locale)
   const view = rowView(model, locale)
   const offline = isDeviceOffline(online)
   const showFact = view.trailing !== null && width >= ROW_FACT_MIN_WIDTH
@@ -118,6 +121,7 @@ function HeroRowContent({ deviceId, name, online, model, customIcon = null, capt
         deviceId={deviceId}
         name={name}
         online={online}
+        device={device}
         controlKind={controlKind}
         model={model}
         icon={sceneIcon}

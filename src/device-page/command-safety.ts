@@ -6,6 +6,9 @@
  * The rules are those of the hub's web card. A garage, a gate and a door are ways in: they stop at once, take no position,
  * and anything else asks. That is the default for such a device, so a control added later asks without being named here.
  * Every other cover, one with no role or a role not known here included, moves at once, as its web card does.
+ *
+ * A siren is one by its type or its role (many are a plain switch), and it sounds by its own cap, by its switch or for a
+ * time: everything asks but what silences it. The rows outside the page ask by the same rule (`use-siren-question.ts`).
  */
 import type { DeviceRole, HeroCall } from '@dominevo/types'
 
@@ -13,11 +16,38 @@ export type CommandRule = 'run' | 'ask' | 'never'
 
 const WAYS_IN: ReadonlySet<string> = new Set<`${DeviceRole}`>(['cover-garage', 'cover-gate', 'cover-door'])
 
-type Command = Pick<HeroCall, 'cap' | 'method'>
+export interface CommandedDevice {
+  readonly type: string
+  readonly role?: string | null
+}
+/** `args` is left out by a sender that builds its own; a command that says less than it could is asked for. */
+export interface CommandedCall extends Pick<HeroCall, 'cap' | 'method'> {
+  readonly args?: Readonly<Record<string, unknown>>
+}
 
-export function commandRule(role: string | null, { cap, method }: Command): CommandRule {
+const isSiren = ({ type, role }: CommandedDevice): boolean => type === 'siren' || role === 'siren'
+
+function silences({ cap, method, args }: CommandedCall): boolean {
+  if (cap === 'siren') return method === 'stop'
+  if (cap === 'timed-run') return method === 'cancel'
+  return cap === 'switch' && method === 'setState' && args?.['on'] === false
+}
+
+/** Whether the command could make a siren sound: anything it takes but what silences it. */
+export function soundsSiren(device: CommandedDevice, call: CommandedCall): boolean {
+  return (isSiren(device) || call.cap === 'siren') && !silences(call)
+}
+
+export function commandRule(device: CommandedDevice, call: CommandedCall): CommandRule {
+  const { cap, method } = call
+  const role = device.role ?? null
+  if (soundsSiren(device, call)) return 'ask'
   // Ends the robot's task: it cannot be resumed from where it was.
   if (cap === 'vacuum-control' && method === 'stop') return 'ask'
+  // Cuts the power of whatever is plugged in.
+  if (cap === 'switch' && method === 'powerCycle') return 'ask'
+  // Locking is the one command of a lock that lets nobody in.
+  if (cap === 'lock-control') return method === 'lock' ? 'run' : 'ask'
   if (role === null || !WAYS_IN.has(role)) return 'run'
   if (method === 'setPosition') return 'never'
   return cap === 'cover' && method === 'stop' ? 'run' : 'ask'
