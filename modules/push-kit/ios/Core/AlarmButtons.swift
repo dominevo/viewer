@@ -117,7 +117,8 @@ public struct AlarmButtons: Equatable {
 
   private var records: [ButtonRecord]
   public private(set) var current: Current?
-  /// The hub answered that the alarm is elsewhere now: `current` keeps its place but is not called current any more.
+  /// The hub accepted a change, or answered that the alarm is elsewhere now: `current` keeps its place but is not called
+  /// current any more.
   public private(set) var isCurrentOutdated = false
   private var phases: [String: Phase] = [:]
   /// Buttons the hub answered. It spends the grant before it runs, so sending one again can only be refused: it is not
@@ -189,7 +190,8 @@ public struct AlarmButtons: Equatable {
   public mutating func finish(_ id: String, outcome: ActionOutcome) {
     let phase = Self.phase(for: outcome)
     phases[id] = phase
-    if phase == .failed(.sameMode) || phase == .failed(.notDisarmed) { isCurrentOutdated = true }
+    let accepted = phase == .sent && record(id)?.action.alarm?.role != .bypassInput
+    if accepted || phase == .failed(.sameMode) || phase == .failed(.notDisarmed) { isCurrentOutdated = true }
     if !Self.neverLeft(outcome), phase != .unanswered { spent.insert(id) }
   }
 

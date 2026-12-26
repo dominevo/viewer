@@ -4991,7 +4991,7 @@
         "today": {
           "label": "Today's minimum and maximum",
           "hint": "The lowest and highest since midnight, on the server's clock.",
-          "nothing": "Nothing recorded today for this value yet."
+          "nothing": "Today’s lowest and highest are not available now."
         }
       },
       "example": {

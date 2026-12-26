@@ -37,7 +37,7 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
       en: [
         'Notifications: scrolling an opened notification no longer presses its buttons.',
         'Notifications: the text no longer repeats what the list below already shows.',
-        'Alarm notifications: all the other modes are offered, the current one is marked.',
+        'Alarm notifications: all the other modes are offered; iPhone also marks the current one.',
         'Alarm: arming outside a mode’s schedule says that nothing was armed.',
         'Devices: a native page with controls, charts and maintenance.',
         'Widgets: an optional title on grids and lists, and today’s lowest and highest value.',
@@ -47,7 +47,7 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
       it: [
         'Notifiche: scorrere una notifica aperta non preme più i suoi pulsanti.',
         'Notifiche: il testo non ripete più ciò che l’elenco sotto mostra già.',
-        'Notifiche di allarme: ci sono tutte le altre modalità, quella attuale è segnata.',
+        'Notifiche di allarme: ci sono tutte le altre modalità; iPhone segna anche quella attuale.',
         'Allarme: attivare una modalità fuori orario dice che non è stato inserito nulla.',
         'Dispositivi: una pagina nativa con comandi, grafici e manutenzione.',
         'Widget: titolo facoltativo su griglie ed elenchi, minimo e massimo di oggi.',

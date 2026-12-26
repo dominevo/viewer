@@ -167,6 +167,20 @@ final class AlarmButtonsTests: XCTestCase {
     XCTAssertEqual(AlarmText.label(of: .disarmed, outdated: true, preferredLanguages: ["en"]), .init(title: "Disarm", detail: nil))
   }
 
+  /// "Current" beside "Request sent" would name two modes at once. Leaving a device out does not change the mode.
+  func testAnAcceptedChangeEndsWhatWasCurrent() throws {
+    let list = try live("home", modes: ["away", "night"], exclude: true)
+    for (role, outdated) in [(AlarmMark.Role.arm, true), (.disarm, true), (.bypassInput, false)] {
+      var buttons = try XCTUnwrap(AlarmButtons(list, unlocked: { true }))
+      let tapped = try XCTUnwrap(list.first { $0.action.alarm?.role == role }).identifier
+      XCTAssertEqual(buttons.begin(tapped, unlocked: { true }), .send)
+      XCTAssertFalse(buttons.isCurrentOutdated, "not before the hub answers")
+      buttons.finish(tapped, outcome: .completed)
+      XCTAssertEqual(buttons.isCurrentOutdated, outdated, role.rawValue)
+      XCTAssertEqual(buttons.current, .mode("home"), "it keeps its place, nothing below moves")
+    }
+  }
+
   func testAnAnswerThatNothingChangedSaysWhy() throws {
     func phase(_ body: String) -> AlarmButtons.Phase {
       AlarmButtons.phase(for: .failed(HubRefusal.of(status: 409, body: Data(body.utf8)).logReason))

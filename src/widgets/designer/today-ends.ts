@@ -2,8 +2,8 @@
  * Today's minimum and maximum as the ends of a gauge (planning#1617): what the hub answers for a value read with
  * `today`, and the draft's two ends switched to it and back. Pure — no React.
  *
- * `today` in the answer is the only sign that a hub knows the field: `null` when it has nothing recorded today, absent
- * from a hub that does not know it (it reads the value and ignores the request).
+ * `today` in the answer is the only sign that a hub knows the field: `null` when it has none to give now (nothing
+ * recorded, or not known yet), absent from a hub that does not know it (it reads the value and ignores the request).
  */
 import type { DeviceValueOption } from '@dominevo/types'
 
@@ -23,7 +23,7 @@ export interface DayExtremes {
 export type TodayAnswer =
   /** Not asked, not answered yet, or a hub that does not know the field: it is not offered. */
   | { readonly kind: 'unknown' }
-  /** The hub knows the field; `null` when it has nothing recorded for this value today. */
+  /** The hub knows the field; `null` when it has none to give now, which is not "nothing happened today". */
   | { readonly kind: 'known'; readonly extremes: DayExtremes | null }
 
 export const TODAY_UNKNOWN: TodayAnswer = { kind: 'unknown' }

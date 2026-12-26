@@ -4991,7 +4991,7 @@
         "today": {
           "label": "Minimo e massimo di oggi",
           "hint": "Il più basso e il più alto da mezzanotte, con l'ora del server.",
-          "nothing": "Oggi non c'è ancora niente di registrato per questo valore."
+          "nothing": "Il minimo e il massimo di oggi non sono disponibili ora."
         }
       },
       "example": {

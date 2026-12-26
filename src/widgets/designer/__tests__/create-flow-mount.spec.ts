@@ -406,7 +406,7 @@ describe("today's minimum and maximum as the ends", () => {
     expect(within(screen.getByTestId('widget-range-min')).getByText('5 °C')).toBeTruthy()
   })
 
-  it('stay on a stored design whose hub does not answer, and say when nothing is recorded', () => {
+  it('stay on a stored design whose hub does not answer, and say when the hub has none to give', () => {
     hub.items = [STATION]
     mount(todayGauge(), true)
     openRange()
@@ -416,7 +416,7 @@ describe("today's minimum and maximum as the ends", () => {
     today.answer = { kind: 'known', extremes: null }
     mount(todayGauge(), true)
     openRange()
-    expect(screen.getByText('Nothing recorded today for this value yet.')).toBeTruthy()
+    expect(screen.getByText('Today’s lowest and highest are not available now.')).toBeTruthy()
   })
 })
 
