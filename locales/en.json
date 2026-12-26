@@ -6694,6 +6694,7 @@
         "cameraGone": "This camera no longer exists",
         "cameraDisabled": "This camera is turned off",
         "noPicture": "Picture not available",
+        "pictureFirst": "You can answer once the picture is here",
         "notLoaded": "The review did not load",
         "nothing": "Nothing to review"
       },

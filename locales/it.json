@@ -6694,6 +6694,7 @@
         "cameraGone": "Questa telecamera non esiste più",
         "cameraDisabled": "Questa telecamera è spenta",
         "noPicture": "Immagine non disponibile",
+        "pictureFirst": "Puoi rispondere quando arriva l'immagine",
         "notLoaded": "La revisione non si è caricata",
         "nothing": "Niente da rivedere"
       },
