@@ -23,8 +23,7 @@ export const GALLERY_SECTIONS: readonly GallerySection[] = [
  * drawn nor listed here, and on an entry here that is drawn after all or whose file is gone.
  */
 export const GALLERY_ALLOWLIST: Readonly<Record<string, string>> = {
-  'src/components/ui/AnchoredDropdown.tsx': 'a popover placed on a measured anchor; drawn through SelectRow and Selector',
-  'src/components/ui/AnchoredMenu.tsx': 'a popover placed on a measured anchor; drawn through MenuRow and FilterChip menus',
+  'src/components/ui/AnchoredMenu.tsx': 'a popover placed on a measured anchor; drawn through RowsMenu and Selector',
   'src/components/ui/LogFollowSwitch.tsx': 'the follow switch of LogView, drawn in both of its entries',
   'src/components/ui/LogPlainRow.tsx': 'one row of the plain LogView, drawn in its entry',
   'src/components/ui/LogPlainView.tsx': 'the plain mode of LogView, drawn in its entry',
@@ -49,6 +48,7 @@ export const GALLERY_ALLOWLIST: Readonly<Record<string, string>> = {
   'src/components/ui/IconButtonGroup.tsx': 'a row of GlassButton',
   'src/components/ui/KeyboardInset.tsx': 'a keyboard-avoiding scroll container with no look of its own',
   'src/components/ui/LibraryFilterBar.tsx': 'the Library tab filter bar over hub facets, built from FilterChip and Selector',
+  'src/components/ui/RowsMenu.tsx': 'the menu of rows, a sheet or an anchored card by the window; its row is MenuRow, which is drawn',
   'src/components/ui/RenderErrorBoundary.tsx': 'an error boundary; it draws nothing until a render throws',
   'src/components/ui/ScreenToolbar.tsx': 'a screen header slot with no look of its own',
   'src/components/ui/SlidingGlassPill.tsx': 'the sliding mark inside SegmentedControl and the tab bar',

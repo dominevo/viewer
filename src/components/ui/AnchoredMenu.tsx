@@ -1,7 +1,8 @@
 /**
- * AnchoredMenu — the chrome of {@link AnchoredDropdown} with arbitrary
- * children. Cameras / classes on Events open through this so they are a
- * compact card on the chip, not a full-page sheet.
+ * AnchoredMenu — a card on the control that opened it, with arbitrary
+ * children. A menu of ROWS never uses it directly: that is `RowsMenu`, which
+ * is a sheet on a compact window. Used directly by what must stay a card at
+ * every width: a popover of content, a menu over a live picture or a timeline.
  *
  * Transparent scrim: a dimmed overlay reads as a page-level modal, which
  * is the thing this exists to replace.
@@ -9,7 +10,7 @@
  * The card is DENSE GLASS (operator, 2026-12-25; it was opaque from 2026-11-27,
  * and thin glass before that): the colour behind passes softly, shapes and text
  * do not. Every menu in the app (the `⋯` menus, the Library filter / sort menus,
- * the select dropdowns, the activity popover) is this one material,
+ * the select lists, the activity popover) is this one material,
  * `GLASS.menu`, and this one geometry, `MENU`: detached from its button, soft
  * corners, rows inset so their highlight is concentric with the card.
  *

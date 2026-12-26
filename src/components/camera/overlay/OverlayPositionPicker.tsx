@@ -24,16 +24,16 @@
  *
  * Presentational: value + change handler are owned by the caller.
  */
-import type { ViewInstance } from 'react-native'
-import React, { useCallback, useRef, useState } from 'react'
+import React, { useCallback, useState } from 'react'
 import { View, Text, Pressable, StyleSheet, type LayoutChangeEvent } from 'react-native'
 import { EyeOff, ChevronsUpDown } from '../../../lib/icons.js'
 import { useTranslation } from 'react-i18next'
 
 import { useTheme } from '../../../theme/theme-provider.js'
 import { SPACING, RADIUS, CONTROL, ICON, TYPOGRAPHY, controlHitSlop } from '../../../theme/tokens.js'
-import { AnchoredDropdown } from '../../ui/AnchoredDropdown.js'
-import type { AnchorRect } from '../../ui/dropdown-placement.js'
+import { RowsMenu } from '../../ui/RowsMenu.js'
+import { SELECT_MENU_MIN_WIDTH } from '../../ui/SelectRow.js'
+import { useMenuAnchor } from '../../ui/use-menu-anchor.js'
 import {
   OVERLAY_ANCHORS,
   OVERLAY_POSITION_GRID,
@@ -160,7 +160,7 @@ function GridCell({ position, active, inert, size, onPress, label }: GridCellPro
 
 /**
  * The tight-space rendering: the current position as a compact button, opening
- * a modal option list. A real list, not a cycling row — nine options cycled
+ * the option list. A real list, not a cycling row — nine options cycled
  * blind is the guessing loop the inline grids were built to kill.
  */
 interface PositionDropdownProps {
@@ -172,23 +172,16 @@ interface PositionDropdownProps {
 function PositionDropdown({ value, onChange, allowOff }: PositionDropdownProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
-  const triggerRef = useRef<ViewInstance>(null)
-  const [open, setOpen] = useState(false)
-  const [anchor, setAnchor] = useState<AnchorRect | null>(null)
+  const { ref, anchor, visible, show, onClose } = useMenuAnchor()
   const options: readonly OverlayPosition[] = allowOff ? ['off', ...OVERLAY_ANCHORS] : OVERLAY_ANCHORS
 
   return (
     <>
-      <View ref={triggerRef} collapsable={false}>
+      <View ref={ref} collapsable={false}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={positionLabel(t, value)}
-          onPress={() => {
-            triggerRef.current?.measureInWindow((x, y, width, height) => {
-              setAnchor({ x, y, width, height })
-              setOpen(true)
-            })
-          }}
+          accessibilityLabel={`${t('v2.overlay.position')}: ${positionLabel(t, value)}`}
+          onPress={show}
           hitSlop={controlHitSlop(CONTROL.md)}
           style={[styles.trigger, { borderColor: colors.border }]}
         >
@@ -198,14 +191,18 @@ function PositionDropdown({ value, onChange, allowOff }: PositionDropdownProps):
           <ChevronsUpDown size={ICON.md} color={colors.foregroundSubtle} />
         </Pressable>
       </View>
-      <AnchoredDropdown
-        visible={open}
-        onRequestClose={() => { setOpen(false) }}
+      <RowsMenu
+        visible={visible}
+        onClose={onClose}
+        label={t('v2.overlay.position')}
         anchor={anchor}
-        options={options.map((position) => ({ value: position, label: positionLabel(t, position) }))}
-        value={value}
-        onChange={onChange}
-        minWidth={200}
+        minWidth={Math.max(SELECT_MENU_MIN_WIDTH, anchor?.width ?? 0)}
+        rows={options.map((position) => ({
+          id: position,
+          label: positionLabel(t, position),
+          selected: position === value,
+          onPress: () => onChange(position),
+        }))}
       />
     </>
   )

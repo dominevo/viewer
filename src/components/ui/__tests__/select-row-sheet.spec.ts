@@ -5,8 +5,8 @@ import { join } from 'node:path'
 /**
  * Settings → Network used to cycle the preferred route on tap (next option
  * in a ring). With four advertised URLs that is a wizard, not a selector.
- * The row must open the shared anchored dropdown (the occupancy-style
- * tendina), not a full-screen bottom sheet and not a centered Modal.
+ * The row must open the shared menu of rows (`RowsMenu`: a sheet on a phone,
+ * a card on the row elsewhere), never a menu of its own.
  */
 const src = readFileSync(join(process.cwd(), 'src/components/ui/SelectRow.tsx'), 'utf8')
 const picker = readFileSync(
@@ -16,15 +16,9 @@ const picker = readFileSync(
 const settings = readFileSync(join(process.cwd(), 'src/screens/settings/NetworkSection.tsx'), 'utf8')
 
 describe('SelectRow is a real selector, not a progressive cycle', () => {
-  it('opens the shared anchored dropdown instead of advancing (index + 1) % n', () => {
-    expect(src).toContain('AnchoredDropdown')
-    expect(src).toContain('measureInWindow')
+  it('opens the shared menu instead of advancing (index + 1) % n', () => {
+    expect(src).toContain('<RowsMenu')
     expect(src).not.toContain('(index + 1) % options.length')
-  })
-
-  it('does not mount a full-screen bottom sheet', () => {
-    expect(src).not.toContain('justifyContent: \'flex-end\'')
-    expect(src).not.toContain('animationType="slide"')
   })
 
   it('renders every option, including an optional detail line', () => {
@@ -33,10 +27,9 @@ describe('SelectRow is a real selector, not a progressive cycle', () => {
   })
 })
 
-describe('OverlayPositionPicker hangs on its trigger, not the window center', () => {
-  it('uses the shared anchored dropdown', () => {
-    expect(picker).toContain('AnchoredDropdown')
-    expect(picker).toContain('measureInWindow')
+describe('OverlayPositionPicker has no menu of its own', () => {
+  it('uses the shared menu', () => {
+    expect(picker).toContain('<RowsMenu')
   })
 
   it('does not center a Modal on the screen', () => {
