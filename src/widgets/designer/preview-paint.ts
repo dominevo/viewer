@@ -4,7 +4,7 @@ import { withAlpha, type ColorTokens } from '../../theme/tokens.js'
 import type { WidgetPlace } from './create-flow.js'
 import { scaleColor } from './gauge-scale.js'
 import type { PreviewContent } from './preview-content.js'
-import { INK_LEVEL, SPACE_SIZE, TEXT_SIZE, zoneLevel, type PreviewSize, type PreviewSpace } from './preview-metrics.js'
+import { INK_LEVEL, SPACE_SIZE, TEXT_SIZE, faceZoneLevel, zoneLevel, type PreviewSize, type PreviewSpace } from './preview-metrics.js'
 import type { TreeNode } from './widget-variant-trees.js'
 
 /** How the system paints the widget: its own colours, or one hue in steps of opacity (a tinted or night face). */
@@ -22,10 +22,24 @@ export interface Paint {
   readonly track: string
   readonly surface: string
   readonly zones: readonly string[]
+  /** The empty part and the bands of a ring that is a whole round face, brighter: a dimmed watch must still show them. */
+  readonly faceTrack: string
+  /** The same with no marker on the ring, where only the level tells it from the filled part. */
+  readonly faceTrackPlain: string
+  readonly faceZones: readonly string[]
+  /** The level a colour scale starts from in one hue. */
+  readonly shadeFrom: number
   /** The dots and the numbers of a chart's extremes. */
   readonly lowest: string
   readonly highest: string
   readonly oneHue: boolean
+}
+
+const SHADE_FROM = 0.5
+
+/** The paints of a ring that is a whole round face (`WidgetDrawView.face`), with a marker drawn on it or not: one with no value to mark has none. */
+export function facePaint(paint: Paint, marked: boolean): Paint {
+  return { ...paint, track: marked ? paint.faceTrack : paint.faceTrackPlain, zones: paint.faceZones, shadeFrom: INK_LEVEL.faceShade }
 }
 
 export function paintOf(colors: ColorTokens, content: PreviewContent, place: WidgetPlace, look: PreviewLook): Paint {
@@ -38,6 +52,10 @@ export function paintOf(colors: ColorTokens, content: PreviewContent, place: Wid
       track: colors.border,
       surface: colors.surface,
       zones: zones.map((role) => paletteRoleColor(colors, role)),
+      faceTrack: colors.foregroundSubtle,
+      faceTrackPlain: colors.foregroundSubtle,
+      faceZones: zones.map((role) => paletteRoleColor(colors, role)),
+      shadeFrom: SHADE_FROM,
       lowest: paletteRoleColor(colors, 'info'),
       highest: paletteRoleColor(colors, 'danger'),
       oneHue: false,
@@ -52,13 +70,17 @@ export function paintOf(colors: ColorTokens, content: PreviewContent, place: Wid
     track: withAlpha(hue, INK_LEVEL.track),
     surface: colors.surface,
     zones: zones.map((_, index) => withAlpha(hue, zoneLevel(index, zones.length))),
+    faceTrack: withAlpha(hue, INK_LEVEL.faceTrack),
+    faceTrackPlain: withAlpha(hue, INK_LEVEL.faceShade),
+    faceZones: zones.map((_, index) => withAlpha(hue, faceZoneLevel(index, zones.length))),
+    shadeFrom: SHADE_FROM,
     lowest: hue,
     highest: hue,
     oneHue: true,
   }
 }
 
-/** One part of a wholly coloured gauge: `from`...`to` of the range (0...1) in its colour. */
+/** One part of a gauge drawn in bands: `from`...`to` of the range (0...1) in its colour. */
 export interface Band {
   readonly from: number
   readonly to: number
@@ -72,7 +94,7 @@ const SHADES = 24
 function shadeAt(content: PreviewContent, paint: Paint, colors: ColorTokens, at: number, fraction: number): string {
   if (content.scale === undefined) return paint.accent
   if (content.scale.mode === 'value') return paint.oneHue ? paint.accent : scaleColor(colors, content.scale, fraction)
-  return paint.oneHue ? withAlpha(paint.accent, 0.5 + 0.5 * at) : scaleColor(colors, content.scale, at)
+  return paint.oneHue ? withAlpha(paint.accent, paint.shadeFrom + (1 - paint.shadeFrom) * at) : scaleColor(colors, content.scale, at)
 }
 
 /** The bands of a gauge coloured all along: its zones (`WidgetGauge.zones`), or its colour or scale; empty for one filled up to the value. */
@@ -85,6 +107,16 @@ export function bandsOf(content: PreviewContent, paint: Paint, colors: ColorToke
   if (content.thresholds.length === 0) return []
   const cuts = [0, ...[...content.thresholds].sort((a, b) => a - b), 1]
   return cuts.slice(0, -1).map((from, index) => ({ from, to: cuts[index + 1] ?? 1, color: paint.zones[index] ?? paint.accent }))
+}
+
+/** The filled and the empty part of an arc whose marker is set apart (`WidgetDrawView.markedArc`): they meet at the value. */
+export function markedBands(content: PreviewContent, paint: Paint, colors: ColorTokens): readonly Band[] {
+  const { fraction, scale } = content
+  if (fraction === null) return []
+  const count = scale?.mode === 'gradient' && !paint.oneHue ? SHADES : 1
+  const color = (at: number): string => (scale === undefined || paint.oneHue ? paint.accent : scaleColor(colors, scale, scale.mode === 'value' ? fraction : at))
+  const filled = Array.from({ length: count }, (_, index) => ({ from: (fraction * index) / count, to: (fraction * (index + 1)) / count, color: color((fraction * (index + 0.5)) / count) }))
+  return [...filled, { from: fraction, to: 1, color: paint.track }]
 }
 
 /** What the marker and the two ends of a coloured arc are painted with: the arc's own colour where they stand. */

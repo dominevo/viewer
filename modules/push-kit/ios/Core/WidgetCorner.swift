@@ -74,11 +74,11 @@ extension WidgetInterpreter {
       let fraction = WidgetGauge.fraction(source: source, values: data.values)
     else { return nil }
     let ends = gaugeEnds(source, value)
-    var look = DrawGaugeLook(style: .ring, marker: true, zones: [], low: ends.low, high: ends.high, whole: ends.whole)
+    var look = DrawGaugeLook(style: .ring, marker: true, zones: [], low: ends.low, high: ends.high, whole: ends.whole?.ends)
     var ink = ink(.accent, item: nil)
     for part in parts {
       guard case .gauge = part, case .gauge(_, let drawn, _, let drawnInk, _) = resolve(part, item: nil) else { continue }
-      look = DrawGaugeLook(style: .ring, marker: true, zones: drawn.zones, scale: drawn.scale, low: ends.low, high: ends.high, whole: ends.whole, coloured: drawn.coloured)
+      look = DrawGaugeLook(style: .ring, marker: true, zones: drawn.zones, scale: drawn.scale, low: ends.low, high: ends.high, whole: ends.whole?.ends, coloured: drawn.coloured)
       ink = drawnInk
     }
     return WidgetCorner.Gauge(fraction: fraction, look: look, ink: ink, ends: GaugeFace.cornerEnds(look))

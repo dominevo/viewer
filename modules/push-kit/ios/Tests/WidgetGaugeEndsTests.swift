@@ -97,6 +97,7 @@ final class WidgetGaugeEndsTests: XCTestCase {
     guard case .ringRow(.gauge(_, let look, _, _, _), .text("Garden", _, _, _, _, _, _)?, .text("12.5°C", _, _, _, _, _, _), let range) = try draw("ring", max: celsius(20))
     else { return XCTFail("not an arc with its ends") }
     XCTAssertTrue(look.fills)
+    XCTAssertEqual(look.smallestEnds, GaugeFace.legibleBeside)
     XCTAssertEqual([look.low, look.high, range], ["5", "20", "5 – 20°C"])
     guard case .ringRow(_, _, _, "5 – —") = try draw("ring", max: .missing()) else { return XCTFail("the end there is stays, the other is a dash") }
     guard case .stack = try draw("ring", max: .missing(), min: .missing()) else { return XCTFail("no ends") }
@@ -139,47 +140,138 @@ final class WidgetGaugeEndsTests: XCTestCase {
     guard case .stack = try draw("\(number),\(unit)", family: "accessoryRectangular", size: .accessoryRectangular) else { return XCTFail("a wide face") }
   }
 
-  /// Ends that would be drawn too small to read are left out, both of them; the larger face still has them.
+  /// The common pairs are as large on every watch face as the figures of the other complications (planning#1664), and stand
+  /// clear of the value, of the arc and of the mask. Measured with the figures of the phone, wider than the watch's.
+  func testCommonEndsAreLargeOnEveryWatchFace() throws {
+    for (low, high) in [("7", "12"), ("18", "24"), ("-3", "8"), ("40", "80")] {
+      for side in [42.0, 44, 47, 50] {
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(GaugeFace.ringLabelPoints(low, high, side: side)), 10, "\(low) \(high) \(side)")
+      }
+    }
+    for (low, high) in [("7", "12"), ("18", "24"), ("-20", "40"), ("0", "100"), ("990", "1030")] {
+      let size = GaugeFace.ringLabel(low, high)
+      let half = ((GaugeFace.ems(low) + GaugeFace.ems(high)) * size + GaugeFace.ringGap(low, high)) / 2
+      let top = GaugeFace.labelCenter - 0.5 - size * 0.36
+      // The rounding of the arc's end, a disc as wide as its line.
+      let foot = (90 - (360 - GaugeFace.sweep) / 2) * Double.pi / 180, radius = 0.5 - GaugeFace.line / 2
+      let cap = (x: radius * cos(foot), y: radius * sin(foot))
+      XCTAssertGreaterThan(hypot(max(cap.x - half, 0), max(top - cap.y, 0)) - GaugeFace.line / 2, 0.01, "\(low) \(high) touches the arc")
+      XCTAssertGreaterThan(top, GaugeFace.number * 0.36 - GaugeFace.numberRise + 0.03, "\(low) \(high) touches the value")
+      XCTAssertGreaterThan(GaugeFace.number, size * 1.5, "the value dominates")
+    }
+  }
+
+  /// Ends that would be drawn too small to read are left out, both of them; the larger faces still have them.
   func testRingEndsBelowALegibleSizeAreLeftOut() {
     XCTAssertNil(GaugeFace.ringLabelPoints("980", "1040", side: 42))
-    XCTAssertNil(GaugeFace.ringLabelPoints("980", "1040", side: 50))
-    XCTAssertGreaterThanOrEqual(GaugeFace.ringLabelPoints("980", "1040", side: 76) ?? 0, 6)
-    XCTAssertGreaterThanOrEqual(GaugeFace.ringLabelPoints("-20", "40", side: 42) ?? 0, 6)
+    XCTAssertGreaterThanOrEqual(GaugeFace.ringLabelPoints("980", "1040", side: 47) ?? 0, 6)
+    XCTAssertGreaterThanOrEqual(GaugeFace.ringLabelPoints("980", "1040", side: 76) ?? 0, 10)
+    XCTAssertNil(GaugeFace.ringLabelPoints("-1040", "-1020", side: 50))
   }
 
   private func decimal(_ number: Double) -> WidgetValue {
     WidgetValue(value: .number(number), quantity: "temperature", display: WidgetValueDisplay(unit: "°C", precision: 1))
   }
 
-  /// Two ends with a decimal are too long for every watch face: they are written whole there, both of them, and as they are
-  /// where there is room. The arc keeps the exact range.
-  func testEndsWithADecimalAreStillWrittenOnTheWatch() throws {
+  /// Decimals make the ends small on every watch face: they are written whole there, both of them, although the exact ones
+  /// could be read, and as they are where there is room. The arc keeps the exact range.
+  func testEndsLoseTheirDecimalsWhenThatMakesThemLarger() throws {
     let (fraction, look) = try XCTUnwrap(gauge(design(tree: ring), ["main": decimal(9.5), "min": decimal(7.4), "max": decimal(15.8)]))
     XCTAssertEqual(fraction ?? -1, (9.5 - 7.4) / (15.8 - 7.4), accuracy: 0.0001)
     for side in [42.0, 44, 47, 50] {
-      XCTAssertNil(GaugeFace.ringLabelPoints("7.4", "15.8", side: side))
+      XCTAssertNotNil(GaugeFace.ringLabelPoints("7.4", "15.8", side: side))
       let ends = try XCTUnwrap(GaugeFace.ends(look, side: side), "\(side)")
       XCTAssertEqual([ends.low, ends.high], ["7", "16"])
-      XCTAssertGreaterThanOrEqual(ends.points, GaugeFace.legible)
+      XCTAssertGreaterThanOrEqual(ends.points, 10)
     }
     let roomy = try XCTUnwrap(GaugeFace.ends(look, side: 76))
     XCTAssertEqual([roomy.low, roomy.high], ["7.4", "15.8"])
   }
 
-  /// Rounding never writes "-0", never the same number twice, and nothing when the ends are whole already.
-  func testWholeEndsNeverSayWhatIsNotTrue() throws {
-    func whole(_ low: Double, _ high: Double?) throws -> DrawWholeEnds? {
-      let values = ["main": decimal(9.5), "min": decimal(low), "max": high.map(decimal) ?? .missing()]
-      return try XCTUnwrap(gauge(design(tree: ring), values)).1.whole
+  /// Decimals that cost less than a point stay: four figures are as small without them.
+  func testDecimalsStayWhenLosingThemBuysNothing() {
+    func written(_ low: String, _ high: String, whole: DrawWholeEnds, isClose: Bool = true, side: Double) -> [String] {
+      let look = DrawGaugeLook(style: .ring, marker: true, zones: [], low: low, high: high, whole: whole, isWholeClose: isClose)
+      return GaugeFace.ends(look, side: side).map { [$0.low, $0.high] } ?? []
     }
-    XCTAssertEqual(try whole(-0.4, 12.5), DrawWholeEnds(low: "0", high: "13"))
-    XCTAssertEqual(try whole(-12.5, -3.2), DrawWholeEnds(low: "-13", high: "-3"))
-    XCTAssertEqual(try whole(5, 15.8), DrawWholeEnds(low: "5", high: "16"))
-    XCTAssertEqual(try whole(12.6, nil), DrawWholeEnds(low: "13", high: ""))
-    XCTAssertNil(try whole(20.6, 21.4))
-    XCTAssertNil(try whole(5, 20))
-    let same = try XCTUnwrap(gauge(design(tree: ring), ["main": decimal(21), "min": decimal(20.6), "max": decimal(21.4)])).1
-    XCTAssertNil(GaugeFace.ends(same, side: 50))
+    XCTAssertEqual(written("980", "1040.5", whole: DrawWholeEnds(low: "980", high: "1041"), side: 50), ["980", "1041"])
+    XCTAssertEqual(written("5", "15.8", whole: DrawWholeEnds(low: "5", high: "16"), side: 50), ["5", "15.8"])
+    XCTAssertEqual(written("5", "15.8", whole: DrawWholeEnds(low: "5", high: "16"), side: 42), ["5", "16"])
+    // Ends that move by much of the range take the place only of exact ones that cannot be read.
+    XCTAssertEqual(written("5", "15.8", whole: DrawWholeEnds(low: "5", high: "16"), isClose: false, side: 42), ["5", "15.8"])
+    XCTAssertEqual(written("980", "1040.5", whole: DrawWholeEnds(low: "980", high: "1041"), isClose: false, side: 50), ["980", "1041"])
+  }
+
+  private func look(_ low: Double?, _ high: Double?, value: Double = 9.5, unit: String? = nil) throws -> DrawGaugeLook {
+    let values = ["main": decimal(value), "min": low.map(decimal) ?? .missing(), "max": high.map(decimal) ?? .missing()]
+    return try XCTUnwrap(gauge(design(unit: unit, tree: ring), values)).1
+  }
+
+  private func written(_ low: Double?, _ high: Double?, value: Double = 9.5, unit: String? = nil, side: Double = 50) throws -> [String] {
+    GaugeFace.ends(try look(low, high, value: value, unit: unit), side: side).map { [$0.low, $0.high] } ?? []
+  }
+
+  /// Rounding is to the nearest, never writes "-0", never the same number twice, and says nothing when the ends are whole already.
+  func testWholeEndsNeverSayWhatIsNotTrue() throws {
+    XCTAssertEqual(try look(-0.4, 12.5).whole, DrawWholeEnds(low: "0", high: "13"))
+    XCTAssertEqual(try look(-12.5, -3.2).whole, DrawWholeEnds(low: "-13", high: "-3"))
+    XCTAssertEqual(try look(5, 15.8).whole, DrawWholeEnds(low: "5", high: "16"))
+    XCTAssertEqual(try look(12.6, nil).whole, DrawWholeEnds(low: "13", high: ""))
+    XCTAssertNil(try look(20.6, 21.4).whole)
+    XCTAssertNil(try look(5, 20).whole)
+  }
+
+  /// The labels stand still while the range does: the ends alone decide them, wherever the value is.
+  func testTheValueNeverMovesTheEnds() throws {
+    for value in [7.4, 8.9, 12.3, 13.5] { XCTAssertEqual(try written(7.4, 12.3, value: value), ["7", "12"], "\(value)") }
+    for value in [7.4, 12.4] { XCTAssertEqual(try written(7.4, 12.4, value: value), ["7", "12"], "\(value)") }
+    for value in [20.7, 21.0, 21.2] { XCTAssertEqual(try written(20.6, 21.4, value: value), ["20.6", "21.4"], "\(value)") }
+    for value in [3.6, 4.2, 4.4] { XCTAssertEqual(try written(3.6, 4.4, value: value), ["3.6", "4.4"], "\(value)") }
+  }
+
+  /// Legible ends are rounded only when neither moves by more than a tenth of the range: over a narrow one it would lie.
+  func testEndsAreRoundedOnlyWhenTheyStayCloseToTheRange() throws {
+    XCTAssertEqual(GaugeFace.wholeShift, 0.1)
+    XCTAssertEqual(try written(7, 12), ["7", "12"])
+    XCTAssertEqual(try written(-12.5, 8.4), ["-13", "8"])
+    XCTAssertEqual(try written(-0.4, 12.5), ["0", "13"], "never -0")
+    XCTAssertEqual(try look(-0.4, 6).whole, DrawWholeEnds(low: "0", high: "6"))
+    XCTAssertEqual(try written(-0.4, 6), ["-0.4", "6"], "large enough as they are")
+    XCTAssertEqual(try written(3.4, 5.6), ["3.4", "5.6"], "0.4 of 2.2")
+    XCTAssertEqual(try written(17, 19.6), ["17", "19.6"], "one end is enough to refuse")
+    XCTAssertEqual(try written(2.4, 6.4), ["2", "6"], "exactly a tenth")
+    XCTAssertEqual(try written(2.4, 6.3), ["2.4", "6.3"], "just over it")
+    XCTAssertEqual(try written(990, 1030, side: 47), ["990", "1030"])
+    XCTAssertEqual(try written(990, 1030, side: 42), [])
+  }
+
+  /// With one end there is no range to measure the rounding against: the end there is stays exact while it can be read.
+  func testAnEndAloneStaysExact() throws {
+    XCTAssertFalse(try look(12.6, nil).isWholeClose)
+    XCTAssertEqual(try written(12.6, nil), ["12.6", ""])
+    XCTAssertEqual(try written(nil, 7.4), ["", "7.4"])
+    XCTAssertEqual(try written(nil, 140.4), ["", "140"], "the exact one could not be read")
+    XCTAssertEqual(try written(nil, nil), [])
+  }
+
+  /// The rounding and the range are those of the unit that is read.
+  func testConvertedEndsAreRoundedInTheUnitShown() throws {
+    XCTAssertEqual(try written(7.4, 15.8, unit: "°F"), ["45", "60"], "45.3 – 60.4")
+    XCTAssertEqual(try written(20.6, 21.4, value: 21, unit: "°F"), ["69.1", "70.5"], "0.5 of 1.4")
+  }
+
+  /// Beside its value an arc writes only ends that read as well as the text they replace.
+  func testAnArcBesideItsValueAsksForLargerEnds() throws {
+    let side = GaugeFace.ringBeside
+    func beside(_ low: Double, _ high: Double) throws -> [String] {
+      GaugeFace.ends(try look(low, high).filling(smallestEnds: GaugeFace.legibleBeside), side: side).map { [$0.low, $0.high] } ?? []
+    }
+    XCTAssertEqual(GaugeFace.legibleBeside, 8)
+    XCTAssertEqual(try written(980, 1040, side: side), ["980", "1040"], "a whole face of that size writes them")
+    XCTAssertEqual(try beside(980, 1040), [])
+    XCTAssertEqual(try beside(980.5, 1040.2), [])
+    XCTAssertEqual(try beside(7.4, 15.8), ["7", "16"])
+    XCTAssertEqual(try beside(5, 20), ["5", "20"])
   }
 
   // MARK: today's minimum and maximum
@@ -275,6 +367,17 @@ final class WidgetGaugeEndsTests: XCTestCase {
     XCTAssertGreaterThan(DrawInk.subtle.level, DrawInk.trackLevel)
     XCTAssertLessThan(DrawInk.role(.primary).levelUnderContent, DrawInk.muted.level)
     XCTAssertEqual((0..<3).map { DrawInk.zoneLevel($0, of: 3) }, [0.35, 0.625, 0.9])
+    // A watch at night shows about the cube of a level: what has to be seen there keeps a third of its light, and what is
+    // filled has at least twice as much as the empty part.
+    func atNight(_ level: Double) -> Double { level * level * level }
+    XCTAssertGreaterThan(atNight(DrawInk.faceTrackLevel), 0.33)
+    XCTAssertLessThan(atNight(DrawInk.faceTrackLevel), 0.5)
+    XCTAssertLessThan(atNight(DrawInk.trackLevel), 0.05)
+    let bands = (0..<3).map { DrawInk.faceZoneLevel($0, of: 3) }
+    XCTAssertGreaterThan(atNight(bands[0]), 0.2)
+    XCTAssertGreaterThan(atNight(bands[1]), 2 * atNight(bands[0]))
+    XCTAssertEqual(bands.last, 1)
+    XCTAssertEqual(DrawInk.faceZoneLevel(0, of: 1), 1)
     XCTAssertTrue(DrawInk.role(.info).isAccent(weight: .regular))
     XCTAssertTrue(DrawInk.foreground.isAccent(weight: .semibold))
     XCTAssertFalse(DrawInk.foreground.isAccent(weight: .regular))
