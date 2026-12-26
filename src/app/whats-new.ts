@@ -31,6 +31,28 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.232',
+    date: '2026-12-26',
+    notes: {
+      en: [
+        'Watch: alarm buttons in the notification, with the unlock check.',
+        "Watch: a notification's actions come first, in two columns.",
+        'Watch: a button that may open something asks first.',
+        'Watch: the review shows its question at once and lets you retry the picture.',
+        'Widgets: every style shows more, with readable minimum and maximum.',
+        'Widgets: a coloured ring with a marker, and a gauge for the corner of the Watch face.',
+      ],
+      it: [
+        "Watch: pulsanti dell'allarme nella notifica, con il controllo dello sblocco.",
+        'Watch: le azioni della notifica vengono prima, su due colonne.',
+        'Watch: un pulsante che può aprire qualcosa chiede conferma.',
+        'Watch: la revisione mostra subito la domanda e permette di riprovare la foto.',
+        'Widget: ogni stile mostra di più, con minimo e massimo leggibili.',
+        "Widget: anello colorato con indicatore e misuratore per l'angolo del quadrante.",
+      ],
+    },
+  },
+  {
     version: '0.1.231',
     date: '2026-12-26',
     notes: {
