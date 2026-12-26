@@ -1,8 +1,10 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import {
   UNLOCK_EVENTS,
   armHighlightSoundUnlock,
+  playHighlightTone,
   resetHighlightSoundForTest,
+  stopHighlightTones,
   type ToneContext,
 } from '../highlight-sound'
 
@@ -101,4 +103,19 @@ describe('highlight sound unlock (iOS resumes only from touchend / click)', () =
     armHighlightSoundUnlock(win.target)
     expect(win.count()).toBe(UNLOCK_EVENTS.length)
   })
+})
+
+it('a tone is cut short when its camera leaves the page, the note still due included', () => {
+  const { ctx } = fakeContext()
+  const stop = vi.fn()
+  const param = { value: 0, setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() }
+  const node = { connect: vi.fn(), start: vi.fn(), stop, frequency: param, gain: param }
+  resetHighlightSoundForTest(
+    Object.assign(ctx, { state: 'running', createOscillator: () => node, createGain: () => node }),
+  )
+  expect(playHighlightTone('beep', 'low')).toBe('played')
+  stop.mockClear()
+  stopHighlightTones()
+  expect(stop).toHaveBeenCalledWith()
+  resetHighlightSoundForTest(null)
 })

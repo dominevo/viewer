@@ -62,8 +62,12 @@ export interface HostBoxHandle {
   readonly fit: (w: number, h: number) => void
 }
 
-export function useHostBox(): HostBoxHandle {
-  const [state, setState] = useState<HostBoxState>(() => initialHostBox(windowBox()))
+/** `fitted`: a box the host gave with the camera, the same as a first `fit`. */
+export function useHostBox(fitted?: HostBox): HostBoxHandle {
+  const [state, setState] = useState<HostBoxState>(() => {
+    const own = initialHostBox(windowBox())
+    return fitted === undefined ? own : hostBoxOnFit(own, fitted)
+  })
 
   useEffect(() => {
     const onResize = (): void => setState((s) => hostBoxOnResize(s, windowBox()))

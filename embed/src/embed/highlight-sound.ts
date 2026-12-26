@@ -57,6 +57,8 @@ export interface ToneContext {
 
 let context: ToneContext | null = null
 let unlockArmed = false
+/** The notes still sounding, or due. */
+const sounding = new Set<OscillatorNode>()
 
 function ensureContext(): ToneContext | null {
   if (context) return context
@@ -125,6 +127,14 @@ export function playHighlightTone(tone: HighlightSoundTone, volume: HighlightSou
     gain.connect(ctx.destination)
     osc.start(t0)
     osc.stop(t0 + note.length + 0.02)
+    sounding.add(osc)
+    osc.onended = () => sounding.delete(osc)
   }
   return 'played'
+}
+
+/** Cut the tone short: its camera is no longer on the page. */
+export function stopHighlightTones(): void {
+  for (const osc of sounding) osc.stop()
+  sounding.clear()
 }
