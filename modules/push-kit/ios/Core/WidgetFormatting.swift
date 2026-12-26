@@ -174,11 +174,24 @@ public enum WidgetFormatter {
     return number(shown, precision: format.precision ?? value.display?.precision, trimmed: true, locale: locale)
   }
 
-  /// A gauge end rounded to a whole number (half away from zero), never "-0".
-  static func wholeEnd(_ base: Double, like value: WidgetValue, format: WidgetFormat, locale: Locale = .current) -> String {
-    let shown = unit(value, format: format).flatMap { WidgetUnits.convert(base, quantity: value.quantity, to: $0) } ?? base
-    let rounded = shown.rounded()
-    return number(rounded == 0 ? 0 : rounded, precision: 0, locale: locale)
+  /// The ends of a gauge as whole numbers, never "-0": the nearest ones (half away from zero), but never one that leaves out
+  /// a value inside the exact range. A value of 12.4 at a maximum of 12.4 is written under 13, not over 12. What is compared
+  /// is what is read, so with the decimals of the value.
+  static func wholeRange(low: Double?, high: Double?, like value: WidgetValue, format: WidgetFormat, locale: Locale = .current) -> DrawWholeEnds {
+    let unit = unit(value, format: format)
+    let scale = pow(10, Double(max(0, min(format.precision ?? value.display?.precision ?? 1, 6))))
+    func shown(_ base: Double) -> Double { unit.flatMap { WidgetUnits.convert(base, quantity: value.quantity, to: $0) } ?? base }
+    func read(_ base: Double) -> Double { (shown(base) * scale).rounded() / scale }
+    func whole(_ base: Double?, isHigh: Bool) -> String {
+      guard let base else { return "" }
+      let end = shown(base), nearest = end.rounded()
+      let contradicts = value.number.map(read).map { reading in
+        isHigh ? reading <= read(base) && reading > nearest : reading >= read(base) && reading < nearest
+      } ?? false
+      let rounded = contradicts ? end.rounded(isHigh ? .up : .down) : nearest
+      return number(rounded == 0 ? 0 : rounded, precision: 0, locale: locale)
+    }
+    return DrawWholeEnds(low: whole(low, isHigh: false), high: whole(high, isHigh: true))
   }
 
   /// A change of the value over a window, signed (`+0.8 °C`, `-1.5 °C`, `0 °C`): a difference converts by the unit's scale

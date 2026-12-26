@@ -50,23 +50,26 @@ struct CatalogIconView: View {
 /// The open gauge arc. `sweep` is the one angle the Swift host and the RN preview share (a spec compares them).
 struct GaugeArc: Shape {
   static let sweep: Double = 270
-  static let start: Double = 90 + (360 - sweep) / 2
+
+  /// Where an arc this wide starts: its gap is centred on the foot of the gauge.
+  static func start(of sweep: Double) -> Double { 90 + (360 - sweep) / 2 }
 
   /// 0...1 of the sweep.
   let fraction: Double
+  var sweep = GaugeArc.sweep
 
   func path(in rect: CGRect) -> Path {
     let radius = min(rect.width, rect.height) / 2
     var path = Path()
     path.addArc(
-      center: CGPoint(x: rect.midX, y: rect.midY), radius: radius, startAngle: .degrees(Self.start),
-      endAngle: .degrees(Self.start + Self.sweep * min(max(fraction, 0), 1)), clockwise: false)
+      center: CGPoint(x: rect.midX, y: rect.midY), radius: radius, startAngle: .degrees(Self.start(of: sweep)),
+      endAngle: .degrees(Self.start(of: sweep) + sweep * min(max(fraction, 0), 1)), clockwise: false)
     return path
   }
 
   /// Where the arc ends for a fraction: the centre of the marker dot.
-  static func end(of fraction: Double, in side: CGFloat) -> CGPoint {
-    let angle = (start + sweep * min(max(fraction, 0), 1)) * .pi / 180
+  static func end(of fraction: Double, in side: CGFloat, sweep: Double = GaugeArc.sweep) -> CGPoint {
+    let angle = (start(of: sweep) + sweep * min(max(fraction, 0), 1)) * .pi / 180
     let radius = side / 2
     return CGPoint(x: radius + radius * CGFloat(cos(angle)), y: radius + radius * CGFloat(sin(angle)))
   }
@@ -76,12 +79,13 @@ struct GaugeArc: Shape {
 struct GaugeStretch: Shape {
   let from: Double
   let to: Double
+  var sweep = GaugeArc.sweep
 
   func path(in rect: CGRect) -> Path {
     var path = Path()
     path.addArc(
       center: CGPoint(x: rect.midX, y: rect.midY), radius: min(rect.width, rect.height) / 2,
-      startAngle: .degrees(GaugeArc.start + GaugeArc.sweep * from), endAngle: .degrees(GaugeArc.start + GaugeArc.sweep * to), clockwise: false)
+      startAngle: .degrees(GaugeArc.start(of: sweep) + sweep * from), endAngle: .degrees(GaugeArc.start(of: sweep) + sweep * to), clockwise: false)
     return path
   }
 }
@@ -90,10 +94,11 @@ struct GaugeStretch: Shape {
 struct GaugeCap: Shape {
   let atStart: Bool
   let line: CGFloat
+  var sweep = GaugeArc.sweep
 
   func path(in rect: CGRect) -> Path {
-    let angle = GaugeArc.start + (atStart ? 0 : GaugeArc.sweep)
-    let end = GaugeArc.end(of: atStart ? 0 : 1, in: min(rect.width, rect.height))
+    let angle = GaugeArc.start(of: sweep) + (atStart ? 0 : sweep)
+    let end = GaugeArc.end(of: atStart ? 0 : 1, in: min(rect.width, rect.height), sweep: sweep)
     var path = Path()
     path.addArc(center: end, radius: line / 2, startAngle: .degrees(angle), endAngle: .degrees(angle + 180), clockwise: atStart)
     return path
@@ -322,6 +327,9 @@ struct WidgetDrawView: View {
   // MARK: Inks
 
   private var track: Color { oneHue ? .white.opacity(DrawInk.trackLevel) : palette.border.swiftUI }
+
+  /// The empty part of a ring that is a whole round face: small and often dimmed, it needs more than the track of a card.
+  private func faceTrack(_ look: DrawGaugeLook) -> Color { oneHue ? .white.opacity(look.faceTrackLevel) : palette.foregroundSubtle.swiftUI }
 
   /// The paint of a filled box. In one hue a full fill would hide what is drawn on it.
   private func fill(_ ink: DrawInk, underContent: Bool) -> Color {
@@ -630,13 +638,13 @@ struct WidgetDrawView: View {
 
   /// What the filled part of a gauge is painted with: the gauge's ink, or its colour scale. `gradient` lays the scale along the
   /// whole range (`gradient` is the track-long shading, so the fill ends in the colour of where the value sits); `value` is
-  /// one solid colour read at the fraction.
-  private func fillStyle(_ scale: DrawGaugeScale?, fraction: Double, ink: DrawInk, gradient: (Gradient) -> AnyShapeStyle) -> AnyShapeStyle {
+  /// one solid colour read at the fraction. `shadeFrom` is where that scale starts from in one hue.
+  private func fillStyle(_ scale: DrawGaugeScale?, fraction: Double, ink: DrawInk, shadeFrom: Double = 0.5, gradient: (Gradient) -> AnyShapeStyle) -> AnyShapeStyle {
     guard let scale else { return AnyShapeStyle(color(ink)) }
     // In one hue a colour scale says nothing: the shading is the same scale in opacity, the single colour is full.
     if oneHue {
       guard scale.mode == .gradient else { return AnyShapeStyle(Color.white) }
-      return gradient(Gradient(colors: [.white.opacity(0.5), .white]))
+      return gradient(Gradient(colors: [.white.opacity(shadeFrom), .white]))
     }
     switch scale.mode {
     case .value: return AnyShapeStyle(scale.color(at: fraction, in: palette).swiftUI)
@@ -675,6 +683,7 @@ struct WidgetDrawView: View {
       GeometryReader { proxy in
         let side = min(proxy.size.width, proxy.size.height)
         let line = side * CGFloat(GaugeFace.line)
+        let ends = look.style == .ring ? GaugeFace.ends(look, side: Double(side)) : nil
         ZStack {
           arcs(fraction: fraction, look: look, ink: ink, side: side, line: line)
           if let icon = look.icon {
@@ -682,13 +691,13 @@ struct WidgetDrawView: View {
               .offset(y: -side * CGFloat(GaugeFace.iconRise))
           }
           faceCenter(center, points: side * CGFloat(look.icon == nil ? GaugeFace.number : GaugeFace.iconNumber), width: max(side - line * 3, 0))
-            .offset(y: look.icon == nil ? 0 : side * CGFloat(GaugeFace.iconDrop))
-          if look.style == .ring, let ends = GaugeFace.ends(look, side: Double(side)) {
+            .offset(y: side * CGFloat(look.icon != nil ? GaugeFace.iconDrop : ends == nil ? 0 : -GaugeFace.numberRise))
+          if let ends {
             let low = ends.low, high = ends.high, points = CGFloat(ends.points)
             // An end with no answer keeps its place, so the other one stays under its own end of the arc.
             HStack(spacing: side * CGFloat(GaugeFace.ringGap(low, high))) {
-              faceLabel(low.isEmpty ? high : low, points: points, paint: endPaint(look, ink: ink, at: 0)).opacity(low.isEmpty ? 0 : 1)
-              faceLabel(high.isEmpty ? low : high, points: points, paint: endPaint(look, ink: ink, at: 1)).opacity(high.isEmpty ? 0 : 1)
+              faceLabel(low.isEmpty ? high : low, points: points, weight: .semibold, paint: endPaint(look, ink: ink, at: 0), isAccent: look.coloured).opacity(low.isEmpty ? 0 : 1)
+              faceLabel(high.isEmpty ? low : high, points: points, weight: .semibold, paint: endPaint(look, ink: ink, at: 1), isAccent: look.coloured).opacity(high.isEmpty ? 0 : 1)
             }
             .position(x: side / 2, y: side * CGFloat(GaugeFace.labelCenter))
           }
@@ -785,14 +794,14 @@ struct WidgetDrawView: View {
     }
   }
 
-  private func faceLabel(_ text: String, points: CGFloat, paint: Color? = nil) -> some View {
-    Text(text).font(.system(size: points, weight: .medium).monospacedDigit()).foregroundStyle(paint ?? color(.muted)).fixedSize()
-      .widgetAccentable(paint != nil)
+  private func faceLabel(_ text: String, points: CGFloat, weight: Font.Weight = .medium, paint: Color? = nil, isAccent: Bool? = nil) -> some View {
+    Text(text).font(.system(size: points, weight: weight).monospacedDigit()).foregroundStyle(paint ?? color(.muted)).fixedSize()
+      .widgetAccentable(isAccent ?? (paint != nil))
   }
 
-  /// The ends of a coloured arc are written in the colour the arc has there; every other label is muted.
-  private func endPaint(_ look: DrawGaugeLook, ink: DrawInk, at position: Double) -> Color? {
-    guard look.coloured else { return nil }
+  /// The ends of a coloured arc are written in the colour the arc has there, those of any other as bright as the value.
+  private func endPaint(_ look: DrawGaugeLook, ink: DrawInk, at position: Double) -> Color {
+    guard look.coloured else { return color(.foreground) }
     if !oneHue, let scale = look.scale, scale.mode == .gradient { return scale.color(at: position, in: palette).swiftUI }
     return color(ink)
   }
@@ -800,41 +809,68 @@ struct WidgetDrawView: View {
   /// What each band of a coloured arc is painted with: its zone, or the ink or scale of the gauge.
   private func bandPaints(_ look: DrawGaugeLook, fraction: Double?, ink: DrawInk) -> [AnyShapeStyle] {
     let count = look.zones.count
-    if count == 0 { return [fillStyle(look.scale, fraction: fraction ?? 0, ink: ink) { AnyShapeStyle(arcGradient($0)) }] }
+    let sweep = arcSweep(look)
+    if count == 0 {
+      return [fillStyle(look.scale, fraction: fraction ?? 0, ink: ink, shadeFrom: look.fills ? DrawInk.faceShadeLevel : 0.5) { AnyShapeStyle(arcGradient($0, sweep: sweep)) }]
+    }
     return look.zones.enumerated().map { index, zone in
-      AnyShapeStyle(oneHue ? Color.white.opacity(DrawInk.zoneLevel(index, of: count)) : zone.role.color(in: palette).swiftUI)
+      let level = look.fills ? DrawInk.faceZoneLevel(index, of: count) : DrawInk.zoneLevel(index, of: count)
+      return AnyShapeStyle(oneHue ? Color.white.opacity(level) : zone.role.color(in: palette).swiftUI)
     }
   }
 
-  private func arcGradient(_ gradient: Gradient) -> AngularGradient {
-    AngularGradient(gradient: gradient, center: .center, startAngle: .degrees(GaugeArc.start), endAngle: .degrees(GaugeArc.start + GaugeArc.sweep))
+  /// An arc that is a whole face is open wider at its foot, for the ends written there.
+  private func arcSweep(_ look: DrawGaugeLook) -> Double { look.fills ? GaugeFace.sweep : GaugeArc.sweep }
+
+  private func arcGradient(_ gradient: Gradient, sweep: Double) -> AngularGradient {
+    let start = GaugeArc.start(of: sweep)
+    return AngularGradient(gradient: gradient, center: .center, startAngle: .degrees(start), endAngle: .degrees(start + sweep))
   }
 
   /// An arc coloured all along, cut open around the marker that shows the value, so the marker is told from it in one hue too.
   private func colouredArc(fraction: Double?, look: DrawGaugeLook, ink: DrawInk, side: CGFloat, line: CGFloat) -> some View {
-    let radius = Double(side - line) / 2
-    let reach = Double(line) * (1 + GaugeFace.markerGap) / radius / (GaugeArc.sweep * .pi / 180)
-    let stretches = GaugeFace.stretches(look.arcBands(fraction: fraction), marker: fraction, reach: reach)
+    let sweep = arcSweep(look)
+    let stretches = GaugeFace.stretches(look.arcBands(fraction: fraction), marker: fraction, reach: markerReach(side: side, line: line, sweep: sweep))
     let paints = bandPaints(look, fraction: fraction, ink: ink)
     let accented = look.zones.isEmpty
     return ZStack {
-      ForEach(stretches.indices, id: \.self) { index in arcStretch(stretches[index], paint: paints[stretches[index].band], line: line) }
-      if let fraction { arcDot(at: fraction, paint: AnyShapeStyle(accented ? markerPaint(look, fraction: fraction, ink: ink) : color(.foreground)), line: line) }
+      ForEach(stretches.indices, id: \.self) { index in arcStretch(stretches[index], paint: paints[stretches[index].band], line: line, sweep: sweep) }
+      if let fraction {
+        arcDot(at: fraction, paint: AnyShapeStyle(accented ? markerPaint(look, fraction: fraction, ink: ink) : color(.foreground)), line: line, sweep: sweep)
+      }
     }
     .widgetAccentable(accented)
   }
 
-  /// One stretch: straight at its cuts, round where it is an extremity of the arc, like every other ring.
-  private func arcStretch(_ stretch: DrawArcStretch, paint: AnyShapeStyle, line: CGFloat) -> some View {
-    ZStack {
-      GaugeStretch(from: stretch.from, to: stretch.to).stroke(paint, style: StrokeStyle(lineWidth: line))
-      if stretch.from == 0 { GaugeCap(atStart: true, line: line).fill(paint) }
-      if stretch.to == 1 { GaugeCap(atStart: false, line: line).fill(paint) }
+  /// Half of the room a marker set apart takes, as a share of the sweep.
+  private func markerReach(side: CGFloat, line: CGFloat, sweep: Double) -> Double {
+    Double(line) * (1 + GaugeFace.markerGap) / (Double(side - line) / 2) / (sweep * .pi / 180)
+  }
+
+  /// An arc filled up to the value and cut open around its marker (`DrawGaugeLook.markedBands`): where the value is does not
+  /// rest on telling two levels of one hue apart.
+  private func markedArc(_ bands: [DrawGaugeZone], fraction: Double, fill: AnyShapeStyle, track: Color, side: CGFloat, line: CGFloat, sweep: Double) -> some View {
+    let stretches = GaugeFace.stretches(bands, marker: fraction, reach: markerReach(side: side, line: line, sweep: sweep))
+    return ZStack {
+      ForEach(stretches.indices, id: \.self) { index in
+        let filled = stretches[index].band == 0
+        arcStretch(stretches[index], paint: filled ? fill : AnyShapeStyle(track), line: line, sweep: sweep).widgetAccentable(filled)
+      }
+      arcDot(at: fraction, paint: AnyShapeStyle(color(.foreground)), line: line, sweep: sweep)
     }
   }
 
-  private func arcDot(at position: Double, paint: AnyShapeStyle, line: CGFloat) -> some View {
-    GaugeStretch(from: position, to: position + 0.0001).stroke(paint, style: StrokeStyle(lineWidth: line, lineCap: .round))
+  /// One stretch: straight at its cuts, round where it is an extremity of the arc, like every other ring.
+  private func arcStretch(_ stretch: DrawArcStretch, paint: AnyShapeStyle, line: CGFloat, sweep: Double) -> some View {
+    ZStack {
+      GaugeStretch(from: stretch.from, to: stretch.to, sweep: sweep).stroke(paint, style: StrokeStyle(lineWidth: line))
+      if stretch.from == 0 { GaugeCap(atStart: true, line: line, sweep: sweep).fill(paint) }
+      if stretch.to == 1 { GaugeCap(atStart: false, line: line, sweep: sweep).fill(paint) }
+    }
+  }
+
+  private func arcDot(at position: Double, paint: AnyShapeStyle, line: CGFloat, sweep: Double) -> some View {
+    GaugeStretch(from: position, to: position + 0.0001, sweep: sweep).stroke(paint, style: StrokeStyle(lineWidth: line, lineCap: .round))
   }
 
   /// The marker of a coloured arc looks like the arc where it stands.
@@ -848,25 +884,36 @@ struct WidgetDrawView: View {
     let round = StrokeStyle(lineWidth: line, lineCap: .round)
     let full = look.style == .full
     let coloured = !full && !look.arcBands(fraction: fraction).isEmpty
+    let track = look.fills ? faceTrack(look) : track
+    let sweep = arcSweep(look)
+    let marked = look.markedBands(fraction: fraction)
+    // In one hue the fill of a whole face is full: shaded or dimmed, it would be as dark as the empty part.
+    let isFull = look.fills && oneHue
+    let scale = isFull ? nil : look.scale
+    let ink = isFull && !coloured ? DrawInk.foreground : ink
     return ZStack {
       if coloured {
         colouredArc(fraction: fraction, look: look, ink: ink, side: side, line: line)
+      } else if let fraction, !marked.isEmpty {
+        markedArc(
+          marked, fraction: fraction, fill: fillStyle(scale, fraction: fraction, ink: ink) { AnyShapeStyle(arcGradient($0, sweep: sweep)) },
+          track: track, side: side, line: line, sweep: sweep)
       } else if full {
         GaugeRing(fraction: 1).stroke(track, style: StrokeStyle(lineWidth: line))
         if let fraction {
-          let paint = fillStyle(look.scale, fraction: fraction, ink: ink) {
+          let paint = fillStyle(scale, fraction: fraction, ink: ink) {
             AnyShapeStyle(AngularGradient(gradient: $0, center: .center, startAngle: .degrees(-90), endAngle: .degrees(270)))
           }
           GaugeRing(fraction: fraction).stroke(paint, style: round).widgetAccentable()
         }
       } else {
-        GaugeArc(fraction: 1).stroke(track, style: round)
+        GaugeArc(fraction: 1, sweep: sweep).stroke(track, style: round)
         if let fraction {
-          let paint = fillStyle(look.scale, fraction: fraction, ink: ink) { AnyShapeStyle(arcGradient($0)) }
-          GaugeArc(fraction: fraction).stroke(paint, style: round).widgetAccentable()
+          let paint = fillStyle(scale, fraction: fraction, ink: ink) { AnyShapeStyle(arcGradient($0, sweep: sweep)) }
+          GaugeArc(fraction: fraction, sweep: sweep).stroke(paint, style: round).widgetAccentable()
         }
       }
-      if look.marker, let fraction, !full, !coloured {
+      if look.marker, let fraction, !full, !coloured, marked.isEmpty {
         let end = GaugeArc.end(of: fraction, in: side - line)
         Circle().fill(color(.foreground)).frame(width: line * 1.1, height: line * 1.1).position(x: end.x, y: end.y)
       }

@@ -70,6 +70,28 @@ final class WidgetColouredArcTests: XCTestCase {
     XCTAssertFalse(look.coloured)
   }
 
+  /// A filled arc that is a whole face is cut open around its marker like a coloured one; a design with no marker, any other
+  /// ring and a full circle stay in one piece.
+  func testTheMarkerOfAFilledFaceIsSetApart() throws {
+    let (fraction, look) = try round("watch-ring", station)
+    XCTAssertEqual(look.markedBands(fraction: fraction).map { [$0.from, $0.to] }, [[0, 0.5], [0.5, 1]])
+    XCTAssertTrue(look.markedBands(fraction: nil).isEmpty, "no value, no marker")
+    XCTAssertEqual(look.faceTrackLevel, DrawInk.faceTrackLevel)
+    // With no marker only the level tells the filled part from the empty one.
+    for (style, marker) in [(WidgetGaugeStyle.ring, false), (.full, true), (.full, false)] {
+      XCTAssertLessThan(DrawGaugeLook(style: style, marker: marker, zones: [], fills: true).faceTrackLevel, DrawInk.faceTrackLevel)
+    }
+    func bands(_ style: WidgetGaugeStyle, marker: Bool, fills: Bool) -> [DrawGaugeZone] {
+      let look = DrawGaugeLook(style: style, marker: marker, zones: [], fills: fills)
+      return look.markedBands(fraction: 0.5)
+    }
+    XCTAssertEqual(bands(.ring, marker: true, fills: true).count, 2)
+    XCTAssertTrue(bands(.ring, marker: false, fills: true).isEmpty)
+    XCTAssertTrue(bands(.ring, marker: true, fills: false).isEmpty)
+    XCTAssertTrue(bands(.full, marker: true, fills: true).isEmpty)
+    XCTAssertTrue(try round("watch-ring-coloured", station).1.markedBands(fraction: 0.5).isEmpty)
+  }
+
   func testTheCornerIsColouredToo() throws {
     XCTAssertEqual(try interpreter("watch-ring-coloured", station).corner()?.gauge?.look.coloured, true)
     XCTAssertEqual(try interpreter("watch-ring", station).corner()?.gauge?.look.coloured, false)

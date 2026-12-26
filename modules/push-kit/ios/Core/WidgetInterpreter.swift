@@ -47,9 +47,22 @@ extension DrawInk {
   /// The empty part of a gauge.
   public static let trackLevel = 0.28
 
+  /// The empty part of a ring that is a whole round face. A watch at night shows about the cube of a level (read off a photo,
+  /// planning#1664): this one keeps a third of its light there, where `trackLevel` is black.
+  public static let faceTrackLevel = 0.72
+
+  /// Where the bands, or a colour scale, of the arc that is a whole round face start from in one hue; and the empty part of a
+  /// ring with no marker, where only the level tells it from the filled one.
+  public static let faceShadeLevel = 0.6
+
   /// The bands of a zones gauge, dimmest first.
   public static func zoneLevel(_ index: Int, of count: Int) -> Double {
     count > 1 ? 0.35 + 0.55 * Double(index) / Double(count - 1) : 1
+  }
+
+  /// The same bands on the arc that is a whole round face, which a watch at night must still show.
+  public static func faceZoneLevel(_ index: Int, of count: Int) -> Double {
+    count > 1 ? faceShadeLevel + (1 - faceShadeLevel) * Double(index) / Double(count - 1) : 1
   }
 
   /// Drawn in the face's own accent colour when it has one: what is filled or coloured, never a label or a track.
@@ -170,7 +183,7 @@ public struct DrawGaugeLook: Equatable, Sendable {
   /// The range ends as an open ring writes them at the foot of its gap; nil is no label.
   public let low: String?
   public let high: String?
-  /// The same ends without their decimals, for a face where they are too long to read (`GaugeFace.ends`). Nil when that says
+  /// The same ends without their decimals, for a face where those make them small (`GaugeFace.ends`). Nil when that says
   /// nothing new, or would write one number twice.
   public let whole: DrawWholeEnds?
   /// The ring is the whole of a round face: it takes the room it is given (`GaugeFace`) instead of its size token.
@@ -204,6 +217,16 @@ public struct DrawGaugeLook: Equatable, Sendable {
   public func arcBands(fraction: Double?) -> [DrawGaugeZone] {
     if !zones.isEmpty { return zones }
     return coloured && fraction != nil ? [DrawGaugeZone(from: 0, to: 1, role: .primary)] : []
+  }
+
+  /// The level of the empty part of a ring that is a whole face, in one hue: brighter where a marker shows the value.
+  public var faceTrackLevel: Double { marker && style == .ring ? DrawInk.faceTrackLevel : DrawInk.faceShadeLevel }
+
+  /// The filled and the empty part of an arc that is a whole face, which its marker sets apart (`GaugeFace.stretches`). Empty
+  /// for a design with no marker, for one with no value to mark, and for every other gauge: those are drawn in one piece.
+  public func markedBands(fraction: Double?) -> [DrawGaugeZone] {
+    guard fills, marker, style == .ring, let fraction, arcBands(fraction: fraction).isEmpty else { return [] }
+    return [DrawGaugeZone(from: 0, to: fraction, role: .primary), DrawGaugeZone(from: fraction, to: 1, role: .primary)]
   }
 
   func filling(icon: String? = nil) -> DrawGaugeLook {
@@ -248,14 +271,18 @@ public enum GaugeFace {
   public static let line = 0.09
   /// The number's size before it shrinks to fit: four figures and a sign still read at the smallest face.
   public static let number = 0.38
-  public static let label = 0.17
+  /// How far the number of an open ring stands above the middle, away from the ends under it.
+  public static let numberRise = 0.04
+  /// The swept angle of the open ring, in degrees: its gap is wider than another gauge's, for the ends written there.
+  public static let sweep = 235.0
+  public static let label = 0.24
   /// The room the two labels share between the ends of the arc.
-  public static let labels = 0.52
+  public static let labels = 0.69
   /// How far down the face the labels sit: between the ends of the arc, and wholly inside the circle that masks the face.
-  public static let labelCenter = 0.85
+  public static let labelCenter = 0.775
   /// The space between the two labels: at least `gap`, and up to `wideGap` when they are short.
-  public static let gap = 0.05
-  public static let wideGap = 0.16
+  public static let gap = 0.06
+  public static let wideGap = 0.2
   /// The value of the three rows, which has the middle of the face to itself.
   public static let rowNumber = 0.44
   public static let rowLabel = 0.19
@@ -286,6 +313,10 @@ public enum GaugeFace {
   public static let cornerEnd = 2.7
   /// The smallest label, in points, that can be read on a face; smaller ends are left out.
   public static let legible = 6.0
+  /// Ends this large, in points, keep their decimals.
+  public static let comfortable = 10.0
+  /// How much larger, in points, whole ends must be drawn to take the place of exact ones.
+  public static let wholeGain = 1.0
 
   /// The bands of a wholly coloured arc with the room of its marker left out: `reach` is half of that room, as a share of the
   /// sweep. A value at an end keeps its marker on the arc, which then starts past it.
@@ -320,13 +351,17 @@ public enum GaugeFace {
     return points >= legible ? points : nil
   }
 
-  /// The ends a face `side` wide writes: as they are, else without their decimals, else none. Always decided for the pair.
+  /// The ends a face `side` wide writes: without their decimals when that makes small ones clearly larger, else as they are,
+  /// none when neither can be read. Always decided for the pair.
   public static func ends(_ look: DrawGaugeLook, side: Double) -> DrawFaceEnds? {
     func written(_ low: String, _ high: String) -> DrawFaceEnds? {
       guard !(low.isEmpty && high.isEmpty) else { return nil }
       return ringLabelPoints(low, high, side: side).map { DrawFaceEnds(low: low, high: high, points: $0) }
     }
-    return written(look.low ?? "", look.high ?? "") ?? look.whole.flatMap { written($0.low, $0.high) }
+    let exact = written(look.low ?? "", look.high ?? "")
+    guard let whole = look.whole.flatMap({ written($0.low, $0.high) }) else { return exact }
+    guard let exact else { return whole }
+    return exact.points < comfortable && whole.points >= exact.points + wholeGain ? whole : exact
   }
 
   /// The ends at the two extremities of the corner's gauge, by the same rule: as they are, whole, or none.
@@ -658,13 +693,11 @@ public struct WidgetInterpreter {
     }
   }
 
-  /// The ends rounded to whole numbers for a face too small for their decimals; the arc itself keeps the exact ones. Nil when
-  /// they have none, or when both would be the same number: that is no range.
+  /// The ends rounded to whole numbers for a face where their decimals make them small (`WidgetFormatter.wholeRange`); the arc
+  /// itself keeps the exact ones. Nil when they have none, or when both would be the same number: that is no range.
   private func wholeEnds(_ source: WidgetSource, _ value: WidgetValue, low: String?, high: String?) -> DrawWholeEnds? {
-    func whole(_ end: WidgetRangeEnd?) -> String {
-      WidgetGauge.end(end, source: source, values: data.values).map { WidgetFormatter.wholeEnd($0, like: value, format: source.format, locale: locale) } ?? ""
-    }
-    let ends = DrawWholeEnds(low: whole(source.range?.min), high: whole(source.range?.max))
+    func exact(_ end: WidgetRangeEnd?) -> Double? { WidgetGauge.end(end, source: source, values: data.values) }
+    let ends = WidgetFormatter.wholeRange(low: exact(source.range?.min), high: exact(source.range?.max), like: value, format: source.format, locale: locale)
     guard ends.low != ends.high, ends.low != low ?? "" || ends.high != high ?? "" else { return nil }
     return ends
   }

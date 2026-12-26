@@ -9,8 +9,8 @@ import { CatalogIcon } from '../../components/CatalogIcon.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { TYPOGRAPHY, type ColorTokens } from '../../theme/tokens.js'
 import { NO_READING, previewText, type PreviewContent } from './preview-content.js'
-import { GAUGE_FACE, ICON_SIZE, LEGIBLE_POINTS, RING_BESIDE, SPACE_SIZE, TEXT_SIZE, ems, faceEnds, fittedPoints, ringGapShare, rowLabelShare, trendLabelShare, type PreviewSize } from './preview-metrics.js'
-import { arcColors, bandsOf, childrenOf, sizeOf, str, type NodeProps, type Paint } from './preview-paint.js'
+import { FACE_SWEEP, GAUGE_FACE, ICON_SIZE, LEGIBLE_POINTS, RING_BESIDE, SPACE_SIZE, TEXT_SIZE, ems, faceEnds, fittedPoints, ringGapShare, rowLabelShare, trendLabelShare, type PreviewSize } from './preview-metrics.js'
+import { arcColors, bandsOf, childrenOf, facePaint, markedBands, sizeOf, str, type NodeProps, type Paint } from './preview-paint.js'
 import { FULL_SWEEP, PreviewRing, PreviewSpark } from './preview-shapes.js'
 import { hasBindEnding, roundFootOf, trendText, unitsOfTrees, type TreeNode } from './widget-variant-trees.js'
 
@@ -111,24 +111,25 @@ export function FaceValue({ node, content, paint, room }: NodeProps): React.JSX.
 }
 
 /** The ring that is the whole of a round face, with the range ends at the foot of the open arc (`GaugeFace`). */
-export function RingFace({ node, content, paint, room }: NodeProps): React.JSX.Element {
+export function RingFace({ node, content, paint: inks, room }: NodeProps): React.JSX.Element {
   const side = Math.min(room.width, room.height)
   const stroke = side * GAUGE_FACE.line
   const full = node.style === 'full'
   const ends = full ? null : faceEnds(content, side)
   const { colors } = useTheme()
+  const paint = facePaint(inks, !full && node.marker === true)
   const own = arcColors(content, paint, colors)
   const icon = full && content.iconPicked
   // A full ring has no row for a unit: "%" stands with the number it fills.
   const percent = full && unitsOfTrees(content.trees).value && content.values.get('main')?.unit?.startsWith('%') === true ? '%' : ''
   return (
-    <PreviewRing size={side} stroke={stroke} fraction={content.fraction} track={paint.track} fill={paint.accent} {...ringLook(node, content, paint, colors)}>
+    <PreviewRing size={side} stroke={stroke} fraction={content.fraction} track={paint.track} fill={paint.accent} {...faceLook(node, content, paint, colors)}>
       {icon ? <View style={[styles.faceRow, { top: side * (0.5 - GAUGE_FACE.iconRise - GAUGE_FACE.icon / 2) }]} testID="widget-preview-ring-icon"><CatalogIcon iconKey={content.iconKey} size={side * GAUGE_FACE.icon} color={paint.accent} /></View> : null}
-      <FaceNumber text={`${previewText(content, 'main.number')}${percent}`} points={side * (icon ? GAUGE_FACE.iconNumber : GAUGE_FACE.number)} width={side - stroke * 3} color={paint.text} lift={icon ? -side * GAUGE_FACE.iconDrop : 0} />
+      <FaceNumber text={`${previewText(content, 'main.number')}${percent}`} points={side * (icon ? GAUGE_FACE.iconNumber : GAUGE_FACE.number)} width={side - stroke * 3} color={paint.text} lift={side * (icon ? -GAUGE_FACE.iconDrop : ends === null ? 0 : GAUGE_FACE.numberRise)} />
       {ends === null ? null : (
         <View style={[styles.faceLabels, { gap: side * ringGapShare(ends.low, ends.high), top: side * GAUGE_FACE.labelCenter - ends.points * 0.6, height: ends.points * 1.2 }]} testID="widget-preview-ends">
-          <FaceLabel text={ends.low} place={ends.high} color={own?.low ?? paint.muted} fontSize={ends.points} />
-          <FaceLabel text={ends.high} place={ends.low} color={own?.high ?? paint.muted} fontSize={ends.points} />
+          <FaceLabel text={ends.low} place={ends.high} color={own?.low ?? paint.text} fontSize={ends.points} />
+          <FaceLabel text={ends.high} place={ends.low} color={own?.high ?? paint.text} fontSize={ends.points} />
         </View>
       )}
     </PreviewRing>
@@ -201,6 +202,14 @@ export function ringLook(node: TreeNode, content: PreviewContent, paint: Paint, 
     ...(node.style === 'full' ? { sweep: FULL_SWEEP } : {}),
     ...(node.marker === true && node.style !== 'full' ? { marker: paint.text } : {}),
   }
+}
+
+/** The ring that is a whole round face: a wider gap at its foot for the ends, and the marker of a filled arc set apart on it. */
+function faceLook(node: TreeNode, content: PreviewContent, paint: Paint, colors: ColorTokens): RingLook {
+  const look = ringLook(node, content, paint, colors)
+  if (node.style === 'full') return look
+  const marked = look.bands === undefined && look.marker !== undefined ? markedBands(content, paint, colors) : []
+  return { ...look, sweep: FACE_SWEEP, ...(marked.length > 0 ? { bands: marked } : {}) }
 }
 
 /** An open arc beside its name and value, as the whole of a rectangular face (`WidgetDraw.ringRow`). */

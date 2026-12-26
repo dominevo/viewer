@@ -17,7 +17,6 @@ export const FULL_SWEEP = 360
 
 /** The gradient is drawn as this many short arcs, each in the scale's colour at its middle. */
 const GRADIENT_SEGMENTS = 24
-const ARC_START = 90 + (360 - ARC_SWEEP) / 2
 
 /** Where the arc stands `fraction` of the way round. */
 function arcEnd(size: number, stroke: number, fraction: number, sweepDeg: number): { readonly x: number; readonly y: number } {
@@ -61,7 +60,7 @@ interface GaugeProps {
   readonly sweep?: number
   /** The colour of the dot at the end of the arc; none without one. */
   readonly marker?: string
-  /** The arc coloured all along, cut open around the marker; none for one filled up to the value. */
+  /** The arc in bands, cut open around the marker; none for one filled up to the value under its marker. */
   readonly bands?: readonly Band[]
   readonly children?: React.ReactNode
 }
@@ -101,18 +100,19 @@ function ScaledFill({ size, stroke, sweep, fraction, scale }: Omit<GaugeFillProp
 }
 
 /** An arc coloured all along (`WidgetDrawView.colouredArc`): its bands, round at the two extremities, and the marker set apart. */
-function ColouredArc({ size, stroke, fraction, bands, marker }: Pick<GaugeProps, 'size' | 'stroke' | 'fraction' | 'marker'> & { readonly bands: readonly Band[] }): React.JSX.Element {
-  const reach = (stroke * (1 + MARKER_GAP)) / ((size - stroke) / 2) / ((ARC_SWEEP * Math.PI) / 180)
-  const at = fraction === null ? null : arcEnd(size, stroke, fraction, ARC_SWEEP)
+function ColouredArc({ size, stroke, fraction, sweep, bands, marker }: Pick<GaugeProps, 'size' | 'stroke' | 'fraction' | 'marker'> & { readonly sweep: number; readonly bands: readonly Band[] }): React.JSX.Element {
+  const reach = (stroke * (1 + MARKER_GAP)) / ((size - stroke) / 2) / ((sweep * Math.PI) / 180)
+  const start = 90 + (360 - sweep) / 2
+  const at = fraction === null ? null : arcEnd(size, stroke, fraction, sweep)
   return (
     <>
       {arcStretches(bands, fraction, reach).map(({ band, from, to }) => {
         const color = bands[band]?.color ?? ''
         return (
           <React.Fragment key={`${String(band)}-${String(from)}`}>
-            <Path d={arcPath(size, stroke, to, from)} stroke={color} strokeWidth={stroke} strokeLinecap="butt" fill="none" />
-            {from === 0 ? <Path d={capPath(arcEnd(size, stroke, 0, ARC_SWEEP), ARC_START, stroke, 'start')} fill={color} /> : null}
-            {to === 1 ? <Path d={capPath(arcEnd(size, stroke, 1, ARC_SWEEP), ARC_START + ARC_SWEEP, stroke, 'end')} fill={color} /> : null}
+            <Path d={arcPath(size, stroke, to, from, sweep)} stroke={color} strokeWidth={stroke} strokeLinecap="butt" fill="none" />
+            {from === 0 ? <Path d={capPath(arcEnd(size, stroke, 0, sweep), start, stroke, 'start')} fill={color} /> : null}
+            {to === 1 ? <Path d={capPath(arcEnd(size, stroke, 1, sweep), start + sweep, stroke, 'end')} fill={color} /> : null}
           </React.Fragment>
         )
       })}
@@ -124,7 +124,7 @@ function ColouredArc({ size, stroke, fraction, bands, marker }: Pick<GaugeProps,
 export function PreviewRing({ size, stroke, fraction, track, fill, scale, sweep = ARC_SWEEP, marker, bands = [], children }: GaugeProps): React.JSX.Element {
   return (
     <View style={[styles.ring, { width: size, height: size }]}>
-      {bands.length > 0 ? <Svg width={size} height={size} style={StyleSheet.absoluteFill} testID="widget-preview-coloured-arc"><ColouredArc size={size} stroke={stroke} fraction={fraction} bands={bands} {...(marker !== undefined ? { marker } : {})} /></Svg> : null}
+      {bands.length > 0 ? <Svg width={size} height={size} style={StyleSheet.absoluteFill} testID="widget-preview-coloured-arc"><ColouredArc size={size} stroke={stroke} fraction={fraction} sweep={sweep} bands={bands} {...(marker !== undefined ? { marker } : {})} /></Svg> : null}
       {bands.length > 0 ? null : <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
         <Path d={arcPath(size, stroke, 1, 0, sweep)} stroke={track} strokeWidth={stroke} strokeLinecap="round" fill="none" />
         {fraction === null ? null : scale === undefined ? (

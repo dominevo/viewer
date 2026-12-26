@@ -124,14 +124,27 @@ function endText(end: number | null, digits: number): string | null {
   return end === null ? null : String(Number(end.toFixed(digits)))
 }
 
-/** `WidgetFormatter.wholeEnd`: half away from zero, never "-0". */
+/** A whole end as text, never "-0". */
 function wholeText(end: number | null): string {
-  return end === null ? '' : String(Math.sign(end) * Math.round(Math.abs(end)) || 0)
+  return end === null ? '' : String(end || 0)
+}
+
+/** `WidgetFormatter.wholeRange`: the nearest whole numbers, but never one that leaves out a value inside the exact range. */
+function wholeRange(low: number | null, high: number | null, value: number | null, digits: number): { readonly low: number | null; readonly high: number | null } {
+  const shown = (number: number): number => Number(number.toFixed(digits))
+  const nearest = (end: number): number => Math.sign(end) * Math.round(Math.abs(end))
+  const holds = (end: number | null, side: 1 | -1): number | null => {
+    if (end === null) return null
+    const contradicts = value !== null && side * shown(value) <= side * shown(end) && side * shown(value) > side * nearest(end)
+    return contradicts ? side * Math.ceil(side * end) : nearest(end)
+  }
+  return { low: holds(low, -1), high: holds(high, 1) }
 }
 
 /** The interpreter's `wholeEnds`: decided for the pair. */
-function wholeEnds(low: number | null, high: number | null, digits: number): WholeEnds | null {
-  const whole = { low: wholeText(low), high: wholeText(high) }
+function wholeEnds(low: number | null, high: number | null, value: number | null, digits: number): WholeEnds | null {
+  const range = wholeRange(low, high, value, digits)
+  const whole = { low: wholeText(range.low), high: wholeText(range.high) }
   const same = whole.low === (endText(low, digits) ?? '') && whole.high === (endText(high, digits) ?? '')
   return same || whole.low === whole.high ? null : whole
 }
@@ -171,7 +184,7 @@ export function buildPreviewContent(
     values,
     low: endText(low, digits),
     high: endText(high, digits),
-    whole: wholeEnds(low, high, digits),
+    whole: wholeEnds(low, high, first.value, digits),
     fraction: isGauge ? fractionOf(first.value, low, high) : null,
     thresholds,
     coloured: coloursWholeRing(draft),
