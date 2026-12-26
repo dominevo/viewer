@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.229',
+    date: '2026-12-26',
+    notes: {
+      en: [
+        'Devices: everyone can open the charts of the devices they can see.',
+        'Devices: the page shows a device’s faults and since when it is offline.',
+        'Devices: a chart that holds only the recent part says so.',
+      ],
+      it: [
+        'Dispositivi: tutti possono aprire i grafici dei dispositivi che vedono.',
+        'Dispositivi: la pagina mostra i guasti e da quando un dispositivo è offline.',
+        'Dispositivi: un grafico che contiene solo la parte recente lo dice.',
+      ],
+    },
+  },
+  {
     version: '0.1.228',
     date: '2026-12-26',
     notes: {
