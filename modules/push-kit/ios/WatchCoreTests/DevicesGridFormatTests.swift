@@ -30,7 +30,7 @@ final class DevicesGridFormatTests: XCTestCase {
     nodes(draw).compactMap { node in
       switch node {
       case .icon(let key, _, _): return "icon \(key)"
-      case .text(let text, _, _, _, _, _): return "text \(text)"
+      case .text(let text, _, _, _, _, _, _): return "text \(text)"
       default: return nil
       }
     }
@@ -183,7 +183,7 @@ final class DevicesGridFormatTests: XCTestCase {
               XCTAssertGreaterThan(plan.grid.unit - top - bottom - LevelRowCell.tileSide - button, 2, place)
               // The name keeps its two lines, but in the 375 pt phone's medium row, which never had them.
               let names = nodes(row).compactMap { node -> Int? in
-                if case .text(device.name, _, _, _, let lines, _) = node { return lines } else { return nil }
+                if case .text(device.name, _, _, _, let lines, _, _) = node { return lines } else { return nil }
               }
               XCTAssertEqual(names, [index == 0 && size == .medium ? 1 : 2], place)
             }
@@ -223,7 +223,7 @@ final class DevicesGridFormatTests: XCTestCase {
             XCTAssertEqual(top, bottom, accuracy: 1, place)
             XCTAssertGreaterThanOrEqual(top, plan.grid.unit > 60 ? 5 : 4, place)
             let names = nodes(row).compactMap { node -> Int? in
-              if case .text(device.name, _, _, _, let lines, _) = node { return lines } else { return nil }
+              if case .text(device.name, _, _, _, let lines, _, _) = node { return lines } else { return nil }
             }
             XCTAssertEqual(names, [LevelRowCell.nameLines(height: plan.grid.unit, LevelMetrics(tight: plan.grid.unit < LevelCell.row.tightBelow))], place)
           }

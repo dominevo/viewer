@@ -388,15 +388,15 @@ struct WidgetDrawView: View {
         AnyView(LazyVGrid(columns: columns, spacing: spacing) { ForEach(inner.indices, id: \.self) { inner[$0] } }), box)
     case .spacer: return AnyView(Spacer(minLength: 0))
     case .slot(let slot, let child): return placed(node(child), in: slot)
-    case .text(let value, let size, let weight, let ink, let lines, true) where inCell:
-      return AnyView(unbroken(value, points: WidgetScale.text(size), weight: weight, ink: ink, lines: lines, whole: lines == 1))
-    case .text(let value, let size, let weight, let ink, let lines, _) where inWrappedRow:
-      return AnyView(unbroken(value, points: WidgetScale.text(size), weight: weight, ink: ink, lines: lines, whole: false))
-    case .text(let value, let size, let weight, let ink, let lines, let shrink):
+    case .text(let value, let size, let weight, let ink, let lines, true, let said) where inCell:
+      return AnyView(unbroken(value, points: WidgetScale.text(size), weight: weight, ink: ink, lines: lines, whole: lines == 1).said(said))
+    case .text(let value, let size, let weight, let ink, let lines, _, let said) where inWrappedRow:
+      return AnyView(unbroken(value, points: WidgetScale.text(size), weight: weight, ink: ink, lines: lines, whole: false).said(said))
+    case .text(let value, let size, let weight, let ink, let lines, let shrink, let said):
       return AnyView(
         Text(value).font(.system(size: WidgetScale.text(size), weight: WidgetScale.weight(weight)))
           .foregroundStyle(color(ink)).lineLimit(leastLines.map { max(lines, $0) }).minimumScaleFactor(shrink ? 0.5 : 1)
-          .widgetAccentable(ink.isAccent(weight: weight)))
+          .widgetAccentable(ink.isAccent(weight: weight)).said(said))
     case .timer(let date, _, let size, let weight, let ink):
       return AnyView(
         Text(date, style: .timer).font(.system(size: WidgetScale.text(size), weight: WidgetScale.weight(weight)).monospacedDigit())
@@ -754,7 +754,8 @@ struct WidgetDrawView: View {
     let drop = side * CGFloat(GaugeFace.unitDrop)
     switch foot {
     case .nothing: EmptyView()
-    case .unit(let unit): faceLabel(unit, points: side * CGFloat(GaugeFace.rowLabels(unit, ""))).offset(y: drop)
+    // The number above has said it.
+    case .unit(let unit): faceLabel(unit, points: side * CGFloat(GaugeFace.rowLabels(unit, ""))).offset(y: drop).accessibilityHidden(true)
     case .trend(let icon, let change, let ink, let words):
       // A change too long to be read leaves its place to the arrow.
       let asked = side * CGFloat(GaugeFace.trendLabel(change))
@@ -775,10 +776,10 @@ struct WidgetDrawView: View {
   }
 
   @ViewBuilder private func faceCenter(_ center: WidgetDraw?, points: CGFloat, width: CGFloat) -> some View {
-    if case .text(let value, _, _, let ink, _, _)? = center {
+    if case .text(let value, _, _, let ink, _, _, let said)? = center {
       Text(value).font(.system(size: CGFloat(GaugeFace.fitted(value, points: Double(points), width: Double(width))), weight: .semibold).monospacedDigit())
         .foregroundStyle(color(ink)).lineLimit(1).minimumScaleFactor(0.4)
-        .frame(width: width)
+        .frame(width: width).said(said)
     } else if let center {
       node(center).frame(width: width)
     }

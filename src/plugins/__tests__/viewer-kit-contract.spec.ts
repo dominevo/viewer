@@ -593,10 +593,10 @@ describe('host API 27 (planning#1520)', () => {
     expect(members).toEqual(['availability', 'revision', 'requestConsent', 'generate', 'structured', 'stream', 'translate', 'chat', 'openSettings'])
   })
 
-  it('the doc says how to detect it, names every member, and says what openSettings does while the page is hidden', () => {
+  it('the doc says how to detect it, names every member, and says from which app openSettings opens the page', () => {
     expect(doc).toContain("typeof kit.useKitAi === 'function'")
     for (const name of ['availability', 'revision', 'requestConsent', 'generate', 'structured', 'stream', 'translate', 'openSettings']) expect(doc, name).toContain(name)
-    for (const word of ['consent-needed', 'not-supported', 'busy', 'cancelled', 'only from a tap', 'opens nothing']) expect(doc, word).toContain(word)
+    for (const word of ['consent-needed', 'not-supported', 'busy', 'cancelled', 'only from a tap', 'offered on every platform from app 0.1.234 on', 'the call opened nothing']) expect(doc, word).toContain(word)
     for (const word of ['chat(input: AiChatInput)', 'images-not-supported', 'droppedTurns', "typeof ai.chat === 'function'", 'The hub answers a chat in pieces', 'a yes to text never covers a photo']) expect(doc, word).toContain(word)
   })
 

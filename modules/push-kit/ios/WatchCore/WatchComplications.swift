@@ -41,7 +41,7 @@ public enum WatchComplicationTap: String, Codable, Equatable, CaseIterable {
   case openApp
 }
 
-/// The URL a complication opens the watch app with: the home, or one device's row. Opening a row runs nothing.
+/// The URL a complication opens the watch app with: the home, or one device's page. Opening a page runs nothing.
 public enum WatchDeepLink {
   public static let scheme = "dominevo-watch"
 
@@ -50,8 +50,6 @@ public enum WatchDeepLink {
     case device(Int)
     /// A walkie target's talk page (planning#1305). Opening it never starts a talk.
     case talk(WalkieTarget)
-    /// A notification's long look asked the app to open it (planning#1467). Never comes from a URL.
-    case notification(WatchNotificationLink)
   }
 
   /// A group id travels as one path segment: everything but the unreserved characters is percent-encoded.
@@ -61,7 +59,6 @@ public enum WatchDeepLink {
     switch target {
     case .home: return URL(string: "\(scheme)://home")!
     case .device(let id): return URL(string: "\(scheme)://device/\(max(id, 0))")!
-    case .notification: return URL(string: "\(scheme)://home")!
     case .talk(.device(let id)): return URL(string: "\(scheme)://talk/device/\(max(id, 0))")!
     case .talk(.group(let id)):
       let encoded = id.addingPercentEncoding(withAllowedCharacters: segment) ?? ""
@@ -92,34 +89,59 @@ public enum WatchDeepLink {
     }
   }
 
-  /// What the app does with a target given what it has read so far. The row opens once the tile is there; while the
-  /// first read is still going the link waits; a device the hub did not answer, or any failed read, lands on the home.
+  /// What the app does with a target given what it has read so far (planning#1654). Nothing is ever run, and a device
+  /// that cannot be shown is never the bare home: some page says why.
   public enum Resolution: Equatable {
-    case pending
-    case open(Int)
+    /// Not answerable yet, or not at all: the waiting page of this device spins or says why (`WatchLinkPath.waitState`).
+    case wait(Int)
+    case open(WatchRoute)
     case talk(WalkieTarget)
-    case notification(WatchNotificationOpen.Opening)
     case home
   }
 
-  /// How long a link whose device the pool has no answer for yet keeps waiting once the home is loaded: a favourite
-  /// just added has its tile on the way (a top-up), and a device nobody lists must still land on the home.
-  public static let loadedGrace: Double = 5
-
-  /// `waited` is how long the link has been waiting, in seconds.
-  public static func resolve(_ target: Target, pool: WatchTilePool, load: WatchHomeLoad, waited: Double = 0) -> Resolution {
-    // A notification names its own hub and device: nothing of the home's pool is needed.
-    if case .notification(let link) = target { return .notification(WatchNotificationOpen.opening(link)) }
-    // A talk page needs no tile: the page itself reads the target list.
-    if case .talk(let talk) = target { return .talk(talk) }
-    guard case .device(let id) = target else { return .home }
-    if pool.tile(id) != nil { return .open(id) }
-    if pool.isKnown(id) { return .home }
-    switch load {
-    case .loading: return .pending
-    case .loaded: return waited < loadedGrace ? .pending : .home
-    case .unauthorized, .notPaired, .unreachable: return .home
+  /// `containers` is what the hub listed, nil until it did. A listed container opens its own page, any other id the
+  /// device's page, which reads the device itself: a device that is gone, or that this watch may not see, is said there.
+  public static func resolve(_ target: Target, containers: [WatchContainer]?, load: WatchHomeLoad) -> Resolution {
+    switch target {
+    case .home: return .home
+    // The talk page reads the target list itself.
+    case .talk(let talk): return .talk(talk)
+    case .device(let id):
+      switch load {
+      case .unauthorized, .notPaired: return .wait(id)
+      case .loading, .unreachable:
+        // Whether the id is a container is only known from the hub's list.
+        guard let containers else { return .wait(id) }
+        return .open(WatchRoute.opening(id, containers: containers))
+      case .loaded: return .open(WatchRoute.opening(id, containers: containers ?? []))
+      }
     }
+  }
+}
+
+/// The navigation path a resolved link leaves (planning#1654), apart from the views.
+public enum WatchLinkPath {
+  /// `linked` is the page the last link opened, so a link to the home closes that page and never one the person opened.
+  /// A device's page is put straight on the home: Back returns there, wherever the person was before the tap.
+  public static func landing(_ resolution: WatchDeepLink.Resolution, path: [WatchRoute], linked: WatchRoute? = nil) -> [WatchRoute] {
+    switch resolution {
+    case .wait(let id): return [.linkWait(id)]
+    case .open(let route): return [route]
+    case .talk(let target):
+      if path.last == .talk(target) { return path }
+      // The link of a waiting page was replaced by this one, so nothing would ever end its wait.
+      if case .linkWait? = path.last { return Array(path.dropLast()) + [.talk(target)] }
+      return path + [.talk(target)]
+    case .home: return linked != nil && path.last == linked ? Array(path.dropLast()) : path
+    }
+  }
+
+  /// The waiting page is still up. A person who went back does not want the device any more.
+  public static func waits(for deviceId: Int, path: [WatchRoute]) -> Bool { path.last == .linkWait(deviceId) }
+
+  /// What the waiting page draws: the home's own reason, or a spinner. It has no rows and is never empty.
+  public static func waitState(load: WatchHomeLoad) -> WatchPageState {
+    WatchHomePage.state(load: load, answered: false, rowCount: 0)
   }
 }
 

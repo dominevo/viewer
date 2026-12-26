@@ -1,16 +1,16 @@
 /**
- * The widget creation flow as pure rules (planning#1412): where a widget lives, what it can show there, the formats
- * (families) of a place, the variants of a type, and the four steps with their "n / 4" pill. The twins of the Swift
- * `WidgetPlace` and the family lists are pinned by `widget-design-rules.spec.ts`. Pure — no React.
+ * The widget creation flow as pure rules (planning#1412): where a widget lives, the formats (families) of a place, the
+ * types and their variants, and the four steps with their "n / 4" pill. A new widget is made for ONE slot, a place and one
+ * of its formats (planning#1653); what a slot offers is `slot-styles.ts`. Pure — no React.
  */
 import type { WidgetSizeClass } from '@dominevo/types'
 
-/** The size classes the designer draws, in the order a format select lists them. */
+/** The size classes the designer draws, in the order a design lists them. */
 export const WIDGET_FAMILIES = ['small', 'medium', 'accessoryCircular', 'accessoryRectangular', 'accessoryInline', 'accessoryCorner'] as const satisfies readonly WidgetSizeClass[]
 
 export type WidgetFamily = (typeof WIDGET_FAMILIES)[number]
 
-/** `WidgetPlace` in Swift: where a design is shown, chosen first. A design carries every format of its place. */
+/** `WidgetPlace` in Swift: where a design is shown. */
 export const WIDGET_PLACES = ['home', 'lock', 'watch'] as const
 
 export type WidgetPlace = (typeof WIDGET_PLACES)[number]
@@ -20,21 +20,16 @@ export const WIDGET_TYPES = ['value', 'gauge', 'line', 'control', 'camera', 'lis
 
 export type WidgetType = (typeof WIDGET_TYPES)[number]
 
-/** The formats of each place: the Home Screen sizes, the lock-screen accessories, the watch faces (round first). */
+/** The formats of each place, in the order they are offered: the Home Screen sizes, the lock-screen accessories, the watch faces. */
 export const FAMILIES_OF_PLACE: Readonly<Record<WidgetPlace, readonly WidgetFamily[]>> = {
   home: ['small', 'medium'],
   lock: ['accessoryCircular', 'accessoryRectangular', 'accessoryInline'],
-  watch: ['accessoryCircular', 'accessoryRectangular', 'accessoryInline', 'accessoryCorner'],
+  watch: ['accessoryCircular', 'accessoryCorner', 'accessoryRectangular', 'accessoryInline'],
 }
 
-/** A camera picture has no room in an accessory: only the Home Screen offers it. */
-export function typesFor(place: WidgetPlace): readonly WidgetType[] {
-  return place === 'home' ? WIDGET_TYPES : WIDGET_TYPES.filter((type) => type !== 'camera')
-}
-
-/** The formats a design of `place` carries (a type's tree exists in every one, falling back to a simple one on a round face). */
+/** Every format of `place`, as a design lists them: what a widget saved before planning#1653 carries. */
 export function formatsOf(place: WidgetPlace): readonly WidgetFamily[] {
-  return FAMILIES_OF_PLACE[place]
+  return WIDGET_FAMILIES.filter((family) => FAMILIES_OF_PLACE[place].includes(family))
 }
 
 /** A face too small for rows, a bar or a chart: it draws the simple variant of the type (`WatchDesignList.roundLegible`). */
@@ -68,12 +63,6 @@ export const WIDGET_VARIANTS = {
 } as const satisfies Readonly<Record<WidgetType, readonly VariantDef[]>>
 
 export type WidgetVariant = (typeof WIDGET_VARIANTS)[WidgetType][number]['id']
-
-/** The variants offered for `type`, the first being the one a new widget starts on. */
-export function variantsFor(type: WidgetType): readonly WidgetVariant[] {
-  const all: readonly VariantDef[] = WIDGET_VARIANTS[type]
-  return all.map((variant) => variant.id as WidgetVariant)
-}
 
 /** The variant a new widget of `type` starts on. */
 export function defaultVariant(type: WidgetType): WidgetVariant {

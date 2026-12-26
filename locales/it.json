@@ -4868,18 +4868,15 @@
           "final": "Widget"
         },
         "where": {
-          "lead": "Dove vivrà questo widget?",
+          "lead": "Dove vivrà questo widget? Scegli il posto e la forma.",
           "home": {
-            "title": "Schermata Home",
-            "detail": "Widget piccoli e medi nella schermata Home"
+            "title": "Schermata Home"
           },
           "lock": {
-            "title": "Schermata di blocco",
-            "detail": "Widget circolari, rettangolari e in linea"
+            "title": "Schermata di blocco"
           },
           "watch": {
-            "title": "Watch",
-            "detail": "Complicazioni sul quadrante"
+            "title": "Watch"
           }
         },
         "what": {
@@ -4912,17 +4909,19 @@
           },
           "list": {
             "title": "Elenco",
-            "detail": "Fino a quattro valori in un widget"
+            "detail": "Più valori in un widget"
           }
         },
         "value": {
+          "roomier": "Con lo stile {{style}}: {{max}}.",
           "lead": {
             "value": "Scegli il valore da mostrare. Sono elencati solo i dispositivi con un valore leggibile.",
             "gauge": "Scegli un numero da mettere sull'indicatore. I dispositivi senza numero sono nascosti.",
             "line": "Scegli un numero da rappresentare nel grafico. I dispositivi senza numero sono nascosti.",
             "control": "Scegli il dispositivo di cui mostrare lo stato.",
             "camera": "Scegli la telecamera da mostrare.",
-            "list": "Scegli fino a quattro valori, ognuno con la sua didascalia."
+            "list": "Scegli fino a {{max}} valori, ognuno con la sua didascalia.",
+            "listBare": "Scegli fino a {{max}} valori."
           }
         },
         "end": {
@@ -4970,7 +4969,8 @@
           "live": "Live"
         },
         "style": {
-          "label": "Stile"
+          "label": "Stile",
+          "tooSmall": "Per scegliere lo stile {{style}}, tieni al massimo {{max}} valori."
         },
         "variant": {
           "number": "Numero",
@@ -4993,13 +4993,23 @@
           "title": "Da ricreare",
           "note": "Creato prima che i widget avessero una posizione. Eliminalo e crealo di nuovo."
         },
+        "leftOut_one": "{{count}} valore è rimasto fuori: in questa forma non c'è spazio.",
+        "leftOut_other": "{{count}} valori sono rimasti fuori: in questa forma non c'è spazio.",
         "valueAndRange": "Valore e intervallo",
         "today": {
           "label": "Minimo e massimo di oggi",
           "hint": "Il più basso e il più alto da mezzanotte, con l'ora del server.",
           "section": "Oggi",
-          "under": "Il valore più basso e più alto da mezzanotte, secondo l’orologio del server, in piccolo sotto il valore. I formati rotondi non li mostrano.",
+          "under": "Il valore più basso e più alto da mezzanotte, secondo l’orologio del server, in piccolo sotto il valore.",
           "nothing": "Il minimo e il massimo di oggi non sono disponibili ora."
+        },
+        "slot": {
+          "small": "Un quadrato: un valore, un indicatore o un grafico",
+          "medium": "Alto come il piccolo, largo il doppio",
+          "accessoryCircular": "Un piccolo cerchio: un numero o un quadrante",
+          "accessoryRectangular": "Un riquadro largo con spazio per tre righe",
+          "accessoryInline": "Una sola riga di testo",
+          "accessoryCorner": "Un numero in un angolo del quadrante, con un indicatore curvo"
         }
       },
       "example": {
@@ -5076,17 +5086,19 @@
         "decimals": "Decimali",
         "tap": "Al tocco",
         "showUnit": "Mostra l'unità",
-        "showRangeUnit": "Mostra l'unità sull'intervallo",
-        "showRangeUnitHint": "I quadranti rotondi non hanno spazio.",
+        "showUnitHint": "Se spento: solo il numero, senza °C o %.",
+        "showUnitHintRange": "Se spento: solo i numeri, senza °C o %, anche nell'intervallo.",
+        "showUnitNoRoom": "In questa forma e con questo stile non c'è spazio per l'unità.",
         "title": "Titolo (facoltativo)",
-        "titlePlaceholder": "Compare dove il formato ha spazio"
+        "titlePlaceholder": "Compare dove il formato ha spazio",
+        "titleNoRoom": "Per aggiungere un titolo, tieni al massimo {{max}} valori."
       },
       "family": {
         "small": "Piccolo",
         "medium": "Medio",
-        "accessoryCircular": "Circolare",
-        "accessoryRectangular": "Rettangolare",
-        "accessoryInline": "In linea",
+        "accessoryCircular": "Tondo",
+        "accessoryRectangular": "Rettangolo",
+        "accessoryInline": "Riga",
         "accessoryCorner": "Angolo"
       },
       "color": {
@@ -5132,7 +5144,11 @@
         "notReady": "Non inviati: il collegamento con l'orologio non è pronto. Riprova tra poco.",
         "failed": "Non consegnati. Ultimo tentativo {{when}}.",
         "sendAgain": "Invia di nuovo"
-      }
+      },
+      "duplicate": "Duplica per un altro posto o forma",
+      "duplicateUnsaved": "Salva o annulla prima le modifiche, poi potrai duplicarlo.",
+      "duplicateNote": "Crea una copia e chiede dove metterla. Questo widget resta com'è.",
+      "duplicateNoteSeveral": "Questo widget è usato nelle forme mostrate sopra e una modifica vale per tutte. Per farne uno di una sola forma, duplicalo."
     },
     "appRules": {
       "ownDevices": "Solo i miei telefoni e tablet",

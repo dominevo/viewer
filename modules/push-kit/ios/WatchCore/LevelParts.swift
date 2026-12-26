@@ -254,7 +254,7 @@ extension LevelParts {
 
   static func plain(_ draw: WidgetDraw) -> String? {
     switch draw {
-    case .text(let text, _, _, _, _, _): return text
+    case .text(let text, _, _, _, _, _, _): return text
     case .slot(_, let inner): return plain(inner)
     default: return nil
     }

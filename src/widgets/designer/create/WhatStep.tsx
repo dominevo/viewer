@@ -7,22 +7,24 @@ import { Section } from '../../../components/ui/Section.js'
 import { Camera, ChartLine, Gauge, Hash, List, Power } from '../../../lib/icons.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
-import { typesFor, type WidgetPlace, type WidgetType } from '../create-flow.js'
+import type { WidgetFamily, WidgetPlace, WidgetType } from '../create-flow.js'
+import { typesFor } from '../slot-styles.js'
 
 const TYPE_ICONS = { value: Hash, gauge: Gauge, line: ChartLine, control: Power, camera: Camera, list: List } as const
 
 export interface WhatStepProps {
   readonly place: WidgetPlace
+  readonly families: readonly WidgetFamily[]
   readonly type: WidgetType
   /** Tapping a type picks it and goes on. */
   readonly onPick: (type: WidgetType) => void
 }
 
-/** Step 2: what the widget shows. A place offers only the types it can draw (a camera picture is Home Screen only). */
-export function WhatStep({ place, type, onPick }: WhatStepProps): React.JSX.Element {
+/** Step 2: what the widget shows. A slot offers only the types it can draw (a camera picture is Home Screen only, a chart needs more than one line). */
+export function WhatStep({ place, families, type, onPick }: WhatStepProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
-  const offered = typesFor(place)
+  const offered = typesFor(families)
   return (
     <View style={styles.root} testID="create-step-what">
       <Text style={[styles.lead, { color: colors.foregroundMuted }]}>{t(`v2.widgets.create.what.lead.${place}`)}</Text>

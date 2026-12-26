@@ -416,7 +416,9 @@ public indirect enum WidgetDraw: Equatable, Sendable {
   case spacer
   /// A leaf placed in a slot of its row: one cell of a header, a reserved column.
   case slot(DrawSlot, WidgetDraw)
-  case text(String, size: WidgetSize, weight: WidgetWeight, ink: DrawInk, lines: Int, shrink: Bool)
+  /// `spoken` is what a screen reader says instead of the text: a number written without its unit is said with it, and a unit
+  /// written on its own says nothing (""), its number has said it. Nil: the text says itself.
+  case text(String, size: WidgetSize, weight: WidgetWeight, ink: DrawInk, lines: Int, shrink: Bool, spoken: String? = nil)
   /// A timer the system draws live, in the text style of the node.
   case timer(Date, countdown: Bool, size: WidgetSize, weight: WidgetWeight, ink: DrawInk)
   case icon(key: String, size: WidgetSize, ink: DrawInk)
@@ -493,8 +495,8 @@ extension WidgetDraw {
 
   /// A text in another size; every other draw is itself.
   public func sized(_ size: WidgetSize) -> WidgetDraw {
-    guard case .text(let value, _, let weight, let ink, let lines, let shrink) = self else { return self }
-    return .text(value, size: size, weight: weight, ink: ink, lines: lines, shrink: shrink)
+    guard case .text(let value, _, let weight, let ink, let lines, let shrink, let spoken) = self else { return self }
+    return .text(value, size: size, weight: weight, ink: ink, lines: lines, shrink: shrink, spoken: spoken)
   }
 
   /// A divider placed in a stack of `axis` runs across it; every other draw is itself.
@@ -747,7 +749,7 @@ public struct WidgetInterpreter {
     }
   }
 
-  private func ink(_ ink: WidgetInk, bind: String?, item: WidgetItem?) -> DrawInk {
+  func ink(_ ink: WidgetInk, bind: String?, item: WidgetItem?) -> DrawInk {
     guard let bind, let found = field(bind, item: item) else { return self.ink(ink, item: item) }
     switch found {
     case .ink(let word): return self.ink(word, item: item)
@@ -821,7 +823,9 @@ public struct WidgetInterpreter {
         }
       }
       let shown = literal ?? bind.map { text(of: field($0, item: item)) } ?? ""
-      let drawn = WidgetDraw.text(shown, size: style.size, weight: style.weight, ink: color, lines: style.lines, shrink: style.shrink)
+      let drawn = WidgetDraw.text(
+        shown, size: style.size, weight: style.weight, ink: color, lines: style.lines, shrink: style.shrink,
+        spoken: literal == nil ? bind.flatMap(spokenPart) : nil)
       guard style.grow || style.width > 0 || style.align != .start else { return drawn }
       return .slot(DrawSlot(width: style.width, grow: style.grow, align: style.align, size: style.size), drawn)
     case .icon(let key, let bind, let size, let tint):

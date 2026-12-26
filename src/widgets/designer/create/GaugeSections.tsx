@@ -67,20 +67,28 @@ function summaryOf(end: DraftRangeEnd, suffix: string | undefined, describe: Sec
   return { value: suffix === undefined ? text : `${text} ${suffix}` }
 }
 
-/** What the gauge measures and between which ends, in one row of the last page: it opens the Value page. */
-export function GaugeValueRow({ draft, errors, shownUnit, describe, today, onPress }: Pick<SectionProps, 'draft' | 'errors' | 'shownUnit' | 'describe' | 'today'> & { readonly onPress: () => void }): React.JSX.Element {
+type ValueSummaryProps = Pick<SectionProps, 'draft' | 'errors' | 'shownUnit' | 'describe' | 'today'> & {
+  readonly onPress: () => void
+  readonly last: boolean
+}
+
+/** What the widget shows (and between which ends, for a gauge), in one row of the last page: it opens the Value page, where the unit is too. */
+export function ValueSummaryRow({ draft, errors, shownUnit, describe, today, onPress, last }: ValueSummaryProps): React.JSX.Element {
   const { t } = useTranslation()
   const suffix = shownUnit ?? undefined
-  const first = draft.bindings[0]
+  const gauge = draft.type === 'gauge'
+  const picked = draft.bindings.map((binding) => pickedLabel(describe(binding), t, false)).join(', ')
   const range = [draft.rangeMin, draft.rangeMax].map((end) => summaryOf(end, suffix, describe, today, t).value ?? NO_READING).join(' – ')
   const problem = Object.keys(valuePageErrors(errors)).length > 0
   return (
     <Row
-      label={t('v2.widgets.create.valueAndRange')}
-      description={first === undefined ? t('v2.widgets.field.valueEmpty') : pickedLabel(describe(first), t, false)}
-      value={range}
+      label={t(gauge ? 'v2.widgets.create.valueAndRange' : draft.type === 'camera' ? 'v2.widgets.field.camera' : 'v2.widgets.field.value')}
+      description={picked === '' ? t(draft.type === 'camera' ? 'v2.widgets.field.cameraEmpty' : 'v2.widgets.field.valueEmpty') : picked}
+      {...(gauge ? { value: range } : {})}
       {...(problem ? { error: t('v2.widgets.errors.incomplete') } : {})}
       onPress={onPress}
+      wrap
+      last={last}
       testID="widget-value-and-range"
     />
   )

@@ -16,7 +16,7 @@ final class WidgetWideNamesTests: XCTestCase {
   private func words(_ draw: WidgetDraw) -> [String] {
     switch draw {
     case .stack(_, _, _, _, let children), .grid(_, _, _, let children): return children.flatMap(words)
-    case .text(let text, _, _, _, _, _): return [text]
+    case .text(let text, _, _, _, _, _, _): return [text]
     default: return []
     }
   }

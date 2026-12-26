@@ -4,7 +4,7 @@
  * (value number, gauge arc, control state, camera picture), plus the new ones. A round face (circular, corner) and the
  * inline line cannot draw rows, a bar or a chart: they draw the simple variant of the type. Pure.
  */
-import { FAMILIES_OF_PLACE, isRoundFamily, type WidgetFamily, type WidgetPlace, type WidgetType, type WidgetVariant } from './create-flow.js'
+import { formatsOf, isRoundFamily, type WidgetFamily, type WidgetPlace, type WidgetType, type WidgetVariant } from './create-flow.js'
 import type { PaletteRoleId } from '../../theme/palette-roles.js'
 
 export interface TreeNode {
@@ -42,6 +42,8 @@ export interface TreeOptions {
 export interface TreeUnits {
   readonly value: boolean
   readonly range: boolean
+  /** A trend's change on the Home Screen as the tree writes it, always with its unit; true alone only in a widget saved before planning#1653. */
+  readonly trend: boolean
 }
 
 type Size = 'xxs' | 'xs' | 's' | 'm' | 'l' | 'xl' | 'xxl' | 'display'
@@ -61,7 +63,8 @@ const SPACER: TreeNode = { kind: 'spacer' }
 const card: Props = { pad: 'm', space: 'xs' }
 
 const trendIcon: TreeNode = { kind: 'icon', bind: 'main.trendIcon', size: 's' }
-const trendText: TreeNode = { kind: 'text', bind: 'main.trend', size: 'xs', inkBind: 'main.trendInk' }
+/** The change of a trend, as a tree writes it or a face adds it. */
+export const trendText: TreeNode = { kind: 'text', bind: 'main.trend', size: 'xs', inkBind: 'main.trendInk' }
 /** What is drawn only when the hub answered a trend: only a container can be dropped. */
 const trending = (children: readonly TreeNode[]): TreeNode => row(children, { space: 'xs', align: 'center', showIf: 'main.hasTrend' })
 
@@ -137,7 +140,9 @@ function valueNumber({ units, icon: picked, today }: TreeOptions): Trees {
 
 function valueTrend(options: TreeOptions): Trees {
   const { units } = options
-  const change = trending([trendIcon, trendText])
+  // `main.trend` always has its unit. Without units the tree holds the arrow alone, and the face writes the bare change after it
+  // (`WidgetInterpreter.homeTrend`): a bind for that would be a dash in an app that does not know it.
+  const change = trending(units.value || units.trend ? [trendIcon, trendText] : [trendIcon])
   return {
     ...valueNumber(options),
     ...valueCards(options.icon, [value('main', 'xl', units), change], [value('main', 'xxl', units), change]),
@@ -306,7 +311,7 @@ export function variantTrees(place: WidgetPlace, type: WidgetType, variant: Widg
   const trees = baseTrees(type, variant, options)
   const roundTree = type === 'list' ? listFirstOnly(options.keys) : trees.accessoryCircular
   const result: Trees = {}
-  for (const family of FAMILIES_OF_PLACE[place]) {
+  for (const family of formatsOf(place)) {
     const tree = isRoundFamily(family) ? roundTree : trees[family]
     if (tree !== undefined) result[family] = tree
   }
@@ -347,6 +352,13 @@ export function firstOfKind(node: unknown, kind: string): Readonly<Record<string
   return null
 }
 
+/** What a round face adds under a plain number, read from the design's other trees (`WidgetInterpreter.foot`); a chart of extremes adds nothing. */
+export function roundFootOf(trees: Trees): 'trend' | 'line' | null {
+  if (hasBindEnding(trees, '.trendIcon')) return 'trend'
+  const chart = firstOfKind(trees, 'sparkline')
+  return chart !== null && chart.style !== 'extremes' ? 'line' : null
+}
+
 /** Whether a node anywhere in a tree is drawn behind the flag `showIf`. */
 export function hasGate(node: unknown, showIf: string): boolean {
   if (typeof node !== 'object' || node === null) return false
@@ -357,7 +369,7 @@ export function hasGate(node: unknown, showIf: string): boolean {
 /** Which units a stored design's trees show: a tree with no value at all (a camera) reads as the default. */
 export function unitsOfTrees(trees: unknown): TreeUnits {
   const value = kindsOf(trees).has('value') || ['.text', '.unit'].some((bind) => hasBindEnding(trees, bind))
-  return { value: value || !hasBindEnding(trees, '.number'), range: hasBindEnding(trees, '.minText') || hasBindEnding(trees, '.rangeText') }
+  return { value: value || !hasBindEnding(trees, '.number'), range: hasBindEnding(trees, '.minText') || hasBindEnding(trees, '.rangeText'), trend: hasBindEnding(trees, '.trend') }
 }
 
 /** The title a stored grid or list was written with: the written-out text that opens the column of any of its formats. */

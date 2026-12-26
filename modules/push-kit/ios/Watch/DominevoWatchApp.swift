@@ -18,9 +18,12 @@ struct DominevoWatchApp: App {
     WindowGroup {
       // The hub the app shows is part of the root's identity: switching it rebuilds every model, so nothing read from
       // one hub is drawn or commanded on another.
-      WatchHomeView().id(pairing.activeHubId)
+      WatchHomeView(hub: pairing.shown).id(pairing.shown)
+        // Outside that identity: the tap of a widget can start the app, before the hub is known, and the home is then rebuilt.
+        .onOpenURL { WatchNotificationInbox.shared.open($0) }
     }
-    .onChange(of: scenePhase) { _, phase in
+    // `initial`: a scene that is active from its first moment changes no phase, and a tap waits for the hub this reads.
+    .onChange(of: scenePhase, initial: true) { _, phase in
       guard phase == .active || phase == .background else { return }
       Task {
         await WatchPairingStatus.shared.load()

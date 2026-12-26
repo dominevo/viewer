@@ -3,7 +3,7 @@ import SwiftUI
 import WidgetKit
 
 /// The device complication (planning#1242 S3a): the operator picks one device on the watch face's edit sheet, and the
-/// complication draws that device's state by kind. A tap opens the device's row in the watch app or the app's home,
+/// complication draws that device's state by kind. A tap opens the device's page in the watch app or the app's home,
 /// as configured; nothing ever runs from a tap.
 
 // MARK: Intent

@@ -22,6 +22,7 @@ import WidgetKit
       switch corner.face {
       case .text(let value):
         Text(value).font(.system(size: 26, weight: .semibold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.5).widgetAccentable()
+          .said(corner.spokenFace)
       case .icon(let key, let ink):
         CatalogIconView(key: key, side: 26).foregroundStyle(WidgetCornerPaint.color(ink)).widgetAccentable()
       }

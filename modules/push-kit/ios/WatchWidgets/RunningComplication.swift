@@ -4,7 +4,7 @@ import WidgetKit
 
 /// The running-appliance complication (planning#1369): the operator picks a device whose tile carries an `activity` and
 /// what to show (time left, running since, end time, progress, this cycle's energy). The countdown and the elapsed time
-/// are drawn by the system from their date, so they tick without a reload; a tap opens the device's row or the app.
+/// are drawn by the system from their date, so they tick without a reload; a tap opens the device's page or the app.
 
 // MARK: Intent
 

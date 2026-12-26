@@ -1,7 +1,7 @@
 /**
  * The designer's local draft (planning#1412): what the create flow edits, and the two-way mapping to the `WidgetDesign`
- * v2 document: sources plus one tree per format of the place. The draft holds place / type / variant; the format is only
- * the preview's pick and is not part of the design. A design always carries its `place` (a design without one is
+ * v2 document: sources plus one tree per format. A new draft has one format (planning#1653); one saved with several keeps
+ * them all through an edit. A design always carries its `place` (a design without one is
  * dropped, there is no migration). Pure — no React.
  *
  * A design is read back from the raw record with its own checks and written as a loose record.
@@ -11,15 +11,19 @@ import type { IconKey } from '@dominevo/types'
 import type { PickedValue } from '../../components/device-value-picker/device-value-picker-model.js'
 import { PALETTE_ROLES, type PaletteRoleId } from '../../theme/palette-roles.js'
 import {
+  FAMILIES_OF_PLACE,
+  WIDGET_FAMILIES,
   WIDGET_PLACES,
   defaultVariant,
   formatsOf,
+  isRoundFamily,
   isVariantOf,
   type WidgetFamily,
   type WidgetPlace,
   type WidgetType,
   type WidgetVariant,
 } from './create-flow.js'
+import { hasRowRoom, mostValues, stylesFor, typesFor } from './slot-styles.js'
 import {
   MAX_DECIMALS,
   MULTI_MAX_ROWS,
@@ -99,6 +103,8 @@ export interface WidgetDraft {
   /** Written over a grid or a list, where there is room; empty for none. No other type has one. */
   readonly title: string
   readonly place: WidgetPlace
+  /** The formats of the place the design is for: one, or several for a widget saved before planning#1653. */
+  readonly families: readonly WidgetFamily[]
   readonly type: WidgetType
   readonly variant: WidgetVariant
   readonly bindings: readonly DraftBinding[]
@@ -111,8 +117,10 @@ export interface WidgetDraft {
   readonly precision: number | null
   /** The unit is written beside the value. */
   readonly showUnit: boolean
-  /** The unit is written beside the range ends of a gauge. */
+  /** The unit is written beside the range ends of a gauge. One switch sets both; only a widget saved before planning#1653 has them apart. */
   readonly showRangeUnit: boolean
+  /** The unit is written in a trend's change though not beside the value: only in a Home Screen widget saved before planning#1653. */
+  readonly showTrendUnit: boolean
   readonly rangeMin: DraftRangeEnd
   readonly rangeMax: DraftRangeEnd
   /** The thresholds of the zones variant (1 or 2); empty for every other variant. */
@@ -157,6 +165,7 @@ export function newDraft(id: string, place: WidgetPlace = 'home', type: WidgetTy
     name: '',
     title: '',
     place,
+    families: FAMILIES_OF_PLACE[place].slice(0, 1),
     type,
     variant: defaultVariant(type),
     bindings: [],
@@ -164,8 +173,9 @@ export function newDraft(id: string, place: WidgetPlace = 'home', type: WidgetTy
     icon: null,
     unit: null,
     precision: null,
-    showUnit: true,
+    showUnit: false,
     showRangeUnit: false,
+    showTrendUnit: false,
     rangeMin: EMPTY_FIXED,
     rangeMax: EMPTY_FIXED,
     zones: [],
@@ -204,16 +214,62 @@ export function pickedOf(binding: DraftBinding): PickedValue {
   }
 }
 
-/** Switching place keeps what still fits: the type unless the place cannot show it, the values, the look. */
-export function withPlace(draft: WidgetDraft, place: WidgetPlace): WidgetDraft {
-  return { ...draft, place }
+/** The plain value a widget becomes in a slot its type is not for: its first value, written the same way, without the caption only a row of a list stores. A camera has none. */
+function asValue(draft: WidgetDraft): WidgetDraft {
+  const fresh = withType(draft, 'value')
+  if (draft.type === 'camera' || draft.type === 'value') return fresh
+  const bindings = draft.bindings.slice(0, 1).map(({ label: _caption, ...value }) => value)
+  return { ...fresh, bindings, unit: draft.unit, precision: draft.precision, showUnit: draft.showUnit }
+}
+
+/**
+ * A draft in another slot. The type stays where the slot has it, else the first value stays as a plain one; the style stays
+ * where the slot has it, else the slot's first. A title goes when it would cost a value; then the values past the ones the
+ * slot draws go, the last first.
+ */
+export function withSlot(draft: WidgetDraft, place: WidgetPlace, family: WidgetFamily): WidgetDraft {
+  const families = [family]
+  const placed: WidgetDraft = { ...draft, place, families }
+  const typed = typesFor(families).includes(draft.type) ? placed : asValue(placed)
+  const [first] = stylesFor(typed.type, families)
+  const styled = first === undefined || stylesFor(typed.type, families).includes(typed.variant) ? typed : withVariant(typed, first)
+  const plain: WidgetDraft = { ...styled, title: '', ...(hasRowRoom(families) ? {} : { showToday: false }), ...(place === 'home' ? {} : { showTrendUnit: false }) }
+  const kept = { ...plain, bindings: plain.bindings.slice(0, mostValues(plain)) }
+  const titled = { ...kept, title: styled.title }
+  return hasRowRoom(families) && mostValues(titled) >= kept.bindings.length ? titled : kept
+}
+
+/** The unit's one switch: on when any number of a saved widget writes it. */
+export function showsUnits(draft: Pick<WidgetDraft, 'type' | 'variant' | 'showUnit' | 'showRangeUnit' | 'showTrendUnit'>): boolean {
+  return draft.showUnit || (draft.type === 'gauge' && draft.showRangeUnit) || (draft.variant === 'trend' && draft.showTrendUnit)
+}
+
+/** The value, the ends of its range and a trend's change write the unit, or none of them does. */
+export function unitsPatch(on: boolean): Pick<WidgetDraft, 'showUnit' | 'showRangeUnit' | 'showTrendUnit'> {
+  return { showUnit: on, showRangeUnit: on, showTrendUnit: false }
+}
+
+/** A name's length in the design schema. */
+export const NAME_MAX = 80
+
+/** A copy to make for another slot: a name of its own, because a face lists the designs by name alone. */
+export function copyOf(draft: WidgetDraft, id: string, taken: readonly string[]): WidgetDraft {
+  const unnumbered = draft.name.replace(/ \d+$/, '')
+  const base = taken.includes(unnumbered) ? unnumbered : draft.name
+  const named = (count: number): string => {
+    const suffix = ` ${String(count)}`
+    return `${base.slice(0, NAME_MAX - suffix.length)}${suffix}`
+  }
+  let count = 2
+  while (taken.includes(named(count))) count += 1
+  return { ...draft, id, name: named(count) }
 }
 
 /** Switching type resets what belonged to the old one (variant, values, ends, tap); the same type keeps everything. */
 export function withType(draft: WidgetDraft, type: WidgetType): WidgetDraft {
   if (draft.type === type) return draft
   const fresh = newDraft(draft.id, draft.place, type)
-  return { ...fresh, name: draft.name, color: draft.color, icon: draft.icon }
+  return { ...fresh, families: draft.families, name: draft.name, color: draft.color, icon: draft.icon }
 }
 
 /** Switching variant keeps the values; the zones start with one empty threshold. */
@@ -298,9 +354,13 @@ function shapeOfTree(tree: unknown): Shape | null {
   return null
 }
 
-/** The family whose tree tells the type: the Home Screen's small one, else the lock / watch rectangle. */
-function primaryFamily(place: WidgetPlace): WidgetFamily {
-  return place === 'home' ? 'small' : 'accessoryRectangular'
+/** The trees that tell the type, the clearest first; a round slot's design holds the wide one too (`designFromDraft`). */
+const TELLING: readonly WidgetFamily[] = ['small', 'medium', 'accessoryRectangular', 'accessoryInline', 'accessoryCircular', 'accessoryCorner']
+
+/** The formats a stored design offers and has a tree for. */
+function familiesOfRaw(place: WidgetPlace, offered: unknown, sizes: Readonly<Record<string, unknown>>): readonly WidgetFamily[] {
+  const listed: readonly unknown[] = Array.isArray(offered) ? offered : []
+  return formatsOf(place).filter((family) => listed.includes(family) && sizes[family] !== undefined)
 }
 
 /**
@@ -314,8 +374,12 @@ export function draftFromRaw(raw: unknown): WidgetDraft | null {
   const sources = (Array.isArray(raw.sources) ? raw.sources : []).filter(isRecord)
   if (!sources.every((s) => s.kind === 'device' || s.kind === 'camera')) return null
   const sizes = isRecord(raw.sizes) ? raw.sizes : {}
-  const shape = shapeOfTree(sizes[primaryFamily(place)])
-  if (shape === null || !isVariantOf(shape.type, shape.variant)) return null
+  const families = familiesOfRaw(place, raw.families, sizes)
+  const telling = TELLING.map((family) => sizes[family]).find((tree) => tree !== undefined)
+  const read = shapeOfTree(telling)
+  // One line of a list is its values and nothing else: only the keys say it is one.
+  const shape: Shape | null = read?.type === 'value' && sources[0]?.key === LIST_KEYS[0] ? { type: 'list', variant: 'rows' } : read
+  if (families.length === 0 || shape === null || !isVariantOf(shape.type, shape.variant)) return null
   const tap = isOneOf(tapsFor(shape.type), raw.tap) ? raw.tap : defaultTapFor(shape.type)
 
   const first = sources[0]
@@ -331,13 +395,14 @@ export function draftFromRaw(raw: unknown): WidgetDraft | null {
   })
   const format = first !== undefined && isRecord(first.format) ? first.format : {}
   const style = isRecord(raw.style) ? raw.style : undefined
-  const units = unitsOfTrees(sizes)
-  const gauge = firstOfKind(sizes[primaryFamily(place)], 'gauge')
+  const units = shape.type === 'camera' || shape.type === 'control' ? { value: false, range: false, trend: false } : unitsOfTrees(sizes)
+  const gauge = firstOfKind(telling, 'gauge')
   return {
     id: raw.id,
     name: raw.name,
     title: shape.type === 'list' ? titleOfTrees(sizes) : '',
     place,
+    families,
     type: shape.type,
     variant: shape.variant,
     bindings,
@@ -347,13 +412,14 @@ export function draftFromRaw(raw: unknown): WidgetDraft | null {
     precision: typeof format.precision === 'number' ? format.precision : null,
     showUnit: units.value,
     showRangeUnit: units.range,
+    showTrendUnit: units.trend && !units.value,
     rangeMin: shape.type === 'gauge' ? endOfRaw(range.min, sources) : EMPTY_FIXED,
     rangeMax: shape.type === 'gauge' ? endOfRaw(range.max, sources) : EMPTY_FIXED,
     zones: shape.variant === 'zones' ? zoneEnds : [],
     trendWindow: first !== undefined && isOneOf(TREND_WINDOWS, first.trendWindow) ? first.trendWindow : DEFAULT_TREND_WINDOW,
     scale: gauge === null ? SINGLE_SCALE : scaleOfRaw(gauge.scale),
     ringFill: shape.variant === 'arc' && gauge?.bind === WHOLE_RING_BIND ? 'all' : 'value',
-    showToday: hasGate(sizes[primaryFamily(place)], LACKS_TODAY),
+    showToday: hasGate(telling, LACKS_TODAY),
     tap,
   }
 }
@@ -499,7 +565,9 @@ function treeScale(draft: WidgetDraft): { readonly mode: 'gradient' | 'value'; r
 }
 
 /**
- * The design a draft stands for, carrying its `place` and every format of it.
+ * The design a draft stands for, offered in the draft's formats alone. A round slot's design also HOLDS the wide tree of its
+ * place, offered nowhere: a round face has no node for a trend, a chart or a unit, and the native side reads whether the
+ * design has one from its other trees (`WidgetInterpreter.foot`, `percent`, `corner`).
  */
 export function designFromDraft(draft: WidgetDraft): WidgetDesignRecord {
   const choice = WIDGET_COLOR_CHOICES.find((c) => c.id === draft.color) ?? colorChoiceOf(undefined)
@@ -508,8 +576,9 @@ export function designFromDraft(draft: WidgetDraft): WidgetDesignRecord {
     : undefined
   const sources = sourcesOf(draft)
   const keys = sources.map((s) => s.key)
-  const trees = variantTrees(draft.place, draft.type, draft.variant, { keys: draft.type === 'list' ? keys : [MAIN_KEY], scale: treeScale(draft), coloured: coloursWholeRing(draft), units: { value: draft.showUnit, range: draft.showRangeUnit }, icon: draft.icon !== null, today: writesToday(draft), title: draft.type === 'list' ? draft.title.trim() : '' })
-  const families = formatsOf(draft.place).filter((family) => trees[family] !== undefined)
+  const trees = variantTrees(draft.place, draft.type, draft.variant, { keys: draft.type === 'list' ? keys : [MAIN_KEY], scale: treeScale(draft), coloured: coloursWholeRing(draft), units: { value: draft.showUnit, range: draft.showRangeUnit, trend: draft.showTrendUnit }, icon: draft.icon !== null, today: writesToday(draft), title: draft.type === 'list' ? draft.title.trim() : '' })
+  const families = formatsOf(draft.place).filter((family) => draft.families.includes(family) && trees[family] !== undefined)
+  const held = WIDGET_FAMILIES.filter((family) => families.includes(family) || (family === 'accessoryRectangular' && families.some(isRoundFamily)))
   return {
     version: 2,
     id: draft.id,
@@ -518,7 +587,7 @@ export function designFromDraft(draft: WidgetDraft): WidgetDesignRecord {
     families,
     sources,
     ...(style !== undefined && Object.keys(style).length > 0 ? { style } : {}),
-    sizes: Object.fromEntries(families.flatMap((family) => (trees[family] === undefined ? [] : [[family, trees[family]]]))),
+    sizes: Object.fromEntries(held.flatMap((family) => (trees[family] === undefined ? [] : [[family, trees[family]]]))),
     tap: draft.tap,
   }
 }

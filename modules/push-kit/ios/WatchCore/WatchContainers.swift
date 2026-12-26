@@ -84,7 +84,8 @@ public enum WatchRoute: Hashable {
   /// The page of a tile that stands in for a container (planning#1420): `from` is the tile's `choiceFrom`, handed back on the
   /// page's own reads and runs. `focus` is as for `deviceFocused`.
   case deviceChosen(Int, from: Int, focus: WatchSecondaryKind?)
-  case linkedDevice(Int)
+  /// The page a widget's tap waits on until the hub listed its devices, and where it is said why it did not (planning#1654).
+  case linkWait(Int)
   case diagnostics
   case walkie
   /// One walkie target's talk page, opened by a walkie complication.
