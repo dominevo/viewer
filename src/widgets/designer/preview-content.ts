@@ -12,7 +12,7 @@ import type { PaletteRoleId } from '../../theme/palette-roles.js'
 import type { WidgetType } from './create-flow.js'
 import type { GaugeScale } from './gauge-scale.js'
 import { colorChoiceOf, WIDGET_COLOR_CHOICES } from './widget-design-rules.js'
-import { designFromDraft, parseFixed, type DayExtreme, type DraftBinding, type DraftRangeEnd, type WidgetDraft } from './widget-draft.js'
+import { coloursWholeRing, designFromDraft, parseFixed, type DayExtreme, type DraftBinding, type DraftRangeEnd, type WidgetDraft } from './widget-draft.js'
 import type { Trees } from './widget-variant-trees.js'
 
 /** Shown where there is no reading. */
@@ -61,6 +61,8 @@ export interface PreviewContent {
   readonly fraction: number | null
   /** The zones variant's thresholds as 0...1 positions on the range, in order; empty for any other variant. */
   readonly thresholds: readonly number[]
+  /** The whole arc is coloured, with the value marked on it. */
+  readonly coloured: boolean
   readonly iconKey: string
   readonly role: PaletteRoleId
   /** The gauge's colour scale (planning#1412); absent for the single look colour and for zones. */
@@ -169,6 +171,7 @@ export function buildPreviewContent(
     whole: wholeEnds(low, high, digits),
     fraction: isGauge ? fractionOf(first.value, low, high) : null,
     thresholds,
+    coloured: coloursWholeRing(draft),
     iconKey: draft.icon ?? defaultIconKey,
     role: (WIDGET_COLOR_CHOICES.find((c) => c.id === draft.color) ?? colorChoiceOf(undefined)).role,
     ...(isGauge ? scaleOf(draft) : {}),

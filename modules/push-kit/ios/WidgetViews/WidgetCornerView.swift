@@ -68,7 +68,12 @@ enum WidgetCornerPaint {
   /// The colours of a wholly coloured gauge, nil for one filled up to the value. A band ends where the next begins.
   static func bands(_ gauge: WidgetCorner.Gauge, oneHue: Bool) -> Gradient? {
     let zones = gauge.look.zones
-    guard !zones.isEmpty else { return nil }
+    if zones.isEmpty {
+      guard gauge.look.coloured else { return nil }
+      guard let scale = gauge.look.scale, scale.mode == .gradient else { return Gradient(colors: [fill(gauge), fill(gauge)]) }
+      if oneHue { return Gradient(colors: [.white.opacity(0.5), .white]) }
+      return Gradient(colors: [scale.from, scale.mid, scale.to].compactMap { $0?.color(in: palette).swiftUI })
+    }
     return Gradient(
       stops: zones.enumerated().flatMap { index, zone -> [Gradient.Stop] in
         let paint = oneHue ? Color.white.opacity(DrawInk.zoneLevel(index, of: zones.count)) : zone.role.color(in: palette).swiftUI

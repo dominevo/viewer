@@ -27,6 +27,8 @@ export interface TreeOptions {
   readonly keys: readonly string[]
   /** The gauge colour scale, or `null` for the single colour. */
   readonly scale: TreeScale | null
+  /** The open arc is coloured all along, with the value marked on it. */
+  readonly coloured: boolean
   /** The unit beside the value, and beside the range ends. A round face has no room for the ends' one. */
   readonly units: TreeUnits
   /** The person picked an icon. Without one the native side has only its neutral circle, so a value draws none. */
@@ -67,12 +69,18 @@ const ends = (units: TreeUnits): TreeNode => row([endText('min', 'xs', units), S
 /** "5 – 20": the ends of a ring, whose arc has no room for a unit. Dropped when an end has no answer. */
 const range = (units: TreeUnits): TreeNode => row([text(units.range ? 'main.rangeText' : 'main.range', 'xs', { ink: 'muted' })], { showIf: 'main.hasRange' })
 
+/**
+ * An arc bound to its source's range, not to its value, is coloured all along. An app that does not know it reads only the
+ * source of a gauge's bind, and draws the arc filled up to the value.
+ */
+export const WHOLE_RING_BIND = 'main.range'
+
 function gaugeNode(style: 'ring' | 'full' | 'bar' | 'zones', size: Size, options: TreeOptions, center?: TreeNode): TreeNode {
   const arc = style === 'ring'
   const scaled = options.scale !== null && style !== 'zones'
   return {
     kind: 'gauge',
-    bind: 'main',
+    bind: arc && options.coloured ? WHOLE_RING_BIND : 'main',
     style,
     size,
     ink: 'accent',

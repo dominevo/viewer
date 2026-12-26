@@ -164,10 +164,12 @@ public struct DrawGaugeLook: Equatable, Sendable {
   public let whole: DrawWholeEnds?
   /// The ring is the whole of a round face: it takes the room it is given (`GaugeFace`) instead of its size token.
   public let fills: Bool
+  /// The whole arc is coloured and the value is a marker set apart on it, instead of an arc filled up to the value.
+  public let coloured: Bool
 
   public init(
     style: WidgetGaugeStyle, marker: Bool, zones: [DrawGaugeZone], scale: DrawGaugeScale? = nil, low: String? = nil, high: String? = nil,
-    whole: DrawWholeEnds? = nil, fills: Bool = false
+    whole: DrawWholeEnds? = nil, fills: Bool = false, coloured: Bool = false
   ) {
     self.style = style
     self.marker = marker
@@ -177,11 +179,26 @@ public struct DrawGaugeLook: Equatable, Sendable {
     self.high = high
     self.whole = whole
     self.fills = fills
+    self.coloured = coloured
+  }
+
+  /// The bands of an arc coloured all along: its zones, or the whole range. Empty for one filled up to the value, and for one
+  /// with no value to mark.
+  public func arcBands(fraction: Double?) -> [DrawGaugeZone] {
+    if !zones.isEmpty { return zones }
+    return coloured && fraction != nil ? [DrawGaugeZone(from: 0, to: 1, role: .primary)] : []
   }
 
   var filling: DrawGaugeLook {
-    DrawGaugeLook(style: style, marker: marker, zones: zones, scale: scale, low: low, high: high, whole: whole, fills: true)
+    DrawGaugeLook(style: style, marker: marker, zones: zones, scale: scale, low: low, high: high, whole: whole, fills: true, coloured: coloured)
   }
+}
+
+/// A drawn stretch of a wholly coloured arc: which band it belongs to, and `from...to` of the sweep (0...1).
+public struct DrawArcStretch: Equatable, Sendable {
+  public let band: Int
+  public let from: Double
+  public let to: Double
 }
 
 /// The ends of a gauge without their decimals; an end with no answer is empty.
@@ -223,10 +240,22 @@ public enum GaugeFace {
   public static let unitDrop = 0.25
   /// The most an arc beside its value takes of a rectangular face, in points.
   public static let ringBeside = 52.0
+  /// The space on each side of a marker set apart on a coloured arc, in widths of its line.
+  public static let markerGap = 0.45
   /// The most an end of the corner's curved gauge may take, in ems: the system cuts a longer one with an ellipsis.
   public static let cornerEnd = 2.7
   /// The smallest label, in points, that can be read on a face; smaller ends are left out.
   public static let legible = 6.0
+
+  /// The bands of a wholly coloured arc with the room of its marker left out: `reach` is half of that room, as a share of the
+  /// sweep. A value at an end keeps its marker on the arc, which then starts past it.
+  public static func stretches(_ bands: [DrawGaugeZone], marker: Double?, reach: Double) -> [DrawArcStretch] {
+    bands.enumerated().flatMap { index, band -> [DrawArcStretch] in
+      guard let marker else { return [DrawArcStretch(band: index, from: band.from, to: band.to)] }
+      return [(band.from, min(band.to, marker - reach)), (max(band.from, marker + reach), band.to)]
+        .filter { $0.1 - $0.0 > 0.0001 }.map { DrawArcStretch(band: index, from: $0.0, to: $0.1) }
+    }
+  }
 
   /// The width of a label in ems: figures are one width, a point or a sign less.
   public static func ems(_ text: String) -> Double {
@@ -742,7 +771,8 @@ public struct WidgetInterpreter {
           (low, high, whole) = gaugeEnds(source, value)
         }
         fraction = WidgetGauge.fraction(source: source, values: data.values)
-        if style == .zones { zones = WidgetGauge.zones(source: source, values: data.values) }
+        // A ring has bands only when its source does: the zones style on a round face.
+        if style == .zones || style == .ring { zones = WidgetGauge.zones(source: source, values: data.values) }
       } else {
         fraction = number(bind, item: item).flatMap { WidgetGauge.fraction(value: $0, min: 0, max: 1) }
       }
@@ -755,7 +785,8 @@ public struct WidgetInterpreter {
         }
       }
       return .gauge(
-        fraction: fraction, look: DrawGaugeLook(style: style, marker: marker, zones: zones, scale: scale, low: low, high: high, whole: whole), size: size,
+        fraction: fraction, look: DrawGaugeLook(style: style, marker: marker, zones: zones, scale: scale, low: low, high: high, whole: whole, coloured: Self.colours(bind, style)),
+        size: size,
         ink: ink(tint, item: item), center: center.map { resolve($0, item: item) })
     case .sparkline(let bind, let tint, let size, let style):
       return sparkline(bind, style: style, ink: ink(tint, item: item), size: size, item: item)
@@ -780,6 +811,12 @@ public struct WidgetInterpreter {
       return timeline(of, ticks, from, to, now, size, item: item)
     case .unsupported: return .notice(WidgetText.unsupported(preferredLanguages: languages))
     }
+  }
+
+  /// A ring bound to its source's `range`, not to its value, is the whole range in colour with the value marked on it. An app
+  /// older than this reads only the source of the bind, and draws the ring filled up to the value.
+  private static func colours(_ bind: String, _ style: WidgetGaugeStyle) -> Bool {
+    style == .ring && bind.split(separator: ".", maxSplits: 1).last == "range" && bind.contains(".")
   }
 
   /// A series drawn in a style. Fewer than two points is the dash notice (a refused read, a source that keeps no history):

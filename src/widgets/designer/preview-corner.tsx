@@ -12,7 +12,8 @@ import { TYPOGRAPHY } from '../../theme/tokens.js'
 import { scaleColor } from './gauge-scale.js'
 import { previewText, type PreviewContent } from './preview-content.js'
 import { cornerEnds, ems, fittedPoints } from './preview-metrics.js'
-import { bandsOf, type Band, type Paint } from './preview-paint.js'
+import { capPath } from './preview-shapes.js'
+import { arcColors, bandsOf, type Band, type Paint } from './preview-paint.js'
 import { unitsOfTrees } from './widget-variant-trees.js'
 
 /** The side of the corner drawn, in points, and the radius of the bezel it follows, whose centre is inside it. */
@@ -69,6 +70,7 @@ function CurvedGauge({ content, paint, fraction, bands }: { readonly content: Pr
   const fill = content.scale !== undefined && !paint.oneHue ? scaleColor(colors, content.scale, fraction) : paint.accent
   const marker = pointAt(degreesAt(fraction), GAUGE.radius)
   const ends = cornerEnds(content)
+  const own = arcColors(content, paint, colors)
   const line = (key: string, from: number, to: number, stroke: string, cap: 'round' | 'butt'): React.JSX.Element => (
     <Path key={key} d={curve(from, to)} stroke={stroke} strokeWidth={GAUGE.stroke} strokeLinecap={cap} fill="none" />
   )
@@ -82,20 +84,21 @@ function CurvedGauge({ content, paint, fraction, bands }: { readonly content: Pr
           </>
         ) : (
           <>
-            {line('first', 0, 0, bands[0]?.color ?? fill, 'round')}
-            {line('last', 1, 1, bands.at(-1)?.color ?? fill, 'round')}
+            <Path d={capPath(pointAt(GAUGE.from, GAUGE.radius), GAUGE.from, GAUGE.stroke, 'start')} fill={bands[0]?.color ?? fill} />
+            <Path d={capPath(pointAt(GAUGE.to, GAUGE.radius), GAUGE.to, GAUGE.stroke, 'end')} fill={bands.at(-1)?.color ?? fill} />
             {bands.map((band, index) => line(String(index), band.from, band.to, band.color, 'butt'))}
-            <Circle cx={marker.x} cy={marker.y} r={GAUGE.stroke * 0.7} fill={paint.text} stroke={paint.surface} strokeWidth={1} />
+            <Circle cx={marker.x} cy={marker.y} r={GAUGE.stroke * 0.7} fill={own?.marker ?? paint.text} stroke={paint.surface} strokeWidth={1} />
           </>
         )}
       </Svg>
-      {ends === null ? null : <End text={ends.low} side="low" color={paint.muted} />}
-      {ends === null ? null : <End text={ends.high} side="high" color={paint.muted} />}
+      {ends === null ? null : <End text={ends.low} side="low" color={own?.low ?? paint.muted} />}
+      {ends === null ? null : <End text={ends.high} side="high" color={own?.high ?? paint.muted} />}
     </>
   )
 }
 
 export function CornerPreview({ content, paint }: { readonly content: PreviewContent; readonly paint: Paint }): React.JSX.Element {
+  const { colors } = useTheme()
   const { value, label } = cornerTexts(content)
   return (
     <View style={styles.corner} testID="widget-preview-corner">
@@ -107,7 +110,7 @@ export function CornerPreview({ content, paint }: { readonly content: PreviewCon
         )}
       </Along>
       {content.fraction !== null ? (
-        <CurvedGauge content={content} paint={paint} fraction={content.fraction} bands={bandsOf(content, paint)} />
+        <CurvedGauge content={content} paint={paint} fraction={content.fraction} bands={bandsOf(content, paint, colors)} />
       ) : (
         <Along degrees={225} radius={LABEL.radius} width={LABEL.width} height={LABEL.height}>
           <Text numberOfLines={1} style={[styles.end, { color: paint.muted, fontSize: LABEL.points }]}>{label}</Text>

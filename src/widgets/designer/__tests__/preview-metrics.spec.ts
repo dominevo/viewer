@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-import { BAR_HEIGHT, GAUGE_FACE, ICON_SIZE, INK_LEVEL, CORNER_END, LEGIBLE_POINTS, RING_BESIDE, SPACE_SIZE, TEXT_SIZE, zoneLevel } from '../preview-metrics.js'
+import { BAR_HEIGHT, GAUGE_FACE, ICON_SIZE, INK_LEVEL, CORNER_END, LEGIBLE_POINTS, MARKER_GAP, arcStretches, RING_BESIDE, SPACE_SIZE, TEXT_SIZE, zoneLevel } from '../preview-metrics.js'
 
 const IOS = join(__dirname, '../../../../modules/push-kit/ios')
 const read = (file: string): string => readFileSync(join(IOS, file), 'utf8')
@@ -26,11 +26,31 @@ describe('the preview measures are the native ones', () => {
     for (const [name, share] of Object.entries(GAUGE_FACE)) expect(interpreter).toContain(`static let ${name} = ${String(share)}\n`)
     expect(interpreter).toContain(`static let legible = ${LEGIBLE_POINTS.toFixed(1)}\n`)
     expect(interpreter).toContain(`static let cornerEnd = ${CORNER_END}\n`)
+    expect(interpreter).toContain(`static let markerGap = ${MARKER_GAP}\n`)
     expect(interpreter).toContain(`static let ringBeside = ${RING_BESIDE.toFixed(1)}\n`)
     expect(view).toContain(`static let barHeight: CGFloat = ${String(BAR_HEIGHT)}\n`)
     expect(interpreter).toContain(`case .muted: return ${String(INK_LEVEL.muted)}\n`)
     expect(interpreter).toContain(`static let trackLevel = ${String(INK_LEVEL.track)}\n`)
     expect(interpreter).toContain('count > 1 ? 0.35 + 0.55 * Double(index) / Double(count - 1) : 1')
     expect([0, 1, 2].map((i) => Number(zoneLevel(i, 3).toFixed(3)))).toEqual([0.35, 0.625, 0.9])
+  })
+})
+
+/** The same cases as `WidgetColouredArcTests.testTheRoomOfTheMarkerIsCutOut`. */
+describe('the stretches of a coloured arc', () => {
+  const whole = [{ from: 0, to: 1 }]
+  const cut = (bands: readonly { readonly from: number; readonly to: number }[], marker: number | null): readonly (readonly number[])[] =>
+    arcStretches(bands, marker, 0.1).map(({ band, from, to }) => [band, Number(from.toFixed(4)), Number(to.toFixed(4))])
+
+  it('are open around the marker, which stays on the arc at either end', () => {
+    expect(cut(whole, 0.5)).toEqual([[0, 0, 0.4], [0, 0.6, 1]])
+    expect(cut(whole, 0)).toEqual([[0, 0.1, 1]])
+    expect(cut(whole, 1)).toEqual([[0, 0, 0.9]])
+    expect(cut(whole, null)).toEqual([[0, 0, 1]])
+  })
+
+  it('keep the bands, and lose one the marker covers', () => {
+    expect(cut([{ from: 0, to: 0.45 }, { from: 0.45, to: 0.55 }, { from: 0.55, to: 1 }], 0.5)).toEqual([[0, 0, 0.4], [2, 0.6, 1]])
+    expect(cut([{ from: 0, to: 0.5 }, { from: 0.5, to: 1 }], 0.2)).toEqual([[0, 0, 0.1], [0, 0.3, 0.5], [1, 0.5, 1]])
   })
 })

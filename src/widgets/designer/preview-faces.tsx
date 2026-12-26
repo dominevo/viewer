@@ -5,10 +5,11 @@
 import React from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 
-import { TYPOGRAPHY } from '../../theme/tokens.js'
+import { useTheme } from '../../theme/theme-provider.js'
+import { TYPOGRAPHY, type ColorTokens } from '../../theme/tokens.js'
 import { NO_READING, previewText, type PreviewContent } from './preview-content.js'
 import { GAUGE_FACE, RING_BESIDE, SPACE_SIZE, TEXT_SIZE, faceEnds, fittedPoints, ringGapShare, rowLabelShare } from './preview-metrics.js'
-import { childrenOf, str, type NodeProps, type Paint } from './preview-paint.js'
+import { arcColors, bandsOf, childrenOf, str, type NodeProps, type Paint } from './preview-paint.js'
 import { FULL_SWEEP, PreviewRing } from './preview-shapes.js'
 import type { TreeNode } from './widget-variant-trees.js'
 
@@ -73,22 +74,26 @@ export function RingFace({ node, content, paint, room }: NodeProps): React.JSX.E
   const stroke = side * GAUGE_FACE.line
   const full = node.style === 'full'
   const ends = full ? null : faceEnds(content, side)
+  const { colors } = useTheme()
+  const own = arcColors(content, paint, colors)
   return (
-    <PreviewRing size={side} stroke={stroke} fraction={content.fraction} track={paint.track} fill={paint.accent} {...ringLook(node, content, paint)}>
+    <PreviewRing size={side} stroke={stroke} fraction={content.fraction} track={paint.track} fill={paint.accent} {...ringLook(node, content, paint, colors)}>
       <FaceNumber text={previewText(content, 'main.number')} points={side * GAUGE_FACE.number} width={side - stroke * 3} color={paint.text} />
       {ends === null ? null : (
         <View style={[styles.faceLabels, { gap: side * ringGapShare(ends.low, ends.high), top: side * GAUGE_FACE.labelCenter - ends.points * 0.6, height: ends.points * 1.2 }]} testID="widget-preview-ends">
-          <FaceLabel text={ends.low} place={ends.high} color={paint.muted} fontSize={ends.points} />
-          <FaceLabel text={ends.high} place={ends.low} color={paint.muted} fontSize={ends.points} />
+          <FaceLabel text={ends.low} place={ends.high} color={own?.low ?? paint.muted} fontSize={ends.points} />
+          <FaceLabel text={ends.high} place={ends.low} color={own?.high ?? paint.muted} fontSize={ends.points} />
         </View>
       )}
     </PreviewRing>
   )
 }
 
-type RingLook = Pick<React.ComponentProps<typeof PreviewRing>, 'scale' | 'sweep' | 'marker'>
+type RingLook = Pick<React.ComponentProps<typeof PreviewRing>, 'scale' | 'sweep' | 'marker' | 'bands'>
 
-export function ringLook(node: TreeNode, content: PreviewContent, paint: Paint): RingLook {
+export function ringLook(node: TreeNode, content: PreviewContent, paint: Paint, colors: ColorTokens): RingLook {
+  const bands = node.style === 'ring' ? bandsOf(content, paint, colors) : []
+  if (bands.length > 0) return { bands, marker: arcColors(content, paint, colors)?.marker ?? paint.text }
   return {
     ...(content.scale !== undefined && !paint.oneHue ? { scale: content.scale } : {}),
     ...(node.style === 'full' ? { sweep: FULL_SWEEP } : {}),

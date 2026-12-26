@@ -2,6 +2,7 @@
 import { paletteRoleColor, type PaletteRoleId } from '../../theme/palette-roles.js'
 import { withAlpha, type ColorTokens } from '../../theme/tokens.js'
 import type { WidgetPlace } from './create-flow.js'
+import { scaleColor } from './gauge-scale.js'
 import type { PreviewContent } from './preview-content.js'
 import { INK_LEVEL, SPACE_SIZE, TEXT_SIZE, zoneLevel, type PreviewSize, type PreviewSpace } from './preview-metrics.js'
 import type { TreeNode } from './widget-variant-trees.js'
@@ -57,11 +58,35 @@ export interface Band {
   readonly color: string
 }
 
-/** The coloured bands of a zones gauge (`WidgetGauge.zones`); empty when it has none or one cannot be placed. */
-export function bandsOf(content: PreviewContent, paint: Paint): readonly Band[] {
+/** A gradient along a coloured arc is drawn as this many bands. */
+const SHADES = 24
+
+/** The colour of a gauge at a share of its range, `fraction` being where its value is. */
+function shadeAt(content: PreviewContent, paint: Paint, colors: ColorTokens, at: number, fraction: number): string {
+  if (content.scale === undefined) return paint.accent
+  if (content.scale.mode === 'value') return paint.oneHue ? paint.accent : scaleColor(colors, content.scale, fraction)
+  return paint.oneHue ? withAlpha(paint.accent, 0.5 + 0.5 * at) : scaleColor(colors, content.scale, at)
+}
+
+/** The bands of a gauge coloured all along: its zones (`WidgetGauge.zones`), or its colour or scale; empty for one filled up to the value. */
+export function bandsOf(content: PreviewContent, paint: Paint, colors: ColorTokens): readonly Band[] {
+  const { fraction } = content
+  if (content.coloured && fraction !== null) {
+    const count = content.scale?.mode === 'gradient' ? SHADES : 1
+    return Array.from({ length: count }, (_, index) => ({ from: index / count, to: (index + 1) / count, color: shadeAt(content, paint, colors, count === 1 ? 0 : index / (count - 1), fraction) }))
+  }
   if (content.thresholds.length === 0) return []
   const cuts = [0, ...[...content.thresholds].sort((a, b) => a - b), 1]
   return cuts.slice(0, -1).map((from, index) => ({ from, to: cuts[index + 1] ?? 1, color: paint.zones[index] ?? paint.accent }))
+}
+
+/** What the marker and the two ends of a coloured arc are painted with: the arc's own colour where they stand. */
+export function arcColors(content: PreviewContent, paint: Paint, colors: ColorTokens): { readonly low: string; readonly high: string; readonly marker: string } | null {
+  if (!content.coloured) return null
+  const { fraction } = content
+  // Like the native side: in one hue, and for a single colour, the ends and the marker are the full ink.
+  const own = (at: number): string => (paint.oneHue ? paint.accent : content.scale?.mode === 'gradient' ? scaleColor(colors, content.scale, at) : paint.accent)
+  return { low: own(0), high: own(1), marker: content.scale === undefined || paint.oneHue ? paint.accent : scaleColor(colors, content.scale, fraction ?? 0) }
 }
 
 export interface NodeProps {

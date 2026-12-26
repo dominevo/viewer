@@ -104,7 +104,7 @@ describe('designFromDraft', () => {
 describe('the variant trees match the hub presets Swift decodes', () => {
   const IOS = join(__dirname, '../../../../modules/push-kit/ios/Tests/Fixtures/presets')
   const fixture = (name: string): { sizes: Record<string, unknown> } => JSON.parse(readFileSync(join(IOS, `${name}.json`), 'utf8'))
-  const options = { keys: ['main'], scale: null, units: { value: true, range: false }, icon: false, title: '' } as const
+  const options = { keys: ['main'], scale: null, coloured: false, units: { value: true, range: false }, icon: false, title: '' } as const
   /** The presets predate the arc marker; the designer writes it on every arc, so the fixture gains it. */
   const withMarker = (node: unknown): unknown => {
     if (Array.isArray(node)) return node.map(withMarker)
@@ -121,6 +121,27 @@ describe('the variant trees match the hub presets Swift decodes', () => {
   ] as const)('%s / %s / %s / %s', (name, type, variant, place, family: WidgetFamily) => {
     const trees = variantTrees(place satisfies WidgetPlace, type satisfies WidgetType, variant, options)
     expect(trees[family]).toEqual(withMarker(fixture(name).sizes[family]))
+  })
+})
+
+describe('the fill of the arc', () => {
+  const ring = (draft: WidgetDraft): unknown => JSON.stringify(designFromDraft(draft).sizes)
+  const filled: WidgetDraft = { ...newDraft('w1', 'watch', 'gauge'), bindings: [{ key: 'main', deviceId: 1 }] }
+
+  it('is up to the value unless the person says otherwise, and both choices are read back', () => {
+    expect(filled.ringFill).toBe('value')
+    expect(ring(filled)).toContain('"bind":"main","style":"ring"')
+    expect(draftFromRaw(designFromDraft(filled))?.ringFill).toBe('value')
+    const all: WidgetDraft = { ...filled, ringFill: 'all' }
+    expect(ring(all)).toContain('"bind":"main.range","style":"ring"')
+    expect(ring(all)).not.toContain('"bind":"main","style":"ring"')
+    expect(draftFromRaw(designFromDraft(all))).toMatchObject({ variant: 'arc', ringFill: 'all' })
+  })
+
+  it('belongs to the arc alone: every other gauge is written as before', () => {
+    for (const variant of ['full', 'bar', 'zones', 'stack'] as const) {
+      expect(ring({ ...filled, variant, ringFill: 'all' }), variant).toBe(ring({ ...filled, variant }))
+    }
   })
 })
 

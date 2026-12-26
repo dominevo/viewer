@@ -52,6 +52,27 @@ export function faceEnds(ends: GaugeEnds, side: number): { readonly low: string;
   return null
 }
 
+/** The space on each side of a marker set apart on a coloured arc, in widths of its line (`GaugeFace.markerGap`). */
+export const MARKER_GAP = 0.45
+
+/** A drawn stretch of a wholly coloured arc: `from`...`to` of the sweep (0...1), in the colour of its band. */
+export interface ArcStretch {
+  readonly band: number
+  readonly from: number
+  readonly to: number
+}
+
+/** The bands of a coloured arc with the room of its marker left out (`GaugeFace.stretches`); `reach` is half of that room. */
+export function arcStretches(bands: readonly { readonly from: number; readonly to: number }[], marker: number | null, reach: number): readonly ArcStretch[] {
+  return bands.flatMap((band, index) => {
+    if (marker === null) return [{ band: index, from: band.from, to: band.to }]
+    return [
+      { band: index, from: band.from, to: Math.min(band.to, marker - reach) },
+      { band: index, from: Math.max(band.from, marker + reach), to: band.to },
+    ].filter((stretch) => stretch.to - stretch.from > 0.0001)
+  })
+}
+
 /** The most an end of the corner's curved gauge may take, in ems (`GaugeFace.cornerEnd`). */
 export const CORNER_END = 2.7
 

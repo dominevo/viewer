@@ -23,11 +23,17 @@ const LINE: WidgetDraft = { ...newDraft('w1', 'watch', 'line'), name: station.na
 const LONG_NAME = 'Temperature on the north balcony'
 const untitled = (count: number): WidgetDraft => ({ ...titledList(count), title: '' })
 
+const coloured: WidgetDraft = { ...station, ringFill: 'all' }
+const GREEN_TO_RED: WidgetDraft['scale'] = { mode: 'gradient', from: 'success', mid: 'warning', to: 'danger' }
+
 const DESIGNS: Readonly<Record<string, WidgetDraft>> = {
   'watch-ring': station,
   'watch-ring-two-devices': { ...station, rangeMax: deviceEnd(OUTDOOR_ID, 'numeric-sensor', 'value') },
   'watch-ring-fixed': { ...station, rangeMin: fixed('-10'), rangeMax: fixed('40') },
   'watch-ring-range-unit': { ...station, showRangeUnit: true },
+  'watch-ring-coloured': coloured,
+  'watch-ring-coloured-scale': { ...coloured, scale: GREEN_TO_RED },
+  'home-ring-coloured': at('home', { ...coloured, scale: GREEN_TO_RED }),
   'watch-full': withVariant(station, 'full'),
   'watch-bar': withVariant(station, 'bar'),
   'watch-zones': zoned,

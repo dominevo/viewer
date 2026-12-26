@@ -30,7 +30,7 @@ import {
   typeHasLook,
   type WidgetColorChoice,
 } from './widget-design-rules.js'
-import { firstOfKind, hasBindEnding, kindsOf, titleOfTrees, unitsOfTrees, variantTrees, type TreeNode, type Trees } from './widget-variant-trees.js'
+import { WHOLE_RING_BIND, firstOfKind, hasBindEnding, kindsOf, titleOfTrees, unitsOfTrees, variantTrees, type TreeNode, type Trees } from './widget-variant-trees.js'
 
 /** The caption's length, so a row never wraps a widget. */
 export const LABEL_MAX = 24
@@ -73,6 +73,15 @@ export type DraftScale =
 
 export const SINGLE_SCALE: DraftScale = { mode: 'single' }
 
+export const RING_FILLS = ['value', 'all'] as const
+
+export type RingFill = (typeof RING_FILLS)[number]
+
+/** Only the open arc has the choice. */
+export function coloursWholeRing(draft: Pick<WidgetDraft, 'type' | 'variant' | 'ringFill'>): boolean {
+  return draft.type === 'gauge' && draft.variant === 'arc' && draft.ringFill === 'all'
+}
+
 /** The roles a scale starts on when the operator picks one. */
 export const DEFAULT_SCALE_ROLES = { from: 'success', to: 'danger' } as const satisfies Readonly<Record<string, PaletteRoleId>>
 
@@ -102,6 +111,8 @@ export interface WidgetDraft {
   readonly zones: readonly DraftRangeEnd[]
   readonly trendWindow: TrendWindow
   readonly scale: DraftScale
+  /** The arc is filled up to the value, or coloured all along with the value marked on it. */
+  readonly ringFill: RingFill
   readonly tap: WidgetTap
 }
 
@@ -150,6 +161,7 @@ export function newDraft(id: string, place: WidgetPlace = 'home', type: WidgetTy
     zones: [],
     trendWindow: DEFAULT_TREND_WINDOW,
     scale: SINGLE_SCALE,
+    ringFill: 'value',
     tap: defaultTapFor(type),
   }
 }
@@ -327,6 +339,7 @@ export function draftFromRaw(raw: unknown): WidgetDraft | null {
     zones: shape.variant === 'zones' ? zoneEnds : [],
     trendWindow: first !== undefined && isOneOf(TREND_WINDOWS, first.trendWindow) ? first.trendWindow : DEFAULT_TREND_WINDOW,
     scale: gauge === null ? SINGLE_SCALE : scaleOfRaw(gauge.scale),
+    ringFill: shape.variant === 'arc' && gauge?.bind === WHOLE_RING_BIND ? 'all' : 'value',
     tap,
   }
 }
@@ -481,7 +494,7 @@ export function designFromDraft(draft: WidgetDraft): WidgetDesignRecord {
     : undefined
   const sources = sourcesOf(draft)
   const keys = sources.map((s) => s.key)
-  const trees = variantTrees(draft.place, draft.type, draft.variant, { keys: draft.type === 'list' ? keys : [MAIN_KEY], scale: treeScale(draft), units: { value: draft.showUnit, range: draft.showRangeUnit }, icon: draft.icon !== null, title: draft.type === 'list' ? draft.title.trim() : '' })
+  const trees = variantTrees(draft.place, draft.type, draft.variant, { keys: draft.type === 'list' ? keys : [MAIN_KEY], scale: treeScale(draft), coloured: coloursWholeRing(draft), units: { value: draft.showUnit, range: draft.showRangeUnit }, icon: draft.icon !== null, title: draft.type === 'list' ? draft.title.trim() : '' })
   const families = formatsOf(draft.place).filter((family) => trees[family] !== undefined)
   return {
     version: 2,

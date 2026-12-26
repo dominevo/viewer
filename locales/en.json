@@ -4945,6 +4945,11 @@
           "3h": "3 hours",
           "24h": "24 hours"
         },
+        "fill": {
+          "label": "Arc",
+          "value": "Filled up to the value",
+          "all": "All coloured"
+        },
         "scale": {
           "title": "Gauge colour",
           "label": "Colour",

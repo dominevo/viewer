@@ -62,6 +62,7 @@ function IconNode({ node, content, paint }: NodeProps): React.JSX.Element {
 
 function GaugeNode(props: NodeProps): React.JSX.Element {
   const { node, content, paint, room, round } = props
+  const { colors } = useTheme()
   if (node.style === 'bar' || node.style === 'zones') {
     return (
       <View style={styles.strip}>
@@ -81,7 +82,7 @@ function GaugeNode(props: NodeProps): React.JSX.Element {
   if (round) return <RingFace {...props} />
   const size = Math.min(ICON_SIZE[sizeOf(node)] * 2, room.height)
   return (
-    <PreviewRing size={size} stroke={Math.max(size * 0.1, 3)} fraction={content.fraction} track={paint.track} fill={paint.accent} {...ringLook(node, content, paint)}>
+    <PreviewRing size={size} stroke={Math.max(size * 0.1, 3)} fraction={content.fraction} track={paint.track} fill={paint.accent} {...ringLook(node, content, paint, colors)}>
       {isNode(node.center) ? <PreviewNode {...props} centred node={node.center} /> : null}
     </PreviewRing>
   )

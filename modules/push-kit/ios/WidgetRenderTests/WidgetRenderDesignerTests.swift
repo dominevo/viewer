@@ -165,7 +165,7 @@ struct WidgetRenderDesignerTests {
     try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
     for (label, look, scheme) in [("dark", Look.colour, ColorScheme.dark), ("light", .colour, .light), ("tinted", .night, .dark)] {
       var rows: [(String, [AnyView])] = []
-      for name in ["home-ring", "home-ring-today", "home-list", "home-list-two", "home-list-grid", "home-bar", "home-zones", "home-stack", "home-stack-range-unit", "home-stack-icon", "home-value", "home-value-icon", "home-value-today", "home-extremes"] {
+      for name in ["home-ring", "home-ring-coloured", "home-ring-today", "home-list", "home-list-two", "home-list-grid", "home-bar", "home-zones", "home-stack", "home-stack-range-unit", "home-stack-icon", "home-value", "home-value-icon", "home-value-today", "home-extremes"] {
         guard FileManager.default.fileExists(atPath: designs.appendingPathComponent("\(name).json").path) else { continue }
         var cells: [AnyView] = []
         for (size, width) in [(WidgetSizeClass.small, 155.0), (.medium, 329.0)] {
@@ -195,10 +195,10 @@ struct WidgetRenderDesignerTests {
     let readings: [(String, Station)] = [
       ("12.5", Station()), ("-12.5", Station(temperature: -12.5, low: -20, high: 40)),
       ("1018", Station(temperature: 1018, low: 980, high: 1040, quantity: "pressure", unit: "hPa")),
-      ("no max", Station(high: .nan)), ("no history", Station(history: false)),
+      ("no max", Station(high: .nan)), ("no history", Station(history: false)), ("at min", Station(temperature: 5)), ("at max", Station(temperature: 20)),
     ]
     let groups: [(String, [String])] = [
-      ("value", ["watch-value", "watch-value-today", "watch-trend"]), ("gauge", ["watch-ring", "watch-ring-long-name", "watch-full", "watch-full-icon", "watch-bar"]),
+      ("value", ["watch-value", "watch-value-today", "watch-trend"]), ("coloured", ["watch-ring-coloured", "watch-ring-coloured-scale"]), ("gauge", ["watch-ring", "watch-ring-long-name", "watch-full", "watch-full-icon", "watch-bar"]),
       ("zones", ["watch-zones", "watch-stack", "watch-stack-long-name"]), ("line", ["watch-line", "watch-area", "watch-bars", "watch-extremes"]),
       ("list", ["watch-list", "watch-list-plain", "watch-list-grid", "watch-list-grid-plain"]),
     ]

@@ -4945,6 +4945,11 @@
           "3h": "3 ore",
           "24h": "24 ore"
         },
+        "fill": {
+          "label": "Arco",
+          "value": "Riempito fino al valore",
+          "all": "Tutto colorato"
+        },
         "scale": {
           "title": "Colore dell'indicatore",
           "label": "Colore",

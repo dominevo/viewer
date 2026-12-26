@@ -73,8 +73,8 @@ extension WidgetInterpreter {
     var look = DrawGaugeLook(style: .ring, marker: true, zones: [], low: ends.low, high: ends.high, whole: ends.whole)
     var ink = ink(.accent, item: nil)
     for part in parts {
-      guard case .gauge = part, case .gauge(_, let drawn, _, let drawnInk, _) = faced(resolve(part, item: nil), from: part, size: .accessoryCircular) else { continue }
-      look = DrawGaugeLook(style: .ring, marker: true, zones: drawn.zones, scale: drawn.scale, low: ends.low, high: ends.high, whole: ends.whole)
+      guard case .gauge = part, case .gauge(_, let drawn, _, let drawnInk, _) = resolve(part, item: nil) else { continue }
+      look = DrawGaugeLook(style: .ring, marker: true, zones: drawn.zones, scale: drawn.scale, low: ends.low, high: ends.high, whole: ends.whole, coloured: drawn.coloured)
       ink = drawnInk
     }
     return WidgetCorner.Gauge(fraction: fraction, look: look, ink: ink, ends: GaugeFace.cornerEnds(look))

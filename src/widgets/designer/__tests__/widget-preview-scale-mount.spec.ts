@@ -67,6 +67,34 @@ describe('WidgetFamilyPreview gauge colour scale', () => {
   })
 })
 
+describe('WidgetFamilyPreview arc coloured all along', () => {
+  const face = (fraction: number | null, change: Partial<typeof base>, look?: 'colour' | 'oneHue'): readonly string[] => {
+    cleanup()
+    const drawn = { ...buildPreviewContent({ ...stationGauge(), ringFill: 'all' }, new Map(), () => 'main'), fraction, ...change }
+    const { container } = render(React.createElement(ThemeProvider, null, React.createElement(WidgetFamilyPreview, { place: 'watch', family: 'accessoryCircular', content: drawn, ...(look === undefined ? {} : { look }) })))
+    return [...container.querySelectorAll('path')].map((path) => path.getAttribute('stroke')).filter((stroke): stroke is string => stroke !== null)
+  }
+
+  it('is one colour on both sides of the marker, or the scale along it', () => {
+    const single = face(0.5, {})
+    expect(single).toHaveLength(2)
+    expect(new Set(single).size).toBe(1)
+    const scaled = face(0.5, { scale: { mode: 'gradient', from: 'success', to: 'danger' } })
+    expect(new Set(scaled).size).toBeGreaterThan(10)
+  })
+
+  it('without a value is the plain track, with no marker', () => {
+    expect(face(null, {})).toHaveLength(1)
+    expect(face(null, {})[0]).not.toBe(face(0.5, {})[0])
+  })
+
+  it('zones on a round face are bands on the arc, in levels of one hue', () => {
+    const zones = { coloured: false, thresholds: [0.25, 0.7] }
+    expect(new Set(face(0.5, zones)).size).toBe(3)
+    expect(new Set(face(0.5, zones, 'oneHue')).size).toBe(3)
+  })
+})
+
 describe('WidgetFamilyPreview draws the design', () => {
   const station = new Map([['7 weather-station temperature', '12.5 °C'], ['7 weather-station temperatureMin', '5 °C'], ['7 weather-station temperatureMax', '20 °C']])
   const byPath = (binding: { readonly deviceId: number; readonly cap?: string; readonly path?: string }): string => `${String(binding.deviceId)} ${binding.cap ?? ''} ${binding.path ?? ''}`
