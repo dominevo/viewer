@@ -3,10 +3,10 @@
  * that draws the same as a style before it, and a type that comes down to the plain number are not offered. Pure.
  */
 import { LIST_MAX_ROWS, WIDGET_TYPES, WIDGET_VARIANTS, isRoundFamily, isVariantOf, type VariantDef, type WidgetFamily, type WidgetPlace, type WidgetType, type WidgetVariant } from './create-flow.js'
-import { firstOfKind, hasBindEnding, roundFootOf, variantTrees, type TreeOptions } from './widget-variant-trees.js'
+import { firstOfKind, hasBindEnding, roundFootOf, variantTrees, titleOfTrees, type TreeNode, type TreeOptions } from './widget-variant-trees.js'
 
 /** The same keys for every type, and nothing optional: only the style makes two drawings differ. */
-const BARE: TreeOptions = { keys: ['main', 'b'], scale: null, coloured: false, units: { value: false, range: false }, icon: false, today: false, title: '' }
+const BARE: TreeOptions = { keys: ['main', 'b'], scale: null, coloured: false, units: { value: false, range: false, trend: false }, icon: false, today: false, title: '' }
 
 /** A place that has `family`. */
 function placeDrawing(family: WidgetFamily): WidgetPlace {
@@ -62,9 +62,10 @@ interface StyledSlots {
   readonly variant: WidgetVariant
 }
 
-/** Whether one of the formats can write `unit`: a circle has a place for it only under a plain number, and for "%" in a full ring. */
+/** Whether one of the formats can write `unit`: a circle has a place for it only under a plain number, and for "%" in a full ring; a corner with a gauge only for a sign beside the number (`WidgetCorner`). */
 export function writesUnit({ families, type, variant }: StyledSlots, unit: string | null): boolean {
-  return families.some((family) => family !== 'accessoryCircular' || (type === 'value' && variant === 'number') || (variant === 'full' && unit?.startsWith('%') === true))
+  const sign = unit?.startsWith('°') === true || unit?.startsWith('%') === true
+  return families.some((family) => (family === 'accessoryCorner' && type === 'gauge' ? sign : family !== 'accessoryCircular') || (type === 'value' && variant === 'number') || (variant === 'full' && unit?.startsWith('%') === true))
 }
 
 /** As many source keys as a design can hold. */
@@ -85,11 +86,16 @@ interface TitledSlots extends StyledSlots {
   readonly title: string
 }
 
-/** The most values a design takes: what the format with the most room draws of it, counted in its tree. Never less than one. */
+/**
+ * The most values a design takes: what the format with the most room draws of it, counted in its tree. Never less than one.
+ * Where a title is drawn only over fewer values, those are the most it takes.
+ */
 export function mostValues({ families, type, variant, title }: TitledSlots): number {
   const counts = families.map((family) => {
-    const trees = variantTrees(placeDrawing(family), type, variant, { ...BARE, keys: EVERY_KEY, title: title.trim() })
-    return sourcesIn(trees[family]).size
+    const heading = title.trim()
+    const treeOf = (keys: readonly string[]): TreeNode | undefined => variantTrees(placeDrawing(family), type, variant, { ...BARE, keys, title: heading })[family]
+    const titled = EVERY_KEY.map((_, index) => treeOf(EVERY_KEY.slice(0, EVERY_KEY.length - index))).find((tree) => titleOfTrees({ tree }) === heading)
+    return sourcesIn(titled ?? treeOf(EVERY_KEY)).size
   })
   return Math.max(1, ...counts)
 }

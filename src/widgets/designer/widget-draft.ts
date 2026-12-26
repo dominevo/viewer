@@ -119,6 +119,8 @@ export interface WidgetDraft {
   readonly showUnit: boolean
   /** The unit is written beside the range ends of a gauge. One switch sets both; only a widget saved before planning#1653 has them apart. */
   readonly showRangeUnit: boolean
+  /** The unit is written in a trend's change though not beside the value: only in a Home Screen widget saved before planning#1653. */
+  readonly showTrendUnit: boolean
   readonly rangeMin: DraftRangeEnd
   readonly rangeMax: DraftRangeEnd
   /** The thresholds of the zones variant (1 or 2); empty for every other variant. */
@@ -173,6 +175,7 @@ export function newDraft(id: string, place: WidgetPlace = 'home', type: WidgetTy
     precision: null,
     showUnit: false,
     showRangeUnit: false,
+    showTrendUnit: false,
     rangeMin: EMPTY_FIXED,
     rangeMax: EMPTY_FIXED,
     zones: [],
@@ -211,25 +214,38 @@ export function pickedOf(binding: DraftBinding): PickedValue {
   }
 }
 
-/** Picking a slot keeps what still fits it: the type and as many of its values as it draws, the style, the look. */
+/** The plain value a widget becomes in a slot its type is not for: its first value, written the same way. A camera has none. */
+function asValue(draft: WidgetDraft): WidgetDraft {
+  const fresh = withType(draft, 'value')
+  if (draft.type === 'camera' || draft.type === 'value') return fresh
+  return { ...fresh, bindings: draft.bindings.slice(0, 1), unit: draft.unit, precision: draft.precision, showUnit: draft.showUnit }
+}
+
+/**
+ * A draft in another slot. The type stays where the slot has it, else the first value stays as a plain one; the style stays
+ * where the slot has it, else the slot's first. A title goes when it would cost a value; then the values past the ones the
+ * slot draws go, the last first.
+ */
 export function withSlot(draft: WidgetDraft, place: WidgetPlace, family: WidgetFamily): WidgetDraft {
   const families = [family]
   const placed: WidgetDraft = { ...draft, place, families }
-  const typed = typesFor(families).includes(draft.type) ? placed : withType(placed, 'value')
+  const typed = typesFor(families).includes(draft.type) ? placed : asValue(placed)
   const [first] = stylesFor(typed.type, families)
   const styled = first === undefined || stylesFor(typed.type, families).includes(typed.variant) ? typed : withVariant(typed, first)
-  const titled = hasRowRoom(families) ? styled : { ...styled, showToday: false, title: '' }
-  return { ...titled, bindings: titled.bindings.slice(0, mostValues(titled)) }
+  const plain: WidgetDraft = { ...styled, title: '', ...(hasRowRoom(families) ? {} : { showToday: false }), ...(place === 'home' ? {} : { showTrendUnit: false }) }
+  const kept = { ...plain, bindings: plain.bindings.slice(0, mostValues(plain)) }
+  const titled = { ...kept, title: styled.title }
+  return hasRowRoom(families) && mostValues(titled) >= kept.bindings.length ? titled : kept
 }
 
-/** The unit's one switch: on when either number of a saved widget writes it. */
-export function showsUnits(draft: Pick<WidgetDraft, 'type' | 'showUnit' | 'showRangeUnit'>): boolean {
-  return draft.showUnit || (draft.type === 'gauge' && draft.showRangeUnit)
+/** The unit's one switch: on when any number of a saved widget writes it. */
+export function showsUnits(draft: Pick<WidgetDraft, 'type' | 'variant' | 'showUnit' | 'showRangeUnit' | 'showTrendUnit'>): boolean {
+  return draft.showUnit || (draft.type === 'gauge' && draft.showRangeUnit) || (draft.variant === 'trend' && draft.showTrendUnit)
 }
 
-/** The value and the ends of its range write the unit, or none of them does. */
-export function unitsPatch(on: boolean): Pick<WidgetDraft, 'showUnit' | 'showRangeUnit'> {
-  return { showUnit: on, showRangeUnit: on }
+/** The value, the ends of its range and a trend's change write the unit, or none of them does. */
+export function unitsPatch(on: boolean): Pick<WidgetDraft, 'showUnit' | 'showRangeUnit' | 'showTrendUnit'> {
+  return { showUnit: on, showRangeUnit: on, showTrendUnit: false }
 }
 
 /** A name's length in the design schema. */
@@ -378,7 +394,7 @@ export function draftFromRaw(raw: unknown): WidgetDraft | null {
   })
   const format = first !== undefined && isRecord(first.format) ? first.format : {}
   const style = isRecord(raw.style) ? raw.style : undefined
-  const units = shape.type === 'camera' || shape.type === 'control' ? { value: false, range: false } : unitsOfTrees(sizes)
+  const units = shape.type === 'camera' || shape.type === 'control' ? { value: false, range: false, trend: false } : unitsOfTrees(sizes)
   const gauge = firstOfKind(telling, 'gauge')
   return {
     id: raw.id,
@@ -395,6 +411,7 @@ export function draftFromRaw(raw: unknown): WidgetDraft | null {
     precision: typeof format.precision === 'number' ? format.precision : null,
     showUnit: units.value,
     showRangeUnit: units.range,
+    showTrendUnit: units.trend && !units.value,
     rangeMin: shape.type === 'gauge' ? endOfRaw(range.min, sources) : EMPTY_FIXED,
     rangeMax: shape.type === 'gauge' ? endOfRaw(range.max, sources) : EMPTY_FIXED,
     zones: shape.variant === 'zones' ? zoneEnds : [],
@@ -558,7 +575,7 @@ export function designFromDraft(draft: WidgetDraft): WidgetDesignRecord {
     : undefined
   const sources = sourcesOf(draft)
   const keys = sources.map((s) => s.key)
-  const trees = variantTrees(draft.place, draft.type, draft.variant, { keys: draft.type === 'list' ? keys : [MAIN_KEY], scale: treeScale(draft), coloured: coloursWholeRing(draft), units: { value: draft.showUnit, range: draft.showRangeUnit }, icon: draft.icon !== null, today: writesToday(draft), title: draft.type === 'list' ? draft.title.trim() : '' })
+  const trees = variantTrees(draft.place, draft.type, draft.variant, { keys: draft.type === 'list' ? keys : [MAIN_KEY], scale: treeScale(draft), coloured: coloursWholeRing(draft), units: { value: draft.showUnit, range: draft.showRangeUnit, trend: draft.showTrendUnit }, icon: draft.icon !== null, today: writesToday(draft), title: draft.type === 'list' ? draft.title.trim() : '' })
   const families = formatsOf(draft.place).filter((family) => draft.families.includes(family) && trees[family] !== undefined)
   const held = WIDGET_FAMILIES.filter((family) => families.includes(family) || (family === 'accessoryRectangular' && families.some(isRoundFamily)))
   return {

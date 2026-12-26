@@ -42,6 +42,8 @@ export interface TreeOptions {
 export interface TreeUnits {
   readonly value: boolean
   readonly range: boolean
+  /** A trend's change on the Home Screen, which native always writes with its unit; true alone only in a widget saved before planning#1653. */
+  readonly trend: boolean
 }
 
 type Size = 'xxs' | 'xs' | 's' | 'm' | 'l' | 'xl' | 'xxl' | 'display'
@@ -137,8 +139,8 @@ function valueNumber({ units, icon: picked, today }: TreeOptions): Trees {
 
 function valueTrend(options: TreeOptions): Trees {
   const { units } = options
-  // The change is written with its unit on the Home Screen: a design without units keeps the arrow alone.
-  const change = trending(units.value ? [trendIcon, trendText] : [trendIcon])
+  // Native writes the change with its unit on the Home Screen and has no bare one: a design without units draws the arrow alone.
+  const change = trending(units.value || units.trend ? [trendIcon, trendText] : [trendIcon])
   return {
     ...valueNumber(options),
     ...valueCards(options.icon, [value('main', 'xl', units), change], [value('main', 'xxl', units), change]),
@@ -365,7 +367,7 @@ export function hasGate(node: unknown, showIf: string): boolean {
 /** Which units a stored design's trees show: a tree with no value at all (a camera) reads as the default. */
 export function unitsOfTrees(trees: unknown): TreeUnits {
   const value = kindsOf(trees).has('value') || ['.text', '.unit'].some((bind) => hasBindEnding(trees, bind))
-  return { value: value || !hasBindEnding(trees, '.number'), range: hasBindEnding(trees, '.minText') || hasBindEnding(trees, '.rangeText') }
+  return { value: value || !hasBindEnding(trees, '.number'), range: hasBindEnding(trees, '.minText') || hasBindEnding(trees, '.rangeText'), trend: hasBindEnding(trees, '.trend') }
 }
 
 /** The title a stored grid or list was written with: the written-out text that opens the column of any of its formats. */

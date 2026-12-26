@@ -51,8 +51,14 @@ export interface CreateFlowProps {
   readonly onSave: (draft: WidgetDraft) => SaveResult
   readonly onDelete: () => void
   readonly onClose: () => void
-  /** Starts a copy of the stored design; absent when there is no room for one. */
+  /** Starts a copy of the stored design; absent when the list has no room for one, and the page says so. */
   readonly onDuplicate?: () => void
+}
+
+/** The last slot picked: the draft it was picked for, and what became of it there. */
+interface Slotted {
+  readonly from: WidgetDraft
+  readonly to: WidgetDraft
 }
 
 const NO_ERRORS: DraftErrors = {}
@@ -80,6 +86,10 @@ export function CreateFlow({ initial, existing, copy = false, onSave, onDelete, 
   const [draft, setDraft] = useState(initial)
   const [shown, setShown] = useState<ShownErrors>('none')
   const [saveProblem, setSaveProblem] = useState<Exclude<SaveResult, 'saved'> | null>(null)
+
+  const [slotted, setSlotted] = useState<Slotted | null>(null)
+  // Told until the values are edited.
+  const leftOut = slotted !== null && draft.bindings === slotted.to.bindings ? slotted.from.bindings.length - draft.bindings.length : 0
 
   const dirty = copy || !sameDraft(draft, saved)
   useRegisterUnsavedChanges(dirty)
@@ -162,9 +172,12 @@ export function CreateFlow({ initial, existing, copy = false, onSave, onDelete, 
     if (yes) onDelete()
   }
 
-  /** A copy whose values still fit its new slot has nothing left to ask. */
+  /** A copy whose values still fit its new slot has nothing left to ask. Picking again starts from what the last slot left out. */
   const pickSlot = (place: WidgetPlace, family: WidgetFamily): void => {
-    const next = withSlot(draft, place, family)
+    const untouched = slotted !== null && draft.bindings === slotted.to.bindings
+    const from: WidgetDraft = untouched && draft === slotted.to ? slotted.from : untouched && draft.type === slotted.from.type ? { ...draft, bindings: slotted.from.bindings } : draft
+    const next = withSlot(from, place, family)
+    setSlotted({ from, to: next })
     setDraft(next)
     setStep(copy && next.bindings.length > 0 ? 'final' : nextStep('where'))
   }
@@ -220,6 +233,7 @@ export function CreateFlow({ initial, existing, copy = false, onSave, onDelete, 
             setSaveProblem(null)
           }}
           onDelete={() => void remove()}
+          leftOut={leftOut}
           onDuplicate={onDuplicate ?? null}
         />
       </View>
@@ -256,6 +270,7 @@ export function CreateFlow({ initial, existing, copy = false, onSave, onDelete, 
             hasUnit={options.some((option) => hubUnitOf(option) !== null)}
             describe={describe}
             today={today}
+            leftOut={leftOut}
             onPicked={() => setStep(nextStep('value'))}
             onContinue={leaveValue}
           />

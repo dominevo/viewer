@@ -15,9 +15,11 @@ import { SelectRow } from '../../../components/ui/SelectRow.js'
 import { StepperRow } from '../../../components/ui/StepperRow.js'
 import { TextField } from '../../../components/ui/TextField.js'
 import { ToggleRow } from '../../../components/ui/ToggleRow.js'
+import { WIDGET_DESIGNS_MAX } from '../../../store/widget-designs-store.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { SCREEN_GUTTER, SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
 import type { WidgetVariant } from '../create-flow.js'
+import { LeftOutNote } from './LeftOutNote.js'
 import { DEFAULT_ICON_KEY, type PreviewContent } from '../preview-content.js'
 import { hasRowRoom, keepsValues, mostValues, stylesFor } from '../slot-styles.js'
 import { MAX_DECIMALS, WIDGET_COLOR_CHOICES, tapsFor, typeHasLook } from '../widget-design-rules.js'
@@ -50,7 +52,9 @@ export interface FinalStepProps {
   readonly onSave: () => void
   readonly onDiscard: () => void
   readonly onDelete: () => void
-  /** Makes a copy for another slot; `null` when the widget is not saved yet or the list is full. */
+  /** How many values the slot just picked had no room for. */
+  readonly leftOut: number
+  /** Makes a copy of a stored widget for another slot; `null` when the list has no room for one. */
   readonly onDuplicate: (() => void) | null
 }
 
@@ -75,6 +79,7 @@ export function FinalStep({
   onSave,
   onDiscard,
   onDelete,
+  leftOut,
   onDuplicate,
 }: FinalStepProps): React.JSX.Element {
   const { t } = useTranslation()
@@ -124,11 +129,14 @@ export function FinalStep({
                 last
               />
             ) : null}
-            {tooSmall === undefined ? null : (
+            {tooSmall === undefined && leftOut === 0 ? null : (
               <View style={styles.fields}>
-                <Text style={[styles.note, { color: colors.foregroundMuted }]} testID="widget-style-note">
-                  {t('v2.widgets.create.style.tooSmall', { style: t(`v2.widgets.create.variant.${tooSmall}`), max: mostValues({ ...draft, variant: tooSmall }) })}
-                </Text>
+                <LeftOutNote count={leftOut} />
+                {tooSmall === undefined ? null : (
+                  <Text style={[styles.note, { color: colors.foregroundMuted }]} testID="widget-style-note">
+                    {t('v2.widgets.create.style.tooSmall', { style: t(`v2.widgets.create.variant.${tooSmall}`), max: mostValues({ ...draft, variant: tooSmall }) })}
+                  </Text>
+                )}
               </View>
             )}
           </Section>
@@ -214,11 +222,13 @@ export function FinalStep({
               </View>
             ) : null}
           </Section>
-          {onDuplicate === null ? null : (
+          {!existing ? null : (
             <View style={styles.duplicate}>
-              <Button kind="secondary" label={t('v2.widgets.duplicate')} onPress={onDuplicate} disabled={dirty} testID="widget-duplicate" />
+              <Button kind="secondary" label={t('v2.widgets.duplicate')} onPress={onDuplicate ?? (() => undefined)} disabled={dirty || onDuplicate === null} testID="widget-duplicate" />
               <Text style={[styles.note, { color: colors.foregroundMuted }]} testID="widget-duplicate-note">
-                {t(draft.families.length > 1 ? 'v2.widgets.duplicateNoteSeveral' : 'v2.widgets.duplicateNote')}
+                {onDuplicate === null
+                  ? t('v2.widgets.list.full', { max: WIDGET_DESIGNS_MAX })
+                  : t(dirty ? 'v2.widgets.duplicateUnsaved' : draft.families.length > 1 ? 'v2.widgets.duplicateNoteSeveral' : 'v2.widgets.duplicateNote')}
               </Text>
             </View>
           )}

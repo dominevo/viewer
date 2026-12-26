@@ -4912,13 +4912,15 @@
           }
         },
         "value": {
+          "roomier": "Con lo stile {{style}}: {{max}}.",
           "lead": {
             "value": "Scegli il valore da mostrare. Sono elencati solo i dispositivi con un valore leggibile.",
             "gauge": "Scegli un numero da mettere sull'indicatore. I dispositivi senza numero sono nascosti.",
             "line": "Scegli un numero da rappresentare nel grafico. I dispositivi senza numero sono nascosti.",
             "control": "Scegli il dispositivo di cui mostrare lo stato.",
             "camera": "Scegli la telecamera da mostrare.",
-            "list": "Scegli fino a {{max}} valori, ognuno con la sua didascalia."
+            "list": "Scegli fino a {{max}} valori, ognuno con la sua didascalia.",
+            "listBare": "Scegli fino a {{max}} valori."
           }
         },
         "end": {
@@ -4990,6 +4992,8 @@
           "title": "Da ricreare",
           "note": "Creato prima che i widget avessero una posizione. Eliminalo e crealo di nuovo."
         },
+        "leftOut_one": "{{count}} valore è rimasto fuori: in questa forma non c'è spazio.",
+        "leftOut_other": "{{count}} valori sono rimasti fuori: in questa forma non c'è spazio.",
         "valueAndRange": "Valore e intervallo",
         "today": {
           "label": "Minimo e massimo di oggi",
@@ -5141,6 +5145,7 @@
         "sendAgain": "Invia di nuovo"
       },
       "duplicate": "Duplica per un altro posto o forma",
+      "duplicateUnsaved": "Salva o annulla prima le modifiche, poi potrai duplicarlo.",
       "duplicateNote": "Crea una copia e chiede dove metterla. Questo widget resta com'è.",
       "duplicateNoteSeveral": "Questo widget è usato nelle forme mostrate sopra e una modifica vale per tutte. Per farne uno di una sola forma, duplicalo."
     },

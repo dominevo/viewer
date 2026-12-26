@@ -556,9 +556,26 @@ describe('the values of a list', () => {
     expect(screen.queryByTestId('widget-add-row')).toBeNull()
   })
 
+  it('says when the other style has room for more', () => {
+    openValues(listOn('accessoryRectangular', 2))
+    expect(document.body.textContent).toContain('Pick up to 3 values, each with its own caption. With the Grid style: 4.')
+    openValues(listOn('accessoryRectangular', 2, { variant: 'grid' }))
+    expect(document.body.textContent).not.toContain('With the')
+    openValues(listOn('accessoryInline', 2))
+    expect(document.body.textContent).not.toContain('With the')
+  })
+
+  it('have no caption to type on a line, which draws none', () => {
+    openValues(listOn('accessoryInline', 2))
+    expect(screen.queryByTestId('widget-caption-0')).toBeNull()
+    expect(document.body.textContent).not.toContain('caption')
+    openValues(listOn('accessoryRectangular', 2))
+    expect(screen.getByTestId('widget-caption-0')).toBeTruthy()
+  })
+
   it('a widget saved with more shows them all, to keep or remove, and takes no other', () => {
     openValues(listOn('accessoryInline', 4))
-    expect(screen.getByTestId('widget-caption-3')).toBeTruthy()
+    expect(screen.getByTestId('widget-remove-row-3')).toBeTruthy()
     expect(screen.queryByTestId('widget-add-row')).toBeNull()
   })
 
@@ -595,12 +612,26 @@ describe('a copy', () => {
     expect(onSave.mock.lastCall?.[0]).toMatchObject({ place: 'home', families: ['small'], type: 'gauge', bindings: stationGauge().bindings })
   })
 
-  it('goes through the questions again when its type does not fit, and Discard drops it', () => {
+  it('says how many values the slot has no room for, and brings them back in a larger one', () => {
+    copy(titledList(), vi.fn(), vi.fn())
+    fireEvent.click(screen.getByTestId('create-slot-watch-accessoryInline'))
+    expect(screen.getByTestId('create-step-final')).toBeTruthy()
+    expect(screen.getByTestId('widget-left-out').textContent).toBe('2 values were left out: this shape has no room for them.')
+    fireEvent.click(screen.getByTestId('widget-value-and-range'))
+    expect(screen.getByTestId('widget-left-out')).toBeTruthy()
+    for (let step = 0; step < 2; step += 1) fireEvent.click(screen.getByTestId('create-back'))
+    fireEvent.click(screen.getByTestId('create-slot-home-medium'))
+    expect(screen.queryByTestId('widget-left-out')).toBeNull()
+    fireEvent.click(screen.getByTestId('widget-value-and-range'))
+    expect(screen.getByTestId('widget-caption-3')).toBeTruthy()
+  })
+
+  it('becomes a plain value where its type does not fit, and Discard drops it', () => {
     const onClose = vi.fn()
     copy(titledList(), vi.fn(), onClose)
     fireEvent.click(screen.getByTestId('create-slot-watch-accessoryCircular'))
-    expect(screen.getByTestId('create-step-what')).toBeTruthy()
-    expect(screen.queryByTestId('create-type-list')).toBeNull()
+    expect(screen.getByTestId('create-step-final')).toBeTruthy()
+    expect(screen.getByTestId('widget-left-out').textContent).toContain('3 values were left out')
     cleanup()
     copy(stationGauge(), vi.fn(), onClose)
     fireEvent.click(screen.getByTestId('create-slot-watch-accessoryCircular'))
@@ -613,8 +644,10 @@ describe('a copy', () => {
     render(React.createElement(ThemeProvider, null, React.createElement(CreateFlow, { initial: stationGauge(), existing: true, onSave: vi.fn(), onDelete: vi.fn(), onClose: vi.fn(), onDuplicate })))
     fireEvent.click(screen.getByTestId('widget-duplicate'))
     expect(onDuplicate).toHaveBeenCalledTimes(1)
+    expect(document.body.textContent).not.toContain('Save or discard your changes first')
     typeName('Other')
     fireEvent.click(screen.getByTestId('widget-duplicate'))
     expect(onDuplicate).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId('widget-duplicate-note').textContent).toBe('Save or discard your changes first, then you can duplicate it.')
   })
 })

@@ -4912,13 +4912,15 @@
           }
         },
         "value": {
+          "roomier": "With the {{style}} style: {{max}}.",
           "lead": {
             "value": "Pick the value to show. Only devices with a value you can read are listed.",
             "gauge": "Pick a number to put on the gauge. Devices with no number are hidden.",
             "line": "Pick a number to chart. Devices with no number are hidden.",
             "control": "Pick the device whose state to show.",
             "camera": "Pick the camera to show.",
-            "list": "Pick up to {{max}} values, each with its own caption."
+            "list": "Pick up to {{max}} values, each with its own caption.",
+            "listBare": "Pick up to {{max}} values."
           }
         },
         "end": {
@@ -4990,6 +4992,8 @@
           "title": "Needs re-creating",
           "note": "Made before widgets had a place. Delete it and create it again."
         },
+        "leftOut_one": "{{count}} value was left out: this shape has no room for it.",
+        "leftOut_other": "{{count}} values were left out: this shape has no room for them.",
         "valueAndRange": "Value and range",
         "today": {
           "label": "Today's minimum and maximum",
@@ -5141,6 +5145,7 @@
         "sendAgain": "Send again"
       },
       "duplicate": "Duplicate for another place or shape",
+      "duplicateUnsaved": "Save or discard your changes first, then you can duplicate it.",
       "duplicateNote": "Makes a copy and asks where it goes. This widget stays as it is.",
       "duplicateNoteSeveral": "This widget is used in the shapes shown above, and a change applies to all of them. To make one for a single shape, duplicate it."
     },

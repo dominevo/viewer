@@ -52,10 +52,12 @@ describe('WidgetsPage, duplicate', () => {
     expect(draftFromRaw(list[1])).toMatchObject({ name: 'Temperature 2', families: ['accessoryCorner'], type: 'gauge' })
   })
 
-  it('offers no copy when the list is full', () => {
+  it('says why there is no copy when the list is full', () => {
     useWidgetDesignsStore.setState({ raw: Array.from({ length: WIDGET_DESIGNS_MAX }, (_, i) => ({ ...designFromDraft(stationGauge()), id: `w${String(i)}` })) })
     mount()
     fireEvent.click(screen.getByTestId('widget-row-w1'))
-    expect(screen.queryByTestId('widget-duplicate')).toBeNull()
+    fireEvent.click(screen.getByTestId('widget-duplicate'))
+    expect(screen.queryByTestId('create-step-where')).toBeNull()
+    expect(screen.getByTestId('widget-duplicate-note').textContent).toContain(`The list holds ${String(WIDGET_DESIGNS_MAX)} designs`)
   })
 })

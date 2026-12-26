@@ -151,7 +151,7 @@ function PreviewNode(props: NodeProps): React.JSX.Element | null {
   if (round && isFaceRows(node)) return <FaceRows {...props} />
   if (round && isFaceValue(node)) return <FaceValue {...props} />
   if (props.wide === true && isRingRow(node, content)) return <RingRow {...props} />
-  if (isTrendMark(node)) return <TrendMark {...props} />
+  if (props.marksTrend === true && isTrendMark(node)) return <TrendMark {...props} />
   const nested = children.map((child, index) => <PreviewNode key={index} {...inner} node={child} />)
   switch (node.kind) {
     case 'column': {
@@ -215,7 +215,7 @@ export function WidgetFamilyPreview({ place, family, content, look = 'colour', t
       accessibilityLabel={[t(`v2.widgets.family.${family}`), ...spokenOf(content)].join(', ')}
       style={[styles.base, size, (round || family === 'accessoryInline') && styles.middle, surface]}
     >
-      {tree === undefined ? null : corner ? <CornerPreview content={content} paint={paint} /> : <PreviewNode node={family === 'accessoryRectangular' ? wideTree(tree, content, room.width) : tree} content={content} paint={paint} round={round} wide={family === 'accessoryRectangular'} room={room} />}
+      {tree === undefined ? null : corner ? <CornerPreview content={content} paint={paint} /> : <PreviewNode node={family === 'accessoryRectangular' ? wideTree(tree, content, room.width) : tree} content={content} paint={paint} round={round} wide={family === 'accessoryRectangular'} marksTrend={family === 'accessoryRectangular'} room={room} />}
     </View>
   )
 }

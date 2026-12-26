@@ -12,11 +12,12 @@ import { TextField } from '../../../components/ui/TextField.js'
 import { ToggleRow } from '../../../components/ui/ToggleRow.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
-import { mostValues, writesUnit } from '../slot-styles.js'
+import { hasRowRoom, mostValues, stylesFor, writesUnit } from '../slot-styles.js'
 import { LABEL_MAX, bindingOf, pickedOf, showsUnits, unitsPatch, type DraftBinding, type DraftErrors, type WidgetDraft } from '../widget-draft.js'
 import type { TodayEnds } from '../today-ends.js'
 import { fittingItems, searchRequiresFor } from '../value-fit.js'
 import { RangeSections } from './GaugeSections.js'
+import { LeftOutNote } from './LeftOutNote.js'
 
 export interface ValueStepProps {
   readonly draft: WidgetDraft
@@ -32,6 +33,8 @@ export interface ValueStepProps {
   readonly describe: (binding: DraftBinding) => PickedDescription
   /** Today's minimum and maximum of a gauge's own value. */
   readonly today: TodayEnds
+  /** How many values the slot just picked had no room for. */
+  readonly leftOut: number
   /** A page with nothing but its pick (a camera, a device's state): go on. */
   readonly onPicked: () => void
   /** Continue was pressed. */
@@ -117,14 +120,24 @@ function UnitSection({ draft, update, shownUnit }: Pick<ValueStepProps, 'draft' 
  * Step 3: the value (or the camera, or as many rows as the slot draws) and, under it, whether its unit is written. Picking a camera or a
  * device's state goes straight on; anything else goes on with Continue, a list after its rows, a gauge after its ends and zones. The picker lists only what the type can draw, so a gauge never offers a text value.
  */
-export function ValueStep({ draft, update, errors, mainOption, shownUnit, hasUnit, describe, today, onPicked, onContinue }: ValueStepProps): React.JSX.Element {
+export function ValueStep({ draft, update, errors, mainOption, shownUnit, hasUnit, describe, today, leftOut, onPicked, onContinue }: ValueStepProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const [pending, setPending] = useState(false)
   const error = errors.value === undefined ? undefined : t(`v2.widgets.errors.${errors.value}`)
   const problem = error === undefined ? null : <Text style={[styles.problem, { color: colors.danger }]}>{error}</Text>
   const most = mostValues(draft)
-  const lead = <Text style={[styles.lead, { color: colors.foregroundMuted }]}>{t(`v2.widgets.create.value.lead.${draft.type}`, { max: most })}</Text>
+  // A row of a list has a caption where one of the formats draws it: a line writes the values alone.
+  const captions = draft.type === 'list' && hasRowRoom(draft.families)
+  const roomier = stylesFor(draft.type, draft.families).map((variant) => ({ variant, max: mostValues({ ...draft, variant }) })).find(({ max }) => max > most)
+  const asked = t(`v2.widgets.create.value.lead.${draft.type === 'list' && !captions ? 'listBare' : draft.type}`, { max: most })
+  const more = roomier === undefined ? '' : ` ${t('v2.widgets.create.value.roomier', { style: t(`v2.widgets.create.variant.${roomier.variant}`), max: roomier.max })}`
+  const lead = (
+    <>
+      <Text style={[styles.lead, { color: colors.foregroundMuted }]}>{`${asked}${more}`}</Text>
+      <LeftOutNote count={leftOut} />
+    </>
+  )
   const unit = hasUnit ? <UnitSection draft={draft} update={update} shownUnit={shownUnit} /> : null
   const next = (
     <Button label={t('v2.widgets.create.continue')} onPress={onContinue} disabled={draft.bindings.length === 0} testID="create-continue" />
@@ -168,7 +181,7 @@ export function ValueStep({ draft, update, errors, mainOption, shownUnit, hasUni
             draft={draft}
             index={index}
             binding={draft.bindings[index]}
-            caption
+            caption={captions}
             onChange={(picked) => {
               update({ bindings: setBinding(draft.bindings, index, picked) })
               if (picked !== null) setPending(false)
