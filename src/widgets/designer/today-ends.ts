@@ -12,7 +12,7 @@ import { suggestedEnds } from './picked-defaults.js'
 import { TODAY_KEY, splitReading } from './preview-content.js'
 import { UNIT_SCALES, convertShown } from './unit-scales.js'
 import { hubUnitOf } from './value-units.js'
-import type { DayExtreme, DraftRangeEnd, WidgetDraft } from './widget-draft.js'
+import { writesToday, type DayExtreme, type DraftRangeEnd, type WidgetDraft } from './widget-draft.js'
 
 /** The day's extremes in the value's base unit. */
 export interface DayExtremes {
@@ -53,9 +53,9 @@ export function todayReadings(answer: TodayAnswer, option: DeviceValueOption | u
 
 const isToday = (end: DraftRangeEnd): boolean => end.kind === 'today'
 
-/** Whether an end of the gauge is today's. */
-export function usesToday(draft: Pick<WidgetDraft, 'rangeMin' | 'rangeMax'>): boolean {
-  return isToday(draft.rangeMin) || isToday(draft.rangeMax)
+/** Whether the design reads today's extremes: as an end of a gauge, or under a plain value. */
+export function usesToday(draft: Pick<WidgetDraft, 'rangeMin' | 'rangeMax' | 'type' | 'variant' | 'showToday'>): boolean {
+  return writesToday(draft) || isToday(draft.rangeMin) || isToday(draft.rangeMax)
 }
 
 export type RangeEnds = Pick<WidgetDraft, 'rangeMin' | 'rangeMax'>

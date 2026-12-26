@@ -4996,6 +4996,8 @@
         "today": {
           "label": "Minimo e massimo di oggi",
           "hint": "Il più basso e il più alto da mezzanotte, con l'ora del server.",
+          "section": "Oggi",
+          "under": "Il valore più basso e più alto da mezzanotte, secondo l’orologio del server, in piccolo sotto il valore. I formati rotondi non li mostrano.",
           "nothing": "Il minimo e il massimo di oggi non sono disponibili ora."
         }
       },
@@ -6952,6 +6954,7 @@
       },
       "pickDesign": "Scegli un widget",
       "createInApp": "Crea un widget nell'app Dominevo",
+      "todayMissing": "Oggi: non disponibili",
       "remote": {
         "open": "Telecomando"
       },

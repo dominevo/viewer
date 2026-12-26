@@ -4996,6 +4996,8 @@
         "today": {
           "label": "Today's minimum and maximum",
           "hint": "The lowest and highest since midnight, on the server's clock.",
+          "section": "Today",
+          "under": "The lowest and highest since midnight, on the server’s clock, in small under the value. Round formats do not show them.",
           "nothing": "Today’s lowest and highest are not available now."
         }
       },
@@ -6952,6 +6954,7 @@
       },
       "pickDesign": "Choose a widget",
       "createInApp": "Create a widget in the Dominevo app",
+      "todayMissing": "Today: not available",
       "remote": {
         "open": "Remote"
       },

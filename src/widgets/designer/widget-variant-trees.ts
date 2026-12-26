@@ -35,6 +35,8 @@ export interface TreeOptions {
   readonly icon: boolean
   /** The title of a grid or a list; empty for none. */
   readonly title: string
+  /** A plain value writes the day's minimum and maximum under it, where there is room for a row. */
+  readonly today: boolean
 }
 
 export interface TreeUnits {
@@ -107,12 +109,28 @@ function valueCards(picked: boolean, small: readonly TreeNode[], medium: readonl
   }
 }
 
-function valueNumber({ units, icon: picked }: TreeOptions): Trees {
+/** The flag that is true while the day's extremes a design asked for have no answer. Only a value with today's row has it. */
+export const LACKS_TODAY = 'main.lacksToday'
+
+/**
+ * The day's minimum and maximum in one row, or the words that say they are not there. An app that does not know the flag
+ * draws the numbers and leaves the words out.
+ */
+function todayRows(size: Size): readonly TreeNode[] {
+  const end = (key: string, side: End): TreeNode => row([{ kind: 'icon', key, size: 'xxs', ink: 'muted' }, text(`main.${side}`, size, { ink: 'muted' })], { space: 'xs', align: 'center' })
+  return [
+    row([end('arrow-down', 'min'), end('arrow-up', 'max')], { space: 'm', align: 'center', showIf: 'main.hasRange' }),
+    row([text('main.todayMissing', size, { ink: 'muted', shrink: true })], { showIf: LACKS_TODAY }),
+  ]
+}
+
+function valueNumber({ units, icon: picked, today }: TreeOptions): Trees {
   const round = centred('l', { weight: 'semibold', shrink: true })
+  const under = (size: Size): readonly TreeNode[] => (today ? todayRows(size) : [])
   return {
-    ...valueCards(picked, [value('main', 'xxl', units)], [value('main', 'display', units)]),
+    ...valueCards(picked, [value('main', 'xxl', units), ...under('s')], [value('main', 'display', units), ...under('m')]),
     accessoryCircular: column(units.value ? [round, UNIT] : [round], { align: 'center' }),
-    accessoryRectangular: column([name(), value('main', 'l', units)]),
+    accessoryRectangular: column([name(), value('main', 'l', units), ...under('xs')]),
     accessoryInline: value('main', 's', units),
   }
 }
@@ -324,6 +342,13 @@ export function firstOfKind(node: unknown, kind: string): Readonly<Record<string
     if (found !== null) return found
   }
   return null
+}
+
+/** Whether a node anywhere in a tree is drawn behind the flag `showIf`. */
+export function hasGate(node: unknown, showIf: string): boolean {
+  if (typeof node !== 'object' || node === null) return false
+  if (Array.isArray(node)) return node.some((child) => hasGate(child, showIf))
+  return Object.entries(node).some(([prop, child]) => (prop === 'showIf' ? child === showIf : hasGate(child, showIf)))
 }
 
 /** Which units a stored design's trees show: a tree with no value at all (a camera) reads as the default. */

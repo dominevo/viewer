@@ -597,6 +597,9 @@ public struct WidgetInterpreter {
     case "hasMin": return .flag(rangeEnd(source.range?.min, source, value) != nil)
     case "hasMax": return .flag(rangeEnd(source.range?.max, source, value) != nil)
     case "hasRange": return .flag(range(source, value) != nil)
+    // The day's extremes under a plain value: when the hub has none to give, words stand in their place.
+    case "lacksToday": return .flag(lacksToday(source, value))
+    case "todayMissing": return .text(WidgetText.todayMissing(preferredLanguages: languages))
     case "range": return .text(range(source, value) ?? "")
     case "rangeText": return .text(range(source, value).map { WidgetFormatter.joined($0, unit: shownUnit(source, value)) } ?? "")
     // The trend exists only when the hub answered one: `hasTrend` guards the row that draws it.
@@ -635,6 +638,15 @@ public struct WidgetInterpreter {
   func gaugeEnds(_ source: WidgetSource, _ value: WidgetValue) -> (low: String?, high: String?, whole: DrawWholeEnds?) {
     let low = rangeEnd(source.range?.min, source, value), high = rangeEnd(source.range?.max, source, value)
     return (low, high, wholeEnds(source, value, low: low, high: high))
+  }
+
+  /// Whether the source asks for the day's extremes and one of them has no answer.
+  private func lacksToday(_ source: WidgetSource, _ value: WidgetValue) -> Bool {
+    let ends = [source.range?.min, source.range?.max].compactMap { $0 }
+    return ends.contains { end in
+      guard case .today = end else { return false }
+      return rangeEnd(end, source, value) == nil
+    }
   }
 
   /// "5 – 20", only when both ends have an answer: one alone would read as a value.

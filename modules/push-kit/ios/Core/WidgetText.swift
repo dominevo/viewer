@@ -25,6 +25,11 @@ public enum WidgetText {
     NativeText.text("widget.devices.more", ["count": String(count)], preferredLanguages: preferredLanguages)
   }
 
+  /// Said where the day's lowest and highest would be, when the hub has none to give.
+  public static func todayMissing(preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    NativeText.text("widget.todayMissing", [:], preferredLanguages: preferredLanguages)
+  }
+
   public static func unsupported(preferredLanguages: [String] = Locale.preferredLanguages) -> String {
     NativeText.text("widget.unsupported", [:], preferredLanguages: preferredLanguages)
   }

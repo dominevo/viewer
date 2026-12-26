@@ -32,7 +32,7 @@ export interface FinalStepProps {
   readonly content: PreviewContent
   /** What the hub answered about a device end. */
   readonly describe: (binding: DraftBinding) => PickedDescription
-  /** Today's minimum and maximum of a gauge's own value. */
+  /** Today's minimum and maximum of the value. */
   readonly today: TodayEnds
   /** The units the values can be shown in; empty when there is no choice. */
   readonly units: readonly string[]
@@ -85,6 +85,9 @@ export function FinalStep({
   const choices = WIDGET_COLOR_CHOICES.map((c) => ({ id: c.id, role: c.role, label: t(`v2.widgets.color.${c.id}`) }))
   const unitOptions = [{ value: '', label: t('v2.widgets.field.auto') }, ...units.map((u) => ({ value: u, label: u }))]
   const tapOptions = tapsFor(draft.type).map((id) => ({ value: id, label: t(`v2.widgets.tap.${id}`) }))
+  // Offered when the hub knows the field, or when it is already on, so it can be turned off.
+  const offersToday = draft.type === 'value' && draft.variant === 'number' && (today.answer.kind === 'known' || draft.showToday)
+  const nothingToday = today.answer.kind === 'known' && today.answer.extremes === null
   const hasWindow = (draft.variant === 'trend' || draft.type === 'line')
   return (
     <View style={styles.root} testID="create-step-final">
@@ -132,6 +135,18 @@ export function FinalStep({
             </Section>
           )}
           <ScaleSection draft={draft} update={update} />
+          {offersToday ? (
+            <Section title={t('v2.widgets.create.today.section')} testID="widget-section-today">
+              <ToggleRow
+                label={t('v2.widgets.create.today.label')}
+                description={t(nothingToday ? 'v2.widgets.create.today.nothing' : 'v2.widgets.create.today.under')}
+                value={draft.showToday}
+                onValueChange={(showToday) => update({ showToday })}
+                switchTestID="widget-show-today"
+                last
+              />
+            </Section>
+          ) : null}
           {hasWindow ? (
             <Section title={t('v2.widgets.create.window.title')} testID="widget-section-window">
               <TrendWindowRow draft={draft} update={update} />

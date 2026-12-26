@@ -90,7 +90,7 @@ export function CreateFlow({ initial, existing, onSave, onDelete, onClose }: Cre
   const mainOption = options[0]
   const shownUnit = draft.unit ?? hubUnitOf(mainOption)
   const defaultIconKey = defaultIconKeyFor(firstDevice?.type)
-  const answer = useTodayExtremes(draft.type === 'gauge' ? draft.bindings[0] : undefined)
+  const answer = useTodayExtremes(draft.type === 'gauge' || draft.type === 'value' ? draft.bindings[0] : undefined)
   const today = { answer, readings: todayReadings(answer, mainOption, draft.unit) }
   const content = buildPreviewContent(draft, new Map([...readingsOf(draft, byId), ...today.readings]), bindingKey, defaultIconKey)
 

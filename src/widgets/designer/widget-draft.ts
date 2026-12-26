@@ -30,7 +30,7 @@ import {
   typeHasLook,
   type WidgetColorChoice,
 } from './widget-design-rules.js'
-import { WHOLE_RING_BIND, firstOfKind, hasBindEnding, kindsOf, titleOfTrees, unitsOfTrees, variantTrees, type TreeNode, type Trees } from './widget-variant-trees.js'
+import { LACKS_TODAY, WHOLE_RING_BIND, firstOfKind, hasBindEnding, hasGate, kindsOf, titleOfTrees, unitsOfTrees, variantTrees, type TreeNode, type Trees } from './widget-variant-trees.js'
 
 /** The caption's length, so a row never wraps a widget. */
 export const LABEL_MAX = 24
@@ -82,6 +82,14 @@ export function coloursWholeRing(draft: Pick<WidgetDraft, 'type' | 'variant' | '
   return draft.type === 'gauge' && draft.variant === 'arc' && draft.ringFill === 'all'
 }
 
+/** Whether the day's minimum and maximum are written under the value: a plain number only, the other styles have their own row. */
+export function writesToday(draft: Pick<WidgetDraft, 'type' | 'variant' | 'showToday'>): boolean {
+  return draft.type === 'value' && draft.variant === 'number' && draft.showToday
+}
+
+/** Both ends are the value's own extremes of the day: the hub answers them with the value. */
+const TODAY_RANGE = { min: { kind: 'today', of: 'min' }, max: { kind: 'today', of: 'max' } } as const
+
 /** The roles a scale starts on when the operator picks one. */
 export const DEFAULT_SCALE_ROLES = { from: 'success', to: 'danger' } as const satisfies Readonly<Record<string, PaletteRoleId>>
 
@@ -113,6 +121,8 @@ export interface WidgetDraft {
   readonly scale: DraftScale
   /** The arc is filled up to the value, or coloured all along with the value marked on it. */
   readonly ringFill: RingFill
+  /** A plain value writes the lowest and highest it had today under it. */
+  readonly showToday: boolean
   readonly tap: WidgetTap
 }
 
@@ -162,6 +172,7 @@ export function newDraft(id: string, place: WidgetPlace = 'home', type: WidgetTy
     trendWindow: DEFAULT_TREND_WINDOW,
     scale: SINGLE_SCALE,
     ringFill: 'value',
+    showToday: false,
     tap: defaultTapFor(type),
   }
 }
@@ -270,6 +281,8 @@ function shapeOfTree(tree: unknown): Shape | null {
     const variant = gauge.style === 'full' ? 'full' : gauge.style === 'bar' ? 'bar' : gauge.style === 'zones' ? 'zones' : 'arc'
     return { type: 'gauge', variant }
   }
+  // A value with the day's extremes under it reads the same two ends as the three rows.
+  if (hasGate(tree, LACKS_TODAY)) return { type: 'value', variant: 'number' }
   const spark = firstOfKind(tree, 'sparkline')
   if (spark !== null) {
     const variant = spark.style === 'area' || spark.style === 'extremes' || spark.style === 'bars' ? spark.style : 'line'
@@ -334,12 +347,13 @@ export function draftFromRaw(raw: unknown): WidgetDraft | null {
     precision: typeof format.precision === 'number' ? format.precision : null,
     showUnit: units.value,
     showRangeUnit: units.range,
-    rangeMin: endOfRaw(range.min, sources),
-    rangeMax: endOfRaw(range.max, sources),
+    rangeMin: shape.type === 'gauge' ? endOfRaw(range.min, sources) : EMPTY_FIXED,
+    rangeMax: shape.type === 'gauge' ? endOfRaw(range.max, sources) : EMPTY_FIXED,
     zones: shape.variant === 'zones' ? zoneEnds : [],
     trendWindow: first !== undefined && isOneOf(TREND_WINDOWS, first.trendWindow) ? first.trendWindow : DEFAULT_TREND_WINDOW,
     scale: gauge === null ? SINGLE_SCALE : scaleOfRaw(gauge.scale),
     ringFill: shape.variant === 'arc' && gauge?.bind === WHOLE_RING_BIND ? 'all' : 'value',
+    showToday: hasGate(sizes[primaryFamily(place)], LACKS_TODAY),
     tap,
   }
 }
@@ -473,7 +487,7 @@ function sourcesOf(draft: WidgetDraft): readonly RecordSource[] {
   }
   const main = draft.bindings[0]
   if (main === undefined) return []
-  const { range, extra } = hasRange(draft) ? rangePlan(draft) : { range: {}, extra: [] }
+  const { range, extra } = hasRange(draft) ? rangePlan(draft) : { range: writesToday(draft) ? TODAY_RANGE : {}, extra: [] }
   const trend = (draft.variant === 'trend' || draft.type === 'line') ? { trendWindow: draft.trendWindow } : {}
   return [withFormat({ ...deviceSource(main, MAIN_KEY), ...(Object.keys(range).length > 0 ? { range } : {}), ...trend }), ...extra]
 }
@@ -494,7 +508,7 @@ export function designFromDraft(draft: WidgetDraft): WidgetDesignRecord {
     : undefined
   const sources = sourcesOf(draft)
   const keys = sources.map((s) => s.key)
-  const trees = variantTrees(draft.place, draft.type, draft.variant, { keys: draft.type === 'list' ? keys : [MAIN_KEY], scale: treeScale(draft), coloured: coloursWholeRing(draft), units: { value: draft.showUnit, range: draft.showRangeUnit }, icon: draft.icon !== null, title: draft.type === 'list' ? draft.title.trim() : '' })
+  const trees = variantTrees(draft.place, draft.type, draft.variant, { keys: draft.type === 'list' ? keys : [MAIN_KEY], scale: treeScale(draft), coloured: coloursWholeRing(draft), units: { value: draft.showUnit, range: draft.showRangeUnit }, icon: draft.icon !== null, today: writesToday(draft), title: draft.type === 'list' ? draft.title.trim() : '' })
   const families = formatsOf(draft.place).filter((family) => trees[family] !== undefined)
   return {
     version: 2,

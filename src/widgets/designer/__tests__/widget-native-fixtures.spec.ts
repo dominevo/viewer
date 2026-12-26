@@ -40,6 +40,8 @@ const DESIGNS: Readonly<Record<string, WidgetDraft>> = {
   'watch-stack': withVariant(station, 'stack'),
   'watch-value': VALUE,
   'watch-value-no-unit': { ...VALUE, showUnit: false },
+  'watch-value-today': { ...VALUE, showToday: true },
+  'home-value-today': at('home', { ...VALUE, showToday: true }),
   'watch-trend': withVariant(VALUE, 'trend'),
   'watch-line': LINE,
   'watch-area': withVariant(LINE, 'area'),

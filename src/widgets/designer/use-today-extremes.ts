@@ -1,4 +1,4 @@
-/** Asks the hub for today's minimum and maximum of a gauge's own value: whether it can answer them, and what they are. */
+/** Asks the hub for today's minimum and maximum of a value: whether it can answer them, and what they are. */
 import { useQuery } from '@tanstack/react-query'
 
 import { capQuery } from '../../data/cap-query.js'

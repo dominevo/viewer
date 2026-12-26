@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
 import { STATION, stationGauge, todayGauge } from '../fixtures/designer-fixtures.js'
-import { buildPreviewContent } from '../preview-content.js'
+import { buildPreviewContent, previewShows, type PreviewContent } from '../preview-content.js'
 import { TODAY_UNKNOWN, todayAnswerOf, todayReadings, usesToday, withToday } from '../today-ends.js'
 import { bindingKey, readingsOf } from '../widget-readings.js'
-import { designFromDraft, draftFromRaw, validateDraft } from '../widget-draft.js'
+import { designFromDraft, draftFromRaw, newDraft, validateDraft, type WidgetDraft } from '../widget-draft.js'
 
 const TEMPERATURE = STATION.values[0]
 const DAY = { kind: 'known', extremes: { min: 5, max: 20 } } as const
@@ -63,5 +63,37 @@ describe("today's ends of a gauge", () => {
     expect(withToday(on, false, null, TEMPERATURE)).toEqual({ rangeMin: { kind: 'fixed', text: '-10' }, rangeMax: { kind: 'fixed', text: '40' } })
     const mixed = { ...on, rangeMin: before.rangeMin }
     expect(withToday(mixed, false, null, undefined)).toEqual({ rangeMin: before.rangeMin, rangeMax: { kind: 'fixed', text: '' } })
+  })
+})
+
+describe("today's extremes under a plain value", () => {
+  const station = stationGauge()
+  const value: WidgetDraft = { ...newDraft('w1', 'watch', 'value'), name: 'Garden', bindings: station.bindings }
+
+  it('are off by default, and an existing design is written as it was', () => {
+    expect(value.showToday).toBe(false)
+    const written = designFromDraft(value)
+    expect(JSON.stringify(written)).not.toMatch(/today|main\.min/i)
+    expect(draftFromRaw(written)).toEqual(value)
+  })
+
+  it.each(['watch', 'home'] as const)('are read back on %s as a value, not as the three rows', (place) => {
+    const draft: WidgetDraft = { ...value, place, showToday: true }
+    const design = designFromDraft(draft)
+    expect(design.sources[0]?.range).toEqual({ min: { kind: 'today', of: 'min' }, max: { kind: 'today', of: 'max' } })
+    expect(draftFromRaw(design)).toEqual(draft)
+    expect(usesToday(draft)).toBe(true)
+    expect(usesToday({ ...draft, variant: 'trend' })).toBe(false)
+    expect(JSON.stringify(designFromDraft({ ...draft, variant: 'trend' }))).not.toContain('today')
+  })
+
+  it('are the numbers when the hub has them, and words when it has none', () => {
+    const draft: WidgetDraft = { ...value, showToday: true }
+    const content = (answer: ReadonlyMap<string, string | null>): PreviewContent => buildPreviewContent(draft, answer, bindingKey)
+    const drawn = content(todayReadings(DAY, TEMPERATURE, null))
+    expect([drawn.low, drawn.high, drawn.fraction]).toEqual(['5', '20', null])
+    expect([previewShows(drawn, 'main.hasRange'), previewShows(drawn, 'main.lacksToday')]).toEqual([true, false])
+    const none = content(todayReadings({ kind: 'known', extremes: null }, TEMPERATURE, null))
+    expect([previewShows(none, 'main.hasRange'), previewShows(none, 'main.lacksToday')]).toEqual([false, true])
   })
 })

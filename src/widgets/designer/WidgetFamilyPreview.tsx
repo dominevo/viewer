@@ -40,8 +40,9 @@ export function previewSize(place: WidgetPlace, family: WidgetFamily): { readonl
 }
 
 function TextNode({ node, content, paint }: NodeProps): React.JSX.Element | null {
+  const { t } = useTranslation()
   const bind = str(node.bind)
-  const shown = typeof node.text === 'string' ? node.text : previewText(content, node.kind === 'value' ? `${bind}.text` : bind)
+  const shown = typeof node.text === 'string' ? node.text : bind === 'main.todayMissing' ? t('native.widget.todayMissing') : previewText(content, node.kind === 'value' ? `${bind}.text` : bind)
   if (shown === '') return null
   return (
     <Text

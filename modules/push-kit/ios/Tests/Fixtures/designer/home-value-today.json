@@ -1,0 +1,200 @@
+{
+  "version": 2,
+  "id": "w1",
+  "name": "Temperature",
+  "place": "home",
+  "families": [
+    "small",
+    "medium"
+  ],
+  "sources": [
+    {
+      "key": "main",
+      "kind": "device",
+      "deviceId": 7,
+      "cap": "weather-station",
+      "path": "temperature",
+      "range": {
+        "min": {
+          "kind": "today",
+          "of": "min"
+        },
+        "max": {
+          "kind": "today",
+          "of": "max"
+        }
+      }
+    }
+  ],
+  "sizes": {
+    "small": {
+      "kind": "column",
+      "children": [
+        {
+          "kind": "text",
+          "bind": "design.name",
+          "size": "s",
+          "ink": "muted"
+        },
+        {
+          "kind": "spacer"
+        },
+        {
+          "kind": "value",
+          "bind": "main",
+          "size": "xxl",
+          "weight": "semibold"
+        },
+        {
+          "kind": "row",
+          "children": [
+            {
+              "kind": "row",
+              "children": [
+                {
+                  "kind": "icon",
+                  "key": "arrow-down",
+                  "size": "xxs",
+                  "ink": "muted"
+                },
+                {
+                  "kind": "text",
+                  "bind": "main.min",
+                  "size": "s",
+                  "ink": "muted"
+                }
+              ],
+              "space": "xs",
+              "align": "center"
+            },
+            {
+              "kind": "row",
+              "children": [
+                {
+                  "kind": "icon",
+                  "key": "arrow-up",
+                  "size": "xxs",
+                  "ink": "muted"
+                },
+                {
+                  "kind": "text",
+                  "bind": "main.max",
+                  "size": "s",
+                  "ink": "muted"
+                }
+              ],
+              "space": "xs",
+              "align": "center"
+            }
+          ],
+          "space": "m",
+          "align": "center",
+          "showIf": "main.hasRange"
+        },
+        {
+          "kind": "row",
+          "children": [
+            {
+              "kind": "text",
+              "bind": "main.todayMissing",
+              "size": "s",
+              "ink": "muted",
+              "shrink": true
+            }
+          ],
+          "showIf": "main.lacksToday"
+        }
+      ],
+      "space": "xs",
+      "grow": true
+    },
+    "medium": {
+      "kind": "row",
+      "children": [
+        {
+          "kind": "column",
+          "children": [
+            {
+              "kind": "text",
+              "bind": "design.name",
+              "size": "s",
+              "ink": "muted"
+            },
+            {
+              "kind": "spacer"
+            },
+            {
+              "kind": "value",
+              "bind": "main",
+              "size": "display",
+              "weight": "semibold"
+            },
+            {
+              "kind": "row",
+              "children": [
+                {
+                  "kind": "row",
+                  "children": [
+                    {
+                      "kind": "icon",
+                      "key": "arrow-down",
+                      "size": "xxs",
+                      "ink": "muted"
+                    },
+                    {
+                      "kind": "text",
+                      "bind": "main.min",
+                      "size": "m",
+                      "ink": "muted"
+                    }
+                  ],
+                  "space": "xs",
+                  "align": "center"
+                },
+                {
+                  "kind": "row",
+                  "children": [
+                    {
+                      "kind": "icon",
+                      "key": "arrow-up",
+                      "size": "xxs",
+                      "ink": "muted"
+                    },
+                    {
+                      "kind": "text",
+                      "bind": "main.max",
+                      "size": "m",
+                      "ink": "muted"
+                    }
+                  ],
+                  "space": "xs",
+                  "align": "center"
+                }
+              ],
+              "space": "m",
+              "align": "center",
+              "showIf": "main.hasRange"
+            },
+            {
+              "kind": "row",
+              "children": [
+                {
+                  "kind": "text",
+                  "bind": "main.todayMissing",
+                  "size": "m",
+                  "ink": "muted",
+                  "shrink": true
+                }
+              ],
+              "showIf": "main.lacksToday"
+            }
+          ],
+          "grow": true
+        }
+      ],
+      "space": "l",
+      "align": "center"
+    }
+  },
+  "tap": "open-device"
+}

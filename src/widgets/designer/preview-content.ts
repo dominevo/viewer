@@ -12,7 +12,7 @@ import type { PaletteRoleId } from '../../theme/palette-roles.js'
 import type { WidgetType } from './create-flow.js'
 import type { GaugeScale } from './gauge-scale.js'
 import { colorChoiceOf, WIDGET_COLOR_CHOICES } from './widget-design-rules.js'
-import { coloursWholeRing, designFromDraft, parseFixed, type DayExtreme, type DraftBinding, type DraftRangeEnd, type WidgetDraft } from './widget-draft.js'
+import { coloursWholeRing, designFromDraft, parseFixed, writesToday, type DayExtreme, type DraftBinding, type DraftRangeEnd, type WidgetDraft } from './widget-draft.js'
 import type { Trees } from './widget-variant-trees.js'
 
 /** Shown where there is no reading. */
@@ -52,7 +52,7 @@ export interface PreviewContent {
   readonly trees: Trees
   /** The values by the key the trees bind: `main`, or `a`...`d` for a list. */
   readonly values: ReadonlyMap<string, PreviewValue>
-  /** The ends of a gauge as they are drawn; `null` for one with no answer. */
+  /** The ends of a gauge, or the day's extremes of a plain value, as they are drawn; `null` for one with no answer. */
   readonly low: string | null
   readonly high: string | null
   /** The ends without their decimals, for a face too small for them; `null` when that says nothing new or writes one number twice. */
@@ -151,8 +151,9 @@ export function buildPreviewContent(
       return [source ?? '', { number, unit, label: binding.label ?? '' }] as const
     }),
   )
-  const low = isGauge ? endOf(draft.rangeMin, readings, key) : null
-  const high = isGauge ? endOf(draft.rangeMax, readings, key) : null
+  const today = writesToday(draft)
+  const low = isGauge ? endOf(draft.rangeMin, readings, key) : today ? endOf({ kind: 'today', of: 'min' }, readings, key) : null
+  const high = isGauge ? endOf(draft.rangeMax, readings, key) : today ? endOf({ kind: 'today', of: 'max' }, readings, key) : null
   const digits = draft.precision ?? first.number.split(/[.,]/)[1]?.length ?? 0
   const thresholds =
     isGauge && draft.variant === 'zones'
@@ -216,6 +217,7 @@ export function previewText(content: PreviewContent, bind: string): string {
 export function previewShows(content: PreviewContent, showIf: unknown): boolean {
   if (typeof showIf !== 'string') return true
   switch (showIf.split('.')[1]) {
+    case 'lacksToday': return content.low === null || content.high === null
     case 'hasMin': return content.low !== null
     case 'hasMax': return content.high !== null
     case 'hasRange': return content.low !== null && content.high !== null

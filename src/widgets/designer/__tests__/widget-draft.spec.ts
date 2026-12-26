@@ -104,7 +104,7 @@ describe('designFromDraft', () => {
 describe('the variant trees match the hub presets Swift decodes', () => {
   const IOS = join(__dirname, '../../../../modules/push-kit/ios/Tests/Fixtures/presets')
   const fixture = (name: string): { sizes: Record<string, unknown> } => JSON.parse(readFileSync(join(IOS, `${name}.json`), 'utf8'))
-  const options = { keys: ['main'], scale: null, coloured: false, units: { value: true, range: false }, icon: false, title: '' } as const
+  const options = { keys: ['main'], scale: null, coloured: false, units: { value: true, range: false }, icon: false, today: false, title: '' } as const
   /** The presets predate the arc marker; the designer writes it on every arc, so the fixture gains it. */
   const withMarker = (node: unknown): unknown => {
     if (Array.isArray(node)) return node.map(withMarker)
