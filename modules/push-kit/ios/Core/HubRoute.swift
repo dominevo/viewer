@@ -189,21 +189,28 @@ public enum HubRefusal: Equatable {
     "no-public-endpoint", "mint-failed", "unknown-action", "scope", "no-caller", "failed",
   ]
 
+  private static let refusalWhys: Set<String> = ["already-in-mode", "not-disarmed", "outside-schedule"]
+
   public static func of(status: Int, body: Data = Data()) -> HubRefusal {
     let reason = reasonField(body)
     switch status {
     case 401: return .credential(reason.flatMap { credentialReasons.contains($0) ? $0 : nil } ?? "unknown")
     case 404, 410: return .gone
-    default: return .failed(status, reason.flatMap { routeReasons.contains($0) ? $0 : nil })
+    default:
+      // A refusal the hub explains with a word this build has a sentence for is that word.
+      if reason == "refused", let why = field("why", of: body), refusalWhys.contains(why) { return .failed(status, why) }
+      return .failed(status, reason.flatMap { routeReasons.contains($0) ? $0 : nil })
     }
   }
 
   /// The `reason` of a JSON answer; nothing else the hub wrote can reach a log or a screen.
-  private static func reasonField(_ body: Data) -> String? {
+  private static func reasonField(_ body: Data) -> String? { field("reason", of: body) ?? field("error", of: body) }
+
+  private static func field(_ name: String, of body: Data) -> String? {
     guard !body.isEmpty, body.count <= 4096,
       let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
     else { return nil }
-    return (object["reason"] as? String) ?? (object["error"] as? String)
+    return object[name] as? String
   }
 
   /// What the slot does about this answer: only a 401 that names `revoked`, `expired` or `rotated` acts on it. `scope`

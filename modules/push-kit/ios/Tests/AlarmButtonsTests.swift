@@ -47,6 +47,7 @@ final class AlarmButtonsTests: XCTestCase {
   func testTheMarkerSurvivesTheHandOver() throws {
     let marks = try triggered().map(\.action.alarm)
     XCTAssertEqual(marks[0], AlarmMark(role: .disarm))
+    XCTAssertEqual(try live("home", modes: []).first?.action.alarm, AlarmMark(role: .disarm, current: "home"))
     XCTAssertEqual(marks[1], AlarmMark(role: .bypassInput, device: "Garden camera", camera: true))
     XCTAssertEqual(Array(marks[2...]), [nil, nil, nil])
     XCTAssertEqual(try disarmed().map(\.action.alarm?.mode), ["home", "away", "night"])
@@ -63,6 +64,124 @@ final class AlarmButtonsTests: XCTestCase {
     }
     XCTAssertNil(AlarmButtons(try records([["t": "SNOOZE", "v": 30, "alarm": ["do": "disarm"]]]), unlocked: { true }))
     XCTAssertNil(AlarmButtons([], unlocked: { true }))
+  }
+
+  // MARK: the mode the alarm is in
+
+  /// A notification of an alarm that is not disarmed, as the hub sends it: every button asks for the unlock.
+  private func live(_ current: String?, modes: [String], exclude: Bool = false) throws -> [ButtonRecord] {
+    var first: [String: Any] = ["do": "disarm"]
+    if let current { first["current"] = current }
+    return try records(
+      [rule("d", "Disarm", alarm: first, locked: true)]
+        + (exclude ? [rule("x", "Bypass until disarm", alarm: ["do": "bypass-input", "device": "Garden camera"], locked: true)] : [])
+        + modes.map { rule($0, "Arm \($0)", alarm: ["do": "arm", "mode": $0], locked: true) })
+  }
+
+  func testTheCurrentModeStandsInItsPlaceAndIsNoButton() throws {
+    for (current, others, drawn) in [
+      ("home", ["away", "night"], ["current.home", "pk.1", "pk.2"]), ("away", ["home", "night"], ["pk.1", "current.away", "pk.2"]),
+      ("night", ["home", "away"], ["pk.1", "pk.2", "current.night"]), ("away", [], ["current.away"]),
+    ] as [(String, [String], [String])] {
+      var buttons = try XCTUnwrap(AlarmButtons(try live(current, modes: others), unlocked: { true }))
+      XCTAssertEqual(buttons.tiles.map(\.id), drawn)
+      XCTAssertEqual(buttons.current, .mode(current))
+      XCTAssertEqual(buttons.inside.count, others.count + 1, "it takes no button from the system's list")
+      XCTAssertEqual(buttons.begin("current.\(current)", unlocked: { true }), .nothing)
+    }
+  }
+
+  func testDisarmIsTheCurrentOneOnADisarmedAlarm() throws {
+    let list = try records([
+      rule("a", "Arm home", alarm: ["do": "arm", "mode": "home", "current": "disarmed"]),
+      rule("b", "Arm away", alarm: ["do": "arm", "mode": "away"]),
+    ])
+    let buttons = try XCTUnwrap(AlarmButtons(list, unlocked: { false }), "free on a locked phone")
+    XCTAssertEqual(buttons.current, .disarmed)
+    XCTAssertEqual(buttons.tiles.map(\.id), ["pk.0", "pk.1"])
+    XCTAssertTrue(buttons.rows.isEmpty, "Disarm is drawn, not offered")
+  }
+
+  /// An older hub says nothing, a newer one may say a mode this build has no word for: the notification is as it was.
+  func testNoCurrentOneWithoutAWordForIt() throws {
+    for current in [nil, "garage", ""] as [String?] {
+      let buttons = try XCTUnwrap(AlarmButtons(try live(current, modes: ["home", "away"]), unlocked: { true }))
+      XCTAssertNil(buttons.current)
+      XCTAssertEqual(buttons.tiles.map(\.id), ["pk.1", "pk.2"])
+    }
+    XCTAssertNil(AlarmButtons(try disarmed(), unlocked: { true })?.current)
+    // Offered and current at once: the button wins, it is not drawn twice.
+    XCTAssertEqual(AlarmButtons(try live("home", modes: ["home"]), unlocked: { true })?.tiles.map(\.id), ["pk.1"])
+  }
+
+  func testOnALockedPhoneTheOtherModesWaitInTheSystemsListForTheUnlock() throws {
+    let list = try live("home", modes: ["away", "night"], exclude: true)
+    XCTAssertNil(AlarmButtons(list, unlocked: { false }), "nothing to press here: no lone current mode either")
+    let menu = try XCTUnwrap(ActionCategoryBuilder.actionsToShow(for: list, hidingVerdicts: false))
+    XCTAssertEqual(menu.map(\.title), ["Disarm", "Bypass until disarm", "Arm away", "Arm night"])
+    XCTAssertTrue(menu.allSatisfy { $0.options.contains(.authenticationRequired) })
+    var buttons = try XCTUnwrap(AlarmButtons(list, unlocked: { true }))
+    XCTAssertEqual(buttons.begin("pk.2", unlocked: { false }), .movedToMenu)
+    XCTAssertNil(buttons.current)
+    XCTAssertTrue(buttons.tiles.isEmpty)
+  }
+
+  /// The mode changes come after what a notification had already: mute and rule buttons keep their place in the list.
+  func testTheOtherButtonsOfTheListStay() throws {
+    let list = try records([
+      rule("o", "Open the gate"), ["t": "SNOOZE", "v": 30], rule("d", "Disarm", alarm: ["do": "disarm", "current": "home"], locked: true),
+      rule("b", "Arm away", alarm: ["do": "arm", "mode": "away"], locked: true),
+      rule("c", "Arm night", alarm: ["do": "arm", "mode": "night"], locked: true), ["t": "DELETE"],
+    ])
+    let inside = try XCTUnwrap(AlarmButtons(list, unlocked: { true })).inside
+    for hidden in [[], inside] as [Set<String>] {
+      let menu = try XCTUnwrap(ActionCategoryBuilder.actionsToShow(for: list, hidingVerdicts: false, drawnInside: hidden))
+      XCTAssertEqual(Set(menu.map(\.identifier)).union(hidden).count, 6)
+      XCTAssertEqual(Array(menu.map(\.identifier).prefix(2)), ["pk.0", "pk.1"])
+    }
+  }
+
+  func testTheCurrentOneIsCalledCurrent() {
+    func label(_ current: AlarmButtons.Current, _ language: String) -> AlarmText.Label { AlarmText.label(of: current, preferredLanguages: [language]) }
+    XCTAssertEqual(label(.mode("away"), "en"), .init(title: "Away", detail: "Current"))
+    XCTAssertEqual(label(.mode("away"), "it"), .init(title: "Fuori", detail: "Attuale"))
+    XCTAssertEqual(label(.disarmed, "en"), .init(title: "Disarm", detail: "The alarm is disarmed"))
+    XCTAssertEqual(label(.disarmed, "it"), .init(title: "Disarma", detail: "L'allarme è disinserito"))
+    XCTAssertEqual(AlarmText.symbol(of: .mode("away")), "figure.walk")
+    XCTAssertEqual(AlarmText.symbol(of: .disarmed), "shield.slash")
+  }
+
+  /// The hub's own answer to a tap that changes nothing, word by word; an older hub sends no `why`.
+  func testAnAnswerThatTheAlarmMovedOnEndsWhatWasCurrent() throws {
+    let list = try live("home", modes: ["away", "night"])
+    for (reason, outdated) in [("already-in-mode", true), ("not-disarmed", true), ("outside-schedule", false), ("refused", false)] {
+      let body = #"{"reason":"refused","why":"\#(reason)"}"#
+      var buttons = try XCTUnwrap(AlarmButtons(list, unlocked: { true }))
+      XCTAssertFalse(buttons.isCurrentOutdated)
+      let tapped = try XCTUnwrap(buttons.arms.first).identifier
+      XCTAssertEqual(buttons.begin(tapped, unlocked: { true }), .send)
+      buttons.finish(tapped, outcome: .failed(HubRefusal.of(status: 409, body: Data(body.utf8)).logReason))
+      XCTAssertEqual(buttons.isCurrentOutdated, outdated, reason)
+      XCTAssertEqual(buttons.current, .mode("home"), "it keeps its place, nothing below moves")
+    }
+    XCTAssertEqual(AlarmText.label(of: .disarmed, outdated: true, preferredLanguages: ["en"]), .init(title: "Disarm", detail: nil))
+  }
+
+  func testAnAnswerThatNothingChangedSaysWhy() throws {
+    func phase(_ body: String) -> AlarmButtons.Phase {
+      AlarmButtons.phase(for: .failed(HubRefusal.of(status: 409, body: Data(body.utf8)).logReason))
+    }
+    XCTAssertEqual(phase(#"{"reason":"refused","why":"already-in-mode","detail":"x"}"#), .failed(.sameMode))
+    XCTAssertEqual(phase(#"{"reason":"refused","why":"not-disarmed"}"#), .failed(.notDisarmed))
+    XCTAssertEqual(phase(#"{"reason":"refused","why":"outside-schedule"}"#), .failed(.outsideSchedule))
+    for body in [#"{"reason":"refused"}"#, #"{"reason":"refused","why":"something new"}"#] { XCTAssertEqual(phase(body), .failed(.refused)) }
+    XCTAssertEqual(phase(#"{"reason":"already-used","why":"already-in-mode"}"#), .failed(.used), "the hub's own reason first")
+    let home = try disarmed()[0]
+    XCTAssertEqual(
+      AlarmText.status(of: home, phase: .failed(.sameMode), preferredLanguages: ["en"]), "The alarm is already in this mode. Nothing changed.")
+    XCTAssertEqual(
+      AlarmText.status(of: home, phase: .failed(.outsideSchedule), preferredLanguages: ["en"]),
+      "Nothing was armed: this mode is outside its schedule.")
   }
 
   // MARK: the system's list
@@ -301,6 +420,14 @@ final class AlarmButtonsTests: XCTestCase {
     return try String(contentsOf: root.appendingPathComponent(file), encoding: .utf8)
       .split(separator: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
       .joined(separator: " ").split(whereSeparator: \.isWhitespace).joined(separator: " ")
+  }
+
+  func testVoiceOverIsToldWhichModeIsCurrent() throws {
+    let view = try code("ContentExtension/AlarmButtonsView.swift")
+    XCTAssertTrue(view.contains(
+      ".accessibilityElement(children: .ignore) .accessibilityLabel(label.title) .accessibilityValue(label.detail ?? \"\") .accessibilityAddTraits(buttons.isCurrentOutdated ? [] : .isSelected)"))
+    XCTAssertEqual(view.components(separatedBy: "Button {").count, 2, "one place to press: `pressable`")
+    XCTAssertEqual(view.components(separatedBy: "onTap(record.identifier)").count, 2)
   }
 
   func testTheExtensionGivesThePanelTheRealPhone() throws {
