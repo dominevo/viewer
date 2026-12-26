@@ -12,6 +12,7 @@ import { deviceTone, rowLit, type DeviceTone } from '../hero/device-tone.js'
 import { heroText, type HeroLocale } from '../hero/hero-view.js'
 import { commandRule } from './command-safety.js'
 import { ROW_LABEL_KEYS } from './native-page.js'
+import { statedPowerCycle, statedPowerSince } from './page-parts.js'
 import { statedFaults, statedOfflineSince } from './stated-fields.js'
 
 export type HeroPill = NonNullable<HeroRow['pills']>[number]
@@ -224,13 +225,23 @@ function offeredRows(model: HeroModel): readonly HeroRow[] {
   return model.rows.map((row) => ({ ...row, controls: model.gated.includes(row.id) ? [] : row.controls.filter(offered) }))
 }
 
-/** How long the headline has held: the offline state when the hub knows since when, else the reading it shows. */
+/** How long the headline has held: offline when the hub knows since when, else the reading it shows, else the power. */
 function headlineSinceOf(model: HeroModel, lead: HeroMeasurement | null): PageView['headlineSince'] {
   if (model.state === 'offline') {
     const at = statedOfflineSince(model)
     return at === null ? null : { at, kind: 'changed' }
   }
-  return lead === null || lead.since === null ? null : { at: lead.since, kind: lead.sinceKind }
+  if (lead === null) {
+    const at = statedPowerSince(model)
+    return at === null ? null : { at, kind: 'changed' }
+  }
+  return lead.since === null ? null : { at: lead.since, kind: lead.sinceKind }
+}
+
+/** The restart of the switch, when it has one and this person may use it. */
+function powerCycleRow(model: HeroModel): PageView['actions'] {
+  const action = statedPowerCycle(model) ?? null
+  return action === null || model.gated.includes('page.powerCycle') ? [] : [{ key: 'power-cycle', actions: [action] }]
 }
 
 export function pageView(model: HeroModel, locale: HeroLocale): PageView {
@@ -252,11 +263,11 @@ export function pageView(model: HeroModel, locale: HeroLocale): PageView {
     artworkUrl: model.background.kind === 'artwork' ? model.background.url : null,
     power,
     timer: model.timedRun !== null && !model.gated.includes('timed-run'),
-    actions: rows.flatMap((row, index) => {
+    actions: [...powerCycleRow(model), ...rows.flatMap((row, index) => {
       if (row.id === TIMER_ROW) return []
       const actions = row.controls.flatMap((c) => (c.kind === 'action' ? [c.action] : []))
       return actions.length === 0 ? [] : [{ key: `${row.id}-${index}`, actions }]
-    }),
+    })],
     adjustments: adjustmentsOf(rows, power, locale),
     values: valuesOf(model, rows, lead, [headline, subline], locale),
   }

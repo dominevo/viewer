@@ -5,8 +5,9 @@
  * control the model carries is one the page draws. A model with something the page has no drawing for keeps the web card,
  * so a newer hub never makes a control disappear.
  */
-import type { HeroModel, HeroRow } from '@dominevo/types'
+import type { DeviceRole, HeroModel, HeroRow } from '@dominevo/types'
 import { isHeroControl } from '../hero/hero-parse.js'
+import { statedPowerCycle } from './page-parts.js'
 
 /** The kinds the model describes in full; every other kind still has something only the web card shows. */
 const NATIVE_TYPES: ReadonlySet<string> = new Set([
@@ -26,6 +27,9 @@ const NATIVE_TYPES: ReadonlySet<string> = new Set([
 
 /** A plug-in heater is a switch by its controls and a heater by its role. */
 const HEATER = { type: 'switch', role: 'switch-heater' } as const
+
+/** The switches that are a plug. Any other role is something else behind a switch (a siren, a light, a fan): the web card. */
+const PLUG_ROLES: ReadonlySet<string | null> = new Set<`${DeviceRole}` | null>([null, 'outlet', 'poe-port', 'binary-helper'])
 
 /** The rows the page names and draws, with the words it names them by. */
 export const ROW_LABEL_KEYS: Readonly<Record<string, string>> = {
@@ -65,8 +69,13 @@ function rowDrawable(row: HeroRow): boolean {
   return Array.isArray(row.controls) && row.controls.every(isHeroControl)
 }
 
+/** A plug is drawn here once the hub says whether it restarts itself; an older hub does not, and keeps the web card. */
+function isCoveredPlug(model: HeroModel): boolean {
+  return model.type === HEATER.type && PLUG_ROLES.has(model.role) && statedPowerCycle(model) !== undefined
+}
+
 export function nativePageCovers(model: HeroModel): boolean {
-  return isNativeKind(model) && model.rows.every(rowDrawable)
+  return (isNativeKind(model) || isCoveredPlug(model)) && model.rows.every(rowDrawable)
 }
 
 export interface DetailInputs {

@@ -18,6 +18,8 @@ type Command = Pick<HeroCall, 'cap' | 'method'>
 export function commandRule(role: string | null, { cap, method }: Command): CommandRule {
   // Ends the robot's task: it cannot be resumed from where it was.
   if (cap === 'vacuum-control' && method === 'stop') return 'ask'
+  // Cuts the power of whatever is plugged in.
+  if (cap === 'switch' && method === 'powerCycle') return 'ask'
   if (role === null || !WAYS_IN.has(role)) return 'run'
   if (method === 'setPosition') return 'never'
   return cap === 'cover' && method === 'stop' ? 'run' : 'ask'

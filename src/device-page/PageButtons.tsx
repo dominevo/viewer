@@ -62,7 +62,7 @@ export function PowerButtons({ power, timerDeviceId, locale, commands, tone, off
     <View style={styles.block}>
       <View style={styles.line}>
         {shown.map((action) => button(action, power?.on === true))}
-        {timerDeviceId === null ? null : <TimerButton deviceId={timerDeviceId} online={!offline} commands={commands} />}
+        {timerDeviceId === null ? null : <TimerButton deviceId={timerDeviceId} online={!offline} commands={commands} ownLine={shown.length > 1} />}
       </View>
       {shown.map((action) => (
         <CommandFailure key={action.id} id={action.id} commands={commands} />
@@ -72,7 +72,13 @@ export function PowerButtons({ power, timerDeviceId, locale, commands, tone, off
 }
 
 /** The device's one-tap timed run; while it runs, the time left with stop and start-again. */
-function TimerButton({ deviceId, online, commands }: { readonly deviceId: number; readonly online: boolean; readonly commands: PageCommands }): React.JSX.Element | null {
+function TimerButton({ deviceId, online, commands, ownLine }: {
+  readonly deviceId: number
+  readonly online: boolean
+  readonly commands: PageCommands
+  /** Beside two power buttons its words do not fit a phone. */
+  readonly ownLine: boolean
+}): React.JSX.Element | null {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const { quickRun, left, busy, start, stop, restart } = useTimedRunController(deviceId, online)
@@ -82,7 +88,7 @@ function TimerButton({ deviceId, online, commands }: { readonly deviceId: number
   }
   const runLabel = t('v2.accessories.timedRun.quickRun', { duration: quickRun.duration, unit: t(`v2.accessories.timedRun.unit.${quickRun.unit}`) })
   if (left === null) {
-    return (
+    const button = (
       <Button
         grow
         size="xl"
@@ -94,6 +100,7 @@ function TimerButton({ deviceId, online, commands }: { readonly deviceId: number
         testID="device-page-timer"
       />
     )
+    return ownLine ? <View style={styles.ownLine}>{button}</View> : button
   }
   return (
     <View style={styles.armed} testID="device-page-timer-armed">
@@ -143,6 +150,7 @@ const styles = StyleSheet.create({
   line: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.md },
   share: { flexGrow: 1, flexBasis: 0, minWidth: 96 },
   half: { flexGrow: 1, flexBasis: '40%' },
+  ownLine: { flexBasis: '100%', flexDirection: 'row' },
   armed: { flexBasis: '100%', flexDirection: 'row', alignItems: 'center', gap: SPACING.md },
   left: { minWidth: 72, fontSize: TYPOGRAPHY.size.xl, fontWeight: TYPOGRAPHY.weight.bold },
 })

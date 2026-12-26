@@ -77,6 +77,26 @@ export const heater = modelOf(9101, 'switch', 'Study heater', ['heater', 'heat']
   powerSupply: supply(true),
 })
 
+/** The page parts a newer hub sends; the published types do not declare them yet. */
+type WithPage = HeroModel & { readonly page: { readonly since?: number; readonly powerCycle: HeroAction | null } }
+
+const POWER_CYCLE = act('switch.power-cycle', tx('Restart', 'Riavvia'), 'rotate-cw', 'switch', 'powerCycle', { confirm: 'press' })
+
+export const plug: WithPage = {
+  ...modelOf(9120, 'switch', 'Sample plug', ['plug', 'primary'], 'on', tx('On', 'Accesa'), {
+    ownPower: switchPower(true),
+    timedRun: heater.timedRun,
+    consumption: heater.consumption,
+    rows: heater.rows,
+  }),
+  page: { since: Date.now() - 25 * 60_000, powerCycle: POWER_CYCLE },
+}
+export const plugOff: WithPage = { ...plug, deviceId: 9121, state: 'off', title: tx('Off', 'Spenta'), look: { ...plug.look, tone: 'muted' }, ownPower: switchPower(false), consumption: null, page: { ...plug.page, powerCycle: null } }
+export const plugUnknown: WithPage = { ...plugOff, deviceId: 9122, state: 'unknown', title: tx('—'), ownPower: switchPower(null), page: { powerCycle: POWER_CYCLE } }
+export const plugOffline: WithPage = { ...plug, deviceId: 9123, state: 'offline', title: tx('Offline', 'Non raggiungibile'), look: { ...plug.look, tone: 'muted' } }
+/** The person may look and not act. */
+export const plugGated: WithPage = { ...plug, deviceId: 9124, gated: ['own-power', 'timed-run', 'run-for', 'page.powerCycle'] }
+
 export const waterHeater = modelOf(9102, 'water-heater', 'Sample boiler', ['droplets', 'heat'], 'on', tx('48°'), {
   facts: [{ id: 'climate', icon: null, text: tx('Heating to 55°', 'Riscalda fino a 55°'), tone: 'heat' }],
   ownPower: { ...switchPower(true)!, source: 'climate-control' },
@@ -182,5 +202,5 @@ export const sensor = modelOf(9109, 'sensor', 'Sample sensor', ['thermometer', '
 
 export const unknownHeater: HeroModel = { ...heater, deviceId: 9110, name: 'Silent heater', state: 'unknown', title: tx('—'), look: { ...heater.look, tone: 'muted' }, ownPower: switchPower(null), consumption: null, timedRun: null, rows: [], powerSupply: supply(null) }
 
-export const SAMPLE_MODELS = { heater, waterHeater, cover, garage, vacuum, humidifier, heatPump, automation, failedAutomation, button, sensor, unknownHeater } as const satisfies Readonly<Record<string, HeroModel>>
+export const SAMPLE_MODELS = { heater, waterHeater, cover, garage, vacuum, humidifier, heatPump, automation, failedAutomation, button, sensor, unknownHeater, plug, plugOff, plugUnknown, plugOffline, plugGated } as const satisfies Readonly<Record<string, HeroModel>>
 export type SampleModel = keyof typeof SAMPLE_MODELS
