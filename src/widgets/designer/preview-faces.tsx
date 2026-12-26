@@ -41,9 +41,9 @@ export function FaceRows({ content, paint, room }: NodeProps): React.JSX.Element
   const outer = (offset: number): { readonly top: number; readonly height: number } => ({ top: side * (0.5 + offset) - height / 2, height })
   return (
     <View style={[styles.faceRows, { width: side, height: side }]} testID="widget-preview-rows">
-      <View style={[styles.faceRow, outer(-GAUGE_FACE.rowOffset)]}><FaceLabel text={low} color={paint.muted} fontSize={fontSize} /></View>
+      <View style={[styles.faceRow, outer(-GAUGE_FACE.rowOffset)]}><FaceLabel text={low} color={paint.text} fontSize={fontSize} /></View>
       <FaceNumber text={previewText(content, 'main.number')} points={side * GAUGE_FACE.rowNumber} width={side * 0.9} color={paint.text} />
-      <View style={[styles.faceRow, outer(GAUGE_FACE.rowOffset)]}><FaceLabel text={high} color={paint.muted} fontSize={fontSize} /></View>
+      <View style={[styles.faceRow, outer(GAUGE_FACE.rowOffset)]}><FaceLabel text={high} color={paint.text} fontSize={fontSize} /></View>
     </View>
   )
 }

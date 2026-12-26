@@ -728,7 +728,7 @@ struct WidgetDrawView: View {
       .spoken(look.spoken))
   }
 
-  /// The minimum, the value and the maximum on a round face: the value holds the middle, the ends share one size.
+  /// The minimum, the value and the maximum on a round face: the value holds the middle, the ends share one size and are as bright as the value: muted, they are lost on a dimmed face.
   private func faceRows(low: String, center: WidgetDraw, high: String) -> AnyView {
     AnyView(
       GeometryReader { proxy in
@@ -736,8 +736,8 @@ struct WidgetDrawView: View {
         let points = side * CGFloat(GaugeFace.rowLabels(low, high))
         ZStack {
           faceCenter(center, points: side * CGFloat(GaugeFace.rowNumber), width: side * 0.9)
-          faceLabel(low, points: points).offset(y: -side * CGFloat(GaugeFace.rowOffset))
-          faceLabel(high, points: points).offset(y: side * CGFloat(GaugeFace.rowOffset))
+          faceLabel(low, points: points, weight: .semibold, paint: color(.foreground), isAccent: false).offset(y: -side * CGFloat(GaugeFace.rowOffset))
+          faceLabel(high, points: points, weight: .semibold, paint: color(.foreground), isAccent: false).offset(y: side * CGFloat(GaugeFace.rowOffset))
         }
         .frame(width: side, height: side)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
