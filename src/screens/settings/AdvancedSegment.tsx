@@ -6,10 +6,10 @@
  *   • Data        — export the settings, clear the cache, reset.
  */
 import React, { useState } from 'react'
-import { Share } from 'react-native'
+import { Platform, Share } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
-import { Bug, Download, RefreshCw, RotateCcw, ScrollText, Trash2 } from '../../lib/icons.js'
+import { Bug, Download, RefreshCw, RotateCcw, ScrollText, Trash2, Zap } from '../../lib/icons.js'
 import { Section } from '../../components/ui/Section.js'
 import { Row } from '../../components/ui/Row.js'
 import { ToggleRow } from '../../components/ui/ToggleRow.js'
@@ -34,6 +34,8 @@ export function DiagnosticsSection() {
   // A DEVICE setting — never part of the account settings.
   const debugMode = useDeviceSettingsStore((s) => s.settings.debugMode)
   const setDebugMode = useDeviceSettingsStore((s) => s.setDebugMode)
+  const readyLiveView = useDeviceSettingsStore((s) => s.settings.readyLiveView)
+  const setReadyLiveView = useDeviceSettingsStore((s) => s.setReadyLiveView)
   const { server } = useServer()
   const [logsOpen, setLogsOpen] = useState(false)
   const { track } = useUpdateTrack()
@@ -49,6 +51,16 @@ export function DiagnosticsSection() {
           value={debugMode}
           onValueChange={setDebugMode}
         />
+        {/* On trial, and the app only: a browser keeps its own page. */}
+        {Platform.OS === 'web' ? null : (
+          <ToggleRow
+            icon={Zap}
+            label={t('v2.settings.readyLiveView')}
+            description={t('v2.settings.readyLiveViewHint')}
+            value={readyLiveView}
+            onValueChange={setReadyLiveView}
+          />
+        )}
         {/* Read-only: where JS updates come from and what runs now (planning#821). */}
         {debugMode ? (
           <Row
