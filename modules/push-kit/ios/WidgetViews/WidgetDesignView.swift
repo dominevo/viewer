@@ -362,7 +362,7 @@ struct WidgetDrawView: View {
     case .gauge(let fraction, let look, let size, let ink, let center):
       return gauge(fraction: fraction, look: look, size: size, ink: ink, center: center)
     case .ringRow(let ring, let name, let value, let range): return ringRow(ring: ring, name: name, value: value, range: range)
-    case .faceRows(let low, let center, let high): return faceRows(low: low, center: center, high: high)
+    case .faceRows(let low, let center, let high, let words): return AnyView(faceRows(low: low, center: center, high: high).spoken(words))
     case .faceValue(let center, let foot): return faceValue(center: center, foot: foot)
     case .fitting(let choices):
       let inner = choices.map(node)
@@ -551,11 +551,13 @@ struct WidgetDrawView: View {
   }
 
   private func gauge(fraction: Double?, look: DrawGaugeLook, size: WidgetSize, ink: DrawInk, center: WidgetDraw?) -> AnyView {
+    let drawn: AnyView
     switch look.style {
-    case .bar: return bar(fraction: fraction, ink: ink, zones: [], knob: false, scale: look.scale)
-    case .zones: return bar(fraction: fraction, ink: ink, zones: look.zones, knob: true, scale: nil)
-    case .ring, .full: return dial(fraction: fraction, look: look, size: size, ink: ink, center: center)
+    case .bar: drawn = bar(fraction: fraction, ink: ink, zones: [], knob: false, scale: look.scale)
+    case .zones: drawn = bar(fraction: fraction, ink: ink, zones: look.zones, knob: true, scale: nil)
+    case .ring, .full: drawn = dial(fraction: fraction, look: look, size: size, ink: ink, center: center)
     }
+    return AnyView(drawn.spoken(look.spoken))
   }
 
   /// What the filled part of a gauge is painted with: the gauge's ink, or its colour scale. `gradient` lays the scale along the
@@ -629,7 +631,7 @@ struct WidgetDrawView: View {
   }
 
   /// An arc and its value side by side: the arc's ends are written under it and the value takes the room they leave. Where they
-  /// could not be read there, the range is a text beside the arc again.
+  /// could not be read there, the range is a text beside the arc again. A screen reader hears it once, as the arc says it.
   private func ringRow(ring: WidgetDraw, name: WidgetDraw?, value: WidgetDraw, range: String) -> AnyView {
     guard case .gauge(_, let look, _, _, _) = ring else { return node(ring) }
     return AnyView(
@@ -645,7 +647,8 @@ struct WidgetDrawView: View {
           }
         }
         .frame(width: proxy.size.width, height: proxy.size.height, alignment: .leading)
-      })
+      }
+      .spoken(look.spoken))
   }
 
   /// The minimum, the value and the maximum on a round face: the value holds the middle, the ends share one size.
@@ -684,7 +687,7 @@ struct WidgetDrawView: View {
     switch foot {
     case .nothing: EmptyView()
     case .unit(let unit): faceLabel(unit, points: side * CGFloat(GaugeFace.rowLabels(unit, ""))).offset(y: drop)
-    case .trend(let icon, let change, let ink):
+    case .trend(let icon, let change, let ink, let words):
       // A change too long to be read leaves its place to the arrow.
       let asked = side * CGFloat(GaugeFace.trendLabel(change))
       let fits = asked >= CGFloat(GaugeFace.legible)
@@ -693,6 +696,7 @@ struct WidgetDrawView: View {
         CatalogIconView(key: icon, side: points * CGFloat(GaugeFace.arrow)).foregroundStyle(color(ink)).widgetAccentable()
         if fits { faceLabel(change, points: points, paint: color(ink)) }
       }
+      .spoken(DrawSpoken(label: words, value: ""))
       .offset(y: drop)
     case .line(let points, let ink):
       SparklineShape(points: points)
@@ -902,9 +906,10 @@ struct WidgetDrawView: View {
     if let extreme, laid.indices.contains(extreme.index) {
       let side = CGFloat(SparkLabels.dot) * 2
       Circle().fill(color(ink)).frame(width: side, height: side).position(laid[extreme.index])
+        .spoken(DrawSpoken(label: extreme.spoken, value: ""))
       if let place {
         Text(extreme.text).font(.system(size: points, weight: .semibold).monospacedDigit())
-          .foregroundStyle(color(ink)).fixedSize().position(x: CGFloat(place.x), y: CGFloat(place.y))
+          .foregroundStyle(color(ink)).fixedSize().accessibilityHidden(true).position(x: CGFloat(place.x), y: CGFloat(place.y))
       }
     }
   }

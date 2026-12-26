@@ -31,12 +31,12 @@ final class WidgetCornerTests: XCTestCase {
 
   func testAStyleWithoutARangeHasTheUnitOrTheNameAsItsLabel() throws {
     let name = try design("watch-value").name
-    XCTAssertEqual(try corner("watch-value", station), WidgetCorner(face: .text("12.5°"), gauge: nil, label: name))
+    XCTAssertEqual(try corner("watch-value", station), WidgetCorner(face: .text("12.5°"), gauge: nil, label: name, spoken: nil))
     let pressure = ["main": reading(1018, unit: "hPa", quantity: "pressure")]
-    XCTAssertEqual(try corner("watch-value", pressure), WidgetCorner(face: .text("1018"), gauge: nil, label: "hPa · \(name)"))
+    XCTAssertEqual(try corner("watch-value", pressure), WidgetCorner(face: .text("1018"), gauge: nil, label: "hPa · \(name)", spoken: nil))
     XCTAssertEqual(try corner("watch-value-no-unit", pressure).label, name)
     XCTAssertEqual(try corner("watch-line", ["main": reading(48, unit: "%", quantity: "humidity")]).face, .text("48.0%"))
-    XCTAssertEqual(try corner("watch-value", [:]), WidgetCorner(face: .text(WidgetFormatter.dash), gauge: nil, label: name))
+    XCTAssertEqual(try corner("watch-value", [:]), WidgetCorner(face: .text(WidgetFormatter.dash), gauge: nil, label: name, spoken: nil))
     let list = try design("watch-list")
     let first = list.sources[0]
     XCTAssertEqual(try corner("watch-list", [first.key: reading(12.5)]).label, first.label)

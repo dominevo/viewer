@@ -6955,6 +6955,10 @@
       "pickDesign": "Scegli un widget",
       "createInApp": "Crea un widget nell'app Dominevo",
       "todayMissing": "Oggi: non disponibili",
+      "spoken": {
+        "minimum": "minimo {{value}}",
+        "maximum": "massimo {{value}}"
+      },
       "remote": {
         "open": "Telecomando"
       },

@@ -76,11 +76,11 @@ final class WidgetGaugeEndsTests: XCTestCase {
         locale: Locale(identifier: "en_US"), languages: ["en"]
       ).draw(size)
     }
-    guard case .faceRows(let low, .text(let value, _, _, _, _, _), let high) = try draw("accessoryCircular", .accessoryCircular, max: celsius(20)) else {
+    guard case .faceRows(let low, .text(let value, _, _, _, _, _), let high, _) = try draw("accessoryCircular", .accessoryCircular, max: celsius(20)) else {
       return XCTFail("not the whole face")
     }
     XCTAssertEqual([low, value, high], ["5", "12.5", "20"])
-    guard case .faceRows("5", _, "") = try draw("accessoryCircular", .accessoryCircular, max: .missing()) else { return XCTFail("a missing end is empty") }
+    guard case .faceRows("5", _, "", _) = try draw("accessoryCircular", .accessoryCircular, max: .missing()) else { return XCTFail("a missing end is empty") }
     guard case .stack = try draw("accessoryRectangular", .accessoryRectangular, max: celsius(20)) else { return XCTFail("a wide face keeps its column") }
   }
 

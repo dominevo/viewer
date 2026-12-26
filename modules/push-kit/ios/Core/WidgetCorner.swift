@@ -20,8 +20,10 @@ public struct WidgetCorner: Equatable, Sendable {
 
   public let face: Face
   public let gauge: Gauge?
-  /// The curved text of a corner with no gauge; with one it is what a screen reader says.
+  /// The curved text of a corner with no gauge.
   public let label: String
+  /// What a screen reader says for the gauge: its name, then the value with its unit and the range, drawn or not.
+  public let spoken: DrawSpoken?
 }
 
 extension WidgetInterpreter {
@@ -32,7 +34,7 @@ extension WidgetInterpreter {
     if case .icon(let key, let ink)? = cornerIcon(parts) {
       // An icon says what it is, the label what state it is in.
       let state = design.sources.first { $0.kind.readsValue }.map { word("\($0.key).text") } ?? ""
-      return WidgetCorner(face: .icon(key: key, ink: ink), gauge: nil, label: Self.joined([state, design.name]))
+      return WidgetCorner(face: .icon(key: key, ink: ink), gauge: nil, label: Self.joined([state, design.name]), spoken: nil)
     }
     guard let key = parts.compactMap(\.readKey).first(where: { design.source($0)?.kind.readsValue == true }), let source = design.source(key) else { return nil }
     let units = design.sizes.values.contains { $0.showsUnit(of: key) }
@@ -42,10 +44,10 @@ extension WidgetInterpreter {
     let mark = unit.map { $0.hasPrefix("°") ? "°" : $0.hasPrefix("%") ? "%" : "" } ?? ""
     let hasNumber = value?.number != nil
     let face = WidgetCorner.Face.text(word("\(key).number") + (hasNumber ? mark : ""))
-    let name = source.label.flatMap { $0.isEmpty ? nil : $0 } ?? design.name
+    let gauge = value.flatMap { cornerGauge(parts, source, $0) }
     return WidgetCorner(
-      face: face, gauge: value.flatMap { cornerGauge(parts, source, $0) },
-      label: Self.joined([hasNumber && mark.isEmpty ? unit ?? "" : "", name]))
+      face: face, gauge: gauge, label: Self.joined([hasNumber && mark.isEmpty ? unit ?? "" : "", spokenName(source)]),
+      spoken: gauge == nil ? nil : value.map { spoken(source, $0) })
   }
 
   private static func joined(_ words: [String]) -> String { words.filter { !$0.isEmpty }.joined(separator: " · ") }

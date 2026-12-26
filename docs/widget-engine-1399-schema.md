@@ -249,6 +249,9 @@ non-v2 refusal on preference save and library publish, `readValues` source routi
   - rectangular: an arc beside its value writes its own ends; a trend's arrow has the change after it; a chart with marked extremes
     is taller, and writes their two numbers; the three rows take the name at the right, a grid its values' short names, each only
     where it fits.
+- What a screen reader says is decided in `Core/WidgetSpoken.swift` from the source, not from what fitted: a gauge with its value
+  inside says its name, the value with its unit and the range (also when the ends are not written), one beside its value only the
+  range; a trend's arrow says the signed change, an end or an extreme which of the two it is.
 - A gauge bound to `<key>.range` is coloured all along, with the value as a dot set apart on it. An app that does not know it
   reads only the key of a gauge's bind, and fills the arc up to the value.
 - `<key>.lacksToday` (a flag) is true when a `today` end has no answer; `<key>.todayMissing` is the sentence said then. An app that

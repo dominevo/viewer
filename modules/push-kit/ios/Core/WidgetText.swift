@@ -30,6 +30,15 @@ public enum WidgetText {
     NativeText.text("widget.todayMissing", [:], preferredLanguages: preferredLanguages)
   }
 
+  /// Said by a screen reader for the lowest and the highest of a range or of a chart.
+  public static func spokenMinimum(_ value: String, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    NativeText.text("widget.spoken.minimum", ["value": value], preferredLanguages: preferredLanguages)
+  }
+
+  public static func spokenMaximum(_ value: String, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    NativeText.text("widget.spoken.maximum", ["value": value], preferredLanguages: preferredLanguages)
+  }
+
   public static func unsupported(preferredLanguages: [String] = Locale.preferredLanguages) -> String {
     NativeText.text("widget.unsupported", [:], preferredLanguages: preferredLanguages)
   }

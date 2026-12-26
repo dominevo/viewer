@@ -3,7 +3,7 @@ import Foundation
 // What a face draws from a stored tree (planning#1617, planning#1628). A design keeps the tree it was saved with, and a face is
 // 42 to 180 pt wide: the parts that depend on that room (the ends of an arc, a chart under a number, a name that fits) are
 // decided here, from the tree and the design's own sources. So a design saved before this improves by itself, and an app older
-// than this draws the same tree as it always did. The designer's preview decides the same way (`preview-faces.ts`).
+// than this draws the same tree as it always did. The designer's preview decides the same way (`preview-faces.tsx`).
 
 extension WidgetInterpreter {
   /// The resolved tree of a size class as its face draws it; any tree a face has no rule for is drawn as it is.
@@ -26,7 +26,7 @@ extension WidgetInterpreter {
       case .text(let low, _, _, .muted, _, _) = rows[0], case .text(_, _, _, let ink, _, _) = rows[1], ink != .muted,
       case .text(let high, _, _, .muted, _, _) = rows[2]
     {
-      return .faceRows(low: low, center: rows[1], high: high)
+      return .faceRows(low: low, center: rows[1], high: high, spoken: spokenRows(tree))
     }
     // And so is a plain value, alone or with its unit.
     if case .stack(_, _, _, _, let nodes) = tree, Self.isPlainValue(nodes),
@@ -35,6 +35,12 @@ extension WidgetInterpreter {
       return .faceValue(center: number, foot: foot(of: nodes[0].textBind ?? "", unit: rows.dropFirst().first))
     }
     return drawn
+  }
+
+  /// The three rows are one reading: what the value is, and which end each of the others is.
+  private func spokenRows(_ tree: WidgetNode) -> DrawSpoken? {
+    guard let key = tree.parts.compactMap(\.readKey).first, let source = design.source(key), let value = data.values[key] else { return nil }
+    return spoken(source, value)
   }
 
   /// The icon of the design's own look; nil when the person picked none, or one this build cannot draw.
@@ -57,7 +63,7 @@ extension WidgetInterpreter {
     let key = String(bind.prefix { $0 != "." })
     if let source = design.source(key), let value = data.values[key], let trend = value.trend, design.binds("\(key).trendIcon") {
       let change = WidgetFormatter.change(abs(trend.delta), like: value, format: source.format, bare: true, locale: locale)
-      return .trend(icon: Self.trendIcon(trend), change: change.trimmingCharacters(in: ["+"]), ink: .role(accentRole))
+      return .trend(icon: Self.trendIcon(trend), change: change.trimmingCharacters(in: ["+"]), ink: .role(accentRole), spoken: trendText(trend, source, value))
     }
     if let points = data.values[key]?.series, points.count >= 2, design.charts(key) { return .line(points, ink: .role(accentRole)) }
     if case .text(let unit, _, _, _, _, _)? = unit, !unit.isEmpty { return .unit(unit) }

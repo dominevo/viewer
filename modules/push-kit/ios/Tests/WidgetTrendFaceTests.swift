@@ -27,9 +27,9 @@ final class WidgetTrendFaceTests: XCTestCase {
 
   func testTheArrowSaysWhichWayAndTheChangeHowMuch() throws {
     let accent = DrawInk.role(try design("watch-trend").style.paletteRole(state: nil))
-    XCTAssertEqual(try foot("watch-trend", 1.2), .trend(icon: "trending-up", change: "1.2", ink: accent))
-    XCTAssertEqual(try foot("watch-trend", -1.2), .trend(icon: "trending-down", change: "1.2", ink: accent))
-    XCTAssertEqual(try foot("watch-trend", 0), .trend(icon: "move-right", change: "0.0", ink: accent))
+    XCTAssertEqual(try foot("watch-trend", 1.2), .trend(icon: "trending-up", change: "1.2", ink: accent, spoken: "+1.2°C vs 3 h ago"))
+    XCTAssertEqual(try foot("watch-trend", -1.2), .trend(icon: "trending-down", change: "1.2", ink: accent, spoken: "-1.2°C vs 3 h ago"))
+    XCTAssertEqual(try foot("watch-trend", 0), .trend(icon: "move-right", change: "0.0", ink: accent, spoken: "0.0°C vs 3 h ago"))
     XCTAssertEqual(try foot("watch-trend", nil), .unit("°C"))
     XCTAssertEqual(try foot("watch-value", 1.2), .unit("°C"), "a plain value shows no trend")
   }

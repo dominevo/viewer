@@ -30,7 +30,7 @@ import WidgetKit
     @ViewBuilder private var label: some View {
       if let gauge = corner.gauge {
         let dial = Gauge(value: gauge.fraction) {
-          Text(name)
+          Text(corner.spoken?.label ?? name)
         } currentValueLabel: {
           if case .text(let value) = corner.face { Text(value) }
         } minimumValueLabel: {
@@ -40,9 +40,9 @@ import WidgetKit
         }
         // The system has both looks: a track filled up to the value, and a coloured one with a marker on it.
         if let bands = WidgetCornerPaint.bands(gauge, oneHue: renderingMode != .fullColor) {
-          dial.gaugeStyle(.accessoryLinear).tint(bands)
+          dial.gaugeStyle(.accessoryLinear).tint(bands).spoken(corner.spoken)
         } else {
-          dial.gaugeStyle(.accessoryLinearCapacity).tint(WidgetCornerPaint.fill(gauge))
+          dial.gaugeStyle(.accessoryLinearCapacity).tint(WidgetCornerPaint.fill(gauge)).spoken(corner.spoken)
         }
       } else {
         Text(corner.label)

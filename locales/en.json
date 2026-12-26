@@ -6955,6 +6955,10 @@
       "pickDesign": "Choose a widget",
       "createInApp": "Create a widget in the Dominevo app",
       "todayMissing": "Today: not available",
+      "spoken": {
+        "minimum": "minimum {{value}}",
+        "maximum": "maximum {{value}}"
+      },
       "remote": {
         "open": "Remote"
       },
