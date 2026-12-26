@@ -147,7 +147,6 @@ function SettingsPageBody({ page }: { readonly page: SettingsPage }): React.JSX.
         </SettingsGrid>
       )
     case 'assistant':
-      // Never reached while `ASSISTANT_PAGE_LISTED` is off (no route resolves to it).
       return <AssistantPageHost />
     case 'watch':
       return <WatchPage />
