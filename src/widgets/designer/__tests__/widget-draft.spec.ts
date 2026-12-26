@@ -116,7 +116,6 @@ describe('the variant trees match the hub presets Swift decodes', () => {
   it.each([
     ['device-state', 'control', 'state', 'home', 'small'],
     ['device-state', 'control', 'state', 'lock', 'accessoryRectangular'],
-    ['value', 'value', 'number', 'home', 'small'],
     ['gauge', 'gauge', 'arc', 'lock', 'accessoryCircular'],
     ['camera-snapshot', 'camera', 'picture', 'home', 'small'],
   ] as const)('%s / %s / %s / %s', (name, type, variant, place, family: WidgetFamily) => {

@@ -199,6 +199,11 @@ public enum GaugeFace {
   public static let rowWidth = 0.56
   /// How far from the middle of the face the two outer rows sit.
   public static let rowOffset = 0.32
+  /// A plain value with its unit: the number a little above the middle, the unit under it.
+  public static let valueRise = 0.07
+  public static let unitDrop = 0.25
+  /// The smallest label, in points, that can be read on a face; smaller ends are left out.
+  public static let legible = 6.0
 
   /// The width of a label in ems: figures are one width, a point or a sign less.
   public static func ems(_ text: String) -> Double {
@@ -209,6 +214,12 @@ public enum GaugeFace {
   public static func ringLabel(_ low: String, _ high: String) -> Double {
     let width = pairEms(low, high)
     return width > 0 ? min(label, (labels - gap) / width) : label
+  }
+
+  /// The size of the ends in points on a face `side` wide; nil when it could not be read.
+  public static func ringLabelPoints(_ low: String, _ high: String, side: Double) -> Double? {
+    let points = side * ringLabel(low, high)
+    return points >= legible ? points : nil
   }
 
   public static func ringGap(_ low: String, _ high: String) -> Double {
@@ -289,6 +300,8 @@ public indirect enum WidgetDraw: Equatable, Sendable {
   case gauge(fraction: Double?, look: DrawGaugeLook, size: WidgetSize, ink: DrawInk, center: WidgetDraw?)
   /// The minimum, the value and the maximum as the whole of a round face, sized from the face (`GaugeFace`).
   case faceRows(low: String, center: WidgetDraw, high: String)
+  /// A plain value as the whole of a round face, its unit under it (empty: none).
+  case faceValue(center: WidgetDraw, unit: String)
   /// A series of at least two points; fewer is the dash notice, never a flat line at zero.
   case sparkline(DrawSparkline, ink: DrawInk, size: WidgetSize)
   /// A camera picture; nil draws the camera's placeholder, never a stale one.
@@ -414,7 +427,24 @@ public struct WidgetInterpreter {
     {
       return .faceRows(low: low, center: rows[1], high: high)
     }
+    // And so is a plain value, alone or with its unit.
+    if size.isRound, case .stack(_, _, _, _, let nodes) = bounded, Self.isPlainValue(nodes),
+      case .stack(.column, _, _, _, let rows) = drawn, let number = rows.first, case .text = number
+    {
+      guard rows.count > 1, case .text(let unit, _, _, _, _, _) = rows[1] else { return .faceValue(center: number, unit: "") }
+      return .faceValue(center: number, unit: unit)
+    }
     return drawn
+  }
+
+  /// `<key>.number`, alone or followed by `<key>.unit`.
+  private static func isPlainValue(_ nodes: [WidgetNode]) -> Bool {
+    let binds = nodes.map { node -> String? in
+      if case .text(_, let bind, _) = node { return bind }
+      return nil
+    }
+    guard (1...2).contains(nodes.count), binds[0]?.hasSuffix(".number") == true else { return false }
+    return nodes.count == 1 || binds[1]?.hasSuffix(".unit") == true
   }
 
   /// The fill the container takes (the backdrop role's fill token), nil for the system background.

@@ -124,7 +124,7 @@ struct WidgetRenderDesignerTests {
     ]
     for look in Look.allCases {
       var round: [(String, [AnyView])] = []
-      for name in ["watch-ring", "watch-full", "watch-stack", "watch-value"] {
+      for name in ["watch-ring", "watch-full", "watch-stack", "watch-value", "watch-value-no-unit"] {
         for (label, station) in readings {
           var cells: [AnyView] = []
           for side in [42.0, 50.0, 76.0] {
@@ -155,7 +155,7 @@ struct WidgetRenderDesignerTests {
     try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
     for (label, look, scheme) in [("dark", Look.colour, ColorScheme.dark), ("light", .colour, .light), ("tinted", .night, .dark)] {
       var rows: [(String, [AnyView])] = []
-      for name in ["home-ring", "home-bar", "home-zones", "home-stack", "home-stack-range-unit", "home-stack-icon"] {
+      for name in ["home-ring", "home-bar", "home-zones", "home-stack", "home-stack-range-unit", "home-stack-icon", "home-value", "home-value-icon"] {
         var cells: [AnyView] = []
         for (size, width) in [(WidgetSizeClass.small, 155.0), (.medium, 329.0)] {
           let drawn = try await draw(name, size)

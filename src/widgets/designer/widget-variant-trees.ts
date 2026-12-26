@@ -29,7 +29,7 @@ export interface TreeOptions {
   readonly scale: TreeScale | null
   /** The unit beside the value, and beside the range ends. A round face has no room for the ends' one. */
   readonly units: TreeUnits
-  /** The person picked an icon. Without one the native side has only its neutral circle, so the three rows draw none. */
+  /** The person picked an icon. Without one the native side has only its neutral circle, so a value draws none. */
   readonly icon: boolean
 }
 
@@ -85,11 +85,18 @@ const orSpacer = (node: TreeNode | undefined): TreeNode => node ?? SPACER
 
 // ---------------------------------------------------------------- value
 
-function valueNumber({ units }: TreeOptions): Trees {
+/** A value on the Home Screen: the picked icon over it or beside it, or the name alone at the top. */
+function valueCards(picked: boolean, small: readonly TreeNode[], medium: readonly TreeNode[]): Trees {
+  return {
+    small: column(picked ? [icon('l', { ink: 'accent' }), SPACER, name(), ...small] : [name(), SPACER, ...small], { space: 'xs', grow: true }),
+    medium: row([...(picked ? [icon('xxl', { ink: 'accent' })] : []), column([name(), ...(picked ? [] : [SPACER]), ...medium], { grow: true })], { space: 'l', align: 'center' }),
+  }
+}
+
+function valueNumber({ units, icon: picked }: TreeOptions): Trees {
   const round = centred('l', { weight: 'semibold', shrink: true })
   return {
-    small: column([icon('l', { ink: 'accent' }), SPACER, name(), value('main', 'xxl', units)], card),
-    medium: row([icon('xl', { ink: 'accent' }), column([name(), value('main', 'xxl', units)])], { pad: 'm', space: 'm', align: 'center' }),
+    ...valueCards(picked, [value('main', 'xxl', units)], [value('main', 'display', units)]),
     accessoryCircular: column(units.value ? [round, UNIT] : [round], { align: 'center' }),
     accessoryRectangular: column([name(), value('main', 'l', units)]),
     accessoryInline: value('main', 's', units),
@@ -101,8 +108,7 @@ function valueTrend(options: TreeOptions): Trees {
   const change = row([trendIcon, trendText], { space: 'xs', align: 'center' })
   return {
     ...valueNumber(options),
-    small: column([icon('l', { ink: 'accent' }), SPACER, name(), value('main', 'xl', units), change], card),
-    medium: row([icon('xl', { ink: 'accent' }), column([name(), value('main', 'xl', units), change])], { pad: 'm', space: 'm', align: 'center' }),
+    ...valueCards(options.icon, [value('main', 'xl', units), change], [value('main', 'xxl', units), change]),
     accessoryRectangular: column([name(), row([value('main', 'm', units), trendIcon], { space: 'xs', align: 'center' })]),
   }
 }

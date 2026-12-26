@@ -29,6 +29,8 @@ const DESIGNS: Readonly<Record<string, WidgetDraft>> = {
   'watch-stack': withVariant(station, 'stack'),
   'watch-value': VALUE,
   'watch-value-no-unit': { ...VALUE, showUnit: false },
+  'home-value': at('home', VALUE),
+  'home-value-icon': at('home', { ...VALUE, icon: 'thermometer' }),
   'home-ring': at('home', station),
   'home-bar': at('home', withVariant(station, 'bar')),
   'home-zones': at('home', zoned),
@@ -45,10 +47,13 @@ describe('the designs Swift draws', () => {
     await expect(`${JSON.stringify(design, null, 2)}\n`).toMatchFileSnapshot(join(DIR, `${name}.json`))
   })
 
-  it('the three rows draw an icon only when the person picked one', () => {
+  it('a value and the three rows draw an icon only when the person picked one', () => {
     const icons = (draft: WidgetDraft): boolean => JSON.stringify(designFromDraft(draft).sizes.medium).includes('design.icon')
     expect(icons(DESIGNS['home-stack'] ?? station)).toBe(false)
     expect(icons(DESIGNS['home-stack-icon'] ?? station)).toBe(true)
+    expect(icons(DESIGNS['home-value'] ?? station)).toBe(false)
+    expect(icons(DESIGNS['home-value-icon'] ?? station)).toBe(true)
+    expect(JSON.stringify(designFromDraft(at('home', { ...VALUE, variant: 'trend' })).sizes)).not.toContain('design.icon')
   })
 
   it('writes one source for the value and one for each device end, of one device or of two', () => {

@@ -11,7 +11,7 @@ export type PreviewSize = keyof typeof TEXT_SIZE
 export type PreviewSpace = keyof typeof SPACE_SIZE
 
 /** A ring that fills a round face, as shares of the face's side. */
-export const GAUGE_FACE = { line: 0.09, number: 0.38, label: 0.17, labels: 0.52, labelCenter: 0.85, gap: 0.05, wideGap: 0.16, rowNumber: 0.44, rowLabel: 0.19, rowWidth: 0.56, rowOffset: 0.32 } as const
+export const GAUGE_FACE = { line: 0.09, number: 0.38, label: 0.17, labels: 0.52, labelCenter: 0.85, gap: 0.05, wideGap: 0.16, rowNumber: 0.44, rowLabel: 0.19, rowWidth: 0.56, rowOffset: 0.32, valueRise: 0.07, unitDrop: 0.25 } as const
 
 /** The width of a label in ems: figures are one width, a point or a sign less. */
 function ems(text: string): number {
@@ -21,6 +21,15 @@ function ems(text: string): number {
 /** An end with no answer keeps the room of the other. */
 function pairEms(low: string, high: string): number {
   return low === '' || high === '' ? 2 * Math.max(ems(low), ems(high)) : ems(low) + ems(high)
+}
+
+/** The smallest label, in points, that can be read on a face (`GaugeFace.legible`). */
+export const LEGIBLE_POINTS = 6
+
+/** The size of the ends in points on a face `side` wide, or `null` when it could not be read (`GaugeFace.ringLabelPoints`). */
+export function ringLabelPoints(low: string, high: string, side: number): number | null {
+  const points = side * ringLabelShare(low, high)
+  return points >= LEGIBLE_POINTS ? points : null
 }
 
 /** The space between the two ends of a ring (`GaugeFace.ringGap`). */

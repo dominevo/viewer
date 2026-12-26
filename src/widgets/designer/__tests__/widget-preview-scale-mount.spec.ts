@@ -95,13 +95,18 @@ describe('WidgetFamilyPreview draws the design', () => {
       return new Map([...container.querySelectorAll<HTMLElement>('div')].filter((d) => d.children.length === 0 && d.textContent !== '').map((d) => [d.textContent ?? '', getComputedStyle(d).fontSize]))
     }
     for (const variant of ['arc', 'stack'] as const) {
-      const drawn = sizes({ ...stationGauge(), variant })
+      const drawn = sizes({ ...stationGauge(), variant, place: 'lock' })
       expect(drawn.get('980')).toBeTruthy()
       expect(drawn.get('980')).toBe(drawn.get('1040'))
     }
+    // Too small to read on the watch's ring: left out, both of them. The three rows have the room.
+    expect([...sizes({ ...stationGauge(), variant: 'arc' }).keys()]).toEqual(['1018'])
+    expect(sizes({ ...stationGauge(), variant: 'stack' }).has('980')).toBe(true)
     // 0.44 of a 50 pt watch face and of the 76 pt one of the lock screen.
     expect(sizes({ ...stationGauge(), variant: 'stack' }).get('1018')).toBe('22px')
     expect(sizes({ ...stationGauge(), variant: 'stack', place: 'lock' }).get('1018')).toBe('33.44px')
+    const plain = { ...newDraft('w1', 'lock', 'value'), bindings: stationGauge().bindings }
+    expect(sizes(plain).get('1018')).toBe('33.44px')
   })
 
   it('in one hue the scale and the zone colours are gone', () => {

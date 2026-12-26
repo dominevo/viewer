@@ -9,7 +9,7 @@ import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING, THEME, TYPOGRAPHY, withAlpha, type ColorTokens } from '../../theme/tokens.js'
 import { isRoundFamily, type WidgetFamily, type WidgetPlace } from './create-flow.js'
 import { previewShows, previewText, type PreviewContent } from './preview-content.js'
-import { BAR_HEIGHT, GAUGE_FACE, HOME_MARGIN, ICON_SIZE, INK_LEVEL, SPACE_SIZE, TEXT_SIZE, ringGapShare, ringLabelShare, rowLabelShare, zoneLevel, type PreviewSize, type PreviewSpace } from './preview-metrics.js'
+import { BAR_HEIGHT, GAUGE_FACE, HOME_MARGIN, ICON_SIZE, INK_LEVEL, SPACE_SIZE, TEXT_SIZE, ringGapShare, ringLabelPoints, rowLabelShare, zoneLevel, type PreviewSize, type PreviewSpace } from './preview-metrics.js'
 import { FULL_SWEEP, PreviewRing, PreviewSpark, PreviewStrip } from './preview-shapes.js'
 import type { TreeNode } from './widget-variant-trees.js'
 
@@ -156,6 +156,29 @@ function FaceRows({ content, paint, room }: NodeProps): React.JSX.Element {
   )
 }
 
+/** Whether a tree is a plain value, alone or with its unit, which takes the whole of a round face (`WidgetDraw.faceValue`). */
+function isFaceValue(node: TreeNode): boolean {
+  const binds = childrenOf(node).map((child) => str(child.bind))
+  return node.kind === 'column' && binds[0]?.endsWith('.number') === true && (binds.length === 1 || (binds.length === 2 && binds[1]?.endsWith('.unit') === true))
+}
+
+/** A plain value as the whole of a round face, its unit under it. */
+function FaceValue({ node, content, paint, room }: NodeProps): React.JSX.Element {
+  const side = Math.min(room.width, room.height)
+  const [number, unitNode] = childrenOf(node)
+  const unit = unitNode === undefined ? '' : previewText(content, str(unitNode.bind))
+  const fontSize = side * rowLabelShare(unit, '')
+  const height = fontSize * 1.2
+  return (
+    <View style={[styles.faceRows, { width: side, height: side }]} testID="widget-preview-value">
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.4} style={[styles.faceNumber, { color: paint.text, fontSize: side * GAUGE_FACE.rowNumber, width: side * 0.9, marginTop: unit === '' ? 0 : -side * GAUGE_FACE.valueRise * 2 }]}>
+        {previewText(content, str(number?.bind))}
+      </Text>
+      {unit === '' ? null : <View style={[styles.faceRow, { top: side * (0.5 + GAUGE_FACE.unitDrop) - height / 2, height }]}><FaceLabel text={unit} color={paint.muted} fontSize={fontSize} /></View>}
+    </View>
+  )
+}
+
 /** The ring that is the whole of a round face, with the range ends at the foot of the open arc (`GaugeFace`). */
 function RingFace({ node, content, paint, room }: NodeProps): React.JSX.Element {
   const side = Math.min(room.width, room.height)
@@ -163,13 +186,13 @@ function RingFace({ node, content, paint, room }: NodeProps): React.JSX.Element 
   const full = node.style === 'full'
   const low = content.low ?? ''
   const high = content.high ?? ''
-  const fontSize = side * ringLabelShare(low, high)
+  const fontSize = ringLabelPoints(low, high, side)
   return (
     <PreviewRing size={side} stroke={stroke} fraction={content.fraction} track={paint.track} fill={paint.accent} {...ringLook(node, content, paint)}>
       <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.4} style={[styles.faceNumber, { color: paint.text, fontSize: side * GAUGE_FACE.number, width: side - stroke * 3 }]}>
         {previewText(content, 'main.number')}
       </Text>
-      {full ? null : (
+      {full || fontSize === null ? null : (
         <View style={[styles.faceLabels, { gap: side * ringGapShare(low, high), top: side * GAUGE_FACE.labelCenter - fontSize * 0.6, height: fontSize * 1.2 }]} testID="widget-preview-ends">
           <FaceLabel text={low} place={high} color={paint.muted} fontSize={fontSize} />
           <FaceLabel text={high} place={low} color={paint.muted} fontSize={fontSize} />
@@ -269,6 +292,7 @@ function PreviewNode(props: NodeProps): React.JSX.Element | null {
   const taken = node.kind === 'column' && children.some(isDial) ? children.reduce((sum, child) => sum + heightOf(child, content), box.gap * (children.length - 1)) : 0
   const inner = { ...props, centred: false, room: { width: room.width - pad * 2, height: room.height - pad * 2 - taken } }
   if (round && isFaceRows(node)) return <FaceRows {...props} />
+  if (round && isFaceValue(node)) return <FaceValue {...props} />
   const nested = children.map((child, index) => <PreviewNode key={index} {...inner} node={child} />)
   switch (node.kind) {
     case 'column': {

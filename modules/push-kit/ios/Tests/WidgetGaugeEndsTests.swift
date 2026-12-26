@@ -39,6 +39,7 @@ final class WidgetGaugeEndsTests: XCTestCase {
     let children = binds.map { #"{"kind":"text","bind":"\#($0)","size":"s"}"# }.joined(separator: ",")
     let design = try design(unit: unit, tree: #"{"kind":"column","children":[\#(children)]}"#)
     let draw = WidgetInterpreter(design: design, data: WidgetData(values: values), locale: Locale(identifier: "en_US"), languages: ["en"]).draw(.accessoryCircular)
+    if case .faceValue(.text(let number, _, _, _, _, _), let unit) = draw { return unit.isEmpty ? [number] : [number, unit] }
     guard case .stack(_, _, _, _, let drawn) = draw else { return [] }
     return drawn.compactMap { if case .text(let text, _, _, _, _, _) = $0 { return text } else { return nil } }
   }
@@ -98,6 +99,30 @@ final class WidgetGaugeEndsTests: XCTestCase {
     XCTAssertEqual(GaugeFace.ringLabel("1040", ""), GaugeFace.ringLabel("", "1040"))
     XCTAssertEqual(GaugeFace.rowLabels("5", "20"), GaugeFace.rowLabel)
     XCTAssertEqual(GaugeFace.ems("-1040") * GaugeFace.rowLabels("5", "-1040"), GaugeFace.rowWidth, accuracy: 0.0001)
+  }
+
+  /// A plain value alone on a round face takes the whole of it, its unit under it; anything else keeps its column.
+  func testAPlainValueOnARoundFaceTakesTheWholeOfIt() throws {
+    func draw(_ children: String, family: String = "accessoryCircular", size: WidgetSizeClass = .accessoryCircular) throws -> WidgetDraw {
+      WidgetInterpreter(
+        design: try design(tree: #"{"kind":"column","align":"center","children":[\#(children)]}"#, family: family),
+        data: WidgetData(values: ["main": station]), locale: Locale(identifier: "en_US"), languages: ["en"]
+      ).draw(size)
+    }
+    let number = #"{"kind":"text","bind":"main.number","size":"l"}"#
+    let unit = #"{"kind":"text","bind":"main.unit","size":"xs","ink":"muted"}"#
+    guard case .faceValue(.text("12.5", _, _, _, _, _), "°C") = try draw("\(number),\(unit)") else { return XCTFail("value and unit") }
+    guard case .faceValue(.text("12.5", _, _, _, _, _), "") = try draw(number) else { return XCTFail("value alone") }
+    guard case .stack = try draw("\(unit),\(number)") else { return XCTFail("another order is a column") }
+    guard case .stack = try draw("\(number),\(unit)", family: "accessoryRectangular", size: .accessoryRectangular) else { return XCTFail("a wide face") }
+  }
+
+  /// Ends that would be drawn too small to read are left out, both of them; the larger face still has them.
+  func testRingEndsBelowALegibleSizeAreLeftOut() {
+    XCTAssertNil(GaugeFace.ringLabelPoints("980", "1040", side: 42))
+    XCTAssertNil(GaugeFace.ringLabelPoints("980", "1040", side: 50))
+    XCTAssertGreaterThanOrEqual(GaugeFace.ringLabelPoints("980", "1040", side: 76) ?? 0, 6)
+    XCTAssertGreaterThanOrEqual(GaugeFace.ringLabelPoints("-20", "40", side: 42) ?? 0, 6)
   }
 
   func testAnEndWithNoAnswerIsAnEmptyLabelAndNoFill() throws {

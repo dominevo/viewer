@@ -322,6 +322,7 @@ struct WidgetDrawView: View {
     case .gauge(let fraction, let look, let size, let ink, let center):
       return gauge(fraction: fraction, look: look, size: size, ink: ink, center: center)
     case .faceRows(let low, let center, let high): return faceRows(low: low, center: center, high: high)
+    case .faceValue(let center, let unit): return faceValue(center: center, unit: unit)
     case .sparkline(let spark, let ink, let size):
       return AnyView(sparkline(spark, ink: ink, size: size).widgetAccentable(ink.isAccent))
     case .image(let data): return picture(data)
@@ -563,9 +564,8 @@ struct WidgetDrawView: View {
         ZStack {
           arcs(fraction: fraction, look: look, ink: ink, side: side, line: line)
           faceCenter(center, points: side * CGFloat(GaugeFace.number), width: max(side - line * 3, 0))
-          if look.style == .ring, look.low != nil || look.high != nil {
-            let low = look.low ?? "", high = look.high ?? ""
-            let points = side * CGFloat(GaugeFace.ringLabel(low, high))
+          let low = look.low ?? "", high = look.high ?? ""
+          if look.style == .ring, !(low.isEmpty && high.isEmpty), let points = GaugeFace.ringLabelPoints(low, high, side: Double(side)).map({ CGFloat($0) }) {
             // An end with no answer keeps its place, so the other one stays under its own end of the arc.
             HStack(spacing: side * CGFloat(GaugeFace.ringGap(low, high))) {
               faceLabel(low.isEmpty ? high : low, points: points).opacity(low.isEmpty ? 0 : 1)
@@ -589,6 +589,21 @@ struct WidgetDrawView: View {
           faceCenter(center, points: side * CGFloat(GaugeFace.rowNumber), width: side * 0.9)
           faceLabel(low, points: points).offset(y: -side * CGFloat(GaugeFace.rowOffset))
           faceLabel(high, points: points).offset(y: side * CGFloat(GaugeFace.rowOffset))
+        }
+        .frame(width: side, height: side)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+      })
+  }
+
+  /// A plain value on a round face: the number as large as the face allows, the unit under it.
+  private func faceValue(center: WidgetDraw, unit: String) -> AnyView {
+    AnyView(
+      GeometryReader { proxy in
+        let side = min(proxy.size.width, proxy.size.height)
+        ZStack {
+          faceCenter(center, points: side * CGFloat(GaugeFace.rowNumber), width: side * 0.9)
+            .offset(y: unit.isEmpty ? 0 : -side * CGFloat(GaugeFace.valueRise))
+          faceLabel(unit, points: side * CGFloat(GaugeFace.rowLabels(unit, ""))).offset(y: side * CGFloat(GaugeFace.unitDrop))
         }
         .frame(width: side, height: side)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
