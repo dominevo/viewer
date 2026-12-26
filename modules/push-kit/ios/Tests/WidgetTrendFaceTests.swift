@@ -91,7 +91,7 @@ final class WidgetTrendFaceTests: XCTestCase {
     for size in [WidgetSizeClass.small, .medium] {
       let row = try XCTUnwrap(arrowRows(draw(try design("home-trend"), size, 1.2)).first)
       XCTAssertEqual(row.parts.count, 2)
-      guard case .text("+1.2°C vs 3 h ago", _, _, _, _, _)? = row.parts.last else { return XCTFail("\(size)") }
+      guard case .text("+1.2°C vs 3 h ago", _, _, _, _, _, _)? = row.parts.last else { return XCTFail("\(size)") }
       XCTAssertNil(row.said)
     }
   }
