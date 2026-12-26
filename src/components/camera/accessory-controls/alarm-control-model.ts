@@ -90,8 +90,10 @@ export interface AlarmControlModel {
   /** An admin's panel lookup failed for a reason that is not "no panel": say so. */
   readonly lookupUnknown: boolean
   readonly refusal: AlarmRefusalView | null
-  /** Why the last Arm anyway was not honoured, if it was not (and the panel is not armed since). */
+  /** Why the last arm was not honoured, if it was not (and the panel is not armed since). */
   readonly rejected: NcAlarmArmAnywayRejection | null
+  /** The last arm named a mode outside its schedule: nothing was armed (and the panel is not armed since). */
+  readonly outsideSchedule: boolean
   /** What the armed panel is NOT watching. */
   readonly excluded: readonly AlarmExcludedView[]
   /**
@@ -223,6 +225,7 @@ export function alarmControlModel(input: AlarmControlModelInput): AlarmControlMo
         ? { refusalId: outcome.refusalId, blocking: outcome.blocking }
         : null,
     rejected: outcome?.outcome === 'rejected' && !armed ? outcome.reason : null,
+    outsideSchedule: outcome?.outcome === 'outside-schedule' && !armed,
     excluded: excludedOf(input, armed, isNcPanel),
     bypassed: bypassedOf(input, armed, isNcPanel),
   }

@@ -3093,11 +3093,12 @@
         "vacation": "Vacanza",
         "custom_bypass": "Personalizzato"
       },
+      "alarmOutsideSchedule": "Non è stato attivato nulla: questa modalità è fuori dal suo orario.",
       "alarmRefused": "Non attivato — aperti: {{devices}}",
       "armAnyway": "Attiva comunque",
       "armAnywayRejected": {
         "unknown-refusal": "Attiva comunque non accettato: l'hub non conosce più quel rifiuto. Riprova ad attivare.",
-        "stale": "Attiva comunque non accettato: il pannello è cambiato dal rifiuto. Riprova ad attivare.",
+        "stale": "Non è stato attivato nulla: nel frattempo l'allarme è cambiato.",
         "expired": "Attiva comunque non accettato: il rifiuto è scaduto. Riprova ad attivare.",
         "used": "Attiva comunque non accettato: quel rifiuto è già stato usato."
       },

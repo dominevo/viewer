@@ -3093,11 +3093,12 @@
         "vacation": "Vacation",
         "custom_bypass": "Custom"
       },
+      "alarmOutsideSchedule": "Nothing was armed: this mode is outside its schedule.",
       "alarmRefused": "Not armed — open: {{devices}}",
       "armAnyway": "Arm anyway",
       "armAnywayRejected": {
         "unknown-refusal": "Arm anyway was not accepted: the hub no longer knows that refusal. Arm again.",
-        "stale": "Arm anyway was not accepted: the panel changed since it refused. Arm again.",
+        "stale": "Nothing was armed: the alarm changed in the meantime.",
         "expired": "Arm anyway was not accepted: the refusal expired. Arm again.",
         "used": "Arm anyway was not accepted: that refusal was already used."
       },

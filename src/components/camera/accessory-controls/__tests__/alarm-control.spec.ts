@@ -208,6 +208,15 @@ describe('alarmControlModel — a refused arm stays visible', () => {
     expect(alarmControlModel(input({ status: armedAway, lastOutcome: refused })).refusal).toBeNull()
   })
 
+  it('a mode outside its schedule is said until the panel reads armed (planning#1622)', () => {
+    const outside: NcAlarmArmOutcome = { outcome: 'outside-schedule' }
+    const model = alarmControlModel(input({ lastOutcome: outside }))
+    expect(model).toMatchObject({ outsideSchedule: true, refusal: null, rejected: null })
+    const armedAway: AlarmStatus = { ...disarmed, state: 'armed_away' }
+    expect(alarmControlModel(input({ status: armedAway, lastOutcome: outside })).outsideSchedule).toBe(false)
+    expect(alarmControlModel(input()).outsideSchedule).toBe(false)
+  })
+
   it('a rejected Arm anyway names its reason — until the panel reads armed', () => {
     const rejected: NcAlarmArmOutcome = { outcome: 'rejected', reason: 'expired' }
     expect(alarmControlModel(input({ lastOutcome: rejected })).rejected).toBe('expired')
