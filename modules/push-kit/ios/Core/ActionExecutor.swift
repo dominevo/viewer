@@ -241,20 +241,31 @@ public final class ActionExecutor {
   }
 
   /// The outcome of a rule button whose request never left the phone.
-  static let notSentReason = "not-sent"
+  public static let notSentReason = "not-sent"
+  /// There is no credential, or no delivery, to send a rule button with.
+  public static let noCredentialsReason = "no-credentials"
+
+  /// The one request of a rule button: `POST action/<dlv>/<code>` with a device credential. The watch builds the same.
+  public static func ruleRequest(code: String, notificationId: String?, credentials: ApiCredentials) -> URLRequest? {
+    guard let notificationId, HubRoute.isDeliveryRef(notificationId) else { return nil }
+    return HubRoute.request(
+      .pipelineAnalytics, segments: ["action", notificationId, code], method: "POST", credentials: credentials, timeout: 15)
+  }
+
+  /// What the hub's answer to it means: 200 is done, anything else is the refusal's word.
+  public static func ruleOutcome(status: Int, body: Data) -> ActionOutcome {
+    status == 200 ? .completed : .failed(HubRefusal.of(status: status, body: body).logReason)
+  }
 
   /// A rule button: `POST action/<dlv>/<code>` with the device credential. 200 is done; a 404/410 (gone), a
   /// 409 (already used, or refused with the action's own reason), a 401 and the rest are a visible failure, never
   /// retried here.
   private func runRule(_ code: String, notificationId: String?, slot: PushSlot?) async -> ActionOutcome {
-    guard let notificationId = notificationId, HubRoute.isDeliveryRef(notificationId),
-      let credentials = hubCredentialsForSlot?(slot),
-      let request = HubRoute.request(
-        .pipelineAnalytics, segments: ["action", notificationId, code], method: "POST", credentials: credentials,
-        timeout: 15)
+    guard let credentials = hubCredentialsForSlot?(slot),
+      let request = Self.ruleRequest(code: code, notificationId: notificationId, credentials: credentials)
     else {
       log?.warning("a rule action cannot run here", ["reason": "no-credentials-or-delivery"])
-      return .failed("no-credentials")
+      return .failed(Self.noCredentialsReason)
     }
     do {
       let response = try await http.exchange(request)
@@ -265,7 +276,7 @@ public final class ActionExecutor {
       let refusal = HubRefusal.of(status: response.status, body: response.body)
       refusal.reportRefusal(token: credentials.token) { self.onCredentialRefused?(slot, $0, $1) }
       log?.warning("the hub refused a rule action", ["status": response.status, "reason": refusal.logReason])
-      return .failed(refusal.logReason)
+      return Self.ruleOutcome(status: response.status, body: response.body)
     } catch {
       let notSent = PushActionAccess.neverLeft(error)
       log?.warning("rule action request failed", ["reason": PushActionAccess.category(of: error), "sent": notSent ? "no" : "maybe"])
@@ -410,9 +421,10 @@ public struct PushActionAccess: Equatable {
 
   /// Whether the error proves that no connection to the hub was made, so nothing was sent. A connection lost or a timeout
   /// proves nothing.
-  static func neverLeft(_ error: Error) -> Bool {
-    guard let code = (error as? URLError)?.code else { return false }
-    return [
+  static func neverLeft(_ error: Error) -> Bool { (error as? URLError).map { neverLeft($0.code) } ?? false }
+
+  public static func neverLeft(_ code: URLError.Code) -> Bool {
+    [
       .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff, .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost,
     ].contains(code)
   }

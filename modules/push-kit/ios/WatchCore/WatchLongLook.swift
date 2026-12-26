@@ -231,9 +231,10 @@ public enum WatchLongLook {
     !(missed && type == .rule)
   }
 
-  /// The identifiers of the buttons a missed notification drops.
+  /// The identifiers of the buttons a missed notification drops. The alarm's own stay: the hub decides whether a code still
+  /// counts, and an expired one is said (planning#1550).
   public static func droppedActionIdentifiers(userInfo: [AnyHashable: Any], missed: Bool) -> Set<String> {
-    Set(ButtonRecord.decode(userInfo: userInfo).filter { !keepsAction($0.action.type, missed: missed) }.map(\.identifier))
+    Set(ButtonRecord.decode(userInfo: userInfo).filter { !$0.isAlarm && !keepsAction($0.action.type, missed: missed) }.map(\.identifier))
   }
 
   /// Seconds since the notification, as the short "camera · age" suffix.

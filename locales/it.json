@@ -6553,6 +6553,14 @@
         "sameMode": "L'allarme è già in questa modalità. Non è cambiato nulla.",
         "notDisarmed": "L'allarme non è più disinserito. Non è cambiato nulla: usa la sua ultima notifica o l'app.",
         "outsideSchedule": "Non è stato inserito nulla: questa modalità è fuori dal suo orario."
+      },
+      "otherModes": "Altre modalità",
+      "armedNow": "Ora è inserito: {{mode}}",
+      "sentShort": "Inviato",
+      "watchLocked": "Non inviato: l'orologio è bloccato. Sbloccalo e premi di nuovo.",
+      "confirm": {
+        "disarm": "Disinserire l'allarme?",
+        "arm": "Inserire {{mode}}?"
       }
     },
     "ask": {

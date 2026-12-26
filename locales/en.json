@@ -6553,6 +6553,14 @@
         "sameMode": "The alarm is already in this mode. Nothing changed.",
         "notDisarmed": "The alarm is no longer disarmed. Nothing changed: use its latest notification or the app.",
         "outsideSchedule": "Nothing was armed: this mode is outside its schedule."
+      },
+      "otherModes": "Other modes",
+      "armedNow": "Now armed: {{mode}}",
+      "sentShort": "Sent",
+      "watchLocked": "Not sent: the watch is locked. Unlock it and press again.",
+      "confirm": {
+        "disarm": "Disarm the alarm?",
+        "arm": "Arm {{mode}}?"
       }
     },
     "ask": {

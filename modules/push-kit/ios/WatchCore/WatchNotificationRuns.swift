@@ -72,19 +72,32 @@ public struct WatchLongLookButtons: Equatable {
   public let shown: [String]
   /// Drawn in the body; empty leaves the durations to the system, as plain buttons.
   public let durations: [ButtonRecord]
+  /// The alarm's own buttons, drawn in the body as they were at the delivery; nil leaves them all to the system.
+  public let alarm: AlarmButtons?
+  /// The delivery they belong to: the same request can come back with another one.
+  let delivery: String?
+  /// This notification as it is on screen.
+  public var key: String { "\(request) \(delivery ?? "")" }
 
   /// `given` is the list as the controller finds it: on a second delivery of the same notification that can be the list it set
-  /// itself, and then the first one is kept, or the buttons removed from it would be lost.
+  /// itself, and then the first one is kept, or the buttons removed from it would be lost. `alarm` is asked once per
+  /// delivery: what the body drew the first time it keeps, so a button is always in one place and only there.
   public static func plan(
-    given: [String], previous: WatchLongLookButtons?, request: String, userInfo: [AnyHashable: Any], missed: Bool
+    given: [String], previous: WatchLongLookButtons?, request: String, userInfo: [AnyHashable: Any], missed: Bool,
+    alarm: () -> AlarmButtons? = { nil }
   ) -> WatchLongLookButtons {
     let all = previous.flatMap { $0.request == request && $0.shown == given ? $0.all : nil } ?? given
     let durations = bodyDurations(userInfo: userInfo)
+    let delivery = ActionExecutor.notificationId(userInfo)
+    let kept = previous.flatMap { $0.request == request && $0.delivery == delivery ? $0.alarm : nil }
+    let alarm = kept ?? alarm()
     var removed = WatchLongLook.droppedActionIdentifiers(userInfo: userInfo, missed: missed).union(durations.map(\.identifier))
+      .union(alarm?.inside ?? [])
     // The system's one "Mute" stays only for durations that are nowhere else: its tap opens the page, which has them.
     let own = ButtonRecord.decode(userInfo: userInfo).filter { MuteGroup.isDuration($0.action) }.map(\.identifier)
     if !durations.isEmpty || own.allSatisfy(all.contains) { removed.insert(MuteGroup.openId) }
-    return WatchLongLookButtons(request: request, all: all, shown: all.filter { !removed.contains($0) }, durations: durations)
+    return WatchLongLookButtons(request: request, all: all, shown: all.filter { !removed.contains($0) }, durations: durations, alarm: alarm,
+      delivery: delivery)
   }
 
   /// Only what the watch can send itself: the push must carry the hub's address, its capability and the delivery. A missed one

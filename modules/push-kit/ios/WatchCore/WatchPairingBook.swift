@@ -51,6 +51,10 @@ public struct WatchPairingBook: Codable, Equatable {
     return records.count == 1 ? .active : .none
   }
 
+  /// The hub at the very address a push names, or nil. A one-use code goes nowhere else, so unlike `target` a watch with one
+  /// hub does not take an address it does not know for that hub's.
+  public func hubId(namedBy base: String?) -> String? { base.flatMap(record(matchingBase:))?.hubId }
+
   public func record(for target: WatchHubTarget) -> WatchPairingRecord? {
     switch target {
     case .active: return active

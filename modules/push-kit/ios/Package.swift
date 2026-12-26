@@ -24,10 +24,12 @@ let package = Package(
     .target(
       name: "NotificationContentHost", dependencies: ["WidgetViews", "PushKitCore"], path: "ContentExtension",
       sources: ["NotificationContentView.swift", "AskBlockView.swift", "AlarmButtonsView.swift"]),
-    // The same for the watch: one file of the watch app.
+    // The same for the watch: the views of the notification that need nothing of the watch itself.
     .target(
-      name: "WatchContentHost", dependencies: ["WidgetViews", "WatchCore", "PushKitCore"], path: "Watch",
-      sources: ["WatchContentView.swift"]),
+      name: "WatchContentHost", dependencies: ["WidgetViews", "WatchCore", "PushKitCore"], path: ".",
+      sources: [
+        "Watch/WatchContentView.swift", "Watch/WatchAlarmView.swift", "WatchUI/CatalogGlyph.swift", "WatchUI/WatchPalette.swift",
+      ]),
     .testTarget(
       name: "WidgetRenderTests",
       dependencies: ["WidgetViews", "NotificationContentHost", "WatchContentHost", "PushKitCore", "WatchCore"],

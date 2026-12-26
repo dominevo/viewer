@@ -7,19 +7,20 @@ struct LongLookView: View {
   @ObservedObject var model: LongLookModel
   /// The mute durations, when the long look sends them itself; empty otherwise.
   @ObservedObject var actions: NotificationActionsModel
+  @ObservedObject var alarm: WatchAlarm
   /// A mute was accepted and nothing holds the long look open.
   let onDone: () -> Void
 
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
-      NotificationBody(model: model)
+      NotificationBody(model: model, alarm: alarm)
       NotificationOpenButtons(model: model, offersNotification: true)
       // Below the media, reached with the Crown; nothing is drawn until the tiles query answered.
       if let rows = model.rows, model.scene != .noLongerAvailable { LongLookRows(model: rows) }
       // Last, right over the system's own buttons.
       if !actions.buttons.isEmpty { NotificationActionRows(model: actions).padding(.top, 2) }
     }
-    .onChange(of: actions.closes(liveUp: model.liveUp)) { _, closes in if closes { onDone() } }
+    .onChange(of: actions.closes(liveUp: model.liveUp || alarm.isBusy)) { _, closes in if closes { onDone() } }
     .onAppear { model.sceneActive() }
     .onDisappear { model.sceneEnded() }
   }
@@ -68,17 +69,19 @@ struct NotificationOpenButtons: View {
   }
 }
 
-/// Header, text, the pane (the selected tile), the strip and the area the app describes: what the long look and the notification's page share. The
+/// Header, text, the alarm's buttons, the pane (the selected tile), the strip and the area the app describes: what the long look and the notification's page share. The
 /// strip and a swipe on the pane select the tile; the Digital Crown stays the system's and only scrolls.
 struct NotificationBody: View {
   @ObservedObject private var model: LongLookModel
   @ObservedObject private var content: WatchContentLoader
+  private let alarm: WatchAlarm
   /// The page shows the notification's text beside its media; the long look only when it has none.
   private let showsFullText: Bool
   @State private var textOpened = false
 
-  init(model: LongLookModel, showsFullText: Bool = false) {
+  init(model: LongLookModel, alarm: WatchAlarm, showsFullText: Bool = false) {
     self.model = model
+    self.alarm = alarm
     content = model.content
     self.showsFullText = showsFullText
   }
@@ -94,6 +97,7 @@ struct NotificationBody: View {
         offersRest: showsFullText, opened: textOpened,
         repeats: model.bodyRepeats)
       WatchBodyText(text: text, muted: WatchPalette.muted) { textOpened = true }
+      WatchAlarmSection(alarm: alarm)
       sceneBanner
       if !model.tiles.tiles.isEmpty, model.scene != .noLongerAvailable {
         pane

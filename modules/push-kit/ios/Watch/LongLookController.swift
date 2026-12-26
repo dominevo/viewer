@@ -7,12 +7,13 @@ import WatchKit
 final class LongLookController: WKUserNotificationHostingController<LongLookView> {
   private let model = LongLookModel()
   private let actions = NotificationActionsModel()
+  private let alarm = WatchAlarm(prove: WatchLock.prove)
   /// The system's buttons as they came with the notification, and what was made of them.
   private var given: [UNNotificationAction] = []
   private var buttons: WatchLongLookButtons?
 
   override var body: LongLookView {
-    LongLookView(model: model, actions: actions) { [weak self] in self?.performDismissAction() }
+    LongLookView(model: model, actions: actions, alarm: alarm) { [weak self] in self?.performDismissAction() }
   }
 
   /// Without this the system forwards every tap in the long look to the app (it opens), and the strip, retry, rows
@@ -25,7 +26,9 @@ final class LongLookController: WKUserNotificationHostingController<LongLookView
     // the notification "not missed".
     let (delivery, missed) = LongLookModel.facts(of: snapshot)
     let buttons = setButtons(snapshot, missed: missed)
-    Task { @MainActor [model, actions] in
+    let send = WatchAlarmSend.sender(userInfo: snapshot.userInfo)
+    Task { @MainActor [model, actions, alarm] in
+      alarm.load(buttons.alarm, key: buttons.key, missed: missed, send: send)
       actions.load(buttons.durations, userInfo: snapshot.userInfo, delivered: snapshot.requestId)
       // The long look is interactive, so a tap never opens the app by itself: the choice is recorded against this
       // notification, then the system's default action opens the app, whose delegate takes the choice once.
@@ -42,7 +45,13 @@ final class LongLookController: WKUserNotificationHostingController<LongLookView
   private func setButtons(_ snapshot: LongLookSnapshot, missed: Bool) -> WatchLongLookButtons {
     let found = notificationActions
     let next = WatchLongLookButtons.plan(
-      given: found.map(\.identifier), previous: buttons, request: snapshot.requestId, userInfo: snapshot.userInfo, missed: missed)
+      given: found.map(\.identifier), previous: buttons, request: snapshot.requestId, userInfo: snapshot.userInfo, missed: missed
+    ) {
+      // One that asks for the unlock leaves the system's list only if the watch is proven unlocked now, and is proven again
+      // at the tap.
+      AlarmButtons.onWatch(
+        userInfo: snapshot.userInfo, hub: WatchAlarmSend.hub(of: snapshot.userInfo), unlocked: WatchLock.isProvenSilently)
+    }
     if next.all == found.map(\.identifier) { given = found }
     buttons = next
     if next.shown != found.map(\.identifier) { notificationActions = given.filter { next.shown.contains($0.identifier) } }

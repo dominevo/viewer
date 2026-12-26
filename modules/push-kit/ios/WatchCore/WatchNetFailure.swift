@@ -30,6 +30,9 @@ public struct WatchNetFailure: Error, Equatable, Sendable {
     return nil
   }
 
+  /// Whether it proves that no connection was made, so nothing was sent.
+  public var neverLeft: Bool { domain == NSURLErrorDomain && PushActionAccess.neverLeft(URLError.Code(rawValue: code)) }
+
   /// A transport error. `path` is the description of the `_NSURLErrorNWPathKey` value when the error carried one.
   public static func make(domain: String, code: Int, path: String?) -> WatchNetFailure {
     let parsed = path.map(parsePath)

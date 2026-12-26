@@ -167,6 +167,9 @@ actor WatchHub {
     return target
   }
 
+  /// The hub at the very address a push names, or nil (`WatchPairingBook.hubId(namedBy:)`).
+  nonisolated func hubId(namedBy base: String?) -> String? { keeper.load().hubId(namedBy: base) }
+
   /// The complication snapshot of the hub a call is for: the same ids as that hub's devices, never another hub's.
   nonisolated func complicationStore(for target: WatchHubTarget) -> WatchComplicationStore? {
     guard let directory = WatchComplicationStore.appGroupDirectory() else { return nil }
@@ -402,8 +405,11 @@ actor WatchHub {
   ///
   /// `hub` names whose credential is used: the active hub by default, or the one a notification came from. Nothing
   /// else is ever read: a call never falls back to another hub's credential.
+  ///
+  /// `once`: a call the hub must not get twice. Another address is tried only while nothing can have left; an `.unreachable`
+  /// then carries a failure that is not `neverLeft` when the request may have arrived, and none when it was never sent.
   func authorized(
-    hub target: WatchHubTarget = .active, maxBody: Int? = nil, plane: WatchBearerPlane = .live,
+    hub target: WatchHubTarget = .active, maxBody: Int? = nil, plane: WatchBearerPlane = .live, once: Bool = false,
     _ build: @Sendable (URL, String) -> URLRequest?
   ) async -> WatchHubResult {
     guard let hubId = record(for: target)?.hubId else { return .unpaired }
@@ -412,7 +418,7 @@ actor WatchHub {
     case .refreshed: break
     case .transientFailure:
       guard let held = record(for: .hub(hubId)), !held.credential.expired(nowMs: Self.nowMs) else {
-        return .unreachable(lastRefreshFailure)
+        return .unreachable(once ? nil : lastRefreshFailure)
       }
     }
     guard var current = record(for: .hub(hubId)) else { return .unpaired }
@@ -432,6 +438,7 @@ actor WatchHub {
           if case .failure(let failure) = outcome {
             lastFailure = failure
             log.error("call failed \(failure.logLine, privacy: .public)")
+            if once, !failure.neverLeft { return .unreachable(failure) }
           }
           break
         }
@@ -465,7 +472,7 @@ actor WatchHub {
         }
       }
     }
-    return .unreachable(lastFailure ?? lastRefreshFailure)
+    return .unreachable(lastFailure ?? (once ? nil : lastRefreshFailure))
   }
 
   private struct Fetched {

@@ -1,5 +1,9 @@
 import SwiftUI
 
+#if canImport(PushKitCore)
+  import PushKitCore
+#endif
+
 /// A catalog icon (`CatalogIcons`, the same generated paths the notification controls draw) as a SwiftUI shape: the
 /// 24-box path scaled to the frame and stroked 2 wide with round caps and joins, as lucide draws it. A key the catalog
 /// does not have draws the neutral circle.
