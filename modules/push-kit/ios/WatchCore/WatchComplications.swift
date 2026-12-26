@@ -127,7 +127,11 @@ public enum WatchLinkPath {
     switch resolution {
     case .wait(let id): return [.linkWait(id)]
     case .open(let route): return [route]
-    case .talk(let target): return path.last == .talk(target) ? path : path + [.talk(target)]
+    case .talk(let target):
+      if path.last == .talk(target) { return path }
+      // The link of a waiting page was replaced by this one, so nothing would ever end its wait.
+      if case .linkWait? = path.last { return Array(path.dropLast()) + [.talk(target)] }
+      return path + [.talk(target)]
     case .home: return linked != nil && path.last == linked ? Array(path.dropLast()) : path
     }
   }
