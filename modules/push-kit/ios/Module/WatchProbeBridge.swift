@@ -172,18 +172,75 @@ public final class WatchProbeBridge: NSObject, WCSessionDelegate {
   /// Queues the designs a watch face can draw (planning#1410), from the list the app wrote for the iPhone widget. Called
   /// whenever that list is written or cleared; an empty list is sent too, so the watch forgets what it drew.
   @discardableResult
-  func sendWatchDesigns() -> Bool {
+  func sendWatchDesigns(hurry: Bool = true) -> WatchDesignSendState {
     let designs = WatchDesignSync.forWatch(WidgetDesignStore.appGroup()?.load() ?? WidgetDesignList(designs: []))
-    guard let body = WatchDesignSync.body(designs), queueLatest(body, kind: WatchDesignSync.watchKind) else { return false }
-    lastSentDesigns = designs
-    return true
+    _ = activate()
+    let now = (Date().timeIntervalSince1970 * 1000).rounded()
+    guard let body = WatchDesignSync.body(designs, sentAt: now) else {
+      return note(.failed, designs: designs, at: now, ["why": "not-encodable"])
+    }
+    guard WCSession.isSupported() else { return note(.noWatch, designs: designs, at: now, ["why": "unsupported"]) }
+    let session = WCSession.default
+    let link = WatchLink(
+      activated: session.activationState == .activated, paired: session.isPaired, installed: session.isWatchAppInstalled,
+      reachable: session.isReachable, priorityLeft: hurry && session.isComplicationEnabled ? session.remainingComplicationUserInfoTransfers : 0)
+    switch WatchDesignPlan.make(link) {
+    case .blocked(let why):
+      return note(why, designs: designs, at: now, ["why": why.rawValue])
+    case .send(let route):
+      cancelQueued(WatchDesignSync.watchKind)
+      // Noted before the hand-over: a transfer can finish, on another queue, before this function returns.
+      let state = note(.waiting, designs: designs, at: now, ["route": route.rawValue, "priorityLeft": link.priorityLeft])
+      switch route {
+      case .direct:
+        session.sendMessage(body, replyHandler: nil) { [log] error in
+          // The queued copy still arrives.
+          log.warning("watch designs: direct message failed", ["code": (error as NSError).code])
+        }
+        _ = session.transferUserInfo(body)
+      case .priority: _ = session.transferCurrentComplicationUserInfo(body)
+      case .queued: _ = session.transferUserInfo(body)
+      }
+      lastSentDesigns = designs
+      return state
+    }
+  }
+
+  private let log = PushKitLog(subsystem: Bundle.main.bundleIdentifier ?? "push-kit", category: "watch-designs", source: "app")
+  private static let designSendKey = "dominevo.watch.designSend"
+
+  /// What became of the last list sent to the watch; nil when none ever was.
+  var designSendState: WatchDesignSendState? {
+    UserDefaults.standard.data(forKey: Self.designSendKey).flatMap { try? JSONDecoder().decode(WatchDesignSendState.self, from: $0) }
+  }
+
+  private func keep(_ state: WatchDesignSendState) {
+    UserDefaults.standard.set(try? JSONEncoder().encode(state), forKey: Self.designSendKey)
+    deliver(state.body)
+  }
+
+  private func note(_ status: WatchDesignSendState.Status, designs: [WidgetDesign], at now: Double, _ facts: [String: Any]) -> WatchDesignSendState {
+    let state = WatchDesignSendState(status: status, sentAt: now, count: designs.count)
+    log.info(status == .waiting ? "watch designs: sent" : "watch designs: not sent", facts.merging(["designs": designs.count]) { first, _ in first })
+    keep(state)
+    return state
+  }
+
+  private func designTransferFinished(_ body: [String: Any], error: Error?) {
+    guard let state = designSendState else { return }
+    let next = state.finished(sentAt: WatchDesignSync.sentAt(body), failed: error != nil)
+    guard next != state else { return }
+    log.info("watch designs: transfer finished", ["status": next.status.rawValue, "designs": next.count, "code": error.map { ($0 as NSError).code } ?? 0])
+    keep(next)
   }
 
   /// Re-sent on a link change only when the list differs from the last one queued by this process (the first call always sends).
   private func sendWatchDesignsIfChanged() {
     let designs = WatchDesignSync.forWatch(WidgetDesignStore.appGroup()?.load() ?? WidgetDesignList(designs: []))
     guard WatchDesignSync.changed(designs, since: lastSentDesigns) else { return }
-    sendWatchDesigns()
+    // The first send of a launch repeats a list the system may already have taken: it does not spend a priority transfer.
+    let repeated = lastSentDesigns == nil && [.waiting, .delivered].contains(designSendState?.status)
+    sendWatchDesigns(hurry: !repeated)
   }
 
   private var lastSentDesigns: [WidgetDesign]?
@@ -192,11 +249,16 @@ public final class WatchProbeBridge: NSObject, WCSessionDelegate {
     _ = activate()
     let session = WCSession.default
     guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return false }
-    for transfer in session.outstandingUserInfoTransfers where transfer.userInfo["kind"] as? String == kind {
-      transfer.cancel()
-    }
+    cancelQueued(kind)
     _ = session.transferUserInfo(body)
     return true
+  }
+
+  /// Only the newest of a kind is kept in the queue.
+  private func cancelQueued(_ kind: String) {
+    for transfer in WCSession.default.outstandingUserInfoTransfers where transfer.userInfo["kind"] as? String == kind {
+      transfer.cancel()
+    }
   }
 
   /// A local notification with an image attachment and the probe category. It carries the config too, so the watch
@@ -273,8 +335,11 @@ public final class WatchProbeBridge: NSObject, WCSessionDelegate {
   public func sessionWatchStateDidChange(_ session: WCSession) { announceState(session) }
   public func sessionReachabilityDidChange(_ session: WCSession) { announceState(session) }
 
-  /// A queued grant that could not be delivered: the phone cancels the pairing.
+  /// A queued grant that could not be delivered: the phone cancels the pairing. A design list says whether it arrived.
   public func session(_ session: WCSession, didFinish userInfoTransfer: WCSessionUserInfoTransfer, error: Error?) {
+    if userInfoTransfer.userInfo["kind"] as? String == WatchDesignSync.watchKind {
+      return designTransferFinished(userInfoTransfer.userInfo, error: error)
+    }
     guard error != nil, userInfoTransfer.userInfo["kind"] as? String == "watch-pair" else { return }
     deliver(["kind": "watch-pair-undelivered", "pairingId": userInfoTransfer.userInfo["pairingId"] ?? ""])
   }

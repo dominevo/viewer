@@ -25,6 +25,45 @@ public enum DrawInk: Equatable, Sendable {
   case surface
 }
 
+/// How an ink is told from another when the system paints everything in one hue (a tinted or night watch face, a tinted Home
+/// Screen, the lock screen): by opacity alone.
+extension DrawInk {
+  public var level: Double {
+    switch self {
+    case .foreground, .onPicture, .role, .hex, .onTone: return 1
+    case .muted: return 0.62
+    case .subtle: return 0.45
+    case .onFill(_, let muted): return muted ? 0.62 : 1
+    case .toneFill: return 0.34
+    case .neutralFill: return 0.24
+    case .cellFace: return 0.16
+    case .surface: return 0.08
+    }
+  }
+
+  /// The level of a fill that content is drawn on: a full one would hide it, both being the same hue.
+  public var levelUnderContent: Double { Swift.min(level, 0.34) }
+
+  /// The empty part of a gauge.
+  public static let trackLevel = 0.28
+
+  /// The bands of a zones gauge, dimmest first.
+  public static func zoneLevel(_ index: Int, of count: Int) -> Double {
+    count > 1 ? 0.35 + 0.55 * Double(index) / Double(count - 1) : 1
+  }
+
+  /// Drawn in the face's own accent colour when it has one: what is filled or coloured, never a label or a track.
+  public var isAccent: Bool {
+    switch self {
+    case .role, .hex, .toneFill: return true
+    case .foreground, .muted, .subtle, .onPicture, .onFill, .onTone, .cellFace, .neutralFill, .surface: return false
+    }
+  }
+
+  /// A text is also accented when it is the emphasised one.
+  public func isAccent(weight: WidgetWeight) -> Bool { isAccent || (self == .foreground && weight == .semibold) }
+}
+
 public enum DrawCorner: Equatable, Sendable { case standard, cell, control }
 
 public struct DrawBox: Equatable, Sendable {
@@ -117,12 +156,85 @@ public struct DrawGaugeLook: Equatable, Sendable {
   public let zones: [DrawGaugeZone]
   /// The colour scale of a ring, full ring or bar; nil draws the gauge's own ink.
   public let scale: DrawGaugeScale?
+  /// The range ends as an open ring writes them at the foot of its gap; nil is no label.
+  public let low: String?
+  public let high: String?
+  /// The ring is the whole of a round face: it takes the room it is given (`GaugeFace`) instead of its size token.
+  public let fills: Bool
 
-  public init(style: WidgetGaugeStyle, marker: Bool, zones: [DrawGaugeZone], scale: DrawGaugeScale? = nil) {
+  public init(
+    style: WidgetGaugeStyle, marker: Bool, zones: [DrawGaugeZone], scale: DrawGaugeScale? = nil, low: String? = nil, high: String? = nil,
+    fills: Bool = false
+  ) {
     self.style = style
     self.marker = marker
     self.zones = zones
     self.scale = scale
+    self.low = low
+    self.high = high
+    self.fills = fills
+  }
+
+  var filling: DrawGaugeLook { DrawGaugeLook(style: style, marker: marker, zones: zones, scale: scale, low: low, high: high, fills: true) }
+}
+
+/// A ring that fills a round face, as shares of the face's side. The faces are 42 to 50 pt wide, so a fixed text size is
+/// either too small on one or cut on another. The designer's preview draws the same shares (a spec compares them).
+public enum GaugeFace {
+  public static let line = 0.09
+  /// The number's size before it shrinks to fit: four figures and a sign still read at the smallest face.
+  public static let number = 0.38
+  public static let label = 0.17
+  /// The room the two labels share between the ends of the arc.
+  public static let labels = 0.52
+  /// How far down the face the labels sit: between the ends of the arc, and wholly inside the circle that masks the face.
+  public static let labelCenter = 0.85
+  /// The space between the two labels: at least `gap`, and up to `wideGap` when they are short.
+  public static let gap = 0.05
+  public static let wideGap = 0.16
+  /// The value of the three rows, which has the middle of the face to itself.
+  public static let rowNumber = 0.44
+  public static let rowLabel = 0.19
+  /// The room a row above or below the value has inside the circle.
+  public static let rowWidth = 0.56
+  /// How far from the middle of the face the two outer rows sit.
+  public static let rowOffset = 0.32
+  /// A plain value with its unit: the number a little above the middle, the unit under it.
+  public static let valueRise = 0.07
+  public static let unitDrop = 0.25
+  /// The smallest label, in points, that can be read on a face; smaller ends are left out.
+  public static let legible = 6.0
+
+  /// The width of a label in ems: figures are one width, a point or a sign less.
+  public static func ems(_ text: String) -> Double {
+    text.reduce(0) { $0 + ($1 == "." || $1 == "," ? 0.32 : $1 == "-" || $1 == "\u{2212}" ? 0.48 : 0.66) }
+  }
+
+  /// The ONE size of the two ends of a ring: the largest that fits both side by side.
+  public static func ringLabel(_ low: String, _ high: String) -> Double {
+    let width = pairEms(low, high)
+    return width > 0 ? min(label, (labels - gap) / width) : label
+  }
+
+  /// The size of the ends in points on a face `side` wide; nil when it could not be read.
+  public static func ringLabelPoints(_ low: String, _ high: String, side: Double) -> Double? {
+    let points = side * ringLabel(low, high)
+    return points >= legible ? points : nil
+  }
+
+  public static func ringGap(_ low: String, _ high: String) -> Double {
+    min(wideGap, labels - pairEms(low, high) * ringLabel(low, high))
+  }
+
+  /// An end with no answer keeps the room of the other.
+  private static func pairEms(_ low: String, _ high: String) -> Double {
+    low.isEmpty || high.isEmpty ? 2 * max(ems(low), ems(high)) : ems(low) + ems(high)
+  }
+
+  /// The ONE size of the two outer rows: the largest that fits the longer of them.
+  public static func rowLabels(_ low: String, _ high: String) -> Double {
+    let width = max(ems(low), ems(high))
+    return width > 0 ? min(rowLabel, rowWidth / width) : rowLabel
   }
 }
 
@@ -186,6 +298,10 @@ public indirect enum WidgetDraw: Equatable, Sendable {
   case timer(Date, countdown: Bool, size: WidgetSize, weight: WidgetWeight, ink: DrawInk)
   case icon(key: String, size: WidgetSize, ink: DrawInk)
   case gauge(fraction: Double?, look: DrawGaugeLook, size: WidgetSize, ink: DrawInk, center: WidgetDraw?)
+  /// The minimum, the value and the maximum as the whole of a round face, sized from the face (`GaugeFace`).
+  case faceRows(low: String, center: WidgetDraw, high: String)
+  /// A plain value as the whole of a round face, its unit under it (empty: none).
+  case faceValue(center: WidgetDraw, unit: String)
   /// A series of at least two points; fewer is the dash notice, never a flat line at zero.
   case sparkline(DrawSparkline, ink: DrawInk, size: WidgetSize)
   /// A camera picture; nil draws the camera's placeholder, never a stale one.
@@ -299,7 +415,36 @@ public struct WidgetInterpreter {
     guard shown(bounded, item: nil) else {
       return .stack(axis: .column, space: .none, align: .start, box: DrawBox(), children: [])
     }
-    return resolve(bounded, item: nil)
+    let drawn = resolve(bounded, item: nil)
+    // A ring alone on a round face takes the whole face.
+    if size.isRound, case .gauge(let fraction, let look, let token, let ink, let center) = drawn, look.style == .ring || look.style == .full {
+      return .gauge(fraction: fraction, look: look.filling, size: token, ink: ink, center: center)
+    }
+    // The three rows alone on a round face are the whole of it too.
+    if size.isRound, case .stack(.column, _, _, _, let rows) = drawn, rows.count == 3,
+      case .text(let low, _, _, .muted, _, _) = rows[0], case .text(_, _, _, let ink, _, _) = rows[1], ink != .muted,
+      case .text(let high, _, _, .muted, _, _) = rows[2]
+    {
+      return .faceRows(low: low, center: rows[1], high: high)
+    }
+    // And so is a plain value, alone or with its unit.
+    if size.isRound, case .stack(_, _, _, _, let nodes) = bounded, Self.isPlainValue(nodes),
+      case .stack(.column, _, _, _, let rows) = drawn, let number = rows.first, case .text = number
+    {
+      guard rows.count > 1, case .text(let unit, _, _, _, _, _) = rows[1] else { return .faceValue(center: number, unit: "") }
+      return .faceValue(center: number, unit: unit)
+    }
+    return drawn
+  }
+
+  /// `<key>.number`, alone or followed by `<key>.unit`.
+  private static func isPlainValue(_ nodes: [WidgetNode]) -> Bool {
+    let binds = nodes.map { node -> String? in
+      if case .text(_, let bind, _) = node { return bind }
+      return nil
+    }
+    guard (1...2).contains(nodes.count), binds[0]?.hasSuffix(".number") == true else { return false }
+    return nodes.count == 1 || binds[1]?.hasSuffix(".unit") == true
   }
 
   /// The fill the container takes (the backdrop role's fill token), nil for the system background.
@@ -361,16 +506,27 @@ public struct WidgetInterpreter {
     case "text":
       if let state = Self.stateWord(value) { return .text(WidgetText.state(state, preferredLanguages: languages)) }
       return .text(WidgetFormatter.measurement(value, format: source.format, locale: locale))
-    case "number": return .text(WidgetFormatter.bareNumber(value, format: source.format, locale: locale))
+    // The value without its unit. A state has none: its word is the whole value.
+    case "number":
+      if let state = Self.stateWord(value) { return .text(WidgetText.state(state, preferredLanguages: languages)) }
+      return .text(WidgetFormatter.bareNumber(value, format: source.format, locale: locale))
     case "unit": return .text(WidgetFormatter.unit(value, format: source.format).map(WidgetUnits.canonical) ?? "")
     case "label": return .text(source.label ?? "")
     case "state": return Self.stateWord(value).map(WidgetField.text)
     case "fraction": return WidgetGauge.fraction(source: source, values: data.values).map(WidgetField.number)
     case "series": return value.series.map(WidgetField.series)
     case "command": return value.command.map(WidgetField.command)
-    // The gauge's range ends as text, in the display unit; an end that cannot be read is no field (the dash).
-    case "min": return rangeEnd(source.range?.min, source, value)
-    case "max": return rangeEnd(source.range?.max, source, value)
+    // The gauge's range ends as text, in the display unit, without and with it. An end that has no answer is an empty label
+    // (the dash is the value's own "no reading"); `hasMin` / `hasMax` / `hasRange` drop the box that holds it.
+    case "min": return .text(rangeEnd(source.range?.min, source, value) ?? "")
+    case "max": return .text(rangeEnd(source.range?.max, source, value) ?? "")
+    case "minText": return .text(rangeEnd(source.range?.min, source, value, unit: true) ?? "")
+    case "maxText": return .text(rangeEnd(source.range?.max, source, value, unit: true) ?? "")
+    case "hasMin": return .flag(rangeEnd(source.range?.min, source, value) != nil)
+    case "hasMax": return .flag(rangeEnd(source.range?.max, source, value) != nil)
+    case "hasRange": return .flag(range(source, value) != nil)
+    case "range": return .text(range(source, value) ?? "")
+    case "rangeText": return .text(range(source, value).map { WidgetFormatter.joined($0, unit: shownUnit(source, value)) } ?? "")
     // The trend exists only when the hub answered one: `hasTrend` guards the row that draws it.
     case "hasTrend": return .flag(value.trend != nil)
     case "trend": return value.trend.map { .text(trendText($0, source, value)) }
@@ -380,10 +536,22 @@ public struct WidgetInterpreter {
     }
   }
 
-  private func rangeEnd(_ end: WidgetRangeEnd?, _ source: WidgetSource, _ value: WidgetValue) -> WidgetField? {
+  private func shownUnit(_ source: WidgetSource, _ value: WidgetValue) -> String? {
+    WidgetFormatter.unit(value, format: source.format).map(WidgetUnits.canonical)
+  }
+
+  /// One range end in the display unit, nil when it was not set or has no answer.
+  private func rangeEnd(_ end: WidgetRangeEnd?, _ source: WidgetSource, _ value: WidgetValue, unit: Bool = false) -> String? {
     WidgetGauge.end(end, source: source, values: data.values).map {
-      .text(WidgetFormatter.bareNumber($0, like: value, format: source.format, locale: locale))
+      let number = WidgetFormatter.end($0, like: value, format: source.format, locale: locale)
+      return unit ? WidgetFormatter.joined(number, unit: shownUnit(source, value)) : number
     }
+  }
+
+  /// "5 – 20", only when both ends have an answer: one alone would read as a value.
+  private func range(_ source: WidgetSource, _ value: WidgetValue) -> String? {
+    guard let low = rangeEnd(source.range?.min, source, value), let high = rangeEnd(source.range?.max, source, value) else { return nil }
+    return "\(low) – \(high)"
   }
 
   private func trendText(_ trend: WidgetValueTrend, _ source: WidgetSource, _ value: WidgetValue) -> String {
@@ -528,7 +696,13 @@ public struct WidgetInterpreter {
       let source = design.source(key)
       let fraction: Double?
       var zones: [DrawGaugeZone] = []
+      var low: String?
+      var high: String?
       if let source, source.kind.readsValue {
+        if style == .ring, let value = data.values[key] {
+          low = rangeEnd(source.range?.min, source, value)
+          high = rangeEnd(source.range?.max, source, value)
+        }
         fraction = WidgetGauge.fraction(source: source, values: data.values)
         if style == .zones { zones = WidgetGauge.zones(source: source, values: data.values) }
       } else {
@@ -543,7 +717,7 @@ public struct WidgetInterpreter {
         }
       }
       return .gauge(
-        fraction: fraction, look: DrawGaugeLook(style: style, marker: marker, zones: zones, scale: scale), size: size,
+        fraction: fraction, look: DrawGaugeLook(style: style, marker: marker, zones: zones, scale: scale, low: low, high: high), size: size,
         ink: ink(tint, item: item), center: center.map { resolve($0, item: item) })
     case .sparkline(let bind, let tint, let size, let style):
       return sparkline(bind, style: style, ink: ink(tint, item: item), size: size, item: item)

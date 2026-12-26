@@ -4928,8 +4928,7 @@
           "device": "From a device",
           "noDevice": "No device value picked",
           "done": "Done",
-          "unset": "Not set",
-          "fromDevice": "From a device"
+          "unset": "Not set"
         },
         "zone": {
           "title": "Zones",
@@ -4963,9 +4962,6 @@
           "info": "Info",
           "live": "Live"
         },
-        "format": {
-          "label": "Format"
-        },
         "style": {
           "label": "Style"
         },
@@ -4983,11 +4979,18 @@
           "state": "State",
           "picture": "Picture",
           "rows": "Rows",
-          "grid": "Grid"
+          "grid": "Grid",
+          "stack": "Three rows"
         },
         "refused": {
           "title": "Needs re-creating",
           "note": "Made before widgets had a place. Delete it and create it again."
+        },
+        "valueAndRange": "Value and range",
+        "today": {
+          "label": "Today's minimum and maximum",
+          "hint": "The lowest and highest since midnight, on the server's clock.",
+          "nothing": "Nothing recorded today for this value yet."
         }
       },
       "example": {
@@ -5062,7 +5065,12 @@
         "auto": "Auto",
         "unit": "Unit",
         "decimals": "Decimals",
-        "tap": "When tapped"
+        "tap": "When tapped",
+        "showUnit": "Show the unit",
+        "showRangeUnit": "Show the unit on the range",
+        "showRangeUnitHint": "Round faces have no room for it.",
+        "title": "Title (optional)",
+        "titlePlaceholder": "Shown where the size has room for it"
       },
       "family": {
         "small": "Small",
@@ -5094,10 +5102,25 @@
         "deviceRequired": "Pick a device value.",
         "rangeOrder": "The maximum must be above the minimum.",
         "numberRequired": "Enter a number.",
-        "zoneOrder": "Each threshold must be above the one before."
+        "zoneOrder": "Each threshold must be above the one before.",
+        "incomplete": "Something is missing or wrong here. Open to fix it."
       },
       "preview": {
-        "snapshotTime": "Now"
+        "snapshotTime": "Now",
+        "colour": "Colour",
+        "night": "Night",
+        "tinted": "Tinted",
+        "lockNote": "The lock screen draws widgets in one colour."
+      },
+      "watchSync": {
+        "title": "Sync with Apple Watch",
+        "never": "Not sent yet.",
+        "waiting": "Sent {{when}}, waiting for the watch.",
+        "delivered": "Delivered. Sent {{when}}.",
+        "noWatch": "Not sent: no paired watch has the app.",
+        "notReady": "Not sent: the link to the watch is not ready. Try again in a moment.",
+        "failed": "Not delivered. Last try {{when}}.",
+        "sendAgain": "Send again"
       }
     },
     "appRules": {
@@ -5891,7 +5914,11 @@
         "labelPrompt": "Shown on the cell instead of \"{{name}}\". Leave empty to show the device name.",
         "unavailableDevice": "No longer available",
         "tilesError": "Could not load the devices of this grid.",
-        "tilesRetry": "Try again"
+        "tilesRetry": "Try again",
+        "gridTitle": "Title (optional)",
+        "gridTitleNone": "None",
+        "gridTitlePrompt": "Written over the grid. Leave it empty for no title.",
+        "gridTitleLargeOnly": "Shown on a Large grid only."
       },
       "refusal": {
         "stale": "This grid was changed somewhere else since you opened it. Reload it to continue.",
@@ -5907,7 +5934,8 @@
       "error": {
         "save": "The hub could not save this grid. Nothing was changed. Try again.",
         "delete": "The hub could not delete this grid. Nothing was changed. Try again.",
-        "tilesNotReady": "Wait for the devices to load before changing the size or density."
+        "tilesNotReady": "Wait for the devices to load before changing the size or density.",
+        "titleNotKept": "The grid is saved without its title: this server does not keep one yet. Update the server to use titles."
       },
       "delete": {
         "title": "Delete \"{{name}}\"?",
@@ -6799,8 +6827,6 @@
         "deviceFallbackName": "Device",
         "parameterDevice": "Device",
         "parameterTap": "When tapped",
-        "launcherName": "Dominevo",
-        "launcherDescription": "Opens Dominevo on your watch.",
         "deviceName": "Device",
         "deviceDescription": "The state of one device. Tap to open it or the app.",
         "tapOpenDevice": "Open the device",

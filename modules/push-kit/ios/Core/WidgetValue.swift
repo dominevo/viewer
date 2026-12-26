@@ -83,6 +83,19 @@ public struct WidgetValueTrend: Codable, Equatable, Sendable {
   }
 }
 
+/// The lowest and highest a value had today, in its base unit. "Today" is the hub's day: the hub says which one it answered.
+public struct WidgetValueToday: Codable, Equatable, Sendable {
+  public let min: Double
+  public let max: Double
+
+  public init(min: Double, max: Double) {
+    self.min = min
+    self.max = max
+  }
+
+  func of(_ extreme: WidgetDayExtreme) -> Double { extreme == .min ? min : max }
+}
+
 public struct WidgetValue: Codable, Equatable, Sendable {
   public let value: WidgetScalar?
   public let quantity: String?
@@ -95,11 +108,15 @@ public struct WidgetValue: Codable, Equatable, Sendable {
   /// How the value moved over the window the source asked (`trendWindow`). Absent when the hub did not answer one: a design
   /// then draws no trend, never a zero change.
   public let trend: WidgetValueTrend?
+  /// The day's extremes, for a source that asked them. Absent when the hub has no history of the value, or does not know the field.
+  public let today: WidgetValueToday?
 
   public init(
     value: WidgetScalar?, quantity: String? = nil, display: WidgetValueDisplay? = nil, reason: WidgetValueReason? = nil,
-    series: [Double]? = nil, command: WidgetCommand? = nil, trend: WidgetValueTrend? = nil
+    series: [Double]? = nil, command: WidgetCommand? = nil, trend: WidgetValueTrend? = nil,
+    today: WidgetValueToday? = nil
   ) {
+    self.today = today
     self.trend = trend
     self.command = command
     self.series = series
@@ -109,7 +126,7 @@ public struct WidgetValue: Codable, Equatable, Sendable {
     self.reason = reason
   }
 
-  private enum Key: String, CodingKey { case value, quantity, display, reason, series, command, trend }
+  private enum Key: String, CodingKey { case value, quantity, display, reason, series, command, trend, today }
 
   /// Read as the synthesized decoder did, except `command`: one this build cannot read is dropped, never the reading.
   public init(from decoder: Decoder) throws {
@@ -124,20 +141,21 @@ public struct WidgetValue: Codable, Equatable, Sendable {
     command = decoded?.stamped(slot: nil)
     // A trend this build cannot read (a window it does not know) is dropped, never the reading.
     trend = container.optionalToken(.trend)
+    today = container.optionalToken(.today)
   }
 
   /// The same value, its command stamped with the hub it was read from.
   public func stamped(slot: String?) -> WidgetValue {
     WidgetValue(
       value: value, quantity: quantity, display: display, reason: reason, series: series, command: command?.stamped(slot: slot),
-      trend: trend)
+      trend: trend, today: today)
   }
 
   /// The same value, its command drawn from a tile that stands in for `choiceFrom` (planning#1420).
   public func choosing(_ choiceFrom: Int?) -> WidgetValue {
     WidgetValue(
       value: value, quantity: quantity, display: display, reason: reason, series: series, command: command?.choosing(choiceFrom),
-      trend: trend)
+      trend: trend, today: today)
   }
 
   /// A read that produced nothing: drawn as "—", never as a zero.

@@ -17,6 +17,7 @@ private struct Mixed {
   let density: LevelWidgetDensity
   /// (slot, span, fixture, label)
   let cells: [(Int, Int, String, String?)]
+  var title: String?
 }
 
 /// Neutral mixed grids: the empty slots are the ones no cell names.
@@ -44,11 +45,11 @@ private func render(_ grid: Mixed, size: LevelWidgetSize, frame: CGSize) throws 
     if let label { cell["label"] = label }
     return cell
   }
-  let record: [String: Any] = ["id": "grp_mixed", "name": "Mixed", "family": grid.family.rawValue, "density": grid.density.rawValue, "cells": cells]
+  let record: [String: Any] = ["id": "grp_mixed", "name": "Mixed", "family": grid.family.rawValue, "density": grid.density.rawValue, "cells": cells, "title": grid.title ?? ""]
   let layout = try #require(GridLayoutWire.decode(record)).layout
   let plan = try #require(GridLayoutPlanner.plan(layout, size: size, frame: frame))
   let drawn = GridLayoutDraw.cells(plan, devices: Array(devices.values), locale: en, languages: ["en"])
-  return (LevelGridView(grid: plan.grid, cells: drawn.cells, hidden: 0), drawn.cells, plan, layout, Array(devices.values))
+  return (LevelGridView(grid: plan.grid, cells: drawn.cells, hidden: 0, title: plan.title), drawn.cells, plan, layout, Array(devices.values))
 }
 
 @Suite("Widget render saved grids")
@@ -104,12 +105,26 @@ struct WidgetRenderGridPresetTests {
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     for (scheme, tag) in [(ColorScheme.dark, "dark"), (.light, "light")] {
       let palette = (scheme == .light ? PaletteScheme.light : PaletteScheme.dark).palette
-      for grid in mixedGrids {
+      let titled = mixedGrids.map { Mixed(name: "\($0.name)-title", family: $0.family, density: $0.density, cells: $0.cells, title: "Ground floor") }
+      for grid in mixedGrids + titled {
         let (size, frame) = grid.family == .medium ? Self.frames[0] : Self.frames[1]
         let view = try render(grid, size: size, frame: frame).view
           .background(palette.surface.swiftUI).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
           .environment(\.colorScheme, scheme)
         try writePNG(view, to: directory.appendingPathComponent("\(grid.name)-\(tag).png"))
+      }
+      // The shortest rows a phone gives: the 375 pt phone, and a wide cell with nothing but its header.
+      let short = mixedGrids + titled + ["", "Ground floor"].map { title in
+        Mixed(
+          name: "large-extended-strips\(title.isEmpty ? "" : "-title")", family: .large, density: .extended,
+          cells: [(0, 2, "light", "Porch"), (2, 2, "climate", "Bedroom"), (4, 1, "plug", "The plug behind the kitchen table"), (5, 1, "lock", nil)], title: title)
+      }
+      for grid in short {
+        let frame = grid.family == .medium ? LevelFrame.phone375.medium : LevelFrame.phone375.large
+        let view = try render(grid, size: grid.family.size, frame: frame).view
+          .background(palette.surface.swiftUI).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+          .environment(\.colorScheme, scheme)
+        try writePNG(view, to: directory.appendingPathComponent("\(grid.name)-375-\(tag).png"))
       }
     }
   }

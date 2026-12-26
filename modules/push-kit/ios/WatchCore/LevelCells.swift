@@ -99,7 +99,7 @@ enum LevelRowCell {
   /// The least room between the two levels of a Devices grid row; the name's own line leaves some more above the buttons.
   private static let evenGap = 1.0
 
-  /// How a Devices grid row shares a slot `height` points tall (planning#1572): `head` is the height the icon tile and the name are
+  /// How a row of the Devices grid or of a saved grid shares a slot `height` points tall (planning#1572): `head` is the height the icon tile and the name are
   /// centred in, `bottom` the room under the buttons beyond the cell's padding. The icon is as far from the top edge as the buttons
   /// are from the bottom one, up to the distance both have from the sides, and at the same height whether the name takes one line or
   /// two. A slot a hair too short for two lines gives them up to a point of that evenness rather than cut the name.
@@ -238,6 +238,9 @@ enum LevelMediumCell {
     // The blocks of a cell that carries a stepper breathe like the grid's (8 pt); a cell with only a header and boxes has no
     // room for it in its slot (the station's M is 2 pt over at 390), so it keeps the cell gap.
     let blocks = cell == .mediumFull && !parts.extras.isEmpty
+    // The strip of a saved grid is one row tall beside rows that keep both edges free: what its slot has to spare goes above and
+    // below its content in equal parts.
+    if cell == .mediumStrip { return LevelDraw.cell([.spacer, LevelDraw.column(children, space: LevelInterpreter.levelGap), .spacer], metrics, space: .none) }
     return LevelDraw.cell(children, metrics, space: blocks ? .m : LevelInterpreter.levelGap)
   }
 

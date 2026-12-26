@@ -184,6 +184,8 @@ extension WidgetSource {
       item["deviceId"] = deviceId
       if let cap { item["cap"] = cap }
       if let path { item["path"] = path }
+      let ends = [range?.min, range?.max].compactMap { $0 } + (range?.zones ?? [])
+      if ends.contains(where: \.readsToday) { item["today"] = true }
     }
     return item
   }

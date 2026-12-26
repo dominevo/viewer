@@ -23,10 +23,10 @@ import {
   removeValue,
   splitChips,
   valueKey,
-  type PickedDescription,
   type PickedValue,
 } from './device-value-picker-model.js'
 import { DeviceValueSheet, type DeviceValueAsk } from './DeviceValueSheet.js'
+import { pickedLabel } from './picked-label.js'
 import { useResolvedDevices } from './use-device-search.js'
 
 const UI = 'v2.deviceValuePicker'
@@ -47,19 +47,6 @@ export interface DeviceValueFieldProps extends DeviceValueAsk {
   readonly widensLabel?: string
   readonly disabled?: boolean
   readonly testID?: string
-}
-
-/** A chip's words. */
-function chipLabel(
-  d: PickedDescription,
-  t: (key: string, o?: Record<string, unknown>) => string,
-  withReading: boolean,
-): string {
-  if (d.status === 'gone') return t(`${UI}.gone`, { id: d.deviceId })
-  const name = d.deviceName ?? t(`${UI}.deviceId`, { id: d.deviceId })
-  const value = d.valueName !== null ? `${name} › ${d.valueName}` : name
-  const reading = withReading && d.reading !== null ? `${value} · ${d.reading}` : value
-  return d.status === 'offline' ? `${reading} (${t(`${UI}.offline`)})` : reading
 }
 
 export function DeviceValueField({
@@ -100,7 +87,7 @@ export function DeviceValueField({
           <Chip
             key={valueKey(chip.value)}
             testID={`dvp-chip-${String(chip.value.deviceId)}`}
-            label={chipLabel(chip.description, t, ask.kind === 'value')}
+            label={pickedLabel(chip.description, t, ask.kind === 'value')}
             warning={chip.description.status === 'gone'}
             disabled={disabled}
             onRemove={() => onChange(removeValue(value, chip.value))}

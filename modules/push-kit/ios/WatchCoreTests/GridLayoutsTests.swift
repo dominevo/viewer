@@ -157,6 +157,34 @@ final class GridLayoutsTests: XCTestCase {
     XCTAssertNil(GridLayoutWire.decode(record(family: "medium", density: "wide", cells: [cell(0, 1, 1)])), "a format of the widget is no density of the hub")
   }
 
+  /// The title the hub keeps (planning#1617): trimmed and bounded, absent on an old record, and it takes its room from the rows.
+  func testATitleIsDrawnOverTheRowsOfALargeGrid() throws {
+    func layout(_ title: Any?, family: String = "large", density: String = "extended") throws -> SavedGrid {
+      var entry = record(family: family, density: density, cells: [cell(0, 1, 1)])
+      if let title { entry["title"] = title }
+      return try decode(entry).layout
+    }
+    XCTAssertNil(try layout(nil).title)
+    XCTAssertNil(try layout("  ").title)
+    XCTAssertNil(try layout(7).title)
+    XCTAssertEqual(try layout("  Ground floor ").title, "Ground floor")
+    XCTAssertEqual(try layout(String(repeating: "x", count: 90)).title?.count, 64)
+
+    let large = try XCTUnwrap(GridLayoutPlanner.plan(layout("Ground floor"), size: .large, frame: CGSize(width: 338, height: 354)))
+    let bare = try XCTUnwrap(GridLayoutPlanner.plan(layout(nil), size: .large, frame: CGSize(width: 338, height: 354)))
+    XCTAssertEqual(large.title, "Ground floor")
+    XCTAssertNil(bare.title)
+    XCTAssertEqual(bare.grid.header, 0)
+    XCTAssertEqual(large.grid.unit, bare.grid.unit - LevelGrid.titleHeader / 4, accuracy: 0.001)
+    // A Medium widget has no height to give: the title goes, not the devices.
+    for density in ["compact", "extended"] {
+      let medium = try layout("Ground floor", family: "medium", density: density)
+      let plan = try XCTUnwrap(GridLayoutPlanner.plan(medium, size: .medium, frame: CGSize(width: 338, height: 158)))
+      XCTAssertNil(plan.title)
+      XCTAssertEqual(plan.grid.header, 0)
+    }
+  }
+
   func testAnEmptyGridAndAnotherServersPickSayWhy() throws {
     let empty = try decode(record(cells: [])).layout
     guard case .message(let message) = GridLayoutResolve.decide(.found(empty, live: true), size: .large, frame: CGSize(width: 338, height: 354)) else {

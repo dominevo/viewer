@@ -1,9 +1,8 @@
-import React, { useMemo, useState } from 'react'
+import React, { useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
-import type { DeviceSearchItem, DeviceValueOption } from '@dominevo/types'
 
-import { indexResolved } from '../../../components/device-value-picker/device-value-picker-model.js'
+import { describePicked, indexResolved, type PickedDescription } from '../../../components/device-value-picker/device-value-picker-model.js'
 import { useResolvedDevices } from '../../../components/device-value-picker/use-device-search.js'
 import { useConfirm } from '../../../components/ui/confirm.js'
 import { KitScreenScroll } from '../../../components/ui/KitScreenScroll.js'
@@ -13,19 +12,28 @@ import { ChevronLeft } from '../../../lib/icons.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { ICON, SCREEN_GUTTER, SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
 import { nextStep, previousStep, type CreateStep } from '../create-flow.js'
+import { NOTHING_FILLED, withPickedDefaults } from '../picked-defaults.js'
 import { buildPreviewContent, defaultIconKeyFor } from '../preview-content.js'
 import {
+  hasErrors,
+  pickedOf,
   sameDraft,
   validateDraft,
+  valuePageErrors,
   withPlace,
   withTapFitting,
   withType,
   withVariant,
+  type DraftBinding,
   type DraftErrors,
   type WidgetDraft,
 } from '../widget-draft.js'
-import { bindingKey, readBindingsOf, readingsOf, tapOpensDevice } from '../widget-readings.js'
+import { bindingKey, optionOfPick, readBindingsOf, readingsOf, tapOpensDevice } from '../widget-readings.js'
 import type { SaveResult } from '../widget-save.js'
+import { todayReadings } from '../today-ends.js'
+import { useTodayExtremes } from '../use-today-extremes.js'
+import { resolveRequiresFor } from '../value-fit.js'
+import { hubUnitOf, unitChoices, withFittingUnit, withUnit, type PickedOptions } from '../value-units.js'
 import { FinalStep } from './FinalStep.js'
 import { StepPill } from './StepPill.js'
 import { ValueStep } from './ValueStep.js'
@@ -45,17 +53,19 @@ export interface CreateFlowProps {
 
 const NO_ERRORS: DraftErrors = {}
 
-/** The value the draft's first binding points at, for the quantity check of a gauge end. */
-function optionOf(draft: WidgetDraft, item: DeviceSearchItem | undefined): DeviceValueOption | undefined {
-  const binding = draft.bindings[0]
-  if (binding === undefined || item === undefined) return undefined
-  return item.values.find((v) => v.cap === binding.cap && v.path === binding.path) ?? (item.values.length === 1 ? item.values[0] : undefined)
+/** Which problems are shown: none until asked, the Value page's after its Continue, every one after a Save. */
+type ShownErrors = 'none' | 'value' | 'all'
+
+function shownErrors(shown: ShownErrors, draft: WidgetDraft): DraftErrors {
+  if (shown === 'none') return NO_ERRORS
+  const errors = validateDraft(draft)
+  return shown === 'all' ? errors : valuePageErrors(errors)
 }
 
 /**
  * The create flow (planning#1412): where, what, value, then the final page with the preview and every setting. Tapping
- * an option advances; Back keeps the choices. The edits live in one local draft; the final page's Save writes the design
- * once and Discard puts the draft back to what is stored.
+ * an option advances, except a gauge's value: its ends are on the same page, which is left with Continue. Back keeps the
+ * choices. The edits live in one local draft; the final page's Save writes the design once and Discard puts the draft back to what is stored.
  */
 export function CreateFlow({ initial, existing, onSave, onDelete, onClose }: CreateFlowProps): React.JSX.Element {
   const { t } = useTranslation()
@@ -64,31 +74,56 @@ export function CreateFlow({ initial, existing, onSave, onDelete, onClose }: Cre
   const [step, setStep] = useState<CreateStep>(existing ? 'final' : 'where')
   const [saved, setSaved] = useState(initial)
   const [draft, setDraft] = useState(initial)
-  const [showErrors, setShowErrors] = useState(false)
+  const [shown, setShown] = useState<ShownErrors>('none')
   const [saveProblem, setSaveProblem] = useState<Exclude<SaveResult, 'saved'> | null>(null)
 
   const dirty = !sameDraft(draft, saved)
   useRegisterUnsavedChanges(dirty)
-  const errors = showErrors ? validateDraft(draft) : NO_ERRORS
+  const errors = shownErrors(shown, draft)
 
-  const resolved = useResolvedDevices(readBindingsOf(draft).map((b) => b.deviceId), undefined)
-  const { byId } = indexResolved(resolved.result)
+  const bindings = readBindingsOf(draft)
+  const resolved = useResolvedDevices(bindings.map((b) => b.deviceId), resolveRequiresFor({ type: draft.type, bindings }))
+  const { byId, missing } = indexResolved(resolved.result)
+  const describe = (binding: DraftBinding): PickedDescription => describePicked(pickedOf(binding), byId.get(binding.deviceId), missing)
   const firstDevice = draft.bindings[0] === undefined ? undefined : byId.get(draft.bindings[0].deviceId)
+  const options: PickedOptions = draft.bindings.map((b) => optionOfPick(pickedOf(b), byId.get(b.deviceId)))
+  const mainOption = options[0]
+  const shownUnit = draft.unit ?? hubUnitOf(mainOption)
   const defaultIconKey = defaultIconKeyFor(firstDevice?.type)
-  const content = useMemo(() => buildPreviewContent(draft, readingsOf(draft, byId), bindingKey, defaultIconKey), [draft, byId, defaultIconKey])
+  const answer = useTodayExtremes(draft.type === 'gauge' ? draft.bindings[0] : undefined)
+  const today = { answer, readings: todayReadings(answer, mainOption, draft.unit) }
+  const content = buildPreviewContent(draft, new Map([...readingsOf(draft, byId), ...today.readings]), bindingKey, defaultIconKey)
 
-  const update = (patch: Partial<WidgetDraft>): void =>
+  // What follows from a new value waits for the hub to say what it is: whether the unit fits, the usual ends, the name.
+  const [pickPending, setPickPending] = useState(false)
+  const [filled, setFilled] = useState(NOTHING_FILLED)
+  if (pickPending && draft.bindings.every((b) => byId.has(b.deviceId) || missing.has(b.deviceId))) {
+    setPickPending(false)
+    const next = withPickedDefaults(withFittingUnit(draft, options), mainOption, firstDevice?.name, filled)
+    setDraft(next.draft)
+    setFilled(next.filled)
+  }
+
+  const update = (patch: Partial<WidgetDraft>): void => {
+    if (patch.bindings !== undefined) setPickPending(patch.bindings.length > 0)
     setDraft((d) => {
       let next: WidgetDraft = { ...d, ...patch }
+      if (patch.unit !== undefined) next = withUnit({ ...next, unit: d.unit }, patch.unit, mainOption)
       if (patch.type !== undefined) next = withTapFitting(withType(next, patch.type))
       if (patch.place !== undefined) next = withPlace(next, patch.place)
       if (patch.variant !== undefined) next = withVariant({ ...next, variant: d.variant }, patch.variant)
       return next
     })
+  }
 
   const save = (): void => {
-    setShowErrors(true)
-    if (Object.keys(validateDraft(draft)).length > 0) return
+    setShown('all')
+    const found = validateDraft(draft)
+    if (hasErrors(found)) {
+      // The problem is on the page before: go to it, or Save would seem to do nothing.
+      if (hasErrors(valuePageErrors(found))) setStep('value')
+      return
+    }
     const result = onSave(draft)
     if (result === 'saved') {
       setSaveProblem(null)
@@ -97,6 +132,12 @@ export function CreateFlow({ initial, existing, onSave, onDelete, onClose }: Cre
     } else {
       setSaveProblem(result)
     }
+  }
+
+  /** The Value page is left only when what is on it is complete; else its problems show and it stays. */
+  const leaveValue = (): void => {
+    if (hasErrors(valuePageErrors(validateDraft(draft)))) setShown((s) => (s === 'all' ? s : 'value'))
+    else setStep(nextStep('value'))
   }
 
   useLeaveGuard(dirty, () =>
@@ -143,7 +184,12 @@ export function CreateFlow({ initial, existing, onSave, onDelete, onClose }: Cre
           update={update}
           errors={errors}
           content={content}
-          mainOption={optionOf(draft, firstDevice)}
+          describe={describe}
+          today={today}
+          units={unitChoices(options)}
+          shownUnit={shownUnit}
+          hasUnit={options.some((option) => hubUnitOf(option) !== null)}
+          onEditValue={() => setStep('value')}
           defaultIconKey={defaultIconKey}
           opensDevice={tapOpensDevice(draft, byId)}
           existing={existing}
@@ -152,7 +198,7 @@ export function CreateFlow({ initial, existing, onSave, onDelete, onClose }: Cre
           onSave={save}
           onDiscard={() => {
             setDraft(saved)
-            setShowErrors(false)
+            setShown('none')
             setSaveProblem(null)
           }}
           onDelete={() => void remove()}
@@ -183,7 +229,17 @@ export function CreateFlow({ initial, existing, onSave, onDelete, onClose }: Cre
             }}
           />
         ) : (
-          <ValueStep draft={draft} update={update} errors={errors} onDone={() => setStep(nextStep('value'))} />
+          <ValueStep
+            draft={draft}
+            update={update}
+            errors={errors}
+            mainOption={mainOption}
+            shownUnit={shownUnit}
+            describe={describe}
+            today={today}
+            onPicked={() => setStep(nextStep('value'))}
+            onContinue={leaveValue}
+          />
         )}
       </KitScreenScroll>
     </View>

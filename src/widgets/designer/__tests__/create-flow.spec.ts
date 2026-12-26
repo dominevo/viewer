@@ -3,7 +3,6 @@ import {
   CREATE_STEPS,
   FAMILIES_OF_PLACE,
   WIDGET_PLACES,
-  defaultFormat,
   defaultVariant,
   formatsOf,
   isRoundFamily,
@@ -33,10 +32,9 @@ describe('places, types and formats', () => {
     expect(typesFor('lock')).not.toContain('camera')
   })
 
-  it('gives each place its formats, the first being the default', () => {
+  it('gives each place its formats', () => {
     for (const place of WIDGET_PLACES) {
       expect(formatsOf(place)).toEqual(FAMILIES_OF_PLACE[place])
-      expect(defaultFormat(place)).toBe(FAMILIES_OF_PLACE[place][0])
     }
     expect(formatsOf('home')).toEqual(['small', 'medium'])
   })
@@ -49,7 +47,7 @@ describe('places, types and formats', () => {
 
 describe('the variants', () => {
   it('offers every variant of a type, the first being the default', () => {
-    expect(variantsFor('gauge')).toEqual(['arc', 'bar', 'full', 'zones'])
+    expect(variantsFor('gauge')).toEqual(['arc', 'bar', 'full', 'zones', 'stack'])
     expect(variantsFor('line')).toEqual(['line', 'area', 'extremes', 'bars'])
     expect(variantsFor('value')).toEqual(['number', 'trend'])
   })

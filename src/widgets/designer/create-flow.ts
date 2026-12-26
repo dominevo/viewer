@@ -37,11 +37,6 @@ export function formatsOf(place: WidgetPlace): readonly WidgetFamily[] {
   return FAMILIES_OF_PLACE[place]
 }
 
-/** The format the preview opens on. */
-export function defaultFormat(place: WidgetPlace): WidgetFamily {
-  return FAMILIES_OF_PLACE[place][0] ?? 'small'
-}
-
 /** A face too small for rows, a bar or a chart: it draws the simple variant of the type (`WatchDesignList.roundLegible`). */
 export function isRoundFamily(family: WidgetFamily): boolean {
   return family === 'accessoryCircular' || family === 'accessoryCorner'
@@ -59,6 +54,7 @@ export const WIDGET_VARIANTS = {
     { id: 'bar' },
     { id: 'full' },
     { id: 'zones' },
+    { id: 'stack' },
   ],
   line: [
     { id: 'line' },

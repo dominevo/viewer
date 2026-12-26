@@ -281,6 +281,21 @@ describe('DeviceValueSheet — the list', () => {
 describe('DeviceValueSheet — a device with several values (Flow · Phone)', () => {
   const TEMPERATURE = { caps: ['temperature'] } as const
 
+  it('scrolls the value page, so a device with more values than fit the sheet can be read to the end', async () => {
+    mountField([], deviceSearchHub(FLEET), { kind: 'value', requires: TEMPERATURE, multiple: false })
+    await openSheet()
+    await act(async () => {
+      fireEvent.click(await dom.findByTestId('dvp-row-20'))
+    })
+    expect(getComputedStyle(await dom.findByTestId('dvp-values-page')).overflowY).toBe('auto')
+  })
+
+  it('counts devices, not a wall of capability names, when any of many capabilities will do', async () => {
+    mountField([], deviceSearchHub(FLEET), { kind: 'value', requires: { caps: ['temperature', 'humidity', 'pressure', 'weather'], mode: 'any' }, multiple: false })
+    await openSheet()
+    expect((await dom.findByTestId('dvp-count')).textContent).not.toContain('·')
+  })
+
   it('drills into the value page, and Back returns to the list as it was', async () => {
     mountField([], deviceSearchHub(FLEET), { kind: 'value', requires: TEMPERATURE, multiple: false })
     await openSheet()

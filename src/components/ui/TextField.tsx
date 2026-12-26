@@ -23,7 +23,7 @@ export interface TextFieldProps {
 /**
  * TextField — a single-line text input for a form: the page background inside a card, a hairline border that turns
  * danger with its message under it. Use it for a name, a caption or a number typed in a unit; a search box is
- * `SearchField`, a secret is `SecretField`.
+ * `SearchField`, a secret is `SecretField`. It is as tall as its content; to share a row, wrap it in a flexed view.
  */
 export function TextField({
   value,
@@ -71,7 +71,8 @@ export function TextField({
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, gap: SPACING.sm },
+  // No `flex: 1`: in a card with no height of its own (a sheet) a zero basis leaves the field no height on a phone.
+  root: { gap: SPACING.sm },
   field: {
     flexDirection: 'row',
     alignItems: 'center',

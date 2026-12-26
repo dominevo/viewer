@@ -20,6 +20,7 @@ vi.mock('expo-modules-core', () => ({ requireOptionalNativeModule: () => null })
 
 const DRAFT: GridPresetDraft = {
   name: 'Living room',
+  title: '',
   family: 'large',
   density: 'extended',
   cells: [
@@ -33,18 +34,31 @@ const TILES: ReadonlyMap<number, DeviceTile> = new Map([
   [103, tileOf(103, 'Living room blind', { value: '20%', secondary: [{ type: 'position', value: 20, canStop: true }] })],
 ])
 
-function mount(onSelect = vi.fn(), onAdd = vi.fn()): { onSelect: typeof onSelect; onAdd: typeof onAdd } {
+function mount(onSelect = vi.fn(), onAdd = vi.fn(), draft: GridPresetDraft = DRAFT): { onSelect: typeof onSelect; onAdd: typeof onAdd } {
   render(
     React.createElement(
       ThemeProvider,
       null,
-      React.createElement(GridPreview, { draft: DRAFT, tiles: TILES, tilesState: 'answered', selected: null, onSelect, onAdd }),
+      React.createElement(GridPreview, { draft, tiles: TILES, tilesState: 'answered', selected: null, onSelect, onAdd }),
     ),
   )
   return { onSelect, onAdd }
 }
 
 afterEach(cleanup)
+
+describe('GridPreview title', () => {
+  it('is drawn over a Large grid, not over a Medium one, and not when there is none', () => {
+    mount(vi.fn(), vi.fn(), { ...DRAFT, title: 'Ground floor' })
+    expect(screen.getByTestId('grid-preview-title').textContent).toBe('Ground floor')
+    cleanup()
+    mount(vi.fn(), vi.fn(), { ...DRAFT, title: 'Ground floor', family: 'medium', cells: [] })
+    expect(screen.queryByTestId('grid-preview-title')).toBeNull()
+    cleanup()
+    mount()
+    expect(screen.queryByTestId('grid-preview-title')).toBeNull()
+  })
+})
 
 describe('GridPreview cells', () => {
   it('shows the label over the device name, the state, and the value of a wide cell only', () => {

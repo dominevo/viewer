@@ -166,6 +166,9 @@ public enum CalendarTint: String, Codable, Hashable, Sendable, CaseIterable {
 
 extension WidgetSizeClass {
   /// The lock screen and the watch: no container background, so a tinted background never reaches them.
+  /// A face with no room for rows: a circle or a corner.
+  public var isRound: Bool { self == .accessoryCircular || self == .accessoryCorner }
+
   public var isAccessory: Bool {
     switch self {
     case .accessoryCircular, .accessoryRectangular, .accessoryInline, .accessoryCorner: return true
@@ -358,18 +361,26 @@ public struct WidgetFormat: Codable, Equatable, Hashable, Sendable {
 }
 
 /// One end of a gauge: a number, or the number of another source (a tank's capacity, a thermostat's setpoint range).
-/// `{kind:'fixed', value}` | `{kind:'source', key}`.
+/// `{kind:'fixed', value}` | `{kind:'source', key}` | `{kind:'today', of}`: the lowest or highest the value itself had today.
 public enum WidgetRangeEnd: Equatable, Hashable, Sendable, Codable {
   case fixed(Double)
   case source(String)
+  case today(WidgetDayExtreme)
 
-  private enum Key: String, CodingKey { case kind, value, key }
+  private enum Key: String, CodingKey { case kind, value, key, of }
+
+  /// Whether the hub must be asked for the day's extremes of the value.
+  var readsToday: Bool {
+    if case .today = self { return true }
+    return false
+  }
 
   public init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: Key.self)
     switch try container.decode(String.self, forKey: .kind) {
     case "fixed": self = .fixed(try container.decode(Double.self, forKey: .value))
     case "source": self = .source(try container.decode(String.self, forKey: .key))
+    case "today": self = .today(try container.decode(WidgetDayExtreme.self, forKey: .of))
     case let other:
       throw DecodingError.dataCorruptedError(forKey: .kind, in: container, debugDescription: "unknown range kind \(other)")
     }
@@ -384,9 +395,14 @@ public enum WidgetRangeEnd: Equatable, Hashable, Sendable, Codable {
     case .source(let key):
       try container.encode("source", forKey: .kind)
       try container.encode(key, forKey: .key)
+    case .today(let extreme):
+      try container.encode("today", forKey: .kind)
+      try container.encode(extreme, forKey: .of)
     }
   }
 }
+
+public enum WidgetDayExtreme: String, Codable, Hashable, Sendable { case min, max }
 
 /// A gauge's bounds. An end that is absent, or whose kind this app does not know, reads as missing: the gauge then
 /// draws the value without an arc.

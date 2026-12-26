@@ -35,6 +35,13 @@ public final class WatchProbeModule: Module {
     AsyncFunction("sendFavourites") { (body: [String: Any]) -> Bool in WatchProbeBridge.shared.sendFavourites(body) }
       .runOnQueue(.main)
 
+    // The designs the watch face draws (planning#1617): send them again, and what became of the last send.
+    AsyncFunction("sendWatchDesigns") { () -> [String: Any] in WatchProbeBridge.shared.sendWatchDesigns().body }
+      .runOnQueue(.main)
+
+    AsyncFunction("watchDesignsState") { () -> [String: Any]? in WatchProbeBridge.shared.designSendState?.body }
+      .runOnQueue(.main)
+
     AsyncFunction("scheduleTestNotification") {
       (config: [String: Any], title: String, body: String, delaySeconds: Double, promise: Promise) in
       Task {

@@ -238,14 +238,26 @@ struct WidgetDrawView: View {
   var leastLines: Int? = 1
   @Environment(\.colorScheme) private var colorScheme
   @Environment(\.displayScale) private var displayScale
+  @Environment(\.widgetRenderingMode) private var renderingMode
+
+  /// The system paints the whole widget in one hue and keeps only the opacity: the inks are told apart by `DrawInk.level`.
+  private var oneHue: Bool { renderingMode != .fullColor }
 
   private var palette: Palette { (colorScheme == .light ? PaletteScheme.light : PaletteScheme.dark).palette }
 
-  var body: some View { node(draw).widgetAccentable() }
+  var body: some View { node(draw) }
 
   // MARK: Inks
 
+  private var track: Color { oneHue ? .white.opacity(DrawInk.trackLevel) : palette.border.swiftUI }
+
+  /// The paint of a filled box. In one hue a full fill would hide what is drawn on it.
+  private func fill(_ ink: DrawInk, underContent: Bool) -> Color {
+    oneHue ? .white.opacity(underContent ? ink.levelUnderContent : ink.level) : color(ink)
+  }
+
   private func color(_ ink: DrawInk) -> Color {
+    if oneHue { return .white.opacity(ink.level) }
     switch ink {
     case .foreground: return palette.foreground.swiftUI
     case .muted: return palette.foregroundMuted.swiftUI
@@ -283,11 +295,11 @@ struct WidgetDrawView: View {
         let line = HStack(alignment: vertical(align), spacing: spacing) { ForEach(inner.indices, id: \.self) { inner[$0] } }
         return boxed(
           leastLines != 1 ? wrappingRow(children, inner, line: line, align: align, spacing: spacing) : AnyView(line),
-          box, stretched: Alignment(horizontal: .leading, vertical: align == .center ? .center : .top))
+          box, stretched: Alignment(horizontal: .leading, vertical: align == .center ? .center : .top), holds: !children.isEmpty)
       }
       return boxed(
         AnyView(VStack(alignment: horizontal(align), spacing: spacing) { ForEach(inner.indices, id: \.self) { inner[$0] } }),
-        box, stretched: Alignment(horizontal: align == .center ? .center : .leading, vertical: align == .center ? .center : .top))
+        box, stretched: Alignment(horizontal: align == .center ? .center : .leading, vertical: align == .center ? .center : .top), holds: !children.isEmpty)
     case .grid(let cols, let space, let box, let children):
       let spacing = WidgetScale.space(space)
       let inner = children.map(node)
@@ -300,17 +312,20 @@ struct WidgetDrawView: View {
     case .text(let value, let size, let weight, let ink, let lines, let shrink):
       return AnyView(
         Text(value).font(.system(size: WidgetScale.text(size), weight: WidgetScale.weight(weight)))
-          .foregroundStyle(color(ink)).lineLimit(leastLines.map { max(lines, $0) }).minimumScaleFactor(shrink ? 0.5 : 1))
+          .foregroundStyle(color(ink)).lineLimit(leastLines.map { max(lines, $0) }).minimumScaleFactor(shrink ? 0.5 : 1)
+          .widgetAccentable(ink.isAccent(weight: weight)))
     case .timer(let date, _, let size, let weight, let ink):
       return AnyView(
         Text(date, style: .timer).font(.system(size: WidgetScale.text(size), weight: WidgetScale.weight(weight)).monospacedDigit())
-          .foregroundStyle(color(ink)).lineLimit(1).multilineTextAlignment(.trailing))
+          .foregroundStyle(color(ink)).lineLimit(1).multilineTextAlignment(.trailing).widgetAccentable(ink.isAccent(weight: weight)))
     case .icon(let key, let size, let ink):
-      return AnyView(CatalogIconView(key: key, side: WidgetScale.icon(size)).foregroundStyle(color(ink)))
+      return AnyView(CatalogIconView(key: key, side: WidgetScale.icon(size)).foregroundStyle(color(ink)).widgetAccentable(ink.isAccent))
     case .gauge(let fraction, let look, let size, let ink, let center):
       return gauge(fraction: fraction, look: look, size: size, ink: ink, center: center)
+    case .faceRows(let low, let center, let high): return faceRows(low: low, center: center, high: high)
+    case .faceValue(let center, let unit): return faceValue(center: center, unit: unit)
     case .sparkline(let spark, let ink, let size):
-      return sparkline(spark, ink: ink, size: size)
+      return AnyView(sparkline(spark, ink: ink, size: size).widgetAccentable(ink.isAccent))
     case .image(let data): return picture(data)
     case .tile(let item): return tile(item)
     case .button(let action, let command, let child): return button(action, command, child)
@@ -319,7 +334,7 @@ struct WidgetDrawView: View {
       if controls.isEmpty { return AnyView(EmptyView()) }
       return AnyView(controlStrip(controls, size: size, tone: tone, toneOn: toneOn))
     case .swatch(let ink, let size):
-      return AnyView(Capsule().fill(color(ink)).frame(width: 3, height: WidgetScale.text(size) + 2))
+      return AnyView(Capsule().fill(color(ink)).frame(width: 3, height: WidgetScale.text(size) + 2).widgetAccentable(ink.isAccent))
     case .divider(let axis):
       // The step the neutral fill takes on this surface, one device pixel thick, across the stack it sits in.
       let line = Rectangle().fill(color(.neutralFill))
@@ -334,7 +349,7 @@ struct WidgetDrawView: View {
           items: items, ticks: ticks, from: from, to: to, now: now, labelSize: WidgetScale.text(size), palette: palette,
           inkOf: { color($0) }))
     case .notice(let text):
-      return AnyView(Text(text).font(.footnote).foregroundStyle(palette.foregroundMuted.swiftUI))
+      return AnyView(Text(text).font(.footnote).foregroundStyle(color(.muted)))
     }
   }
 
@@ -392,7 +407,7 @@ struct WidgetDrawView: View {
       pagerArrow(list, current: current, forward: false)
       Text(list.words.range(current, in: list.pages))
         .font(.system(size: WidgetScale.text(.m)).monospacedDigit())
-        .foregroundStyle(palette.foregroundMuted.swiftUI).lineLimit(1).minimumScaleFactor(0.5)
+        .foregroundStyle(color(.muted)).lineLimit(1).minimumScaleFactor(0.5)
         .frame(maxWidth: .infinity)
         .accessibilityLabel(list.words.spokenRange(current, in: list.pages))
       pagerArrow(list, current: current, forward: true)
@@ -407,7 +422,7 @@ struct WidgetDrawView: View {
       turnPage?(list, forward ? 1 : -1)
     } label: {
       CatalogIconView(key: forward ? "chevron-right" : "chevron-left", side: WidgetScale.icon(.s))
-        .foregroundStyle(palette.foreground.swiftUI)
+        .foregroundStyle(color(.foreground))
         .frame(width: PagerMetrics.touch, height: PagerMetrics.face)
         .background(RoundedRectangle(cornerRadius: PagerMetrics.corner, style: .continuous).fill(color(.neutralFill)))
         .opacity(enabled ? 1 : PagerMetrics.dimmed)
@@ -452,7 +467,7 @@ struct WidgetDrawView: View {
 
   /// A box's room first (it takes what the parent has left), then its padding, fill and outline around that room: a
   /// filled node that grows is filled across the room, not just behind its content.
-  private func boxed(_ view: AnyView, _ box: DrawBox, stretched: Alignment = .topLeading) -> AnyView {
+  private func boxed(_ view: AnyView, _ box: DrawBox, stretched: Alignment = .topLeading, holds: Bool = true) -> AnyView {
     var out = view
     if box.grow || box.stretch {
       out = AnyView(
@@ -466,8 +481,8 @@ struct WidgetDrawView: View {
     if let width = box.width { out = AnyView(out.frame(width: width)) }
     if let height = box.height { out = AnyView(out.frame(height: height)) }
     if let fill = box.fill {
-      let base = color(fill).opacity(box.soft ? WidgetSoft.fillAlpha : 1)
-      out = AnyView(out.background(shape(box.shape, box.corner).fill(base)))
+      let base = box.soft ? color(fill).opacity(WidgetSoft.fillAlpha) : self.fill(fill, underContent: holds)
+      out = AnyView(out.background(shape(box.shape, box.corner).fill(base).widgetAccentable(fill.isAccent)))
     }
     if let outline = box.outline {
       // A dashed ring is cut in 3 pt steps; a plain one is the same 1 pt line it always was.
@@ -505,6 +520,11 @@ struct WidgetDrawView: View {
   /// one solid colour read at the fraction.
   private func fillStyle(_ scale: DrawGaugeScale?, fraction: Double, ink: DrawInk, gradient: (Gradient) -> AnyShapeStyle) -> AnyShapeStyle {
     guard let scale else { return AnyShapeStyle(color(ink)) }
+    // In one hue a colour scale says nothing: the shading is the same scale in opacity, the single colour is full.
+    if oneHue {
+      guard scale.mode == .gradient else { return AnyShapeStyle(Color.white) }
+      return gradient(Gradient(colors: [.white.opacity(0.5), .white]))
+    }
     switch scale.mode {
     case .value: return AnyShapeStyle(scale.color(at: fraction, in: palette).swiftUI)
     case .gradient:
@@ -517,40 +537,124 @@ struct WidgetDrawView: View {
 
   /// The ring (open 270 degree arc) or the full 360 degree ring, with an optional marker dot where the value ends.
   private func dial(fraction: Double?, look: DrawGaugeLook, size: WidgetSize, ink: DrawInk, center: WidgetDraw?) -> AnyView {
-    let side = WidgetScale.gauge(size)
-    let line = max(side * 0.1, 3)
+    if look.fills { return face(fraction: fraction, look: look, ink: ink, center: center) }
+    let asked = WidgetScale.gauge(size)
     let inner = center.map(node)
-    let full = look.style == .full
-    let drawn = side - line
+    // The size asked for, or what the family has room for: the shorter wide faces are less than a large ring tall.
     return AnyView(
-      ZStack {
-        if full {
-          GaugeRing(fraction: 1).stroke(palette.border.swiftUI, style: StrokeStyle(lineWidth: line))
-          if let fraction {
-            let paint = fillStyle(look.scale, fraction: fraction, ink: ink) {
-              AnyShapeStyle(AngularGradient(gradient: $0, center: .center, startAngle: .degrees(-90), endAngle: .degrees(270)))
-            }
-            GaugeRing(fraction: fraction).stroke(paint, style: StrokeStyle(lineWidth: line, lineCap: .round))
-          }
-        } else {
-          GaugeArc(fraction: 1).stroke(palette.border.swiftUI, style: StrokeStyle(lineWidth: line, lineCap: .round))
-          if let fraction {
-            let paint = fillStyle(look.scale, fraction: fraction, ink: ink) {
-              AnyShapeStyle(
-                AngularGradient(gradient: $0, center: .center, startAngle: .degrees(GaugeArc.start), endAngle: .degrees(GaugeArc.start + GaugeArc.sweep)))
-            }
-            GaugeArc(fraction: fraction).stroke(paint, style: StrokeStyle(lineWidth: line, lineCap: .round))
-          }
+      GeometryReader { proxy in
+        let side = min(asked, proxy.size.width, proxy.size.height)
+        let line = max(side * 0.1, 3)
+        ZStack {
+          arcs(fraction: fraction, look: look, ink: ink, side: side, line: line)
+          if let inner { inner.padding(.horizontal, line * 1.5) }
         }
-        if look.marker, let fraction, !full {
-          let end = GaugeArc.end(of: fraction, in: drawn)
-          Circle().fill(palette.foreground.swiftUI).frame(width: line * 1.1, height: line * 1.1)
-            .position(x: end.x, y: end.y)
-        }
-        if let inner { inner.padding(.horizontal, line * 1.5) }
+        .frame(width: side, height: side)
       }
-      .padding(line / 2)
-      .frame(width: side, height: side))
+      .aspectRatio(1, contentMode: .fit)
+      .frame(maxWidth: asked, maxHeight: asked))
+  }
+
+  /// A ring that is the whole of a round face: as large as the face, its number as large as the ring leaves room for, and the
+  /// range ends at the foot of the open arc (`GaugeFace`).
+  private func face(fraction: Double?, look: DrawGaugeLook, ink: DrawInk, center: WidgetDraw?) -> AnyView {
+    AnyView(
+      GeometryReader { proxy in
+        let side = min(proxy.size.width, proxy.size.height)
+        let line = side * CGFloat(GaugeFace.line)
+        ZStack {
+          arcs(fraction: fraction, look: look, ink: ink, side: side, line: line)
+          faceCenter(center, points: side * CGFloat(GaugeFace.number), width: max(side - line * 3, 0))
+          let low = look.low ?? "", high = look.high ?? ""
+          if look.style == .ring, !(low.isEmpty && high.isEmpty), let points = GaugeFace.ringLabelPoints(low, high, side: Double(side)).map({ CGFloat($0) }) {
+            // An end with no answer keeps its place, so the other one stays under its own end of the arc.
+            HStack(spacing: side * CGFloat(GaugeFace.ringGap(low, high))) {
+              faceLabel(low.isEmpty ? high : low, points: points).opacity(low.isEmpty ? 0 : 1)
+              faceLabel(high.isEmpty ? low : high, points: points).opacity(high.isEmpty ? 0 : 1)
+            }
+            .position(x: side / 2, y: side * CGFloat(GaugeFace.labelCenter))
+          }
+        }
+        .frame(width: side, height: side)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+      })
+  }
+
+  /// The minimum, the value and the maximum on a round face: the value holds the middle, the ends share one size.
+  private func faceRows(low: String, center: WidgetDraw, high: String) -> AnyView {
+    AnyView(
+      GeometryReader { proxy in
+        let side = min(proxy.size.width, proxy.size.height)
+        let points = side * CGFloat(GaugeFace.rowLabels(low, high))
+        ZStack {
+          faceCenter(center, points: side * CGFloat(GaugeFace.rowNumber), width: side * 0.9)
+          faceLabel(low, points: points).offset(y: -side * CGFloat(GaugeFace.rowOffset))
+          faceLabel(high, points: points).offset(y: side * CGFloat(GaugeFace.rowOffset))
+        }
+        .frame(width: side, height: side)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+      })
+  }
+
+  /// A plain value on a round face: the number as large as the face allows, the unit under it.
+  private func faceValue(center: WidgetDraw, unit: String) -> AnyView {
+    AnyView(
+      GeometryReader { proxy in
+        let side = min(proxy.size.width, proxy.size.height)
+        ZStack {
+          faceCenter(center, points: side * CGFloat(GaugeFace.rowNumber), width: side * 0.9)
+            .offset(y: unit.isEmpty ? 0 : -side * CGFloat(GaugeFace.valueRise))
+          faceLabel(unit, points: side * CGFloat(GaugeFace.rowLabels(unit, ""))).offset(y: side * CGFloat(GaugeFace.unitDrop))
+        }
+        .frame(width: side, height: side)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+      })
+  }
+
+  @ViewBuilder private func faceCenter(_ center: WidgetDraw?, points: CGFloat, width: CGFloat) -> some View {
+    if case .text(let value, _, _, let ink, _, _)? = center {
+      Text(value).font(.system(size: points, weight: .semibold).monospacedDigit())
+        .foregroundStyle(color(ink)).lineLimit(1).minimumScaleFactor(0.4)
+        .frame(width: width)
+    } else if let center {
+      node(center).frame(width: width)
+    }
+  }
+
+  private func faceLabel(_ text: String, points: CGFloat) -> some View {
+    Text(text).font(.system(size: points, weight: .medium).monospacedDigit()).foregroundStyle(color(.muted)).fixedSize()
+  }
+
+  /// The track, the filled part and the marker of a ring `side` wide.
+  private func arcs(fraction: Double?, look: DrawGaugeLook, ink: DrawInk, side: CGFloat, line: CGFloat) -> some View {
+    let round = StrokeStyle(lineWidth: line, lineCap: .round)
+    let full = look.style == .full
+    return ZStack {
+      if full {
+        GaugeRing(fraction: 1).stroke(track, style: StrokeStyle(lineWidth: line))
+        if let fraction {
+          let paint = fillStyle(look.scale, fraction: fraction, ink: ink) {
+            AnyShapeStyle(AngularGradient(gradient: $0, center: .center, startAngle: .degrees(-90), endAngle: .degrees(270)))
+          }
+          GaugeRing(fraction: fraction).stroke(paint, style: round).widgetAccentable()
+        }
+      } else {
+        GaugeArc(fraction: 1).stroke(track, style: round)
+        if let fraction {
+          let paint = fillStyle(look.scale, fraction: fraction, ink: ink) {
+            AnyShapeStyle(
+              AngularGradient(gradient: $0, center: .center, startAngle: .degrees(GaugeArc.start), endAngle: .degrees(GaugeArc.start + GaugeArc.sweep)))
+          }
+          GaugeArc(fraction: fraction).stroke(paint, style: round).widgetAccentable()
+        }
+      }
+      if look.marker, let fraction, !full {
+        let end = GaugeArc.end(of: fraction, in: side - line)
+        Circle().fill(color(.foreground)).frame(width: line * 1.1, height: line * 1.1).position(x: end.x, y: end.y)
+      }
+    }
+    .padding(line / 2)
+    .frame(width: side, height: side)
   }
 
   /// A capsule track filled to the fraction; a zones bar paints its bands in their roles and sits a knob on the value.
@@ -561,7 +665,7 @@ struct WidgetDrawView: View {
         let width = proxy.size.width
         ZStack(alignment: .leading) {
           if zones.isEmpty {
-            Capsule().fill(palette.border.swiftUI)
+            Capsule().fill(track)
             if let fraction {
               let paint = fillStyle(scale, fraction: fraction, ink: ink) {
                 AnyShapeStyle(LinearGradient(gradient: $0, startPoint: .leading, endPoint: .trailing))
@@ -569,18 +673,19 @@ struct WidgetDrawView: View {
               // The shading spans the whole track; only the filled part of it shows.
               Capsule().fill(paint).frame(width: width, height: height)
                 .mask(alignment: .leading) { Capsule().frame(width: width * CGFloat(min(max(fraction, 0), 1)), height: height) }
+                .widgetAccentable()
             }
           } else {
             HStack(spacing: 0) {
-              ForEach(Array(zones.enumerated()), id: \.offset) { _, zone in
-                Rectangle().fill(zone.role.color(in: palette).swiftUI).frame(width: width * CGFloat(zone.to - zone.from))
+              ForEach(Array(zones.enumerated()), id: \.offset) { index, zone in
+                Rectangle().fill(oneHue ? .white.opacity(DrawInk.zoneLevel(index, of: zones.count)) : zone.role.color(in: palette).swiftUI).frame(width: width * CGFloat(zone.to - zone.from))
               }
             }
             .frame(width: width, height: height, alignment: .leading)
             .clipShape(Capsule())
           }
           if knob, let fraction {
-            Circle().fill(palette.foreground.swiftUI).overlay(Circle().stroke(palette.surface.swiftUI, lineWidth: 2))
+            Circle().fill(color(.foreground)).overlay(Circle().stroke(oneHue ? Color.black : palette.surface.swiftUI, lineWidth: 2))
               .frame(width: height * 2, height: height * 2)
               .offset(x: width * CGFloat(min(max(fraction, 0), 1)) - height)
           }
@@ -628,7 +733,7 @@ struct WidgetDrawView: View {
           let point = laid[extreme.index]
           Circle().fill(tint).frame(width: 6, height: 6).position(point)
           Text(extreme.text).font(.system(size: WidgetScale.text(.xxs), weight: .medium).monospacedDigit())
-            .foregroundStyle(palette.foregroundMuted.swiftUI).fixedSize()
+            .foregroundStyle(color(.muted)).fixedSize()
             .position(x: min(max(point.x, 12), proxy.size.width - 12), y: point.y > proxy.size.height / 2 ? point.y - 9 : point.y + 9)
         }
       }
@@ -643,7 +748,7 @@ struct WidgetDrawView: View {
     #endif
     let key = CatalogIcons.paths["camera"] != nil ? "camera" : ControlIcon.neutralKey
     return AnyView(
-      CatalogIconView(key: key, side: WidgetScale.icon(.l)).foregroundStyle(palette.foregroundMuted.swiftUI)
+      CatalogIconView(key: key, side: WidgetScale.icon(.l)).foregroundStyle(color(.muted))
         .frame(maxWidth: .infinity, maxHeight: .infinity))
   }
 
@@ -653,15 +758,15 @@ struct WidgetDrawView: View {
       if case .text(let value)? = item[key] { return value }
       return ""
     }
-    var tone = palette.foregroundMuted.swiftUI
+    var tone = color(.muted)
     if case .ink(let ink)? = item["tone"] { tone = color(Self.drawInk(ink)) }
     let icon = CatalogIcons.paths[text("icon")] != nil ? text("icon") : ControlIcon.neutralKey
     return AnyView(
       VStack(alignment: .leading, spacing: 2) {
         CatalogIconView(key: icon, side: WidgetScale.icon(.m)).foregroundStyle(tone)
-        Text(text("name")).font(.system(size: WidgetScale.text(.s), weight: .semibold)).foregroundStyle(palette.foreground.swiftUI)
+        Text(text("name")).font(.system(size: WidgetScale.text(.s), weight: .semibold)).foregroundStyle(color(.foreground))
           .lineLimit(1)
-        Text(text("stateText")).font(.system(size: WidgetScale.text(.xs))).foregroundStyle(palette.foregroundMuted.swiftUI).lineLimit(1)
+        Text(text("stateText")).font(.system(size: WidgetScale.text(.xs))).foregroundStyle(color(.muted)).lineLimit(1)
       }
       .frame(maxWidth: .infinity, alignment: .leading))
   }
@@ -706,7 +811,7 @@ struct WidgetDrawView: View {
         case .stepper(let minus, let value, let plus):
           HStack(spacing: 4) {
             control(minus, side: side, label: label, tone: tone, toneOn: toneOn)
-            Text(value).font(.system(size: label, weight: .semibold).monospacedDigit()).foregroundStyle(palette.foreground.swiftUI)
+            Text(value).font(.system(size: label, weight: .semibold).monospacedDigit()).foregroundStyle(color(.foreground))
               .lineLimit(1).minimumScaleFactor(Self.labelShrink).padding(.horizontal, 4)
             control(plus, side: side, label: label, tone: tone, toneOn: toneOn)
           }
@@ -734,7 +839,7 @@ struct WidgetDrawView: View {
   private static let labelShrink: CGFloat = 0.75
 
   private func control(_ button: DrawControlButton, side: CGFloat, label: CGFloat, tone: DrawInk, toneOn: DrawInk) -> AnyView {
-    let ink = button.selected ? color(toneOn) : palette.foreground.swiftUI
+    let ink = button.selected ? color(toneOn) : color(.foreground)
     let face = HStack(spacing: 3) {
       if let icon = button.icon { CatalogIconView(key: icon, side: side).foregroundStyle(ink) }
       if let text = button.label {
@@ -745,7 +850,7 @@ struct WidgetDrawView: View {
     .padding(.horizontal, 4).padding(.vertical, 6)
     .frame(maxWidth: .infinity)
     // A segment is a soft tint of the tone; the selected one is the tone itself.
-    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(button.selected ? color(tone) : color(tone).opacity(WidgetSoft.fillAlpha)))
+    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(button.selected ? fill(tone, underContent: true) : color(tone).opacity(WidgetSoft.fillAlpha)))
     // A button with no command is drawn dimmed.
     return action(.deviceRun, button.command, AnyView(face.opacity(button.command == nil ? Self.disabledOpacity : 1)))
   }

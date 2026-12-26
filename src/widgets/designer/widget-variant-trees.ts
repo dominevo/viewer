@@ -27,15 +27,30 @@ export interface TreeOptions {
   readonly keys: readonly string[]
   /** The gauge colour scale, or `null` for the single colour. */
   readonly scale: TreeScale | null
+  /** The unit beside the value, and beside the range ends. A round face has no room for the ends' one. */
+  readonly units: TreeUnits
+  /** The person picked an icon. Without one the native side has only its neutral circle, so a value draws none. */
+  readonly icon: boolean
+  /** The title of a grid or a list; empty for none. */
+  readonly title: string
 }
 
-type Size = 'xxs' | 'xs' | 's' | 'm' | 'l' | 'xl' | 'xxl'
+export interface TreeUnits {
+  readonly value: boolean
+  readonly range: boolean
+}
+
+type Size = 'xxs' | 'xs' | 's' | 'm' | 'l' | 'xl' | 'xxl' | 'display'
 type Props = Readonly<Record<string, unknown>>
 
 const text = (bind: string, size: Size, extra: Props = {}): TreeNode => ({ kind: 'text', bind, size, ...extra })
 const icon = (size: Size, extra: Props = {}): TreeNode => ({ kind: 'icon', bind: 'design.icon', size, ...extra })
-const value = (bind: string, size: Size): TreeNode => ({ kind: 'value', bind, size, weight: 'semibold' })
+/** A value with its unit, or its number alone (`<key>.number`, a state's word for a value that is one). */
+const value = (key: string, size: Size, units: TreeUnits): TreeNode =>
+  units.value ? { kind: 'value', bind: key, size, weight: 'semibold' } : text(`${key}.number`, size, { weight: 'semibold', shrink: true })
 const name = (size: Size = 's'): TreeNode => text('design.name', size, { ink: 'muted' })
+/** The title of a grid or a list. It is the only text a designer tree writes out first in its column (`titleOfTrees`). */
+const heading = (title: string): TreeNode => ({ kind: 'text', text: title, size: 's', weight: 'semibold' })
 const column = (children: readonly TreeNode[], extra: Props = {}): TreeNode => ({ kind: 'column', children, ...extra })
 const row = (children: readonly TreeNode[], extra: Props = {}): TreeNode => ({ kind: 'row', children, ...extra })
 const SPACER: TreeNode = { kind: 'spacer' }
@@ -43,7 +58,14 @@ const card: Props = { pad: 'm', space: 'xs' }
 
 const trendIcon: TreeNode = { kind: 'icon', bind: 'main.trendIcon', size: 's', inkBind: 'main.trendInk', showIf: 'main.hasTrend' }
 const trendText: TreeNode = { kind: 'text', bind: 'main.trend', size: 'xs', inkBind: 'main.trendInk', showIf: 'main.hasTrend' }
-const ends: TreeNode = row([text('main.min', 'xs', { ink: 'muted' }), SPACER, text('main.max', 'xs', { ink: 'muted' })])
+
+type End = 'min' | 'max'
+
+const endText = (end: End, size: Size, units: TreeUnits): TreeNode => text(units.range ? `main.${end}Text` : `main.${end}`, size, { ink: 'muted' })
+/** The two ends under a bar, each at its own end of it. */
+const ends = (units: TreeUnits): TreeNode => row([endText('min', 'xs', units), SPACER, endText('max', 'xs', units)])
+/** "5 – 20": the ends of a ring, whose arc has no room for a unit. Dropped when an end has no answer. */
+const range = (units: TreeUnits): TreeNode => row([text(units.range ? 'main.rangeText' : 'main.range', 'xs', { ink: 'muted' })], { showIf: 'main.hasRange' })
 
 function gaugeNode(style: 'ring' | 'full' | 'bar' | 'zones', size: Size, options: TreeOptions, center?: TreeNode): TreeNode {
   const arc = style === 'ring'
@@ -61,66 +83,104 @@ function gaugeNode(style: 'ring' | 'full' | 'bar' | 'zones', size: Size, options
 }
 
 const centred = (size: Size, extra: Props = {}): TreeNode => text('main.number', size, extra)
+const UNIT: TreeNode = text('main.unit', 'xs', { ink: 'muted' })
 /** A tree a builder always defines, for the type checker that cannot see it. */
 const orSpacer = (node: TreeNode | undefined): TreeNode => node ?? SPACER
 
 // ---------------------------------------------------------------- value
 
-function valueNumber(): Trees {
+/** A value on the Home Screen: the picked icon over it or beside it, or the name alone at the top. */
+function valueCards(picked: boolean, small: readonly TreeNode[], medium: readonly TreeNode[]): Trees {
   return {
-    small: column([icon('l', { ink: 'accent' }), SPACER, name(), value('main', 'xxl')], card),
-    medium: row([icon('xl', { ink: 'accent' }), column([name(), value('main', 'xxl')])], { pad: 'm', space: 'm', align: 'center' }),
-    accessoryCircular: column([centred('l', { weight: 'semibold', shrink: true })], { align: 'center' }),
-    accessoryRectangular: column([name(), value('main', 'l')]),
-    accessoryInline: value('main', 's'),
+    small: column(picked ? [icon('l', { ink: 'accent' }), SPACER, name(), ...small] : [name(), SPACER, ...small], { space: 'xs', grow: true }),
+    medium: row([...(picked ? [icon('xxl', { ink: 'accent' })] : []), column([name(), ...(picked ? [] : [SPACER]), ...medium], { grow: true })], { space: 'l', align: 'center' }),
   }
 }
 
-function valueTrend(): Trees {
+function valueNumber({ units, icon: picked }: TreeOptions): Trees {
+  const round = centred('l', { weight: 'semibold', shrink: true })
+  return {
+    ...valueCards(picked, [value('main', 'xxl', units)], [value('main', 'display', units)]),
+    accessoryCircular: column(units.value ? [round, UNIT] : [round], { align: 'center' }),
+    accessoryRectangular: column([name(), value('main', 'l', units)]),
+    accessoryInline: value('main', 's', units),
+  }
+}
+
+function valueTrend(options: TreeOptions): Trees {
+  const { units } = options
   const change = row([trendIcon, trendText], { space: 'xs', align: 'center' })
   return {
-    ...valueNumber(),
-    small: column([icon('l', { ink: 'accent' }), SPACER, name(), value('main', 'xl'), change], card),
-    medium: row([icon('xl', { ink: 'accent' }), column([name(), value('main', 'xl'), change])], { pad: 'm', space: 'm', align: 'center' }),
-    accessoryRectangular: column([name(), row([value('main', 'm'), trendIcon], { space: 'xs', align: 'center' })]),
+    ...valueNumber(options),
+    ...valueCards(options.icon, [value('main', 'xl', units), change], [value('main', 'xxl', units), change]),
+    accessoryRectangular: column([name(), row([value('main', 'm', units), trendIcon], { space: 'xs', align: 'center' })]),
   }
 }
 
 // ---------------------------------------------------------------- gauge
 
+// The Home Screen already insets a design (`HOME_MARGIN`): a gauge adds no inset of its own, so it has the whole height.
+
 function ringTrees(style: 'ring' | 'full', options: TreeOptions): Trees {
-  const ring = (size: Size, center: Size, extra: Props = {}): TreeNode => gaugeNode(style, size, options, centred(center, extra))
+  const { units } = options
+  const ring = (size: Size, center: TreeNode): TreeNode => gaugeNode(style, size, options, center)
+  const big = centred('l', { weight: 'semibold', shrink: true })
+  const large = centred('xxl', { weight: 'semibold', shrink: true })
+  const beside = column([name(), value('main', 'm', units), range(units)])
+  // On the Home Screen the ring asks for more than there is: it takes the height the other rows leave it.
   return {
-    small: column([ring('xl', 'l', { weight: 'semibold' }), name()], { ...card, align: 'center' }),
-    medium: row([ring('xl', 'l', { weight: 'semibold' }), column([name(), text('main.text', 'm', { weight: 'semibold' })])], { pad: 'm', space: 'm', align: 'center' }),
-    accessoryCircular: ring('l', 's'),
-    accessoryRectangular: row([ring('l', 's'), column([name(), text('main.text', 'm', { weight: 'semibold' })])], { space: 's', align: 'center' }),
-    accessoryInline: value('main', 's'),
+    small: column([ring('display', units.value ? column([big, UNIT], { align: 'center' }) : big), name(), range(units)], { space: 'xs', align: 'center' }),
+    medium: row([ring('display', large), column([name(), value('main', 'xxl', units), range(units)], { space: 'xs' })], { space: 'm', align: 'center' }),
+    accessoryCircular: ring('l', centred('s')),
+    accessoryRectangular: row([ring('l', centred('s', { shrink: true })), beside], { space: 's', align: 'center' }),
+    accessoryInline: value('main', 's', units),
   }
 }
 
 function barTrees(style: 'bar' | 'zones', options: TreeOptions): Trees {
+  const { units } = options
   const strip = (size: Size): TreeNode => gaugeNode(style, size, options)
   const round = ringTrees('ring', options)
   return {
-    small: column([name(), value('main', 'xl'), strip('m'), ends], { ...card, space: 's' }),
-    medium: column([name(), value('main', 'xl'), strip('m'), ends], { pad: 'm', space: 's' }),
+    small: column([name(), SPACER, value('main', 'xxl', units), strip('m'), ends(units)], { space: 's' }),
+    medium: column([name(), SPACER, value('main', 'display', units), strip('m'), ends(units)], { space: 's' }),
     accessoryCircular: orSpacer(round.accessoryCircular),
-    accessoryRectangular: column([name(), text('main.text', 'm', { weight: 'semibold' }), strip('s')]),
-    accessoryInline: value('main', 's'),
+    // The ends sit beside the bar: a face has no height for a line of their own.
+    accessoryRectangular: column([name(), value('main', 'm', units), row([endText('min', 'xs', units), strip('s'), endText('max', 'xs', units)], { space: 'xs', align: 'center' })]),
+    accessoryInline: value('main', 's', units),
+  }
+}
+
+/** Three rows: the minimum, the value, the maximum. The value is the large one, so it reads as the current one. */
+function stackTrees({ units, icon: picked }: TreeOptions): Trees {
+  const arrow: Readonly<Record<End, string>> = { min: 'arrow-down-to-line', max: 'arrow-up-to-line' }
+  const shown: Readonly<Record<End, string>> = { min: 'main.hasMin', max: 'main.hasMax' }
+  const end = (side: End, size: Size): TreeNode =>
+    row([{ kind: 'icon', key: arrow[side], size: 'xs', ink: 'muted' }, endText(side, size, units)], { space: 'xs', align: 'center', showIf: shown[side] })
+  const rows = (small: Size, big: Size): readonly TreeNode[] => [end('min', small), value('main', big, units), end('max', small)]
+  return {
+    small: column([name(), SPACER, ...rows('m', 'xxl')], { space: 'xs', grow: true }),
+    medium: row([...(picked ? [icon('xxl', { ink: 'accent' })] : []), column([name(), SPACER, ...rows('m', 'display')], { grow: true })], { space: 'l', align: 'center' }),
+    accessoryCircular: column(
+      [text('main.min', 'xxs', { ink: 'muted' }), centred('m', { weight: 'semibold', shrink: true }), text('main.max', 'xxs', { ink: 'muted' })],
+      { align: 'center' },
+    ),
+    accessoryRectangular: column([...rows('xs', 'xl')]),
+    accessoryInline: value('main', 's', units),
   }
 }
 
 // ---------------------------------------------------------------- line
 
-function sparkTrees(style: 'line' | 'area' | 'extremes' | 'bars'): Trees {
+function sparkTrees(style: 'line' | 'area' | 'extremes' | 'bars', options: TreeOptions): Trees {
+  const { units } = options
   const chart = (size: Size): TreeNode => ({ kind: 'sparkline', bind: 'main', ink: 'accent', size, ...(style === 'line' ? {} : { style }) })
   return {
-    small: column([name(), value('main', 'xl'), SPACER, chart('l')], card),
-    medium: column([row([name(), SPACER, value('main', 'l')], { align: 'center' }), chart('xl')], { pad: 'm', space: 's' }),
-    accessoryCircular: orSpacer(valueNumber().accessoryCircular),
-    accessoryRectangular: column([row([name(), SPACER, value('main', 's')], { align: 'center' }), chart('s')]),
-    accessoryInline: value('main', 's'),
+    small: column([name(), value('main', 'xl', units), SPACER, chart('l')], card),
+    medium: column([row([name(), SPACER, value('main', 'l', units)], { align: 'center' }), chart('xl')], { pad: 'm', space: 's' }),
+    accessoryCircular: orSpacer(valueNumber(options).accessoryCircular),
+    accessoryRectangular: column([row([name(), SPACER, value('main', 's', units)], { align: 'center' }), chart('s')]),
+    accessoryInline: value('main', 's', units),
   }
 }
 
@@ -146,26 +206,39 @@ function cameraPicture(): Trees {
 
 // ---------------------------------------------------------------- list
 
-const labelled = (key: string, size: Size): TreeNode => row([text(`${key}.label`, size, { ink: 'muted' }), SPACER, value(key, size)], { space: 's' })
+/** More rows than this leave no room for a title on the small format. */
+const SMALL_TITLED_ROWS = 2
 
-function listRows(keys: readonly string[]): Trees {
+/** A Home Screen list under its title starts at the widget's own inset, so the title has the whole width. */
+const titledCard: Props = { space: 'xs', grow: true }
+
+function listRows({ keys, units, title }: TreeOptions): Trees {
   const first = (count: number): readonly string[] => keys.slice(0, count)
+  const labelled = (key: string, size: Size): TreeNode => row([text(`${key}.label`, size, { ink: 'muted' }), SPACER, value(key, size, units)], { space: 's' })
+  const stacked = first(3).flatMap((key) => [text(`${key}.label`, 's', { ink: 'muted' }), value(key, 'm', units)])
+  const lines = first(4).map((key) => labelled(key, 'm'))
   return {
-    small: column(first(3).flatMap((key) => [text(`${key}.label`, 's', { ink: 'muted' }), value(key, 'm')]), card),
-    medium: column([name(), ...first(4).map((key) => labelled(key, 'm'))], { pad: 'm', space: 's' }),
-    accessoryRectangular: column(first(2).map((key) => labelled(key, 's'))),
-    accessoryInline: row(first(2).flatMap((key, index) => (index === 0 ? [value(key, 's')] : [{ kind: 'text', text: '·', size: 's' }, value(key, 's')])), { space: 'xs' }),
+    small: title === '' || keys.length > SMALL_TITLED_ROWS ? column(stacked, card) : column([heading(title), ...stacked], titledCard),
+    medium: title === '' ? column([name(), ...lines], { pad: 'm', space: 's' }) : column([heading(title), ...lines], { ...titledCard, space: 's' }),
+    accessoryRectangular: column([...(title === '' ? [] : [heading(title)]), ...first(2).map((key) => labelled(key, 's'))]),
+    accessoryInline: row(first(2).flatMap((key, index) => (index === 0 ? [value(key, 's', units)] : [{ kind: 'text', text: '·', size: 's' }, value(key, 's', units)])), { space: 'xs' }),
   }
 }
 
-function listGrid(keys: readonly string[]): Trees {
-  const cell = (key: string, size: Size): TreeNode => column([text(`${key}.label`, 'xs', { ink: 'muted' }), value(key, size)])
-  const grid = (size: Size, extra: Props): TreeNode => ({ kind: 'grid', cols: 2, space: 's', children: keys.slice(0, 4).map((key) => cell(key, size)), ...extra })
+function listGrid(options: TreeOptions): Trees {
+  const { keys, units, title } = options
+  const titled = title !== ''
+  // Under a title every cell starts at the left of its column, like the title itself.
+  const cell = (key: string, size: Size): TreeNode => column([text(`${key}.label`, 'xs', { ink: 'muted' }), value(key, size, units)], titled ? { grow: true } : {})
+  const bare = (key: string): TreeNode => (titled ? column([value(key, 's', units)], { grow: true }) : value(key, 's', units))
+  const grid = (space: 'xs' | 's', of: (key: string) => TreeNode, extra: Props = {}): TreeNode => ({ kind: 'grid', cols: 2, space, children: keys.slice(0, 4).map(of), ...extra })
+  const home = (size: Size): TreeNode =>
+    titled ? column([heading(title), grid('s', (key) => cell(key, size))], { ...titledCard, space: 's' }) : grid('s', (key) => cell(key, size), { pad: 'm' })
   return {
-    small: grid('m', { pad: 'm' }),
-    medium: grid('l', { pad: 'm' }),
-    accessoryRectangular: { kind: 'grid', cols: 2, space: 'xs', children: keys.slice(0, 4).map((key) => value(key, 's')) },
-    accessoryInline: orSpacer(listRows(keys).accessoryInline),
+    small: home('m'),
+    medium: home('l'),
+    accessoryRectangular: titled ? column([heading(title), grid('xs', bare)]) : grid('xs', bare),
+    accessoryInline: orSpacer(listRows(options).accessoryInline),
   }
 }
 
@@ -178,18 +251,19 @@ function listFirstOnly(keys: readonly string[]): TreeNode {
 function baseTrees(type: WidgetType, variant: WidgetVariant, options: TreeOptions): Trees {
   switch (type) {
     case 'value':
-      return variant === 'trend' ? valueTrend() : valueNumber()
+      return variant === 'trend' ? valueTrend(options) : valueNumber(options)
     case 'gauge':
       if (variant === 'bar' || variant === 'zones') return barTrees(variant, options)
+      if (variant === 'stack') return stackTrees(options)
       return ringTrees(variant === 'full' ? 'full' : 'ring', options)
     case 'line':
-      return sparkTrees(variant === 'area' || variant === 'extremes' || variant === 'bars' ? variant : 'line')
+      return sparkTrees(variant === 'area' || variant === 'extremes' || variant === 'bars' ? variant : 'line', options)
     case 'control':
       return controlState()
     case 'camera':
       return cameraPicture()
     case 'list':
-      return variant === 'grid' ? listGrid(options.keys) : listRows(options.keys)
+      return variant === 'grid' ? listGrid(options) : listRows(options)
   }
 }
 
@@ -240,6 +314,27 @@ export function firstOfKind(node: unknown, kind: string): Readonly<Record<string
     if (found !== null) return found
   }
   return null
+}
+
+/** Which units a stored design's trees show: a tree with no value at all (a camera) reads as the default. */
+export function unitsOfTrees(trees: unknown): TreeUnits {
+  const value = kindsOf(trees).has('value') || ['.text', '.unit'].some((bind) => hasBindEnding(trees, bind))
+  return { value: value || !hasBindEnding(trees, '.number'), range: hasBindEnding(trees, '.minText') || hasBindEnding(trees, '.rangeText') }
+}
+
+/** The title a stored grid or list was written with: the written-out text that opens the column of any of its formats. */
+export function titleOfTrees(trees: unknown): string {
+  if (typeof trees !== 'object' || trees === null) return ''
+  for (const tree of Object.values(trees)) {
+    if (!isTree(tree) || tree.kind !== 'column' || !Array.isArray(tree.children)) continue
+    const first: unknown = tree.children[0]
+    if (isTree(first) && first.kind === 'text' && typeof first.text === 'string') return first.text
+  }
+  return ''
+}
+
+function isTree(node: unknown): node is TreeNode {
+  return typeof node === 'object' && node !== null && 'kind' in node && typeof node.kind === 'string'
 }
 
 /** Whether a bind anywhere in a tree ends with `suffix` (a list row's `.label`, a value's `.trend`). */

@@ -74,6 +74,26 @@ final class ProbeLink: NSObject, WCSessionDelegate, ObservableObject {
     return true
   }
 
+  private static let designsSentKey = "watch.designs.sentAt"
+
+  /// The configured complications redraw, and the face editor asks again which designs it can offer: without that a new
+  /// design stays out of the list until the system asks by itself.
+  private func adoptDesigns(_ list: WidgetDesignList, body: [String: Any]) {
+    let last = UserDefaults.standard.object(forKey: Self.designsSentKey) as? Double
+    guard WatchDesignSync.isNewer(body, than: last) else {
+      log.info("designs: already here, count \(list.designs.count, privacy: .public)")
+      return
+    }
+    guard WidgetDesignStore.appGroup()?.save(list) == true else {
+      log.error("designs: could not be stored, count \(list.designs.count, privacy: .public)")
+      return
+    }
+    if let sent = WatchDesignSync.sentAt(body) { UserDefaults.standard.set(sent, forKey: Self.designsSentKey) }
+    log.info("designs: stored, count \(list.designs.count, privacy: .public)")
+    WidgetCenter.shared.reloadTimelines(ofKind: WatchDesignList.widgetKind)
+    WidgetCenter.shared.invalidateConfigurationRecommendations()
+  }
+
   private func adopt(_ body: [String: Any]) {
     if let grant = WatchPairingGrant(body) {
       // A grant is single use: a duplicate delivery (message and queued transfer) must not redeem twice.
@@ -103,7 +123,7 @@ final class ProbeLink: NSObject, WCSessionDelegate, ObservableObject {
     }
     if let list = WatchDesignSync.decode(body) {
       // The designs the design complication draws (planning#1410): stored where its provider reads them, then redrawn.
-      if WidgetDesignStore.appGroup()?.save(list) == true { WidgetCenter.shared.reloadTimelines(ofKind: WatchDesignList.widgetKind) }
+      adoptDesigns(list, body: body)
       return
     }
     if let favourites = WatchFavourites.decode(body) {

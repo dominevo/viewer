@@ -121,17 +121,11 @@ export interface WidgetSpec extends ExtensionSpec {
   parentSuffix: string | null
   /** Target name of the parent, set when it is not the iOS app. */
   parentName?: string
-  /** The widget's own asset catalog (the watch widget's launcher mark). */
-  assetCatalog?: string
   /** True when the widget reads the watch app's keychain group (the watch widget, read only). */
   keychain?: boolean
 }
 export function widgetSpecs(options: PushKitOptions): WidgetSpec[]
 export function widgetEntitlements(options: PushKitOptions, spec?: { keychain?: boolean }): Entitlements
-export function widgetAssetContents(fileName: string): {
-  catalog: Record<string, unknown>
-  mark: { images: { filename: string; idiom: string }[]; info: Record<string, unknown> }
-}
 export function widgetLocalizedStrings(catalogs: Record<string, unknown>): Record<string, Record<string, string>>
 export function designWidgetLocalizedStrings(catalogs: Record<string, unknown>): Record<string, Record<string, string>>
 export function calendarWidgetLocalizedStrings(catalogs: Record<string, unknown>): Record<string, Record<string, string>>

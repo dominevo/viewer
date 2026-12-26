@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { WidgetDesignSchema } from '@dominevo/types/client'
-import { variantsFor, WIDGET_PLACES, WIDGET_TYPES, type WidgetFamily, type WidgetPlace, type WidgetType } from '../create-flow.js'
+import { WIDGET_PLACES, WIDGET_TYPES, type WidgetFamily, type WidgetPlace, type WidgetType, type WidgetVariant } from '../create-flow.js'
 import { kindsOf, variantTrees } from '../widget-variant-trees.js'
 
 import {
@@ -48,11 +48,8 @@ describe('designFromDraft', () => {
     expect(Object.keys(design.sizes)).toHaveLength(design.families.length)
   })
 
-  it('carries every format of the place: the format the preview shows does not change the design', () => {
-    const a = designFromDraft({ ...bound(newDraft('w1', 'lock')), format: 'accessoryCircular' })
-    const b = designFromDraft({ ...bound(newDraft('w1', 'lock')), format: 'accessoryInline' })
-    expect(a).toEqual(b)
-    expect(a.families).toEqual(['accessoryCircular', 'accessoryRectangular', 'accessoryInline'])
+  it('carries every format of the place', () => {
+    expect(designFromDraft(bound(newDraft('w1', 'lock'))).families).toEqual(['accessoryCircular', 'accessoryRectangular', 'accessoryInline'])
     expect(designFromDraft({ ...bound(newDraft('w1', 'watch')) }).families).toContain('accessoryCorner')
   })
 
@@ -103,10 +100,11 @@ describe('designFromDraft', () => {
   })
 })
 
-describe('the variant trees match the fixtures Swift decodes', () => {
+// The designer's other trees are compared, and decoded in Swift, through `widget-native-fixtures.spec.ts`.
+describe('the variant trees match the hub presets Swift decodes', () => {
   const IOS = join(__dirname, '../../../../modules/push-kit/ios/Tests/Fixtures/presets')
   const fixture = (name: string): { sizes: Record<string, unknown> } => JSON.parse(readFileSync(join(IOS, `${name}.json`), 'utf8'))
-  const options = { keys: ['main'], scale: null } as const
+  const options = { keys: ['main'], scale: null, units: { value: true, range: false }, icon: false, title: '' } as const
   /** The presets predate the arc marker; the designer writes it on every arc, so the fixture gains it. */
   const withMarker = (node: unknown): unknown => {
     if (Array.isArray(node)) return node.map(withMarker)
@@ -118,14 +116,33 @@ describe('the variant trees match the fixtures Swift decodes', () => {
   it.each([
     ['device-state', 'control', 'state', 'home', 'small'],
     ['device-state', 'control', 'state', 'lock', 'accessoryRectangular'],
-    ['value', 'value', 'number', 'home', 'small'],
-    ['value', 'value', 'number', 'lock', 'accessoryCircular'],
-    ['gauge', 'gauge', 'arc', 'home', 'small'],
     ['gauge', 'gauge', 'arc', 'lock', 'accessoryCircular'],
     ['camera-snapshot', 'camera', 'picture', 'home', 'small'],
   ] as const)('%s / %s / %s / %s', (name, type, variant, place, family: WidgetFamily) => {
     const trees = variantTrees(place satisfies WidgetPlace, type satisfies WidgetType, variant, options)
     expect(trees[family]).toEqual(withMarker(fixture(name).sizes[family]))
+  })
+})
+
+describe('the units of a design', () => {
+  const shapes = [['value', 'number'], ['value', 'trend'], ['gauge', 'arc'], ['gauge', 'full'], ['gauge', 'bar'], ['gauge', 'stack'], ['line', 'area'], ['list', 'rows'], ['list', 'grid']] as const
+  const draftOf = (place: WidgetPlace, type: WidgetType, variant: WidgetVariant): WidgetDraft => ({
+    ...withVariant(bound(newDraft('w1', place, type)), variant),
+    rangeMin: { kind: 'fixed', text: '0' },
+    rangeMax: { kind: 'fixed', text: '40' },
+  })
+
+  it.each(WIDGET_PLACES.flatMap((place) => shapes.map(([type, variant]) => [place, type, variant] as const)))('%s %s %s: both flags survive a save, and no unit is written when off', (place, type, variant) => {
+    for (const showUnit of [true, false]) {
+      for (const showRangeUnit of type === 'gauge' ? [true, false] : [false]) {
+        const draft = { ...draftOf(place, type, variant), showUnit, showRangeUnit }
+        const design = designFromDraft(draft)
+        expect(draftFromRaw(design)).toMatchObject({ type, variant, showUnit, showRangeUnit })
+        const written = JSON.stringify(design.sizes)
+        if (!showUnit) expect(written).not.toMatch(/"kind":"value"|\.text"|\.unit"/)
+        expect(/\.minText"|\.rangeText"/.test(written)).toBe(showRangeUnit)
+      }
+    }
   })
 })
 
@@ -137,6 +154,7 @@ describe('draftFromRaw', () => {
     ['gauge', 'bar'],
     ['gauge', 'full'],
     ['gauge', 'zones'],
+    ['gauge', 'stack'],
     ['line', 'line'],
     ['line', 'area'],
     ['line', 'extremes'],
@@ -161,7 +179,7 @@ describe('draftFromRaw', () => {
         rangeMin: { kind: 'fixed', text: '0' },
         rangeMax: { kind: 'device', binding: { key: 'max', deviceId: 9, cap: 'sensor', path: 'cap' } },
         zones: variant === 'zones' ? [{ kind: 'fixed', text: '30' }, { kind: 'fixed', text: '70' }] : [],
-        scale: variant === 'zones' ? { mode: 'single' } : { mode: 'value', from: 'success', mid: null, to: 'danger' },
+        scale: variant === 'zones' || variant === 'stack' ? { mode: 'single' } : { mode: 'value', from: 'success', mid: null, to: 'danger' },
       }
     return { ...base, bindings: rows, trendWindow: variant === 'trend' || type === 'line' ? '1h' : base.trendWindow, color: 'live' }
   }
@@ -222,16 +240,9 @@ describe('changing the draft', () => {
     expect(value.tap).toBe('open-device')
   })
 
-  it('a new place keeps the format when the place has it and falls back when not', () => {
-    const rect = { ...newDraft('w1', 'lock'), format: 'accessoryRectangular' as const }
-    expect(withPlace(rect, 'watch').format).toBe('accessoryRectangular')
-    expect(withPlace(rect, 'home').format).toBe('small')
-  })
-
-  it('the preview format is not an edit', () => {
-    const draft = newDraft('w1', 'watch')
-    expect(sameDraft(draft, { ...draft, format: 'accessoryCorner' })).toBe(true)
-    expect(sameDraft(draft, { ...draft, name: 'x' })).toBe(false)
+  it('a new place keeps the type and the values', () => {
+    const draft = bound(newDraft('w1', 'lock', 'gauge'))
+    expect(withPlace(draft, 'watch')).toEqual({ ...draft, place: 'watch' })
   })
 })
 

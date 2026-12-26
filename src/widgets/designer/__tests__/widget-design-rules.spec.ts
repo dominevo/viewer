@@ -12,12 +12,10 @@ import { FAMILIES_OF_PLACE, typesFor, WIDGET_TYPES, type WidgetFamily, type Widg
 import { PALETTE_ROLES } from '../../../theme/palette-roles.js'
 import {
   MULTI_MAX_ROWS,
-  MULTI_ROW_LIMIT,
   OPENS_DEVICE_TYPES,
   OPENS_FAMILIES_BY_ROLE,
   OPENS_FAMILY_BY_DEVICE_TYPE,
   WIDGET_COLOR_CHOICES,
-  WIDGET_UNITS,
   tapsFor,
 } from '../widget-design-rules.js'
 import { variantTrees } from '../widget-variant-trees.js'
@@ -25,21 +23,15 @@ import { variantTrees } from '../widget-variant-trees.js'
 const IOS = join(__dirname, '../../../../modules/push-kit/ios')
 const read = (path: string): string => readFileSync(join(IOS, path), 'utf8')
 const design = read('Core/WidgetDesign.swift')
-const formatting = read('Core/WidgetFormatting.swift')
 const palette = read('Core/PaletteCategory.swift')
 
 /** How many values (`value` nodes) the rows tree of a list draws in a family of a place. */
 function drawnRows(place: WidgetPlace, family: WidgetFamily): number {
-  const tree = variantTrees(place, 'list', 'rows', { keys: ['a', 'b', 'c', 'd'], scale: null })[family]
+  const tree = variantTrees(place, 'list', 'rows', { keys: ['a', 'b', 'c', 'd'], scale: null, units: { value: true, range: false }, icon: false, title: '' })[family]
   return (JSON.stringify(tree).match(/"kind":"value"/g) ?? []).length
 }
 
-describe('MULTI_ROW_LIMIT (the rows trees of a list widget)', () => {
-  it('has the trees’ capacity for the families that draw every row', () => {
-    expect(drawnRows('home', 'small')).toBe(MULTI_ROW_LIMIT.small)
-    expect(drawnRows('home', 'medium')).toBe(MULTI_ROW_LIMIT.medium)
-  })
-
+describe('the rows tree of a list widget', () => {
   it('binds as many values as the widest tree draws', () => {
     expect(MULTI_MAX_ROWS).toBe(drawnRows('home', 'medium'))
   })
@@ -64,12 +56,6 @@ describe('tapsFor', () => {
   it('keeps a camera picture to the camera or the app', () => {
     expect(tapsFor('camera')).toEqual(['open-camera-live', 'open-app'])
     expect(tapsFor('value')).toContain('primary-action')
-  })
-})
-
-describe('WIDGET_UNITS (WidgetUnits.scales)', () => {
-  it('lists only units the renderer converts', () => {
-    for (const unit of WIDGET_UNITS) expect(formatting.includes(`"${unit}":`), unit).toBe(true)
   })
 })
 
@@ -120,7 +106,7 @@ describe('palette roles', () => {
 describe('the gauge arc (GaugeArc.sweep)', () => {
   it('sweeps the same angle in the preview as the Swift host draws', () => {
     const swift = /static let sweep: Double = (\d+)/.exec(read('WidgetViews/WidgetDesignView.swift'))?.[1]
-    const preview = /const ARC_SWEEP = (\d+)/.exec(readFileSync(join(__dirname, '../WidgetFamilyPreview.tsx'), 'utf8'))?.[1]
+    const preview = /const ARC_SWEEP = (\d+)/.exec(readFileSync(join(__dirname, '../preview-shapes.tsx'), 'utf8'))?.[1]
     expect(swift).toBeDefined()
     expect(preview).toBe(swift)
   })

@@ -1,0 +1,231 @@
+{
+  "version": 2,
+  "id": "w1",
+  "name": "Garden",
+  "place": "home",
+  "families": [
+    "small",
+    "medium"
+  ],
+  "sources": [
+    {
+      "key": "a",
+      "kind": "device",
+      "deviceId": 7,
+      "cap": "weather-station",
+      "path": "temperature",
+      "label": "Garden"
+    },
+    {
+      "key": "b",
+      "kind": "device",
+      "deviceId": 9,
+      "cap": "numeric-sensor",
+      "path": "value",
+      "label": "Balcony"
+    },
+    {
+      "key": "c",
+      "kind": "device",
+      "deviceId": 7,
+      "cap": "weather-station",
+      "path": "humidity",
+      "label": "Humidity"
+    },
+    {
+      "key": "d",
+      "kind": "device",
+      "deviceId": 7,
+      "cap": "weather-station",
+      "path": "pressure",
+      "label": "Pressure"
+    }
+  ],
+  "sizes": {
+    "small": {
+      "kind": "column",
+      "children": [
+        {
+          "kind": "text",
+          "text": "Garden and balcony",
+          "size": "s",
+          "weight": "semibold"
+        },
+        {
+          "kind": "grid",
+          "cols": 2,
+          "space": "s",
+          "children": [
+            {
+              "kind": "column",
+              "children": [
+                {
+                  "kind": "text",
+                  "bind": "a.label",
+                  "size": "xs",
+                  "ink": "muted"
+                },
+                {
+                  "kind": "value",
+                  "bind": "a",
+                  "size": "m",
+                  "weight": "semibold"
+                }
+              ],
+              "grow": true
+            },
+            {
+              "kind": "column",
+              "children": [
+                {
+                  "kind": "text",
+                  "bind": "b.label",
+                  "size": "xs",
+                  "ink": "muted"
+                },
+                {
+                  "kind": "value",
+                  "bind": "b",
+                  "size": "m",
+                  "weight": "semibold"
+                }
+              ],
+              "grow": true
+            },
+            {
+              "kind": "column",
+              "children": [
+                {
+                  "kind": "text",
+                  "bind": "c.label",
+                  "size": "xs",
+                  "ink": "muted"
+                },
+                {
+                  "kind": "value",
+                  "bind": "c",
+                  "size": "m",
+                  "weight": "semibold"
+                }
+              ],
+              "grow": true
+            },
+            {
+              "kind": "column",
+              "children": [
+                {
+                  "kind": "text",
+                  "bind": "d.label",
+                  "size": "xs",
+                  "ink": "muted"
+                },
+                {
+                  "kind": "value",
+                  "bind": "d",
+                  "size": "m",
+                  "weight": "semibold"
+                }
+              ],
+              "grow": true
+            }
+          ]
+        }
+      ],
+      "space": "s",
+      "grow": true
+    },
+    "medium": {
+      "kind": "column",
+      "children": [
+        {
+          "kind": "text",
+          "text": "Garden and balcony",
+          "size": "s",
+          "weight": "semibold"
+        },
+        {
+          "kind": "grid",
+          "cols": 2,
+          "space": "s",
+          "children": [
+            {
+              "kind": "column",
+              "children": [
+                {
+                  "kind": "text",
+                  "bind": "a.label",
+                  "size": "xs",
+                  "ink": "muted"
+                },
+                {
+                  "kind": "value",
+                  "bind": "a",
+                  "size": "l",
+                  "weight": "semibold"
+                }
+              ],
+              "grow": true
+            },
+            {
+              "kind": "column",
+              "children": [
+                {
+                  "kind": "text",
+                  "bind": "b.label",
+                  "size": "xs",
+                  "ink": "muted"
+                },
+                {
+                  "kind": "value",
+                  "bind": "b",
+                  "size": "l",
+                  "weight": "semibold"
+                }
+              ],
+              "grow": true
+            },
+            {
+              "kind": "column",
+              "children": [
+                {
+                  "kind": "text",
+                  "bind": "c.label",
+                  "size": "xs",
+                  "ink": "muted"
+                },
+                {
+                  "kind": "value",
+                  "bind": "c",
+                  "size": "l",
+                  "weight": "semibold"
+                }
+              ],
+              "grow": true
+            },
+            {
+              "kind": "column",
+              "children": [
+                {
+                  "kind": "text",
+                  "bind": "d.label",
+                  "size": "xs",
+                  "ink": "muted"
+                },
+                {
+                  "kind": "value",
+                  "bind": "d",
+                  "size": "l",
+                  "weight": "semibold"
+                }
+              ],
+              "grow": true
+            }
+          ]
+        }
+      ],
+      "space": "s",
+      "grow": true
+    }
+  },
+  "tap": "open-device"
+}

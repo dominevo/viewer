@@ -1,0 +1,150 @@
+{
+  "version": 2,
+  "id": "w1",
+  "name": "Temperature",
+  "place": "home",
+  "families": [
+    "small",
+    "medium"
+  ],
+  "sources": [
+    {
+      "key": "main",
+      "kind": "device",
+      "deviceId": 7,
+      "cap": "weather-station",
+      "path": "temperature",
+      "range": {
+        "min": {
+          "kind": "source",
+          "key": "min"
+        },
+        "max": {
+          "kind": "source",
+          "key": "max"
+        }
+      }
+    },
+    {
+      "key": "min",
+      "kind": "device",
+      "deviceId": 7,
+      "cap": "weather-station",
+      "path": "temperatureMin"
+    },
+    {
+      "key": "max",
+      "kind": "device",
+      "deviceId": 7,
+      "cap": "weather-station",
+      "path": "temperatureMax"
+    }
+  ],
+  "sizes": {
+    "small": {
+      "kind": "column",
+      "children": [
+        {
+          "kind": "gauge",
+          "bind": "main",
+          "style": "ring",
+          "size": "display",
+          "ink": "accent",
+          "center": {
+            "kind": "column",
+            "children": [
+              {
+                "kind": "text",
+                "bind": "main.number",
+                "size": "l",
+                "weight": "semibold",
+                "shrink": true
+              },
+              {
+                "kind": "text",
+                "bind": "main.unit",
+                "size": "xs",
+                "ink": "muted"
+              }
+            ],
+            "align": "center"
+          },
+          "marker": true
+        },
+        {
+          "kind": "text",
+          "bind": "design.name",
+          "size": "s",
+          "ink": "muted"
+        },
+        {
+          "kind": "row",
+          "children": [
+            {
+              "kind": "text",
+              "bind": "main.range",
+              "size": "xs",
+              "ink": "muted"
+            }
+          ],
+          "showIf": "main.hasRange"
+        }
+      ],
+      "space": "xs",
+      "align": "center"
+    },
+    "medium": {
+      "kind": "row",
+      "children": [
+        {
+          "kind": "gauge",
+          "bind": "main",
+          "style": "ring",
+          "size": "display",
+          "ink": "accent",
+          "center": {
+            "kind": "text",
+            "bind": "main.number",
+            "size": "xxl",
+            "weight": "semibold",
+            "shrink": true
+          },
+          "marker": true
+        },
+        {
+          "kind": "column",
+          "children": [
+            {
+              "kind": "text",
+              "bind": "design.name",
+              "size": "s",
+              "ink": "muted"
+            },
+            {
+              "kind": "value",
+              "bind": "main",
+              "size": "xxl",
+              "weight": "semibold"
+            },
+            {
+              "kind": "row",
+              "children": [
+                {
+                  "kind": "text",
+                  "bind": "main.range",
+                  "size": "xs",
+                  "ink": "muted"
+                }
+              ],
+              "showIf": "main.hasRange"
+            }
+          ],
+          "space": "xs"
+        }
+      ],
+      "space": "m",
+      "align": "center"
+    }
+  },
+  "tap": "open-device"
+}

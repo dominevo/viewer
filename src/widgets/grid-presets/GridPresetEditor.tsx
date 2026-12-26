@@ -26,6 +26,7 @@ import {
   changeLayout,
   deviceIdsOf,
   draftOf,
+  drawsTitle,
   gridShapeOf,
   isDirty,
   NEW_DRAFT,
@@ -36,6 +37,7 @@ import {
   setLabel,
   setName,
   setSpan,
+  setTitle,
   shownName,
   toInput,
   type PlaceResult,
@@ -112,8 +114,14 @@ export function GridPresetEditor({ initial, initialSlot, onClose }: GridPresetEd
     try {
       const result = await save.mutateAsync(toInput(draft, stored))
       const outcome = outcomeOf(result, shape)
-      if (outcome.kind === 'saved') leave(onClose)
-      else setProblem(outcome)
+      if (outcome.kind !== 'saved') setProblem(outcome)
+      else if (result.status === 'ok' && draft.title.trim() !== '' && draftOf(result.preset).title === '') {
+        // A hub that does not know the title saves the rest and says nothing: show what it kept.
+        setStored(result.preset)
+        setSaved(draftOf(result.preset))
+        setDraft(draftOf(result.preset))
+        setProblem({ kind: 'error', key: 'v2.gridPresets.error.titleNotKept' })
+      } else leave(onClose)
     } catch (cause) {
       // A thrown store failure is not a refusal: nothing was saved, unless the answer itself was lost.
       setProblem({ kind: 'error', cause })
@@ -190,6 +198,16 @@ export function GridPresetEditor({ initial, initialSlot, onClose }: GridPresetEd
     if (answer !== null) setDraft(setName(draft, answer))
   }
 
+  const editTitle = async (): Promise<void> => {
+    const answer = await prompt({
+      title: t('v2.gridPresets.editor.gridTitle'),
+      message: t('v2.gridPresets.editor.gridTitlePrompt'),
+      initialValue: draft.title,
+      submitLabel: t('v2.gridPresets.editor.done'),
+    })
+    if (answer !== null) setDraft(setTitle(draft, answer))
+  }
+
   const editLabel = async (slot: number, deviceName: string, current: string | undefined): Promise<void> => {
     const answer = await prompt({
       title: t('v2.gridPresets.editor.label'),
@@ -237,8 +255,15 @@ export function GridPresetEditor({ initial, initialSlot, onClose }: GridPresetEd
             label={t('v2.gridPresets.editor.name')}
             value={draft.name === '' ? t('v2.gridPresets.editor.namePlaceholder') : draft.name}
             onPress={() => void editName()}
-            last
             testID="grid-editor-name"
+          />
+          <Row
+            label={t('v2.gridPresets.editor.gridTitle')}
+            value={draft.title === '' ? t('v2.gridPresets.editor.gridTitleNone') : draft.title}
+            footnote={draft.title !== '' && !drawsTitle(draft) ? t('v2.gridPresets.editor.gridTitleLargeOnly') : undefined}
+            onPress={() => void editTitle()}
+            last
+            testID="grid-editor-title"
           />
         </Section>
         <View style={styles.pair}>

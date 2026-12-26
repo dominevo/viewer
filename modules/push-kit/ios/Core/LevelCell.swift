@@ -52,9 +52,10 @@ public enum LevelCell: String, CaseIterable, Sendable {
 
 /// How a row cell is drawn (planning#1572).
 public enum LevelRowStyle: Sendable {
-  /// The Devices list and the saved grids.
+  /// The Devices list.
   case standard
-  /// The Devices grid's wide row: the same content, with the icon and the name kept off the top edge.
+  /// The Devices grid's wide row and the rows of a saved grid: the same content, with the icon and the name kept off the top edge
+  /// and the controls off the bottom one.
   case wide
   /// The Devices grid's narrow row: as the wide one, and the foot says the state alone, never a reading.
   case narrow
@@ -99,6 +100,8 @@ public struct LevelGrid: Equatable, Sendable {
   public static let marginSide = 12.0
   /// What the "+N" line takes from the rows, on top of the bottom margin it sits in (planning#1572).
   public static let countFooter = 4.0
+  /// What the title of a saved grid takes from the rows: its line and the gap under it.
+  public static let titleHeader = 20.0
 
   public let width: Double
   public let height: Double
@@ -106,8 +109,11 @@ public struct LevelGrid: Equatable, Sendable {
   public let rows: Int
   /// Room kept free under the rows, beyond the bottom margin; 0 for a grid with nothing to say there.
   public let footer: Double
+  /// Room taken by a title over the rows; 0 for a grid with none.
+  public let header: Double
 
-  public init(width: Double, height: Double, columns: Int, rows: Int, footer: Double = 0) {
+  public init(width: Double, height: Double, columns: Int, rows: Int, footer: Double = 0, header: Double = 0) {
+    self.header = header
     self.width = width
     self.height = height
     self.columns = columns
@@ -120,7 +126,7 @@ public struct LevelGrid: Equatable, Sendable {
 
   /// One row's height.
   public var unit: Double {
-    (height - Self.marginTop - footerHeight - Self.spacing * Double(rows - 1)) / Double(rows)
+    (height - Self.marginTop - header - footerHeight - Self.spacing * Double(rows - 1)) / Double(rows)
   }
 
   /// The width of a cell `span` columns wide.

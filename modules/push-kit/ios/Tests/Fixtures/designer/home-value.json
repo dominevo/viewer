@@ -1,0 +1,72 @@
+{
+  "version": 2,
+  "id": "w1",
+  "name": "Temperature",
+  "place": "home",
+  "families": [
+    "small",
+    "medium"
+  ],
+  "sources": [
+    {
+      "key": "main",
+      "kind": "device",
+      "deviceId": 7,
+      "cap": "weather-station",
+      "path": "temperature"
+    }
+  ],
+  "sizes": {
+    "small": {
+      "kind": "column",
+      "children": [
+        {
+          "kind": "text",
+          "bind": "design.name",
+          "size": "s",
+          "ink": "muted"
+        },
+        {
+          "kind": "spacer"
+        },
+        {
+          "kind": "value",
+          "bind": "main",
+          "size": "xxl",
+          "weight": "semibold"
+        }
+      ],
+      "space": "xs",
+      "grow": true
+    },
+    "medium": {
+      "kind": "row",
+      "children": [
+        {
+          "kind": "column",
+          "children": [
+            {
+              "kind": "text",
+              "bind": "design.name",
+              "size": "s",
+              "ink": "muted"
+            },
+            {
+              "kind": "spacer"
+            },
+            {
+              "kind": "value",
+              "bind": "main",
+              "size": "display",
+              "weight": "semibold"
+            }
+          ],
+          "grow": true
+        }
+      ],
+      "space": "l",
+      "align": "center"
+    }
+  },
+  "tap": "open-device"
+}

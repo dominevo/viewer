@@ -1,6 +1,7 @@
 import React from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { DeviceValueOption } from '@dominevo/types'
 
 import { DeviceValueField } from '../../../components/device-value-picker/DeviceValueField.js'
@@ -10,20 +11,23 @@ import { SheetHeader } from '../../../components/ui/SheetHeader.js'
 import { SheetModal } from '../../../components/ui/SheetModal.js'
 import { TextField } from '../../../components/ui/TextField.js'
 import { useTheme } from '../../../theme/theme-provider.js'
-import { SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
+import { RADIUS, SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
 import { RANGE_END_REQUIRES, fittingEnds } from '../value-fit.js'
 import { bindingOf, pickedOf, type DraftRangeEnd } from '../widget-draft.js'
+
+export type EditableEnd = Exclude<DraftRangeEnd, { readonly kind: 'today' }>
 
 export interface RangeEndSheetProps {
   readonly visible: boolean
   readonly title: string
-  readonly end: DraftRangeEnd
+  /** Never today's: that end is not edited here (`RangeSections`). */
+  readonly end: EditableEnd
   /** The gauge's own value: a device end must measure the same quantity. */
   readonly main: DeviceValueOption | undefined
   /** The unit the fixed number is typed in. */
   readonly suffix?: string
   readonly error?: string
-  readonly onChange: (end: DraftRangeEnd) => void
+  readonly onChange: (end: EditableEnd) => void
   readonly onClose: () => void
 }
 
@@ -34,11 +38,18 @@ export interface RangeEndSheetProps {
 export function RangeEndSheet({ visible, title, end, main, suffix, error, onChange, onClose }: RangeEndSheetProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
+  const insets = useSafeAreaInsets()
   // Flipping the source keeps what was typed and what was picked, so flipping back loses nothing.
   const [typed, setTyped] = React.useState(end.kind === 'fixed' ? end.text : '')
   const [picked, setPicked] = React.useState(end.kind === 'device' ? end.binding : null)
   return (
-    <SheetModal visible={visible} onClose={onClose} testID="range-end-sheet" sheetStyle={[styles.sheet, { backgroundColor: colors.backgroundElevated }]}>
+    <SheetModal
+      visible={visible}
+      onClose={onClose}
+      dialogLabel={title}
+      testID="range-end-sheet"
+      sheetStyle={[styles.sheet, { backgroundColor: colors.backgroundElevated, paddingBottom: insets.bottom + SPACING.xl }]}
+    >
       <SheetHeader title={title} onClose={onClose} />
       <View style={styles.body}>
         <SegmentedControl
@@ -90,8 +101,9 @@ export function RangeEndSheet({ visible, title, end, main, suffix, error, onChan
 }
 
 const styles = StyleSheet.create({
-  sheet: { paddingBottom: SPACING.lg },
-  body: { padding: SPACING.lg, gap: SPACING.lg },
+  // The card owns the side padding, so the title, the fields and the button share one edge.
+  sheet: { paddingHorizontal: SPACING.xl, paddingTop: SPACING.xl, gap: SPACING.lg, borderTopLeftRadius: RADIUS.xl, borderTopRightRadius: RADIUS.xl },
+  body: { gap: SPACING.lg },
   device: { gap: SPACING.sm },
   error: { fontSize: TYPOGRAPHY.size.sm },
 })

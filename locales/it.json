@@ -4928,8 +4928,7 @@
           "device": "Da un dispositivo",
           "noDevice": "Nessun valore scelto",
           "done": "Fatto",
-          "unset": "Non impostato",
-          "fromDevice": "Da un dispositivo"
+          "unset": "Non impostato"
         },
         "zone": {
           "title": "Zone",
@@ -4963,9 +4962,6 @@
           "info": "Info",
           "live": "Live"
         },
-        "format": {
-          "label": "Formato"
-        },
         "style": {
           "label": "Stile"
         },
@@ -4983,11 +4979,18 @@
           "state": "Stato",
           "picture": "Immagine",
           "rows": "Righe",
-          "grid": "Griglia"
+          "grid": "Griglia",
+          "stack": "Tre righe"
         },
         "refused": {
           "title": "Da ricreare",
           "note": "Creato prima che i widget avessero una posizione. Eliminalo e crealo di nuovo."
+        },
+        "valueAndRange": "Valore e intervallo",
+        "today": {
+          "label": "Minimo e massimo di oggi",
+          "hint": "Il più basso e il più alto da mezzanotte, con l'ora del server.",
+          "nothing": "Oggi non c'è ancora niente di registrato per questo valore."
         }
       },
       "example": {
@@ -5062,7 +5065,12 @@
         "auto": "Auto",
         "unit": "Unità",
         "decimals": "Decimali",
-        "tap": "Al tocco"
+        "tap": "Al tocco",
+        "showUnit": "Mostra l'unità",
+        "showRangeUnit": "Mostra l'unità sull'intervallo",
+        "showRangeUnitHint": "I quadranti rotondi non hanno spazio.",
+        "title": "Titolo (facoltativo)",
+        "titlePlaceholder": "Compare dove il formato ha spazio"
       },
       "family": {
         "small": "Piccolo",
@@ -5094,10 +5102,25 @@
         "deviceRequired": "Scegli il valore di un dispositivo.",
         "rangeOrder": "Il massimo deve superare il minimo.",
         "numberRequired": "Inserisci un numero.",
-        "zoneOrder": "Ogni soglia deve essere sopra la precedente."
+        "zoneOrder": "Ogni soglia deve essere sopra la precedente.",
+        "incomplete": "Qui manca o non va qualcosa. Apri per correggere."
       },
       "preview": {
-        "snapshotTime": "Ora"
+        "snapshotTime": "Ora",
+        "colour": "Colori",
+        "night": "Notte",
+        "tinted": "Tinta",
+        "lockNote": "La schermata di blocco usa un solo colore."
+      },
+      "watchSync": {
+        "title": "Sincronizzazione con Apple Watch",
+        "never": "Non ancora inviati.",
+        "waiting": "Inviati {{when}}, in attesa dell'orologio.",
+        "delivered": "Consegnati. Inviati {{when}}.",
+        "noWatch": "Non inviati: nessun orologio abbinato ha l'app.",
+        "notReady": "Non inviati: il collegamento con l'orologio non è pronto. Riprova tra poco.",
+        "failed": "Non consegnati. Ultimo tentativo {{when}}.",
+        "sendAgain": "Invia di nuovo"
       }
     },
     "appRules": {
@@ -5891,7 +5914,11 @@
         "labelPrompt": "Mostrata nella cella al posto di \"{{name}}\". Lascia vuoto per mostrare il nome del dispositivo.",
         "unavailableDevice": "Non più disponibile",
         "tilesError": "Impossibile caricare i dispositivi di questa griglia.",
-        "tilesRetry": "Riprova"
+        "tilesRetry": "Riprova",
+        "gridTitle": "Titolo (facoltativo)",
+        "gridTitleNone": "Nessuno",
+        "gridTitlePrompt": "Scritto sopra la griglia. Lascialo vuoto per non avere titolo.",
+        "gridTitleLargeOnly": "Compare solo su una griglia Grande."
       },
       "refusal": {
         "stale": "Questa griglia è stata modificata altrove da quando l'hai aperta. Ricaricala per continuare.",
@@ -5907,7 +5934,8 @@
       "error": {
         "save": "L'hub non è riuscito a salvare questa griglia. Nulla è stato modificato. Riprova.",
         "delete": "L'hub non è riuscito a eliminare questa griglia. Nulla è stato modificato. Riprova.",
-        "tilesNotReady": "Attendi il caricamento dei dispositivi prima di cambiare dimensione o densità."
+        "tilesNotReady": "Attendi il caricamento dei dispositivi prima di cambiare dimensione o densità.",
+        "titleNotKept": "La griglia è salvata senza titolo: questo server non lo conserva ancora. Aggiorna il server per usare i titoli."
       },
       "delete": {
         "title": "Eliminare \"{{name}}\"?",
@@ -6799,8 +6827,6 @@
         "deviceFallbackName": "Dispositivo",
         "parameterDevice": "Dispositivo",
         "parameterTap": "Al tocco",
-        "launcherName": "Dominevo",
-        "launcherDescription": "Apre Dominevo sull'orologio.",
         "deviceName": "Dispositivo",
         "deviceDescription": "Lo stato di un dispositivo. Tocca per aprirlo o aprire l'app.",
         "tapOpenDevice": "Apri il dispositivo",

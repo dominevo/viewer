@@ -52,6 +52,16 @@ describe('TextField', () => {
     expect(screen.getByRole('alert').textContent).toBe('Give it a name.')
   })
 
+  // In a card with no height of its own (a sheet) a zero flex basis gives the field no height at all on a phone: the native
+  // layout engine then draws the next control over it. A browser hides that, so the rule is pinned on the style.
+  it('keeps its own height: the root never takes a zero flex basis', () => {
+    inTheme(React.createElement(TextField, { label: 'Name', value: '', onChangeText: vi.fn(), testID: 'name' }))
+    const root = screen.getByTestId('name').parentElement?.parentElement
+    expect(root).toBeTruthy()
+    const { flexBasis, flexGrow } = getComputedStyle(root ?? document.body)
+    expect([flexBasis, flexGrow]).toEqual(['auto', '0'])
+  })
+
   it('draws no alert without an error', () => {
     inTheme(React.createElement(TextField, { label: 'Name', value: '', onChangeText: vi.fn() }))
     expect(screen.queryByRole('alert')).toBeNull()

@@ -193,7 +193,7 @@ final class DevicesGridFormatTests: XCTestCase {
     }
   }
 
-  func testTheListAndTheSavedGridsKeepTheirRow() throws {
+  func testTheListKeepsItsRow() throws {
     let list = LevelWidgetPlan.make(kind: .list, format: .narrow, size: .medium, frame: Self.phones[1].medium, devices: 2)
     XCTAssertEqual(list.rowStyle, .standard)
     for device in try devices() {
@@ -202,6 +202,45 @@ final class DevicesGridFormatTests: XCTestCase {
       XCTAssertEqual(try draw(device, list), plain, device.name)
       guard case .stack(_, _, _, _, let levels) = plain, case .stack(_, _, _, let head, _)? = levels.first else { return XCTFail("no head") }
       XCTAssertNil(head.height, device.name)
+    }
+  }
+
+  /// A saved grid's two-wide cell (planning#1617): the icon as far from the top edge as the buttons from the bottom one, at every
+  /// frame, with and without a title, and the name on as many lines as the plain row gave it.
+  func testASavedGridsRowKeepsItsContentOffBothEdges() throws {
+    for (density, family) in [(LevelWidgetDensity.compact, GridLayoutFamily.medium), (.compact, .large), (.extended, .large)] {
+      for phone in Self.phones {
+        for title in [nil, "Ground floor"] {
+          for device in try devices() {
+            guard case .device(let id) = device.tile.ref else { return XCTFail("no device") }
+            let span = density == .compact ? 2 : 1
+            let layout = SavedGrid(
+              id: "g", name: "g", title: title, family: family, density: density, cells: [GridLayoutCell(slot: 0, span: span, deviceId: id, label: nil)], raw: [:])
+            let plan = try XCTUnwrap(GridLayoutPlanner.plan(layout, size: family.size, frame: family == .medium ? phone.medium : phone.large))
+            let row = try XCTUnwrap(GridLayoutDraw.cells(plan, devices: [device], locale: Locale(identifier: "en_US"), languages: ["en"]).cells.first).draw
+            let (top, bottom) = (try iconInset(row), try buttonInset(row))
+            let place = "\(density) \(family) \(phone.large.width) \(title ?? "-") \(device.name)"
+            XCTAssertEqual(top, bottom, accuracy: 1, place)
+            XCTAssertGreaterThanOrEqual(top, plan.grid.unit > 60 ? 5 : 4, place)
+            let names = nodes(row).compactMap { node -> Int? in
+              if case .text(device.name, _, _, _, let lines, _) = node { return lines } else { return nil }
+            }
+            XCTAssertEqual(names, [LevelRowCell.nameLines(height: plan.grid.unit, LevelMetrics(tight: plan.grid.unit < LevelCell.row.tightBelow))], place)
+          }
+        }
+      }
+    }
+  }
+
+  /// The full-width strip of a Large grid shares its spare height above and below its content, whatever the device has to say.
+  func testASavedGridsStripSharesItsSpareHeight() throws {
+    for device in try devices() {
+      let draw = LevelInterpreter.draw(device, cell: .mediumStrip, width: 314, height: 72.5, rowStyle: .wide, locale: Locale(identifier: "en_US"), languages: ["en"])
+      guard case .stack(.column, _, _, _, let parts) = draw, parts.count == 3, case .stack(.column, _, _, _, let content) = parts[1] else {
+        return XCTFail(device.name)
+      }
+      XCTAssertEqual([parts[0], parts[2]], [.spacer, .spacer], device.name)
+      XCTAssertFalse(content.isEmpty, device.name)
     }
   }
 

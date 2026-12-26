@@ -4,21 +4,11 @@
  * `__tests__/widget-design-rules.spec.ts` reads those files and fails when the two drift. Pure — no React.
  */
 import type { WidgetTap } from '@dominevo/types/client'
-import { LIST_MAX_ROWS, type WidgetFamily, type WidgetType } from './create-flow.js'
+import { LIST_MAX_ROWS, type WidgetType } from './create-flow.js'
 import type { PaletteRoleId } from '../../theme/palette-roles.js'
 
 /** `WidgetMulti.maxRows`: the most values a `multi` widget binds. */
 export const MULTI_MAX_ROWS = LIST_MAX_ROWS
-
-/** `WidgetFamilyName.multiRowLimit`: how many rows of a `multi` widget each family has room for. */
-export const MULTI_ROW_LIMIT: Readonly<Record<WidgetFamily, number>> = {
-  small: 3,
-  medium: MULTI_MAX_ROWS,
-  accessoryRectangular: 2,
-  accessoryInline: 2,
-  accessoryCorner: 2,
-  accessoryCircular: 1,
-}
 
 /** What a tap may do, per type: a camera picture opens the camera or the app; every value widget opens the device, acts, or opens the app. */
 export function tapsFor(type: WidgetType): readonly WidgetTap[] {
@@ -53,19 +43,6 @@ export const OPENS_FAMILIES_BY_ROLE: readonly string[] = ['gate', 'garage']
 
 /** Device types whose primary action the widget never runs from the Home Screen: a tap opens the device. */
 export const OPENS_DEVICE_TYPES: readonly string[] = Object.keys(OPENS_FAMILY_BY_DEVICE_TYPE)
-
-/**
- * The units the renderer converts a reading to (`WidgetUnits.scales`). `Auto` — no unit — shows the device's own
- * display rule. A unit the renderer cannot convert for a quantity is shown as the hub sent it.
- */
-export const WIDGET_UNITS: readonly string[] = [
-  '°C', '°F', 'K',
-  'W', 'kW', 'MW',
-  'Wh', 'kWh', 'MWh',
-  '%',
-  'Pa', 'hPa', 'mbar', 'kPa', 'bar', 'psi', 'mmHg',
-  'm', 'mm', 'cm', 'km', 'in', 'ft', 'mi',
-]
 
 /** Decimals: `null` is Auto (the device's display rule), else 0...`MAX_DECIMALS` (the schema allows 10; five is plenty on a widget). */
 export const MAX_DECIMALS = 5

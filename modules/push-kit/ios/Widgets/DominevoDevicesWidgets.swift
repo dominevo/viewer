@@ -250,6 +250,8 @@ struct LevelEntry: TimelineEntry {
   let hidden: Int
   /// Why nothing is drawn ("pick devices", "unavailable"); nil when a device is.
   let hint: String?
+  /// The title of a saved grid, when it has one and there is room.
+  var title: String?
   /// The role whose fill tints the whole widget; nil is the system background.
   let background: CalendarTint?
 
@@ -371,7 +373,7 @@ struct LevelEntryView: View {
       if let hint = entry.hint {
         Text(hint).font(.footnote).padding(LevelGrid.marginSide)
       } else {
-        LevelGridView(grid: entry.grid, cells: entry.cells, hidden: entry.hidden) { action, command, child in
+        LevelGridView(grid: entry.grid, cells: entry.cells, hidden: entry.hidden, title: entry.title) { action, command, child in
           DeviceButton.wrap(action, command, child, owner: "devices-widget")
         }
       }

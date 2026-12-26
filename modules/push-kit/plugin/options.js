@@ -356,16 +356,6 @@ function watchAssetContents(iconFileName) {
   };
 }
 
-const WIDGET_ASSET_CATALOG = "WidgetAssets.xcassets";
-
-/** The widget catalog's two Contents.json files: one universal image set, the launcher complication's mark. */
-function widgetAssetContents(fileName) {
-  return {
-    catalog: { info: { author: "xcode", version: 1 } },
-    mark: { images: [{ filename: fileName, idiom: "universal" }], info: { author: "xcode", version: 1 } },
-  };
-}
-
 function watchInfoPlist(options) {
   return {
     CFBundleDevelopmentRegion: "$(DEVELOPMENT_LANGUAGE)",
@@ -685,9 +675,6 @@ function widgetSpecs(options) {
       // The complication reads the same hub client pieces as the watch app (request builders, decoders, strings).
       // `WidgetViews` is the engine's SwiftUI host: the calendar complications are presets drawn by it.
       folders: ["Core", "WatchCore", "WatchUI", "WidgetViews", "WatchWidgets"],
-      // The launcher's mark, an image set the plugin writes from the watch icon. Its own file name: the project
-      // refuses a second reference to the watch app's `Assets.xcassets`.
-      assetCatalog: WIDGET_ASSET_CATALOG,
       keychain: true,
       infoPlist: widgetInfoPlist(options, options.watchWidgetsName, { keychain: true }),
       platform: "watchos",
@@ -731,7 +718,6 @@ module.exports = {
   watchEntitlements,
   widgetSpecs,
   widgetEntitlements,
-  widgetAssetContents,
   INTENT_ACTIVITY,
   APP_ICON_FILE,
   COMMUNICATION_ENTITLEMENT,

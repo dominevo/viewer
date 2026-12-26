@@ -34,6 +34,8 @@ public struct GridLayoutCell: Equatable, Sendable {
 public struct SavedGrid {
   public let id: String
   public let name: String
+  /// Written over the rows of a Large grid; nil for none.
+  public let title: String?
   public let family: GridLayoutFamily
   public let density: LevelWidgetDensity
   /// Valid cells only, in the order the hub sent them.
@@ -42,8 +44,10 @@ public struct SavedGrid {
   let raw: [String: Any]
 
   public init(
-    id: String, name: String, family: GridLayoutFamily, density: LevelWidgetDensity, cells: [GridLayoutCell], raw: [String: Any] = [:]
+    id: String, name: String, title: String? = nil, family: GridLayoutFamily, density: LevelWidgetDensity, cells: [GridLayoutCell],
+    raw: [String: Any] = [:]
   ) {
+    self.title = title
     self.id = id
     self.name = name
     self.family = family
@@ -70,6 +74,8 @@ public enum GridLayoutGetAnswer {
 
 public enum GridLayoutWire {
   public static let labelMax = 32
+  /// As long as the hub lets a title be (`GRID_PRESET_NAME_MAX`).
+  public static let titleMax = 64
 
   public static func listRequest(hub: URL, token: String, timeout: TimeInterval = 10) -> URLRequest? {
     WatchTilesWire.query(hub: hub, token: token, procedure: "listGridPresets", input: [:], timeout: timeout)
@@ -121,7 +127,8 @@ public enum GridLayoutWire {
       taken.formUnion(covered)
       cells.append(cell)
     }
-    let layout = SavedGrid(id: id, name: name, family: family, density: density, cells: cells, raw: entry)
+    let layout = SavedGrid(
+      id: id, name: name, title: words(entry["title"], max: titleMax), family: family, density: density, cells: cells, raw: entry)
     return GridLayoutDecoded(layout: layout, dropped: raw.count - cells.count)
   }
 
@@ -133,8 +140,13 @@ public enum GridLayoutWire {
       let column = slot % columns
       guard column % 2 == 0, column + 2 <= columns else { return nil }
     }
-    let label = (entry["label"] as? String).map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(labelMax)) }
-    return GridLayoutCell(slot: slot, span: span, deviceId: deviceId, label: label?.isEmpty == false ? label : nil)
+    return GridLayoutCell(slot: slot, span: span, deviceId: deviceId, label: words(entry["label"], max: labelMax))
+  }
+
+  /// A text a person typed, trimmed and bounded; nil when there is none.
+  private static func words(_ value: Any?, max: Int) -> String? {
+    let text = (value as? String).map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(max)) }
+    return text?.isEmpty == false ? text : nil
   }
 }
 
@@ -148,6 +160,8 @@ public struct GridLayoutPlacement: Equatable, Sendable {
 
 public struct GridLayoutPlan: Equatable, Sendable {
   public let grid: LevelGrid
+  /// The title drawn over the rows; nil when the grid has none, and on a Medium widget, whose cells need all of its height.
+  public let title: String?
   public let placements: [GridLayoutPlacement]
 }
 
@@ -174,7 +188,10 @@ public enum GridLayoutPlanner {
         cell: cell, level: level(density: layout.density, family: layout.family, span: cell.span),
         origin: LevelGridOrigin(column: cell.slot % shape.columns, row: cell.slot / shape.columns))
     }
-    return GridLayoutPlan(grid: LevelGrid(width: frame.width, height: frame.height, columns: shape.columns, rows: shape.rows), placements: placements)
+    let title = layout.family == .large ? layout.title : nil
+    let grid = LevelGrid(
+      width: frame.width, height: frame.height, columns: shape.columns, rows: shape.rows, header: title == nil ? 0 : LevelGrid.titleHeader)
+    return GridLayoutPlan(grid: grid, title: title, placements: placements)
   }
 }
 
@@ -200,7 +217,7 @@ public enum GridLayoutDraw {
       let span = placement.cell.span
       let draw = LevelInterpreter.draw(
         device.labelled(placement.cell.label), cell: placement.level, width: plan.grid.cellWidth(span: span),
-        height: plan.grid.cellHeight(placement.level), locale: locale, languages: languages)
+        height: plan.grid.cellHeight(placement.level), rowStyle: .wide, locale: locale, languages: languages)
       return LevelGridCell(cell: placement.level, span: span, draw: draw, origin: placement.origin)
     }
     return (cells, dropped)

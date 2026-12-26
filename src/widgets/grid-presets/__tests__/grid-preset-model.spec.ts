@@ -14,13 +14,14 @@ import {
   rowsOf,
   saveBlocker,
   setLabel,
+  setTitle,
   setSpan,
   shownName,
   toInput,
 } from '../grid-preset-model.js'
 import type { GridCell, GridPresetDraft } from '../grid-preset-types.js'
 
-const draft = (over: Partial<GridPresetDraft> = {}): GridPresetDraft => ({ name: 'Living room', family: 'large', density: 'extended', cells: [], ...over })
+const draft = (over: Partial<GridPresetDraft> = {}): GridPresetDraft => ({ name: 'Living room', title: '', family: 'large', density: 'extended', cells: [], ...over })
 const cell = (slot: number, span: 1 | 2, deviceId: number, label?: string): GridCell => ({ slot, span, deviceId, ...(label === undefined ? {} : { label }) })
 
 describe('placement', () => {
@@ -179,5 +180,26 @@ describe('rows', () => {
     expect(rows).toHaveLength(2)
     expect(rows[0]?.map((i) => i.kind)).toEqual(['cell', 'empty', 'empty'])
     expect(rows[1]?.map((i) => i.kind)).toEqual(['empty', 'cell', 'empty', 'empty'])
+  })
+})
+
+describe('the title', () => {
+  const stored = { id: 'grp_a', version: 3 }
+
+  it('is sent trimmed, and left out when there is none', () => {
+    expect(toInput(draft({ title: '  Ground floor ' }), null)).toMatchObject({ title: 'Ground floor' })
+    expect(toInput(draft(), null)).not.toHaveProperty('title')
+    expect(toInput(draft(), stored)).not.toHaveProperty('title')
+  })
+
+  it('is taken away with an empty one, because a save that says nothing keeps it', () => {
+    expect(toInput(draft(), { ...stored, title: 'Ground floor' })).toMatchObject({ title: '' })
+  })
+
+  it('is an edit of its own, and reads as none on a record without it', () => {
+    expect(isDirty(draft({ title: 'Ground floor' }), draft())).toBe(true)
+    expect(isDirty(draft({ title: ' ' }), draft())).toBe(false)
+    expect(draftOf({ ...stored, name: 'Living room', family: 'large', density: 'extended', cells: [], updatedAt: 1 }).title).toBe('')
+    expect(setTitle(draft(), 'x'.repeat(200)).title).toHaveLength(64)
   })
 })

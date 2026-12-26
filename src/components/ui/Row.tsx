@@ -31,6 +31,8 @@ export interface RowProps {
   readonly action?: boolean
   /** A muted line under the row's content, inside the row (aligned with the label, no separator above it). */
   readonly footnote?: string
+  /** What is wrong with this row's value, in the danger colour right under it. Takes the footnote's place. */
+  readonly error?: string
   /**
    * The row is one option of a single choice: announced as a radio (checked or not) and trailed by a check when it is
    * the chosen one, never by a chevron. The rows of one choice sit in a `radiogroup`.
@@ -51,8 +53,9 @@ export interface RowProps {
 /** A single settings row inside a `Section` card: leading icon + label on the
  *  left, an optional muted value / custom right slot, and a chevron when the row
  *  is pressable. Themed; draws a bottom hairline unless `last`. */
-export function Row({ label, description, value, icon: Icon, onPress, danger = false, right, last = false, leading, selected = false, disabled = false, action = false, footnote, checked, multiple = false, badge, wrap = false, testID }: RowProps) {
+export function Row({ label, description, value, icon: Icon, onPress, danger = false, right, last = false, leading, selected = false, disabled = false, action = false, footnote: hint, error, checked, multiple = false, badge, wrap = false, testID }: RowProps) {
   const { colors, mode } = useTheme()
+  const footnote = error ?? hint
   const labelColor = disabled ? colors.foregroundSubtle : danger ? colors.danger : colors.foreground
   const iconColor = disabled ? colors.foregroundSubtle : danger ? colors.danger : colors.foregroundMuted
   const pressable = typeof onPress === 'function' && !disabled
@@ -119,7 +122,12 @@ export function Row({ label, description, value, icon: Icon, onPress, danger = f
   const content = footnote ? (
     <View testID={pressable || disabled || option ? undefined : testID} style={bottomLine}>
       {line}
-      <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 16, paddingHorizontal: SPACING.xl, paddingBottom: SPACING.lg }}>{footnote}</Text>
+      <Text
+        testID={error !== undefined && testID !== undefined ? `${testID}-error` : undefined}
+        style={{ color: error === undefined ? colors.foregroundMuted : colors.danger, fontSize: 12, lineHeight: 16, paddingHorizontal: SPACING.xl, paddingBottom: SPACING.lg }}
+      >
+        {footnote}
+      </Text>
     </View>
   ) : (
     line
