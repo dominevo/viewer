@@ -103,7 +103,14 @@ async function main() {
     await run("npm", ["install", "--package-lock-only", "--no-audit", "--no-fund"]);
     ok("package-lock.json synced");
 
-    await run("git", ["add", "app.config.ts", "package.json", "package-lock.json", "public/native-release.json"]);
+    // The binary carries the generated player page, not the embed sources: without this it ships the page of the last
+    // OTA. Same step, same place as release-ota.js.
+    info("Syncing native and web embed assets...");
+    await run("npm", ["run", "sync:embed"]);
+    ok("Embed assets synced");
+
+    await run("git", ["add", "package.json", "app.config.ts", "package-lock.json",
+      "assets/embed/dominevo-embed.html", "public/embed", "public/native-release.json"]);
     await run("git", [
       "commit",
       "-m",
