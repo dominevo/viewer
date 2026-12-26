@@ -19,6 +19,7 @@ import { useHeroCaller } from '../hero/use-hero.js'
 import { log } from '../lib/logger.js'
 import { commandRule } from './command-safety.js'
 import { callWithValue, type ValueControl } from './hero-args.js'
+import { statedToAsk } from './stated-fields.js'
 import { isAwaited, reportedValue, switchedBy, withSentValues, type SentValue } from './sent-value.js'
 
 /** A motor or a cloud needs a few seconds to say where it is. */
@@ -61,6 +62,8 @@ interface Request {
   readonly label: string
   readonly call: Pick<HeroCall, 'cap' | 'method'>
   readonly confirm: HeroAction['confirm']
+  /** The hub says this control asks, though the page has no rule for it. */
+  readonly asks?: boolean
   readonly linked: boolean
   /** The word on the button that says yes. */
   readonly yes: string
@@ -116,17 +119,19 @@ export function usePageCommands({ model, name, active }: PageCommandsInput): Pag
 
   /** `null` = nothing to ask. */
   const questionOf = useCallback(
-    ({ label, call, confirm: own, linked, yes }: Request): ConfirmOptions | 'never' | null => {
+    ({ label, call, confirm: own, asks = false, linked, yes }: Request): ConfirmOptions | 'never' | null => {
       const rule = commandRule(role, call)
       if (rule === 'never') {
         log.warn('device-page', 'command refused: this device takes no position', { tags: { deviceId }, call: `${call.cap}.${call.method}` })
         return 'never'
       }
-      if (own !== null && !linked) {
+      // A garage, a gate and a door are asked for by name, also when the hub states the question too.
+      const named = own === 'press' && rule === 'ask'
+      if (own !== null && !linked && !named) {
         const words = CONFIRM_KEYS[own]
         return { title: t(words.title), message: t(words.message), confirmLabel: t(words.action), destructive: own === 'off-while-running' }
       }
-      return rule === 'run' && !linked ? null : { title: `${label}: ${name}`, message: t(CONFIRM_KEYS.press.message), confirmLabel: yes }
+      return rule === 'run' && !linked && !asks ? null : { title: `${label}: ${name}`, message: t(CONFIRM_KEYS.press.message), confirmLabel: yes }
     },
     [deviceId, name, role, t],
   )
@@ -178,7 +183,7 @@ export function usePageCommands({ model, name, active }: PageCommandsInput): Pag
 
   const set = useCallback(
     async (control: ValueControl, value: string | number): Promise<void> => {
-      const question = questionOf({ label: heroText(control.label, locale), call: control.call, confirm: null, linked: false, yes: t(CONFIRM_KEYS.press.action) })
+      const question = questionOf({ label: heroText(control.label, locale), call: control.call, confirm: null, asks: statedToAsk(control), linked: false, yes: t(CONFIRM_KEYS.press.action) })
       if (question !== null && !(await ask(question))) return
       fireControlHaptic('tap')
       await send(control.id, callWithValue(control, value), { id: control.id, value, at: 'once' })

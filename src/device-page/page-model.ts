@@ -12,6 +12,7 @@ import { deviceTone, rowLit, type DeviceTone } from '../hero/device-tone.js'
 import { heroText, type HeroLocale } from '../hero/hero-view.js'
 import { commandRule } from './command-safety.js'
 import { ROW_LABEL_KEYS } from './native-page.js'
+import { statedFaults, statedOfflineSince } from './stated-fields.js'
 
 export type HeroPill = NonNullable<HeroRow['pills']>[number]
 
@@ -51,7 +52,7 @@ export interface PageView {
   readonly headline: string
   readonly headlineSince: { readonly at: number; readonly kind: 'updated' | 'changed' } | null
   readonly subline: string
-  /** Why an automation or a script failed, in the hub's words; `null` = nothing failed, or no reason is known. */
+  /** The device's faults, or why an automation or a script failed, in the hub's words; `null` = nothing is wrong, or no reason is known. */
   readonly problem: string | null
   readonly icon: string
   readonly tone: DeviceTone
@@ -167,8 +168,14 @@ function sublineOf(model: HeroModel, headline: string, lead: HeroMeasurement | n
 const PART = ' · '
 const RUNNABLE_ROWS: ReadonlySet<string> = new Set(['automation', 'script'])
 
+/** The faults the hub states, once each and without what the page already says. */
+function faultsOf(model: HeroModel, said: readonly string[], locale: HeroLocale): string | null {
+  const labels = [...new Set(statedFaults(model).map((label) => heroText(label, locale)))].filter((label) => label !== '' && !said.includes(label))
+  return labels.length === 0 ? null : labels.join(PART)
+}
+
 /** The hub says the reason only at the end of the row's status: "Failed · Ran 2 h ago · <reason>". */
-function problemOf(model: HeroModel, locale: HeroLocale): string | null {
+function runProblemOf(model: HeroModel, locale: HeroLocale): string | null {
   const status = model.rows.find((row) => RUNNABLE_ROWS.has(row.id))?.status ?? null
   if (status === null) return null
   const [, ...rest] = heroText(status, locale).split(PART)
@@ -217,6 +224,15 @@ function offeredRows(model: HeroModel): readonly HeroRow[] {
   return model.rows.map((row) => ({ ...row, controls: model.gated.includes(row.id) ? [] : row.controls.filter(offered) }))
 }
 
+/** How long the headline has held: the offline state when the hub knows since when, else the reading it shows. */
+function headlineSinceOf(model: HeroModel, lead: HeroMeasurement | null): PageView['headlineSince'] {
+  if (model.state === 'offline') {
+    const at = statedOfflineSince(model)
+    return at === null ? null : { at, kind: 'changed' }
+  }
+  return lead === null || lead.since === null ? null : { at: lead.since, kind: lead.sinceKind }
+}
+
 export function pageView(model: HeroModel, locale: HeroLocale): PageView {
   const rows = offeredRows(model)
   const lead = headlineMeasurement(model)
@@ -226,9 +242,9 @@ export function pageView(model: HeroModel, locale: HeroLocale): PageView {
   const lit = rowLit(model.state)
   return {
     headline,
-    headlineSince: lead === null || lead.since === null || model.state === 'offline' ? null : { at: lead.since, kind: lead.sinceKind },
+    headlineSince: headlineSinceOf(model, lead),
     subline: subline === headline ? '' : subline,
-    problem: problemOf(model, locale),
+    problem: runProblemOf(model, locale) ?? faultsOf(model, [headline, subline], locale),
     icon: model.look.icon,
     tone: deviceTone(model.look.tone, lit),
     lit,

@@ -1,10 +1,13 @@
-/** The reads of the charts. The hub refuses them to anyone but an administrator, so nobody else is asked to try. */
+/**
+ * The reads of the charts. The hub decides who may read them: a person gets the devices they were given access to, and an
+ * older hub answers administrators only. A refusal is an answer, never a failed read.
+ */
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
 import { useConnection } from '../../../connection/ConnectionProvider.js'
+import { isForbiddenError } from '../../../auth/forbidden.js'
 import { capQuery } from '../../../data/cap-query.js'
-import { useAdminVerdict, useMe } from '../../../data/use-me.js'
 import { DEVICE_PAST_ROOT } from '../past-keys.js'
 import { readable, useClientOrThrow } from '../use-past.js'
 import type { TimeWindow } from './chart-window.js'
@@ -25,18 +28,20 @@ export function useSeriesList(deviceId: number, language: string): SeriesList {
   const { t } = useTranslation()
   const client = useClientOrThrow()
   const { state } = useConnection()
-  const verdict = useAdminVerdict()
-  const me = useMe()
   const { data, isError, refetch } = useQuery({
     queryKey: [...DEVICE_PAST_ROOT, 'series', deviceId, language],
-    enabled: verdict === 'admin' && state === 'connected',
+    enabled: state === 'connected',
     staleTime: LIST_STALE_MS,
-    queryFn: async () => readable('listSeries', deviceId, parseSeries(await capQuery(client(), 'deviceHistory', 'listSeries', { deviceId }, { rethrow: true }), language, t('v2.devicePage.charts.energy'))),
+    queryFn: async (): Promise<readonly Series[] | 'refused'> => {
+      try {
+        return readable('listSeries', deviceId, parseSeries(await capQuery(client(), 'deviceHistory', 'listSeries', { deviceId }, { rethrow: true }), language, t('v2.devicePage.charts.energy')))
+      } catch (error) {
+        if (isForbiddenError(error)) return 'refused'
+        throw error
+      }
+    },
   })
-  if (verdict === 'pending') return { status: 'pending' }
-  // Who is asking could not be read: nobody has been refused.
-  if (verdict === 'unknown') return { status: 'error', retry: () => void me.refetch() }
-  if (verdict !== 'admin') return { status: 'refused' }
+  if (data === 'refused') return { status: 'refused' }
   if (data !== undefined) return { status: 'ok', series: inOrder(data) }
   return isError ? { status: 'error', retry: () => void refetch() } : { status: 'pending' }
 }
