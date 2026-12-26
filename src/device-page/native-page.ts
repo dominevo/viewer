@@ -7,6 +7,7 @@
  */
 import type { DeviceRole, HeroModel, HeroRow } from '@dominevo/types'
 import { isHeroControl } from '../hero/hero-parse.js'
+import { statedClimate } from './climate-part.js'
 import { statedControl, statedLight, statedLock, statedPowerCycle, statedSavedPresets, statedSiren } from './page-parts.js'
 
 /** The kinds the model describes in full; every other kind still has something only the web card shows. */
@@ -75,19 +76,19 @@ function rowDrawable(row: HeroRow): boolean {
   return Array.isArray(row.controls) && row.controls.every(isHeroControl)
 }
 
-export type PartKind = 'plug' | 'light' | 'lock' | 'control' | 'fan' | 'siren'
+export type PartKind = 'plug' | 'light' | 'lock' | 'control' | 'fan' | 'siren' | 'climate'
 
 /** The kinds drawn here only with the page part of a newer hub. A siren comes first: it must never look like a plug. */
 export function partKind({ type, role }: DeviceKind): PartKind | null {
   if (type === 'siren' || role === 'siren') return 'siren'
-  if (type === 'light' || type === 'lock' || type === 'control' || type === 'fan') return type
+  if (type === 'light' || type === 'lock' || type === 'control' || type === 'fan' || type === 'climate') return type
   if (type !== HEATER.type) return null
   if (role === 'switch-light') return 'light'
   if (role === 'switch-fan') return 'fan'
   return PLUG_ROLES.has(role) ? 'plug' : null
 }
 
-const PART_TYPES: ReadonlySet<string> = new Set(['switch', 'light', 'lock', 'control', 'fan', 'siren'])
+const PART_TYPES: ReadonlySet<string> = new Set(['switch', 'light', 'lock', 'control', 'fan', 'siren', 'climate'])
 
 const STATED: Readonly<Record<PartKind, (model: HeroModel) => unknown>> = {
   plug: statedPowerCycle,
@@ -96,6 +97,7 @@ const STATED: Readonly<Record<PartKind, (model: HeroModel) => unknown>> = {
   control: statedControl,
   fan: statedSavedPresets,
   siren: statedSiren,
+  climate: statedClimate,
 }
 
 /** An older hub does not send the part, and the web card stays: what only that card can do is never lost. */

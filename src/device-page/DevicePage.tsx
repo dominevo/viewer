@@ -26,6 +26,7 @@ import { useTheme } from '../theme/theme-provider.js'
 import { TYPOGRAPHY } from '../theme/tokens.js'
 import { Adjustments } from './Adjustments.js'
 import { sinceText, useClock } from './age.js'
+import { ClimateDial } from './ClimateDial.js'
 import { ConsumptionCard } from './ConsumptionCard.js'
 import { ColorSwatches, FanAxes, SirenBlock } from './KindBlocks.js'
 import { settingReading, withPageParts } from './page-compose.js'
@@ -112,6 +113,7 @@ export function DevicePage({ deviceId, deviceName, model, active, onOpen, onOwnC
         subtitle={[view.subline, since].filter((part) => part !== '').join(', ')}
         problem={view.problem}
       />
+      {view.climate === null ? null : <ClimateDial {...shared} held={held} view={view.climate} icon={view.icon} />}
       <PowerButtons {...shared} power={view.power} timerDeviceId={view.timer ? deviceId : null} />
       {view.actions.map((row) => (
         <ActionButtons key={row.key} {...shared} held={held} actions={row.actions} />

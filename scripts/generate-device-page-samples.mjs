@@ -104,7 +104,31 @@ const plug = (deviceId, on, more = {}) =>
     ...more,
   })
 
+const HEATING = {
+  mode: 'heat', action: 'heating', availableModes: ['off', 'heat', 'cool', 'auto', 'dry', 'fan_only'], fanMode: 'auto', availableFanModes: ['auto', 'low', 'medium', 'high'], preset: 'eco', availablePresets: ['eco', 'away', 'sleep'],
+  target: 22, targetHigh: null, targetLow: null, targetHumidity: null, currentTemp: 19.5, currentHumidity: 48, swingVertical: true, swingHorizontal: false, minTemp: 7, maxTemp: 30, tempStep: 0.5, lastActiveMode: 'heat', lastFetchedAt: now,
+}
+const climate = (deviceId, status, more = {}) =>
+  sample(deviceId, 'climate', 'Sample thermostat', {
+    caps: ['climate-control'],
+    features: ['climate-swing-vertical', 'climate-swing-horizontal'],
+    slices: status === null ? {} : { 'climate-control': { ...HEATING, ...status } },
+    ...more,
+  })
+const BAND = { mode: 'heat_cool', action: 'cooling', availableModes: ['off', 'heat_cool', 'heat', 'cool'], target: null, targetLow: 20, targetHigh: 24, currentTemp: 25.5, lastActiveMode: 'heat_cool' }
+
 const samples = {
+  climate: climate(9180, {}),
+  climateWaits: climate(9181, { action: 'idle', currentTemp: 21.5 }),
+  climateCools: climate(9182, { mode: 'cool', action: 'cooling', target: 23, currentTemp: 27 }),
+  climateBand: climate(9183, BAND),
+  climateDry: climate(9184, { mode: 'dry', action: 'drying', target: null }),
+  climateOff: climate(9185, { mode: 'off', action: 'off' }),
+  climateOffNoMemory: climate(9186, { mode: 'off', action: 'off', lastActiveMode: undefined }),
+  climateUnknown: climate(9187, null),
+  climateOffline: climate(9188, {}, { online: false }),
+  climateGated: climate(9189, {}, READ_ONLY),
+  climateValve: climate(9190, null, { role: 'climate-radiator', caps: ['heating-valve'], features: [], slices: { 'heating-valve': { position: 40, lastChangedAt: ago, lastFetchedAt: now } } }),
   plug: plug(9120, true),
   plugOff: plug(9121, false),
   plugUnknown: plug(9122, null),

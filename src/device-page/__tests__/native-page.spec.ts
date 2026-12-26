@@ -52,7 +52,7 @@ describe('detailKind', () => {
   })
 
   it('opens the web card at once for a kind never drawn here', () => {
-    expect(ask({ knownType: 'climate' })).toBe('web')
+    expect(ask({ knownType: 'weather-station' })).toBe('web')
   })
 
   it('follows the model once it is there, even over a failed re-read', () => {

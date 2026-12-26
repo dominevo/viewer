@@ -11,9 +11,10 @@ import { isNotReported } from '@dominevo/types/client'
 import { deviceTone, rowLit, type DeviceTone } from '../hero/device-tone.js'
 import { heroText, type HeroLocale } from '../hero/hero-view.js'
 import { levelText, optionLabel, withUnit } from './adjust-model.js'
+import { statedClimate, type ClimatePart } from './climate-part.js'
 import { commandRule } from './command-safety.js'
 import { partKind, ROW_LABEL_KEYS, type PartKind } from './native-page.js'
-import { LOCK_ID, SAVED_PRESET_PREFIX, SETTING_ID, WHITE_ID } from './page-compose.js'
+import { LOCK_ID, MODE_ID, TARGET_ID, SAVED_PRESET_PREFIX, SETTING_ID, WHITE_ID } from './page-compose.js'
 import { statedControl, statedLight, statedLock, statedPowerCycle, statedSince, statedSiren, type Rgb, type SirenAmount } from './page-parts.js'
 import { statedFaults, statedId, statedOfflineSince, statedVolts } from './stated-fields.js'
 
@@ -28,6 +29,8 @@ export interface PowerButton {
   readonly on: boolean | null
   readonly turnOn: HeroAction
   readonly turnOff: HeroAction
+  /** Turning on asks which of these to start. Empty = it need not. */
+  readonly starts: readonly HeroAction[]
 }
 
 export type AdjustControl = Exclude<HeroControl, { readonly kind: 'action' }>
@@ -67,9 +70,20 @@ export interface SirenView {
   readonly amounts: readonly SirenAmount[]
 }
 
+export type TargetControl = Extract<HeroControl, { readonly kind: 'slider' }>
+
+/** The dial of a climate device; the target is its live control, with the value just sent. */
+export interface ClimateView {
+  readonly part: ClimatePart
+  readonly target: TargetControl | null
+  /** The band may be set by this person, on this device. */
+  readonly bandSettable: boolean
+}
+
 /** One failure is shown for the whole group, and the group is held as one. */
 export const SWATCH_ID = 'color.swatch'
 export const AXIS_ID = 'fan.axis'
+export const BAND_ID = 'climate.band'
 
 export interface PageView {
   readonly headline: string
@@ -93,6 +107,7 @@ export interface PageView {
   readonly swatches: readonly ColorSwatch[]
   readonly axes: readonly HeroOscillationAxis[]
   readonly siren: SirenView | null
+  readonly climate: ClimateView | null
   readonly values: readonly ValueRow[]
 }
 
@@ -161,20 +176,25 @@ function powerOf(model: HeroModel, rows: readonly HeroRow[]): PowerButton | null
   if (model.ownPower !== null) {
     if (model.gated.includes('own-power')) return null
     const { on, turnOn, turnOff } = model.ownPower
-    return { id: 'own-power', on, turnOn, turnOff }
+    return { id: 'own-power', on, turnOn, turnOff, starts: on === false ? (climatePartOf(model)?.startModes ?? []) : [] }
   }
   const toggle = powerToggle(rows)
-  return toggle === null ? null : { id: toggle.id, on: toggle.on, turnOn: toggle.turnOn, turnOff: toggle.turnOff }
+  return toggle === null ? null : { id: toggle.id, on: toggle.on, turnOn: toggle.turnOn, turnOff: toggle.turnOff, starts: [] }
+}
+
+function climatePartOf(model: HeroModel): ClimatePart | undefined {
+  return partKind(model) === 'climate' ? statedClimate(model) : undefined
 }
 
 function rowLabel(row: HeroRow, locale: HeroLocale): PageLabel {
   return row.label === undefined ? { key: ROW_LABEL_KEYS[row.id] ?? 'v2.devicePage.row.mode' } : { text: heroText(row.label, locale) }
 }
 
-function adjustmentsOf(rows: readonly HeroRow[], power: PowerButton | null, locale: HeroLocale): readonly AdjustBlock[] {
+/** `elsewhere` = the control the page draws in its own place: the target on the dial. */
+function adjustmentsOf(rows: readonly HeroRow[], power: PowerButton | null, locale: HeroLocale, elsewhere: string | null): readonly AdjustBlock[] {
   return rows.flatMap((row, index): readonly AdjustBlock[] => {
     if (row.id === TIMER_ROW) return []
-    const controls = row.controls.filter((c): c is AdjustControl => c.kind !== 'action' && c.id !== power?.id)
+    const controls = row.controls.filter((c): c is AdjustControl => c.kind !== 'action' && c.id !== power?.id && c.id !== elsewhere)
     const named = NAMED_ROWS.has(row.id)
     const pills = row.pills ?? []
     if (controls.length === 0 && pills.length === 0 && !named) return []
@@ -193,7 +213,10 @@ function headlineMeasurement(model: HeroModel): HeroMeasurement | null {
 function sublineOf(model: HeroModel, headline: string, lead: HeroMeasurement | null, locale: HeroLocale): string {
   if (lead !== null) return reported(lead.word, locale) ?? ''
   const kind = partKind(model)
-  const drawnElsewhere = new Set<string>([...((kind === null ? undefined : KIND_SAYS_FACTS[kind]) ?? []), ...(model.badges.some((b) => b.id === 'battery') ? ['battery'] : []), 'link', 'air-quality', ...(model.consumption === null ? [] : ['power', 'energy'])])
+  const climate = climatePartOf(model)
+  // The dial says its numbers; beside the mode there is only what it does. A valve alone says it in the hub's words.
+  if (climate !== undefined && model.ownPower !== null) return climate.doing === null || model.state === 'offline' ? '' : heroText(climate.doing, locale)
+  const drawnElsewhere = new Set<string>([...((kind === null ? undefined : KIND_SAYS_FACTS[kind]) ?? []), ...(model.badges.some((b) => b.id === 'battery') ? ['battery'] : []), 'link', 'air-quality', ...(climate?.valve ? ['valve'] : []), ...(model.consumption === null ? [] : ['power', 'energy'])])
   const caption = model.caption === undefined ? [] : [heroText(model.caption, locale)]
   const facts = model.facts.filter((f) => !drawnElsewhere.has(f.id) && !isNotReported(f.text)).map((f) => heroText(f.text, locale))
   return [...new Set([...caption, ...facts])].filter((text) => text !== '' && text !== headline).join(' · ')
@@ -222,7 +245,10 @@ function runProblemOf(model: HeroModel, locale: HeroLocale): string | null {
 function valuesOf(model: HeroModel, rows: readonly HeroRow[], lead: HeroMeasurement | null, said: readonly string[], locale: HeroLocale): readonly ValueRow[] {
   const kind = partKind(model)
   // The names of what is said already: by the headline, the consumption, a control or the kind's own place.
+  const climate = climatePartOf(model)
   const spent: ReadonlySet<string | null> = new Set([
+    // Its own row below says the valve, also when it has not reported.
+    ...(climate === undefined ? [] : [...(climate.current === null ? [] : ['temperature']), ...(climate.humidity === null ? [] : ['humidity']), ...(climate.valve === null ? [] : ['valve'])]),
     ...(lead === null ? [] : [lead.quantity]),
     ...(model.consumption?.detail ?? []).map(statedId),
     ...(model.consumption?.kind === 'power' ? ['power'] : []),
@@ -316,11 +342,28 @@ function axesOf(model: HeroModel): readonly HeroOscillationAxis[] {
 function heldOf(model: HeroModel, adjustments: readonly AdjustBlock[], swatches: number, axes: number): ReadonlySet<string> {
   const kind = partKind(model)
   if (kind === 'lock') return new Set(statedLock(model)?.doorOpen === true ? [LOCK_ID] : [])
-  if (model.ownPower?.on !== false || (kind !== 'light' && kind !== 'fan')) return new Set()
+  if (model.ownPower?.on !== false || (kind !== 'light' && kind !== 'fan' && kind !== 'climate')) return new Set()
   const drawn = adjustments.flatMap((block) => block.controls.map((c) => c.id))
+  // A mode chosen while it is off starts it in that mode.
+  if (kind === 'climate') return new Set([...drawn.filter((id) => id !== MODE_ID), TARGET_ID, BAND_ID])
   if (kind === 'light') return new Set([...drawn.filter((id) => id === WHITE_ID), ...(swatches === 0 ? [] : [SWATCH_ID])])
   const saved = model.rows.flatMap((row) => row.controls.flatMap((c) => (c.kind === 'action' && c.action.id.startsWith(SAVED_PRESET_PREFIX) ? [c.action.id] : [])))
   return new Set([...drawn, ...saved, ...(axes === 0 ? [] : [AXIS_ID])])
+}
+
+function climateOf(model: HeroModel, rows: readonly HeroRow[]): ClimateView | null {
+  const part = climatePartOf(model)
+  if (part === undefined) return null
+  const target = rows.flatMap((row) => row.controls).find((c): c is TargetControl => c.kind === 'slider' && c.id === TARGET_ID) ?? null
+  // The last reading of a device that cannot be reached is not the room's now.
+  const now = model.state === 'offline' ? { ...part, current: null, humidity: null } : part
+  return { part: now, target, bandSettable: (part.band?.call ?? null) !== null && !model.gated.includes('page.climate') }
+}
+
+/** The opening of a radiator valve, a dash until it reports. */
+function valveValue(model: HeroModel): readonly ValueRow[] {
+  const valve = climatePartOf(model)?.valve ?? null
+  return valve === null ? [] : [{ key: 'valve', label: { key: 'v2.devicePage.climate.valve' }, value: valve.position === null ? null : `${Math.round(valve.position)}%`, at: null }]
 }
 
 /** The linked contact of a lock: whose it is, and whether it is open. */
@@ -370,10 +413,12 @@ export function pageView(model: HeroModel, locale: HeroLocale, word: PageWords =
   const subline = sublineOf(model, headline, lead, locale)
   // A siren sounds by its own button, which asks; its switch would not.
   const power = kind === 'siren' ? null : powerOf(model, rows)
-  const adjustments = adjustmentsOf(rows, power, locale)
+  const adjustments = adjustmentsOf(rows, power, locale, kind === 'climate' ? TARGET_ID : null)
   const swatches = swatchesOf(model)
   const axes = axesOf(model)
-  const lit = on === undefined ? rowLit(model.state) : on === true
+  // A climate device that waits has its colour and is not lit: only the hub can say it (D1275).
+  const statedLit: unknown = kind === 'climate' ? Reflect.get(model, 'lit') : undefined
+  const lit = on === undefined ? (typeof statedLit === 'boolean' ? statedLit : rowLit(model.state)) : on === true
   return {
     headline,
     headlineSince: headlineSinceOf(model, lead),
@@ -398,7 +443,8 @@ export function pageView(model: HeroModel, locale: HeroLocale, word: PageWords =
     swatches,
     axes,
     siren: sirenOf(model),
-    values: [...doorValue(model, word), ...valuesOf(model, rows, lead, [headline, subline], locale)],
+    climate: climateOf(model, rows),
+    values: [...doorValue(model, word), ...valveValue(model), ...valuesOf(model, rows, lead, [headline, subline], locale)],
   }
 }
 

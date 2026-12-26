@@ -4,6 +4,7 @@
  */
 import type { HeroControl, HeroModel, HeroRow, HeroText } from '@dominevo/types'
 
+import { statedClimate } from './climate-part.js'
 import { partKind } from './native-page.js'
 import { statedControl, statedLight, statedLock, statedSavedPresets, type Reading } from './page-parts.js'
 import { DEFAULT_UNITS, type UnitPreference } from '../account/use-unit-preference.js'
@@ -103,6 +104,32 @@ function fanRows(model: HeroModel, text: (key: string) => HeroText): readonly He
   return [...rows, { id: 'fan', icon: 'fan', status: null, controls }]
 }
 
+export const MODE_ID = 'climate.mode'
+export const TARGET_ID = 'climate.target'
+const OFF_MODE = 'off'
+
+function climateModel(model: HeroModel, text: (key: string) => HeroText): HeroModel {
+  const part = statedClimate(model)
+  if (part === undefined) return model
+  const rows = model.rows
+    // The hub's row has the target only when the device declares its range; the part always has it.
+    .filter((row) => row.id !== 'setpoint')
+    .map((row) => ({
+      ...row,
+      // Off is the power button's.
+      controls: row.controls.map((c) => (c.kind === 'picker' && c.id === MODE_ID ? { ...c, options: c.options.filter((o) => o !== OFF_MODE), current: c.current === OFF_MODE ? null : c.current } : c)),
+    }))
+  const { target } = part
+  const setpoint: readonly HeroRow[] =
+    target === null || model.gated.includes('page.climate')
+      ? []
+      : [{ id: 'setpoint', icon: 'thermometer', status: null, controls: [{ kind: 'slider', id: TARGET_ID, label: text('v2.devicePage.climate.target'), unit: '°', ...target }] }]
+  const ownPower = model.ownPower ?? (part.unread === null ? null : { source: 'climate-control' as const, on: null, assumed: false, ...part.unread })
+  // A gate names the power only when the hub's model had one.
+  const gated = model.ownPower === null && model.gated.includes('page.climate') ? [...model.gated, 'own-power'] : model.gated
+  return { ...model, ownPower, gated, rows: [...rows, ...setpoint] }
+}
+
 export function withPageParts(model: HeroModel, word: Word, units: UnitPreference = DEFAULT_UNITS): HeroModel {
   const text = (key: string): HeroText => ({ en: word(key), it: word(key) })
   switch (partKind(model)) {
@@ -114,6 +141,8 @@ export function withPageParts(model: HeroModel, word: Word, units: UnitPreferenc
       return { ...model, rows: [...controlRows(model, settingReading(model, units))] }
     case 'fan':
       return { ...model, rows: [...fanRows(model, text)] }
+    case 'climate':
+      return climateModel(model, text)
     default:
       return model
   }

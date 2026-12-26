@@ -6345,6 +6345,15 @@
         "to": "A",
         "fixed": "Angolo fisso"
       },
+      "climate": {
+        "target": "Temperatura",
+        "range": "Intervallo di temperatura",
+        "low": "Scalda sotto",
+        "high": "Raffresca sopra",
+        "now": "Ora {{value}}",
+        "valve": "Valvola",
+        "startIn": "In quale modalità accendere?"
+      },
       "siren": {
         "duration": "Durata",
         "plays": "Ripetizioni",

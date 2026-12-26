@@ -2,13 +2,14 @@
  * The buttons of a device page: its power, its timer and its actions, equal in width on one line and wrapping when there
  * are more than three. A power that is not known offers both commands and marks neither.
  */
-import React from 'react'
+import React, { useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import type { HeroAction } from '@dominevo/types'
 
 import { CatalogIcon } from '../components/CatalogIcon.js'
 import { useTimedRunController } from '../components/camera/accessory-controls/TimedRunControl.js'
+import { ActionSheet } from '../components/ui/ActionSheet.js'
 import { Button } from '../components/ui/Button.js'
 import { formatRemaining } from '../data/timed-run.js'
 import { tilePaint } from '../device-levels/row-paint.js'
@@ -40,7 +41,9 @@ export function PowerButtons({ power, timerDeviceId, locale, commands, tone, off
   /** The device whose timed run is offered beside the power; `null` = none. */
   readonly timerDeviceId: number | null
 }): React.JSX.Element | null {
+  const { t } = useTranslation()
   const paint = useTonePaint(tone)
+  const [choosing, setChoosing] = useState(false)
   if (power === null && timerDeviceId === null) return null
   const button = (action: HeroAction, lit: boolean): React.JSX.Element => (
     <Button
@@ -53,7 +56,7 @@ export function PowerButtons({ power, timerDeviceId, locale, commands, tone, off
       label={heroText(action.label, locale)}
       disabled={offline || (commands.runningId !== null && commands.runningId !== action.id)}
       busy={commands.runningId === action.id}
-      onPress={() => void commands.run(action.id, action)}
+      onPress={() => (power !== null && action === power.turnOn && power.starts.length > 0 ? setChoosing(true) : void commands.run(action.id, action))}
       testID={`device-page-${action.id}`}
     />
   )
@@ -64,6 +67,16 @@ export function PowerButtons({ power, timerDeviceId, locale, commands, tone, off
         {shown.map((action) => button(action, power?.on === true))}
         {timerDeviceId === null ? null : <TimerButton deviceId={timerDeviceId} online={!offline} commands={commands} ownLine={shown.length > 1} />}
       </View>
+      {power === null || power.starts.length === 0 ? null : (
+        <ActionSheet
+          visible={choosing}
+          title={t('v2.devicePage.climate.startIn')}
+          onClose={() => setChoosing(false)}
+          testID="device-page-start"
+          // Sent as the button that was pressed: it is that one that runs, fails and is held.
+          actions={power.starts.map((start) => ({ id: start.id, label: heroText(start.label, locale), onPress: () => void commands.run(power.turnOn.id, { ...start, id: power.turnOn.id }) }))}
+        />
+      )}
       {shown.map((action) => (
         <CommandFailure key={action.id} id={action.id} commands={commands} />
       ))}

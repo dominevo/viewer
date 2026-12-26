@@ -1,6 +1,4227 @@
 {
  "now": 1800000000000,
  "samples": {
+  "climate": {
+   "deviceId": 9180,
+   "type": "climate",
+   "role": null,
+   "name": "Sample thermostat",
+   "state": "on",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "climate",
+    "state": "heat"
+   },
+   "thermal": {
+    "current": 19.5,
+    "target": 22,
+    "targetRange": null
+   },
+   "look": {
+    "icon": "flame",
+    "tone": "heat",
+    "background": "heat-rise",
+    "animation": "none"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "heat-rise",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "thermostat",
+    "mode": "heat",
+    "level": 0.6521739130434783
+   },
+   "facts": [
+    {
+     "id": "climate",
+     "icon": "thermometer",
+     "text": {
+      "en": "22° (19.5°)",
+      "it": "22° (19,5°)"
+     },
+     "tone": "muted"
+    },
+    {
+     "id": "humidity",
+     "icon": "droplets",
+     "text": {
+      "en": "48%",
+      "it": "48%"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "temperature",
+      "label": {
+       "en": "Indoor",
+       "it": "In casa"
+      },
+      "value": {
+       "en": "19.5°",
+       "it": "19,5°"
+      }
+     },
+     {
+      "id": "humidity",
+      "label": {
+       "en": "Humidity",
+       "it": "Umidità"
+      },
+      "value": {
+       "en": "48%",
+       "it": "48%"
+      }
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "Heating",
+    "it": "Riscalda"
+   },
+   "caption": {
+    "en": "Heating · fan Auto",
+    "it": "Riscalda · ventola Auto"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "climate-control",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "climate-control",
+      "method": "setMode",
+      "args": {
+       "mode": "heat"
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "climate-control",
+      "method": "setMode",
+      "args": {
+       "mode": "off"
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "climate-mode",
+     "icon": "thermometer",
+     "status": {
+      "en": "Heating",
+      "it": "Riscalda"
+     },
+     "controls": [
+      {
+       "kind": "picker",
+       "id": "climate.mode",
+       "label": {
+        "en": "Mode",
+        "it": "Modalità"
+       },
+       "current": "heat",
+       "options": [
+        "heat",
+        "cool",
+        "auto",
+        "dry",
+        "fan_only",
+        "off"
+       ],
+       "optionLabels": {
+        "off": {
+         "en": "Off",
+         "it": "Spento"
+        },
+        "heat": {
+         "en": "Heat",
+         "it": "Caldo"
+        },
+        "cool": {
+         "en": "Cool",
+         "it": "Freddo"
+        },
+        "auto": {
+         "en": "Auto",
+         "it": "Auto"
+        },
+        "dry": {
+         "en": "Dry",
+         "it": "Deum."
+        },
+        "fan_only": {
+         "en": "Fan",
+         "it": "Vent."
+        }
+       },
+       "call": {
+        "cap": "climate-control",
+        "method": "setMode",
+        "args": {}
+       },
+       "valueArg": "mode"
+      },
+      {
+       "kind": "picker",
+       "id": "climate.preset",
+       "label": {
+        "en": "Preset",
+        "it": "Preset"
+       },
+       "current": "eco",
+       "options": [
+        "eco",
+        "away",
+        "sleep"
+       ],
+       "call": {
+        "cap": "climate-control",
+        "method": "setPreset",
+        "args": {}
+       },
+       "valueArg": "preset"
+      }
+     ]
+    },
+    {
+     "id": "climate-fan",
+     "icon": "fan",
+     "status": {
+      "en": "auto",
+      "it": "auto"
+     },
+     "controls": [
+      {
+       "kind": "picker",
+       "id": "climate.fan",
+       "label": {
+        "en": "Fan",
+        "it": "Ventola"
+       },
+       "current": "auto",
+       "options": [
+        "auto",
+        "low",
+        "medium",
+        "high"
+       ],
+       "optionLabels": {
+        "auto": {
+         "en": "Auto",
+         "it": "Auto"
+        },
+        "low": {
+         "en": "Low",
+         "it": "Bassa"
+        },
+        "medium": {
+         "en": "Medium",
+         "it": "Media"
+        },
+        "high": {
+         "en": "High",
+         "it": "Alta"
+        }
+       },
+       "call": {
+        "cap": "climate-control",
+        "method": "setFanMode",
+        "args": {}
+       },
+       "valueArg": "fanMode"
+      },
+      {
+       "kind": "toggle",
+       "id": "climate.swing-vertical",
+       "label": {
+        "en": "Swing vertical",
+        "it": "Oscillazione verticale"
+       },
+       "on": true,
+       "turnOn": {
+        "id": "climate.swing-vertical.on",
+        "label": {
+         "en": "Swing vertical",
+         "it": "Oscillazione verticale"
+        },
+        "icon": "wind",
+        "call": {
+         "cap": "climate-control",
+         "method": "setSwingVertical",
+         "args": {
+          "on": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "climate.swing-vertical.off",
+        "label": {
+         "en": "Swing vertical",
+         "it": "Oscillazione verticale"
+        },
+        "icon": "wind",
+        "call": {
+         "cap": "climate-control",
+         "method": "setSwingVertical",
+         "args": {
+          "on": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "toggle",
+       "id": "climate.swing-horizontal",
+       "label": {
+        "en": "Swing horizontal",
+        "it": "Oscillazione orizzontale"
+       },
+       "on": false,
+       "turnOn": {
+        "id": "climate.swing-horizontal.on",
+        "label": {
+         "en": "Swing horizontal",
+         "it": "Oscillazione orizzontale"
+        },
+        "icon": "wind",
+        "call": {
+         "cap": "climate-control",
+         "method": "setSwingHorizontal",
+         "args": {
+          "on": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "climate.swing-horizontal.off",
+        "label": {
+         "en": "Swing horizontal",
+         "it": "Oscillazione orizzontale"
+        },
+        "icon": "wind",
+        "call": {
+         "cap": "climate-control",
+         "method": "setSwingHorizontal",
+         "args": {
+          "on": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    },
+    {
+     "id": "setpoint",
+     "icon": "thermometer",
+     "status": {
+      "en": "22°",
+      "it": "22°"
+     },
+     "controls": [
+      {
+       "kind": "slider",
+       "id": "climate.target",
+       "label": {
+        "en": "Target",
+        "it": "Obiettivo"
+       },
+       "value": 22,
+       "min": 7,
+       "max": 30,
+       "step": 0.5,
+       "unit": "°",
+       "call": {
+        "cap": "climate-control",
+        "method": "setTarget",
+        "args": {}
+       },
+       "valueArg": "target"
+      }
+     ]
+    }
+   ],
+   "page": {
+    "climate": {
+     "doing": {
+      "en": "Heating",
+      "it": "Sta riscaldando"
+     },
+     "current": 19.5,
+     "humidity": 48,
+     "dial": "stretch",
+     "works": true,
+     "target": {
+      "min": 7,
+      "max": 30,
+      "step": 0.5,
+      "value": 22,
+      "call": {
+       "cap": "climate-control",
+       "method": "setTarget",
+       "args": {}
+      },
+      "valueArg": "target"
+     },
+     "band": null,
+     "valve": null,
+     "startModes": [],
+     "unread": null,
+     "precision": null
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "own-power",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "facts",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "scene",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "climate-mode",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "climate-fan",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "setpoint",
+     "cap": "climate-control"
+    }
+   ]
+  },
+  "climateWaits": {
+   "deviceId": 9181,
+   "type": "climate",
+   "role": null,
+   "name": "Sample thermostat",
+   "state": "on",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "climate",
+    "state": "idle"
+   },
+   "thermal": {
+    "current": 21.5,
+    "target": 22,
+    "targetRange": null
+   },
+   "look": {
+    "icon": "flame",
+    "tone": "heat",
+    "background": "heat-rise",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "heat-rise",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "thermostat",
+    "mode": "heat",
+    "level": 0.6521739130434783
+   },
+   "facts": [
+    {
+     "id": "climate",
+     "icon": "thermometer",
+     "text": {
+      "en": "22° (21.5°)",
+      "it": "22° (21,5°)"
+     },
+     "tone": "muted"
+    },
+    {
+     "id": "humidity",
+     "icon": "droplets",
+     "text": {
+      "en": "48%",
+      "it": "48%"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "temperature",
+      "label": {
+       "en": "Indoor",
+       "it": "In casa"
+      },
+      "value": {
+       "en": "21.5°",
+       "it": "21,5°"
+      }
+     },
+     {
+      "id": "humidity",
+      "label": {
+       "en": "Humidity",
+       "it": "Umidità"
+      },
+      "value": {
+       "en": "48%",
+       "it": "48%"
+      }
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "Heating",
+    "it": "Riscalda"
+   },
+   "caption": {
+    "en": "Heating · fan Auto",
+    "it": "Riscalda · ventola Auto"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "climate-control",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "climate-control",
+      "method": "setMode",
+      "args": {
+       "mode": "heat"
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "climate-control",
+      "method": "setMode",
+      "args": {
+       "mode": "off"
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "climate-mode",
+     "icon": "thermometer",
+     "status": {
+      "en": "Heating",
+      "it": "Riscalda"
+     },
+     "controls": [
+      {
+       "kind": "picker",
+       "id": "climate.mode",
+       "label": {
+        "en": "Mode",
+        "it": "Modalità"
+       },
+       "current": "heat",
+       "options": [
+        "heat",
+        "cool",
+        "auto",
+        "dry",
+        "fan_only",
+        "off"
+       ],
+       "optionLabels": {
+        "off": {
+         "en": "Off",
+         "it": "Spento"
+        },
+        "heat": {
+         "en": "Heat",
+         "it": "Caldo"
+        },
+        "cool": {
+         "en": "Cool",
+         "it": "Freddo"
+        },
+        "auto": {
+         "en": "Auto",
+         "it": "Auto"
+        },
+        "dry": {
+         "en": "Dry",
+         "it": "Deum."
+        },
+        "fan_only": {
+         "en": "Fan",
+         "it": "Vent."
+        }
+       },
+       "call": {
+        "cap": "climate-control",
+        "method": "setMode",
+        "args": {}
+       },
+       "valueArg": "mode"
+      },
+      {
+       "kind": "picker",
+       "id": "climate.preset",
+       "label": {
+        "en": "Preset",
+        "it": "Preset"
+       },
+       "current": "eco",
+       "options": [
+        "eco",
+        "away",
+        "sleep"
+       ],
+       "call": {
+        "cap": "climate-control",
+        "method": "setPreset",
+        "args": {}
+       },
+       "valueArg": "preset"
+      }
+     ]
+    },
+    {
+     "id": "climate-fan",
+     "icon": "fan",
+     "status": {
+      "en": "auto",
+      "it": "auto"
+     },
+     "controls": [
+      {
+       "kind": "picker",
+       "id": "climate.fan",
+       "label": {
+        "en": "Fan",
+        "it": "Ventola"
+       },
+       "current": "auto",
+       "options": [
+        "auto",
+        "low",
+        "medium",
+        "high"
+       ],
+       "optionLabels": {
+        "auto": {
+         "en": "Auto",
+         "it": "Auto"
+        },
+        "low": {
+         "en": "Low",
+         "it": "Bassa"
+        },
+        "medium": {
+         "en": "Medium",
+         "it": "Media"
+        },
+        "high": {
+         "en": "High",
+         "it": "Alta"
+        }
+       },
+       "call": {
+        "cap": "climate-control",
+        "method": "setFanMode",
+        "args": {}
+       },
+       "valueArg": "fanMode"
+      },
+      {
+       "kind": "toggle",
+       "id": "climate.swing-vertical",
+       "label": {
+        "en": "Swing vertical",
+        "it": "Oscillazione verticale"
+       },
+       "on": true,
+       "turnOn": {
+        "id": "climate.swing-vertical.on",
+        "label": {
+         "en": "Swing vertical",
+         "it": "Oscillazione verticale"
+        },
+        "icon": "wind",
+        "call": {
+         "cap": "climate-control",
+         "method": "setSwingVertical",
+         "args": {
+          "on": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "climate.swing-vertical.off",
+        "label": {
+         "en": "Swing vertical",
+         "it": "Oscillazione verticale"
+        },
+        "icon": "wind",
+        "call": {
+         "cap": "climate-control",
+         "method": "setSwingVertical",
+         "args": {
+          "on": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "toggle",
+       "id": "climate.swing-horizontal",
+       "label": {
+        "en": "Swing horizontal",
+        "it": "Oscillazione orizzontale"
+       },
+       "on": false,
+       "turnOn": {
+        "id": "climate.swing-horizontal.on",
+        "label": {
+         "en": "Swing horizontal",
+         "it": "Oscillazione orizzontale"
+        },
+        "icon": "wind",
+        "call": {
+         "cap": "climate-control",
+         "method": "setSwingHorizontal",
+         "args": {
+          "on": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "climate.swing-horizontal.off",
+        "label": {
+         "en": "Swing horizontal",
+         "it": "Oscillazione orizzontale"
+        },
+        "icon": "wind",
+        "call": {
+         "cap": "climate-control",
+         "method": "setSwingHorizontal",
+         "args": {
+          "on": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    },
+    {
+     "id": "setpoint",
+     "icon": "thermometer",
+     "status": {
+      "en": "22°",
+      "it": "22°"
+     },
+     "controls": [
+      {
+       "kind": "slider",
+       "id": "climate.target",
+       "label": {
+        "en": "Target",
+        "it": "Obiettivo"
+       },
+       "value": 22,
+       "min": 7,
+       "max": 30,
+       "step": 0.5,
+       "unit": "°",
+       "call": {
+        "cap": "climate-control",
+        "method": "setTarget",
+        "args": {}
+       },
+       "valueArg": "target"
+      }
+     ]
+    }
+   ],
+   "page": {
+    "climate": {
+     "doing": {
+      "en": "Idle",
+      "it": "In attesa"
+     },
+     "current": 21.5,
+     "humidity": 48,
+     "dial": "stretch",
+     "works": false,
+     "target": {
+      "min": 7,
+      "max": 30,
+      "step": 0.5,
+      "value": 22,
+      "call": {
+       "cap": "climate-control",
+       "method": "setTarget",
+       "args": {}
+      },
+      "valueArg": "target"
+     },
+     "band": null,
+     "valve": null,
+     "startModes": [],
+     "unread": null,
+     "precision": null
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "own-power",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "facts",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "scene",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "climate-mode",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "climate-fan",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "setpoint",
+     "cap": "climate-control"
+    }
+   ]
+  },
+  "climateCools": {
+   "deviceId": 9182,
+   "type": "climate",
+   "role": null,
+   "name": "Sample thermostat",
+   "state": "on",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "climate",
+    "state": "cool"
+   },
+   "thermal": {
+    "current": 27,
+    "target": 23,
+    "targetRange": null
+   },
+   "look": {
+    "icon": "snowflake",
+    "tone": "info",
+    "background": "cool-fall",
+    "animation": "none"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "cool-fall",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "thermostat",
+    "mode": "cool",
+    "level": 0.6956521739130435
+   },
+   "facts": [
+    {
+     "id": "climate",
+     "icon": "thermometer",
+     "text": {
+      "en": "23° (27°)",
+      "it": "23° (27°)"
+     },
+     "tone": "muted"
+    },
+    {
+     "id": "humidity",
+     "icon": "droplets",
+     "text": {
+      "en": "48%",
+      "it": "48%"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "temperature",
+      "label": {
+       "en": "Indoor",
+       "it": "In casa"
+      },
+      "value": {
+       "en": "27°",
+       "it": "27°"
+      }
+     },
+     {
+      "id": "humidity",
+      "label": {
+       "en": "Humidity",
+       "it": "Umidità"
+      },
+      "value": {
+       "en": "48%",
+       "it": "48%"
+      }
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "Cooling",
+    "it": "Freddo"
+   },
+   "caption": {
+    "en": "Cooling · fan Auto",
+    "it": "Freddo · ventola Auto"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "climate-control",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "climate-control",
+      "method": "setMode",
+      "args": {
+       "mode": "heat"
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "climate-control",
+      "method": "setMode",
+      "args": {
+       "mode": "off"
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "climate-mode",
+     "icon": "thermometer",
+     "status": {
+      "en": "Cooling",
+      "it": "Freddo"
+     },
+     "controls": [
+      {
+       "kind": "picker",
+       "id": "climate.mode",
+       "label": {
+        "en": "Mode",
+        "it": "Modalità"
+       },
+       "current": "cool",
+       "options": [
+        "heat",
+        "cool",
+        "auto",
+        "dry",
+        "fan_only",
+        "off"
+       ],
+       "optionLabels": {
+        "off": {
+         "en": "Off",
+         "it": "Spento"
+        },
+        "heat": {
+         "en": "Heat",
+         "it": "Caldo"
+        },
+        "cool": {
+         "en": "Cool",
+         "it": "Freddo"
+        },
+        "auto": {
+         "en": "Auto",
+         "it": "Auto"
+        },
+        "dry": {
+         "en": "Dry",
+         "it": "Deum."
+        },
+        "fan_only": {
+         "en": "Fan",
+         "it": "Vent."
+        }
+       },
+       "call": {
+        "cap": "climate-control",
+        "method": "setMode",
+        "args": {}
+       },
+       "valueArg": "mode"
+      },
+      {
+       "kind": "picker",
+       "id": "climate.preset",
+       "label": {
+        "en": "Preset",
+        "it": "Preset"
+       },
+       "current": "eco",
+       "options": [
+        "eco",
+        "away",
+        "sleep"
+       ],
+       "call": {
+        "cap": "climate-control",
+        "method": "setPreset",
+        "args": {}
+       },
+       "valueArg": "preset"
+      }
+     ]
+    },
+    {
+     "id": "climate-fan",
+     "icon": "fan",
+     "status": {
+      "en": "auto",
+      "it": "auto"
+     },
+     "controls": [
+      {
+       "kind": "picker",
+       "id": "climate.fan",
+       "label": {
+        "en": "Fan",
+        "it": "Ventola"
+       },
+       "current": "auto",
+       "options": [
+        "auto",
+        "low",
+        "medium",
+        "high"
+       ],
+       "optionLabels": {
+        "auto": {
+         "en": "Auto",
+         "it": "Auto"
+        },
+        "low": {
+         "en": "Low",
+         "it": "Bassa"
+        },
+        "medium": {
+         "en": "Medium",
+         "it": "Media"
+        },
+        "high": {
+         "en": "High",
+         "it": "Alta"
+        }
+       },
+       "call": {
+        "cap": "climate-control",
+        "method": "setFanMode",
+        "args": {}
+       },
+       "valueArg": "fanMode"
+      },
+      {
+       "kind": "toggle",
+       "id": "climate.swing-vertical",
+       "label": {
+        "en": "Swing vertical",
+        "it": "Oscillazione verticale"
+       },
+       "on": true,
+       "turnOn": {
+        "id": "climate.swing-vertical.on",
+        "label": {
+         "en": "Swing vertical",
+         "it": "Oscillazione verticale"
+        },
+        "icon": "wind",
+        "call": {
+         "cap": "climate-control",
+         "method": "setSwingVertical",
+         "args": {
+          "on": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "climate.swing-vertical.off",
+        "label": {
+         "en": "Swing vertical",
+         "it": "Oscillazione verticale"
+        },
+        "icon": "wind",
+        "call": {
+         "cap": "climate-control",
+         "method": "setSwingVertical",
+         "args": {
+          "on": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "toggle",
+       "id": "climate.swing-horizontal",
+       "label": {
+        "en": "Swing horizontal",
+        "it": "Oscillazione orizzontale"
+       },
+       "on": false,
+       "turnOn": {
+        "id": "climate.swing-horizontal.on",
+        "label": {
+         "en": "Swing horizontal",
+         "it": "Oscillazione orizzontale"
+        },
+        "icon": "wind",
+        "call": {
+         "cap": "climate-control",
+         "method": "setSwingHorizontal",
+         "args": {
+          "on": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "climate.swing-horizontal.off",
+        "label": {
+         "en": "Swing horizontal",
+         "it": "Oscillazione orizzontale"
+        },
+        "icon": "wind",
+        "call": {
+         "cap": "climate-control",
+         "method": "setSwingHorizontal",
+         "args": {
+          "on": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    },
+    {
+     "id": "setpoint",
+     "icon": "thermometer",
+     "status": {
+      "en": "23°",
+      "it": "23°"
+     },
+     "controls": [
+      {
+       "kind": "slider",
+       "id": "climate.target",
+       "label": {
+        "en": "Target",
+        "it": "Obiettivo"
+       },
+       "value": 23,
+       "min": 7,
+       "max": 30,
+       "step": 0.5,
+       "unit": "°",
+       "call": {
+        "cap": "climate-control",
+        "method": "setTarget",
+        "args": {}
+       },
+       "valueArg": "target"
+      }
+     ]
+    }
+   ],
+   "page": {
+    "climate": {
+     "doing": {
+      "en": "Cooling",
+      "it": "Sta raffrescando"
+     },
+     "current": 27,
+     "humidity": 48,
+     "dial": "stretch",
+     "works": true,
+     "target": {
+      "min": 7,
+      "max": 30,
+      "step": 0.5,
+      "value": 23,
+      "call": {
+       "cap": "climate-control",
+       "method": "setTarget",
+       "args": {}
+      },
+      "valueArg": "target"
+     },
+     "band": null,
+     "valve": null,
+     "startModes": [],
+     "unread": null,
+     "precision": null
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "own-power",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "facts",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "scene",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "climate-mode",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "climate-fan",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "setpoint",
+     "cap": "climate-control"
+    }
+   ]
+  },
+  "climateBand": {
+   "deviceId": 9183,
+   "type": "climate",
+   "role": null,
+   "name": "Sample thermostat",
+   "state": "on",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "climate",
+    "state": "cool"
+   },
+   "thermal": {
+    "current": 25.5,
+    "target": null,
+    "targetRange": {
+     "low": 20,
+     "high": 24
+    }
+   },
+   "look": {
+    "icon": "thermometer",
+    "tone": "primary",
+    "background": "glow",
+    "animation": "none"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "glow",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "thermostat",
+    "mode": "auto",
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "climate",
+     "icon": "thermometer",
+     "text": {
+      "en": "20–24° (25.5°)",
+      "it": "20–24° (25,5°)"
+     },
+     "tone": "muted"
+    },
+    {
+     "id": "humidity",
+     "icon": "droplets",
+     "text": {
+      "en": "48%",
+      "it": "48%"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "temperature",
+      "label": {
+       "en": "Indoor",
+       "it": "In casa"
+      },
+      "value": {
+       "en": "25.5°",
+       "it": "25,5°"
+      }
+     },
+     {
+      "id": "humidity",
+      "label": {
+       "en": "Humidity",
+       "it": "Umidità"
+      },
+      "value": {
+       "en": "48%",
+       "it": "48%"
+      }
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "Heat/Cool",
+    "it": "Caldo/Freddo"
+   },
+   "caption": {
+    "en": "Heat/Cool · fan Auto",
+    "it": "Caldo/Freddo · ventola Auto"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "climate-control",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "climate-control",
+      "method": "setMode",
+      "args": {
+       "mode": "heat_cool"
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "climate-control",
+      "method": "setMode",
+      "args": {
+       "mode": "off"
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "climate-mode",
+     "icon": "thermometer",
+     "status": {
+      "en": "Heat/Cool",
+      "it": "Caldo/Freddo"
+     },
+     "controls": [
+      {
+       "kind": "picker",
+       "id": "climate.mode",
+       "label": {
+        "en": "Mode",
+        "it": "Modalità"
+       },
+       "current": "heat_cool",
+       "options": [
+        "heat_cool",
+        "heat",
+        "cool",
+        "off"
+       ],
+       "optionLabels": {
+        "off": {
+         "en": "Off",
+         "it": "Spento"
+        },
+        "heat_cool": {
+         "en": "Heat/Cool",
+         "it": "Caldo/Freddo"
+        },
+        "heat": {
+         "en": "Heat",
+         "it": "Caldo"
+        },
+        "cool": {
+         "en": "Cool",
+         "it": "Freddo"
+        }
+       },
+       "call": {
+        "cap": "climate-control",
+        "method": "setMode",
+        "args": {}
+       },
+       "valueArg": "mode"
+      },
+      {
+       "kind": "picker",
+       "id": "climate.preset",
+       "label": {
+        "en": "Preset",
+        "it": "Preset"
+       },
+       "current": "eco",
+       "options": [
+        "eco",
+        "away",
+        "sleep"
+       ],
+       "call": {
+        "cap": "climate-control",
+        "method": "setPreset",
+        "args": {}
+       },
+       "valueArg": "preset"
+      }
+     ]
+    },
+    {
+     "id": "climate-fan",
+     "icon": "fan",
+     "status": {
+      "en": "auto",
+      "it": "auto"
+     },
+     "controls": [
+      {
+       "kind": "picker",
+       "id": "climate.fan",
+       "label": {
+        "en": "Fan",
+        "it": "Ventola"
+       },
+       "current": "auto",
+       "options": [
+        "auto",
+        "low",
+        "medium",
+        "high"
+       ],
+       "optionLabels": {
+        "auto": {
+         "en": "Auto",
+         "it": "Auto"
+        },
+        "low": {
+         "en": "Low",
+         "it": "Bassa"
+        },
+        "medium": {
+         "en": "Medium",
+         "it": "Media"
+        },
+        "high": {
+         "en": "High",
+         "it": "Alta"
+        }
+       },
+       "call": {
+        "cap": "climate-control",
+        "method": "setFanMode",
+        "args": {}
+       },
+       "valueArg": "fanMode"
+      },
+      {
+       "kind": "toggle",
+       "id": "climate.swing-vertical",
+       "label": {
+        "en": "Swing vertical",
+        "it": "Oscillazione verticale"
+       },
+       "on": true,
+       "turnOn": {
+        "id": "climate.swing-vertical.on",
+        "label": {
+         "en": "Swing vertical",
+         "it": "Oscillazione verticale"
+        },
+        "icon": "wind",
+        "call": {
+         "cap": "climate-control",
+         "method": "setSwingVertical",
+         "args": {
+          "on": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "climate.swing-vertical.off",
+        "label": {
+         "en": "Swing vertical",
+         "it": "Oscillazione verticale"
+        },
+        "icon": "wind",
+        "call": {
+         "cap": "climate-control",
+         "method": "setSwingVertical",
+         "args": {
+          "on": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "toggle",
+       "id": "climate.swing-horizontal",
+       "label": {
+        "en": "Swing horizontal",
+        "it": "Oscillazione orizzontale"
+       },
+       "on": false,
+       "turnOn": {
+        "id": "climate.swing-horizontal.on",
+        "label": {
+         "en": "Swing horizontal",
+         "it": "Oscillazione orizzontale"
+        },
+        "icon": "wind",
+        "call": {
+         "cap": "climate-control",
+         "method": "setSwingHorizontal",
+         "args": {
+          "on": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "climate.swing-horizontal.off",
+        "label": {
+         "en": "Swing horizontal",
+         "it": "Oscillazione orizzontale"
+        },
+        "icon": "wind",
+        "call": {
+         "cap": "climate-control",
+         "method": "setSwingHorizontal",
+         "args": {
+          "on": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "page": {
+    "climate": {
+     "doing": {
+      "en": "Cooling",
+      "it": "Sta raffrescando"
+     },
+     "current": 25.5,
+     "humidity": 48,
+     "dial": "stretch",
+     "works": true,
+     "target": null,
+     "band": {
+      "min": 7,
+      "max": 30,
+      "step": 0.5,
+      "low": 20,
+      "high": 24,
+      "call": {
+       "cap": "climate-control",
+       "method": "setTargetRange",
+       "args": {}
+      },
+      "lowArg": "targetLow",
+      "highArg": "targetHigh"
+     },
+     "valve": null,
+     "startModes": [],
+     "unread": null,
+     "precision": null
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "own-power",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "facts",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "scene",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "climate-mode",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "climate-fan",
+     "cap": "climate-control"
+    }
+   ]
+  },
+  "climateDry": {
+   "deviceId": 9184,
+   "type": "climate",
+   "role": null,
+   "name": "Sample thermostat",
+   "state": "on",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "climate",
+    "state": "idle"
+   },
+   "thermal": {
+    "current": 19.5,
+    "target": null,
+    "targetRange": null
+   },
+   "look": {
+    "icon": "droplets",
+    "tone": "info",
+    "background": "water",
+    "animation": "none"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "water",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "thermostat",
+    "mode": "dry",
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "climate",
+     "icon": "thermometer",
+     "text": {
+      "en": "19.5°",
+      "it": "19,5°"
+     },
+     "tone": "muted"
+    },
+    {
+     "id": "humidity",
+     "icon": "droplets",
+     "text": {
+      "en": "48%",
+      "it": "48%"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "temperature",
+      "label": {
+       "en": "Indoor",
+       "it": "In casa"
+      },
+      "value": {
+       "en": "19.5°",
+       "it": "19,5°"
+      }
+     },
+     {
+      "id": "humidity",
+      "label": {
+       "en": "Humidity",
+       "it": "Umidità"
+      },
+      "value": {
+       "en": "48%",
+       "it": "48%"
+      }
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "Drying",
+    "it": "Deumidifica"
+   },
+   "caption": {
+    "en": "Drying · fan Auto",
+    "it": "Deumidifica · ventola Auto"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "climate-control",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "climate-control",
+      "method": "setMode",
+      "args": {
+       "mode": "heat"
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "climate-control",
+      "method": "setMode",
+      "args": {
+       "mode": "off"
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "climate-mode",
+     "icon": "thermometer",
+     "status": {
+      "en": "Drying",
+      "it": "Deumidifica"
+     },
+     "controls": [
+      {
+       "kind": "picker",
+       "id": "climate.mode",
+       "label": {
+        "en": "Mode",
+        "it": "Modalità"
+       },
+       "current": "dry",
+       "options": [
+        "heat",
+        "cool",
+        "auto",
+        "dry",
+        "fan_only",
+        "off"
+       ],
+       "optionLabels": {
+        "off": {
+         "en": "Off",
+         "it": "Spento"
+        },
+        "heat": {
+         "en": "Heat",
+         "it": "Caldo"
+        },
+        "cool": {
+         "en": "Cool",
+         "it": "Freddo"
+        },
+        "auto": {
+         "en": "Auto",
+         "it": "Auto"
+        },
+        "dry": {
+         "en": "Dry",
+         "it": "Deum."
+        },
+        "fan_only": {
+         "en": "Fan",
+         "it": "Vent."
+        }
+       },
+       "call": {
+        "cap": "climate-control",
+        "method": "setMode",
+        "args": {}
+       },
+       "valueArg": "mode"
+      },
+      {
+       "kind": "picker",
+       "id": "climate.preset",
+       "label": {
+        "en": "Preset",
+        "it": "Preset"
+       },
+       "current": "eco",
+       "options": [
+        "eco",
+        "away",
+        "sleep"
+       ],
+       "call": {
+        "cap": "climate-control",
+        "method": "setPreset",
+        "args": {}
+       },
+       "valueArg": "preset"
+      }
+     ]
+    },
+    {
+     "id": "climate-fan",
+     "icon": "fan",
+     "status": {
+      "en": "auto",
+      "it": "auto"
+     },
+     "controls": [
+      {
+       "kind": "picker",
+       "id": "climate.fan",
+       "label": {
+        "en": "Fan",
+        "it": "Ventola"
+       },
+       "current": "auto",
+       "options": [
+        "auto",
+        "low",
+        "medium",
+        "high"
+       ],
+       "optionLabels": {
+        "auto": {
+         "en": "Auto",
+         "it": "Auto"
+        },
+        "low": {
+         "en": "Low",
+         "it": "Bassa"
+        },
+        "medium": {
+         "en": "Medium",
+         "it": "Media"
+        },
+        "high": {
+         "en": "High",
+         "it": "Alta"
+        }
+       },
+       "call": {
+        "cap": "climate-control",
+        "method": "setFanMode",
+        "args": {}
+       },
+       "valueArg": "fanMode"
+      },
+      {
+       "kind": "toggle",
+       "id": "climate.swing-vertical",
+       "label": {
+        "en": "Swing vertical",
+        "it": "Oscillazione verticale"
+       },
+       "on": true,
+       "turnOn": {
+        "id": "climate.swing-vertical.on",
+        "label": {
+         "en": "Swing vertical",
+         "it": "Oscillazione verticale"
+        },
+        "icon": "wind",
+        "call": {
+         "cap": "climate-control",
+         "method": "setSwingVertical",
+         "args": {
+          "on": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "climate.swing-vertical.off",
+        "label": {
+         "en": "Swing vertical",
+         "it": "Oscillazione verticale"
+        },
+        "icon": "wind",
+        "call": {
+         "cap": "climate-control",
+         "method": "setSwingVertical",
+         "args": {
+          "on": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "toggle",
+       "id": "climate.swing-horizontal",
+       "label": {
+        "en": "Swing horizontal",
+        "it": "Oscillazione orizzontale"
+       },
+       "on": false,
+       "turnOn": {
+        "id": "climate.swing-horizontal.on",
+        "label": {
+         "en": "Swing horizontal",
+         "it": "Oscillazione orizzontale"
+        },
+        "icon": "wind",
+        "call": {
+         "cap": "climate-control",
+         "method": "setSwingHorizontal",
+         "args": {
+          "on": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "climate.swing-horizontal.off",
+        "label": {
+         "en": "Swing horizontal",
+         "it": "Oscillazione orizzontale"
+        },
+        "icon": "wind",
+        "call": {
+         "cap": "climate-control",
+         "method": "setSwingHorizontal",
+         "args": {
+          "on": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "page": {
+    "climate": {
+     "doing": {
+      "en": "Drying",
+      "it": "Sta deumidificando"
+     },
+     "current": 19.5,
+     "humidity": 48,
+     "dial": "ring",
+     "works": true,
+     "target": null,
+     "band": null,
+     "valve": null,
+     "startModes": [],
+     "unread": null,
+     "precision": null
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "own-power",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "facts",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "scene",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "climate-mode",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "climate-fan",
+     "cap": "climate-control"
+    }
+   ]
+  },
+  "climateOff": {
+   "deviceId": 9185,
+   "type": "climate",
+   "role": null,
+   "name": "Sample thermostat",
+   "state": "off",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "climate",
+    "state": "off"
+   },
+   "thermal": {
+    "current": 19.5,
+    "target": 22,
+    "targetRange": null
+   },
+   "look": {
+    "icon": "thermometer",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "thermostat",
+    "mode": null,
+    "level": 0.6521739130434783
+   },
+   "facts": [
+    {
+     "id": "climate",
+     "icon": "thermometer",
+     "text": {
+      "en": "22° (19.5°)",
+      "it": "22° (19,5°)"
+     },
+     "tone": "muted"
+    },
+    {
+     "id": "humidity",
+     "icon": "droplets",
+     "text": {
+      "en": "48%",
+      "it": "48%"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "temperature",
+      "label": {
+       "en": "Indoor",
+       "it": "In casa"
+      },
+      "value": {
+       "en": "19.5°",
+       "it": "19,5°"
+      }
+     },
+     {
+      "id": "humidity",
+      "label": {
+       "en": "Humidity",
+       "it": "Umidità"
+      },
+      "value": {
+       "en": "48%",
+       "it": "48%"
+      }
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "Off",
+    "it": "Spento"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "climate-control",
+    "on": false,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "climate-control",
+      "method": "setMode",
+      "args": {
+       "mode": "heat"
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "climate-control",
+      "method": "setMode",
+      "args": {
+       "mode": "off"
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "climate-mode",
+     "icon": "thermometer",
+     "status": {
+      "en": "Off",
+      "it": "Spento"
+     },
+     "controls": [
+      {
+       "kind": "picker",
+       "id": "climate.mode",
+       "label": {
+        "en": "Mode",
+        "it": "Modalità"
+       },
+       "current": "off",
+       "options": [
+        "heat",
+        "cool",
+        "auto",
+        "dry",
+        "fan_only",
+        "off"
+       ],
+       "optionLabels": {
+        "off": {
+         "en": "Off",
+         "it": "Spento"
+        },
+        "heat": {
+         "en": "Heat",
+         "it": "Caldo"
+        },
+        "cool": {
+         "en": "Cool",
+         "it": "Freddo"
+        },
+        "auto": {
+         "en": "Auto",
+         "it": "Auto"
+        },
+        "dry": {
+         "en": "Dry",
+         "it": "Deum."
+        },
+        "fan_only": {
+         "en": "Fan",
+         "it": "Vent."
+        }
+       },
+       "call": {
+        "cap": "climate-control",
+        "method": "setMode",
+        "args": {}
+       },
+       "valueArg": "mode"
+      },
+      {
+       "kind": "picker",
+       "id": "climate.preset",
+       "label": {
+        "en": "Preset",
+        "it": "Preset"
+       },
+       "current": "eco",
+       "options": [
+        "eco",
+        "away",
+        "sleep"
+       ],
+       "call": {
+        "cap": "climate-control",
+        "method": "setPreset",
+        "args": {}
+       },
+       "valueArg": "preset"
+      }
+     ]
+    },
+    {
+     "id": "climate-fan",
+     "icon": "fan",
+     "status": {
+      "en": "auto",
+      "it": "auto"
+     },
+     "controls": [
+      {
+       "kind": "picker",
+       "id": "climate.fan",
+       "label": {
+        "en": "Fan",
+        "it": "Ventola"
+       },
+       "current": "auto",
+       "options": [
+        "auto",
+        "low",
+        "medium",
+        "high"
+       ],
+       "optionLabels": {
+        "auto": {
+         "en": "Auto",
+         "it": "Auto"
+        },
+        "low": {
+         "en": "Low",
+         "it": "Bassa"
+        },
+        "medium": {
+         "en": "Medium",
+         "it": "Media"
+        },
+        "high": {
+         "en": "High",
+         "it": "Alta"
+        }
+       },
+       "call": {
+        "cap": "climate-control",
+        "method": "setFanMode",
+        "args": {}
+       },
+       "valueArg": "fanMode"
+      },
+      {
+       "kind": "toggle",
+       "id": "climate.swing-vertical",
+       "label": {
+        "en": "Swing vertical",
+        "it": "Oscillazione verticale"
+       },
+       "on": true,
+       "turnOn": {
+        "id": "climate.swing-vertical.on",
+        "label": {
+         "en": "Swing vertical",
+         "it": "Oscillazione verticale"
+        },
+        "icon": "wind",
+        "call": {
+         "cap": "climate-control",
+         "method": "setSwingVertical",
+         "args": {
+          "on": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "climate.swing-vertical.off",
+        "label": {
+         "en": "Swing vertical",
+         "it": "Oscillazione verticale"
+        },
+        "icon": "wind",
+        "call": {
+         "cap": "climate-control",
+         "method": "setSwingVertical",
+         "args": {
+          "on": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "toggle",
+       "id": "climate.swing-horizontal",
+       "label": {
+        "en": "Swing horizontal",
+        "it": "Oscillazione orizzontale"
+       },
+       "on": false,
+       "turnOn": {
+        "id": "climate.swing-horizontal.on",
+        "label": {
+         "en": "Swing horizontal",
+         "it": "Oscillazione orizzontale"
+        },
+        "icon": "wind",
+        "call": {
+         "cap": "climate-control",
+         "method": "setSwingHorizontal",
+         "args": {
+          "on": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "climate.swing-horizontal.off",
+        "label": {
+         "en": "Swing horizontal",
+         "it": "Oscillazione orizzontale"
+        },
+        "icon": "wind",
+        "call": {
+         "cap": "climate-control",
+         "method": "setSwingHorizontal",
+         "args": {
+          "on": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    },
+    {
+     "id": "setpoint",
+     "icon": "thermometer",
+     "status": {
+      "en": "22°",
+      "it": "22°"
+     },
+     "controls": [
+      {
+       "kind": "slider",
+       "id": "climate.target",
+       "label": {
+        "en": "Target",
+        "it": "Obiettivo"
+       },
+       "value": 22,
+       "min": 7,
+       "max": 30,
+       "step": 0.5,
+       "unit": "°",
+       "call": {
+        "cap": "climate-control",
+        "method": "setTarget",
+        "args": {}
+       },
+       "valueArg": "target"
+      }
+     ]
+    }
+   ],
+   "page": {
+    "climate": {
+     "doing": null,
+     "current": 19.5,
+     "humidity": 48,
+     "dial": "stretch",
+     "works": false,
+     "target": {
+      "min": 7,
+      "max": 30,
+      "step": 0.5,
+      "value": 22,
+      "call": {
+       "cap": "climate-control",
+       "method": "setTarget",
+       "args": {}
+      },
+      "valueArg": "target"
+     },
+     "band": null,
+     "valve": null,
+     "startModes": [],
+     "unread": null,
+     "precision": null
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "own-power",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "facts",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "scene",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "climate-mode",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "climate-fan",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "setpoint",
+     "cap": "climate-control"
+    }
+   ]
+  },
+  "climateOffNoMemory": {
+   "deviceId": 9186,
+   "type": "climate",
+   "role": null,
+   "name": "Sample thermostat",
+   "state": "off",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "climate",
+    "state": "off"
+   },
+   "thermal": {
+    "current": 19.5,
+    "target": 22,
+    "targetRange": null
+   },
+   "look": {
+    "icon": "thermometer",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "thermostat",
+    "mode": null,
+    "level": 0.6521739130434783
+   },
+   "facts": [
+    {
+     "id": "climate",
+     "icon": "thermometer",
+     "text": {
+      "en": "22° (19.5°)",
+      "it": "22° (19,5°)"
+     },
+     "tone": "muted"
+    },
+    {
+     "id": "humidity",
+     "icon": "droplets",
+     "text": {
+      "en": "48%",
+      "it": "48%"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "temperature",
+      "label": {
+       "en": "Indoor",
+       "it": "In casa"
+      },
+      "value": {
+       "en": "19.5°",
+       "it": "19,5°"
+      }
+     },
+     {
+      "id": "humidity",
+      "label": {
+       "en": "Humidity",
+       "it": "Umidità"
+      },
+      "value": {
+       "en": "48%",
+       "it": "48%"
+      }
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "Off",
+    "it": "Spento"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "climate-control",
+    "on": false,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "climate-control",
+      "method": "setMode",
+      "args": {
+       "mode": "auto"
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "climate-control",
+      "method": "setMode",
+      "args": {
+       "mode": "off"
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "climate-mode",
+     "icon": "thermometer",
+     "status": {
+      "en": "Off",
+      "it": "Spento"
+     },
+     "controls": [
+      {
+       "kind": "picker",
+       "id": "climate.mode",
+       "label": {
+        "en": "Mode",
+        "it": "Modalità"
+       },
+       "current": "off",
+       "options": [
+        "heat",
+        "cool",
+        "auto",
+        "dry",
+        "fan_only",
+        "off"
+       ],
+       "optionLabels": {
+        "off": {
+         "en": "Off",
+         "it": "Spento"
+        },
+        "heat": {
+         "en": "Heat",
+         "it": "Caldo"
+        },
+        "cool": {
+         "en": "Cool",
+         "it": "Freddo"
+        },
+        "auto": {
+         "en": "Auto",
+         "it": "Auto"
+        },
+        "dry": {
+         "en": "Dry",
+         "it": "Deum."
+        },
+        "fan_only": {
+         "en": "Fan",
+         "it": "Vent."
+        }
+       },
+       "call": {
+        "cap": "climate-control",
+        "method": "setMode",
+        "args": {}
+       },
+       "valueArg": "mode"
+      },
+      {
+       "kind": "picker",
+       "id": "climate.preset",
+       "label": {
+        "en": "Preset",
+        "it": "Preset"
+       },
+       "current": "eco",
+       "options": [
+        "eco",
+        "away",
+        "sleep"
+       ],
+       "call": {
+        "cap": "climate-control",
+        "method": "setPreset",
+        "args": {}
+       },
+       "valueArg": "preset"
+      }
+     ]
+    },
+    {
+     "id": "climate-fan",
+     "icon": "fan",
+     "status": {
+      "en": "auto",
+      "it": "auto"
+     },
+     "controls": [
+      {
+       "kind": "picker",
+       "id": "climate.fan",
+       "label": {
+        "en": "Fan",
+        "it": "Ventola"
+       },
+       "current": "auto",
+       "options": [
+        "auto",
+        "low",
+        "medium",
+        "high"
+       ],
+       "optionLabels": {
+        "auto": {
+         "en": "Auto",
+         "it": "Auto"
+        },
+        "low": {
+         "en": "Low",
+         "it": "Bassa"
+        },
+        "medium": {
+         "en": "Medium",
+         "it": "Media"
+        },
+        "high": {
+         "en": "High",
+         "it": "Alta"
+        }
+       },
+       "call": {
+        "cap": "climate-control",
+        "method": "setFanMode",
+        "args": {}
+       },
+       "valueArg": "fanMode"
+      },
+      {
+       "kind": "toggle",
+       "id": "climate.swing-vertical",
+       "label": {
+        "en": "Swing vertical",
+        "it": "Oscillazione verticale"
+       },
+       "on": true,
+       "turnOn": {
+        "id": "climate.swing-vertical.on",
+        "label": {
+         "en": "Swing vertical",
+         "it": "Oscillazione verticale"
+        },
+        "icon": "wind",
+        "call": {
+         "cap": "climate-control",
+         "method": "setSwingVertical",
+         "args": {
+          "on": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "climate.swing-vertical.off",
+        "label": {
+         "en": "Swing vertical",
+         "it": "Oscillazione verticale"
+        },
+        "icon": "wind",
+        "call": {
+         "cap": "climate-control",
+         "method": "setSwingVertical",
+         "args": {
+          "on": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "toggle",
+       "id": "climate.swing-horizontal",
+       "label": {
+        "en": "Swing horizontal",
+        "it": "Oscillazione orizzontale"
+       },
+       "on": false,
+       "turnOn": {
+        "id": "climate.swing-horizontal.on",
+        "label": {
+         "en": "Swing horizontal",
+         "it": "Oscillazione orizzontale"
+        },
+        "icon": "wind",
+        "call": {
+         "cap": "climate-control",
+         "method": "setSwingHorizontal",
+         "args": {
+          "on": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "climate.swing-horizontal.off",
+        "label": {
+         "en": "Swing horizontal",
+         "it": "Oscillazione orizzontale"
+        },
+        "icon": "wind",
+        "call": {
+         "cap": "climate-control",
+         "method": "setSwingHorizontal",
+         "args": {
+          "on": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    },
+    {
+     "id": "setpoint",
+     "icon": "thermometer",
+     "status": {
+      "en": "22°",
+      "it": "22°"
+     },
+     "controls": [
+      {
+       "kind": "slider",
+       "id": "climate.target",
+       "label": {
+        "en": "Target",
+        "it": "Obiettivo"
+       },
+       "value": 22,
+       "min": 7,
+       "max": 30,
+       "step": 0.5,
+       "unit": "°",
+       "call": {
+        "cap": "climate-control",
+        "method": "setTarget",
+        "args": {}
+       },
+       "valueArg": "target"
+      }
+     ]
+    }
+   ],
+   "page": {
+    "climate": {
+     "doing": null,
+     "current": 19.5,
+     "humidity": 48,
+     "dial": "stretch",
+     "works": false,
+     "target": {
+      "min": 7,
+      "max": 30,
+      "step": 0.5,
+      "value": 22,
+      "call": {
+       "cap": "climate-control",
+       "method": "setTarget",
+       "args": {}
+      },
+      "valueArg": "target"
+     },
+     "band": null,
+     "valve": null,
+     "startModes": [
+      {
+       "id": "climate.start.auto",
+       "label": {
+        "en": "Auto",
+        "it": "Auto"
+       },
+       "icon": "power",
+       "call": {
+        "cap": "climate-control",
+        "method": "setMode",
+        "args": {
+         "mode": "auto"
+        }
+       },
+       "emphasis": "normal",
+       "confirm": null
+      },
+      {
+       "id": "climate.start.heat",
+       "label": {
+        "en": "Heating",
+        "it": "Riscalda"
+       },
+       "icon": "power",
+       "call": {
+        "cap": "climate-control",
+        "method": "setMode",
+        "args": {
+         "mode": "heat"
+        }
+       },
+       "emphasis": "normal",
+       "confirm": null
+      },
+      {
+       "id": "climate.start.cool",
+       "label": {
+        "en": "Cooling",
+        "it": "Freddo"
+       },
+       "icon": "power",
+       "call": {
+        "cap": "climate-control",
+        "method": "setMode",
+        "args": {
+         "mode": "cool"
+        }
+       },
+       "emphasis": "normal",
+       "confirm": null
+      },
+      {
+       "id": "climate.start.dry",
+       "label": {
+        "en": "Drying",
+        "it": "Deumidifica"
+       },
+       "icon": "power",
+       "call": {
+        "cap": "climate-control",
+        "method": "setMode",
+        "args": {
+         "mode": "dry"
+        }
+       },
+       "emphasis": "normal",
+       "confirm": null
+      },
+      {
+       "id": "climate.start.fan_only",
+       "label": {
+        "en": "Fan only",
+        "it": "Solo ventola"
+       },
+       "icon": "power",
+       "call": {
+        "cap": "climate-control",
+        "method": "setMode",
+        "args": {
+         "mode": "fan_only"
+        }
+       },
+       "emphasis": "normal",
+       "confirm": null
+      }
+     ],
+     "unread": null,
+     "precision": null
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "own-power",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "facts",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "scene",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "climate-mode",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "climate-fan",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "setpoint",
+     "cap": "climate-control"
+    }
+   ]
+  },
+  "climateUnknown": {
+   "deviceId": 9187,
+   "type": "climate",
+   "role": null,
+   "name": "Sample thermostat",
+   "state": "unknown",
+   "stateAssumed": false,
+   "look": {
+    "icon": "thermometer",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "thermostat",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "—",
+    "it": "—"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "page": {
+    "climate": {
+     "doing": null,
+     "current": null,
+     "humidity": null,
+     "dial": "stretch",
+     "works": false,
+     "target": null,
+     "band": null,
+     "valve": null,
+     "startModes": [],
+     "unread": {
+      "turnOn": {
+       "id": "own-power.on",
+       "label": {
+        "en": "Turn on",
+        "it": "Accendi"
+       },
+       "icon": "power",
+       "call": {
+        "cap": "climate-control",
+        "method": "setMode",
+        "args": {
+         "mode": "auto"
+        }
+       },
+       "emphasis": "normal",
+       "confirm": null
+      },
+      "turnOff": {
+       "id": "own-power.off",
+       "label": {
+        "en": "Turn off",
+        "it": "Spegni"
+       },
+       "icon": "power-off",
+       "call": {
+        "cap": "climate-control",
+        "method": "setMode",
+        "args": {
+         "mode": "off"
+        }
+       },
+       "emphasis": "normal",
+       "confirm": null
+      }
+     },
+     "precision": null
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "climate-control"
+    }
+   ]
+  },
+  "climateOffline": {
+   "deviceId": 9188,
+   "type": "climate",
+   "role": null,
+   "name": "Sample thermostat",
+   "state": "offline",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "climate",
+    "state": "heat"
+   },
+   "look": {
+    "icon": "wifi-off",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "thermostat",
+    "mode": "heat",
+    "level": 0.6521739130434783
+   },
+   "facts": [
+    {
+     "id": "climate",
+     "icon": "thermometer",
+     "text": {
+      "en": "22° (19.5°)",
+      "it": "22° (19,5°)"
+     },
+     "tone": "muted"
+    },
+    {
+     "id": "humidity",
+     "icon": "droplets",
+     "text": {
+      "en": "48%",
+      "it": "48%"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "temperature",
+      "label": {
+       "en": "Indoor",
+       "it": "In casa"
+      },
+      "value": {
+       "en": "19.5°",
+       "it": "19,5°"
+      }
+     },
+     {
+      "id": "humidity",
+      "label": {
+       "en": "Humidity",
+       "it": "Umidità"
+      },
+      "value": {
+       "en": "48%",
+       "it": "48%"
+      }
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "Offline",
+    "it": "Non raggiungibile"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "climate-control",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "climate-control",
+      "method": "setMode",
+      "args": {
+       "mode": "heat"
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "climate-control",
+      "method": "setMode",
+      "args": {
+       "mode": "off"
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "climate-mode",
+     "icon": "thermometer",
+     "status": {
+      "en": "Heating",
+      "it": "Riscalda"
+     },
+     "controls": [
+      {
+       "kind": "picker",
+       "id": "climate.mode",
+       "label": {
+        "en": "Mode",
+        "it": "Modalità"
+       },
+       "current": "heat",
+       "options": [
+        "heat",
+        "cool",
+        "auto",
+        "dry",
+        "fan_only",
+        "off"
+       ],
+       "optionLabels": {
+        "off": {
+         "en": "Off",
+         "it": "Spento"
+        },
+        "heat": {
+         "en": "Heat",
+         "it": "Caldo"
+        },
+        "cool": {
+         "en": "Cool",
+         "it": "Freddo"
+        },
+        "auto": {
+         "en": "Auto",
+         "it": "Auto"
+        },
+        "dry": {
+         "en": "Dry",
+         "it": "Deum."
+        },
+        "fan_only": {
+         "en": "Fan",
+         "it": "Vent."
+        }
+       },
+       "call": {
+        "cap": "climate-control",
+        "method": "setMode",
+        "args": {}
+       },
+       "valueArg": "mode"
+      },
+      {
+       "kind": "picker",
+       "id": "climate.preset",
+       "label": {
+        "en": "Preset",
+        "it": "Preset"
+       },
+       "current": "eco",
+       "options": [
+        "eco",
+        "away",
+        "sleep"
+       ],
+       "call": {
+        "cap": "climate-control",
+        "method": "setPreset",
+        "args": {}
+       },
+       "valueArg": "preset"
+      }
+     ]
+    },
+    {
+     "id": "climate-fan",
+     "icon": "fan",
+     "status": {
+      "en": "auto",
+      "it": "auto"
+     },
+     "controls": [
+      {
+       "kind": "picker",
+       "id": "climate.fan",
+       "label": {
+        "en": "Fan",
+        "it": "Ventola"
+       },
+       "current": "auto",
+       "options": [
+        "auto",
+        "low",
+        "medium",
+        "high"
+       ],
+       "optionLabels": {
+        "auto": {
+         "en": "Auto",
+         "it": "Auto"
+        },
+        "low": {
+         "en": "Low",
+         "it": "Bassa"
+        },
+        "medium": {
+         "en": "Medium",
+         "it": "Media"
+        },
+        "high": {
+         "en": "High",
+         "it": "Alta"
+        }
+       },
+       "call": {
+        "cap": "climate-control",
+        "method": "setFanMode",
+        "args": {}
+       },
+       "valueArg": "fanMode"
+      },
+      {
+       "kind": "toggle",
+       "id": "climate.swing-vertical",
+       "label": {
+        "en": "Swing vertical",
+        "it": "Oscillazione verticale"
+       },
+       "on": true,
+       "turnOn": {
+        "id": "climate.swing-vertical.on",
+        "label": {
+         "en": "Swing vertical",
+         "it": "Oscillazione verticale"
+        },
+        "icon": "wind",
+        "call": {
+         "cap": "climate-control",
+         "method": "setSwingVertical",
+         "args": {
+          "on": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "climate.swing-vertical.off",
+        "label": {
+         "en": "Swing vertical",
+         "it": "Oscillazione verticale"
+        },
+        "icon": "wind",
+        "call": {
+         "cap": "climate-control",
+         "method": "setSwingVertical",
+         "args": {
+          "on": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "toggle",
+       "id": "climate.swing-horizontal",
+       "label": {
+        "en": "Swing horizontal",
+        "it": "Oscillazione orizzontale"
+       },
+       "on": false,
+       "turnOn": {
+        "id": "climate.swing-horizontal.on",
+        "label": {
+         "en": "Swing horizontal",
+         "it": "Oscillazione orizzontale"
+        },
+        "icon": "wind",
+        "call": {
+         "cap": "climate-control",
+         "method": "setSwingHorizontal",
+         "args": {
+          "on": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "climate.swing-horizontal.off",
+        "label": {
+         "en": "Swing horizontal",
+         "it": "Oscillazione orizzontale"
+        },
+        "icon": "wind",
+        "call": {
+         "cap": "climate-control",
+         "method": "setSwingHorizontal",
+         "args": {
+          "on": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    },
+    {
+     "id": "setpoint",
+     "icon": "thermometer",
+     "status": {
+      "en": "22°",
+      "it": "22°"
+     },
+     "controls": [
+      {
+       "kind": "slider",
+       "id": "climate.target",
+       "label": {
+        "en": "Target",
+        "it": "Obiettivo"
+       },
+       "value": 22,
+       "min": 7,
+       "max": 30,
+       "step": 0.5,
+       "unit": "°",
+       "call": {
+        "cap": "climate-control",
+        "method": "setTarget",
+        "args": {}
+       },
+       "valueArg": "target"
+      }
+     ]
+    }
+   ],
+   "page": {
+    "climate": {
+     "doing": {
+      "en": "Heating",
+      "it": "Sta riscaldando"
+     },
+     "current": 19.5,
+     "humidity": 48,
+     "dial": "stretch",
+     "works": true,
+     "target": {
+      "min": 7,
+      "max": 30,
+      "step": 0.5,
+      "value": 22,
+      "call": {
+       "cap": "climate-control",
+       "method": "setTarget",
+       "args": {}
+      },
+      "valueArg": "target"
+     },
+     "band": null,
+     "valve": null,
+     "startModes": [],
+     "unread": null,
+     "precision": null
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "own-power",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "facts",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "scene",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "climate-mode",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "climate-fan",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "setpoint",
+     "cap": "climate-control"
+    }
+   ]
+  },
+  "climateGated": {
+   "deviceId": 9189,
+   "type": "climate",
+   "role": null,
+   "name": "Sample thermostat",
+   "state": "on",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "climate",
+    "state": "heat"
+   },
+   "thermal": {
+    "current": 19.5,
+    "target": 22,
+    "targetRange": null
+   },
+   "look": {
+    "icon": "flame",
+    "tone": "heat",
+    "background": "heat-rise",
+    "animation": "none"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "heat-rise",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "thermostat",
+    "mode": "heat",
+    "level": 0.6521739130434783
+   },
+   "facts": [
+    {
+     "id": "climate",
+     "icon": "thermometer",
+     "text": {
+      "en": "22° (19.5°)",
+      "it": "22° (19,5°)"
+     },
+     "tone": "muted"
+    },
+    {
+     "id": "humidity",
+     "icon": "droplets",
+     "text": {
+      "en": "48%",
+      "it": "48%"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "temperature",
+      "label": {
+       "en": "Indoor",
+       "it": "In casa"
+      },
+      "value": {
+       "en": "19.5°",
+       "it": "19,5°"
+      }
+     },
+     {
+      "id": "humidity",
+      "label": {
+       "en": "Humidity",
+       "it": "Umidità"
+      },
+      "value": {
+       "en": "48%",
+       "it": "48%"
+      }
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "Heating",
+    "it": "Riscalda"
+   },
+   "caption": {
+    "en": "Heating · fan Auto",
+    "it": "Riscalda · ventola Auto"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "climate-control",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "climate-control",
+      "method": "setMode",
+      "args": {
+       "mode": "heat"
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "climate-control",
+      "method": "setMode",
+      "args": {
+       "mode": "off"
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "climate-mode",
+     "icon": "thermometer",
+     "status": {
+      "en": "Heating",
+      "it": "Riscalda"
+     },
+     "controls": [
+      {
+       "kind": "picker",
+       "id": "climate.mode",
+       "label": {
+        "en": "Mode",
+        "it": "Modalità"
+       },
+       "current": "heat",
+       "options": [
+        "heat",
+        "cool",
+        "auto",
+        "dry",
+        "fan_only",
+        "off"
+       ],
+       "optionLabels": {
+        "off": {
+         "en": "Off",
+         "it": "Spento"
+        },
+        "heat": {
+         "en": "Heat",
+         "it": "Caldo"
+        },
+        "cool": {
+         "en": "Cool",
+         "it": "Freddo"
+        },
+        "auto": {
+         "en": "Auto",
+         "it": "Auto"
+        },
+        "dry": {
+         "en": "Dry",
+         "it": "Deum."
+        },
+        "fan_only": {
+         "en": "Fan",
+         "it": "Vent."
+        }
+       },
+       "call": {
+        "cap": "climate-control",
+        "method": "setMode",
+        "args": {}
+       },
+       "valueArg": "mode"
+      },
+      {
+       "kind": "picker",
+       "id": "climate.preset",
+       "label": {
+        "en": "Preset",
+        "it": "Preset"
+       },
+       "current": "eco",
+       "options": [
+        "eco",
+        "away",
+        "sleep"
+       ],
+       "call": {
+        "cap": "climate-control",
+        "method": "setPreset",
+        "args": {}
+       },
+       "valueArg": "preset"
+      }
+     ]
+    },
+    {
+     "id": "climate-fan",
+     "icon": "fan",
+     "status": {
+      "en": "auto",
+      "it": "auto"
+     },
+     "controls": [
+      {
+       "kind": "picker",
+       "id": "climate.fan",
+       "label": {
+        "en": "Fan",
+        "it": "Ventola"
+       },
+       "current": "auto",
+       "options": [
+        "auto",
+        "low",
+        "medium",
+        "high"
+       ],
+       "optionLabels": {
+        "auto": {
+         "en": "Auto",
+         "it": "Auto"
+        },
+        "low": {
+         "en": "Low",
+         "it": "Bassa"
+        },
+        "medium": {
+         "en": "Medium",
+         "it": "Media"
+        },
+        "high": {
+         "en": "High",
+         "it": "Alta"
+        }
+       },
+       "call": {
+        "cap": "climate-control",
+        "method": "setFanMode",
+        "args": {}
+       },
+       "valueArg": "fanMode"
+      },
+      {
+       "kind": "toggle",
+       "id": "climate.swing-vertical",
+       "label": {
+        "en": "Swing vertical",
+        "it": "Oscillazione verticale"
+       },
+       "on": true,
+       "turnOn": {
+        "id": "climate.swing-vertical.on",
+        "label": {
+         "en": "Swing vertical",
+         "it": "Oscillazione verticale"
+        },
+        "icon": "wind",
+        "call": {
+         "cap": "climate-control",
+         "method": "setSwingVertical",
+         "args": {
+          "on": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "climate.swing-vertical.off",
+        "label": {
+         "en": "Swing vertical",
+         "it": "Oscillazione verticale"
+        },
+        "icon": "wind",
+        "call": {
+         "cap": "climate-control",
+         "method": "setSwingVertical",
+         "args": {
+          "on": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "toggle",
+       "id": "climate.swing-horizontal",
+       "label": {
+        "en": "Swing horizontal",
+        "it": "Oscillazione orizzontale"
+       },
+       "on": false,
+       "turnOn": {
+        "id": "climate.swing-horizontal.on",
+        "label": {
+         "en": "Swing horizontal",
+         "it": "Oscillazione orizzontale"
+        },
+        "icon": "wind",
+        "call": {
+         "cap": "climate-control",
+         "method": "setSwingHorizontal",
+         "args": {
+          "on": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "climate.swing-horizontal.off",
+        "label": {
+         "en": "Swing horizontal",
+         "it": "Oscillazione orizzontale"
+        },
+        "icon": "wind",
+        "call": {
+         "cap": "climate-control",
+         "method": "setSwingHorizontal",
+         "args": {
+          "on": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    },
+    {
+     "id": "setpoint",
+     "icon": "thermometer",
+     "status": {
+      "en": "22°",
+      "it": "22°"
+     },
+     "controls": [
+      {
+       "kind": "slider",
+       "id": "climate.target",
+       "label": {
+        "en": "Target",
+        "it": "Obiettivo"
+       },
+       "value": 22,
+       "min": 7,
+       "max": 30,
+       "step": 0.5,
+       "unit": "°",
+       "call": {
+        "cap": "climate-control",
+        "method": "setTarget",
+        "args": {}
+       },
+       "valueArg": "target"
+      }
+     ]
+    }
+   ],
+   "page": {
+    "climate": {
+     "doing": {
+      "en": "Heating",
+      "it": "Sta riscaldando"
+     },
+     "current": 19.5,
+     "humidity": 48,
+     "dial": "stretch",
+     "works": true,
+     "target": {
+      "min": 7,
+      "max": 30,
+      "step": 0.5,
+      "value": 22,
+      "call": {
+       "cap": "climate-control",
+       "method": "setTarget",
+       "args": {}
+      },
+      "valueArg": "target"
+     },
+     "band": null,
+     "valve": null,
+     "startModes": [],
+     "unread": null,
+     "precision": null
+    }
+   },
+   "gated": [
+    "page.climate",
+    "own-power",
+    "climate-mode",
+    "climate-fan",
+    "setpoint"
+   ],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "own-power",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "facts",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "scene",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "climate-mode",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "climate-fan",
+     "cap": "climate-control"
+    },
+    {
+     "partId": "setpoint",
+     "cap": "climate-control"
+    }
+   ]
+  },
+  "climateValve": {
+   "deviceId": 9190,
+   "type": "climate",
+   "role": "climate-radiator",
+   "name": "Sample thermostat",
+   "state": "running",
+   "stateAssumed": false,
+   "look": {
+    "icon": "thermometer",
+    "tone": "warning",
+    "background": "heat-rise",
+    "animation": "rise"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "heat-rise",
+    "animation": "rise"
+   },
+   "scene": {
+    "id": "thermostat",
+    "mode": null,
+    "level": 0.4
+   },
+   "facts": [
+    {
+     "id": "valve",
+     "icon": "gauge",
+     "text": {
+      "en": "Valve 40%",
+      "it": "Valvola 40%"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [],
+    "right": [
+     {
+      "id": "valve",
+      "label": {
+       "en": "Valve",
+       "it": "Valvola"
+      },
+      "value": {
+       "en": "40%",
+       "it": "40%"
+      }
+     }
+    ]
+   },
+   "title": {
+    "en": "Running",
+    "it": "In funzione"
+   },
+   "caption": {
+    "en": "Heating · valve 40%",
+    "it": "Riscalda · valvola 40%"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "page": {
+    "climate": {
+     "doing": null,
+     "current": null,
+     "humidity": null,
+     "dial": "stretch",
+     "works": false,
+     "target": null,
+     "band": null,
+     "valve": {
+      "position": 40
+     },
+     "startModes": [],
+     "unread": null,
+     "precision": null
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "heating-valve"
+    },
+    {
+     "partId": "facts",
+     "cap": "heating-valve"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "heating-valve"
+    },
+    {
+     "partId": "scene",
+     "cap": "heating-valve"
+    }
+   ]
+  },
   "plug": {
    "deviceId": 9120,
    "type": "switch",
@@ -14672,6 +18893,516 @@
     "kind": "boolean",
     "unit": null,
     "displayName": "on",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9180": [
+   {
+    "key": "cap:climate-control.mode",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "mode",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.currentTemp",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "currentTemp",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.currentHumidity",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "currentHumidity",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.target",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "target",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.targetHigh",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "targetHigh",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.targetLow",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "targetLow",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9181": [
+   {
+    "key": "cap:climate-control.mode",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "mode",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.currentTemp",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "currentTemp",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.currentHumidity",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "currentHumidity",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.target",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "target",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.targetHigh",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "targetHigh",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.targetLow",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "targetLow",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9182": [
+   {
+    "key": "cap:climate-control.mode",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "mode",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.currentTemp",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "currentTemp",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.currentHumidity",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "currentHumidity",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.target",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "target",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.targetHigh",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "targetHigh",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.targetLow",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "targetLow",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9183": [
+   {
+    "key": "cap:climate-control.mode",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "mode",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.currentTemp",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "currentTemp",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.currentHumidity",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "currentHumidity",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.target",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "target",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.targetHigh",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "targetHigh",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.targetLow",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "targetLow",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9184": [
+   {
+    "key": "cap:climate-control.mode",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "mode",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.currentTemp",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "currentTemp",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.currentHumidity",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "currentHumidity",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.target",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "target",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.targetHigh",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "targetHigh",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.targetLow",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "targetLow",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9185": [
+   {
+    "key": "cap:climate-control.mode",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "mode",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.currentTemp",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "currentTemp",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.currentHumidity",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "currentHumidity",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.target",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "target",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.targetHigh",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "targetHigh",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.targetLow",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "targetLow",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9186": [
+   {
+    "key": "cap:climate-control.mode",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "mode",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.currentTemp",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "currentTemp",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.currentHumidity",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "currentHumidity",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.target",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "target",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.targetHigh",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "targetHigh",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.targetLow",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "targetLow",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9187": [
+   {
+    "key": "cap:climate-control.mode",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "mode",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.currentTemp",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "currentTemp",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.currentHumidity",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "currentHumidity",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.target",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "target",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.targetHigh",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "targetHigh",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.targetLow",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "targetLow",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9188": [
+   {
+    "key": "cap:climate-control.mode",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "mode",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.currentTemp",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "currentTemp",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.currentHumidity",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "currentHumidity",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.target",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "target",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.targetHigh",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "targetHigh",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.targetLow",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "targetLow",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9189": [
+   {
+    "key": "cap:climate-control.mode",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "mode",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.currentTemp",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "currentTemp",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.currentHumidity",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "currentHumidity",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.target",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "target",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.targetHigh",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "targetHigh",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:climate-control.targetLow",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "targetLow",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9190": [
+   {
+    "key": "cap:heating-valve.position",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "position",
     "source": "cap",
     "values": null
    }

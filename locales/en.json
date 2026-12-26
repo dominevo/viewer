@@ -6345,6 +6345,15 @@
         "to": "To",
         "fixed": "Fixed angle"
       },
+      "climate": {
+        "target": "Target",
+        "range": "Temperature range",
+        "low": "Heat below",
+        "high": "Cool above",
+        "now": "Now {{value}}",
+        "valve": "Valve",
+        "startIn": "Turn on in which mode?"
+      },
       "siren": {
         "duration": "Duration",
         "plays": "Plays",
