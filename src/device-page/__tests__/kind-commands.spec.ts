@@ -8,7 +8,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import React from 'react'
 
+import { useLiveInvalidation } from '../../data/use-live-invalidation.js'
 import { DeviceDetailBody } from '../../screens/DeviceDetailBody.js'
+import { stubSystem } from '../../testing/connection-stub.js'
 import { hubCalls, type HubResponses } from '../../testing/hub-stub.js'
 import { mountScreen } from '../../testing/mount.js'
 import { kindSample } from '../fixtures/kind-models.js'
@@ -23,8 +25,8 @@ vi.mock('../../connection/ConnectionProvider.js', async () =>
   (await import('../../testing/connection-stub.js')).connectionStubModule(),
 )
 
-function open(model: HeroModel, hub: HubResponses = {}): void {
-  mountScreen(React.createElement(DeviceDetailBody, { deviceId: model.deviceId, deviceName: model.name }), {
+function open(model: HeroModel, hub: HubResponses = {}, Page: typeof DeviceDetailBody = DeviceDetailBody): void {
+  mountScreen(React.createElement(Page, { deviceId: model.deviceId, deviceName: model.name }), {
     hub: {
       'auth.me': { id: 'u2', username: 'guest', isAdmin: false },
       'deviceManager.listAll': [{ id: model.deviceId, name: model.name, type: model.type, online: true, features: [] }],
@@ -38,7 +40,16 @@ const press = async (id: string): Promise<void> => void fireEvent.click(await sc
 const inert = (id: string): boolean => screen.getByTestId(`device-page-${id}`).getAttribute('aria-disabled') === 'true'
 const settle = (): Promise<void> => act(async () => void (await new Promise((r) => setTimeout(r, 20))))
 
-afterEach(cleanup)
+/** The page under the app's own live bridge, which the signed-in layout mounts. */
+function LivePage(props: React.ComponentProps<typeof DeviceDetailBody>): React.JSX.Element {
+  useLiveInvalidation()
+  return React.createElement(DeviceDetailBody, props)
+}
+
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
 
 describe('commands of the kinds with a page part', () => {
   it('a lamp takes a colour at once, and none while it is off', async () => {
@@ -93,5 +104,77 @@ describe('commands of the kinds with a page part', () => {
     expect((await screen.findByTestId('device-page-siren-left')).textContent).toContain('~1:')
     await press('siren.stop')
     await waitFor(() => expect(sent('siren.stop')).toEqual([{ deviceId: 9171 }]))
+  })
+
+  it('a siren sounds for the seconds or the plays that were chosen, never for both', async () => {
+    open(kindSample('siren'), { 'siren.trigger': {} })
+    const choose = async (list: string, option: string): Promise<void> => {
+      await press(list)
+      fireEvent.click(await screen.findByText(option))
+    }
+    const sound = async (): Promise<void> => {
+      await press('siren.sound')
+      await screen.findByText('Sound: Sample siren')
+      const words = await screen.findAllByText('Sound')
+      fireEvent.click(words[words.length - 1] ?? document.body)
+    }
+    await choose('siren.durationSeconds', '30 s')
+    await sound()
+    await waitFor(() => expect(sent('siren.trigger')).toEqual([{ deviceId: 9170, durationSeconds: 30 }]))
+    await waitFor(() => expect(inert('siren.plays')).toBe(false))
+    await choose('siren.plays', '2×')
+    await sound()
+    await waitFor(() => expect(sent('siren.trigger')).toEqual([{ deviceId: 9170, durationSeconds: 30 }, { deviceId: 9170, plays: 2 }]))
+  })
+
+  it('a saved preset of a fan is applied by its press, and takes none while the fan is off', async () => {
+    open(kindSample('fan'), { 'fanPresets.applyPreset': { status: 'applied', fields: [] } })
+    await press('fan-saved.night')
+    await waitFor(() => expect(sent('fanPresets.applyPreset')).toEqual([{ deviceId: 9160, presetId: 'night' }]))
+    cleanup()
+    open(kindSample('fanOff'), { 'fanPresets.applyPreset': { status: 'applied', fields: [] } })
+    await screen.findByTestId('device-page-fan-saved.night')
+    expect(inert('fan-saved.night')).toBe(true)
+    await press('fan-saved.night')
+    await settle()
+    expect(sent('fanPresets.applyPreset')).toEqual([])
+  })
+
+  it('a lamp is sent the white the person chose in kelvin, as it takes it', async () => {
+    open(kindSample('lampWhite'), { 'color.setColor': {} })
+    // One step colder than the 2703 K it reports, with the arrow keys of the slider.
+    fireEvent.keyDown(await screen.findByTestId('device-page-color.white'), { key: 'ArrowRight' })
+    await waitFor(() => expect(sent('color.setColor')).toEqual([{ deviceId: 9136, color: { mode: 'mired', colorTemperature: 357 } }]))
+  })
+
+  it('a setting read in Fahrenheit is sent in the unit of the device', async () => {
+    open(kindSample('temperature'), {
+      'control.setValue': {},
+      'preferences.get': { rows: [{ namespace: 'admin.units', value: { system: 'metric', temperature: 'fahrenheit' } }] },
+    })
+    expect((await screen.findAllByText('71°F')).length).toBeGreaterThan(0)
+    await press('control.value-up')
+    await waitFor(() => expect(sent('control.setValue')).toHaveLength(1))
+    expect(sent('control.setValue')).toEqual([{ deviceId: 9155, control: { kind: 'numeric', value: 22 } }])
+  })
+
+  it('the page of a lock follows its contact while it is open', async () => {
+    const listeners = new Map<string, ((event: unknown) => void)[]>()
+    vi.spyOn(stubSystem(), 'subscribeEvent').mockImplementation((...args: readonly unknown[]) => {
+      const [category, listener] = args
+      if (typeof listener === 'function') listeners.set(String(category), [...(listeners.get(String(category)) ?? []), (event) => void listener(event)])
+      return () => undefined
+    })
+    const closed = { ...kindSample('lock'), state: 'standby' as const }
+    const opened = { ...kindSample('lockOpenDoor'), deviceId: closed.deviceId }
+    let door = false
+    open(closed, { 'heroLayout.getHeroModel': () => (door ? opened : closed) }, LivePage)
+    await screen.findByTestId('device-page-lock.lock')
+    expect(screen.queryByTestId('device-page-note')).toBeNull()
+    expect(inert('lock.lock')).toBe(false)
+    door = true
+    act(() => listeners.get('device.state-changed')?.forEach((tell) => tell({ data: { deviceId: 9149, capName: 'contact-sensor', slice: { entryOpen: true } } })))
+    expect(await screen.findByTestId('device-page-note')).toBeTruthy()
+    expect(inert('lock.lock')).toBe(true)
   })
 })
