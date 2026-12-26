@@ -285,6 +285,9 @@ export function AlarmControl({ deviceId, online, extras }: AlarmControlProps) {
           {t(`v2.accessories.armAnywayRejected.${model.rejected}`)}
         </Text>
       ) : null}
+      {model.outsideSchedule ? (
+        <Text style={[styles.note, { color: colors.danger }]}>{t('v2.accessories.alarmOutsideSchedule')}</Text>
+      ) : null}
       {problems.map((problem) => (
         <Text key={problem} style={[styles.note, { color: colors.danger }]} accessibilityRole="alert">
           {problem}

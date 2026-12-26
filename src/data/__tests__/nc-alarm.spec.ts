@@ -96,6 +96,13 @@ describe('nc alarm client — the outcome mirror', () => {
     })
   })
 
+  it('a mode outside its schedule is a RESULT, not an answer it cannot read (planning#1622)', async () => {
+    const mutate = vi.fn().mockResolvedValue({ outcome: 'outside-schedule' })
+    await expect(makeNcClient({ addonsCustomMutate: mutate }).armAlarm('home')).resolves.toEqual({
+      outcome: 'outside-schedule',
+    })
+  })
+
   it('an answer it cannot read THROWS — never an "armed"', async () => {
     const mutate = vi.fn().mockResolvedValue({ outcome: 'refused' })
     await expect(makeNcClient({ addonsCustomMutate: mutate }).armAlarm('home')).rejects.toThrow()

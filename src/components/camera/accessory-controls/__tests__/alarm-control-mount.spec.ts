@@ -103,6 +103,47 @@ describe('AlarmControl — a refused arm, and Arm anyway', () => {
   })
 })
 
+const OUTSIDE = 'Nothing was armed: this mode is outside its schedule.'
+const CHANGED = 'Nothing was armed: the alarm changed in the meantime.'
+
+/** A hub that arms nothing: the bridge answers `outcome`, and the device cap throws `code`. */
+function hubThatArmsNothing(
+  answers: { readonly isAdmin: boolean; readonly outcome?: object; readonly code?: string },
+): Readonly<Record<string, unknown>> {
+  return {
+    'auth.me': { id: 'u1', username: 'operator', isAdmin: answers.isAdmin },
+    'alarmPanel.getStatus': status('disarmed'),
+    'alarmPanel.arm': () => {
+      throw Object.assign(new Error('the hub wrote this for a log'), {
+        data: { code: 'CONFLICT', httpStatus: 409, i18n: { code: answers.code, params: { mode: 'away' } } },
+      })
+    },
+    'addons.custom': (input?: unknown): unknown =>
+      field(input, 'action') === 'nc.armAlarm' ? answers.outcome : { deviceId: PANEL, live: null },
+  }
+}
+
+describe('AlarmControl — an arm that armed nothing says so (planning#1622)', () => {
+  it.each([
+    ['the bridge, outside the schedule', { isAdmin: true, outcome: { outcome: 'outside-schedule' } }, OUTSIDE],
+    ['the bridge, changed meanwhile', { isAdmin: true, outcome: { outcome: 'rejected', reason: 'stale' } }, CHANGED],
+    ['the device cap, outside the schedule', { isAdmin: false, code: 'alarm.outside-schedule' }, OUTSIDE],
+    ['the device cap, changed meanwhile', { isAdmin: false, code: 'alarm.changed-meanwhile' }, CHANGED],
+  ])('%s', async (_path, answers, sentence) => {
+    mountScreen(React.createElement(AlarmControl, { deviceId: PANEL, online: true }), {
+      hub: hubThatArmsNothing(answers),
+    })
+    const away = await dom.findByRole('button', { name: 'Away' })
+    await vi.waitFor(() => expect(isDisabled(away)).toBe(false))
+    await act(async () => {
+      fireEvent.click(away)
+    })
+    expect(await dom.findAllByText(sentence)).toHaveLength(1)
+    expect(dom.queryByText(/Arm anyway/)).toBeNull()
+    expect(dom.queryByText(/for a log/)).toBeNull()
+  })
+})
+
 describe('AlarmControl — the excluded line survives a lagging live view', () => {
   it('right after Arm anyway, a live view still reading pre-arm does not blank it', async () => {
     mountScreen(React.createElement(AlarmControl, { deviceId: PANEL, online: true }), { hub: adminHub(true) })

@@ -8,6 +8,7 @@
  * something to put in front of an Italian operator (final review m6). Each one
  * therefore carries the i18n key the screen shows instead.
  */
+import { z } from 'zod'
 import type {
   NcRule,
   NcRuleClearableKey,
@@ -90,9 +91,26 @@ export function assertClearsLanded<K extends NcAnyClearableKey>(
  * errors. Only the caller knows which one it asked: there is one function for each, and no shared one to pick by mistake.
  */
 
-/** The i18n key for a COMMAND's app-raised error or missing answer, or `undefined` for a hub refusal. */
+/** The code the hub puts on a refusal it can name (`data.i18n.code`); the sentence next to it is not to be parsed. */
+const HubCodedErrorSchema = z.object({ data: z.object({ i18n: z.object({ code: z.string() }) }) })
+
+/**
+ * `alarm-panel.arm` answers nothing, so an arm that armed NOTHING is thrown with one of these codes (planning#1622).
+ * The bridge says the same two as outcomes, in the same words.
+ */
+const ALARM_ARM_ERROR_KEYS: ReadonlyMap<string, string> = new Map([
+  ['alarm.outside-schedule', 'v2.accessories.alarmOutsideSchedule'],
+  ['alarm.changed-meanwhile', 'v2.accessories.armAnywayRejected.stale'],
+])
+
+function alarmArmErrorKey(error: unknown): string | undefined {
+  const coded = HubCodedErrorSchema.safeParse(error)
+  return coded.success ? ALARM_ARM_ERROR_KEYS.get(coded.data.data.i18n.code) : undefined
+}
+
+/** The i18n key for a COMMAND's app-raised error, missing answer or alarm that armed nothing, or `undefined` for any other hub refusal. */
 export function ncCommandErrorKey(error: unknown): string | undefined {
-  return error instanceof NcLocalizedError ? error.i18nKey : commandErrorKey(error)
+  return error instanceof NcLocalizedError ? error.i18nKey : (commandErrorKey(error) ?? alarmArmErrorKey(error))
 }
 
 /** The same for a READ, which never speaks of a command. */

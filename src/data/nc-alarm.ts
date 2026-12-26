@@ -68,6 +68,8 @@ export const NcAlarmArmOutcomeSchema = z.discriminatedUnion('outcome', [
     })
     .readonly(),
   z.object({ outcome: z.literal('rejected'), reason: NcAlarmArmAnywayRejectionSchema }).readonly(),
+  /** The mode has an activation schedule and now is outside it: nothing was armed. */
+  z.object({ outcome: z.literal('outside-schedule') }).readonly(),
 ])
 export type NcAlarmArmOutcome = z.infer<typeof NcAlarmArmOutcomeSchema>
 
