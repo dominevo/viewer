@@ -4945,6 +4945,11 @@
           "3h": "3 hours",
           "24h": "24 hours"
         },
+        "fill": {
+          "label": "Arc",
+          "value": "Filled up to the value",
+          "all": "All coloured"
+        },
         "scale": {
           "title": "Gauge colour",
           "label": "Colour",
@@ -4991,6 +4996,8 @@
         "today": {
           "label": "Today's minimum and maximum",
           "hint": "The lowest and highest since midnight, on the server's clock.",
+          "section": "Today",
+          "under": "The lowest and highest since midnight, on the server’s clock, in small under the value. Round formats do not show them.",
           "nothing": "Today’s lowest and highest are not available now."
         }
       },
@@ -5107,6 +5114,8 @@
         "incomplete": "Something is missing or wrong here. Open to fix it."
       },
       "preview": {
+        "lowest": "min",
+        "highest": "max",
         "snapshotTime": "Now",
         "colour": "Colour",
         "night": "Night",
@@ -6553,6 +6562,14 @@
         "sameMode": "The alarm is already in this mode. Nothing changed.",
         "notDisarmed": "The alarm is no longer disarmed. Nothing changed: use its latest notification or the app.",
         "outsideSchedule": "Nothing was armed: this mode is outside its schedule."
+      },
+      "otherModes": "Other modes",
+      "armedNow": "Now armed: {{mode}}",
+      "sentShort": "Sent",
+      "watchLocked": "Not sent: the watch is locked. Unlock it and press again.",
+      "confirm": {
+        "disarm": "Disarm the alarm?",
+        "arm": "Arm {{mode}}?"
       }
     },
     "ask": {
@@ -6653,8 +6670,10 @@
         "openDevice": "Open device",
         "openNotification": "Open notification",
         "otherActionsOnPhone": "Other actions are on the phone",
+        "device": "Device",
+        "notification": "Notification",
+        "actionUsed": "This button was already used. Check in the app.",
         "showFullText": "Shows the full text",
-        "actions": "Actions",
         "loading": "Loading",
         "connecting": "Connecting",
         "missed": "Missed: {{event}}"
@@ -6686,6 +6705,7 @@
         "cameraGone": "This camera no longer exists",
         "cameraDisabled": "This camera is turned off",
         "noPicture": "Picture not available",
+        "pictureFirst": "You can answer once the picture is here",
         "notLoaded": "The review did not load",
         "nothing": "Nothing to review"
       },
@@ -6769,7 +6789,7 @@
         "confirmQuestion": "{{action}} {{device}}?",
         "consequenceUnlock": "It will be unlocked now.",
         "consequenceDisarm": "The alarm will be disarmed now.",
-        "consequenceGarageOpen": "The garage door will open now.",
+        "consequenceGarageOpen": "It will open now.",
         "consequenceGeneric": "It will run now.",
         "secondarySetpoint": "Target",
         "secondaryLevel": "Level",
@@ -6945,6 +6965,11 @@
       },
       "pickDesign": "Choose a widget",
       "createInApp": "Create a widget in the Dominevo app",
+      "todayMissing": "Today: not available",
+      "spoken": {
+        "minimum": "minimum {{value}}",
+        "maximum": "maximum {{value}}"
+      },
       "remote": {
         "open": "Remote"
       },

@@ -17,6 +17,7 @@ import { SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
 import {
   DEFAULT_SCALE_ROLES,
   MAX_ZONE_THRESHOLDS,
+  RING_FILLS,
   SINGLE_SCALE,
   TREND_WINDOWS,
   valuePageErrors,
@@ -24,6 +25,7 @@ import {
   type DraftErrors,
   type DraftRangeEnd,
   type DraftScale,
+  type RingFill,
   type TrendWindow,
   type WidgetDraft,
 } from '../widget-draft.js'
@@ -213,6 +215,14 @@ export function ScaleSection({ draft, update }: Pick<SectionProps, 'draft' | 'up
   }
   return (
     <Section title={t('v2.widgets.create.scale.title')} testID="widget-section-scale">
+      {draft.variant !== 'arc' ? null : (
+        <SelectRow<RingFill>
+          label={t('v2.widgets.create.fill.label')}
+          options={RING_FILLS.map((fill) => ({ value: fill, label: t(`v2.widgets.create.fill.${fill}`) }))}
+          value={draft.ringFill}
+          onChange={(ringFill) => update({ ringFill })}
+        />
+      )}
       <SelectRow<ScaleMode>
         label={t('v2.widgets.create.scale.label')}
         options={[

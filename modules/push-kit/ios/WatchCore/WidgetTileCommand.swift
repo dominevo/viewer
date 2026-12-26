@@ -77,8 +77,9 @@ public enum WidgetTileCommand {
 
   static func stepIsIntent(_ controlId: String) -> Bool { controlId.hasPrefix(stepIntentPrefix) }
 
-  /// A control of a level design, run by its id through `runControl`. No tile is read: the hub resolves the control and applies
-  /// the same guards and refusals as `run`. A relative step is sent only for the controls the hub reads as an intent (`stepIsIntent`); for any other it has nothing to start from here, so it is left to the app.
+  /// A control of a level design, run by its id through `runControl`: the hub resolves the control and applies the same guards and
+  /// refusals as `run`. It does not refuse one that asks, so the tile is read first, as `run` does: a button drawn before its
+  /// device began to ask is stale. A stop never asks and never waits for that read. A relative step is sent only for the controls the hub reads as an intent (`stepIsIntent`); for any other it has nothing to start from here, so it is left to the app.
   private static func runControl(
     _ controlId: String, deviceId: Int, command: WidgetCommand, unlocked: Bool, credentials: ApiCredentials, http: HTTPSending,
     log: PushKitLog?
@@ -101,12 +102,27 @@ public enum WidgetTileCommand {
       guard count == -1 || count == 1 else { return drop("step-not-one-notch", .needsApp) }
       value = .number(Double(count))
     }
+    let started = Date()
+    if !WidgetAsk.isStop(command.action) {
+      guard let tile = await WidgetPrimaryAction.tile(deviceId: command.choiceFrom ?? deviceId, credentials: credentials, http: http) else {
+        return drop("tile-unreadable", .unavailable)
+      }
+      guard tile.ref == .device(deviceId), WidgetAsk.word(command.action, command.operand, on: tile) == nil else {
+        log?.info("device control stale", ["reason": "stale", "control": controlId])
+        return .refused(.stale)
+      }
+    }
+    let tileMs = LevelDevicesRead.milliseconds(since: started)
+    let runStarted = Date()
     guard
       let send = WatchTilesWire.runControlRequest(
         hub: credentials.endpoint, token: credentials.token, deviceId: deviceId, controlId: controlId, value: value,
         unlocked: unlocked, locale: WatchTilesWire.locale(), choiceFrom: command.choiceFrom),
       let result = try? await http.exchange(send)
     else { return drop("request-failed", .unavailable) }
+    log?.info(
+      "device control timing",
+      ["tileMs": tileMs, "runMs": LevelDevicesRead.milliseconds(since: runStarted), "status": result.status])
     switch WatchTilesWire.decodeRun(status: result.status, data: result.body) {
     case .done: return .done
     case .refused(.stale):

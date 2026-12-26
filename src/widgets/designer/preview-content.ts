@@ -12,7 +12,7 @@ import type { PaletteRoleId } from '../../theme/palette-roles.js'
 import type { WidgetType } from './create-flow.js'
 import type { GaugeScale } from './gauge-scale.js'
 import { colorChoiceOf, WIDGET_COLOR_CHOICES } from './widget-design-rules.js'
-import { designFromDraft, parseFixed, type DayExtreme, type DraftBinding, type DraftRangeEnd, type WidgetDraft } from './widget-draft.js'
+import { coloursWholeRing, designFromDraft, parseFixed, writesToday, type DayExtreme, type DraftBinding, type DraftRangeEnd, type WidgetDraft } from './widget-draft.js'
 import type { Trees } from './widget-variant-trees.js'
 
 /** Shown where there is no reading. */
@@ -52,18 +52,30 @@ export interface PreviewContent {
   readonly trees: Trees
   /** The values by the key the trees bind: `main`, or `a`...`d` for a list. */
   readonly values: ReadonlyMap<string, PreviewValue>
-  /** The ends of a gauge as they are drawn; `null` for one with no answer. */
+  /** The ends of a gauge, or the day's extremes of a plain value, as they are drawn; `null` for one with no answer. */
   readonly low: string | null
   readonly high: string | null
+  /** The ends without their decimals, for a face too small for them; `null` when that says nothing new or writes one number twice. */
+  readonly whole: WholeEnds | null
   /** 0...1, or `null` when the gauge cannot be computed (no range, no reading). */
   readonly fraction: number | null
   /** The zones variant's thresholds as 0...1 positions on the range, in order; empty for any other variant. */
   readonly thresholds: readonly number[]
+  /** The whole arc is coloured, with the value marked on it. */
+  readonly coloured: boolean
   readonly iconKey: string
+  /** The person picked the icon; without one a full ring draws none. */
+  readonly iconPicked: boolean
   readonly role: PaletteRoleId
   /** The gauge's colour scale (planning#1412); absent for the single look colour and for zones. */
   readonly scale?: GaugeScale
   readonly trendWindow: WidgetDraft['trendWindow']
+}
+
+/** The ends of a gauge without their decimals; an end with no answer is empty. */
+export interface WholeEnds {
+  readonly low: string
+  readonly high: string
 }
 
 interface SplitReading {
@@ -112,6 +124,18 @@ function endText(end: number | null, digits: number): string | null {
   return end === null ? null : String(Number(end.toFixed(digits)))
 }
 
+/** `WidgetFormatter.wholeEnd`: half away from zero, never "-0". */
+function wholeText(end: number | null): string {
+  return end === null ? '' : String(Math.sign(end) * Math.round(Math.abs(end)) || 0)
+}
+
+/** The interpreter's `wholeEnds`: decided for the pair. */
+function wholeEnds(low: number | null, high: number | null, digits: number): WholeEnds | null {
+  const whole = { low: wholeText(low), high: wholeText(high) }
+  const same = whole.low === (endText(low, digits) ?? '') && whole.high === (endText(high, digits) ?? '')
+  return same || whole.low === whole.high ? null : whole
+}
+
 export function buildPreviewContent(
   draft: WidgetDraft,
   readings: PreviewReadings,
@@ -129,8 +153,9 @@ export function buildPreviewContent(
       return [source ?? '', { number, unit, label: binding.label ?? '' }] as const
     }),
   )
-  const low = isGauge ? endOf(draft.rangeMin, readings, key) : null
-  const high = isGauge ? endOf(draft.rangeMax, readings, key) : null
+  const today = writesToday(draft)
+  const low = isGauge ? endOf(draft.rangeMin, readings, key) : today ? endOf({ kind: 'today', of: 'min' }, readings, key) : null
+  const high = isGauge ? endOf(draft.rangeMax, readings, key) : today ? endOf({ kind: 'today', of: 'max' }, readings, key) : null
   const digits = draft.precision ?? first.number.split(/[.,]/)[1]?.length ?? 0
   const thresholds =
     isGauge && draft.variant === 'zones'
@@ -146,9 +171,12 @@ export function buildPreviewContent(
     values,
     low: endText(low, digits),
     high: endText(high, digits),
+    whole: wholeEnds(low, high, digits),
     fraction: isGauge ? fractionOf(first.value, low, high) : null,
     thresholds,
+    coloured: coloursWholeRing(draft),
     iconKey: draft.icon ?? defaultIconKey,
+    iconPicked: draft.icon !== null,
     role: (WIDGET_COLOR_CHOICES.find((c) => c.id === draft.color) ?? colorChoiceOf(undefined)).role,
     ...(isGauge ? scaleOf(draft) : {}),
     trendWindow: draft.trendWindow,
@@ -192,6 +220,7 @@ export function previewText(content: PreviewContent, bind: string): string {
 export function previewShows(content: PreviewContent, showIf: unknown): boolean {
   if (typeof showIf !== 'string') return true
   switch (showIf.split('.')[1]) {
+    case 'lacksToday': return content.low === null || content.high === null
     case 'hasMin': return content.low !== null
     case 'hasMax': return content.high !== null
     case 'hasRange': return content.low !== null && content.high !== null

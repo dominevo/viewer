@@ -420,6 +420,28 @@ describe("today's minimum and maximum as the ends", () => {
   })
 })
 
+describe("today's minimum and maximum under a value", () => {
+  const value = (): WidgetDraft => ({ ...stationGauge(), type: 'value', variant: 'number' })
+
+  it('is a choice of the plain number, offered by a hub that answers them and saved with the design', () => {
+    hub.items = [STATION]
+    mount(value(), true)
+    expect(screen.queryByTestId('widget-show-today')).toBeNull()
+    cleanup()
+    today.answer = { kind: 'known', extremes: { min: 8, max: 16 } }
+    mount({ ...value(), variant: 'trend' }, true)
+    expect(screen.queryByTestId('widget-show-today')).toBeNull()
+    cleanup()
+    const onSave = vi.fn((_draft: WidgetDraft): SaveResult => 'saved')
+    mount(value(), true, onSave)
+    const host = screen.getByTestId('widget-show-today')
+    fireEvent.click(host.getAttribute('role') === 'switch' ? host : within(host).getByRole('switch'))
+    expect(onSave).not.toHaveBeenCalled()
+    fireEvent.click(within(screen.getByTestId('widget-save-bar')).getByText('Save'))
+    expect(onSave.mock.calls[0]?.[0]).toMatchObject({ showToday: true })
+  })
+})
+
 describe('the title', () => {
   it('is a field of a list only, and is saved', () => {
     const onSave = vi.fn((_draft: WidgetDraft): SaveResult => 'saved')

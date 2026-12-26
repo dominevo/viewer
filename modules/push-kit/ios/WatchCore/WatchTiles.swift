@@ -140,6 +140,8 @@ public struct WatchTile: Equatable, Identifiable {
   /// The device `run` is called with: the camera for a linked action, else the tile's own device.
   public let authority: Int
   public let kind: String
+  /// The hub's role of the kind (`garage`, `door`, `blind`... for a cover). Empty from a body that names none.
+  public let role: String
   /// The hub's icon-catalog key for this device (`DeviceTile.icon`, the operator's override already applied), always one
   /// this build can draw: a key it cannot is the neutral circle (`ControlIcon.neutralKey`).
   public let icon: String
@@ -262,8 +264,9 @@ public struct WatchTile: Equatable, Identifiable {
     guarded: Bool, primary: WatchTileAction?, primaryGated: Bool, secondary: [WatchTileSecondary] = [], talk: Bool = false, remote: Bool = false,
     icon: String? = nil, activity: WatchTileActivity? = nil, state: String = "", animation: WatchTileAnimation = .none,
     choiceFrom: Int? = nil, oscillation: WatchTileOscillation? = nil, lit: Bool? = nil,
-    pair: [WatchTileAction] = [], rowLabels: [WatchTileRowLabel] = [], isThermal: Bool = false
+    pair: [WatchTileAction] = [], rowLabels: [WatchTileRowLabel] = [], isThermal: Bool = false, role: String = ""
   ) {
+    self.role = role
     self.isThermal = isThermal
     self.lit = lit
     // Fewer than two directions is no pair (the hub's own rule).
@@ -712,7 +715,7 @@ public enum WatchTilesWire {
       animation: WatchTileAnimation.decode(raw["animation"]), choiceFrom: int(raw["choiceFrom"]).flatMap { $0 >= 0 ? $0 : nil },
       oscillation: WatchTileOscillation.decode(raw["oscillation"]), lit: raw["lit"] as? Bool,
       pair: (raw["pair"] as? [Any] ?? []).compactMap(action), rowLabels: rowLabels(raw["rowActions"]),
-      isThermal: raw["thermal"] is [String: Any])
+      isThermal: raw["thermal"] is [String: Any], role: raw["role"] as? String ?? "")
   }
 
   /// The words `rowActions` gives the two buttons of each stepper that runs a tile action (`via: run`): a surface draws them as

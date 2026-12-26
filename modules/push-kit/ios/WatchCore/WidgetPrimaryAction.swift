@@ -25,7 +25,10 @@ public enum WidgetTapPlan: Equatable {
   }
 
   /// A tile a widget may run: it has a primary the extension can send, and nothing to confirm.
-  public static func canRun(_ tile: WatchTile) -> Bool { tile.runnable && !tile.needsConfirm && !tile.opensPhone }
+  public static func canRun(_ tile: WatchTile) -> Bool {
+    guard let primary = tile.primary, tile.runnable && !tile.needsConfirm && !tile.opensPhone else { return false }
+    return WidgetAsk.word(primary.id, .none, on: tile) == nil
+  }
 }
 
 public enum WidgetPrimaryAction {

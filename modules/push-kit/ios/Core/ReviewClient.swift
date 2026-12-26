@@ -47,10 +47,17 @@ public enum ReviewClient {
     }
   }
 
-  public static func frameRequest(path: String, credentials: ApiCredentials) -> URLRequest? {
-    ReviewGrant.frameSegments(of: path).flatMap {
-      HubRoute.request(.pipelineAnalytics, segments: $0, method: "GET", credentials: credentials, timeout: timeout)
-    }
+  /// `width`: the most the caller draws (`?w=`, planning#1634). A hub that does not resize the frame sends it whole; the boxes
+  /// are fractions of the picture, so they fit either.
+  public static func frameRequest(path: String, width: Int? = nil, credentials: ApiCredentials) -> URLRequest? {
+    guard let segments = ReviewGrant.frameSegments(of: path),
+      var request = HubRoute.request(.pipelineAnalytics, segments: segments, method: "GET", credentials: credentials, timeout: timeout)
+    else { return nil }
+    let query = HubRoute.artifactQuery(width: width, mediaType: "IMAGE")
+    guard !query.isEmpty, let url = request.url, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return request }
+    parts.queryItems = query
+    request.url = parts.url
+    return request
   }
 
   public static func submitRequest(path: String, answers: [ReviewAnswerChoice], credentials: ApiCredentials) -> URLRequest? {

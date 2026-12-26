@@ -7,12 +7,13 @@ import Foundation
 /// The watch review's words, from the app's locale files through `NativeText`. The answers every hub offers have short
 /// words of our own, sized for the wrist; an answer this build does not know, and a refusal, keep the hub's wording.
 public enum WatchReviewText {
-  public enum Label: String { case done, retry, whichObject, loading, back }
+  public enum Label: String { case done, retry, whichObject, loading, back, pictureFirst }
 
   public static func text(_ label: Label, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
     switch label {
     case .done: return own("done", preferredLanguages)
     case .whichObject: return own("whichObject", preferredLanguages)
+    case .pictureFirst: return own("pictureFirst", preferredLanguages)
     case .retry: return ReviewText.text(.retry, preferredLanguages: preferredLanguages)
     case .loading: return WatchText.text(.loading, preferredLanguages: preferredLanguages)
     case .back: return NativeText.text("watch.live.back", preferredLanguages: preferredLanguages)

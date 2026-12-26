@@ -353,7 +353,9 @@ final class WatchTilesTests: XCTestCase {
     let en = ["en"]
     XCTAssertEqual(WatchRowText.consequence(of: try door(action: "unlock", confirm: #""unlock""#), preferredLanguages: en), "It will be unlocked now.")
     XCTAssertEqual(WatchRowText.consequence(of: try door(action: "turnOff", confirm: #""disarm""#), preferredLanguages: en), "The alarm will be disarmed now.")
-    XCTAssertEqual(WatchRowText.consequence(of: try door(action: "open", confirm: #""garage-open""#), preferredLanguages: en), "The garage door will open now.")
+    XCTAssertEqual(WatchRowText.consequence(of: try door(action: "open", confirm: #""garage-open""#), preferredLanguages: en), "It will open now.")
+    // The word is a garage door's, a gate's and a door's alike: the question above names the device, this line names no kind.
+    XCTAssertEqual(WatchRowText.consequence(of: try door(action: "open", confirm: #""garage-open""#), preferredLanguages: ["it"]), "Si aprirà subito.")
     // No confirm kind: the generic line, whatever the action id says (a guarded `open` or `unlock` included).
     XCTAssertEqual(WatchRowText.consequence(of: try door(action: "open", confirm: "null"), preferredLanguages: en), "It will run now.")
     XCTAssertEqual(WatchRowText.consequence(of: try door(action: "unlock", confirm: "null"), preferredLanguages: en), "It will run now.")

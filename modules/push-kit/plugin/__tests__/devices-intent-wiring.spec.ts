@@ -35,6 +35,11 @@ describe('the devices intents are wired into the device query', () => {
     expect(source).not.toMatch(/var container:|ContainerEntity|ContainerQuery/)
   })
 
+  it('gives a small widget the address of its device: a Link is ignored there (planning#1422)', () => {
+    expect(source).toMatch(/page: LevelWidgetPage\.url\(\s*size: size\(family\), devices: devices/)
+    expect(/struct LevelEntryView: View \{([\s\S]*?)\n\}\n/.exec(source)?.[1]).toContain('.widgetURL(entry.page)')
+  })
+
   it('names no other query that depends on an intent', () => {
     const queries = [...source.matchAll(/struct (\w+): [^{]*EntityQuery/g)].map((m) => m[1]).sort()
     const dependent = queries.filter((name) => queryBody(source, name ?? '').includes('IntentParameterDependency'))

@@ -20,6 +20,11 @@ final class WatchReviewTests: XCTestCase {
   }
 
   private func ready(_ boxes: [ReviewBox]? = nil, subject: String? = "b1") -> WatchReview {
+    opened(boxes, subject: subject).pictureShown()
+  }
+
+  /// The set is in, its picture is not.
+  private func opened(_ boxes: [ReviewBox]? = nil, subject: String? = "b1") -> WatchReview {
     WatchReview().ready(
       ReviewSet(
         deviceID: 101, frame: ReviewFrame(path: "\(reference)/frame", width: 1600, height: 900), subjectBoxID: subject,
@@ -63,6 +68,81 @@ final class WatchReviewTests: XCTestCase {
     let failed = WatchReview().failed(found)
     XCTAssertEqual(failed.screen, .problem(.noPicture))
     XCTAssertNil(failed.answering("correct"))
+  }
+
+  /// planning#1634: the picture is a camera's own frame and can take long; the question does not wait for it.
+  func testTheQuestionIsThereBeforeItsPictureAndIsAnsweredOnlyWithIt() {
+    let waiting = opened()
+    XCTAssertEqual(waiting.screen, .question)
+    XCTAssertEqual(waiting.picture, .loading)
+    XCTAssertEqual(waiting.options, ready().options)
+    XCTAssertFalse(waiting.canAnswer)
+    XCTAssertNil(waiting.answering("correct"), "no answer about a picture nobody saw")
+    XCTAssertEqual(waiting.choosingOther().screen, .question)
+    XCTAssertTrue(waiting.pictureShown().canAnswer)
+    XCTAssertNotNil(waiting.pictureShown().answering("correct"))
+  }
+
+  func testThePictureFailsInItsOwnPlaceAndIsAskedAgainAlone() {
+    for problem in [WatchReview.Problem.unreachable, .noPicture, .failed] {
+      let failed = opened().pictureFailed(problem)
+      XCTAssertEqual(failed.screen, .question, "the question stays")
+      XCTAssertEqual(failed.picture, .failed(problem))
+      XCTAssertNil(failed.answering("correct"))
+      XCTAssertNil(failed.reloading(), "the set is not asked again")
+      XCTAssertEqual(failed.reloadingPicture(), opened())
+    }
+    XCTAssertNil(opened().reloadingPicture(), "it is on its way")
+    XCTAssertNil(ready().reloadingPicture())
+  }
+
+  /// The hub judges the frame as it judges the set: a review that is over by now is over, with its reason.
+  func testAPictureRefusedForGoodEndsTheReviewWithItsReason() {
+    for problem in [WatchReview.Problem.expired, .credential, .noAccess, .cameraGone, .cameraDisabled, .unpaired] {
+      XCTAssertEqual(opened().pictureFailed(problem).screen, .problem(problem))
+    }
+  }
+
+  func testAnObjectAlreadyAnsweredIsReadWithoutThePicture() {
+    let review = opened([box("b1", "person", answered: ReviewAnswered(answerID: "correct"))])
+    XCTAssertEqual(review.screen, .done(saved: false))
+  }
+
+  /// The page can go away and come back while something loads: what was cut starts again, and only that.
+  func testWhatIsStillToLoad() {
+    XCTAssertEqual(WatchReview().missing, .set)
+    XCTAssertEqual(opened().missing, .picture)
+    XCTAssertNil(ready().missing)
+    XCTAssertNil(opened().pictureFailed(.unreachable).missing, "a failure waits for its retry")
+    XCTAssertNil(WatchReview().failed(.unreachable).missing)
+  }
+
+  func testTheFrameIsAskedAtTheWidthItIsDrawnAt() throws {
+    let base = try XCTUnwrap(URL(string: "https://hub.example.test"))
+    let credentials = ApiCredentials(endpoint: base, token: "t")
+    let watch = try XCTUnwrap(ReviewClient.frameRequest(path: "\(reference)/frame", width: WatchReview.pictureSide, credentials: credentials))
+    XCTAssertEqual(watch.url?.absoluteString, "https://hub.example.test/addon/pipeline-analytics/\(reference)/frame?w=1280")
+    XCTAssertEqual(watch.value(forHTTPHeaderField: "Authorization"), "Bearer t")
+    XCTAssertEqual(watch.httpMethod, "GET")
+    // The phone draws the whole frame and asks as before.
+    XCTAssertNil(ReviewClient.frameRequest(path: "\(reference)/frame", credentials: credentials)?.url?.query)
+    let model = try source("Watch/WatchReviewModel.swift")
+    XCTAssertTrue(model.contains("ReviewClient.frameRequest(path: framePath, width: WatchReview.pictureSide, credentials: $0)"))
+    XCTAssertTrue(model.contains("ReviewPicture.decode(data, maxSide: WatchReview.pictureSide)"))
+  }
+
+  func testTheModelShowsTheSetBeforeItAsksForThePicture() throws {
+    let model = try source("Watch/WatchReviewModel.swift")
+    let order = try ["review = review.ready(set)", "ReviewClient.frameRequest(", "review = review.pictureShown()"]
+      .map { try XCTUnwrap(model.range(of: $0), $0).lowerBound }
+    XCTAssertEqual(order, order.sorted())
+    XCTAssertTrue(model.contains("guard review.missing != nil, loading == nil"), "a load cut by the page going away starts again")
+  }
+
+  private func source(_ path: String) throws -> String {
+    try String(
+      contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent(path),
+      encoding: .utf8)
   }
 
   func testOnlyAProblemThatMayPassOffersARetry() {
@@ -305,6 +385,11 @@ final class WatchReviewTests: XCTestCase {
     XCTAssertEqual(WatchReviewText.object("wrong-as:animal", preferredLanguages: italian), "Animale")
     XCTAssertEqual(WatchReviewText.position(1, of: 2, preferredLanguages: italian), "1 di 2")
     XCTAssertEqual(WatchReviewText.next(box("b", "animal"), preferredLanguages: italian), "Prossimo: Animale")
+  }
+
+  func testThePictureThatIsAwaitedIsSaidInBothLanguages() {
+    XCTAssertEqual(WatchReviewText.text(.pictureFirst, preferredLanguages: ["en"]), "You can answer once the picture is here")
+    XCTAssertEqual(WatchReviewText.text(.pictureFirst, preferredLanguages: italian), "Puoi rispondere quando arriva l'immagine")
   }
 
   func testEveryProblemAndTroubleHasWordsInBothLanguages() {

@@ -173,7 +173,7 @@ extension LevelParts {
       return [
         LevelAction(
           meta: meta, action: action, command: command, icon: parts.icon,
-          label: parts.label, primary: isPrimary(command, of: tile))
+          label: parts.label, primary: isPrimary(command, bind: bind, of: tile))
       ]
     }
   }
@@ -192,11 +192,15 @@ extension LevelParts {
     }
   }
 
+  private static let primaryBind = "commands.primary."
+
   /// A button that binds a command of its own (a cover's Open, Stop and Close) is the primary when its command runs the action
-  /// the tile names as its primary: the last word of the command's action (`control:cover.close`) is the tile's `primary.id`.
-  static func isPrimary(_ command: WidgetCommand?, of tile: WatchTile) -> Bool {
+  /// the tile names as its primary: the last word of the command's action (`control:cover.close`) is the tile's `primary.id`. A command that
+  /// asks first names the page and not the movement (`device.open`): the button's own name (`commands.primary.cover.close`) says it.
+  static func isPrimary(_ command: WidgetCommand?, bind: String?, of tile: WatchTile) -> Bool {
     guard let primary = tile.primary?.id, !tile.primaryGated, let action = command?.action else { return false }
-    return action.split(whereSeparator: { $0 == "." || $0 == ":" }).last.map(String.init) == primary
+    let name = action == LevelData.openAction ? bind.flatMap { $0.hasPrefix(primaryBind) ? $0 : nil } ?? "" : action
+    return name.split(whereSeparator: { $0 == "." || $0 == ":" }).last.map(String.init) == primary
   }
 
   /// The value a slider's controls node reads, with its unit; nil when the node holds no stepper.

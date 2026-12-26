@@ -4945,6 +4945,11 @@
           "3h": "3 ore",
           "24h": "24 ore"
         },
+        "fill": {
+          "label": "Arco",
+          "value": "Riempito fino al valore",
+          "all": "Tutto colorato"
+        },
         "scale": {
           "title": "Colore dell'indicatore",
           "label": "Colore",
@@ -4991,6 +4996,8 @@
         "today": {
           "label": "Minimo e massimo di oggi",
           "hint": "Il più basso e il più alto da mezzanotte, con l'ora del server.",
+          "section": "Oggi",
+          "under": "Il valore più basso e più alto da mezzanotte, secondo l’orologio del server, in piccolo sotto il valore. I formati rotondi non li mostrano.",
           "nothing": "Il minimo e il massimo di oggi non sono disponibili ora."
         }
       },
@@ -5107,6 +5114,8 @@
         "incomplete": "Qui manca o non va qualcosa. Apri per correggere."
       },
       "preview": {
+        "lowest": "min",
+        "highest": "max",
         "snapshotTime": "Ora",
         "colour": "Colori",
         "night": "Notte",
@@ -6553,6 +6562,14 @@
         "sameMode": "L'allarme è già in questa modalità. Non è cambiato nulla.",
         "notDisarmed": "L'allarme non è più disinserito. Non è cambiato nulla: usa la sua ultima notifica o l'app.",
         "outsideSchedule": "Non è stato inserito nulla: questa modalità è fuori dal suo orario."
+      },
+      "otherModes": "Altre modalità",
+      "armedNow": "Ora è inserito: {{mode}}",
+      "sentShort": "Inviato",
+      "watchLocked": "Non inviato: l'orologio è bloccato. Sbloccalo e premi di nuovo.",
+      "confirm": {
+        "disarm": "Disinserire l'allarme?",
+        "arm": "Inserire {{mode}}?"
       }
     },
     "ask": {
@@ -6653,8 +6670,10 @@
         "openDevice": "Apri dispositivo",
         "openNotification": "Apri notifica",
         "otherActionsOnPhone": "Le altre azioni sono sul telefono",
+        "device": "Dispositivo",
+        "notification": "Notifica",
+        "actionUsed": "Questo pulsante è già stato usato. Controlla nell'app.",
         "showFullText": "Mostra tutto il testo",
-        "actions": "Azioni",
         "loading": "Carico",
         "connecting": "Connessione",
         "missed": "Persa: {{event}}"
@@ -6686,6 +6705,7 @@
         "cameraGone": "Questa telecamera non esiste più",
         "cameraDisabled": "Questa telecamera è spenta",
         "noPicture": "Immagine non disponibile",
+        "pictureFirst": "Puoi rispondere quando arriva l'immagine",
         "notLoaded": "La revisione non si è caricata",
         "nothing": "Niente da rivedere"
       },
@@ -6769,7 +6789,7 @@
         "confirmQuestion": "{{action}} {{device}}?",
         "consequenceUnlock": "Verrà sbloccato subito.",
         "consequenceDisarm": "L'allarme verrà disattivato subito.",
-        "consequenceGarageOpen": "Il garage si aprirà subito.",
+        "consequenceGarageOpen": "Si aprirà subito.",
         "consequenceGeneric": "Verrà eseguito subito.",
         "secondarySetpoint": "Obiettivo",
         "secondaryLevel": "Livello",
@@ -6945,6 +6965,11 @@
       },
       "pickDesign": "Scegli un widget",
       "createInApp": "Crea un widget nell'app Dominevo",
+      "todayMissing": "Oggi: non disponibili",
+      "spoken": {
+        "minimum": "minimo {{value}}",
+        "maximum": "massimo {{value}}"
+      },
       "remote": {
         "open": "Telecomando"
       },

@@ -27,12 +27,16 @@ export interface TreeOptions {
   readonly keys: readonly string[]
   /** The gauge colour scale, or `null` for the single colour. */
   readonly scale: TreeScale | null
+  /** The open arc is coloured all along, with the value marked on it. */
+  readonly coloured: boolean
   /** The unit beside the value, and beside the range ends. A round face has no room for the ends' one. */
   readonly units: TreeUnits
   /** The person picked an icon. Without one the native side has only its neutral circle, so a value draws none. */
   readonly icon: boolean
   /** The title of a grid or a list; empty for none. */
   readonly title: string
+  /** A plain value writes the day's minimum and maximum under it, where there is room for a row. */
+  readonly today: boolean
 }
 
 export interface TreeUnits {
@@ -56,8 +60,10 @@ const row = (children: readonly TreeNode[], extra: Props = {}): TreeNode => ({ k
 const SPACER: TreeNode = { kind: 'spacer' }
 const card: Props = { pad: 'm', space: 'xs' }
 
-const trendIcon: TreeNode = { kind: 'icon', bind: 'main.trendIcon', size: 's', inkBind: 'main.trendInk', showIf: 'main.hasTrend' }
-const trendText: TreeNode = { kind: 'text', bind: 'main.trend', size: 'xs', inkBind: 'main.trendInk', showIf: 'main.hasTrend' }
+const trendIcon: TreeNode = { kind: 'icon', bind: 'main.trendIcon', size: 's' }
+const trendText: TreeNode = { kind: 'text', bind: 'main.trend', size: 'xs', inkBind: 'main.trendInk' }
+/** What is drawn only when the hub answered a trend: only a container can be dropped. */
+const trending = (children: readonly TreeNode[]): TreeNode => row(children, { space: 'xs', align: 'center', showIf: 'main.hasTrend' })
 
 type End = 'min' | 'max'
 
@@ -67,12 +73,18 @@ const ends = (units: TreeUnits): TreeNode => row([endText('min', 'xs', units), S
 /** "5 – 20": the ends of a ring, whose arc has no room for a unit. Dropped when an end has no answer. */
 const range = (units: TreeUnits): TreeNode => row([text(units.range ? 'main.rangeText' : 'main.range', 'xs', { ink: 'muted' })], { showIf: 'main.hasRange' })
 
+/**
+ * An arc bound to its source's range, not to its value, is coloured all along. An app that does not know it reads only the
+ * source of a gauge's bind, and draws the arc filled up to the value.
+ */
+export const WHOLE_RING_BIND = 'main.range'
+
 function gaugeNode(style: 'ring' | 'full' | 'bar' | 'zones', size: Size, options: TreeOptions, center?: TreeNode): TreeNode {
   const arc = style === 'ring'
   const scaled = options.scale !== null && style !== 'zones'
   return {
     kind: 'gauge',
-    bind: 'main',
+    bind: arc && options.coloured ? WHOLE_RING_BIND : 'main',
     style,
     size,
     ink: 'accent',
@@ -97,23 +109,39 @@ function valueCards(picked: boolean, small: readonly TreeNode[], medium: readonl
   }
 }
 
-function valueNumber({ units, icon: picked }: TreeOptions): Trees {
+/** The flag that is true while the day's extremes a design asked for have no answer. Only a value with today's row has it. */
+export const LACKS_TODAY = 'main.lacksToday'
+
+/**
+ * The day's minimum and maximum in one row, or the words that say they are not there. An app that does not know the flag
+ * draws the numbers and leaves the words out.
+ */
+function todayRows(size: Size): readonly TreeNode[] {
+  const end = (key: string, side: End): TreeNode => row([{ kind: 'icon', key, size: 'xxs', ink: 'muted' }, text(`main.${side}`, size, { ink: 'muted' })], { space: 'xs', align: 'center' })
+  return [
+    row([end('arrow-down', 'min'), end('arrow-up', 'max')], { space: 'm', align: 'center', showIf: 'main.hasRange' }),
+    row([text('main.todayMissing', size, { ink: 'muted', shrink: true })], { showIf: LACKS_TODAY }),
+  ]
+}
+
+function valueNumber({ units, icon: picked, today }: TreeOptions): Trees {
   const round = centred('l', { weight: 'semibold', shrink: true })
+  const under = (size: Size): readonly TreeNode[] => (today ? todayRows(size) : [])
   return {
-    ...valueCards(picked, [value('main', 'xxl', units)], [value('main', 'display', units)]),
+    ...valueCards(picked, [value('main', 'xxl', units), ...under('s')], [value('main', 'display', units), ...under('m')]),
     accessoryCircular: column(units.value ? [round, UNIT] : [round], { align: 'center' }),
-    accessoryRectangular: column([name(), value('main', 'l', units)]),
+    accessoryRectangular: column([name(), value('main', 'l', units), ...under('xs')]),
     accessoryInline: value('main', 's', units),
   }
 }
 
 function valueTrend(options: TreeOptions): Trees {
   const { units } = options
-  const change = row([trendIcon, trendText], { space: 'xs', align: 'center' })
+  const change = trending([trendIcon, trendText])
   return {
     ...valueNumber(options),
     ...valueCards(options.icon, [value('main', 'xl', units), change], [value('main', 'xxl', units), change]),
-    accessoryRectangular: column([name(), row([value('main', 'm', units), trendIcon], { space: 'xs', align: 'center' })]),
+    accessoryRectangular: column([name(), row([value('main', 'm', units), trending([trendIcon])], { space: 'xs', align: 'center' })]),
   }
 }
 
@@ -179,7 +207,7 @@ function sparkTrees(style: 'line' | 'area' | 'extremes' | 'bars', options: TreeO
     small: column([name(), value('main', 'xl', units), SPACER, chart('l')], card),
     medium: column([row([name(), SPACER, value('main', 'l', units)], { align: 'center' }), chart('xl')], { pad: 'm', space: 's' }),
     accessoryCircular: orSpacer(valueNumber(options).accessoryCircular),
-    accessoryRectangular: column([row([name(), SPACER, value('main', 's', units)], { align: 'center' }), chart('s')]),
+    accessoryRectangular: column([row([name(), SPACER, value('main', 's', units)], { align: 'center' }), chart(style === 'extremes' ? 'l' : 's')]),
     accessoryInline: value('main', 's', units),
   }
 }
@@ -209,6 +237,9 @@ function cameraPicture(): Trees {
 /** More rows than this leave no room for a title on the small format. */
 const SMALL_TITLED_ROWS = 2
 
+/** The lines of a rectangular face, a title included. */
+const FACE_ROWS = 3
+
 /** A Home Screen list under its title starts at the widget's own inset, so the title has the whole width. */
 const titledCard: Props = { space: 'xs', grow: true }
 
@@ -220,7 +251,7 @@ function listRows({ keys, units, title }: TreeOptions): Trees {
   return {
     small: title === '' || keys.length > SMALL_TITLED_ROWS ? column(stacked, card) : column([heading(title), ...stacked], titledCard),
     medium: title === '' ? column([name(), ...lines], { pad: 'm', space: 's' }) : column([heading(title), ...lines], { ...titledCard, space: 's' }),
-    accessoryRectangular: column([...(title === '' ? [] : [heading(title)]), ...first(2).map((key) => labelled(key, 's'))]),
+    accessoryRectangular: column([...(title === '' ? [] : [heading(title)]), ...first(title === '' ? FACE_ROWS : FACE_ROWS - 1).map((key) => labelled(key, 's'))]),
     accessoryInline: row(first(2).flatMap((key, index) => (index === 0 ? [value(key, 's', units)] : [{ kind: 'text', text: '·', size: 's' }, value(key, 's', units)])), { space: 'xs' }),
   }
 }
@@ -314,6 +345,13 @@ export function firstOfKind(node: unknown, kind: string): Readonly<Record<string
     if (found !== null) return found
   }
   return null
+}
+
+/** Whether a node anywhere in a tree is drawn behind the flag `showIf`. */
+export function hasGate(node: unknown, showIf: string): boolean {
+  if (typeof node !== 'object' || node === null) return false
+  if (Array.isArray(node)) return node.some((child) => hasGate(child, showIf))
+  return Object.entries(node).some(([prop, child]) => (prop === 'showIf' ? child === showIf : hasGate(child, showIf)))
 }
 
 /** Which units a stored design's trees show: a tree with no value at all (a camera) reads as the default. */

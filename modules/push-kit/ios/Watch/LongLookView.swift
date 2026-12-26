@@ -2,83 +2,71 @@ import SwiftUI
 import WatchKit
 import os
 
-/// The long look: the notification's body, the two open buttons, then the linked-device rows.
+/// What one notification has on screen: its text and media, its buttons and the alarm's, never of two.
+@MainActor
+struct LongLookSet {
+  let model = LongLookModel()
+  let actions = WatchActions(prove: WatchLock.prove, announce: WatchAlarmSend.announce)
+  let alarm = WatchAlarm(prove: WatchLock.prove, announce: WatchAlarmSend.announce)
+}
+
+@MainActor
+final class LongLookStage: ObservableObject {
+  @Published private(set) var shown = LongLookSet()
+
+  /// The system gave the same controller another notification. A button already sent for the one before still arrives.
+  func startOver() {
+    shown.model.sceneEnded()
+    shown = LongLookSet()
+  }
+}
+
+struct LongLookHost: View {
+  @ObservedObject var stage: LongLookStage
+  let onDone: () -> Void
+
+  var body: some View {
+    LongLookView(model: stage.shown.model, actions: stage.shown.actions, alarm: stage.shown.alarm, onDone: onDone)
+      // Nothing opened for one notification stays open for the next.
+      .id(ObjectIdentifier(stage.shown.model))
+  }
+}
+
+/// The long look: the notification's body, its buttons, then the linked-device rows.
 struct LongLookView: View {
   @ObservedObject var model: LongLookModel
-  /// The mute durations, when the long look sends them itself; empty otherwise.
-  @ObservedObject var actions: NotificationActionsModel
+  /// The buttons the long look sends itself; the system's list has the others.
+  @ObservedObject var actions: WatchActions
+  @ObservedObject var alarm: WatchAlarm
   /// A mute was accepted and nothing holds the long look open.
   let onDone: () -> Void
 
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
-      NotificationBody(model: model)
-      NotificationOpenButtons(model: model, offersNotification: true)
-      // Below the media, reached with the Crown; nothing is drawn until the tiles query answered.
+      NotificationBody(model: model, alarm: alarm)
+      WatchActionsSection(actions: actions, opens: model.opens.union([.page]), onOpen: model.requestOpen)
+      // Last, because they come late (nothing is drawn until the tiles query answered): no button moves under a finger.
       if let rows = model.rows, model.scene != .noLongerAvailable { LongLookRows(model: rows) }
-      // Last, right over the system's own buttons.
-      if !actions.buttons.isEmpty { NotificationActionRows(model: actions).padding(.top, 2) }
     }
-    .onChange(of: actions.closes(liveUp: model.liveUp)) { _, closes in if closes { onDone() } }
+    .onChange(of: actions.closes(held: model.liveUp || alarm.isBusy)) { _, closes in if closes { onDone() } }
     .onAppear { model.sceneActive() }
     .onDisappear { model.sceneEnded() }
   }
 }
 
-/// The full-width buttons under the media: "Open device" (only when the notification names a device), "Review" (only when
-/// the push carries a review) and, in the long look, "Open notification". They only ask the host to open the app; nothing
-/// runs.
-struct NotificationOpenButtons: View {
-  @ObservedObject var model: LongLookModel
-  let offersNotification: Bool
-
-  var body: some View {
-    VStack(spacing: 6) {
-      if WatchNotificationOpen.offersDevice(deviceId: model.deviceId) {
-        button(WatchText.text(.openDevice), glyph: "external-link", fill: WatchPalette.primaryFill, ink: WatchPalette.primaryOn) {
-          model.requestOpen(.device)
-        }
-      }
-      if model.offersReview {
-        button(ReviewText.text(.title), glyph: "scan-search", fill: WatchPalette.neutralFill, ink: WatchPalette.neutralOn) {
-          model.requestOpen(.review)
-        }
-      }
-      if offersNotification {
-        button(WatchText.text(.openNotification), glyph: "bell", fill: WatchPalette.neutralFill, ink: WatchPalette.neutralOn) {
-          model.requestOpen(.page)
-        }
-      }
-    }
-    .padding(.top, 2)
-  }
-
-  private func button(_ title: String, glyph: String, fill: Color, ink: Color, action: @escaping () -> Void) -> some View {
-    Button(action: action) {
-      HStack(spacing: 6) {
-        CatalogGlyph(key: glyph, side: 16)
-        Text(title).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
-      }
-      .foregroundStyle(ink)
-      .frame(maxWidth: .infinity, minHeight: 40)
-      .background(fill, in: Capsule())
-      .contentShape(Capsule())
-    }
-    .buttonStyle(.plain)
-  }
-}
-
-/// Header, text, the pane (the selected tile), the strip and the area the app describes: what the long look and the notification's page share. The
+/// Header, text, the alarm's buttons, the pane (the selected tile), the strip and the area the app describes: what the long look and the notification's page share. The
 /// strip and a swipe on the pane select the tile; the Digital Crown stays the system's and only scrolls.
 struct NotificationBody: View {
   @ObservedObject private var model: LongLookModel
   @ObservedObject private var content: WatchContentLoader
+  private let alarm: WatchAlarm
   /// The page shows the notification's text beside its media; the long look only when it has none.
   private let showsFullText: Bool
   @State private var textOpened = false
 
-  init(model: LongLookModel, showsFullText: Bool = false) {
+  init(model: LongLookModel, alarm: WatchAlarm, showsFullText: Bool = false) {
     self.model = model
+    self.alarm = alarm
     content = model.content
     self.showsFullText = showsFullText
   }
@@ -94,6 +82,7 @@ struct NotificationBody: View {
         offersRest: showsFullText, opened: textOpened,
         repeats: model.bodyRepeats)
       WatchBodyText(text: text, muted: WatchPalette.muted) { textOpened = true }
+      WatchAlarmSection(alarm: alarm)
       sceneBanner
       if !model.tiles.tiles.isEmpty, model.scene != .noLongerAvailable {
         pane

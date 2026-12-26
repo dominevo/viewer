@@ -39,7 +39,10 @@ final class WidgetGaugeEndsTests: XCTestCase {
     let children = binds.map { #"{"kind":"text","bind":"\#($0)","size":"s"}"# }.joined(separator: ",")
     let design = try design(unit: unit, tree: #"{"kind":"column","children":[\#(children)]}"#)
     let draw = WidgetInterpreter(design: design, data: WidgetData(values: values), locale: Locale(identifier: "en_US"), languages: ["en"]).draw(.accessoryCircular)
-    if case .faceValue(.text(let number, _, _, _, _, _), let unit) = draw { return unit.isEmpty ? [number] : [number, unit] }
+    if case .faceValue(.text(let number, _, _, _, _, _), let foot) = draw {
+      if case .unit(let unit) = foot { return [number, unit] }
+      return [number]
+    }
     guard case .stack(_, _, _, _, let drawn) = draw else { return [] }
     return drawn.compactMap { if case .text(let text, _, _, _, _, _) = $0 { return text } else { return nil } }
   }
@@ -73,12 +76,31 @@ final class WidgetGaugeEndsTests: XCTestCase {
         locale: Locale(identifier: "en_US"), languages: ["en"]
       ).draw(size)
     }
-    guard case .faceRows(let low, .text(let value, _, _, _, _, _), let high) = try draw("accessoryCircular", .accessoryCircular, max: celsius(20)) else {
+    guard case .faceRows(let low, .text(let value, _, _, _, _, _), let high, _) = try draw("accessoryCircular", .accessoryCircular, max: celsius(20)) else {
       return XCTFail("not the whole face")
     }
     XCTAssertEqual([low, value, high], ["5", "12.5", "20"])
-    guard case .faceRows("5", _, "") = try draw("accessoryCircular", .accessoryCircular, max: .missing()) else { return XCTFail("a missing end is empty") }
+    guard case .faceRows("5", _, "", _) = try draw("accessoryCircular", .accessoryCircular, max: .missing()) else { return XCTFail("a missing end is empty") }
     guard case .stack = try draw("accessoryRectangular", .accessoryRectangular, max: celsius(20)) else { return XCTFail("a wide face keeps its column") }
+  }
+
+  /// An open arc beside its name and value is the whole of a rectangular face: it writes its own ends, and the range is kept as
+  /// a text for where they would be too small to read. An arc with no ends, and any other row, are drawn as they are.
+  func testAnArcInTheRectangularFormatWritesItsOwnEnds() throws {
+    func draw(_ style: String, max: WidgetValue, min: WidgetValue? = nil) throws -> WidgetDraw {
+      let tree = #"{"kind":"row","space":"s","align":"center","children":[{"kind":"gauge","bind":"main","style":"\#(style)","size":"l","center":{"kind":"text","bind":"main.number","size":"s"}},{"kind":"column","children":[{"kind":"text","bind":"design.name","size":"s","ink":"muted"},{"kind":"value","bind":"main","size":"m"},{"kind":"row","showIf":"main.hasRange","children":[{"kind":"text","bind":"main.rangeText","size":"xs","ink":"muted"}]}]}]}"#
+      return WidgetInterpreter(
+        design: try design(tree: tree, family: "accessoryRectangular"),
+        data: WidgetData(values: ["main": station, "min": min ?? celsius(5), "max": max]), locale: Locale(identifier: "en_US"), languages: ["en"]
+      ).draw(.accessoryRectangular)
+    }
+    guard case .ringRow(.gauge(_, let look, _, _, _), .text("Garden", _, _, _, _, _)?, .text("12.5°C", _, _, _, _, _), let range) = try draw("ring", max: celsius(20))
+    else { return XCTFail("not an arc with its ends") }
+    XCTAssertTrue(look.fills)
+    XCTAssertEqual([look.low, look.high, range], ["5", "20", "5 – 20°C"])
+    guard case .ringRow(_, _, _, "5 – —") = try draw("ring", max: .missing()) else { return XCTFail("the end there is stays, the other is a dash") }
+    guard case .stack = try draw("ring", max: .missing(), min: .missing()) else { return XCTFail("no ends") }
+    guard case .stack = try draw("full", max: celsius(20)) else { return XCTFail("a full circle has no ends to write") }
   }
 
   /// Both ends share the largest size that fits them: the longer one decides, and short ones keep the full size.
@@ -111,8 +133,8 @@ final class WidgetGaugeEndsTests: XCTestCase {
     }
     let number = #"{"kind":"text","bind":"main.number","size":"l"}"#
     let unit = #"{"kind":"text","bind":"main.unit","size":"xs","ink":"muted"}"#
-    guard case .faceValue(.text("12.5", _, _, _, _, _), "°C") = try draw("\(number),\(unit)") else { return XCTFail("value and unit") }
-    guard case .faceValue(.text("12.5", _, _, _, _, _), "") = try draw(number) else { return XCTFail("value alone") }
+    guard case .faceValue(.text("12.5", _, _, _, _, _), .unit("°C")) = try draw("\(number),\(unit)") else { return XCTFail("value and unit") }
+    guard case .faceValue(.text("12.5", _, _, _, _, _), .nothing) = try draw(number) else { return XCTFail("value alone") }
     guard case .stack = try draw("\(unit),\(number)") else { return XCTFail("another order is a column") }
     guard case .stack = try draw("\(number),\(unit)", family: "accessoryRectangular", size: .accessoryRectangular) else { return XCTFail("a wide face") }
   }
@@ -123,6 +145,41 @@ final class WidgetGaugeEndsTests: XCTestCase {
     XCTAssertNil(GaugeFace.ringLabelPoints("980", "1040", side: 50))
     XCTAssertGreaterThanOrEqual(GaugeFace.ringLabelPoints("980", "1040", side: 76) ?? 0, 6)
     XCTAssertGreaterThanOrEqual(GaugeFace.ringLabelPoints("-20", "40", side: 42) ?? 0, 6)
+  }
+
+  private func decimal(_ number: Double) -> WidgetValue {
+    WidgetValue(value: .number(number), quantity: "temperature", display: WidgetValueDisplay(unit: "°C", precision: 1))
+  }
+
+  /// Two ends with a decimal are too long for every watch face: they are written whole there, both of them, and as they are
+  /// where there is room. The arc keeps the exact range.
+  func testEndsWithADecimalAreStillWrittenOnTheWatch() throws {
+    let (fraction, look) = try XCTUnwrap(gauge(design(tree: ring), ["main": decimal(9.5), "min": decimal(7.4), "max": decimal(15.8)]))
+    XCTAssertEqual(fraction ?? -1, (9.5 - 7.4) / (15.8 - 7.4), accuracy: 0.0001)
+    for side in [42.0, 44, 47, 50] {
+      XCTAssertNil(GaugeFace.ringLabelPoints("7.4", "15.8", side: side))
+      let ends = try XCTUnwrap(GaugeFace.ends(look, side: side), "\(side)")
+      XCTAssertEqual([ends.low, ends.high], ["7", "16"])
+      XCTAssertGreaterThanOrEqual(ends.points, GaugeFace.legible)
+    }
+    let roomy = try XCTUnwrap(GaugeFace.ends(look, side: 76))
+    XCTAssertEqual([roomy.low, roomy.high], ["7.4", "15.8"])
+  }
+
+  /// Rounding never writes "-0", never the same number twice, and nothing when the ends are whole already.
+  func testWholeEndsNeverSayWhatIsNotTrue() throws {
+    func whole(_ low: Double, _ high: Double?) throws -> DrawWholeEnds? {
+      let values = ["main": decimal(9.5), "min": decimal(low), "max": high.map(decimal) ?? .missing()]
+      return try XCTUnwrap(gauge(design(tree: ring), values)).1.whole
+    }
+    XCTAssertEqual(try whole(-0.4, 12.5), DrawWholeEnds(low: "0", high: "13"))
+    XCTAssertEqual(try whole(-12.5, -3.2), DrawWholeEnds(low: "-13", high: "-3"))
+    XCTAssertEqual(try whole(5, 15.8), DrawWholeEnds(low: "5", high: "16"))
+    XCTAssertEqual(try whole(12.6, nil), DrawWholeEnds(low: "13", high: ""))
+    XCTAssertNil(try whole(20.6, 21.4))
+    XCTAssertNil(try whole(5, 20))
+    let same = try XCTUnwrap(gauge(design(tree: ring), ["main": decimal(21), "min": decimal(20.6), "max": decimal(21.4)])).1
+    XCTAssertNil(GaugeFace.ends(same, side: 50))
   }
 
   // MARK: today's minimum and maximum

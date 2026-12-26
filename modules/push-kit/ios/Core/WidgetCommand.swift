@@ -84,8 +84,9 @@ public struct WidgetCommand: Equatable, Sendable, Codable {
   /// The hub (credential slot) the command was read from. A command with a slot runs only under that same slot; nil (a
   /// design that never named one) runs under whichever the widget reads with.
   public let slot: String?
-  /// The confirmation the hub asks before this runs (`unlock`, `disarm`, `garage-open`...), as its word. Only a command that
-  /// opens the device carries one (planning#1417): the device's page asks, the widget never runs it.
+  /// The confirmation the hub asks before this runs (`unlock`, `disarm`, `garage-open`...), as its word. A command that
+  /// carries one opens the device (planning#1417): the device's page asks, the widget never runs it. An empty word is a question
+  /// with no name: the page opens without a prompt.
   public let confirm: String?
   /// The container the tile this command was drawn from stands in for (planning#1420), handed back unchanged on the hub call so
   /// the stored choice of the main value and controls applies to the run as it did to the tile. nil for a tile that stands in
@@ -114,6 +115,17 @@ public struct WidgetCommand: Equatable, Sendable, Codable {
   /// hub's state-free design, which names no container: the viewer takes it from the tile it draws the design with.
   public func choosing(_ choiceFrom: Int?) -> WidgetCommand {
     WidgetCommand(ref: ref, action: action, operand: operand, guarded: guarded, slot: slot, confirm: confirm, choiceFrom: choiceFrom)
+  }
+
+  /// The same command with the question it asks first (nil: none).
+  public func asking(_ confirm: String?) -> WidgetCommand {
+    WidgetCommand(ref: ref, action: action, operand: operand, guarded: guarded, slot: slot, confirm: confirm, choiceFrom: choiceFrom)
+  }
+
+  /// The same command for a tile that is guarded (or not): a guard of the command's own is kept.
+  public func guarding(_ tileGuarded: Bool) -> WidgetCommand {
+    WidgetCommand(
+      ref: ref, action: action, operand: operand, guarded: guarded || tileGuarded, slot: slot, confirm: confirm, choiceFrom: choiceFrom)
   }
 
   /// The command as one string, the only shape an App Intent parameter carries it in.

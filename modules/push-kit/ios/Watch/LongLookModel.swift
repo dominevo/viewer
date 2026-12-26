@@ -107,6 +107,11 @@ final class LongLookModel: ObservableObject {
     return (delivery, WatchLongLook.isMissed(facts: delivery, now: now))
   }
 
+  /// What the notification itself can open in the app: its device when it names one, its review when the push carries one.
+  var opens: Set<WatchNotificationChoice> {
+    Set([WatchNotificationOpen.offersDevice(deviceId: deviceId) ? .device : nil, offersReview ? .review : nil].compactMap { $0 })
+  }
+
   func requestOpen(_ choice: WatchNotificationChoice) {
     onOpen?(
       WatchNotificationLink(notificationId: requestId, choice: choice, deviceId: deviceId, kind: deviceKind, hub: hub))

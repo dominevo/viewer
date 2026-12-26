@@ -1,5 +1,9 @@
 import Foundation
 
+#if canImport(PushKitCore)
+  import PushKitCore
+#endif
+
 /// Every hub the watch is paired with, and which one the app shows (planning#1391 phase 2). One hub at a time: the
 /// active record is what every call, tile, complication and the walkie read; the others are only kept, refreshed and
 /// switched to. A pure value: the keychain, the app group and the UI live elsewhere.
@@ -36,10 +40,11 @@ public struct WatchPairingBook: Codable, Equatable {
   /// hub's own id.
   public func record(hubKey: String) -> WatchPairingRecord? { records.first { $0.phoneKey == hubKey } }
 
-  /// The record whose addresses include `base`'s origin.
+  /// The one record whose addresses include `base`'s origin. Nil when several do: the address does not say which hub is meant.
   public func record(matchingBase base: String) -> WatchPairingRecord? {
     guard let origin = Self.origin(base) else { return nil }
-    return records.first { record in record.liveBases.contains { Self.origin($0) == origin } }
+    let matches = records.filter { record in record.liveBases.contains { Self.origin($0) == origin } }
+    return matches.count == 1 ? matches.first : nil
   }
 
   /// Who a call from a notification goes to. A notification that names no hub follows the active one. One that names a
@@ -49,6 +54,16 @@ public struct WatchPairingBook: Codable, Equatable {
     guard let base, !base.isEmpty else { return .active }
     if let matched = record(matchingBase: base) { return .hub(matched.hubId) }
     return records.count == 1 ? .active : .none
+  }
+
+  /// The hub a notification's one-use code belongs to, or nil: the one record at the very address the notification names and
+  /// whose phone id (`phoneKey`) is the one its push slot was made from. The address alone does not tell: the phone may know a
+  /// hub this watch does not, at the same address of another home's network. The legacy slot, and a record without the
+  /// phone's id, name no hub.
+  public func hubId(namedBy base: String?, slot: String?) -> String? {
+    guard let slot, let match = base.flatMap(record(matchingBase:)), let key = match.phoneKey, PushSlot.hub(key: key).id == slot
+    else { return nil }
+    return match.hubId
   }
 
   public func record(for target: WatchHubTarget) -> WatchPairingRecord? {

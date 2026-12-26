@@ -1,0 +1,111 @@
+{
+  "version": 2,
+  "id": "w1",
+  "name": "Temperature",
+  "place": "home",
+  "families": [
+    "small",
+    "medium"
+  ],
+  "sources": [
+    {
+      "key": "main",
+      "kind": "device",
+      "deviceId": 7,
+      "cap": "weather-station",
+      "path": "temperature",
+      "trendWindow": "3h"
+    }
+  ],
+  "sizes": {
+    "small": {
+      "kind": "column",
+      "children": [
+        {
+          "kind": "text",
+          "bind": "design.name",
+          "size": "s",
+          "ink": "muted"
+        },
+        {
+          "kind": "spacer"
+        },
+        {
+          "kind": "value",
+          "bind": "main",
+          "size": "xl",
+          "weight": "semibold"
+        },
+        {
+          "kind": "row",
+          "children": [
+            {
+              "kind": "icon",
+              "bind": "main.trendIcon",
+              "size": "s"
+            },
+            {
+              "kind": "text",
+              "bind": "main.trend",
+              "size": "xs",
+              "inkBind": "main.trendInk"
+            }
+          ],
+          "space": "xs",
+          "align": "center",
+          "showIf": "main.hasTrend"
+        }
+      ],
+      "space": "xs",
+      "grow": true
+    },
+    "medium": {
+      "kind": "row",
+      "children": [
+        {
+          "kind": "column",
+          "children": [
+            {
+              "kind": "text",
+              "bind": "design.name",
+              "size": "s",
+              "ink": "muted"
+            },
+            {
+              "kind": "spacer"
+            },
+            {
+              "kind": "value",
+              "bind": "main",
+              "size": "xxl",
+              "weight": "semibold"
+            },
+            {
+              "kind": "row",
+              "children": [
+                {
+                  "kind": "icon",
+                  "bind": "main.trendIcon",
+                  "size": "s"
+                },
+                {
+                  "kind": "text",
+                  "bind": "main.trend",
+                  "size": "xs",
+                  "inkBind": "main.trendInk"
+                }
+              ],
+              "space": "xs",
+              "align": "center",
+              "showIf": "main.hasTrend"
+            }
+          ],
+          "grow": true
+        }
+      ],
+      "space": "l",
+      "align": "center"
+    }
+  },
+  "tap": "open-device"
+}

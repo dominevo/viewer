@@ -1,5 +1,12 @@
 import SwiftUI
 
+#if canImport(PushKitCore)
+  import PushKitCore
+#endif
+#if canImport(WatchCore)
+  @testable import WatchCore
+#endif
+
 /// The shared palette (`Core`) as SwiftUI colours. The watch is always dark, so it reads the dark palette.
 enum WatchPalette {
   static let palette = Palette.dark

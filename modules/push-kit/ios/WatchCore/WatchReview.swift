@@ -69,6 +69,19 @@ public struct WatchReview: Equatable {
     case other
   }
 
+  /// The picture of the set, which comes after it (planning#1634). It has a place, a failure and a retry of its own.
+  public enum Picture: Equatable {
+    case loading
+    case shown
+    case failed(Problem)
+  }
+
+  /// What the page still has to ask the hub for.
+  public enum Missing: Equatable { case set, picture }
+
+  /// The longest side the watch draws a frame at, and the width it asks the hub for.
+  public static let pictureSide = 1280
+
   private enum Stage: Equatable {
     case loading
     case problem(Problem)
@@ -84,6 +97,7 @@ public struct WatchReview: Equatable {
   private var stage = Stage.loading
   private var asksOther = false
   public private(set) var trouble: Trouble?
+  public private(set) var picture = Picture.loading
 
   public init() {}
 
@@ -99,7 +113,7 @@ public struct WatchReview: Equatable {
       .mapError { $0 == .failed ? .noPicture : $0 }
   }
 
-  /// The set and its picture are in. Without the picture nothing can be answered, so `failed(.noPicture)` instead.
+  /// The set is in and its question shows; nothing can be answered until `pictureShown`.
   public func ready(_ set: ReviewSet) -> WatchReview {
     guard !set.boxes.isEmpty else { return failed(.nothing) }
     var next = WatchReview()
@@ -111,6 +125,37 @@ public struct WatchReview: Equatable {
     var next = WatchReview()
     next.stage = .problem(problem)
     return next
+  }
+
+  public func pictureShown() -> WatchReview {
+    var next = self
+    next.picture = .shown
+    return next
+  }
+
+  /// A failure that may pass is the picture's alone; any other is the hub's word on the whole review.
+  public func pictureFailed(_ problem: Problem) -> WatchReview {
+    guard problem.retries else { return failed(problem) }
+    var next = self
+    next.picture = .failed(problem)
+    return next
+  }
+
+  /// The picture alone again after its failure, or nil.
+  public func reloadingPicture() -> WatchReview? {
+    guard state != nil, case .failed = picture else { return nil }
+    var next = self
+    next.picture = .loading
+    return next
+  }
+
+  /// nil once nothing is awaited: what is there was answered by the hub, or failed and waits for its retry.
+  public var missing: Missing? {
+    switch stage {
+    case .loading: return .set
+    case .problem: return nil
+    case .ready: return picture == .loading ? .picture : nil
+    }
   }
 
   /// Loading again after a problem that may pass, or nil.
@@ -215,6 +260,9 @@ public struct WatchReview: Equatable {
 
   public var isSending: Bool { state?.sending ?? false }
 
+  /// An answer is about what is in the picture: without it none is taken, nor while another is on its way.
+  public var canAnswer: Bool { picture == .shown && !isSending }
+
   /// The answer on its way, for the button that shows it.
   public var sendingAnswer: String? { isSending ? heldAnswer : nil }
 
@@ -223,7 +271,7 @@ public struct WatchReview: Equatable {
   // MARK: changes
 
   public func choosingOther() -> WatchReview {
-    guard screen == .question, !isSending, !objects.isEmpty else { return self }
+    guard screen == .question, canAnswer, !objects.isEmpty else { return self }
     var next = self
     next.asksOther = true
     return next
@@ -239,7 +287,7 @@ public struct WatchReview: Equatable {
   /// The one tap: what to POST with the state that says so. nil while a send runs (a double tap) and for an object that
   /// has its answer.
   public func answering(_ answerID: String) -> (review: WatchReview, answers: [ReviewAnswerChoice])? {
-    guard let state, let box, !Self.isSettled(box.id, in: state), let started = state.answering(answerID) else { return nil }
+    guard picture == .shown, let state, let box, !Self.isSettled(box.id, in: state), let started = state.answering(answerID) else { return nil }
     var next = self
     next.stage = .ready(started.state)
     next.trouble = nil

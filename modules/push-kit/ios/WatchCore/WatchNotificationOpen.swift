@@ -100,7 +100,8 @@ public enum WatchNotificationOpen {
 
   /// A button the app page can run itself: a typed action (the hub accepts it with the notification's own capability) or a
   /// signed-URL background call (the signature in the URL is the authority, no credential needed; `ActionExecutor` sends
-  /// it with none). A rule or API button needs the phone's credentials and stays on the phone.
+  /// it with none). An API button needs the phone's credentials and stays on the phone; a rule's button needs the watch's own
+  /// (`rules`).
   public static func runsOnWatch(_ action: ActionModel, missed: Bool) -> Bool {
     guard action.title != nil, WatchLongLook.keepsAction(action.type, missed: missed) else { return false }
     switch action.resolve(hasToken: false, hasHubAccess: true) {
@@ -112,11 +113,17 @@ public enum WatchNotificationOpen {
   /// What the page offers and how many buttons stay on the phone. A delivery past its lifetime is missed: it
   /// offers the mute durations alone, and nothing is said about the phone. Their capability outlives the delivery (the hub
   /// takes it for an hour at least); one refused later shows as failed. A typed action with no capability or hub address in the payload cannot be accepted.
-  public static func split(_ buttons: [ButtonRecord], missed: Bool, hasAccess: Bool) -> (run: [ButtonRecord], leftToPhone: Int) {
+  /// `drawn`: the alarm's own buttons, which the page draws elsewhere: neither offered again here nor "on the phone".
+  /// `rules`: the rule's buttons the watch can send (`rules(userInfo:hub:unlocked:)`). `proves`: whether another button that
+  /// requires an unlocked device can be offered, because the wearer can be asked for the proof.
+  public static func split(
+    _ buttons: [ButtonRecord], missed: Bool, hasAccess: Bool, drawn: Set<String> = [], rules: Set<String> = [], proves: Bool = true
+  ) -> (run: [ButtonRecord], leftToPhone: Int) {
     var run: [ButtonRecord] = []
     var left = 0
-    for button in buttons {
-      guard runsOnWatch(button.action, missed: false) else {
+    for button in buttons where !drawn.contains(button.identifier) {
+      let rule = !missed && rules.contains(button.identifier)
+      guard rule || (runsOnWatch(button.action, missed: false) && (proves || !button.action.authenticationRequired)) else {
         left += 1
         continue
       }
