@@ -35,6 +35,23 @@ export function ringLabelPoints(low: string, high: string, side: number): number
   return points >= LEGIBLE_POINTS ? points : null
 }
 
+/** The ends of a gauge as text, with the shorter pair for a small face. */
+export interface GaugeEnds {
+  readonly low: string | null
+  readonly high: string | null
+  readonly whole: { readonly low: string; readonly high: string } | null
+}
+
+/** The ends a face `side` wide writes (`GaugeFace.ends`): as they are, else without their decimals, else none. */
+export function faceEnds(ends: GaugeEnds, side: number): { readonly low: string; readonly high: string; readonly points: number } | null {
+  for (const pair of [{ low: ends.low ?? '', high: ends.high ?? '' }, ends.whole]) {
+    if (pair === null || (pair.low === '' && pair.high === '')) continue
+    const points = ringLabelPoints(pair.low, pair.high, side)
+    if (points !== null) return { ...pair, points }
+  }
+  return null
+}
+
 /** The space between the two ends of a ring (`GaugeFace.ringGap`). */
 export function ringGapShare(low: string, high: string): number {
   return Math.min(GAUGE_FACE.wideGap, GAUGE_FACE.labels - pairEms(low, high) * ringLabelShare(low, high))

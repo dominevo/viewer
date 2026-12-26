@@ -144,6 +144,41 @@ final class WidgetGaugeEndsTests: XCTestCase {
     XCTAssertGreaterThanOrEqual(GaugeFace.ringLabelPoints("-20", "40", side: 42) ?? 0, 6)
   }
 
+  private func decimal(_ number: Double) -> WidgetValue {
+    WidgetValue(value: .number(number), quantity: "temperature", display: WidgetValueDisplay(unit: "°C", precision: 1))
+  }
+
+  /// Two ends with a decimal are too long for every watch face: they are written whole there, both of them, and as they are
+  /// where there is room. The arc keeps the exact range.
+  func testEndsWithADecimalAreStillWrittenOnTheWatch() throws {
+    let (fraction, look) = try XCTUnwrap(gauge(design(tree: ring), ["main": decimal(9.5), "min": decimal(7.4), "max": decimal(15.8)]))
+    XCTAssertEqual(fraction ?? -1, (9.5 - 7.4) / (15.8 - 7.4), accuracy: 0.0001)
+    for side in [42.0, 44, 47, 50] {
+      XCTAssertNil(GaugeFace.ringLabelPoints("7.4", "15.8", side: side))
+      let ends = try XCTUnwrap(GaugeFace.ends(look, side: side), "\(side)")
+      XCTAssertEqual([ends.low, ends.high], ["7", "16"])
+      XCTAssertGreaterThanOrEqual(ends.points, GaugeFace.legible)
+    }
+    let roomy = try XCTUnwrap(GaugeFace.ends(look, side: 76))
+    XCTAssertEqual([roomy.low, roomy.high], ["7.4", "15.8"])
+  }
+
+  /// Rounding never writes "-0", never the same number twice, and nothing when the ends are whole already.
+  func testWholeEndsNeverSayWhatIsNotTrue() throws {
+    func whole(_ low: Double, _ high: Double?) throws -> DrawWholeEnds? {
+      let values = ["main": decimal(9.5), "min": decimal(low), "max": high.map(decimal) ?? .missing()]
+      return try XCTUnwrap(gauge(design(tree: ring), values)).1.whole
+    }
+    XCTAssertEqual(try whole(-0.4, 12.5), DrawWholeEnds(low: "0", high: "13"))
+    XCTAssertEqual(try whole(-12.5, -3.2), DrawWholeEnds(low: "-13", high: "-3"))
+    XCTAssertEqual(try whole(5, 15.8), DrawWholeEnds(low: "5", high: "16"))
+    XCTAssertEqual(try whole(12.6, nil), DrawWholeEnds(low: "13", high: ""))
+    XCTAssertNil(try whole(20.6, 21.4))
+    XCTAssertNil(try whole(5, 20))
+    let same = try XCTUnwrap(gauge(design(tree: ring), ["main": decimal(21), "min": decimal(20.6), "max": decimal(21.4)])).1
+    XCTAssertNil(GaugeFace.ends(same, side: 50))
+  }
+
   // MARK: today's minimum and maximum
 
   private func todayDesign(zone: String = "") throws -> WidgetDesign {

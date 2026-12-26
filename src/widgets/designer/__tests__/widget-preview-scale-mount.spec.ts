@@ -95,6 +95,20 @@ describe('WidgetFamilyPreview draws the design', () => {
     expect(drawn('watch', wide)).toBe('1018Temperature1018\u00A0hPa— – 1040')
   })
 
+  it('ends whose decimals do not fit are written whole, and left out only when that is no range', () => {
+    const drawn = (min: string, max: string, place: 'watch' | 'lock' = 'watch'): string => {
+      cleanup()
+      const readings = new Map([['7 weather-station temperature', '9.5 °C'], ['7 weather-station temperatureMin', min], ['7 weather-station temperatureMax', max]])
+      const content = buildPreviewContent({ ...stationGauge(), place }, readings, byPath)
+      return render(React.createElement(ThemeProvider, null, React.createElement(WidgetFamilyPreview, { place, family: 'accessoryCircular', content }))).container.textContent ?? ''
+    }
+    expect(drawn('7.4', '15.8')).toBe('9.5716')
+    expect(drawn('7.4', '15.8', 'lock')).toBe('9.57.415.8')
+    expect(drawn('-0.4', '12.5')).toBe('9.5013')
+    expect(drawn('-12.5', '-3.2')).toBe('9.5-13-3')
+    expect(drawn('20.6', '21.4')).toBe('9.5')
+  })
+
   it('three rows: minimum, value, maximum, with the units the design asks for', () => {
     const stack: WidgetDraft = { ...stationGauge(), variant: 'stack' }
     expect(text(stack, 'accessoryRectangular')).toBe('512.5°C20')

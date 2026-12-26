@@ -7,7 +7,7 @@ import { StyleSheet, Text, View } from 'react-native'
 
 import { TYPOGRAPHY } from '../../theme/tokens.js'
 import { NO_READING, previewText, type PreviewContent } from './preview-content.js'
-import { GAUGE_FACE, RING_BESIDE, SPACE_SIZE, TEXT_SIZE, ringGapShare, ringLabelPoints, rowLabelShare } from './preview-metrics.js'
+import { GAUGE_FACE, RING_BESIDE, SPACE_SIZE, TEXT_SIZE, faceEnds, ringGapShare, rowLabelShare } from './preview-metrics.js'
 import { childrenOf, str, type NodeProps, type Paint } from './preview-paint.js'
 import { FULL_SWEEP, PreviewRing } from './preview-shapes.js'
 import type { TreeNode } from './widget-variant-trees.js'
@@ -71,18 +71,16 @@ export function RingFace({ node, content, paint, room }: NodeProps): React.JSX.E
   const side = Math.min(room.width, room.height)
   const stroke = side * GAUGE_FACE.line
   const full = node.style === 'full'
-  const low = content.low ?? ''
-  const high = content.high ?? ''
-  const fontSize = ringLabelPoints(low, high, side)
+  const ends = full ? null : faceEnds(content, side)
   return (
     <PreviewRing size={side} stroke={stroke} fraction={content.fraction} track={paint.track} fill={paint.accent} {...ringLook(node, content, paint)}>
       <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.4} style={[styles.faceNumber, { color: paint.text, fontSize: side * GAUGE_FACE.number, width: side - stroke * 3 }]}>
         {previewText(content, 'main.number')}
       </Text>
-      {full || fontSize === null ? null : (
-        <View style={[styles.faceLabels, { gap: side * ringGapShare(low, high), top: side * GAUGE_FACE.labelCenter - fontSize * 0.6, height: fontSize * 1.2 }]} testID="widget-preview-ends">
-          <FaceLabel text={low} place={high} color={paint.muted} fontSize={fontSize} />
-          <FaceLabel text={high} place={low} color={paint.muted} fontSize={fontSize} />
+      {ends === null ? null : (
+        <View style={[styles.faceLabels, { gap: side * ringGapShare(ends.low, ends.high), top: side * GAUGE_FACE.labelCenter - ends.points * 0.6, height: ends.points * 1.2 }]} testID="widget-preview-ends">
+          <FaceLabel text={ends.low} place={ends.high} color={paint.muted} fontSize={ends.points} />
+          <FaceLabel text={ends.high} place={ends.low} color={paint.muted} fontSize={ends.points} />
         </View>
       )}
     </PreviewRing>
@@ -110,7 +108,7 @@ export function RingRow({ node, content, paint, room }: NodeProps): React.JSX.El
   const [ring, beside] = childrenOf(node)
   if (ring === undefined || beside === undefined) return null
   const side = Math.min(room.width, room.height, RING_BESIDE)
-  const written = ringLabelPoints(content.low ?? '', content.high ?? '', side) !== null
+  const written = faceEnds(content, side) !== null
   const rows = childrenOf(beside)
   const value = rows.find((row) => row.kind === 'value' || str(row.bind).endsWith('.number'))
   const rangeBind = str(childrenOf(rows.at(-1) ?? node)[0]?.bind)

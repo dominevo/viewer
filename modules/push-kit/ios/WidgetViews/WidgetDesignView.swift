@@ -566,8 +566,8 @@ struct WidgetDrawView: View {
         ZStack {
           arcs(fraction: fraction, look: look, ink: ink, side: side, line: line)
           faceCenter(center, points: side * CGFloat(GaugeFace.number), width: max(side - line * 3, 0))
-          let low = look.low ?? "", high = look.high ?? ""
-          if look.style == .ring, !(low.isEmpty && high.isEmpty), let points = GaugeFace.ringLabelPoints(low, high, side: Double(side)).map({ CGFloat($0) }) {
+          if look.style == .ring, let ends = GaugeFace.ends(look, side: Double(side)) {
+            let low = ends.low, high = ends.high, points = CGFloat(ends.points)
             // An end with no answer keeps its place, so the other one stays under its own end of the arc.
             HStack(spacing: side * CGFloat(GaugeFace.ringGap(low, high))) {
               faceLabel(low.isEmpty ? high : low, points: points).opacity(low.isEmpty ? 0 : 1)
@@ -588,7 +588,7 @@ struct WidgetDrawView: View {
     return AnyView(
       GeometryReader { proxy in
         let side = min(proxy.size.height, proxy.size.width, CGFloat(GaugeFace.ringBeside))
-        let written = GaugeFace.ringLabelPoints(look.low ?? "", look.high ?? "", side: Double(side)) != nil
+        let written = GaugeFace.ends(look, side: Double(side)) != nil
         HStack(spacing: WidgetScale.space(.s)) {
           node(ring).frame(width: side, height: side)
           VStack(alignment: .leading, spacing: 0) {

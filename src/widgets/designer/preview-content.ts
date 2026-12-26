@@ -55,6 +55,8 @@ export interface PreviewContent {
   /** The ends of a gauge as they are drawn; `null` for one with no answer. */
   readonly low: string | null
   readonly high: string | null
+  /** The ends without their decimals, for a face too small for them; `null` when that says nothing new or writes one number twice. */
+  readonly whole: WholeEnds | null
   /** 0...1, or `null` when the gauge cannot be computed (no range, no reading). */
   readonly fraction: number | null
   /** The zones variant's thresholds as 0...1 positions on the range, in order; empty for any other variant. */
@@ -64,6 +66,12 @@ export interface PreviewContent {
   /** The gauge's colour scale (planning#1412); absent for the single look colour and for zones. */
   readonly scale?: GaugeScale
   readonly trendWindow: WidgetDraft['trendWindow']
+}
+
+/** The ends of a gauge without their decimals; an end with no answer is empty. */
+export interface WholeEnds {
+  readonly low: string
+  readonly high: string
 }
 
 interface SplitReading {
@@ -112,6 +120,18 @@ function endText(end: number | null, digits: number): string | null {
   return end === null ? null : String(Number(end.toFixed(digits)))
 }
 
+/** `WidgetFormatter.wholeEnd`: half away from zero, never "-0". */
+function wholeText(end: number | null): string {
+  return end === null ? '' : String(Math.sign(end) * Math.round(Math.abs(end)) || 0)
+}
+
+/** The interpreter's `wholeEnds`: decided for the pair. */
+function wholeEnds(low: number | null, high: number | null, digits: number): WholeEnds | null {
+  const whole = { low: wholeText(low), high: wholeText(high) }
+  const same = whole.low === (endText(low, digits) ?? '') && whole.high === (endText(high, digits) ?? '')
+  return same || whole.low === whole.high ? null : whole
+}
+
 export function buildPreviewContent(
   draft: WidgetDraft,
   readings: PreviewReadings,
@@ -146,6 +166,7 @@ export function buildPreviewContent(
     values,
     low: endText(low, digits),
     high: endText(high, digits),
+    whole: wholeEnds(low, high, digits),
     fraction: isGauge ? fractionOf(first.value, low, high) : null,
     thresholds,
     iconKey: draft.icon ?? defaultIconKey,

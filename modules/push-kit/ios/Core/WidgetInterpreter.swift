@@ -159,12 +159,15 @@ public struct DrawGaugeLook: Equatable, Sendable {
   /// The range ends as an open ring writes them at the foot of its gap; nil is no label.
   public let low: String?
   public let high: String?
+  /// The same ends without their decimals, for a face where they are too long to read (`GaugeFace.ends`). Nil when that says
+  /// nothing new, or would write one number twice.
+  public let whole: DrawWholeEnds?
   /// The ring is the whole of a round face: it takes the room it is given (`GaugeFace`) instead of its size token.
   public let fills: Bool
 
   public init(
     style: WidgetGaugeStyle, marker: Bool, zones: [DrawGaugeZone], scale: DrawGaugeScale? = nil, low: String? = nil, high: String? = nil,
-    fills: Bool = false
+    whole: DrawWholeEnds? = nil, fills: Bool = false
   ) {
     self.style = style
     self.marker = marker
@@ -172,10 +175,26 @@ public struct DrawGaugeLook: Equatable, Sendable {
     self.scale = scale
     self.low = low
     self.high = high
+    self.whole = whole
     self.fills = fills
   }
 
-  var filling: DrawGaugeLook { DrawGaugeLook(style: style, marker: marker, zones: zones, scale: scale, low: low, high: high, fills: true) }
+  var filling: DrawGaugeLook {
+    DrawGaugeLook(style: style, marker: marker, zones: zones, scale: scale, low: low, high: high, whole: whole, fills: true)
+  }
+}
+
+/// The ends of a gauge without their decimals; an end with no answer is empty.
+public struct DrawWholeEnds: Equatable, Sendable {
+  public let low: String
+  public let high: String
+}
+
+/// The ends of a gauge as a face writes them, and their one size in points.
+public struct DrawFaceEnds: Equatable, Sendable {
+  public let low: String
+  public let high: String
+  public let points: Double
 }
 
 /// A ring that fills a round face, as shares of the face's side. The faces are 42 to 50 pt wide, so a fixed text size is
@@ -222,6 +241,15 @@ public enum GaugeFace {
   public static func ringLabelPoints(_ low: String, _ high: String, side: Double) -> Double? {
     let points = side * ringLabel(low, high)
     return points >= legible ? points : nil
+  }
+
+  /// The ends a face `side` wide writes: as they are, else without their decimals, else none. Always decided for the pair.
+  public static func ends(_ look: DrawGaugeLook, side: Double) -> DrawFaceEnds? {
+    func written(_ low: String, _ high: String) -> DrawFaceEnds? {
+      guard !(low.isEmpty && high.isEmpty) else { return nil }
+      return ringLabelPoints(low, high, side: side).map { DrawFaceEnds(low: low, high: high, points: $0) }
+    }
+    return written(look.low ?? "", look.high ?? "") ?? look.whole.flatMap { written($0.low, $0.high) }
   }
 
   public static func ringGap(_ low: String, _ high: String) -> Double {
@@ -530,6 +558,17 @@ public struct WidgetInterpreter {
     }
   }
 
+  /// The ends rounded to whole numbers for a face too small for their decimals; the arc itself keeps the exact ones. Nil when
+  /// they have none, or when both would be the same number: that is no range.
+  private func wholeEnds(_ source: WidgetSource, _ value: WidgetValue, low: String?, high: String?) -> DrawWholeEnds? {
+    func whole(_ end: WidgetRangeEnd?) -> String {
+      WidgetGauge.end(end, source: source, values: data.values).map { WidgetFormatter.wholeEnd($0, like: value, format: source.format, locale: locale) } ?? ""
+    }
+    let ends = DrawWholeEnds(low: whole(source.range?.min), high: whole(source.range?.max))
+    guard ends.low != ends.high, ends.low != low ?? "" || ends.high != high ?? "" else { return nil }
+    return ends
+  }
+
   /// "5 – 20", only when both ends have an answer: one alone would read as a value.
   private func range(_ source: WidgetSource, _ value: WidgetValue) -> String? {
     guard let low = rangeEnd(source.range?.min, source, value), let high = rangeEnd(source.range?.max, source, value) else { return nil }
@@ -680,10 +719,12 @@ public struct WidgetInterpreter {
       var zones: [DrawGaugeZone] = []
       var low: String?
       var high: String?
+      var whole: DrawWholeEnds?
       if let source, source.kind.readsValue {
         if style == .ring, let value = data.values[key] {
           low = rangeEnd(source.range?.min, source, value)
           high = rangeEnd(source.range?.max, source, value)
+          whole = wholeEnds(source, value, low: low, high: high)
         }
         fraction = WidgetGauge.fraction(source: source, values: data.values)
         if style == .zones { zones = WidgetGauge.zones(source: source, values: data.values) }
@@ -699,7 +740,7 @@ public struct WidgetInterpreter {
         }
       }
       return .gauge(
-        fraction: fraction, look: DrawGaugeLook(style: style, marker: marker, zones: zones, scale: scale, low: low, high: high), size: size,
+        fraction: fraction, look: DrawGaugeLook(style: style, marker: marker, zones: zones, scale: scale, low: low, high: high, whole: whole), size: size,
         ink: ink(tint, item: item), center: center.map { resolve($0, item: item) })
     case .sparkline(let bind, let tint, let size, let style):
       return sparkline(bind, style: style, ink: ink(tint, item: item), size: size, item: item)
