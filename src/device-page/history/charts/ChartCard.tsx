@@ -80,6 +80,11 @@ export function ChartCard({ deviceId, series, compare, window, now, tone, title,
       {drawing !== null && !isEmptyDrawing(drawing) ? (
         <Drawn series={series} drawing={drawing} past={past} window={window} ink={ink} at={at} onAt={setAt} ticks={title === undefined} wording={wording} testID={`${id}-plot`} />
       ) : null}
+      {answer?.cut === true || beforeAnswer?.cut === true ? (
+        <Text style={[styles.note, { color: colors.foregroundMuted }]} testID={`${id}-cut`}>
+          {t('v2.devicePage.charts.cut')}
+        </Text>
+      ) : null}
       {!compare || before.status === 'pending' || before.status === 'refused' ? null : (
         <Text style={[styles.note, { color: colors.foregroundMuted }]} testID={`${id}-before`}>
           {past === null ? t('v2.devicePage.charts.beforeUnknown') : beforeText(series, past, wording)}

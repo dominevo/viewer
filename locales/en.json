@@ -6254,6 +6254,7 @@
         "beforeUnknown": "Period before: not known",
         "failed": "Could not be read",
         "onlyAdmin": "Only an administrator can read these values",
+        "cut": "Too many points for this period: only the most recent part is drawn",
         "nothingHere": "Nothing recorded in this period",
         "empty": "No value recorded yet",
         "unreadable": "The recorded values could not be read",

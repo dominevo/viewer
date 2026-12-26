@@ -176,6 +176,19 @@ describe('one card', () => {
     expect(screen.queryByTestId(`${card(TEMP)}-retry`)).toBeNull()
   })
 
+  it('whose read was cut says that only the most recent part is drawn, and only then', async () => {
+    const CUT = 'Too many points for this period: only the most recent part is drawn'
+    const cut = (input?: unknown): unknown => {
+      const whole = history(input)
+      return isAsked(input) && input.key === TEMP && typeof whole === 'object' ? { ...whole, truncated: true } : whole
+    }
+    await openCharts({ 'deviceHistory.query': cut }, false)
+    await screen.findByTestId(`${card(TEMP)}-plot`)
+    await screen.findByTestId(`${card('cap:humidity-sensor.humidity')}-plot`)
+    expect(screen.getByTestId(card(TEMP)).textContent).toContain(CUT)
+    expect(screen.getAllByText(CUT)).toHaveLength(1)
+  })
+
   it('draws the states a person is given with no list of values and no ordinals', async () => {
     const key = 'cap:presence.state'
     const answer = (input?: unknown): unknown => (isAsked(input) ? rawAnswer('raw', [rawPoint(input.from + 3_600_000, { state: 'Gym' })]) : null)

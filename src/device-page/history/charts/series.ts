@@ -35,6 +35,8 @@ export interface HistoryAnswer {
   /** The value in force before the window. */
   readonly before: { readonly value: number | null; readonly state: string | null } | null
   readonly points: readonly HistoryPoint[]
+  /** Too many points for the window: only the newest are here. */
+  readonly cut: boolean
 }
 
 const KINDS: readonly string[] = ['gauge', 'counter', 'boolean', 'enum'] satisfies readonly SeriesKind[]
@@ -81,9 +83,10 @@ function pointsOf(raw: unknown): readonly HistoryPoint[] {
 export function parseHistory(raw: unknown, scope: string): HistoryAnswer | null {
   if (!isRecord(raw) || !isResolution(raw.resolution) || !Array.isArray(raw.series)) return null
   const series = raw.series.find((s: unknown) => isRecord(s) && (textOf(s.scope) ?? '') === scope)
-  if (!isRecord(series)) return { resolution: raw.resolution, before: null, points: [] }
+  const cut = raw.truncated === true
+  if (!isRecord(series)) return { resolution: raw.resolution, before: null, points: [], cut }
   const before = isRecord(series.before) ? { value: numberOf(series.before.value), state: textOf(series.before.state) } : null
-  return { resolution: raw.resolution, before, points: pointsOf(series.points) }
+  return { resolution: raw.resolution, before, points: pointsOf(series.points), cut }
 }
 
 const MAIN_FIELDS: readonly string[] = ['currentTemp', 'temperature', 'temperatures.supply', 'power', 'power.electricalW', 'humidity', 'currentHumidity', 'value']
