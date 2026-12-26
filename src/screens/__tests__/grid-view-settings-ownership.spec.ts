@@ -72,7 +72,10 @@ describe('the grid view switches live in the grid, not in the screen', () => {
   })
 
   it('opening a tile replaces the grid so the wall unmounts instead of stacking', () => {
-    expect(screen).toContain('onTileOpen={(id) => router.replace(`/camera/${id}`)}')
+    // The handler may do more than navigate (it notes the press), never navigate another way.
+    const handler = /onTileOpen=\{\(id\) => \{([^}]*(?:\$\{id\}[^}]*)*)\}\}/.exec(screen)?.[1] ?? ''
+    expect(handler).toContain('router.replace(`/camera/${id}`)')
+    expect(handler).not.toContain('router.push')
   })
 
   it('pauses the wall when the grid is covered or backgrounded', () => {
