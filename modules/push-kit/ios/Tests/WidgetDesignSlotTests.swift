@@ -77,8 +77,10 @@ final class WidgetDesignSlotTests: XCTestCase {
     XCTAssertEqual(drawn(WidgetDesignPicks(placed: nil, large: "home-all"), .small), "home-all")
     // The one it was placed with does not offer the size: the search goes on.
     XCTAssertEqual(drawn(WidgetDesignPicks(placed: "home-small", large: "home-all"), .medium), "home-all")
-    // Both offer it: the one it was placed with.
-    XCTAssertEqual(drawn(WidgetDesignPicks(placed: "home-all", large: "home-small"), .small), "home-all")
+    // Both offer it: the one picked in a list, which came after the one it was placed with.
+    XCTAssertEqual(drawn(WidgetDesignPicks(placed: "home-all", large: "home-small"), .small), "home-small")
+    // The newer one does not offer the size: the one it was placed with.
+    XCTAssertEqual(drawn(WidgetDesignPicks(placed: "home-all", small: "home-small"), .large), "home-all")
   }
 
   func testAResizedWidgetWhoseDesignDoesNotOfferTheNewSizeAsksForOne() {

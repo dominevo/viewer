@@ -17,7 +17,7 @@ public enum WidgetDesignSlot {
 
   /// What a widget of `family` draws. The pick made in this family's own list decides alone: one that was deleted asks to choose,
   /// and no older pick is drawn in its place. With none, as in a widget that was resized, it is the first pick that offers the
-  /// family: the one the widget was placed with, then the other families'.
+  /// family: the other families', which are newer, then the one the widget was placed with.
   public static func resolve(read: WidgetDesignRead?, picks: WidgetDesignPicks, family: WidgetSizeClass) -> WidgetDesignPick {
     if let own = picks.own(family) { return resolve(read: read, pickedId: own, family: family) }
     let others = picks.elsewhere(than: family)
@@ -63,6 +63,6 @@ public struct WidgetDesignPicks: Equatable, Sendable {
 
   /// The picks a family with none of its own falls back to, in order.
   func elsewhere(than family: WidgetSizeClass) -> [String] {
-    [placed].compactMap { $0 } + families.filter { $0 != family }.compactMap { ids[$0] }
+    families.filter { $0 != family }.compactMap { ids[$0] } + [placed].compactMap { $0 }
   }
 }
