@@ -86,6 +86,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private var mediaHeight: NSLayoutConstraint?
   private var scopedURL: URL?
   private var pin = NotificationPin()
+  /// Every control of the notification presses only for a tap (planning#1618).
+  private let tapGuard = TapGuard()
   private var grantGate = LiveGrantGate()
   private var session: MediaSession?
   private var liveURL: URL?
@@ -154,6 +156,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
       self?.openTimeline?.network = label
     }
     header.onTap = { [weak self] in self?.openApp() }
+    view.addGestureRecognizer(tapGuard)
 
     mediaView.translatesAutoresizingMaskIntoConstraints = false
     mediaView.onStageCollapsed = { [weak self] in self?.refreshSize() }
@@ -192,6 +195,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         picks?.pick(slot: self?.pushSlot ?? .legacy, camera: camera, device: device)
       })
     controls.onChange = { [weak self] in self?.refreshSize() }
+    controlsRow.onTouchedCellChange = { [weak self] in self?.tapGuard.dropTouches() }
     reviewCanvas.translatesAutoresizingMaskIntoConstraints = false
     reviewCanvas.isHidden = true
     reviewCanvasHeight = reviewCanvas.heightAnchor.constraint(equalToConstant: 0)
@@ -218,7 +222,10 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     let askRead = Self.askCoordinator(log: log)
     askRead.onChange = { [weak self] in self?.askChanged() }
     askSlot.onChoose = { [weak askRead] in askRead?.choose($0) }
-    askSlot.onAdvance = { [weak askRead] in askRead?.advance() }
+    askSlot.onAdvance = { [weak self, weak askRead] in
+      askRead?.advance()
+      self?.tapGuard.dropTouches()
+    }
     askSlot.onOpen = { [weak self] in self?.openApp() }
     self.askRead = askRead
     alarmSlot.translatesAutoresizingMaskIntoConstraints = false
@@ -230,6 +237,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     alarmHeight?.isActive = true
     let review = ReviewCoordinator(canvas: reviewCanvas, panel: reviewPanel, log: log)
     review.onChange = { [weak self] in self?.refreshSize() }
+    review.onObjectChange = { [weak self] in self?.tapGuard.dropTouches() }
     review.onPhase = { [weak self] phase, picture in self?.reviewMoved(to: phase, picture: picture) }
     review.onFullySaved = { [weak self] in self?.reviewDone() }
     self.review = review

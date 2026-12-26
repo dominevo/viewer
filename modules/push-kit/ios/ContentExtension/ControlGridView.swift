@@ -3,6 +3,8 @@ import UIKit
 /// What one cell shows now.
 struct RenderedChip: Equatable {
   let key: String
+  /// What a tap runs now; nil for a reading.
+  let target: CameraControls.Target?
   let title: String
   /// The temperatures of a climate or water heater, between the name and the action line (planning#1524): what is drawn
   /// and what VoiceOver says for it. nil for every other device: the cell is then the two-line one.
@@ -22,6 +24,12 @@ struct RenderedChip: Equatable {
   /// Waiting for its second tap.
   let armed: Bool
   let busy: Bool
+
+  var slot: ControlCellSlot {
+    ControlCellSlot(
+      key: key, category: category, showsTemperature: temperature != nil,
+      action: .init(target: target, line: actionLine, state: rawState, guarded: guarded, armed: armed, enabled: enabled && !busy))
+  }
 }
 
 /// One cell, the same base device row as the watch (planning#1382): the two-state glyph disc on the left (the primary
@@ -82,10 +90,13 @@ private final class ControlCell: UIControl {
   required init?(coder: NSCoder) { fatalError("not used") }
 
   override var isHighlighted: Bool {
-    didSet { alpha = isHighlighted ? 0.6 : 1 }
+    didSet { refreshAlpha() }
   }
 
-  private var chip: RenderedChip?
+  /// A list that arrives under a finger leaves the pressed look as it is.
+  private func refreshAlpha() { alpha = !isEnabled ? 0.45 : isHighlighted ? 0.6 : 1 }
+
+  private(set) var chip: RenderedChip?
 
   func apply(_ chip: RenderedChip) {
     self.chip = chip
@@ -96,7 +107,7 @@ private final class ControlCell: UIControl {
     actionLabel.isHidden = chip.actionLine == nil
     glyph.apply(chip.paint)
     isEnabled = chip.enabled && !chip.busy
-    alpha = chip.enabled && !chip.busy ? 1 : 0.45
+    refreshAlpha()
     refreshColors()
 
     // One element per cell: the name, then what it reads, says and does; the padlock is spoken, not drawn-only, and
@@ -187,6 +198,8 @@ private final class ControlCell: UIControl {
 /// needed to know the height. When the token is gone the cells stay but grey and one steady line says so.
 final class ControlGridView: UIView {
   var onTap: ((String) -> Void)?
+  /// The cell under a finger now does something else, or went to another place.
+  var onTouchedCellChange: (() -> Void)?
 
   private var cells: [ControlCell] = []
   private let messageLabel = UILabel()
@@ -213,18 +226,32 @@ final class ControlGridView: UIView {
     setNeedsLayout()
   }
 
+  /// The list comes again every few seconds: a cell that is still wanted stays, so a finger or VoiceOver on it keeps it.
   func render(_ chips: [RenderedChip]) {
-    cells.forEach { $0.removeFromSuperview() }
-    cells = chips.map { chip in
-      let cell = ControlCell()
-      cell.apply(chip)
-      let key = chip.key
-      cell.addAction(UIAction { [weak self] _ in self?.onTap?(key) }, for: .touchUpInside)
-      addSubview(cell)
-      return cell
+    let before = cells
+    let steps = ControlCellPlan.steps(from: before.compactMap { $0.chip?.slot }, to: chips.map(\.slot))
+    var touchedCellChanged = false
+    cells = zip(chips, steps).map { chip, step in
+      switch step {
+      case .make: return makeCell(chip.key)
+      case .keep(let from, let dropsTouch):
+        if dropsTouch && before[from].isTracking { touchedCellChanged = true }
+        return before[from]
+      }
     }
+    // Before the cells change: the touch ends on what it began on.
+    if touchedCellChanged { onTouchedCellChange?() }
+    before.filter { old in !cells.contains { $0 === old } }.forEach { $0.removeFromSuperview() }
+    for (cell, chip) in zip(cells, chips) where cell.chip != chip { cell.apply(chip) }
     invalidateIntrinsicContentSize()
     setNeedsLayout()
+  }
+
+  private func makeCell(_ key: String) -> ControlCell {
+    let cell = ControlCell()
+    cell.addAction(UIAction { [weak self] _ in self?.onTap?(key) }, for: .touchUpInside)
+    addSubview(cell)
+    return cell
   }
 
   private var rowHeight: Double { GridCellStyle.rowHeight(compatibleWith: traitCollection) }

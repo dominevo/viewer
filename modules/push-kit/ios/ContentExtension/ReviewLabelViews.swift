@@ -117,11 +117,14 @@ final class ReviewBoxOffRow: UIControl {
     label.text = ReviewText.text(.boxOff)
     toggle.accessibilityLabel = label.text
     toggle.onTintColor = PaletteColors.dynamic { $0.primaryFill }
+    // The row takes the knob's touches too: a switch held for a moment changes even when its touch is then cancelled by a scroll.
+    toggle.isUserInteractionEnabled = false
     for view in [icon, label, toggle] { addSubview(view) }
     layer.cornerRadius = GridCellStyle.cornerRadius
     layer.borderWidth = GridCellStyle.borderWidth
     label.textColor = PaletteColors.foreground
     icon.tintColor = PaletteColors.foreground
+    // VoiceOver may change the switch itself.
     toggle.addAction(UIAction { [weak self] _ in self.map { $0.onChange?($0.toggle.isOn) } }, for: .valueChanged)
     // The whole row is the switch, not only its knob.
     addAction(

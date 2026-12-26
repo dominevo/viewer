@@ -300,7 +300,7 @@ final class ControlsCoordinator {
       let busy = running.contains(chip.key) || plan.settlingKey == chip.key
       let enabled = chip.isEnabled && !degraded && ControlsTapPolicy.isTappable(chip: chip, stateKnown: stateAnswered)
       return RenderedChip(
-        key: chip.key, title: chip.title, temperature: chip.temperatureLine(), actionLine: line,
+        key: chip.key, target: chip.target, title: chip.title, temperature: chip.temperatureLine(), actionLine: line,
         paint: ControlChipPaint.paint(of: chip, icon: iconName(for: chip), busy: busy, enabled: enabled, armed: armed),
         category: ControlCategory.of(chip.family), rawState: chip.rawState,
         guarded: chip.isGuarded, hasAction: chip.isEnabled, enabled: enabled, armed: armed, busy: busy)
