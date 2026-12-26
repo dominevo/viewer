@@ -67,6 +67,7 @@ export function ChartCard({ deviceId, series, compare, window, now, tone, title,
   return (
     <PageCard title={heading} testID={id}>
       {read.status === 'pending' ? <SkeletonBox style={styles.placeholder} /> : null}
+      {read.status === 'refused' ? <Text style={[styles.note, { color: colors.foregroundMuted }]}>{t('v2.devicePage.charts.onlyAdmin')}</Text> : null}
       {read.status === 'error' ? (
         <View style={styles.failed}>
           <Text accessibilityRole="alert" style={[styles.note, { color: colors.danger }]}>
@@ -79,7 +80,7 @@ export function ChartCard({ deviceId, series, compare, window, now, tone, title,
       {drawing !== null && !isEmptyDrawing(drawing) ? (
         <Drawn series={series} drawing={drawing} past={past} window={window} ink={ink} at={at} onAt={setAt} ticks={title === undefined} wording={wording} testID={`${id}-plot`} />
       ) : null}
-      {!compare || before.status === 'pending' ? null : (
+      {!compare || before.status === 'pending' || before.status === 'refused' ? null : (
         <Text style={[styles.note, { color: colors.foregroundMuted }]} testID={`${id}-before`}>
           {past === null ? t('v2.devicePage.charts.beforeUnknown') : beforeText(series, past, wording)}
         </Text>

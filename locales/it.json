@@ -6253,6 +6253,7 @@
         "beforeMean": "Periodo prima: {{value}} in media",
         "beforeUnknown": "Periodo prima: non noto",
         "failed": "Non si è potuto leggere",
+        "onlyAdmin": "Questi valori li può leggere solo un amministratore",
         "nothingHere": "Nulla di registrato in questo periodo",
         "empty": "Ancora nessun valore registrato",
         "unreadable": "I valori registrati non si sono potuti leggere",

@@ -16,7 +16,7 @@ import { cover } from '../../../fixtures/device-models.js'
 import { samplePast } from '../../../fixtures/past-operations.js'
 import { ChartCard } from '../ChartCard.js'
 import { inOrder, parseSeries } from '../series.js'
-import { rawSeries, sampleHistory, sampleSeries } from '../../../fixtures/past-values.js'
+import { rawAnswer, rawPoint, rawSeries, sampleHistory, sampleSeries } from '../../../fixtures/past-values.js'
 
 vi.mock('../../../../connection/ConnectionProvider.js', async () => (await import('../../../../testing/connection-stub.js')).connectionStubModule())
 
@@ -157,6 +157,32 @@ describe('the choices', () => {
 })
 
 describe('one card', () => {
+  it('whose words are kept for administrators is not asked for: it says so, with no retry and not as empty', async () => {
+    const key = 'cap:enum-sensor.value'
+    await openCharts({ 'deviceHistory.listSeries': [rawSeries(key, 'enum', { wordsWithheld: true }), rawSeries(TEMP, 'gauge')] }, false)
+    await screen.findByTestId(`${card(TEMP)}-plot`)
+    fireEvent.click(screen.getByTestId('device-charts-compare'))
+    await screen.findByTestId(`${card(TEMP)}-before`)
+    const said = screen.getByTestId(card(key))
+    expect(said.textContent).toContain('Only an administrator can read these values')
+    expect(said.textContent).not.toMatch(/Nothing recorded|Could not be read|Period before/)
+    expect(screen.queryByTestId(`${card(key)}-retry`)).toBeNull()
+    expect(asked().map((q) => q.key)).not.toContain(key)
+  })
+
+  it('the hub refuses says it the same way: a refusal is not a fault', async () => {
+    await openCharts({ 'deviceHistory.query': (input?: unknown) => (isAsked(input) && input.key === TEMP ? refuse() : history(input)) }, false)
+    await waitFor(() => expect(screen.getByTestId(card(TEMP)).textContent).toContain('Only an administrator can read these values'))
+    expect(screen.queryByTestId(`${card(TEMP)}-retry`)).toBeNull()
+  })
+
+  it('draws the states a person is given with no list of values and no ordinals', async () => {
+    const key = 'cap:presence.state'
+    const answer = (input?: unknown): unknown => (isAsked(input) ? rawAnswer('raw', [rawPoint(input.from + 3_600_000, { state: 'Gym' })]) : null)
+    await openCharts({ 'deviceHistory.listSeries': [rawSeries(key, 'enum')], 'deviceHistory.query': answer }, false)
+    expect((await screen.findByTestId(`${card(key)}-plot`)).getAttribute('aria-label')).toContain('Gym')
+  })
+
   it('keeps its drawing while the next step of the same window is read', async () => {
     let hold = false
     const [series] = inOrder(parseSeries(sampleSeries(0), 'en', 'Energy') ?? [])

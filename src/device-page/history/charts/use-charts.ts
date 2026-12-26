@@ -46,7 +46,7 @@ export function useSeriesList(deviceId: number, language: string): SeriesList {
   return isError ? { status: 'error', retry: () => void refetch() } : { status: 'pending' }
 }
 
-export type ChartRead = { readonly status: 'pending' } | { readonly status: 'error'; readonly retry: () => void } | { readonly status: 'ok'; readonly answer: HistoryAnswer }
+export type ChartRead = { readonly status: 'pending' } | { readonly status: 'refused' } | { readonly status: 'error'; readonly retry: () => void } | { readonly status: 'ok'; readonly answer: HistoryAnswer }
 
 export const readKey = (deviceId: number, series: Series, { from, to }: TimeWindow): readonly unknown[] => [...DEVICE_PAST_ROOT, 'points', deviceId, series.id, to - from, from]
 
@@ -58,18 +58,25 @@ export function useChartRead(deviceId: number, series: Series, window: TimeWindo
   const client = useClientOrThrow()
   const { state } = useConnection()
   const { from, to } = window ?? { from: 0, to: 0 }
+  const { withheld } = series
   const queryKey = readKey(deviceId, series, { from, to })
   const { data, isError, refetch } = useQuery({
     queryKey,
-    enabled: window !== null && state === 'connected',
+    enabled: !withheld && window !== null && state === 'connected',
     staleTime: LIST_STALE_MS,
     // The next step of the same window keeps the drawing; another period starts from a placeholder.
-    placeholderData: (previous: HistoryAnswer | undefined, asked: { readonly queryKey: readonly unknown[] } | undefined) => (sameSpan(asked?.queryKey, queryKey) ? previous : undefined),
-    queryFn: async () => {
+    placeholderData: (previous: HistoryAnswer | 'refused' | undefined, asked: { readonly queryKey: readonly unknown[] } | undefined) => (sameSpan(asked?.queryKey, queryKey) ? previous : undefined),
+    queryFn: async (): Promise<HistoryAnswer | 'refused'> => {
       const input = { deviceId, key: series.key, scope: series.scope, from, to, resolution: 'auto', maxPoints: MAX_POINTS } as const
-      return readable('history query', deviceId, parseHistory(await capQuery(client(), 'deviceHistory', 'query', input, { rethrow: true }), series.scope))
+      try {
+        return readable('history query', deviceId, parseHistory(await capQuery(client(), 'deviceHistory', 'query', input, { rethrow: true }), series.scope))
+      } catch (error) {
+        if (isForbiddenError(error)) return 'refused'
+        throw error
+      }
     },
   })
+  if (withheld || data === 'refused') return { status: 'refused' }
   if (data !== undefined) return { status: 'ok', answer: data }
   return isError ? { status: 'error', retry: () => void refetch() } : { status: 'pending' }
 }

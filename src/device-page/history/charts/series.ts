@@ -17,6 +17,8 @@ export interface Series {
   readonly source: { readonly cap: string; readonly field: string } | null
   /** Recorded on change and in force until the next one; a producer's silence is a hole instead. */
   readonly held: boolean
+  /** Its values are free text the hub keeps for administrators: named, never asked for. */
+  readonly withheld: boolean
 }
 
 export interface HistoryPoint {
@@ -62,7 +64,7 @@ export function parseSeries(raw: unknown, language: string, energy: string): rea
     const known = source === null ? null : fieldName(source.cap, source.field, language)
     // The app's word for a field it knows, else the hub's name for the series.
     const name = key === ENERGY_KEY ? energy : known === null || known === source?.field ? (textOf(entry.displayName) ?? key) : known
-    return [{ id: `${key}|${scope}`, key, scope, kind, unit: textOf(entry.unit), name: scope === '' ? name : `${name} · ${scope}`, source, held: entry.source === 'cap' }]
+    return [{ id: `${key}|${scope}`, key, scope, kind, unit: textOf(entry.unit), name: scope === '' ? name : `${name} · ${scope}`, source, held: entry.source === 'cap', withheld: entry.wordsWithheld === true }]
   })
 }
 
