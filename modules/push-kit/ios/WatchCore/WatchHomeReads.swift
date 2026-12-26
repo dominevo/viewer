@@ -83,19 +83,19 @@ public enum WatchSettleAction: Equatable {
   case none
   /// The run handed back the tile: repaint the row from it, at once.
   case repaint(WatchTile)
-  /// Read again only this device (a `stale` refusal: the row shows an old state).
+  /// Read again only this device (a `stale` or `changed-meanwhile` refusal: the row shows an old state).
   case rereadDevice(Int)
   /// The whole list is out of date (the tile is not linked any more): one coalesced list read.
   case refreshAll
 }
 
 public enum WatchHomeSettle {
-  /// `stale` re-reads the one device the tile is (a tile that is not a device falls back to the list); `notLinked`
+  /// `stale` and `changed-meanwhile` re-read the one device the tile is (a tile that is not a device falls back to the list); `notLinked`
   /// refreshes the list. A success repaints from `next`; `pending` rereads are the model's own loop.
   public static func action(for tile: WatchTile, outcome: WatchRunOutcome) -> WatchSettleAction {
     switch outcome {
     case .done(let next, _): return next.map(WatchSettleAction.repaint) ?? .none
-    case .refused(.stale):
+    case .refused(.stale), .refused(.changedMeanwhile):
       if case .device(let id) = tile.ref { return .rereadDevice(id) }
       return .refreshAll
     case .refused(.notLinked): return .refreshAll
