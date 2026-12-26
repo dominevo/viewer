@@ -95,6 +95,7 @@ import { hapticAlert } from '../lib/haptics.js'
 import { playHighlightSoundOnHost } from './highlight-sound-host.js'
 import { useAudioClaim } from './use-audio-claim.js'
 import { parseLiveOpenReport } from './live-open-report.js'
+import { parseTimelineGestureReport } from './timeline-gesture-report.js'
 import { useLiveOpen } from './use-live-open.js'
 
 /**
@@ -236,6 +237,7 @@ export const LiveViewWebView = forwardRef<LiveViewHandle, LiveViewProps>(functio
     onClipAudio,
     onClipIncomplete,
     onPeerReconnect,
+    timelineMeasure,
   },
   ref,
 ) {
@@ -755,6 +757,7 @@ go();})(); true;`
       stepFrame: (dir: 1 | -1, stepId?: string): void =>
         inject(stepId === undefined ? { kind: 'stepFrame', dir } : { kind: 'stepFrame', dir, stepId }),
       goLive: (): void => inject({ kind: 'goLive' }),
+      measureGesture: (id: string | null): void => inject({ kind: 'measureGesture', id }),
       timelineWarm: (epochMs: number): void => inject({ kind: 'timelineWarm', epochMs }),
       startLiveCapture: (): void => inject({ kind: 'startLiveCapture' }),
       stopLiveCapture: (): Promise<{ mime: string; base64: string }> => {
@@ -1054,6 +1057,12 @@ go();})(); true;`
     const opened = parseLiveOpenReport(raw)
     if (opened !== null) {
       liveOpen.pageReported(opened)
+      timelineMeasure?.openReported(opened)
+      return
+    }
+    const gesture = parseTimelineGestureReport(raw)
+    if (gesture !== null) {
+      timelineMeasure?.pageReported(gesture)
       return
     }
     const msg = parseEmbedMessage(raw)
@@ -1143,7 +1152,7 @@ go();})(); true;`
         onPlaybackState?.(mode)
       }
     }
-  }, [onPosition, onPresented, onPlaybackState, onScrubDrawn, onOverlayPress, onServedProfile, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter, pipForeground, liveOpen])
+  }, [onPosition, onPresented, onPlaybackState, onScrubDrawn, onOverlayPress, onServedProfile, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter, pipForeground, liveOpen, timelineMeasure])
 
   const handleLoadError = useCallback((): void => {
     // Covers DNS/connection failures and HTTP errors (incl. TLS rejections,

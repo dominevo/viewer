@@ -119,6 +119,7 @@ import {
   type LiveCaptureFlow,
 } from '../../../recording/record-control.js'
 import { log } from '../../../lib/logger.js'
+import { withTimelineHand } from '../../../live/timeline-hand.js'
 import {
   autoWalkVerdict,
   walkReadiness,
@@ -1918,7 +1919,8 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
     })
     if (decision.kind === 'advance') {
       setActiveClipId(decision.clip.clipId)
-      onSeekForAdvance(decision.clip.startMs, 'cluster')
+      // Nobody's finger: `live:timeline` does not measure it.
+      withTimelineHand({ by: 'app', atMs: Date.now() }, () => onSeekForAdvance(decision.clip.startMs, 'cluster'))
     } else if (decision.kind === 'finished') {
       setActiveClipId(null)
     }

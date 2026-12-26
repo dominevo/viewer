@@ -57,7 +57,8 @@ export interface LiveOpenMarks {
   readonly pageReported: (report: LiveOpenReport) => void
 }
 
-function contextOf(input: LiveOpenInput): LiveOpenContext {
+/** What the app knows about the player's path and camera; `live:timeline` writes the same fields. */
+export function liveOpenContextOf(input: Pick<LiveOpenInput, 'getRoute' | 'target' | 'power'>): LiveOpenContext {
   return {
     path: networkPathOf(input.getRoute()),
     requested: input.target.kind === 'adaptive' ? 'auto' : liveProfileOf(input.target.profile),
@@ -78,7 +79,7 @@ export function useLiveOpen(input: LiveOpenInput): LiveOpenMarks {
     const opening = openingRef.current
     if (opening === null) return
     openingRef.current = null
-    log.info(LIVE_OPEN_SCOPE, 'live opening', liveOpenLine(opening, ending, contextOf(inputRef.current), Date.now()))
+    log.info(LIVE_OPEN_SCOPE, 'live opening', liveOpenLine(opening, ending, liveOpenContextOf(inputRef.current), Date.now()))
   }, [])
 
   const update = useCallback(

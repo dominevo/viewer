@@ -14,6 +14,7 @@
     "background": "glow",
     "animation": "glow"
    },
+   "lit": true,
    "background": {
     "kind": "state",
     "token": "glow",
@@ -322,6 +323,7 @@
     "background": "plain",
     "animation": "none"
    },
+   "lit": false,
    "background": {
     "kind": "state",
     "token": "plain",
@@ -621,6 +623,7 @@
     "background": "plain",
     "animation": "none"
    },
+   "lit": false,
    "background": {
     "kind": "state",
     "token": "plain",
@@ -838,6 +841,7 @@
     "background": "plain",
     "animation": "none"
    },
+   "lit": false,
    "background": {
     "kind": "state",
     "token": "plain",
@@ -1143,6 +1147,7 @@
     "background": "glow",
     "animation": "glow"
    },
+   "lit": true,
    "background": {
     "kind": "state",
     "token": "glow",
@@ -1456,6 +1461,7 @@
     "background": "glow",
     "animation": "glow"
    },
+   "lit": true,
    "background": {
     "kind": "state",
     "token": "glow",
@@ -1999,6 +2005,7 @@
     "background": "glow",
     "animation": "glow"
    },
+   "lit": true,
    "background": {
     "kind": "state",
     "token": "glow",
@@ -2542,6 +2549,7 @@
     "background": "plain",
     "animation": "none"
    },
+   "lit": false,
    "background": {
     "kind": "state",
     "token": "plain",
@@ -3086,6 +3094,7 @@
     "background": "plain",
     "animation": "none"
    },
+   "lit": false,
    "background": {
     "kind": "state",
     "token": "plain",
@@ -3567,6 +3576,7 @@
     "background": "plain",
     "animation": "none"
    },
+   "lit": false,
    "background": {
     "kind": "state",
     "token": "plain",
@@ -4110,6 +4120,7 @@
     "background": "glow",
     "animation": "glow"
    },
+   "lit": true,
    "background": {
     "kind": "state",
     "token": "glow",
@@ -4664,6 +4675,7 @@
     "background": "plain",
     "animation": "none"
    },
+   "lit": true,
    "background": {
     "kind": "state",
     "token": "plain",
@@ -4875,6 +4887,7 @@
     "background": "plain",
     "animation": "none"
    },
+   "lit": true,
    "background": {
     "kind": "state",
     "token": "plain",
@@ -5086,6 +5099,7 @@
     "background": "plain",
     "animation": "none"
    },
+   "lit": true,
    "background": {
     "kind": "state",
     "token": "plain",
@@ -5297,6 +5311,7 @@
     "background": "plain",
     "animation": "none"
    },
+   "lit": true,
    "background": {
     "kind": "state",
     "token": "plain",
@@ -5467,6 +5482,7 @@
     "background": "alert-wash",
     "animation": "none"
    },
+   "lit": true,
    "background": {
     "kind": "state",
     "token": "alert-wash",
@@ -5656,6 +5672,7 @@
     "background": "alert-wash",
     "animation": "none"
    },
+   "lit": true,
    "background": {
     "kind": "state",
     "token": "alert-wash",
@@ -5845,6 +5862,7 @@
     "background": "plain",
     "animation": "none"
    },
+   "lit": false,
    "background": {
     "kind": "state",
     "token": "plain",
@@ -6025,6 +6043,7 @@
     "background": "plain",
     "animation": "pulse"
    },
+   "lit": true,
    "background": {
     "kind": "state",
     "token": "plain",
@@ -6195,6 +6214,7 @@
     "background": "plain",
     "animation": "pulse"
    },
+   "lit": true,
    "background": {
     "kind": "state",
     "token": "plain",
@@ -6361,6 +6381,7 @@
     "background": "plain",
     "animation": "none"
    },
+   "lit": false,
    "background": {
     "kind": "state",
     "token": "plain",
@@ -6541,6 +6562,7 @@
     "background": "plain",
     "animation": "none"
    },
+   "lit": true,
    "background": {
     "kind": "state",
     "token": "plain",
@@ -6751,6 +6773,7 @@
     "background": "plain",
     "animation": "none"
    },
+   "lit": false,
    "background": {
     "kind": "state",
     "token": "plain",
@@ -6872,6 +6895,7 @@
     "background": "plain",
     "animation": "none"
    },
+   "lit": false,
    "background": {
     "kind": "state",
     "token": "plain",
@@ -6993,6 +7017,7 @@
     "background": "plain",
     "animation": "none"
    },
+   "lit": false,
    "background": {
     "kind": "state",
     "token": "plain",
@@ -7112,6 +7137,7 @@
     "background": "plain",
     "animation": "none"
    },
+   "lit": false,
    "background": {
     "kind": "state",
     "token": "plain",
@@ -7224,6 +7250,7 @@
     "background": "plain",
     "animation": "none"
    },
+   "lit": false,
    "background": {
     "kind": "state",
     "token": "plain",
@@ -7333,6 +7360,7 @@
     "background": "plain",
     "animation": "none"
    },
+   "lit": false,
    "background": {
     "kind": "state",
     "token": "plain",
@@ -7438,6 +7466,7 @@
     "background": "plain",
     "animation": "none"
    },
+   "lit": false,
    "background": {
     "kind": "state",
     "token": "plain",
@@ -7543,6 +7572,7 @@
     "background": "plain",
     "animation": "none"
    },
+   "lit": false,
    "background": {
     "kind": "state",
     "token": "plain",
@@ -7671,6 +7701,7 @@
     "background": "mist",
     "animation": "spin"
    },
+   "lit": true,
    "background": {
     "kind": "state",
     "token": "mist",
@@ -8221,6 +8252,7 @@
     "background": "mist",
     "animation": "spin"
    },
+   "lit": true,
    "background": {
     "kind": "state",
     "token": "mist",
@@ -8688,6 +8720,7 @@
     "background": "mist",
     "animation": "spin"
    },
+   "lit": true,
    "background": {
     "kind": "state",
     "token": "mist",
@@ -9238,6 +9271,7 @@
     "background": "plain",
     "animation": "none"
    },
+   "lit": true,
    "background": {
     "kind": "state",
     "token": "plain",
@@ -9651,6 +9685,7 @@
     "background": "mist",
     "animation": "spin"
    },
+   "lit": true,
    "background": {
     "kind": "state",
     "token": "mist",
@@ -10203,6 +10238,7 @@
     "background": "plain",
     "animation": "none"
    },
+   "lit": false,
    "background": {
     "kind": "state",
     "token": "plain",
@@ -10359,6 +10395,7 @@
     "background": "alert-wash",
     "animation": "pulse"
    },
+   "lit": true,
    "background": {
     "kind": "state",
     "token": "alert-wash",
@@ -10515,6 +10552,7 @@
     "background": "plain",
     "animation": "none"
    },
+   "lit": false,
    "background": {
     "kind": "state",
     "token": "plain",
@@ -10670,6 +10708,7 @@
     "background": "plain",
     "animation": "none"
    },
+   "lit": false,
    "background": {
     "kind": "state",
     "token": "plain",
@@ -10829,6 +10868,7 @@
     "background": "plain",
     "animation": "none"
    },
+   "lit": false,
    "background": {
     "kind": "state",
     "token": "plain",
@@ -11057,6 +11097,7 @@
     "background": "heat-rise",
     "animation": "rise"
    },
+   "lit": true,
    "background": {
     "kind": "state",
     "token": "heat-rise",
@@ -11351,6 +11392,7 @@
     "background": "plain",
     "animation": "none"
    },
+   "lit": false,
    "background": {
     "kind": "state",
     "token": "plain",
@@ -11458,6 +11500,7 @@
     "background": "heat-rise",
     "animation": "none"
    },
+   "lit": true,
    "background": {
     "kind": "state",
     "token": "heat-rise",
@@ -11734,6 +11777,7 @@
     "background": "plain",
     "animation": "none"
    },
+   "lit": true,
    "background": {
     "kind": "state",
     "token": "plain",
@@ -11946,6 +11990,7 @@
     "background": "plain",
     "animation": "none"
    },
+   "lit": false,
    "background": {
     "kind": "state",
     "token": "plain",
@@ -12140,6 +12185,7 @@
     "background": "plain",
     "animation": "pulse"
    },
+   "lit": true,
    "background": {
     "kind": "state",
     "token": "plain",
@@ -12367,6 +12413,7 @@
     "background": "mist",
     "animation": "wave"
    },
+   "lit": true,
    "background": {
     "kind": "state",
     "token": "mist",
@@ -12554,6 +12601,7 @@
     "background": "plain",
     "animation": "none"
    },
+   "lit": false,
    "background": {
     "kind": "state",
     "token": "plain",
@@ -12696,6 +12744,7 @@
     "background": "alert-wash",
     "animation": "none"
    },
+   "lit": false,
    "background": {
     "kind": "state",
     "token": "alert-wash",
@@ -12838,6 +12887,7 @@
     "background": "plain",
     "animation": "none"
    },
+   "lit": false,
    "background": {
     "kind": "state",
     "token": "plain",
@@ -12924,6 +12974,7 @@
     "background": "plain",
     "animation": "none"
    },
+   "lit": false,
    "background": {
     "kind": "state",
     "token": "plain",

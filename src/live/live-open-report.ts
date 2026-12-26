@@ -5,7 +5,8 @@
  *
  *  - `ready`     the page's player is up and WILL report the drawn picture. A page that never says it is an older one.
  *  - `connected` the peer connection is up (ICE and DTLS).
- *  - `path`      the selected candidate pair, as types only.
+ *  - `path`      the selected candidate pair, as types only. Said again for a connection made after the picture, when
+ *                no opening is there to take it: it is for `live:timeline`.
  *  - `drawn`     the first picture was presented.
  *
  * `pageMs` is a DURATION, the milliseconds since the page's own navigation began. It is never a wall clock: the host
@@ -49,7 +50,8 @@ export type LiveOpenReport =
   | (ReportBase & { readonly step: 'path'; readonly ice: IcePath })
   | (ReportBase & { readonly step: 'drawn'; readonly signal: DrawnSignal; readonly served: LiveProfile | null })
 
-function oneOf<T extends string>(known: readonly T[], value: unknown): T | null {
+/** `value` when it is one of the words this build knows, else `null`. */
+export function oneOf<T extends string>(known: readonly T[], value: unknown): T | null {
   return known.find((candidate) => candidate === value) ?? null
 }
 

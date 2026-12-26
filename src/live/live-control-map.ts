@@ -40,6 +40,8 @@ export type PlaybackCommand =
   /** Cut the frame on screen; the page answers with a `snapshot` message that
    *  carries the same `id`. */
   | { kind: 'snapshot'; id: string }
+  /** The commands that follow belong to this timeline gesture; `null` when it is over (`timeline-gesture.ts`). */
+  | { kind: 'measureGesture'; id: string | null }
   /**
    * Swap the camera on the ALREADY-BOOTED page, optionally at an instant (D483).
    *
@@ -145,6 +147,7 @@ export function playbackCommandToScript(cmd: PlaybackCommand): string {
       case 'startLiveCapture': return `window.__dominevoEmbed.startLiveCapture()`
       case 'stopLiveCapture': return `window.__dominevoEmbed.stopLiveCapture()`
       case 'snapshot': return `window.__dominevoEmbed.snapshot(${JSON.stringify(cmd.id)})`
+      case 'measureGesture': return `window.__dominevoEmbed.measureGesture(${JSON.stringify(cmd.id)})`
       // `__dominevoEmbedPage`, not `__dominevoEmbed` — see the command's docblock.
       // JSON.stringify: the payload may carry a nested `target`, and a hand-
       // built `{key:value}` literal cannot quote nested keys safely.
@@ -184,6 +187,7 @@ export type PlaybackCommandMessage =
   | { readonly kind: 'startLiveCapture' }
   | { readonly kind: 'stopLiveCapture' }
   | { readonly kind: 'snapshot'; readonly id: string }
+  | { readonly kind: 'measureGesture'; readonly id: string | null }
   | { readonly kind: 'setDevice'; readonly value: SetDeviceValue }
 
 export function playbackCommandToMessage(cmd: PlaybackCommand): PlaybackCommandMessage {
@@ -224,6 +228,7 @@ export function playbackCommandToMessage(cmd: PlaybackCommand): PlaybackCommandM
     case 'startLiveCapture': return { kind: 'startLiveCapture' }
     case 'stopLiveCapture': return { kind: 'stopLiveCapture' }
     case 'snapshot': return { kind: 'snapshot', id: cmd.id }
+    case 'measureGesture': return { kind: 'measureGesture', id: cmd.id }
     case 'setDevice': return { kind: 'setDevice', value: setDeviceValue(cmd) }
   }
 }

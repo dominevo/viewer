@@ -180,6 +180,9 @@ export interface RecordedTrackSessionDeps {
   readonly onState?: (state: RecordedTrackState) => void
   /** Server playhead (~1 Hz in playback, per push in scrub). */
   readonly onPosition?: (epochMs: number) => void
+  /** The same message as a frame on the track: its media time (`null` when the hub stamped none), and whether it is a
+   *  still PUSHED for a drag. For `timeline-gesture-watch`. */
+  readonly onPositionStamp?: (rtpTs: number | null, pushed: boolean) => void
   /**
    * The recorded epoch of the frame the browser PRESENTED, at most one report
    * per {@link PRESENTED_REPORT_MS}. Only fires when the hub's `position`
@@ -528,6 +531,7 @@ export class RecordedTrackSession {
     this.lastCursorMs = msg.epochMs
     this.deps.onPosition?.(msg.epochMs)
     this.presentedAnchor = anchorFromPosition({ ...msg, epochMs: msg.epochMs })
+    this.deps.onPositionStamp?.(this.presentedAnchor?.rtpTs ?? null, typeof msg.seq === 'number')
     if (this.presentedAnchor !== null) this.armPresented()
     // Only a position a PUSH emitted carries a sequence; keep the newest so
     // every ack names the push it settles.

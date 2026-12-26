@@ -23,6 +23,7 @@ import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native'
 
 import { useTimelineScrub, type TimelineScrub } from '../use-timeline-scrub.js'
 import { offsetToEpoch } from '../timeline-geometry.js'
+import { timelineHand, type TimelineHand } from '../../../../live/timeline-hand.js'
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
@@ -37,6 +38,8 @@ interface Recorder {
   readonly moves: number[]
   readonly commits: number[]
   readonly goLives: number[]
+  /** Whose hand each commit and go-live said it was (planning#1368). */
+  readonly hands: (TimelineHand | null)[]
 }
 
 interface Harness {
@@ -49,7 +52,7 @@ const scrollEvent = (offsetY: number): NativeSyntheticEvent<NativeScrollEvent> =
   ({ nativeEvent: { contentOffset: { y: offsetY } } }) as NativeSyntheticEvent<NativeScrollEvent>
 
 function mountScrub(): Harness {
-  const rec: Recorder = { begins: [], moves: [], commits: [], goLives: [] }
+  const rec: Recorder = { begins: [], moves: [], commits: [], goLives: [], hands: [] }
   let api: TimelineScrub | null = null
 
   const Probe: FunctionComponent = () => {
@@ -66,8 +69,14 @@ function mountScrub(): Harness {
       maxLookbackDays: 30,
       onScrubBegin: () => rec.begins.push(Date.now()),
       onScrubMove: (epoch) => rec.moves.push(epoch),
-      onScrubCommit: (epoch) => rec.commits.push(epoch),
-      onGoLive: () => rec.goLives.push(Date.now()),
+      onScrubCommit: (epoch) => {
+        rec.commits.push(epoch)
+        rec.hands.push(timelineHand())
+      },
+      onGoLive: () => {
+        rec.goLives.push(Date.now())
+        rec.hands.push(timelineHand())
+      },
       onScrollOffset: () => undefined,
       onExtendLookback: () => undefined,
     })
@@ -207,5 +216,69 @@ describe('timeline scrub — momentum settles before playback commits', () => {
       vi.advanceTimersByTime(400)
     })
     expect(rec.commits).toEqual([offsetToEpoch(6_000, TOP_MS, ZOOM)])
+  })
+
+  describe('says when the hand really let go, which is before the commit (planning#1368)', () => {
+    const START = 1_700_000_000_000
+    const wait = (ms: number): void => void act(() => void vi.advanceTimersByTime(ms))
+    beforeEach(() => vi.setSystemTime(START))
+
+    it('the finger leaving, not the end of the grace after it', () => {
+      harness = mountScrub()
+      const { scrub, rec } = harness
+      act(() => {
+        scrub.onScrollBeginDrag()
+        scrub.onScroll(scrollEvent(2_000))
+      })
+      wait(500)
+      act(() => scrub.onScrollEndDrag(scrollEvent(2_200)))
+      wait(100)
+      expect(rec.commits).toHaveLength(1)
+      expect(rec.hands).toEqual([{ by: 'finger', atMs: START + 500 }])
+      expect(timelineHand()).toBeNull()
+    })
+
+    it('the list coming to rest after a flick', () => {
+      harness = mountScrub()
+      const { scrub, rec } = harness
+      act(() => {
+        scrub.onScrollBeginDrag()
+        scrub.onScroll(scrollEvent(2_000))
+        scrub.onScrollEndDrag(scrollEvent(2_200))
+        scrub.onMomentumScrollBegin()
+      })
+      wait(900)
+      act(() => scrub.onMomentumScrollEnd(scrollEvent(6_000)))
+      expect(rec.hands).toEqual([{ by: 'settle', atMs: START + 900 }])
+    })
+
+    it('the last turn of a wheel, not the end of the wait for another', () => {
+      harness = mountScrub()
+      const { scrub, rec } = harness
+      act(() => scrub.onScroll(scrollEvent(6_000)))
+      wait(200)
+      act(() => scrub.onScroll(scrollEvent(6_100)))
+      // react-native-web repeats the last place as a scroll end 100 ms later; nothing turned.
+      wait(100)
+      act(() => scrub.onScroll(scrollEvent(6_100)))
+      wait(400)
+      expect(rec.hands).toEqual([{ by: 'idle', atMs: START + 200 }])
+      // A later gesture that rests on the same place has its own time.
+      act(() => scrub.onScroll(scrollEvent(6_100)))
+      wait(400)
+      expect(rec.hands[1]).toEqual({ by: 'idle', atMs: START + 700 })
+    })
+
+    it('a scroll that reaches the live end is that, not a press', () => {
+      harness = mountScrub()
+      const { scrub, rec } = harness
+      act(() => {
+        scrub.onScrollBeginDrag()
+        scrub.onScroll(scrollEvent(3_000))
+        scrub.onScroll(scrollEvent(0))
+      })
+      expect(rec.goLives).toHaveLength(1)
+      expect(rec.hands).toEqual([{ by: 'edge', atMs: START }])
+    })
   })
 })
