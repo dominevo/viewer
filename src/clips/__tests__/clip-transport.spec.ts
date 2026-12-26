@@ -67,7 +67,7 @@ describe('the camera-detail screen consumes the rule', () => {
     const body = screen.slice(start, screen.indexOf('}, [', start))
     expect(body.indexOf('closeClipStage()')).toBeGreaterThan(-1)
     expect(body.indexOf('playback.goLive()')).toBeGreaterThan(body.indexOf('closeClipStage()'))
-    expect(screen).toContain('onGoLive: leaveClipToLive,')
+    expect(screen).toContain('onGoLive: () => timelineMeasure.goLive(leaveClipToLive),')
   })
 })
 

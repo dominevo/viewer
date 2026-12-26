@@ -32,6 +32,7 @@ import { controlsReadyAnswer } from './mute-inject.js'
 import { createEmbedChannel, registerEmbedChannel } from './embed-channel.js'
 import { useEmbedIframe } from './use-embed-iframe.js'
 import { coerceLiveOpenReport } from './live-open-report.js'
+import { coerceTimelineGestureReport } from './timeline-gesture-report.js'
 import { useLiveOpen } from './use-live-open.js'
 import { useScreenWakeLock } from './use-screen-wake-lock.js'
 import { playbackCommandToMessage } from './live-control-map.js'
@@ -71,6 +72,7 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
     onClipAudio,
     onClipIncomplete,
     onLiveCaptureError,
+    timelineMeasure,
   },
   ref,
 ) {
@@ -199,6 +201,12 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
     const opened = coerceLiveOpenReport(data)
     if (opened !== null) {
       liveOpen.pageReported(opened)
+      timelineMeasure?.openReported(opened)
+      return
+    }
+    const gesture = coerceTimelineGestureReport(data)
+    if (gesture !== null) {
+      timelineMeasure?.pageReported(gesture)
       return
     }
     const msg = coercePlayerHostMessage(data)
@@ -263,7 +271,7 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
       // player is left exactly as it is.
       onClipIncomplete?.(rec)
     }
-  }, [onPosition, onPresented, onPlaybackState, onServedProfile, onOverlayPress, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter, liveOpen])
+  }, [onPosition, onPresented, onPlaybackState, onServedProfile, onOverlayPress, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter, liveOpen, timelineMeasure])
 
   const { iframeRef, src, postCommand: postCommandRaw, reload } = useEmbedIframe({
     serverUrl,
@@ -392,6 +400,7 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
           playbackCommandToMessage(stepId === undefined ? { kind: 'stepFrame', dir } : { kind: 'stepFrame', dir, stepId }),
         ),
       goLive: (): void => postCommand(playbackCommandToMessage({ kind: 'goLive' })),
+      measureGesture: (id: string | null): void => postCommand(playbackCommandToMessage({ kind: 'measureGesture', id })),
       timelineWarm: (epochMs: number): void =>
         postCommand(playbackCommandToMessage({ kind: 'timelineWarm', epochMs })),
       startLiveCapture: (): void => postCommand(playbackCommandToMessage({ kind: 'startLiveCapture' })),

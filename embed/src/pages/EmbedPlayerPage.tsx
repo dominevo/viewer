@@ -73,6 +73,7 @@ import { RecordedTrackSession } from '../playback/recorded-track-session'
 import { createRecordedCommandRouter } from '../playback/recorded-command-router'
 import { fireInitialSeek } from '../playback/initial-seek'
 import { StepWatch } from '../playback/step-watch.js'
+import { isInPictureInPicture, TimelineGestureWatch } from '../playback/timeline-gesture-watch.js'
 import { createLiveCaptureSession } from '../live/live-capture.js'
 import { takeSnapshot } from '../live/frame-snapshot.js'
 import {
@@ -222,6 +223,8 @@ declare global {
       setRate: (rate: number) => void
       stepFrame: (dir: number, stepId?: string) => void
       goLive: () => void
+      /** The commands that follow belong to this timeline gesture; `null` when it is over (`timeline-gesture-watch`). */
+      measureGesture: (id: string | null) => void
       startLiveCapture: () => void
       stopLiveCapture: () => void
       /** Cut the frame on screen and post it back as `snapshot`. */
@@ -579,6 +582,10 @@ function EmbedPlayer({
       emit: (msg, data) => emitHost({ type: 'log', scope: 'step', msg, data }),
     }),
   )
+  // What became of the timeline gesture the host named, for its one `live:timeline` line. Silent without a name.
+  const [gestureWatch] = useState(
+    () => new TimelineGestureWatch({ deviceId, pageNow: () => performance.now(), inPip: isInPictureInPicture, post: emitHost }),
+  )
   // Host command → recorded session, reporting a gap once (D42).
   const commandRouterRef = useRef(
     createRecordedCommandRouter({
@@ -752,7 +759,13 @@ function EmbedPlayer({
     return () => clearInterval(id)
   }, [muted])
 
-  useEffect(() => () => recordedSessionRef.current?.dispose(), [])
+  useEffect(
+    () => () => {
+      gestureWatch.dispose()
+      recordedSessionRef.current?.dispose()
+    },
+    [gestureWatch],
+  )
 
   // Expose the WebView → page control surface once mounted. `setTarget`
   // re-points the stream (the changed `streamKey` drives the player's SEAMLESS
@@ -766,7 +779,12 @@ function EmbedPlayer({
     // its session can hold for the open edge; anything else is a gap.
     const router = commandRouterRef.current
     const session = (): RecordedTrackSession | null => router.session()
-    const withSession = router.run
+    const withSession: typeof router.run = (what, action) => {
+      const ran = router.run(what, action)
+      // A still asked for outside a drag is a stray sample, not a player that failed.
+      if (!ran && what !== 'scrubTo') gestureWatch.failed()
+      return ran
+    }
     // Entry profile — see `resolvePlaybackProfile`.
     const playbackProfile = (): string =>
       resolvePlaybackProfile(targetRef.current, liveProfileRef.current)
@@ -970,6 +988,7 @@ function EmbedPlayer({
           emitHost({ type: 'recState', state: 'live' })
         }
       },
+      measureGesture: (id) => gestureWatch.announce(id),
       startLiveCapture: () => capture.start(),
       stopLiveCapture: () => capture.stop(),
       snapshot: (id) => takeSnapshot({ emit: emitHost, getVideo: () => videoElRef.current }, id),
@@ -982,7 +1001,7 @@ function EmbedPlayer({
       if (window.__dominevoEmbed) delete window.__dominevoEmbed
     }
     // deviceId is stable for the lifetime of this player; fitBox is stable.
-  }, [deviceId, fitBox])
+  }, [deviceId, fitBox, gestureWatch])
 
   // Report the intercom (talk-back) state to the host whenever it changes.
   useEffect(() => {
@@ -1095,6 +1114,9 @@ function EmbedPlayer({
           }
           case 'goLive':
             api.goLive()
+            break
+          case 'measureGesture':
+            if (typeof command.id === 'string' || command.id === null) api.measureGesture(command.id)
             break
           case 'startLiveCapture':
             api.startLiveCapture()
@@ -1224,6 +1246,7 @@ function EmbedPlayer({
           // the live edge with the host's one re-assert already spent.
           const carried = recordedSessionRef.current?.takeHeld() ?? null
           stepWatchRef.current.note('session-recreated')
+          gestureWatch.reconnected(carried !== null)
           recordedSessionRef.current?.dispose()
           commandRouterRef.current.resetGap()
           recordedSessionRef.current = new RecordedTrackSession({
@@ -1235,6 +1258,7 @@ function EmbedPlayer({
             // Server playback state + playhead ride the same channel — the
             // page just forwards them to the host chrome.
             onWire: (msg) => {
+              gestureWatch.wire(msg.t)
               // A step's own message is already said by `begin`/`refused`.
               if (msg.t === 'stepFrame') return
               stepWatchRef.current.note('send', {
@@ -1246,6 +1270,7 @@ function EmbedPlayer({
             },
             onState: (state) => {
               stepWatchRef.current.state(state)
+              gestureWatch.state(state)
               overlayFeed.state(state)
               emitHost({ type: 'recState', state })
             },
@@ -1254,6 +1279,7 @@ function EmbedPlayer({
               overlayFeed.position(epochMs)
               emitHost({ type: 'position', positionMs: epochMs })
             },
+            onPositionStamp: (rtpTs, pushed) => gestureWatch.position(rtpTs, pushed),
             // The frame on screen, not the send cursor (planning#728 P2).
             presentedEveryFrame: () => stepWatchRef.current.activeId() !== null,
             onPresented: (epochMs) => {
@@ -1384,6 +1410,7 @@ function EmbedPlayer({
         onVideoElement={(el) => {
           videoElRef.current = el
           if (el !== null) liveOpen.video(el)
+          gestureWatch.video(el)
           setVideoEl(el)
         }}
       />

@@ -55,6 +55,7 @@ import {
 } from './lookback-walk.js'
 import type { TimelineScrollHandle } from './TimelineScroller.js'
 import { log } from '../../../lib/logger.js'
+import { withTimelineHand, type TimelineHand } from '../../../live/timeline-hand.js'
 
 /**
  * How close (in TIME) the scrubbed position must be to the live edge before the
@@ -312,11 +313,14 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
     [zoomIndex, topMs],
   )
 
+  /** This gesture's last report that MOVED: react-native-web repeats the resting place 100 ms later, with no hand in it. */
+  const lastMovedRef = useRef<{ readonly offset: number; readonly at: number } | null>(null)
   const applyScrubCommands = useCallback(
     (commands: ReturnType<typeof reduceScrubGesture>['commands']): void => {
       for (const cmd of commands) {
         switch (cmd.kind) {
           case 'begin':
+            lastMovedRef.current = null
             onScrubBegin('timeline')
             break
           case 'move':
@@ -371,7 +375,7 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
             // Idempotent: the machine ignores GO_LIVE echoes once already live.
             if (!isLiveRef.current) {
               log.debug('theater:live-edge', 'go-live (scrolled into live edge)', {})
-              onGoLive()
+              withTimelineHand({ by: 'edge', atMs: Date.now() }, onGoLive)
             }
             break
         }
@@ -389,16 +393,20 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
     [applyScrubCommands],
   )
 
-  const armIdleCommit = useCallback((): void => {
+  const armIdleCommit = useCallback((offsetY: number): void => {
     clearIdleCommit()
+    const last = lastMovedRef.current
+    const moved = last !== null && last.offset === offsetY ? last : { offset: offsetY, at: Date.now() }
+    lastMovedRef.current = moved
+    const hand: TimelineHand = { by: 'idle', atMs: moved.at }
     idleCommitTimerRef.current = setTimeout(() => {
       idleCommitTimerRef.current = null
-      if (!pointerDownRef.current && !momentumRef.current) feedScrub({ kind: 'end' })
+      if (!pointerDownRef.current && !momentumRef.current) withTimelineHand(hand, () => feedScrub({ kind: 'end' }))
     }, SCRUB_IDLE_COMMIT_MS)
   }, [clearIdleCommit, feedScrub])
 
   const handleGestureEnd = useCallback(
-    (offsetY: number): void => {
+    (offsetY: number, hand: TimelineHand): void => {
       clearIdleCommit()
       if (!scrubGestureRef.current.active || programmaticRef.current) return
       const rawEpoch = Math.round(mappedOffsetToEpoch(offsetY, topMs, zoomIndex, epochMapRef.current))
@@ -411,7 +419,7 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
       // finger's absolute position, is what the operator was steering).
       const mapped = mapRawSample(rawEpoch, Date.now())
       feedScrub({ kind: 'frame', epoch: mapped.epoch, hint: mapped.hint })
-      feedScrub({ kind: 'end' })
+      withTimelineHand(hand, () => feedScrub({ kind: 'end' }))
     },
     [topMs, zoomIndex, feedScrub, clearIdleCommit, mapRawSample, resetDragMapping],
   )
@@ -442,12 +450,13 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
       pointerDownRef.current = false
       clearIdleCommit()
       const offsetY = e.nativeEvent.contentOffset.y
+      const hand: TimelineHand = { by: 'finger', atMs: Date.now() }
       clearDragEndCommit()
       dragEndTimerRef.current = setTimeout(() => {
         dragEndTimerRef.current = null
         if (!momentumRef.current) {
           releaseCommittedRef.current = true
-          handleGestureEnd(offsetY)
+          handleGestureEnd(offsetY, hand)
         }
       }, DRAG_END_GRACE_MS)
     },
@@ -475,7 +484,7 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
         releaseCommittedRef.current = false
         return
       }
-      handleGestureEnd(e.nativeEvent.contentOffset.y)
+      handleGestureEnd(e.nativeEvent.contentOffset.y, { by: 'settle', atMs: Date.now() })
     },
     [clearDragEndCommit, handleGestureEnd],
   )
@@ -636,12 +645,12 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
       const active = scrubGestureRef.current.active
       if (active && !shouldEmitScrubSample(lastScrollEvalRef.current, now, TIMELINE_SCRUB_EMIT_MS)) {
         // Still (re)arm the wheel settle so a throttled-out final frame commits.
-        armIdleCommit()
+        armIdleCommit(offsetY)
         return
       }
       lastScrollEvalRef.current = now
       feedScrub({ kind: 'frame', epoch: mapped.epoch, hint: mapped.hint })
-      armIdleCommit()
+      armIdleCommit(offsetY)
     },
     [
       topMs,

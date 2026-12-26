@@ -24,6 +24,7 @@ describe('shouldShip', () => {
     expect(shouldShip('info', 'events:feed', false)).toBe(true)
     expect(shouldShip('info', 'events:media', false)).toBe(true)
     expect(shouldShip('info', 'live:open', false)).toBe(true)
+    expect(shouldShip('info', 'live:timeline', false)).toBe(true)
     expect(shouldShip('info', 'media:snapshot', false)).toBe(true)
     expect(shouldShip('info', 'embed:playback', false)).toBe(true)
   })

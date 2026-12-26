@@ -7,9 +7,8 @@
  * ## The two clocks
  *
  * The page reports durations since its own navigation (`pageMs`), the host reads its own clock when a report arrives.
- * `arrival - pageMs` is the page's start on the host's clock plus the time the message spent waiting, and that wait is
- * never negative, so the SMALLEST value seen is the closest one. A report held up by a busy app thread is therefore
- * placed where it happened, not where it was read. A new document restarts `pageMs`, so its `ready`, the first thing
+ * `page-clock.ts` joins the two, so a report held up by a busy app thread is placed where it happened, not where it was
+ * read. A new document restarts `pageMs`, so its `ready`, the first thing
  * it says, drops the estimate and everything the previous one measured.
  *
  * ## What the numbers mean
@@ -18,6 +17,7 @@
  */
 import type { DrawnSignal, IcePath, LiveOpenReport, LiveProfile } from './live-open-report.js'
 import type { LiveOpenIntent, LiveOpenOrigin } from './live-open-intent.js'
+import { closerPageStart } from './page-clock.js'
 
 /** What the times start from: the press, the app receiving a link or a notification, or (no press known) the mount. */
 export type LiveOpenClock = 'tap' | 'received' | 'mount'
@@ -94,7 +94,7 @@ export interface LiveOpenLine {
   readonly retries: number
 }
 
-const NO_ICE: IcePath = { local: null, remote: null, protocol: null }
+export const NO_ICE: IcePath = { local: null, remote: null, protocol: null }
 
 /** What one page session reported; gone when another says `ready`. */
 const NO_REPORT = {
@@ -172,7 +172,7 @@ export function pageReported(opening: LiveOpening, report: LiveOpenReport, nowMs
     return { ...opening, ...NO_REPORT, pageReports: true, awaitingReady: false, pageStartMs: nowMs - report.pageMs }
   }
   if (opening.awaitingReady) return opening
-  const pageStartMs = Math.min(opening.pageStartMs ?? Number.POSITIVE_INFINITY, nowMs - report.pageMs)
+  const pageStartMs = closerPageStart(opening.pageStartMs, nowMs, report.pageMs)
   const next: LiveOpening = { ...opening, pageReports: true, pageStartMs }
   const atMs = Math.max(0, Math.round(pageStartMs + report.pageMs - opening.startMs))
   switch (report.step) {

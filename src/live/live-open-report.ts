@@ -49,7 +49,8 @@ export type LiveOpenReport =
   | (ReportBase & { readonly step: 'path'; readonly ice: IcePath })
   | (ReportBase & { readonly step: 'drawn'; readonly signal: DrawnSignal; readonly served: LiveProfile | null })
 
-function oneOf<T extends string>(known: readonly T[], value: unknown): T | null {
+/** `value` when it is one of the words this build knows, else `null`. */
+export function oneOf<T extends string>(known: readonly T[], value: unknown): T | null {
   return known.find((candidate) => candidate === value) ?? null
 }
 

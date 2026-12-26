@@ -140,6 +140,9 @@ const ALWAYS_SHIP_SCOPES: ReadonlySet<string> = new Set([
   // One line per live opening, picture or not: from the press to the first drawn frame, phase by phase, and why it
   // ended. See `live/live-open.ts`.
   'live:open',
+  // One line per gesture on a camera's timeline: from the finger to the picture, how the picture followed it, and back
+  // to live, or why it did not get there. The fields and the query are in `live/timeline-gesture.ts`.
+  'live:timeline',
   // Both halves of the system-PiP handoff: the page's answer to a request, and
   // every LATER presentation-mode change. The swipe-back handoff navigates on
   // that answer and unmounts the player, so a "the PiP window died" report is

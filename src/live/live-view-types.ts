@@ -17,6 +17,7 @@ import type {
 import type { StyleProp, ViewStyle } from 'react-native'
 import type { FrameSnapshot } from './frame-snapshot-protocol.js'
 import type { CameraPower } from './live-open.js'
+import type { TimelineMeasurePort } from './use-timeline-measure.js'
 import type { WebrtcTarget } from './signaling-types.js'
 import type { PipStartResult } from './pip-request.js'
 import type { GridHighlightEmbedConfig } from '../grid-embed/embed-config.js'
@@ -156,6 +157,8 @@ export interface LiveViewProps {
    * the machine playhead — the peer alone restores live, not the feeder.
    */
   readonly onPeerReconnect?: () => void
+  /** Where the page's words for the `live:timeline` line go. The host passes them on and measures nothing itself. */
+  readonly timelineMeasure?: TimelineMeasurePort
 }
 
 /** A snapshot of live-stream health for the on-screen stats overlay. Fields are
@@ -244,6 +247,9 @@ export interface LiveViewHandle {
   stepFrame(dir: 1 | -1, stepId?: string): void
   /** Return to the live edge (leave recorded playback). */
   goLive(): void
+  /** Name the timeline gesture the next commands belong to, for the `live:timeline` line; `null` when it is over. An
+   *  older page ignores it. */
+  measureGesture(id: string | null): void
   /** Pre-warm the server's scrub cache around `epochMs` (safe while live). */
   timelineWarm(epochMs: number): void
   /** Begin capturing the decoded live <video> from this moment. No lookback. */
@@ -281,6 +287,7 @@ export const LIVE_VIEW_HANDLE_METHODS = [
   'setRate',
   'stepFrame',
   'goLive',
+  'measureGesture',
   'timelineWarm',
   'retry',
   'startLiveCapture',

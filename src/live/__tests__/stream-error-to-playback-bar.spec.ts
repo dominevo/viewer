@@ -123,7 +123,8 @@ describe('the screen is the wire between the two', () => {
 
   it('holds the whole status, reason included', () => {
     expect(screen).toContain('PlayerStatus')
-    expect(screen).toContain('onPlayerState={setPlayerStatus}')
+    expect(screen).toContain('onPlayerState={onPlayerStatus}')
+    expect(screen).toContain('setPlayerStatus(status)')
   })
 
   it('hands the picture\'s health down as one binding', () => {
