@@ -31,6 +31,32 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.228',
+    date: '2026-12-26',
+    notes: {
+      en: [
+        'Notifications: scrolling an opened notification no longer presses its buttons.',
+        'Notifications: the text no longer repeats what the list below already shows.',
+        'Alarm notifications: all the other modes are offered, the current one is marked.',
+        'Alarm: arming outside a mode’s schedule says that nothing was armed.',
+        'Devices: a native page with controls, charts and maintenance.',
+        'Widgets: an optional title on grids and lists, and today’s lowest and highest value.',
+        'Widgets: value and range on one page, device names, units that match or can be hidden.',
+        'Watch: three-row widgets, readable night colours, larger values, faster updates.',
+      ],
+      it: [
+        'Notifiche: scorrere una notifica aperta non preme più i suoi pulsanti.',
+        'Notifiche: il testo non ripete più ciò che l’elenco sotto mostra già.',
+        'Notifiche di allarme: ci sono tutte le altre modalità, quella attuale è segnata.',
+        'Allarme: attivare una modalità fuori orario dice che non è stato inserito nulla.',
+        'Dispositivi: una pagina nativa con comandi, grafici e manutenzione.',
+        'Widget: titolo facoltativo su griglie ed elenchi, minimo e massimo di oggi.',
+        'Widget: valore e intervallo in una pagina, nomi dei dispositivi, unità giuste o nascoste.',
+        'Watch: widget a tre righe, colori notturni leggibili, valori più grandi, invio più rapido.',
+      ],
+    },
+  },
+  {
     version: '0.1.227',
     date: '2026-12-25',
     notes: {
