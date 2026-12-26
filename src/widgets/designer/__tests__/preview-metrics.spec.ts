@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-import { BAR_HEIGHT, GAUGE_FACE, ICON_SIZE, INK_LEVEL, LEGIBLE_POINTS, RING_BESIDE, SPACE_SIZE, TEXT_SIZE, zoneLevel } from '../preview-metrics.js'
+import { BAR_HEIGHT, GAUGE_FACE, ICON_SIZE, INK_LEVEL, CORNER_END, LEGIBLE_POINTS, RING_BESIDE, SPACE_SIZE, TEXT_SIZE, zoneLevel } from '../preview-metrics.js'
 
 const IOS = join(__dirname, '../../../../modules/push-kit/ios')
 const read = (file: string): string => readFileSync(join(IOS, file), 'utf8')
@@ -25,6 +25,7 @@ describe('the preview measures are the native ones', () => {
   it('the round face, the bar and the levels of one hue', () => {
     for (const [name, share] of Object.entries(GAUGE_FACE)) expect(interpreter).toContain(`static let ${name} = ${String(share)}\n`)
     expect(interpreter).toContain(`static let legible = ${LEGIBLE_POINTS.toFixed(1)}\n`)
+    expect(interpreter).toContain(`static let cornerEnd = ${CORNER_END}\n`)
     expect(interpreter).toContain(`static let ringBeside = ${RING_BESIDE.toFixed(1)}\n`)
     expect(view).toContain(`static let barHeight: CGFloat = ${String(BAR_HEIGHT)}\n`)
     expect(interpreter).toContain(`case .muted: return ${String(INK_LEVEL.muted)}\n`)

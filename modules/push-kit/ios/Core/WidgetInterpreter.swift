@@ -223,6 +223,8 @@ public enum GaugeFace {
   public static let unitDrop = 0.25
   /// The most an arc beside its value takes of a rectangular face, in points.
   public static let ringBeside = 52.0
+  /// The most an end of the corner's curved gauge may take, in ems: the system cuts a longer one with an ellipsis.
+  public static let cornerEnd = 2.7
   /// The smallest label, in points, that can be read on a face; smaller ends are left out.
   public static let legible = 6.0
 
@@ -248,6 +250,15 @@ public enum GaugeFace {
     func written(_ low: String, _ high: String) -> DrawFaceEnds? {
       guard !(low.isEmpty && high.isEmpty) else { return nil }
       return ringLabelPoints(low, high, side: side).map { DrawFaceEnds(low: low, high: high, points: $0) }
+    }
+    return written(look.low ?? "", look.high ?? "") ?? look.whole.flatMap { written($0.low, $0.high) }
+  }
+
+  /// The ends at the two extremities of the corner's gauge, by the same rule: as they are, whole, or none.
+  public static func cornerEnds(_ look: DrawGaugeLook) -> DrawWholeEnds? {
+    func written(_ low: String, _ high: String) -> DrawWholeEnds? {
+      guard !(low.isEmpty && high.isEmpty), max(ems(low), ems(high)) <= cornerEnd else { return nil }
+      return DrawWholeEnds(low: low, high: high)
     }
     return written(look.low ?? "", look.high ?? "") ?? look.whole.flatMap { written($0.low, $0.high) }
   }
@@ -546,7 +557,7 @@ public struct WidgetInterpreter {
     }
   }
 
-  private func shownUnit(_ source: WidgetSource, _ value: WidgetValue) -> String? {
+  func shownUnit(_ source: WidgetSource, _ value: WidgetValue) -> String? {
     WidgetFormatter.unit(value, format: source.format).map(WidgetUnits.canonical)
   }
 
@@ -567,6 +578,12 @@ public struct WidgetInterpreter {
     let ends = DrawWholeEnds(low: whole(source.range?.min), high: whole(source.range?.max))
     guard ends.low != ends.high, ends.low != low ?? "" || ends.high != high ?? "" else { return nil }
     return ends
+  }
+
+  /// Both ends of a gauge as text, and without their decimals.
+  func gaugeEnds(_ source: WidgetSource, _ value: WidgetValue) -> (low: String?, high: String?, whole: DrawWholeEnds?) {
+    let low = rangeEnd(source.range?.min, source, value), high = rangeEnd(source.range?.max, source, value)
+    return (low, high, wholeEnds(source, value, low: low, high: high))
   }
 
   /// "5 – 20", only when both ends have an answer: one alone would read as a value.
@@ -722,9 +739,7 @@ public struct WidgetInterpreter {
       var whole: DrawWholeEnds?
       if let source, source.kind.readsValue {
         if style == .ring, let value = data.values[key] {
-          low = rangeEnd(source.range?.min, source, value)
-          high = rangeEnd(source.range?.max, source, value)
-          whole = wholeEnds(source, value, low: low, high: high)
+          (low, high, whole) = gaugeEnds(source, value)
         }
         fraction = WidgetGauge.fraction(source: source, values: data.values)
         if style == .zones { zones = WidgetGauge.zones(source: source, values: data.values) }

@@ -14,7 +14,7 @@ export type PreviewSpace = keyof typeof SPACE_SIZE
 export const GAUGE_FACE = { line: 0.09, number: 0.38, label: 0.17, labels: 0.52, labelCenter: 0.85, gap: 0.05, wideGap: 0.16, rowNumber: 0.44, rowLabel: 0.19, rowWidth: 0.56, rowOffset: 0.32, valueRise: 0.07, unitDrop: 0.25 } as const
 
 /** The width of a label in ems: figures are one width, a point or a sign less. */
-function ems(text: string): number {
+export function ems(text: string): number {
   return [...text].reduce((sum, char) => sum + (char === '.' || char === ',' ? 0.32 : char === '-' || char === '\u2212' ? 0.48 : 0.66), 0)
 }
 
@@ -50,6 +50,22 @@ export function faceEnds(ends: GaugeEnds, side: number): { readonly low: string;
     if (points !== null) return { ...pair, points }
   }
   return null
+}
+
+/** The most an end of the corner's curved gauge may take, in ems (`GaugeFace.cornerEnd`). */
+export const CORNER_END = 2.7
+
+/** The ends at the two extremities of the corner's gauge (`GaugeFace.cornerEnds`), by the same rule. */
+export function cornerEnds(ends: GaugeEnds): { readonly low: string; readonly high: string } | null {
+  for (const pair of [{ low: ends.low ?? '', high: ends.high ?? '' }, ends.whole]) {
+    if (pair !== null && (pair.low !== '' || pair.high !== '') && Math.max(ems(pair.low), ems(pair.high)) <= CORNER_END) return pair
+  }
+  return null
+}
+
+/** The size a text is drawn at to stay on one line `width` wide: the native side shrinks it to fit. */
+export function fittedPoints(text: string, points: number, width: number): number {
+  return text === '' ? points : Math.min(points, width / ems(text))
 }
 
 /** The space between the two ends of a ring (`GaugeFace.ringGap`). */

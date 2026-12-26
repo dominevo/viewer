@@ -7,6 +7,7 @@ import { Camera } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING, THEME, TYPOGRAPHY } from '../../theme/tokens.js'
 import { isRoundFamily, type WidgetFamily, type WidgetPlace } from './create-flow.js'
+import { CORNER_RADIUS, CORNER_SIDE, CornerPreview } from './preview-corner.js'
 import { previewShows, previewText, type PreviewContent } from './preview-content.js'
 import { FaceRows, FaceValue, RingFace, RingRow, isFaceRows, isFaceValue, isRingRow, ringLook } from './preview-faces.js'
 import { BAR_HEIGHT, HOME_MARGIN, ICON_SIZE, TEXT_SIZE } from './preview-metrics.js'
@@ -28,7 +29,7 @@ const FAMILY_SIZE: Readonly<Record<WidgetPlace, Partial<Record<WidgetFamily, { r
   lock: { accessoryCircular: { width: 76, height: 76 }, accessoryRectangular: { width: 172, height: 76 } },
   watch: {
     accessoryCircular: { width: 50, height: 50 },
-    accessoryCorner: { width: 50, height: 50 },
+    accessoryCorner: { width: CORNER_SIDE, height: CORNER_SIDE },
     accessoryRectangular: { width: 178, height: 56 },
   },
 }
@@ -189,14 +190,15 @@ export function WidgetFamilyPreview({ place, family, content, look = 'colour', t
   const margin = place === 'home' ? HOME_MARGIN * 2 : 0
   const room = size === undefined ? { width: 0, height: 0 } : { width: size.width - margin, height: size.height - margin }
   const tree = content.trees[family]
-  const surface = place === 'home' ? [styles.home, { backgroundColor: colors.surface, borderColor: colors.border }] : round ? { borderRadius: RADIUS.pill, backgroundColor: colors.neutralFill } : null
+  const corner = family === 'accessoryCorner'
+  const surface = corner ? { borderTopLeftRadius: CORNER_RADIUS, backgroundColor: colors.neutralFill } : place === 'home' ? [styles.home, { backgroundColor: colors.surface, borderColor: colors.border }] : round ? { borderRadius: RADIUS.pill, backgroundColor: colors.neutralFill } : null
   return (
     <View
       testID={testID}
       accessibilityLabel={t(`v2.widgets.family.${family}`)}
       style={[styles.base, size, (round || family === 'accessoryInline') && styles.middle, surface]}
     >
-      {tree === undefined ? null : <PreviewNode node={tree} content={content} paint={paint} round={round} wide={family === 'accessoryRectangular'} room={room} />}
+      {tree === undefined ? null : corner ? <CornerPreview content={content} paint={paint} /> : <PreviewNode node={tree} content={content} paint={paint} round={round} wide={family === 'accessoryRectangular'} room={room} />}
     </View>
   )
 }

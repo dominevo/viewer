@@ -109,6 +109,16 @@ describe('WidgetFamilyPreview draws the design', () => {
     expect(drawn('20.6', '21.4')).toBe('9.5')
   })
 
+  it('the corner of a watch face: the value, with its curved gauge and ends or a curved label', () => {
+    expect(text(stationGauge(), 'accessoryCorner')).toBe('12.5°520')
+    expect(text({ ...stationGauge(), variant: 'stack' }, 'accessoryCorner')).toBe('12.5°520')
+    const value: WidgetDraft = { ...newDraft('w1', 'watch', 'value'), name: 'Garden', bindings: stationGauge().bindings }
+    expect(text(value, 'accessoryCorner')).toBe('12.5°Garden')
+    station.set('7 weather-station temperature', '1018 hPa')
+    expect(text(value, 'accessoryCorner')).toBe('1018hPa · Garden')
+    station.set('7 weather-station temperature', '12.5 °C')
+  })
+
   it('three rows: minimum, value, maximum, with the units the design asks for', () => {
     const stack: WidgetDraft = { ...stationGauge(), variant: 'stack' }
     expect(text(stack, 'accessoryRectangular')).toBe('512.5°C20')
@@ -130,11 +140,12 @@ describe('WidgetFamilyPreview draws the design', () => {
     // Too small to read on the watch's ring: left out, both of them. The three rows have the room.
     expect([...sizes({ ...stationGauge(), variant: 'arc' }).keys()]).toEqual(['1018'])
     expect(sizes({ ...stationGauge(), variant: 'stack' }).has('980')).toBe(true)
-    // 0.44 of a 50 pt watch face and of the 76 pt one of the lock screen.
-    expect(sizes({ ...stationGauge(), variant: 'stack' }).get('1018')).toBe('22px')
-    expect(sizes({ ...stationGauge(), variant: 'stack', place: 'lock' }).get('1018')).toBe('33.44px')
+    // As large as four figures can be on a 50 pt watch face and on the 76 pt one of the lock screen.
+    expect(sizes({ ...stationGauge(), variant: 'stack' }).get('1018')).toBe(`${45 / (4 * 0.66)}px`)
+    const lock = sizes({ ...stationGauge(), variant: 'stack', place: 'lock' }).get('1018')
+    expect(Number.parseFloat(lock ?? '')).toBeCloseTo((76 * 0.9) / (4 * 0.66), 3)
     const plain = { ...newDraft('w1', 'lock', 'value'), bindings: stationGauge().bindings }
-    expect(sizes(plain).get('1018')).toBe('33.44px')
+    expect(sizes(plain).get('1018')).toBe(lock)
   })
 
   it('in one hue the scale and the zone colours are gone', () => {

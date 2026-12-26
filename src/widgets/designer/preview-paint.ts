@@ -50,6 +50,20 @@ export function paintOf(colors: ColorTokens, content: PreviewContent, place: Wid
   }
 }
 
+/** One part of a wholly coloured gauge: `from`...`to` of the range (0...1) in its colour. */
+export interface Band {
+  readonly from: number
+  readonly to: number
+  readonly color: string
+}
+
+/** The coloured bands of a zones gauge (`WidgetGauge.zones`); empty when it has none or one cannot be placed. */
+export function bandsOf(content: PreviewContent, paint: Paint): readonly Band[] {
+  if (content.thresholds.length === 0) return []
+  const cuts = [0, ...[...content.thresholds].sort((a, b) => a - b), 1]
+  return cuts.slice(0, -1).map((from, index) => ({ from, to: cuts[index + 1] ?? 1, color: paint.zones[index] ?? paint.accent }))
+}
+
 export interface NodeProps {
   readonly node: TreeNode
   readonly content: PreviewContent

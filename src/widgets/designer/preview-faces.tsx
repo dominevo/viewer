@@ -7,7 +7,7 @@ import { StyleSheet, Text, View } from 'react-native'
 
 import { TYPOGRAPHY } from '../../theme/tokens.js'
 import { NO_READING, previewText, type PreviewContent } from './preview-content.js'
-import { GAUGE_FACE, RING_BESIDE, SPACE_SIZE, TEXT_SIZE, faceEnds, ringGapShare, rowLabelShare } from './preview-metrics.js'
+import { GAUGE_FACE, RING_BESIDE, SPACE_SIZE, TEXT_SIZE, faceEnds, fittedPoints, ringGapShare, rowLabelShare } from './preview-metrics.js'
 import { childrenOf, str, type NodeProps, type Paint } from './preview-paint.js'
 import { FULL_SWEEP, PreviewRing } from './preview-shapes.js'
 import type { TreeNode } from './widget-variant-trees.js'
@@ -16,6 +16,11 @@ import type { TreeNode } from './widget-variant-trees.js'
 export function FaceLabel({ text, place = '', color, fontSize }: { readonly text: string; readonly place?: string; readonly color: string; readonly fontSize: number }): React.JSX.Element {
   if (text === '') return <View style={{ width: place.length * fontSize * 0.6 }} />
   return <Text numberOfLines={1} style={[styles.faceLabel, { color, fontSize, lineHeight: fontSize * 1.2 }]}>{text}</Text>
+}
+
+/** The number of a face, on one line of `width`: at its share of the face, or smaller when it is long. */
+function FaceNumber({ text, points, width, color, lift = 0 }: { readonly text: string; readonly points: number; readonly width: number; readonly color: string; readonly lift?: number }): React.JSX.Element {
+  return <Text numberOfLines={1} style={[styles.faceNumber, { color, fontSize: fittedPoints(text, points, width), marginTop: -lift * 2 }]}>{text}</Text>
 }
 
 /** Whether a tree is the three rows of a round face, which take the whole of it (`WidgetDraw.faceRows`). */
@@ -35,9 +40,7 @@ export function FaceRows({ content, paint, room }: NodeProps): React.JSX.Element
   return (
     <View style={[styles.faceRows, { width: side, height: side }]} testID="widget-preview-rows">
       <View style={[styles.faceRow, outer(-GAUGE_FACE.rowOffset)]}><FaceLabel text={low} color={paint.muted} fontSize={fontSize} /></View>
-      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.4} style={[styles.faceNumber, { color: paint.text, fontSize: side * GAUGE_FACE.rowNumber, width: side * 0.9 }]}>
-        {previewText(content, 'main.number')}
-      </Text>
+      <FaceNumber text={previewText(content, 'main.number')} points={side * GAUGE_FACE.rowNumber} width={side * 0.9} color={paint.text} />
       <View style={[styles.faceRow, outer(GAUGE_FACE.rowOffset)]}><FaceLabel text={high} color={paint.muted} fontSize={fontSize} /></View>
     </View>
   )
@@ -58,9 +61,7 @@ export function FaceValue({ node, content, paint, room }: NodeProps): React.JSX.
   const height = fontSize * 1.2
   return (
     <View style={[styles.faceRows, { width: side, height: side }]} testID="widget-preview-value">
-      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.4} style={[styles.faceNumber, { color: paint.text, fontSize: side * GAUGE_FACE.rowNumber, width: side * 0.9, marginTop: unit === '' ? 0 : -side * GAUGE_FACE.valueRise * 2 }]}>
-        {previewText(content, str(number?.bind))}
-      </Text>
+      <FaceNumber text={previewText(content, str(number?.bind))} points={side * GAUGE_FACE.rowNumber} width={side * 0.9} color={paint.text} lift={unit === '' ? 0 : side * GAUGE_FACE.valueRise} />
       {unit === '' ? null : <View style={[styles.faceRow, { top: side * (0.5 + GAUGE_FACE.unitDrop) - height / 2, height }]}><FaceLabel text={unit} color={paint.muted} fontSize={fontSize} /></View>}
     </View>
   )
@@ -74,9 +75,7 @@ export function RingFace({ node, content, paint, room }: NodeProps): React.JSX.E
   const ends = full ? null : faceEnds(content, side)
   return (
     <PreviewRing size={side} stroke={stroke} fraction={content.fraction} track={paint.track} fill={paint.accent} {...ringLook(node, content, paint)}>
-      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.4} style={[styles.faceNumber, { color: paint.text, fontSize: side * GAUGE_FACE.number, width: side - stroke * 3 }]}>
-        {previewText(content, 'main.number')}
-      </Text>
+      <FaceNumber text={previewText(content, 'main.number')} points={side * GAUGE_FACE.number} width={side - stroke * 3} color={paint.text} />
       {ends === null ? null : (
         <View style={[styles.faceLabels, { gap: side * ringGapShare(ends.low, ends.high), top: side * GAUGE_FACE.labelCenter - ends.points * 0.6, height: ends.points * 1.2 }]} testID="widget-preview-ends">
           <FaceLabel text={ends.low} place={ends.high} color={paint.muted} fontSize={ends.points} />

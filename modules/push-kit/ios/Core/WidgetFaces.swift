@@ -68,6 +68,18 @@ extension WidgetInterpreter {
 }
 
 extension WidgetNode {
+  /// The node and everything under it, in the order it is written.
+  var parts: [WidgetNode] {
+    switch self {
+    case .stack(_, _, _, _, let children), .grid(_, _, _, let children): return [self] + children.flatMap(\.parts)
+    case .list(_, _, _, _, _, _, _, let item, let overflow, let empty): return [self] + [item, overflow, empty].compactMap { $0 }.flatMap(\.parts)
+    case .gauge(_, _, _, _, let center, _, _): return [self] + (center?.parts ?? [])
+    case .button(_, _, let child): return [self] + child.parts
+    case .tagged(_, let inner): return inner.parts
+    default: return [self]
+    }
+  }
+
   /// What a text node reads; nil for any other node.
   var textBind: String? {
     if case .text(_, let bind, _) = self { return bind }
