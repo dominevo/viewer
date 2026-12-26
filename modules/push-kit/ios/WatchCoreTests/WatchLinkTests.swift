@@ -79,6 +79,7 @@ final class WatchLinkTests: XCTestCase {
     let talk = WatchRoute.talk(.device(9))
     XCTAssertEqual(WatchLinkPath.landing(.talk(.device(9)), path: [.walkie]), [.walkie, talk])
     XCTAssertEqual(WatchLinkPath.landing(.talk(.device(9)), path: [.walkie, talk]), [.walkie, talk])
+    XCTAssertEqual(WatchLinkPath.landing(.talk(.device(9)), path: [.linkWait(5)]), [talk], "Back never shows a wait that cannot end")
   }
 
   func testAHomeLinkClosesOnlyThePageALinkOpened() {
