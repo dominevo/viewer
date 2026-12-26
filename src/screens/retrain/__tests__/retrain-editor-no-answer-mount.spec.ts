@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  *
  * The retrain editor's two commands with no answer: Save and "All subjects boxed" say what is known, and only a
- * failure of another kind invites another try.
+ * failure of another kind invites another try. And a pick in its `⋯` menu (planning#1632).
  */
 import { CommandOutcomeUnknownError, HubNotConnectedError } from '@dominevo/sdk'
 import { cleanup, fireEvent, screen } from '@testing-library/react'
@@ -68,6 +68,23 @@ afterEach(() => {
 
 const UNKNOWN = 'Connection lost: it is not known whether the command was carried out. Check before trying again.'
 const NOT_SENT = 'Not connected: the command was not sent.'
+
+describe('the `⋯` menu of the retrain editor', () => {
+  it('a switch turns and keeps the menu up; the action closes it and accepts the drafts', async () => {
+    mount(new Error('unused'))
+    const save = await screen.findByTestId('header-save')
+    fireEvent.click(await screen.findByTestId('header-more'))
+    const removed = (): HTMLElement => screen.getByRole('checkbox', { name: 'Show removed' })
+    await vi.waitFor(() => expect(screen.getByRole('menuitem', { name: 'Accept all drafts' }).getAttribute('aria-disabled')).not.toBe('true'))
+    expect(removed().getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(removed())
+    expect(removed().getAttribute('aria-checked')).toBe('false')
+    expect(save.hasAttribute('disabled')).toBe(true)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Accept all drafts' }))
+    await vi.waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Show removed' })).toBeNull())
+    expect(save.hasAttribute('disabled')).toBe(false)
+  })
+})
 
 describe('the retrain editor', () => {
   it.each([

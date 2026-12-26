@@ -2,8 +2,8 @@
  * @vitest-environment jsdom
  *
  * RowsMenu (planning#1632): one menu of rows for the whole app. A sheet from the bottom on a compact window, the card on
- * its button on a wide one; a pick closes the menu first and runs once it is gone, because iOS refuses to present anything
- * while a sheet is still leaving.
+ * its button on a wide one; picking an action closes the menu first and runs once it is gone, because iOS refuses to
+ * present anything while a sheet is still leaving; picking an answer changes the value at once.
  */
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
@@ -15,10 +15,15 @@ import { mountScreen } from '../../../testing/mount.js'
 import { deferTimingCallbacks, flushTimingCallbacks } from '../../../testing/native-stubs/reanimated.js'
 import { setTestPlatform } from '../../../testing/platform-control.js'
 import { setTestViewport } from '../../../testing/viewport-control.js'
+import { LaunchPreferenceRow } from '../../../screens/settings/LaunchPreferenceRow.js'
 import { DataListRowMenu } from '../DataListRowMenu.js'
 import { RowsMenu, type RowsMenuProps, type RowsMenuRow } from '../RowsMenu.js'
 import { SelectRow } from '../SelectRow.js'
 import { SheetModal } from '../SheetModal.js'
+
+vi.mock('../../../connection/ConnectionProvider.js', async () =>
+  (await import('../../../testing/connection-stub.js')).connectionStubModule(),
+)
 
 /** Grows only with a popover of content, or a menu whose sheet would cover the picture or the timeline it acts on. */
 const ANCHORED: readonly string[] = [
@@ -198,6 +203,20 @@ describe('a pick on the sheet', () => {
     expect(log).toEqual(['closed', 'ran'])
   })
 
+  it('an answer changes the value at once, while the sheet is still leaving, and only once', () => {
+    deferTimingCallbacks(true)
+    const log: string[] = []
+    mount({ log, rows: [row('High', () => log.push('high'), { selected: false }), row('Low', () => log.push('low'), { selected: true })] })
+    const high = screen.getByRole('radio', { name: 'High' })
+    fireEvent.click(high)
+    expect(log).toEqual(['high'])
+    expect(sheet()).not.toBeNull()
+    fireEvent.click(high)
+    finishClosing()
+    expect(log).toEqual(['high', 'closed'])
+    expect(sheet()).toBeNull()
+  })
+
   it('the close button closes and runs nothing', () => {
     const log: string[] = []
     mount({ log, rows: [row('Share', () => log.push('ran'))] })
@@ -264,7 +283,7 @@ describe('SheetModal.onClosed', () => {
   })
 })
 
-describe('one component for every menu of rows', () => {
+describe('who opens it, and who draws its pieces without it', () => {
   beforeEach(() => {
     vi.useRealTimers() // the button is measured on a timer
   })
@@ -272,12 +291,13 @@ describe('one component for every menu of rows', () => {
   it.each([
     ['a row menu', React.createElement(DataListRowMenu, { items: [{ id: 'a', label: 'Edit', onPress: () => undefined }], testID: 'open' }), 'Edit'],
     ['a select row', React.createElement(SelectRow, { label: 'Route', options: [{ value: 'a', label: 'Auto' }, { value: 'b', label: 'Local' }], value: 'a', onChange: () => undefined }), 'Local'],
+    ['the launch preference', React.createElement(LaunchPreferenceRow), 'Last used'],
   ])('%s is a sheet on a phone and a card on a wide window', async (_name, element, option) => {
     for (const [viewport, isCard] of [[PHONE, false], [WIDE, true]] as const) {
       setTestViewport(viewport)
       const view = mountScreen(element)
       fireEvent.click(screen.getAllByRole('button')[0] as HTMLElement)
-      await waitFor(() => expect(screen.getByText(option)).toBeTruthy())
+      await waitFor(() => expect([...document.querySelectorAll('[role="menuitem"],[role="radio"]')].some((r) => r.textContent === option)).toBe(true))
       expect(card() !== null).toBe(isCard)
       view.unmount()
     }
@@ -301,7 +321,21 @@ describe('one component for every menu of rows', () => {
     expect(drawing('AnchoredMenu')).toEqual(ANCHORED)
   })
 
+  it('the event menu that stays a card is the one over the timeline', () => {
+    expect(drawing('EventActionMenu')).toEqual(['src/components/camera/theater/ClusterPill.tsx'])
+  })
+
   it('a menu row is drawn directly only by the menu, by the two sheets of mixed content and by the gallery', () => {
     expect(drawing('MenuRow')).toEqual(MENU_ROWS)
+  })
+})
+
+describe('a row whose description wraps', () => {
+  it('keeps its tick whole', () => {
+    mount({ rows: [row('Newest', undefined, { selected: true, description: 'Latest first', testID: 'newest' })] })
+    const trailing = screen.getByTestId('newest-row').lastElementChild
+    expect(trailing?.querySelector('svg, [data-testid^="stub-"]')).not.toBeNull()
+    expect(getComputedStyle(trailing as Element).flexShrink).toBe('0')
+    expect(trailing?.tagName).toBe('DIV')
   })
 })

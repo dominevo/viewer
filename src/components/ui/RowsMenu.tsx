@@ -1,14 +1,18 @@
 /**
  * RowsMenu — THE menu of rows (planning#1632): every `⋯`, every row menu, every "one of these" list. The caller gives the
  * rows and the button's box; this decides how they open, by the rule the filters follow (`useSelectorPresentation`): a
- * sheet from the bottom on a compact window, the glass card on the button on a wider one. No caller states a
- * presentation. With no button to hang on (`anchor` null: a long press on a poster) it is the sheet at every width.
+ * sheet on a compact window, the glass card on the button on a wider one. The sheet is `SheetModal`'s: it comes up from the
+ * bottom in the phone app, and is a centred dialog in a browser, a phone's included. No caller states a presentation. With
+ * no button to hang on (`anchor` null: a long press on a poster) it is the sheet at every width.
  *
- * A pick closes the menu FIRST and then runs. On a phone "closed" means gone: iOS refuses to present a sheet, a dialog or
- * the share window while another one is on screen or leaving it, and the action would be lost with no error. So the
- * action waits for `SheetModal`'s `onClosed`, and the menu is still `visible` to its caller until then: a caller that
+ * Picking an ACTION closes the menu FIRST and then runs. On a phone "closed" means gone: iOS refuses to present a sheet, a
+ * dialog or the share window while another one is on screen or leaving it, and the action would be lost with no error. So
+ * the action waits for `SheetModal`'s `onClosed`, and the menu is still `visible` to its caller until then: a caller that
  * mounts it only while open does not cut its own action short. The web refuses nothing and needs the press itself (the
  * clipboard, a file picker), so there it runs at once.
+ *
+ * Picking an ANSWER (a row that states `selected`) changes a value and presents nothing: it runs at once, while the sheet
+ * is still leaving.
  *
  * What is NOT this: a popover of content (activity, device facts), a menu over a live picture or a timeline that a sheet
  * would cover (both `AnchoredMenu`), a choice that needs a sentence for each answer (`ActionSheet`).
@@ -36,7 +40,7 @@ export interface RowsMenuItem {
   readonly destructive?: boolean
   /** Drawn dimmed and inert (a job of the same kind is already running). */
   readonly disabled?: boolean
-  /** Stated only by a row that is an ANSWER (one of several, or on / off): the ticked one is true. */
+  /** Stated only by a row that is an ANSWER (one of several, or on / off): the ticked one is true. Its `onPress` only sets a value. */
   readonly selected?: boolean
   /** Drawn at the end of the row in place of the tick (a sort's direction). */
   readonly trailing?: React.ReactNode
@@ -147,8 +151,16 @@ function RowsSheet(props: RowsMenuProps): React.JSX.Element {
   }
   const pick: Pick = (item) => {
     if (finish.current !== null) return
-    if (item.keepOpen === true) item.onPress()
-    else leave(item.onPress)
+    if (item.keepOpen === true) {
+      item.onPress()
+      return
+    }
+    if (item.selected === undefined) {
+      leave(item.onPress)
+      return
+    }
+    leave()
+    item.onPress()
   }
   const close = (): void => leave()
 

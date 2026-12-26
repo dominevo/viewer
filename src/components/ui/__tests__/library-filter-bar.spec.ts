@@ -14,6 +14,7 @@ import React from 'react'
 import { cleanup, fireEvent, waitFor } from '@testing-library/react'
 
 import { mountScreen } from '../../../testing/mount.js'
+import { deliverLayoutTo } from '../../../testing/layout-control.js'
 import { setTestViewport } from '../../../testing/viewport-control.js'
 import i18n from '../../../app/i18n.js'
 import { LibraryFilterBar, type LibraryFilterDef } from '../LibraryFilterBar.js'
@@ -21,7 +22,7 @@ import { useHeaderOverflowMenu, type OverflowMenuItem } from '../HeaderOverflowM
 import { FilterChip } from '../FilterChip.js'
 import { GLASS_ACCENT_ALPHA } from '../GlassActionBar.js'
 import { useTheme } from '../../../theme/theme-provider.js'
-import { accentInk, GLASS_BAR, withAlpha } from '../../../theme/tokens.js'
+import { accentInk, GLASS_BAR, SPACING, withAlpha } from '../../../theme/tokens.js'
 import { ScreenHeader } from '../../ScreenHeader.js'
 import { CheckSquare, Plus, RefreshCw } from '../../../lib/icons.js'
 
@@ -401,5 +402,39 @@ describe('LibraryFilterBar — the chips are the glass of the group beside them 
     mountScreen(React.createElement(FilterChip, { label: 'Kinds', active: true, onPress: vi.fn() }))
     expect(chip('Kinds').querySelector('[data-testid="chip-wash"]')).toBeNull()
     expect(getComputedStyle(chip('Kinds')).height).not.toBe(`${String(GLASS_BAR.height)}px`)
+  })
+})
+
+describe('LibraryFilterBar — the chips that do not fit (planning#1632)', () => {
+  /** The chip scroller, laid out with `content` points of chips in a 300 pt box. */
+  function mountRow(content: number): HTMLElement {
+    mountScreen(React.createElement(LibraryFilterBar, { filters: [cameras(0, vi.fn())], onReset: vi.fn(), summary: 'MARK-14 faces', testID: 'bar' }))
+    const scroller = document.querySelector('[data-testid="bar"]')?.firstElementChild?.firstElementChild?.firstElementChild
+    if (!(scroller instanceof HTMLElement) || scroller.firstElementChild === null) throw new Error('no chip scroller')
+    deliverLayoutTo(scroller, { width: 300, height: 48 })
+    deliverLayoutTo(scroller.firstElementChild, { width: content, height: 48 })
+    return scroller
+  }
+  const fades = (): string[] => ['start', 'end'].filter((side) => document.querySelector(`[data-testid="chips-fade-${side}"]`) !== null)
+
+  it('fade at the edge that hides one, and at that edge only', async () => {
+    const scroller = mountRow(500)
+    expect(fades()).toEqual(['end'])
+    scroller.scrollLeft = 100
+    fireEvent.scroll(scroller)
+    await waitFor(() => expect(fades()).toEqual(['start', 'end']))
+    scroller.scrollLeft = 200
+    fireEvent.scroll(scroller)
+    await waitFor(() => expect(fades()).toEqual(['start']))
+  })
+
+  it('no fade over a row that fits, its end blank included', () => {
+    mountRow(300 + SPACING.md)
+    expect(fades()).toEqual([])
+  })
+
+  it('the count keeps the normal gap under them', () => {
+    mountRow(300)
+    expect(getComputedStyle(document.querySelector('[data-testid="bar"]') as Element).gap).toBe(`${String(SPACING.md)}px`)
   })
 })

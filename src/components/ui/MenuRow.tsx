@@ -69,7 +69,7 @@ export function MenuRow({ icon: Icon, leading, label, description, onPress, dest
               </Text>
             )}
           </View>
-          {trailing}
+          {trailing === undefined ? null : <View style={styles.trailing}>{trailing}</View>}
         </View>
       )}
     </Pressable>
@@ -89,6 +89,8 @@ const styles = StyleSheet.create({
   },
   // Grown, not `flex: 1`: a zero basis would give a menu sized to its entries nothing to measure.
   text: { flexGrow: 1, flexShrink: 1, gap: 1 },
+  // A browser shrinks a bare glyph beside a description that wraps.
+  trailing: { flexShrink: 0 },
   ticked: { fontWeight: TYPOGRAPHY.weight.medium },
   description: { fontSize: TYPOGRAPHY.size.sm, textAlign: 'left' },
   label: { fontSize: TYPOGRAPHY.size.md, fontWeight: TYPOGRAPHY.weight.regular, textAlign: 'left' },

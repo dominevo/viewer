@@ -7,7 +7,8 @@
  *   [📅 date ▾] [Cameras 3 ▾] [Classes ▾] [Reset ✕] [actions…] →|  (eye) (⋯)
  *   200 faces                                                   ← summary
  *
- * The chips scroll; the right end does not. It holds the page's tools (icons
+ * The chips scroll, and fade into the page at an edge that hides more of them;
+ * the right end does not scroll. It holds the page's tools (icons
  * that open their menu — the review pages' eye holds the order) and its `⋯` menu
  * (`HeaderOverflowMenu`). The page's ONE primary action ("+") is NOT in this row (planning#915
  * S5c): the page declares it into the shell's top bar (`useShellHeader`). A plain press needs
@@ -46,11 +47,12 @@
  */
 import type { ViewInstance } from 'react-native'
 import React, { memo, useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Platform, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
+import { LinearGradient } from 'expo-linear-gradient'
 import { useSelector } from '@dominevo/ui-library/headless'
 import { useTranslation } from 'react-i18next'
 import { Calendar, X, type LucideIcon } from '../../lib/icons.js'
-import { SCREEN_GUTTER, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
+import { SCREEN_GUTTER, SPACING, TYPOGRAPHY, withAlpha } from '../../theme/tokens.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import type { HeaderAction } from '../ScreenHeader.js'
 import { GlassActionBar } from './GlassActionBar.js'
@@ -205,6 +207,59 @@ type OpenMenu = { readonly kind: 'filter' | 'action'; readonly id: string }
 /** A Library page may hold a day further back than the camera page's year. */
 const DATE_MONTHS_BACK = 36
 
+/** Blank after the last chip: with only this left to scroll, nothing is hidden. */
+const CHIPS_END_PADDING = SPACING.md
+
+/** The edges of the chip row that hide a chip. */
+interface HiddenChips {
+  readonly start: boolean
+  readonly end: boolean
+}
+
+interface HiddenChipsState {
+  readonly hidden: HiddenChips
+  readonly onLayout: (event: LayoutChangeEvent) => void
+  readonly onContentSizeChange: (width: number) => void
+  readonly onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void
+  readonly scrollEventThrottle: number
+}
+
+/** The scroller's handlers and what it hides; draws again only when an edge changes. */
+function useHiddenChips(): HiddenChipsState {
+  const box = useRef({ offset: 0, viewport: 0, content: 0 })
+  const [hidden, setHidden] = useState<HiddenChips>({ start: false, end: false })
+  const measure = useCallback((part: Partial<typeof box.current>): void => {
+    box.current = { ...box.current, ...part }
+    const { offset, viewport, content } = box.current
+    // Scroll positions are fractional: under a point is nothing.
+    const next = { start: offset > 1, end: content - CHIPS_END_PADDING - offset - viewport > 1 }
+    setHidden((prev) => (prev.start === next.start && prev.end === next.end ? prev : next))
+  }, [])
+  const onLayout = useCallback((event: LayoutChangeEvent): void => measure({ viewport: event.nativeEvent.layout.width }), [measure])
+  const onContentSizeChange = useCallback((width: number): void => measure({ content: width }), [measure])
+  const onScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>): void => measure({ offset: event.nativeEvent.contentOffset.x }),
+    [measure],
+  )
+  return { hidden, onLayout, onContentSizeChange, onScroll, scrollEventThrottle: 16 }
+}
+
+/** The chip row dissolving into the page at one edge, in place of a flat cut. */
+function ChipsFade({ side }: { readonly side: keyof HiddenChips }): React.JSX.Element {
+  const { colors } = useTheme()
+  const clear = withAlpha(colors.background, 0)
+  return (
+    <View testID={`chips-fade-${side}`} pointerEvents="none" style={[styles.fade, side === 'start' ? styles.fadeStart : styles.fadeEnd]}>
+      <LinearGradient
+        colors={side === 'start' ? [colors.background, clear] : [clear, colors.background]}
+        start={{ x: 0, y: 0.5 }}
+        end={{ x: 1, y: 0.5 }}
+        style={StyleSheet.absoluteFill}
+      />
+    </View>
+  )
+}
+
 export const LibraryFilterBar = memo(function LibraryFilterBar({
   date,
   filters,
@@ -222,6 +277,7 @@ export const LibraryFilterBar = memo(function LibraryFilterBar({
   const { t } = useTranslation()
   const { colors } = useTheme()
   const overflow = useHeaderOverflowMenu(more, moreTestID)
+  const { hidden, ...chipsBox } = useHiddenChips()
   const anchors = useRef(new Map<string, React.RefObject<ViewInstance | null>>())
   const [open, setOpen] = useState<OpenMenu | null>(null)
   const [anchor, setAnchor] = useState<AnchorRect | null>(null)
@@ -322,61 +378,66 @@ export const LibraryFilterBar = memo(function LibraryFilterBar({
   return (
     <View style={styles.wrap} testID={testID}>
       <View style={styles.row}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.chipScroll}
-          contentContainerStyle={styles.chips}
-          keyboardShouldPersistTaps="handled"
-        >
-          {date !== undefined ? (
-            <View testID={date.testID}>
-              <FilterChip
-                look="glass"
-                anchorRef={refFor('date:date')}
-                label={libraryDateLabel(date.dayMs, date.nowMs, dateLocale, {
-                  today: t('v2.calendar.today'),
-                  yesterday: t('v2.calendar.yesterday'),
-                  allDates: t('v2.library.allDates'),
-                })}
-                icon={Calendar}
-                menu
-                active={dateNarrows}
-                onPress={() => setDateOpen(true)}
-              />
-            </View>
-          ) : null}
-          {filters.map((f) => (
-            <View key={f.id} testID={f.testID}>
-              <FilterChip
-                look="glass"
-                anchorRef={refFor(`filter:${f.id}`)}
-                label={f.label}
-                icon={f.icon}
-                count={f.count}
-                menu
-                active={isActive(f)}
-                onPress={() => openMenu({ kind: 'filter', id: f.id })}
-              />
-            </View>
-          ))}
-          {narrowed ? (
-            <FilterChip look="glass" label={t('common.reset')} icon={X} active={false} onPress={onReset} />
-          ) : null}
-          {actions.map((a) => (
-            <View key={a.id} testID={a.testID}>
-              <FilterChip
-                look="glass"
-                anchorRef={refFor(`action:${a.id}`)}
-                label={a.label}
-                icon={a.icon}
-                menu={a.onPress === undefined}
-                active={false}
-                onPress={a.onPress ?? (() => openMenu({ kind: 'action', id: a.id }))}
-              />
-            </View>
-          ))}
-        </ScrollView>
+        <View style={styles.chipScroll}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.scroller}
+            {...chipsBox}
+            contentContainerStyle={styles.chips}
+            keyboardShouldPersistTaps="handled"
+          >
+            {date !== undefined ? (
+              <View testID={date.testID}>
+                <FilterChip
+                  look="glass"
+                  anchorRef={refFor('date:date')}
+                  label={libraryDateLabel(date.dayMs, date.nowMs, dateLocale, {
+                    today: t('v2.calendar.today'),
+                    yesterday: t('v2.calendar.yesterday'),
+                    allDates: t('v2.library.allDates'),
+                  })}
+                  icon={Calendar}
+                  menu
+                  active={dateNarrows}
+                  onPress={() => setDateOpen(true)}
+                />
+              </View>
+            ) : null}
+            {filters.map((f) => (
+              <View key={f.id} testID={f.testID}>
+                <FilterChip
+                  look="glass"
+                  anchorRef={refFor(`filter:${f.id}`)}
+                  label={f.label}
+                  icon={f.icon}
+                  count={f.count}
+                  menu
+                  active={isActive(f)}
+                  onPress={() => openMenu({ kind: 'filter', id: f.id })}
+                />
+              </View>
+            ))}
+            {narrowed ? (
+              <FilterChip look="glass" label={t('common.reset')} icon={X} active={false} onPress={onReset} />
+            ) : null}
+            {actions.map((a) => (
+              <View key={a.id} testID={a.testID}>
+                <FilterChip
+                  look="glass"
+                  anchorRef={refFor(`action:${a.id}`)}
+                  label={a.label}
+                  icon={a.icon}
+                  menu={a.onPress === undefined}
+                  active={false}
+                  onPress={a.onPress ?? (() => openMenu({ kind: 'action', id: a.id }))}
+                />
+              </View>
+            ))}
+          </ScrollView>
+          {hidden.start ? <ChipsFade side="start" /> : null}
+          {hidden.end ? <ChipsFade side="end" /> : null}
+        </View>
         {endActions.length > 0 ? <GlassActionBar items={endActions} segment="dense" flush /> : null}
       </View>
 
@@ -444,11 +505,15 @@ export const LibraryFilterBar = memo(function LibraryFilterBar({
 })
 
 const styles = StyleSheet.create({
-  wrap: { gap: SPACING.xs, paddingHorizontal: SCREEN_GUTTER, paddingTop: SPACING.md },
+  wrap: { gap: SPACING.md, paddingHorizontal: SCREEN_GUTTER, paddingTop: SPACING.md },
   row: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
   // The blurred glass draws its edge outside the bar's height: room for it, or the scroller cuts the foot of every chip.
   chipScroll: { flex: 1, marginVertical: -SPACING.sm },
-  chips: { gap: SPACING.sm, alignItems: 'center', paddingRight: SPACING.md, paddingVertical: SPACING.sm },
+  scroller: { flexGrow: 0 },
+  fade: { position: 'absolute', top: 0, bottom: 0, width: SPACING['2xl'] },
+  fadeStart: { left: 0 },
+  fadeEnd: { right: 0 },
+  chips: { gap: SPACING.sm, alignItems: 'center', paddingRight: CHIPS_END_PADDING, paddingVertical: SPACING.sm },
   // One fixed line, so the count appearing never moves the grid.
   summary: { fontSize: TYPOGRAPHY.size.sm, fontWeight: TYPOGRAPHY.weight.regular, minHeight: 16, paddingBottom: SPACING.xs },
 })
