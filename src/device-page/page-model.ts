@@ -13,9 +13,10 @@ import { heroText, type HeroLocale } from '../hero/hero-view.js'
 import { levelText, optionLabel, withUnit } from './adjust-model.js'
 import { statedAppliance, type AppliancePart } from './appliance-part.js'
 import { statedClimate, type ClimatePart } from './climate-part.js'
+import { statedMedia, type MediaPart } from './media-part.js'
 import { commandRule } from './command-safety.js'
 import { partKind, ROW_LABEL_KEYS, type PartKind } from './native-page.js'
-import { LOCK_ID, MODE_ID, TARGET_ID, SAVED_PRESET_PREFIX, SETTING_ID, startsCycle, WHITE_ID } from './page-compose.js'
+import { LOCK_ID, MODE_ID, TARGET_ID, SAVED_PRESET_PREFIX, SEEK_ID, SETTING_ID, startsCycle, WHITE_ID } from './page-compose.js'
 import { statedControl, statedLight, statedLock, statedPowerCycle, statedSince, statedSiren, type Rgb, type SirenAmount } from './page-parts.js'
 import { statedFaults, statedId, statedOfflineSince, statedVolts } from './stated-fields.js'
 
@@ -81,6 +82,12 @@ export interface ClimateView {
   readonly bandSettable: boolean
 }
 
+/** Where the track is; the control has the value just sent, and then the clock waits for the player. */
+export interface SeekView {
+  readonly control: TargetControl
+  readonly playingSince: number | null
+}
+
 /** One failure is shown for the whole group, and the group is held as one. */
 export const SWATCH_ID = 'color.swatch'
 export const AXIS_ID = 'fan.axis'
@@ -111,6 +118,7 @@ export interface PageView {
   readonly axes: readonly HeroOscillationAxis[]
   readonly siren: SirenView | null
   readonly climate: ClimateView | null
+  readonly seek: SeekView | null
   readonly values: readonly ValueRow[]
 }
 
@@ -139,6 +147,7 @@ const KIND_SAYS_FACTS: Readonly<Partial<Record<PartKind, readonly string[]>>> = 
   light: ['level', 'reading'],
   fan: ['speed', 'temperature', 'humidity'],
   control: ['since'],
+  media: ['source', 'volume', 'progress'],
 }
 /** A lamp and a fan are on or off by their switch, whatever else they report: a fan that is off still has a speed. */
 const SWITCHED: ReadonlySet<PartKind | null> = new Set<PartKind | null>(['light', 'fan'])
@@ -193,6 +202,10 @@ function appliancePartOf(model: HeroModel): AppliancePart | undefined {
   return partKind(model) === 'appliance' ? statedAppliance(model) : undefined
 }
 
+function mediaPartOf(model: HeroModel): MediaPart | undefined {
+  return partKind(model) === 'media' ? statedMedia(model) : undefined
+}
+
 function rowLabel(row: HeroRow, locale: HeroLocale): PageLabel {
   return row.label === undefined ? { key: ROW_LABEL_KEYS[row.id] ?? 'v2.devicePage.row.mode' } : { text: heroText(row.label, locale) }
 }
@@ -223,11 +236,13 @@ function sublineOf(model: HeroModel, headline: string, lead: HeroMeasurement | n
   const climate = climatePartOf(model)
   // The dial says its numbers; beside the mode there is only what it does. A valve alone says it in the hub's words.
   if (climate !== undefined && model.ownPower !== null) return climate.doing === null || model.state === 'offline' ? '' : heroText(climate.doing, locale)
+  const media = mediaPartOf(model)
+  const playing = [media?.track ?? null, media?.artist ?? null].filter((part) => part !== null).join(' — ')
   const drawnElsewhere = new Set<string>([...((kind === null ? undefined : KIND_SAYS_FACTS[kind]) ?? []), ...(model.badges.some((b) => b.id === 'battery') ? ['battery'] : []), 'link', 'air-quality', ...(climate?.valve ? ['valve'] : []), ...(model.consumption === null ? [] : ['power', 'energy'])])
   const caption = model.caption === undefined ? [] : [heroText(model.caption, locale)]
   const startsIn = appliancePartOf(model)?.startsIn ?? null
   const facts = model.facts.filter((f) => !drawnElsewhere.has(f.id) && !isNotReported(f.text)).map((f) => heroText(f.text, locale))
-  return [...new Set([...caption, ...(startsIn === null ? [] : [heroText(startsIn, locale)]), ...facts])].filter((text) => text !== '' && text !== headline).join(' · ')
+  return [...new Set([playing, ...caption, ...(startsIn === null ? [] : [heroText(startsIn, locale)]), ...facts])].filter((text) => text !== '' && text !== headline).join(' · ')
 }
 
 /** What sets the parts of a status line apart, as the hub joins them. */
@@ -259,6 +274,7 @@ function valuesOf(model: HeroModel, rows: readonly HeroRow[], lead: HeroMeasurem
     // Beside the headline, or in the programme's own place; a cycle that is paused has no end.
     ...(appliance === undefined ? [] : ['remaining', 'since', ...(appliance.program === null ? [] : ['program']), ...(appliance.phase === 'run' ? [] : ['ends'])]),
     // Its own row below says the valve, also when it has not reported.
+    ...(kind === 'media' ? ['volume.level'] : []),
     ...(climate === undefined ? [] : [...(climate.current === null ? [] : ['temperature']), ...(climate.humidity === null ? [] : ['humidity']), ...(climate.valve === null ? [] : ['valve'])]),
     ...(lead === null ? [] : [lead.quantity]),
     ...(model.consumption?.detail ?? []).map(statedId),
@@ -311,7 +327,7 @@ function headlineSinceOf(model: HeroModel, lead: HeroMeasurement | null): PageVi
     return at === null ? null : { at, kind: 'changed' }
   }
   if (lead === null) {
-    const at = partKind(model) === 'appliance' ? (appliancePartOf(model)?.since ?? null) : statedSince(model)
+    const at = partKind(model) === 'appliance' ? (appliancePartOf(model)?.since ?? null) : partKind(model) === 'media' ? (mediaPartOf(model)?.since ?? null) : statedSince(model)
     return at === null ? null : { at, kind: 'changed' }
   }
   return lead.since === null ? null : { at: lead.since, kind: lead.sinceKind }
@@ -354,6 +370,8 @@ function heldOf(model: HeroModel, adjustments: readonly AdjustBlock[], swatches:
   const kind = partKind(model)
   if (kind === 'lock') return new Set(statedLock(model)?.doorOpen === true ? [LOCK_ID] : [])
   if (kind === 'appliance') return new Set((appliancePartOf(model)?.startBlocked ?? null) === null ? [] : appliancePartOf(model)?.commands.map((c) => c.id).filter(startsCycle))
+  // Shown as on the web card, and taken only while it is on.
+  if (kind === 'media' && mediaPartOf(model)?.phase === 'off') return new Set(model.rows.flatMap((row) => row.controls.map((c) => (c.kind === 'action' ? c.action.id : c.id))))
   if (model.ownPower?.on !== false || (kind !== 'light' && kind !== 'fan' && kind !== 'climate')) return new Set()
   const drawn = adjustments.flatMap((block) => block.controls.map((c) => c.id))
   // A mode chosen while it is off starts it in that mode.
@@ -387,6 +405,26 @@ function applianceValues(model: HeroModel, rows: readonly HeroRow[]): readonly V
   return [
     ...(part.program === null || offered ? [] : [{ key: 'program', label: { key: 'v2.devicePage.appliance.program' }, value: chosen, at: null }]),
     ...(part.progress === null ? [] : [{ key: 'progress', label: { key: 'v2.devicePage.appliance.progress' }, value: `${Math.round(part.progress)}%`, at: null }]),
+  ]
+}
+
+function seekOf(model: HeroModel, rows: readonly HeroRow[]): SeekView | null {
+  const seek = mediaPartOf(model)?.seek ?? null
+  const control = rows.flatMap((row) => row.controls).find((c): c is TargetControl => c.kind === 'slider' && c.id === SEEK_ID)
+  return seek === null || control === undefined ? null : { control, playingSince: control.value === seek.position ? seek.playingSince : null }
+}
+
+/** The channel, whose row has only its two keys, and what is only shown because it cannot be set. */
+function mediaValues(model: HeroModel, rows: readonly HeroRow[], locale: HeroLocale): readonly ValueRow[] {
+  const part = mediaPartOf(model)
+  if (part === undefined) return []
+  const channel = model.rows.find((row) => row.id === 'channel')?.status ?? null
+  const offered = (id: string): boolean => rows.some((row) => row.controls.some((c) => c.kind !== 'action' && c.id === id))
+  const level = part.volume?.level ?? null
+  return [
+    ...(channel === null ? [] : [{ key: 'channel', label: { key: 'v2.devicePage.row.channel' }, value: reported(channel, locale), at: null }]),
+    ...(part.source?.current == null || offered('source.pick') ? [] : [{ key: 'source', label: { key: 'v2.devicePage.media.source' }, value: part.source.current, at: null }]),
+    ...(level === null || offered('volume.level') ? [] : [{ key: 'volume', label: { key: 'v2.devicePage.media.volume' }, value: `${Math.round(level)}%`, at: null }]),
   ]
 }
 
@@ -438,13 +476,13 @@ export function pageView(model: HeroModel, locale: HeroLocale, word: PageWords =
   const rows = offeredRows(model)
   const lead = headlineMeasurement(model)
   const kind = partKind(model)
-  const stated = model.state === 'offline' ? undefined : kind === 'siren' ? statedSiren(model) : appliancePartOf(model)
+  const stated = model.state === 'offline' ? undefined : kind === 'siren' ? statedSiren(model) : (appliancePartOf(model) ?? mediaPartOf(model))
   const on = leadingSwitch(model)
   const headline = stated !== undefined ? heroText(stated.title, locale) : settingText(model, locale) ?? switchText(on, word) ?? (lead === null ? null : measured(lead, locale)) ?? (lead === null || model.state === 'offline' ? heroText(model.title, locale) : '—')
   const subline = sublineOf(model, headline, lead, locale)
   // A siren sounds by its own button, which asks; its switch would not.
   const power = kind === 'siren' ? null : powerOf(model, rows)
-  const adjustments = adjustmentsOf(rows, power, locale, kind === 'climate' ? TARGET_ID : null)
+  const adjustments = adjustmentsOf(rows, power, locale, kind === 'climate' ? TARGET_ID : kind === 'media' ? SEEK_ID : null)
   const swatches = swatchesOf(model)
   const axes = axesOf(model)
   // A climate device that waits has its colour and is not lit: only the hub can say it (D1275).
@@ -476,7 +514,8 @@ export function pageView(model: HeroModel, locale: HeroLocale, word: PageWords =
     axes,
     siren: sirenOf(model),
     climate: climateOf(model, rows),
-    values: [...doorValue(model, word), ...valveValue(model), ...applianceValues(model, rows), ...valuesOf(model, rows, lead, [headline, subline], locale)],
+    seek: model.state === 'offline' ? null : seekOf(model, rows),
+    values: [...doorValue(model, word), ...valveValue(model), ...applianceValues(model, rows), ...mediaValues(model, rows, locale), ...valuesOf(model, rows, lead, [headline, subline], locale)],
   }
 }
 

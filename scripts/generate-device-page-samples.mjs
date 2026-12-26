@@ -141,7 +141,24 @@ const washer = (deviceId, type, running, on, more = {}) =>
     ...more,
   })
 
+const MEDIA_FEATURES = ['power', 'previous', 'next', 'volume', 'volume-step', 'mute', 'seek', 'select-source', 'shuffle', 'repeat'].map((name) => `media-player-${name}`)
+const PLAYS = {
+  state: 'playing', stateSource: 'reported', assumedFields: [], volumeLevel: 35, isMuted: false, muteReadback: true, source: 'Radio', availableSources: ['Radio', 'Bluetooth', 'Line in'], sources: [], keys: [],
+  currentMedia: { type: 'music', title: 'Night train', artist: 'The Sample Band' }, position: 62_000, duration: 214_000, shuffle: false, repeat: 'off', positionUpdatedAt: now, contentId: null, idleReason: null, lastChangedAt: ago,
+}
+const STILL = { currentMedia: null, position: null, duration: null, positionUpdatedAt: null, shuffle: null, repeat: null }
+const media = (deviceId, status, more = {}) =>
+  sample(deviceId, 'media-player', 'Sample speaker', { caps: ['media-player'], features: MEDIA_FEATURES, slices: status === null ? {} : { 'media-player': { ...PLAYS, ...status } }, ...more })
+
 const samples = {
+  media: media(9220, {}),
+  mediaPaused: media(9221, { state: 'paused' }),
+  mediaOff: media(9222, { state: 'off', ...STILL }),
+  mediaUnknown: media(9223, { state: 'off', ...STILL, volumeLevel: null, isMuted: null, source: '', availableSources: [], lastChangedAt: 0 }),
+  mediaKeys: media(9224, { state: 'on', ...STILL, volumeLevel: null, isMuted: null, muteReadback: false, source: 'Antenna', availableSources: [], currentMedia: { type: 'channel', title: 'News 7' } }, { features: ['power', 'volume-step', 'mute', 'channel-step'].map((name) => `media-player-${name}`) }),
+  mediaPlain: media(9225, { ...STILL, volumeLevel: null, source: '', availableSources: [] }, { features: [] }),
+  mediaOffline: media(9226, {}, { online: false }),
+  mediaGated: media(9227, {}, READ_ONLY),
   dish: dish(9200, {}),
   dishRuns: dish(9201, RUNS),
   dishPaused: dish(9202, { ...RUNS, state: 'paused', operationState: 'Pause' }),

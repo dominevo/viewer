@@ -38,6 +38,7 @@ import { PageCard, ValueLine } from './PageCard.js'
 import { HEADLINE_GLYPH, PageHeadline } from './PageHeadline.js'
 import { linkedAction, pageView, type PageLabel } from './page-model.js'
 import { CycleProgress } from './CycleProgress.js'
+import { SeekBlock } from './SeekBlock.js'
 import { PageScroll } from './PageScroll.js'
 import { usePageCommands, type PageCommands } from './use-page-commands.js'
 
@@ -115,6 +116,7 @@ export function DevicePage({ deviceId, deviceName, model, active, onOpen, onOwnC
         problem={view.problem}
       />
       {view.progress === null ? null : <CycleProgress percent={view.progress} tone={view.tone} />}
+      {view.seek === null ? null : <SeekBlock {...shared} seek={view.seek} />}
       {view.climate === null ? null : <ClimateDial {...shared} held={held} view={view.climate} icon={view.icon} />}
       <PowerButtons {...shared} power={view.power} timerDeviceId={view.timer ? deviceId : null} />
       {view.actions.map((row) => (

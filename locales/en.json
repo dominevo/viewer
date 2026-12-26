@@ -6190,7 +6190,10 @@
         "color": "Colour",
         "control": "Value",
         "lock": "Lock",
-        "siren": "Siren"
+        "siren": "Siren",
+        "playback": "Playback",
+        "channel": "Channel",
+        "doNotDisturb": "Do not disturb"
       },
       "measure": {
         "temperature": "Temperature",
@@ -6364,6 +6367,15 @@
         "plays": "Plays",
         "default": "Default",
         "seconds": "{{count}} s"
+      },
+      "media": {
+        "position": "Position in the track",
+        "positionOf": "{{at}} of {{of}}",
+        "volume": "Volume",
+        "mute": "Mute",
+        "source": "Source",
+        "repeatAll": "All",
+        "repeatOne": "One"
       }
     }
   },

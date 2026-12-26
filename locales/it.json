@@ -6190,7 +6190,10 @@
         "color": "Colore",
         "control": "Valore",
         "lock": "Serratura",
-        "siren": "Sirena"
+        "siren": "Sirena",
+        "playback": "Riproduzione",
+        "channel": "Canale",
+        "doNotDisturb": "Non disturbare"
       },
       "measure": {
         "temperature": "Temperatura",
@@ -6364,6 +6367,15 @@
         "plays": "Ripetizioni",
         "default": "Predefinita",
         "seconds": "{{count}} s"
+      },
+      "media": {
+        "position": "Punto del brano",
+        "positionOf": "{{at}} di {{of}}",
+        "volume": "Volume",
+        "mute": "Muto",
+        "source": "Sorgente",
+        "repeatAll": "Tutto",
+        "repeatOne": "Uno"
       }
     }
   },

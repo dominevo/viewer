@@ -2,11 +2,12 @@
  * page-compose — the hub's page parts put into the rows of the model (planning#1422), so that the page's one sender, its
  * held values and its failures serve them like any other control. It runs once, before the page reads the model.
  */
-import type { HeroCall, HeroControl, HeroModel, HeroRow, HeroText } from '@dominevo/types'
+import type { HeroAction, HeroCall, HeroControl, HeroModel, HeroRow, HeroText } from '@dominevo/types'
 
 import { inCycle, statedAppliance, type ApplianceProgram } from './appliance-part.js'
 import { statedClimate } from './climate-part.js'
-import { APPLIANCE_ROWS, partKind } from './native-page.js'
+import { statedMedia, type MediaPart } from './media-part.js'
+import { APPLIANCE_ROWS, MEDIA_ROWS, partKind } from './native-page.js'
 import { statedControl, statedLight, statedLock, statedSavedPresets, type Reading } from './page-parts.js'
 import { DEFAULT_UNITS, type UnitPreference } from '../account/use-unit-preference.js'
 
@@ -162,6 +163,47 @@ function applianceModel(model: HeroModel, text: (key: string) => HeroText): Hero
   return { ...model, ownPower, rows: [...added, ...rows] }
 }
 
+export const SEEK_ID = 'track.position'
+const SECOND_MS = 1000
+/** The two that change the track have a line of their own, under play and stop. */
+const SKIPS: ReadonlySet<string> = new Set(['playback.previous', 'playback.next'])
+
+function mediaControls({ seek, volume, source }: MediaPart, text: (key: string) => HeroText): Readonly<Record<'now-playing' | 'volume' | 'source', readonly HeroControl[]>> {
+  const mute = volume?.mute ?? null
+  const press = (action: HeroAction | null): readonly HeroControl[] => (action === null ? [] : [{ kind: 'action', action }])
+  return {
+    'now-playing': seek === null ? [] : [{ kind: 'slider', id: SEEK_ID, label: text('v2.devicePage.media.position'), value: seek.position, min: 0, max: seek.duration, step: SECOND_MS, unit: '', call: seek.call, valueArg: seek.valueArg }],
+    volume: [
+      ...(volume === null || volume.set === null ? [] : [{ kind: 'slider' as const, id: 'volume.level', label: text('v2.devicePage.media.volume'), value: volume.level, unit: '%', ...volume.set }]),
+      ...press(volume?.down ?? null),
+      ...press(volume?.up ?? null),
+      // A player that never says whether it is muted gets a key, not a switch that would claim it.
+      ...(mute === null ? [] : mute.reads ? [{ kind: 'toggle' as const, id: 'volume.mute', label: text('v2.devicePage.media.mute'), on: mute.on, turnOn: mute.turnOn, turnOff: mute.turnOff }] : press(mute.turnOn)),
+    ],
+    source: source === null || source.call === null ? [] : [{ kind: 'picker', id: 'source.pick', label: text('v2.devicePage.media.source'), current: source.current, options: [...source.options], call: source.call, valueArg: source.valueArg }],
+  }
+}
+
+function mediaModel(model: HeroModel, text: (key: string) => HeroText): HeroModel {
+  const part = statedMedia(model)
+  if (part === undefined) return model
+  const { phase, transport, track, source } = part
+  const gated = model.gated.includes('page.media')
+  const keys = (offered: (id: string) => boolean): readonly HeroControl[] => transport.filter((action) => offered(action.id)).map((action) => ({ kind: 'action', action }))
+  const repeats = { off: text('v2.devicePage.off'), all: text('v2.devicePage.media.repeatAll'), one: text('v2.devicePage.media.repeatOne') }
+  // Shuffle and repeat stay in the hub's own row; its buttons are the part's.
+  const kept = model.rows.filter((row) => !MEDIA_ROWS.has(row.id)).map((row) => (row.id === 'playback' ? { ...row, controls: row.controls.filter((c) => c.kind !== 'action').map((c) => (c.kind === 'picker' && c.id === 'playback.repeat' ? { ...c, optionLabels: repeats } : c)) } : row))
+  const row = (id: HeroRow['id'], icon: HeroRow['icon'], controls: readonly HeroControl[]): readonly HeroRow[] => (controls.length === 0 ? [] : [{ id, icon, status: null, controls: [...controls] }])
+  const own = mediaControls(part, text)
+  const added = gated ? [] : [...row('now-playing', 'music', [...own['now-playing'], ...keys((id) => !SKIPS.has(id))]), ...row('playback', 'play', keys((id) => SKIPS.has(id))), ...row('volume', 'volume-2', own.volume), ...row('source', 'radio', own.source)]
+  // The tiles of the track and the source, which the hub sends without a name.
+  const said = new Set([track, source?.current ?? null])
+  const left = model.sideTiles.left.filter((tile) => !said.has(tile.value.en))
+  // Until its first reading a player is not known to be off.
+  const ownPower = model.ownPower !== null && phase === 'unknown' ? { ...model.ownPower, on: null } : model.ownPower
+  return { ...model, ownPower, rows: [...added, ...kept], sideTiles: { ...model.sideTiles, left } }
+}
+
 export function withPageParts(model: HeroModel, word: Word, units: UnitPreference = DEFAULT_UNITS): HeroModel {
   const text = (key: string): HeroText => ({ en: word(key), it: word(key) })
   switch (partKind(model)) {
@@ -177,6 +219,8 @@ export function withPageParts(model: HeroModel, word: Word, units: UnitPreferenc
       return climateModel(model, text)
     case 'appliance':
       return applianceModel(model, text)
+    case 'media':
+      return mediaModel(model, text)
     default:
       return model
   }

@@ -1,6 +1,3096 @@
 {
  "now": 1800000000000,
  "samples": {
+  "media": {
+   "deviceId": 9220,
+   "type": "media-player",
+   "role": null,
+   "name": "Sample speaker",
+   "state": "running",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "media",
+    "state": "playing"
+   },
+   "look": {
+    "icon": "tv",
+    "tone": "primary",
+    "background": "glow",
+    "animation": "none"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "glow",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "tv",
+    "mode": "playing",
+    "level": 0.35
+   },
+   "facts": [
+    {
+     "id": "source",
+     "icon": "radio",
+     "text": {
+      "en": "Radio",
+      "it": "Radio"
+     },
+     "tone": "muted"
+    },
+    {
+     "id": "volume",
+     "icon": "volume-2",
+     "text": {
+      "en": "35%",
+      "it": "35%"
+     },
+     "tone": "muted"
+    },
+    {
+     "id": "progress",
+     "icon": "activity",
+     "text": {
+      "en": "1:02 / 3:34",
+      "it": "1:02 / 3:34"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "label": {
+       "en": "Track",
+       "it": "Brano"
+      },
+      "value": {
+       "en": "Night train",
+       "it": "Night train"
+      }
+     },
+     {
+      "label": {
+       "en": "Source",
+       "it": "Sorgente"
+      },
+      "value": {
+       "en": "Radio",
+       "it": "Radio"
+      }
+     }
+    ],
+    "right": [
+     {
+      "id": "volume.level",
+      "label": {
+       "en": "Volume",
+       "it": "Volume"
+      },
+      "value": {
+       "en": "35%",
+       "it": "35%"
+      }
+     }
+    ]
+   },
+   "title": {
+    "en": "Running",
+    "it": "In funzione"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "media-player",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "media-player",
+      "method": "turnOn",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "media-player",
+      "method": "turnOff",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "now-playing",
+     "icon": "music",
+     "status": {
+      "en": "Night train — The Sample Band",
+      "it": "Night train — The Sample Band"
+     },
+     "controls": []
+    },
+    {
+     "id": "playback",
+     "placement": "scene",
+     "icon": "play",
+     "status": null,
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "playback.previous",
+        "label": {
+         "en": "Previous",
+         "it": "Precedente"
+        },
+        "icon": "skip-back",
+        "call": {
+         "cap": "media-player",
+         "method": "previous",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "playback.pause",
+        "label": {
+         "en": "Pause",
+         "it": "Pausa"
+        },
+        "icon": "pause",
+        "call": {
+         "cap": "media-player",
+         "method": "pause",
+         "args": {}
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "playback.next",
+        "label": {
+         "en": "Next",
+         "it": "Successivo"
+        },
+        "icon": "skip-forward",
+        "call": {
+         "cap": "media-player",
+         "method": "next",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "toggle",
+       "id": "playback.shuffle",
+       "label": {
+        "en": "Shuffle",
+        "it": "Casuale"
+       },
+       "on": false,
+       "turnOn": {
+        "id": "playback.shuffle.on",
+        "label": {
+         "en": "Shuffle on",
+         "it": "Casuale attivo"
+        },
+        "icon": "shuffle",
+        "call": {
+         "cap": "media-player",
+         "method": "setShuffle",
+         "args": {
+          "shuffle": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "playback.shuffle.off",
+        "label": {
+         "en": "Shuffle off",
+         "it": "Casuale disattivo"
+        },
+        "icon": "shuffle",
+        "call": {
+         "cap": "media-player",
+         "method": "setShuffle",
+         "args": {
+          "shuffle": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "picker",
+       "id": "playback.repeat",
+       "label": {
+        "en": "Repeat",
+        "it": "Ripeti"
+       },
+       "current": "off",
+       "options": [
+        "off",
+        "all",
+        "one"
+       ],
+       "call": {
+        "cap": "media-player",
+        "method": "setRepeat",
+        "args": {}
+       },
+       "valueArg": "repeat"
+      }
+     ]
+    },
+    {
+     "id": "volume",
+     "icon": "volume-2",
+     "status": null,
+     "controls": [
+      {
+       "kind": "slider",
+       "id": "volume.level",
+       "label": {
+        "en": "Volume",
+        "it": "Volume"
+       },
+       "value": 35,
+       "min": 0,
+       "max": 100,
+       "step": 1,
+       "unit": "%",
+       "call": {
+        "cap": "media-player",
+        "method": "setVolume",
+        "args": {}
+       },
+       "valueArg": "volumeLevel"
+      },
+      {
+       "kind": "toggle",
+       "id": "volume.mute",
+       "label": {
+        "en": "Mute",
+        "it": "Muto"
+       },
+       "on": false,
+       "turnOn": {
+        "id": "volume.mute",
+        "label": {
+         "en": "Mute",
+         "it": "Muto"
+        },
+        "icon": "volume-x",
+        "call": {
+         "cap": "media-player",
+         "method": "setMute",
+         "args": {
+          "muted": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "volume.unmute",
+        "label": {
+         "en": "Unmute",
+         "it": "Riattiva"
+        },
+        "icon": "volume-2",
+        "call": {
+         "cap": "media-player",
+         "method": "setMute",
+         "args": {
+          "muted": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    },
+    {
+     "id": "source",
+     "icon": "radio",
+     "status": {
+      "en": "Radio",
+      "it": "Radio"
+     },
+     "controls": [
+      {
+       "kind": "picker",
+       "id": "source.pick",
+       "label": {
+        "en": "Source",
+        "it": "Sorgente"
+       },
+       "current": "Radio",
+       "options": [
+        "Radio",
+        "Bluetooth",
+        "Line in"
+       ],
+       "call": {
+        "cap": "media-player",
+        "method": "selectSource",
+        "args": {}
+       },
+       "valueArg": "source"
+      }
+     ]
+    }
+   ],
+   "page": {
+    "media": {
+     "phase": "on",
+     "title": {
+      "en": "Playing",
+      "it": "In riproduzione"
+     },
+     "since": null,
+     "track": "Night train",
+     "artist": "The Sample Band",
+     "seek": {
+      "position": 62000,
+      "duration": 214000,
+      "playingSince": 1800000000000,
+      "call": {
+       "cap": "media-player",
+       "method": "seek",
+       "args": {}
+      },
+      "valueArg": "position"
+     },
+     "transport": [
+      {
+       "id": "playback.previous",
+       "label": {
+        "en": "Previous",
+        "it": "Precedente"
+       },
+       "icon": "skip-back",
+       "call": {
+        "cap": "media-player",
+        "method": "previous",
+        "args": {}
+       },
+       "emphasis": "normal",
+       "confirm": null
+      },
+      {
+       "id": "playback.pause",
+       "label": {
+        "en": "Pause",
+        "it": "Pausa"
+       },
+       "icon": "pause",
+       "call": {
+        "cap": "media-player",
+        "method": "pause",
+        "args": {}
+       },
+       "emphasis": "primary",
+       "confirm": null
+      },
+      {
+       "id": "playback.next",
+       "label": {
+        "en": "Next",
+        "it": "Successivo"
+       },
+       "icon": "skip-forward",
+       "call": {
+        "cap": "media-player",
+        "method": "next",
+        "args": {}
+       },
+       "emphasis": "normal",
+       "confirm": null
+      }
+     ],
+     "volume": {
+      "level": 35,
+      "set": {
+       "min": 0,
+       "max": 100,
+       "step": 1,
+       "call": {
+        "cap": "media-player",
+        "method": "setVolume",
+        "args": {}
+       },
+       "valueArg": "volumeLevel"
+      },
+      "down": null,
+      "up": null,
+      "mute": {
+       "reads": true,
+       "on": false,
+       "turnOn": {
+        "id": "volume.mute",
+        "label": {
+         "en": "Mute",
+         "it": "Muto"
+        },
+        "icon": "volume-x",
+        "call": {
+         "cap": "media-player",
+         "method": "setMute",
+         "args": {
+          "muted": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "volume.unmute",
+        "label": {
+         "en": "Unmute",
+         "it": "Riattiva"
+        },
+        "icon": "volume-2",
+        "call": {
+         "cap": "media-player",
+         "method": "setMute",
+         "args": {
+          "muted": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     },
+     "source": {
+      "current": "Radio",
+      "options": [
+       "Radio",
+       "Bluetooth",
+       "Line in"
+      ],
+      "call": {
+       "cap": "media-player",
+       "method": "selectSource",
+       "args": {}
+      },
+      "valueArg": "source"
+     }
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "media-player"
+    },
+    {
+     "partId": "own-power",
+     "cap": "media-player"
+    },
+    {
+     "partId": "facts",
+     "cap": "media-player"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "media-player"
+    },
+    {
+     "partId": "scene",
+     "cap": "media-player"
+    },
+    {
+     "partId": "now-playing",
+     "cap": "media-player"
+    },
+    {
+     "partId": "playback",
+     "cap": "media-player"
+    },
+    {
+     "partId": "volume",
+     "cap": "media-player"
+    },
+    {
+     "partId": "source",
+     "cap": "media-player"
+    }
+   ]
+  },
+  "mediaPaused": {
+   "deviceId": 9221,
+   "type": "media-player",
+   "role": null,
+   "name": "Sample speaker",
+   "state": "idle",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "media",
+    "state": "paused"
+   },
+   "look": {
+    "icon": "tv",
+    "tone": "muted",
+    "background": "glow",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "glow",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "tv",
+    "mode": "paused",
+    "level": 0.35
+   },
+   "facts": [
+    {
+     "id": "source",
+     "icon": "radio",
+     "text": {
+      "en": "Radio",
+      "it": "Radio"
+     },
+     "tone": "muted"
+    },
+    {
+     "id": "volume",
+     "icon": "volume-2",
+     "text": {
+      "en": "35%",
+      "it": "35%"
+     },
+     "tone": "muted"
+    },
+    {
+     "id": "progress",
+     "icon": "activity",
+     "text": {
+      "en": "1:02 / 3:34",
+      "it": "1:02 / 3:34"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "label": {
+       "en": "Track",
+       "it": "Brano"
+      },
+      "value": {
+       "en": "Night train",
+       "it": "Night train"
+      }
+     },
+     {
+      "label": {
+       "en": "Source",
+       "it": "Sorgente"
+      },
+      "value": {
+       "en": "Radio",
+       "it": "Radio"
+      }
+     }
+    ],
+    "right": [
+     {
+      "id": "volume.level",
+      "label": {
+       "en": "Volume",
+       "it": "Volume"
+      },
+      "value": {
+       "en": "35%",
+       "it": "35%"
+      }
+     }
+    ]
+   },
+   "title": {
+    "en": "Idle",
+    "it": "Inattivo"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "media-player",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "media-player",
+      "method": "turnOn",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "media-player",
+      "method": "turnOff",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "now-playing",
+     "icon": "music",
+     "status": {
+      "en": "Night train — The Sample Band",
+      "it": "Night train — The Sample Band"
+     },
+     "controls": []
+    },
+    {
+     "id": "playback",
+     "placement": "scene",
+     "icon": "play",
+     "status": null,
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "playback.previous",
+        "label": {
+         "en": "Previous",
+         "it": "Precedente"
+        },
+        "icon": "skip-back",
+        "call": {
+         "cap": "media-player",
+         "method": "previous",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "playback.play",
+        "label": {
+         "en": "Play",
+         "it": "Riproduci"
+        },
+        "icon": "play",
+        "call": {
+         "cap": "media-player",
+         "method": "play",
+         "args": {}
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "playback.next",
+        "label": {
+         "en": "Next",
+         "it": "Successivo"
+        },
+        "icon": "skip-forward",
+        "call": {
+         "cap": "media-player",
+         "method": "next",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "toggle",
+       "id": "playback.shuffle",
+       "label": {
+        "en": "Shuffle",
+        "it": "Casuale"
+       },
+       "on": false,
+       "turnOn": {
+        "id": "playback.shuffle.on",
+        "label": {
+         "en": "Shuffle on",
+         "it": "Casuale attivo"
+        },
+        "icon": "shuffle",
+        "call": {
+         "cap": "media-player",
+         "method": "setShuffle",
+         "args": {
+          "shuffle": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "playback.shuffle.off",
+        "label": {
+         "en": "Shuffle off",
+         "it": "Casuale disattivo"
+        },
+        "icon": "shuffle",
+        "call": {
+         "cap": "media-player",
+         "method": "setShuffle",
+         "args": {
+          "shuffle": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "picker",
+       "id": "playback.repeat",
+       "label": {
+        "en": "Repeat",
+        "it": "Ripeti"
+       },
+       "current": "off",
+       "options": [
+        "off",
+        "all",
+        "one"
+       ],
+       "call": {
+        "cap": "media-player",
+        "method": "setRepeat",
+        "args": {}
+       },
+       "valueArg": "repeat"
+      }
+     ]
+    },
+    {
+     "id": "volume",
+     "icon": "volume-2",
+     "status": null,
+     "controls": [
+      {
+       "kind": "slider",
+       "id": "volume.level",
+       "label": {
+        "en": "Volume",
+        "it": "Volume"
+       },
+       "value": 35,
+       "min": 0,
+       "max": 100,
+       "step": 1,
+       "unit": "%",
+       "call": {
+        "cap": "media-player",
+        "method": "setVolume",
+        "args": {}
+       },
+       "valueArg": "volumeLevel"
+      },
+      {
+       "kind": "toggle",
+       "id": "volume.mute",
+       "label": {
+        "en": "Mute",
+        "it": "Muto"
+       },
+       "on": false,
+       "turnOn": {
+        "id": "volume.mute",
+        "label": {
+         "en": "Mute",
+         "it": "Muto"
+        },
+        "icon": "volume-x",
+        "call": {
+         "cap": "media-player",
+         "method": "setMute",
+         "args": {
+          "muted": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "volume.unmute",
+        "label": {
+         "en": "Unmute",
+         "it": "Riattiva"
+        },
+        "icon": "volume-2",
+        "call": {
+         "cap": "media-player",
+         "method": "setMute",
+         "args": {
+          "muted": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    },
+    {
+     "id": "source",
+     "icon": "radio",
+     "status": {
+      "en": "Radio",
+      "it": "Radio"
+     },
+     "controls": [
+      {
+       "kind": "picker",
+       "id": "source.pick",
+       "label": {
+        "en": "Source",
+        "it": "Sorgente"
+       },
+       "current": "Radio",
+       "options": [
+        "Radio",
+        "Bluetooth",
+        "Line in"
+       ],
+       "call": {
+        "cap": "media-player",
+        "method": "selectSource",
+        "args": {}
+       },
+       "valueArg": "source"
+      }
+     ]
+    }
+   ],
+   "page": {
+    "media": {
+     "phase": "on",
+     "title": {
+      "en": "Paused",
+      "it": "In pausa"
+     },
+     "since": null,
+     "track": "Night train",
+     "artist": "The Sample Band",
+     "seek": {
+      "position": 62000,
+      "duration": 214000,
+      "playingSince": null,
+      "call": {
+       "cap": "media-player",
+       "method": "seek",
+       "args": {}
+      },
+      "valueArg": "position"
+     },
+     "transport": [
+      {
+       "id": "playback.previous",
+       "label": {
+        "en": "Previous",
+        "it": "Precedente"
+       },
+       "icon": "skip-back",
+       "call": {
+        "cap": "media-player",
+        "method": "previous",
+        "args": {}
+       },
+       "emphasis": "normal",
+       "confirm": null
+      },
+      {
+       "id": "playback.play",
+       "label": {
+        "en": "Play",
+        "it": "Riproduci"
+       },
+       "icon": "play",
+       "call": {
+        "cap": "media-player",
+        "method": "play",
+        "args": {}
+       },
+       "emphasis": "primary",
+       "confirm": null
+      },
+      {
+       "id": "playback.next",
+       "label": {
+        "en": "Next",
+        "it": "Successivo"
+       },
+       "icon": "skip-forward",
+       "call": {
+        "cap": "media-player",
+        "method": "next",
+        "args": {}
+       },
+       "emphasis": "normal",
+       "confirm": null
+      }
+     ],
+     "volume": {
+      "level": 35,
+      "set": {
+       "min": 0,
+       "max": 100,
+       "step": 1,
+       "call": {
+        "cap": "media-player",
+        "method": "setVolume",
+        "args": {}
+       },
+       "valueArg": "volumeLevel"
+      },
+      "down": null,
+      "up": null,
+      "mute": {
+       "reads": true,
+       "on": false,
+       "turnOn": {
+        "id": "volume.mute",
+        "label": {
+         "en": "Mute",
+         "it": "Muto"
+        },
+        "icon": "volume-x",
+        "call": {
+         "cap": "media-player",
+         "method": "setMute",
+         "args": {
+          "muted": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "volume.unmute",
+        "label": {
+         "en": "Unmute",
+         "it": "Riattiva"
+        },
+        "icon": "volume-2",
+        "call": {
+         "cap": "media-player",
+         "method": "setMute",
+         "args": {
+          "muted": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     },
+     "source": {
+      "current": "Radio",
+      "options": [
+       "Radio",
+       "Bluetooth",
+       "Line in"
+      ],
+      "call": {
+       "cap": "media-player",
+       "method": "selectSource",
+       "args": {}
+      },
+      "valueArg": "source"
+     }
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "media-player"
+    },
+    {
+     "partId": "own-power",
+     "cap": "media-player"
+    },
+    {
+     "partId": "facts",
+     "cap": "media-player"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "media-player"
+    },
+    {
+     "partId": "scene",
+     "cap": "media-player"
+    },
+    {
+     "partId": "now-playing",
+     "cap": "media-player"
+    },
+    {
+     "partId": "playback",
+     "cap": "media-player"
+    },
+    {
+     "partId": "volume",
+     "cap": "media-player"
+    },
+    {
+     "partId": "source",
+     "cap": "media-player"
+    }
+   ]
+  },
+  "mediaOff": {
+   "deviceId": 9222,
+   "type": "media-player",
+   "role": null,
+   "name": "Sample speaker",
+   "state": "off",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "media",
+    "state": "off"
+   },
+   "look": {
+    "icon": "tv",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "tv",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "Off",
+    "it": "Spento"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "media-player",
+    "on": false,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "media-player",
+      "method": "turnOn",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "media-player",
+      "method": "turnOff",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "page": {
+    "media": {
+     "phase": "off",
+     "title": {
+      "en": "Off",
+      "it": "Spento"
+     },
+     "since": 1799997600000,
+     "track": null,
+     "artist": null,
+     "seek": null,
+     "transport": [],
+     "volume": null,
+     "source": null
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "media-player"
+    },
+    {
+     "partId": "own-power",
+     "cap": "media-player"
+    },
+    {
+     "partId": "scene",
+     "cap": "media-player"
+    }
+   ]
+  },
+  "mediaUnknown": {
+   "deviceId": 9223,
+   "type": "media-player",
+   "role": null,
+   "name": "Sample speaker",
+   "state": "off",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "media",
+    "state": "off"
+   },
+   "look": {
+    "icon": "tv",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "tv",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "Off",
+    "it": "Spento"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "media-player",
+    "on": false,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "media-player",
+      "method": "turnOn",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "media-player",
+      "method": "turnOff",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "page": {
+    "media": {
+     "phase": "unknown",
+     "title": {
+      "en": "—",
+      "it": "—"
+     },
+     "since": null,
+     "track": null,
+     "artist": null,
+     "seek": null,
+     "transport": [
+      {
+       "id": "playback.previous",
+       "label": {
+        "en": "Previous",
+        "it": "Precedente"
+       },
+       "icon": "skip-back",
+       "call": {
+        "cap": "media-player",
+        "method": "previous",
+        "args": {}
+       },
+       "emphasis": "normal",
+       "confirm": null
+      },
+      {
+       "id": "playback.play",
+       "label": {
+        "en": "Play",
+        "it": "Riproduci"
+       },
+       "icon": "play",
+       "call": {
+        "cap": "media-player",
+        "method": "play",
+        "args": {}
+       },
+       "emphasis": "normal",
+       "confirm": null
+      },
+      {
+       "id": "playback.pause",
+       "label": {
+        "en": "Pause",
+        "it": "Pausa"
+       },
+       "icon": "pause",
+       "call": {
+        "cap": "media-player",
+        "method": "pause",
+        "args": {}
+       },
+       "emphasis": "normal",
+       "confirm": null
+      },
+      {
+       "id": "playback.next",
+       "label": {
+        "en": "Next",
+        "it": "Successivo"
+       },
+       "icon": "skip-forward",
+       "call": {
+        "cap": "media-player",
+        "method": "next",
+        "args": {}
+       },
+       "emphasis": "normal",
+       "confirm": null
+      }
+     ],
+     "volume": {
+      "level": null,
+      "set": null,
+      "down": {
+       "id": "volume.down",
+       "label": {
+        "en": "Volume down",
+        "it": "Volume giù"
+       },
+       "icon": "volume-1",
+       "call": {
+        "cap": "media-player",
+        "method": "volumeDown",
+        "args": {}
+       },
+       "emphasis": "normal",
+       "confirm": null
+      },
+      "up": {
+       "id": "volume.up",
+       "label": {
+        "en": "Volume up",
+        "it": "Volume su"
+       },
+       "icon": "volume-2",
+       "call": {
+        "cap": "media-player",
+        "method": "volumeUp",
+        "args": {}
+       },
+       "emphasis": "normal",
+       "confirm": null
+      },
+      "mute": {
+       "reads": false,
+       "on": null,
+       "turnOn": {
+        "id": "volume.mute",
+        "label": {
+         "en": "Mute",
+         "it": "Muto"
+        },
+        "icon": "volume-x",
+        "call": {
+         "cap": "media-player",
+         "method": "setMute",
+         "args": {
+          "muted": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "volume.unmute",
+        "label": {
+         "en": "Unmute",
+         "it": "Riattiva"
+        },
+        "icon": "volume-2",
+        "call": {
+         "cap": "media-player",
+         "method": "setMute",
+         "args": {
+          "muted": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     },
+     "source": null
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "media-player"
+    },
+    {
+     "partId": "own-power",
+     "cap": "media-player"
+    },
+    {
+     "partId": "scene",
+     "cap": "media-player"
+    }
+   ]
+  },
+  "mediaKeys": {
+   "deviceId": 9224,
+   "type": "media-player",
+   "role": null,
+   "name": "Sample speaker",
+   "state": "on",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "media",
+    "state": "paused"
+   },
+   "look": {
+    "icon": "tv",
+    "tone": "muted",
+    "background": "glow",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "glow",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "tv",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "source",
+     "icon": "radio",
+     "text": {
+      "en": "Antenna",
+      "it": "Antenna"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "label": {
+       "en": "Track",
+       "it": "Brano"
+      },
+      "value": {
+       "en": "News 7",
+       "it": "News 7"
+      }
+     },
+     {
+      "label": {
+       "en": "Source",
+       "it": "Sorgente"
+      },
+      "value": {
+       "en": "Antenna",
+       "it": "Antenna"
+      }
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "On",
+    "it": "Acceso"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "media-player",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "media-player",
+      "method": "turnOn",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "media-player",
+      "method": "turnOff",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "now-playing",
+     "icon": "music",
+     "status": {
+      "en": "News 7",
+      "it": "News 7"
+     },
+     "controls": []
+    },
+    {
+     "id": "volume",
+     "icon": "volume-2",
+     "status": null,
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "volume.down",
+        "label": {
+         "en": "Volume down",
+         "it": "Volume giù"
+        },
+        "icon": "volume-1",
+        "call": {
+         "cap": "media-player",
+         "method": "volumeDown",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "volume.up",
+        "label": {
+         "en": "Volume up",
+         "it": "Volume su"
+        },
+        "icon": "volume-2",
+        "call": {
+         "cap": "media-player",
+         "method": "volumeUp",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "volume.mute",
+        "label": {
+         "en": "Mute",
+         "it": "Muto"
+        },
+        "icon": "volume-x",
+        "call": {
+         "cap": "media-player",
+         "method": "setMute",
+         "args": {
+          "muted": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    },
+    {
+     "id": "channel",
+     "icon": "tv",
+     "status": {
+      "en": "News 7",
+      "it": "News 7"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "channel.down",
+        "label": {
+         "en": "Channel down",
+         "it": "Canale giù"
+        },
+        "icon": "chevron-down",
+        "call": {
+         "cap": "media-player",
+         "method": "channelDown",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "channel.up",
+        "label": {
+         "en": "Channel up",
+         "it": "Canale su"
+        },
+        "icon": "chevron-up",
+        "call": {
+         "cap": "media-player",
+         "method": "channelUp",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    },
+    {
+     "id": "source",
+     "icon": "radio",
+     "status": {
+      "en": "Antenna",
+      "it": "Antenna"
+     },
+     "controls": []
+    }
+   ],
+   "page": {
+    "media": {
+     "phase": "on",
+     "title": {
+      "en": "On",
+      "it": "Acceso"
+     },
+     "since": null,
+     "track": "News 7",
+     "artist": null,
+     "seek": null,
+     "transport": [],
+     "volume": {
+      "level": null,
+      "set": null,
+      "down": {
+       "id": "volume.down",
+       "label": {
+        "en": "Volume down",
+        "it": "Volume giù"
+       },
+       "icon": "volume-1",
+       "call": {
+        "cap": "media-player",
+        "method": "volumeDown",
+        "args": {}
+       },
+       "emphasis": "normal",
+       "confirm": null
+      },
+      "up": {
+       "id": "volume.up",
+       "label": {
+        "en": "Volume up",
+        "it": "Volume su"
+       },
+       "icon": "volume-2",
+       "call": {
+        "cap": "media-player",
+        "method": "volumeUp",
+        "args": {}
+       },
+       "emphasis": "normal",
+       "confirm": null
+      },
+      "mute": {
+       "reads": false,
+       "on": null,
+       "turnOn": {
+        "id": "volume.mute",
+        "label": {
+         "en": "Mute",
+         "it": "Muto"
+        },
+        "icon": "volume-x",
+        "call": {
+         "cap": "media-player",
+         "method": "setMute",
+         "args": {
+          "muted": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "volume.unmute",
+        "label": {
+         "en": "Unmute",
+         "it": "Riattiva"
+        },
+        "icon": "volume-2",
+        "call": {
+         "cap": "media-player",
+         "method": "setMute",
+         "args": {
+          "muted": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     },
+     "source": {
+      "current": "Antenna",
+      "options": [],
+      "call": null,
+      "valueArg": "source"
+     }
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "media-player"
+    },
+    {
+     "partId": "own-power",
+     "cap": "media-player"
+    },
+    {
+     "partId": "facts",
+     "cap": "media-player"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "media-player"
+    },
+    {
+     "partId": "scene",
+     "cap": "media-player"
+    },
+    {
+     "partId": "now-playing",
+     "cap": "media-player"
+    },
+    {
+     "partId": "volume",
+     "cap": "media-player"
+    },
+    {
+     "partId": "channel",
+     "cap": "media-player"
+    },
+    {
+     "partId": "source",
+     "cap": "media-player"
+    }
+   ]
+  },
+  "mediaPlain": {
+   "deviceId": 9225,
+   "type": "media-player",
+   "role": null,
+   "name": "Sample speaker",
+   "state": "running",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "media",
+    "state": "playing"
+   },
+   "look": {
+    "icon": "tv",
+    "tone": "primary",
+    "background": "glow",
+    "animation": "none"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "glow",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "tv",
+    "mode": "playing",
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "Running",
+    "it": "In funzione"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "playback",
+     "placement": "scene",
+     "icon": "play",
+     "status": null,
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "playback.pause",
+        "label": {
+         "en": "Pause",
+         "it": "Pausa"
+        },
+        "icon": "pause",
+        "call": {
+         "cap": "media-player",
+         "method": "pause",
+         "args": {}
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "page": {
+    "media": {
+     "phase": "on",
+     "title": {
+      "en": "Playing",
+      "it": "In riproduzione"
+     },
+     "since": null,
+     "track": null,
+     "artist": null,
+     "seek": null,
+     "transport": [
+      {
+       "id": "playback.pause",
+       "label": {
+        "en": "Pause",
+        "it": "Pausa"
+       },
+       "icon": "pause",
+       "call": {
+        "cap": "media-player",
+        "method": "pause",
+        "args": {}
+       },
+       "emphasis": "primary",
+       "confirm": null
+      }
+     ],
+     "volume": null,
+     "source": null
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "media-player"
+    },
+    {
+     "partId": "scene",
+     "cap": "media-player"
+    },
+    {
+     "partId": "playback",
+     "cap": "media-player"
+    }
+   ]
+  },
+  "mediaOffline": {
+   "deviceId": 9226,
+   "type": "media-player",
+   "role": null,
+   "name": "Sample speaker",
+   "state": "offline",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "media",
+    "state": "playing"
+   },
+   "look": {
+    "icon": "wifi-off",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "tv",
+    "mode": "playing",
+    "level": 0.35
+   },
+   "facts": [
+    {
+     "id": "source",
+     "icon": "radio",
+     "text": {
+      "en": "Radio",
+      "it": "Radio"
+     },
+     "tone": "muted"
+    },
+    {
+     "id": "volume",
+     "icon": "volume-2",
+     "text": {
+      "en": "35%",
+      "it": "35%"
+     },
+     "tone": "muted"
+    },
+    {
+     "id": "progress",
+     "icon": "activity",
+     "text": {
+      "en": "1:02 / 3:34",
+      "it": "1:02 / 3:34"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "label": {
+       "en": "Track",
+       "it": "Brano"
+      },
+      "value": {
+       "en": "Night train",
+       "it": "Night train"
+      }
+     },
+     {
+      "label": {
+       "en": "Source",
+       "it": "Sorgente"
+      },
+      "value": {
+       "en": "Radio",
+       "it": "Radio"
+      }
+     }
+    ],
+    "right": [
+     {
+      "id": "volume.level",
+      "label": {
+       "en": "Volume",
+       "it": "Volume"
+      },
+      "value": {
+       "en": "35%",
+       "it": "35%"
+      }
+     }
+    ]
+   },
+   "title": {
+    "en": "Offline",
+    "it": "Non raggiungibile"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "media-player",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "media-player",
+      "method": "turnOn",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "media-player",
+      "method": "turnOff",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "now-playing",
+     "icon": "music",
+     "status": {
+      "en": "Night train — The Sample Band",
+      "it": "Night train — The Sample Band"
+     },
+     "controls": []
+    },
+    {
+     "id": "playback",
+     "placement": "scene",
+     "icon": "play",
+     "status": null,
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "playback.previous",
+        "label": {
+         "en": "Previous",
+         "it": "Precedente"
+        },
+        "icon": "skip-back",
+        "call": {
+         "cap": "media-player",
+         "method": "previous",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "playback.pause",
+        "label": {
+         "en": "Pause",
+         "it": "Pausa"
+        },
+        "icon": "pause",
+        "call": {
+         "cap": "media-player",
+         "method": "pause",
+         "args": {}
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "playback.next",
+        "label": {
+         "en": "Next",
+         "it": "Successivo"
+        },
+        "icon": "skip-forward",
+        "call": {
+         "cap": "media-player",
+         "method": "next",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "toggle",
+       "id": "playback.shuffle",
+       "label": {
+        "en": "Shuffle",
+        "it": "Casuale"
+       },
+       "on": false,
+       "turnOn": {
+        "id": "playback.shuffle.on",
+        "label": {
+         "en": "Shuffle on",
+         "it": "Casuale attivo"
+        },
+        "icon": "shuffle",
+        "call": {
+         "cap": "media-player",
+         "method": "setShuffle",
+         "args": {
+          "shuffle": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "playback.shuffle.off",
+        "label": {
+         "en": "Shuffle off",
+         "it": "Casuale disattivo"
+        },
+        "icon": "shuffle",
+        "call": {
+         "cap": "media-player",
+         "method": "setShuffle",
+         "args": {
+          "shuffle": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "picker",
+       "id": "playback.repeat",
+       "label": {
+        "en": "Repeat",
+        "it": "Ripeti"
+       },
+       "current": "off",
+       "options": [
+        "off",
+        "all",
+        "one"
+       ],
+       "call": {
+        "cap": "media-player",
+        "method": "setRepeat",
+        "args": {}
+       },
+       "valueArg": "repeat"
+      }
+     ]
+    },
+    {
+     "id": "volume",
+     "icon": "volume-2",
+     "status": null,
+     "controls": [
+      {
+       "kind": "slider",
+       "id": "volume.level",
+       "label": {
+        "en": "Volume",
+        "it": "Volume"
+       },
+       "value": 35,
+       "min": 0,
+       "max": 100,
+       "step": 1,
+       "unit": "%",
+       "call": {
+        "cap": "media-player",
+        "method": "setVolume",
+        "args": {}
+       },
+       "valueArg": "volumeLevel"
+      },
+      {
+       "kind": "toggle",
+       "id": "volume.mute",
+       "label": {
+        "en": "Mute",
+        "it": "Muto"
+       },
+       "on": false,
+       "turnOn": {
+        "id": "volume.mute",
+        "label": {
+         "en": "Mute",
+         "it": "Muto"
+        },
+        "icon": "volume-x",
+        "call": {
+         "cap": "media-player",
+         "method": "setMute",
+         "args": {
+          "muted": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "volume.unmute",
+        "label": {
+         "en": "Unmute",
+         "it": "Riattiva"
+        },
+        "icon": "volume-2",
+        "call": {
+         "cap": "media-player",
+         "method": "setMute",
+         "args": {
+          "muted": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    },
+    {
+     "id": "source",
+     "icon": "radio",
+     "status": {
+      "en": "Radio",
+      "it": "Radio"
+     },
+     "controls": [
+      {
+       "kind": "picker",
+       "id": "source.pick",
+       "label": {
+        "en": "Source",
+        "it": "Sorgente"
+       },
+       "current": "Radio",
+       "options": [
+        "Radio",
+        "Bluetooth",
+        "Line in"
+       ],
+       "call": {
+        "cap": "media-player",
+        "method": "selectSource",
+        "args": {}
+       },
+       "valueArg": "source"
+      }
+     ]
+    }
+   ],
+   "page": {
+    "media": {
+     "phase": "on",
+     "title": {
+      "en": "Playing",
+      "it": "In riproduzione"
+     },
+     "since": null,
+     "track": "Night train",
+     "artist": "The Sample Band",
+     "seek": {
+      "position": 62000,
+      "duration": 214000,
+      "playingSince": 1800000000000,
+      "call": {
+       "cap": "media-player",
+       "method": "seek",
+       "args": {}
+      },
+      "valueArg": "position"
+     },
+     "transport": [
+      {
+       "id": "playback.previous",
+       "label": {
+        "en": "Previous",
+        "it": "Precedente"
+       },
+       "icon": "skip-back",
+       "call": {
+        "cap": "media-player",
+        "method": "previous",
+        "args": {}
+       },
+       "emphasis": "normal",
+       "confirm": null
+      },
+      {
+       "id": "playback.pause",
+       "label": {
+        "en": "Pause",
+        "it": "Pausa"
+       },
+       "icon": "pause",
+       "call": {
+        "cap": "media-player",
+        "method": "pause",
+        "args": {}
+       },
+       "emphasis": "primary",
+       "confirm": null
+      },
+      {
+       "id": "playback.next",
+       "label": {
+        "en": "Next",
+        "it": "Successivo"
+       },
+       "icon": "skip-forward",
+       "call": {
+        "cap": "media-player",
+        "method": "next",
+        "args": {}
+       },
+       "emphasis": "normal",
+       "confirm": null
+      }
+     ],
+     "volume": {
+      "level": 35,
+      "set": {
+       "min": 0,
+       "max": 100,
+       "step": 1,
+       "call": {
+        "cap": "media-player",
+        "method": "setVolume",
+        "args": {}
+       },
+       "valueArg": "volumeLevel"
+      },
+      "down": null,
+      "up": null,
+      "mute": {
+       "reads": true,
+       "on": false,
+       "turnOn": {
+        "id": "volume.mute",
+        "label": {
+         "en": "Mute",
+         "it": "Muto"
+        },
+        "icon": "volume-x",
+        "call": {
+         "cap": "media-player",
+         "method": "setMute",
+         "args": {
+          "muted": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "volume.unmute",
+        "label": {
+         "en": "Unmute",
+         "it": "Riattiva"
+        },
+        "icon": "volume-2",
+        "call": {
+         "cap": "media-player",
+         "method": "setMute",
+         "args": {
+          "muted": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     },
+     "source": {
+      "current": "Radio",
+      "options": [
+       "Radio",
+       "Bluetooth",
+       "Line in"
+      ],
+      "call": {
+       "cap": "media-player",
+       "method": "selectSource",
+       "args": {}
+      },
+      "valueArg": "source"
+     }
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "media-player"
+    },
+    {
+     "partId": "own-power",
+     "cap": "media-player"
+    },
+    {
+     "partId": "facts",
+     "cap": "media-player"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "media-player"
+    },
+    {
+     "partId": "scene",
+     "cap": "media-player"
+    },
+    {
+     "partId": "now-playing",
+     "cap": "media-player"
+    },
+    {
+     "partId": "playback",
+     "cap": "media-player"
+    },
+    {
+     "partId": "volume",
+     "cap": "media-player"
+    },
+    {
+     "partId": "source",
+     "cap": "media-player"
+    }
+   ]
+  },
+  "mediaGated": {
+   "deviceId": 9227,
+   "type": "media-player",
+   "role": null,
+   "name": "Sample speaker",
+   "state": "running",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "media",
+    "state": "playing"
+   },
+   "look": {
+    "icon": "tv",
+    "tone": "primary",
+    "background": "glow",
+    "animation": "none"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "glow",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "tv",
+    "mode": "playing",
+    "level": 0.35
+   },
+   "facts": [
+    {
+     "id": "source",
+     "icon": "radio",
+     "text": {
+      "en": "Radio",
+      "it": "Radio"
+     },
+     "tone": "muted"
+    },
+    {
+     "id": "volume",
+     "icon": "volume-2",
+     "text": {
+      "en": "35%",
+      "it": "35%"
+     },
+     "tone": "muted"
+    },
+    {
+     "id": "progress",
+     "icon": "activity",
+     "text": {
+      "en": "1:02 / 3:34",
+      "it": "1:02 / 3:34"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "label": {
+       "en": "Track",
+       "it": "Brano"
+      },
+      "value": {
+       "en": "Night train",
+       "it": "Night train"
+      }
+     },
+     {
+      "label": {
+       "en": "Source",
+       "it": "Sorgente"
+      },
+      "value": {
+       "en": "Radio",
+       "it": "Radio"
+      }
+     }
+    ],
+    "right": [
+     {
+      "id": "volume.level",
+      "label": {
+       "en": "Volume",
+       "it": "Volume"
+      },
+      "value": {
+       "en": "35%",
+       "it": "35%"
+      }
+     }
+    ]
+   },
+   "title": {
+    "en": "Running",
+    "it": "In funzione"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "media-player",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "media-player",
+      "method": "turnOn",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "media-player",
+      "method": "turnOff",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "now-playing",
+     "icon": "music",
+     "status": {
+      "en": "Night train — The Sample Band",
+      "it": "Night train — The Sample Band"
+     },
+     "controls": []
+    },
+    {
+     "id": "playback",
+     "placement": "scene",
+     "icon": "play",
+     "status": null,
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "playback.previous",
+        "label": {
+         "en": "Previous",
+         "it": "Precedente"
+        },
+        "icon": "skip-back",
+        "call": {
+         "cap": "media-player",
+         "method": "previous",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "playback.pause",
+        "label": {
+         "en": "Pause",
+         "it": "Pausa"
+        },
+        "icon": "pause",
+        "call": {
+         "cap": "media-player",
+         "method": "pause",
+         "args": {}
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "playback.next",
+        "label": {
+         "en": "Next",
+         "it": "Successivo"
+        },
+        "icon": "skip-forward",
+        "call": {
+         "cap": "media-player",
+         "method": "next",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "toggle",
+       "id": "playback.shuffle",
+       "label": {
+        "en": "Shuffle",
+        "it": "Casuale"
+       },
+       "on": false,
+       "turnOn": {
+        "id": "playback.shuffle.on",
+        "label": {
+         "en": "Shuffle on",
+         "it": "Casuale attivo"
+        },
+        "icon": "shuffle",
+        "call": {
+         "cap": "media-player",
+         "method": "setShuffle",
+         "args": {
+          "shuffle": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "playback.shuffle.off",
+        "label": {
+         "en": "Shuffle off",
+         "it": "Casuale disattivo"
+        },
+        "icon": "shuffle",
+        "call": {
+         "cap": "media-player",
+         "method": "setShuffle",
+         "args": {
+          "shuffle": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "picker",
+       "id": "playback.repeat",
+       "label": {
+        "en": "Repeat",
+        "it": "Ripeti"
+       },
+       "current": "off",
+       "options": [
+        "off",
+        "all",
+        "one"
+       ],
+       "call": {
+        "cap": "media-player",
+        "method": "setRepeat",
+        "args": {}
+       },
+       "valueArg": "repeat"
+      }
+     ]
+    },
+    {
+     "id": "volume",
+     "icon": "volume-2",
+     "status": null,
+     "controls": [
+      {
+       "kind": "slider",
+       "id": "volume.level",
+       "label": {
+        "en": "Volume",
+        "it": "Volume"
+       },
+       "value": 35,
+       "min": 0,
+       "max": 100,
+       "step": 1,
+       "unit": "%",
+       "call": {
+        "cap": "media-player",
+        "method": "setVolume",
+        "args": {}
+       },
+       "valueArg": "volumeLevel"
+      },
+      {
+       "kind": "toggle",
+       "id": "volume.mute",
+       "label": {
+        "en": "Mute",
+        "it": "Muto"
+       },
+       "on": false,
+       "turnOn": {
+        "id": "volume.mute",
+        "label": {
+         "en": "Mute",
+         "it": "Muto"
+        },
+        "icon": "volume-x",
+        "call": {
+         "cap": "media-player",
+         "method": "setMute",
+         "args": {
+          "muted": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "volume.unmute",
+        "label": {
+         "en": "Unmute",
+         "it": "Riattiva"
+        },
+        "icon": "volume-2",
+        "call": {
+         "cap": "media-player",
+         "method": "setMute",
+         "args": {
+          "muted": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    },
+    {
+     "id": "source",
+     "icon": "radio",
+     "status": {
+      "en": "Radio",
+      "it": "Radio"
+     },
+     "controls": [
+      {
+       "kind": "picker",
+       "id": "source.pick",
+       "label": {
+        "en": "Source",
+        "it": "Sorgente"
+       },
+       "current": "Radio",
+       "options": [
+        "Radio",
+        "Bluetooth",
+        "Line in"
+       ],
+       "call": {
+        "cap": "media-player",
+        "method": "selectSource",
+        "args": {}
+       },
+       "valueArg": "source"
+      }
+     ]
+    }
+   ],
+   "page": {
+    "media": {
+     "phase": "on",
+     "title": {
+      "en": "Playing",
+      "it": "In riproduzione"
+     },
+     "since": null,
+     "track": "Night train",
+     "artist": "The Sample Band",
+     "seek": {
+      "position": 62000,
+      "duration": 214000,
+      "playingSince": 1800000000000,
+      "call": {
+       "cap": "media-player",
+       "method": "seek",
+       "args": {}
+      },
+      "valueArg": "position"
+     },
+     "transport": [
+      {
+       "id": "playback.previous",
+       "label": {
+        "en": "Previous",
+        "it": "Precedente"
+       },
+       "icon": "skip-back",
+       "call": {
+        "cap": "media-player",
+        "method": "previous",
+        "args": {}
+       },
+       "emphasis": "normal",
+       "confirm": null
+      },
+      {
+       "id": "playback.pause",
+       "label": {
+        "en": "Pause",
+        "it": "Pausa"
+       },
+       "icon": "pause",
+       "call": {
+        "cap": "media-player",
+        "method": "pause",
+        "args": {}
+       },
+       "emphasis": "primary",
+       "confirm": null
+      },
+      {
+       "id": "playback.next",
+       "label": {
+        "en": "Next",
+        "it": "Successivo"
+       },
+       "icon": "skip-forward",
+       "call": {
+        "cap": "media-player",
+        "method": "next",
+        "args": {}
+       },
+       "emphasis": "normal",
+       "confirm": null
+      }
+     ],
+     "volume": {
+      "level": 35,
+      "set": {
+       "min": 0,
+       "max": 100,
+       "step": 1,
+       "call": {
+        "cap": "media-player",
+        "method": "setVolume",
+        "args": {}
+       },
+       "valueArg": "volumeLevel"
+      },
+      "down": null,
+      "up": null,
+      "mute": {
+       "reads": true,
+       "on": false,
+       "turnOn": {
+        "id": "volume.mute",
+        "label": {
+         "en": "Mute",
+         "it": "Muto"
+        },
+        "icon": "volume-x",
+        "call": {
+         "cap": "media-player",
+         "method": "setMute",
+         "args": {
+          "muted": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "volume.unmute",
+        "label": {
+         "en": "Unmute",
+         "it": "Riattiva"
+        },
+        "icon": "volume-2",
+        "call": {
+         "cap": "media-player",
+         "method": "setMute",
+         "args": {
+          "muted": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     },
+     "source": {
+      "current": "Radio",
+      "options": [
+       "Radio",
+       "Bluetooth",
+       "Line in"
+      ],
+      "call": {
+       "cap": "media-player",
+       "method": "selectSource",
+       "args": {}
+      },
+      "valueArg": "source"
+     }
+    }
+   },
+   "gated": [
+    "page.media",
+    "own-power",
+    "playback",
+    "volume",
+    "source"
+   ],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "media-player"
+    },
+    {
+     "partId": "own-power",
+     "cap": "media-player"
+    },
+    {
+     "partId": "facts",
+     "cap": "media-player"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "media-player"
+    },
+    {
+     "partId": "scene",
+     "cap": "media-player"
+    },
+    {
+     "partId": "now-playing",
+     "cap": "media-player"
+    },
+    {
+     "partId": "playback",
+     "cap": "media-player"
+    },
+    {
+     "partId": "volume",
+     "cap": "media-player"
+    },
+    {
+     "partId": "source",
+     "cap": "media-player"
+    }
+   ]
+  },
   "dish": {
    "deviceId": 9200,
    "type": "dishwasher",
@@ -24394,6 +27484,214 @@
     "unit": "kWh",
     "displayName": "kWh used",
     "source": "derived",
+    "values": null
+   }
+  ],
+  "9220": [
+   {
+    "key": "cap:media-player.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:media-player.volumeLevel",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "volumeLevel",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:media-player.isMuted",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "isMuted",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9221": [
+   {
+    "key": "cap:media-player.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:media-player.volumeLevel",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "volumeLevel",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:media-player.isMuted",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "isMuted",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9222": [
+   {
+    "key": "cap:media-player.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:media-player.volumeLevel",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "volumeLevel",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:media-player.isMuted",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "isMuted",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9223": [
+   {
+    "key": "cap:media-player.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:media-player.volumeLevel",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "volumeLevel",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:media-player.isMuted",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "isMuted",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9224": [
+   {
+    "key": "cap:media-player.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:media-player.volumeLevel",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "volumeLevel",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:media-player.isMuted",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "isMuted",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9225": [
+   {
+    "key": "cap:media-player.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:media-player.volumeLevel",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "volumeLevel",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:media-player.isMuted",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "isMuted",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9226": [
+   {
+    "key": "cap:media-player.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:media-player.volumeLevel",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "volumeLevel",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:media-player.isMuted",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "isMuted",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9227": [
+   {
+    "key": "cap:media-player.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:media-player.volumeLevel",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "volumeLevel",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:media-player.isMuted",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "isMuted",
+    "source": "cap",
     "values": null
    }
   ]
