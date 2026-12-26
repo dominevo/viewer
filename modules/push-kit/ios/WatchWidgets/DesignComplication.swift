@@ -136,7 +136,11 @@ struct DesignComplicationView: View {
 
   var body: some View {
     Group {
-      if let design = entry.design {
+      if let design = entry.design, entry.sizeClass == .accessoryCorner,
+        let corner = WidgetInterpreter(design: design, data: entry.data).corner()
+      {
+        WidgetCornerView(corner: corner, name: design.name).widgetURL(WatchDeepLink.url(for: WatchDesignList.tapTarget(design)))
+      } else if let design = entry.design {
         WidgetDrawView(draw: WidgetInterpreter(design: design, data: entry.data).draw(entry.sizeClass))
           .frame(
             maxWidth: .infinity, maxHeight: .infinity, alignment: WatchDesignList.centred(entry.sizeClass) ? .center : .leading

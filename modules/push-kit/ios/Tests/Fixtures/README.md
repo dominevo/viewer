@@ -13,3 +13,5 @@ here is a TEST-ONLY throwaway.
   short and the paged list of one message. The `content/alarm-*.json` files are this kit's own too, in the
   shape the hub gives its alarm messages (planning#1550), with neutral names: `refused`, `armed`, `armed-many` (a section
   too long to list is its heading and count alone) and `triggered` (a count the hub capped, "15+").
+- `designer/*.json`: written by the app's designer (`src/widgets/designer/__tests__/widget-native-fixtures.spec.ts`, `vitest -u`).
+- `spark-labels.json`: where the numbers of a chart's extremes go, run by both `WidgetSparkLabelsTests` and `spark-labels.spec.ts`.

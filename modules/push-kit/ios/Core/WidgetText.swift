@@ -25,6 +25,20 @@ public enum WidgetText {
     NativeText.text("widget.devices.more", ["count": String(count)], preferredLanguages: preferredLanguages)
   }
 
+  /// Said where the day's lowest and highest would be, when the hub has none to give.
+  public static func todayMissing(preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    NativeText.text("widget.todayMissing", [:], preferredLanguages: preferredLanguages)
+  }
+
+  /// Said by a screen reader for the lowest and the highest of a range or of a chart.
+  public static func spokenMinimum(_ value: String, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    NativeText.text("widget.spoken.minimum", ["value": value], preferredLanguages: preferredLanguages)
+  }
+
+  public static func spokenMaximum(_ value: String, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    NativeText.text("widget.spoken.maximum", ["value": value], preferredLanguages: preferredLanguages)
+  }
+
   public static func unsupported(preferredLanguages: [String] = Locale.preferredLanguages) -> String {
     NativeText.text("widget.unsupported", [:], preferredLanguages: preferredLanguages)
   }

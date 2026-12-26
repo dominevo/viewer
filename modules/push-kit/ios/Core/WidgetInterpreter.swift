@@ -170,12 +170,21 @@ public struct DrawGaugeLook: Equatable, Sendable {
   /// The range ends as an open ring writes them at the foot of its gap; nil is no label.
   public let low: String?
   public let high: String?
+  /// The same ends without their decimals, for a face where they are too long to read (`GaugeFace.ends`). Nil when that says
+  /// nothing new, or would write one number twice.
+  public let whole: DrawWholeEnds?
   /// The ring is the whole of a round face: it takes the room it is given (`GaugeFace`) instead of its size token.
   public let fills: Bool
+  /// The whole arc is coloured and the value is a marker set apart on it, instead of an arc filled up to the value.
+  public let coloured: Bool
+  /// The icon the person picked, over the number of a full ring that is a whole round face.
+  public let icon: String?
+  /// What a screen reader says for the gauge; nil for one that reads no source.
+  public let spoken: DrawSpoken?
 
   public init(
     style: WidgetGaugeStyle, marker: Bool, zones: [DrawGaugeZone], scale: DrawGaugeScale? = nil, low: String? = nil, high: String? = nil,
-    fills: Bool = false
+    whole: DrawWholeEnds? = nil, fills: Bool = false, coloured: Bool = false, icon: String? = nil, spoken: DrawSpoken? = nil
   ) {
     self.style = style
     self.marker = marker
@@ -183,10 +192,54 @@ public struct DrawGaugeLook: Equatable, Sendable {
     self.scale = scale
     self.low = low
     self.high = high
+    self.whole = whole
     self.fills = fills
+    self.coloured = coloured
+    self.icon = icon
+    self.spoken = spoken
   }
 
-  var filling: DrawGaugeLook { DrawGaugeLook(style: style, marker: marker, zones: zones, scale: scale, low: low, high: high, fills: true) }
+  /// The bands of an arc coloured all along: its zones, or the whole range. Empty for one filled up to the value, and for one
+  /// with no value to mark.
+  public func arcBands(fraction: Double?) -> [DrawGaugeZone] {
+    if !zones.isEmpty { return zones }
+    return coloured && fraction != nil ? [DrawGaugeZone(from: 0, to: 1, role: .primary)] : []
+  }
+
+  func filling(icon: String? = nil) -> DrawGaugeLook {
+    DrawGaugeLook(style: style, marker: marker, zones: zones, scale: scale, low: low, high: high, whole: whole, fills: true, coloured: coloured, icon: icon, spoken: spoken)
+  }
+}
+
+/// A drawn stretch of a wholly coloured arc: which band it belongs to, and `from...to` of the sweep (0...1).
+public struct DrawArcStretch: Equatable, Sendable {
+  public let band: Int
+  public let from: Double
+  public let to: Double
+}
+
+/// What stands under a value that is the whole of a round face.
+public enum DrawFaceFoot: Equatable, Sendable {
+  case nothing
+  case unit(String)
+  /// Where the value is going and by how much, without a sign: the arrow says it. `spoken` is the signed
+  /// change with its unit and its window.
+  case trend(icon: String, change: String, ink: DrawInk, spoken: String)
+  /// The value's last hours as a small line: at least two points.
+  case line([Double], ink: DrawInk)
+}
+
+/// The ends of a gauge without their decimals; an end with no answer is empty.
+public struct DrawWholeEnds: Equatable, Sendable {
+  public let low: String
+  public let high: String
+}
+
+/// The ends of a gauge as a face writes them, and their one size in points.
+public struct DrawFaceEnds: Equatable, Sendable {
+  public let low: String
+  public let high: String
+  public let points: Double
 }
 
 /// A ring that fills a round face, as shares of the face's side. The faces are 42 to 50 pt wide, so a fixed text size is
@@ -213,12 +266,46 @@ public enum GaugeFace {
   /// A plain value with its unit: the number a little above the middle, the unit under it.
   public static let valueRise = 0.07
   public static let unitDrop = 0.25
+  /// The arrow of a trend, in sizes of the change beside it.
+  public static let arrow = 1.2
+  /// The small line under a value, and the thickness it is drawn with.
+  public static let chartWidth = 0.56
+  public static let chartHeight = 0.18
+  public static let chartDrop = 0.28
+  public static let chartLine = 0.035
+  /// A picked icon in a full ring, and the number under it.
+  public static let icon = 0.22
+  public static let iconRise = 0.2
+  public static let iconNumber = 0.32
+  public static let iconDrop = 0.11
+  /// The most an arc beside its value takes of a rectangular face, in points.
+  public static let ringBeside = 52.0
+  /// The space on each side of a marker set apart on a coloured arc, in widths of its line.
+  public static let markerGap = 0.45
+  /// The most an end of the corner's curved gauge may take, in ems: the system cuts a longer one with an ellipsis.
+  public static let cornerEnd = 2.7
   /// The smallest label, in points, that can be read on a face; smaller ends are left out.
   public static let legible = 6.0
 
+  /// The bands of a wholly coloured arc with the room of its marker left out: `reach` is half of that room, as a share of the
+  /// sweep. A value at an end keeps its marker on the arc, which then starts past it.
+  public static func stretches(_ bands: [DrawGaugeZone], marker: Double?, reach: Double) -> [DrawArcStretch] {
+    bands.enumerated().flatMap { index, band -> [DrawArcStretch] in
+      guard let marker else { return [DrawArcStretch(band: index, from: band.from, to: band.to)] }
+      return [(band.from, min(band.to, marker - reach)), (max(band.from, marker + reach), band.to)]
+        .filter { $0.1 - $0.0 > 0.0001 }.map { DrawArcStretch(band: index, from: $0.0, to: $0.1) }
+    }
+  }
+
   /// The width of a label in ems: figures are one width, a point or a sign less.
   public static func ems(_ text: String) -> Double {
-    text.reduce(0) { $0 + ($1 == "." || $1 == "," ? 0.32 : $1 == "-" || $1 == "\u{2212}" ? 0.48 : 0.66) }
+    text.reduce(0) { $0 + ($1 == "." || $1 == "," ? 0.32 : $1 == "-" || $1 == "\u{2212}" ? 0.48 : $1 == "%" ? 0.9 : 0.66) }
+  }
+
+  /// The size a number is drawn at to stay on one line `width` wide. Decided here: a text left to shrink by itself is cut
+  /// with an ellipsis at some sizes.
+  public static func fitted(_ text: String, points: Double, width: Double) -> Double {
+    text.isEmpty ? points : min(points, width / ems(text))
   }
 
   /// The ONE size of the two ends of a ring: the largest that fits both side by side.
@@ -233,6 +320,24 @@ public enum GaugeFace {
     return points >= legible ? points : nil
   }
 
+  /// The ends a face `side` wide writes: as they are, else without their decimals, else none. Always decided for the pair.
+  public static func ends(_ look: DrawGaugeLook, side: Double) -> DrawFaceEnds? {
+    func written(_ low: String, _ high: String) -> DrawFaceEnds? {
+      guard !(low.isEmpty && high.isEmpty) else { return nil }
+      return ringLabelPoints(low, high, side: side).map { DrawFaceEnds(low: low, high: high, points: $0) }
+    }
+    return written(look.low ?? "", look.high ?? "") ?? look.whole.flatMap { written($0.low, $0.high) }
+  }
+
+  /// The ends at the two extremities of the corner's gauge, by the same rule: as they are, whole, or none.
+  public static func cornerEnds(_ look: DrawGaugeLook) -> DrawWholeEnds? {
+    func written(_ low: String, _ high: String) -> DrawWholeEnds? {
+      guard !(low.isEmpty && high.isEmpty), max(ems(low), ems(high)) <= cornerEnd else { return nil }
+      return DrawWholeEnds(low: low, high: high)
+    }
+    return written(look.low ?? "", look.high ?? "") ?? look.whole.flatMap { written($0.low, $0.high) }
+  }
+
   public static func ringGap(_ low: String, _ high: String) -> Double {
     min(wideGap, labels - pairEms(low, high) * ringLabel(low, high))
   }
@@ -240,6 +345,11 @@ public enum GaugeFace {
   /// An end with no answer keeps the room of the other.
   private static func pairEms(_ low: String, _ high: String) -> Double {
     low.isEmpty || high.isEmpty ? 2 * max(ems(low), ems(high)) : ems(low) + ems(high)
+  }
+
+  /// The size of a trend's arrow and change under a value, as a share of the face.
+  public static func trendLabel(_ change: String) -> Double {
+    min(rowLabel, rowWidth / (arrow + ems(change)))
   }
 
   /// The ONE size of the two outer rows: the largest that fits the longer of them.
@@ -281,6 +391,8 @@ public struct DrawGaugeScale: Equatable, Sendable {
 public struct DrawExtreme: Equatable, Sendable {
   public let index: Int
   public let text: String
+  /// The same with its unit, and which of the two it is.
+  public let spoken: String
 }
 
 public struct DrawSparkline: Equatable, Sendable {
@@ -310,9 +422,14 @@ public indirect enum WidgetDraw: Equatable, Sendable {
   case icon(key: String, size: WidgetSize, ink: DrawInk)
   case gauge(fraction: Double?, look: DrawGaugeLook, size: WidgetSize, ink: DrawInk, center: WidgetDraw?)
   /// The minimum, the value and the maximum as the whole of a round face, sized from the face (`GaugeFace`).
-  case faceRows(low: String, center: WidgetDraw, high: String)
-  /// A plain value as the whole of a round face, its unit under it (empty: none).
-  case faceValue(center: WidgetDraw, unit: String)
+  case faceRows(low: String, center: WidgetDraw, high: String, spoken: DrawSpoken?)
+  /// An arc beside its name and value, as the whole of a rectangular face: the arc writes its own ends, `range` stands beside
+  /// it only when they would be too small to read (`GaugeFace.legible`).
+  case ringRow(ring: WidgetDraw, name: WidgetDraw?, value: WidgetDraw, range: String)
+  /// A plain value as the whole of a round face, with what stands under it.
+  case faceValue(center: WidgetDraw, foot: DrawFaceFoot)
+  /// The same content said at several lengths, longest first: the first that fits the width is drawn, the last when none does.
+  case fitting([WidgetDraw])
   /// A series of at least two points; fewer is the dash notice, never a flat line at zero.
   case sparkline(DrawSparkline, ink: DrawInk, size: WidgetSize)
   /// A camera picture; nil draws the camera's placeholder, never a stale one.
@@ -374,6 +491,12 @@ extension WidgetDraw {
     }
   }
 
+  /// A text in another size; every other draw is itself.
+  public func sized(_ size: WidgetSize) -> WidgetDraw {
+    guard case .text(let value, _, let weight, let ink, let lines, let shrink) = self else { return self }
+    return .text(value, size: size, weight: weight, ink: ink, lines: lines, shrink: shrink)
+  }
+
   /// A divider placed in a stack of `axis` runs across it; every other draw is itself.
   func dividing(along axis: WidgetAxis) -> WidgetDraw {
     if case .divider = self { return .divider(axis: axis) }
@@ -426,36 +549,7 @@ public struct WidgetInterpreter {
     guard shown(bounded, item: nil) else {
       return .stack(axis: .column, space: .none, align: .start, box: DrawBox(), children: [])
     }
-    let drawn = resolve(bounded, item: nil)
-    // A ring alone on a round face takes the whole face.
-    if size.isRound, case .gauge(let fraction, let look, let token, let ink, let center) = drawn, look.style == .ring || look.style == .full {
-      return .gauge(fraction: fraction, look: look.filling, size: token, ink: ink, center: center)
-    }
-    // The three rows alone on a round face are the whole of it too.
-    if size.isRound, case .stack(.column, _, _, _, let rows) = drawn, rows.count == 3,
-      case .text(let low, _, _, .muted, _, _) = rows[0], case .text(_, _, _, let ink, _, _) = rows[1], ink != .muted,
-      case .text(let high, _, _, .muted, _, _) = rows[2]
-    {
-      return .faceRows(low: low, center: rows[1], high: high)
-    }
-    // And so is a plain value, alone or with its unit.
-    if size.isRound, case .stack(_, _, _, _, let nodes) = bounded, Self.isPlainValue(nodes),
-      case .stack(.column, _, _, _, let rows) = drawn, let number = rows.first, case .text = number
-    {
-      guard rows.count > 1, case .text(let unit, _, _, _, _, _) = rows[1] else { return .faceValue(center: number, unit: "") }
-      return .faceValue(center: number, unit: unit)
-    }
-    return drawn
-  }
-
-  /// `<key>.number`, alone or followed by `<key>.unit`.
-  private static func isPlainValue(_ nodes: [WidgetNode]) -> Bool {
-    let binds = nodes.map { node -> String? in
-      if case .text(_, let bind, _) = node { return bind }
-      return nil
-    }
-    guard (1...2).contains(nodes.count), binds[0]?.hasSuffix(".number") == true else { return false }
-    return nodes.count == 1 || binds[1]?.hasSuffix(".unit") == true
+    return faced(resolve(bounded, item: nil), from: bounded, size: size)
   }
 
   /// The fill the container takes (the backdrop role's fill token), nil for the system background.
@@ -536,26 +630,55 @@ public struct WidgetInterpreter {
     case "hasMin": return .flag(rangeEnd(source.range?.min, source, value) != nil)
     case "hasMax": return .flag(rangeEnd(source.range?.max, source, value) != nil)
     case "hasRange": return .flag(range(source, value) != nil)
+    // The day's extremes under a plain value: when the hub has none to give, words stand in their place.
+    case "lacksToday": return .flag(lacksToday(source, value))
+    case "todayMissing": return .text(WidgetText.todayMissing(preferredLanguages: languages))
     case "range": return .text(range(source, value) ?? "")
     case "rangeText": return .text(range(source, value).map { WidgetFormatter.joined($0, unit: shownUnit(source, value)) } ?? "")
     // The trend exists only when the hub answered one: `hasTrend` guards the row that draws it.
     case "hasTrend": return .flag(value.trend != nil)
     case "trend": return value.trend.map { .text(trendText($0, source, value)) }
-    case "trendIcon": return value.trend.map { .text($0.delta > 0 ? "trending-up" : $0.delta < 0 ? "trending-down" : "move-right") }
+    case "trendIcon": return value.trend.map { .text(Self.trendIcon($0)) }
     case "trendInk": return value.trend.map { .ink($0.delta > 0 ? .success : $0.delta < 0 ? .danger : .muted) }
     default: return nil
     }
   }
 
-  private func shownUnit(_ source: WidgetSource, _ value: WidgetValue) -> String? {
+  func shownUnit(_ source: WidgetSource, _ value: WidgetValue) -> String? {
     WidgetFormatter.unit(value, format: source.format).map(WidgetUnits.canonical)
   }
 
   /// One range end in the display unit, nil when it was not set or has no answer.
-  private func rangeEnd(_ end: WidgetRangeEnd?, _ source: WidgetSource, _ value: WidgetValue, unit: Bool = false) -> String? {
+  func rangeEnd(_ end: WidgetRangeEnd?, _ source: WidgetSource, _ value: WidgetValue, unit: Bool = false) -> String? {
     WidgetGauge.end(end, source: source, values: data.values).map {
       let number = WidgetFormatter.end($0, like: value, format: source.format, locale: locale)
       return unit ? WidgetFormatter.joined(number, unit: shownUnit(source, value)) : number
+    }
+  }
+
+  /// The ends rounded to whole numbers for a face too small for their decimals; the arc itself keeps the exact ones. Nil when
+  /// they have none, or when both would be the same number: that is no range.
+  private func wholeEnds(_ source: WidgetSource, _ value: WidgetValue, low: String?, high: String?) -> DrawWholeEnds? {
+    func whole(_ end: WidgetRangeEnd?) -> String {
+      WidgetGauge.end(end, source: source, values: data.values).map { WidgetFormatter.wholeEnd($0, like: value, format: source.format, locale: locale) } ?? ""
+    }
+    let ends = DrawWholeEnds(low: whole(source.range?.min), high: whole(source.range?.max))
+    guard ends.low != ends.high, ends.low != low ?? "" || ends.high != high ?? "" else { return nil }
+    return ends
+  }
+
+  /// Both ends of a gauge as text, and without their decimals.
+  func gaugeEnds(_ source: WidgetSource, _ value: WidgetValue) -> (low: String?, high: String?, whole: DrawWholeEnds?) {
+    let low = rangeEnd(source.range?.min, source, value), high = rangeEnd(source.range?.max, source, value)
+    return (low, high, wholeEnds(source, value, low: low, high: high))
+  }
+
+  /// Whether the source asks for the day's extremes and one of them has no answer.
+  private func lacksToday(_ source: WidgetSource, _ value: WidgetValue) -> Bool {
+    let ends = [source.range?.min, source.range?.max].compactMap { $0 }
+    return ends.contains { end in
+      guard case .today = end else { return false }
+      return rangeEnd(end, source, value) == nil
     }
   }
 
@@ -565,9 +688,13 @@ public struct WidgetInterpreter {
     return "\(low) – \(high)"
   }
 
-  private func trendText(_ trend: WidgetValueTrend, _ source: WidgetSource, _ value: WidgetValue) -> String {
+  func trendText(_ trend: WidgetValueTrend, _ source: WidgetSource, _ value: WidgetValue) -> String {
     let change = WidgetFormatter.change(trend.delta, like: value, format: source.format, locale: locale)
     return NativeText.text("widget.trend.\(trend.window.textKey)", ["delta": change], preferredLanguages: languages)
+  }
+
+  static func trendIcon(_ trend: WidgetValueTrend) -> String {
+    trend.delta > 0 ? "trending-up" : trend.delta < 0 ? "trending-down" : "move-right"
   }
 
   private func iconKey(_ asked: String?) -> String {
@@ -654,6 +781,9 @@ public struct WidgetInterpreter {
     switch node {
     case .tagged(_, let inner): return shown(inner, item: item)
     case .stack(_, _, _, let boxed, _), .grid(_, _, let boxed, _), .list(_, _, _, _, _, _, let boxed, _, _, _): box = boxed
+    // A trend the hub did not answer is not drawn: without it the arrow would be the neutral icon and the change a dash.
+    case .icon(_, let bind?, _, _), .text(_, let bind?, _):
+      return !(bind.hasSuffix(".trendIcon") || bind.hasSuffix(".trend")) || field(bind, item: item) != nil
     default: return true
     }
     guard let gate = box.showIf else { return true }
@@ -670,8 +800,10 @@ public struct WidgetInterpreter {
     switch node {
     case .tagged(_, let inner): return resolve(inner, item: item)
     case .stack(let axis, let space, let align, let boxed, let children):
+      var frame = box(boxed, item: item)
+      if axis == .row, item == nil { frame.accessibility = spokenEndRow(children) }
       return .stack(
-        axis: axis, space: space, align: align, box: box(boxed, item: item),
+        axis: axis, space: space, align: align, box: frame,
         children: resolved(children, item: item).map { $0.dividing(along: axis) })
     case .grid(let cols, let space, let boxed, let children):
       return .grid(cols: cols, space: space, box: box(boxed, item: item), children: resolved(children, item: item))
@@ -709,13 +841,19 @@ public struct WidgetInterpreter {
       var zones: [DrawGaugeZone] = []
       var low: String?
       var high: String?
+      var whole: DrawWholeEnds?
+      var words: DrawSpoken?
       if let source, source.kind.readsValue {
+        // A gauge with its value inside is the whole reading; one beside its name and value adds only the range.
+        if let value = data.values[key] {
+          words = center == nil ? spokenRange(source, value).map { DrawSpoken(label: $0, value: "") } : spoken(source, value)
+        }
         if style == .ring, let value = data.values[key] {
-          low = rangeEnd(source.range?.min, source, value)
-          high = rangeEnd(source.range?.max, source, value)
+          (low, high, whole) = gaugeEnds(source, value)
         }
         fraction = WidgetGauge.fraction(source: source, values: data.values)
-        if style == .zones { zones = WidgetGauge.zones(source: source, values: data.values) }
+        // A ring has bands only when its source does: the zones style on a round face.
+        if style == .zones || style == .ring { zones = WidgetGauge.zones(source: source, values: data.values) }
       } else {
         fraction = number(bind, item: item).flatMap { WidgetGauge.fraction(value: $0, min: 0, max: 1) }
       }
@@ -728,7 +866,10 @@ public struct WidgetInterpreter {
         }
       }
       return .gauge(
-        fraction: fraction, look: DrawGaugeLook(style: style, marker: marker, zones: zones, scale: scale, low: low, high: high), size: size,
+        fraction: fraction,
+        look: DrawGaugeLook(
+          style: style, marker: marker, zones: zones, scale: scale, low: low, high: high, whole: whole, coloured: Self.colours(bind, style), spoken: words),
+        size: size,
         ink: ink(tint, item: item), center: center.map { resolve($0, item: item) })
     case .sparkline(let bind, let tint, let size, let style):
       return sparkline(bind, style: style, ink: ink(tint, item: item), size: size, item: item)
@@ -755,6 +896,12 @@ public struct WidgetInterpreter {
     }
   }
 
+  /// A ring bound to its source's `range`, not to its value, is the whole range in colour with the value marked on it. An app
+  /// older than this reads only the source of the bind, and draws the ring filled up to the value.
+  private static func colours(_ bind: String, _ style: WidgetGaugeStyle) -> Bool {
+    style == .ring && bind.split(separator: ".", maxSplits: 1).last == "range" && bind.contains(".")
+  }
+
   /// A series drawn in a style. Fewer than two points is the dash notice (a refused read, a source that keeps no history):
   /// a flat line at zero would read as a measurement. The extremes style marks the first lowest and the last highest point.
   private func sparkline(_ bind: String, style: WidgetSparklineStyle, ink: DrawInk, size: WidgetSize, item: WidgetItem?) -> WidgetDraw {
@@ -764,17 +911,19 @@ public struct WidgetInterpreter {
     var high: DrawExtreme?
     if style == .extremes, let found = WidgetSeries.extremes(points) {
       let key = path.split(separator: ".").first.map(String.init) ?? path
-      func mark(_ index: Int) -> DrawExtreme {
+      func mark(_ index: Int, _ side: RangeSide) -> DrawExtreme {
         let text: String
+        var unit: String?
         if let value = data.values[key], let source = design.source(key) {
           text = WidgetFormatter.bareNumber(points[index], like: value, format: source.format, locale: locale)
+          unit = shownUnit(source, value)
         } else {
           text = WidgetFormatter.number(points[index], precision: nil, locale: locale)
         }
-        return DrawExtreme(index: index, text: text)
+        return DrawExtreme(index: index, text: text, spoken: spokenEnd(side, WidgetFormatter.joined(text, unit: unit)))
       }
-      low = mark(found.low)
-      high = mark(found.high)
+      low = mark(found.low, .low)
+      high = mark(found.high, .high)
     }
     return .sparkline(DrawSparkline(points: points, style: style, low: low, high: high), ink: ink, size: size)
   }

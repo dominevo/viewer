@@ -1,0 +1,14 @@
+[
+  {"name":"a day on the smallest rectangular face","points":[0.35,0.5,0.42,0.2,0.3,0.55,0.48,0.75,0.68,0.95,0.88],"width":150,"height":18,"lowWidth":13.1,"highWidth":18.4,"text":8,"expected":{"low":[57.75,9.4],"high":[118.4,4]}},
+  {"name":"a day on the largest","points":[0.35,0.5,0.42,0.2,0.3,0.55,0.48,0.75,0.68,0.95,0.88],"width":178,"height":18,"lowWidth":13.1,"highWidth":18.4,"text":8,"expected":{"low":[66.15,9.4],"high":[143.6,8.6]}},
+  {"name":"a day on the small Home Screen format","points":[0.35,0.5,0.42,0.2,0.3,0.55,0.48,0.75,0.68,0.95,0.88],"width":119,"height":26,"lowWidth":13.1,"highWidth":18.4,"text":8,"expected":{"low":[25.35,22],"high":[90.5,4]}},
+  {"name":"a day on the medium one","points":[0.35,0.5,0.42,0.2,0.3,0.55,0.48,0.75,0.68,0.95,0.88],"width":293,"height":40,"lowWidth":13.1,"highWidth":18.4,"text":8,"expected":{"low":[100.65,31.4],"high":[247.1,4]}},
+  {"name":"the lowest opens the line","points":[0,2,1,5,3],"width":150,"height":18,"lowWidth":13.1,"highWidth":18.4,"text":8,"expected":{"low":[14.55,9.4],"high":[125.2,8.6]}},
+  {"name":"the highest closes the line","points":[2,1,3,4,6],"width":150,"height":18,"lowWidth":13.1,"highWidth":18.4,"text":8,"expected":{"low":[27.45,9.4],"high":[132.8,8.6]}},
+  {"name":"the line only falls","points":[9,7,4,2,1],"width":150,"height":18,"lowWidth":13.1,"highWidth":18.4,"text":8,"expected":{"low":[135.45,9.4],"high":[17.2,8.6]}},
+  {"name":"two points","points":[1,2],"width":150,"height":18,"lowWidth":13.1,"highWidth":18.4,"text":8,"expected":{"low":[14.55,9.4],"high":[132.8,8.6]}},
+  {"name":"the extremes are neighbours","points":[4,5,1,9,5,4],"width":150,"height":18,"lowWidth":18.4,"highWidth":18.4,"text":8,"expected":{"low":[74.8,14],"high":[75.2,4]}},
+  {"name":"the extremes are neighbours in many points","points":[4,5,4,5,4,5,1,9,5,4,5,4,5,4,5,4,5,4,5,4],"width":119,"height":18,"lowWidth":22.2,"highWidth":22.2,"text":8,"expected":{"low":[54.78,14],"high":[28.53,4]}},
+  {"name":"a flat line","points":[3,3,3,3],"width":150,"height":18,"lowWidth":13.1,"highWidth":13.1,"text":8,"expected":{"low":[14.55,4],"high":[135.45,4]}},
+  {"name":"numbers wider than the frame has room for","points":[4,1,9,5],"width":60,"height":18,"lowWidth":40,"highWidth":40,"text":8,"expected":{"low":null,"high":null}}
+]

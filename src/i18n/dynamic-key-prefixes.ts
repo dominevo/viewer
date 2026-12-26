@@ -170,4 +170,5 @@ export const DYNAMIC_KEY_FAMILIES: readonly DynamicKeyFamily[] = [
   { pattern: "v2.widgets.watchSync.*", values: ["waiting","delivered","noWatch","notReady","failed"] },
   { pattern: "v2.widgets.create.window.*", values: ["15m","1h","3h","24h"] },
   { pattern: "v2.widgets.create.role.*", values: ["primary","success","warning","danger","info","live"] },
+  { pattern: "v2.widgets.create.fill.*", values: ["value","all"] },
 ]

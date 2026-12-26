@@ -4945,6 +4945,11 @@
           "3h": "3 hours",
           "24h": "24 hours"
         },
+        "fill": {
+          "label": "Arc",
+          "value": "Filled up to the value",
+          "all": "All coloured"
+        },
         "scale": {
           "title": "Gauge colour",
           "label": "Colour",
@@ -4991,6 +4996,8 @@
         "today": {
           "label": "Today's minimum and maximum",
           "hint": "The lowest and highest since midnight, on the server's clock.",
+          "section": "Today",
+          "under": "The lowest and highest since midnight, on the server’s clock, in small under the value. Round formats do not show them.",
           "nothing": "Today’s lowest and highest are not available now."
         }
       },
@@ -5107,6 +5114,8 @@
         "incomplete": "Something is missing or wrong here. Open to fix it."
       },
       "preview": {
+        "lowest": "min",
+        "highest": "max",
         "snapshotTime": "Now",
         "colour": "Colour",
         "night": "Night",
@@ -6945,6 +6954,11 @@
       },
       "pickDesign": "Choose a widget",
       "createInApp": "Create a widget in the Dominevo app",
+      "todayMissing": "Today: not available",
+      "spoken": {
+        "minimum": "minimum {{value}}",
+        "maximum": "maximum {{value}}"
+      },
       "remote": {
         "open": "Remote"
       },

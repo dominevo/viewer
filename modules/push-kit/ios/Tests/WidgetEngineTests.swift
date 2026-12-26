@@ -47,6 +47,7 @@ private func flatten(_ draw: WidgetDraw) -> [WidgetDraw] {
   case .stack(_, _, _, _, let children), .grid(_, _, _, let children): return [draw] + children.flatMap(flatten)
   case .slot(_, let child): return flatten(child)
   case .gauge(_, _, _, _, let center): return [draw] + (center.map(flatten) ?? [])
+  case .fitting(let choices): return choices.first.map(flatten) ?? []
   case .faceValue(let center, _): return [draw] + flatten(center)
   case .button(_, _, let child): return [draw] + flatten(child)
   default: return [draw]

@@ -72,6 +72,34 @@ struct GaugeArc: Shape {
   }
 }
 
+/// A stretch of the gauge arc, from one share of the sweep to another.
+struct GaugeStretch: Shape {
+  let from: Double
+  let to: Double
+
+  func path(in rect: CGRect) -> Path {
+    var path = Path()
+    path.addArc(
+      center: CGPoint(x: rect.midX, y: rect.midY), radius: min(rect.width, rect.height) / 2,
+      startAngle: .degrees(GaugeArc.start + GaugeArc.sweep * from), endAngle: .degrees(GaugeArc.start + GaugeArc.sweep * to), clockwise: false)
+    return path
+  }
+}
+
+/// The rounding of one extremity of the arc: half a disc past it, so a see-through band is not painted twice under its cap.
+struct GaugeCap: Shape {
+  let atStart: Bool
+  let line: CGFloat
+
+  func path(in rect: CGRect) -> Path {
+    let angle = GaugeArc.start + (atStart ? 0 : GaugeArc.sweep)
+    let end = GaugeArc.end(of: atStart ? 0 : 1, in: min(rect.width, rect.height))
+    var path = Path()
+    path.addArc(center: end, radius: line / 2, startAngle: .degrees(angle), endAngle: .degrees(angle + 180), clockwise: atStart)
+    return path
+  }
+}
+
 /// The full 360 degree ring, starting at the top.
 struct GaugeRing: Shape {
   let fraction: Double
@@ -92,6 +120,17 @@ private func sparkPoints(_ points: [Double], in rect: CGRect) -> [CGPoint] {
   return points.enumerated().map { index, point in
     let y = span > 0 ? rect.maxY - rect.height * CGFloat((point - low) / span) : rect.midY
     return CGPoint(x: rect.minX + rect.width * CGFloat(index) / CGFloat(points.count - 1), y: y)
+  }
+}
+
+/// The whole frame but the given holes, filled even-odd.
+private struct OpenedFrame: Shape {
+  let holes: [CGRect]
+
+  func path(in rect: CGRect) -> Path {
+    var path = Path(rect.insetBy(dx: -2, dy: -2))
+    for hole in holes { path.addRect(hole) }
+    return path
   }
 }
 
@@ -366,8 +405,12 @@ struct WidgetDrawView: View {
       return AnyView(CatalogIconView(key: key, side: WidgetScale.icon(size)).foregroundStyle(color(ink)).widgetAccentable(ink.isAccent))
     case .gauge(let fraction, let look, let size, let ink, let center):
       return gauge(fraction: fraction, look: look, size: size, ink: ink, center: center)
-    case .faceRows(let low, let center, let high): return faceRows(low: low, center: center, high: high)
-    case .faceValue(let center, let unit): return faceValue(center: center, unit: unit)
+    case .ringRow(let ring, let name, let value, let range): return ringRow(ring: ring, name: name, value: value, range: range)
+    case .faceRows(let low, let center, let high, let words): return AnyView(faceRows(low: low, center: center, high: high).spoken(words))
+    case .faceValue(let center, let foot): return faceValue(center: center, foot: foot)
+    case .fitting(let choices):
+      let inner = choices.map(node)
+      return AnyView(ViewThatFits(in: .horizontal) { ForEach(inner.indices, id: \.self) { inner[$0] } })
     case .sparkline(let spark, let ink, let size):
       return AnyView(sparkline(spark, ink: ink, size: size).widgetAccentable(ink.isAccent))
     case .image(let data): return picture(data)
@@ -576,11 +619,13 @@ struct WidgetDrawView: View {
   }
 
   private func gauge(fraction: Double?, look: DrawGaugeLook, size: WidgetSize, ink: DrawInk, center: WidgetDraw?) -> AnyView {
+    let drawn: AnyView
     switch look.style {
-    case .bar: return bar(fraction: fraction, ink: ink, zones: [], knob: false, scale: look.scale)
-    case .zones: return bar(fraction: fraction, ink: ink, zones: look.zones, knob: true, scale: nil)
-    case .ring, .full: return dial(fraction: fraction, look: look, size: size, ink: ink, center: center)
+    case .bar: drawn = bar(fraction: fraction, ink: ink, zones: [], knob: false, scale: look.scale)
+    case .zones: drawn = bar(fraction: fraction, ink: ink, zones: look.zones, knob: true, scale: nil)
+    case .ring, .full: drawn = dial(fraction: fraction, look: look, size: size, ink: ink, center: center)
     }
+    return AnyView(drawn.spoken(look.spoken))
   }
 
   /// What the filled part of a gauge is painted with: the gauge's ink, or its colour scale. `gradient` lays the scale along the
@@ -632,13 +677,18 @@ struct WidgetDrawView: View {
         let line = side * CGFloat(GaugeFace.line)
         ZStack {
           arcs(fraction: fraction, look: look, ink: ink, side: side, line: line)
-          faceCenter(center, points: side * CGFloat(GaugeFace.number), width: max(side - line * 3, 0))
-          let low = look.low ?? "", high = look.high ?? ""
-          if look.style == .ring, !(low.isEmpty && high.isEmpty), let points = GaugeFace.ringLabelPoints(low, high, side: Double(side)).map({ CGFloat($0) }) {
+          if let icon = look.icon {
+            CatalogIconView(key: icon, side: side * CGFloat(GaugeFace.icon)).foregroundStyle(color(ink)).widgetAccentable()
+              .offset(y: -side * CGFloat(GaugeFace.iconRise))
+          }
+          faceCenter(center, points: side * CGFloat(look.icon == nil ? GaugeFace.number : GaugeFace.iconNumber), width: max(side - line * 3, 0))
+            .offset(y: look.icon == nil ? 0 : side * CGFloat(GaugeFace.iconDrop))
+          if look.style == .ring, let ends = GaugeFace.ends(look, side: Double(side)) {
+            let low = ends.low, high = ends.high, points = CGFloat(ends.points)
             // An end with no answer keeps its place, so the other one stays under its own end of the arc.
             HStack(spacing: side * CGFloat(GaugeFace.ringGap(low, high))) {
-              faceLabel(low.isEmpty ? high : low, points: points).opacity(low.isEmpty ? 0 : 1)
-              faceLabel(high.isEmpty ? low : high, points: points).opacity(high.isEmpty ? 0 : 1)
+              faceLabel(low.isEmpty ? high : low, points: points, paint: endPaint(look, ink: ink, at: 0)).opacity(low.isEmpty ? 0 : 1)
+              faceLabel(high.isEmpty ? low : high, points: points, paint: endPaint(look, ink: ink, at: 1)).opacity(high.isEmpty ? 0 : 1)
             }
             .position(x: side / 2, y: side * CGFloat(GaugeFace.labelCenter))
           }
@@ -646,6 +696,27 @@ struct WidgetDrawView: View {
         .frame(width: side, height: side)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
       })
+  }
+
+  /// An arc and its value side by side: the arc's ends are written under it and the value takes the room they leave. Where they
+  /// could not be read there, the range is a text beside the arc again. A screen reader hears it once, as the arc says it.
+  private func ringRow(ring: WidgetDraw, name: WidgetDraw?, value: WidgetDraw, range: String) -> AnyView {
+    guard case .gauge(_, let look, _, _, _) = ring else { return node(ring) }
+    return AnyView(
+      GeometryReader { proxy in
+        let side = min(proxy.size.height, proxy.size.width, CGFloat(GaugeFace.ringBeside))
+        let written = GaugeFace.ends(look, side: Double(side)) != nil
+        HStack(spacing: WidgetScale.space(.s)) {
+          node(ring).frame(width: side, height: side)
+          VStack(alignment: .leading, spacing: 0) {
+            if let name { node(name) }
+            if written { node(value.sized(.xl)) } else { node(value) }
+            if !written { node(.text(range, size: .xs, weight: .regular, ink: .muted, lines: 1, shrink: true)) }
+          }
+        }
+        .frame(width: proxy.size.width, height: proxy.size.height, alignment: .leading)
+      }
+      .spoken(look.spoken))
   }
 
   /// The minimum, the value and the maximum on a round face: the value holds the middle, the ends share one size.
@@ -664,24 +735,48 @@ struct WidgetDrawView: View {
       })
   }
 
-  /// A plain value on a round face: the number as large as the face allows, the unit under it.
-  private func faceValue(center: WidgetDraw, unit: String) -> AnyView {
+  /// A plain value on a round face: the number as large as the face allows, its unit, its trend or its last hours under it.
+  private func faceValue(center: WidgetDraw, foot: DrawFaceFoot) -> AnyView {
     AnyView(
       GeometryReader { proxy in
         let side = min(proxy.size.width, proxy.size.height)
         ZStack {
           faceCenter(center, points: side * CGFloat(GaugeFace.rowNumber), width: side * 0.9)
-            .offset(y: unit.isEmpty ? 0 : -side * CGFloat(GaugeFace.valueRise))
-          faceLabel(unit, points: side * CGFloat(GaugeFace.rowLabels(unit, ""))).offset(y: side * CGFloat(GaugeFace.unitDrop))
+            .offset(y: foot == .nothing ? 0 : -side * CGFloat(GaugeFace.valueRise))
+          faceFoot(foot, side: side)
         }
         .frame(width: side, height: side)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
       })
   }
 
+  @ViewBuilder private func faceFoot(_ foot: DrawFaceFoot, side: CGFloat) -> some View {
+    let drop = side * CGFloat(GaugeFace.unitDrop)
+    switch foot {
+    case .nothing: EmptyView()
+    case .unit(let unit): faceLabel(unit, points: side * CGFloat(GaugeFace.rowLabels(unit, ""))).offset(y: drop)
+    case .trend(let icon, let change, let ink, let words):
+      // A change too long to be read leaves its place to the arrow.
+      let asked = side * CGFloat(GaugeFace.trendLabel(change))
+      let fits = asked >= CGFloat(GaugeFace.legible)
+      let points = fits ? asked : side * CGFloat(GaugeFace.rowLabel)
+      HStack(spacing: points * 0.15) {
+        CatalogIconView(key: icon, side: points * CGFloat(GaugeFace.arrow)).foregroundStyle(color(ink)).widgetAccentable()
+        if fits { faceLabel(change, points: points, paint: color(ink)) }
+      }
+      .spoken(DrawSpoken(label: words, value: ""))
+      .offset(y: drop)
+    case .line(let points, let ink):
+      SparklineShape(points: points)
+        .stroke(color(ink), style: StrokeStyle(lineWidth: max(side * CGFloat(GaugeFace.chartLine), 1.5), lineCap: .round, lineJoin: .round))
+        .frame(width: side * CGFloat(GaugeFace.chartWidth), height: side * CGFloat(GaugeFace.chartHeight))
+        .offset(y: side * CGFloat(GaugeFace.chartDrop)).widgetAccentable()
+    }
+  }
+
   @ViewBuilder private func faceCenter(_ center: WidgetDraw?, points: CGFloat, width: CGFloat) -> some View {
     if case .text(let value, _, _, let ink, _, _)? = center {
-      Text(value).font(.system(size: points, weight: .semibold).monospacedDigit())
+      Text(value).font(.system(size: CGFloat(GaugeFace.fitted(value, points: Double(points), width: Double(width))), weight: .semibold).monospacedDigit())
         .foregroundStyle(color(ink)).lineLimit(1).minimumScaleFactor(0.4)
         .frame(width: width)
     } else if let center {
@@ -689,16 +784,73 @@ struct WidgetDrawView: View {
     }
   }
 
-  private func faceLabel(_ text: String, points: CGFloat) -> some View {
-    Text(text).font(.system(size: points, weight: .medium).monospacedDigit()).foregroundStyle(color(.muted)).fixedSize()
+  private func faceLabel(_ text: String, points: CGFloat, paint: Color? = nil) -> some View {
+    Text(text).font(.system(size: points, weight: .medium).monospacedDigit()).foregroundStyle(paint ?? color(.muted)).fixedSize()
+      .widgetAccentable(paint != nil)
+  }
+
+  /// The ends of a coloured arc are written in the colour the arc has there; every other label is muted.
+  private func endPaint(_ look: DrawGaugeLook, ink: DrawInk, at position: Double) -> Color? {
+    guard look.coloured else { return nil }
+    if !oneHue, let scale = look.scale, scale.mode == .gradient { return scale.color(at: position, in: palette).swiftUI }
+    return color(ink)
+  }
+
+  /// What each band of a coloured arc is painted with: its zone, or the ink or scale of the gauge.
+  private func bandPaints(_ look: DrawGaugeLook, fraction: Double?, ink: DrawInk) -> [AnyShapeStyle] {
+    let count = look.zones.count
+    if count == 0 { return [fillStyle(look.scale, fraction: fraction ?? 0, ink: ink) { AnyShapeStyle(arcGradient($0)) }] }
+    return look.zones.enumerated().map { index, zone in
+      AnyShapeStyle(oneHue ? Color.white.opacity(DrawInk.zoneLevel(index, of: count)) : zone.role.color(in: palette).swiftUI)
+    }
+  }
+
+  private func arcGradient(_ gradient: Gradient) -> AngularGradient {
+    AngularGradient(gradient: gradient, center: .center, startAngle: .degrees(GaugeArc.start), endAngle: .degrees(GaugeArc.start + GaugeArc.sweep))
+  }
+
+  /// An arc coloured all along, cut open around the marker that shows the value, so the marker is told from it in one hue too.
+  private func colouredArc(fraction: Double?, look: DrawGaugeLook, ink: DrawInk, side: CGFloat, line: CGFloat) -> some View {
+    let radius = Double(side - line) / 2
+    let reach = Double(line) * (1 + GaugeFace.markerGap) / radius / (GaugeArc.sweep * .pi / 180)
+    let stretches = GaugeFace.stretches(look.arcBands(fraction: fraction), marker: fraction, reach: reach)
+    let paints = bandPaints(look, fraction: fraction, ink: ink)
+    let accented = look.zones.isEmpty
+    return ZStack {
+      ForEach(stretches.indices, id: \.self) { index in arcStretch(stretches[index], paint: paints[stretches[index].band], line: line) }
+      if let fraction { arcDot(at: fraction, paint: AnyShapeStyle(accented ? markerPaint(look, fraction: fraction, ink: ink) : color(.foreground)), line: line) }
+    }
+    .widgetAccentable(accented)
+  }
+
+  /// One stretch: straight at its cuts, round where it is an extremity of the arc, like every other ring.
+  private func arcStretch(_ stretch: DrawArcStretch, paint: AnyShapeStyle, line: CGFloat) -> some View {
+    ZStack {
+      GaugeStretch(from: stretch.from, to: stretch.to).stroke(paint, style: StrokeStyle(lineWidth: line))
+      if stretch.from == 0 { GaugeCap(atStart: true, line: line).fill(paint) }
+      if stretch.to == 1 { GaugeCap(atStart: false, line: line).fill(paint) }
+    }
+  }
+
+  private func arcDot(at position: Double, paint: AnyShapeStyle, line: CGFloat) -> some View {
+    GaugeStretch(from: position, to: position + 0.0001).stroke(paint, style: StrokeStyle(lineWidth: line, lineCap: .round))
+  }
+
+  /// The marker of a coloured arc looks like the arc where it stands.
+  private func markerPaint(_ look: DrawGaugeLook, fraction: Double, ink: DrawInk) -> Color {
+    if oneHue { return .white }
+    return look.scale.map { $0.color(at: fraction, in: palette).swiftUI } ?? color(ink)
   }
 
   /// The track, the filled part and the marker of a ring `side` wide.
   private func arcs(fraction: Double?, look: DrawGaugeLook, ink: DrawInk, side: CGFloat, line: CGFloat) -> some View {
     let round = StrokeStyle(lineWidth: line, lineCap: .round)
     let full = look.style == .full
+    let coloured = !full && !look.arcBands(fraction: fraction).isEmpty
     return ZStack {
-      if full {
+      if coloured {
+        colouredArc(fraction: fraction, look: look, ink: ink, side: side, line: line)
+      } else if full {
         GaugeRing(fraction: 1).stroke(track, style: StrokeStyle(lineWidth: line))
         if let fraction {
           let paint = fillStyle(look.scale, fraction: fraction, ink: ink) {
@@ -709,14 +861,11 @@ struct WidgetDrawView: View {
       } else {
         GaugeArc(fraction: 1).stroke(track, style: round)
         if let fraction {
-          let paint = fillStyle(look.scale, fraction: fraction, ink: ink) {
-            AnyShapeStyle(
-              AngularGradient(gradient: $0, center: .center, startAngle: .degrees(GaugeArc.start), endAngle: .degrees(GaugeArc.start + GaugeArc.sweep)))
-          }
+          let paint = fillStyle(look.scale, fraction: fraction, ink: ink) { AnyShapeStyle(arcGradient($0)) }
           GaugeArc(fraction: fraction).stroke(paint, style: round).widgetAccentable()
         }
       }
-      if look.marker, let fraction, !full {
+      if look.marker, let fraction, !full, !coloured {
         let end = GaugeArc.end(of: fraction, in: side - line)
         Circle().fill(color(.foreground)).frame(width: line * 1.1, height: line * 1.1).position(x: end.x, y: end.y)
       }
@@ -786,24 +935,49 @@ struct WidgetDrawView: View {
         .frame(height: height))
     case .extremes:
       return AnyView(
-        SparklineShape(points: spark.points).stroke(tint, style: line)
-          .overlay { extremeMarks(spark, tint: tint) }
-          .frame(height: height))
+        extremes(spark, tint: tint, line: line).frame(height: height))
     }
   }
 
-  /// A dot and a label on the first lowest and the last highest point.
-  private func extremeMarks(_ spark: DrawSparkline, tint: Color) -> some View {
+  /// The line with a dot on its first lowest and its last highest point, and their numbers beside them where there is room.
+  /// The line is open behind a number, so it reads in one hue too.
+  private func extremes(_ spark: DrawSparkline, tint: Color, line: StrokeStyle) -> some View {
     GeometryReader { proxy in
-      let laid = sparkPoints(spark.points, in: CGRect(origin: .zero, size: proxy.size))
-      ForEach([spark.low, spark.high].compactMap { $0 }, id: \.index) { extreme in
-        if laid.indices.contains(extreme.index) {
-          let point = laid[extreme.index]
-          Circle().fill(tint).frame(width: 6, height: 6).position(point)
-          Text(extreme.text).font(.system(size: WidgetScale.text(.xxs), weight: .medium).monospacedDigit())
-            .foregroundStyle(color(.muted)).fixedSize()
-            .position(x: min(max(point.x, 12), proxy.size.width - 12), y: point.y > proxy.size.height / 2 ? point.y - 9 : point.y + 9)
+      let edge = CGFloat(SparkLabels.dot)
+      // The dots stand on the edges of the line: they need their own room inside the frame.
+      let laid = sparkPoints(spark.points, in: CGRect(origin: .zero, size: proxy.size).insetBy(dx: edge, dy: edge))
+      let points = WidgetScale.text(.xxs)
+      let places = SparkLabels.places(
+        line: laid.map { SparkLabels.Point(x: Double($0.x), y: Double($0.y)) }, width: Double(proxy.size.width), height: Double(proxy.size.height),
+        low: spark.low?.index ?? 0, high: spark.high?.index ?? 0, lowWidth: labelWidth(spark.low, points), highWidth: labelWidth(spark.high, points),
+        text: Double(points))
+      let numbers = [(spark.low, places.low), (spark.high, places.high)].compactMap { extreme, place in
+        place.map { place in
+          CGRect(x: CGFloat(place.x), y: CGFloat(place.y), width: 0, height: 0)
+            .insetBy(dx: -CGFloat(labelWidth(extreme, points)) / 2 - 1, dy: -points / 2)
         }
+      }
+      ZStack(alignment: .topLeading) {
+        Path { path in path.addLines(laid) }.stroke(tint, style: line)
+          .mask { OpenedFrame(holes: numbers).fill(style: FillStyle(eoFill: true)) }
+        extremeMark(spark.low, at: laid, place: places.low, ink: .role(.info), points: points)
+        extremeMark(spark.high, at: laid, place: places.high, ink: .role(.danger), points: points)
+      }
+    }
+  }
+
+  private func labelWidth(_ extreme: DrawExtreme?, _ points: CGFloat) -> Double {
+    GaugeFace.ems(extreme?.text ?? "") * Double(points)
+  }
+
+  @ViewBuilder private func extremeMark(_ extreme: DrawExtreme?, at laid: [CGPoint], place: SparkLabels.Place?, ink: DrawInk, points: CGFloat) -> some View {
+    if let extreme, laid.indices.contains(extreme.index) {
+      let side = CGFloat(SparkLabels.dot) * 2
+      Circle().fill(color(ink)).frame(width: side, height: side).position(laid[extreme.index])
+        .spoken(DrawSpoken(label: extreme.spoken, value: ""))
+      if let place {
+        Text(extreme.text).font(.system(size: points, weight: .semibold).monospacedDigit())
+          .foregroundStyle(color(ink)).fixedSize().accessibilityHidden(true).position(x: CGFloat(place.x), y: CGFloat(place.y))
       }
     }
   }

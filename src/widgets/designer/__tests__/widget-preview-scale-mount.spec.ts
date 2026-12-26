@@ -12,7 +12,7 @@ import { ThemeProvider } from '../../../theme/theme-provider.js'
 import { THEME, withAlpha } from '../../../theme/tokens.js'
 import '../../../app/i18n.js'
 import type { WidgetFamily } from '../create-flow.js'
-import { stationGauge } from '../fixtures/designer-fixtures.js'
+import { stationGauge, titledList } from '../fixtures/designer-fixtures.js'
 import { INK_LEVEL } from '../preview-metrics.js'
 import { newDraft, type WidgetDraft } from '../widget-draft.js'
 import { buildPreviewContent } from '../preview-content.js'
@@ -67,6 +67,34 @@ describe('WidgetFamilyPreview gauge colour scale', () => {
   })
 })
 
+describe('WidgetFamilyPreview arc coloured all along', () => {
+  const face = (fraction: number | null, change: Partial<typeof base>, look?: 'colour' | 'oneHue'): readonly string[] => {
+    cleanup()
+    const drawn = { ...buildPreviewContent({ ...stationGauge(), ringFill: 'all' }, new Map(), () => 'main'), fraction, ...change }
+    const { container } = render(React.createElement(ThemeProvider, null, React.createElement(WidgetFamilyPreview, { place: 'watch', family: 'accessoryCircular', content: drawn, ...(look === undefined ? {} : { look }) })))
+    return [...container.querySelectorAll('path')].map((path) => path.getAttribute('stroke')).filter((stroke): stroke is string => stroke !== null)
+  }
+
+  it('is one colour on both sides of the marker, or the scale along it', () => {
+    const single = face(0.5, {})
+    expect(single).toHaveLength(2)
+    expect(new Set(single).size).toBe(1)
+    const scaled = face(0.5, { scale: { mode: 'gradient', from: 'success', to: 'danger' } })
+    expect(new Set(scaled).size).toBeGreaterThan(10)
+  })
+
+  it('without a value is the plain track, with no marker', () => {
+    expect(face(null, {})).toHaveLength(1)
+    expect(face(null, {})[0]).not.toBe(face(0.5, {})[0])
+  })
+
+  it('zones on a round face are bands on the arc, in levels of one hue', () => {
+    const zones = { coloured: false, thresholds: [0.25, 0.7] }
+    expect(new Set(face(0.5, zones)).size).toBe(3)
+    expect(new Set(face(0.5, zones, 'oneHue')).size).toBe(3)
+  })
+})
+
 describe('WidgetFamilyPreview draws the design', () => {
   const station = new Map([['7 weather-station temperature', '12.5 °C'], ['7 weather-station temperatureMin', '5 °C'], ['7 weather-station temperatureMax', '20 °C']])
   const byPath = (binding: { readonly deviceId: number; readonly cap?: string; readonly path?: string }): string => `${String(binding.deviceId)} ${binding.cap ?? ''} ${binding.path ?? ''}`
@@ -81,10 +109,88 @@ describe('WidgetFamilyPreview draws the design', () => {
     expect(text({ ...stationGauge(), variant: 'full' }, 'accessoryCircular')).toBe('12.5')
   })
 
+  it('a full ring draws the icon only when it was picked, and the percent sign with the number', () => {
+    const full: WidgetDraft = { ...stationGauge(), variant: 'full' }
+    const icon = (draft: WidgetDraft): boolean => {
+      text(draft, 'accessoryCircular')
+      return document.querySelector('[data-testid="widget-preview-ring-icon"]') !== null
+    }
+    expect(icon(full)).toBe(false)
+    expect(icon({ ...full, icon: 'thermometer' })).toBe(true)
+    expect(icon({ ...stationGauge(), icon: 'thermometer' })).toBe(false)
+    station.set('7 weather-station temperature', '68 %')
+    expect(text(full, 'accessoryCircular')).toBe('68%')
+    expect(text({ ...full, showUnit: false }, 'accessoryCircular')).toBe('68')
+    station.set('7 weather-station temperature', '12.5 °C')
+  })
+
+  it('an arc in the rectangular format writes its ends, and gives them back as a text where they would be too small', () => {
+    expect(text(stationGauge(), 'accessoryRectangular')).toBe('12.5520Temperature12.5°C')
+    const wide = new Map([['7 weather-station temperature', '1018 hPa'], ['7 weather-station temperatureMin', '980 hPa'], ['7 weather-station temperatureMax', '1040 hPa']])
+    const drawn = (place: 'watch' | 'lock', readings: ReadonlyMap<string, string>, draft: WidgetDraft = stationGauge()): string => {
+      cleanup()
+      const content = buildPreviewContent({ ...draft, place }, readings, byPath)
+      return render(React.createElement(ThemeProvider, null, React.createElement(WidgetFamilyPreview, { place, family: 'accessoryRectangular', content }))).container.textContent ?? ''
+    }
+    expect(drawn('watch', wide)).toBe('1018Temperature1018\u00A0hPa980 – 1040')
+    expect(drawn('watch', wide, { ...stationGauge(), showRangeUnit: true })).toBe('1018Temperature1018\u00A0hPa980 – 1040\u00A0hPa')
+    wide.delete('7 weather-station temperatureMin')
+    expect(drawn('watch', wide)).toBe('1018Temperature1018\u00A0hPa— – 1040')
+  })
+
+  it('ends whose decimals do not fit are written whole, and left out only when that is no range', () => {
+    const drawn = (min: string, max: string, place: 'watch' | 'lock' = 'watch'): string => {
+      cleanup()
+      const readings = new Map([['7 weather-station temperature', '9.5 °C'], ['7 weather-station temperatureMin', min], ['7 weather-station temperatureMax', max]])
+      const content = buildPreviewContent({ ...stationGauge(), place }, readings, byPath)
+      return render(React.createElement(ThemeProvider, null, React.createElement(WidgetFamilyPreview, { place, family: 'accessoryCircular', content }))).container.textContent ?? ''
+    }
+    expect(drawn('7.4', '15.8')).toBe('9.5716')
+    expect(drawn('7.4', '15.8', 'lock')).toBe('9.57.415.8')
+    expect(drawn('-0.4', '12.5')).toBe('9.5013')
+    expect(drawn('-12.5', '-3.2')).toBe('9.5-13-3')
+    expect(drawn('20.6', '21.4')).toBe('9.5')
+  })
+
+  it('a trend is an arrow and the change under a round value, and beside a rectangular one', () => {
+    const trend: WidgetDraft = { ...newDraft('w1', 'watch', 'value'), name: 'Garden', bindings: stationGauge().bindings, variant: 'trend' }
+    expect(text(trend, 'accessoryCircular')).toBe('12.53h')
+    expect(text(trend, 'accessoryRectangular')).toBe('Garden12.5°C3h')
+    expect(text({ ...trend, variant: 'number' }, 'accessoryCircular')).toBe('12.5°C')
+  })
+
+  it('a chart is a small line under a round value, without the unit; the extremes keep the unit', () => {
+    const line: WidgetDraft = { ...newDraft('w1', 'watch', 'line'), name: 'Garden', bindings: stationGauge().bindings }
+    for (const variant of ['line', 'area', 'bars'] as const) expect(text({ ...line, variant }, 'accessoryCircular'), variant).toBe('12.5')
+    expect(text({ ...line, variant: 'extremes' }, 'accessoryCircular')).toBe('12.5°C')
+  })
+
+  it('the corner of a watch face: the value, with its curved gauge and ends or a curved label', () => {
+    expect(text(stationGauge(), 'accessoryCorner')).toBe('12.5°520')
+    expect(text({ ...stationGauge(), variant: 'stack' }, 'accessoryCorner')).toBe('12.5°520')
+    const value: WidgetDraft = { ...newDraft('w1', 'watch', 'value'), name: 'Garden', bindings: stationGauge().bindings }
+    expect(text(value, 'accessoryCorner')).toBe('12.5°Garden')
+    station.set('7 weather-station temperature', '1018 hPa')
+    expect(text(value, 'accessoryCorner')).toBe('1018hPa · Garden')
+    station.set('7 weather-station temperature', '12.5 °C')
+  })
+
+  it('a grid on a rectangular face writes the names of all its values, or of none', () => {
+    const grid: WidgetDraft = { ...titledList(), title: '', variant: 'grid', bindings: titledList().bindings.slice(0, 2) }
+    const named = text(grid, 'accessoryRectangular')
+    for (const binding of grid.bindings) expect(named).toContain(binding.label ?? '?')
+    const [first, second] = grid.bindings
+    if (first === undefined || second === undefined) throw new Error('two values')
+    for (const label of ['', 'On the north side of house']) {
+      expect(text({ ...grid, bindings: [first, { ...second, label }] }, 'accessoryRectangular'), label).not.toContain(first.label)
+    }
+  })
+
   it('three rows: minimum, value, maximum, with the units the design asks for', () => {
     const stack: WidgetDraft = { ...stationGauge(), variant: 'stack' }
-    expect(text(stack, 'accessoryRectangular')).toBe('512.5°C20')
-    expect(text({ ...stack, showUnit: false, showRangeUnit: true }, 'accessoryRectangular')).toBe('5°C12.520°C')
+    expect(text(stack, 'accessoryRectangular')).toBe('512.5°CTemperature20')
+    expect(text({ ...stack, showUnit: false, showRangeUnit: true }, 'accessoryRectangular')).toBe('5°C12.5Temperature20°C')
+    expect(text({ ...stack, name: 'Temperature on the north balcony' }, 'accessoryRectangular'), 'a name with no room is left out').toBe('512.5°C20')
   })
 
   it('three rows on a round face grow with it, and both ends of a face share one size', () => {
@@ -102,11 +208,12 @@ describe('WidgetFamilyPreview draws the design', () => {
     // Too small to read on the watch's ring: left out, both of them. The three rows have the room.
     expect([...sizes({ ...stationGauge(), variant: 'arc' }).keys()]).toEqual(['1018'])
     expect(sizes({ ...stationGauge(), variant: 'stack' }).has('980')).toBe(true)
-    // 0.44 of a 50 pt watch face and of the 76 pt one of the lock screen.
-    expect(sizes({ ...stationGauge(), variant: 'stack' }).get('1018')).toBe('22px')
-    expect(sizes({ ...stationGauge(), variant: 'stack', place: 'lock' }).get('1018')).toBe('33.44px')
+    // As large as four figures can be on a 50 pt watch face and on the 76 pt one of the lock screen.
+    expect(sizes({ ...stationGauge(), variant: 'stack' }).get('1018')).toBe(`${45 / (4 * 0.66)}px`)
+    const lock = sizes({ ...stationGauge(), variant: 'stack', place: 'lock' }).get('1018')
+    expect(Number.parseFloat(lock ?? '')).toBeCloseTo((76 * 0.9) / (4 * 0.66), 3)
     const plain = { ...newDraft('w1', 'lock', 'value'), bindings: stationGauge().bindings }
-    expect(sizes(plain).get('1018')).toBe('33.44px')
+    expect(sizes(plain).get('1018')).toBe(lock)
   })
 
   it('in one hue the scale and the zone colours are gone', () => {

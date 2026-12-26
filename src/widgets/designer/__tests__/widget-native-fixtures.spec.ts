@@ -19,18 +19,42 @@ const station = stationGauge()
 const zoned: WidgetDraft = { ...withVariant(station, 'zones'), zones: [deviceEnd(STATION_ID, 'weather-station', 'dewPoint'), fixed('15')] }
 const VALUE: WidgetDraft = { ...newDraft('w1', 'watch', 'value'), name: station.name, bindings: station.bindings }
 
+const LINE: WidgetDraft = { ...newDraft('w1', 'watch', 'line'), name: station.name, bindings: station.bindings }
+const LONG_NAME = 'Temperature on the north balcony'
+const untitled = (count: number): WidgetDraft => ({ ...titledList(count), title: '' })
+
+const coloured: WidgetDraft = { ...station, ringFill: 'all' }
+const GREEN_TO_RED: WidgetDraft['scale'] = { mode: 'gradient', from: 'success', mid: 'warning', to: 'danger' }
+
 const DESIGNS: Readonly<Record<string, WidgetDraft>> = {
   'watch-ring': station,
   'watch-ring-two-devices': { ...station, rangeMax: deviceEnd(OUTDOOR_ID, 'numeric-sensor', 'value') },
   'watch-ring-fixed': { ...station, rangeMin: fixed('-10'), rangeMax: fixed('40') },
   'watch-ring-range-unit': { ...station, showRangeUnit: true },
+  'watch-ring-coloured': coloured,
+  'watch-ring-coloured-scale': { ...coloured, scale: GREEN_TO_RED },
+  'home-ring-coloured': at('home', { ...coloured, scale: GREEN_TO_RED }),
   'watch-full': withVariant(station, 'full'),
   'watch-bar': withVariant(station, 'bar'),
   'watch-zones': zoned,
   'watch-stack': withVariant(station, 'stack'),
   'watch-value': VALUE,
   'watch-value-no-unit': { ...VALUE, showUnit: false },
+  'watch-value-today': { ...VALUE, showToday: true },
+  'home-value-today': at('home', { ...VALUE, showToday: true }),
+  'watch-trend': withVariant(VALUE, 'trend'),
+  'watch-line': LINE,
+  'watch-area': withVariant(LINE, 'area'),
+  'watch-bars': withVariant(LINE, 'bars'),
+  'watch-extremes': withVariant(LINE, 'extremes'),
+  'home-extremes': at('home', withVariant(LINE, 'extremes')),
+  'watch-full-icon': { ...withVariant(station, 'full'), icon: 'thermometer' },
+  'watch-ring-long-name': { ...station, name: LONG_NAME },
+  'watch-stack-long-name': { ...withVariant(station, 'stack'), name: LONG_NAME },
+  'watch-list-plain': untitled(4),
+  'watch-list-grid-plain': withVariant(untitled(4), 'grid'),
   'home-value': at('home', VALUE),
+  'home-trend': at('home', withVariant(VALUE, 'trend')),
   'home-value-icon': at('home', { ...VALUE, icon: 'thermometer' }),
   'home-ring': at('home', station),
   'home-bar': at('home', withVariant(station, 'bar')),

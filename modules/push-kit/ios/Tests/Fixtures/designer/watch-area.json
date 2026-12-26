@@ -1,0 +1,102 @@
+{
+  "version": 2,
+  "id": "w1",
+  "name": "Temperature",
+  "place": "watch",
+  "families": [
+    "accessoryCircular",
+    "accessoryRectangular",
+    "accessoryInline",
+    "accessoryCorner"
+  ],
+  "sources": [
+    {
+      "key": "main",
+      "kind": "device",
+      "deviceId": 7,
+      "cap": "weather-station",
+      "path": "temperature",
+      "trendWindow": "3h"
+    }
+  ],
+  "sizes": {
+    "accessoryCircular": {
+      "kind": "column",
+      "children": [
+        {
+          "kind": "text",
+          "bind": "main.number",
+          "size": "l",
+          "weight": "semibold",
+          "shrink": true
+        },
+        {
+          "kind": "text",
+          "bind": "main.unit",
+          "size": "xs",
+          "ink": "muted"
+        }
+      ],
+      "align": "center"
+    },
+    "accessoryRectangular": {
+      "kind": "column",
+      "children": [
+        {
+          "kind": "row",
+          "children": [
+            {
+              "kind": "text",
+              "bind": "design.name",
+              "size": "s",
+              "ink": "muted"
+            },
+            {
+              "kind": "spacer"
+            },
+            {
+              "kind": "value",
+              "bind": "main",
+              "size": "s",
+              "weight": "semibold"
+            }
+          ],
+          "align": "center"
+        },
+        {
+          "kind": "sparkline",
+          "bind": "main",
+          "ink": "accent",
+          "size": "s",
+          "style": "area"
+        }
+      ]
+    },
+    "accessoryInline": {
+      "kind": "value",
+      "bind": "main",
+      "size": "s",
+      "weight": "semibold"
+    },
+    "accessoryCorner": {
+      "kind": "column",
+      "children": [
+        {
+          "kind": "text",
+          "bind": "main.number",
+          "size": "l",
+          "weight": "semibold",
+          "shrink": true
+        },
+        {
+          "kind": "text",
+          "bind": "main.unit",
+          "size": "xs",
+          "ink": "muted"
+        }
+      ],
+      "align": "center"
+    }
+  },
+  "tap": "open-device"
+}
