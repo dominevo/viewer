@@ -5,14 +5,15 @@ import SwiftUI
 /// a section's own settings sit in its top-right corner (the devices filter), the app's settings in the Settings
 /// section. Every list is lazy. A page draws only what the hub answered; not-yet-known is a spinner.
 struct WatchHomeView: View {
+  /// The hub this home is drawn for, also its identity (`DominevoWatchApp`).
+  let hub: WatchShownHub
   @StateObject private var model = WatchHomeModel()
   @ObservedObject private var favourites = WatchFavouritesModel.shared
   @ObservedObject private var pairing = WatchPairingStatus.shared
   @Environment(\.scenePhase) private var scenePhase
   @State private var liveSession: WatchFullScreenLive?
-  /// A widget's link not yet opened (the hub has not listed its devices), and the page the last link opened.
-  @State private var pendingLink: WatchDeepLink.Target?
-  @State private var linked: WatchRoute?
+  /// The widget's link this home is opening, and the page the last one opened.
+  @State private var links = WatchLinkFlow()
   /// Every pushed page, one path: Back pops exactly one entry.
   @State private var path: [WatchRoute] = []
   @ObservedObject private var inbox = WatchNotificationInbox.shared
@@ -21,44 +22,22 @@ struct WatchHomeView: View {
   /// The lookup in flight, cancelled when the hub is about to change.
   @State private var lookup: Task<Void, Never>?
 
+  /// The pairing changed and this home is being replaced: the one that replaces it takes what waits.
+  private var isShown: Bool { pairing.shown == hub }
+
   /// Opens what a widget's tap asked for: the device's own page, or a container's page. Until the hub listed its devices
   /// the link waits on a page of its own, which says why when it cannot go on; the device's page takes its place when the
   /// list arrives. Nothing runs.
   private func resolveLink() {
-    guard let target = pendingLink else { return }
-    let resolution = WatchDeepLink.resolve(target, containers: model.sections?.containers, load: model.load)
-    switch resolution {
-    case .notification(let opening):
-      pendingLink = nil
-      guard let link = notificationLink(of: target) else { return }
-      open(opening, link: link)
-      return
-    case .wait, .open:
-      // The live view is a sheet over the pages: it would hide the one the tap asked for.
-      endLive()
-      land(resolution)
-      if case .open = resolution { pendingLink = nil }
-    case .talk, .home:
-      land(resolution)
-      pendingLink = nil
-    }
+    guard isShown, let step = links.resolve(containers: model.sections?.containers, load: model.load, path: path) else { return }
+    if step.endsLive { endLive() }
+    if step.path != path { path = step.path }
+    if let opened = step.opened { inbox.settle(opened) }
   }
 
-  private func land(_ resolution: WatchDeepLink.Resolution) {
-    let next = WatchLinkPath.landing(resolution, path: path, linked: linked)
-    if next != path { path = next }
-    linked = resolution == .home ? nil : next.last
-  }
-
-  /// The person left the waiting page: a list that arrives later must not pull them to the device.
-  private func dropLeftLink() {
-    guard case .device(let id)? = pendingLink, !WatchLinkPath.waits(for: id, path: path) else { return }
-    pendingLink = nil
-  }
-
-  private func notificationLink(of target: WatchDeepLink.Target) -> WatchNotificationLink? {
-    if case .notification(let link) = target { return link }
-    return nil
+  private func pathChanged() {
+    guard isShown, let left = links.pathChanged(path) else { return }
+    inbox.settle(left)
   }
 
   /// Ends the live view that is up, and forgets it: the sheet's content ends the session it was drawn for when it
@@ -98,10 +77,17 @@ struct WatchHomeView: View {
     if let live = plan.live { liveSession = WatchFullScreenLive(deviceId: live.device, tileTalk: nil, hub: live.hub) }
   }
 
-  private func takeNotification() {
-    guard let link = inbox.current() else { return }
-    pendingLink = .notification(link)
-    resolveLink()
+  private func takeOpening() {
+    guard isShown else { return }
+    switch inbox.current(on: hub) {
+    case .notification(let link):
+      links.giveUp()
+      open(WatchNotificationOpen.opening(link), link: link)
+    case .link(let link):
+      links.take(link)
+      resolveLink()
+    case nil: return
+    }
   }
 
   var body: some View {
@@ -152,9 +138,9 @@ struct WatchHomeView: View {
         path.append(WatchRoute.opening(id, containers: model.sections?.containers ?? [], focus: focus, from: path.last, choiceFrom: tile.choiceFrom))
       }
       model.refresh()
-      takeNotification()
+      takeOpening()
     }
-    .onChange(of: inbox.pending) { takeNotification() }
+    .onChange(of: inbox.pending) { takeOpening() }
     .onDisappear { model.sceneEnded() }
     // The hub is about to change: a live view or a walkie on the old hub ends before the models are rebuilt.
     .onReceive(NotificationCenter.default.publisher(for: .watchHubWillSwitch)) { _ in
@@ -172,14 +158,9 @@ struct WatchHomeView: View {
       guard phase == .active, WatchHomeRefresh.shouldRefresh(on: .sceneActive, load: model.load) else { return }
       model.refresh()
     }
-    .onOpenURL { url in
-      guard let target = WatchDeepLink.parse(url) else { return }
-      pendingLink = target
-      resolveLink()
-    }
     .onChange(of: model.sections) { resolveLink() }
     .onChange(of: model.load) { resolveLink() }
-    .onChange(of: path) { dropLeftLink() }
+    .onChange(of: path) { pathChanged() }
   }
 }
 

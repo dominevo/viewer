@@ -6,8 +6,8 @@ import UserNotifications
 #endif
 
 /// What a tap in the notification's long look asks the app to open (planning#1467). Pure decisions only: the long look
-/// records the choice, the app takes it when the system's default action opens it, and the home's one deep-link
-/// mechanism (`WatchDeepLink`) lands it.
+/// records the choice, the app takes it when the system's default action opens it, and the home lands it
+/// (`plan`). It waits beside the taps of the widgets in `WatchOpenings`.
 
 public enum WatchNotificationChoice: String, Equatable {
   /// "Open device": the live view of a camera, the page of any other device.
@@ -292,6 +292,9 @@ public struct WatchNotificationShelf<Content> {
     }
     return held.link
   }
+
+  /// Something newer was asked for: this link never lands. The contents stay for the pages that are open.
+  public mutating func drop() { held = nil }
 
   /// True once for the link that is pending now; a link replaced by a later one, or already claimed, is not.
   public mutating func claim(_ link: WatchNotificationLink) -> Bool {

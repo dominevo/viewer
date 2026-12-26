@@ -23,12 +23,12 @@ final class WatchReviewOpeningTests: XCTestCase {
     // Two stores over one place: the long look writes, the app reads.
     XCTAssertTrue(WatchNotificationChoiceStore(defaults: shared).record(WatchNotificationRecord(link: link(), at: 1_000)))
     let taken = try XCTUnwrap(WatchNotificationChoiceStore(defaults: shared).take(for: id, now: 1_020)?.link)
-    var shelf = WatchNotificationShelf<[AnyHashable: Any]>()
+    var shelf = WatchOpenings<[AnyHashable: Any]>()
     shelf.offer(taken, content: push, now: 1_020)
-    let pending = try XCTUnwrap(shelf.pending(now: 1_050))
-    guard case .notification(let opening) = WatchDeepLink.resolve(.notification(pending), containers: nil, load: .loading) else {
-      return XCTFail("a review waits for no device list")
+    guard case .notification(let pending)? = shelf.waiting(on: .known("hub-b"), now: 1_050) else {
+      return XCTFail("a review waits for no device list, whichever hub the watch shows")
     }
+    let opening = WatchNotificationOpen.opening(pending)
     XCTAssertTrue(shelf.claim(pending))
     XCTAssertEqual(WatchNotificationOpen.plan(opening, liveUp: false).path, [.notification(id), .notificationReview(id)])
     XCTAssertEqual(shelf.content(for: id).flatMap(ReviewHandOver.path(fromUserInfo:)), "review/dlv_AbCdEfGhIjKlMnOpQrStUv", "claimed, still readable")

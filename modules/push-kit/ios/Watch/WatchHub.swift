@@ -167,6 +167,9 @@ actor WatchHub {
     return target
   }
 
+  /// The hub the complications draw from. Reads the keychain, so it can be asked before the pairing was loaded.
+  nonisolated func activeHubId() -> String? { keeper.load().activeHubId }
+
   /// The hub a notification's one-use code belongs to, or nil (`WatchPairingBook.hubId(namedBy:slot:)`).
   nonisolated func hubId(namedBy base: String?, slot: String?) -> String? { keeper.load().hubId(namedBy: base, slot: slot) }
 
@@ -529,12 +532,16 @@ final class WatchPairingStatus: ObservableObject {
   @Published private(set) var paired = false
   @Published private(set) var hubs: [WatchHubSummary] = []
   @Published private(set) var activeHubId: String?
+  /// `activeHubId`, telling "not read yet" from "not paired": what the home is drawn for.
+  @Published private(set) var shown = WatchShownHub.unknown
 
   func load() async {
     let book = await WatchHub.shared.book()
     paired = book.active != nil
     hubs = book.summaries
     activeHubId = book.activeHubId
+    shown = .known(book.activeHubId)
+    WatchNotificationInbox.shared.remember(hubId: book.activeHubId)
     WatchFavouritesModel.shared.follow(hubId: book.activeHubId, phoneKey: book.active?.phoneKey, sole: book.records.count == 1)
     ProbeLink.shared.reportPairingState(book)
   }

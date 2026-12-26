@@ -50,8 +50,6 @@ public enum WatchDeepLink {
     case device(Int)
     /// A walkie target's talk page (planning#1305). Opening it never starts a talk.
     case talk(WalkieTarget)
-    /// A notification's long look asked the app to open it (planning#1467). Never comes from a URL.
-    case notification(WatchNotificationLink)
   }
 
   /// A group id travels as one path segment: everything but the unreserved characters is percent-encoded.
@@ -61,7 +59,6 @@ public enum WatchDeepLink {
     switch target {
     case .home: return URL(string: "\(scheme)://home")!
     case .device(let id): return URL(string: "\(scheme)://device/\(max(id, 0))")!
-    case .notification: return URL(string: "\(scheme)://home")!
     case .talk(.device(let id)): return URL(string: "\(scheme)://talk/device/\(max(id, 0))")!
     case .talk(.group(let id)):
       let encoded = id.addingPercentEncoding(withAllowedCharacters: segment) ?? ""
@@ -99,7 +96,6 @@ public enum WatchDeepLink {
     case wait(Int)
     case open(WatchRoute)
     case talk(WalkieTarget)
-    case notification(WatchNotificationOpen.Opening)
     case home
   }
 
@@ -108,8 +104,6 @@ public enum WatchDeepLink {
   public static func resolve(_ target: Target, containers: [WatchContainer]?, load: WatchHomeLoad) -> Resolution {
     switch target {
     case .home: return .home
-    // A notification names its own hub and device: nothing of the home is needed.
-    case .notification(let link): return .notification(WatchNotificationOpen.opening(link))
     // The talk page reads the target list itself.
     case .talk(let talk): return .talk(talk)
     case .device(let id):
@@ -135,8 +129,6 @@ public enum WatchLinkPath {
     case .open(let route): return [route]
     case .talk(let target): return path.last == .talk(target) ? path : path + [.talk(target)]
     case .home: return linked != nil && path.last == linked ? Array(path.dropLast()) : path
-    // Planned by `WatchNotificationOpen.plan`.
-    case .notification: return path
     }
   }
 
