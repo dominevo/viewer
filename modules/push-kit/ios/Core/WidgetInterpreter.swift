@@ -98,6 +98,17 @@ public struct DrawBox: Equatable, Sendable {
   public var accessibility: String?
   public init() {}
 
+  /// Below it a cell of four has no room for a word and a figure.
+  static let leastEvenCell: Double = 56
+
+  /// The columns an even list is drawn in where it may give some up: four or more become half as many when a cell would be
+  /// narrower than `leastEvenCell` (the watch), so four figures are two by two there and one row on the phone.
+  public static func evenColumns(_ cols: Int, width: Double, spacing: Double) -> Int {
+    guard cols >= 4, width > 0 else { return cols }
+    let cell = (width - spacing * Double(cols - 1)) / Double(cols)
+    return cell < leastEvenCell ? (cols + 1) / 2 : cols
+  }
+
   /// The height of each row of an even list. `natural` is each row's content height. When the rows and the gaps between
   /// them fit in `available` every row keeps its natural height (the spare room is left to the caller, below the last
   /// row); when they do not, the rows share `available` equally so the whole list still fits (planning#1430).
