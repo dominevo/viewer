@@ -189,7 +189,7 @@ public enum HubRefusal: Equatable {
     "no-public-endpoint", "mint-failed", "unknown-action", "scope", "no-caller", "failed",
   ]
 
-  private static let refusalWhys: Set<String> = ["already-in-mode", "not-disarmed"]
+  private static let refusalWhys: Set<String> = ["already-in-mode", "not-disarmed", "outside-schedule"]
 
   public static func of(status: Int, body: Data = Data()) -> HubRefusal {
     let reason = reasonField(body)

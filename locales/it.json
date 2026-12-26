@@ -6520,7 +6520,8 @@
         "hubFailed": "Non ha funzionato. Apri l'app.",
         "notSent": "Non inviato. Riprova.",
         "sameMode": "L'allarme è già in questa modalità. Non è cambiato nulla.",
-        "notDisarmed": "L'allarme non è più disinserito. Non è cambiato nulla: usa la sua ultima notifica o l'app."
+        "notDisarmed": "L'allarme non è più disinserito. Non è cambiato nulla: usa la sua ultima notifica o l'app.",
+        "outsideSchedule": "Non è stato inserito nulla: questa modalità è fuori dal suo orario."
       }
     },
     "ask": {

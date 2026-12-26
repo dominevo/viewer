@@ -60,6 +60,8 @@ public struct AlarmButtons: Equatable {
     case refused, used, expired, notAllowed, hubFailed
     /// The alarm already is in the mode that was asked for, or is not disarmed any more: the hub changed nothing.
     case sameMode, notDisarmed
+    /// The mode has a schedule and this is not its time: nothing was armed.
+    case outsideSchedule
     /// The command never left the phone.
     case notSent
   }
@@ -214,6 +216,7 @@ public struct AlarmButtons: Equatable {
       if reason.hasSuffix("-already-used") { return .failed(.used) }
       if reason.hasSuffix("-already-in-mode") { return .failed(.sameMode) }
       if reason.hasSuffix("-not-disarmed") { return .failed(.notDisarmed) }
+      if reason.hasSuffix("-outside-schedule") { return .failed(.outsideSchedule) }
       if ["-refused", "-no-access", "-not-owner"].contains(where: reason.hasSuffix) { return .failed(.refused) }
       // A bare gateway status is the way to the hub speaking, not the hub.
       if let status = Int(reason.dropFirst("http-".count)), [502, 503, 504].contains(status) || (520...524).contains(status) {

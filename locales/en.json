@@ -6520,7 +6520,8 @@
         "hubFailed": "It didn't work. Open the app.",
         "notSent": "Not sent. Try again.",
         "sameMode": "The alarm is already in this mode. Nothing changed.",
-        "notDisarmed": "The alarm is no longer disarmed. Nothing changed: use its latest notification or the app."
+        "notDisarmed": "The alarm is no longer disarmed. Nothing changed: use its latest notification or the app.",
+        "outsideSchedule": "Nothing was armed: this mode is outside its schedule."
       }
     },
     "ask": {

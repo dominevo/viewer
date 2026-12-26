@@ -177,6 +177,7 @@ struct WidgetRenderAlarmTests {
           title: "Inserimento Fuori rifiutato", line: "2 dispositivi aperti", draw: refused, buttons: try buttons([armAnyway] + modes), scheme: scheme)),
         ("7g-already-in-mode", disarmed(try buttons(disarmedModes, tapped: "home", outcome: .failed("http-409-already-in-mode")))),
         ("7h-no-longer-disarmed", disarmed(try buttons(disarmedModes, tapped: "away", outcome: .failed("http-409-not-disarmed")))),
+        ("7m-outside-schedule", disarmed(try buttons(disarmedModes, tapped: "away", outcome: .failed("http-409-outside-schedule")))),
         ("7i-mode-sent", alarm(try buttons(live("home", exclude: exclude("Camera Porch")), tapped: "away", outcome: .completed), picture: 120)),
         ("7j-large-text", alarm(try buttons(live("home", exclude: exclude("Camera Porch"))), picture: 120, type: .accessibility2)),
         ("7k-large-text-small-iphone", disarmed(try buttons(disarmedModes), type: .accessibility2, width: narrow)),

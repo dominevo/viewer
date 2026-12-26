@@ -154,7 +154,7 @@ final class AlarmButtonsTests: XCTestCase {
   /// The hub's own answer to a tap that changes nothing, word by word; an older hub sends no `why`.
   func testAnAnswerThatTheAlarmMovedOnEndsWhatWasCurrent() throws {
     let list = try live("home", modes: ["away", "night"])
-    for (reason, outdated) in [("already-in-mode", true), ("not-disarmed", true), ("refused", false)] {
+    for (reason, outdated) in [("already-in-mode", true), ("not-disarmed", true), ("outside-schedule", false), ("refused", false)] {
       let body = #"{"reason":"refused","why":"\#(reason)"}"#
       var buttons = try XCTUnwrap(AlarmButtons(list, unlocked: { true }))
       XCTAssertFalse(buttons.isCurrentOutdated)
@@ -173,11 +173,15 @@ final class AlarmButtonsTests: XCTestCase {
     }
     XCTAssertEqual(phase(#"{"reason":"refused","why":"already-in-mode","detail":"x"}"#), .failed(.sameMode))
     XCTAssertEqual(phase(#"{"reason":"refused","why":"not-disarmed"}"#), .failed(.notDisarmed))
+    XCTAssertEqual(phase(#"{"reason":"refused","why":"outside-schedule"}"#), .failed(.outsideSchedule))
     for body in [#"{"reason":"refused"}"#, #"{"reason":"refused","why":"something new"}"#] { XCTAssertEqual(phase(body), .failed(.refused)) }
     XCTAssertEqual(phase(#"{"reason":"already-used","why":"already-in-mode"}"#), .failed(.used), "the hub's own reason first")
     let home = try disarmed()[0]
     XCTAssertEqual(
       AlarmText.status(of: home, phase: .failed(.sameMode), preferredLanguages: ["en"]), "The alarm is already in this mode. Nothing changed.")
+    XCTAssertEqual(
+      AlarmText.status(of: home, phase: .failed(.outsideSchedule), preferredLanguages: ["en"]),
+      "Nothing was armed: this mode is outside its schedule.")
   }
 
   // MARK: the system's list
