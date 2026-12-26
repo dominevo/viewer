@@ -54,7 +54,9 @@ import {
   createInvalidationDebouncer,
   INVALIDATION_DEBOUNCE_MS,
 } from './invalidation-debounce.js'
+import type { HeroModel } from '@dominevo/types'
 import { isDeviceStatusChange, readEventField } from './device-status-event.js'
+import { createHeroPagesOf } from './hero-live.js'
 import { BADGE_CAPS } from './use-camera-badges.js'
 
 /**
@@ -134,11 +136,14 @@ export function deviceStateInvalidationKeys(event: unknown): readonly (readonly 
   if (known === null || BADGE_CAP_SET.has(known)) keys.push(['v2', 'camera-badges'])
   if (known === null || !TELEMETRY_CAPS.has(known)) {
     keys.push(['v2', 'accessories'], ['v2', 'cap-status'], ['v2', 'linked-devices'])
-    // The open device page draws ONE device's model: only that device's own events read it again.
-    const deviceId = readEventField(event, 'deviceId')
-    if (typeof deviceId === 'number') keys.push(['v2', 'hero', 'model', String(deviceId)])
   }
   return keys
+}
+
+/** Which page an event reads again is `hero-live.ts`'s; telemetry reads none. */
+function isTelemetry(event: unknown): boolean {
+  const capName = readEventField(event, 'capName')
+  return typeof capName === 'string' && TELEMETRY_CAPS.has(capName)
 }
 
 /**
@@ -245,6 +250,9 @@ export function useLiveInvalidation(): void {
       )
     })
 
+    const heroPagesOf = createHeroPagesOf(() =>
+      queryClient.getQueriesData<HeroModel | null>({ queryKey: ['v2', 'hero', 'model'] }).flatMap(([, model]) => (model == null ? [] : [model])),
+    )
     const unsubscribers = INVALIDATION_MAP.map(([category, keys]) =>
       system.subscribeEvent(category, () => {
         for (const queryKey of keys) debouncer.schedule(queryKey)
@@ -253,6 +261,7 @@ export function useLiveInvalidation(): void {
     unsubscribers.push(
       system.subscribeEvent(DEVICE_STATE_CHANGED, (event: unknown) => {
         for (const queryKey of deviceStateInvalidationKeys(event)) debouncer.schedule(queryKey)
+        if (!isTelemetry(event)) for (const id of heroPagesOf(event)) debouncer.schedule(['v2', 'hero', 'model', String(id)])
       }),
     )
 
