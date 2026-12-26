@@ -48,7 +48,7 @@ describe('the change of a trend', () => {
     expect(JSON.stringify(designFromDraft({ ...read(), ...unitsPatch(false) }))).not.toContain('"main.trend"')
   })
 
-  it('is the arrow alone in a new widget without units', () => {
+  it('is only the arrow in the tree of a new widget without units: the face writes the change after it', () => {
     const tree = JSON.stringify(designFromDraft(slotValue('home', 'small', 'trend')))
     expect(tree).toContain('main.trendIcon')
     expect(tree).not.toContain('"main.trend"')
@@ -72,7 +72,10 @@ describe('a change of slot', () => {
   it('carries the first value where the type becomes a plain value', () => {
     const gauge = { ...slotGauge('watch', 'accessoryCircular'), unit: '°F', precision: 1, showUnit: true }
     expect(withSlot(gauge, 'watch', 'accessoryInline')).toMatchObject({ type: 'value', bindings: gauge.bindings, unit: '°F', precision: 1, showUnit: true })
-    expect(withSlot(titledList(), 'watch', 'accessoryCircular')).toMatchObject({ type: 'value', bindings: titledList(1).bindings })
+    // A plain value never stores a row's caption: it is not carried, or the preview would write a name the face does not.
+    const [{ label: _caption, ...first }] = [titledList().bindings[0] ?? { key: '', deviceId: 0 }]
+    expect(withSlot(titledList(), 'watch', 'accessoryCorner')).toMatchObject({ type: 'value' })
+    expect(withSlot(titledList(), 'watch', 'accessoryCorner').bindings).toEqual([first])
   })
 })
 

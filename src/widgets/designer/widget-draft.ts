@@ -214,11 +214,12 @@ export function pickedOf(binding: DraftBinding): PickedValue {
   }
 }
 
-/** The plain value a widget becomes in a slot its type is not for: its first value, written the same way. A camera has none. */
+/** The plain value a widget becomes in a slot its type is not for: its first value, written the same way, without the caption only a row of a list stores. A camera has none. */
 function asValue(draft: WidgetDraft): WidgetDraft {
   const fresh = withType(draft, 'value')
   if (draft.type === 'camera' || draft.type === 'value') return fresh
-  return { ...fresh, bindings: draft.bindings.slice(0, 1), unit: draft.unit, precision: draft.precision, showUnit: draft.showUnit }
+  const bindings = draft.bindings.slice(0, 1).map(({ label: _caption, ...value }) => value)
+  return { ...fresh, bindings, unit: draft.unit, precision: draft.precision, showUnit: draft.showUnit }
 }
 
 /**

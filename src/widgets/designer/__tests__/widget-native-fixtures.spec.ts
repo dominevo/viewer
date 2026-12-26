@@ -55,6 +55,7 @@ const DESIGNS: Readonly<Record<string, WidgetDraft>> = {
   'watch-list-grid-plain': withVariant(untitled(4), 'grid'),
   'home-value': at('home', VALUE),
   'home-trend': at('home', withVariant(VALUE, 'trend')),
+  'home-trend-no-unit': { ...at('home', withVariant(VALUE, 'trend')), showUnit: false },
   'home-value-icon': at('home', { ...VALUE, icon: 'thermometer' }),
   'home-ring': at('home', station),
   'home-bar': at('home', withVariant(station, 'bar')),

@@ -9,7 +9,7 @@ import { RADIUS, SPACING, THEME, TYPOGRAPHY } from '../../theme/tokens.js'
 import { isRoundFamily, type WidgetFamily, type WidgetPlace } from './create-flow.js'
 import { CORNER_RADIUS, CORNER_SIDE, CornerPreview } from './preview-corner.js'
 import { previewShows, previewText, type PreviewContent } from './preview-content.js'
-import { FaceRows, FaceValue, RingFace, RingRow, TrendMark, isFaceRows, isFaceValue, isRingRow, isTrendMark, ringLook, wideTree } from './preview-faces.js'
+import { FaceRows, FaceValue, RingFace, RingRow, TrendMark, isFaceRows, isFaceValue, isRingRow, isTrendMark, homeTree, ringLook, wideTree } from './preview-faces.js'
 import { BAR_HEIGHT, HOME_MARGIN, ICON_SIZE, TEXT_SIZE } from './preview-metrics.js'
 import { childrenOf, inkOf, isNode, paintOf, sizeOf, spaceOf, str, type NodeProps, type PreviewLook } from './preview-paint.js'
 import { PreviewRing, PreviewSpark, PreviewStrip } from './preview-shapes.js'
@@ -204,7 +204,8 @@ export function WidgetFamilyPreview({ place, family, content, look = 'colour', t
   const size = previewSize(place, family)
   const margin = place === 'home' ? HOME_MARGIN * 2 : 0
   const room = size === undefined ? { width: 0, height: 0 } : { width: size.width - margin, height: size.height - margin }
-  const tree = content.trees[family]
+  const stored = content.trees[family]
+  const tree = stored === undefined ? undefined : family === 'accessoryRectangular' ? wideTree(stored, content, room.width) : place === 'home' ? homeTree(stored) : stored
   const corner = family === 'accessoryCorner'
   const surface = corner ? { borderTopLeftRadius: CORNER_RADIUS, backgroundColor: colors.neutralFill } : place === 'home' ? [styles.home, { backgroundColor: colors.surface, borderColor: colors.border }] : round ? { borderRadius: RADIUS.pill, backgroundColor: colors.neutralFill } : null
   return (
@@ -215,7 +216,7 @@ export function WidgetFamilyPreview({ place, family, content, look = 'colour', t
       accessibilityLabel={[t(`v2.widgets.family.${family}`), ...spokenOf(content)].join(', ')}
       style={[styles.base, size, (round || family === 'accessoryInline') && styles.middle, surface]}
     >
-      {tree === undefined ? null : corner ? <CornerPreview content={content} paint={paint} /> : <PreviewNode node={family === 'accessoryRectangular' ? wideTree(tree, content, room.width) : tree} content={content} paint={paint} round={round} wide={family === 'accessoryRectangular'} marksTrend={family === 'accessoryRectangular'} room={room} />}
+      {tree === undefined ? null : corner ? <CornerPreview content={content} paint={paint} /> : <PreviewNode node={tree} content={content} paint={paint} round={round} wide={family === 'accessoryRectangular'} marksTrend={family === 'accessoryRectangular'} room={room} />}
     </View>
   )
 }

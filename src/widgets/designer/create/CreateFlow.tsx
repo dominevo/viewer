@@ -14,6 +14,7 @@ import { ICON, SCREEN_GUTTER, SPACING, TYPOGRAPHY } from '../../../theme/tokens.
 import { nextStep, previousStep, type CreateStep, type WidgetFamily, type WidgetPlace } from '../create-flow.js'
 import { NOTHING_FILLED, withPickedDefaults } from '../picked-defaults.js'
 import { buildPreviewContent, defaultIconKeyFor } from '../preview-content.js'
+import { beforeSlot, leftOutOf, withRoom, type Slotted } from '../slot-memory.js'
 import {
   hasErrors,
   pickedOf,
@@ -55,12 +56,6 @@ export interface CreateFlowProps {
   readonly onDuplicate?: () => void
 }
 
-/** The last slot picked: the draft it was picked for, and what became of it there. */
-interface Slotted {
-  readonly from: WidgetDraft
-  readonly to: WidgetDraft
-}
-
 const NO_ERRORS: DraftErrors = {}
 
 /** Which problems are shown: none until asked, the Value page's after its Continue, every one after a Save. */
@@ -88,8 +83,7 @@ export function CreateFlow({ initial, existing, copy = false, onSave, onDelete, 
   const [saveProblem, setSaveProblem] = useState<Exclude<SaveResult, 'saved'> | null>(null)
 
   const [slotted, setSlotted] = useState<Slotted | null>(null)
-  // Told until the values are edited.
-  const leftOut = slotted !== null && draft.bindings === slotted.to.bindings ? slotted.from.bindings.length - draft.bindings.length : 0
+  const leftOut = leftOutOf(draft, slotted)
 
   const dirty = copy || !sameDraft(draft, saved)
   useRegisterUnsavedChanges(dirty)
@@ -120,11 +114,13 @@ export function CreateFlow({ initial, existing, copy = false, onSave, onDelete, 
 
   const update = (patch: Partial<WidgetDraft>): void => {
     if (patch.bindings !== undefined) setPickPending(patch.bindings.length > 0)
+    // A style with more room may bring values back: the unit has to fit them too.
+    else if (patch.variant !== undefined && leftOut > 0) setPickPending(true)
     setDraft((d) => {
       let next: WidgetDraft = { ...d, ...patch }
       if (patch.unit !== undefined) next = withUnit({ ...next, unit: d.unit }, patch.unit, mainOption)
       if (patch.type !== undefined) next = withTapFitting(withType(next, patch.type))
-      if (patch.variant !== undefined) next = withVariant({ ...next, variant: d.variant }, patch.variant)
+      if (patch.variant !== undefined) next = withRoom(withVariant({ ...next, variant: d.variant }, patch.variant), slotted)
       return next
     })
   }
@@ -172,10 +168,9 @@ export function CreateFlow({ initial, existing, copy = false, onSave, onDelete, 
     if (yes) onDelete()
   }
 
-  /** A copy whose values still fit its new slot has nothing left to ask. Picking again starts from what the last slot left out. */
+  /** A copy whose values still fit its new slot has nothing left to ask. Picking again brings back what the last slot left out. */
   const pickSlot = (place: WidgetPlace, family: WidgetFamily): void => {
-    const untouched = slotted !== null && draft.bindings === slotted.to.bindings
-    const from: WidgetDraft = untouched && draft === slotted.to ? slotted.from : untouched && draft.type === slotted.from.type ? { ...draft, bindings: slotted.from.bindings } : draft
+    const from = beforeSlot(draft, slotted, mainOption)
     const next = withSlot(from, place, family)
     setSlotted({ from, to: next })
     setDraft(next)
@@ -229,6 +224,7 @@ export function CreateFlow({ initial, existing, copy = false, onSave, onDelete, 
               return
             }
             setDraft(saved)
+            setSlotted(null)
             setShown('none')
             setSaveProblem(null)
           }}

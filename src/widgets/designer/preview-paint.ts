@@ -105,7 +105,7 @@ export interface NodeProps {
   readonly round: boolean
   /** The root of a rectangular face. */
   readonly wide?: boolean
-  /** Anywhere in a rectangular face: the only one where native writes the change after a trend's bare arrow (`trendRow`). */
+  /** Anywhere in a rectangular face, where the change after a trend's arrow is as large and as bright as the arrow (`trendRow`). */
   readonly marksTrend?: boolean
   /** Inside a ring: what it holds stands in the middle of it. */
   readonly centred?: boolean

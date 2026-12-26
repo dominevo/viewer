@@ -23,7 +23,7 @@ import { describePicked, type PickedDescription } from '../../../components/devi
 import { STATION, STATION_ID, deviceEnd, everyFormat, slotGauge, slotValue, stationGauge, titledList, todayGauge } from './designer-fixtures.js'
 import { fixtureConnection } from './fixture-hub.js'
 
-export const DESIGNER_SHOT_VIEWS = ['new', 'devices', 'fixed', 'errors', 'zones', 'stack', 'home', 'home-stack', 'lock', 'end-fixed', 'end-device', 'picker', 'watch-sync', 'today', 'today-ends', 'title', 'copy-list', 'full', 'trend-small', 'corner-word', 'list-line', 'list-rows', 'list-grid', 'title-grid', 'title-home', 'round', 'round-unit', 'corner', 'rectangle', 'line', 'small', 'medium', 'lock-round', 'lock-rectangle', 'copy'] as const
+export const DESIGNER_SHOT_VIEWS = ['new', 'devices', 'fixed', 'errors', 'zones', 'stack', 'home', 'home-stack', 'lock', 'end-fixed', 'end-device', 'picker', 'watch-sync', 'today', 'today-ends', 'title', 'copy-list', 'copy-camera', 'full', 'trend-small', 'trend-medium', 'corner-word', 'list-line', 'list-rows', 'list-grid', 'title-grid', 'title-home', 'round', 'round-unit', 'corner', 'rectangle', 'line', 'small', 'medium', 'lock-round', 'lock-rectangle', 'copy'] as const
 export type DesignerShotView = (typeof DESIGNER_SHOT_VIEWS)[number]
 
 const noop = (): void => undefined
@@ -56,6 +56,10 @@ function draftFor(view: DesignerShotView): WidgetDraft {
       return slotGauge('watch', 'accessoryCircular')
     case 'trend-small':
       return slotValue('home', 'small', 'trend')
+    case 'trend-medium':
+      return slotValue('home', 'medium', 'trend')
+    case 'copy-camera':
+      return { ...newDraft('w1', 'home', 'camera'), name: 'Front door', bindings: [{ key: 'main', deviceId: STATION_ID }] }
     case 'corner-word':
       return { ...slotGauge('watch', 'accessoryCorner'), name: 'Pressure', bindings: [{ key: 'main', deviceId: STATION_ID, cap: 'weather-station', path: 'pressure' }], rangeMin: { kind: 'fixed', text: '980' }, rangeMax: { kind: 'fixed', text: '1040' } }
     case 'list-line':
@@ -128,7 +132,7 @@ function Content({ view }: { readonly view: DesignerShotView }): React.JSX.Eleme
   if (view === 'picker') return <DeviceValueSheet kind="value" multiple={false} requires={RANGE_END_REQUIRES} title="Minimum" value={[]} onChange={noop} onClose={noop} />
   if (view === 'today-ends') return <TodayEndsPage />
   if (view === 'watch-sync') return <WatchSyncStates />
-  const copy = view === 'copy' || view === 'copy-list'
+  const copy = view === 'copy' || view === 'copy-list' || view === 'copy-camera'
   const existing = view !== 'new' && !copy
   return <CreateFlow initial={view === 'new' ? newDraft('w1') : draftFor(view)} existing={existing} copy={copy} onSave={() => 'saved'} onDelete={noop} onClose={noop} {...(existing && view !== 'full' ? { onDuplicate: noop } : {})} />
 }

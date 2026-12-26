@@ -626,6 +626,58 @@ describe('a copy', () => {
     expect(screen.getByTestId('widget-caption-3')).toBeTruthy()
   })
 
+  /** The draft a copy saves after `steps`. */
+  const savedAfter = (initial: WidgetDraft, steps: () => void): WidgetDraft | undefined => {
+    const onSave = vi.fn<(draft: WidgetDraft) => SaveResult>(() => 'saved')
+    copy(initial, onSave, vi.fn())
+    steps()
+    fireEvent.click(screen.getByTestId('widget-save-bar-save'))
+    return onSave.mock.lastCall?.[0]
+  }
+  const pickSlot = (slot: string): void => void fireEvent.click(screen.getByTestId(`create-slot-${slot}`))
+  const backToSlots = (): void => {
+    for (let step = 0; step < 3; step += 1) fireEvent.click(screen.getByTestId('create-back'))
+  }
+
+  it('renamed in a small slot, still gets back everything that slot left out', () => {
+    hub.items = [STATION, OUTDOOR]
+    const list = { ...titledList(), variant: 'grid' } as const
+    const throughSlot = (slot: string) => savedAfter(list, () => {
+      pickSlot(slot)
+      typeName('Renamed')
+      backToSlots()
+      pickSlot('home-medium')
+      expect(screen.queryByTestId('widget-left-out')).toBeNull()
+    })
+    const whole = { name: 'Renamed', type: 'list', variant: 'grid', title: list.title, bindings: list.bindings }
+    expect(throughSlot('watch-accessoryCorner')).toMatchObject(whole)
+    cleanup()
+    expect(throughSlot('watch-accessoryInline')).toMatchObject(whole)
+  })
+
+  it('brings the values back when the style picked has room for them', async () => {
+    hub.items = [STATION, OUTDOOR]
+    const list = { ...titledList(), title: '' }
+    const onSave = vi.fn<(draft: WidgetDraft) => SaveResult>(() => 'saved')
+    copy(list, onSave, vi.fn())
+    pickSlot('home-small')
+    expect(screen.getByTestId('widget-left-out').textContent).toContain('1 value was left out')
+    fireEvent.click(screen.getByText('Rows'))
+    fireEvent.click(await screen.findByText('Grid'))
+    await waitFor(() => expect(screen.queryByTestId('widget-left-out')).toBeNull())
+    fireEvent.click(screen.getByTestId('widget-save-bar-save'))
+    expect(onSave.mock.lastCall?.[0]).toMatchObject({ variant: 'grid', bindings: list.bindings })
+  })
+
+  it('of a camera says nothing of values where there is no picture', () => {
+    const camera: WidgetDraft = { ...newDraft('w1', 'home', 'camera'), name: 'Door', bindings: [{ key: 'main', deviceId: STATION_ID }] }
+    copy(camera, vi.fn(), vi.fn())
+    pickSlot('watch-accessoryCircular')
+    fireEvent.click(screen.getByTestId('create-type-value'))
+    expect(screen.getByTestId('create-step-value')).toBeTruthy()
+    expect(screen.queryByTestId('widget-left-out')).toBeNull()
+  })
+
   it('becomes a plain value where its type does not fit, and Discard drops it', () => {
     const onClose = vi.fn()
     copy(titledList(), vi.fn(), onClose)

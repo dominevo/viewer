@@ -159,10 +159,10 @@ describe('WidgetFamilyPreview draws the design', () => {
     expect(text({ ...trend, variant: 'number' }, 'accessoryCircular')).toBe('12.5°C')
   })
 
-  it('a trend without units is the bare arrow on the Home Screen, as the phone draws it', () => {
+  it('a trend without units has its change after the arrow on the Home Screen, as the phone draws it', () => {
     const trend: WidgetDraft = { ...everyFormat(newDraft('w1', 'home', 'value')), showUnit: false, name: 'Garden', bindings: stationGauge().bindings, variant: 'trend' }
-    expect(text(trend, 'small')).toBe('Garden12.5')
-    expect(text(trend, 'medium')).toBe('Garden12.5')
+    expect(text(trend, 'small')).toBe('Garden12.53h')
+    expect(text(trend, 'medium')).toBe('Garden12.53h')
     expect(text({ ...trend, showUnit: true }, 'small')).toBe('Garden12.5°C3h')
   })
 

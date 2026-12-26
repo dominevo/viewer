@@ -747,7 +747,7 @@ public struct WidgetInterpreter {
     }
   }
 
-  private func ink(_ ink: WidgetInk, bind: String?, item: WidgetItem?) -> DrawInk {
+  func ink(_ ink: WidgetInk, bind: String?, item: WidgetItem?) -> DrawInk {
     guard let bind, let found = field(bind, item: item) else { return self.ink(ink, item: item) }
     switch found {
     case .ink(let word): return self.ink(word, item: item)

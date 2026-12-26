@@ -42,7 +42,7 @@ export interface TreeOptions {
 export interface TreeUnits {
   readonly value: boolean
   readonly range: boolean
-  /** A trend's change on the Home Screen, which native always writes with its unit; true alone only in a widget saved before planning#1653. */
+  /** A trend's change on the Home Screen as the tree writes it, always with its unit; true alone only in a widget saved before planning#1653. */
   readonly trend: boolean
 }
 
@@ -63,7 +63,8 @@ const SPACER: TreeNode = { kind: 'spacer' }
 const card: Props = { pad: 'm', space: 'xs' }
 
 const trendIcon: TreeNode = { kind: 'icon', bind: 'main.trendIcon', size: 's' }
-const trendText: TreeNode = { kind: 'text', bind: 'main.trend', size: 'xs', inkBind: 'main.trendInk' }
+/** The change of a trend, as a tree writes it or a face adds it. */
+export const trendText: TreeNode = { kind: 'text', bind: 'main.trend', size: 'xs', inkBind: 'main.trendInk' }
 /** What is drawn only when the hub answered a trend: only a container can be dropped. */
 const trending = (children: readonly TreeNode[]): TreeNode => row(children, { space: 'xs', align: 'center', showIf: 'main.hasTrend' })
 
@@ -139,7 +140,8 @@ function valueNumber({ units, icon: picked, today }: TreeOptions): Trees {
 
 function valueTrend(options: TreeOptions): Trees {
   const { units } = options
-  // Native writes the change with its unit on the Home Screen and has no bare one: a design without units draws the arrow alone.
+  // `main.trend` always has its unit. Without units the tree holds the arrow alone, and the face writes the bare change after it
+  // (`WidgetInterpreter.homeTrend`): a bind for that would be a dash in an app that does not know it.
   const change = trending(units.value || units.trend ? [trendIcon, trendText] : [trendIcon])
   return {
     ...valueNumber(options),
