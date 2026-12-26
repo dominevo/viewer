@@ -165,7 +165,7 @@ struct WidgetCalendarLinksTests {
     #expect(links(draw).isEmpty)
     #expect(visit(draw).allSatisfy { box($0.draw)?.dimWhileBusy != true })
     let texts = visit(draw).compactMap { found -> String? in
-      if case .text(let value, _, _, _, _, _) = found.draw { return value }
+      if case .text(let value, _, _, _, _, _, _) = found.draw { return value }
       return nil
     }
     #expect(texts.contains("Meeting"))

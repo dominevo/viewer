@@ -12,7 +12,7 @@ import { NO_READING, previewText, type PreviewContent } from './preview-content.
 import { GAUGE_FACE, ICON_SIZE, LEGIBLE_POINTS, RING_BESIDE, SPACE_SIZE, TEXT_SIZE, ems, faceEnds, fittedPoints, ringGapShare, rowLabelShare, trendLabelShare, type PreviewSize } from './preview-metrics.js'
 import { arcColors, bandsOf, childrenOf, sizeOf, str, type NodeProps, type Paint } from './preview-paint.js'
 import { FULL_SWEEP, PreviewRing, PreviewSpark } from './preview-shapes.js'
-import { firstOfKind, hasBindEnding, unitsOfTrees, type TreeNode } from './widget-variant-trees.js'
+import { hasBindEnding, roundFootOf, trendText, unitsOfTrees, type TreeNode } from './widget-variant-trees.js'
 
 /** An end written on a round face. One with no answer keeps the place of the other (`place`), so that one does not move. */
 export function FaceLabel({ text, place = '', color, fontSize }: { readonly text: string; readonly place?: string; readonly color: string; readonly fontSize: number }): React.JSX.Element {
@@ -70,7 +70,7 @@ function FaceTrend({ change, side, color }: { readonly change: string; readonly 
   )
 }
 
-/** Whether a node is the arrow of a trend with no change beside it: the rectangular face adds it (`WidgetInterpreter.trendRow`). */
+/** Whether a node is the arrow of a trend with no change beside it: the face adds it (`WidgetInterpreter.trendRow`, `homeTrend`). */
 export function isTrendMark(node: TreeNode): boolean {
   const [only, ...others] = childrenOf(node)
   return node.kind === 'row' && others.length === 0 && str(only?.bind).endsWith('.trendIcon')
@@ -92,9 +92,9 @@ export function FaceValue({ node, content, paint, room }: NodeProps): React.JSX.
   const unit = unitNode === undefined ? '' : previewText(content, str(unitNode.bind))
   const fontSize = side * rowLabelShare(unit, '')
   const height = fontSize * 1.2
-  const trend = hasBindEnding(content.trees, '.trendIcon')
-  const chart = firstOfKind(content.trees, 'sparkline')
-  const line = chart !== null && chart.style !== 'extremes'
+  const added = roundFootOf(content.trees)
+  const trend = added === 'trend'
+  const line = added === 'line'
   const foot = trend || line || unit !== ''
   return (
     <View style={[styles.faceRows, { width: side, height: side }]} testID="widget-preview-value">
@@ -182,6 +182,13 @@ function namedGrid(node: TreeNode, content: PreviewContent, width: number): Tree
 /** The tree a rectangular face draws, where it depends on the room there is. */
 export function wideTree(node: TreeNode, content: PreviewContent, width: number): TreeNode {
   return namedGrid(namedRows(node, content, width), content, width)
+}
+
+/** The tree a Home Screen widget draws: the change follows a trend's arrow at any depth (`WidgetInterpreter.homeTrend`). */
+export function homeTree(node: TreeNode): TreeNode {
+  if (isTrendMark(node)) return { ...node, children: [...childrenOf(node), trendText] }
+  const children = childrenOf(node)
+  return children.length === 0 ? node : { ...node, children: children.map(homeTree) }
 }
 
 type RingLook = Pick<React.ComponentProps<typeof PreviewRing>, 'scale' | 'sweep' | 'marker' | 'bands'>

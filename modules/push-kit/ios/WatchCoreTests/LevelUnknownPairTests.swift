@@ -48,7 +48,7 @@ final class LevelUnknownPairTests: XCTestCase {
   private func faces(_ draw: WidgetDraw) -> [Face] {
     nodes(draw).compactMap { node in
       guard case .button(let action, let command, let face) = node, case .stack(_, _, _, let box, _) = face else { return nil }
-      let texts = nodes(face).compactMap { item -> String? in if case .text(let text, _, _, _, _, _) = item { return text } else { return nil } }
+      let texts = nodes(face).compactMap { item -> String? in if case .text(let text, _, _, _, _, _, _) = item { return text } else { return nil } }
       let icon = nodes(face).lazy.compactMap { item -> String? in if case .icon(let key, _, _) = item { return key } else { return nil } }.first
       return Face(action: action, command: command, box: box, texts: texts, icon: icon)
     }

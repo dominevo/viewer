@@ -57,7 +57,7 @@ final class LevelInterpreterTests: XCTestCase {
   }
 
   private func texts(_ draw: WidgetDraw) -> [String] {
-    nodes(draw).compactMap { if case .text(let text, _, _, _, _, _) = $0 { return text } else { return nil } }
+    nodes(draw).compactMap { if case .text(let text, _, _, _, _, _, _) = $0 { return text } else { return nil } }
   }
 
   private func iconKeys(_ draw: WidgetDraw) -> [String] {
@@ -116,7 +116,7 @@ final class LevelInterpreterTests: XCTestCase {
     guard case .button(_, _, .stack(.column, _, .center, _, let children)) = draw(try Self.device("light"), .tap) else {
       return XCTFail("the tap cell is a centred column inside its button")
     }
-    guard case .stack(_, _, _, _, let tile) = children[0], case .icon? = tile.first, case .text("Desk light", _, _, _, _, _) = children[1] else {
+    guard case .stack(_, _, _, _, let tile) = children[0], case .icon? = tile.first, case .text("Desk light", _, _, _, _, _, _) = children[1] else {
       return XCTFail("the icon tile, then the name")
     }
   }
@@ -124,7 +124,7 @@ final class LevelInterpreterTests: XCTestCase {
   func testTheSmallCellReadsHeadlineNameState() throws {
     let sensor = try Self.device("sensor")
     guard case .stack(_, _, _, _, let lines) = draw(sensor, .small) else { return XCTFail("a stack") }
-    let order = lines.compactMap { line -> String? in if case .text(let text, _, _, _, _, _) = line { return text } else { return nil } }
+    let order = lines.compactMap { line -> String? in if case .text(let text, _, _, _, _, _, _) = line { return text } else { return nil } }
     XCTAssertEqual(order, ["21.4°", "Room 2", "Normal"])
   }
 

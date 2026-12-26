@@ -18,12 +18,11 @@ export type AppPageId = (typeof APP_PAGES)[number]
 const IOS_ONLY_PAGES: readonly AppPageId[] = ['watch', 'widgets']
 
 /**
- * The Assistant page (planning#1520) is drawn and not offered yet. While this is off the page is in no list and no
- * route opens it, AND the shell's assistant has no engine (`kitAiEngines` in `plugins/kit-ai.ts`): the device
- * engine exists, but an assistant the person has no page to turn off must not answer an app. This constant is the
- * one switch for both, so the release that lists the page is the release that starts the engines.
+ * The Assistant page (planning#1520) is offered to everyone (planning#1563). This constant is the one switch for the
+ * page AND for the shell's assistant: off, the page is in no list, no route opens it, and no engine is assembled
+ * (`kitAiEngines` in `plugins/kit-ai.ts`), since an assistant the person has no page to turn off must not answer an app.
  */
-export const ASSISTANT_PAGE_LISTED = false
+export const ASSISTANT_PAGE_LISTED: boolean = true
 
 /**
  * The pages this platform lists: Watch and Widgets & complications exist only on iOS (a route naming one elsewhere

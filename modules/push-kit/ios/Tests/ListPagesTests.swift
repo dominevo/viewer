@@ -95,7 +95,7 @@ final class ListPagesTests: XCTestCase {
 
   private func texts(_ draw: WidgetDraw) -> [String] {
     switch draw {
-    case .text(let text, _, _, _, _, _): return [text]
+    case .text(let text, _, _, _, _, _, _): return [text]
     case .slot(_, let inner): return texts(inner)
     case .stack(_, _, _, _, let children), .grid(_, _, _, let children): return children.flatMap(texts)
     case .pages(let list): return list.rows.flatMap(texts)

@@ -777,7 +777,7 @@ The full types are exported from the kit (`AiGenerateInput`, `AiLimits`, `AiUnav
 
 **Runs end with their frame.** A run is `cancelled` when the app is hidden, the shell goes to the background, the component that called the hook unmounts, or the signed-in person or the hub changes. A hidden app starts nothing: its run answers `cancelled` at once. `cancel()` after the end does nothing. A device run that fails or is refused ends with that status; it is never sent to the hub instead.
 
-**`openSettings()`** opens the shell's Assistant page, where the person switches the assistant on or off and picks where it works. The page is not offered yet: until it is, the call opens nothing (it writes a diagnostic line and returns), because no route leads to the page and landing the person on a settings list without that row would mislead them. Do not build a flow that depends on the page opening; show the notice for the reason instead.
+**`openSettings()`** opens the shell's Assistant page, where the person switches the assistant on or off and picks where it works. The page is offered on every platform from app 0.1.234 on. Before that release the call opened nothing (it wrote a diagnostic line and returned) and every app was told `not-supported`, so do not build a flow that depends on the page opening; show the notice for the reason as well.
 
 **Logs.** The shell writes one line per run with the verb, the engine, the outcome, the duration and the lengths; for a chat also how many turns, dropped turns and photos. It never writes a prompt, an instruction, an answer or a translated text, and an app must not log them either.
 

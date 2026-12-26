@@ -7,14 +7,17 @@ import type { PickedDescription } from '../../../components/device-value-picker/
 import { CAMERA_REQUIRES } from '../../../components/device-value-picker/picked-devices.js'
 import { DeviceValueField } from '../../../components/device-value-picker/DeviceValueField.js'
 import { Button } from '../../../components/ui/Button.js'
+import { Section } from '../../../components/ui/Section.js'
 import { TextField } from '../../../components/ui/TextField.js'
+import { ToggleRow } from '../../../components/ui/ToggleRow.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
-import { MULTI_MAX_ROWS } from '../widget-design-rules.js'
-import { LABEL_MAX, bindingOf, pickedOf, type DraftBinding, type DraftErrors, type WidgetDraft } from '../widget-draft.js'
+import { hasRowRoom, mostValues, stylesFor, writesUnit } from '../slot-styles.js'
+import { LABEL_MAX, bindingOf, pickedOf, showsUnits, unitsPatch, type DraftBinding, type DraftErrors, type WidgetDraft } from '../widget-draft.js'
 import type { TodayEnds } from '../today-ends.js'
 import { fittingItems, searchRequiresFor } from '../value-fit.js'
 import { RangeSections } from './GaugeSections.js'
+import { LeftOutNote } from './LeftOutNote.js'
 
 export interface ValueStepProps {
   readonly draft: WidgetDraft
@@ -24,11 +27,15 @@ export interface ValueStepProps {
   readonly mainOption: DeviceValueOption | undefined
   /** The unit the gauge shows, which its fixed ends are typed in. */
   readonly shownUnit: string | null
+  /** At least one of the values has a unit to write. */
+  readonly hasUnit: boolean
   /** What the hub answered about a device end. */
   readonly describe: (binding: DraftBinding) => PickedDescription
   /** Today's minimum and maximum of a gauge's own value. */
   readonly today: TodayEnds
-  /** A page with one value alone: it is picked, go on. */
+  /** How many values the slot just picked had no room for. */
+  readonly leftOut: number
+  /** A page with nothing but its pick (a camera, a device's state): go on. */
   readonly onPicked: () => void
   /** Continue was pressed. */
   readonly onContinue: () => void
@@ -88,16 +95,50 @@ function ValueRow({ draft, binding, index, caption, onChange, onCaption, onRemov
 }
 
 /**
- * Step 3: the value (or the camera, or up to four rows). Picking the single value goes straight on; a list takes its
- * rows and a Continue, a gauge its ends and zones and a Continue. The picker lists only what the type can draw, so a gauge never offers a text value.
+ * The one switch of the unit, right under the value: on the value and on the ends of its range, or on none of them. Where the
+ * slot has no place for a unit it rests, and says so.
  */
-export function ValueStep({ draft, update, errors, mainOption, shownUnit, describe, today, onPicked, onContinue }: ValueStepProps): React.JSX.Element {
+function UnitSection({ draft, update, shownUnit }: Pick<ValueStepProps, 'draft' | 'update' | 'shownUnit'>): React.JSX.Element {
+  const { t } = useTranslation()
+  const room = writesUnit(draft, shownUnit)
+  return (
+    <Section testID="widget-section-unit">
+      <ToggleRow
+        label={t('v2.widgets.field.showUnit')}
+        description={t(!room ? 'v2.widgets.field.showUnitNoRoom' : draft.type === 'gauge' ? 'v2.widgets.field.showUnitHintRange' : 'v2.widgets.field.showUnitHint')}
+        value={room && showsUnits(draft)}
+        disabled={!room}
+        onValueChange={(on) => update(unitsPatch(on))}
+        switchTestID="widget-show-unit"
+        last
+      />
+    </Section>
+  )
+}
+
+/**
+ * Step 3: the value (or the camera, or as many rows as the slot draws) and, under it, whether its unit is written. Picking a camera or a
+ * device's state goes straight on; anything else goes on with Continue, a list after its rows, a gauge after its ends and zones. The picker lists only what the type can draw, so a gauge never offers a text value.
+ */
+export function ValueStep({ draft, update, errors, mainOption, shownUnit, hasUnit, describe, today, leftOut, onPicked, onContinue }: ValueStepProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const [pending, setPending] = useState(false)
   const error = errors.value === undefined ? undefined : t(`v2.widgets.errors.${errors.value}`)
   const problem = error === undefined ? null : <Text style={[styles.problem, { color: colors.danger }]}>{error}</Text>
-  const lead = <Text style={[styles.lead, { color: colors.foregroundMuted }]}>{t(`v2.widgets.create.value.lead.${draft.type}`)}</Text>
+  const most = mostValues(draft)
+  // A row of a list has a caption where one of the formats draws it: a line writes the values alone.
+  const captions = draft.type === 'list' && hasRowRoom(draft.families)
+  const roomier = stylesFor(draft.type, draft.families).map((variant) => ({ variant, max: mostValues({ ...draft, variant }) })).find(({ max }) => max > most)
+  const asked = t(`v2.widgets.create.value.lead.${draft.type === 'list' && !captions ? 'listBare' : draft.type}`, { max: most })
+  const more = roomier === undefined ? '' : ` ${t('v2.widgets.create.value.roomier', { style: t(`v2.widgets.create.variant.${roomier.variant}`), max: roomier.max })}`
+  const lead = (
+    <>
+      <Text style={[styles.lead, { color: colors.foregroundMuted }]}>{`${asked}${more}`}</Text>
+      <LeftOutNote count={leftOut} />
+    </>
+  )
+  const unit = hasUnit ? <UnitSection draft={draft} update={update} shownUnit={shownUnit} /> : null
   const next = (
     <Button label={t('v2.widgets.create.continue')} onPress={onContinue} disabled={draft.bindings.length === 0} testID="create-continue" />
   )
@@ -140,7 +181,7 @@ export function ValueStep({ draft, update, errors, mainOption, shownUnit, descri
             draft={draft}
             index={index}
             binding={draft.bindings[index]}
-            caption
+            caption={captions}
             onChange={(picked) => {
               update({ bindings: setBinding(draft.bindings, index, picked) })
               if (picked !== null) setPending(false)
@@ -152,9 +193,10 @@ export function ValueStep({ draft, update, errors, mainOption, shownUnit, descri
             onRemove={index >= filled || filled > 1 ? () => (index >= filled ? setPending(false) : update({ bindings: setBinding(draft.bindings, index, null) })) : null}
           />
         ))}
-        {filled >= 1 && filled < MULTI_MAX_ROWS && !pending ? (
-          <Button kind="secondary" label={t('v2.widgets.field.addRow', { count: filled, max: MULTI_MAX_ROWS })} onPress={() => setPending(true)} testID="widget-add-row" />
+        {filled >= 1 && filled < most && !pending ? (
+          <Button kind="secondary" label={t('v2.widgets.field.addRow', { count: filled, max: most })} onPress={() => setPending(true)} testID="widget-add-row" />
         ) : null}
+        {unit}
         {problem}
         {filled === 0 ? null : next}
       </View>
@@ -173,12 +215,13 @@ export function ValueStep({ draft, update, errors, mainOption, shownUnit, descri
         caption={false}
         onChange={(picked) => {
           update({ bindings: picked === null ? [] : [picked] })
-          if (picked !== null && !gauge) onPicked()
+          if (picked !== null && draft.type === 'control') onPicked()
         }}
         onCaption={() => undefined}
         onRemove={null}
       />
       {problem}
+      {draft.type === 'control' ? null : unit}
       {gauge ? <RangeSections draft={draft} update={update} errors={errors} mainOption={mainOption} shownUnit={shownUnit} describe={describe} today={today} /> : null}
       {first === undefined ? null : next}
     </View>

@@ -4,7 +4,8 @@
  */
 import { describe, expect, it } from 'vitest'
 import { WidgetDesignSchema, widgetDesignBoundsViolation } from '@dominevo/types/client'
-import { WIDGET_PLACES, typesFor, variantsFor, type WidgetType } from '../create-flow.js'
+import { WIDGET_PLACES, formatsOf, type WidgetFamily, type WidgetPlace, type WidgetType } from '../create-flow.js'
+import { stylesFor, typesFor } from '../slot-styles.js'
 import { designFromDraft, newDraft, withVariant, type WidgetDraft } from '../widget-draft.js'
 import { planSave } from '../widget-save.js'
 
@@ -13,10 +14,10 @@ const bindingsOf = (type: WidgetType): WidgetDraft['bindings'] =>
     ? [1, 2, 3, 4].map((deviceId) => ({ key: 'main', deviceId, cap: 'sensor', path: 'level', label: `Row ${String(deviceId)}` }))
     : [{ key: 'main', deviceId: 7, cap: 'sensor', path: 'level' }]
 
-function draftsOf(place: (typeof WIDGET_PLACES)[number], type: WidgetType): readonly WidgetDraft[] {
-  const base: WidgetDraft = { ...newDraft('w1', place, type), name: 'Tank', bindings: bindingsOf(type) }
-  const variants = variantsFor(type).map((variant) => withVariant(base, variant))
-  if (type !== 'gauge') return [...variants, { ...base, color: 'live', unit: 'kWh', precision: 1 }]
+function draftsOf(place: WidgetPlace, families: readonly WidgetFamily[], type: WidgetType): readonly WidgetDraft[] {
+  const base: WidgetDraft = { ...newDraft('w1', place, type), families, name: 'Tank', bindings: bindingsOf(type) }
+  const variants = stylesFor(type, families).map((variant) => withVariant(base, variant))
+  if (type !== 'gauge') return [...variants, { ...base, showUnit: true }, { ...base, color: 'live', unit: 'kWh', precision: 1 }]
   return [
     ...variants,
     { ...base, unit: '%', precision: 0, rangeMin: { kind: 'fixed', text: '0' }, rangeMax: { kind: 'fixed', text: '100' } },
@@ -24,10 +25,15 @@ function draftsOf(place: (typeof WIDGET_PLACES)[number], type: WidgetType): read
   ]
 }
 
-const CASES = WIDGET_PLACES.flatMap((place) => typesFor(place).flatMap((type) => draftsOf(place, type).map((draft, index) => [place, type, index, draft] as const)))
+/** Every slot on its own, as a new widget has it, and all of a place together, as widgets saved before have them. */
+const SLOTS = WIDGET_PLACES.flatMap((place) => [...formatsOf(place).map((family) => [family]), formatsOf(place)].map((families) => ({ place, families })))
+
+const CASES = SLOTS.flatMap(({ place, families }) =>
+  typesFor(families).flatMap((type) => draftsOf(place, families, type).map((draft, index) => [`${place} ${families.join('+')}`, type, index, draft] as const)),
+)
 
 describe('what the designer writes, against the published hub schema', () => {
-  it.each(CASES)('%s %s #%i', (_place, _type, _index, draft) => {
+  it.each(CASES)('%s %s #%i', (_slot, _type, _index, draft) => {
     const design = designFromDraft(draft)
     const parsed = WidgetDesignSchema.safeParse(design)
     expect(parsed.success, parsed.success ? '' : JSON.stringify(parsed.error.issues)).toBe(true)

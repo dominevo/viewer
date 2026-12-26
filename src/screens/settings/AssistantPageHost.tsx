@@ -5,8 +5,6 @@
  * Opening the page is one of the two things that load the engines (the other is an app using `useKitAi()`).
  * Nothing is drawn until the person's choice was read: a switch showing the defaults over an unread choice would
  * store them at the first tap. The rows follow the owner's revision, so a model that becomes ready shows by itself.
- *
- * Not reachable while `ASSISTANT_PAGE_LISTED` is off.
  */
 import React, { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'

@@ -40,7 +40,7 @@ private func flat(_ draw: WidgetDraw) -> [WidgetDraw] {
 }
 
 func complicationWords(_ draw: WidgetDraw) -> [String] {
-  flat(draw).compactMap { if case .text(let value, _, _, _, _, _) = $0 { return value } else { return nil } }
+  flat(draw).compactMap { if case .text(let value, _, _, _, _, _, _) = $0 { return value } else { return nil } }
 }
 
 func complicationInks(_ draw: WidgetDraw) -> [DrawInk] {
@@ -188,7 +188,7 @@ struct WidgetCalendarComplicationTests {
   // MARK: Free until
 
   private func tones(_ draw: WidgetDraw) -> [DrawInk] {
-    flat(draw).compactMap { if case .text(_, _, _, let ink, _, _) = $0 { return ink } else { return nil } }
+    flat(draw).compactMap { if case .text(_, _, _, let ink, _, _, _) = $0 { return ink } else { return nil } }
   }
 
   @Test("free until: nothing running says free until the next start, in the success tone")

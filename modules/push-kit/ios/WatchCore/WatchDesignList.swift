@@ -37,6 +37,12 @@ public enum WatchDesignList {
     designs.filter { fits($0, family: family) }
   }
 
+  /// The gallery's ready-made suggestions. They are never told the slot they are shown for, so a watch whose editor can pick the
+  /// design (`editable`) gets none: the editor's list is of one slot. An older watch has nothing else to pick from.
+  public static func recommended(_ designs: [WidgetDesign], editable: Bool) -> [WidgetDesign] {
+    editable ? [] : designs.filter { $0.place == .watch }
+  }
+
   /// What a complication of `family` draws. With nothing picked it suggests the first design that fits the family; a
   /// pick that is gone, or that does not offer the family, is the pick-again state (never another design drawn instead).
   public static func resolve(read: WidgetDesignRead?, pickedId: String?, family: WidgetSizeClass) -> WidgetDesignPick {
@@ -44,6 +50,12 @@ public enum WatchDesignList {
     let pick = WidgetDesignPick.resolve(read: read, pickedId: suggested)
     if case .picked(let design) = pick, !fits(design, family: family) { return .gone }
     return pick
+  }
+
+  /// The pick made in the family's own list, else the one the complication was placed with. A complication is never resized, so the
+  /// other families' picks are not looked at.
+  public static func resolve(read: WidgetDesignRead?, picks: WidgetDesignPicks, family: WidgetSizeClass) -> WidgetDesignPick {
+    resolve(read: read, pickedId: picks.own(family) ?? picks.placed, family: family)
   }
 
   /// The tap of a design on a face, mirroring the phone's `WidgetDeepLink.url(for:)`: a complication carries one URL and

@@ -7,7 +7,8 @@ import { DeviceType } from '@dominevo/types/client'
 import type { DeviceSearchItem, DeviceSearchResult } from '@dominevo/types'
 
 import type { EditableEnd } from '../create/RangeEndSheet.js'
-import { newDraft, type WidgetDraft } from '../widget-draft.js'
+import { formatsOf, type WidgetFamily, type WidgetPlace } from '../create-flow.js'
+import { newDraft, unitsPatch, withSlot, withType, withVariant, type WidgetDraft } from '../widget-draft.js'
 
 export const STATION_ID = 7
 export const OUTDOOR_ID = 9
@@ -59,11 +60,16 @@ export function todayGauge(): WidgetDraft {
   return { ...stationGauge(), rangeMin: { kind: 'today', of: 'min' }, rangeMax: { kind: 'today', of: 'max' } }
 }
 
-/** Four values as a list, or as a grid, with a title. */
+/** The draft as a widget saved before planning#1653: every format of its place, the unit on the value alone. */
+export function everyFormat(draft: WidgetDraft, place: WidgetPlace = draft.place): WidgetDraft {
+  return { ...draft, place, families: formatsOf(place), showUnit: true }
+}
+
+/** Four values as a list, or as a grid, with a title, in every format of the watch. */
 export function titledList(count = 4): WidgetDraft {
   const value = (deviceId: number, cap: string, path: string, label: string): WidgetDraft['bindings'][number] => ({ key: 'main', deviceId, cap, path, label })
   return {
-    ...newDraft('w1', 'watch', 'list'),
+    ...everyFormat(newDraft('w1', 'watch', 'list')),
     name: 'Garden',
     title: 'Garden and balcony',
     bindings: [
@@ -75,13 +81,25 @@ export function titledList(count = 4): WidgetDraft {
   }
 }
 
-/** A gauge over the station's temperature whose ends are the station's own minimum and maximum. */
+/** A gauge over the station's temperature whose ends are the station's own minimum and maximum, in every format of the watch. */
 export function stationGauge(): WidgetDraft {
   return {
-    ...newDraft('w1', 'watch', 'gauge'),
+    ...everyFormat(newDraft('w1', 'watch', 'gauge')),
     name: 'Temperature',
     bindings: [{ key: 'main', deviceId: STATION_ID, cap: 'weather-station', path: 'temperature' }],
     rangeMin: deviceEnd(STATION_ID, 'weather-station', 'temperatureMin'),
     rangeMax: deviceEnd(STATION_ID, 'weather-station', 'temperatureMax'),
   }
+}
+
+/** What the create flow makes now: the station's temperature between two typed ends, for one slot, with no unit. */
+export function slotGauge(place: WidgetPlace, family: WidgetFamily): WidgetDraft {
+  const gauge = withType(withSlot(newDraft('w1'), place, family), 'gauge')
+  return { ...gauge, name: 'Temperature', bindings: stationGauge().bindings, rangeMin: { kind: 'fixed', text: '-10' }, rangeMax: { kind: 'fixed', text: '40' } }
+}
+
+/** The same temperature as a number, a chart or a trend. */
+export function slotValue(place: WidgetPlace, family: WidgetFamily, variant: 'number' | 'trend' | 'area' = 'number', unit = false): WidgetDraft {
+  const typed = withType(withSlot(newDraft('w1'), place, family), variant === 'area' ? 'line' : 'value')
+  return { ...withVariant(typed, variant), ...unitsPatch(unit), name: 'Temperature', bindings: stationGauge().bindings }
 }

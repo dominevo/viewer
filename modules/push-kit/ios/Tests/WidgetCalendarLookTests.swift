@@ -61,7 +61,7 @@ private func todayFill(_ nodes: [WidgetDraw]) -> DrawInk? {
 private func todayLabelInk(_ nodes: [WidgetDraw]) -> DrawInk? {
   for node in nodes {
     if case .stack(_, _, _, let box, let kids) = node, box.shape == .circle, box.fill != nil {
-      for kid in kids { if case .slot(_, .text(_, _, _, let ink, _, _)) = kid { return ink } }
+      for kid in kids { if case .slot(_, .text(_, _, _, let ink, _, _, _)) = kid { return ink } }
     }
   }
   return nil
@@ -76,7 +76,7 @@ private func chevronInks(_ nodes: [WidgetDraw]) -> [DrawInk] {
 
 private func titleInk(_ nodes: [WidgetDraw]) -> DrawInk? {
   nodes.compactMap { node -> DrawInk? in
-    if case .text(let value, .m, _, let ink, _, _) = node, value.contains("2026") { return ink }
+    if case .text(let value, .m, _, let ink, _, _, _) = node, value.contains("2026") { return ink }
     return nil
   }.first
 }
@@ -85,7 +85,7 @@ private func titleInk(_ nodes: [WidgetDraw]) -> DrawInk? {
 private func chipFills(_ nodes: [WidgetDraw]) -> [DrawInk] {
   nodes.compactMap { node -> DrawInk? in
     guard case .stack(_, _, _, let box, let kids) = node, box.soft, box.shape == .rect, let fill = box.fill else { return nil }
-    return kids.contains { all($0).contains { if case .slot(_, .text(let value, _, _, _, _, _)) = $0 { return value == "Meeting" || value == "Dentist" } else { return false } } } ? fill : nil
+    return kids.contains { all($0).contains { if case .slot(_, .text(let value, _, _, _, _, _, _)) = $0 { return value == "Meeting" || value == "Dentist" } else { return false } } } ? fill : nil
   }
 }
 
@@ -126,7 +126,7 @@ struct WidgetCalendarLookTests {
         #expect(interpreter(options).backdropFill(in: palette, size: .accessoryRectangular) == nil, "the lock screen has no container to tint")
       }
       let inks = month(options).compactMap { node -> DrawInk? in
-        if case .text(_, _, _, let ink, _, _) = node { return ink } else { return nil }
+        if case .text(_, _, _, let ink, _, _, _) = node { return ink } else { return nil }
       }
       #expect(!inks.contains(.foreground) && !inks.contains(.muted) && !inks.contains(.subtle))
       #expect(inks.contains(.onFill(tint.role, muted: false)) && inks.contains(.onFill(tint.role, muted: true)))
@@ -138,7 +138,7 @@ struct WidgetCalendarLookTests {
   func lockScreenKeepsInks() {
     let draw = interpreter(WidgetCalendarOptions(view: .month, background: .warning)).draw(.accessoryRectangular)
     let inks = all(draw).compactMap { node -> DrawInk? in
-      if case .text(_, _, _, let ink, _, _) = node { return ink } else { return nil }
+      if case .text(_, _, _, let ink, _, _, _) = node { return ink } else { return nil }
     }
     #expect(!inks.isEmpty && !inks.contains { if case .onFill = $0 { return true } else { return false } })
   }

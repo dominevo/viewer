@@ -24,6 +24,8 @@ public struct WidgetCorner: Equatable, Sendable {
   public let label: String
   /// What a screen reader says for the gauge: its name, then the value with its unit and the range, drawn or not.
   public let spoken: DrawSpoken?
+  /// What the number says when neither it nor the label writes its unit; nil when the corner says itself.
+  public var spokenFace: String? = nil
 }
 
 extension WidgetInterpreter {
@@ -47,7 +49,7 @@ extension WidgetInterpreter {
     let gauge = value.flatMap { cornerGauge(parts, source, $0) }
     return WidgetCorner(
       face: face, gauge: gauge, label: Self.joined([hasNumber && mark.isEmpty ? unit ?? "" : "", spokenName(source)]),
-      spoken: gauge == nil ? nil : value.map { spoken(source, $0) })
+      spoken: gauge == nil ? nil : value.map { spoken(source, $0) }, spokenFace: gauge == nil && !units ? spokenPart("\(key).number") : nil)
   }
 
   private static func joined(_ words: [String]) -> String { words.filter { !$0.isEmpty }.joined(separator: " · ") }

@@ -10,14 +10,14 @@ describe('the Watch page', () => {
   it('is listed on iOS only, and a route naming it parses everywhere', () => {
     expect(appPagesFor('ios')).toContain('watch')
     expect(appPagesFor('android')).not.toContain('watch')
-    expect(appPagesFor('web')).toEqual(['general', 'diagnostics', 'about'])
+    expect(appPagesFor('web')).toEqual(['general', 'assistant', 'diagnostics', 'about'])
     expect(parsePage('app:watch')).toEqual({ kind: 'app', id: 'watch' })
   })
 })
 
 describe('the Widgets & complications page', () => {
   it('sits right after Watch, is listed on iOS only, and owns its own scroll', () => {
-    expect(appPagesFor('ios')).toEqual(['general', 'watch', 'widgets', 'diagnostics', 'about'])
+    expect(appPagesFor('ios')).toEqual(['general', 'assistant', 'watch', 'widgets', 'diagnostics', 'about'])
     expect(appPagesFor('android')).not.toContain('widgets')
     expect(parsePage('app:widgets')).toEqual({ kind: 'app', id: 'widgets' })
     expect(pageOwnsScroll({ kind: 'app', id: 'widgets' })).toBe(true)
@@ -58,17 +58,18 @@ describe('settings pages', () => {
   })
 })
 
-describe('the Assistant page is drawn and not offered yet (planning#1520)', () => {
+describe('the Assistant page (planning#1520)', () => {
   it('is declared right after General', () => {
     expect(APP_PAGES.indexOf('assistant')).toBe(APP_PAGES.indexOf('general') + 1)
   })
-  it('the constant is off: the page is not offered, and the assistant runs no engine without it', () => {
-    expect(ASSISTANT_PAGE_LISTED).toBe(false)
+  it('is offered to everyone, on every platform (planning#1563)', () => {
+    expect(ASSISTANT_PAGE_LISTED).toBe(true)
+    for (const os of ['ios', 'android', 'web', 'macos', 'windows']) expect(appPagesFor(os)).toContain('assistant')
+    expect(resolvePage('app:assistant', [])).toEqual({ kind: 'app', id: 'assistant' })
   })
   it('off: in no list on any platform, and no route opens it', () => {
-    for (const os of ['ios', 'android', 'web', 'macos', 'windows']) expect(appPagesFor(os)).not.toContain('assistant')
+    for (const os of ['ios', 'android', 'web', 'macos', 'windows']) expect(appPagesFor(os, false)).not.toContain('assistant')
     expect(appPagesFor('ios', false)).toEqual(['general', 'watch', 'widgets', 'diagnostics', 'about'])
-    expect(resolvePage('app:assistant', [])).toBeNull()
     expect(resolvePage('app:assistant', [], false)).toBeNull()
     expect(resolvePage('app:general', [], false)).toEqual({ kind: 'app', id: 'general' })
   })

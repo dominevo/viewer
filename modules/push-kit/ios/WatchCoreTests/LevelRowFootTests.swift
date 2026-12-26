@@ -40,7 +40,7 @@ final class LevelRowFootTests: XCTestCase {
     else { throw XCTSkip("no foot") }
     var text: String?
     var shrinks = false
-    if case .text(let value, _, _, _, _, let shrink)? = line.first { (text, shrinks) = (value, shrink) }
+    if case .text(let value, _, _, _, _, let shrink, _)? = line.first { (text, shrinks) = (value, shrink) }
     let icons = items.dropFirst().flatMap(nodes).compactMap { node -> String? in if case .icon(let key, _, _) = node { return key } else { return nil } }
     return Foot(text: text, shrinks: shrinks, spoken: box.accessibility, icons: icons)
   }

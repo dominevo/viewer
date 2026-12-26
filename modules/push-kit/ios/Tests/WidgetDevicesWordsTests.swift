@@ -29,7 +29,7 @@ private func texts(_ draw: WidgetDraw) -> [String] {
   switch draw {
   case .stack(_, _, _, _, let children), .grid(_, _, _, let children): return children.flatMap(texts)
   case .slot(_, let child), .button(_, _, let child): return texts(child)
-  case .text(let value, _, _, _, _, _): return [value]
+  case .text(let value, _, _, _, _, _, _): return [value]
   default: return []
   }
 }
@@ -141,7 +141,7 @@ struct WidgetDevicesWordsTests {
   func toneOn() throws {
     let tree = try node(#"{"kind":"list","of":"main.items","item":{"kind":"text","text":"On","ink":"toneOn"}}"#)
     let data = WidgetData(collections: ["main.items": [["tone": .ink(.success)]]])
-    guard case .stack(_, _, _, _, let children) = draw(tree, data), case .text(_, _, _, let ink, _, _)? = children.first else {
+    guard case .stack(_, _, _, _, let children) = draw(tree, data), case .text(_, _, _, let ink, _, _, _)? = children.first else {
       Issue.record("no text drawn")
       return
     }
@@ -160,7 +160,7 @@ struct WidgetDevicesWordsTests {
     let tone = try node(#"{"kind":"text","text":"x","ink":"toneOn"}"#)
     let accent = try node(#"{"kind":"text","text":"x","ink":"accentOn"}"#)
     for tree in [tone, accent] {
-      guard case .text(_, _, _, let ink, _, _) = draw(tree, WidgetData(), accent: "warning") else {
+      guard case .text(_, _, _, let ink, _, _, _) = draw(tree, WidgetData(), accent: "warning") else {
         Issue.record("not a text")
         return
       }

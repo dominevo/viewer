@@ -31,6 +31,26 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.234',
+    date: '2026-12-26',
+    notes: {
+      en: [
+        'Widgets: choose the place first; the editor and preview show only that size.',
+        'Widgets: one switch for the unit, off by default, and a Duplicate button.',
+        'Widgets: each place on the phone and the Watch offers only the widgets made for it.',
+        "Watch: tapping a widget opens the device's page.",
+        'Settings: a new Assistant page.',
+      ],
+      it: [
+        'Widget: scegli prima il posto; editor e anteprima mostrano solo quella misura.',
+        "Widget: un solo interruttore per l'unità, spento all'inizio, e il pulsante Duplica.",
+        'Widget: ogni posto su telefono e Watch propone solo i widget fatti per lui.',
+        'Watch: toccando un widget si apre la pagina del dispositivo.',
+        'Impostazioni: la nuova pagina Assistente.',
+      ],
+    },
+  },
+  {
     version: '0.1.233',
     date: '2026-12-26',
     notes: {

@@ -35,7 +35,7 @@ final class WatchIntercomTests: XCTestCase {
 
   func testATalkLinkNeedsNoTileAndNeverWaits() {
     XCTAssertEqual(
-      WatchDeepLink.resolve(.talk(.device(9)), pool: WatchTilePool(), load: .loading), .talk(.device(9)))
+      WatchDeepLink.resolve(.talk(.device(9)), containers: nil, load: .loading), .talk(.device(9)))
   }
 
   // MARK: snapshot

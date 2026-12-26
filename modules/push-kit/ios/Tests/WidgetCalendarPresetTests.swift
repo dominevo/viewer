@@ -29,7 +29,7 @@ private func flat(_ draw: WidgetDraw) -> [WidgetDraw] {
 }
 
 private func words(_ draw: WidgetDraw) -> [String] {
-  flat(draw).compactMap { if case .text(let value, _, _, _, _, _) = $0 { return value } else { return nil } }
+  flat(draw).compactMap { if case .text(let value, _, _, _, _, _, _) = $0 { return value } else { return nil } }
 }
 
 /// A Thursday in 2026, half past eleven in the morning UTC.
@@ -89,7 +89,7 @@ struct WidgetCalendarPresetTests {
     let shown = words(drawn)
     #expect(["M", "T", "W", "F", "S"].allSatisfy(shown.contains))
     #expect(shown.contains("Standup") && shown.contains("Dentist"))
-    #expect(flat(drawn).contains { if case .text(_, _, _, .onPicture, _, _) = $0 { return true } else { return false } })
+    #expect(flat(drawn).contains { if case .text(_, _, _, .onPicture, _, _, _) = $0 { return true } else { return false } })
     #expect(
       flat(drawn).contains { if case .stack(_, _, _, let box, _) = $0 { return box.fill == .role(.primary) && box.shape == .circle } else { return false } })
   }

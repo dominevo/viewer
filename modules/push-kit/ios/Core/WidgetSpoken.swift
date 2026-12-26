@@ -53,6 +53,20 @@ extension WidgetInterpreter {
     }
   }
 
+  /// What a number (`<key>.number`) and its unit (`<key>.unit`) say when they are written apart, or the unit not at all: the
+  /// number says both, the unit nothing. Nil for any other text, a state's word, a missing value and a value with no unit.
+  func spokenPart(_ bind: String) -> String? {
+    let parts = bind.split(separator: ".").map(String.init)
+    guard parts.count == 2, let source = design.source(parts[0]), let value = data.values[parts[0]], value.number != nil,
+      shownUnit(source, value)?.isEmpty == false
+    else { return nil }
+    switch parts[1] {
+    case "number": return spokenValue(source, value)
+    case "unit": return ""
+    default: return nil
+    }
+  }
+
   private func spokenValue(_ source: WidgetSource, _ value: WidgetValue) -> String {
     if case .text(let text)? = field("\(source.key).text", item: nil) { return text }
     return WidgetFormatter.dash

@@ -90,4 +90,57 @@ final class WidgetSpokenTests: XCTestCase {
     XCTAssertEqual(spark.low?.spoken, "minimum 7.1°C")
     XCTAssertEqual(spark.high?.spoken, "maximum 14.8°C")
   }
+
+  // MARK: A plain value written without its unit
+
+  private func texts(_ draw: WidgetDraw) -> [(shown: String, said: String?)] {
+    switch draw {
+    case .text(let shown, _, _, _, _, _, let said): return [(shown, said)]
+    case .stack(_, _, _, _, let children), .grid(_, _, _, let children): return children.flatMap(texts)
+    case .slot(_, let child): return texts(child)
+    case .fitting(let choices): return choices.first.map(texts) ?? []
+    case .faceValue(let center, _): return texts(center)
+    default: return []
+    }
+  }
+
+  func testAValueWithTheUnitOffIsSaidWithItOnEveryFace() throws {
+    let day = ["main": reading(12.5, series: [9, 7.1, 14.8, 12.5])]
+    for size in [WidgetSizeClass.accessoryCircular, .accessoryRectangular] {
+      let drawn = texts(interpreter(try design("watch-value-no-unit"), day).draw(size))
+      XCTAssertEqual(drawn.first { $0.shown == "12.5" }?.said, "12.5°C", size.rawValue)
+    }
+  }
+
+  func testAListTrendAndChartSayTheUnitTheyLeaveOut() throws {
+    var seen = 0
+    for name in ["watch-list-plain", "watch-list-grid-plain", "watch-trend", "watch-line", "watch-area", "watch-bars", "home-list", "home-trend"] {
+      let design = try design(name)
+      let values = Dictionary(design.sources.map { ($0.key, reading(12.5, series: [9, 7.1, 14.8, 12.5])) }) { first, _ in first }
+      for size in design.families {
+        for text in texts(interpreter(design, values).draw(size)) where text.shown == "12.5" {
+          XCTAssertEqual(text.said, "12.5°C", "\(name) \(size)")
+          seen += 1
+        }
+      }
+    }
+    XCTAssertGreaterThan(seen, 4, "the designs write bare numbers")
+  }
+
+  func testAUnitOnItsOwnIsNotSaidTwice() throws {
+    let tree = WidgetNode.stack(
+      axis: .row, space: .s, align: .center, box: WidgetBox(),
+      children: [.text(text: nil, bind: "main.number", style: WidgetTextStyle()), .text(text: nil, bind: "main.unit", style: WidgetTextStyle())])
+    let plain = WidgetDesign(id: "p", name: "Garden", families: [.small], sources: [WidgetSource(deviceId: 1)], sizes: [.small: tree])
+    func said(_ value: WidgetValue) -> [String?] { texts(interpreter(plain, ["main": value]).draw(.small)).map(\.said) }
+    XCTAssertEqual(said(reading(12.5)), ["12.5°C", ""])
+    XCTAssertEqual(said(reading(nil)), [nil, nil], "a missing value has no unit to say")
+    XCTAssertEqual(said(WidgetValue(value: .text("locked"))), [nil, nil], "a state says its word")
+  }
+
+  func testTheCornerSaysAUnitItDoesNotWrite() throws {
+    let bare = try XCTUnwrap(interpreter(design("watch-value-no-unit"), ["main": reading(12.5)]).corner())
+    XCTAssertEqual(bare.face, .text("12.5"))
+    XCTAssertEqual(bare.spokenFace, "12.5°C")
+  }
 }

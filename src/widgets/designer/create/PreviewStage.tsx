@@ -2,29 +2,44 @@ import React, { useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 
-import { SegmentedControl } from '../../../components/ui/SegmentedControl.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { RADIUS, SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
-import { formatsOf, type WidgetFamily, type WidgetPlace } from '../create-flow.js'
+import type { WidgetFamily, WidgetPlace } from '../create-flow.js'
 import type { PreviewContent } from '../preview-content.js'
 import type { PreviewLook } from '../preview-paint.js'
 import { WidgetFamilyPreview, previewSize } from '../WidgetFamilyPreview.js'
 
-/** How much smaller than the device each place is drawn, so every format fits side by side on a phone. */
-const STAGE_SCALE: Readonly<Record<WidgetPlace, number>> = { home: 0.62, lock: 0.9, watch: 1 }
+/** The most a format is drawn tall, alone in its look and beside others, and the most it is enlarged. */
+const TALLEST = { alone: 112, several: 84 } as const
+const LARGEST = 2
+
+/** The room of a look before the stage has measured itself: half of the narrowest phone's page. */
+const LOOK_WIDTH = 132
+
+/** The looks a place has. The lock screen draws every widget in one hue, so it has one. */
+export function looksOf(place: WidgetPlace): readonly PreviewLook[] {
+  return place === 'lock' ? ['oneHue'] : ['colour', 'oneHue']
+}
+
+/** How much a format is scaled to fit `width` and `height`. */
+export function stageScale(size: { readonly width: number; readonly height: number }, width: number, height: number): number {
+  return Math.min(width / size.width, height / size.height, LARGEST)
+}
 
 interface FormatProps {
   readonly place: WidgetPlace
   readonly family: WidgetFamily
   readonly content: PreviewContent
   readonly look: PreviewLook
+  readonly width: number
+  readonly tallest: number
 }
 
-function Format({ place, family, content, look }: FormatProps): React.JSX.Element {
+function Format({ place, family, content, look, width, tallest }: FormatProps): React.JSX.Element {
   const size = previewSize(place, family)
-  const preview = <WidgetFamilyPreview place={place} family={family} content={content} look={look} testID={`widget-preview-${family}`} />
+  const preview = <WidgetFamilyPreview place={place} family={family} content={content} look={look} testID={`widget-preview-${family}-${look}`} />
   if (size === undefined) return <View style={styles.inline}>{preview}</View>
-  const scale = STAGE_SCALE[place]
+  const scale = stageScale(size, width, tallest)
   return (
     <View style={{ width: size.width * scale, height: size.height * scale }}>
       <View style={[styles.inner, size, { transform: [{ scale }] }]}>{preview}</View>
@@ -32,50 +47,46 @@ function Format({ place, family, content, look }: FormatProps): React.JSX.Elemen
   )
 }
 
-/**
- * The pinned preview of a design: every format of its place side by side, in colour or as a night or tinted face paints
- * them. The lock screen has one look only, so it offers no switch.
- */
-export function PreviewStage({ place, content }: Pick<FormatProps, 'place' | 'content'>): React.JSX.Element {
+export interface PreviewStageProps {
+  readonly place: WidgetPlace
+  /** One format, or every one a widget saved with several has. */
+  readonly families: readonly WidgetFamily[]
+  readonly content: PreviewContent
+}
+
+/** The pinned preview of a design: what its slot draws, in its colours and beside it as a night or tinted face paints it. */
+export function PreviewStage({ place, families, content }: PreviewStageProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
-  const [look, setLook] = useState<PreviewLook>('colour')
-  const formats = formatsOf(place)
-  const inline = formats.filter((family) => previewSize(place, family) === undefined)
-  const sized = formats.filter((family) => previewSize(place, family) !== undefined)
-  const row = (families: readonly WidgetFamily[]): React.JSX.Element => (
-    <View style={styles.row}>
-      {families.map((family) => <Format key={family} place={place} family={family} content={content} look={look} />)}
-    </View>
-  )
+  const [measured, setMeasured] = useState<number | null>(null)
+  const looks = looksOf(place)
+  const width = measured === null ? LOOK_WIDTH : (measured - SPACING.lg * (looks.length - 1)) / looks.length
+  const tallest = families.length > 1 ? TALLEST.several : TALLEST.alone
+  const dark = place !== 'home'
+  const caption = (look: PreviewLook): string => t(place === 'lock' ? 'v2.widgets.preview.lockNote' : look === 'colour' ? 'v2.widgets.preview.colour' : place === 'watch' ? 'v2.widgets.preview.night' : 'v2.widgets.preview.tinted')
   return (
-    <View style={styles.root} testID="widget-preview">
-      <View style={place === 'home' ? null : [styles.face, { backgroundColor: colors.mediaBlack }]}>
-        {inline.length > 0 ? row(inline) : null}
-        {row(sized)}
+    <View style={dark ? [styles.face, { backgroundColor: colors.mediaBlack }] : null} testID="widget-preview">
+      <View style={styles.looks} onLayout={(event) => setMeasured(event.nativeEvent.layout.width)}>
+        {looks.map((look) => (
+          <View key={look} style={styles.look} testID={`widget-preview-look-${look}`}>
+            <View style={styles.formats}>
+              {families.map((family) => <Format key={family} place={place} family={family} content={content} look={look} width={width} tallest={tallest} />)}
+            </View>
+            <Text style={[styles.caption, { color: dark ? colors.onPicture : colors.foregroundMuted }]}>{caption(look)}</Text>
+          </View>
+        ))}
       </View>
-      {place === 'lock' ? (
-        <Text style={[styles.note, { color: colors.foregroundMuted }]}>{t('v2.widgets.preview.lockNote')}</Text>
-      ) : (
-        <SegmentedControl<PreviewLook>
-          size="sm"
-          options={[
-            { value: 'colour', label: t('v2.widgets.preview.colour') },
-            { value: 'oneHue', label: t(place === 'watch' ? 'v2.widgets.preview.night' : 'v2.widgets.preview.tinted') },
-          ]}
-          value={look}
-          onChange={setLook}
-        />
-      )}
     </View>
   )
 }
 
 const styles = StyleSheet.create({
-  root: { gap: SPACING.md },
-  face: { borderRadius: RADIUS.xl, paddingVertical: SPACING.lg, paddingHorizontal: SPACING.md, gap: SPACING.md },
-  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: SPACING.lg },
+  face: { borderRadius: RADIUS.xl, paddingVertical: SPACING.lg, paddingHorizontal: SPACING.md },
+  looks: { flexDirection: 'row', gap: SPACING.lg },
+  look: { flex: 1, minWidth: 0, alignItems: 'center', gap: SPACING.md },
+  // The two captions stand on one line even when one look is taller.
+  formats: { flexGrow: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: SPACING.md },
   inline: { minHeight: TYPOGRAPHY.size.lg, justifyContent: 'center' },
   inner: { position: 'absolute', left: 0, top: 0, transformOrigin: 'top left' },
-  note: { fontSize: TYPOGRAPHY.size.xs, textAlign: 'center' },
+  caption: { fontSize: TYPOGRAPHY.size.xs, textAlign: 'center' },
 })
