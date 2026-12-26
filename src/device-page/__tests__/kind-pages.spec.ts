@@ -75,6 +75,18 @@ describe('a lamp and a fan are what their switch says', () => {
   })
 })
 
+describe('what the screenshots showed', () => {
+  it('a fan or a lamp that is off, or that has not said, has no colour of its own', () => {
+    expect([fanOff, fanUnknown, lampOff, lampUnknown].map((m) => view(m).tone)).toEqual(['muted', 'muted', 'muted', 'muted'])
+    expect(view(fan).tone).not.toBe('muted')
+  })
+
+  it('the battery of a lock is said once, with its voltage', () => {
+    const rows = view(lockUnknown).values.filter((v) => ('text' in v.label ? v.label.text === 'Battery' : v.label.key === 'v2.devicePage.battery'))
+    expect(rows.map((r) => r.value)).toEqual(['64% · 5.6 V'])
+  })
+})
+
 describe('a lock', () => {
   it('asks before anything that opens, and locks at once', () => {
     for (const method of ['unlock', 'open', 'something-new']) expect(commandRule({ type: 'lock', role: null }, { cap: 'lock-control', method }), method).toBe('ask')

@@ -250,15 +250,18 @@ function Choice({ control, locale, commands, disabled, paint }: ControlProps<Kin
   const choose = (value: string): void => {
     if (value !== control.current) void commands.set(control, value)
   }
-  const known = control.current === null || options.some((o) => o.value === control.current)
+  // A setting nobody chose yet reports an empty word: that is no choice, not one missing from the list.
+  const current = control.current === '' ? null : control.current
+  const currentLabel = current === null ? '—' : optionLabel(control, current, locale)
+  const known = current === null || options.some((o) => o.value === current)
   const busy = commands.runningId === control.id
   if (!fitsSegments(options)) {
-    return <ChoiceList id={control.id} label={label} options={options} current={control.current} currentLabel={control.current === null ? '—' : optionLabel(control, control.current, locale)} busy={busy} disabled={disabled} onChoose={choose} />
+    return <ChoiceList id={control.id} label={label} options={options} current={current} currentLabel={currentLabel} busy={busy} disabled={disabled} onChoose={choose} />
   }
   return (
     <>
-      <FieldLabel text={known || control.current === null ? label : `${label} · ${optionLabel(control, control.current, locale)}`} busy={busy} />
-      <SegmentedControl options={options} value={control.current} onChange={choose} paint={paint} disabled={disabled} label={label} testID={`device-page-${control.id}`} />
+      <FieldLabel text={known ? label : `${label} · ${currentLabel}`} busy={busy} />
+      <SegmentedControl options={options} value={current} onChange={choose} paint={paint} disabled={disabled} label={label} testID={`device-page-${control.id}`} />
     </>
   )
 }

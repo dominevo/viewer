@@ -228,6 +228,8 @@ function valuesOf(model: HeroModel, rows: readonly HeroRow[], lead: HeroMeasurem
     ...(model.consumption?.kind === 'power' ? ['power'] : []),
     ...rows.flatMap((row) => row.controls.flatMap((c) => (c.kind === 'action' ? [] : [c.id]))),
     ...((kind === null ? undefined : KIND_SAYS[kind]) ?? []),
+    // The battery has its own row below, with its voltage.
+    ...(model.badges.some((b) => b.id === 'battery') ? ['battery'] : []),
   ].filter((id) => id !== null))
   const tiles = [...model.sideTiles.left, ...model.sideTiles.right].filter((tile) => !spent.has(statedId(tile)))
   const named = new Set(tiles.map(statedId))
@@ -378,7 +380,8 @@ export function pageView(model: HeroModel, locale: HeroLocale, word: PageWords =
     subline: subline === headline ? '' : subline,
     problem: runProblemOf(model, locale) ?? faultsOf(model, [headline, subline], locale),
     icon: model.look.icon,
-    tone: deviceTone(model.look.tone, lit),
+    // A lamp or a fan that is off, or that has not said, has no colour: the hub's tone may still be that of its last reading.
+    tone: on === undefined || on === true ? deviceTone(model.look.tone, lit) : 'muted',
     lit,
     offline: model.state === 'offline',
     artworkUrl: model.background.kind === 'artwork' ? model.background.url : null,

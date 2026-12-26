@@ -62,6 +62,12 @@ describe('commands of the kinds with a page part', () => {
     expect(inert('color.swatch.106-168-255')).toBe(true)
   })
 
+  it('a choice nobody made yet has its plain name and nothing selected', async () => {
+    open(kindSample('selectEmpty'))
+    await screen.findByTestId('device-page')
+    expect(screen.queryByText(/·\s*$/)).toBeNull()
+  })
+
   it('a lock sends neither its unlock nor its latch before the answer', async () => {
     open(kindSample('lock'), { 'lockControl.unlock': {}, 'lockControl.open': {} })
     await press('lock.open')

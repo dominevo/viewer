@@ -99,7 +99,7 @@ const plug = (deviceId, on, more = {}) =>
   sample(deviceId, 'switch', 'Sample plug', {
     role: 'outlet',
     caps: ['switch', 'timed-run', 'power-meter'],
-    slices: on === null ? { 'timed-run': timer } : { switch: power(on), 'timed-run': timer, 'power-meter': on ? METER : { ...METER, power: 0, current: 0, powerFactor: null } },
+    slices: on === null ? { 'timed-run': timer } : { switch: power(on), 'timed-run': timer, 'power-meter': on ? METER : { power: 0, voltage: METER.voltage, current: 0, energy: METER.energy, lastFetchedAt: now } },
     cycles: true,
     ...more,
   })

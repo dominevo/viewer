@@ -114,15 +114,18 @@ function TimerButton({ deviceId, online, commands, ownLine }: {
 
 /** Three on a line only while their words fit a phone; longer words go two by two. */
 const LINE_WORDS_MAX = 9
+/** Up to this many letters a label fits half a phone's line beside its icon; a longer one asks for the room it needs. */
+const HALF_WORDS_MAX = 14
 
 export function ActionButtons({ actions, locale, commands, tone, offline, held }: SharedProps & { readonly actions: readonly HeroAction[]; readonly held: ReadonlySet<string> }): React.JSX.Element {
   const paint = useTonePaint(tone)
   const pairs = actions.length > 3 || (actions.length === 3 && actions.some((a) => heroText(a.label, locale).length > LINE_WORDS_MAX))
+  const wide = (action: HeroAction): boolean => heroText(action.label, locale).length > HALF_WORDS_MAX
   return (
     <View style={styles.block}>
       <View style={styles.line}>
         {actions.map((action) => (
-          <View key={action.id} style={pairs ? styles.half : styles.share}>
+          <View key={action.id} style={pairs ? styles.half : wide(action) ? styles.wide : styles.share}>
             <Button
               size="xl"
               kind="neutral"
@@ -148,6 +151,7 @@ const styles = StyleSheet.create({
   block: { gap: SPACING.md },
   line: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.md },
   share: { flexGrow: 1, flexBasis: 0, minWidth: 96 },
+  wide: { flexGrow: 1, flexBasis: 220 },
   half: { flexGrow: 1, flexBasis: '40%' },
   ownLine: { flexBasis: '100%', flexDirection: 'row' },
   armed: { flexBasis: '100%', flexDirection: 'row', alignItems: 'center', gap: SPACING.md },

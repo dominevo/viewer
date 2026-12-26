@@ -332,10 +332,44 @@
     "mode": null,
     "level": null
    },
-   "facts": [],
+   "facts": [
+    {
+     "id": "power",
+     "icon": "zap",
+     "text": {
+      "en": "0 W",
+      "it": "0 W"
+     },
+     "tone": "muted"
+    }
+   ],
    "sideTiles": {
-    "left": [],
-    "right": []
+    "left": [
+     {
+      "id": "energy",
+      "label": {
+       "en": "Energy",
+       "it": "Energia"
+      },
+      "value": {
+       "en": "42.18 kWh",
+       "it": "42.18 kWh"
+      }
+     }
+    ],
+    "right": [
+     {
+      "id": "power",
+      "label": {
+       "en": "Power",
+       "it": "Potenza"
+      },
+      "value": {
+       "en": "0 W",
+       "it": "0 W"
+      }
+     }
+    ]
    },
    "title": {
     "en": "Off",
@@ -348,7 +382,39 @@
     "it": "Storico"
    },
    "consumables": null,
-   "consumption": null,
+   "consumption": {
+    "kind": "power",
+    "watts": 0,
+    "detail": [
+     {
+      "id": "energy",
+      "label": {
+       "en": "Energy",
+       "it": "Energia"
+      },
+      "value": 42.18,
+      "unit": "kWh"
+     },
+     {
+      "id": "voltage",
+      "label": {
+       "en": "Voltage",
+       "it": "Tensione"
+      },
+      "value": 231.4,
+      "unit": "V"
+     },
+     {
+      "id": "current",
+      "label": {
+       "en": "Current",
+       "it": "Corrente"
+      },
+      "value": 0,
+      "unit": "A"
+     }
+    ]
+   },
    "ownPower": {
     "source": "switch",
     "on": false,
@@ -466,21 +532,24 @@
    "measurements": [
     {
      "quantity": "power",
-     "reading": null,
+     "reading": {
+      "value": 0,
+      "quantity": "power"
+     },
      "icon": "zap",
      "value": {
-      "en": "—",
-      "it": "—"
+      "en": "0",
+      "it": "0"
      },
      "unit": "W",
      "band": null,
-     "level": null,
+     "level": 0,
      "word": {
-      "en": "—",
-      "it": "—"
+      "en": "Idle",
+      "it": "Inattivo"
      },
      "tone": "muted",
-     "since": null,
+     "since": 1800000000000,
      "sinceKind": "updated",
      "historyKey": "cap:power-meter.power"
     }
@@ -512,6 +581,18 @@
     {
      "partId": "own-power",
      "cap": "switch"
+    },
+    {
+     "partId": "consumption",
+     "cap": "power-meter"
+    },
+    {
+     "partId": "facts",
+     "cap": "power-meter"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "power-meter"
     },
     {
      "partId": "timed-run",
