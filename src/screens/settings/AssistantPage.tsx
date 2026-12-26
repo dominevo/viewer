@@ -5,8 +5,6 @@
  * Presentational: the choices and the three answers come in as props. An answer that has not arrived (`unknown`) is
  * the row's loading look, never "not available". The texts name the device they are read on ("this phone", or "this
  * device" on a tablet, the web and the desktop).
- *
- * Not offered yet: `ASSISTANT_PAGE_LISTED` in `settings-pages.ts` keeps it out of the list and the routes.
  */
 import React from 'react'
 import { StyleSheet, Text, View } from 'react-native'
