@@ -120,12 +120,13 @@ const HALF_WORDS_MAX = 14
 export function ActionButtons({ actions, locale, commands, tone, offline, held }: SharedProps & { readonly actions: readonly HeroAction[]; readonly held: ReadonlySet<string> }): React.JSX.Element {
   const paint = useTonePaint(tone)
   const pairs = actions.length > 3 || (actions.length === 3 && actions.some((a) => heroText(a.label, locale).length > LINE_WORDS_MAX))
-  const wide = (action: HeroAction): boolean => heroText(action.label, locale).length > HALF_WORDS_MAX
+  const long = (action: HeroAction): boolean => heroText(action.label, locale).length > HALF_WORDS_MAX
+  const share = actions.some(long) ? styles.beside : styles.share
   return (
     <View style={styles.block}>
       <View style={styles.line}>
         {actions.map((action) => (
-          <View key={action.id} style={pairs ? styles.half : wide(action) ? styles.wide : styles.share}>
+          <View key={action.id} style={pairs ? styles.half : long(action) ? styles.wide : share}>
             <Button
               size="xl"
               kind="neutral"
@@ -151,7 +152,8 @@ const styles = StyleSheet.create({
   block: { gap: SPACING.md },
   line: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.md },
   share: { flexGrow: 1, flexBasis: 0, minWidth: 96 },
-  wide: { flexGrow: 1, flexBasis: 220 },
+  wide: { flexGrow: 1, flexBasis: 200 },
+  beside: { flexGrow: 1, flexBasis: 120 },
   half: { flexGrow: 1, flexBasis: '40%' },
   ownLine: { flexBasis: '100%', flexDirection: 'row' },
   armed: { flexBasis: '100%', flexDirection: 'row', alignItems: 'center', gap: SPACING.md },
