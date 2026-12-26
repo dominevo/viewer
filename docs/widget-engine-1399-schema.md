@@ -238,3 +238,19 @@ non-v2 refusal on preference save and library publish, `readValues` source routi
   week of the row's Thursday), reserved as an empty cell in the weekday header so the letters stay over the day columns.
 - The preset fixtures in `Tests/Fixtures/presets/` are one file per template with every size class inside, not one file
   per template and size.
+- What a face derives (planning#1617, planning#1628). A tree is stored as the designer wrote it; what depends on the room of a
+  face is decided when it is drawn (`Core/WidgetFaces.swift`, `Core/WidgetCorner.swift`; the designer's preview does the same in
+  `preview-faces.tsx` and `preview-corner.tsx`). So a design saved earlier takes these by itself, and an app without them draws the
+  same tree as before:
+  - round: a ring fills the face and writes its ends; ends too long to read lose their decimals first, then are left out; a zones
+    design draws its bands on the arc; a full ring shows `style.icon` over the number, and "%" beside it; a plain value has under it
+    the trend or a small line when another tree of the design draws one, else its unit;
+  - corner: the value, and a curved gauge with its ends or a curved label;
+  - rectangular: an arc beside its value writes its own ends; a trend's arrow has the change after it; a chart with marked extremes
+    is taller, and writes their two numbers; the three rows take the name at the right, a grid its values' short names, each only
+    where it fits.
+- A gauge bound to `<key>.range` is coloured all along, with the value as a dot set apart on it. An app that does not know it
+  reads only the key of a gauge's bind, and fills the arc up to the value.
+- `<key>.lacksToday` (a flag) is true when a `today` end has no answer; `<key>.todayMissing` is the sentence said then. An app that
+  does not know the flag leaves the box out. A plain value with a box behind `main.lacksToday` is what the designer reads back as
+  "today's minimum and maximum under the value"; without it, `main.min` in a tree with no gauge is the three rows.
