@@ -656,7 +656,7 @@ struct WidgetDrawView: View {
       })
   }
 
-  /// A plain value on a round face: the number as large as the face allows, its unit or its trend under it.
+  /// A plain value on a round face: the number as large as the face allows, its unit, its trend or its last hours under it.
   private func faceValue(center: WidgetDraw, foot: DrawFaceFoot) -> AnyView {
     AnyView(
       GeometryReader { proxy in
@@ -664,7 +664,7 @@ struct WidgetDrawView: View {
         ZStack {
           faceCenter(center, points: side * CGFloat(GaugeFace.rowNumber), width: side * 0.9)
             .offset(y: foot == .nothing ? 0 : -side * CGFloat(GaugeFace.valueRise))
-          faceFoot(foot, side: side).offset(y: side * CGFloat(GaugeFace.unitDrop))
+          faceFoot(foot, side: side)
         }
         .frame(width: side, height: side)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -672,9 +672,10 @@ struct WidgetDrawView: View {
   }
 
   @ViewBuilder private func faceFoot(_ foot: DrawFaceFoot, side: CGFloat) -> some View {
+    let drop = side * CGFloat(GaugeFace.unitDrop)
     switch foot {
     case .nothing: EmptyView()
-    case .unit(let unit): faceLabel(unit, points: side * CGFloat(GaugeFace.rowLabels(unit, "")))
+    case .unit(let unit): faceLabel(unit, points: side * CGFloat(GaugeFace.rowLabels(unit, ""))).offset(y: drop)
     case .trend(let icon, let change, let ink):
       // A change too long to be read leaves its place to the arrow.
       let asked = side * CGFloat(GaugeFace.trendLabel(change))
@@ -684,6 +685,12 @@ struct WidgetDrawView: View {
         CatalogIconView(key: icon, side: points * CGFloat(GaugeFace.arrow)).foregroundStyle(color(ink)).widgetAccentable()
         if fits { faceLabel(change, points: points, paint: color(ink)) }
       }
+      .offset(y: drop)
+    case .line(let points, let ink):
+      SparklineShape(points: points)
+        .stroke(color(ink), style: StrokeStyle(lineWidth: max(side * CGFloat(GaugeFace.chartLine), 1.5), lineCap: .round, lineJoin: .round))
+        .frame(width: side * CGFloat(GaugeFace.chartWidth), height: side * CGFloat(GaugeFace.chartHeight))
+        .offset(y: side * CGFloat(GaugeFace.chartDrop)).widgetAccentable()
     }
   }
 

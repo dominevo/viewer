@@ -144,6 +144,12 @@ describe('WidgetFamilyPreview draws the design', () => {
     expect(text({ ...trend, variant: 'number' }, 'accessoryCircular')).toBe('12.5°C')
   })
 
+  it('a chart is a small line under a round value, without the unit; the extremes keep the unit', () => {
+    const line: WidgetDraft = { ...newDraft('w1', 'watch', 'line'), name: 'Garden', bindings: stationGauge().bindings }
+    for (const variant of ['line', 'area', 'bars'] as const) expect(text({ ...line, variant }, 'accessoryCircular'), variant).toBe('12.5')
+    expect(text({ ...line, variant: 'extremes' }, 'accessoryCircular')).toBe('12.5°C')
+  })
+
   it('the corner of a watch face: the value, with its curved gauge and ends or a curved label', () => {
     expect(text(stationGauge(), 'accessoryCorner')).toBe('12.5°520')
     expect(text({ ...stationGauge(), variant: 'stack' }, 'accessoryCorner')).toBe('12.5°520')

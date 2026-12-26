@@ -63,6 +63,24 @@ final class WidgetTrendFaceTests: XCTestCase {
     }
   }
 
+  /// The three charts are a small line under a round face's number; without a history the unit is there as before.
+  func testAChartIsASmallLineUnderARoundNumber() throws {
+    func foot(_ name: String, series: [Double]?) throws -> DrawFaceFoot? {
+      let value = WidgetValue(value: .number(12.5), quantity: "temperature", display: WidgetValueDisplay(unit: "°C", precision: 1), series: series)
+      let draw = WidgetInterpreter(design: try design(name), data: WidgetData(values: ["main": value]), locale: Locale(identifier: "en_US"), languages: ["en"])
+        .draw(.accessoryCircular)
+      guard case .faceValue(_, let foot) = draw else { return nil }
+      return foot
+    }
+    for name in ["watch-line", "watch-area", "watch-bars"] {
+      let accent = DrawInk.role(try design(name).style.paletteRole(state: nil))
+      XCTAssertEqual(try foot(name, series: [1, 3, 2]), .line([1, 3, 2], ink: accent), name)
+      XCTAssertEqual(try foot(name, series: [1]), .unit("°C"), name)
+      XCTAssertEqual(try foot(name, series: nil), .unit("°C"), name)
+    }
+    XCTAssertEqual(try foot("watch-extremes", series: [1, 3, 2]), .unit("°C"))
+  }
+
   /// A change that cannot be read on the face is left to the arrow.
   func testALongChangeIsTooSmallOnTheSmallestFace() {
     XCTAssertGreaterThanOrEqual(42 * GaugeFace.trendLabel("1.2"), GaugeFace.legible)

@@ -207,6 +207,8 @@ public enum DrawFaceFoot: Equatable, Sendable {
   case unit(String)
   /// Where the value is going and by how much, without a sign: the arrow says it.
   case trend(icon: String, change: String, ink: DrawInk)
+  /// The value's last hours as a small line: at least two points.
+  case line([Double], ink: DrawInk)
 }
 
 /// The ends of a gauge without their decimals; an end with no answer is empty.
@@ -248,6 +250,11 @@ public enum GaugeFace {
   public static let unitDrop = 0.25
   /// The arrow of a trend, in sizes of the change beside it.
   public static let arrow = 1.2
+  /// The small line under a value, and the thickness it is drawn with.
+  public static let chartWidth = 0.56
+  public static let chartHeight = 0.18
+  public static let chartDrop = 0.28
+  public static let chartLine = 0.035
   /// The most an arc beside its value takes of a rectangular face, in points.
   public static let ringBeside = 52.0
   /// The space on each side of a marker set apart on a coloured arc, in widths of its line.

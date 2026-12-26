@@ -11,8 +11,8 @@ import { TYPOGRAPHY, type ColorTokens } from '../../theme/tokens.js'
 import { NO_READING, previewText, type PreviewContent } from './preview-content.js'
 import { GAUGE_FACE, ICON_SIZE, LEGIBLE_POINTS, RING_BESIDE, SPACE_SIZE, TEXT_SIZE, faceEnds, fittedPoints, ringGapShare, rowLabelShare, trendLabelShare } from './preview-metrics.js'
 import { arcColors, bandsOf, childrenOf, str, type NodeProps, type Paint } from './preview-paint.js'
-import { FULL_SWEEP, PreviewRing } from './preview-shapes.js'
-import { hasBindEnding, type TreeNode } from './widget-variant-trees.js'
+import { FULL_SWEEP, PreviewRing, PreviewSpark } from './preview-shapes.js'
+import { firstOfKind, hasBindEnding, type TreeNode } from './widget-variant-trees.js'
 
 /** An end written on a round face. One with no answer keeps the place of the other (`place`), so that one does not move. */
 export function FaceLabel({ text, place = '', color, fontSize }: { readonly text: string; readonly place?: string; readonly color: string; readonly fontSize: number }): React.JSX.Element {
@@ -85,7 +85,7 @@ export function TrendMark({ content, paint }: NodeProps): React.JSX.Element {
   )
 }
 
-/** A plain value as the whole of a round face, its unit or its trend under it. */
+/** A plain value as the whole of a round face, its unit, its trend or a small line under it (`DrawFaceFoot`). */
 export function FaceValue({ node, content, paint, room }: NodeProps): React.JSX.Element {
   const side = Math.min(room.width, room.height)
   const [number, unitNode] = childrenOf(node)
@@ -93,11 +93,18 @@ export function FaceValue({ node, content, paint, room }: NodeProps): React.JSX.
   const fontSize = side * rowLabelShare(unit, '')
   const height = fontSize * 1.2
   const trend = hasBindEnding(content.trees, '.trendIcon')
+  const chart = firstOfKind(content.trees, 'sparkline')
+  const line = chart !== null && chart.style !== 'extremes'
+  const foot = trend || line || unit !== ''
   return (
     <View style={[styles.faceRows, { width: side, height: side }]} testID="widget-preview-value">
-      <FaceNumber text={previewText(content, str(number?.bind))} points={side * GAUGE_FACE.rowNumber} width={side * 0.9} color={paint.text} lift={unit === '' && !trend ? 0 : side * GAUGE_FACE.valueRise} />
+      <FaceNumber text={previewText(content, str(number?.bind))} points={side * GAUGE_FACE.rowNumber} width={side * 0.9} color={paint.text} lift={!foot ? 0 : side * GAUGE_FACE.valueRise} />
       {trend ? (
         <View style={[styles.faceRow, { top: side * (0.5 + GAUGE_FACE.unitDrop - 0.15), height: side * 0.3, justifyContent: 'center' }]}><FaceTrend change={content.trendWindow} side={side} color={paint.accent} /></View>
+      ) : line ? (
+        <View style={[styles.faceRow, { top: side * (0.5 + GAUGE_FACE.chartDrop - GAUGE_FACE.chartHeight / 2) }]}>
+          <PreviewSpark width={side * GAUGE_FACE.chartWidth} height={side * GAUGE_FACE.chartHeight} style="line" color={paint.accent} stroke={Math.max(side * GAUGE_FACE.chartLine, 1.5)} />
+        </View>
       ) : unit === '' ? null : <View style={[styles.faceRow, { top: side * (0.5 + GAUGE_FACE.unitDrop) - height / 2, height }]}><FaceLabel text={unit} color={paint.muted} fontSize={fontSize} /></View>}
     </View>
   )

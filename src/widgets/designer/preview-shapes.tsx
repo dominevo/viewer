@@ -148,6 +148,8 @@ interface SparkProps {
   readonly height: number
   readonly style: 'line' | 'area' | 'extremes' | 'bars'
   readonly color: string
+  /** The thickness of the line. */
+  readonly stroke?: number
   /** The colours and the words of the lowest and the highest point; the preview has no history to take a number from. */
   readonly marks?: Readonly<Record<'low' | 'high', { readonly color: string; readonly text: string }>>
 }
@@ -155,15 +157,16 @@ interface SparkProps {
 /** A word is about this wide, in sizes of its text. */
 const WORD_EM = 0.7
 
-export function PreviewSpark({ width, height, style, color, marks }: SparkProps): React.JSX.Element {
+export function PreviewSpark({ width, height, style, color, stroke = 2, marks }: SparkProps): React.JSX.Element {
   const clip = useId()
   const last = SAMPLE_CURVE.length - 1
   const extremes = style === 'extremes' && marks !== undefined
   const hi = SAMPLE_CURVE.indexOf(Math.max(...SAMPLE_CURVE))
   const lo = SAMPLE_CURVE.indexOf(Math.min(...SAMPLE_CURVE))
-  const [bottom = 0, top = 1] = extremes ? [SAMPLE_CURVE[lo], SAMPLE_CURVE[hi]] : []
-  // With its extremes marked the line spans the height, less the room of the dots on its edges.
-  const inset = extremes ? SPARK_DOT : 0
+  const bottom = SAMPLE_CURVE[lo] ?? 0
+  const top = SAMPLE_CURVE[hi] ?? 1
+  // The line spans the height, less the room of its own thickness, or of the dots on its edges.
+  const inset = extremes ? SPARK_DOT : stroke / 2
   const points = SAMPLE_CURVE.map((v, i) => ({ x: inset + (i / last) * (width - inset * 2), y: height - inset - ((v - bottom) / (top - bottom)) * (height - inset * 2) }))
   const line = points.map(({ x, y }, i) => `${i === 0 ? 'M' : 'L'} ${String(x)} ${String(y)}`).join(' ')
   const barWidth = width / SAMPLE_CURVE.length - 2
@@ -184,7 +187,7 @@ export function PreviewSpark({ width, height, style, color, marks }: SparkProps)
             {style === 'area' ? <Path d={`${line} L ${String(width)} ${String(height)} L 0 ${String(height)} Z`} fill={color} fillOpacity={0.2} /> : null}
             {/* The line is open behind a word, so it reads in one hue too. */}
             {holes === '' ? null : <ClipPath id={clip}><Path d={`M -2 -2 H ${String(width + 2)} V ${String(height + 2)} H -2 Z ${holes}`} clipRule="evenodd" /></ClipPath>}
-            <Path d={line} stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none" {...(holes === '' ? {} : { clipPath: `url(#${clip})` })} />
+            <Path d={line} stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" fill="none" {...(holes === '' ? {} : { clipPath: `url(#${clip})` })} />
             {marks !== undefined && extremes
               ? ([['low', lo], ['high', hi]] as const).map(([end, at]) => <Circle key={end} cx={points[at]?.x ?? 0} cy={points[at]?.y ?? 0} r={SPARK_DOT} fill={marks[end].color} />)
               : null}

@@ -36,13 +36,14 @@ extension WidgetInterpreter {
     return drawn
   }
 
-  /// What stands under a plain value: the trend of a design that shows one elsewhere, else the unit the design writes.
+  /// What stands under a plain value: the trend or the line of a design that shows one elsewhere, else the unit it writes.
   private func foot(of bind: String, unit: WidgetDraw?) -> DrawFaceFoot {
     let key = String(bind.prefix { $0 != "." })
     if let source = design.source(key), let value = data.values[key], let trend = value.trend, design.binds("\(key).trendIcon") {
       let change = WidgetFormatter.change(abs(trend.delta), like: value, format: source.format, bare: true, locale: locale)
       return .trend(icon: Self.trendIcon(trend), change: change.trimmingCharacters(in: ["+"]), ink: .role(accentRole))
     }
+    if let points = data.values[key]?.series, points.count >= 2, design.charts(key) { return .line(points, ink: .role(accentRole)) }
     if case .text(let unit, _, _, _, _, _)? = unit, !unit.isEmpty { return .unit(unit) }
     return .nothing
   }
@@ -138,4 +139,15 @@ extension WidgetNode {
 extension WidgetDesign {
   /// Whether any of its trees draws an icon that reads `bind`.
   func binds(_ bind: String) -> Bool { sizes.values.contains { $0.parts.contains { $0.iconBind == bind } } }
+
+  /// Whether any of its trees draws the series of `key` as a line, an area or bars. The extremes are about two numbers, which
+  /// a round face has no room for.
+  func charts(_ key: String) -> Bool {
+    sizes.values.contains {
+      $0.parts.contains { part in
+        guard case .sparkline(let bind, _, _, let style) = part else { return false }
+        return style != .extremes && (bind == key || bind == "\(key).series")
+      }
+    }
+  }
 }

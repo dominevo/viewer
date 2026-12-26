@@ -11,7 +11,7 @@ export type PreviewSize = keyof typeof TEXT_SIZE
 export type PreviewSpace = keyof typeof SPACE_SIZE
 
 /** A ring that fills a round face, as shares of the face's side. */
-export const GAUGE_FACE = { line: 0.09, number: 0.38, label: 0.17, labels: 0.52, labelCenter: 0.85, gap: 0.05, wideGap: 0.16, rowNumber: 0.44, rowLabel: 0.19, rowWidth: 0.56, rowOffset: 0.32, valueRise: 0.07, unitDrop: 0.25, arrow: 1.2 } as const
+export const GAUGE_FACE = { line: 0.09, number: 0.38, label: 0.17, labels: 0.52, labelCenter: 0.85, gap: 0.05, wideGap: 0.16, rowNumber: 0.44, rowLabel: 0.19, rowWidth: 0.56, rowOffset: 0.32, valueRise: 0.07, unitDrop: 0.25, arrow: 1.2, chartWidth: 0.56, chartHeight: 0.18, chartDrop: 0.28, chartLine: 0.035 } as const
 
 /** The width of a label in ems: figures are one width, a point or a sign less. */
 export function ems(text: string): number {
