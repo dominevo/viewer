@@ -7,7 +7,8 @@ import { useTheme } from '../../../theme/theme-provider.js'
 import { RADIUS, SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
 import { formatsOf, type WidgetFamily, type WidgetPlace } from '../create-flow.js'
 import type { PreviewContent } from '../preview-content.js'
-import { WidgetFamilyPreview, previewSize, type PreviewLook } from '../WidgetFamilyPreview.js'
+import type { PreviewLook } from '../preview-paint.js'
+import { WidgetFamilyPreview, previewSize } from '../WidgetFamilyPreview.js'
 
 /** How much smaller than the device each place is drawn, so every format fits side by side on a phone. */
 const STAGE_SCALE: Readonly<Record<WidgetPlace, number>> = { home: 0.62, lock: 0.9, watch: 1 }

@@ -25,6 +25,11 @@ private struct Station: WidgetValueSource {
   var high = 20.0
   var quantity = "temperature"
   var unit = "°C"
+  /// Whether the hub has a history of the value: its points and its change.
+  var history = true
+
+  /// A day that falls, then climbs to the reading.
+  private static let shape: [Double] = [0.35, 0.5, 0.42, 0.2, 0.3, 0.55, 0.48, 0.75, 0.68, 0.95, 0.88]
 
   func values(for sources: [WidgetSource]) async -> [WidgetValue] {
     sources.map { source in
@@ -38,6 +43,8 @@ private struct Station: WidgetValueSource {
       let asksToday = source.readItem["today"] as? Bool == true
       return WidgetValue(
         value: .number(number), quantity: quantity, display: WidgetValueDisplay(unit: unit, precision: unit == "hPa" ? 0 : 1),
+        series: history && source.trendWindow != nil && high.isFinite ? Self.shape.map { low + (high - low) * $0 } : nil,
+        trend: history ? source.trendWindow.map { WidgetValueTrend(delta: (high.isFinite ? high - low : 15) * 0.08, window: $0, from: number) } : nil,
         today: asksToday && high.isFinite ? WidgetValueToday(min: low, max: high) : nil)
     }
   }
@@ -158,7 +165,8 @@ struct WidgetRenderDesignerTests {
     try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
     for (label, look, scheme) in [("dark", Look.colour, ColorScheme.dark), ("light", .colour, .light), ("tinted", .night, .dark)] {
       var rows: [(String, [AnyView])] = []
-      for name in ["home-ring", "home-ring-today", "home-list", "home-list-two", "home-list-grid", "home-bar", "home-zones", "home-stack", "home-stack-range-unit", "home-stack-icon", "home-value", "home-value-icon"] {
+      for name in ["home-ring", "home-ring-today", "home-list", "home-list-two", "home-list-grid", "home-bar", "home-zones", "home-stack", "home-stack-range-unit", "home-stack-icon", "home-value", "home-value-icon", "home-value-today", "home-extremes"] {
+        guard FileManager.default.fileExists(atPath: designs.appendingPathComponent("\(name).json").path) else { continue }
         var cells: [AnyView] = []
         for (size, width) in [(WidgetSizeClass.small, 155.0), (.medium, 329.0)] {
           let drawn = try await draw(name, size)
@@ -174,6 +182,44 @@ struct WidgetRenderDesignerTests {
         rows.append((String(name.dropFirst(5)), cells))
       }
       try writePNG(Board(rows: rows), to: output.appendingPathComponent("home-\(label).png"))
+    }
+  }
+
+  /// Every style on the smallest and the largest face, round and wide: a plain value, a negative one, four digits, an end with
+  /// no answer, a hub with no history.
+  @Test("every style on the watch, by look", .enabled(if: Self.output != nil))
+  @MainActor
+  func styles() async throws {
+    guard let output = Self.output else { return }
+    try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+    let readings: [(String, Station)] = [
+      ("12.5", Station()), ("-12.5", Station(temperature: -12.5, low: -20, high: 40)),
+      ("1018", Station(temperature: 1018, low: 980, high: 1040, quantity: "pressure", unit: "hPa")),
+      ("no max", Station(high: .nan)), ("no history", Station(history: false)),
+    ]
+    let groups: [(String, [String])] = [
+      ("value", ["watch-value", "watch-value-today", "watch-trend"]), ("gauge", ["watch-ring", "watch-ring-long-name", "watch-full", "watch-full-icon", "watch-bar"]),
+      ("zones", ["watch-zones", "watch-stack", "watch-stack-long-name"]), ("line", ["watch-line", "watch-area", "watch-bars", "watch-extremes"]),
+      ("list", ["watch-list", "watch-list-plain", "watch-list-grid", "watch-list-grid-plain"]),
+    ]
+    for look in Look.allCases {
+      for (group, names) in groups {
+        var rows: [(String, [AnyView])] = []
+        for name in names where FileManager.default.fileExists(atPath: designs.appendingPathComponent("\(name).json").path) {
+          for (label, station) in look == .colour ? readings : [readings[0]] {
+            var cells: [AnyView] = []
+            for (size, width, height) in [
+              (WidgetSizeClass.accessoryCircular, 42.0, 42.0), (.accessoryCircular, 50, 50), (.accessoryCircular, 76, 76), (.accessoryRectangular, 150, 47),
+              (.accessoryRectangular, 178, 56), (.accessoryRectangular, 172, 76),
+            ] {
+              let drawn = try await draw(name, size, station)
+              cells.append(AnyView(Face(draw: drawn, size: size, points: CGSize(width: width, height: height), look: look)))
+            }
+            rows.append(("\(name.dropFirst(6)) \(label)", cells))
+          }
+        }
+        try writePNG(Board(rows: rows), to: output.appendingPathComponent("styles-\(group)-\(look.rawValue).png"))
+      }
     }
   }
 }

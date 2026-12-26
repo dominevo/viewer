@@ -1,0 +1,147 @@
+/**
+ * What a face draws from a stored tree, the way `WidgetFaces.swift` decides it (planning#1617, planning#1628): the parts that
+ * depend on the room of the face, taken from the same tree every app reads.
+ */
+import React from 'react'
+import { StyleSheet, Text, View } from 'react-native'
+
+import { TYPOGRAPHY } from '../../theme/tokens.js'
+import { NO_READING, previewText, type PreviewContent } from './preview-content.js'
+import { GAUGE_FACE, RING_BESIDE, SPACE_SIZE, TEXT_SIZE, ringGapShare, ringLabelPoints, rowLabelShare } from './preview-metrics.js'
+import { childrenOf, str, type NodeProps, type Paint } from './preview-paint.js'
+import { FULL_SWEEP, PreviewRing } from './preview-shapes.js'
+import type { TreeNode } from './widget-variant-trees.js'
+
+/** An end written on a round face. One with no answer keeps the place of the other (`place`), so that one does not move. */
+export function FaceLabel({ text, place = '', color, fontSize }: { readonly text: string; readonly place?: string; readonly color: string; readonly fontSize: number }): React.JSX.Element {
+  if (text === '') return <View style={{ width: place.length * fontSize * 0.6 }} />
+  return <Text numberOfLines={1} style={[styles.faceLabel, { color, fontSize, lineHeight: fontSize * 1.2 }]}>{text}</Text>
+}
+
+/** Whether a tree is the three rows of a round face, which take the whole of it (`WidgetDraw.faceRows`). */
+export function isFaceRows(node: TreeNode): boolean {
+  const binds = childrenOf(node).map((child) => str(child.bind))
+  return node.kind === 'column' && binds.length === 3 && binds[0] === 'main.min' && binds[2] === 'main.max'
+}
+
+/** The minimum, the value and the maximum as the whole of a round face, sized from the face. */
+export function FaceRows({ content, paint, room }: NodeProps): React.JSX.Element {
+  const side = Math.min(room.width, room.height)
+  const low = content.low ?? ''
+  const high = content.high ?? ''
+  const fontSize = side * rowLabelShare(low, high)
+  const height = fontSize * 1.2
+  const outer = (offset: number): { readonly top: number; readonly height: number } => ({ top: side * (0.5 + offset) - height / 2, height })
+  return (
+    <View style={[styles.faceRows, { width: side, height: side }]} testID="widget-preview-rows">
+      <View style={[styles.faceRow, outer(-GAUGE_FACE.rowOffset)]}><FaceLabel text={low} color={paint.muted} fontSize={fontSize} /></View>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.4} style={[styles.faceNumber, { color: paint.text, fontSize: side * GAUGE_FACE.rowNumber, width: side * 0.9 }]}>
+        {previewText(content, 'main.number')}
+      </Text>
+      <View style={[styles.faceRow, outer(GAUGE_FACE.rowOffset)]}><FaceLabel text={high} color={paint.muted} fontSize={fontSize} /></View>
+    </View>
+  )
+}
+
+/** Whether a tree is a plain value, alone or with its unit, which takes the whole of a round face (`WidgetDraw.faceValue`). */
+export function isFaceValue(node: TreeNode): boolean {
+  const binds = childrenOf(node).map((child) => str(child.bind))
+  return node.kind === 'column' && binds[0]?.endsWith('.number') === true && (binds.length === 1 || (binds.length === 2 && binds[1]?.endsWith('.unit') === true))
+}
+
+/** A plain value as the whole of a round face, its unit under it. */
+export function FaceValue({ node, content, paint, room }: NodeProps): React.JSX.Element {
+  const side = Math.min(room.width, room.height)
+  const [number, unitNode] = childrenOf(node)
+  const unit = unitNode === undefined ? '' : previewText(content, str(unitNode.bind))
+  const fontSize = side * rowLabelShare(unit, '')
+  const height = fontSize * 1.2
+  return (
+    <View style={[styles.faceRows, { width: side, height: side }]} testID="widget-preview-value">
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.4} style={[styles.faceNumber, { color: paint.text, fontSize: side * GAUGE_FACE.rowNumber, width: side * 0.9, marginTop: unit === '' ? 0 : -side * GAUGE_FACE.valueRise * 2 }]}>
+        {previewText(content, str(number?.bind))}
+      </Text>
+      {unit === '' ? null : <View style={[styles.faceRow, { top: side * (0.5 + GAUGE_FACE.unitDrop) - height / 2, height }]}><FaceLabel text={unit} color={paint.muted} fontSize={fontSize} /></View>}
+    </View>
+  )
+}
+
+/** The ring that is the whole of a round face, with the range ends at the foot of the open arc (`GaugeFace`). */
+export function RingFace({ node, content, paint, room }: NodeProps): React.JSX.Element {
+  const side = Math.min(room.width, room.height)
+  const stroke = side * GAUGE_FACE.line
+  const full = node.style === 'full'
+  const low = content.low ?? ''
+  const high = content.high ?? ''
+  const fontSize = ringLabelPoints(low, high, side)
+  return (
+    <PreviewRing size={side} stroke={stroke} fraction={content.fraction} track={paint.track} fill={paint.accent} {...ringLook(node, content, paint)}>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.4} style={[styles.faceNumber, { color: paint.text, fontSize: side * GAUGE_FACE.number, width: side - stroke * 3 }]}>
+        {previewText(content, 'main.number')}
+      </Text>
+      {full || fontSize === null ? null : (
+        <View style={[styles.faceLabels, { gap: side * ringGapShare(low, high), top: side * GAUGE_FACE.labelCenter - fontSize * 0.6, height: fontSize * 1.2 }]} testID="widget-preview-ends">
+          <FaceLabel text={low} place={high} color={paint.muted} fontSize={fontSize} />
+          <FaceLabel text={high} place={low} color={paint.muted} fontSize={fontSize} />
+        </View>
+      )}
+    </PreviewRing>
+  )
+}
+
+type RingLook = Pick<React.ComponentProps<typeof PreviewRing>, 'scale' | 'sweep' | 'marker'>
+
+export function ringLook(node: TreeNode, content: PreviewContent, paint: Paint): RingLook {
+  return {
+    ...(content.scale !== undefined && !paint.oneHue ? { scale: content.scale } : {}),
+    ...(node.style === 'full' ? { sweep: FULL_SWEEP } : {}),
+    ...(node.marker === true && node.style !== 'full' ? { marker: paint.text } : {}),
+  }
+}
+
+/** An open arc beside its name and value, as the whole of a rectangular face (`WidgetDraw.ringRow`). */
+export function isRingRow(node: TreeNode, content: PreviewContent): boolean {
+  const [ring, beside] = childrenOf(node)
+  return node.kind === 'row' && ring?.kind === 'gauge' && ring.style === 'ring' && beside?.kind === 'column' && (content.low !== null || content.high !== null)
+}
+
+/** The arc writes its own ends and the value takes the room they leave; ends too small to read there are a text beside it. */
+export function RingRow({ node, content, paint, room }: NodeProps): React.JSX.Element | null {
+  const [ring, beside] = childrenOf(node)
+  if (ring === undefined || beside === undefined) return null
+  const side = Math.min(room.width, room.height, RING_BESIDE)
+  const written = ringLabelPoints(content.low ?? '', content.high ?? '', side) !== null
+  const rows = childrenOf(beside)
+  const value = rows.find((row) => row.kind === 'value' || str(row.bind).endsWith('.number'))
+  const rangeBind = str(childrenOf(rows.at(-1) ?? node)[0]?.bind)
+  const range = previewText(content, rangeBind)
+  return (
+    <View style={styles.beside} testID="widget-preview-ring-row">
+      <View style={{ width: side, height: side }}>
+        <RingFace node={ring} content={content} paint={paint} round room={{ width: side, height: side }} />
+      </View>
+      <View style={styles.besideText}>
+        <Text numberOfLines={1} style={{ color: paint.muted, fontSize: TEXT_SIZE.s }}>{content.title}</Text>
+        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={[styles.strong, { color: paint.text, fontSize: written ? TEXT_SIZE.xl : TEXT_SIZE.m }]}>
+          {previewText(content, value?.kind === 'value' ? `${str(value.bind)}.text` : str(value?.bind))}
+        </Text>
+        {written ? null : (
+          <Text numberOfLines={1} style={{ color: paint.muted, fontSize: TEXT_SIZE.xs }} testID="widget-preview-range">
+            {range === '' ? `${content.low ?? NO_READING} – ${content.high ?? NO_READING}` : range}
+          </Text>
+        )}
+      </View>
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  faceNumber: { textAlign: 'center', fontWeight: TYPOGRAPHY.weight.bold },
+  faceLabels: { position: 'absolute', flexDirection: 'row', alignItems: 'center' },
+  faceRows: { alignItems: 'center', justifyContent: 'center' },
+  faceRow: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
+  faceLabel: { textAlign: 'center', fontWeight: TYPOGRAPHY.weight.medium },
+  strong: { fontWeight: TYPOGRAPHY.weight.bold },
+  beside: { flexDirection: 'row', alignItems: 'center', gap: SPACE_SIZE.s },
+  besideText: { flexShrink: 1, minWidth: 0 },
+})

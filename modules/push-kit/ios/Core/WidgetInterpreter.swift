@@ -202,6 +202,8 @@ public enum GaugeFace {
   /// A plain value with its unit: the number a little above the middle, the unit under it.
   public static let valueRise = 0.07
   public static let unitDrop = 0.25
+  /// The most an arc beside its value takes of a rectangular face, in points.
+  public static let ringBeside = 52.0
   /// The smallest label, in points, that can be read on a face; smaller ends are left out.
   public static let legible = 6.0
 
@@ -300,6 +302,9 @@ public indirect enum WidgetDraw: Equatable, Sendable {
   case gauge(fraction: Double?, look: DrawGaugeLook, size: WidgetSize, ink: DrawInk, center: WidgetDraw?)
   /// The minimum, the value and the maximum as the whole of a round face, sized from the face (`GaugeFace`).
   case faceRows(low: String, center: WidgetDraw, high: String)
+  /// An arc beside its name and value, as the whole of a rectangular face: the arc writes its own ends, `range` stands beside
+  /// it only when they would be too small to read (`GaugeFace.legible`).
+  case ringRow(ring: WidgetDraw, name: WidgetDraw?, value: WidgetDraw, range: String)
   /// A plain value as the whole of a round face, its unit under it (empty: none).
   case faceValue(center: WidgetDraw, unit: String)
   /// A series of at least two points; fewer is the dash notice, never a flat line at zero.
@@ -363,6 +368,12 @@ extension WidgetDraw {
     }
   }
 
+  /// A text in another size; every other draw is itself.
+  public func sized(_ size: WidgetSize) -> WidgetDraw {
+    guard case .text(let value, _, let weight, let ink, let lines, let shrink) = self else { return self }
+    return .text(value, size: size, weight: weight, ink: ink, lines: lines, shrink: shrink)
+  }
+
   /// A divider placed in a stack of `axis` runs across it; every other draw is itself.
   func dividing(along axis: WidgetAxis) -> WidgetDraw {
     if case .divider = self { return .divider(axis: axis) }
@@ -415,36 +426,7 @@ public struct WidgetInterpreter {
     guard shown(bounded, item: nil) else {
       return .stack(axis: .column, space: .none, align: .start, box: DrawBox(), children: [])
     }
-    let drawn = resolve(bounded, item: nil)
-    // A ring alone on a round face takes the whole face.
-    if size.isRound, case .gauge(let fraction, let look, let token, let ink, let center) = drawn, look.style == .ring || look.style == .full {
-      return .gauge(fraction: fraction, look: look.filling, size: token, ink: ink, center: center)
-    }
-    // The three rows alone on a round face are the whole of it too.
-    if size.isRound, case .stack(.column, _, _, _, let rows) = drawn, rows.count == 3,
-      case .text(let low, _, _, .muted, _, _) = rows[0], case .text(_, _, _, let ink, _, _) = rows[1], ink != .muted,
-      case .text(let high, _, _, .muted, _, _) = rows[2]
-    {
-      return .faceRows(low: low, center: rows[1], high: high)
-    }
-    // And so is a plain value, alone or with its unit.
-    if size.isRound, case .stack(_, _, _, _, let nodes) = bounded, Self.isPlainValue(nodes),
-      case .stack(.column, _, _, _, let rows) = drawn, let number = rows.first, case .text = number
-    {
-      guard rows.count > 1, case .text(let unit, _, _, _, _, _) = rows[1] else { return .faceValue(center: number, unit: "") }
-      return .faceValue(center: number, unit: unit)
-    }
-    return drawn
-  }
-
-  /// `<key>.number`, alone or followed by `<key>.unit`.
-  private static func isPlainValue(_ nodes: [WidgetNode]) -> Bool {
-    let binds = nodes.map { node -> String? in
-      if case .text(_, let bind, _) = node { return bind }
-      return nil
-    }
-    guard (1...2).contains(nodes.count), binds[0]?.hasSuffix(".number") == true else { return false }
-    return nodes.count == 1 || binds[1]?.hasSuffix(".unit") == true
+    return faced(resolve(bounded, item: nil), from: bounded, size: size)
   }
 
   /// The fill the container takes (the backdrop role's fill token), nil for the system background.

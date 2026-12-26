@@ -23,6 +23,9 @@ function pairEms(low: string, high: string): number {
   return low === '' || high === '' ? 2 * Math.max(ems(low), ems(high)) : ems(low) + ems(high)
 }
 
+/** The most an arc beside its value takes of a rectangular face (`GaugeFace.ringBeside`). */
+export const RING_BESIDE = 52
+
 /** The smallest label, in points, that can be read on a face (`GaugeFace.legible`). */
 export const LEGIBLE_POINTS = 6
 

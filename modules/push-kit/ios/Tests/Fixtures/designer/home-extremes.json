@@ -1,0 +1,87 @@
+{
+  "version": 2,
+  "id": "w1",
+  "name": "Temperature",
+  "place": "home",
+  "families": [
+    "small",
+    "medium"
+  ],
+  "sources": [
+    {
+      "key": "main",
+      "kind": "device",
+      "deviceId": 7,
+      "cap": "weather-station",
+      "path": "temperature",
+      "trendWindow": "3h"
+    }
+  ],
+  "sizes": {
+    "small": {
+      "kind": "column",
+      "children": [
+        {
+          "kind": "text",
+          "bind": "design.name",
+          "size": "s",
+          "ink": "muted"
+        },
+        {
+          "kind": "value",
+          "bind": "main",
+          "size": "xl",
+          "weight": "semibold"
+        },
+        {
+          "kind": "spacer"
+        },
+        {
+          "kind": "sparkline",
+          "bind": "main",
+          "ink": "accent",
+          "size": "l",
+          "style": "extremes"
+        }
+      ],
+      "pad": "m",
+      "space": "xs"
+    },
+    "medium": {
+      "kind": "column",
+      "children": [
+        {
+          "kind": "row",
+          "children": [
+            {
+              "kind": "text",
+              "bind": "design.name",
+              "size": "s",
+              "ink": "muted"
+            },
+            {
+              "kind": "spacer"
+            },
+            {
+              "kind": "value",
+              "bind": "main",
+              "size": "l",
+              "weight": "semibold"
+            }
+          ],
+          "align": "center"
+        },
+        {
+          "kind": "sparkline",
+          "bind": "main",
+          "ink": "accent",
+          "size": "xl",
+          "style": "extremes"
+        }
+      ],
+      "pad": "m",
+      "space": "s"
+    }
+  },
+  "tap": "open-device"
+}

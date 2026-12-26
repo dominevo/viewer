@@ -81,6 +81,25 @@ final class WidgetGaugeEndsTests: XCTestCase {
     guard case .stack = try draw("accessoryRectangular", .accessoryRectangular, max: celsius(20)) else { return XCTFail("a wide face keeps its column") }
   }
 
+  /// An open arc beside its name and value is the whole of a rectangular face: it writes its own ends, and the range is kept as
+  /// a text for where they would be too small to read. An arc with no ends, and any other row, are drawn as they are.
+  func testAnArcInTheRectangularFormatWritesItsOwnEnds() throws {
+    func draw(_ style: String, max: WidgetValue, min: WidgetValue? = nil) throws -> WidgetDraw {
+      let tree = #"{"kind":"row","space":"s","align":"center","children":[{"kind":"gauge","bind":"main","style":"\#(style)","size":"l","center":{"kind":"text","bind":"main.number","size":"s"}},{"kind":"column","children":[{"kind":"text","bind":"design.name","size":"s","ink":"muted"},{"kind":"value","bind":"main","size":"m"},{"kind":"row","showIf":"main.hasRange","children":[{"kind":"text","bind":"main.rangeText","size":"xs","ink":"muted"}]}]}]}"#
+      return WidgetInterpreter(
+        design: try design(tree: tree, family: "accessoryRectangular"),
+        data: WidgetData(values: ["main": station, "min": min ?? celsius(5), "max": max]), locale: Locale(identifier: "en_US"), languages: ["en"]
+      ).draw(.accessoryRectangular)
+    }
+    guard case .ringRow(.gauge(_, let look, _, _, _), .text("Garden", _, _, _, _, _)?, .text("12.5°C", _, _, _, _, _), let range) = try draw("ring", max: celsius(20))
+    else { return XCTFail("not an arc with its ends") }
+    XCTAssertTrue(look.fills)
+    XCTAssertEqual([look.low, look.high, range], ["5", "20", "5 – 20°C"])
+    guard case .ringRow(_, _, _, "5 – —") = try draw("ring", max: .missing()) else { return XCTFail("the end there is stays, the other is a dash") }
+    guard case .stack = try draw("ring", max: .missing(), min: .missing()) else { return XCTFail("no ends") }
+    guard case .stack = try draw("full", max: celsius(20)) else { return XCTFail("a full circle has no ends to write") }
+  }
+
   /// Both ends share the largest size that fits them: the longer one decides, and short ones keep the full size.
   func testTheEndsOfAFaceShareOneSizeThatFitsBoth() {
     XCTAssertEqual(GaugeFace.ringLabel("5", "20"), GaugeFace.label)

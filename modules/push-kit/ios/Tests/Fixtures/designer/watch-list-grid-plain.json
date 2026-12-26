@@ -1,0 +1,129 @@
+{
+  "version": 2,
+  "id": "w1",
+  "name": "Garden",
+  "place": "watch",
+  "families": [
+    "accessoryCircular",
+    "accessoryRectangular",
+    "accessoryInline",
+    "accessoryCorner"
+  ],
+  "sources": [
+    {
+      "key": "a",
+      "kind": "device",
+      "deviceId": 7,
+      "cap": "weather-station",
+      "path": "temperature",
+      "label": "Garden"
+    },
+    {
+      "key": "b",
+      "kind": "device",
+      "deviceId": 9,
+      "cap": "numeric-sensor",
+      "path": "value",
+      "label": "Balcony"
+    },
+    {
+      "key": "c",
+      "kind": "device",
+      "deviceId": 7,
+      "cap": "weather-station",
+      "path": "humidity",
+      "label": "Humidity"
+    },
+    {
+      "key": "d",
+      "kind": "device",
+      "deviceId": 7,
+      "cap": "weather-station",
+      "path": "pressure",
+      "label": "Pressure"
+    }
+  ],
+  "sizes": {
+    "accessoryCircular": {
+      "kind": "column",
+      "children": [
+        {
+          "kind": "text",
+          "bind": "a.number",
+          "size": "l",
+          "weight": "semibold",
+          "shrink": true
+        }
+      ],
+      "align": "center"
+    },
+    "accessoryRectangular": {
+      "kind": "grid",
+      "cols": 2,
+      "space": "xs",
+      "children": [
+        {
+          "kind": "value",
+          "bind": "a",
+          "size": "s",
+          "weight": "semibold"
+        },
+        {
+          "kind": "value",
+          "bind": "b",
+          "size": "s",
+          "weight": "semibold"
+        },
+        {
+          "kind": "value",
+          "bind": "c",
+          "size": "s",
+          "weight": "semibold"
+        },
+        {
+          "kind": "value",
+          "bind": "d",
+          "size": "s",
+          "weight": "semibold"
+        }
+      ]
+    },
+    "accessoryInline": {
+      "kind": "row",
+      "children": [
+        {
+          "kind": "value",
+          "bind": "a",
+          "size": "s",
+          "weight": "semibold"
+        },
+        {
+          "kind": "text",
+          "text": "·",
+          "size": "s"
+        },
+        {
+          "kind": "value",
+          "bind": "b",
+          "size": "s",
+          "weight": "semibold"
+        }
+      ],
+      "space": "xs"
+    },
+    "accessoryCorner": {
+      "kind": "column",
+      "children": [
+        {
+          "kind": "text",
+          "bind": "a.number",
+          "size": "l",
+          "weight": "semibold",
+          "shrink": true
+        }
+      ],
+      "align": "center"
+    }
+  },
+  "tap": "open-device"
+}

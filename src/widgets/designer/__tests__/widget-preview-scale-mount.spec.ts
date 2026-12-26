@@ -81,6 +81,20 @@ describe('WidgetFamilyPreview draws the design', () => {
     expect(text({ ...stationGauge(), variant: 'full' }, 'accessoryCircular')).toBe('12.5')
   })
 
+  it('an arc in the rectangular format writes its ends, and gives them back as a text where they would be too small', () => {
+    expect(text(stationGauge(), 'accessoryRectangular')).toBe('12.5520Temperature12.5°C')
+    const wide = new Map([['7 weather-station temperature', '1018 hPa'], ['7 weather-station temperatureMin', '980 hPa'], ['7 weather-station temperatureMax', '1040 hPa']])
+    const drawn = (place: 'watch' | 'lock', readings: ReadonlyMap<string, string>, draft: WidgetDraft = stationGauge()): string => {
+      cleanup()
+      const content = buildPreviewContent({ ...draft, place }, readings, byPath)
+      return render(React.createElement(ThemeProvider, null, React.createElement(WidgetFamilyPreview, { place, family: 'accessoryRectangular', content }))).container.textContent ?? ''
+    }
+    expect(drawn('watch', wide)).toBe('1018Temperature1018\u00A0hPa980 – 1040')
+    expect(drawn('watch', wide, { ...stationGauge(), showRangeUnit: true })).toBe('1018Temperature1018\u00A0hPa980 – 1040\u00A0hPa')
+    wide.delete('7 weather-station temperatureMin')
+    expect(drawn('watch', wide)).toBe('1018Temperature1018\u00A0hPa— – 1040')
+  })
+
   it('three rows: minimum, value, maximum, with the units the design asks for', () => {
     const stack: WidgetDraft = { ...stationGauge(), variant: 'stack' }
     expect(text(stack, 'accessoryRectangular')).toBe('512.5°C20')

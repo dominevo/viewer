@@ -19,6 +19,10 @@ const station = stationGauge()
 const zoned: WidgetDraft = { ...withVariant(station, 'zones'), zones: [deviceEnd(STATION_ID, 'weather-station', 'dewPoint'), fixed('15')] }
 const VALUE: WidgetDraft = { ...newDraft('w1', 'watch', 'value'), name: station.name, bindings: station.bindings }
 
+const LINE: WidgetDraft = { ...newDraft('w1', 'watch', 'line'), name: station.name, bindings: station.bindings }
+const LONG_NAME = 'Temperature on the north balcony'
+const untitled = (count: number): WidgetDraft => ({ ...titledList(count), title: '' })
+
 const DESIGNS: Readonly<Record<string, WidgetDraft>> = {
   'watch-ring': station,
   'watch-ring-two-devices': { ...station, rangeMax: deviceEnd(OUTDOOR_ID, 'numeric-sensor', 'value') },
@@ -30,6 +34,16 @@ const DESIGNS: Readonly<Record<string, WidgetDraft>> = {
   'watch-stack': withVariant(station, 'stack'),
   'watch-value': VALUE,
   'watch-value-no-unit': { ...VALUE, showUnit: false },
+  'watch-line': LINE,
+  'watch-area': withVariant(LINE, 'area'),
+  'watch-bars': withVariant(LINE, 'bars'),
+  'watch-extremes': withVariant(LINE, 'extremes'),
+  'home-extremes': at('home', withVariant(LINE, 'extremes')),
+  'watch-full-icon': { ...withVariant(station, 'full'), icon: 'thermometer' },
+  'watch-ring-long-name': { ...station, name: LONG_NAME },
+  'watch-stack-long-name': { ...withVariant(station, 'stack'), name: LONG_NAME },
+  'watch-list-plain': untitled(4),
+  'watch-list-grid-plain': withVariant(untitled(4), 'grid'),
   'home-value': at('home', VALUE),
   'home-value-icon': at('home', { ...VALUE, icon: 'thermometer' }),
   'home-ring': at('home', station),

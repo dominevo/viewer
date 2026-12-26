@@ -322,6 +322,7 @@ struct WidgetDrawView: View {
       return AnyView(CatalogIconView(key: key, side: WidgetScale.icon(size)).foregroundStyle(color(ink)).widgetAccentable(ink.isAccent))
     case .gauge(let fraction, let look, let size, let ink, let center):
       return gauge(fraction: fraction, look: look, size: size, ink: ink, center: center)
+    case .ringRow(let ring, let name, let value, let range): return ringRow(ring: ring, name: name, value: value, range: range)
     case .faceRows(let low, let center, let high): return faceRows(low: low, center: center, high: high)
     case .faceValue(let center, let unit): return faceValue(center: center, unit: unit)
     case .sparkline(let spark, let ink, let size):
@@ -577,6 +578,26 @@ struct WidgetDrawView: View {
         }
         .frame(width: side, height: side)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+      })
+  }
+
+  /// An arc and its value side by side: the arc's ends are written under it and the value takes the room they leave. Where they
+  /// could not be read there, the range is a text beside the arc again.
+  private func ringRow(ring: WidgetDraw, name: WidgetDraw?, value: WidgetDraw, range: String) -> AnyView {
+    guard case .gauge(_, let look, _, _, _) = ring else { return node(ring) }
+    return AnyView(
+      GeometryReader { proxy in
+        let side = min(proxy.size.height, proxy.size.width, CGFloat(GaugeFace.ringBeside))
+        let written = GaugeFace.ringLabelPoints(look.low ?? "", look.high ?? "", side: Double(side)) != nil
+        HStack(spacing: WidgetScale.space(.s)) {
+          node(ring).frame(width: side, height: side)
+          VStack(alignment: .leading, spacing: 0) {
+            if let name { node(name) }
+            if written { node(value.sized(.xl)) } else { node(value) }
+            if !written { node(.text(range, size: .xs, weight: .regular, ink: .muted, lines: 1, shrink: true)) }
+          }
+        }
+        .frame(width: proxy.size.width, height: proxy.size.height, alignment: .leading)
       })
   }
 
