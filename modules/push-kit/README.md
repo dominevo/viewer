@@ -11,6 +11,7 @@ its props and `PushKitConfig` reads them (and refuses to run without them).
 - `ios/Module` + `src/` the Expo module (every key and registration call names the server it is for, `hubKey`): `writeRegistration`, `clearRegistration`, `readDecryptionFailure`, `consumePendingIntent`; plus the app-side `NotificationDelegate`.
 - `plugin/` the config plugin (both extension targets, App Group, keychain group, entitlements). Props are set per variant in `app.config.ts`.
 - `scripts/simulator-push.mjs` debug-only: seals a payload with the fixture key and `simctl push`es it. Observed 2026-12-10 (Xcode 26.6, iOS 18.5 and 26.5 simulators): `simctl push` does not launch the service extension, so the alert stays the neutral one; the extensions are tested on a device with a TestFlight build.
+- `scripts/tap-check` debug-only: builds the content extension into a small host app, opens real notifications on a simulator and drags over every kind of control. A scroll must press nothing, a tap once. The system's scroll never cancels a touch of the extension, so `ios/ContentExtension/TapGuard.swift` (rule: `ios/Core/TapRule.swift`) sits on the root view and does; a new control needs nothing of its own, unless it slides.
 
 Rules worth knowing:
 

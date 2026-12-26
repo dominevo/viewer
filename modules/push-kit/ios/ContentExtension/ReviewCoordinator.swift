@@ -25,6 +25,8 @@ final class ReviewCoordinator {
   var onPhase: ((ReviewPhase, UIImage?) -> Void)?
   /// The state changed: the layout may have.
   var onChange: (() -> Void)?
+  /// Another object is selected: the same answers now stand for it, in the same places.
+  var onObjectChange: (() -> Void)?
   /// The hub saved every answer that was sent, for the notification still on screen.
   var onFullySaved: (() -> Void)?
 
@@ -137,9 +139,11 @@ final class ReviewCoordinator {
   }
 
   private func set(_ next: ReviewState) {
+    let moved = next.selectedBoxID != state?.selectedBoxID
     state = next
     canvas.update(next)
     panel.render(next)
+    if moved { onObjectChange?() }
     onChange?()
   }
 
