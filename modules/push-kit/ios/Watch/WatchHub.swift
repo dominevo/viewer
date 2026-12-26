@@ -167,8 +167,8 @@ actor WatchHub {
     return target
   }
 
-  /// The hub at the very address a push names, or nil (`WatchPairingBook.hubId(namedBy:)`).
-  nonisolated func hubId(namedBy base: String?) -> String? { keeper.load().hubId(namedBy: base) }
+  /// The hub a notification's one-use code belongs to, or nil (`WatchPairingBook.hubId(namedBy:slot:)`).
+  nonisolated func hubId(namedBy base: String?, slot: String?) -> String? { keeper.load().hubId(namedBy: base, slot: slot) }
 
   /// The complication snapshot of the hub a call is for: the same ids as that hub's devices, never another hub's.
   nonisolated func complicationStore(for target: WatchHubTarget) -> WatchComplicationStore? {

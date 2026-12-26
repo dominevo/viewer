@@ -1,5 +1,9 @@
 import Foundation
 
+#if canImport(PushKitCore)
+  import PushKitCore
+#endif
+
 /// Every hub the watch is paired with, and which one the app shows (planning#1391 phase 2). One hub at a time: the
 /// active record is what every call, tile, complication and the walkie read; the others are only kept, refreshed and
 /// switched to. A pure value: the keychain, the app group and the UI live elsewhere.
@@ -52,9 +56,15 @@ public struct WatchPairingBook: Codable, Equatable {
     return records.count == 1 ? .active : .none
   }
 
-  /// The hub at the very address a push names, or nil. A one-use code goes nowhere else, so unlike `target` a watch with one
-  /// hub does not take an address it does not know for that hub's.
-  public func hubId(namedBy base: String?) -> String? { base.flatMap(record(matchingBase:))?.hubId }
+  /// The hub a notification's one-use code belongs to, or nil: the one record at the very address the notification names and
+  /// whose phone id (`phoneKey`) is the one its push slot was made from. The address alone does not tell: the phone may know a
+  /// hub this watch does not, at the same address of another home's network. The legacy slot, and a record without the
+  /// phone's id, name no hub.
+  public func hubId(namedBy base: String?, slot: String?) -> String? {
+    guard let slot, let match = base.flatMap(record(matchingBase:)), let key = match.phoneKey, PushSlot.hub(key: key).id == slot
+    else { return nil }
+    return match.hubId
+  }
 
   public func record(for target: WatchHubTarget) -> WatchPairingRecord? {
     switch target {

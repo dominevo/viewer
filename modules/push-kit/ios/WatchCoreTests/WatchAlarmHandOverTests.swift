@@ -31,22 +31,27 @@ final class WatchAlarmHandOverTests: XCTestCase {
     var info: [AnyHashable: Any] = push
     let built = ActionCategoryBuilder.build(categoryId: "c", actions: payload.actions, hasToken: false, hasHubAccess: false, groupsMutes: false)
     info[PushKitUserInfo.buttons] = ActionCategoryBuilder.userInfoValue(for: built.buttons)
+    info[PushKitUserInfo.slot] = (openedBy ?? .legacy).id
     info[PushKitUserInfo.slotHub] = NotificationHub.userInfoValue(for: payload, openedBy: openedBy) { $0 == self.slot ? endpoint : nil }
     return info
   }
 
-  private func record(_ id: String, public address: String?) -> WatchPairingRecord {
+  private func record(_ id: String, public address: String?, local: String? = nil, key: String? = "server-a") -> WatchPairingRecord {
     WatchPairingRecord(
-      deviceId: 1, hubId: id, hubName: id, hubBase: "https://\(id).local.test", mediaBase: WatchMediaBase(public: address, local: nil),
-      credential: WatchCredential(token: "t", expiresAt: 0, refreshAfter: 0), phoneKey: nil)
+      deviceId: 1, hubId: id, hubName: id, hubBase: "https://\(id).local.test", mediaBase: WatchMediaBase(public: address, local: local),
+      credential: WatchCredential(token: "t", expiresAt: 0, refreshAfter: 0), phoneKey: key)
+  }
+
+  private func hub(_ info: [AnyHashable: Any], _ book: WatchPairingBook) -> String? {
+    book.hubId(namedBy: NotificationHub.address(in: info), slot: info[PushKitUserInfo.slot] as? String)
   }
 
   private func drawn(_ info: [AnyHashable: Any], book: WatchPairingBook) -> AlarmButtons? {
-    AlarmButtons.onWatch(userInfo: info, hub: book.hubId(namedBy: NotificationHub.address(in: info)), unlocked: { true })
+    AlarmButtons.onWatch(userInfo: info, hub: hub(info, book), unlocked: { true })
   }
 
   func testTheHubNamesNoAddressBesideAlarmButtonsYetTheWatchDrawsThem() throws {
-    let book = WatchPairingBook(records: [record("other", public: "https://other.example.test"), record("mine", public: publicAddress)])
+    let book = WatchPairingBook(records: [record("other", public: "https://other.example.test", key: "server-b"), record("mine", public: publicAddress)])
     let expected = [
       "triggered": [AlarmMark.Role.disarm, .bypassInput, .arm, .arm], "disarmed": [.arm, .arm, .arm], "refused": [.armAnyway, .arm, .arm, .arm],
     ]
@@ -56,7 +61,7 @@ final class WatchAlarmHandOverTests: XCTestCase {
       XCTAssertNil(payload.capability, kind)
       let info = try delivered(kind, openedBy: slot, endpoint: publicAddress)
       XCTAssertNil(info[PushKitUserInfo.hub], kind)
-      XCTAssertEqual(book.hubId(namedBy: NotificationHub.address(in: info)), "mine", kind)
+      XCTAssertEqual(hub(info, book), "mine", kind)
       XCTAssertEqual(drawn(info, book: book)?.records.compactMap { $0.action.alarm?.role }, roles, kind)
     }
   }
@@ -70,11 +75,34 @@ final class WatchAlarmHandOverTests: XCTestCase {
   }
 
   func testTwoHubsAtOneAddressNameNeither() throws {
-    let book = WatchPairingBook(records: [record("one", public: publicAddress), record("two", public: publicAddress)])
+    let book = WatchPairingBook(records: [record("one", public: publicAddress), record("two", public: publicAddress, key: "server-b")])
     XCTAssertNil(book.record(matchingBase: publicAddress))
     XCTAssertEqual(book.target(forBase: publicAddress), .none)
     XCTAssertNil(drawn(try delivered("triggered", openedBy: slot, endpoint: publicAddress), book: book))
-    XCTAssertEqual(book.hubId(namedBy: "https://two.local.test"), "two")
+    XCTAssertEqual(book.hubId(namedBy: "https://two.local.test", slot: PushSlot.hub(key: "server-b").id), "two")
+  }
+
+  /// The phone knows two homes, the watch only the second. The first has no tunnel, and its address on its own network is the
+  /// second's on its own.
+  func testAHomeTheWatchDoesNotHoldIsNotTheOneAtTheSameLocalAddress() throws {
+    let shared = "https://192.0.2.10:4443"
+    let book = WatchPairingBook(records: [record("second", public: publicAddress, local: shared, key: "server-b")])
+    XCTAssertEqual(book.record(matchingBase: shared)?.hubId, "second")
+    let info = try delivered("triggered", openedBy: slot, endpoint: shared)
+    XCTAssertEqual(NotificationHub.address(in: info), shared)
+    XCTAssertNil(hub(info, book))
+    XCTAssertNil(drawn(info, book: book))
+    XCTAssertEqual(book.hubId(namedBy: shared, slot: PushSlot.hub(key: "server-b").id), "second")
+  }
+
+  func testWithoutThePhonesKeyOrASlotOfTheHubNoHubIsNamed() {
+    let keyed = WatchPairingBook(records: [record("mine", public: publicAddress)])
+    XCTAssertEqual(keyed.hubId(namedBy: publicAddress, slot: slot.id), "mine")
+    XCTAssertNil(keyed.hubId(namedBy: publicAddress, slot: PushSlot.legacy.id))
+    XCTAssertNil(keyed.hubId(namedBy: publicAddress, slot: nil))
+    let unkeyed = WatchPairingBook(records: [record("mine", public: publicAddress, key: nil)])
+    XCTAssertNil(unkeyed.hubId(namedBy: publicAddress, slot: slot.id))
+    XCTAssertNil(unkeyed.hubId(namedBy: publicAddress, slot: nil))
   }
 
   func testOnlyAnAlarmNotificationCarriesTheAddressAndItOpensNothingElse() throws {
@@ -108,7 +136,16 @@ final class WatchAlarmHandOverTests: XCTestCase {
     let path = "ServiceExtension/NotificationService.swift"
     try assertSays(path, "NotificationHub.userInfoValue(for: payload, openedBy: openedBy, endpoint: { $0 == slot ? registeredAddress : nil })", "the opening slot")
     try assertSays(path, "content.userInfo[PushKitUserInfo.slotHub] = hub", "written")
-    try assertSays("Watch/WatchAlarmSend.swift", "WatchHub.shared.hubId(namedBy: NotificationHub.address(in: userInfo))", "read back")
+    try assertSays(path, "let registeredAddress = registeredAddress(config: config, slot: slot)", "of that slot, not the legacy one")
+    try assertSays(path, "return try RegistrationStore(config: config, slot: slot).apiEndpoint()", "of that slot, not the legacy one")
+    try assertSays(path, "content.userInfo[PushKitUserInfo.slot] = slot.id", "the slot itself")
+    try assertSays(
+      "Watch/WatchAlarmSend.swift",
+      "WatchHub.shared.hubId(namedBy: NotificationHub.address(in: userInfo), slot: userInfo[PushKitUserInfo.slot] as? String)", "read back")
+    try assertSays(
+      "Watch/WatchHub.swift",
+      "func hubId(namedBy base: String?, slot: String?) -> String? { keeper.load().hubId(namedBy: base, slot: slot) }",
+      "the named hub, never the active one")
   }
 
   func testTheProofsAreAskedAsTheyShould() throws {

@@ -48,15 +48,16 @@ final class WatchAlarmTests: XCTestCase {
     func record(_ id: String) -> WatchPairingRecord {
       WatchPairingRecord(
         deviceId: 1, hubId: id, hubName: id, hubBase: "https://\(id).example.test", mediaBase: WatchMediaBase(public: nil, local: nil),
-        credential: WatchCredential(token: "t", expiresAt: 0, refreshAfter: 0), phoneKey: nil)
+        credential: WatchCredential(token: "t", expiresAt: 0, refreshAfter: 0), phoneKey: id)
     }
+    let slot = PushSlot.hub(key: "one").id
     var book = WatchPairingBook()
     book.add(record("one"))
-    XCTAssertEqual(book.hubId(namedBy: "https://one.example.test"), "one")
+    XCTAssertEqual(book.hubId(namedBy: "https://one.example.test", slot: slot), "one")
     // `target` takes a lone hub for any address; a code must not go there.
     XCTAssertEqual(book.target(forBase: "https://other.example.test"), .active)
-    XCTAssertNil(book.hubId(namedBy: "https://other.example.test"))
-    XCTAssertNil(book.hubId(namedBy: nil))
+    XCTAssertNil(book.hubId(namedBy: "https://other.example.test", slot: slot))
+    XCTAssertNil(book.hubId(namedBy: nil, slot: slot))
   }
 
   func testTheOrder() throws {

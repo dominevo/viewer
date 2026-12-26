@@ -9,7 +9,7 @@ enum WatchAlarmSend {
 
   /// The paired hub a notification's one-use codes belong to.
   static func hub(of userInfo: [AnyHashable: Any]) -> String? {
-    WatchHub.shared.hubId(namedBy: NotificationHub.address(in: userInfo))
+    WatchHub.shared.hubId(namedBy: NotificationHub.address(in: userInfo), slot: userInfo[PushKitUserInfo.slot] as? String)
   }
 
   static func sender(userInfo: [AnyHashable: Any]) -> WatchAlarm.Send {
