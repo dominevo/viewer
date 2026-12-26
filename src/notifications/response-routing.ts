@@ -16,6 +16,7 @@
 import { log } from '../lib/logger.js'
 import { incomingLinkPath } from '../apps/incoming-link.js'
 import { HUB_PARAM } from '../connection/hub-link.js'
+import { noteLiveOpenFromPath } from '../live/live-open-intent.js'
 import { parseHubOrigin } from '../connection/hub-origin.js'
 import { loadNotifications } from './native-support.js'
 
@@ -129,6 +130,7 @@ export interface RoutingDeps {
 export function routeNotificationUrl(raw: string, deps: RoutingDeps): LinkDecision {
   const decision = classifyNotificationUrl(raw, deps.isKnownHub?.bind(deps))
   if (decision.kind === 'in-app') {
+    noteLiveOpenFromPath(decision.path, 'notification')
     deps.applyIncomingLink(decision.path)
     deps.navigate(decision.path)
   } else if (decision.kind === 'external') {

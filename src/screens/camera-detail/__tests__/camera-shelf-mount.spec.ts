@@ -30,6 +30,7 @@ import { routerCalls, resetRouterStub } from '../../../testing/native-stubs/expo
 import { useWorkspaceStore } from '../../../store/workspace-store.js'
 import { EMPTY_WORKSPACE } from '../../../store/workspace.js'
 import { CameraDetailScreen } from '../../CameraDetailScreen.js'
+import { takeLiveOpen } from '../../../live/live-open-intent.js'
 import {
   CAMERA_SHELF_PENDING_TEST_ID,
   CAMERA_SHELF_TEST_ID,
@@ -302,6 +303,8 @@ describe('the two buttons on a snapshot', () => {
     })
 
     expect(routerCalls()).toEqual([{ kind: 'replace', target: '/camera/5' }])
+    // The press is left for the next player to measure itself from (planning#1652).
+    expect(takeLiveOpen(5)?.origin).toBe('switch')
   })
 
   it('`add to view` writes the intent and does NOT navigate', async () => {

@@ -137,7 +137,9 @@ const ALWAYS_SHIP_SCOPES: ReadonlySet<string> = new Set([
   'clips',
   'events:feed',
   'events:media',
-  'live:cold-start',
+  // One line per live opening, picture or not: from the press to the first drawn frame, phase by phase, and why it
+  // ended. See `live/live-open.ts`.
+  'live:open',
   // Both halves of the system-PiP handoff: the page's answer to a request, and
   // every LATER presentation-mode change. The swipe-back handoff navigates on
   // that answer and unmounts the player, so a "the PiP window died" report is

@@ -52,6 +52,8 @@ export interface ChannelEndpoint {
   readonly baseUrl: string
   readonly label: string
   readonly kind: 'lan-ipv4' | 'lan-ipv6' | 'public' | 'loopback'
+  /** The hub's interface behind the address; `vpn` is a private mesh, whatever its `kind` says. */
+  readonly interfaceKind?: string
 }
 
 /** A route, said out loud. */
@@ -65,6 +67,8 @@ export interface RouteDescription {
    *  A null here with a non-`unknown` channel means the URL was classified by
    *  shape alone — the hub does not currently advertise it. */
   readonly endpointLabel: string | null
+  /** The route goes through a private mesh. `channel` keeps saying what it says today: bandwidth rules read that. */
+  readonly mesh: boolean
   readonly reason: RouteReason
 }
 
@@ -109,6 +113,9 @@ export function classifyHost(host: string): RouteChannel {
   return 'unknown'
 }
 
+/** The shared address range (100.64.0.0/10) a private mesh numbers its machines from. */
+const MESH_V4 = /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./
+
 const KIND_TO_CHANNEL: Readonly<Record<ChannelEndpoint['kind'], RouteChannel>> = {
   'lan-ipv4': 'lan',
   'lan-ipv6': 'lan',
@@ -134,7 +141,7 @@ export function describeRoute(
   try {
     host = new URL(normalised).host
   } catch {
-    return { url: normalised, host: '(unparseable)', channel: 'unknown', endpointLabel: null, reason }
+    return { url: normalised, host: '(unparseable)', channel: 'unknown', endpointLabel: null, mesh: false, reason }
   }
   if (match) {
     return {
@@ -142,10 +149,11 @@ export function describeRoute(
       host,
       channel: KIND_TO_CHANNEL[match.kind],
       endpointLabel: match.label,
+      mesh: match.interfaceKind === 'vpn' || MESH_V4.test(bareHostname(host)),
       reason,
     }
   }
-  return { url: normalised, host, channel: classifyHost(host), endpointLabel: null, reason }
+  return { url: normalised, host, channel: classifyHost(host), endpointLabel: null, mesh: MESH_V4.test(bareHostname(host)), reason }
 }
 
 /**
@@ -158,6 +166,13 @@ export function describeRoute(
  */
 export function isLocalRouteChannel(channel: RouteChannel): boolean {
   return channel === 'lan' || channel === 'loopback'
+}
+
+/** Where the app is, as the viewer would say it: at home, away, or through a private mesh. `null` when the route does not say. */
+export function networkPathOf(route: RouteDescription): 'home' | 'away' | 'mesh' | null {
+  if (route.mesh) return 'mesh'
+  if (route.channel === 'unknown') return null
+  return isLocalRouteChannel(route.channel) ? 'home' : 'away'
 }
 
 /**

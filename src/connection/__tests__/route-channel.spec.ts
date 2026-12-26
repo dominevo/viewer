@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   classifyHost,
   describeRoute,
+  networkPathOf,
   isLocalRouteChannel,
   normaliseBaseUrl,
   routeSummary,
@@ -86,5 +87,26 @@ describe('describeRoute', () => {
     expect(won.url).toBe(gaveUp.url)
     expect(routeSummary(won)).not.toBe(routeSummary(gaveUp))
     expect(routeSummary(gaveUp)).toBe('public:dominevo.example.top (no-winner)')
+  })
+})
+
+describe('networkPathOf', () => {
+  const vpn = { baseUrl: 'https://100.70.0.1:4443', label: 'mesh', kind: 'lan-ipv4', interfaceKind: 'vpn' } as const
+
+  it('is home on the local network, away on the public one', () => {
+    expect(networkPathOf(describeRoute('https://192.168.0.10:4443', HUB_ENDPOINTS, 'race-won'))).toBe('home')
+    expect(networkPathOf(describeRoute('https://dominevo.example.top', HUB_ENDPOINTS, 'race-won'))).toBe('away')
+  })
+
+  it('is mesh for a private mesh address, and the channel the bandwidth rules read stays what it was', () => {
+    const advertised = describeRoute(vpn.baseUrl, [vpn], 'race-won')
+    expect(networkPathOf(advertised)).toBe('mesh')
+    expect(advertised.channel).toBe('lan')
+    expect(networkPathOf(describeRoute('https://100.127.0.1', [], 'initial'))).toBe('mesh')
+    expect(networkPathOf(describeRoute('https://100.128.0.1', [], 'initial'))).toBe('away')
+  })
+
+  it('says nothing when the route does not', () => {
+    expect(networkPathOf(describeRoute('https://hub', [], 'initial'))).toBeNull()
   })
 })

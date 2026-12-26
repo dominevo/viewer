@@ -183,6 +183,7 @@ import { captureFileExtension } from '../live/live-capture-protocol.js'
 import { formatSelectionDuration } from '../recording/export-selection.js'
 import type { LiveCaptureFlow } from '../recording/record-control.js'
 import { useStreamZoom } from '../live/use-stream-zoom.js'
+import { noteLiveOpen } from '../live/live-open-intent.js'
 import { DOUBLE_TAP_MAX_DELAY_MS, DOUBLE_TAP_MAX_DISTANCE } from '../live/zoom-touch-sequence.js'
 import { zoomBoxHeight, type ZoomBoxParams } from './camera-detail/zoom-box.js'
 import { useDeviceCapNames } from '../data/use-device-cap-names.js'
@@ -658,6 +659,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   // only dependency and refuses to optimize the WHOLE component over the
   // mismatch — 900 lines of screen, for one handler).
   const onTogglePause = (): void => {
+    if (liveHeldRef.current) noteLiveOpen(deviceId, 'play')
     setPauseChoice((prev) =>
       !resolveLivePaused({
         operatorChoice: prev,
@@ -1527,6 +1529,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   const onSwitchCamera = useCallback(
     (id: number) => {
       if (id === deviceId) return
+      noteLiveOpen(id, 'switch')
       const instant = viewedInstant(selectActiveEpoch(playback.state))
       log.info('theater', 'switch camera', {
         tags: { deviceId: id },
@@ -2983,6 +2986,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
                 key={liveReloadKey}
                 ref={liveRef}
                 deviceId={deviceId}
+                power={cameraKnown ? (hasBattery ? 'battery' : 'mains') : undefined}
                 muted={muted}
                 target={liveTarget}
                 highlight={activeEmbedHighlight}

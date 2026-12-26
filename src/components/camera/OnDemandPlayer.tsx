@@ -607,6 +607,7 @@ export function OnDemandPlayer({
             key={`ondemand-${request.deviceId}-${reloadKey}`}
             ref={liveRef}
             deviceId={request.deviceId}
+            power={camera === null ? undefined : camera.features.includes(FEATURE.battery) ? 'battery' : 'mains'}
             target={liveTarget}
             muted={muted}
             initialSeekMs={seedSeekMs}

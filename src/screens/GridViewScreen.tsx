@@ -139,6 +139,7 @@ import {
   toggleWallTransport,
 } from '../live/battery-stream-gate.js'
 import { useWallGateCameras } from '../live/use-wall-gate-cameras.js'
+import { noteLiveOpen } from '../live/live-open-intent.js'
 import { useSettings } from '../data/use-settings.js'
 import { useScreenActive } from '../hooks/use-screen-active.js'
 import { backToCameras } from '../navigation/back-to-cameras.js'
@@ -934,7 +935,10 @@ export function GridViewScreen({
             overlays={tileOverlays}
             deviceInfo={options.deviceInfo}
             ptzIds={ptzIds}
-            onTileOpen={(id) => router.replace(`/camera/${id}`)}
+            onTileOpen={(id) => {
+              noteLiveOpen(id, 'grid')
+              router.replace(`/camera/${id}`)
+            }}
             onAudioToggle={toggleAudio}
             onPauseToggle={togglePauseTile}
             onPtzOpen={(id) => openCellPanel('ptz', id)}

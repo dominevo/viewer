@@ -13,6 +13,7 @@ import { useSnapshotRefreshStore } from '../store/snapshot-refresh-store.js'
 import { hapticTap } from '../lib/haptics.js'
 import { CameraCard } from '../components/CameraCard.js'
 import { openOnDemandPlayer } from '../store/ondemand-player-store.js'
+import { noteLiveOpen } from '../live/live-open-intent.js'
 import { liveOnDemandRequest } from '../live/ondemand-player.js'
 import { CamerasGridSkeleton } from '../components/CameraCardSkeleton.js'
 import { CamerasDisplaySheet } from '../components/camera/CamerasDisplaySheet.js'
@@ -413,12 +414,13 @@ export function CamerasScreen() {
                 // camera is the primary action of the app, not incidental
                 // traversal, and it is the one press most often made without
                 // looking at the screen.
-                onPress={() => { hapticTap(); router.push(`/camera/${item.id}`) }}
+                onPress={() => { noteLiveOpen(item.id, 'list'); hapticTap(); router.push(`/camera/${item.id}`) }}
                 // Summon the movable player WITHOUT leaving the list, LIVE — the
                 // overlay's own controls take it back in time from there. Never
                 // `atMs: Date.now()`: that is a recorded seek past the archive's
                 // edge, and the window sat still until pause → play.
                 onOpenOverlay={() => {
+                  noteLiveOpen(item.id, 'list')
                   hapticTap()
                   openOnDemandPlayer(liveOnDemandRequest(item.id))
                 }}
