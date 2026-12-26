@@ -28,7 +28,8 @@ function arcEnd(size: number, stroke: number, fraction: number, sweepDeg: number
 
 /** The arc from `from` to `fraction` of the sweep (0..1), `sweepDeg` wide: 270 for the gauge, 360 for the full ring. */
 function arcPath(size: number, stroke: number, fraction: number, from = 0, sweepDeg: number = ARC_SWEEP): string {
-  const start = 90 + (360 - sweepDeg) / 2
+  // An open arc is centred on the foot of the face; a full circle starts at its top, like the device's.
+  const start = sweepDeg === FULL_SWEEP ? 270 : 90 + (360 - sweepDeg) / 2
   const radius = (size - stroke) / 2
   const center = size / 2
   const point = (deg: number): string => {

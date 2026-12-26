@@ -604,7 +604,12 @@ struct WidgetDrawView: View {
         let line = side * CGFloat(GaugeFace.line)
         ZStack {
           arcs(fraction: fraction, look: look, ink: ink, side: side, line: line)
-          faceCenter(center, points: side * CGFloat(GaugeFace.number), width: max(side - line * 3, 0))
+          if let icon = look.icon {
+            CatalogIconView(key: icon, side: side * CGFloat(GaugeFace.icon)).foregroundStyle(color(ink)).widgetAccentable()
+              .offset(y: -side * CGFloat(GaugeFace.iconRise))
+          }
+          faceCenter(center, points: side * CGFloat(look.icon == nil ? GaugeFace.number : GaugeFace.iconNumber), width: max(side - line * 3, 0))
+            .offset(y: look.icon == nil ? 0 : side * CGFloat(GaugeFace.iconDrop))
           if look.style == .ring, let ends = GaugeFace.ends(look, side: Double(side)) {
             let low = ends.low, high = ends.high, points = CGFloat(ends.points)
             // An end with no answer keeps its place, so the other one stays under its own end of the arc.
@@ -696,7 +701,7 @@ struct WidgetDrawView: View {
 
   @ViewBuilder private func faceCenter(_ center: WidgetDraw?, points: CGFloat, width: CGFloat) -> some View {
     if case .text(let value, _, _, let ink, _, _)? = center {
-      Text(value).font(.system(size: points, weight: .semibold).monospacedDigit())
+      Text(value).font(.system(size: CGFloat(GaugeFace.fitted(value, points: Double(points), width: Double(width))), weight: .semibold).monospacedDigit())
         .foregroundStyle(color(ink)).lineLimit(1).minimumScaleFactor(0.4)
         .frame(width: width)
     } else if let center {

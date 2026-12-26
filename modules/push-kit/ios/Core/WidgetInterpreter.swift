@@ -166,10 +166,12 @@ public struct DrawGaugeLook: Equatable, Sendable {
   public let fills: Bool
   /// The whole arc is coloured and the value is a marker set apart on it, instead of an arc filled up to the value.
   public let coloured: Bool
+  /// The icon the person picked, over the number of a full ring that is a whole round face.
+  public let icon: String?
 
   public init(
     style: WidgetGaugeStyle, marker: Bool, zones: [DrawGaugeZone], scale: DrawGaugeScale? = nil, low: String? = nil, high: String? = nil,
-    whole: DrawWholeEnds? = nil, fills: Bool = false, coloured: Bool = false
+    whole: DrawWholeEnds? = nil, fills: Bool = false, coloured: Bool = false, icon: String? = nil
   ) {
     self.style = style
     self.marker = marker
@@ -180,6 +182,7 @@ public struct DrawGaugeLook: Equatable, Sendable {
     self.whole = whole
     self.fills = fills
     self.coloured = coloured
+    self.icon = icon
   }
 
   /// The bands of an arc coloured all along: its zones, or the whole range. Empty for one filled up to the value, and for one
@@ -189,8 +192,8 @@ public struct DrawGaugeLook: Equatable, Sendable {
     return coloured && fraction != nil ? [DrawGaugeZone(from: 0, to: 1, role: .primary)] : []
   }
 
-  var filling: DrawGaugeLook {
-    DrawGaugeLook(style: style, marker: marker, zones: zones, scale: scale, low: low, high: high, whole: whole, fills: true, coloured: coloured)
+  func filling(icon: String? = nil) -> DrawGaugeLook {
+    DrawGaugeLook(style: style, marker: marker, zones: zones, scale: scale, low: low, high: high, whole: whole, fills: true, coloured: coloured, icon: icon)
   }
 }
 
@@ -255,6 +258,11 @@ public enum GaugeFace {
   public static let chartHeight = 0.18
   public static let chartDrop = 0.28
   public static let chartLine = 0.035
+  /// A picked icon in a full ring, and the number under it.
+  public static let icon = 0.22
+  public static let iconRise = 0.2
+  public static let iconNumber = 0.32
+  public static let iconDrop = 0.11
   /// The most an arc beside its value takes of a rectangular face, in points.
   public static let ringBeside = 52.0
   /// The space on each side of a marker set apart on a coloured arc, in widths of its line.
@@ -276,7 +284,13 @@ public enum GaugeFace {
 
   /// The width of a label in ems: figures are one width, a point or a sign less.
   public static func ems(_ text: String) -> Double {
-    text.reduce(0) { $0 + ($1 == "." || $1 == "," ? 0.32 : $1 == "-" || $1 == "\u{2212}" ? 0.48 : 0.66) }
+    text.reduce(0) { $0 + ($1 == "." || $1 == "," ? 0.32 : $1 == "-" || $1 == "\u{2212}" ? 0.48 : $1 == "%" ? 0.9 : 0.66) }
+  }
+
+  /// The size a number is drawn at to stay on one line `width` wide. Decided here: a text left to shrink by itself is cut
+  /// with an ellipsis at some sizes.
+  public static func fitted(_ text: String, points: Double, width: Double) -> Double {
+    text.isEmpty ? points : min(points, width / ems(text))
   }
 
   /// The ONE size of the two ends of a ring: the largest that fits both side by side.

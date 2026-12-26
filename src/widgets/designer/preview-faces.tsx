@@ -12,7 +12,7 @@ import { NO_READING, previewText, type PreviewContent } from './preview-content.
 import { GAUGE_FACE, ICON_SIZE, LEGIBLE_POINTS, RING_BESIDE, SPACE_SIZE, TEXT_SIZE, faceEnds, fittedPoints, ringGapShare, rowLabelShare, trendLabelShare } from './preview-metrics.js'
 import { arcColors, bandsOf, childrenOf, str, type NodeProps, type Paint } from './preview-paint.js'
 import { FULL_SWEEP, PreviewRing, PreviewSpark } from './preview-shapes.js'
-import { firstOfKind, hasBindEnding, type TreeNode } from './widget-variant-trees.js'
+import { firstOfKind, hasBindEnding, unitsOfTrees, type TreeNode } from './widget-variant-trees.js'
 
 /** An end written on a round face. One with no answer keeps the place of the other (`place`), so that one does not move. */
 export function FaceLabel({ text, place = '', color, fontSize }: { readonly text: string; readonly place?: string; readonly color: string; readonly fontSize: number }): React.JSX.Element {
@@ -118,9 +118,13 @@ export function RingFace({ node, content, paint, room }: NodeProps): React.JSX.E
   const ends = full ? null : faceEnds(content, side)
   const { colors } = useTheme()
   const own = arcColors(content, paint, colors)
+  const icon = full && content.iconPicked
+  // A full ring has no row for a unit: "%" stands with the number it fills.
+  const percent = full && unitsOfTrees(content.trees).value && content.values.get('main')?.unit?.startsWith('%') === true ? '%' : ''
   return (
     <PreviewRing size={side} stroke={stroke} fraction={content.fraction} track={paint.track} fill={paint.accent} {...ringLook(node, content, paint, colors)}>
-      <FaceNumber text={previewText(content, 'main.number')} points={side * GAUGE_FACE.number} width={side - stroke * 3} color={paint.text} />
+      {icon ? <View style={[styles.faceRow, { top: side * (0.5 - GAUGE_FACE.iconRise - GAUGE_FACE.icon / 2) }]} testID="widget-preview-ring-icon"><CatalogIcon iconKey={content.iconKey} size={side * GAUGE_FACE.icon} color={paint.accent} /></View> : null}
+      <FaceNumber text={`${previewText(content, 'main.number')}${percent}`} points={side * (icon ? GAUGE_FACE.iconNumber : GAUGE_FACE.number)} width={side - stroke * 3} color={paint.text} lift={icon ? -side * GAUGE_FACE.iconDrop : 0} />
       {ends === null ? null : (
         <View style={[styles.faceLabels, { gap: side * ringGapShare(ends.low, ends.high), top: side * GAUGE_FACE.labelCenter - ends.points * 0.6, height: ends.points * 1.2 }]} testID="widget-preview-ends">
           <FaceLabel text={ends.low} place={ends.high} color={own?.low ?? paint.muted} fontSize={ends.points} />

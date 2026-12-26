@@ -109,6 +109,21 @@ describe('WidgetFamilyPreview draws the design', () => {
     expect(text({ ...stationGauge(), variant: 'full' }, 'accessoryCircular')).toBe('12.5')
   })
 
+  it('a full ring draws the icon only when it was picked, and the percent sign with the number', () => {
+    const full: WidgetDraft = { ...stationGauge(), variant: 'full' }
+    const icon = (draft: WidgetDraft): boolean => {
+      text(draft, 'accessoryCircular')
+      return document.querySelector('[data-testid="widget-preview-ring-icon"]') !== null
+    }
+    expect(icon(full)).toBe(false)
+    expect(icon({ ...full, icon: 'thermometer' })).toBe(true)
+    expect(icon({ ...stationGauge(), icon: 'thermometer' })).toBe(false)
+    station.set('7 weather-station temperature', '68 %')
+    expect(text(full, 'accessoryCircular')).toBe('68%')
+    expect(text({ ...full, showUnit: false }, 'accessoryCircular')).toBe('68')
+    station.set('7 weather-station temperature', '12.5 °C')
+  })
+
   it('an arc in the rectangular format writes its ends, and gives them back as a text where they would be too small', () => {
     expect(text(stationGauge(), 'accessoryRectangular')).toBe('12.5520Temperature12.5°C')
     const wide = new Map([['7 weather-station temperature', '1018 hPa'], ['7 weather-station temperatureMin', '980 hPa'], ['7 weather-station temperatureMax', '1040 hPa']])

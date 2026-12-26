@@ -64,6 +64,8 @@ export interface PreviewContent {
   /** The whole arc is coloured, with the value marked on it. */
   readonly coloured: boolean
   readonly iconKey: string
+  /** The person picked the icon; without one a full ring draws none. */
+  readonly iconPicked: boolean
   readonly role: PaletteRoleId
   /** The gauge's colour scale (planning#1412); absent for the single look colour and for zones. */
   readonly scale?: GaugeScale
@@ -174,6 +176,7 @@ export function buildPreviewContent(
     thresholds,
     coloured: coloursWholeRing(draft),
     iconKey: draft.icon ?? defaultIconKey,
+    iconPicked: draft.icon !== null,
     role: (WIDGET_COLOR_CHOICES.find((c) => c.id === draft.color) ?? colorChoiceOf(undefined)).role,
     ...(isGauge ? scaleOf(draft) : {}),
     trendWindow: draft.trendWindow,

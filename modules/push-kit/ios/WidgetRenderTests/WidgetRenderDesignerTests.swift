@@ -195,7 +195,7 @@ struct WidgetRenderDesignerTests {
     let readings: [(String, Station)] = [
       ("12.5", Station()), ("-12.5", Station(temperature: -12.5, low: -20, high: 40)),
       ("1018", Station(temperature: 1018, low: 980, high: 1040, quantity: "pressure", unit: "hPa")),
-      ("no max", Station(high: .nan)), ("no history", Station(history: false)), ("at min", Station(temperature: 5)), ("at max", Station(temperature: 20)),
+      ("100 %", Station(temperature: 100, low: 0, high: 100, quantity: "humidity", unit: "%")), ("no max", Station(high: .nan)), ("no history", Station(history: false)), ("at min", Station(temperature: 5)), ("at max", Station(temperature: 20)),
     ]
     let groups: [(String, [String])] = [
       ("value", ["watch-value", "watch-value-today", "watch-trend"]), ("coloured", ["watch-ring-coloured", "watch-ring-coloured-scale"]), ("gauge", ["watch-ring", "watch-ring-long-name", "watch-full", "watch-full-icon", "watch-bar"]),

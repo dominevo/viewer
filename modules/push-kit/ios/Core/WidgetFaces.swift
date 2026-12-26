@@ -18,7 +18,8 @@ extension WidgetInterpreter {
   private func round(_ drawn: WidgetDraw, from tree: WidgetNode) -> WidgetDraw {
     // A ring alone on a round face takes the whole face.
     if case .gauge(let fraction, let look, let token, let ink, let center) = drawn, look.style == .ring || look.style == .full {
-      return .gauge(fraction: fraction, look: look.filling, size: token, ink: ink, center: center)
+      guard look.style == .full else { return .gauge(fraction: fraction, look: look.filling(), size: token, ink: ink, center: center) }
+      return .gauge(fraction: fraction, look: look.filling(icon: pickedIcon), size: token, ink: ink, center: percent(center, from: tree))
     }
     // The three rows alone on a round face are the whole of it too.
     if case .stack(.column, _, _, _, let rows) = drawn, rows.count == 3,
@@ -34,6 +35,21 @@ extension WidgetInterpreter {
       return .faceValue(center: number, foot: foot(of: nodes[0].textBind ?? "", unit: rows.dropFirst().first))
     }
     return drawn
+  }
+
+  /// The icon of the design's own look; nil when the person picked none, or one this build cannot draw.
+  private var pickedIcon: String? { design.style.icon.flatMap { CatalogIcons.paths[$0] == nil ? nil : $0 } }
+
+  /// A full ring has no row for a unit, and "%" is part of the number it fills: the number takes it when the design shows units.
+  private func percent(_ center: WidgetDraw?, from tree: WidgetNode) -> WidgetDraw? {
+    guard case .text(let number, let size, let weight, let ink, let lines, let shrink)? = center,
+      let bind = tree.parts.compactMap(\.textBind).first(where: { $0.hasSuffix(".number") })
+    else { return center }
+    let key = String(bind.prefix { $0 != "." })
+    guard let source = design.source(key), let value = data.values[key], value.number != nil, shownUnit(source, value)?.hasPrefix("%") == true,
+      design.sizes.values.contains(where: { $0.showsUnit(of: key) })
+    else { return center }
+    return .text(number + "%", size: size, weight: weight, ink: ink, lines: lines, shrink: shrink)
   }
 
   /// What stands under a plain value: the trend or the line of a design that shows one elsewhere, else the unit it writes.
@@ -105,7 +121,7 @@ extension WidgetInterpreter {
     // The range row as the design writes it (its unit), when both ends have an answer.
     if case .stack(_, _, _, _, let parts)? = rows.last, case .text(let written, _, _, _, _, _)? = parts.first { range = written }
     return .ringRow(
-      ring: .gauge(fraction: fraction, look: look.filling, size: token, ink: ink, center: center),
+      ring: .gauge(fraction: fraction, look: look.filling(), size: token, ink: ink, center: center),
       name: texts.count == 2 ? texts[0] : nil, value: value, range: range)
   }
 }

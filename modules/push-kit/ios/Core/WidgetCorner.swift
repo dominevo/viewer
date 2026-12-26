@@ -94,7 +94,7 @@ extension WidgetNode {
   }
 
   /// Whether the tree writes the unit of `key` beside its value.
-  fileprivate func showsUnit(of key: String) -> Bool {
+  func showsUnit(of key: String) -> Bool {
     parts.contains { part in
       if case .value(let bind, _, _, _, _) = part { return bind == key || bind.hasPrefix("\(key).") }
       return part.textBind == "\(key).unit" || part.textBind == "\(key).text"
