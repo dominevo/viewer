@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-import { BAR_HEIGHT, COMFORTABLE_POINTS, FACE_SWEEP, GAUGE_FACE, ICON_SIZE, INK_LEVEL, CORNER_END, LEGIBLE_POINTS, MARKER_GAP, WHOLE_GAIN, arcStretches, faceEnds, faceZoneLevel, RING_BESIDE, SPACE_SIZE, TEXT_SIZE, zoneLevel } from '../preview-metrics.js'
+import { BAR_HEIGHT, COMFORTABLE_POINTS, FACE_SWEEP, GAUGE_FACE, ICON_SIZE, INK_LEVEL, CORNER_END, LEGIBLE_BESIDE_POINTS, LEGIBLE_POINTS, MARKER_GAP, WHOLE_GAIN, WHOLE_SHIFT, arcStretches, faceEnds, faceZoneLevel, RING_BESIDE, SPACE_SIZE, TEXT_SIZE, zoneLevel } from '../preview-metrics.js'
 
 const IOS = join(__dirname, '../../../../modules/push-kit/ios')
 const read = (file: string): string => readFileSync(join(IOS, file), 'utf8')
@@ -27,6 +27,8 @@ describe('the preview measures are the native ones', () => {
     expect(interpreter).toContain(`static let legible = ${LEGIBLE_POINTS.toFixed(1)}\n`)
     expect(interpreter).toContain(`static let comfortable = ${COMFORTABLE_POINTS.toFixed(1)}\n`)
     expect(interpreter).toContain(`static let wholeGain = ${WHOLE_GAIN.toFixed(1)}\n`)
+    expect(interpreter).toContain(`static let wholeShift = ${String(WHOLE_SHIFT)}\n`)
+    expect(interpreter).toContain(`static let legibleBeside = ${LEGIBLE_BESIDE_POINTS.toFixed(1)}\n`)
     expect(interpreter).toContain(`static let sweep = ${FACE_SWEEP.toFixed(1)}\n`)
     expect(interpreter).toContain(`static let faceTrackLevel = ${String(INK_LEVEL.faceTrack)}\n`)
     expect(interpreter).toContain(`static let faceShadeLevel = ${String(INK_LEVEL.faceShade)}\n`)
@@ -44,14 +46,14 @@ describe('the preview measures are the native ones', () => {
 
 /** The same cases as `WidgetGaugeEndsTests`. */
 describe('the ends of a round face', () => {
-  const written = (low: string, high: string, whole: { readonly low: string; readonly high: string } | null, side: number): readonly string[] => {
-    const ends = faceEnds({ low, high, whole }, side)
+  const written = (low: string, high: string, whole: { readonly low: string; readonly high: string } | null, side: number, isWholeClose = true): readonly string[] => {
+    const ends = faceEnds({ low, high, whole, isWholeClose }, side)
     return ends === null ? [] : [ends.low, ends.high]
   }
 
   it('are at least 10 pt for the common pairs, on every watch face', () => {
     for (const [low, high] of [['7', '12'], ['18', '24'], ['-3', '8'], ['40', '80']] as const) {
-      for (const side of [42, 44, 47, 50]) expect(faceEnds({ low, high, whole: null }, side)?.points, `${low} ${high} ${String(side)}`).toBeGreaterThanOrEqual(10)
+      for (const side of [42, 44, 47, 50]) expect(faceEnds({ low, high, whole: null, isWholeClose: false }, side)?.points, `${low} ${high} ${String(side)}`).toBeGreaterThanOrEqual(10)
     }
   })
 
@@ -62,6 +64,16 @@ describe('the ends of a round face', () => {
     expect(written('5', '15.8', { low: '5', high: '16' }, 50)).toEqual(['5', '15.8'])
     expect(written('5', '15.8', { low: '5', high: '16' }, 42)).toEqual(['5', '16'])
     expect(written('980', '1040', null, 42)).toEqual([])
+    // Ends that move by much of the range take the place only of exact ones that cannot be read.
+    expect(written('5', '15.8', { low: '5', high: '16' }, 42, false)).toEqual(['5', '15.8'])
+    expect(written('980', '1040.5', { low: '980', high: '1041' }, 50, false)).toEqual(['980', '1041'])
+  })
+
+  it('beside its value are asked to be larger', () => {
+    const beside = (low: string, high: string): unknown => faceEnds({ low, high, whole: null, isWholeClose: false }, RING_BESIDE, LEGIBLE_BESIDE_POINTS)
+    expect(written('980', '1040', null, RING_BESIDE)).toEqual(['980', '1040'])
+    expect(beside('980', '1040')).toBeNull()
+    expect(beside('5', '20')).toMatchObject({ low: '5', high: '20' })
   })
 })
 

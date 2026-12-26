@@ -76,10 +76,17 @@ final class WidgetColouredArcTests: XCTestCase {
     let (fraction, look) = try round("watch-ring", station)
     XCTAssertEqual(look.markedBands(fraction: fraction).map { [$0.from, $0.to] }, [[0, 0.5], [0.5, 1]])
     XCTAssertTrue(look.markedBands(fraction: nil).isEmpty, "no value, no marker")
-    XCTAssertEqual(look.faceTrackLevel, DrawInk.faceTrackLevel)
+    XCTAssertEqual(look.faceTrackLevel(fraction: fraction), DrawInk.faceTrackLevel)
+    // The brighter track belongs to a marker that is drawn: with no value, or an end missing, there is none.
+    XCTAssertEqual(look.faceTrackLevel(fraction: nil), DrawInk.faceShadeLevel)
+    var noEnd = station
+    noEnd["max"] = .missing()
+    let (unknown, open) = try round("watch-ring", noEnd)
+    XCTAssertNil(unknown)
+    XCTAssertEqual(open.faceTrackLevel(fraction: unknown), DrawInk.faceShadeLevel)
     // With no marker only the level tells the filled part from the empty one.
     for (style, marker) in [(WidgetGaugeStyle.ring, false), (.full, true), (.full, false)] {
-      XCTAssertLessThan(DrawGaugeLook(style: style, marker: marker, zones: [], fills: true).faceTrackLevel, DrawInk.faceTrackLevel)
+      XCTAssertEqual(DrawGaugeLook(style: style, marker: marker, zones: [], fills: true).faceTrackLevel(fraction: 0.5), DrawInk.faceShadeLevel)
     }
     func bands(_ style: WidgetGaugeStyle, marker: Bool, fills: Bool) -> [DrawGaugeZone] {
       let look = DrawGaugeLook(style: style, marker: marker, zones: [], fills: fills)

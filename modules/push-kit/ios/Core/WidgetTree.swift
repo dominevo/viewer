@@ -51,8 +51,8 @@ public enum WidgetWeight: String, Codable, Sendable { case regular, medium, semi
 public enum WidgetAxis: String, Codable, Sendable { case row, column }
 public enum WidgetAlign: String, Codable, Sendable { case start, center, end, baseline }
 public enum WidgetShape: String, Codable, Sendable { case rect, circle, capsule }
-/// `ring` is the 270 degree arc (open at the bottom), `full` the closed 360 degree ring, `bar` a plain bar and `zones` a bar
-/// split at the range's thresholds with a knob at the value.
+/// `ring` is the arc open at the bottom (270 degrees, and `GaugeFace.sweep` where it is a whole round face), `full` the closed
+/// 360 degree ring, `bar` a plain bar and `zones` a bar split at the range's thresholds with a knob at the value.
 public enum WidgetGaugeStyle: String, Codable, Sendable { case ring, bar, full, zones }
 /// How a gauge's colour scale paints: `gradient` blends along the whole range (the fill's end shows where the value
 /// sits); `value` is one solid colour taken from the scale at the value's position.

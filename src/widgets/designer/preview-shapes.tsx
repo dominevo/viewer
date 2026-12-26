@@ -25,7 +25,7 @@ function arcEnd(size: number, stroke: number, fraction: number, sweepDeg: number
   return { x: size / 2 + radius * Math.cos(rad), y: size / 2 + radius * Math.sin(rad) }
 }
 
-/** The arc from `from` to `fraction` of the sweep (0..1), `sweepDeg` wide: 270 for the gauge, 360 for the full ring. */
+/** The arc from `from` to `fraction` of the sweep (0..1), `sweepDeg` wide: 270 for a gauge, 235 for one that is a whole round face, 360 for the full ring. */
 function arcPath(size: number, stroke: number, fraction: number, from = 0, sweepDeg: number = ARC_SWEEP): string {
   // An open arc is centred on the foot of the face; a full circle starts at its top, like the device's.
   const start = sweepDeg === FULL_SWEEP ? 270 : 90 + (360 - sweepDeg) / 2
@@ -99,8 +99,11 @@ function ScaledFill({ size, stroke, sweep, fraction, scale }: Omit<GaugeFillProp
   )
 }
 
-/** An arc coloured all along (`WidgetDrawView.colouredArc`): its bands, round at the two extremities, and the marker set apart. */
-function ColouredArc({ size, stroke, fraction, sweep, bands, marker }: Pick<GaugeProps, 'size' | 'stroke' | 'fraction' | 'marker'> & { readonly sweep: number; readonly bands: readonly Band[] }): React.JSX.Element {
+/**
+ * An arc in bands, coloured all along (`WidgetDrawView.colouredArc`) or filled up to its marker (`markedArc`): round at the two
+ * extremities, and the marker set apart.
+ */
+function BandedArc({ size, stroke, fraction, sweep, bands, marker }: Pick<GaugeProps, 'size' | 'stroke' | 'fraction' | 'marker'> & { readonly sweep: number; readonly bands: readonly Band[] }): React.JSX.Element {
   const reach = (stroke * (1 + MARKER_GAP)) / ((size - stroke) / 2) / ((sweep * Math.PI) / 180)
   const start = 90 + (360 - sweep) / 2
   const at = fraction === null ? null : arcEnd(size, stroke, fraction, sweep)
@@ -124,7 +127,7 @@ function ColouredArc({ size, stroke, fraction, sweep, bands, marker }: Pick<Gaug
 export function PreviewRing({ size, stroke, fraction, track, fill, scale, sweep = ARC_SWEEP, marker, bands = [], children }: GaugeProps): React.JSX.Element {
   return (
     <View style={[styles.ring, { width: size, height: size }]}>
-      {bands.length > 0 ? <Svg width={size} height={size} style={StyleSheet.absoluteFill} testID="widget-preview-coloured-arc"><ColouredArc size={size} stroke={stroke} fraction={fraction} sweep={sweep} bands={bands} {...(marker !== undefined ? { marker } : {})} /></Svg> : null}
+      {bands.length > 0 ? <Svg width={size} height={size} style={StyleSheet.absoluteFill} testID="widget-preview-coloured-arc"><BandedArc size={size} stroke={stroke} fraction={fraction} sweep={sweep} bands={bands} {...(marker !== undefined ? { marker } : {})} /></Svg> : null}
       {bands.length > 0 ? null : <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
         <Path d={arcPath(size, stroke, 1, 0, sweep)} stroke={track} strokeWidth={stroke} strokeLinecap="round" fill="none" />
         {fraction === null ? null : scale === undefined ? (

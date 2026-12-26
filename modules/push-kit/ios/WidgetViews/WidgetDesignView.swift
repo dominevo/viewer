@@ -47,7 +47,8 @@ struct CatalogIconView: View {
   }
 }
 
-/// The open gauge arc. `sweep` is the one angle the Swift host and the RN preview share (a spec compares them).
+/// The open gauge arc: `sweep` degrees wide, or `GaugeFace.sweep` where it is a whole round face. The RN preview has the same
+/// two angles (a spec compares them).
 struct GaugeArc: Shape {
   static let sweep: Double = 270
 
@@ -329,7 +330,9 @@ struct WidgetDrawView: View {
   private var track: Color { oneHue ? .white.opacity(DrawInk.trackLevel) : palette.border.swiftUI }
 
   /// The empty part of a ring that is a whole round face: small and often dimmed, it needs more than the track of a card.
-  private func faceTrack(_ look: DrawGaugeLook) -> Color { oneHue ? .white.opacity(look.faceTrackLevel) : palette.foregroundSubtle.swiftUI }
+  private func faceTrack(_ look: DrawGaugeLook, fraction: Double?) -> Color {
+    oneHue ? .white.opacity(look.faceTrackLevel(fraction: fraction)) : palette.foregroundSubtle.swiftUI
+  }
 
   /// The paint of a filled box. In one hue a full fill would hide what is drawn on it.
   private func fill(_ ink: DrawInk, underContent: Bool) -> Color {
@@ -656,7 +659,7 @@ struct WidgetDrawView: View {
     }
   }
 
-  /// The ring (open 270 degree arc) or the full 360 degree ring, with an optional marker dot where the value ends.
+  /// The ring (an open arc) or the full 360 degree ring, with an optional marker dot where the value ends.
   private func dial(fraction: Double?, look: DrawGaugeLook, size: WidgetSize, ink: DrawInk, center: WidgetDraw?) -> AnyView {
     if look.fills { return face(fraction: fraction, look: look, ink: ink, center: center) }
     let asked = WidgetScale.gauge(size)
@@ -728,7 +731,8 @@ struct WidgetDrawView: View {
       .spoken(look.spoken))
   }
 
-  /// The minimum, the value and the maximum on a round face: the value holds the middle, the ends share one size and are as bright as the value: muted, they are lost on a dimmed face.
+  /// The minimum, the value and the maximum on a round face: the value holds the middle, the ends share one size and are as
+  /// bright as the value: muted, they are lost on a dimmed face.
   private func faceRows(low: String, center: WidgetDraw, high: String) -> AnyView {
     AnyView(
       GeometryReader { proxy in
@@ -884,7 +888,7 @@ struct WidgetDrawView: View {
     let round = StrokeStyle(lineWidth: line, lineCap: .round)
     let full = look.style == .full
     let coloured = !full && !look.arcBands(fraction: fraction).isEmpty
-    let track = look.fills ? faceTrack(look) : track
+    let track = look.fills ? faceTrack(look, fraction: fraction) : track
     let sweep = arcSweep(look)
     let marked = look.markedBands(fraction: fraction)
     // In one hue the fill of a whole face is full: shaded or dimmed, it would be as dark as the empty part.

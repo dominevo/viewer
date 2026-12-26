@@ -37,7 +37,7 @@ export interface Paint {
 
 const SHADE_FROM = 0.5
 
-/** The paints of a ring that is a whole round face (`WidgetDrawView.face`), with a marker on it or not. */
+/** The paints of a ring that is a whole round face (`WidgetDrawView.face`), with a marker drawn on it or not: one with no value to mark has none. */
 export function facePaint(paint: Paint, marked: boolean): Paint {
   return { ...paint, track: marked ? paint.faceTrack : paint.faceTrackPlain, zones: paint.faceZones, shadeFrom: INK_LEVEL.faceShade }
 }
@@ -80,7 +80,7 @@ export function paintOf(colors: ColorTokens, content: PreviewContent, place: Wid
   }
 }
 
-/** One part of a wholly coloured gauge: `from`...`to` of the range (0...1) in its colour. */
+/** One part of a gauge drawn in bands: `from`...`to` of the range (0...1) in its colour. */
 export interface Band {
   readonly from: number
   readonly to: number

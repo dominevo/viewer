@@ -184,7 +184,7 @@ extension WidgetInterpreter {
       })
   }
 
-  /// An open arc with at least one end, beside its name and value.
+  /// An open arc with at least one end, beside its name and value. It asks for ends large enough to leave the range text out.
   private func ringRow(_ ring: WidgetDraw, beside: WidgetDraw) -> WidgetDraw? {
     guard case .gauge(let fraction, let look, let token, let ink, let center) = ring, look.style == .ring, look.low != nil || look.high != nil,
       case .stack(.column, _, _, _, let rows) = beside, (1...3).contains(rows.count)
@@ -195,7 +195,7 @@ extension WidgetInterpreter {
     // The range row as the design writes it (its unit), when both ends have an answer.
     if case .stack(_, _, _, _, let parts)? = rows.last, case .text(let written, _, _, _, _, _, _)? = parts.first { range = written }
     return .ringRow(
-      ring: .gauge(fraction: fraction, look: look.filling(), size: token, ink: ink, center: center),
+      ring: .gauge(fraction: fraction, look: look.filling(smallestEnds: GaugeFace.legibleBeside), size: token, ink: ink, center: center),
       name: texts.count == 2 ? texts[0] : nil, value: value, range: range)
   }
 }

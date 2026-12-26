@@ -29,11 +29,17 @@ export const RING_BESIDE = 52
 /** The smallest label, in points, that can be read on a face (`GaugeFace.legible`). */
 export const LEGIBLE_POINTS = 6
 
+/** The same for an arc beside its value, where smaller ends are a text of their own (`GaugeFace.legibleBeside`). */
+export const LEGIBLE_BESIDE_POINTS = 8
+
 /** An end this large keeps its decimals (`GaugeFace.comfortable`). */
 export const COMFORTABLE_POINTS = 10
 
 /** How much larger, in points, whole ends must be drawn to take the place of exact ones (`GaugeFace.wholeGain`). */
 export const WHOLE_GAIN = 1
+
+/** The most rounding may move an end that can be read as it is, as a share of the range (`GaugeFace.wholeShift`). */
+export const WHOLE_SHIFT = 0.1
 
 /** The swept angle of the open arc that is a whole round face, in degrees (`GaugeFace.sweep`). */
 export const FACE_SWEEP = 235
@@ -49,6 +55,7 @@ export interface GaugeEnds {
   readonly low: string | null
   readonly high: string | null
   readonly whole: { readonly low: string; readonly high: string } | null
+  readonly isWholeClose: boolean
 }
 
 /** The ends of a gauge as a face writes them, and their one size in points (`DrawFaceEnds`). */
@@ -58,29 +65,33 @@ export interface FaceEnds {
   readonly points: number
 }
 
-/** The ends a face `side` wide writes (`GaugeFace.ends`): without their decimals when that makes small ones clearly larger. */
-export function faceEnds(ends: GaugeEnds, side: number): FaceEnds | null {
+/**
+ * The ends a face `side` wide writes (`GaugeFace.ends`): without their decimals when that makes small ones clearly larger and
+ * keeps them close to the range, or when the exact ones cannot be read; none when they come out under `smallest`.
+ */
+export function faceEnds(ends: GaugeEnds, side: number, smallest: number = LEGIBLE_POINTS): FaceEnds | null {
   const written = (low: string, high: string): FaceEnds | null => {
     const points = low === '' && high === '' ? null : ringLabelPoints(low, high, side)
     return points === null ? null : { low, high, points }
   }
   const exact = written(ends.low ?? '', ends.high ?? '')
   const whole = ends.whole === null ? null : written(ends.whole.low, ends.whole.high)
-  if (exact === null || whole === null) return exact ?? whole
-  return exact.points < COMFORTABLE_POINTS && whole.points >= exact.points + WHOLE_GAIN ? whole : exact
+  const isRounded = whole !== null && (exact === null || (ends.isWholeClose && exact.points < COMFORTABLE_POINTS && whole.points >= exact.points + WHOLE_GAIN))
+  const chosen = isRounded ? whole : exact
+  return chosen !== null && chosen.points >= smallest ? chosen : null
 }
 
-/** The space on each side of a marker set apart on a coloured arc, in widths of its line (`GaugeFace.markerGap`). */
+/** The space on each side of a marker set apart on an arc, coloured all along or filled up to it, in widths of its line (`GaugeFace.markerGap`). */
 export const MARKER_GAP = 0.45
 
-/** A drawn stretch of a wholly coloured arc: `from`...`to` of the sweep (0...1), in the colour of its band. */
+/** A drawn stretch of an arc that is cut open around its marker: `from`...`to` of the sweep (0...1), in the colour of its band. */
 export interface ArcStretch {
   readonly band: number
   readonly from: number
   readonly to: number
 }
 
-/** The bands of a coloured arc with the room of its marker left out (`GaugeFace.stretches`); `reach` is half of that room. */
+/** The bands of an arc with the room of its marker left out (`GaugeFace.stretches`); `reach` is half of that room. */
 export function arcStretches(bands: readonly { readonly from: number; readonly to: number }[], marker: number | null, reach: number): readonly ArcStretch[] {
   return bands.flatMap((band, index) => {
     if (marker === null) return [{ band: index, from: band.from, to: band.to }]
@@ -99,7 +110,7 @@ export function trendLabelShare(change: string): number {
 /** The most an end of the corner's curved gauge may take, in ems (`GaugeFace.cornerEnd`). */
 export const CORNER_END = 2.7
 
-/** The ends at the two extremities of the corner's gauge (`GaugeFace.cornerEnds`), by the same rule. */
+/** The ends at the two extremities of the corner's gauge (`GaugeFace.cornerEnds`): as they are where they fit, else whole, else none. */
 export function cornerEnds(ends: GaugeEnds): { readonly low: string; readonly high: string } | null {
   for (const pair of [{ low: ends.low ?? '', high: ends.high ?? '' }, ends.whole]) {
     if (pair !== null && (pair.low !== '' || pair.high !== '') && Math.max(ems(pair.low), ems(pair.high)) <= CORNER_END) return pair
