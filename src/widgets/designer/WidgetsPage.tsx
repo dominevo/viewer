@@ -31,6 +31,7 @@ import { CreateFlow } from './create/CreateFlow.js'
 import { WatchDesignsRow } from './WatchDesignsRow.js'
 import { WIDGET_PLACES, type WidgetPlace } from './create-flow.js'
 import {
+  copyOf,
   designIdsOf,
   draftFromRaw,
   listWithout,
@@ -55,7 +56,11 @@ function entriesOf(raw: unknown): readonly Entry[] {
   })
 }
 
-type Editing = { readonly draft: WidgetDraft; readonly existing: boolean }
+interface Editing {
+  readonly draft: WidgetDraft
+  readonly existing: boolean
+  readonly copy?: boolean
+}
 
 export function WidgetsPage(): React.JSX.Element {
   const { t } = useTranslation()
@@ -85,6 +90,8 @@ export function WidgetsPage(): React.JSX.Element {
         key={editing.draft.id}
         initial={editing.draft}
         existing={editing.existing}
+        copy={editing.copy === true}
+        {...(editing.existing && !full ? { onDuplicate: () => setEditing({ draft: copyOf(editing.draft, newDesignId(designIdsOf(raw)), entries.map((entry) => entry.draft.name)), existing: false, copy: true }) } : {})}
         onSave={(draft) => {
           const store = useWidgetDesignsStore.getState()
           const plan = planSave(store.raw, listReadyToWrite(store.raw, useAccountSyncStore.getState().status, useServerScopeStore.getState().serverId), draft)
@@ -167,7 +174,7 @@ function PlaceSection({
         <Row
           key={draft.id}
           label={draft.name}
-          description={t(`v2.widgets.create.type.${draft.type}.title`)}
+          description={`${t(`v2.widgets.create.type.${draft.type}.title`)} · ${draft.families.map((family) => t(`v2.widgets.family.${family}`)).join(', ')}`}
           leading={
             <CatalogIcon
               iconKey={designIconKey(draft.icon, draft.bindings[0] === undefined ? undefined : byId.get(draft.bindings[0].deviceId)?.type)}

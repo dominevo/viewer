@@ -10,8 +10,6 @@ import {
   nextStep,
   previousStep,
   stepPill,
-  typesFor,
-  variantsFor,
 } from '../create-flow.js'
 
 describe('the steps', () => {
@@ -27,16 +25,10 @@ describe('the steps', () => {
 })
 
 describe('places, types and formats', () => {
-  it('offers a camera only on the home screen', () => {
-    expect(typesFor('home')).toContain('camera')
-    expect(typesFor('lock')).not.toContain('camera')
-  })
-
-  it('gives each place its formats', () => {
-    for (const place of WIDGET_PLACES) {
-      expect(formatsOf(place)).toEqual(FAMILIES_OF_PLACE[place])
-    }
-    expect(formatsOf('home')).toEqual(['small', 'medium'])
+  it('offers the slots of the watch round first, and lists every format of a place in the order designs keep', () => {
+    expect(FAMILIES_OF_PLACE.watch).toEqual(['accessoryCircular', 'accessoryCorner', 'accessoryRectangular', 'accessoryInline'])
+    expect(formatsOf('watch')).toEqual(['accessoryCircular', 'accessoryRectangular', 'accessoryInline', 'accessoryCorner'])
+    for (const place of WIDGET_PLACES) expect([...formatsOf(place)].sort()).toEqual([...FAMILIES_OF_PLACE[place]].sort())
   })
 
   it('knows the round faces', () => {
@@ -46,12 +38,6 @@ describe('places, types and formats', () => {
 })
 
 describe('the variants', () => {
-  it('offers every variant of a type, the first being the default', () => {
-    expect(variantsFor('gauge')).toEqual(['arc', 'bar', 'full', 'zones', 'stack'])
-    expect(variantsFor('line')).toEqual(['line', 'area', 'extremes', 'bars'])
-    expect(variantsFor('value')).toEqual(['number', 'trend'])
-  })
-
   it('starts on the first variant and recognises its own', () => {
     expect(defaultVariant('gauge')).toBe('arc')
     expect(isVariantOf('gauge', 'zones')).toBe(true)

@@ -7,19 +7,19 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { WidgetDesignSchema } from '@dominevo/types/client'
 
-import { OUTDOOR_ID, STATION_ID, deviceEnd, stationGauge, titledList, todayGauge } from '../fixtures/designer-fixtures.js'
+import { OUTDOOR_ID, STATION_ID, deviceEnd, everyFormat, stationGauge, titledList, todayGauge } from '../fixtures/designer-fixtures.js'
 import { usesToday } from '../today-ends.js'
 import type { WidgetPlace } from '../create-flow.js'
-import { designFromDraft, newDraft, withPlace, withVariant, type DraftRangeEnd, type WidgetDraft } from '../widget-draft.js'
+import { designFromDraft, newDraft, withVariant, type DraftRangeEnd, type WidgetDraft } from '../widget-draft.js'
 
 const DIR = join(__dirname, '../../../../modules/push-kit/ios/Tests/Fixtures/designer')
 const fixed = (text: string): DraftRangeEnd => ({ kind: 'fixed', text })
-const at = (place: WidgetPlace, draft: WidgetDraft): WidgetDraft => withPlace(draft, place)
+const at = (place: WidgetPlace, draft: WidgetDraft): WidgetDraft => everyFormat(draft, place)
 const station = stationGauge()
 const zoned: WidgetDraft = { ...withVariant(station, 'zones'), zones: [deviceEnd(STATION_ID, 'weather-station', 'dewPoint'), fixed('15')] }
-const VALUE: WidgetDraft = { ...newDraft('w1', 'watch', 'value'), name: station.name, bindings: station.bindings }
+const VALUE: WidgetDraft = { ...everyFormat(newDraft('w1', 'watch', 'value')), name: station.name, bindings: station.bindings }
 
-const LINE: WidgetDraft = { ...newDraft('w1', 'watch', 'line'), name: station.name, bindings: station.bindings }
+const LINE: WidgetDraft = { ...everyFormat(newDraft('w1', 'watch', 'line')), name: station.name, bindings: station.bindings }
 const LONG_NAME = 'Temperature on the north balcony'
 const untitled = (count: number): WidgetDraft => ({ ...titledList(count), title: '' })
 
@@ -55,6 +55,7 @@ const DESIGNS: Readonly<Record<string, WidgetDraft>> = {
   'watch-list-grid-plain': withVariant(untitled(4), 'grid'),
   'home-value': at('home', VALUE),
   'home-trend': at('home', withVariant(VALUE, 'trend')),
+  'home-trend-no-unit': { ...at('home', withVariant(VALUE, 'trend')), showUnit: false },
   'home-value-icon': at('home', { ...VALUE, icon: 'thermometer' }),
   'home-ring': at('home', station),
   'home-bar': at('home', withVariant(station, 'bar')),

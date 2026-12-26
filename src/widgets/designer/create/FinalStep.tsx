@@ -15,14 +15,17 @@ import { SelectRow } from '../../../components/ui/SelectRow.js'
 import { StepperRow } from '../../../components/ui/StepperRow.js'
 import { TextField } from '../../../components/ui/TextField.js'
 import { ToggleRow } from '../../../components/ui/ToggleRow.js'
+import { WIDGET_DESIGNS_MAX } from '../../../store/widget-designs-store.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { SCREEN_GUTTER, SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
-import { variantsFor, type WidgetVariant } from '../create-flow.js'
+import type { WidgetVariant } from '../create-flow.js'
+import { LeftOutNote } from './LeftOutNote.js'
 import { DEFAULT_ICON_KEY, type PreviewContent } from '../preview-content.js'
+import { hasRowRoom, keepsValues, mostValues, stylesFor } from '../slot-styles.js'
 import { MAX_DECIMALS, WIDGET_COLOR_CHOICES, tapsFor, typeHasLook } from '../widget-design-rules.js'
 import type { TodayEnds } from '../today-ends.js'
-import { TITLE_MAX, type DraftBinding, type DraftErrors, type WidgetDraft } from '../widget-draft.js'
-import { GaugeValueRow, ScaleSection, TrendWindowRow } from './GaugeSections.js'
+import { NAME_MAX, TITLE_MAX, type DraftBinding, type DraftErrors, type WidgetDraft } from '../widget-draft.js'
+import { ScaleSection, TrendWindowRow, ValueSummaryRow } from './GaugeSections.js'
 import { PreviewStage } from './PreviewStage.js'
 
 export interface FinalStepProps {
@@ -38,9 +41,7 @@ export interface FinalStepProps {
   readonly units: readonly string[]
   /** The unit the widget shows. */
   readonly shownUnit: string | null
-  /** At least one of the values has a unit to show or hide. */
-  readonly hasUnit: boolean
-  /** Back to the Value page (a gauge's value, ends and zones). */
+  /** Back to the Value page (the value, its unit, a gauge's ends and zones). */
   readonly onEditValue: () => void
   readonly defaultIconKey?: IconKey
   /** A primary-action tap on this device only opens it. */
@@ -51,11 +52,14 @@ export interface FinalStepProps {
   readonly onSave: () => void
   readonly onDiscard: () => void
   readonly onDelete: () => void
+  /** How many values the slot just picked had no room for. */
+  readonly leftOut: number
+  /** Makes a copy of a stored widget for another slot; `null` when the list has no room for one. */
+  readonly onDuplicate: (() => void) | null
 }
 
 /**
- * Step 4: the preview of every format of the place at the top, then every setting of the design in rows, Save / Discard
- * at the foot.
+ * Step 4: the preview of the slot at the top, then every setting of the design in rows, Save / Discard at the foot.
  */
 export function FinalStep({
   draft,
@@ -66,7 +70,6 @@ export function FinalStep({
   today,
   units,
   shownUnit,
-  hasUnit,
   onEditValue,
   defaultIconKey = DEFAULT_ICON_KEY,
   opensDevice,
@@ -76,24 +79,32 @@ export function FinalStep({
   onSave,
   onDiscard,
   onDelete,
+  leftOut,
+  onDuplicate,
 }: FinalStepProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
-  const variants = variantsFor(draft.type)
+  const styled = stylesFor(draft.type, draft.families)
+  const variants = styled.filter((variant) => variant === draft.variant || keepsValues(draft, { variant }))
+  const tooSmall = styled.find((variant) => !variants.includes(variant))
+  // Any title takes the same room: one letter stands for it. A title already there can always be changed.
+  const titled = { ...draft, title: 'T' }
+  const titleFits = draft.title !== '' || keepsValues(draft, { title: titled.title })
+  const rows = hasRowRoom(draft.families)
   const look = typeHasLook(draft.type)
   const choices = WIDGET_COLOR_CHOICES.map((c) => ({ id: c.id, role: c.role, label: t(`v2.widgets.color.${c.id}`) }))
   const unitOptions = [{ value: '', label: t('v2.widgets.field.auto') }, ...units.map((u) => ({ value: u, label: u }))]
   const tapOptions = tapsFor(draft.type).map((id) => ({ value: id, label: t(`v2.widgets.tap.${id}`) }))
   // Offered when the hub knows the field, or when it is already on, so it can be turned off.
-  const offersToday = draft.type === 'value' && draft.variant === 'number' && (today.answer.kind === 'known' || draft.showToday)
+  const offersToday = rows && draft.type === 'value' && draft.variant === 'number' && (today.answer.kind === 'known' || draft.showToday)
   const nothingToday = today.answer.kind === 'known' && today.answer.extremes === null
   const hasWindow = (draft.variant === 'trend' || draft.type === 'line')
   return (
     <View style={styles.root} testID="create-step-final">
       <KitScreenScroll stickyHeaderIndices={[0]} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
         <View style={[styles.sticky, { backgroundColor: colors.background, borderBottomColor: colors.borderSubtle }]}>
-          <PreviewStage place={draft.place} content={content} />
+          <PreviewStage place={draft.place} families={draft.families} content={content} />
         </View>
         <View style={styles.body}>
           <Section title={t('v2.widgets.section.basics')} testID="widget-section-basics">
@@ -102,13 +113,13 @@ export function FinalStep({
                 label={t('v2.widgets.field.name')}
                 placeholder={t('v2.widgets.field.namePlaceholder')}
                 value={draft.name}
-                maxLength={80}
+                maxLength={NAME_MAX}
                 error={errors.name === undefined ? undefined : t(`v2.widgets.errors.${errors.name}`)}
                 onChangeText={(name) => update({ name })}
                 testID="widget-name"
               />
             </View>
-            {draft.type === 'gauge' ? <GaugeValueRow draft={draft} errors={errors} shownUnit={shownUnit} describe={describe} today={today} onPress={onEditValue} /> : null}
+            <ValueSummaryRow draft={draft} errors={errors} shownUnit={shownUnit} describe={describe} today={today} onPress={onEditValue} last={variants.length <= 1} />
             {variants.length > 1 ? (
               <SelectRow<WidgetVariant>
                 label={t('v2.widgets.create.style.label')}
@@ -118,18 +129,34 @@ export function FinalStep({
                 last
               />
             ) : null}
+            {tooSmall === undefined && leftOut === 0 ? null : (
+              <View style={styles.fields}>
+                <LeftOutNote count={leftOut} />
+                {tooSmall === undefined ? null : (
+                  <Text style={[styles.note, { color: colors.foregroundMuted }]} testID="widget-style-note">
+                    {t('v2.widgets.create.style.tooSmall', { style: t(`v2.widgets.create.variant.${tooSmall}`), max: mostValues({ ...draft, variant: tooSmall }) })}
+                  </Text>
+                )}
+              </View>
+            )}
           </Section>
-          {draft.type !== 'list' ? null : (
+          {draft.type !== 'list' || !rows ? null : (
             <Section title={t('v2.widgets.field.title')} testID="widget-section-title">
               <View style={styles.fields}>
-                <TextField
-                  label={t('v2.widgets.field.title')}
-                  placeholder={t('v2.widgets.field.titlePlaceholder')}
-                  value={draft.title}
-                  maxLength={TITLE_MAX}
-                  onChangeText={(title) => update({ title })}
-                  testID="widget-title"
-                />
+                {titleFits ? (
+                  <TextField
+                    label={t('v2.widgets.field.title')}
+                    placeholder={t('v2.widgets.field.titlePlaceholder')}
+                    value={draft.title}
+                    maxLength={TITLE_MAX}
+                    onChangeText={(title) => update({ title })}
+                    testID="widget-title"
+                  />
+                ) : (
+                  <Text style={[styles.note, { color: colors.foregroundMuted }]} testID="widget-title-note">
+                    {t('v2.widgets.field.titleNoRoom', { max: mostValues(titled) })}
+                  </Text>
+                )}
               </View>
             </Section>
           )}
@@ -176,18 +203,6 @@ export function FinalStep({
                   onChange={(unit) => update({ unit: unit === '' ? null : unit })}
                 />
               )}
-              {!hasUnit ? null : (
-                <ToggleRow label={t('v2.widgets.field.showUnit')} value={draft.showUnit} onValueChange={(showUnit) => update({ showUnit })} switchTestID="widget-show-unit" />
-              )}
-              {!hasUnit || draft.type !== 'gauge' ? null : (
-                <ToggleRow
-                  label={t('v2.widgets.field.showRangeUnit')}
-                  {...(draft.place === 'home' ? {} : { description: t('v2.widgets.field.showRangeUnitHint') })}
-                  value={draft.showRangeUnit}
-                  onValueChange={(showRangeUnit) => update({ showRangeUnit })}
-                  switchTestID="widget-show-range-unit"
-                />
-              )}
               <StepperRow
                 label={t('v2.widgets.field.decimals')}
                 value={draft.precision ?? -1}
@@ -207,6 +222,16 @@ export function FinalStep({
               </View>
             ) : null}
           </Section>
+          {!existing ? null : (
+            <View style={styles.duplicate}>
+              <Button kind="secondary" label={t('v2.widgets.duplicate')} onPress={onDuplicate ?? (() => undefined)} disabled={dirty || onDuplicate === null} testID="widget-duplicate" />
+              <Text style={[styles.note, { color: colors.foregroundMuted }]} testID="widget-duplicate-note">
+                {onDuplicate === null
+                  ? t('v2.widgets.list.full', { max: WIDGET_DESIGNS_MAX })
+                  : t(dirty ? 'v2.widgets.duplicateUnsaved' : draft.families.length > 1 ? 'v2.widgets.duplicateNoteSeveral' : 'v2.widgets.duplicateNote')}
+              </Text>
+            </View>
+          )}
           {existing ? <Button kind="danger" label={t('v2.widgets.delete')} onPress={onDelete} testID="widget-delete" /> : null}
         </View>
       </KitScreenScroll>
@@ -223,5 +248,6 @@ const styles = StyleSheet.create({
   sticky: { paddingHorizontal: SCREEN_GUTTER, paddingTop: SPACING.md, paddingBottom: SPACING.lg, gap: SPACING.md, borderBottomWidth: StyleSheet.hairlineWidth, alignItems: 'stretch' },
   body: { paddingHorizontal: SCREEN_GUTTER, paddingTop: SPACING.xl, gap: SPACING['2xl'] },
   fields: { padding: SPACING.lg, gap: SPACING.lg },
+  duplicate: { gap: SPACING.md },
   note: { fontSize: TYPOGRAPHY.size.sm },
 })

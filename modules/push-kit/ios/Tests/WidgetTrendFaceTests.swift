@@ -63,6 +63,39 @@ final class WidgetTrendFaceTests: XCTestCase {
     }
   }
 
+  /// The rows of a drawing, at any depth, that hold the arrow of a trend.
+  private func arrowRows(_ draw: WidgetDraw) -> [(parts: [WidgetDraw], said: String?)] {
+    guard case .stack(_, _, _, let box, let parts) = draw else { return [] }
+    let holds = parts.contains { if case .icon(let key, _, _) = $0 { return ["trending-up", "trending-down", "move-right"].contains(key) } else { return false } }
+    return (holds ? [(parts, box.accessibility)] : []) + parts.flatMap(arrowRows)
+  }
+
+  /// On the Home Screen the arrow has a row of its own, one level deeper on the medium size. A screen reader keeps the unit.
+  func testAHomeTrendWithoutItsUnitWritesTheChangeAfterTheArrow() throws {
+    for size in [WidgetSizeClass.small, .medium] {
+      for (delta, icon, change, ink) in [(1.2, "trending-up", "+1.2", DrawInk.role(.success)), (-1.2, "trending-down", "-1.2", .role(.danger)), (0, "move-right", "0.0", .muted)] {
+        let rows = arrowRows(draw(try design("home-trend-no-unit"), size, delta))
+        XCTAssertEqual(rows.count, 1, "\(size)")
+        let row = try XCTUnwrap(rows.first)
+        XCTAssertEqual(row.parts.count, 2, "\(size) \(change)")
+        guard case .icon(icon, _, _)? = row.parts.first else { return XCTFail("\(size) \(change)") }
+        XCTAssertEqual(row.parts.last, .text(change, size: .xs, weight: .regular, ink: ink, lines: 1, shrink: false), "\(size)")
+        XCTAssertEqual(row.said, "\(change)°C vs 3 h ago", "\(size)")
+      }
+      XCTAssertTrue(arrowRows(draw(try design("home-trend-no-unit"), size, nil)).isEmpty, "no trend, no row")
+    }
+  }
+
+  /// A design that writes the change itself, with its unit, is drawn as it is.
+  func testAHomeTrendWithItsUnitIsDrawnAsItIsWritten() throws {
+    for size in [WidgetSizeClass.small, .medium] {
+      let row = try XCTUnwrap(arrowRows(draw(try design("home-trend"), size, 1.2)).first)
+      XCTAssertEqual(row.parts.count, 2)
+      guard case .text("+1.2°C vs 3 h ago", _, _, _, _, _)? = row.parts.last else { return XCTFail("\(size)") }
+      XCTAssertNil(row.said)
+    }
+  }
+
   /// The three charts are a small line under a round face's number; without a history the unit is there as before.
   func testAChartIsASmallLineUnderARoundNumber() throws {
     func foot(_ name: String, series: [Double]?) throws -> DrawFaceFoot? {

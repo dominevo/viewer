@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { STATION, stationGauge, todayGauge } from '../fixtures/designer-fixtures.js'
+import { STATION, everyFormat, stationGauge, todayGauge } from '../fixtures/designer-fixtures.js'
 import { buildPreviewContent, previewShows, type PreviewContent } from '../preview-content.js'
 import { TODAY_UNKNOWN, todayAnswerOf, todayReadings, usesToday, withToday } from '../today-ends.js'
 import { bindingKey, readingsOf } from '../widget-readings.js'
@@ -78,7 +78,7 @@ describe("today's extremes under a plain value", () => {
   })
 
   it.each(['watch', 'home'] as const)('are read back on %s as a value, not as the three rows', (place) => {
-    const draft: WidgetDraft = { ...value, place, showToday: true }
+    const draft: WidgetDraft = { ...everyFormat(value, place), showToday: true }
     const design = designFromDraft(draft)
     expect(design.sources[0]?.range).toEqual({ min: { kind: 'today', of: 'min' }, max: { kind: 'today', of: 'max' } })
     expect(draftFromRaw(design)).toEqual(draft)

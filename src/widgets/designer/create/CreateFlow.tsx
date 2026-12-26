@@ -11,16 +11,17 @@ import { useLeaveGuard } from '../../../hooks/use-leave-guard.js'
 import { ChevronLeft } from '../../../lib/icons.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { ICON, SCREEN_GUTTER, SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
-import { nextStep, previousStep, type CreateStep } from '../create-flow.js'
+import { nextStep, previousStep, type CreateStep, type WidgetFamily, type WidgetPlace } from '../create-flow.js'
 import { NOTHING_FILLED, withPickedDefaults } from '../picked-defaults.js'
 import { buildPreviewContent, defaultIconKeyFor } from '../preview-content.js'
+import { beforeSlot, leftOutOf, withRoom, type Slotted } from '../slot-memory.js'
 import {
   hasErrors,
   pickedOf,
   sameDraft,
   validateDraft,
   valuePageErrors,
-  withPlace,
+  withSlot,
   withTapFitting,
   withType,
   withVariant,
@@ -41,14 +42,18 @@ import { WhatStep } from './WhatStep.js'
 import { WhereStep } from './WhereStep.js'
 
 export interface CreateFlowProps {
-  /** What the flow starts from: the stored design, or a fresh draft. */
+  /** What the flow starts from: the stored design, a fresh draft, or a copy that asks for its slot. */
   readonly initial: WidgetDraft
   /** `true` when this design is already in the list: it opens on the last step and Delete exists. */
   readonly existing: boolean
+  /** `true` when this is a copy not saved yet: everything but its slot is filled in. */
+  readonly copy?: boolean
   /** What the Save did; the flow says so when it was not `saved`. */
   readonly onSave: (draft: WidgetDraft) => SaveResult
   readonly onDelete: () => void
   readonly onClose: () => void
+  /** Starts a copy of the stored design; absent when the list has no room for one, and the page says so. */
+  readonly onDuplicate?: () => void
 }
 
 const NO_ERRORS: DraftErrors = {}
@@ -63,11 +68,11 @@ function shownErrors(shown: ShownErrors, draft: WidgetDraft): DraftErrors {
 }
 
 /**
- * The create flow (planning#1412): where, what, value, then the final page with the preview and every setting. Tapping
- * an option advances, except a gauge's value: its ends are on the same page, which is left with Continue. Back keeps the
- * choices. The edits live in one local draft; the final page's Save writes the design once and Discard puts the draft back to what is stored.
+ * The create flow (planning#1412): the slot, what, value, then the final page with the preview and every setting. Tapping
+ * an option advances; the Value page is left with Continue, because the unit and a gauge's ends are on it. Back keeps the
+ * choices. A stored widget keeps the formats it has: a face may be showing it in one of them, so its slot is not asked again. The edits live in one local draft; the final page's Save writes the design once and Discard puts the draft back to what is stored.
  */
-export function CreateFlow({ initial, existing, onSave, onDelete, onClose }: CreateFlowProps): React.JSX.Element {
+export function CreateFlow({ initial, existing, copy = false, onSave, onDelete, onClose, onDuplicate }: CreateFlowProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const confirm = useConfirm()
@@ -77,7 +82,10 @@ export function CreateFlow({ initial, existing, onSave, onDelete, onClose }: Cre
   const [shown, setShown] = useState<ShownErrors>('none')
   const [saveProblem, setSaveProblem] = useState<Exclude<SaveResult, 'saved'> | null>(null)
 
-  const dirty = !sameDraft(draft, saved)
+  const [slotted, setSlotted] = useState<Slotted | null>(null)
+  const leftOut = leftOutOf(draft, slotted)
+
+  const dirty = copy || !sameDraft(draft, saved)
   useRegisterUnsavedChanges(dirty)
   const errors = shownErrors(shown, draft)
 
@@ -106,12 +114,13 @@ export function CreateFlow({ initial, existing, onSave, onDelete, onClose }: Cre
 
   const update = (patch: Partial<WidgetDraft>): void => {
     if (patch.bindings !== undefined) setPickPending(patch.bindings.length > 0)
+    // A style with more room may bring values back: the unit has to fit them too.
+    else if (patch.variant !== undefined && leftOut > 0) setPickPending(true)
     setDraft((d) => {
       let next: WidgetDraft = { ...d, ...patch }
       if (patch.unit !== undefined) next = withUnit({ ...next, unit: d.unit }, patch.unit, mainOption)
       if (patch.type !== undefined) next = withTapFitting(withType(next, patch.type))
-      if (patch.place !== undefined) next = withPlace(next, patch.place)
-      if (patch.variant !== undefined) next = withVariant({ ...next, variant: d.variant }, patch.variant)
+      if (patch.variant !== undefined) next = withRoom(withVariant({ ...next, variant: d.variant }, patch.variant), slotted)
       return next
     })
   }
@@ -140,14 +149,14 @@ export function CreateFlow({ initial, existing, onSave, onDelete, onClose }: Cre
     else setStep(nextStep('value'))
   }
 
-  useLeaveGuard(dirty, () =>
+  const confirmDiscard = (): Promise<boolean> =>
     confirm({
       title: t('v2.widgets.discardTitle'),
       message: t('v2.widgets.discardMessage'),
       confirmLabel: t('v2.widgets.discardConfirm'),
       destructive: true,
-    }),
-  )
+    })
+  useLeaveGuard(dirty, confirmDiscard)
 
   const remove = async (): Promise<void> => {
     const yes = await confirm({
@@ -159,9 +168,23 @@ export function CreateFlow({ initial, existing, onSave, onDelete, onClose }: Cre
     if (yes) onDelete()
   }
 
+  /** A copy whose values still fit its new slot has nothing left to ask. Picking again brings back what the last slot left out. */
+  const pickSlot = (place: WidgetPlace, family: WidgetFamily): void => {
+    const from = beforeSlot(draft, slotted, mainOption)
+    const next = withSlot(from, place, family)
+    setSlotted({ from, to: next })
+    setDraft(next)
+    setStep(copy && next.bindings.length > 0 ? 'final' : nextStep('where'))
+  }
+
+  const closeStored = async (): Promise<void> => {
+    if (!dirty || (await confirmDiscard())) onClose()
+  }
+
   const back = (): void => {
     const previous = previousStep(step)
-    if (previous === null) onClose()
+    if (existing && previous === 'where') void closeStored()
+    else if (previous === null) onClose()
     else setStep(previous)
   }
 
@@ -188,7 +211,6 @@ export function CreateFlow({ initial, existing, onSave, onDelete, onClose }: Cre
           today={today}
           units={unitChoices(options)}
           shownUnit={shownUnit}
-          hasUnit={options.some((option) => hubUnitOf(option) !== null)}
           onEditValue={() => setStep('value')}
           defaultIconKey={defaultIconKey}
           opensDevice={tapOpensDevice(draft, byId)}
@@ -197,11 +219,18 @@ export function CreateFlow({ initial, existing, onSave, onDelete, onClose }: Cre
           saveMessage={saveProblem !== null ? t(`v2.widgets.save.${saveProblem}`) : dirty ? t('v2.widgets.unsaved') : undefined}
           onSave={save}
           onDiscard={() => {
+            if (copy) {
+              onClose()
+              return
+            }
             setDraft(saved)
+            setSlotted(null)
             setShown('none')
             setSaveProblem(null)
           }}
           onDelete={() => void remove()}
+          leftOut={leftOut}
+          onDuplicate={onDuplicate ?? null}
         />
       </View>
     )
@@ -214,14 +243,13 @@ export function CreateFlow({ initial, existing, onSave, onDelete, onClose }: Cre
         {step === 'where' ? (
           <WhereStep
             place={draft.place}
-            onPick={(place) => {
-              update({ place })
-              setStep(nextStep('where'))
-            }}
+            families={draft.families}
+            onPick={pickSlot}
           />
         ) : step === 'what' ? (
           <WhatStep
             place={draft.place}
+            families={draft.families}
             type={draft.type}
             onPick={(type) => {
               update({ type })
@@ -235,8 +263,10 @@ export function CreateFlow({ initial, existing, onSave, onDelete, onClose }: Cre
             errors={errors}
             mainOption={mainOption}
             shownUnit={shownUnit}
+            hasUnit={options.some((option) => hubUnitOf(option) !== null)}
             describe={describe}
             today={today}
+            leftOut={leftOut}
             onPicked={() => setStep(nextStep('value'))}
             onContinue={leaveValue}
           />

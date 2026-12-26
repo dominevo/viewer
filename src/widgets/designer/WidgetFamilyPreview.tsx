@@ -9,7 +9,7 @@ import { RADIUS, SPACING, THEME, TYPOGRAPHY } from '../../theme/tokens.js'
 import { isRoundFamily, type WidgetFamily, type WidgetPlace } from './create-flow.js'
 import { CORNER_RADIUS, CORNER_SIDE, CornerPreview } from './preview-corner.js'
 import { previewShows, previewText, type PreviewContent } from './preview-content.js'
-import { FaceRows, FaceValue, RingFace, RingRow, TrendMark, isFaceRows, isFaceValue, isRingRow, isTrendMark, ringLook, wideTree } from './preview-faces.js'
+import { FaceRows, FaceValue, RingFace, RingRow, TrendMark, isFaceRows, isFaceValue, isRingRow, isTrendMark, homeTree, ringLook, wideTree } from './preview-faces.js'
 import { BAR_HEIGHT, HOME_MARGIN, ICON_SIZE, TEXT_SIZE } from './preview-metrics.js'
 import { childrenOf, inkOf, isNode, paintOf, sizeOf, spaceOf, str, type NodeProps, type PreviewLook } from './preview-paint.js'
 import { PreviewRing, PreviewSpark, PreviewStrip } from './preview-shapes.js'
@@ -151,7 +151,7 @@ function PreviewNode(props: NodeProps): React.JSX.Element | null {
   if (round && isFaceRows(node)) return <FaceRows {...props} />
   if (round && isFaceValue(node)) return <FaceValue {...props} />
   if (props.wide === true && isRingRow(node, content)) return <RingRow {...props} />
-  if (isTrendMark(node)) return <TrendMark {...props} />
+  if (props.marksTrend === true && isTrendMark(node)) return <TrendMark {...props} />
   const nested = children.map((child, index) => <PreviewNode key={index} {...inner} node={child} />)
   switch (node.kind) {
     case 'column': {
@@ -184,6 +184,11 @@ function PreviewNode(props: NodeProps): React.JSX.Element | null {
   }
 }
 
+/** What a screen reader says of a preview: its name and its values, always with their unit, drawn or not. */
+function spokenOf(content: PreviewContent): readonly string[] {
+  return [content.title, ...(content.type === 'camera' ? [] : [...content.values.keys()].map((key) => [previewText(content, `${key}.label`), previewText(content, `${key}.text`)].filter((word) => word !== '').join(' ')))]
+}
+
 /**
  * WidgetFamilyPreview — one format of a design as the device draws it: the design's own tree, read the way
  * `WidgetDesignView.swift` reads it, at the size the device gives the format. The Watch and the lock screen are always
@@ -199,16 +204,19 @@ export function WidgetFamilyPreview({ place, family, content, look = 'colour', t
   const size = previewSize(place, family)
   const margin = place === 'home' ? HOME_MARGIN * 2 : 0
   const room = size === undefined ? { width: 0, height: 0 } : { width: size.width - margin, height: size.height - margin }
-  const tree = content.trees[family]
+  const stored = content.trees[family]
+  const tree = stored === undefined ? undefined : family === 'accessoryRectangular' ? wideTree(stored, content, room.width) : place === 'home' ? homeTree(stored) : stored
   const corner = family === 'accessoryCorner'
   const surface = corner ? { borderTopLeftRadius: CORNER_RADIUS, backgroundColor: colors.neutralFill } : place === 'home' ? [styles.home, { backgroundColor: colors.surface, borderColor: colors.border }] : round ? { borderRadius: RADIUS.pill, backgroundColor: colors.neutralFill } : null
   return (
     <View
       testID={testID}
-      accessibilityLabel={t(`v2.widgets.family.${family}`)}
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={[t(`v2.widgets.family.${family}`), ...spokenOf(content)].join(', ')}
       style={[styles.base, size, (round || family === 'accessoryInline') && styles.middle, surface]}
     >
-      {tree === undefined ? null : corner ? <CornerPreview content={content} paint={paint} /> : <PreviewNode node={family === 'accessoryRectangular' ? wideTree(tree, content, room.width) : tree} content={content} paint={paint} round={round} wide={family === 'accessoryRectangular'} room={room} />}
+      {tree === undefined ? null : corner ? <CornerPreview content={content} paint={paint} /> : <PreviewNode node={tree} content={content} paint={paint} round={round} wide={family === 'accessoryRectangular'} marksTrend={family === 'accessoryRectangular'} room={room} />}
     </View>
   )
 }

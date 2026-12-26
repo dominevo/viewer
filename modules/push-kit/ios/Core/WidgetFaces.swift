@@ -10,7 +10,30 @@ extension WidgetInterpreter {
   func faced(_ drawn: WidgetDraw, from tree: WidgetNode, size: WidgetSizeClass) -> WidgetDraw {
     if size.isRound { return round(drawn, from: tree) }
     if size == .accessoryRectangular { return wide(drawn, from: tree) }
+    if size == .small || size == .medium { return homeTrend(drawn, from: tree) }
     return drawn
+  }
+
+  // MARK: Trend
+
+  /// The trend of a tree that draws its arrow and not its change; nil when the hub answered none.
+  private func bareTrend(_ tree: WidgetNode) -> (trend: WidgetValueTrend, source: WidgetSource, value: WidgetValue)? {
+    guard let bind = tree.parts.compactMap(\.iconBind).first(where: { $0.hasSuffix(".trendIcon") }),
+      !tree.parts.contains(where: { $0.textBind?.hasSuffix(".trend") == true })
+    else { return nil }
+    let key = String(bind.prefix { $0 != "." })
+    guard let source = design.source(key), let value = data.values[key], let trend = value.trend else { return nil }
+    return (trend, source, value)
+  }
+
+  /// On the Home Screen the arrow stands in a row of its own: the change follows it without its unit, as the design asks, and a
+  /// screen reader says it with the unit and the time it looks back over.
+  private func homeTrend(_ drawn: WidgetDraw, from tree: WidgetNode) -> WidgetDraw {
+    guard let (trend, source, value) = bareTrend(tree) else { return drawn }
+    let change = WidgetFormatter.change(trend.delta, like: value, format: source.format, bare: true, locale: locale)
+    let ink = self.ink(.foreground, bind: "\(source.key).trendInk", item: nil)
+    let text = WidgetDraw.text(change, size: .xs, weight: .regular, ink: ink, lines: 1, shrink: false)
+    return drawn.following(arrow: Self.trendIcon(trend), with: text, spoken: trendText(trend, source, value))
   }
 
   // MARK: Round
@@ -145,11 +168,7 @@ extension WidgetInterpreter {
 
   /// A value beside its trend's arrow takes the change after it, both in the design's colour.
   private func trendRow(_ drawn: WidgetDraw, from tree: WidgetNode) -> WidgetDraw? {
-    guard case .stack(let axis, let space, let align, let box, let rows) = drawn, let bind = tree.parts.compactMap(\.iconBind).first(where: { $0.hasSuffix(".trendIcon") }),
-      !tree.parts.contains(where: { $0.textBind?.hasSuffix(".trend") == true })
-    else { return nil }
-    let key = String(bind.prefix { $0 != "." })
-    guard let source = design.source(key), let value = data.values[key], let trend = value.trend else { return nil }
+    guard case .stack(let axis, let space, let align, let box, let rows) = drawn, let (trend, source, value) = bareTrend(tree) else { return nil }
     let change = WidgetFormatter.change(trend.delta, like: value, format: source.format, bare: true, locale: locale)
     let accent = DrawInk.role(accentRole)
     return .stack(
@@ -182,6 +201,18 @@ extension WidgetInterpreter {
 }
 
 extension WidgetDraw {
+  /// The drawing with `text` after `arrow` where that is alone in its row, at any depth; the two are one element, said as `words`.
+  fileprivate func following(arrow: String, with text: WidgetDraw, spoken words: String) -> WidgetDraw {
+    guard case .stack(let axis, let space, let align, let box, let children) = self else { return self }
+    if axis == .row, children.count == 1, case .icon(arrow, _, _) = children[0] {
+      var said = box
+      said.accessibility = words
+      return .stack(axis: axis, space: space, align: align, box: said, children: [children[0], text])
+    }
+    return .stack(
+      axis: axis, space: space, align: align, box: box, children: children.map { $0.following(arrow: arrow, with: text, spoken: words) })
+  }
+
   /// The text a cell is, alone or in a column of its own.
   fileprivate var onlyText: WidgetDraw? {
     switch self {
