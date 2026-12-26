@@ -6,13 +6,14 @@
  * again. A part the hub lists in `gated` keeps its value and loses its controls. Unknown stays unknown all the way
  * (`null`), never off and never zero.
  */
-import type { HeroAction, HeroControl, HeroMeasurement, HeroModel, HeroRow, HeroText } from '@dominevo/types'
+import type { HeroAction, HeroControl, HeroMeasurement, HeroModel, HeroOscillationAxis, HeroRow, HeroText } from '@dominevo/types'
 import { isNotReported } from '@dominevo/types/client'
 import { deviceTone, rowLit, type DeviceTone } from '../hero/device-tone.js'
 import { heroText, type HeroLocale } from '../hero/hero-view.js'
 import { commandRule } from './command-safety.js'
-import { ROW_LABEL_KEYS } from './native-page.js'
-import { statedPowerCycle, statedPowerSince } from './page-parts.js'
+import { partKind, ROW_LABEL_KEYS } from './native-page.js'
+import { WHITE_ID } from './page-compose.js'
+import { statedLight, statedLock, statedPowerCycle, statedSince, statedSiren, type Rgb, type SirenAmount } from './page-parts.js'
 import { statedFaults, statedOfflineSince } from './stated-fields.js'
 
 export type HeroPill = NonNullable<HeroRow['pills']>[number]
@@ -49,6 +50,26 @@ export interface ValueRow {
   readonly at: number | null
 }
 
+export interface ColorSwatch {
+  readonly rgb: Rgb
+  readonly selected: boolean
+  readonly action: HeroAction
+}
+
+export interface SirenView {
+  /** The ids of `actions`, in the order they are drawn. */
+  readonly offered: readonly string[]
+  readonly actions: readonly HeroAction[]
+  readonly sounding: boolean
+  readonly endsAt: number | null
+  readonly estimated: boolean
+  readonly amounts: readonly SirenAmount[]
+}
+
+/** One failure is shown for the whole group, and the group is held as one. */
+export const SWATCH_ID = 'color.swatch'
+export const AXIS_ID = 'fan.axis'
+
 export interface PageView {
   readonly headline: string
   readonly headlineSince: { readonly at: number; readonly kind: 'updated' | 'changed' } | null
@@ -64,6 +85,13 @@ export interface PageView {
   readonly timer: boolean
   readonly actions: readonly { readonly key: string; readonly actions: readonly HeroAction[] }[]
   readonly adjustments: readonly AdjustBlock[]
+  /** The controls that are drawn and take no press now: a colour of a lamp that is off, the bolt of an open door. */
+  readonly held: ReadonlySet<string>
+  /** Why the main command waits. */
+  readonly note: string | null
+  readonly swatches: readonly ColorSwatch[]
+  readonly axes: readonly HeroOscillationAxis[]
+  readonly siren: SirenView | null
   readonly values: readonly ValueRow[]
 }
 
@@ -232,7 +260,7 @@ function headlineSinceOf(model: HeroModel, lead: HeroMeasurement | null): PageVi
     return at === null ? null : { at, kind: 'changed' }
   }
   if (lead === null) {
-    const at = statedPowerSince(model)
+    const at = statedSince(model)
     return at === null ? null : { at, kind: 'changed' }
   }
   return lead.since === null ? null : { at: lead.since, kind: lead.sinceKind }
@@ -244,12 +272,63 @@ function powerCycleRow(model: HeroModel): PageView['actions'] {
   return action === null || model.gated.includes('page.powerCycle') ? [] : [{ key: 'power-cycle', actions: [action] }]
 }
 
-export function pageView(model: HeroModel, locale: HeroLocale): PageView {
+function swatchesOf(model: HeroModel): readonly ColorSwatch[] {
+  const light = partKind(model) === 'light' && !model.gated.includes('page.light') ? statedLight(model) : undefined
+  if (light === undefined) return []
+  const { current, colors } = light
+  return colors.map(({ rgb, call }) => {
+    const name = `RGB ${rgb.r} ${rgb.g} ${rgb.b}` // i18n-ok: the notation of a colour, not prose
+    return {
+      rgb,
+      selected: current !== null && current.r === rgb.r && current.g === rgb.g && current.b === rgb.b,
+      action: { id: `${SWATCH_ID}.${rgb.r}-${rgb.g}-${rgb.b}`, label: { en: name, it: name }, icon: 'palette', call, emphasis: 'normal', confirm: null },
+    }
+  })
+}
+
+function sirenOf(model: HeroModel): SirenView | null {
+  const siren = partKind(model) === 'siren' ? statedSiren(model) : undefined
+  if (siren === undefined || model.gated.includes('page.siren')) return null
+  // Unknown is not silent: it can be stopped as well.
+  const actions = [siren.sounding === true ? null : siren.sound, siren.sounding === false ? null : siren.stop].filter((a): a is HeroAction => a !== null)
+  return { offered: actions.map((a) => a.id), actions, sounding: siren.sounding === true, endsAt: siren.endsAt, estimated: siren.estimated, amounts: siren.sound === null ? [] : siren.amounts }
+}
+
+function axesOf(model: HeroModel): readonly HeroOscillationAxis[] {
+  return partKind(model) !== 'fan' || model.gated.includes('page.fan') || model.gated.includes('fan') ? [] : (model.oscillation ?? [])
+}
+
+/** What its device cannot take now. Only a power known to be off holds anything. */
+function heldOf(model: HeroModel, adjustments: readonly AdjustBlock[], swatches: number, axes: number): ReadonlySet<string> {
+  const kind = partKind(model)
+  if (kind === 'lock') return new Set(statedLock(model)?.doorOpen === true ? ['lock.lock'] : [])
+  if (model.ownPower?.on !== false || (kind !== 'light' && kind !== 'fan')) return new Set()
+  const drawn = adjustments.flatMap((block) => block.controls.map((c) => c.id))
+  if (kind === 'light') return new Set([...drawn.filter((id) => id === WHITE_ID), ...(swatches === 0 ? [] : [SWATCH_ID])])
+  return new Set([...drawn, ...(axes === 0 ? [] : [AXIS_ID])])
+}
+
+/** The linked contact of a lock: whose it is, and whether it is open. */
+function doorValue(model: HeroModel, word: PageWords): readonly ValueRow[] {
+  const door = partKind(model) === 'lock' ? (statedLock(model)?.door ?? null) : null
+  return door === null ? [] : [{ key: 'door', label: { text: door.name }, value: door.open === null ? null : word(door.open ? 'devices.open' : 'devices.closed'), at: null }]
+}
+
+type PageWords = (key: string) => string
+const KEYS: PageWords = (key) => key
+
+export function pageView(model: HeroModel, locale: HeroLocale, word: PageWords = KEYS): PageView {
   const rows = offeredRows(model)
   const lead = headlineMeasurement(model)
-  const headline = (lead === null ? null : measured(lead, locale)) ?? (lead === null || model.state === 'offline' ? heroText(model.title, locale) : '—')
+  const kind = partKind(model)
+  const stated = kind === 'siren' && model.state !== 'offline' ? statedSiren(model) : undefined
+  const headline = stated !== undefined ? heroText(stated.title, locale) : (lead === null ? null : measured(lead, locale)) ?? (lead === null || model.state === 'offline' ? heroText(model.title, locale) : '—')
   const subline = sublineOf(model, headline, lead, locale)
-  const power = powerOf(model, rows)
+  // A siren sounds by its own button, which asks; its switch would not.
+  const power = kind === 'siren' ? null : powerOf(model, rows)
+  const adjustments = adjustmentsOf(rows, power, locale)
+  const swatches = swatchesOf(model)
+  const axes = axesOf(model)
   const lit = rowLit(model.state)
   return {
     headline,
@@ -268,8 +347,13 @@ export function pageView(model: HeroModel, locale: HeroLocale): PageView {
       const actions = row.controls.flatMap((c) => (c.kind === 'action' ? [c.action] : []))
       return actions.length === 0 ? [] : [{ key: `${row.id}-${index}`, actions }]
     })],
-    adjustments: adjustmentsOf(rows, power, locale),
-    values: valuesOf(model, rows, lead, [headline, subline], locale),
+    adjustments,
+    held: heldOf(model, adjustments, swatches.length, axes.length),
+    note: kind === 'lock' && statedLock(model)?.doorOpen === true && !model.gated.includes('page.lock') ? 'v2.devicePage.lock.closeDoorFirst' : null,
+    swatches,
+    axes,
+    siren: sirenOf(model),
+    values: [...doorValue(model, word), ...valuesOf(model, rows, lead, [headline, subline], locale)],
   }
 }
 

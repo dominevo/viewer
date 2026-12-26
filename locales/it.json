@@ -6168,7 +6168,12 @@
         "fan": "Ventola",
         "setpoint": "Temperatura desiderata",
         "circuit": "Circuito",
-        "power": "Potenza"
+        "power": "Potenza",
+        "brightness": "Luminosità",
+        "color": "Colore",
+        "control": "Valore",
+        "lock": "Serratura",
+        "siren": "Sirena"
       },
       "measure": {
         "temperature": "Temperatura",
@@ -6301,6 +6306,28 @@
           "body": "L'hub fa leggere i valori registrati solo a un amministratore. Le operazioni le puoi vedere."
         },
         "energy": "Energia"
+      },
+      "light": {
+        "white": "Bianco",
+        "colour": "Colore"
+      },
+      "lock": {
+        "closeDoorFirst": "Prima chiudi la porta"
+      },
+      "fan": {
+        "forward": "Estate",
+        "reverse": "Inverno",
+        "oscillation": "Oscillazione",
+        "sweep": "Ampiezza",
+        "from": "Da",
+        "to": "A",
+        "fixed": "Angolo fisso"
+      },
+      "siren": {
+        "duration": "Durata",
+        "plays": "Ripetizioni",
+        "default": "Predefinita",
+        "seconds": "{{count}} s"
       }
     }
   },

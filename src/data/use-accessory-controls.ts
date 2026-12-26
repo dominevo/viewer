@@ -37,6 +37,7 @@ import {
   TEMPERATURE,
 } from './quantity-fields.js'
 import { NcLocalizedError, ncNotConnectedError } from './nc-errors.js'
+import { refusalOf } from './command-refusal.js'
 import { useNcErrorText } from '../components/notifications/use-nc-error-text.js'
 
 // ── status shapes (UI subset of the server *StatusSchema) ────────────────────
@@ -346,8 +347,9 @@ export function useCapMutator(deviceId: number): CapMutator {
       }
       setPending(true)
       try {
-        await fn({ deviceId, ...args })
-        return true
+        const refused = refusalOf(await fn({ deviceId, ...args }))
+        if (refused !== null) setError(refused)
+        return refused === null
       } catch (err: unknown) {
         setError(errorText(err instanceof Error ? err : new Error(String(err))))
         return false

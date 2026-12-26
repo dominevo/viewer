@@ -16,7 +16,7 @@ describe('nativePageCovers', () => {
     }
   })
 
-  it('leaves every other kind, a plain plug included, to the web card', () => {
+  it('leaves every other kind, and a kind whose page part an older hub does not send, to the web card', () => {
     for (const type of ['light', 'climate', 'lock', 'media-player', 'fan', 'alarm-panel', 'washer', 'camera', 'switch']) {
       expect(nativePageCovers(modelOf(1, type, 'x', ['plug', 'primary'], 'on', tx('On'))), type).toBe(false)
     }
@@ -47,12 +47,12 @@ describe('detailKind', () => {
   it('is pending until the hub has answered, for a kind that may be drawn here', () => {
     expect(ask({})).toBe('pending')
     expect(ask({ knownType: 'cover' })).toBe('pending')
-    // A switch is a plug or a heater: only the model says.
-    expect(ask({ knownType: 'switch' })).toBe('pending')
+    // Whether the hub sends the page part of these: only the model says.
+    for (const type of ['switch', 'light', 'lock', 'control', 'fan', 'siren']) expect(ask({ knownType: type }), type).toBe('pending')
   })
 
   it('opens the web card at once for a kind never drawn here', () => {
-    expect(ask({ knownType: 'light' })).toBe('web')
+    expect(ask({ knownType: 'climate' })).toBe('web')
   })
 
   it('follows the model once it is there, even over a failed re-read', () => {

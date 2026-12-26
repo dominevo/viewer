@@ -13,7 +13,6 @@ import { RowsMenu } from '../components/ui/RowsMenu.js'
 import { SegmentedControl } from '../components/ui/SegmentedControl.js'
 import { SELECT_MENU_MIN_WIDTH } from '../components/ui/SelectRow.js'
 import { Slider } from '../components/ui/Slider.js'
-import { snapValue } from '../components/ui/slider-model.js'
 import { useMenuAnchor } from '../components/ui/use-menu-anchor.js'
 import { tilePaint } from '../device-levels/row-paint.js'
 import { HeroValueEditor } from '../hero/HeroValueEditor.js'
@@ -23,7 +22,7 @@ import type { HeroCaller } from '../hero/use-hero.js'
 import { ChevronDown, Minus, Plus } from '../lib/icons.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { CONTROL, ICON, RADIUS, SPACING, TABULAR, TYPOGRAPHY } from '../theme/tokens.js'
-import { fitsSegments, isStepped, levelText, optionLabel, pickerOptions } from './adjust-model.js'
+import { fitsSegments, isStepped, levelText, stepBy, stepFrom, optionLabel, pickerOptions } from './adjust-model.js'
 import { CommandFailure } from './CommandFailure.js'
 import type { AdjustBlock, AdjustControl, HeroPill, PageLabel } from './page-model.js'
 import type { PageCommands } from './use-page-commands.js'
@@ -35,9 +34,11 @@ export interface AdjustmentsProps {
   readonly tone: DeviceTone
   readonly lit: boolean
   readonly offline: boolean
+  /** The controls that are drawn and take no press now. */
+  readonly held: ReadonlySet<string>
 }
 
-interface ControlProps<C> {
+export interface ControlProps<C> {
   readonly control: C
   readonly locale: HeroLocale
   readonly commands: PageCommands
@@ -46,15 +47,21 @@ interface ControlProps<C> {
   readonly paint: { readonly fill: string; readonly ink: string }
 }
 
+/** The one value of a device that is a setting. */
+const SETTING_ID = 'control.value'
+
 type Kind<K extends HeroControl['kind']> = Extract<HeroControl, { readonly kind: K }>
 
-export function Adjustments({ blocks, locale, commands, tone, lit, offline }: AdjustmentsProps): React.JSX.Element {
+export function Adjustments({ blocks, locale, commands, tone, lit, offline, held }: AdjustmentsProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const words = (label: PageLabel): string => ('text' in label ? label.text : t(label.key))
   const litPaint = tilePaint({ tone: tone === 'muted' ? 'primary' : tone, lit: true, offline: false }, colors)
   const toned = { fill: litPaint.background, ink: litPaint.foreground }
   const neutral = { fill: colors.background, ink: colors.foreground }
+  // A level of a device that is off, or may be, is still set: it only does not look lit.
+  const { ownPower } = commands.shown
+  const level = ownPower !== null && ownPower.on !== true ? { ...toned, fill: colors.foregroundMuted } : toned
   const firstPicker = blocks.flatMap((b) => b.controls).find((c) => c.kind === 'picker')?.id
   return (
     <View style={styles.list}>
@@ -78,8 +85,8 @@ export function Adjustments({ blocks, locale, commands, tone, lit, offline }: Ad
                 control={control}
                 locale={locale}
                 commands={commands}
-                disabled={offline || commands.runningId !== null}
-                paint={control.kind === 'slider' || (control.id === firstPicker && lit) ? toned : neutral}
+                disabled={offline || held.has(control.id) || commands.runningId !== null}
+                paint={control.kind === 'slider' ? level : control.id === firstPicker && lit ? toned : neutral}
               />
               <CommandFailure id={control.id} commands={commands} />
             </View>
@@ -93,7 +100,8 @@ export function Adjustments({ blocks, locale, commands, tone, lit, offline }: Ad
 function AdjustControlView({ control, ...rest }: ControlProps<AdjustControl>): React.JSX.Element {
   switch (control.kind) {
     case 'slider':
-      return isStepped(control) ? <Stepped control={control} {...rest} /> : <Level control={control} {...rest} />
+      if (isStepped(control)) return <Stepped control={control} {...rest} />
+      return control.id === SETTING_ID ? <SteppedLevel control={control} {...rest} /> : <Level control={control} {...rest} />
     case 'picker':
       return <Choice control={control} {...rest} />
     case 'toggle':
@@ -119,7 +127,7 @@ function Level({ control, locale, commands, disabled, paint }: ControlProps<Kind
   const { i18n } = useTranslation()
   const [preview, setPreview] = useState<number | null>(null)
   const shown = preview ?? control.value
-  const text = levelText(shown, control.unit, i18n.language)
+  const text = levelText(shown, control.unit, i18n.language, control.step)
   const label = heroText(control.label, locale)
   return (
     <>
@@ -141,44 +149,94 @@ function Level({ control, locale, commands, disabled, paint }: ControlProps<Kind
   )
 }
 
-function Stepped({ control, locale, commands, disabled }: ControlProps<Kind<'slider'>>): React.JSX.Element {
-  const { t, i18n } = useTranslation()
+export interface StepLineProps {
+  readonly id: string
+  readonly label: string
+  readonly text: string
+  /** Where a press down or up goes; `null` = no further that way. */
+  readonly down: number | null
+  readonly up: number | null
+  readonly busy: boolean
+  readonly disabled: boolean
+  readonly onStep: (value: number) => void
+}
+
+/** A value between a minus and a plus. */
+export function StepLine({ id, label, text, down, up, busy, disabled, onStep }: StepLineProps): React.JSX.Element {
   const { colors } = useTheme()
-  const label = heroText(control.label, locale)
-  const { value } = control
-  const button = (direction: -1 | 1): React.JSX.Element => {
-    const next = value === null ? null : snapValue(value + direction * control.step, control)
-    const off = disabled || next === null || next === value
-    const Icon = direction === 1 ? Plus : Minus
-    return (
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t(direction === 1 ? 'v2.hero.stepUp' : 'v2.hero.stepDown', { name: label })}
-        accessibilityState={{ disabled: off }}
-        disabled={off}
-        onPress={() => next !== null && void commands.set(control, next)}
-        testID={`device-page-${control.id}-${direction === 1 ? 'up' : 'down'}`}
-        style={[styles.step, off ? styles.off : null]}
-      >
-        <Icon size={ICON.lg} color={colors.foreground} />
-      </Pressable>
-    )
-  }
   return (
     <View style={styles.head}>
       <Text style={[styles.label, { color: colors.foreground }]}>{label}</Text>
       <View style={[styles.stepper, { backgroundColor: colors.surfaceHover }]}>
-        {button(-1)}
+        <StepButton id={id} label={label} direction="down" next={down} disabled={disabled} onStep={onStep} />
         <View style={styles.stepValue}>
-          {commands.runningId === control.id ? (
-            <ActivityIndicator size="small" color={colors.foreground} />
-          ) : (
-            <Text style={[styles.value, TABULAR, { color: colors.foreground }]}>{levelText(value, control.unit, i18n.language)}</Text>
-          )}
+          {busy ? <ActivityIndicator size="small" color={colors.foreground} /> : <Text style={[styles.value, TABULAR, { color: colors.foreground }]}>{text}</Text>}
         </View>
-        {button(1)}
+        <StepButton id={id} label={label} direction="up" next={up} disabled={disabled} onStep={onStep} />
       </View>
     </View>
+  )
+}
+
+function StepButton({ id, label, direction, next, disabled, onStep }: Pick<StepLineProps, 'id' | 'label' | 'disabled' | 'onStep'> & { readonly direction: 'down' | 'up'; readonly next: number | null }): React.JSX.Element {
+  const { t } = useTranslation()
+  const { colors } = useTheme()
+  const off = disabled || next === null
+  const Icon = direction === 'up' ? Plus : Minus
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={t(direction === 'up' ? 'v2.hero.stepUp' : 'v2.hero.stepDown', { name: label })}
+      accessibilityState={{ disabled: off }}
+      disabled={off}
+      onPress={() => next !== null && onStep(next)}
+      testID={`device-page-${id}-${direction}`}
+      style={[styles.step, off ? styles.off : null]}
+    >
+      <Icon size={ICON.lg} color={colors.foreground} />
+    </Pressable>
+  )
+}
+
+function Stepped({ control, locale, commands, disabled }: ControlProps<Kind<'slider'>>): React.JSX.Element {
+  const { i18n } = useTranslation()
+  return (
+    <StepLine
+      id={control.id}
+      label={heroText(control.label, locale)}
+      text={levelText(control.value, control.unit, i18n.language, control.step)}
+      down={stepFrom(control, -1)}
+      up={stepFrom(control, 1)}
+      busy={commands.runningId === control.id}
+      disabled={disabled}
+      onStep={(value) => void commands.set(control, value)}
+    />
+  )
+}
+
+/** A number of a setting: exact steps, and the whole range under them. */
+function SteppedLevel(props: ControlProps<Kind<'slider'>>): React.JSX.Element {
+  const { control, locale, commands, disabled, paint } = props
+  const { i18n } = useTranslation()
+  const [preview, setPreview] = useState<number | null>(null)
+  const shown = preview ?? control.value
+  return (
+    <>
+      <Stepped {...props} control={{ ...control, value: shown }} />
+      <Slider
+        label={heroText(control.label, locale)}
+        valueText={levelText(shown, control.unit, i18n.language, control.step)}
+        value={shown}
+        min={control.min}
+        max={control.max}
+        step={control.step}
+        onPreview={setPreview}
+        onCommit={(value) => void commands.set(control, value)}
+        disabled={disabled}
+        fill={paint.fill}
+        testID={`device-page-${control.id}`}
+      />
+    </>
   )
 }
 
@@ -201,7 +259,7 @@ function Choice({ control, locale, commands, disabled, paint }: ControlProps<Kin
   )
 }
 
-function FieldLabel({ text, busy }: { readonly text: string; readonly busy: boolean }): React.JSX.Element {
+export function FieldLabel({ text, busy }: { readonly text: string; readonly busy: boolean }): React.JSX.Element {
   const { colors } = useTheme()
   return (
     <View style={styles.fieldLabel}>
@@ -211,7 +269,7 @@ function FieldLabel({ text, busy }: { readonly text: string; readonly busy: bool
   )
 }
 
-interface ChoiceListProps {
+export interface ChoiceListProps {
   readonly id: string
   readonly label: string
   readonly options: readonly { readonly value: string; readonly label: string }[]
@@ -222,7 +280,7 @@ interface ChoiceListProps {
   readonly onChoose: (value: string) => void
 }
 
-function ChoiceList({ id, label, options, current, currentLabel, busy, disabled, onChoose }: ChoiceListProps): React.JSX.Element {
+export function ChoiceList({ id, label, options, current, currentLabel, busy, disabled, onChoose }: ChoiceListProps): React.JSX.Element {
   const { colors } = useTheme()
   const { ref, anchor, visible, show, onClose } = useMenuAnchor()
   return (
@@ -264,7 +322,7 @@ function ChoiceList({ id, label, options, current, currentLabel, busy, disabled,
 const ON = 'on'
 const OFF = 'off'
 
-function OnOff({ control, locale, commands, disabled, paint }: ControlProps<Kind<'toggle'>>): React.JSX.Element {
+export function OnOff({ control, locale, commands, disabled, paint }: ControlProps<Kind<'toggle'>>): React.JSX.Element {
   const { t } = useTranslation()
   const label = heroText(control.label, locale)
   return (
@@ -292,6 +350,10 @@ function OnOff({ control, locale, commands, disabled, paint }: ControlProps<Kind
 function Typed({ control, locale, commands, disabled }: ControlProps<Kind<'number'> | Kind<'text'>>): React.JSX.Element {
   const { colors } = useTheme()
   const label = heroText(control.label, locale)
+  const step = control.kind === 'number' ? (control.step ?? 1) : null
+  const value = typeof control.value === 'number' ? control.value : null
+  const stepper = (direction: 'down' | 'up'): React.JSX.Element | null =>
+    step === null ? null : <StepButton id={control.id} label={label} direction={direction} next={value === null ? null : stepBy(value, step, direction === 'up' ? 1 : -1)} disabled={disabled} onStep={(next) => void commands.set(control, next)} />
   const caller: Pick<HeroCaller, 'pending' | 'runValue'> = {
     pending: commands.runningId === control.id,
     runValue: (_call, value) => commands.set(control, value),
@@ -299,6 +361,7 @@ function Typed({ control, locale, commands, disabled }: ControlProps<Kind<'numbe
   return (
     <View style={styles.head}>
       <Text style={[styles.label, { color: colors.foreground }]}>{label}</Text>
+      {stepper('down')}
       <HeroValueEditor
         spec={{
           id: control.id,
@@ -312,6 +375,7 @@ function Typed({ control, locale, commands, disabled }: ControlProps<Kind<'numbe
         caller={caller}
         disabled={disabled}
       />
+      {stepper('up')}
     </View>
   )
 }

@@ -58,7 +58,7 @@ describe('which detail a device gets', () => {
   })
 
   it('keeps the web card for every other kind', async () => {
-    open(modelOf(9120, 'light', 'Sample lamp', ['lightbulb', 'primary'], 'on', tx('On')))
+    open(modelOf(9120, 'climate', 'Sample thermostat', ['thermometer', 'primary'], 'on', tx('On')))
     expect(await screen.findByTestId('card-webview')).toBeTruthy()
     expect(screen.queryByTestId('device-page')).toBeNull()
   })

@@ -7,7 +7,7 @@
  */
 import type { DeviceRole, HeroModel, HeroRow } from '@dominevo/types'
 import { isHeroControl } from '../hero/hero-parse.js'
-import { statedPowerCycle } from './page-parts.js'
+import { statedControl, statedLight, statedLock, statedPowerCycle, statedSavedPresets, statedSiren } from './page-parts.js'
 
 /** The kinds the model describes in full; every other kind still has something only the web card shows. */
 const NATIVE_TYPES: ReadonlySet<string> = new Set([
@@ -28,7 +28,7 @@ const NATIVE_TYPES: ReadonlySet<string> = new Set([
 /** A plug-in heater is a switch by its controls and a heater by its role. */
 const HEATER = { type: 'switch', role: 'switch-heater' } as const
 
-/** The switches that are a plug. Any other role is something else behind a switch (a siren, a light, a fan): the web card. */
+/** The switches that are a plug; a role not known here keeps the web card. */
 const PLUG_ROLES: ReadonlySet<string | null> = new Set<`${DeviceRole}` | null>([null, 'outlet', 'poe-port', 'binary-helper'])
 
 /** The rows the page names and draws, with the words it names them by. */
@@ -52,6 +52,12 @@ export const ROW_LABEL_KEYS: Readonly<Record<string, string>> = {
   circuit: 'v2.devicePage.row.circuit',
   'heat-pump-power': 'v2.devicePage.row.power',
   'system-mode': 'v2.devicePage.row.mode',
+  brightness: 'v2.devicePage.row.brightness',
+  color: 'v2.devicePage.row.color',
+  control: 'v2.devicePage.row.control',
+  lock: 'v2.devicePage.row.lock',
+  fan: 'v2.devicePage.row.fan',
+  siren: 'v2.devicePage.row.siren',
 }
 
 interface DeviceKind {
@@ -69,13 +75,38 @@ function rowDrawable(row: HeroRow): boolean {
   return Array.isArray(row.controls) && row.controls.every(isHeroControl)
 }
 
-/** A plug is drawn here once the hub says whether it restarts itself; an older hub does not, and keeps the web card. */
-function isCoveredPlug(model: HeroModel): boolean {
-  return model.type === HEATER.type && PLUG_ROLES.has(model.role) && statedPowerCycle(model) !== undefined
+export type PartKind = 'plug' | 'light' | 'lock' | 'control' | 'fan' | 'siren'
+
+/** The kinds drawn here only with the page part of a newer hub. A siren comes first: it must never look like a plug. */
+export function partKind({ type, role }: DeviceKind): PartKind | null {
+  if (type === 'siren' || role === 'siren') return 'siren'
+  if (type === 'light' || type === 'lock' || type === 'control' || type === 'fan') return type
+  if (type !== HEATER.type) return null
+  if (role === 'switch-light') return 'light'
+  if (role === 'switch-fan') return 'fan'
+  return PLUG_ROLES.has(role) ? 'plug' : null
+}
+
+const PART_TYPES: ReadonlySet<string> = new Set(['switch', 'light', 'lock', 'control', 'fan', 'siren'])
+
+const STATED: Readonly<Record<PartKind, (model: HeroModel) => unknown>> = {
+  plug: statedPowerCycle,
+  light: statedLight,
+  lock: statedLock,
+  control: statedControl,
+  fan: statedSavedPresets,
+  siren: statedSiren,
+}
+
+/** An older hub does not send the part, and the web card stays: what only that card can do is never lost. */
+function isPartStated(model: HeroModel): boolean {
+  const kind = partKind(model)
+  // A lamp or a fan behind a switch may restart it too: the hub must have said.
+  return kind !== null && STATED[kind](model) !== undefined && (model.type !== HEATER.type || statedPowerCycle(model) !== undefined)
 }
 
 export function nativePageCovers(model: HeroModel): boolean {
-  return (isNativeKind(model) || isCoveredPlug(model)) && model.rows.every(rowDrawable)
+  return (isNativeKind(model) || isPartStated(model)) && model.rows.every(rowDrawable)
 }
 
 export interface DetailInputs {
@@ -94,7 +125,7 @@ export type DetailKind = 'pending' | 'native' | 'web'
 export function detailKind({ knownType, model, failed, reachable }: DetailInputs): DetailKind {
   if (model !== undefined) return model !== null && nativePageCovers(model) ? 'native' : 'web'
   // A type the page never draws needs no model: the card opens at once, as it did.
-  if (knownType !== null && knownType !== HEATER.type && !NATIVE_TYPES.has(knownType)) return 'web'
+  if (knownType !== null && !PART_TYPES.has(knownType) && !NATIVE_TYPES.has(knownType)) return 'web'
   // The web card says itself that it cannot be read, with its own retry.
   return failed || !reachable ? 'web' : 'pending'
 }

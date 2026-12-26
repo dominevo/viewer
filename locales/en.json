@@ -6168,7 +6168,12 @@
         "fan": "Fan",
         "setpoint": "Target temperature",
         "circuit": "Circuit",
-        "power": "Power"
+        "power": "Power",
+        "brightness": "Brightness",
+        "color": "Colour",
+        "control": "Value",
+        "lock": "Lock",
+        "siren": "Siren"
       },
       "measure": {
         "temperature": "Temperature",
@@ -6301,6 +6306,28 @@
           "body": "The hub lets only an administrator read the recorded values. The operations are open to you."
         },
         "energy": "Energy"
+      },
+      "light": {
+        "white": "White",
+        "colour": "Colour"
+      },
+      "lock": {
+        "closeDoorFirst": "Close the door first"
+      },
+      "fan": {
+        "forward": "Summer",
+        "reverse": "Winter",
+        "oscillation": "Oscillation",
+        "sweep": "Sweep",
+        "from": "From",
+        "to": "To",
+        "fixed": "Fixed angle"
+      },
+      "siren": {
+        "duration": "Duration",
+        "plays": "Plays",
+        "default": "Default",
+        "seconds": "{{count}} s"
       }
     }
   },

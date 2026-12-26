@@ -116,7 +116,7 @@ function TimerButton({ deviceId, online, commands, ownLine }: {
 /** Three on a line only while their words fit a phone; longer words go two by two. */
 const LINE_WORDS_MAX = 9
 
-export function ActionButtons({ actions, locale, commands, tone, offline }: SharedProps & { readonly actions: readonly HeroAction[] }): React.JSX.Element {
+export function ActionButtons({ actions, locale, commands, tone, offline, held }: SharedProps & { readonly actions: readonly HeroAction[]; readonly held: ReadonlySet<string> }): React.JSX.Element {
   const paint = useTonePaint(tone)
   const pairs = actions.length > 3 || (actions.length === 3 && actions.some((a) => heroText(a.label, locale).length > LINE_WORDS_MAX))
   return (
@@ -130,7 +130,7 @@ export function ActionButtons({ actions, locale, commands, tone, offline }: Shar
               paint={action.emphasis === 'primary' ? paint : undefined}
               icon={(ink) => <CatalogIcon iconKey={action.icon} size={ICON.lg} color={ink} />}
               label={heroText(action.label, locale)}
-              disabled={offline || (commands.runningId !== null && commands.runningId !== action.id)}
+              disabled={offline || held.has(action.id) || (commands.runningId !== null && commands.runningId !== action.id)}
               busy={commands.runningId === action.id}
               onPress={() => void commands.run(action.id, action)}
               testID={`device-page-${action.id}`}

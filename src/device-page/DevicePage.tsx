@@ -5,6 +5,7 @@
  * What goes where is decided in `page-model.ts`; whether a device is drawn here at all in `native-page.ts`.
  */
 import React, { useEffect, useMemo } from 'react'
+import { StyleSheet, Text } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import type { HeroModel } from '@dominevo/types'
@@ -20,9 +21,13 @@ import { Gamepad2, History, Package, Plug, SlidersHorizontal } from '../lib/icon
 import { POWER_STATE_KEYS } from '../power-source/use-power-source-control.js'
 import { remoteRoute } from '../remote/remote-route.js'
 import { agoLabel } from '../personal-device/status.js'
+import { useTheme } from '../theme/theme-provider.js'
+import { TYPOGRAPHY } from '../theme/tokens.js'
 import { Adjustments } from './Adjustments.js'
 import { sinceText, useClock } from './age.js'
 import { ConsumptionCard } from './ConsumptionCard.js'
+import { ColorSwatches, FanAxes, SirenBlock } from './KindBlocks.js'
+import { withPageParts } from './page-compose.js'
 import { DayChartCard } from './history/charts/DayChartCard.js'
 import { PageArtwork } from './PageArtwork.js'
 import { ActionButtons, PowerButtons } from './PageButtons.js'
@@ -65,17 +70,20 @@ function useLinkedConfirm(model: HeroModel, active: boolean, commands: PageComma
 export function DevicePage({ deviceId, deviceName, model, active, onOpen, onOwnChoice }: DevicePageProps): React.JSX.Element {
   const { t, i18n } = useTranslation()
   const router = useRouter()
+  const { colors } = useTheme()
   const locale = heroLocale(i18n.language)
   const now = useClock()
-  const commands = usePageCommands({ model, name: deviceName, active })
+  const composed = useMemo(() => withPageParts(model, (key) => t(key)), [model, t])
+  const commands = usePageCommands({ model: composed, name: deviceName, active })
   const canActuate = useCanActuate()
   const mayRemote = useHasFeature('device.remote') && canActuate && model.remote !== null && !model.gated.includes('remote')
-  const view = useMemo(() => pageView(commands.shown, locale), [commands.shown, locale])
+  const view = useMemo(() => pageView(commands.shown, locale, (key) => t(key)), [commands.shown, locale, t])
   useLinkedConfirm(model, active, commands)
 
   const words = (label: PageLabel): string => ('text' in label ? label.text : t(label.key))
   const since = view.headlineSince === null ? '' : sinceText(view.headlineSince, now, (key, opts) => t(key, opts))
   const shared = { locale, commands, tone: view.tone, offline: view.offline }
+  const { held } = view
   const supply = model.powerSupply
   const attention = model.consumables?.attention ?? 0
   const links: readonly (RowProps & { readonly key: string })[] = [
@@ -102,9 +110,17 @@ export function DevicePage({ deviceId, deviceName, model, active, onOpen, onOwnC
       />
       <PowerButtons {...shared} power={view.power} timerDeviceId={view.timer ? deviceId : null} />
       {view.actions.map((row) => (
-        <ActionButtons key={row.key} {...shared} actions={row.actions} />
+        <ActionButtons key={row.key} {...shared} held={held} actions={row.actions} />
       ))}
-      {view.adjustments.length === 0 ? null : <Adjustments {...shared} lit={view.lit} blocks={view.adjustments} />}
+      {view.note === null ? null : (
+        <Text testID="device-page-note" style={[styles.note, { color: colors.warning }]}>
+          {t(view.note)}
+        </Text>
+      )}
+      {view.siren === null ? null : <SirenBlock {...shared} held={held} siren={view.siren} />}
+      {view.adjustments.length === 0 ? null : <Adjustments {...shared} held={held} lit={view.lit} blocks={view.adjustments} />}
+      {view.swatches.length === 0 ? null : <ColorSwatches {...shared} held={held} swatches={view.swatches} />}
+      {view.axes.length === 0 ? null : <FanAxes {...shared} held={held} axes={view.axes} />}
       {model.consumption === null ? null : <ConsumptionCard consumption={model.consumption} locale={locale} now={now} />}
       {view.values.length === 0 ? null : (
         <PageCard title={t('v2.devicePage.values')} testID="device-page-values">
@@ -122,3 +138,5 @@ export function DevicePage({ deviceId, deviceName, model, active, onOpen, onOwnC
     </PageScroll>
   )
 }
+
+const styles = StyleSheet.create({ note: { fontSize: TYPOGRAPHY.size.sm, fontWeight: TYPOGRAPHY.weight.medium } })

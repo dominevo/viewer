@@ -20,6 +20,10 @@ export function commandRule(role: string | null, { cap, method }: Command): Comm
   if (cap === 'vacuum-control' && method === 'stop') return 'ask'
   // Cuts the power of whatever is plugged in.
   if (cap === 'switch' && method === 'powerCycle') return 'ask'
+  // Locking is the one command of a lock that lets nobody in.
+  if (cap === 'lock-control') return method === 'lock' ? 'run' : 'ask'
+  if (cap === 'siren') return method === 'stop' ? 'run' : 'ask'
+  if (role === 'siren' && cap === 'timed-run' && method === 'runFor') return 'ask'
   if (role === null || !WAYS_IN.has(role)) return 'run'
   if (method === 'setPosition') return 'never'
   return cap === 'cover' && method === 'stop' ? 'run' : 'ask'

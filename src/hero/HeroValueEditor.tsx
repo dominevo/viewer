@@ -15,7 +15,7 @@ import { useTranslation } from 'react-i18next'
 import { IconButton, fireControlHaptic } from '../components/camera/accessory-controls/control-atoms.js'
 import { Check, X } from '../lib/icons.js'
 import { useTheme } from '../theme/theme-provider.js'
-import { RADIUS, SPACING, TYPOGRAPHY } from '../theme/tokens.js'
+import { controlHitSlop, RADIUS, SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 import type { HeroCaller } from './use-hero.js'
 
 /** The base unit ↔ display unit pair of a number. */
@@ -90,6 +90,7 @@ export function HeroValueEditor({
         testID={`hero-value-${spec.id}`}
         disabled={disabled}
         onPress={begin}
+        hitSlop={controlHitSlop(CHIP)}
         style={[
           styles.pill,
           { backgroundColor: colors.backgroundElevated, borderColor: colors.border, opacity: disabled ? 0.45 : 1 },
@@ -129,9 +130,12 @@ export function HeroValueEditor({
   )
 }
 
+/** The chip is lower than a finger: the target reaches past it. */
+const CHIP = 32
+
 const styles = StyleSheet.create({
   pill: {
-    height: 32,
+    height: CHIP,
     justifyContent: 'center',
     paddingHorizontal: SPACING.md,
     borderRadius: RADIUS.pill,

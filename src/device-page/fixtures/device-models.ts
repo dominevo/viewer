@@ -11,7 +11,7 @@ export function act(id: string, label: HeroText, icon: Icon, cap: string, method
   return { id, label, icon, call: { cap, method, args: {} }, emphasis: 'normal', confirm: null, ...extra }
 }
 
-const asControl = (action: HeroAction): HeroControl => ({ kind: 'action', action })
+export const asControl = (action: HeroAction): HeroControl => ({ kind: 'action', action })
 
 export function slider(id: string, label: HeroText, value: number | null, unit: string, range: readonly [number, number, number], cap: string, method: string, valueArg: string): HeroControl {
   const [min, max, step] = range
@@ -57,7 +57,7 @@ export function modelOf(deviceId: number, type: string, name: string, look: read
 
 export const row = (id: HeroRow['id'], icon: HeroRow['icon'], controls: readonly HeroControl[], part: Partial<HeroRow> = {}): HeroRow => ({ id, icon, status: null, controls: [...controls], ...part })
 
-const switchPower = (on: boolean | null): HeroModel['ownPower'] => ({ source: 'switch', on, assumed: false, turnOn: act('own-power.on', ON, 'power', 'switch', 'setOn'), turnOff: act('own-power.off', OFF, 'power', 'switch', 'setOff') })
+export const switchPower = (on: boolean | null): HeroModel['ownPower'] => ({ source: 'switch', on, assumed: false, turnOn: act('own-power.on', ON, 'power', 'switch', 'setOn'), turnOff: act('own-power.off', OFF, 'power', 'switch', 'setOff') })
 
 const supply = (on: boolean | null): HeroModel['powerSupply'] => ({
   on,
