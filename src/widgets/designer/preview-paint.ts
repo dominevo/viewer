@@ -22,6 +22,9 @@ export interface Paint {
   readonly track: string
   readonly surface: string
   readonly zones: readonly string[]
+  /** The dots and the numbers of a chart's extremes. */
+  readonly lowest: string
+  readonly highest: string
   readonly oneHue: boolean
 }
 
@@ -35,6 +38,8 @@ export function paintOf(colors: ColorTokens, content: PreviewContent, place: Wid
       track: colors.border,
       surface: colors.surface,
       zones: zones.map((role) => paletteRoleColor(colors, role)),
+      lowest: paletteRoleColor(colors, 'info'),
+      highest: paletteRoleColor(colors, 'danger'),
       oneHue: false,
     }
   }
@@ -47,6 +52,8 @@ export function paintOf(colors: ColorTokens, content: PreviewContent, place: Wid
     track: withAlpha(hue, INK_LEVEL.track),
     surface: colors.surface,
     zones: zones.map((_, index) => withAlpha(hue, zoneLevel(index, zones.length))),
+    lowest: hue,
+    highest: hue,
     oneHue: true,
   }
 }

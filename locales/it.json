@@ -5112,6 +5112,8 @@
         "incomplete": "Qui manca o non va qualcosa. Apri per correggere."
       },
       "preview": {
+        "lowest": "min",
+        "highest": "max",
         "snapshotTime": "Ora",
         "colour": "Colori",
         "night": "Notte",

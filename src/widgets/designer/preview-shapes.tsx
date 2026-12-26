@@ -1,13 +1,14 @@
 /** The drawn parts of the designer's preview: the ring, the bar, the chart. Each takes its colours ready made. */
-import React from 'react'
-import { StyleSheet, View } from 'react-native'
-import Svg, { Circle, Path, Rect } from 'react-native-svg'
+import React, { useId } from 'react'
+import { StyleSheet, Text, View } from 'react-native'
+import Svg, { Circle, ClipPath, Path, Rect } from 'react-native-svg'
 
 import { useTheme } from '../../theme/theme-provider.js'
-import { RADIUS } from '../../theme/tokens.js'
+import { RADIUS, TYPOGRAPHY } from '../../theme/tokens.js'
 import { scaleColor, type GaugeScale } from './gauge-scale.js'
-import { BAR_HEIGHT, MARKER_GAP, arcStretches } from './preview-metrics.js'
+import { BAR_HEIGHT, MARKER_GAP, TEXT_SIZE, arcStretches } from './preview-metrics.js'
 import type { Band } from './preview-paint.js'
+import { SPARK_DOT, sparkLabels } from './spark-labels.js'
 
 /** The swept angle of the gauge arc, in degrees: `GaugeArc.sweep` in the Swift host (a spec compares them). */
 const ARC_SWEEP = 270
@@ -147,30 +148,53 @@ interface SparkProps {
   readonly height: number
   readonly style: 'line' | 'area' | 'extremes' | 'bars'
   readonly color: string
+  /** The colours and the words of the lowest and the highest point; the preview has no history to take a number from. */
+  readonly marks?: Readonly<Record<'low' | 'high', { readonly color: string; readonly text: string }>>
 }
 
-export function PreviewSpark({ width, height, style, color }: SparkProps): React.JSX.Element {
+/** A word is about this wide, in sizes of its text. */
+const WORD_EM = 0.7
+
+export function PreviewSpark({ width, height, style, color, marks }: SparkProps): React.JSX.Element {
+  const clip = useId()
   const last = SAMPLE_CURVE.length - 1
-  const x = (index: number): number => (index / last) * width
-  const y = (v: number): number => height - v * height
-  const line = SAMPLE_CURVE.map((v, i) => `${i === 0 ? 'M' : 'L'} ${String(x(i))} ${String(y(v))}`).join(' ')
+  const extremes = style === 'extremes' && marks !== undefined
   const hi = SAMPLE_CURVE.indexOf(Math.max(...SAMPLE_CURVE))
   const lo = SAMPLE_CURVE.indexOf(Math.min(...SAMPLE_CURVE))
+  const [bottom = 0, top = 1] = extremes ? [SAMPLE_CURVE[lo], SAMPLE_CURVE[hi]] : []
+  // With its extremes marked the line spans the height, less the room of the dots on its edges.
+  const inset = extremes ? SPARK_DOT : 0
+  const points = SAMPLE_CURVE.map((v, i) => ({ x: inset + (i / last) * (width - inset * 2), y: height - inset - ((v - bottom) / (top - bottom)) * (height - inset * 2) }))
+  const line = points.map(({ x, y }, i) => `${i === 0 ? 'M' : 'L'} ${String(x)} ${String(y)}`).join(' ')
   const barWidth = width / SAMPLE_CURVE.length - 2
+  const own = (word: string): number => word.length * WORD_EM * TEXT_SIZE.xxs
+  const places = extremes ? sparkLabels({ line: points, width, height, low: lo, high: hi, lowWidth: own(marks.low.text), highWidth: own(marks.high.text), text: TEXT_SIZE.xxs }) : null
+  const words = places === null || marks === undefined ? [] : (['low', 'high'] as const).flatMap((end) => {
+    const place = places[end]
+    return place === null ? [] : [{ end, ...marks[end], left: place.x - own(marks[end].text) / 2 - 1, top: place.y - TEXT_SIZE.xxs / 2, width: own(marks[end].text) + 2 }]
+  })
+  const holes = words.map((word) => `M ${String(word.left)} ${String(word.top)} h ${String(word.width)} v ${String(TEXT_SIZE.xxs)} h ${String(-word.width)} Z`).join(' ')
   return (
-    <Svg width={width} height={height} testID="widget-preview-chart">
-      {style === 'bars' ? (
-        SAMPLE_CURVE.map((v, i) => <Rect key={i} x={(i * width) / SAMPLE_CURVE.length} y={y(v)} width={barWidth} height={v * height} rx={1.5} fill={color} />)
-      ) : (
-        <>
-          {style === 'area' ? <Path d={`${line} L ${String(width)} ${String(height)} L 0 ${String(height)} Z`} fill={color} fillOpacity={0.2} /> : null}
-          <Path d={line} stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
-          {style === 'extremes'
-            ? [hi, lo].map((i) => <Circle key={i} cx={Math.min(Math.max(x(i), 3), width - 3)} cy={Math.min(Math.max(y(SAMPLE_CURVE[i] ?? 0), 3), height - 3)} r={3} fill={color} />)
-            : null}
-        </>
-      )}
-    </Svg>
+    <View style={{ width, height }}>
+      <Svg width={width} height={height} testID="widget-preview-chart">
+        {style === 'bars' ? (
+          SAMPLE_CURVE.map((v, i) => <Rect key={i} x={(i * width) / SAMPLE_CURVE.length} y={height - v * height} width={barWidth} height={v * height} rx={1.5} fill={color} />)
+        ) : (
+          <>
+            {style === 'area' ? <Path d={`${line} L ${String(width)} ${String(height)} L 0 ${String(height)} Z`} fill={color} fillOpacity={0.2} /> : null}
+            {/* The line is open behind a word, so it reads in one hue too. */}
+            {holes === '' ? null : <ClipPath id={clip}><Path d={`M -2 -2 H ${String(width + 2)} V ${String(height + 2)} H -2 Z ${holes}`} clipRule="evenodd" /></ClipPath>}
+            <Path d={line} stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none" {...(holes === '' ? {} : { clipPath: `url(#${clip})` })} />
+            {marks !== undefined && extremes
+              ? ([['low', lo], ['high', hi]] as const).map(([end, at]) => <Circle key={end} cx={points[at]?.x ?? 0} cy={points[at]?.y ?? 0} r={SPARK_DOT} fill={marks[end].color} />)
+              : null}
+          </>
+        )}
+      </Svg>
+      {words.map(({ end, text, color: ink, left, top, width: room }) => (
+        <Text key={end} numberOfLines={1} style={[styles.mark, { color: ink, left, top: top - TEXT_SIZE.xxs * 0.1, width: room }]}>{text}</Text>
+      ))}
+    </View>
   )
 }
 
@@ -232,6 +256,7 @@ const styles = StyleSheet.create({
   stripWrap: { height: BAR_HEIGHT * 2, justifyContent: 'center', alignSelf: 'stretch' },
   bar: { height: BAR_HEIGHT, borderRadius: RADIUS.pill, overflow: 'hidden' },
   barFill: { height: BAR_HEIGHT, borderRadius: RADIUS.pill, overflow: 'hidden' },
+  mark: { position: 'absolute', fontSize: TEXT_SIZE.xxs, lineHeight: TEXT_SIZE.xxs * 1.2, fontWeight: TYPOGRAPHY.weight.bold, textAlign: 'center' },
   zones: { flexDirection: 'row' },
   zone: { height: BAR_HEIGHT },
   knob: { position: 'absolute', width: BAR_HEIGHT * 2, height: BAR_HEIGHT * 2, borderRadius: BAR_HEIGHT, borderWidth: 2, marginLeft: -BAR_HEIGHT },

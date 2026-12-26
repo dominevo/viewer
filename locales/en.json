@@ -5112,6 +5112,8 @@
         "incomplete": "Something is missing or wrong here. Open to fix it."
       },
       "preview": {
+        "lowest": "min",
+        "highest": "max",
         "snapshotTime": "Now",
         "colour": "Colour",
         "night": "Night",

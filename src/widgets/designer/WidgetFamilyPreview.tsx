@@ -130,6 +130,13 @@ const isDial = (node: TreeNode): boolean => node.kind === 'gauge' && node.style 
 
 const CHART_STYLES = ['area', 'extremes', 'bars'] as const
 
+function ChartNode({ node, paint, room }: NodeProps): React.JSX.Element {
+  const { t } = useTranslation()
+  const style = CHART_STYLES.find((candidate) => candidate === node.style) ?? 'line'
+  const marks = { low: { color: paint.lowest, text: t('v2.widgets.preview.lowest') }, high: { color: paint.highest, text: t('v2.widgets.preview.highest') } }
+  return <PreviewSpark width={room.width} height={ICON_SIZE[sizeOf(node)]} style={style} color={paint.accent} marks={marks} />
+}
+
 /** One node of a design's tree and what is under it. */
 function PreviewNode(props: NodeProps): React.JSX.Element | null {
   const { node, content, paint, room, round, centred = false } = props
@@ -168,7 +175,7 @@ function PreviewNode(props: NodeProps): React.JSX.Element | null {
     case 'gauge':
       return <GaugeNode {...props} />
     case 'sparkline':
-      return <PreviewSpark width={room.width} height={ICON_SIZE[sizeOf(node)]} style={CHART_STYLES.find((style) => style === node.style) ?? 'line'} color={paint.accent} />
+      return <ChartNode {...props} />
     case 'image':
       return <Snapshot content={content} />
     default:

@@ -59,7 +59,16 @@ extension WidgetInterpreter {
     guard case .stack(let axis, _, _, _, let parts) = drawn else { return drawn }
     if axis == .row, parts.count == 2, let row = ringRow(parts[0], beside: parts[1]) { return row }
     if let changed = trendRow(drawn, from: tree) { return changed }
+    if let marked = markedChart(drawn) { return marked }
     return drawn
+  }
+
+  /// A chart with its extremes marked holds two numbers: it takes the height the face has under the name.
+  private func markedChart(_ drawn: WidgetDraw) -> WidgetDraw? {
+    guard case .stack(.column, let space, let align, let box, let rows) = drawn, rows.count == 2,
+      case .sparkline(let spark, let ink, _) = rows[1], spark.style == .extremes
+    else { return nil }
+    return .stack(axis: .column, space: space, align: align, box: box, children: [rows[0], .sparkline(spark, ink: ink, size: .l)])
   }
 
   /// A value beside its trend's arrow takes the change after it, both in the design's colour.

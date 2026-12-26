@@ -67,7 +67,7 @@
           "kind": "sparkline",
           "bind": "main",
           "ink": "accent",
-          "size": "s",
+          "size": "l",
           "style": "extremes"
         }
       ]

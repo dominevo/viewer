@@ -189,7 +189,7 @@ function sparkTrees(style: 'line' | 'area' | 'extremes' | 'bars', options: TreeO
     small: column([name(), value('main', 'xl', units), SPACER, chart('l')], card),
     medium: column([row([name(), SPACER, value('main', 'l', units)], { align: 'center' }), chart('xl')], { pad: 'm', space: 's' }),
     accessoryCircular: orSpacer(valueNumber(options).accessoryCircular),
-    accessoryRectangular: column([row([name(), SPACER, value('main', 's', units)], { align: 'center' }), chart('s')]),
+    accessoryRectangular: column([row([name(), SPACER, value('main', 's', units)], { align: 'center' }), chart(style === 'extremes' ? 'l' : 's')]),
     accessoryInline: value('main', 's', units),
   }
 }

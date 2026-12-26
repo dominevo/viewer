@@ -123,6 +123,17 @@ private func sparkPoints(_ points: [Double], in rect: CGRect) -> [CGPoint] {
   }
 }
 
+/// The whole frame but the given holes, filled even-odd.
+private struct OpenedFrame: Shape {
+  let holes: [CGRect]
+
+  func path(in rect: CGRect) -> Path {
+    var path = Path(rect.insetBy(dx: -2, dy: -2))
+    for hole in holes { path.addRect(hole) }
+    return path
+  }
+}
+
 private struct SparklineShape: Shape {
   let points: [Double]
   /// Closes the line down to the baseline: the area style's fill.
@@ -837,24 +848,48 @@ struct WidgetDrawView: View {
         .frame(height: height))
     case .extremes:
       return AnyView(
-        SparklineShape(points: spark.points).stroke(tint, style: line)
-          .overlay { extremeMarks(spark, tint: tint) }
-          .frame(height: height))
+        extremes(spark, tint: tint, line: line).frame(height: height))
     }
   }
 
-  /// A dot and a label on the first lowest and the last highest point.
-  private func extremeMarks(_ spark: DrawSparkline, tint: Color) -> some View {
+  /// The line with a dot on its first lowest and its last highest point, and their numbers beside them where there is room.
+  /// The line is open behind a number, so it reads in one hue too.
+  private func extremes(_ spark: DrawSparkline, tint: Color, line: StrokeStyle) -> some View {
     GeometryReader { proxy in
-      let laid = sparkPoints(spark.points, in: CGRect(origin: .zero, size: proxy.size))
-      ForEach([spark.low, spark.high].compactMap { $0 }, id: \.index) { extreme in
-        if laid.indices.contains(extreme.index) {
-          let point = laid[extreme.index]
-          Circle().fill(tint).frame(width: 6, height: 6).position(point)
-          Text(extreme.text).font(.system(size: WidgetScale.text(.xxs), weight: .medium).monospacedDigit())
-            .foregroundStyle(color(.muted)).fixedSize()
-            .position(x: min(max(point.x, 12), proxy.size.width - 12), y: point.y > proxy.size.height / 2 ? point.y - 9 : point.y + 9)
+      let edge = CGFloat(SparkLabels.dot)
+      // The dots stand on the edges of the line: they need their own room inside the frame.
+      let laid = sparkPoints(spark.points, in: CGRect(origin: .zero, size: proxy.size).insetBy(dx: edge, dy: edge))
+      let points = WidgetScale.text(.xxs)
+      let places = SparkLabels.places(
+        line: laid.map { SparkLabels.Point(x: Double($0.x), y: Double($0.y)) }, width: Double(proxy.size.width), height: Double(proxy.size.height),
+        low: spark.low?.index ?? 0, high: spark.high?.index ?? 0, lowWidth: labelWidth(spark.low, points), highWidth: labelWidth(spark.high, points),
+        text: Double(points))
+      let numbers = [(spark.low, places.low), (spark.high, places.high)].compactMap { extreme, place in
+        place.map { place in
+          CGRect(x: CGFloat(place.x), y: CGFloat(place.y), width: 0, height: 0)
+            .insetBy(dx: -CGFloat(labelWidth(extreme, points)) / 2 - 1, dy: -points / 2)
         }
+      }
+      ZStack(alignment: .topLeading) {
+        Path { path in path.addLines(laid) }.stroke(tint, style: line)
+          .mask { OpenedFrame(holes: numbers).fill(style: FillStyle(eoFill: true)) }
+        extremeMark(spark.low, at: laid, place: places.low, ink: .role(.info), points: points)
+        extremeMark(spark.high, at: laid, place: places.high, ink: .role(.danger), points: points)
+      }
+    }
+  }
+
+  private func labelWidth(_ extreme: DrawExtreme?, _ points: CGFloat) -> Double {
+    GaugeFace.ems(extreme?.text ?? "") * Double(points)
+  }
+
+  @ViewBuilder private func extremeMark(_ extreme: DrawExtreme?, at laid: [CGPoint], place: SparkLabels.Place?, ink: DrawInk, points: CGFloat) -> some View {
+    if let extreme, laid.indices.contains(extreme.index) {
+      let side = CGFloat(SparkLabels.dot) * 2
+      Circle().fill(color(ink)).frame(width: side, height: side).position(laid[extreme.index])
+      if let place {
+        Text(extreme.text).font(.system(size: points, weight: .semibold).monospacedDigit())
+          .foregroundStyle(color(ink)).fixedSize().position(x: CGFloat(place.x), y: CGFloat(place.y))
       }
     }
   }
