@@ -1,7 +1,7 @@
 /**
  * event-download — the arithmetic behind "download this event".
  *
- * One menu, three acts (see `EventActionMenu`):
+ * One menu, three acts (see `useEventActionRows`):
  *
  *  - CLIP: the event's own span widened by a FIXED lead-in and tail
  *    ({@link EVENT_CLIP_PAD_MS}). `ObjectEvent` says when it started

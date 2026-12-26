@@ -12,7 +12,6 @@
  * and to the canvas / sheet components. Leaving with unsaved edits asks first
  * (`usePreventRemove`), which covers back, prev / next and the hardware back.
  */
-import type { ViewInstance } from 'react-native'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native'
 import { useRouter } from 'expo-router'
@@ -22,8 +21,9 @@ import { parseRetrainRevisionConflict } from '@dominevo/types/client'
 import type { RetrainFrame } from '@dominevo/types'
 import { ScreenHeader } from '../../../components/ScreenHeader.js'
 import { hubImageSource, type HubImageSource } from '../../../components/camera/theater/hub-image-source.js'
-import { AnchoredMenu } from '../../../components/ui/AnchoredMenu.js'
 import { useConfirm, useNotice } from '../../../components/ui/confirm.js'
+import { RowsMenu } from '../../../components/ui/RowsMenu.js'
+import { useMenuAnchor } from '../../../components/ui/use-menu-anchor.js'
 import { SnapSheet } from '../../../components/ui/SnapSheet.js'
 import { type SheetSnap, type SnapHeights } from '../../../components/ui/snap-sheet-math.js'
 import { useServer } from '../../../app/ServerProvider.js'
@@ -69,7 +69,7 @@ import { IDENTITY_VIEWPORT, centerOnBox, type Size, type Viewport } from '../../
 import { commandErrorText } from '../../../lib/command-error-text.js'
 import { retrainFrameHref } from '../../../navigation/retrain-routes.js'
 import { useTheme } from '../../../theme/theme-provider.js'
-import { accentInk, MENU, menuHighlight, RADIUS, SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
+import { SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
 import { RetrainCanvas } from './RetrainCanvas.js'
 import { RetrainEditorPanel } from './RetrainEditorPanel.js'
 import { RetrainReviewSummary } from './RetrainReviewSummary.js'
@@ -135,8 +135,7 @@ export function RetrainEditorScreen({ frameId, deviceId, collectionId }: Retrain
   // What the last save failed with; `null` when it did not.
   const [saveError, setSaveError] = useState<Error | null>(null)
   const [saving, setSaving] = useState(false)
-  const [menuAnchor, setMenuAnchor] = useState<{ x: number; y: number; width: number; height: number } | null>(null)
-  const menuButton = useRef<ViewInstance>(null)
+  const menu = useMenuAnchor()
 
   // ── Seeding: the editor starts from the SERVER's annotations plus the
   // pipeline's boxes as drafts, minus every proposal already decided. A refetch
@@ -353,12 +352,6 @@ export function RetrainEditorScreen({ frameId, deviceId, collectionId }: Retrain
     })
   }, [frame, setComplete, notice, t])
 
-  const openMenu = useCallback(() => {
-    menuButton.current?.measureInWindow((x, y, width, height) =>
-      setMenuAnchor({ x, y, width, height }),
-    )
-  }, [])
-
   const onBodyLayout = useCallback((e: LayoutChangeEvent) => {
     setBodySize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })
   }, [])
@@ -422,8 +415,8 @@ export function RetrainEditorScreen({ frameId, deviceId, collectionId }: Retrain
             id: 'more',
             icon: EllipsisVertical,
             label: t('v2.retrain.editor.more', 'More'),
-            onPress: openMenu,
-            anchorRef: menuButton,
+            onPress: menu.show,
+            anchorRef: menu.ref,
           },
           {
             id: 'save',
@@ -561,32 +554,35 @@ export function RetrainEditorScreen({ frameId, deviceId, collectionId }: Retrain
         ) : null}
       </View>
 
-      <AnchoredMenu
-        visible={menuAnchor !== null}
-        onRequestClose={() => setMenuAnchor(null)}
-        anchor={menuAnchor}
-        align="end"
-        minWidth={260}
-      >
-        <MenuItem
-          label={t('v2.retrain.editor.showRemoved', 'Show removed')}
-          checked={showRemoved}
-          onPress={() => setShowRemoved((on) => !on)}
-        />
-        <MenuItem
-          label={t('v2.retrain.editor.allBoxed', 'All subjects boxed')}
-          checked={frame?.complete === true}
-          onPress={toggleComplete}
-        />
-        <MenuItem
-          label={t('v2.retrain.editor.acceptAll', 'Accept all drafts')}
-          disabled={pendingDraftCount(editor) === 0}
-          onPress={() => {
-            session.apply(acceptAllDrafts)
-            setMenuAnchor(null)
-          }}
-        />
-      </AnchoredMenu>
+      <RowsMenu
+        visible={menu.visible}
+        onClose={menu.onClose}
+        label={t('v2.retrain.editor.more', 'More')}
+        anchor={menu.anchor}
+        multiple
+        rows={[
+          {
+            id: 'show-removed',
+            label: t('v2.retrain.editor.showRemoved', 'Show removed'),
+            selected: showRemoved,
+            keepOpen: true,
+            onPress: () => setShowRemoved((on) => !on),
+          },
+          {
+            id: 'all-boxed',
+            label: t('v2.retrain.editor.allBoxed', 'All subjects boxed'),
+            selected: frame?.complete === true,
+            keepOpen: true,
+            onPress: toggleComplete,
+          },
+          {
+            id: 'accept-all',
+            label: t('v2.retrain.editor.acceptAll', 'Accept all drafts'),
+            disabled: pendingDraftCount(editor) === 0,
+            onPress: () => session.apply(acceptAllDrafts),
+          },
+        ]}
+      />
     </View>
   )
 }
@@ -630,32 +626,6 @@ function ToolButton({
   )
 }
 
-function MenuItem({
-  label,
-  checked,
-  disabled = false,
-  onPress,
-}: {
-  readonly label: string
-  readonly checked?: boolean
-  readonly disabled?: boolean
-  readonly onPress: () => void
-}) {
-  const { colors, mode } = useTheme()
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="menuitem"
-      accessibilityState={{ disabled, checked }}
-      style={({ pressed }) => [styles.menuItem, { opacity: disabled ? 0.4 : 1, backgroundColor: pressed ? menuHighlight(mode) : 'transparent' }]}
-    >
-      <Text style={[styles.menuText, { color: colors.foreground }]}>{label}</Text>
-      {checked === true ? <Check size={16} color={accentInk(mode)} /> : null}
-    </Pressable>
-  )
-}
-
 const styles = StyleSheet.create({
   root: { flex: 1 },
   body: { flex: 1 },
@@ -692,14 +662,4 @@ const styles = StyleSheet.create({
   side: { width: SIDE_PANEL_WIDTH, borderLeftWidth: StyleSheet.hairlineWidth },
   sideSummary: { padding: SPACING.lg },
   sheetHeader: { paddingHorizontal: SPACING.lg, paddingBottom: SPACING.md },
-  menuItem: {
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: SPACING.xl,
-    borderRadius: MENU.rowRadius,
-    gap: SPACING.lg,
-  },
-  menuText: { fontSize: TYPOGRAPHY.size.md },
 })

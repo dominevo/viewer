@@ -3,7 +3,7 @@
  *
  * Keeping an event: the cluster card has NO download control of its own; a long
  * press on a member pill opens the event menu, and the track detail's Download
- * opens that same menu. A tap still seeks.
+ * offers the same rows in the app's menu of rows. A tap still seeks.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import React from 'react'
@@ -21,7 +21,7 @@ import {
   EVENT_ACTION_CLIP_TEST_ID,
   EVENT_ACTION_KEYFRAME_TEST_ID,
   EVENT_ACTION_SNAPSHOT_TEST_ID,
-} from '../../../events/EventActionMenu.js'
+} from '../../../events/use-event-action-rows.js'
 import { clusterByZoom, type ObjectEvent } from '../event-cluster.js'
 
 vi.mock('../../../../connection/ConnectionProvider.js', async () =>
@@ -135,14 +135,13 @@ describe('the long press', () => {
   })
 })
 
-describe('one menu for both surfaces', () => {
-  it('the cluster pill and the track detail mount the same component', () => {
-    const pillSrc = read('src/components/camera/theater/ClusterPill.tsx')
-    const detailSrc = read('src/components/events/track/TrackDetailView.tsx')
-    expect(pillSrc).toContain("from '../../events/EventActionMenu.js'")
-    expect(pillSrc).toContain('<EventActionMenu')
-    expect(detailSrc).toContain("from '../EventActionMenu.js'")
-    expect(detailSrc).toContain('<EventActionMenu')
+describe('one set of rows for both surfaces', () => {
+  it('the menu over the timeline and the track detail Download draw the same rows', () => {
+    for (const rel of ['src/components/events/EventActionMenu.tsx', 'src/components/events/EventDownloadMenu.tsx']) {
+      expect(read(rel), rel).toContain('useEventActionRows(target, onClose)')
+    }
+    expect(read('src/components/camera/theater/ClusterPill.tsx')).toContain('<EventActionMenu')
+    expect(read('src/components/events/track/TrackDetailView.tsx')).toContain('<EventDownloadMenu')
   })
 
   it('neither surface carries its own download modal or action runner', () => {

@@ -112,7 +112,6 @@ export function FinalStep({
                 options={variants.map((id) => ({ value: id, label: t(`v2.widgets.create.variant.${id}`) }))}
                 value={draft.variant}
                 onChange={(variant) => update({ variant })}
-                presentation="sheet"
                 last
               />
             ) : null}

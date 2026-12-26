@@ -1,5 +1,5 @@
 /**
- * MenuRow — the ONE row of an anchored menu: icon, fixed gap, label
+ * MenuRow — the ONE row of a menu, in a card or in a sheet (`RowsMenu`): icon, fixed gap, label
  * left-aligned, trailing slot, one height and padding. A destructive row
  * changes colour and nothing else. The pressed row is an inset highlight,
  * concentric with the menu card (`MENU`).
@@ -14,7 +14,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 
 import type { LucideIcon } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
-import { CONTROL, dangerInk, MENU, menuHighlight, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
+import { accentInk, CONTROL, dangerInk, MENU, menuHighlight, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 
 export interface MenuRowProps {
   /** The row's glyph. Omit when `leading` draws the icon (an app's own image). */
@@ -33,35 +33,43 @@ export interface MenuRowProps {
   readonly testID?: string
   /** Drawn dimmed and inert (an action this item cannot offer now). */
   readonly disabled?: boolean
+  /** The row is an ANSWER (`selected` says whether it is ticked): one of several, or one that is on by itself. */
+  readonly answer?: 'one' | 'many'
+  /** A long label takes more lines instead of being cut: a cut answer cannot be told from its neighbour. */
+  readonly wrap?: boolean
 }
+
+const ANSWER_ROLE = { one: 'radio', many: 'checkbox' } as const
 
 export const MENU_ROW_ICON_SIZE = 18
 
-export function MenuRow({ icon: Icon, leading, label, description, onPress, destructive = false, trailing, selected, testID, disabled = false }: MenuRowProps): React.JSX.Element {
+export function MenuRow({ icon: Icon, leading, label, description, onPress, destructive = false, trailing, selected, testID, disabled = false, answer, wrap = false }: MenuRowProps): React.JSX.Element {
   const { colors, mode } = useTheme()
-  const ink = disabled ? colors.foregroundDisabled : destructive ? dangerInk(mode) : colors.foreground
+  const ticked = answer !== undefined && selected === true
+  const ink = disabled ? colors.foregroundDisabled : destructive ? dangerInk(mode) : ticked ? accentInk(mode) : colors.foreground
   return (
     <Pressable
       testID={testID}
       onPress={onPress}
       disabled={disabled}
-      accessibilityRole="menuitem"
-      accessibilityState={selected === undefined && !disabled ? undefined : { ...(selected !== undefined ? { selected } : {}), disabled }}
+      accessibilityRole={answer === undefined ? 'menuitem' : ANSWER_ROLE[answer]}
+      accessibilityState={selected === undefined && !disabled ? undefined : { ...(selected === undefined ? {} : answer === undefined ? { selected } : { checked: selected }), disabled }}
+      aria-checked={answer === undefined ? undefined : selected === true}
     >
       {({ pressed }) => (
         <View style={[styles.row, pressed ? { backgroundColor: menuHighlight(mode) } : null]} testID={testID === undefined ? undefined : `${testID}-row`}>
           {leading ?? (Icon === undefined ? null : <Icon size={MENU_ROW_ICON_SIZE} color={disabled || destructive ? ink : colors.foregroundMuted} />)}
           <View style={styles.text}>
-            <Text numberOfLines={1} style={[styles.label, { color: ink }]}>
+            <Text numberOfLines={wrap ? undefined : 1} style={[styles.label, ticked ? styles.ticked : null, { color: ink }]}>
               {label}
             </Text>
             {description === undefined || description === '' ? null : (
-              <Text numberOfLines={1} style={[styles.description, { color: colors.foregroundMuted }]}>
+              <Text numberOfLines={wrap ? undefined : 1} style={[styles.description, { color: colors.foregroundMuted }]}>
                 {description}
               </Text>
             )}
           </View>
-          {trailing}
+          {trailing === undefined ? null : <View style={styles.trailing}>{trailing}</View>}
         </View>
       )}
     </Pressable>
@@ -81,6 +89,9 @@ const styles = StyleSheet.create({
   },
   // Grown, not `flex: 1`: a zero basis would give a menu sized to its entries nothing to measure.
   text: { flexGrow: 1, flexShrink: 1, gap: 1 },
+  // A browser shrinks a bare glyph beside a description that wraps.
+  trailing: { flexShrink: 0 },
+  ticked: { fontWeight: TYPOGRAPHY.weight.medium },
   description: { fontSize: TYPOGRAPHY.size.sm, textAlign: 'left' },
   label: { fontSize: TYPOGRAPHY.size.md, fontWeight: TYPOGRAPHY.weight.regular, textAlign: 'left' },
 })

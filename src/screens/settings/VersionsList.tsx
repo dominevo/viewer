@@ -16,12 +16,11 @@ import { WIDE_TABLE_MIN_WIDTH } from '../../components/ui/data-list-table-model.
 import { Badge } from '../../components/ui/Badge.js'
 import { type BadgeTone } from '../../components/ui/badge-colors.js'
 import { Button } from '../../components/ui/Button.js'
-import { MenuRow } from '../../components/ui/MenuRow.js'
-import { PickerSheet, PickerSheetButton } from '../../components/ui/PickerSheet.js'
 import { ProgressStrip } from '../../components/ui/ProgressStrip.js'
+import { RowsMenu } from '../../components/ui/RowsMenu.js'
 import { Section } from '../../components/ui/Section.js'
 import { reloadRuntimeForUpdate } from '../../lib/reload-runtime.js'
-import { Check, Download, HelpCircle, MoreHorizontal, Power, RefreshCw, TriangleAlert, X } from '../../lib/icons.js'
+import { Check, Download, HelpCircle, MoreHorizontal, Power, RefreshCw, TriangleAlert } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING } from '../../theme/tokens.js'
 import { UNKNOWN_VERSION } from '../../apps/app-versions.js'
@@ -107,31 +106,22 @@ export function VersionsList({ rows, onAction, busyRow, appsStatus }: VersionsLi
         </View>
       )}
       {menu === null ? null : (
-        <PickerSheet
-          title={menu.label}
-          subtitle={menu.sub}
+        <RowsMenu
+          visible
           onClose={() => setMenuRow(null)}
-          testID="version-actions-sheet"
-          headerRight={
-            <PickerSheetButton label={t('v2.common.close')} onPress={() => setMenuRow(null)}>
-              <X size={18} />
-            </PickerSheetButton>
-          }
-        >
-          {menu.actions.map((action) => (
-            <MenuRow
-              key={action}
-              testID={`version-action-${action}`}
-              icon={action === 'check' ? RefreshCw : action === 'restart' ? Power : Download}
-              label={t(ACTION_KEY[action])}
-              disabled={actionDisabled(action, menu.state, busyRow === menu.id)}
-              onPress={() => {
-                setMenuRow(null)
-                onAction(menu.id, action)
-              }}
-            />
-          ))}
-        </PickerSheet>
+          label={menu.label}
+          subtitle={menu.sub}
+          anchor={null}
+          testID="version-actions"
+          rows={menu.actions.map((action) => ({
+            id: action,
+            testID: `version-action-${action}`,
+            icon: action === 'check' ? RefreshCw : action === 'restart' ? Power : Download,
+            label: t(ACTION_KEY[action]),
+            disabled: actionDisabled(action, menu.state, busyRow === menu.id),
+            onPress: () => onAction(menu.id, action),
+          }))}
+        />
       )}
     </Section>
   )

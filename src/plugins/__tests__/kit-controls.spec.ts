@@ -1,10 +1,10 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, expectTypeOf, it, vi } from 'vitest'
 
 import { appIconFor } from '../../apps/app-icons.js'
 import { FilterChip as ViewerFilterChip } from '../../components/ui/FilterChip.js'
 import { SheetIconButton as ViewerSheetIconButton } from '../../components/ui/SheetHeader.js'
 import { Layers } from '../../lib/icons.js'
-import { FilterChip, SheetIconButton } from '../kit-controls.js'
+import { FilterChip, SheetIconButton, type KitFilterChipProps } from '../kit-controls.js'
 
 describe('kit icon-name wrappers', () => {
   it('SheetIconButton hands the viewer button the glyph of the catalog name, and every other prop through', () => {
@@ -21,6 +21,11 @@ describe('kit icon-name wrappers', () => {
     expect(withIcon.props.icon).toBe(appIconFor('calendar'))
     const bare = FilterChip({ label: 'Calendars', active: false, onPress })
     expect('icon' in bare.props).toBe(false)
+  })
+
+  it('an app is not offered the look of the Library bar', () => {
+    // Checked by the compiler (`ts-check`), not at run time.
+    expectTypeOf<KitFilterChipProps>().not.toHaveProperty('look')
   })
 
   it('an unknown name draws the neutral glyph, not nothing', () => {

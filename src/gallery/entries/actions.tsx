@@ -71,6 +71,8 @@ const chips: readonly GalleryEntry[] = [
   { file: `${F}FilterChip.tsx`, component: 'FilterChip', variant: 'facet', state: 'default', render: () => <Hug><FilterChip label="Cameras" active={false} menu onPress={noop} /></Hug> },
   { file: `${F}FilterChip.tsx`, component: 'FilterChip', variant: 'facet', state: 'active', render: () => <Hug><FilterChip label="Cameras" count={3} active menu onPress={noop} /></Hug> },
   { file: `${F}FilterChip.tsx`, component: 'FilterChip', variant: 'facet', state: 'disabled', render: () => <Hug><FilterChip label="Reset" active={false} disabled onPress={noop} /></Hug> },
+  { file: `${F}FilterChip.tsx`, component: 'FilterChip', variant: 'glass', state: 'default', render: () => <Hug><FilterChip look="glass" label="Cameras" active={false} menu onPress={noop} /></Hug> },
+  { file: `${F}FilterChip.tsx`, component: 'FilterChip', variant: 'glass', state: 'active', render: () => <Hug><FilterChip look="glass" label="Cameras" count={3} active menu onPress={noop} /></Hug> },
   { file: `${F}FilterChip.tsx`, component: 'FilterChip', variant: 'answer', state: 'active', render: () => <Hug><FilterChip label="Types" value="All" active onPress={noop} /></Hug> },
   {
     file: `${F}FilterChips.tsx`, component: 'FilterChips', variant: 'multi', state: 'default',

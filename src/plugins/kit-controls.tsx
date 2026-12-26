@@ -8,7 +8,8 @@ import { appIconFor } from '../apps/app-icons.js'
 import { FilterChip as ViewerFilterChip, type FilterChipProps as ViewerFilterChipProps } from '../components/ui/FilterChip.js'
 import { SheetIconButton as ViewerSheetIconButton, type SheetIconButtonProps as ViewerSheetIconButtonProps } from '../components/ui/SheetHeader.js'
 
-export type KitFilterChipProps = Omit<ViewerFilterChipProps, 'icon'> & {
+/** `look` stays out: the glass chip belongs to the Library's own bar. */
+export type KitFilterChipProps = Omit<ViewerFilterChipProps, 'icon' | 'look'> & {
   /** A catalog icon name; an unknown name draws the neutral Layers glyph. */
   readonly icon?: string
 }

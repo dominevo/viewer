@@ -51,6 +51,10 @@ export interface PickerSheetProps {
   readonly search?: PickerSheetSearch
   readonly children: React.ReactNode
   readonly testID?: string
+  /** Default true: most callers mount the sheet only while it is open. `false` lets it slide away before it is unmounted. */
+  readonly visible?: boolean
+  /** The sheet is gone (`SheetModal`'s `onClosed`). */
+  readonly onClosed?: () => void
 }
 
 export function PickerSheet({
@@ -63,6 +67,8 @@ export function PickerSheet({
   children,
   testID,
   focusDialog = false,
+  visible = true,
+  onClosed,
 }: PickerSheetProps): React.JSX.Element {
   const { colors } = useTheme()
   const { t } = useTranslation()
@@ -84,7 +90,8 @@ export function PickerSheet({
 
   return (
     <SheetModal
-      visible
+      visible={visible}
+      onClosed={onClosed}
       focusDialog={focusDialog}
       dialogLabel={title}
       onClose={onClose}

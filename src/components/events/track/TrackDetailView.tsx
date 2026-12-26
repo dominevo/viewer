@@ -80,7 +80,7 @@ import { hostsFrameOverlay } from './frame-overlay.js'
 import { buildPublicLink, trackShareTarget } from '../../../data/track-share.js'
 import { copyText } from '../../../lib/copy-text.js'
 import { targetFromTrack } from '../../../recording/event-download.js'
-import { EventActionMenu } from '../EventActionMenu.js'
+import { EventDownloadMenu } from '../EventDownloadMenu.js'
 import { TrackCopyLinkMenu } from './TrackCopyLinkMenu.js'
 import type { AnchorRect } from '../../ui/dropdown-placement.js'
 import type { ObjectEvent } from '../../camera/theater/event-cluster.js'
@@ -325,7 +325,7 @@ export const TrackDetailView = memo(function TrackDetailView({
   // multi-MB buffer we deliberately never parse on the JS thread).
   const [loadedSize, setLoadedSize] = useState<{ readonly width: number; readonly height: number } | null>(null)
   const [linkCopied, setLinkCopied] = useState(false)
-  // The download menu — the same one a cluster pill opens on a long press.
+  // The download menu — the same rows a cluster pill offers on a long press.
   const downloadRef = useRef<ViewInstance>(null)
   const [downloadAnchor, setDownloadAnchor] = useState<AnchorRect | null>(null)
   const [downloadOpen, setDownloadOpen] = useState(false)
@@ -846,7 +846,7 @@ export const TrackDetailView = memo(function TrackDetailView({
             onCopyApp={onCopyApp}
             onCopyPublic={onCopyPublic}
           />
-          <EventActionMenu
+          <EventDownloadMenu
             visible={downloadOpen}
             target={targetFromTrack(track, resolvedCameraName ?? track.cameraName)}
             anchor={downloadAnchor}

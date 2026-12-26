@@ -12,7 +12,7 @@ import { mountScreen } from '../../../../testing/mount.js'
 import { setTestPlatform } from '../../../../testing/platform-control.js'
 import { ClusterCard, type ClusterCardThumbArgs } from '../ClusterCard.js'
 import { HOLD_MS } from '../ClusterPill.js'
-import { EVENT_ACTION_CLIP_TEST_ID } from '../../../events/EventActionMenu.js'
+import { EVENT_ACTION_CLIP_TEST_ID } from '../../../events/use-event-action-rows.js'
 import { clusterByZoom, type ObjectEvent } from '../event-cluster.js'
 
 vi.mock('../../../../connection/ConnectionProvider.js', async () =>
