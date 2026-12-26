@@ -1,6 +1,3966 @@
 {
  "now": 1800000000000,
  "samples": {
+  "dish": {
+   "deviceId": 9200,
+   "type": "dishwasher",
+   "role": null,
+   "name": "Sample dishwasher",
+   "state": "idle",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "appliance",
+    "state": "idle"
+   },
+   "look": {
+    "icon": "utensils",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "dishwasher",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "phase",
+      "label": {
+       "en": "Phase",
+       "it": "Fase"
+      },
+      "value": {
+       "en": "Ready",
+       "it": "Pronta"
+      }
+     },
+     {
+      "id": "program",
+      "label": {
+       "en": "Program",
+       "it": "Programma"
+      },
+      "value": {
+       "en": "Dishcare.Dishwasher.Program.Eco50",
+       "it": "Dishcare.Dishwasher.Program.Eco50"
+      }
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "Idle",
+    "it": "Inattivo"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "Cycles",
+    "it": "Cicli"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "appliance-power",
+     "icon": "power",
+     "status": {
+      "en": "Powered on",
+      "it": "Acceso"
+     },
+     "controls": [
+      {
+       "kind": "toggle",
+       "id": "appliance-power.toggle",
+       "label": {
+        "en": "Appliance power",
+        "it": "Alimentazione elettrodomestico"
+       },
+       "on": true,
+       "turnOn": {
+        "id": "appliance-power.on",
+        "label": {
+         "en": "Power on",
+         "it": "Accendi"
+        },
+        "icon": "power",
+        "call": {
+         "cap": "dishwasher",
+         "method": "setPower",
+         "args": {
+          "on": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "appliance-power.off",
+        "label": {
+         "en": "Standby",
+         "it": "Standby"
+        },
+        "icon": "power-off",
+        "call": {
+         "cap": "dishwasher",
+         "method": "setPower",
+         "args": {
+          "on": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "page": {
+    "appliance": {
+     "phase": "idle",
+     "title": {
+      "en": "Stopped",
+      "it": "Ferma"
+     },
+     "since": null,
+     "program": {
+      "options": [
+       {
+        "id": "Dishcare.Dishwasher.Program.Eco50",
+        "label": "Eco 50°"
+       },
+       {
+        "id": "Dishcare.Dishwasher.Program.Auto2",
+        "label": "Auto 45-65"
+       },
+       {
+        "id": "Dishcare.Dishwasher.Program.Quick65",
+        "label": "Quick 65°"
+       }
+      ],
+      "selected": "Dishcare.Dishwasher.Program.Eco50",
+      "call": {
+       "cap": "dishwasher",
+       "method": "setProgram",
+       "args": {}
+      },
+      "valueArg": "program"
+     },
+     "commands": [
+      {
+       "id": "cycle.start",
+       "label": {
+        "en": "Start Eco 50°",
+        "it": "Avvia Eco 50°"
+       },
+       "icon": "play",
+       "call": {
+        "cap": "dishwasher",
+        "method": "start",
+        "args": {}
+       },
+       "emphasis": "primary",
+       "confirm": null
+      }
+     ],
+     "startBlocked": null,
+     "startsIn": null,
+     "progress": null,
+     "power": {
+      "on": true,
+      "turnOn": {
+       "id": "appliance-power.on",
+       "label": {
+        "en": "Turn on",
+        "it": "Accendi"
+       },
+       "icon": "power",
+       "call": {
+        "cap": "dishwasher",
+        "method": "setPower",
+        "args": {
+         "on": true
+        }
+       },
+       "emphasis": "normal",
+       "confirm": null
+      },
+      "turnOff": {
+       "id": "appliance-power.off",
+       "label": {
+        "en": "Turn off",
+        "it": "Spegni"
+       },
+       "icon": "power-off",
+       "call": {
+        "cap": "dishwasher",
+        "method": "setPower",
+        "args": {
+         "on": false
+        }
+       },
+       "emphasis": "normal",
+       "confirm": null
+      }
+     }
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "dishwasher"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "dishwasher"
+    },
+    {
+     "partId": "appliance-power",
+     "cap": "dishwasher"
+    }
+   ]
+  },
+  "dishRuns": {
+   "deviceId": 9201,
+   "type": "dishwasher",
+   "role": null,
+   "name": "Sample dishwasher",
+   "state": "running",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "appliance",
+    "state": "running"
+   },
+   "look": {
+    "icon": "utensils",
+    "tone": "primary",
+    "background": "water",
+    "animation": "pulse"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "water",
+    "animation": "pulse"
+   },
+   "scene": {
+    "id": "dishwasher",
+    "mode": null,
+    "level": 0.42
+   },
+   "facts": [
+    {
+     "id": "remaining",
+     "icon": "timer",
+     "text": {
+      "en": "98 min left",
+      "it": "98 min rimanenti"
+     },
+     "tone": "primary"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "phase",
+      "label": {
+       "en": "Phase",
+       "it": "Fase"
+      },
+      "value": {
+       "en": "Running",
+       "it": "In corso"
+      }
+     },
+     {
+      "id": "program",
+      "label": {
+       "en": "Program",
+       "it": "Programma"
+      },
+      "value": {
+       "en": "Dishcare.Dishwasher.Program.Eco50",
+       "it": "Dishcare.Dishwasher.Program.Eco50"
+      }
+     }
+    ],
+    "right": [
+     {
+      "id": "ends",
+      "label": {
+       "en": "Ends",
+       "it": "Fine"
+      },
+      "value": {
+       "en": "98 min left",
+       "it": "98 min rimanenti"
+      },
+      "tone": "warning",
+      "at": 1800005880000
+     },
+     {
+      "id": "remaining",
+      "label": {
+       "en": "Left",
+       "it": "Restano"
+      },
+      "value": {
+       "en": "1 h 38",
+       "it": "1 h 38"
+      }
+     }
+    ]
+   },
+   "title": {
+    "en": "Running",
+    "it": "In funzione"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "Cycles",
+    "it": "Cicli"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "progress",
+     "icon": "activity",
+     "status": {
+      "en": "42%",
+      "it": "42%"
+     },
+     "controls": [],
+     "progress": 0.42
+    },
+    {
+     "id": "cycle",
+     "icon": "activity",
+     "status": null,
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "cycle.pause",
+        "label": {
+         "en": "Pause",
+         "it": "Pausa"
+        },
+        "icon": "pause",
+        "call": {
+         "cap": "dishwasher",
+         "method": "pause",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "cycle.stop",
+        "label": {
+         "en": "Stop",
+         "it": "Stop"
+        },
+        "icon": "square",
+        "call": {
+         "cap": "dishwasher",
+         "method": "stop",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    },
+    {
+     "id": "appliance-power",
+     "icon": "power",
+     "status": {
+      "en": "Powered on",
+      "it": "Acceso"
+     },
+     "controls": [
+      {
+       "kind": "toggle",
+       "id": "appliance-power.toggle",
+       "label": {
+        "en": "Appliance power",
+        "it": "Alimentazione elettrodomestico"
+       },
+       "on": true,
+       "turnOn": {
+        "id": "appliance-power.on",
+        "label": {
+         "en": "Power on",
+         "it": "Accendi"
+        },
+        "icon": "power",
+        "call": {
+         "cap": "dishwasher",
+         "method": "setPower",
+         "args": {
+          "on": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "appliance-power.off",
+        "label": {
+         "en": "Standby",
+         "it": "Standby"
+        },
+        "icon": "power-off",
+        "call": {
+         "cap": "dishwasher",
+         "method": "setPower",
+         "args": {
+          "on": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "page": {
+    "appliance": {
+     "phase": "run",
+     "title": {
+      "en": "Washing",
+      "it": "Lavaggio"
+     },
+     "since": null,
+     "program": {
+      "options": [
+       {
+        "id": "Dishcare.Dishwasher.Program.Eco50",
+        "label": "Eco 50°"
+       },
+       {
+        "id": "Dishcare.Dishwasher.Program.Auto2",
+        "label": "Auto 45-65"
+       },
+       {
+        "id": "Dishcare.Dishwasher.Program.Quick65",
+        "label": "Quick 65°"
+       }
+      ],
+      "selected": "Dishcare.Dishwasher.Program.Eco50",
+      "call": null,
+      "valueArg": "program"
+     },
+     "commands": [
+      {
+       "id": "cycle.pause",
+       "label": {
+        "en": "Pause",
+        "it": "Pausa"
+       },
+       "icon": "pause",
+       "call": {
+        "cap": "dishwasher",
+        "method": "pause",
+        "args": {}
+       },
+       "emphasis": "normal",
+       "confirm": null
+      },
+      {
+       "id": "cycle.stop",
+       "label": {
+        "en": "Stop",
+        "it": "Stop"
+       },
+       "icon": "square",
+       "call": {
+        "cap": "dishwasher",
+        "method": "stop",
+        "args": {}
+       },
+       "emphasis": "normal",
+       "confirm": "press"
+      }
+     ],
+     "startBlocked": null,
+     "startsIn": null,
+     "progress": 42,
+     "power": {
+      "on": true,
+      "turnOn": {
+       "id": "appliance-power.on",
+       "label": {
+        "en": "Turn on",
+        "it": "Accendi"
+       },
+       "icon": "power",
+       "call": {
+        "cap": "dishwasher",
+        "method": "setPower",
+        "args": {
+         "on": true
+        }
+       },
+       "emphasis": "normal",
+       "confirm": null
+      },
+      "turnOff": {
+       "id": "appliance-power.off",
+       "label": {
+        "en": "Turn off",
+        "it": "Spegni"
+       },
+       "icon": "power-off",
+       "call": {
+        "cap": "dishwasher",
+        "method": "setPower",
+        "args": {
+         "on": false
+        }
+       },
+       "emphasis": "normal",
+       "confirm": "off-while-running"
+      }
+     }
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "dishwasher"
+    },
+    {
+     "partId": "facts",
+     "cap": "dishwasher"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "dishwasher"
+    },
+    {
+     "partId": "scene",
+     "cap": "dishwasher"
+    },
+    {
+     "partId": "progress",
+     "cap": "dishwasher"
+    },
+    {
+     "partId": "cycle",
+     "cap": "dishwasher"
+    },
+    {
+     "partId": "appliance-power",
+     "cap": "dishwasher"
+    }
+   ]
+  },
+  "dishPaused": {
+   "deviceId": 9202,
+   "type": "dishwasher",
+   "role": null,
+   "name": "Sample dishwasher",
+   "state": "idle",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "appliance",
+    "state": "paused"
+   },
+   "look": {
+    "icon": "utensils",
+    "tone": "warning",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "dishwasher",
+    "mode": null,
+    "level": 0.42
+   },
+   "facts": [
+    {
+     "id": "remaining",
+     "icon": "timer",
+     "text": {
+      "en": "98 min left",
+      "it": "98 min rimanenti"
+     },
+     "tone": "primary"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "phase",
+      "label": {
+       "en": "Phase",
+       "it": "Fase"
+      },
+      "value": {
+       "en": "Paused",
+       "it": "In pausa"
+      }
+     },
+     {
+      "id": "program",
+      "label": {
+       "en": "Program",
+       "it": "Programma"
+      },
+      "value": {
+       "en": "Dishcare.Dishwasher.Program.Eco50",
+       "it": "Dishcare.Dishwasher.Program.Eco50"
+      }
+     }
+    ],
+    "right": [
+     {
+      "id": "ends",
+      "label": {
+       "en": "Ends",
+       "it": "Fine"
+      },
+      "value": {
+       "en": "98 min left",
+       "it": "98 min rimanenti"
+      },
+      "tone": "warning",
+      "at": 1800005880000
+     },
+     {
+      "id": "remaining",
+      "label": {
+       "en": "Left",
+       "it": "Restano"
+      },
+      "value": {
+       "en": "1 h 38",
+       "it": "1 h 38"
+      }
+     }
+    ]
+   },
+   "title": {
+    "en": "Idle",
+    "it": "Inattivo"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "Cycles",
+    "it": "Cicli"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "progress",
+     "icon": "activity",
+     "status": {
+      "en": "42%",
+      "it": "42%"
+     },
+     "controls": [],
+     "progress": 0.42
+    },
+    {
+     "id": "cycle",
+     "icon": "activity",
+     "status": null,
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "cycle.resume",
+        "label": {
+         "en": "Resume",
+         "it": "Riprendi"
+        },
+        "icon": "play",
+        "call": {
+         "cap": "dishwasher",
+         "method": "resume",
+         "args": {}
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "cycle.stop",
+        "label": {
+         "en": "Stop",
+         "it": "Stop"
+        },
+        "icon": "square",
+        "call": {
+         "cap": "dishwasher",
+         "method": "stop",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    },
+    {
+     "id": "appliance-power",
+     "icon": "power",
+     "status": {
+      "en": "Powered on",
+      "it": "Acceso"
+     },
+     "controls": [
+      {
+       "kind": "toggle",
+       "id": "appliance-power.toggle",
+       "label": {
+        "en": "Appliance power",
+        "it": "Alimentazione elettrodomestico"
+       },
+       "on": true,
+       "turnOn": {
+        "id": "appliance-power.on",
+        "label": {
+         "en": "Power on",
+         "it": "Accendi"
+        },
+        "icon": "power",
+        "call": {
+         "cap": "dishwasher",
+         "method": "setPower",
+         "args": {
+          "on": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "appliance-power.off",
+        "label": {
+         "en": "Standby",
+         "it": "Standby"
+        },
+        "icon": "power-off",
+        "call": {
+         "cap": "dishwasher",
+         "method": "setPower",
+         "args": {
+          "on": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "page": {
+    "appliance": {
+     "phase": "pause",
+     "title": {
+      "en": "Paused",
+      "it": "In pausa"
+     },
+     "since": null,
+     "program": {
+      "options": [
+       {
+        "id": "Dishcare.Dishwasher.Program.Eco50",
+        "label": "Eco 50°"
+       },
+       {
+        "id": "Dishcare.Dishwasher.Program.Auto2",
+        "label": "Auto 45-65"
+       },
+       {
+        "id": "Dishcare.Dishwasher.Program.Quick65",
+        "label": "Quick 65°"
+       }
+      ],
+      "selected": "Dishcare.Dishwasher.Program.Eco50",
+      "call": null,
+      "valueArg": "program"
+     },
+     "commands": [
+      {
+       "id": "cycle.resume",
+       "label": {
+        "en": "Resume",
+        "it": "Riprendi"
+       },
+       "icon": "play",
+       "call": {
+        "cap": "dishwasher",
+        "method": "resume",
+        "args": {}
+       },
+       "emphasis": "primary",
+       "confirm": null
+      },
+      {
+       "id": "cycle.stop",
+       "label": {
+        "en": "Stop",
+        "it": "Stop"
+       },
+       "icon": "square",
+       "call": {
+        "cap": "dishwasher",
+        "method": "stop",
+        "args": {}
+       },
+       "emphasis": "normal",
+       "confirm": "press"
+      }
+     ],
+     "startBlocked": null,
+     "startsIn": null,
+     "progress": 42,
+     "power": {
+      "on": true,
+      "turnOn": {
+       "id": "appliance-power.on",
+       "label": {
+        "en": "Turn on",
+        "it": "Accendi"
+       },
+       "icon": "power",
+       "call": {
+        "cap": "dishwasher",
+        "method": "setPower",
+        "args": {
+         "on": true
+        }
+       },
+       "emphasis": "normal",
+       "confirm": null
+      },
+      "turnOff": {
+       "id": "appliance-power.off",
+       "label": {
+        "en": "Turn off",
+        "it": "Spegni"
+       },
+       "icon": "power-off",
+       "call": {
+        "cap": "dishwasher",
+        "method": "setPower",
+        "args": {
+         "on": false
+        }
+       },
+       "emphasis": "normal",
+       "confirm": "off-while-running"
+      }
+     }
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "dishwasher"
+    },
+    {
+     "partId": "facts",
+     "cap": "dishwasher"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "dishwasher"
+    },
+    {
+     "partId": "scene",
+     "cap": "dishwasher"
+    },
+    {
+     "partId": "progress",
+     "cap": "dishwasher"
+    },
+    {
+     "partId": "cycle",
+     "cap": "dishwasher"
+    },
+    {
+     "partId": "appliance-power",
+     "cap": "dishwasher"
+    }
+   ]
+  },
+  "dishDoorOpen": {
+   "deviceId": 9203,
+   "type": "dishwasher",
+   "role": null,
+   "name": "Sample dishwasher",
+   "state": "idle",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "appliance",
+    "state": "idle"
+   },
+   "look": {
+    "icon": "utensils",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "dishwasher",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "phase",
+      "label": {
+       "en": "Phase",
+       "it": "Fase"
+      },
+      "value": {
+       "en": "Ready",
+       "it": "Pronta"
+      }
+     },
+     {
+      "id": "program",
+      "label": {
+       "en": "Program",
+       "it": "Programma"
+      },
+      "value": {
+       "en": "Dishcare.Dishwasher.Program.Eco50",
+       "it": "Dishcare.Dishwasher.Program.Eco50"
+      }
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "Idle",
+    "it": "Inattivo"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "Cycles",
+    "it": "Cicli"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "appliance-power",
+     "icon": "power",
+     "status": {
+      "en": "Powered on",
+      "it": "Acceso"
+     },
+     "controls": [
+      {
+       "kind": "toggle",
+       "id": "appliance-power.toggle",
+       "label": {
+        "en": "Appliance power",
+        "it": "Alimentazione elettrodomestico"
+       },
+       "on": true,
+       "turnOn": {
+        "id": "appliance-power.on",
+        "label": {
+         "en": "Power on",
+         "it": "Accendi"
+        },
+        "icon": "power",
+        "call": {
+         "cap": "dishwasher",
+         "method": "setPower",
+         "args": {
+          "on": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "appliance-power.off",
+        "label": {
+         "en": "Standby",
+         "it": "Standby"
+        },
+        "icon": "power-off",
+        "call": {
+         "cap": "dishwasher",
+         "method": "setPower",
+         "args": {
+          "on": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "page": {
+    "appliance": {
+     "phase": "idle",
+     "title": {
+      "en": "Stopped",
+      "it": "Ferma"
+     },
+     "since": null,
+     "program": {
+      "options": [
+       {
+        "id": "Dishcare.Dishwasher.Program.Eco50",
+        "label": "Eco 50°"
+       },
+       {
+        "id": "Dishcare.Dishwasher.Program.Auto2",
+        "label": "Auto 45-65"
+       },
+       {
+        "id": "Dishcare.Dishwasher.Program.Quick65",
+        "label": "Quick 65°"
+       }
+      ],
+      "selected": "Dishcare.Dishwasher.Program.Eco50",
+      "call": {
+       "cap": "dishwasher",
+       "method": "setProgram",
+       "args": {}
+      },
+      "valueArg": "program"
+     },
+     "commands": [
+      {
+       "id": "cycle.start",
+       "label": {
+        "en": "Start Eco 50°",
+        "it": "Avvia Eco 50°"
+       },
+       "icon": "play",
+       "call": {
+        "cap": "dishwasher",
+        "method": "start",
+        "args": {}
+       },
+       "emphasis": "primary",
+       "confirm": null
+      }
+     ],
+     "startBlocked": {
+      "en": "Door open",
+      "it": "Sportello aperto"
+     },
+     "startsIn": null,
+     "progress": null,
+     "power": {
+      "on": true,
+      "turnOn": {
+       "id": "appliance-power.on",
+       "label": {
+        "en": "Turn on",
+        "it": "Accendi"
+       },
+       "icon": "power",
+       "call": {
+        "cap": "dishwasher",
+        "method": "setPower",
+        "args": {
+         "on": true
+        }
+       },
+       "emphasis": "normal",
+       "confirm": null
+      },
+      "turnOff": {
+       "id": "appliance-power.off",
+       "label": {
+        "en": "Turn off",
+        "it": "Spegni"
+       },
+       "icon": "power-off",
+       "call": {
+        "cap": "dishwasher",
+        "method": "setPower",
+        "args": {
+         "on": false
+        }
+       },
+       "emphasis": "normal",
+       "confirm": null
+      }
+     }
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "dishwasher"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "dishwasher"
+    },
+    {
+     "partId": "appliance-power",
+     "cap": "dishwasher"
+    }
+   ]
+  },
+  "dishNoRemote": {
+   "deviceId": 9204,
+   "type": "dishwasher",
+   "role": null,
+   "name": "Sample dishwasher",
+   "state": "idle",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "appliance",
+    "state": "idle"
+   },
+   "look": {
+    "icon": "utensils",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "dishwasher",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "phase",
+      "label": {
+       "en": "Phase",
+       "it": "Fase"
+      },
+      "value": {
+       "en": "Ready",
+       "it": "Pronta"
+      }
+     },
+     {
+      "id": "program",
+      "label": {
+       "en": "Program",
+       "it": "Programma"
+      },
+      "value": {
+       "en": "Dishcare.Dishwasher.Program.Eco50",
+       "it": "Dishcare.Dishwasher.Program.Eco50"
+      }
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "Idle",
+    "it": "Inattivo"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "Cycles",
+    "it": "Cicli"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "appliance-power",
+     "icon": "power",
+     "status": {
+      "en": "Powered on",
+      "it": "Acceso"
+     },
+     "controls": [
+      {
+       "kind": "toggle",
+       "id": "appliance-power.toggle",
+       "label": {
+        "en": "Appliance power",
+        "it": "Alimentazione elettrodomestico"
+       },
+       "on": true,
+       "turnOn": {
+        "id": "appliance-power.on",
+        "label": {
+         "en": "Power on",
+         "it": "Accendi"
+        },
+        "icon": "power",
+        "call": {
+         "cap": "dishwasher",
+         "method": "setPower",
+         "args": {
+          "on": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "appliance-power.off",
+        "label": {
+         "en": "Standby",
+         "it": "Standby"
+        },
+        "icon": "power-off",
+        "call": {
+         "cap": "dishwasher",
+         "method": "setPower",
+         "args": {
+          "on": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "page": {
+    "appliance": {
+     "phase": "idle",
+     "title": {
+      "en": "Stopped",
+      "it": "Ferma"
+     },
+     "since": null,
+     "program": {
+      "options": [
+       {
+        "id": "Dishcare.Dishwasher.Program.Eco50",
+        "label": "Eco 50°"
+       },
+       {
+        "id": "Dishcare.Dishwasher.Program.Auto2",
+        "label": "Auto 45-65"
+       },
+       {
+        "id": "Dishcare.Dishwasher.Program.Quick65",
+        "label": "Quick 65°"
+       }
+      ],
+      "selected": "Dishcare.Dishwasher.Program.Eco50",
+      "call": {
+       "cap": "dishwasher",
+       "method": "setProgram",
+       "args": {}
+      },
+      "valueArg": "program"
+     },
+     "commands": [
+      {
+       "id": "cycle.start",
+       "label": {
+        "en": "Start Eco 50°",
+        "it": "Avvia Eco 50°"
+       },
+       "icon": "play",
+       "call": {
+        "cap": "dishwasher",
+        "method": "start",
+        "args": {}
+       },
+       "emphasis": "primary",
+       "confirm": null
+      }
+     ],
+     "startBlocked": {
+      "en": "Remote start is not enabled on the machine",
+      "it": "Avvio da remoto non attivo sulla macchina"
+     },
+     "startsIn": null,
+     "progress": null,
+     "power": {
+      "on": true,
+      "turnOn": {
+       "id": "appliance-power.on",
+       "label": {
+        "en": "Turn on",
+        "it": "Accendi"
+       },
+       "icon": "power",
+       "call": {
+        "cap": "dishwasher",
+        "method": "setPower",
+        "args": {
+         "on": true
+        }
+       },
+       "emphasis": "normal",
+       "confirm": null
+      },
+      "turnOff": {
+       "id": "appliance-power.off",
+       "label": {
+        "en": "Turn off",
+        "it": "Spegni"
+       },
+       "icon": "power-off",
+       "call": {
+        "cap": "dishwasher",
+        "method": "setPower",
+        "args": {
+         "on": false
+        }
+       },
+       "emphasis": "normal",
+       "confirm": null
+      }
+     }
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "dishwasher"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "dishwasher"
+    },
+    {
+     "partId": "appliance-power",
+     "cap": "dishwasher"
+    }
+   ]
+  },
+  "dishDelayed": {
+   "deviceId": 9205,
+   "type": "dishwasher",
+   "role": null,
+   "name": "Sample dishwasher",
+   "state": "idle",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "appliance",
+    "state": "idle"
+   },
+   "look": {
+    "icon": "utensils",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "dishwasher",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "phase",
+      "label": {
+       "en": "Phase",
+       "it": "Fase"
+      },
+      "value": {
+       "en": "Delayed start",
+       "it": "Avvio ritardato"
+      }
+     },
+     {
+      "id": "program",
+      "label": {
+       "en": "Program",
+       "it": "Programma"
+      },
+      "value": {
+       "en": "Dishcare.Dishwasher.Program.Eco50",
+       "it": "Dishcare.Dishwasher.Program.Eco50"
+      }
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "Idle",
+    "it": "Inattivo"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "Cycles",
+    "it": "Cicli"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "appliance-power",
+     "icon": "power",
+     "status": {
+      "en": "Powered on",
+      "it": "Acceso"
+     },
+     "controls": [
+      {
+       "kind": "toggle",
+       "id": "appliance-power.toggle",
+       "label": {
+        "en": "Appliance power",
+        "it": "Alimentazione elettrodomestico"
+       },
+       "on": true,
+       "turnOn": {
+        "id": "appliance-power.on",
+        "label": {
+         "en": "Power on",
+         "it": "Accendi"
+        },
+        "icon": "power",
+        "call": {
+         "cap": "dishwasher",
+         "method": "setPower",
+         "args": {
+          "on": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "appliance-power.off",
+        "label": {
+         "en": "Standby",
+         "it": "Standby"
+        },
+        "icon": "power-off",
+        "call": {
+         "cap": "dishwasher",
+         "method": "setPower",
+         "args": {
+          "on": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "page": {
+    "appliance": {
+     "phase": "idle",
+     "title": {
+      "en": "Stopped",
+      "it": "Ferma"
+     },
+     "since": null,
+     "program": {
+      "options": [
+       {
+        "id": "Dishcare.Dishwasher.Program.Eco50",
+        "label": "Eco 50°"
+       },
+       {
+        "id": "Dishcare.Dishwasher.Program.Auto2",
+        "label": "Auto 45-65"
+       },
+       {
+        "id": "Dishcare.Dishwasher.Program.Quick65",
+        "label": "Quick 65°"
+       }
+      ],
+      "selected": "Dishcare.Dishwasher.Program.Eco50",
+      "call": {
+       "cap": "dishwasher",
+       "method": "setProgram",
+       "args": {}
+      },
+      "valueArg": "program"
+     },
+     "commands": [
+      {
+       "id": "cycle.start",
+       "label": {
+        "en": "Start Eco 50°",
+        "it": "Avvia Eco 50°"
+       },
+       "icon": "play",
+       "call": {
+        "cap": "dishwasher",
+        "method": "start",
+        "args": {}
+       },
+       "emphasis": "primary",
+       "confirm": null
+      }
+     ],
+     "startBlocked": null,
+     "startsIn": {
+      "en": "Starts in 1 h 30",
+      "it": "Parte tra 1 h 30"
+     },
+     "progress": null,
+     "power": {
+      "on": true,
+      "turnOn": {
+       "id": "appliance-power.on",
+       "label": {
+        "en": "Turn on",
+        "it": "Accendi"
+       },
+       "icon": "power",
+       "call": {
+        "cap": "dishwasher",
+        "method": "setPower",
+        "args": {
+         "on": true
+        }
+       },
+       "emphasis": "normal",
+       "confirm": null
+      },
+      "turnOff": {
+       "id": "appliance-power.off",
+       "label": {
+        "en": "Turn off",
+        "it": "Spegni"
+       },
+       "icon": "power-off",
+       "call": {
+        "cap": "dishwasher",
+        "method": "setPower",
+        "args": {
+         "on": false
+        }
+       },
+       "emphasis": "normal",
+       "confirm": null
+      }
+     }
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "dishwasher"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "dishwasher"
+    },
+    {
+     "partId": "appliance-power",
+     "cap": "dishwasher"
+    }
+   ]
+  },
+  "dishFault": {
+   "deviceId": 9206,
+   "type": "dishwasher",
+   "role": null,
+   "name": "Sample dishwasher",
+   "state": "alert",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "appliance",
+    "state": "error"
+   },
+   "look": {
+    "icon": "triangle-alert",
+    "tone": "danger",
+    "background": "alert-wash",
+    "animation": "none"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "alert-wash",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "dishwasher",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "phase",
+      "label": {
+       "en": "Phase",
+       "it": "Fase"
+      },
+      "value": {
+       "en": "Error",
+       "it": "Errore"
+      }
+     },
+     {
+      "id": "program",
+      "label": {
+       "en": "Program",
+       "it": "Programma"
+      },
+      "value": {
+       "en": "Dishcare.Dishwasher.Program.Eco50",
+       "it": "Dishcare.Dishwasher.Program.Eco50"
+      }
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "Alert",
+    "it": "Allarme"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "Cycles",
+    "it": "Cicli"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "appliance-power",
+     "icon": "power",
+     "status": {
+      "en": "Powered on",
+      "it": "Acceso"
+     },
+     "controls": [
+      {
+       "kind": "toggle",
+       "id": "appliance-power.toggle",
+       "label": {
+        "en": "Appliance power",
+        "it": "Alimentazione elettrodomestico"
+       },
+       "on": true,
+       "turnOn": {
+        "id": "appliance-power.on",
+        "label": {
+         "en": "Power on",
+         "it": "Accendi"
+        },
+        "icon": "power",
+        "call": {
+         "cap": "dishwasher",
+         "method": "setPower",
+         "args": {
+          "on": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "appliance-power.off",
+        "label": {
+         "en": "Standby",
+         "it": "Standby"
+        },
+        "icon": "power-off",
+        "call": {
+         "cap": "dishwasher",
+         "method": "setPower",
+         "args": {
+          "on": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "page": {
+    "appliance": {
+     "phase": "error",
+     "title": {
+      "en": "Water drain blocked",
+      "it": "Water drain blocked"
+     },
+     "since": null,
+     "program": {
+      "options": [
+       {
+        "id": "Dishcare.Dishwasher.Program.Eco50",
+        "label": "Eco 50°"
+       },
+       {
+        "id": "Dishcare.Dishwasher.Program.Auto2",
+        "label": "Auto 45-65"
+       },
+       {
+        "id": "Dishcare.Dishwasher.Program.Quick65",
+        "label": "Quick 65°"
+       }
+      ],
+      "selected": "Dishcare.Dishwasher.Program.Eco50",
+      "call": null,
+      "valueArg": "program"
+     },
+     "commands": [
+      {
+       "id": "cycle.start",
+       "label": {
+        "en": "Start Eco 50°",
+        "it": "Avvia Eco 50°"
+       },
+       "icon": "play",
+       "call": {
+        "cap": "dishwasher",
+        "method": "start",
+        "args": {}
+       },
+       "emphasis": "primary",
+       "confirm": null
+      }
+     ],
+     "startBlocked": null,
+     "startsIn": null,
+     "progress": null,
+     "power": {
+      "on": true,
+      "turnOn": {
+       "id": "appliance-power.on",
+       "label": {
+        "en": "Turn on",
+        "it": "Accendi"
+       },
+       "icon": "power",
+       "call": {
+        "cap": "dishwasher",
+        "method": "setPower",
+        "args": {
+         "on": true
+        }
+       },
+       "emphasis": "normal",
+       "confirm": null
+      },
+      "turnOff": {
+       "id": "appliance-power.off",
+       "label": {
+        "en": "Turn off",
+        "it": "Spegni"
+       },
+       "icon": "power-off",
+       "call": {
+        "cap": "dishwasher",
+        "method": "setPower",
+        "args": {
+         "on": false
+        }
+       },
+       "emphasis": "normal",
+       "confirm": null
+      }
+     }
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "dishwasher"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "dishwasher"
+    },
+    {
+     "partId": "appliance-power",
+     "cap": "dishwasher"
+    }
+   ]
+  },
+  "dishUnknown": {
+   "deviceId": 9207,
+   "type": "dishwasher",
+   "role": null,
+   "name": "Sample dishwasher",
+   "state": "unknown",
+   "stateAssumed": false,
+   "look": {
+    "icon": "utensils",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "dishwasher",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "—",
+    "it": "—"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "Cycles",
+    "it": "Cicli"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "page": {
+    "appliance": {
+     "phase": "unknown",
+     "title": {
+      "en": "—",
+      "it": "—"
+     },
+     "since": null,
+     "program": null,
+     "commands": [
+      {
+       "id": "cycle.start",
+       "label": {
+        "en": "Start",
+        "it": "Avvia"
+       },
+       "icon": "play",
+       "call": {
+        "cap": "dishwasher",
+        "method": "start",
+        "args": {}
+       },
+       "emphasis": "normal",
+       "confirm": null
+      },
+      {
+       "id": "cycle.resume",
+       "label": {
+        "en": "Resume",
+        "it": "Riprendi"
+       },
+       "icon": "play",
+       "call": {
+        "cap": "dishwasher",
+        "method": "resume",
+        "args": {}
+       },
+       "emphasis": "normal",
+       "confirm": null
+      },
+      {
+       "id": "cycle.pause",
+       "label": {
+        "en": "Pause",
+        "it": "Pausa"
+       },
+       "icon": "pause",
+       "call": {
+        "cap": "dishwasher",
+        "method": "pause",
+        "args": {}
+       },
+       "emphasis": "normal",
+       "confirm": null
+      },
+      {
+       "id": "cycle.stop",
+       "label": {
+        "en": "Stop",
+        "it": "Stop"
+       },
+       "icon": "square",
+       "call": {
+        "cap": "dishwasher",
+        "method": "stop",
+        "args": {}
+       },
+       "emphasis": "normal",
+       "confirm": "press"
+      }
+     ],
+     "startBlocked": null,
+     "startsIn": null,
+     "progress": null,
+     "power": {
+      "on": null,
+      "turnOn": {
+       "id": "appliance-power.on",
+       "label": {
+        "en": "Turn on",
+        "it": "Accendi"
+       },
+       "icon": "power",
+       "call": {
+        "cap": "dishwasher",
+        "method": "setPower",
+        "args": {
+         "on": true
+        }
+       },
+       "emphasis": "normal",
+       "confirm": null
+      },
+      "turnOff": {
+       "id": "appliance-power.off",
+       "label": {
+        "en": "Turn off",
+        "it": "Spegni"
+       },
+       "icon": "power-off",
+       "call": {
+        "cap": "dishwasher",
+        "method": "setPower",
+        "args": {
+         "on": false
+        }
+       },
+       "emphasis": "normal",
+       "confirm": null
+      }
+     }
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "dishwasher"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "dishwasher"
+    }
+   ]
+  },
+  "dishOffline": {
+   "deviceId": 9208,
+   "type": "dishwasher",
+   "role": null,
+   "name": "Sample dishwasher",
+   "state": "offline",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "appliance",
+    "state": "idle"
+   },
+   "look": {
+    "icon": "wifi-off",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "dishwasher",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "phase",
+      "label": {
+       "en": "Phase",
+       "it": "Fase"
+      },
+      "value": {
+       "en": "Ready",
+       "it": "Pronta"
+      }
+     },
+     {
+      "id": "program",
+      "label": {
+       "en": "Program",
+       "it": "Programma"
+      },
+      "value": {
+       "en": "Dishcare.Dishwasher.Program.Eco50",
+       "it": "Dishcare.Dishwasher.Program.Eco50"
+      }
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "Offline",
+    "it": "Non raggiungibile"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "Cycles",
+    "it": "Cicli"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "appliance-power",
+     "icon": "power",
+     "status": {
+      "en": "Powered on",
+      "it": "Acceso"
+     },
+     "controls": [
+      {
+       "kind": "toggle",
+       "id": "appliance-power.toggle",
+       "label": {
+        "en": "Appliance power",
+        "it": "Alimentazione elettrodomestico"
+       },
+       "on": true,
+       "turnOn": {
+        "id": "appliance-power.on",
+        "label": {
+         "en": "Power on",
+         "it": "Accendi"
+        },
+        "icon": "power",
+        "call": {
+         "cap": "dishwasher",
+         "method": "setPower",
+         "args": {
+          "on": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "appliance-power.off",
+        "label": {
+         "en": "Standby",
+         "it": "Standby"
+        },
+        "icon": "power-off",
+        "call": {
+         "cap": "dishwasher",
+         "method": "setPower",
+         "args": {
+          "on": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "page": {
+    "appliance": {
+     "phase": "idle",
+     "title": {
+      "en": "Stopped",
+      "it": "Ferma"
+     },
+     "since": null,
+     "program": {
+      "options": [
+       {
+        "id": "Dishcare.Dishwasher.Program.Eco50",
+        "label": "Eco 50°"
+       },
+       {
+        "id": "Dishcare.Dishwasher.Program.Auto2",
+        "label": "Auto 45-65"
+       },
+       {
+        "id": "Dishcare.Dishwasher.Program.Quick65",
+        "label": "Quick 65°"
+       }
+      ],
+      "selected": "Dishcare.Dishwasher.Program.Eco50",
+      "call": {
+       "cap": "dishwasher",
+       "method": "setProgram",
+       "args": {}
+      },
+      "valueArg": "program"
+     },
+     "commands": [
+      {
+       "id": "cycle.start",
+       "label": {
+        "en": "Start Eco 50°",
+        "it": "Avvia Eco 50°"
+       },
+       "icon": "play",
+       "call": {
+        "cap": "dishwasher",
+        "method": "start",
+        "args": {}
+       },
+       "emphasis": "primary",
+       "confirm": null
+      }
+     ],
+     "startBlocked": null,
+     "startsIn": null,
+     "progress": null,
+     "power": {
+      "on": true,
+      "turnOn": {
+       "id": "appliance-power.on",
+       "label": {
+        "en": "Turn on",
+        "it": "Accendi"
+       },
+       "icon": "power",
+       "call": {
+        "cap": "dishwasher",
+        "method": "setPower",
+        "args": {
+         "on": true
+        }
+       },
+       "emphasis": "normal",
+       "confirm": null
+      },
+      "turnOff": {
+       "id": "appliance-power.off",
+       "label": {
+        "en": "Turn off",
+        "it": "Spegni"
+       },
+       "icon": "power-off",
+       "call": {
+        "cap": "dishwasher",
+        "method": "setPower",
+        "args": {
+         "on": false
+        }
+       },
+       "emphasis": "normal",
+       "confirm": null
+      }
+     }
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "dishwasher"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "dishwasher"
+    },
+    {
+     "partId": "appliance-power",
+     "cap": "dishwasher"
+    }
+   ]
+  },
+  "dishGated": {
+   "deviceId": 9209,
+   "type": "dishwasher",
+   "role": null,
+   "name": "Sample dishwasher",
+   "state": "running",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "appliance",
+    "state": "running"
+   },
+   "look": {
+    "icon": "utensils",
+    "tone": "primary",
+    "background": "water",
+    "animation": "pulse"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "water",
+    "animation": "pulse"
+   },
+   "scene": {
+    "id": "dishwasher",
+    "mode": null,
+    "level": 0.42
+   },
+   "facts": [
+    {
+     "id": "remaining",
+     "icon": "timer",
+     "text": {
+      "en": "98 min left",
+      "it": "98 min rimanenti"
+     },
+     "tone": "primary"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "phase",
+      "label": {
+       "en": "Phase",
+       "it": "Fase"
+      },
+      "value": {
+       "en": "Running",
+       "it": "In corso"
+      }
+     },
+     {
+      "id": "program",
+      "label": {
+       "en": "Program",
+       "it": "Programma"
+      },
+      "value": {
+       "en": "Dishcare.Dishwasher.Program.Eco50",
+       "it": "Dishcare.Dishwasher.Program.Eco50"
+      }
+     }
+    ],
+    "right": [
+     {
+      "id": "ends",
+      "label": {
+       "en": "Ends",
+       "it": "Fine"
+      },
+      "value": {
+       "en": "98 min left",
+       "it": "98 min rimanenti"
+      },
+      "tone": "warning",
+      "at": 1800005880000
+     },
+     {
+      "id": "remaining",
+      "label": {
+       "en": "Left",
+       "it": "Restano"
+      },
+      "value": {
+       "en": "1 h 38",
+       "it": "1 h 38"
+      }
+     }
+    ]
+   },
+   "title": {
+    "en": "Running",
+    "it": "In funzione"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "Cycles",
+    "it": "Cicli"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "progress",
+     "icon": "activity",
+     "status": {
+      "en": "42%",
+      "it": "42%"
+     },
+     "controls": [],
+     "progress": 0.42
+    },
+    {
+     "id": "cycle",
+     "icon": "activity",
+     "status": null,
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "cycle.pause",
+        "label": {
+         "en": "Pause",
+         "it": "Pausa"
+        },
+        "icon": "pause",
+        "call": {
+         "cap": "dishwasher",
+         "method": "pause",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "cycle.stop",
+        "label": {
+         "en": "Stop",
+         "it": "Stop"
+        },
+        "icon": "square",
+        "call": {
+         "cap": "dishwasher",
+         "method": "stop",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    },
+    {
+     "id": "appliance-power",
+     "icon": "power",
+     "status": {
+      "en": "Powered on",
+      "it": "Acceso"
+     },
+     "controls": [
+      {
+       "kind": "toggle",
+       "id": "appliance-power.toggle",
+       "label": {
+        "en": "Appliance power",
+        "it": "Alimentazione elettrodomestico"
+       },
+       "on": true,
+       "turnOn": {
+        "id": "appliance-power.on",
+        "label": {
+         "en": "Power on",
+         "it": "Accendi"
+        },
+        "icon": "power",
+        "call": {
+         "cap": "dishwasher",
+         "method": "setPower",
+         "args": {
+          "on": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "appliance-power.off",
+        "label": {
+         "en": "Standby",
+         "it": "Standby"
+        },
+        "icon": "power-off",
+        "call": {
+         "cap": "dishwasher",
+         "method": "setPower",
+         "args": {
+          "on": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "page": {
+    "appliance": {
+     "phase": "run",
+     "title": {
+      "en": "Washing",
+      "it": "Lavaggio"
+     },
+     "since": null,
+     "program": {
+      "options": [
+       {
+        "id": "Dishcare.Dishwasher.Program.Eco50",
+        "label": "Eco 50°"
+       },
+       {
+        "id": "Dishcare.Dishwasher.Program.Auto2",
+        "label": "Auto 45-65"
+       },
+       {
+        "id": "Dishcare.Dishwasher.Program.Quick65",
+        "label": "Quick 65°"
+       }
+      ],
+      "selected": "Dishcare.Dishwasher.Program.Eco50",
+      "call": null,
+      "valueArg": "program"
+     },
+     "commands": [
+      {
+       "id": "cycle.pause",
+       "label": {
+        "en": "Pause",
+        "it": "Pausa"
+       },
+       "icon": "pause",
+       "call": {
+        "cap": "dishwasher",
+        "method": "pause",
+        "args": {}
+       },
+       "emphasis": "normal",
+       "confirm": null
+      },
+      {
+       "id": "cycle.stop",
+       "label": {
+        "en": "Stop",
+        "it": "Stop"
+       },
+       "icon": "square",
+       "call": {
+        "cap": "dishwasher",
+        "method": "stop",
+        "args": {}
+       },
+       "emphasis": "normal",
+       "confirm": "press"
+      }
+     ],
+     "startBlocked": null,
+     "startsIn": null,
+     "progress": 42,
+     "power": {
+      "on": true,
+      "turnOn": {
+       "id": "appliance-power.on",
+       "label": {
+        "en": "Turn on",
+        "it": "Accendi"
+       },
+       "icon": "power",
+       "call": {
+        "cap": "dishwasher",
+        "method": "setPower",
+        "args": {
+         "on": true
+        }
+       },
+       "emphasis": "normal",
+       "confirm": null
+      },
+      "turnOff": {
+       "id": "appliance-power.off",
+       "label": {
+        "en": "Turn off",
+        "it": "Spegni"
+       },
+       "icon": "power-off",
+       "call": {
+        "cap": "dishwasher",
+        "method": "setPower",
+        "args": {
+         "on": false
+        }
+       },
+       "emphasis": "normal",
+       "confirm": "off-while-running"
+      }
+     }
+    }
+   },
+   "gated": [
+    "page.appliance",
+    "cycle",
+    "appliance-power"
+   ],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "dishwasher"
+    },
+    {
+     "partId": "facts",
+     "cap": "dishwasher"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "dishwasher"
+    },
+    {
+     "partId": "scene",
+     "cap": "dishwasher"
+    },
+    {
+     "partId": "progress",
+     "cap": "dishwasher"
+    },
+    {
+     "partId": "cycle",
+     "cap": "dishwasher"
+    },
+    {
+     "partId": "appliance-power",
+     "cap": "dishwasher"
+    }
+   ]
+  },
+  "washer": {
+   "deviceId": 9210,
+   "type": "washer",
+   "role": null,
+   "name": "Sample washer",
+   "state": "running",
+   "stateAssumed": false,
+   "look": {
+    "icon": "washing-machine",
+    "tone": "primary",
+    "background": "drum",
+    "animation": "tumble"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "drum",
+    "animation": "tumble"
+   },
+   "scene": {
+    "id": "washer",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "power",
+     "icon": "zap",
+     "text": {
+      "en": "413 W",
+      "it": "413 W"
+     },
+     "tone": "primary"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "energy",
+      "label": {
+       "en": "Energy",
+       "it": "Energia"
+      },
+      "value": {
+       "en": "42.18 kWh",
+       "it": "42.18 kWh"
+      }
+     }
+    ],
+    "right": [
+     {
+      "id": "since",
+      "label": {
+       "en": "Started",
+       "it": "Avviata"
+      },
+      "value": {
+       "en": "40 min ago",
+       "it": "40 min fa"
+      }
+     }
+    ]
+   },
+   "title": {
+    "en": "Running",
+    "it": "In funzione"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "Cycles",
+    "it": "Cicli"
+   },
+   "consumables": null,
+   "consumption": {
+    "kind": "power",
+    "watts": 412.6,
+    "detail": [
+     {
+      "id": "energy",
+      "label": {
+       "en": "Energy",
+       "it": "Energia"
+      },
+      "value": 42.18,
+      "unit": "kWh"
+     },
+     {
+      "id": "voltage",
+      "label": {
+       "en": "Voltage",
+       "it": "Tensione"
+      },
+      "value": 231.4,
+      "unit": "V"
+     },
+     {
+      "id": "current",
+      "label": {
+       "en": "Current",
+       "it": "Corrente"
+      },
+      "value": 1.86,
+      "unit": "A"
+     },
+     {
+      "id": "power-factor",
+      "label": {
+       "en": "Power factor",
+       "it": "Fattore di potenza"
+      },
+      "value": 0.96,
+      "unit": null
+     }
+    ]
+   },
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": {
+    "activeUntil": null,
+    "quickRun": {
+     "duration": 30,
+     "unit": "min"
+    },
+    "run": {
+     "id": "timed-run.run",
+     "label": {
+      "en": "Run 30 min",
+      "it": "Avvia 30 min"
+     },
+     "icon": "timer",
+     "call": {
+      "cap": "timed-run",
+      "method": "runFor",
+      "args": {
+       "duration": 30,
+       "unit": "min"
+      }
+     },
+     "emphasis": "primary",
+     "confirm": null
+    },
+    "cancel": {
+     "id": "timed-run.cancel",
+     "label": {
+      "en": "Stop",
+      "it": "Ferma"
+     },
+     "icon": "timer-off",
+     "call": {
+      "cap": "timed-run",
+      "method": "cancel",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "remaining": null
+   },
+   "powerSupply": null,
+   "rows": [],
+   "measurements": [
+    {
+     "quantity": "power",
+     "reading": {
+      "value": 412.6,
+      "quantity": "power"
+     },
+     "icon": "zap",
+     "value": {
+      "en": "413",
+      "it": "413"
+     },
+     "unit": "W",
+     "band": null,
+     "level": 0.13753333333333334,
+     "word": {
+      "en": "Active",
+      "it": "Attivo"
+     },
+     "tone": "primary",
+     "since": 1800000000000,
+     "sinceKind": "updated",
+     "historyKey": "cap:power-meter.power"
+    }
+   ],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": null,
+    "appliance": {
+     "phase": "run",
+     "title": {
+      "en": "Washing",
+      "it": "Lavaggio"
+     },
+     "since": 1799997600000,
+     "program": null,
+     "commands": [],
+     "startBlocked": null,
+     "startsIn": null,
+     "progress": null,
+     "power": null
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    },
+    {
+     "partId": "state",
+     "cap": "running-state"
+    },
+    {
+     "partId": "consumption",
+     "cap": "running-state"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "running-state"
+    },
+    {
+     "partId": "consumption",
+     "cap": "power-meter"
+    },
+    {
+     "partId": "facts",
+     "cap": "power-meter"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "power-meter"
+    },
+    {
+     "partId": "timed-run",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "run-for",
+     "cap": "timed-run"
+    }
+   ]
+  },
+  "washerDone": {
+   "deviceId": 9211,
+   "type": "washer",
+   "role": null,
+   "name": "Sample washer",
+   "state": "idle",
+   "stateAssumed": false,
+   "look": {
+    "icon": "washing-machine",
+    "tone": "info",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "washer",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "power",
+     "icon": "zap",
+     "text": {
+      "en": "413 W",
+      "it": "413 W"
+     },
+     "tone": "primary"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "energy",
+      "label": {
+       "en": "Energy",
+       "it": "Energia"
+      },
+      "value": {
+       "en": "42.18 kWh",
+       "it": "42.18 kWh"
+      }
+     }
+    ],
+    "right": [
+     {
+      "id": "power",
+      "label": {
+       "en": "Power",
+       "it": "Potenza"
+      },
+      "value": {
+       "en": "413 W",
+       "it": "413 W"
+      }
+     }
+    ]
+   },
+   "title": {
+    "en": "Idle",
+    "it": "Inattivo"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "Cycles",
+    "it": "Cicli"
+   },
+   "consumables": null,
+   "consumption": {
+    "kind": "power",
+    "watts": 412.6,
+    "detail": [
+     {
+      "id": "energy",
+      "label": {
+       "en": "Energy",
+       "it": "Energia"
+      },
+      "value": 42.18,
+      "unit": "kWh"
+     },
+     {
+      "id": "voltage",
+      "label": {
+       "en": "Voltage",
+       "it": "Tensione"
+      },
+      "value": 231.4,
+      "unit": "V"
+     },
+     {
+      "id": "current",
+      "label": {
+       "en": "Current",
+       "it": "Corrente"
+      },
+      "value": 1.86,
+      "unit": "A"
+     },
+     {
+      "id": "power-factor",
+      "label": {
+       "en": "Power factor",
+       "it": "Fattore di potenza"
+      },
+      "value": 0.96,
+      "unit": null
+     }
+    ]
+   },
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": {
+    "activeUntil": null,
+    "quickRun": {
+     "duration": 30,
+     "unit": "min"
+    },
+    "run": {
+     "id": "timed-run.run",
+     "label": {
+      "en": "Run 30 min",
+      "it": "Avvia 30 min"
+     },
+     "icon": "timer",
+     "call": {
+      "cap": "timed-run",
+      "method": "runFor",
+      "args": {
+       "duration": 30,
+       "unit": "min"
+      }
+     },
+     "emphasis": "primary",
+     "confirm": null
+    },
+    "cancel": {
+     "id": "timed-run.cancel",
+     "label": {
+      "en": "Stop",
+      "it": "Ferma"
+     },
+     "icon": "timer-off",
+     "call": {
+      "cap": "timed-run",
+      "method": "cancel",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "remaining": null
+   },
+   "powerSupply": null,
+   "rows": [],
+   "measurements": [
+    {
+     "quantity": "power",
+     "reading": {
+      "value": 412.6,
+      "quantity": "power"
+     },
+     "icon": "zap",
+     "value": {
+      "en": "413",
+      "it": "413"
+     },
+     "unit": "W",
+     "band": null,
+     "level": 0.13753333333333334,
+     "word": {
+      "en": "Active",
+      "it": "Attivo"
+     },
+     "tone": "primary",
+     "since": 1800000000000,
+     "sinceKind": "updated",
+     "historyKey": "cap:power-meter.power"
+    }
+   ],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": null,
+    "appliance": {
+     "phase": "done",
+     "title": {
+      "en": "Finished",
+      "it": "Finita"
+     },
+     "since": 1799997600000,
+     "program": null,
+     "commands": [],
+     "startBlocked": null,
+     "startsIn": null,
+     "progress": null,
+     "power": null
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    },
+    {
+     "partId": "state",
+     "cap": "running-state"
+    },
+    {
+     "partId": "consumption",
+     "cap": "running-state"
+    },
+    {
+     "partId": "consumption",
+     "cap": "power-meter"
+    },
+    {
+     "partId": "facts",
+     "cap": "power-meter"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "power-meter"
+    },
+    {
+     "partId": "timed-run",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "run-for",
+     "cap": "timed-run"
+    }
+   ]
+  },
+  "washerOff": {
+   "deviceId": 9212,
+   "type": "washer",
+   "role": null,
+   "name": "Sample washer",
+   "state": "off",
+   "stateAssumed": false,
+   "look": {
+    "icon": "washing-machine",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "washer",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "power",
+     "icon": "zap",
+     "text": {
+      "en": "413 W",
+      "it": "413 W"
+     },
+     "tone": "primary"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "energy",
+      "label": {
+       "en": "Energy",
+       "it": "Energia"
+      },
+      "value": {
+       "en": "42.18 kWh",
+       "it": "42.18 kWh"
+      }
+     }
+    ],
+    "right": [
+     {
+      "id": "power",
+      "label": {
+       "en": "Power",
+       "it": "Potenza"
+      },
+      "value": {
+       "en": "413 W",
+       "it": "413 W"
+      }
+     }
+    ]
+   },
+   "title": {
+    "en": "Off",
+    "it": "Spento"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "Cycles",
+    "it": "Cicli"
+   },
+   "consumables": null,
+   "consumption": {
+    "kind": "power",
+    "watts": 412.6,
+    "detail": [
+     {
+      "id": "energy",
+      "label": {
+       "en": "Energy",
+       "it": "Energia"
+      },
+      "value": 42.18,
+      "unit": "kWh"
+     },
+     {
+      "id": "voltage",
+      "label": {
+       "en": "Voltage",
+       "it": "Tensione"
+      },
+      "value": 231.4,
+      "unit": "V"
+     },
+     {
+      "id": "current",
+      "label": {
+       "en": "Current",
+       "it": "Corrente"
+      },
+      "value": 1.86,
+      "unit": "A"
+     },
+     {
+      "id": "power-factor",
+      "label": {
+       "en": "Power factor",
+       "it": "Fattore di potenza"
+      },
+      "value": 0.96,
+      "unit": null
+     }
+    ]
+   },
+   "ownPower": {
+    "source": "switch",
+    "on": false,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": {
+    "activeUntil": null,
+    "quickRun": {
+     "duration": 30,
+     "unit": "min"
+    },
+    "run": {
+     "id": "timed-run.run",
+     "label": {
+      "en": "Run 30 min",
+      "it": "Avvia 30 min"
+     },
+     "icon": "timer",
+     "call": {
+      "cap": "timed-run",
+      "method": "runFor",
+      "args": {
+       "duration": 30,
+       "unit": "min"
+      }
+     },
+     "emphasis": "primary",
+     "confirm": null
+    },
+    "cancel": {
+     "id": "timed-run.cancel",
+     "label": {
+      "en": "Stop",
+      "it": "Ferma"
+     },
+     "icon": "timer-off",
+     "call": {
+      "cap": "timed-run",
+      "method": "cancel",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "remaining": null
+   },
+   "powerSupply": null,
+   "rows": [],
+   "measurements": [
+    {
+     "quantity": "power",
+     "reading": {
+      "value": 412.6,
+      "quantity": "power"
+     },
+     "icon": "zap",
+     "value": {
+      "en": "413",
+      "it": "413"
+     },
+     "unit": "W",
+     "band": null,
+     "level": 0.13753333333333334,
+     "word": {
+      "en": "Active",
+      "it": "Attivo"
+     },
+     "tone": "primary",
+     "since": 1800000000000,
+     "sinceKind": "updated",
+     "historyKey": "cap:power-meter.power"
+    }
+   ],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": null,
+    "appliance": {
+     "phase": "off",
+     "title": {
+      "en": "Off",
+      "it": "Spenta"
+     },
+     "since": 1799997600000,
+     "program": null,
+     "commands": [],
+     "startBlocked": null,
+     "startsIn": null,
+     "progress": null,
+     "power": null
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    },
+    {
+     "partId": "state",
+     "cap": "running-state"
+    },
+    {
+     "partId": "consumption",
+     "cap": "running-state"
+    },
+    {
+     "partId": "consumption",
+     "cap": "power-meter"
+    },
+    {
+     "partId": "facts",
+     "cap": "power-meter"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "power-meter"
+    },
+    {
+     "partId": "timed-run",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "run-for",
+     "cap": "timed-run"
+    }
+   ]
+  },
+  "washerUnknown": {
+   "deviceId": 9213,
+   "type": "washer",
+   "role": null,
+   "name": "Sample washer",
+   "state": "unknown",
+   "stateAssumed": false,
+   "look": {
+    "icon": "washing-machine",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "lit": false,
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "washer",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "—",
+    "it": "—"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "Cycles",
+    "it": "Cicli"
+   },
+   "consumables": null,
+   "consumption": {
+    "kind": "running",
+    "running": null,
+    "since": null,
+    "phase": null,
+    "detail": []
+   },
+   "ownPower": {
+    "source": "switch",
+    "on": null,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": {
+    "activeUntil": null,
+    "quickRun": {
+     "duration": 30,
+     "unit": "min"
+    },
+    "run": {
+     "id": "timed-run.run",
+     "label": {
+      "en": "Run 30 min",
+      "it": "Avvia 30 min"
+     },
+     "icon": "timer",
+     "call": {
+      "cap": "timed-run",
+      "method": "runFor",
+      "args": {
+       "duration": 30,
+       "unit": "min"
+      }
+     },
+     "emphasis": "primary",
+     "confirm": null
+    },
+    "cancel": {
+     "id": "timed-run.cancel",
+     "label": {
+      "en": "Stop",
+      "it": "Ferma"
+     },
+     "icon": "timer-off",
+     "call": {
+      "cap": "timed-run",
+      "method": "cancel",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "remaining": null
+   },
+   "powerSupply": null,
+   "rows": [],
+   "measurements": [
+    {
+     "quantity": "power",
+     "reading": null,
+     "icon": "zap",
+     "value": {
+      "en": "—",
+      "it": "—"
+     },
+     "unit": "W",
+     "band": null,
+     "level": null,
+     "word": {
+      "en": "—",
+      "it": "—"
+     },
+     "tone": "muted",
+     "since": null,
+     "sinceKind": "updated",
+     "historyKey": "cap:power-meter.power"
+    }
+   ],
+   "page": {
+    "powerCycle": null,
+    "appliance": {
+     "phase": "unknown",
+     "title": {
+      "en": "—",
+      "it": "—"
+     },
+     "since": null,
+     "program": null,
+     "commands": [],
+     "startBlocked": null,
+     "startsIn": null,
+     "progress": null,
+     "power": null
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    },
+    {
+     "partId": "state",
+     "cap": "running-state"
+    },
+    {
+     "partId": "consumption",
+     "cap": "running-state"
+    },
+    {
+     "partId": "timed-run",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "run-for",
+     "cap": "timed-run"
+    }
+   ]
+  },
+  "dryer": {
+   "deviceId": 9214,
+   "type": "dryer",
+   "role": null,
+   "name": "Sample dryer",
+   "state": "running",
+   "stateAssumed": false,
+   "look": {
+    "icon": "wind",
+    "tone": "primary",
+    "background": "drum",
+    "animation": "tumble"
+   },
+   "lit": true,
+   "background": {
+    "kind": "state",
+    "token": "drum",
+    "animation": "tumble"
+   },
+   "scene": {
+    "id": "dryer",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "power",
+     "icon": "zap",
+     "text": {
+      "en": "413 W",
+      "it": "413 W"
+     },
+     "tone": "primary"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "energy",
+      "label": {
+       "en": "Energy",
+       "it": "Energia"
+      },
+      "value": {
+       "en": "42.18 kWh",
+       "it": "42.18 kWh"
+      }
+     }
+    ],
+    "right": [
+     {
+      "id": "since",
+      "label": {
+       "en": "Started",
+       "it": "Avviata"
+      },
+      "value": {
+       "en": "40 min ago",
+       "it": "40 min fa"
+      }
+     }
+    ]
+   },
+   "title": {
+    "en": "Running",
+    "it": "In funzione"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "Cycles",
+    "it": "Cicli"
+   },
+   "consumables": null,
+   "consumption": {
+    "kind": "power",
+    "watts": 412.6,
+    "detail": [
+     {
+      "id": "energy",
+      "label": {
+       "en": "Energy",
+       "it": "Energia"
+      },
+      "value": 42.18,
+      "unit": "kWh"
+     },
+     {
+      "id": "voltage",
+      "label": {
+       "en": "Voltage",
+       "it": "Tensione"
+      },
+      "value": 231.4,
+      "unit": "V"
+     },
+     {
+      "id": "current",
+      "label": {
+       "en": "Current",
+       "it": "Corrente"
+      },
+      "value": 1.86,
+      "unit": "A"
+     },
+     {
+      "id": "power-factor",
+      "label": {
+       "en": "Power factor",
+       "it": "Fattore di potenza"
+      },
+      "value": 0.96,
+      "unit": null
+     }
+    ]
+   },
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": {
+    "activeUntil": null,
+    "quickRun": {
+     "duration": 30,
+     "unit": "min"
+    },
+    "run": {
+     "id": "timed-run.run",
+     "label": {
+      "en": "Run 30 min",
+      "it": "Avvia 30 min"
+     },
+     "icon": "timer",
+     "call": {
+      "cap": "timed-run",
+      "method": "runFor",
+      "args": {
+       "duration": 30,
+       "unit": "min"
+      }
+     },
+     "emphasis": "primary",
+     "confirm": null
+    },
+    "cancel": {
+     "id": "timed-run.cancel",
+     "label": {
+      "en": "Stop",
+      "it": "Ferma"
+     },
+     "icon": "timer-off",
+     "call": {
+      "cap": "timed-run",
+      "method": "cancel",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "remaining": null
+   },
+   "powerSupply": null,
+   "rows": [],
+   "measurements": [
+    {
+     "quantity": "power",
+     "reading": {
+      "value": 412.6,
+      "quantity": "power"
+     },
+     "icon": "zap",
+     "value": {
+      "en": "413",
+      "it": "413"
+     },
+     "unit": "W",
+     "band": null,
+     "level": 0.13753333333333334,
+     "word": {
+      "en": "Active",
+      "it": "Attivo"
+     },
+     "tone": "primary",
+     "since": 1800000000000,
+     "sinceKind": "updated",
+     "historyKey": "cap:power-meter.power"
+    }
+   ],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": null,
+    "appliance": {
+     "phase": "run",
+     "title": {
+      "en": "Drying",
+      "it": "Asciugatura"
+     },
+     "since": 1799997600000,
+     "program": null,
+     "commands": [],
+     "startBlocked": null,
+     "startsIn": null,
+     "progress": null,
+     "power": null
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    },
+    {
+     "partId": "state",
+     "cap": "running-state"
+    },
+    {
+     "partId": "consumption",
+     "cap": "running-state"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "running-state"
+    },
+    {
+     "partId": "consumption",
+     "cap": "power-meter"
+    },
+    {
+     "partId": "facts",
+     "cap": "power-meter"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "power-meter"
+    },
+    {
+     "partId": "timed-run",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "run-for",
+     "cap": "timed-run"
+    }
+   ]
+  },
   "climate": {
    "deviceId": 9180,
    "type": "climate",
@@ -19404,6 +23364,1036 @@
     "unit": "%",
     "displayName": "position",
     "source": "cap",
+    "values": null
+   }
+  ],
+  "9200": [
+   {
+    "key": "cap:dishwasher.filterCleaningDue",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "filterCleaningDue",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.machineCareDue",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "machineCareDue",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.progress",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "progress",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.operationState",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "operationState",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.remaining",
+    "kind": "gauge",
+    "unit": "s",
+    "displayName": "remaining",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.doorOpen",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "doorOpen",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.powerOn",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "powerOn",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9201": [
+   {
+    "key": "cap:dishwasher.filterCleaningDue",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "filterCleaningDue",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.machineCareDue",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "machineCareDue",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.progress",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "progress",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.operationState",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "operationState",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.remaining",
+    "kind": "gauge",
+    "unit": "s",
+    "displayName": "remaining",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.doorOpen",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "doorOpen",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.powerOn",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "powerOn",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9202": [
+   {
+    "key": "cap:dishwasher.filterCleaningDue",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "filterCleaningDue",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.machineCareDue",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "machineCareDue",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.progress",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "progress",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.operationState",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "operationState",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.remaining",
+    "kind": "gauge",
+    "unit": "s",
+    "displayName": "remaining",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.doorOpen",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "doorOpen",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.powerOn",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "powerOn",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9203": [
+   {
+    "key": "cap:dishwasher.filterCleaningDue",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "filterCleaningDue",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.machineCareDue",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "machineCareDue",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.progress",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "progress",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.operationState",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "operationState",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.remaining",
+    "kind": "gauge",
+    "unit": "s",
+    "displayName": "remaining",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.doorOpen",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "doorOpen",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.powerOn",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "powerOn",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9204": [
+   {
+    "key": "cap:dishwasher.filterCleaningDue",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "filterCleaningDue",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.machineCareDue",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "machineCareDue",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.progress",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "progress",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.operationState",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "operationState",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.remaining",
+    "kind": "gauge",
+    "unit": "s",
+    "displayName": "remaining",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.doorOpen",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "doorOpen",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.powerOn",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "powerOn",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9205": [
+   {
+    "key": "cap:dishwasher.filterCleaningDue",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "filterCleaningDue",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.machineCareDue",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "machineCareDue",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.progress",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "progress",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.operationState",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "operationState",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.remaining",
+    "kind": "gauge",
+    "unit": "s",
+    "displayName": "remaining",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.doorOpen",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "doorOpen",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.powerOn",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "powerOn",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9206": [
+   {
+    "key": "cap:dishwasher.filterCleaningDue",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "filterCleaningDue",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.machineCareDue",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "machineCareDue",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.progress",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "progress",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.operationState",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "operationState",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.remaining",
+    "kind": "gauge",
+    "unit": "s",
+    "displayName": "remaining",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.doorOpen",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "doorOpen",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.powerOn",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "powerOn",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9207": [
+   {
+    "key": "cap:dishwasher.filterCleaningDue",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "filterCleaningDue",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.machineCareDue",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "machineCareDue",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.progress",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "progress",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.operationState",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "operationState",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.remaining",
+    "kind": "gauge",
+    "unit": "s",
+    "displayName": "remaining",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.doorOpen",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "doorOpen",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.powerOn",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "powerOn",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9208": [
+   {
+    "key": "cap:dishwasher.filterCleaningDue",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "filterCleaningDue",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.machineCareDue",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "machineCareDue",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.progress",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "progress",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.operationState",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "operationState",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.remaining",
+    "kind": "gauge",
+    "unit": "s",
+    "displayName": "remaining",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.doorOpen",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "doorOpen",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.powerOn",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "powerOn",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9209": [
+   {
+    "key": "cap:dishwasher.filterCleaningDue",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "filterCleaningDue",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.machineCareDue",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "machineCareDue",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.progress",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "progress",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.operationState",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "operationState",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.remaining",
+    "kind": "gauge",
+    "unit": "s",
+    "displayName": "remaining",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.doorOpen",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "doorOpen",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:dishwasher.powerOn",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "powerOn",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9210": [
+   {
+    "key": "cap:running-state.running",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "running",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.power",
+    "kind": "gauge",
+    "unit": "W",
+    "displayName": "power",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.energy",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "energy",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.voltage",
+    "kind": "gauge",
+    "unit": "V",
+    "displayName": "voltage",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.current",
+    "kind": "gauge",
+    "unit": "A",
+    "displayName": "current",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.apparentPower",
+    "kind": "gauge",
+    "unit": "VA",
+    "displayName": "apparentPower",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.powerFactor",
+    "kind": "gauge",
+    "unit": "ratio",
+    "displayName": "powerFactor",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "derived:energy.kwh",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "kWh used",
+    "source": "derived",
+    "values": null
+   }
+  ],
+  "9211": [
+   {
+    "key": "cap:running-state.running",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "running",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.power",
+    "kind": "gauge",
+    "unit": "W",
+    "displayName": "power",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.energy",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "energy",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.voltage",
+    "kind": "gauge",
+    "unit": "V",
+    "displayName": "voltage",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.current",
+    "kind": "gauge",
+    "unit": "A",
+    "displayName": "current",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.apparentPower",
+    "kind": "gauge",
+    "unit": "VA",
+    "displayName": "apparentPower",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.powerFactor",
+    "kind": "gauge",
+    "unit": "ratio",
+    "displayName": "powerFactor",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "derived:energy.kwh",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "kWh used",
+    "source": "derived",
+    "values": null
+   }
+  ],
+  "9212": [
+   {
+    "key": "cap:running-state.running",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "running",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.power",
+    "kind": "gauge",
+    "unit": "W",
+    "displayName": "power",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.energy",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "energy",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.voltage",
+    "kind": "gauge",
+    "unit": "V",
+    "displayName": "voltage",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.current",
+    "kind": "gauge",
+    "unit": "A",
+    "displayName": "current",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.apparentPower",
+    "kind": "gauge",
+    "unit": "VA",
+    "displayName": "apparentPower",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.powerFactor",
+    "kind": "gauge",
+    "unit": "ratio",
+    "displayName": "powerFactor",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "derived:energy.kwh",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "kWh used",
+    "source": "derived",
+    "values": null
+   }
+  ],
+  "9213": [
+   {
+    "key": "cap:running-state.running",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "running",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.power",
+    "kind": "gauge",
+    "unit": "W",
+    "displayName": "power",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.energy",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "energy",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.voltage",
+    "kind": "gauge",
+    "unit": "V",
+    "displayName": "voltage",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.current",
+    "kind": "gauge",
+    "unit": "A",
+    "displayName": "current",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.apparentPower",
+    "kind": "gauge",
+    "unit": "VA",
+    "displayName": "apparentPower",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.powerFactor",
+    "kind": "gauge",
+    "unit": "ratio",
+    "displayName": "powerFactor",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "derived:energy.kwh",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "kWh used",
+    "source": "derived",
+    "values": null
+   }
+  ],
+  "9214": [
+   {
+    "key": "cap:running-state.running",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "running",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.power",
+    "kind": "gauge",
+    "unit": "W",
+    "displayName": "power",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.energy",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "energy",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.voltage",
+    "kind": "gauge",
+    "unit": "V",
+    "displayName": "voltage",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.current",
+    "kind": "gauge",
+    "unit": "A",
+    "displayName": "current",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.apparentPower",
+    "kind": "gauge",
+    "unit": "VA",
+    "displayName": "apparentPower",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.powerFactor",
+    "kind": "gauge",
+    "unit": "ratio",
+    "displayName": "powerFactor",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "derived:energy.kwh",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "kWh used",
+    "source": "derived",
     "values": null
    }
   ]

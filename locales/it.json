@@ -6345,6 +6345,11 @@
         "to": "A",
         "fixed": "Angolo fisso"
       },
+      "appliance": {
+        "program": "Programma",
+        "power": "Alimentazione",
+        "progress": "Avanzamento"
+      },
       "climate": {
         "target": "Temperatura",
         "range": "Intervallo di temperatura",

@@ -116,14 +116,14 @@ describe('a lock', () => {
   })
 
   it('waits for a closed door, says so, and says how the door is', () => {
-    expect(view(lockOpenDoor)).toMatchObject({ note: 'v2.devicePage.lock.closeDoorFirst' })
+    expect(view(lockOpenDoor)).toMatchObject({ note: { key: 'v2.devicePage.lock.closeDoorFirst' } })
     expect([...view(lockOpenDoor).held]).toEqual(['lock.lock'])
     // The lock's own word for it: the bolt is drawn, and waits.
     expect(actionIds(lockSaysOpen)).toEqual(['lock.lock', 'lock.open'])
-    expect(view(lockSaysOpen)).toMatchObject({ note: 'v2.devicePage.lock.closeDoorFirst' })
+    expect(view(lockSaysOpen)).toMatchObject({ note: { key: 'v2.devicePage.lock.closeDoorFirst' } })
     expect([...view(lockSaysOpen).held]).toEqual(['lock.lock'])
     for (const name of ['lockJammedOpenDoor', 'lockUnknownOpenDoor'] as const) {
-      expect(view(sample(name)), name).toMatchObject({ note: 'v2.devicePage.lock.closeDoorFirst' })
+      expect(view(sample(name)), name).toMatchObject({ note: { key: 'v2.devicePage.lock.closeDoorFirst' } })
       expect([...view(sample(name)).held], name).toEqual(['lock.lock'])
     }
     for (const model of [lock, lockedOpenDoor, lockMoving, lockUnknown, lockJammed, lockGated]) expect(view(model).note).toBeNull()

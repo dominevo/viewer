@@ -11,10 +11,11 @@ import { isNotReported } from '@dominevo/types/client'
 import { deviceTone, rowLit, type DeviceTone } from '../hero/device-tone.js'
 import { heroText, type HeroLocale } from '../hero/hero-view.js'
 import { levelText, optionLabel, withUnit } from './adjust-model.js'
+import { statedAppliance, type AppliancePart } from './appliance-part.js'
 import { statedClimate, type ClimatePart } from './climate-part.js'
 import { commandRule } from './command-safety.js'
 import { partKind, ROW_LABEL_KEYS, type PartKind } from './native-page.js'
-import { LOCK_ID, MODE_ID, TARGET_ID, SAVED_PRESET_PREFIX, SETTING_ID, WHITE_ID } from './page-compose.js'
+import { LOCK_ID, MODE_ID, TARGET_ID, SAVED_PRESET_PREFIX, SETTING_ID, startsCycle, WHITE_ID } from './page-compose.js'
 import { statedControl, statedLight, statedLock, statedPowerCycle, statedSince, statedSiren, type Rgb, type SirenAmount } from './page-parts.js'
 import { statedFaults, statedId, statedOfflineSince, statedVolts } from './stated-fields.js'
 
@@ -103,7 +104,9 @@ export interface PageView {
   /** The controls that are drawn and take no press now: a colour of a lamp that is off, the bolt of an open door. */
   readonly held: ReadonlySet<string>
   /** Why the main command waits. */
-  readonly note: string | null
+  readonly note: PageLabel | null
+  /** 0..100 of the cycle of an appliance. */
+  readonly progress: number | null
   readonly swatches: readonly ColorSwatch[]
   readonly axes: readonly HeroOscillationAxis[]
   readonly siren: SirenView | null
@@ -186,6 +189,10 @@ function climatePartOf(model: HeroModel): ClimatePart | undefined {
   return partKind(model) === 'climate' ? statedClimate(model) : undefined
 }
 
+function appliancePartOf(model: HeroModel): AppliancePart | undefined {
+  return partKind(model) === 'appliance' ? statedAppliance(model) : undefined
+}
+
 function rowLabel(row: HeroRow, locale: HeroLocale): PageLabel {
   return row.label === undefined ? { key: ROW_LABEL_KEYS[row.id] ?? 'v2.devicePage.row.mode' } : { text: heroText(row.label, locale) }
 }
@@ -218,8 +225,9 @@ function sublineOf(model: HeroModel, headline: string, lead: HeroMeasurement | n
   if (climate !== undefined && model.ownPower !== null) return climate.doing === null || model.state === 'offline' ? '' : heroText(climate.doing, locale)
   const drawnElsewhere = new Set<string>([...((kind === null ? undefined : KIND_SAYS_FACTS[kind]) ?? []), ...(model.badges.some((b) => b.id === 'battery') ? ['battery'] : []), 'link', 'air-quality', ...(climate?.valve ? ['valve'] : []), ...(model.consumption === null ? [] : ['power', 'energy'])])
   const caption = model.caption === undefined ? [] : [heroText(model.caption, locale)]
+  const startsIn = appliancePartOf(model)?.startsIn ?? null
   const facts = model.facts.filter((f) => !drawnElsewhere.has(f.id) && !isNotReported(f.text)).map((f) => heroText(f.text, locale))
-  return [...new Set([...caption, ...facts])].filter((text) => text !== '' && text !== headline).join(' · ')
+  return [...new Set([...caption, ...(startsIn === null ? [] : [heroText(startsIn, locale)]), ...facts])].filter((text) => text !== '' && text !== headline).join(' · ')
 }
 
 /** What sets the parts of a status line apart, as the hub joins them. */
@@ -246,7 +254,10 @@ function valuesOf(model: HeroModel, rows: readonly HeroRow[], lead: HeroMeasurem
   const kind = partKind(model)
   // The names of what is said already: by the headline, the consumption, a control or the kind's own place.
   const climate = climatePartOf(model)
+  const appliance = appliancePartOf(model)
   const spent: ReadonlySet<string | null> = new Set([
+    // Beside the headline, or in the programme's own place; a cycle that is paused has no end.
+    ...(appliance === undefined ? [] : ['remaining', 'since', ...(appliance.program === null ? [] : ['program']), ...(appliance.phase === 'run' ? [] : ['ends'])]),
     // Its own row below says the valve, also when it has not reported.
     ...(climate === undefined ? [] : [...(climate.current === null ? [] : ['temperature']), ...(climate.humidity === null ? [] : ['humidity']), ...(climate.valve === null ? [] : ['valve'])]),
     ...(lead === null ? [] : [lead.quantity]),
@@ -300,7 +311,7 @@ function headlineSinceOf(model: HeroModel, lead: HeroMeasurement | null): PageVi
     return at === null ? null : { at, kind: 'changed' }
   }
   if (lead === null) {
-    const at = statedSince(model)
+    const at = partKind(model) === 'appliance' ? (appliancePartOf(model)?.since ?? null) : statedSince(model)
     return at === null ? null : { at, kind: 'changed' }
   }
   return lead.since === null ? null : { at: lead.since, kind: lead.sinceKind }
@@ -342,6 +353,7 @@ function axesOf(model: HeroModel): readonly HeroOscillationAxis[] {
 function heldOf(model: HeroModel, adjustments: readonly AdjustBlock[], swatches: number, axes: number): ReadonlySet<string> {
   const kind = partKind(model)
   if (kind === 'lock') return new Set(statedLock(model)?.doorOpen === true ? [LOCK_ID] : [])
+  if (kind === 'appliance') return new Set((appliancePartOf(model)?.startBlocked ?? null) === null ? [] : appliancePartOf(model)?.commands.map((c) => c.id).filter(startsCycle))
   if (model.ownPower?.on !== false || (kind !== 'light' && kind !== 'fan' && kind !== 'climate')) return new Set()
   const drawn = adjustments.flatMap((block) => block.controls.map((c) => c.id))
   // A mode chosen while it is off starts it in that mode.
@@ -364,6 +376,25 @@ function climateOf(model: HeroModel, rows: readonly HeroRow[]): ClimateView | nu
 function valveValue(model: HeroModel): readonly ValueRow[] {
   const valve = climatePartOf(model)?.valve ?? null
   return valve === null ? [] : [{ key: 'valve', label: { key: 'v2.devicePage.climate.valve' }, value: valve.position === null ? null : `${Math.round(valve.position)}%`, at: null }]
+}
+
+/** The programme when it cannot be changed now, and how far the cycle is. */
+function applianceValues(model: HeroModel, rows: readonly HeroRow[]): readonly ValueRow[] {
+  const part = appliancePartOf(model)
+  if (part === undefined) return []
+  const chosen = part.program?.options.find((o) => o.id === part.program?.selected)?.label ?? null
+  const offered = rows.some((row) => row.id === 'program' && row.controls.length > 0)
+  return [
+    ...(part.program === null || offered ? [] : [{ key: 'program', label: { key: 'v2.devicePage.appliance.program' }, value: chosen, at: null }]),
+    ...(part.progress === null ? [] : [{ key: 'progress', label: { key: 'v2.devicePage.appliance.progress' }, value: `${Math.round(part.progress)}%`, at: null }]),
+  ]
+}
+
+/** Why the machine would refuse the start that is offered, in the hub's words. */
+function refusedStart(model: HeroModel, rows: readonly HeroRow[], locale: HeroLocale): PageLabel | null {
+  const why = appliancePartOf(model)?.startBlocked ?? null
+  const offered = rows.some((row) => row.controls.some((c) => c.kind === 'action' && startsCycle(c.action.id)))
+  return why === null || !offered || model.state === 'offline' ? null : { text: heroText(why, locale) }
 }
 
 /** The linked contact of a lock: whose it is, and whether it is open. */
@@ -407,7 +438,7 @@ export function pageView(model: HeroModel, locale: HeroLocale, word: PageWords =
   const rows = offeredRows(model)
   const lead = headlineMeasurement(model)
   const kind = partKind(model)
-  const stated = kind === 'siren' && model.state !== 'offline' ? statedSiren(model) : undefined
+  const stated = model.state === 'offline' ? undefined : kind === 'siren' ? statedSiren(model) : appliancePartOf(model)
   const on = leadingSwitch(model)
   const headline = stated !== undefined ? heroText(stated.title, locale) : settingText(model, locale) ?? switchText(on, word) ?? (lead === null ? null : measured(lead, locale)) ?? (lead === null || model.state === 'offline' ? heroText(model.title, locale) : '—')
   const subline = sublineOf(model, headline, lead, locale)
@@ -439,12 +470,13 @@ export function pageView(model: HeroModel, locale: HeroLocale, word: PageWords =
     })],
     adjustments,
     held: heldOf(model, adjustments, swatches.length, axes.length),
-    note: waitsForDoor(model, rows) ? 'v2.devicePage.lock.closeDoorFirst' : null,
+    note: waitsForDoor(model, rows) ? { key: 'v2.devicePage.lock.closeDoorFirst' } : refusedStart(model, rows, locale),
+    progress: model.state === 'offline' ? null : (appliancePartOf(model)?.progress ?? null),
     swatches,
     axes,
     siren: sirenOf(model),
     climate: climateOf(model, rows),
-    values: [...doorValue(model, word), ...valveValue(model), ...valuesOf(model, rows, lead, [headline, subline], locale)],
+    values: [...doorValue(model, word), ...valveValue(model), ...applianceValues(model, rows), ...valuesOf(model, rows, lead, [headline, subline], locale)],
   }
 }
 

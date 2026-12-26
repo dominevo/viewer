@@ -7,6 +7,7 @@
  */
 import type { DeviceRole, HeroModel, HeroRow } from '@dominevo/types'
 import { isHeroControl } from '../hero/hero-parse.js'
+import { statedAppliance } from './appliance-part.js'
 import { statedClimate } from './climate-part.js'
 import { statedControl, statedLight, statedLock, statedPowerCycle, statedSavedPresets, statedSiren } from './page-parts.js'
 
@@ -76,19 +77,24 @@ function rowDrawable(row: HeroRow): boolean {
   return Array.isArray(row.controls) && row.controls.every(isHeroControl)
 }
 
-export type PartKind = 'plug' | 'light' | 'lock' | 'control' | 'fan' | 'siren' | 'climate'
+export type PartKind = 'plug' | 'light' | 'lock' | 'control' | 'fan' | 'siren' | 'climate' | 'appliance'
+
+const APPLIANCES: ReadonlySet<string> = new Set(['dishwasher', 'washer', 'dryer'])
+/** The rows of an appliance that its page part says in full: what they hold is drawn from there. */
+export const APPLIANCE_ROWS: ReadonlySet<string> = new Set(['progress', 'cycle', 'appliance-power'])
 
 /** The kinds drawn here only with the page part of a newer hub. A siren comes first: it must never look like a plug. */
 export function partKind({ type, role }: DeviceKind): PartKind | null {
   if (type === 'siren' || role === 'siren') return 'siren'
   if (type === 'light' || type === 'lock' || type === 'control' || type === 'fan' || type === 'climate') return type
+  if (APPLIANCES.has(type)) return 'appliance'
   if (type !== HEATER.type) return null
   if (role === 'switch-light') return 'light'
   if (role === 'switch-fan') return 'fan'
   return PLUG_ROLES.has(role) ? 'plug' : null
 }
 
-const PART_TYPES: ReadonlySet<string> = new Set(['switch', 'light', 'lock', 'control', 'fan', 'siren', 'climate'])
+const PART_TYPES: ReadonlySet<string> = new Set(['switch', 'light', 'lock', 'control', 'fan', 'siren', 'climate', ...APPLIANCES])
 
 const STATED: Readonly<Record<PartKind, (model: HeroModel) => unknown>> = {
   plug: statedPowerCycle,
@@ -98,6 +104,7 @@ const STATED: Readonly<Record<PartKind, (model: HeroModel) => unknown>> = {
   fan: statedSavedPresets,
   siren: statedSiren,
   climate: statedClimate,
+  appliance: statedAppliance,
 }
 
 /** An older hub does not send the part, and the web card stays: what only that card can do is never lost. */
@@ -108,7 +115,8 @@ function isPartStated(model: HeroModel): boolean {
 }
 
 export function nativePageCovers(model: HeroModel): boolean {
-  return (isNativeKind(model) || isPartStated(model)) && model.rows.every(rowDrawable)
+  const saidByPart = (row: HeroRow): boolean => partKind(model) === 'appliance' && APPLIANCE_ROWS.has(row.id)
+  return (isNativeKind(model) || isPartStated(model)) && model.rows.every((row) => saidByPart(row) || rowDrawable(row))
 }
 
 export interface DetailInputs {

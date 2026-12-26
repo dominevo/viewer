@@ -117,7 +117,46 @@ const climate = (deviceId, status, more = {}) =>
   })
 const BAND = { mode: 'heat_cool', action: 'cooling', availableModes: ['off', 'heat_cool', 'heat', 'cool'], target: null, targetLow: 20, targetHigh: 24, currentTemp: 25.5, lastActiveMode: 'heat_cool' }
 
+const [ECO, AUTO, FAST] = ['Eco50', 'Auto2', 'Quick65'].map((name) => `Dishcare.Dishwasher.Program.${name}`)
+const DISH = {
+  availability: 'available', state: 'idle', operationState: 'Ready', program: null, selectedProgram: ECO, availablePrograms: [ECO, AUTO, FAST], remaining: null, delayedStart: null, progress: null, doorOpen: false, doorLocked: null, remoteStartAllowed: true, remoteControlActive: true, localControlActive: null,
+  powerOn: true, powerState: 'On', filterCleaningDue: null, machineCareDue: null, machineCareRemainingRuns: null, halfLoad: null, hygienePlus: null, extraDry: null, intensiveZone: null, varioSpeedPlus: null, childLock: null, activeEvents: [], errorCode: null, errorLabel: null, lastFetchedAt: now,
+}
+const dish = (deviceId, status, more = {}) =>
+  sample(deviceId, 'dishwasher', 'Sample dishwasher', {
+    caps: ['dishwasher'],
+    slices: status === null ? {} : { dishwasher: { ...DISH, ...status } },
+    page: { dishwasherPrograms: [{ key: AUTO, name: 'Auto 45-65' }] },
+    ...more,
+  })
+const RUNS = { state: 'running', operationState: 'Run', program: ECO, progress: 42, remaining: 5880 }
+const washer = (deviceId, type, running, on, more = {}) =>
+  sample(deviceId, type, `Sample ${type}`, {
+    caps: ['running-state', 'switch', 'timed-run', 'power-meter'],
+    slices: {
+      'timed-run': timer,
+      ...(running === undefined ? {} : { 'running-state': { running, since: running === null ? null : ago, source: 'assigned', phase: null, lastFetchedAt: now } }),
+      ...(on === null ? {} : { switch: power(on), 'power-meter': METER }),
+    },
+    ...more,
+  })
+
 const samples = {
+  dish: dish(9200, {}),
+  dishRuns: dish(9201, RUNS),
+  dishPaused: dish(9202, { ...RUNS, state: 'paused', operationState: 'Pause' }),
+  dishDoorOpen: dish(9203, { doorOpen: true }),
+  dishNoRemote: dish(9204, { remoteStartAllowed: false }),
+  dishDelayed: dish(9205, { operationState: 'DelayedStart', delayedStart: 5400 }),
+  dishFault: dish(9206, { state: 'error', operationState: 'Error', errorLabel: 'Water drain blocked' }),
+  dishUnknown: dish(9207, null),
+  dishOffline: dish(9208, {}, { online: false }),
+  dishGated: dish(9209, RUNS, READ_ONLY),
+  washer: washer(9210, 'washer', true, true),
+  washerDone: washer(9211, 'washer', false, true),
+  washerOff: washer(9212, 'washer', false, false),
+  washerUnknown: washer(9213, 'washer', undefined, null),
+  dryer: washer(9214, 'dryer', true, true),
   climate: climate(9180, {}),
   climateWaits: climate(9181, { action: 'idle', currentTemp: 21.5 }),
   climateCools: climate(9182, { mode: 'cool', action: 'cooling', target: 23, currentTemp: 27 }),

@@ -6345,6 +6345,11 @@
         "to": "To",
         "fixed": "Fixed angle"
       },
+      "appliance": {
+        "program": "Programme",
+        "power": "Appliance power",
+        "progress": "Progress"
+      },
       "climate": {
         "target": "Target",
         "range": "Temperature range",

@@ -2,10 +2,11 @@
  * page-compose — the hub's page parts put into the rows of the model (planning#1422), so that the page's one sender, its
  * held values and its failures serve them like any other control. It runs once, before the page reads the model.
  */
-import type { HeroControl, HeroModel, HeroRow, HeroText } from '@dominevo/types'
+import type { HeroCall, HeroControl, HeroModel, HeroRow, HeroText } from '@dominevo/types'
 
+import { inCycle, statedAppliance, type ApplianceProgram } from './appliance-part.js'
 import { statedClimate } from './climate-part.js'
-import { partKind } from './native-page.js'
+import { APPLIANCE_ROWS, partKind } from './native-page.js'
 import { statedControl, statedLight, statedLock, statedSavedPresets, type Reading } from './page-parts.js'
 import { DEFAULT_UNITS, type UnitPreference } from '../account/use-unit-preference.js'
 
@@ -130,6 +131,37 @@ function climateModel(model: HeroModel, text: (key: string) => HeroText): HeroMo
   return { ...model, ownPower, gated, rows: [...rows, ...setpoint] }
 }
 
+const START_IDS: ReadonlySet<string> = new Set(['cycle.start', 'cycle.resume'])
+/** Whether the command begins or goes on with a cycle: what a machine may refuse. */
+export const startsCycle = (id: string): boolean => START_IDS.has(id)
+
+function applianceModel(model: HeroModel, text: (key: string) => HeroText): HeroModel {
+  const part = statedAppliance(model)
+  if (part === undefined) return model
+  const rows = model.rows.filter((row) => !APPLIANCE_ROWS.has(row.id))
+  // The plug that feeds it cuts the cycle as its own power does, and asks in the same words.
+  const ownPower = model.ownPower !== null && inCycle(part) ? { ...model.ownPower, turnOff: { ...model.ownPower.turnOff, confirm: 'off-while-running' as const } } : model.ownPower
+  if (model.gated.includes('page.appliance')) return { ...model, rows }
+  const { program, power, commands } = part
+  const row = (id: HeroRow['id'], controls: readonly HeroControl[]): readonly HeroRow[] => (controls.length === 0 ? [] : [{ id, icon: 'activity', status: null, controls: [...controls] }])
+  const picker = (call: HeroCall, { options, selected, valueArg }: ApplianceProgram): HeroControl => ({
+    kind: 'picker',
+    id: 'appliance.program',
+    label: text('v2.devicePage.appliance.program'),
+    options: options.map((o) => o.id),
+    optionLabels: Object.fromEntries(options.map((o) => [o.id, { en: o.label, it: o.label }])),
+    current: selected,
+    call,
+    valueArg,
+  })
+  const added = [
+    ...row('cycle', commands.map((action) => ({ kind: 'action', action }))),
+    ...row('program', program === null || program.call === null ? [] : [picker(program.call, program)]),
+    ...row('appliance-power', power === null ? [] : [{ kind: 'toggle', id: 'appliance.power', label: text('v2.devicePage.appliance.power'), ...power }]),
+  ]
+  return { ...model, ownPower, rows: [...added, ...rows] }
+}
+
 export function withPageParts(model: HeroModel, word: Word, units: UnitPreference = DEFAULT_UNITS): HeroModel {
   const text = (key: string): HeroText => ({ en: word(key), it: word(key) })
   switch (partKind(model)) {
@@ -143,6 +175,8 @@ export function withPageParts(model: HeroModel, word: Word, units: UnitPreferenc
       return { ...model, rows: [...fanRows(model, text)] }
     case 'climate':
       return climateModel(model, text)
+    case 'appliance':
+      return applianceModel(model, text)
     default:
       return model
   }
