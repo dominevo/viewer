@@ -53,7 +53,7 @@ describe('mute reaches every audio surface (iOS/native WebView player)', () => {
   it('the mute effect re-asserts on element replacement, not only on the muted value', () => {
     // `target` (make-before-break stream swap) and `state` (new stream attach)
     // are deliberate deps: a fresh <video> is born unmuted, the HTML default.
-    expect(src).toContain('}, [muted, target, state])')
+    expect(src).toContain('}, [muted, target, state, readyAnswers])')
   })
 })
 

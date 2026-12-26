@@ -26,6 +26,7 @@ import React, {
   useEffect,
   useImperativeHandle,
   useRef,
+  useLayoutEffect,
   useMemo,
   useState,
 } from 'react'
@@ -85,7 +86,7 @@ import { resolveSnapshotUri } from '../data/snapshot-media-url.js'
 import { log } from '../lib/logger.js'
 import { noteStepCommand, noteStepPlayerCommand } from '../lib/step-trace.js'
 import { PIP_EXIT_SCRIPT } from './pip-foreground.js'
-import { usePipForeground } from './use-pip-foreground.js'
+import { usePipForeground, type PipForegroundHandle } from './use-pip-foreground.js'
 import { markBoot } from '../connection/boot-timeline.js'
 import { useNativeEmbedSource } from './use-native-embed-source.js'
 import { embedCallScript } from './overlay-bridge.js'
@@ -97,6 +98,8 @@ import { useAudioClaim } from './use-audio-claim.js'
 import { parseLiveOpenReport } from './live-open-report.js'
 import { parseTimelineGestureReport } from './timeline-gesture-report.js'
 import { useLiveOpen } from './use-live-open.js'
+import { takeOf } from './ready-view/ready-view.js'
+import { useReadyView, type PlayerSurface } from './ready-view/use-ready-view.js'
 
 /**
  * Recorded-playback modes in which the embed's picture makes no sound. `error` is not one: the embed also sends it
@@ -238,6 +241,7 @@ export const LiveViewWebView = forwardRef<LiveViewHandle, LiveViewProps>(functio
     onClipIncomplete,
     onPeerReconnect,
     timelineMeasure,
+    readyView,
   },
   ref,
 ) {
@@ -247,7 +251,11 @@ export const LiveViewWebView = forwardRef<LiveViewHandle, LiveViewProps>(functio
   const connection = useConnection()
   const { colors } = useTheme()
   const { t } = useTranslation()
-  const webViewRef = useRef<React.ComponentRef<typeof WebView>>(null)
+  // The page this player draws in: its own web view, or the app's ready one (`ready-view/`).
+  const webViewRef = useRef<PlayerSurface | null>(null)
+  const holdWebView = useCallback((view: React.ComponentRef<typeof WebView> | null): void => {
+    webViewRef.current = view
+  }, [])
   // State AND its reason as one value: forwarded separately they land in
   // separate renders, and a reason drawn against the wrong state describes a
   // failure that is not happening.
@@ -326,6 +334,7 @@ export const LiveViewWebView = forwardRef<LiveViewHandle, LiveViewProps>(functio
   const statsResolverRef = useRef<((s: StreamStats | null) => void) | null>(null)
   /** The PiP request in flight, waiting for the page's own answer. */
   const pipConfirmRef = useRef<PipConfirmation | null>(null)
+  const pipForegroundRef = useRef<PipForegroundHandle | null>(null)
   const statsPrevRef = useRef<{ total: number; tsMs: number } | null>(null)
   const captureAssemblerRef = useRef(new LiveCaptureAssembler())
   const snapshotBrokerRef = useRef(new SnapshotBroker())
@@ -524,37 +533,89 @@ go();})(); true;`
   // Auth always rides in the injected body config, never in the local asset URI.
   const { source, readAccessUri, reportLoadFailure, reportEmbedAlive } = useNativeEmbedSource(serverUrl, 'player')
 
-  const injectedBefore = serverUrl
-    ? buildBeforeContentScript(
-        buildPlayerEmbedConfig({
-          serverUrl,
-          token: token ?? '',
-          deviceId,
-          target,
-          muted,
-          stats: showStats,
-          highlight,
-          ...(overlayBridge?.overlay ? { overlay: overlayBridge.overlay } : {}),
-          // Seed the poster only when known at load; later hydration is pushed via
-          // setSnapshot below so the injected payload stays small when absent.
-          ...(snapshot ? { snapshot } : {}),
-          // Deep-link go-to-moment: read by the embed AT LOAD only (like the
-          // whole injected config) — the host clears it once settled, so a
-          // later reload never re-seeks to a stale instant.
-          ...(initialSeekMs !== undefined ? { initialSeekMs } : {}),
-          // The clip twin of the line above, and the reason a sleeping camera
-          // can play one at all: the page opens ON the file and never dials
-          // live. Read at load only, like the rest of this payload.
-          ...(initialClip === undefined
-            ? {}
-            : {
-                initialClipId: initialClip.clipId,
-                initialClipProvider: initialClip.provider,
-                ...(initialClip.profile === undefined ? {} : { initialClipProfile: initialClip.profile }),
-              }),
-        }),
-      )
+  const bootConfig = serverUrl
+    ? buildPlayerEmbedConfig({
+        serverUrl,
+        token: token ?? '',
+        deviceId,
+        target,
+        muted,
+        stats: showStats,
+        highlight,
+        ...(overlayBridge?.overlay ? { overlay: overlayBridge.overlay } : {}),
+        // Seed the poster only when known at load; later hydration is pushed via
+        // setSnapshot below so the injected payload stays small when absent.
+        ...(snapshot ? { snapshot } : {}),
+        // Deep-link go-to-moment: read by the embed AT LOAD only (like the
+        // whole injected config) — the host clears it once settled, so a
+        // later reload never re-seeks to a stale instant.
+        ...(initialSeekMs !== undefined ? { initialSeekMs } : {}),
+        // The clip twin of the line above, and the reason a sleeping camera
+        // can play one at all: the page opens ON the file and never dials
+        // live. Read at load only, like the rest of this payload.
+        ...(initialClip === undefined
+          ? {}
+          : {
+              initialClipId: initialClip.clipId,
+              initialClipProvider: initialClip.provider,
+              ...(initialClip.profile === undefined ? {} : { initialClipProfile: initialClip.profile }),
+            }),
+      })
     : undefined
+  const injectedBefore = bootConfig === undefined ? undefined : buildBeforeContentScript(bootConfig)
+
+  // The app's ready page, when the camera page offers it and it is free (`ready-view/ready-view.ts`). Everything below
+  // speaks to `webViewRef` and hears through `handleRaw`, whichever page it is.
+  const [readyAnswers, setReadyAnswers] = useState(0)
+  const handleRawRef = useRef<(raw: string) => void>(() => undefined)
+  /** Nobody will answer these any more: the page is about to be on another camera, or gone. */
+  const endPending = (): void => {
+    pipConfirmRef.current?.expire()
+    pipConfirmRef.current = null
+    captureWaiterRef.current?.reject(new Error('the live view was given back'))
+    captureWaiterRef.current = null
+    captureAssemblerRef.current = new LiveCaptureAssembler()
+    snapshotBrokerRef.current = new SnapshotBroker()
+    statsResolverRef.current?.(null)
+    statsResolverRef.current = null
+    statsPrevRef.current = null
+    capsRef.current = []
+    pipForegroundRef.current?.resetMode()
+  }
+  const takeNow = (): ReturnType<typeof takeOf> | null =>
+    bootConfig === undefined || bootConfig.token.length === 0 ? null : takeOf(bootConfig, frameRef.current)
+  const ready = useReadyView({
+    port: readyView,
+    deviceId,
+    takeNow,
+    surface: webViewRef,
+    onAnswered: () => {
+      liveOpen.pageWasReady()
+      timelineMeasure?.pageIs('ready')
+      // The box, and through `readyAnswers` the mute and the overlay contract.
+      applyFrame()
+      setReadyAnswers((n) => n + 1)
+    },
+    onMessage: (raw) => handleRawRef.current(raw),
+    onLost: () => {
+      setPlaybackMode(null)
+      setStatus({ state: 'connecting' })
+      setHasPlayed(false)
+    },
+    onGiveBack: endPending,
+  })
+  const readyLeaseRef = ready.lease
+  const takeNowRef = useRef(takeNow)
+  const endPendingRef = useRef(endPending)
+  const openOwnRef = useRef(ready.openOwn)
+  useLayoutEffect(() => {
+    takeNowRef.current = takeNow
+    endPendingRef.current = endPending
+    openOwnRef.current = () => {
+      setHasPlayed(false)
+      ready.openOwn()
+    }
+  })
 
   // Route a recorded-playback command to the embed's control channel by injecting
   // the guarded script (no-op until the page mounts `window.__dominevoEmbed`).
@@ -606,6 +667,20 @@ go();})(); true;`
     if (shownDeviceRef.current === deviceId) return
     const from = shownDeviceRef.current
     shownDeviceRef.current = deviceId
+    if (readyLeaseRef.current !== null) {
+      endPendingRef.current()
+      const take = takeNowRef.current()
+      const swapped = take !== null && readyLeaseRef.current.change(take)
+      log.info('live:lifecycle', swapped ? 'camera swapped on the ready page' : 'the ready page stays with its camera', {
+        tags: { deviceId },
+        from,
+      })
+      // A new page has no picture to keep, so the cover comes back over it.
+      if (!swapped) openOwnRef.current()
+      setPlaybackMode(null)
+      setStatus({ state: 'connecting' })
+      return
+    }
     const needed = initialSeekMs === undefined ? PAGE_CAP_SET_DEVICE : PAGE_CAP_SET_DEVICE_AT
     if (!capsRef.current.includes(needed)) {
       log.warn('live:lifecycle', 'in-place swap unavailable — rebuilding the player', {
@@ -810,6 +885,9 @@ go();})(); true;`
       touchLoggedRef.current = false
     },
   })
+  useLayoutEffect(() => {
+    pipForegroundRef.current = pipForeground
+  }, [pipForeground])
 
   // Self-heal on a network transition (Wi-Fi↔cellular, or offline→online): the
   // old ICE path is dead once the interface changes, so trigger a fast
@@ -869,7 +947,8 @@ go();})(); true;`
   // write can never reach.
   useEffect(() => {
     webViewRef.current?.injectJavaScript(muteInjectScript(muted))
-  }, [muted, target, state])
+    readyLeaseRef.current?.setMuted(muted)
+  }, [muted, target, state, readyAnswers])
 
   // ^ `target` and `state` are in the deps ON PURPOSE: imperative state written
   // into a DOM node must be re-asserted whenever the node can be replaced, and
@@ -949,13 +1028,12 @@ go();})(); true;`
     view.injectJavaScript(embedCallScript('setLivePaused', overlayBridge.livePaused))
     view.injectJavaScript(embedCallScript('setDeviceInfo', overlayBridge.deviceInfo))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [overlayKey, state])
+  }, [overlayKey, state, readyAnswers])
 
-  const handleMessage = useCallback((event: WebViewMessageEvent): void => {
+  const handleRaw = useCallback((raw: string): void => {
     // Any message is proof the page's own script is running — the only
     // evidence there is when a WebView declines a load without reporting it.
     reportEmbedAlive()
-    const raw = event.nativeEvent.data
     // Stats reply (from getStats's injected probe) → resolve the pending promise.
     //
     // Matched on the TYPE, not on the word. The sniff used to be
@@ -1108,6 +1186,8 @@ go();})(); true;`
           tags: { deviceId },
           muted: mutedRef.current,
         })
+        // What was sent to a borrowed page before its controls existed was dropped too.
+        if (readyLeaseRef.current !== null) setReadyAnswers((n) => n + 1)
         return
       }
       if (rec && rec.type === 'position') {
@@ -1153,6 +1233,11 @@ go();})(); true;`
       }
     }
   }, [onPosition, onPresented, onPlaybackState, onScrubDrawn, onOverlayPress, onServedProfile, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter, pipForeground, liveOpen, timelineMeasure])
+  const handleMessage = useCallback((event: WebViewMessageEvent): void => handleRaw(event.nativeEvent.data), [handleRaw])
+
+  useLayoutEffect(() => {
+    handleRawRef.current = handleRaw
+  }, [handleRaw])
 
   const handleLoadError = useCallback((): void => {
     // Covers DNS/connection failures and HTTP errors (incl. TLS rejections,
@@ -1177,7 +1262,11 @@ go();})(); true;`
   // exit: instead of unmounting the moment `playing` arrives, the cover fades
   // out over COVER_FADE_MS and unmounts after, so the poster dissolves into the
   // live video rather than cutting.
-  const coverActive = state !== 'playing' && !hasPlayed
+  //
+  // On the ready page the cover also hides a page that is not there yet: until the camera page is at rest, and again
+  // when it leaves (`use-ready-view-stage.ts`). It stays mounted, so that the last frame is there at once.
+  const coverActive =
+    (state !== 'playing' && !hasPlayed) || (ready.borrowed && readyView !== undefined && !readyView.settled)
   const [coverMounted, setCoverMounted] = useState(true)
   const coverOpacity = useSharedValue(1)
   useEffect(() => {
@@ -1191,6 +1280,12 @@ go();})(); true;`
     return () => clearTimeout(timer)
   }, [coverActive, coverOpacity])
   const coverStyle = useAnimatedStyle(() => ({ opacity: coverOpacity.value }))
+  useLayoutEffect(() => {
+    const lease = readyLeaseRef.current
+    if (!ready.borrowed || coverActive || lease === null) return
+    if (readyView?.placed === true) lease.show()
+    else lease.abandon()
+  }, [ready.borrowed, coverActive, readyView])
 
   if (!source) {
     // No active server configured — show the error surface with retry disabled
@@ -1207,7 +1302,10 @@ go();})(); true;`
   return (
     <View
       ref={containerRef}
-      style={[styles.container, { backgroundColor: colors.mediaBlack, borderColor: colors.border }]}
+      style={[
+        styles.container,
+        { backgroundColor: ready.borrowed ? 'transparent' : colors.mediaBlack, borderColor: colors.border },
+      ]}
       onLayout={handleLayout}
       // Probe only: observes the first touch after a foreground return without
       // ever claiming the responder (returns false).
@@ -1219,8 +1317,8 @@ go();})(); true;`
         return false
       }}
     >
-      <WebView
-        ref={webViewRef}
+      {ready.borrowed ? null : (<WebView
+        ref={holdWebView}
         source={source}
         // Grant the asset FOLDER, not the single file: `loadFileURL:` defaults to
         // the file alone, and that grant is what the Mac failure was made of.
@@ -1230,6 +1328,7 @@ go();})(); true;`
         onMessage={handleMessage}
         onLoadStart={() => {
           liveOpen.pageStarted()
+          timelineMeasure?.pageIs('own')
           pipForeground.resetMode()
         }}
         onLoadEnd={() => {
@@ -1249,9 +1348,9 @@ go();})(); true;`
         // before first paint (WKWebView inherits the view's bg color).
         style={[styles.web, { backgroundColor: colors.mediaBlack }, videoStyle]}
         containerStyle={[styles.web, { backgroundColor: colors.mediaBlack }]}
-      />
+      />)}
 
-      {coverMounted && (
+      {(coverMounted || ready.borrowed) && (
         <Animated.View
           style={[styles.overlay, { backgroundColor: colors.mediaBlack }, coverStyle]}
           // The cover used to claim the touch stream on 'error' so its retry
@@ -1267,7 +1366,7 @@ go();})(); true;`
           {/* The last known frame instead of a black box — still fully opaque,
               so the embed's own connecting loader / any garbage first frame
               stays hidden. */}
-          <StreamPoster deviceId={deviceId} enabled={coverMounted} />
+          <StreamPoster deviceId={deviceId} enabled={coverMounted || ready.borrowed} />
           {/* Branch on the CURRENT state only: while fading out state is
               already 'playing', so neither the spinner nor the error card must
               render (an `else` here would flash the error card on every open). */}

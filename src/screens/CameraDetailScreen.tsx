@@ -170,6 +170,8 @@ import { useShellImmersive, useShellRailShown } from '../apps/use-shell.js'
 import { TopInsetSpentContext, useScreenTopInset } from '../navigation/shell-top-inset.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { LiveView, type LiveViewHandle } from '../live/LiveView.js'
+import { ReadyViewBackdrop } from '../live/ready-view/ReadyViewBackdrop.js'
+import { useReadyViewStage } from '../live/ready-view/use-ready-view-stage.js'
 import { deviceInfoEmbedFor, sameReservedSlots, type OverlayBridge, type ReservedSlotsEmbed } from '../live/overlay-bridge.js'
 import { singleViewOverlayFor } from '../grid-embed/embed-config.js'
 import { useHostBattery } from '../data/use-host-battery.js'
@@ -2979,18 +2981,27 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
     return () => clipStage.step(frameClips, 1)
   }, [stageClipId, frameClips, clipStage])
 
+  const streamBoxStyle = useMemo(
+    () =>
+      fill
+        ? [styles.videoWrapFull, { height: winHeight }, boxSideStyle]
+        : isWideDetail
+          ? [styles.videoWrap, { width: wideStreamW, height: wideStreamH }]
+          : pinchExpandsHeight
+            ? [styles.videoWrap, boxAnimStyle]
+            : [styles.videoWrap, { height: defaultHeight }],
+    [fill, winHeight, boxSideStyle, isWideDetail, wideStreamW, wideStreamH, pinchExpandsHeight, boxAnimStyle, defaultHeight],
+  )
+  // The app's ready live view, behind this page (on trial, `live/ready-view/`). Off, nothing below changes.
+  const readyStage = useReadyViewStage({
+    root: fullscreenRef,
+    boxStyle: streamBoxStyle,
+    boxFillsWindow: fill,
+    cover: coverLayoutStyle,
+    zoom: zoom.videoStyle,
+  })
   const streamBox = (
-      <Animated.View
-        style={
-          fill
-            ? [styles.videoWrapFull, { height: winHeight }, boxSideStyle]
-            : isWideDetail
-              ? [styles.videoWrap, { width: wideSizes.streamWidth, height: wideSizes.streamHeight }]
-              : pinchExpandsHeight
-                ? [styles.videoWrap, boxAnimStyle]
-                : [styles.videoWrap, { height: defaultHeight }]
-        }
-      >
+      <Animated.View ref={readyStage.boxRef} style={readyStage.open ? [streamBoxStyle, styles.seeThrough] : streamBoxStyle}>
         <View style={styles.videoContent}>
           {/* Video (transform applied to the inner RTCView via `videoStyle`). */}
           {/* Zoom transform on a WRAPPER, never on the native video layer:
@@ -3060,6 +3071,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
                 onClipIncomplete={clipStage.reportIncomplete}
                 onPeerReconnect={onPeerReconnect}
                 timelineMeasure={timelineMeasure}
+                readyView={readyStage.port}
               />
             )}
             <PlaybackOverlayDriver
@@ -3396,6 +3408,8 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
     <TheaterTimeline
       ref={timelineRef}
       frameHeader
+      transparent={readyStage.open}
+      onStreamSlotLayout={readyStage.onMoved}
       layoutMode={layoutMode}
       railWidth={wideSizes.railWidth}
       stream={wallStage ?? streamBox}
@@ -3581,10 +3595,13 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
         style={{
           flex: 1,
           minWidth: 0,
-          backgroundColor: colors.background,
+          backgroundColor: readyStage.open ? 'transparent' : colors.background,
           paddingTop: fill ? 0 : topInset,
         }}
       >
+      {readyStage.open ? (
+        <ReadyViewBackdrop boxStyle={streamBoxStyle} at={readyStage.at} boxFillsWindow={fill} color={colors.background} />
+      ) : null}
       {/* Over the black video (fill) the bar text is always light; in portrait it
           sits over the themed background, so follow the theme to stay legible. */}
       <Stack.Screen options={detailStatusBar({ fill, mode })} />
@@ -3691,6 +3708,8 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: '#000', // ui-check-ok: video stage — a camera picture sits on black in both themes
   },
+  /** The ready live view is behind the page: nothing may be painted in the box. */
+  seeThrough: { backgroundColor: 'transparent' },
   /** The WALL's wrapper. The BOX is `wallBoxStyle(...)`, composed over this —
    *  it differs per layout shape and every shape must state one, which is why
    *  no width, height or flex is written here.

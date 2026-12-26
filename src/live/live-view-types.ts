@@ -18,6 +18,7 @@ import type { StyleProp, ViewStyle } from 'react-native'
 import type { FrameSnapshot } from './frame-snapshot-protocol.js'
 import type { CameraPower } from './live-open.js'
 import type { TimelineMeasurePort } from './use-timeline-measure.js'
+import type { ReadyViewPort } from './ready-view/use-ready-view.js'
 import type { WebrtcTarget } from './signaling-types.js'
 import type { PipStartResult } from './pip-request.js'
 import type { GridHighlightEmbedConfig } from '../grid-embed/embed-config.js'
@@ -159,6 +160,8 @@ export interface LiveViewProps {
   readonly onPeerReconnect?: () => void
   /** Where the page's words for the `live:timeline` line go. The host passes them on and measures nothing itself. */
   readonly timelineMeasure?: TimelineMeasurePort
+  /** The app's ready live view, when this player may draw in it. Only the camera page gives it, and only the app reads it. */
+  readonly readyView?: ReadyViewPort
 }
 
 /** A snapshot of live-stream health for the on-screen stats overlay. Fields are
