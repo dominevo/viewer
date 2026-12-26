@@ -237,6 +237,9 @@ function cameraPicture(): Trees {
 /** More rows than this leave no room for a title on the small format. */
 const SMALL_TITLED_ROWS = 2
 
+/** The lines of a rectangular face, a title included. */
+const FACE_ROWS = 3
+
 /** A Home Screen list under its title starts at the widget's own inset, so the title has the whole width. */
 const titledCard: Props = { space: 'xs', grow: true }
 
@@ -248,7 +251,7 @@ function listRows({ keys, units, title }: TreeOptions): Trees {
   return {
     small: title === '' || keys.length > SMALL_TITLED_ROWS ? column(stacked, card) : column([heading(title), ...stacked], titledCard),
     medium: title === '' ? column([name(), ...lines], { pad: 'm', space: 's' }) : column([heading(title), ...lines], { ...titledCard, space: 's' }),
-    accessoryRectangular: column([...(title === '' ? [] : [heading(title)]), ...first(2).map((key) => labelled(key, 's'))]),
+    accessoryRectangular: column([...(title === '' ? [] : [heading(title)]), ...first(title === '' ? FACE_ROWS : FACE_ROWS - 1).map((key) => labelled(key, 's'))]),
     accessoryInline: row(first(2).flatMap((key, index) => (index === 0 ? [value(key, 's', units)] : [{ kind: 'text', text: '·', size: 's' }, value(key, 's', units)])), { space: 'xs' }),
   }
 }

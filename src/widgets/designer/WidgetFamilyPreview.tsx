@@ -163,7 +163,7 @@ function PreviewNode(props: NodeProps): React.JSX.Element | null {
     case 'grid':
       return (
         <View style={[styles.grid, { padding: pad, rowGap: box.gap }]}>
-          {nested.map((cell, index) => <View key={index} style={styles.cell}>{cell}</View>)}
+          {nested.map((cell, index) => <View key={index} style={[styles.cell, children[index]?.grow !== true && styles.centred]}>{cell}</View>)}
         </View>
       )
     case 'spacer':

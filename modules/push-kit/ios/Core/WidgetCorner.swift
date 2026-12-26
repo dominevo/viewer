@@ -83,7 +83,7 @@ extension WidgetInterpreter {
 
 extension WidgetNode {
   /// The source a node reads a value of; nil for one that reads none.
-  fileprivate var readKey: String? {
+  var readKey: String? {
     let bind: String?
     switch self {
     case .text(_, let path, _): bind = path

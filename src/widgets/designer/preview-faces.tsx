@@ -9,7 +9,7 @@ import { CatalogIcon } from '../../components/CatalogIcon.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { TYPOGRAPHY, type ColorTokens } from '../../theme/tokens.js'
 import { NO_READING, previewText, type PreviewContent } from './preview-content.js'
-import { GAUGE_FACE, ICON_SIZE, LEGIBLE_POINTS, RING_BESIDE, SPACE_SIZE, TEXT_SIZE, ems, faceEnds, fittedPoints, ringGapShare, rowLabelShare, trendLabelShare } from './preview-metrics.js'
+import { GAUGE_FACE, ICON_SIZE, LEGIBLE_POINTS, RING_BESIDE, SPACE_SIZE, TEXT_SIZE, ems, faceEnds, fittedPoints, ringGapShare, rowLabelShare, trendLabelShare, type PreviewSize } from './preview-metrics.js'
 import { arcColors, bandsOf, childrenOf, sizeOf, str, type NodeProps, type Paint } from './preview-paint.js'
 import { FULL_SWEEP, PreviewRing, PreviewSpark } from './preview-shapes.js'
 import { firstOfKind, hasBindEnding, unitsOfTrees, type TreeNode } from './widget-variant-trees.js'
@@ -154,9 +154,34 @@ function namedRows(node: TreeNode, content: PreviewContent, width: number): Tree
   return { ...node, children: rows.map((row, index) => (index === at ? named : row)) }
 }
 
+/** A grid of bare values with their short names, all of them or none (`WidgetInterpreter.namedGrid`); any other tree as it is. */
+function namedGrid(node: TreeNode, content: PreviewContent, width: number): TreeNode {
+  if (node.kind === 'column') return { ...node, children: childrenOf(node).map((child) => (child.kind === 'grid' ? namedGrid(child, content, width) : child)) }
+  if (node.kind !== 'grid' || hasBindEnding(node, '.label')) return node
+  const cells = childrenOf(node).map((cell) => {
+    const value = cell.kind === 'column' ? childrenOf(cell)[0] : cell
+    const key = str(value?.bind).split('.')[0] ?? ''
+    return { value, key, name: content.values.get(key)?.label ?? '' }
+  })
+  if (cells.length < 2 || cells.some(({ name, value }) => name === '' || value === undefined)) return node
+  const wide = (size: PreviewSize) => ({ value, key, name }: (typeof cells)[number]): number =>
+    name.length * LETTER * TEXT_SIZE.xs + SPACE_SIZE.s + ems(previewText(content, value?.kind === 'value' ? `${key}.text` : `${key}.number`)) * PROPORTIONAL * TEXT_SIZE[size]
+  const column = (from: number): typeof cells => cells.filter((_, index) => index % 2 === from)
+  const needed = (size: PreviewSize): number => Math.max(...column(0).map(wide(size))) + SPACE_SIZE.s * 2 + Math.max(...column(1).map(wide(size)))
+  // As written, else as small as the names, else without them.
+  const size = (['s', 'xs'] as const).find((candidate) => needed(candidate) <= width)
+  if (size === undefined) return node
+  const drawn = (from: number): TreeNode => ({
+    kind: 'column',
+    space: node.space,
+    children: column(from).map(({ key, value }) => ({ kind: 'row', space: 's', align: 'center', children: [{ kind: 'text', bind: `${key}.label`, size: 'xs', ink: 'muted' }, { ...(value ?? VALUE_GAP), size }] })),
+  })
+  return { kind: 'row', space: 's', children: [drawn(0), VALUE_GAP, drawn(1)] }
+}
+
 /** The tree a rectangular face draws, where it depends on the room there is. */
 export function wideTree(node: TreeNode, content: PreviewContent, width: number): TreeNode {
-  return namedRows(node, content, width)
+  return namedGrid(namedRows(node, content, width), content, width)
 }
 
 type RingLook = Pick<React.ComponentProps<typeof PreviewRing>, 'scale' | 'sweep' | 'marker' | 'bands'>

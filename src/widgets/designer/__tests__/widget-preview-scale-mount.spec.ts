@@ -12,7 +12,7 @@ import { ThemeProvider } from '../../../theme/theme-provider.js'
 import { THEME, withAlpha } from '../../../theme/tokens.js'
 import '../../../app/i18n.js'
 import type { WidgetFamily } from '../create-flow.js'
-import { stationGauge } from '../fixtures/designer-fixtures.js'
+import { stationGauge, titledList } from '../fixtures/designer-fixtures.js'
 import { INK_LEVEL } from '../preview-metrics.js'
 import { newDraft, type WidgetDraft } from '../widget-draft.js'
 import { buildPreviewContent } from '../preview-content.js'
@@ -173,6 +173,17 @@ describe('WidgetFamilyPreview draws the design', () => {
     station.set('7 weather-station temperature', '1018 hPa')
     expect(text(value, 'accessoryCorner')).toBe('1018hPa · Garden')
     station.set('7 weather-station temperature', '12.5 °C')
+  })
+
+  it('a grid on a rectangular face writes the names of all its values, or of none', () => {
+    const grid: WidgetDraft = { ...titledList(), title: '', variant: 'grid', bindings: titledList().bindings.slice(0, 2) }
+    const named = text(grid, 'accessoryRectangular')
+    for (const binding of grid.bindings) expect(named).toContain(binding.label ?? '?')
+    const [first, second] = grid.bindings
+    if (first === undefined || second === undefined) throw new Error('two values')
+    for (const label of ['', 'On the north side of house']) {
+      expect(text({ ...grid, bindings: [first, { ...second, label }] }, 'accessoryRectangular'), label).not.toContain(first.label)
+    }
   })
 
   it('three rows: minimum, value, maximum, with the units the design asks for', () => {

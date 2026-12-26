@@ -101,6 +101,27 @@
             }
           ],
           "space": "s"
+        },
+        {
+          "kind": "row",
+          "children": [
+            {
+              "kind": "text",
+              "bind": "c.label",
+              "size": "s",
+              "ink": "muted"
+            },
+            {
+              "kind": "spacer"
+            },
+            {
+              "kind": "value",
+              "bind": "c",
+              "size": "s",
+              "weight": "semibold"
+            }
+          ],
+          "space": "s"
         }
       ]
     },

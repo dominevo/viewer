@@ -73,6 +73,7 @@ extension WidgetInterpreter {
   // MARK: Rectangular
 
   private func wide(_ drawn: WidgetDraw, from tree: WidgetNode) -> WidgetDraw {
+    if let named = namedGrid(drawn, from: tree) { return named }
     guard case .stack(let axis, _, _, _, let parts) = drawn else { return drawn }
     if axis == .row, parts.count == 2, let row = ringRow(parts[0], beside: parts[1]) { return row }
     if let changed = trendRow(drawn, from: tree) { return changed }
@@ -94,6 +95,38 @@ extension WidgetInterpreter {
       axis: .row, space: .m, align: .center, box: DrawBox(),
       children: [value, .spacer, .text(design.name, size: .s, weight: .regular, ink: .muted, lines: 1, shrink: false)])
     return .stack(axis: .column, space: space, align: align, box: box, children: rows.enumerated().map { $0.offset == at ? .fitting([named, value]) : $0.element })
+  }
+
+  /// A grid of bare values, alone or under its title: each value takes its own short name before it, all of them or none, so a
+  /// value is never the only one without. Where they do not fit the values are as small as the names, and where that is not
+  /// enough the grid is as it is written.
+  private func namedGrid(_ drawn: WidgetDraw, from tree: WidgetNode) -> WidgetDraw? {
+    if case .stack(.column, let space, let align, let box, let rows) = drawn, case .stack(_, _, _, _, let nodes) = tree, rows.count == 2, nodes.count == 2,
+      let grid = namedGrid(rows[1], from: nodes[1])
+    {
+      return .stack(axis: .column, space: space, align: align, box: box, children: [rows[0], grid])
+    }
+    guard case .grid(2, let space, _, let cells) = drawn, case .grid(_, _, _, let nodes) = tree, cells.count == nodes.count, cells.count > 1,
+      !tree.parts.contains(where: { $0.textBind?.hasSuffix(".label") == true })
+    else { return nil }
+    let pairs = zip(cells, nodes).compactMap { cell, node -> (name: String, value: WidgetDraw)? in
+      guard let name = node.parts.compactMap(\.readKey).first.flatMap({ design.source($0)?.label }), !name.isEmpty, let value = cell.onlyText else { return nil }
+      return (name, value)
+    }
+    guard pairs.count == cells.count else { return nil }
+    func named(_ index: Int, small: Bool) -> WidgetDraw {
+      let (name, value) = pairs[index]
+      return .stack(
+        axis: .row, space: .s, align: .center, box: DrawBox(),
+        children: [.text(name, size: .xs, weight: .regular, ink: .muted, lines: 1, shrink: false), small ? value.sized(.xs) : value])
+    }
+    func columns(small: Bool) -> WidgetDraw {
+      let sides = [0, 1].map { side -> WidgetDraw in
+        .stack(axis: .column, space: space, align: .start, box: DrawBox(), children: stride(from: side, to: pairs.count, by: 2).map { named($0, small: small) })
+      }
+      return .stack(axis: .row, space: .s, align: .start, box: DrawBox(), children: [sides[0], .spacer, sides[1]])
+    }
+    return .fitting([columns(small: false), columns(small: true), drawn])
   }
 
   /// A chart with its extremes marked holds two numbers: it takes the height the face has under the name.
@@ -139,6 +172,17 @@ extension WidgetInterpreter {
     return .ringRow(
       ring: .gauge(fraction: fraction, look: look.filling(), size: token, ink: ink, center: center),
       name: texts.count == 2 ? texts[0] : nil, value: value, range: range)
+  }
+}
+
+extension WidgetDraw {
+  /// The text a cell is, alone or in a column of its own.
+  fileprivate var onlyText: WidgetDraw? {
+    switch self {
+    case .text: return self
+    case .stack(_, _, _, _, let children) where children.count == 1: return children[0].onlyText
+    default: return nil
+    }
   }
 }
 
