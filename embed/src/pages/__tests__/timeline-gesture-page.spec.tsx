@@ -101,11 +101,11 @@ interface FakeChannel {
   removeEventListener(type: string, cb: Listener): void
 }
 
-/** An open channel, handed to the page; the return is the hub's side of it. */
-function openChannel(): (message: object) => void {
+/** A channel, handed to the page; the return is the hub's side of it. */
+function openChannel(readyState = 'open'): (message: object) => void {
   const listeners = new Set<Listener>()
   const channel: FakeChannel = {
-    readyState: 'open',
+    readyState,
     send: () => undefined,
     addEventListener: (type, cb) => {
       if (type === 'message') listeners.add(cb)
@@ -219,6 +219,46 @@ it('a connection rebuilt under the gesture is a failure', () => {
   })
   openChannel()
   expect(gestures().at(-1)).toMatchObject({ step: 'ended', reason: 'failed' })
+})
+
+it('a move held for a channel that never opened goes on over the next one, as the same gesture', () => {
+  const draw = openVideo()
+  openChannel('connecting')
+  act(() => {
+    host().measureGesture('g1')
+    host().seek(CURSOR)
+  })
+  const hub = openChannel()
+  hub({ t: 'state', state: 'loading' })
+  hub({ t: 'state', state: 'playing' })
+  hub(position(2_000))
+  draw(2_000)
+  draw(2_040)
+  expect(steps()).toEqual(['taken', 'picture', 'moving'])
+})
+
+it('a stray move outside a drag is not a player that failed', () => {
+  openVideo()
+  openChannel()
+  act(() => {
+    host().measureGesture('g1')
+    host().scrubTo(CURSOR)
+  })
+  expect(steps()).toEqual(['taken'])
+})
+
+it('a page taken down watches no frame and says nothing more', () => {
+  const draw = openVideo()
+  const hub = openChannel()
+  act(() => {
+    host().measureGesture('g1')
+    host().scrubStart('drag-1')
+    host().scrubTo(CURSOR)
+  })
+  hub(position(1_000, { seq: 1 }))
+  cleanup()
+  draw(1_000)
+  expect(steps()).toEqual(['taken'])
 })
 
 it('a picture in the small window is not one here', () => {

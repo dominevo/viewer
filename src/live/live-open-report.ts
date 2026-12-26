@@ -5,7 +5,8 @@
  *
  *  - `ready`     the page's player is up and WILL report the drawn picture. A page that never says it is an older one.
  *  - `connected` the peer connection is up (ICE and DTLS).
- *  - `path`      the selected candidate pair, as types only.
+ *  - `path`      the selected candidate pair, as types only. Said again for a connection made after the picture, when
+ *                no opening is there to take it: it is for `live:timeline`.
  *  - `drawn`     the first picture was presented.
  *
  * `pageMs` is a DURATION, the milliseconds since the page's own navigation began. It is never a wall clock: the host

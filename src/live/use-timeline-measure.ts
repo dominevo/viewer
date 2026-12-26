@@ -35,6 +35,7 @@ export function useTimelineMeasure(
     () =>
       new TimelineRecorder({
         now: () => Date.now(),
+        // Always true while the scope is in `ALWAYS_SHIP_SCOPES`; taken out of it, only debug mode measures.
         enabled: () => shouldShip('info', TIMELINE_SCOPE, isLogVerbose()),
         write: (line) => log.info(TIMELINE_SCOPE, 'timeline gesture', line),
       }),

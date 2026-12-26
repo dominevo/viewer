@@ -186,6 +186,18 @@ describe('the camera screen', () => {
     expect(lines()[1]).toMatchObject({ gesture: 'live', clock: 'press', outcome: 'live', liveMs: 1_100, profileServed: 'mid', drawnBy: 'frame' })
   })
 
+  it('back to live over an older page, which reports nothing, ends at the player playing again', async () => {
+    await openScreen()
+    await tapEvent()
+    fireEvent.click(screen.getByLabelText(i18n.t('v2.theater.goToLive')))
+    await act(async () => undefined)
+    at(300)
+    act(() => emitWebViewMessage({ type: 'state', state: 'connecting', deviceId: 1 }))
+    at(900)
+    act(() => emitWebViewMessage({ type: 'state', state: 'playing', deviceId: 1 }))
+    expect(lines()[1]).toMatchObject({ gesture: 'live', outcome: 'live', drawnBy: 'state', liveMs: null, totalMs: 900 })
+  })
+
   it('another camera in the same screen closes the gesture as the camera it was made on', async () => {
     await openScreen()
     await tapEvent()

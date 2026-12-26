@@ -90,7 +90,7 @@ describe('createLiveOpenReporter', () => {
     expect(posts.map((post) => coerceLiveOpenReport(JSON.parse(JSON.stringify(post))))).toEqual(posts)
   })
 
-  it('a second connection before the picture is reported again; after it nothing is even watched', async () => {
+  it('a second connection before the picture is reported again; one after it says its path and nothing else', async () => {
     const { posts, reporter } = setup()
     const first = fakePeer()
     const second = fakePeer()
@@ -108,11 +108,28 @@ describe('createLiveOpenReporter', () => {
     present()
     expect(first.listeners).toHaveLength(0)
     expect(second.listeners).toHaveLength(0)
+    const before = posts.length
     reporter.peer(late.peer)
     await late.connect()
     expect(late.listeners).toHaveLength(0)
-    expect(late.stats()).toBe(0)
-    expect(posts.at(-1)?.step).toBe('drawn')
+    expect(posts.slice(before)).toMatchObject([{ step: 'path', ice: { local: 'relay', remote: 'host', protocol: 'udp' } }])
+  })
+
+  it('a connection replaced after the picture, before its path was read, says none', async () => {
+    const { posts, reporter } = setup()
+    const { video, present } = frameVideo()
+    reporter.video(video)
+    present()
+    const replaced = fakePeer()
+    const last = fakePeer()
+    reporter.peer(replaced.peer)
+    const reading = replaced.connect()
+    reporter.peer(last.peer)
+    await reading
+    expect(replaced.listeners).toHaveLength(0)
+    expect(posts.map((p) => p.step)).toEqual(['drawn'])
+    await last.connect()
+    expect(posts.map((p) => p.step)).toEqual(['drawn', 'path'])
   })
 
   it('without a frame callback, `playing` with a size stands in and says so; an unsaid profile is null', () => {

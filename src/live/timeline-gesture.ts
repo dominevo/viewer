@@ -25,7 +25,8 @@
  *  - `joinSlackMs`  how much too long a time taken from the page can be (`page-clock.ts`).
  *  - `pageAnswered` the page took part. False for an older page: nothing it did could be measured.
  *  - `path`, `power`, `profileRequested`, `profileServed`, `iceLocal`, `iceRemote`, `iceProtocol`
- *                   as in `live:open`; `profileServed` is known for `live` only.
+ *                   as in `live:open`; `profileServed` is known for `live` only. The `ice` fields follow a reconnect
+ *                   inside the same page, and are `null` until the new connection has said its path.
  *  - `totalMs`      `clock` to the end of the gesture, whatever the end was.
  *
  * A time nobody measured is `null`, never 0. `outcome` says how it ended (`TimelineOutcome`): `moving`, `held` and
@@ -35,17 +36,38 @@
  * gesture is named to), the floating player's strip, the progress bar of a clip, the ±1 frame and jump buttons
  * (`step` scope), and every seek the app makes by itself.
  *
+ * One time can come out too short. The hub answers a resume or a change of speed with the same `loading` as a seek, and
+ * does not say which it answers. When one was asked less than a round trip before the gesture's own seek, its answer is
+ * taken for the seek's, and frames of the OLD place can count as `pictureMs` and `movingMs`. Not counted off like an
+ * earlier seek, because the hub answers only a speed that differs from its own: an answer waited for in vain would lose
+ * the line.
+ *
  * ## Reading a median by path
+ *
+ * First how the frames were recognised, because a web view that stamps none says `next` and never `frame`:
+ *
+ *     sum by (meta_data_drawnBy) (count_over_time({job="…"} |= "live:timeline" | json
+ *       | meta_data_gesture="drag" | meta_data_outcome="moving" | __error__="" [7d]))
+ *
+ * Then the median, for the signal that is there (`frame` below) and never over two of them together:
  *
  *     quantile_over_time(0.5, {job="…"} |= "live:timeline" | json
  *       | meta_data_gesture="drag" | meta_data_outcome="moving"
  *       | meta_data_drawnBy="frame" | meta_data_releasedBy="finger"
  *       | unwrap meta_data_movingMs | __error__="" [7d]) by (meta_data_path)
  *
+ * That leaves out the flicks, which are most drags on a phone: they end when the list stops gliding, and `movingMs` counts
+ * from there. They are the same query with their own release, read apart from the first:
+ *
+ *     quantile_over_time(0.5, {job="…"} |= "live:timeline" | json
+ *       | meta_data_gesture="drag" | meta_data_outcome="moving"
+ *       | meta_data_drawnBy="frame" | meta_data_releasedBy="settle"
+ *       | unwrap meta_data_movingMs | __error__="" [7d]) by (meta_data_path)
+ *
  * `job` is what the log destination was configured with. The same with `pictureMs` or `longestWaitMs`; for a tap
- * `gesture="tap"` without `releasedBy`; for live `gesture="live"`, `outcome="live"` and `liveMs`. Keep `drawnBy="frame"`:
- * the other signals measure something else. A median over successes hides the gestures that never got there, so read
- * the count by `outcome` next to it.
+ * `gesture="tap"` without `releasedBy`; for live `gesture="live"`, `outcome="live"` and `liveMs`. `next` is the frame
+ * after the hub's answer, which may still be one of the old place; `position` is that answer and no frame. A median over
+ * successes hides the gestures that never got there, so read the count by `outcome` next to it.
  */
 import type { ScrubSource } from '@dominevo/ui-library/playback'
 

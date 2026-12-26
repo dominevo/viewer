@@ -201,6 +201,17 @@ describe('back to live', () => {
     })
   })
 
+  it('a reconnect inside the same page forgets the old path and takes the new one', () => {
+    open('path', 10)
+    recorder.playerState('connecting')
+    recorder.tap('cluster', tell('play'))
+    page({ step: 'ended', reason: 'gap' })
+    open('path', 900)
+    recorder.tap('cluster', tell('play'))
+    page({ step: 'ended', reason: 'gap' })
+    expect(lines).toMatchObject([{ iceLocal: null }, { iceLocal: 'relay' }])
+  })
+
   it('the button counts from the press, and the page being left cannot end it', () => {
     recorder.goLive(tell('live'))
     at(100)
