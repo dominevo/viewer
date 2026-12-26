@@ -154,7 +154,7 @@ and its stable tie-break belong to `@dominevo/ui-library`; until it carries them
 
 `DataListRow` (API 4) adds `titleLines?: 1 | 2`, `control?: { kind: 'switch'; value; label; disabled?; onChange }` (one instant
 control, 44 px target, its press never reaches `onPress`), `badges?` (`{ label; tone?; icon?; muted? }`, at most three then `+N`),
-`menu?` (`{ id; label; icon?; destructive?; onPress }`, the `⋯`: an anchored menu from 720 px, a sheet on the phone) and `dimmed?`.
+`menu?` (`{ id; label; icon?; destructive?; onPress }`, the `⋯`: a card on the button on a wide window, a sheet on a compact one) and `dimmed?`.
 
 ### Deep links
 
@@ -214,7 +214,7 @@ hub admin installs it.
 
 The table logic is `useDataTable(definition, rows)` from `@dominevo/ui-library/headless` (bundled
 in the plugin, not a host module). `DataList` is the viewer's presentation of what it returns: a sticky
-header with a search field and a sort button (a sheet of the sortable columns; the current column flips
+header with a search field and a sort button (the menu of the sortable columns: a card on the button on a wide window, a sheet on a compact one; the current column flips
 direction), the Library's filter bar (one chip per filter, each opening the same anchored multi-select picker
 with the counts in its rows, whatever the number of options; a boolean filter is an answer pair "X" /
 "Not X"; a Reset chip while something is narrowed), then the rows and "N of M · sorted by X".

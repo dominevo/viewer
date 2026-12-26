@@ -17,13 +17,14 @@
  *
  * Each page passes a DECLARATIVE list of facets and keeps its filter state
  * where it already lives; the bar only draws it. Every facet is a
- * {@link FilterChip} stating its own count, and every chip opens the SAME
+ * {@link FilterChip} in its `glass` look (as tall as the group at the right end,
+ * the same glass, an active one lit like a segment of it) stating its own count, and every chip opens the SAME
  * selector (`./selector`, planning#1093): a {@link SelectorSurface} holding
  * one or more {@link SelectorList} sections (searchable when the list is
  * long), or — for the one facet that is a tree (Events' kinds) — the page's
- * own body. A FILTER opens by the shared presentation rule: a sheet on a
- * compact window, a card on the chip otherwise. A tool's or an action's menu
- * stays a card on its button at every width.
+ * own body. A filter, a tool (the eye) and an action open by the shared
+ * presentation rule: a sheet on a compact window, a card on the control
+ * otherwise. The `⋯` follows it too (`RowsMenu`).
  *
  * The date chip (`date`) is the timeline's date control without the time
  * (operator, 2026-10-23): a calendar chip that opens the kit's
@@ -227,7 +228,7 @@ export const LibraryFilterBar = memo(function LibraryFilterBar({
   // The open menu's search text: the shared controller forgets it on close.
   const selector = useSelector()
   const labels = useSelectorLabels()
-  const filterPresentation = useSelectorPresentation()
+  const presentation = useSelectorPresentation()
   const [dateOpen, setDateOpen] = useState(false)
   const dateLocale = useDateLocale()
 
@@ -283,8 +284,6 @@ export const LibraryFilterBar = memo(function LibraryFilterBar({
       ? ''
       : ([...filters, ...actions, ...tools, ...(primary !== undefined ? [primary] : [])].find((m) => m.id === open.id)
           ?.label ?? '')
-  // A filter follows the shared rule; a tool's or an action's menu stays on its button.
-  const presentation = open?.kind === 'filter' ? filterPresentation : 'popover'
   const lists = content?.render === undefined ? (content?.sections ?? []) : []
   const sections: readonly SelectorSection[] = lists.map((section, i) => ({
     id: `${menuKey}:${String(i)}`,
@@ -333,6 +332,7 @@ export const LibraryFilterBar = memo(function LibraryFilterBar({
           {date !== undefined ? (
             <View testID={date.testID}>
               <FilterChip
+                look="glass"
                 anchorRef={refFor('date:date')}
                 label={libraryDateLabel(date.dayMs, date.nowMs, dateLocale, {
                   today: t('v2.calendar.today'),
@@ -349,6 +349,7 @@ export const LibraryFilterBar = memo(function LibraryFilterBar({
           {filters.map((f) => (
             <View key={f.id} testID={f.testID}>
               <FilterChip
+                look="glass"
                 anchorRef={refFor(`filter:${f.id}`)}
                 label={f.label}
                 icon={f.icon}
@@ -360,11 +361,12 @@ export const LibraryFilterBar = memo(function LibraryFilterBar({
             </View>
           ))}
           {narrowed ? (
-            <FilterChip label={t('common.reset')} icon={X} active={false} onPress={onReset} />
+            <FilterChip look="glass" label={t('common.reset')} icon={X} active={false} onPress={onReset} />
           ) : null}
           {actions.map((a) => (
             <View key={a.id} testID={a.testID}>
               <FilterChip
+                look="glass"
                 anchorRef={refFor(`action:${a.id}`)}
                 label={a.label}
                 icon={a.icon}
@@ -444,8 +446,9 @@ export const LibraryFilterBar = memo(function LibraryFilterBar({
 const styles = StyleSheet.create({
   wrap: { gap: SPACING.xs, paddingHorizontal: SCREEN_GUTTER, paddingTop: SPACING.md },
   row: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
-  chipScroll: { flex: 1 },
-  chips: { gap: SPACING.sm, alignItems: 'center', paddingRight: SPACING.md },
+  // The blurred glass draws its edge outside the bar's height: room for it, or the scroller cuts the foot of every chip.
+  chipScroll: { flex: 1, marginVertical: -SPACING.sm },
+  chips: { gap: SPACING.sm, alignItems: 'center', paddingRight: SPACING.md, paddingVertical: SPACING.sm },
   // One fixed line, so the count appearing never moves the grid.
   summary: { fontSize: TYPOGRAPHY.size.sm, fontWeight: TYPOGRAPHY.weight.regular, minHeight: 16, paddingBottom: SPACING.xs },
 })

@@ -4,25 +4,26 @@
  * hands the controller over; search, filter and sort live there, so the web table and this list
  * cannot disagree.
  *
- * Sticky header: search field, sort button (opens a sheet of sortable columns; tapping the current
+ * Sticky header: search field, sort button (opens the menu of sortable columns; tapping the current
  * column flips the direction), then the Library's filter bar: one chip per facet, each opening the
  * same anchored multi-select picker (counts in its rows), and a Reset chip.
  */
-import React, { useCallback, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import React, { useCallback, useMemo, useRef } from 'react'
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { useTranslation } from 'react-i18next'
 
-import { ArrowDown, ArrowUp, ArrowUpDown, Check, X } from '../../lib/icons.js'
+import { ArrowDown, ArrowUp, ArrowUpDown } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
-import { RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
+import { accentInk, RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 import { appIconFor } from '../../apps/app-icons.js'
 import { kitIconFor } from '../../plugins/kit-shell.js'
 import { SkeletonBox } from './SkeletonBox.js'
 import { EmptyState } from './EmptyState.js'
 import { LibraryFilterBar } from './LibraryFilterBar.js'
-import { MenuRow } from './MenuRow.js'
+import { RowsMenu, type RowsMenuItem } from './RowsMenu.js'
+import { useMenuAnchor } from './use-menu-anchor.js'
 import { scrollBottomPadding, useBottomNavInset } from '../../navigation/bottom-nav-inset.js'
-import { PickerSearchRow, PickerSheet, PickerSheetButton } from './PickerSheet.js'
+import { PickerSearchRow } from './PickerSheet.js'
 import {
   buildFacets,
   hasActiveFilter,
@@ -108,9 +109,9 @@ export function DataList<Row>({
   defaultOrder,
   onRowPress,
 }: DataListProps<Row>): React.JSX.Element {
-  const { colors } = useTheme()
+  const { colors, mode: theme } = useTheme()
   const { t } = useTranslation()
-  const { height, width } = useWindowDimensions()
+  const { width } = useWindowDimensions()
   const listMode = resolveListMode(mode, width)
   const bottomInset = useBottomNavInset()
   const wide = listMode === 'columns' && width >= WIDE_TABLE_MIN_WIDTH
@@ -129,7 +130,7 @@ export function DataList<Row>({
     return held.rows
   }, [table.rows, table.sort, columns, defaultOrder, keyExtractor, signature])
   const items = useMemo(() => groupRows(ordered, groupBy), [ordered, groupBy])
-  const [sortOpen, setSortOpen] = useState(false)
+  const sortMenu = useMenuAnchor()
 
   const facets = useMemo(
     () =>
@@ -143,6 +144,22 @@ export function DataList<Row>({
   )
   const active = hasActiveFilter(table)
   const sortText = sortButtonLabel(table.sort, sortColumns, t('v2.dataList.sortButton'))
+
+  // The menu stays up: a second tap on the sorted column turns the order round.
+  const sortRows: readonly RowsMenuItem[] = [
+    ...sortColumns.map((column): RowsMenuItem => {
+      const dir = table.sort?.columnKey === column.id ? table.sort.dir : null
+      return {
+        id: column.id,
+        label: column.label,
+        selected: dir !== null,
+        keepOpen: true,
+        ...(dir === null ? {} : { trailing: dir === 'asc' ? <ArrowUp size={16} color={accentInk(theme)} /> : <ArrowDown size={16} color={accentInk(theme)} /> }),
+        onPress: () => table.setSort(nextSortForColumn(table.sort, column.id)),
+      }
+    }),
+    { id: 'no-sort', label: t('v2.dataList.noSort'), selected: table.sort === null, keepOpen: true, onPress: () => table.setSort(null) },
+  ]
 
   const clear = useCallback(() => {
     table.clearFilters()
@@ -165,9 +182,8 @@ export function DataList<Row>({
         </View>
         {sortColumns.length > 0 ? (
           <Pressable
-            onPress={() => {
-              setSortOpen(true)
-            }}
+            ref={sortMenu.ref}
+            onPress={sortMenu.show}
             accessibilityRole="button"
             accessibilityLabel={`${t('v2.dataList.sortTitle')}: ${sortText}`}
             style={[styles.sortButton, { backgroundColor: colors.surface }]}
@@ -309,55 +325,13 @@ export function DataList<Row>({
           ) : undefined
         }
       />
-      {sortOpen ? (
-        <PickerSheet
-          title={t('v2.dataList.sortTitle')}
-          onClose={() => {
-            setSortOpen(false)
-          }}
-          headerRight={
-            <PickerSheetButton
-              label={t('v2.common.close')}
-              onPress={() => {
-                setSortOpen(false)
-              }}
-            >
-              <X size={16} color={colors.foreground} />
-            </PickerSheetButton>
-          }
-        >
-          <ScrollView style={{ maxHeight: height * 0.5 }}>
-            {sortColumns.map((column) => {
-              const current = table.sort?.columnKey === column.id ? table.sort : null
-              return (
-                <MenuRow
-                  key={column.id}
-                  label={column.label}
-                  selected={current !== null}
-                  trailing={
-                    current === null ? null : current.dir === 'asc' ? (
-                      <ArrowUp size={16} color={colors.primary} />
-                    ) : (
-                      <ArrowDown size={16} color={colors.primary} />
-                    )
-                  }
-                  onPress={() => {
-                    table.setSort(nextSortForColumn(table.sort, column.id))
-                  }}
-                />
-              )
-            })}
-            <MenuRow
-              label={t('v2.dataList.noSort')}
-              selected={table.sort === null}
-              trailing={table.sort === null ? <Check size={16} color={colors.primary} /> : null}
-              onPress={() => {
-                table.setSort(null)
-              }}
-            />
-          </ScrollView>
-        </PickerSheet>
-      ) : null}
+      <RowsMenu
+        visible={sortMenu.visible}
+        onClose={sortMenu.onClose}
+        label={t('v2.dataList.sortTitle')}
+        anchor={sortMenu.anchor}
+        rows={sortRows}
+      />
     </View>
   )
 }

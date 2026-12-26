@@ -5,7 +5,7 @@
  *
  * Pinned: a chip states its answer ("Cameras 2"), Reset exists only while
  * something is narrowed, every chip opens the same checkbox list (a sheet on a
- * compact window, a card on the chip otherwise; a tool always on its button),
+ * compact window, a card on the control otherwise; the eye the same),
  * a single-pick list closes on its pick, and the overflow menu draws every
  * item with its LABEL and refuses a disabled one.
  */
@@ -18,6 +18,10 @@ import { setTestViewport } from '../../../testing/viewport-control.js'
 import i18n from '../../../app/i18n.js'
 import { LibraryFilterBar, type LibraryFilterDef } from '../LibraryFilterBar.js'
 import { useHeaderOverflowMenu, type OverflowMenuItem } from '../HeaderOverflowMenu.js'
+import { FilterChip } from '../FilterChip.js'
+import { GLASS_ACCENT_ALPHA } from '../GlassActionBar.js'
+import { useTheme } from '../../../theme/theme-provider.js'
+import { accentInk, GLASS_BAR, withAlpha } from '../../../theme/tokens.js'
 import { ScreenHeader } from '../../ScreenHeader.js'
 import { CheckSquare, Plus, RefreshCw } from '../../../lib/icons.js'
 
@@ -172,7 +176,7 @@ describe('LibraryFilterBar — the one header row (2026-10-21)', () => {
 
 })
 
-describe('LibraryFilterBar — a filter opens by window size, a tool on its button (planning#1093)', () => {
+describe('LibraryFilterBar — every control opens by window size (planning#1093, planning#1632)', () => {
   const done = (): Element | null =>
     document.body.querySelector(`[role="button"][aria-label="${i18n.t('v2.selector.done')}"]`)
   const tool = {
@@ -202,14 +206,17 @@ describe('LibraryFilterBar — a filter opens by window size, a tool on its butt
     expect(done()).toBeNull()
   })
 
-  it('a tool keeps the card on its button on a compact window too', async () => {
-    setTestViewport({ width: 390, height: 844 })
+  it.each([
+    ['a sheet on a compact window', { width: 390, height: 844 }, true],
+    ['the card on its button on a wide one', { width: 1440, height: 900 }, false],
+  ])('a tool (the eye) is %s', async (_name, viewport, isSheet) => {
+    setTestViewport(viewport)
     const { getByTestId } = mountScreen(
       React.createElement(LibraryFilterBar, { filters: [cameras(0, vi.fn())], onReset: vi.fn(), tools: [tool] }),
     )
     fireEvent.click(getByTestId('bar-display'))
     await waitFor(() => expect(byText(document.body, 'MARK-By time')).toBeDefined())
-    expect(done()).toBeNull()
+    expect(done() !== null).toBe(isSheet)
   })
 
   it('a long facet is searched with the shared matcher, and the search is forgotten on close', async () => {
@@ -344,5 +351,55 @@ describe('LibraryFilterBar — the date chip', () => {
       React.createElement(LibraryFilterBar, { date: { dayMs: today, nowMs: NOW, onPick, allowAll: true }, filters: [], onReset: vi.fn() }),
     )
     await waitFor(() => expect(byText(document.body, i18n.t('common.reset'))).toBeDefined())
+  })
+})
+
+describe('LibraryFilterBar — the chips are the glass of the group beside them (planning#1632)', () => {
+  const chip = (label: string): HTMLElement => {
+    const button = byText(document.body, label)?.closest('[role="button"]')
+    if (!(button instanceof HTMLElement)) throw new Error(`no chip reads "${label}"`)
+    return button
+  }
+  const inkOf = (label: string): string => (byText(document.body, label) as HTMLElement).style.color
+  /** The colour as the stylesheet spells it. */
+  const css = (color: string): string => {
+    const probe = document.createElement('i')
+    probe.style.color = color
+    return probe.style.color
+  }
+
+  it('every chip is as tall as the bar and throws no shadow for the scroller to cut', () => {
+    mountScreen(React.createElement(LibraryFilterBar, { filters: [{ ...cameras(0, vi.fn()), id: 'off', label: 'Kinds' }, cameras(2, vi.fn())], onReset: vi.fn() }))
+    for (const label of ['Kinds', 'Cameras 2', i18n.t('common.reset')]) {
+      expect(getComputedStyle(chip(label)).height).toBe(`${String(GLASS_BAR.height)}px`)
+      for (let el: HTMLElement | null = chip(label); el !== null; el = el.parentElement) expect(el.style.boxShadow).toBe('')
+    }
+  })
+
+  it('an active chip wears the wash and the ink of a lit segment, never a solid disc', () => {
+    let ink = ''
+    let colors: ReturnType<typeof useTheme>['colors'] | null = null
+    function Probe(): null {
+      const theme = useTheme()
+      ink = accentInk(theme.mode)
+      colors = theme.colors
+      return null
+    }
+    mountScreen(
+      React.createElement(React.Fragment, null, React.createElement(Probe), React.createElement(LibraryFilterBar, { filters: [{ ...cameras(0, vi.fn()), id: 'off', label: 'Kinds' }, cameras(2, vi.fn())], onReset: vi.fn() })),
+    )
+    const palette = colors as ReturnType<typeof useTheme>['colors'] | null
+    if (palette === null) throw new Error('no theme')
+    expect(inkOf('Cameras 2')).toBe(css(ink))
+    expect(inkOf('Kinds')).toBe(css(palette.foreground))
+    const wash = (label: string): Element | null => chip(label).querySelector('[data-testid="chip-wash"]')
+    expect(wash('Kinds')).toBeNull()
+    expect((wash('Cameras 2') as HTMLElement).style.backgroundColor).toBe(css(withAlpha(palette.primary, GLASS_ACCENT_ALPHA)))
+  })
+
+  it('the chip of every other screen keeps its flat look', () => {
+    mountScreen(React.createElement(FilterChip, { label: 'Kinds', active: true, onPress: vi.fn() }))
+    expect(chip('Kinds').querySelector('[data-testid="chip-wash"]')).toBeNull()
+    expect(getComputedStyle(chip('Kinds')).height).not.toBe(`${String(GLASS_BAR.height)}px`)
   })
 })

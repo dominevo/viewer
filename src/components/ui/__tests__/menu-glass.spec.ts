@@ -25,7 +25,8 @@ afterEach(cleanup)
 describe('the menu glass', () => {
   it('every anchored menu (the ⋯ overflow included) is drawn on the menu fill', () => {
     expect(read('components/ui/AnchoredMenu.tsx')).toContain('<MenuGlassFill />')
-    expect(read('components/ui/HeaderOverflowMenu.tsx')).toContain('<AnchoredMenu')
+    expect(read('components/ui/RowsMenu.tsx')).toContain('<AnchoredMenu')
+    expect(read('components/ui/HeaderOverflowMenu.tsx')).toContain('<RowsMenu')
   })
 
   it('the menu fill is the menu glass, and a dense surface draws its wash on the native glass too', () => {

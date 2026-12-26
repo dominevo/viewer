@@ -8,7 +8,7 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import React from 'react'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 import { ThemeProvider } from '../../theme/theme-provider.js'
 import i18n from '../../app/i18n.js'
@@ -110,12 +110,12 @@ describe('the kit in Italian', () => {
     expect(pageText()).not.toMatch(/ordinamento| of 2/)
   })
 
-  it('the sort control and its sheet say Ordina per', () => {
+  it('the sort control and its menu say Ordina per', async () => {
     list(2)
     const sort = screen.getByTestId('list-sort')
     expect(sort.getAttribute('aria-label')).toMatch(/^Ordina per: /)
     fireEvent.click(sort)
-    expect(screen.getAllByText('Ordina per').length).toBeGreaterThan(0)
+    await waitFor(() => expect(screen.getAllByText('Ordina per').length).toBeGreaterThan(0)) // the button is measured first
     expect(pageText()).not.toContain('Sort by')
   })
 

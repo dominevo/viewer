@@ -87,8 +87,8 @@ describe('the copy-link menu — no public row when the hub never answers for th
   const src = read('src/components/events/track/TrackCopyLinkMenu.tsx')
 
   it('omits the public link row when its status is unavailable', () => {
-    const guard = src.indexOf("endpoint.status === 'unavailable' ? null")
-    const row = src.indexOf('testID={TRACK_COPY_PUBLIC_LINK_TEST_ID}')
+    const guard = src.search(/endpoint\.status === 'unavailable'\s*\? \[\]/)
+    const row = src.indexOf('testID: TRACK_COPY_PUBLIC_LINK_TEST_ID')
     expect(guard).toBeGreaterThan(-1)
     expect(row).toBeGreaterThan(guard)
   })

@@ -1,17 +1,11 @@
 /**
  * MediaWatchSheet — the watched menu of a series, season, movie or episode: the
- * one or two marks the level offers (`watchActions`), in the kit's sheet.
+ * one or two marks the level offers (`watchActions`), then the My list entry. Opened by a long press, so it has no button.
  */
 import React from 'react'
-import { StyleSheet, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { MenuRow } from '../../components/ui/MenuRow.js'
-import { SheetHeader } from '../../components/ui/SheetHeader.js'
-import { SheetModal } from '../../components/ui/SheetModal.js'
+import { RowsMenu, type RowsMenuItem } from '../../components/ui/RowsMenu.js'
 import { Check, EyeOff, Minus, Plus } from '../../lib/icons.js'
-import { useTheme } from '../../theme/theme-provider.js'
-import { RADIUS, SPACING } from '../../theme/tokens.js'
 import type { WatchAction } from '../media-watched.js'
 import type { WatchlistMenuEntry } from '../media-watchlist.js'
 
@@ -31,46 +25,26 @@ export interface MediaWatchSheetProps {
 
 export function MediaWatchSheet({ target, onClose }: MediaWatchSheetProps): React.JSX.Element {
   const { t } = useTranslation()
-  const { colors } = useTheme()
-  const insets = useSafeAreaInsets()
-  return (
-    <SheetModal
-      visible={target !== null}
-      onClose={onClose}
-      testID="media-watch-sheet"
-      sheetStyle={[styles.sheet, { backgroundColor: colors.backgroundElevated, paddingBottom: insets.bottom + SPACING.lg }]}
-    >
-      <View style={styles.body}>
-        <SheetHeader title={target?.title ?? ''} onClose={onClose} />
-        {(target?.actions ?? []).map((action) => (
-          <MenuRow
-            key={action}
-            testID={`media-watch-${action}`}
-            icon={action === 'watched' ? Check : EyeOff}
-            label={t(action === 'watched' ? 'media.watch.markWatched' : 'media.watch.markUnwatched')}
-            onPress={() => {
-              target?.onPick(action)
-              onClose()
-            }}
-          />
-        ))}
-        {target?.watchlist !== undefined ? (
-          <MenuRow
-            testID={`media-watchlist-${target.watchlist.entry}`}
-            icon={target.watchlist.entry === 'add' ? Plus : Minus}
-            label={t(target.watchlist.entry === 'add' ? 'media.watchlist.menuAdd' : 'media.watchlist.menuRemove')}
-            onPress={() => {
-              target.watchlist?.onPick()
-              onClose()
-            }}
-          />
-        ) : null}
-      </View>
-    </SheetModal>
-  )
+  const marks = (target?.actions ?? []).map((action): RowsMenuItem => ({
+    id: action,
+    testID: `media-watch-${action}`,
+    icon: action === 'watched' ? Check : EyeOff,
+    label: t(action === 'watched' ? 'media.watch.markWatched' : 'media.watch.markUnwatched'),
+    onPress: () => target?.onPick(action),
+  }))
+  const list = target?.watchlist
+  const rows: readonly RowsMenuItem[] =
+    list === undefined
+      ? marks
+      : [
+          ...marks,
+          {
+            id: 'watchlist',
+            testID: `media-watchlist-${list.entry}`,
+            icon: list.entry === 'add' ? Plus : Minus,
+            label: t(list.entry === 'add' ? 'media.watchlist.menuAdd' : 'media.watchlist.menuRemove'),
+            onPress: list.onPick,
+          },
+        ]
+  return <RowsMenu visible={target !== null} onClose={onClose} label={target?.title ?? ''} rows={rows} anchor={null} testID="media-watch" />
 }
-
-const styles = StyleSheet.create({
-  sheet: { borderTopLeftRadius: RADIUS.xl, borderTopRightRadius: RADIUS.xl, paddingTop: SPACING.md },
-  body: { paddingHorizontal: SPACING.xl, gap: SPACING.xs },
-})

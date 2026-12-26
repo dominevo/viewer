@@ -17,9 +17,12 @@ import type { ViewInstance } from 'react-native'
 import React, { memo, type ComponentType, type ReactNode, type RefObject } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useTheme } from '../../theme/theme-provider.js'
-import { RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
+import { accentInk, GLASS_BAR, ICON, RADIUS, SPACING, TYPOGRAPHY, withAlpha } from '../../theme/tokens.js'
 import { ChevronDown } from '../../lib/icons.js'
 import { chipAccessibilityState } from './filter-chip-model.js'
+import { GLASS_ACCENT_ALPHA } from './GlassActionBar.js'
+import { GlassSurface } from './GlassSurface.js'
+import { GLASS_PRESS } from './glass-press.js'
 
 /** The shape every lucide glyph in this app satisfies. */
 export type FilterChipIcon = ComponentType<{ size: number; color: string }>
@@ -69,6 +72,12 @@ export interface FilterChipProps {
    * with `active` as its selected state. Default `button`.
    */
   readonly role?: 'button' | 'tab'
+  /**
+   * `glass` for the chips of the Library bar, which share a row with a `GlassActionBar`: its height, its glass and edge,
+   * and an active chip in the wash and ink of a lit segment. No drop shadow, as that bar has none: the row scrolls, and
+   * the scroller would cut it. Default `flat`, the chip of every other screen.
+   */
+  readonly look?: 'flat' | 'glass'
 }
 
 export const FilterChip = memo(function FilterChip({
@@ -85,10 +94,18 @@ export const FilterChip = memo(function FilterChip({
   count,
   menu = false,
   role = 'button',
+  look = 'flat',
 }: FilterChipProps) {
-  const { colors } = useTheme()
+  const { colors, mode } = useTheme()
+  const glass = look === 'glass'
   const background = active ? colors.primary : raised ? colors.surfaceHover : colors.surface
-  const foreground = active ? colors.primaryForeground : colors.foregroundMuted
+  const foreground = glass
+    ? active
+      ? accentInk(mode)
+      : colors.foreground
+    : active
+      ? colors.primaryForeground
+      : colors.foregroundMuted
   const text =
     count !== undefined
       ? count > 0
@@ -98,27 +115,50 @@ export const FilterChip = memo(function FilterChip({
         ? label
         : `${label} · ${value}`
 
+  const content = (
+    <>
+      {Icon !== undefined ? <Icon size={glass ? ICON.md : ICON.sm} color={foreground} /> : null}
+      {leading}
+      <Text style={[styles.chipText, glass ? styles.glassText : null, { color: foreground }]}>{text}</Text>
+      {menu ? <ChevronDown size={glass ? ICON.sm : 12} color={foreground} /> : null}
+    </>
+  )
+  const press = {
+    onPress,
+    disabled,
+    accessibilityRole: role,
+    accessibilityState: chipAccessibilityState(role, menu, disabled, active),
+    accessibilityLabel: accessibilityLabel ?? text,
+  } as const
+
   return (
     // `collapsable={false}` keeps the View in the native hierarchy: a collapsed
     // one has nothing to `measureInWindow`, and the menu opens at 0,0.
     <View ref={anchorRef} collapsable={false}>
-      <Pressable
-        onPress={onPress}
-        disabled={disabled}
-        accessibilityRole={role}
-        accessibilityState={chipAccessibilityState(role, menu, disabled, active)}
-        accessibilityLabel={accessibilityLabel ?? text}
-        style={[
-          styles.chip,
-          Icon !== undefined || leading !== undefined || menu ? styles.iconChip : null,
-          { backgroundColor: background, opacity: disabled ? 0.4 : 1 },
-        ]}
-      >
-        {Icon !== undefined ? <Icon size={14} color={foreground} /> : null}
-        {leading}
-        <Text style={[styles.chipText, { color: foreground }]}>{text}</Text>
-        {menu ? <ChevronDown size={12} color={foreground} /> : null}
-      </Pressable>
+      {glass ? (
+        <GlassSurface
+          interactive={!disabled}
+          shadow={false}
+          style={[styles.glass, disabled ? styles.disabled : null]}
+        >
+          <Pressable {...press} hitSlop={GLASS_BAR.slop} style={({ pressed }) => [styles.glassChip, pressed ? styles.pressed : null]}>
+            {active ? <View testID="chip-wash" pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: withAlpha(colors.primary, GLASS_ACCENT_ALPHA) }]} /> : null}
+            {content}
+          </Pressable>
+        </GlassSurface>
+      ) : (
+        <Pressable
+          {...press}
+          style={[
+            styles.chip,
+            Icon !== undefined || leading !== undefined || menu ? styles.iconChip : null,
+            { backgroundColor: background },
+            disabled ? styles.disabled : null,
+          ]}
+        >
+          {content}
+        </Pressable>
+      )}
     </View>
   )
 })
@@ -127,5 +167,12 @@ const styles = StyleSheet.create({
   // SPACING.md vertical: a chip is as tall as the day cursor's 30 pt buttons beside it.
   chip: { paddingHorizontal: SPACING.lg, paddingVertical: SPACING.md, borderRadius: RADIUS.pill },
   iconChip: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
+  // The height is stated on the outer box: left to the content, the native glass grows to what its parent offers.
+  glass: { height: GLASS_BAR.height },
+  // The wash is laid inside, as a lit segment's is: the system glass would take a tint its own way.
+  glassChip: { height: GLASS_BAR.height, flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, paddingHorizontal: SPACING.lg },
+  glassText: { fontSize: GLASS_BAR.caption.font },
+  pressed: { opacity: GLASS_PRESS.pressed.opacity },
+  disabled: { opacity: 0.4 },
   chipText: { fontSize: TYPOGRAPHY.size.sm, fontWeight: TYPOGRAPHY.weight.medium },
 })

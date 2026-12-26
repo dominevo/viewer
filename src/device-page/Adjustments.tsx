@@ -3,18 +3,18 @@
  * when it is long), an on / off a pair of segments, a free number or text a field. The first choice of the page wears the
  * device's tone; the others are neutral. A value the device has not reported marks nothing.
  */
-import type { ViewInstance } from 'react-native'
-import React, { useRef, useState } from 'react'
+import React, { useState } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import type { HeroControl } from '@dominevo/types'
 
 import { CatalogIcon } from '../components/CatalogIcon.js'
-import { AnchoredDropdown } from '../components/ui/AnchoredDropdown.js'
-import type { AnchorRect } from '../components/ui/dropdown-placement.js'
+import { RowsMenu } from '../components/ui/RowsMenu.js'
 import { SegmentedControl } from '../components/ui/SegmentedControl.js'
+import { SELECT_MENU_MIN_WIDTH } from '../components/ui/SelectRow.js'
 import { Slider } from '../components/ui/Slider.js'
 import { snapValue } from '../components/ui/slider-model.js'
+import { useMenuAnchor } from '../components/ui/use-menu-anchor.js'
 import { tilePaint } from '../device-levels/row-paint.js'
 import { HeroValueEditor } from '../hero/HeroValueEditor.js'
 import { deviceTone, type DeviceTone } from '../hero/device-tone.js'
@@ -224,21 +224,17 @@ interface ChoiceListProps {
 
 function ChoiceList({ id, label, options, current, currentLabel, busy, disabled, onChoose }: ChoiceListProps): React.JSX.Element {
   const { colors } = useTheme()
-  const box = useRef<ViewInstance>(null)
-  const [anchor, setAnchor] = useState<AnchorRect | null>(null)
-  const open = (): void => {
-    box.current?.measureInWindow((x, y, width, height) => setAnchor({ x, y, width, height }))
-  }
+  const { ref, anchor, visible, show, onClose } = useMenuAnchor()
   return (
     <>
       <FieldLabel text={label} busy={busy} />
-      <View ref={box} collapsable={false}>
+      <View ref={ref} collapsable={false}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${label}: ${currentLabel}`}
-          accessibilityState={{ disabled, expanded: anchor !== null }}
+          accessibilityState={{ disabled, expanded: visible }}
           disabled={disabled}
-          onPress={open}
+          onPress={show}
           testID={`device-page-${id}`}
           style={[styles.select, { backgroundColor: colors.surfaceHover }, disabled ? styles.off : null]}
         >
@@ -248,7 +244,19 @@ function ChoiceList({ id, label, options, current, currentLabel, busy, disabled,
           <ChevronDown size={ICON.lg} color={colors.foregroundMuted} />
         </Pressable>
       </View>
-      <AnchoredDropdown visible={anchor !== null} onRequestClose={() => setAnchor(null)} anchor={anchor} options={options} value={current ?? ''} onChange={onChoose} />
+      <RowsMenu
+        visible={visible}
+        onClose={onClose}
+        label={label}
+        anchor={anchor}
+        minWidth={Math.max(SELECT_MENU_MIN_WIDTH, anchor?.width ?? 0)}
+        rows={options.map((option) => ({
+          id: option.value,
+          label: option.label,
+          selected: option.value === current,
+          onPress: () => onChoose(option.value),
+        }))}
+      />
     </>
   )
 }
