@@ -25,11 +25,6 @@ export function typeHasLook(type: WidgetType): boolean {
   return type !== 'camera'
 }
 
-/** How many values a type binds: one, up to `MULTI_MAX_ROWS` for a list, or the camera. */
-export function maxBindingsFor(type: WidgetType): number {
-  return type === 'list' ? MULTI_MAX_ROWS : 1
-}
-
 /**
  * The device types the picker can tell apart whose primary action the widget never runs from the Home Screen, each with
  * the tile `family` the hub gives it (the hub's `tileGuarded` rule). The widget itself decides from the

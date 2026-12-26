@@ -4908,7 +4908,7 @@
           },
           "list": {
             "title": "List",
-            "detail": "Up to four values in one widget"
+            "detail": "Several values in one widget"
           }
         },
         "value": {
@@ -4918,7 +4918,7 @@
             "line": "Pick a number to chart. Devices with no number are hidden.",
             "control": "Pick the device whose state to show.",
             "camera": "Pick the camera to show.",
-            "list": "Pick up to four values, each with its own caption."
+            "list": "Pick up to {{max}} values, each with its own caption."
           }
         },
         "end": {
@@ -4966,7 +4966,8 @@
           "live": "Live"
         },
         "style": {
-          "label": "Style"
+          "label": "Style",
+          "tooSmall": "To choose {{style}}, keep {{max}} values at most."
         },
         "variant": {
           "number": "Number",
@@ -5084,7 +5085,8 @@
         "showUnitHintRange": "Off: only the numbers, without °C or %, on the range too.",
         "showUnitNoRoom": "There is no room for the unit in this shape and style.",
         "title": "Title (optional)",
-        "titlePlaceholder": "Shown where the size has room for it"
+        "titlePlaceholder": "Shown where the size has room for it",
+        "titleNoRoom": "To add a title, keep {{max}} values at most."
       },
       "family": {
         "small": "Small",

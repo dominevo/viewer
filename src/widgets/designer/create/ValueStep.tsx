@@ -12,8 +12,7 @@ import { TextField } from '../../../components/ui/TextField.js'
 import { ToggleRow } from '../../../components/ui/ToggleRow.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
-import { writesUnit } from '../slot-styles.js'
-import { MULTI_MAX_ROWS } from '../widget-design-rules.js'
+import { mostValues, writesUnit } from '../slot-styles.js'
 import { LABEL_MAX, bindingOf, pickedOf, showsUnits, unitsPatch, type DraftBinding, type DraftErrors, type WidgetDraft } from '../widget-draft.js'
 import type { TodayEnds } from '../today-ends.js'
 import { fittingItems, searchRequiresFor } from '../value-fit.js'
@@ -115,7 +114,7 @@ function UnitSection({ draft, update, shownUnit }: Pick<ValueStepProps, 'draft' 
 }
 
 /**
- * Step 3: the value (or the camera, or up to four rows) and, under it, whether its unit is written. Picking a camera or a
+ * Step 3: the value (or the camera, or as many rows as the slot draws) and, under it, whether its unit is written. Picking a camera or a
  * device's state goes straight on; anything else goes on with Continue, a list after its rows, a gauge after its ends and zones. The picker lists only what the type can draw, so a gauge never offers a text value.
  */
 export function ValueStep({ draft, update, errors, mainOption, shownUnit, hasUnit, describe, today, onPicked, onContinue }: ValueStepProps): React.JSX.Element {
@@ -124,7 +123,8 @@ export function ValueStep({ draft, update, errors, mainOption, shownUnit, hasUni
   const [pending, setPending] = useState(false)
   const error = errors.value === undefined ? undefined : t(`v2.widgets.errors.${errors.value}`)
   const problem = error === undefined ? null : <Text style={[styles.problem, { color: colors.danger }]}>{error}</Text>
-  const lead = <Text style={[styles.lead, { color: colors.foregroundMuted }]}>{t(`v2.widgets.create.value.lead.${draft.type}`)}</Text>
+  const most = mostValues(draft)
+  const lead = <Text style={[styles.lead, { color: colors.foregroundMuted }]}>{t(`v2.widgets.create.value.lead.${draft.type}`, { max: most })}</Text>
   const unit = hasUnit ? <UnitSection draft={draft} update={update} shownUnit={shownUnit} /> : null
   const next = (
     <Button label={t('v2.widgets.create.continue')} onPress={onContinue} disabled={draft.bindings.length === 0} testID="create-continue" />
@@ -180,8 +180,8 @@ export function ValueStep({ draft, update, errors, mainOption, shownUnit, hasUni
             onRemove={index >= filled || filled > 1 ? () => (index >= filled ? setPending(false) : update({ bindings: setBinding(draft.bindings, index, null) })) : null}
           />
         ))}
-        {filled >= 1 && filled < MULTI_MAX_ROWS && !pending ? (
-          <Button kind="secondary" label={t('v2.widgets.field.addRow', { count: filled, max: MULTI_MAX_ROWS })} onPress={() => setPending(true)} testID="widget-add-row" />
+        {filled >= 1 && filled < most && !pending ? (
+          <Button kind="secondary" label={t('v2.widgets.field.addRow', { count: filled, max: most })} onPress={() => setPending(true)} testID="widget-add-row" />
         ) : null}
         {unit}
         {problem}

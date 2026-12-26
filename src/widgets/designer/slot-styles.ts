@@ -1,16 +1,21 @@
 /**
- * Which types and styles each slot offers (planning#1653), read off what the slot draws: a style with no tree there, one
+ * Which types and styles each slot offers and how many values it takes (planning#1653), read off what the slot draws: a style with no tree there, one
  * that draws the same as a style before it, and a type that comes down to the plain number are not offered. Pure.
  */
-import { WIDGET_TYPES, WIDGET_VARIANTS, isRoundFamily, isVariantOf, type VariantDef, type WidgetFamily, type WidgetType, type WidgetVariant } from './create-flow.js'
+import { LIST_MAX_ROWS, WIDGET_TYPES, WIDGET_VARIANTS, isRoundFamily, isVariantOf, type VariantDef, type WidgetFamily, type WidgetPlace, type WidgetType, type WidgetVariant } from './create-flow.js'
 import { firstOfKind, hasBindEnding, roundFootOf, variantTrees, type TreeOptions } from './widget-variant-trees.js'
 
 /** The same keys for every type, and nothing optional: only the style makes two drawings differ. */
 const BARE: TreeOptions = { keys: ['main', 'b'], scale: null, coloured: false, units: { value: false, range: false }, icon: false, today: false, title: '' }
 
+/** A place that has `family`. */
+function placeDrawing(family: WidgetFamily): WidgetPlace {
+  return family === 'small' || family === 'medium' ? 'home' : 'watch'
+}
+
 /** What `family` draws of a style, as a text to compare; `null` when it draws nothing. */
 function drawnIn(family: WidgetFamily, type: WidgetType, variant: WidgetVariant): string | null {
-  const trees = variantTrees(family === 'small' || family === 'medium' ? 'home' : 'watch', type, variant, BARE)
+  const trees = variantTrees(placeDrawing(family), type, variant, BARE)
   const tree = trees[family]
   if (tree === undefined) return null
   const zones = variant === 'zones'
@@ -60,4 +65,36 @@ interface StyledSlots {
 /** Whether one of the formats can write `unit`: a circle has a place for it only under a plain number, and for "%" in a full ring. */
 export function writesUnit({ families, type, variant }: StyledSlots, unit: string | null): boolean {
   return families.some((family) => family !== 'accessoryCircular' || (type === 'value' && variant === 'number') || (variant === 'full' && unit?.startsWith('%') === true))
+}
+
+/** As many source keys as a design can hold. */
+const EVERY_KEY = ['a', 'b', 'c', 'd'].slice(0, LIST_MAX_ROWS)
+
+/** The sources a tree draws: the part before the dot of each of its binds, the design's own name aside. */
+function sourcesIn(node: unknown): ReadonlySet<string> {
+  if (typeof node !== 'object' || node === null) return new Set()
+  if (Array.isArray(node)) return new Set(node.flatMap((child) => [...sourcesIn(child)]))
+  return new Set(Object.entries(node).flatMap(([prop, child]) => {
+    if (prop !== 'bind' || typeof child !== 'string') return [...sourcesIn(child)]
+    const [source = child] = child.split('.')
+    return source === 'design' ? [] : [source]
+  }))
+}
+
+interface TitledSlots extends StyledSlots {
+  readonly title: string
+}
+
+/** The most values a design takes: what the format with the most room draws of it, counted in its tree. Never less than one. */
+export function mostValues({ families, type, variant, title }: TitledSlots): number {
+  const counts = families.map((family) => {
+    const trees = variantTrees(placeDrawing(family), type, variant, { ...BARE, keys: EVERY_KEY, title: title.trim() })
+    return sourcesIn(trees[family]).size
+  })
+  return Math.max(1, ...counts)
+}
+
+/** Whether `next` draws every value `draft` draws now: a style or a title that would drop one is not offered. */
+export function keepsValues(draft: TitledSlots & { readonly bindings: readonly unknown[] }, next: Partial<Pick<TitledSlots, 'variant' | 'title'>>): boolean {
+  return mostValues({ ...draft, ...next }) >= Math.min(draft.bindings.length, mostValues(draft))
 }

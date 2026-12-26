@@ -23,7 +23,7 @@ import {
   type WidgetType,
   type WidgetVariant,
 } from './create-flow.js'
-import { hasRowRoom, stylesFor, typesFor } from './slot-styles.js'
+import { hasRowRoom, mostValues, stylesFor, typesFor } from './slot-styles.js'
 import {
   MAX_DECIMALS,
   MULTI_MAX_ROWS,
@@ -211,14 +211,15 @@ export function pickedOf(binding: DraftBinding): PickedValue {
   }
 }
 
-/** Picking a slot keeps what still fits it: the type and its values, the style, the look. */
+/** Picking a slot keeps what still fits it: the type and as many of its values as it draws, the style, the look. */
 export function withSlot(draft: WidgetDraft, place: WidgetPlace, family: WidgetFamily): WidgetDraft {
   const families = [family]
   const placed: WidgetDraft = { ...draft, place, families }
   const typed = typesFor(families).includes(draft.type) ? placed : withType(placed, 'value')
   const [first] = stylesFor(typed.type, families)
   const styled = first === undefined || stylesFor(typed.type, families).includes(typed.variant) ? typed : withVariant(typed, first)
-  return hasRowRoom(families) ? styled : { ...styled, showToday: false, title: '' }
+  const titled = hasRowRoom(families) ? styled : { ...styled, showToday: false, title: '' }
+  return { ...titled, bindings: titled.bindings.slice(0, mostValues(titled)) }
 }
 
 /** The unit's one switch: on when either number of a saved widget writes it. */

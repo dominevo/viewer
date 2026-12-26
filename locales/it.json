@@ -4908,7 +4908,7 @@
           },
           "list": {
             "title": "Elenco",
-            "detail": "Fino a quattro valori in un widget"
+            "detail": "Più valori in un widget"
           }
         },
         "value": {
@@ -4918,7 +4918,7 @@
             "line": "Scegli un numero da rappresentare nel grafico. I dispositivi senza numero sono nascosti.",
             "control": "Scegli il dispositivo di cui mostrare lo stato.",
             "camera": "Scegli la telecamera da mostrare.",
-            "list": "Scegli fino a quattro valori, ognuno con la sua didascalia."
+            "list": "Scegli fino a {{max}} valori, ognuno con la sua didascalia."
           }
         },
         "end": {
@@ -4966,7 +4966,8 @@
           "live": "Live"
         },
         "style": {
-          "label": "Stile"
+          "label": "Stile",
+          "tooSmall": "Per scegliere lo stile {{style}}, tieni al massimo {{max}} valori."
         },
         "variant": {
           "number": "Numero",
@@ -5084,7 +5085,8 @@
         "showUnitHintRange": "Se spento: solo i numeri, senza °C o %, anche nell'intervallo.",
         "showUnitNoRoom": "In questa forma e con questo stile non c'è spazio per l'unità.",
         "title": "Titolo (facoltativo)",
-        "titlePlaceholder": "Compare dove il formato ha spazio"
+        "titlePlaceholder": "Compare dove il formato ha spazio",
+        "titleNoRoom": "Per aggiungere un titolo, tieni al massimo {{max}} valori."
       },
       "family": {
         "small": "Piccolo",

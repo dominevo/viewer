@@ -536,6 +536,51 @@ describe('the slot of a stored widget', () => {
   })
 })
 
+describe('the values of a list', () => {
+  const listOn = (family: WidgetDraft['families'][number], count: number, patch: Partial<WidgetDraft> = {}): WidgetDraft => ({ ...titledList(count), title: '', showUnit: false, families: [family], ...patch })
+  const openValues = (draft: WidgetDraft): void => {
+    cleanup()
+    mount(draft, true)
+    fireEvent.click(screen.getByTestId('widget-value-and-range'))
+  }
+
+  it('are as many as the slot draws: two on a line, three rows in a rectangle, two under a title', () => {
+    openValues(listOn('accessoryInline', 1))
+    expect(screen.getByTestId('widget-add-row').textContent).toBe('Add a row (1 of 2)')
+    expect(document.body.textContent).toContain('Pick up to 2 values')
+    openValues(listOn('accessoryInline', 2))
+    expect(screen.queryByTestId('widget-add-row')).toBeNull()
+    openValues(listOn('accessoryRectangular', 2))
+    expect(screen.getByTestId('widget-add-row').textContent).toBe('Add a row (2 of 3)')
+    openValues(listOn('accessoryRectangular', 2, { title: 'Garden' }))
+    expect(screen.queryByTestId('widget-add-row')).toBeNull()
+  })
+
+  it('a widget saved with more shows them all, to keep or remove, and takes no other', () => {
+    openValues(listOn('accessoryInline', 4))
+    expect(screen.getByTestId('widget-caption-3')).toBeTruthy()
+    expect(screen.queryByTestId('widget-add-row')).toBeNull()
+  })
+
+  it('a title that would take the place of a value waits until one is removed', () => {
+    mount(listOn('accessoryRectangular', 3), true)
+    expect(screen.queryByTestId('widget-title')).toBeNull()
+    expect(document.body.textContent).toContain('To add a title, keep 2 values at most.')
+    cleanup()
+    mount(listOn('accessoryRectangular', 2), true)
+    expect(screen.getByTestId('widget-title')).toBeTruthy()
+  })
+
+  it('a style that would drop a value is not offered, and the page says why', () => {
+    mount(listOn('accessoryRectangular', 4, { variant: 'grid' }), true)
+    expect(screen.queryByText('Style')).toBeNull()
+    expect(document.body.textContent).toContain('To choose Rows, keep 3 values at most.')
+    cleanup()
+    mount(listOn('accessoryRectangular', 3, { variant: 'grid' }), true)
+    expect(screen.getByText('Style')).toBeTruthy()
+  })
+})
+
 describe('a copy', () => {
   const copy = (initial: WidgetDraft, onSave: (draft: WidgetDraft) => SaveResult, onClose: () => void) =>
     render(React.createElement(ThemeProvider, null, React.createElement(CreateFlow, { initial, existing: false, copy: true, onSave, onDelete: vi.fn(), onClose })))

@@ -16,14 +16,14 @@ import { ValueStep } from '../create/ValueStep.js'
 import { RangeEndSheet, type EditableEnd } from '../create/RangeEndSheet.js'
 import { RANGE_END_REQUIRES } from '../value-fit.js'
 import { WatchDesignsRowView } from '../WatchDesignsRow.js'
-import { newDraft, type WidgetDraft } from '../widget-draft.js'
+import { newDraft, withSlot, type WidgetDraft } from '../widget-draft.js'
 import { todayReadings } from '../today-ends.js'
 import { useTodayExtremes } from '../use-today-extremes.js'
 import { describePicked, type PickedDescription } from '../../../components/device-value-picker/device-value-picker-model.js'
 import { STATION, STATION_ID, deviceEnd, everyFormat, slotGauge, slotValue, stationGauge, titledList, todayGauge } from './designer-fixtures.js'
 import { fixtureConnection } from './fixture-hub.js'
 
-export const DESIGNER_SHOT_VIEWS = ['new', 'devices', 'fixed', 'errors', 'zones', 'stack', 'home', 'home-stack', 'lock', 'end-fixed', 'end-device', 'picker', 'watch-sync', 'today', 'today-ends', 'title', 'title-grid', 'title-home', 'round', 'round-unit', 'corner', 'rectangle', 'line', 'small', 'medium', 'lock-round', 'lock-rectangle', 'copy'] as const
+export const DESIGNER_SHOT_VIEWS = ['new', 'devices', 'fixed', 'errors', 'zones', 'stack', 'home', 'home-stack', 'lock', 'end-fixed', 'end-device', 'picker', 'watch-sync', 'today', 'today-ends', 'title', 'list-line', 'list-rows', 'list-grid', 'title-grid', 'title-home', 'round', 'round-unit', 'corner', 'rectangle', 'line', 'small', 'medium', 'lock-round', 'lock-rectangle', 'copy'] as const
 export type DesignerShotView = (typeof DESIGNER_SHOT_VIEWS)[number]
 
 const noop = (): void => undefined
@@ -50,6 +50,12 @@ function draftFor(view: DesignerShotView): WidgetDraft {
       return todayGauge()
     case 'title':
       return titledList()
+    case 'list-line':
+      return withSlot({ ...titledList(1), showUnit: false }, 'watch', 'accessoryInline')
+    case 'list-rows':
+      return withSlot({ ...titledList(), title: '', showUnit: false }, 'watch', 'accessoryRectangular')
+    case 'list-grid':
+      return withSlot({ ...titledList(), title: '', variant: 'grid', showUnit: false }, 'watch', 'accessoryRectangular')
     case 'title-grid':
       return { ...titledList(), variant: 'grid' }
     case 'title-home':

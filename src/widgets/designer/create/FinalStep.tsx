@@ -19,7 +19,7 @@ import { useTheme } from '../../../theme/theme-provider.js'
 import { SCREEN_GUTTER, SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
 import type { WidgetVariant } from '../create-flow.js'
 import { DEFAULT_ICON_KEY, type PreviewContent } from '../preview-content.js'
-import { hasRowRoom, stylesFor } from '../slot-styles.js'
+import { hasRowRoom, keepsValues, mostValues, stylesFor } from '../slot-styles.js'
 import { MAX_DECIMALS, WIDGET_COLOR_CHOICES, tapsFor, typeHasLook } from '../widget-design-rules.js'
 import type { TodayEnds } from '../today-ends.js'
 import { NAME_MAX, TITLE_MAX, type DraftBinding, type DraftErrors, type WidgetDraft } from '../widget-draft.js'
@@ -80,7 +80,12 @@ export function FinalStep({
   const { t } = useTranslation()
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
-  const variants = stylesFor(draft.type, draft.families)
+  const styled = stylesFor(draft.type, draft.families)
+  const variants = styled.filter((variant) => variant === draft.variant || keepsValues(draft, { variant }))
+  const tooSmall = styled.find((variant) => !variants.includes(variant))
+  // Any title takes the same room: one letter stands for it. A title already there can always be changed.
+  const titled = { ...draft, title: 'T' }
+  const titleFits = draft.title !== '' || keepsValues(draft, { title: titled.title })
   const rows = hasRowRoom(draft.families)
   const look = typeHasLook(draft.type)
   const choices = WIDGET_COLOR_CHOICES.map((c) => ({ id: c.id, role: c.role, label: t(`v2.widgets.color.${c.id}`) }))
@@ -119,18 +124,31 @@ export function FinalStep({
                 last
               />
             ) : null}
+            {tooSmall === undefined ? null : (
+              <View style={styles.fields}>
+                <Text style={[styles.note, { color: colors.foregroundMuted }]} testID="widget-style-note">
+                  {t('v2.widgets.create.style.tooSmall', { style: t(`v2.widgets.create.variant.${tooSmall}`), max: mostValues({ ...draft, variant: tooSmall }) })}
+                </Text>
+              </View>
+            )}
           </Section>
           {draft.type !== 'list' || !rows ? null : (
             <Section title={t('v2.widgets.field.title')} testID="widget-section-title">
               <View style={styles.fields}>
-                <TextField
-                  label={t('v2.widgets.field.title')}
-                  placeholder={t('v2.widgets.field.titlePlaceholder')}
-                  value={draft.title}
-                  maxLength={TITLE_MAX}
-                  onChangeText={(title) => update({ title })}
-                  testID="widget-title"
-                />
+                {titleFits ? (
+                  <TextField
+                    label={t('v2.widgets.field.title')}
+                    placeholder={t('v2.widgets.field.titlePlaceholder')}
+                    value={draft.title}
+                    maxLength={TITLE_MAX}
+                    onChangeText={(title) => update({ title })}
+                    testID="widget-title"
+                  />
+                ) : (
+                  <Text style={[styles.note, { color: colors.foregroundMuted }]} testID="widget-title-note">
+                    {t('v2.widgets.field.titleNoRoom', { max: mostValues(titled) })}
+                  </Text>
+                )}
               </View>
             </Section>
           )}
