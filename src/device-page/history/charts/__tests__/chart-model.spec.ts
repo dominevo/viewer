@@ -32,7 +32,7 @@ describe('reading', () => {
   it('another shape is unreadable, and a scope the hub does not name has no points', () => {
     expect(parseSeries(null, 'en', 'Energy')).toBeNull()
     expect(parseHistory({ points: [] }, '')).toBeNull()
-    expect(parseHistory(rawAnswer('raw', [rawPoint(1)], null, 'other'), '')).toEqual({ resolution: 'raw', before: null, points: [] })
+    expect(parseHistory(rawAnswer('raw', [rawPoint(1)], null, 'other'), '')).toEqual({ resolution: 'raw', before: null, points: [], cut: false })
   })
 
   it('a field the app knows has its word, any other series the name the hub gives', () => {

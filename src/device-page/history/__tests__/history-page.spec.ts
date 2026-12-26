@@ -29,6 +29,8 @@ async function openHistory(hub: HubResponses, { model = cover, admin = false }: 
       'auth.me': { id: 'u9', username: 'reader', isAdmin: admin },
       'deviceManager.listAll': [{ id: model.deviceId, name: model.name, type: model.type, online: true, features: [] }],
       'heroLayout.getHeroModel': model,
+      // The charts are refused, so the page starts from the operations this spec is about.
+      'deviceHistory.listSeries': () => { throw Object.assign(new Error('forbidden'), { data: { code: 'FORBIDDEN' } }) },
       ...hub,
     },
   })

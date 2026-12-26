@@ -118,6 +118,30 @@ describe.each(FREE)('a cover that is not (%s)', (role) => {
   })
 })
 
+describe('the question the hub states', () => {
+  /** A cover the page has no rule for, on a hub that says its movements ask. */
+  const asking = (word: string): HeroModel => ({
+    ...cover,
+    role: 'cover-from-a-newer-hub',
+    rows: cover.rows.map((r) => ({ ...r, controls: r.controls.map((c) => (c.kind === 'slider' ? { ...c, ...{ confirm: word } } : c)) })),
+  })
+  it.each(['press', 'a-word-from-a-newer-hub'])('a slider that says it asks (%s) is not moved on one touch', async (word) => {
+    await open(asking(word))
+    fireEvent.keyDown(screen.getByTestId('device-page-cover.position'), { key: 'ArrowRight' })
+    await screen.findByText(/^Position: /)
+    expect(commands()).toEqual([])
+    fireEvent.click(last('Run'))
+    await waitFor(() => expect(commands()).toEqual(['cover.setPosition']))
+  })
+  it('a way in is asked for by its own name, whoever states the question', async () => {
+    const stated: HeroModel = { ...garage, rows: garage.rows.map((r) => ({ ...r, controls: r.controls.map((c) => (c.kind === 'action' && c.action.call.method !== 'stop' ? { ...c, action: { ...c.action, confirm: 'press' as const } } : c)) })) }
+    await open(stated)
+    fireEvent.click(screen.getByTestId('device-page-cover.open'))
+    await screen.findByText('Open: Sample garage')
+    expect(commands()).toEqual([])
+  })
+})
+
 it('a robot\'s stop ends its task, so it asks, as on its web card', async () => {
   const stopping: HeroModel = { ...vacuum, rows: [row('vacuum', 'bot', [{ kind: 'action', action: heroAct('vacuum.stop', tx('Stop'), 'square', 'vacuum-control', 'stop') }])] }
   await open(stopping)

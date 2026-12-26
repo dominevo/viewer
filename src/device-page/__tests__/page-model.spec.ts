@@ -103,6 +103,35 @@ describe('what a page must not lose', () => {
   })
 })
 
+describe('what is wrong, as a newer hub states it', () => {
+  const NOW = 1_800_000_000_000
+  const fault = (label: string, extra: object = {}): object => ({ code: 'E1', label: tx(label, `${label} it`), severity: 'error', ...extra })
+  const offline: HeroModel = { ...cover, state: 'offline', title: tx('Offline', 'Non raggiungibile') }
+
+  it('the faults are the problem line, in the person\'s language and once each', () => {
+    const model: HeroModel = { ...cover, ...{ faults: [fault('Motor blocked', { since: NOW }), fault('Low battery'), fault('Low battery')] } }
+    expect(pageView(model, 'en').problem).toBe('Motor blocked · Low battery')
+    expect(pageView(model, 'it').problem).toBe('Motor blocked it · Low battery it')
+  })
+
+  it('a fault the headline already says is not said again', () => {
+    const model: HeroModel = { ...cover, title: tx('Motor blocked'), ...{ faults: [{ code: null, label: tx('Motor blocked'), severity: 'error' }] } }
+    expect(pageView(model, 'en').problem).toBeNull()
+  })
+
+  it('offline says since when, only when the hub knows it', () => {
+    expect(pageView({ ...offline, ...{ offlineSince: NOW } }, 'en').headlineSince).toEqual({ at: NOW, kind: 'changed' })
+    expect(pageView(offline, 'en').headlineSince).toBeNull()
+    expect(pageView({ ...cover, ...{ offlineSince: NOW } }, 'en').headlineSince).toBeNull()
+  })
+
+  it('a hub without the fields, one with no faults and an unreadable answer say nothing', () => {
+    expect(pageView(cover, 'en').problem).toBeNull()
+    for (const faults of [[], 'broken', [null, { label: 'Motor' }, {}]]) expect(pageView({ ...cover, ...{ faults } }, 'en').problem).toBeNull()
+    expect(pageView({ ...offline, ...{ offlineSince: 'yesterday' } }, 'en').headlineSince).toBeNull()
+  })
+})
+
 describe('linkedAction', () => {
   it('finds the door a link asks for, and nothing for a session that may not move it', () => {
     expect(linkedAction(cover, 'garage-open')?.id).toBe('cover.open')

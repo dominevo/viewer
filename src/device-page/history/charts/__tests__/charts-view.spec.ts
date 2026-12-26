@@ -16,7 +16,7 @@ import { cover } from '../../../fixtures/device-models.js'
 import { samplePast } from '../../../fixtures/past-operations.js'
 import { ChartCard } from '../ChartCard.js'
 import { inOrder, parseSeries } from '../series.js'
-import { rawSeries, sampleHistory, sampleSeries } from '../../../fixtures/past-values.js'
+import { rawAnswer, rawPoint, rawSeries, sampleHistory, sampleSeries } from '../../../fixtures/past-values.js'
 
 vi.mock('../../../../connection/ConnectionProvider.js', async () => (await import('../../../../testing/connection-stub.js')).connectionStubModule())
 
@@ -31,6 +31,11 @@ const days = (a: Asked): number => Math.round((a.to - a.from) / 86_400_000)
 const history = (input?: unknown): unknown => (isAsked(input) ? sampleHistory(input.key, input.from, input.to) : null)
 const card = (key: string): string => `device-chart-${key}|`
 const TEMP = 'cap:climate-control.currentTemp'
+
+/** What a hub that keeps the values for administrators answers anyone else. */
+const refuse = (): never => {
+  throw Object.assign(new Error('forbidden'), { data: { code: 'FORBIDDEN' } })
+}
 
 function openPage(hub: HubResponses = {}, admin = true): void {
   mountScreen(React.createElement(DeviceDetailBody, { deviceId: cover.deviceId, deviceName: cover.name }), {
@@ -59,22 +64,23 @@ describe('who may read the values', () => {
     expect(screen.getAllByTestId(/^device-chart-[^|]*\|$/)).toHaveLength(5)
   })
 
-  it('anyone else is told so, starts from the operations, and the hub is never asked', async () => {
+  it('a person who is not an administrator gets the same cards: the hub decides, for this device', async () => {
     await openCharts({}, false)
+    expect(await screen.findByTestId(`${card(TEMP)}-plot`)).toBeTruthy()
+    expect(hubCalls().filter((c) => c.path === 'deviceHistory.listSeries').map((c) => c.input)).toEqual([{ deviceId: cover.deviceId }])
+  })
+
+  it('a person the hub refuses is told so, starts from the operations, and no value is asked for', async () => {
+    await openCharts({ 'deviceHistory.listSeries': refuse }, false)
     expect(await screen.findByTestId('device-operations')).toBeTruthy()
     fireEvent.click(screen.getByText('Charts'))
     expect(screen.getByTestId('device-charts-refused')).toBeTruthy()
-    expect(hubCalls().filter((c) => c.path.startsWith('deviceHistory.'))).toEqual([])
+    expect(screen.queryByTestId('device-charts-retry')).toBeNull()
+    expect(asked()).toEqual([])
   })
 
-  it('a person the hub could not name is not refused: the charts say they could not be read, and retry asks who it is again', async () => {
-    let known = false
-    await openCharts({ 'auth.me': () => { if (!known) throw new Error('timeout'); return { id: 'u9', username: 'reader', isAdmin: true } } })
-    const retry = await screen.findByTestId('device-charts-retry')
-    expect(screen.queryByTestId('device-charts-refused')).toBeNull()
-    expect(hubCalls().filter((c) => c.path.startsWith('deviceHistory.'))).toEqual([])
-    known = true
-    fireEvent.click(retry)
+  it('who is asking does not have to be known: the hub answers for the session', async () => {
+    await openCharts({ 'auth.me': () => { throw new Error('timeout') } })
     expect(await screen.findByTestId(`${card(TEMP)}-plot`)).toBeTruthy()
   })
 
@@ -97,7 +103,7 @@ describe('the last day on the page', () => {
   })
 
   it('is not there where nothing is recorded, nor for who may not read it', async () => {
-    openPage({}, false)
+    openPage({ 'deviceHistory.listSeries': refuse }, false)
     await screen.findByTestId('device-page')
     await act(async () => void (await new Promise((r) => setTimeout(r, 30))))
     expect(screen.queryByTestId('device-page-day')).toBeNull()
@@ -151,6 +157,45 @@ describe('the choices', () => {
 })
 
 describe('one card', () => {
+  it('whose words are kept for administrators is not asked for: it says so, with no retry and not as empty', async () => {
+    const key = 'cap:enum-sensor.value'
+    await openCharts({ 'deviceHistory.listSeries': [rawSeries(key, 'enum', { wordsWithheld: true }), rawSeries(TEMP, 'gauge')] }, false)
+    await screen.findByTestId(`${card(TEMP)}-plot`)
+    fireEvent.click(screen.getByTestId('device-charts-compare'))
+    await screen.findByTestId(`${card(TEMP)}-before`)
+    const said = screen.getByTestId(card(key))
+    expect(said.textContent).toContain('Only an administrator can read these values')
+    expect(said.textContent).not.toMatch(/Nothing recorded|Could not be read|Period before/)
+    expect(screen.queryByTestId(`${card(key)}-retry`)).toBeNull()
+    expect(asked().map((q) => q.key)).not.toContain(key)
+  })
+
+  it('the hub refuses says it the same way: a refusal is not a fault', async () => {
+    await openCharts({ 'deviceHistory.query': (input?: unknown) => (isAsked(input) && input.key === TEMP ? refuse() : history(input)) }, false)
+    await waitFor(() => expect(screen.getByTestId(card(TEMP)).textContent).toContain('Only an administrator can read these values'))
+    expect(screen.queryByTestId(`${card(TEMP)}-retry`)).toBeNull()
+  })
+
+  it('whose read was cut says that only the most recent part is drawn, and only then', async () => {
+    const CUT = 'Too many points for this period: only the most recent part is drawn'
+    const cut = (input?: unknown): unknown => {
+      const whole = history(input)
+      return isAsked(input) && input.key === TEMP && typeof whole === 'object' ? { ...whole, truncated: true } : whole
+    }
+    await openCharts({ 'deviceHistory.query': cut }, false)
+    await screen.findByTestId(`${card(TEMP)}-plot`)
+    await screen.findByTestId(`${card('cap:humidity-sensor.humidity')}-plot`)
+    expect(screen.getByTestId(card(TEMP)).textContent).toContain(CUT)
+    expect(screen.getAllByText(CUT)).toHaveLength(1)
+  })
+
+  it('draws the states a person is given with no list of values and no ordinals', async () => {
+    const key = 'cap:presence.state'
+    const answer = (input?: unknown): unknown => (isAsked(input) ? rawAnswer('raw', [rawPoint(input.from + 3_600_000, { state: 'Gym' })]) : null)
+    await openCharts({ 'deviceHistory.listSeries': [rawSeries(key, 'enum')], 'deviceHistory.query': answer }, false)
+    expect((await screen.findByTestId(`${card(key)}-plot`)).getAttribute('aria-label')).toContain('Gym')
+  })
+
   it('keeps its drawing while the next step of the same window is read', async () => {
     let hold = false
     const [series] = inOrder(parseSeries(sampleSeries(0), 'en', 'Energy') ?? [])
