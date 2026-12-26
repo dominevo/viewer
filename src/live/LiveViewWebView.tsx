@@ -62,7 +62,7 @@ import {
   type StreamStats,
 } from './live-view-types.js'
 import { useHostAutoRetry } from './use-host-auto-retry.js'
-import { buildPlayerEmbedConfig, type EmbedConfig } from './embed-player-config.js'
+import { buildPlayerEmbedConfig, clipConfigOf, type EmbedConfig } from './embed-player-config.js'
 import { playbackCommandToScript, type PlaybackCommand } from './live-control-map.js'
 import {
   PIP_REQUEST_SCRIPT,
@@ -553,13 +553,7 @@ go();})(); true;`
         // The clip twin of the line above, and the reason a sleeping camera
         // can play one at all: the page opens ON the file and never dials
         // live. Read at load only, like the rest of this payload.
-        ...(initialClip === undefined
-          ? {}
-          : {
-              initialClipId: initialClip.clipId,
-              initialClipProvider: initialClip.provider,
-              ...(initialClip.profile === undefined ? {} : { initialClipProfile: initialClip.profile }),
-            }),
+        ...clipConfigOf(initialClip),
       })
     : undefined
   const injectedBefore = bootConfig === undefined ? undefined : buildBeforeContentScript(bootConfig)

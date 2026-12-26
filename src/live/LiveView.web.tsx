@@ -22,7 +22,7 @@ import {
   type PlayerStatus,
 } from './live-view-types.js'
 import { useHostAutoRetry } from './use-host-auto-retry.js'
-import { buildPlayerEmbedConfig } from './embed-player-config.js'
+import { buildPlayerEmbedConfig, clipConfigOf } from './embed-player-config.js'
 import { hapticAlert } from '../lib/haptics.js'
 import { coercePlayerHostMessage, type PlayerCommand } from './embed-player-messages.js'
 import { coerceRecordingHostMessage } from '../recording/recording-messages.js'
@@ -62,6 +62,7 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
     overlayBridge,
     onOverlayPress,
     initialSeekMs,
+    initialClip,
     power,
     onPlaybackState,
     onPlayerState,
@@ -108,7 +109,7 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
     deviceId,
     state,
     target,
-    recorded: initialSeekMs !== undefined,
+    recorded: initialSeekMs !== undefined || initialClip !== undefined,
     power,
     getRoute: () => connection.controller.getRoute(),
   })
@@ -129,9 +130,11 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
             // handshake (page boot only); cleared by the host once settled so an
             // iframe reload never re-seeks to a stale instant.
             ...(initialSeekMs !== undefined ? { initialSeekMs } : {}),
+            // The clip twin of the line above: the page opens on the file and never dials live.
+            ...clipConfigOf(initialClip),
           })
         : {},
-    [serverUrl, token, deviceId, target, muted, showStats, highlight, overlayBridge?.overlay, initialSeekMs],
+    [serverUrl, token, deviceId, target, muted, showStats, highlight, overlayBridge?.overlay, initialSeekMs, initialClip],
   )
 
   const channelRef = useRef(createEmbedChannel())

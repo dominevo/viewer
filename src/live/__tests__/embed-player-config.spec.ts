@@ -29,6 +29,14 @@ describe('buildPlayerEmbedConfig', () => {
       expect('initialSeekMs' in bare).toBe(false)
     })
 
+    it('passes the clip the page opens on, and only when there is one', () => {
+      const clip = { initialClipId: 'file-1', initialClipProvider: 'recorder', initialClipProfile: 'mid' }
+      expect(buildPlayerEmbedConfig({ ...base, ...clip })).toEqual({ ...base, ...clip })
+      const { initialClipProfile: _none, ...anyProfile } = clip
+      expect(buildPlayerEmbedConfig({ ...base, ...anyProfile })).toEqual({ ...base, ...anyProfile })
+      expect(Object.keys(buildPlayerEmbedConfig(base)).filter((key) => key.startsWith('initialClip'))).toEqual([])
+    })
+
     it('does not inject removed feeder/HLS/WebCodecs mode flags', () => {
       const cfg = buildPlayerEmbedConfig(base)
       expect(cfg).toEqual(base)
