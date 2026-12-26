@@ -40,11 +40,14 @@ export interface TimelineSubject {
   readonly stopPage: () => void
 }
 
+/** The line as written: `warmPage` as in `live:open`. */
+export type TimelineLine = TimelineGestureLine & { readonly warmPage: boolean }
+
 export interface TimelineRecorderDeps {
   readonly now: () => number
   /** False when the line would not leave the device: then no gesture is measured at all. */
   readonly enabled: () => boolean
-  readonly write: (line: TimelineGestureLine) => void
+  readonly write: (line: TimelineLine) => void
 }
 
 export class TimelineRecorder {
@@ -56,6 +59,7 @@ export class TimelineRecorder {
   private lastState: PlayerConnectionState | null = null
   private startedOver = false
   private ice: IcePath = NO_ICE
+  private warmPage = false
   private count = 0
 
   private subject: TimelineSubject | null = null
@@ -129,6 +133,10 @@ export class TimelineRecorder {
     this.update((gesture) => livePageReported(gesture, report, this.deps.now()))
   }
 
+  pageIs(page: 'own' | 'ready'): void {
+    this.warmPage = page === 'ready'
+  }
+
   playerState(state: PlayerConnectionState): void {
     if (state === this.lastState) return
     this.lastState = state
@@ -186,6 +194,6 @@ export class TimelineRecorder {
     const pageWatching = gesture.kind !== 'live' && gesture.asked !== null
     const pageDone = gesture.movingPageMs !== null || gesture.pageSays !== null
     if (pageWatching && !pageDone) subject.stopPage()
-    this.deps.write(timelineGestureLine(gesture, outcome, subject.context(), this.ice, this.deps.now()))
+    this.deps.write({ ...timelineGestureLine(gesture, outcome, subject.context(), this.ice, this.deps.now()), warmPage: this.warmPage })
   }
 }

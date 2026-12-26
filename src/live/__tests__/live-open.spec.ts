@@ -53,6 +53,7 @@ describe('an ordinary opening', () => {
       view: 'live',
       hostMountedMs: 100,
       pageLoadedMs: 700,
+      warmPage: false,
       connectedMs: 1_110,
       drawnMs: 1_510,
       totalMs: 1_510,

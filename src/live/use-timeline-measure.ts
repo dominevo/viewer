@@ -22,6 +22,8 @@ export const TIMELINE_SCOPE = 'live:timeline'
 export interface TimelineMeasurePort {
   readonly pageReported: (report: TimelineGestureReport) => void
   readonly openReported: (report: LiveOpenReport) => void
+  /** Which page the player is in now (`live-open.ts`, `warmPage`). */
+  readonly pageIs: (page: 'own' | 'ready') => void
 }
 
 export type TimelineMeasureInput = Pick<LiveOpenInput, 'deviceId' | 'target' | 'power' | 'getRoute'>

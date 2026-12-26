@@ -24,6 +24,7 @@ import {
   pageReported,
   pageRetried,
   pageStarted,
+  pageWasReady,
   playingWithoutReport,
   type CameraPower,
   type LiveOpenContext,
@@ -51,6 +52,8 @@ export interface LiveOpenMarks {
   readonly pageStarted: () => void
   /** The surface finished loading; `unsure` when it cannot tell a page from an error page. */
   readonly pageLoaded: (pageLoad: PageLoad) => void
+  /** No load: the app's ready page has taken the camera. */
+  readonly pageWasReady: () => void
   readonly pageLoadFailed: () => void
   /** The host is rebuilding the page to recover. */
   readonly pageRetried: () => void
@@ -119,6 +122,7 @@ export function useLiveOpen(input: LiveOpenInput): LiveOpenMarks {
     () => ({
       pageStarted: () => update(pageStarted),
       pageLoaded: (pageLoad) => update((opening) => pageLoaded(opening, Date.now(), pageLoad)),
+      pageWasReady: () => update((opening) => pageWasReady(opening, Date.now())),
       pageLoadFailed: () => update(pageLoadFailed),
       pageRetried: () => update(pageRetried),
       pageReported: (report) => update((opening) => pageReported(opening, report, Date.now())),

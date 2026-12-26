@@ -28,6 +28,7 @@
  *                   as in `live:open`; `profileServed` is known for `live` only. The `ice` fields follow a reconnect
  *                   inside the same page, and are `null` until the new connection has said its path.
  *  - `totalMs`      `clock` to the end of the gesture, whatever the end was.
+ *  - `warmPage`     the player was drawing in the app's ready page, as in `live:open`.
  *
  * A time nobody measured is `null`, never 0. `outcome` says how it ended (`TimelineOutcome`): `moving`, `held` and
  * `live` are what the viewer asked for, everything else is a gesture that did not get there.

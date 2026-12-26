@@ -84,7 +84,7 @@ describe.each(HOSTS)('the $name host', (host) => {
   it('passes on what the page says about the gesture and about its own opening, and nothing it cannot read', () => {
     const pageReported = vi.fn()
     const openReported = vi.fn()
-    mount({ timelineMeasure: { pageReported, openReported } })
+    mount({ timelineMeasure: { pageReported, openReported, pageIs: vi.fn() } })
     host.say(TAKEN)
     host.say({ ...TAKEN, step: 'elsewhere' })
     host.say(READY)

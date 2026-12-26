@@ -44,6 +44,7 @@ const T0 = new Date(2026, 9, 14, 12, 0, 0).getTime()
 const KEYS = [
   'clock', 'connectedMs', 'deviceId', 'drawnBy', 'drawnMs', 'hostMountedMs', 'iceLocal', 'iceProtocol', 'iceRemote',
   'origin', 'outcome', 'pageLoadedMs', 'path', 'power', 'profileRequested', 'profileServed', 'retries', 'totalMs', 'view',
+  'warmPage',
 ]
 
 let info: ReturnType<typeof vi.spyOn>
@@ -161,6 +162,7 @@ describe.each(HOSTS)('the $name host', (host) => {
         view: 'live',
         hostMountedMs: 50,
         pageLoadedMs: 500,
+        warmPage: false,
         connectedMs: 900,
         drawnMs: 1_300,
         totalMs: 1_300,
