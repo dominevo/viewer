@@ -1,11 +1,11 @@
 {
  "now": 1800000000000,
  "samples": {
-  "meteredPlug": {
-   "deviceId": 9125,
+  "plug": {
+   "deviceId": 9120,
    "type": "switch",
    "role": "outlet",
-   "name": "Sample metered plug",
+   "name": "Sample plug",
    "state": "on",
    "stateAssumed": false,
    "look": {
@@ -274,6 +274,1059 @@
     }
    },
    "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    },
+    {
+     "partId": "consumption",
+     "cap": "power-meter"
+    },
+    {
+     "partId": "facts",
+     "cap": "power-meter"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "power-meter"
+    },
+    {
+     "partId": "timed-run",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "run-for",
+     "cap": "timed-run"
+    }
+   ]
+  },
+  "plugOff": {
+   "deviceId": 9121,
+   "type": "switch",
+   "role": "outlet",
+   "name": "Sample plug",
+   "state": "off",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "plug",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "Off",
+    "it": "Spento"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": false,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": {
+    "activeUntil": null,
+    "quickRun": {
+     "duration": 30,
+     "unit": "min"
+    },
+    "run": {
+     "id": "timed-run.run",
+     "label": {
+      "en": "Run 30 min",
+      "it": "Avvia 30 min"
+     },
+     "icon": "timer",
+     "call": {
+      "cap": "timed-run",
+      "method": "runFor",
+      "args": {
+       "duration": 30,
+       "unit": "min"
+      }
+     },
+     "emphasis": "primary",
+     "confirm": null
+    },
+    "cancel": {
+     "id": "timed-run.cancel",
+     "label": {
+      "en": "Stop",
+      "it": "Ferma"
+     },
+     "icon": "timer-off",
+     "call": {
+      "cap": "timed-run",
+      "method": "cancel",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "remaining": null
+   },
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "run-for",
+     "icon": "timer",
+     "status": {
+      "en": "Run for 30 min",
+      "it": "Avvia per 30 min"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "timed-run.run",
+        "label": {
+         "en": "Run 30 min",
+         "it": "Avvia 30 min"
+        },
+        "icon": "timer",
+        "call": {
+         "cap": "timed-run",
+         "method": "runFor",
+         "args": {
+          "duration": 30,
+          "unit": "min"
+         }
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "measurements": [
+    {
+     "quantity": "power",
+     "reading": null,
+     "icon": "zap",
+     "value": {
+      "en": "—",
+      "it": "—"
+     },
+     "unit": "W",
+     "band": null,
+     "level": null,
+     "word": {
+      "en": "—",
+      "it": "—"
+     },
+     "tone": "muted",
+     "since": null,
+     "sinceKind": "updated",
+     "historyKey": "cap:power-meter.power"
+    }
+   ],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": {
+     "id": "switch.power-cycle",
+     "label": {
+      "en": "Restart",
+      "it": "Riavvia"
+     },
+     "icon": "rotate-cw",
+     "call": {
+      "cap": "switch",
+      "method": "powerCycle",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": "press"
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    },
+    {
+     "partId": "timed-run",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "run-for",
+     "cap": "timed-run"
+    }
+   ]
+  },
+  "plugUnknown": {
+   "deviceId": 9122,
+   "type": "switch",
+   "role": "outlet",
+   "name": "Sample plug",
+   "state": "unknown",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "plug",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "—",
+    "it": "—"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": null,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": {
+    "activeUntil": null,
+    "quickRun": {
+     "duration": 30,
+     "unit": "min"
+    },
+    "run": {
+     "id": "timed-run.run",
+     "label": {
+      "en": "Run 30 min",
+      "it": "Avvia 30 min"
+     },
+     "icon": "timer",
+     "call": {
+      "cap": "timed-run",
+      "method": "runFor",
+      "args": {
+       "duration": 30,
+       "unit": "min"
+      }
+     },
+     "emphasis": "primary",
+     "confirm": null
+    },
+    "cancel": {
+     "id": "timed-run.cancel",
+     "label": {
+      "en": "Stop",
+      "it": "Ferma"
+     },
+     "icon": "timer-off",
+     "call": {
+      "cap": "timed-run",
+      "method": "cancel",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "remaining": null
+   },
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "run-for",
+     "icon": "timer",
+     "status": {
+      "en": "Run for 30 min",
+      "it": "Avvia per 30 min"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "timed-run.run",
+        "label": {
+         "en": "Run 30 min",
+         "it": "Avvia 30 min"
+        },
+        "icon": "timer",
+        "call": {
+         "cap": "timed-run",
+         "method": "runFor",
+         "args": {
+          "duration": 30,
+          "unit": "min"
+         }
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "measurements": [
+    {
+     "quantity": "power",
+     "reading": null,
+     "icon": "zap",
+     "value": {
+      "en": "—",
+      "it": "—"
+     },
+     "unit": "W",
+     "band": null,
+     "level": null,
+     "word": {
+      "en": "—",
+      "it": "—"
+     },
+     "tone": "muted",
+     "since": null,
+     "sinceKind": "updated",
+     "historyKey": "cap:power-meter.power"
+    }
+   ],
+   "page": {
+    "powerCycle": {
+     "id": "switch.power-cycle",
+     "label": {
+      "en": "Restart",
+      "it": "Riavvia"
+     },
+     "icon": "rotate-cw",
+     "call": {
+      "cap": "switch",
+      "method": "powerCycle",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": "press"
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    },
+    {
+     "partId": "timed-run",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "run-for",
+     "cap": "timed-run"
+    }
+   ]
+  },
+  "plugOffline": {
+   "deviceId": 9123,
+   "type": "switch",
+   "role": "outlet",
+   "name": "Sample plug",
+   "state": "offline",
+   "stateAssumed": false,
+   "look": {
+    "icon": "wifi-off",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "plug",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "power",
+     "icon": "zap",
+     "text": {
+      "en": "413 W",
+      "it": "413 W"
+     },
+     "tone": "primary"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "energy",
+      "label": {
+       "en": "Energy",
+       "it": "Energia"
+      },
+      "value": {
+       "en": "42.18 kWh",
+       "it": "42.18 kWh"
+      }
+     }
+    ],
+    "right": [
+     {
+      "id": "power",
+      "label": {
+       "en": "Power",
+       "it": "Potenza"
+      },
+      "value": {
+       "en": "413 W",
+       "it": "413 W"
+      }
+     }
+    ]
+   },
+   "title": {
+    "en": "Offline",
+    "it": "Non raggiungibile"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": {
+    "kind": "power",
+    "watts": 412.6,
+    "detail": [
+     {
+      "id": "energy",
+      "label": {
+       "en": "Energy",
+       "it": "Energia"
+      },
+      "value": 42.18,
+      "unit": "kWh"
+     },
+     {
+      "id": "voltage",
+      "label": {
+       "en": "Voltage",
+       "it": "Tensione"
+      },
+      "value": 231.4,
+      "unit": "V"
+     },
+     {
+      "id": "current",
+      "label": {
+       "en": "Current",
+       "it": "Corrente"
+      },
+      "value": 1.86,
+      "unit": "A"
+     },
+     {
+      "id": "power-factor",
+      "label": {
+       "en": "Power factor",
+       "it": "Fattore di potenza"
+      },
+      "value": 0.96,
+      "unit": null
+     }
+    ]
+   },
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": {
+    "activeUntil": null,
+    "quickRun": {
+     "duration": 30,
+     "unit": "min"
+    },
+    "run": {
+     "id": "timed-run.run",
+     "label": {
+      "en": "Run 30 min",
+      "it": "Avvia 30 min"
+     },
+     "icon": "timer",
+     "call": {
+      "cap": "timed-run",
+      "method": "runFor",
+      "args": {
+       "duration": 30,
+       "unit": "min"
+      }
+     },
+     "emphasis": "primary",
+     "confirm": null
+    },
+    "cancel": {
+     "id": "timed-run.cancel",
+     "label": {
+      "en": "Stop",
+      "it": "Ferma"
+     },
+     "icon": "timer-off",
+     "call": {
+      "cap": "timed-run",
+      "method": "cancel",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "remaining": null
+   },
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "run-for",
+     "icon": "timer",
+     "status": {
+      "en": "Run for 30 min",
+      "it": "Avvia per 30 min"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "timed-run.run",
+        "label": {
+         "en": "Run 30 min",
+         "it": "Avvia 30 min"
+        },
+        "icon": "timer",
+        "call": {
+         "cap": "timed-run",
+         "method": "runFor",
+         "args": {
+          "duration": 30,
+          "unit": "min"
+         }
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "measurements": [
+    {
+     "quantity": "power",
+     "reading": null,
+     "icon": "zap",
+     "value": {
+      "en": "—",
+      "it": "—"
+     },
+     "unit": "W",
+     "band": null,
+     "level": null,
+     "word": {
+      "en": "—",
+      "it": "—"
+     },
+     "tone": "muted",
+     "since": null,
+     "sinceKind": "updated",
+     "historyKey": "cap:power-meter.power"
+    }
+   ],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": {
+     "id": "switch.power-cycle",
+     "label": {
+      "en": "Restart",
+      "it": "Riavvia"
+     },
+     "icon": "rotate-cw",
+     "call": {
+      "cap": "switch",
+      "method": "powerCycle",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": "press"
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    },
+    {
+     "partId": "consumption",
+     "cap": "power-meter"
+    },
+    {
+     "partId": "facts",
+     "cap": "power-meter"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "power-meter"
+    },
+    {
+     "partId": "timed-run",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "run-for",
+     "cap": "timed-run"
+    }
+   ]
+  },
+  "plugGated": {
+   "deviceId": 9124,
+   "type": "switch",
+   "role": "outlet",
+   "name": "Sample plug",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "power",
+    "tone": "success",
+    "background": "glow",
+    "animation": "glow"
+   },
+   "background": {
+    "kind": "state",
+    "token": "glow",
+    "animation": "glow"
+   },
+   "scene": {
+    "id": "plug",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "power",
+     "icon": "zap",
+     "text": {
+      "en": "413 W",
+      "it": "413 W"
+     },
+     "tone": "primary"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "energy",
+      "label": {
+       "en": "Energy",
+       "it": "Energia"
+      },
+      "value": {
+       "en": "42.18 kWh",
+       "it": "42.18 kWh"
+      }
+     }
+    ],
+    "right": [
+     {
+      "id": "power",
+      "label": {
+       "en": "Power",
+       "it": "Potenza"
+      },
+      "value": {
+       "en": "413 W",
+       "it": "413 W"
+      }
+     }
+    ]
+   },
+   "title": {
+    "en": "On",
+    "it": "Acceso"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": {
+    "kind": "power",
+    "watts": 412.6,
+    "detail": [
+     {
+      "id": "energy",
+      "label": {
+       "en": "Energy",
+       "it": "Energia"
+      },
+      "value": 42.18,
+      "unit": "kWh"
+     },
+     {
+      "id": "voltage",
+      "label": {
+       "en": "Voltage",
+       "it": "Tensione"
+      },
+      "value": 231.4,
+      "unit": "V"
+     },
+     {
+      "id": "current",
+      "label": {
+       "en": "Current",
+       "it": "Corrente"
+      },
+      "value": 1.86,
+      "unit": "A"
+     },
+     {
+      "id": "power-factor",
+      "label": {
+       "en": "Power factor",
+       "it": "Fattore di potenza"
+      },
+      "value": 0.96,
+      "unit": null
+     }
+    ]
+   },
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": {
+    "activeUntil": null,
+    "quickRun": {
+     "duration": 30,
+     "unit": "min"
+    },
+    "run": {
+     "id": "timed-run.run",
+     "label": {
+      "en": "Run 30 min",
+      "it": "Avvia 30 min"
+     },
+     "icon": "timer",
+     "call": {
+      "cap": "timed-run",
+      "method": "runFor",
+      "args": {
+       "duration": 30,
+       "unit": "min"
+      }
+     },
+     "emphasis": "primary",
+     "confirm": null
+    },
+    "cancel": {
+     "id": "timed-run.cancel",
+     "label": {
+      "en": "Stop",
+      "it": "Ferma"
+     },
+     "icon": "timer-off",
+     "call": {
+      "cap": "timed-run",
+      "method": "cancel",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "remaining": null
+   },
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "run-for",
+     "icon": "timer",
+     "status": {
+      "en": "Run for 30 min",
+      "it": "Avvia per 30 min"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "timed-run.run",
+        "label": {
+         "en": "Run 30 min",
+         "it": "Avvia 30 min"
+        },
+        "icon": "timer",
+        "call": {
+         "cap": "timed-run",
+         "method": "runFor",
+         "args": {
+          "duration": 30,
+          "unit": "min"
+         }
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "measurements": [
+    {
+     "quantity": "power",
+     "reading": {
+      "value": 412.6,
+      "quantity": "power"
+     },
+     "icon": "zap",
+     "value": {
+      "en": "413",
+      "it": "413"
+     },
+     "unit": "W",
+     "band": null,
+     "level": 0.13753333333333334,
+     "word": {
+      "en": "Active",
+      "it": "Attivo"
+     },
+     "tone": "primary",
+     "since": 1800000000000,
+     "sinceKind": "updated",
+     "historyKey": "cap:power-meter.power"
+    }
+   ],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": {
+     "id": "switch.power-cycle",
+     "label": {
+      "en": "Restart",
+      "it": "Riavvia"
+     },
+     "icon": "rotate-cw",
+     "call": {
+      "cap": "switch",
+      "method": "powerCycle",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": "press"
+    }
+   },
+   "gated": [
+    "page.powerCycle",
+    "own-power",
+    "timed-run",
+    "run-for"
+   ],
    "provenance": [
     {
      "partId": "state",
@@ -8606,7 +9659,7 @@
      "sounding": false,
      "title": {
       "en": "Silent",
-      "it": "Silent"
+      "it": "Silenziosa"
      },
      "endsAt": null,
      "estimated": false,
@@ -8614,7 +9667,7 @@
       "id": "siren.sound",
       "label": {
        "en": "Sound",
-       "it": "Sound"
+       "it": "Suona"
       },
       "icon": "siren",
       "call": {
@@ -8629,7 +9682,7 @@
       "id": "siren.stop",
       "label": {
        "en": "Stop",
-       "it": "Stop"
+       "it": "Ferma"
       },
       "icon": "square",
       "call": {
@@ -8762,7 +9815,7 @@
      "sounding": true,
      "title": {
       "en": "Sounding",
-      "it": "Sounding"
+      "it": "Sta suonando"
      },
      "endsAt": 1800000100000,
      "estimated": true,
@@ -8770,7 +9823,7 @@
       "id": "siren.sound",
       "label": {
        "en": "Sound",
-       "it": "Sound"
+       "it": "Suona"
       },
       "icon": "siren",
       "call": {
@@ -8785,7 +9838,7 @@
       "id": "siren.stop",
       "label": {
        "en": "Stop",
-       "it": "Stop"
+       "it": "Ferma"
       },
       "icon": "square",
       "call": {
@@ -8925,7 +9978,7 @@
       "id": "siren.sound",
       "label": {
        "en": "Sound",
-       "it": "Sound"
+       "it": "Suona"
       },
       "icon": "siren",
       "call": {
@@ -8940,7 +9993,7 @@
       "id": "siren.stop",
       "label": {
        "en": "Stop",
-       "it": "Stop"
+       "it": "Ferma"
       },
       "icon": "square",
       "call": {
@@ -9073,7 +10126,7 @@
      "sounding": false,
      "title": {
       "en": "Silent",
-      "it": "Silent"
+      "it": "Silenziosa"
      },
      "endsAt": null,
      "estimated": false,
@@ -9081,7 +10134,7 @@
       "id": "siren.sound",
       "label": {
        "en": "Sound",
-       "it": "Sound"
+       "it": "Suona"
       },
       "icon": "siren",
       "call": {
@@ -9096,7 +10149,7 @@
       "id": "siren.stop",
       "label": {
        "en": "Stop",
-       "it": "Stop"
+       "it": "Ferma"
       },
       "icon": "square",
       "call": {
@@ -9304,7 +10357,7 @@
      "sounding": false,
      "title": {
       "en": "Silent",
-      "it": "Silent"
+      "it": "Silenziosa"
      },
      "endsAt": null,
      "estimated": false,
@@ -9312,7 +10365,7 @@
       "id": "siren.sound",
       "label": {
        "en": "Sound",
-       "it": "Sound"
+       "it": "Suona"
       },
       "icon": "siren",
       "call": {
@@ -9329,7 +10382,7 @@
       "id": "siren.stop",
       "label": {
        "en": "Stop",
-       "it": "Stop"
+       "it": "Ferma"
       },
       "icon": "square",
       "call": {
@@ -9369,5 +10422,3488 @@
     }
    ]
   }
+ },
+ "earlier": {
+  "heater": {
+   "deviceId": 9101,
+   "type": "switch",
+   "role": "switch-heater",
+   "name": "Study heater",
+   "state": "on",
+   "stateAssumed": false,
+   "look": {
+    "icon": "flame",
+    "tone": "heat",
+    "background": "heat-rise",
+    "animation": "rise"
+   },
+   "background": {
+    "kind": "state",
+    "token": "heat-rise",
+    "animation": "rise"
+   },
+   "scene": {
+    "id": "heater",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "power",
+     "icon": "zap",
+     "text": {
+      "en": "1180 W",
+      "it": "1180 W"
+     },
+     "tone": "primary"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "energy",
+      "label": {
+       "en": "Energy",
+       "it": "Energia"
+      },
+      "value": {
+       "en": "42.18 kWh",
+       "it": "42.18 kWh"
+      }
+     }
+    ],
+    "right": [
+     {
+      "id": "power",
+      "label": {
+       "en": "Power",
+       "it": "Potenza"
+      },
+      "value": {
+       "en": "1180 W",
+       "it": "1180 W"
+      }
+     }
+    ]
+   },
+   "title": {
+    "en": "On",
+    "it": "Acceso"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": {
+    "kind": "power",
+    "watts": 1180,
+    "detail": [
+     {
+      "id": "energy",
+      "label": {
+       "en": "Energy",
+       "it": "Energia"
+      },
+      "value": 42.18,
+      "unit": "kWh"
+     },
+     {
+      "id": "voltage",
+      "label": {
+       "en": "Voltage",
+       "it": "Tensione"
+      },
+      "value": 231.4,
+      "unit": "V"
+     },
+     {
+      "id": "current",
+      "label": {
+       "en": "Current",
+       "it": "Corrente"
+      },
+      "value": 5.1,
+      "unit": "A"
+     },
+     {
+      "id": "power-factor",
+      "label": {
+       "en": "Power factor",
+       "it": "Fattore di potenza"
+      },
+      "value": 0.96,
+      "unit": null
+     }
+    ]
+   },
+   "ownPower": {
+    "source": "switch",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": {
+    "activeUntil": null,
+    "quickRun": {
+     "duration": 30,
+     "unit": "min"
+    },
+    "run": {
+     "id": "timed-run.run",
+     "label": {
+      "en": "Run 30 min",
+      "it": "Avvia 30 min"
+     },
+     "icon": "timer",
+     "call": {
+      "cap": "timed-run",
+      "method": "runFor",
+      "args": {
+       "duration": 30,
+       "unit": "min"
+      }
+     },
+     "emphasis": "primary",
+     "confirm": null
+    },
+    "cancel": {
+     "id": "timed-run.cancel",
+     "label": {
+      "en": "Stop",
+      "it": "Ferma"
+     },
+     "icon": "timer-off",
+     "call": {
+      "cap": "timed-run",
+      "method": "cancel",
+      "args": {}
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "remaining": null
+   },
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "run-for",
+     "icon": "timer",
+     "status": {
+      "en": "Run for 30 min",
+      "it": "Avvia per 30 min"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "timed-run.run",
+        "label": {
+         "en": "Run 30 min",
+         "it": "Avvia 30 min"
+        },
+        "icon": "timer",
+        "call": {
+         "cap": "timed-run",
+         "method": "runFor",
+         "args": {
+          "duration": 30,
+          "unit": "min"
+         }
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "measurements": [
+    {
+     "quantity": "power",
+     "reading": {
+      "value": 1180,
+      "quantity": "power"
+     },
+     "icon": "zap",
+     "value": {
+      "en": "1180",
+      "it": "1180"
+     },
+     "unit": "W",
+     "band": null,
+     "level": 0.3933333333333333,
+     "word": {
+      "en": "Active",
+      "it": "Attivo"
+     },
+     "tone": "primary",
+     "since": 1800000000000,
+     "sinceKind": "updated",
+     "historyKey": "cap:power-meter.power"
+    }
+   ],
+   "page": {
+    "since": 1799997600000,
+    "powerCycle": null
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    },
+    {
+     "partId": "consumption",
+     "cap": "power-meter"
+    },
+    {
+     "partId": "facts",
+     "cap": "power-meter"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "power-meter"
+    },
+    {
+     "partId": "timed-run",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "timed-run"
+    },
+    {
+     "partId": "run-for",
+     "cap": "timed-run"
+    }
+   ]
+  },
+  "unknownHeater": {
+   "deviceId": 9110,
+   "type": "switch",
+   "role": "switch-heater",
+   "name": "Silent heater",
+   "state": "unknown",
+   "stateAssumed": false,
+   "look": {
+    "icon": "flame",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "heater",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "—",
+    "it": "—"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": {
+    "source": "switch",
+    "on": null,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": true
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "switch",
+      "method": "setState",
+      "args": {
+       "on": false
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "page": {
+    "powerCycle": null
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "switch"
+    },
+    {
+     "partId": "own-power",
+     "cap": "switch"
+    }
+   ]
+  },
+  "waterHeater": {
+   "deviceId": 9102,
+   "type": "water-heater",
+   "role": null,
+   "name": "Sample boiler",
+   "state": "on",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "water-heater",
+    "state": "heating",
+    "activity": "heat"
+   },
+   "thermal": {
+    "current": 48,
+    "target": 55,
+    "targetRange": null
+   },
+   "look": {
+    "icon": "thermometer-sun",
+    "tone": "heat",
+    "background": "heat-rise",
+    "animation": "none"
+   },
+   "background": {
+    "kind": "state",
+    "token": "heat-rise",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "heater",
+    "mode": "heat",
+    "level": 0.625
+   },
+   "facts": [
+    {
+     "id": "consumables",
+     "icon": null,
+     "text": {
+      "en": "1 to check",
+      "it": "1 da controllare"
+     },
+     "tone": "warning"
+    },
+    {
+     "id": "climate",
+     "icon": "flame",
+     "text": {
+      "en": "55° (48°)",
+      "it": "55° (48°)"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "water",
+      "label": {
+       "en": "Water",
+       "it": "Acqua"
+      },
+      "value": {
+       "en": "48°",
+       "it": "48°"
+      }
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "Eco",
+    "it": "Eco"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": {
+    "items": [
+     {
+      "key": "anode",
+      "label": "Anode",
+      "level": 8,
+      "needsAttention": true
+     },
+     {
+      "key": "filter",
+      "label": "Filter",
+      "level": 64,
+      "needsAttention": false
+     }
+    ],
+    "attention": 1
+   },
+   "consumption": null,
+   "ownPower": {
+    "source": "climate-control",
+    "on": true,
+    "assumed": false,
+    "turnOn": {
+     "id": "own-power.on",
+     "label": {
+      "en": "Turn on",
+      "it": "Accendi"
+     },
+     "icon": "power",
+     "call": {
+      "cap": "water-heater",
+      "method": "setOperationMode",
+      "args": {
+       "mode": "eco"
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    },
+    "turnOff": {
+     "id": "own-power.off",
+     "label": {
+      "en": "Turn off",
+      "it": "Spegni"
+     },
+     "icon": "power-off",
+     "call": {
+      "cap": "water-heater",
+      "method": "setOperationMode",
+      "args": {
+       "mode": "off"
+      }
+     },
+     "emphasis": "normal",
+     "confirm": null
+    }
+   },
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "climate-mode",
+     "icon": "flame",
+     "status": {
+      "en": "Eco",
+      "it": "Eco"
+     },
+     "controls": [
+      {
+       "kind": "picker",
+       "id": "water-heater.mode",
+       "label": {
+        "en": "Mode",
+        "it": "Modalità"
+       },
+       "current": "eco",
+       "options": [
+        "eco",
+        "comfort",
+        "boost"
+       ],
+       "call": {
+        "cap": "water-heater",
+        "method": "setOperationMode",
+        "args": {}
+       },
+       "valueArg": "mode"
+      },
+      {
+       "kind": "toggle",
+       "id": "water-heater.away",
+       "label": {
+        "en": "Away",
+        "it": "Assente"
+       },
+       "on": false,
+       "turnOn": {
+        "id": "water-heater.away.on",
+        "label": {
+         "en": "Away",
+         "it": "Assente"
+        },
+        "icon": "house",
+        "call": {
+         "cap": "water-heater",
+         "method": "setAway",
+         "args": {
+          "on": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "water-heater.away.off",
+        "label": {
+         "en": "Away",
+         "it": "Assente"
+        },
+        "icon": "house",
+        "call": {
+         "cap": "water-heater",
+         "method": "setAway",
+         "args": {
+          "on": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    },
+    {
+     "id": "setpoint",
+     "icon": "thermometer",
+     "status": {
+      "en": "55°",
+      "it": "55°"
+     },
+     "controls": [
+      {
+       "kind": "slider",
+       "id": "water-heater.target",
+       "label": {
+        "en": "Target",
+        "it": "Obiettivo"
+       },
+       "value": 55,
+       "min": 30,
+       "max": 70,
+       "step": 1,
+       "unit": "°",
+       "call": {
+        "cap": "water-heater",
+        "method": "setTargetTemp",
+        "args": {}
+       },
+       "valueArg": "temp"
+      }
+     ]
+    }
+   ],
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "consumables",
+     "cap": "consumables"
+    },
+    {
+     "partId": "facts",
+     "cap": "consumables"
+    },
+    {
+     "partId": "state",
+     "cap": "water-heater"
+    },
+    {
+     "partId": "own-power",
+     "cap": "water-heater"
+    },
+    {
+     "partId": "facts",
+     "cap": "water-heater"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "water-heater"
+    },
+    {
+     "partId": "scene",
+     "cap": "water-heater"
+    },
+    {
+     "partId": "climate-mode",
+     "cap": "water-heater"
+    },
+    {
+     "partId": "setpoint",
+     "cap": "water-heater"
+    }
+   ]
+  },
+  "cover": {
+   "deviceId": 9103,
+   "type": "cover",
+   "role": null,
+   "name": "Sample blind",
+   "state": "on",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "cover",
+    "state": "partial"
+   },
+   "look": {
+    "icon": "blinds",
+    "tone": "primary",
+    "background": "plain",
+    "animation": "none"
+   },
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "cover",
+    "mode": "open",
+    "level": 0.6
+   },
+   "facts": [
+    {
+     "id": "battery",
+     "icon": "battery",
+     "text": {
+      "en": "Battery 82%",
+      "it": "Batteria 82%"
+     },
+     "tone": "success"
+    },
+    {
+     "id": "level",
+     "icon": "arrow-up-down",
+     "text": {
+      "en": "60%",
+      "it": "60%"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "opening",
+      "label": {
+       "en": "Opening",
+       "it": "Apertura"
+      },
+      "value": {
+       "en": "60%",
+       "it": "60%"
+      }
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "60% open",
+    "it": "Aperto al 60%"
+   },
+   "badges": [
+    {
+     "id": "battery",
+     "icon": "battery",
+     "tone": "success",
+     "value": 82,
+     "label": {
+      "en": "Battery 82%",
+      "it": "Batteria 82%"
+     }
+    }
+   ],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "cover",
+     "placement": "scene",
+     "icon": "arrow-up-down",
+     "status": {
+      "en": "60% open",
+      "it": "Aperto al 60%"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "cover.open",
+        "label": {
+         "en": "Open",
+         "it": "Apri"
+        },
+        "icon": "arrow-up",
+        "call": {
+         "cap": "cover",
+         "method": "open",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "cover.close",
+        "label": {
+         "en": "Close",
+         "it": "Chiudi"
+        },
+        "icon": "arrow-down",
+        "call": {
+         "cap": "cover",
+         "method": "close",
+         "args": {}
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "slider",
+       "id": "cover.position",
+       "label": {
+        "en": "Position",
+        "it": "Posizione"
+       },
+       "value": 60,
+       "min": 0,
+       "max": 100,
+       "step": 1,
+       "unit": "%",
+       "call": {
+        "cap": "cover",
+        "method": "setPosition",
+        "args": {}
+       },
+       "valueArg": "position"
+      },
+      {
+       "kind": "slider",
+       "id": "cover.tilt",
+       "label": {
+        "en": "Tilt",
+        "it": "Inclinazione"
+       },
+       "value": 35,
+       "min": 0,
+       "max": 100,
+       "step": 1,
+       "unit": "%",
+       "call": {
+        "cap": "cover",
+        "method": "setTiltPosition",
+        "args": {}
+       },
+       "valueArg": "tiltPosition"
+      }
+     ]
+    }
+   ],
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "facts",
+     "cap": "battery"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "battery"
+    },
+    {
+     "partId": "battery",
+     "cap": "battery"
+    },
+    {
+     "partId": "state",
+     "cap": "cover"
+    },
+    {
+     "partId": "facts",
+     "cap": "cover"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "cover"
+    },
+    {
+     "partId": "scene",
+     "cap": "cover"
+    },
+    {
+     "partId": "cover",
+     "cap": "cover"
+    }
+   ]
+  },
+  "garage": {
+   "deviceId": 9111,
+   "type": "cover",
+   "role": "cover-garage",
+   "name": "Sample garage",
+   "state": "off",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "cover",
+    "state": "closed"
+   },
+   "look": {
+    "icon": "blinds",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "cover",
+    "mode": "closed",
+    "level": 0
+   },
+   "facts": [
+    {
+     "id": "battery",
+     "icon": "battery",
+     "text": {
+      "en": "Battery 82%",
+      "it": "Batteria 82%"
+     },
+     "tone": "success"
+    },
+    {
+     "id": "level",
+     "icon": "arrow-up-down",
+     "text": {
+      "en": "0%",
+      "it": "0%"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "opening",
+      "label": {
+       "en": "Opening",
+       "it": "Apertura"
+      },
+      "value": {
+       "en": "0%",
+       "it": "0%"
+      }
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "Closed",
+    "it": "Chiuso"
+   },
+   "badges": [
+    {
+     "id": "battery",
+     "icon": "battery",
+     "tone": "success",
+     "value": 82,
+     "label": {
+      "en": "Battery 82%",
+      "it": "Batteria 82%"
+     }
+    }
+   ],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "cover",
+     "placement": "scene",
+     "icon": "arrow-up-down",
+     "status": {
+      "en": "Closed · 0%",
+      "it": "Chiuso · 0%"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "cover.open",
+        "label": {
+         "en": "Open",
+         "it": "Apri"
+        },
+        "icon": "arrow-up",
+        "call": {
+         "cap": "cover",
+         "method": "open",
+         "args": {}
+        },
+        "emphasis": "primary",
+        "confirm": "press"
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "cover.close",
+        "label": {
+         "en": "Close",
+         "it": "Chiudi"
+        },
+        "icon": "arrow-down",
+        "call": {
+         "cap": "cover",
+         "method": "close",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": "press"
+       }
+      },
+      {
+       "kind": "slider",
+       "id": "cover.position",
+       "label": {
+        "en": "Position",
+        "it": "Posizione"
+       },
+       "value": 0,
+       "min": 0,
+       "max": 100,
+       "step": 1,
+       "unit": "%",
+       "call": {
+        "cap": "cover",
+        "method": "setPosition",
+        "args": {}
+       },
+       "valueArg": "position",
+       "confirm": "press"
+      }
+     ]
+    }
+   ],
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "facts",
+     "cap": "battery"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "battery"
+    },
+    {
+     "partId": "battery",
+     "cap": "battery"
+    },
+    {
+     "partId": "state",
+     "cap": "cover"
+    },
+    {
+     "partId": "facts",
+     "cap": "cover"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "cover"
+    },
+    {
+     "partId": "scene",
+     "cap": "cover"
+    },
+    {
+     "partId": "cover",
+     "cap": "cover"
+    }
+   ]
+  },
+  "vacuum": {
+   "deviceId": 9104,
+   "type": "vacuum",
+   "role": null,
+   "name": "Sample robot",
+   "state": "running",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "vacuum",
+    "state": "active"
+   },
+   "look": {
+    "icon": "bot",
+    "tone": "primary",
+    "background": "plain",
+    "animation": "pulse"
+   },
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "pulse"
+   },
+   "scene": {
+    "id": "vacuum",
+    "mode": null,
+    "level": 0.45
+   },
+   "facts": [
+    {
+     "id": "battery",
+     "icon": "battery",
+     "text": {
+      "en": "Battery 71%",
+      "it": "Batteria 71%"
+     },
+     "tone": "success"
+    },
+    {
+     "id": "progress",
+     "icon": "activity",
+     "text": {
+      "en": "45%",
+      "it": "45%"
+     },
+     "tone": "primary"
+    }
+   ],
+   "sideTiles": {
+    "left": [],
+    "right": [
+     {
+      "id": "vacuum.suction",
+      "label": {
+       "en": "Suction",
+       "it": "Aspirazione"
+      },
+      "value": {
+       "en": "standard",
+       "it": "standard"
+      }
+     },
+     {
+      "id": "progress",
+      "label": {
+       "en": "Progress",
+       "it": "Avanzamento"
+      },
+      "value": {
+       "en": "45%",
+       "it": "45%"
+      }
+     }
+    ]
+   },
+   "title": {
+    "en": "Cleaning",
+    "it": "Pulisce"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "vacuum",
+     "placement": "scene",
+     "icon": "bot",
+     "status": {
+      "en": "Cleaning",
+      "it": "Pulisce"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "vacuum.pause",
+        "label": {
+         "en": "Pause",
+         "it": "Pausa"
+        },
+        "icon": "pause",
+        "call": {
+         "cap": "vacuum-control",
+         "method": "pause",
+         "args": {}
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "vacuum.stop",
+        "label": {
+         "en": "Stop",
+         "it": "Ferma"
+        },
+        "icon": "square",
+        "call": {
+         "cap": "vacuum-control",
+         "method": "stop",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "vacuum.base",
+        "label": {
+         "en": "Return to base",
+         "it": "Torna alla base"
+        },
+        "icon": "house",
+        "call": {
+         "cap": "vacuum-control",
+         "method": "returnToBase",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "vacuum.locate",
+        "label": {
+         "en": "Locate",
+         "it": "Trova"
+        },
+        "icon": "map-pin",
+        "call": {
+         "cap": "vacuum-control",
+         "method": "locate",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    },
+    {
+     "id": "vacuum-suction",
+     "icon": "bot",
+     "status": null,
+     "controls": [
+      {
+       "kind": "picker",
+       "id": "vacuum.suction",
+       "label": {
+        "en": "Suction",
+        "it": "Aspirazione"
+       },
+       "current": "standard",
+       "options": [
+        "quiet",
+        "standard",
+        "strong",
+        "max",
+        "custom_mode"
+       ],
+       "call": {
+        "cap": "vacuum-control",
+        "method": "setFanSpeed",
+        "args": {}
+       },
+       "valueArg": "speed"
+      }
+     ]
+    }
+   ],
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "vacuum-control"
+    },
+    {
+     "partId": "facts",
+     "cap": "vacuum-control"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "vacuum-control"
+    },
+    {
+     "partId": "scene",
+     "cap": "vacuum-control"
+    },
+    {
+     "partId": "vacuum",
+     "cap": "vacuum-control"
+    },
+    {
+     "partId": "vacuum-suction",
+     "cap": "vacuum-control"
+    }
+   ]
+  },
+  "humidifier": {
+   "deviceId": 9105,
+   "type": "humidifier",
+   "role": null,
+   "name": "Sample humidifier",
+   "state": "running",
+   "stateAssumed": false,
+   "look": {
+    "icon": "droplets",
+    "tone": "info",
+    "background": "mist",
+    "animation": "wave"
+   },
+   "background": {
+    "kind": "state",
+    "token": "mist",
+    "animation": "wave"
+   },
+   "scene": {
+    "id": "control-dial",
+    "mode": null,
+    "level": 0.48
+   },
+   "facts": [
+    {
+     "id": "level",
+     "icon": "droplets",
+     "text": {
+      "en": "48%",
+      "it": "48%"
+     },
+     "tone": "info"
+    }
+   ],
+   "sideTiles": {
+    "left": [],
+    "right": [
+     {
+      "id": "humidifier.target",
+      "label": {
+       "en": "Target",
+       "it": "Obiettivo"
+      },
+      "value": {
+       "en": "55%",
+       "it": "55%"
+      }
+     }
+    ]
+   },
+   "title": {
+    "en": "Humidifying",
+    "it": "Umidifica"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "humidifier",
+     "icon": "droplets",
+     "status": {
+      "en": "Humidifying · auto",
+      "it": "Umidifica · auto"
+     },
+     "controls": [
+      {
+       "kind": "toggle",
+       "id": "humidifier.power",
+       "label": {
+        "en": "Power",
+        "it": "Accensione"
+       },
+       "on": true,
+       "turnOn": {
+        "id": "humidifier.on",
+        "label": {
+         "en": "Turn on",
+         "it": "Accendi"
+        },
+        "icon": "power",
+        "call": {
+         "cap": "humidifier",
+         "method": "setOn",
+         "args": {
+          "on": true
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "humidifier.off",
+        "label": {
+         "en": "Turn off",
+         "it": "Spegni"
+        },
+        "icon": "power-off",
+        "call": {
+         "cap": "humidifier",
+         "method": "setOn",
+         "args": {
+          "on": false
+         }
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "slider",
+       "id": "humidifier.target",
+       "label": {
+        "en": "Target",
+        "it": "Obiettivo"
+       },
+       "value": 55,
+       "min": 30,
+       "max": 80,
+       "step": 1,
+       "unit": "%",
+       "call": {
+        "cap": "humidifier",
+        "method": "setTargetHumidity",
+        "args": {}
+       },
+       "valueArg": "humidity"
+      },
+      {
+       "kind": "picker",
+       "id": "humidifier.mode",
+       "label": {
+        "en": "Mode",
+        "it": "Modalità"
+       },
+       "current": "auto",
+       "options": [
+        "auto",
+        "sleep",
+        "boost"
+       ],
+       "call": {
+        "cap": "humidifier",
+        "method": "setMode",
+        "args": {}
+       },
+       "valueArg": "mode"
+      }
+     ]
+    }
+   ],
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "humidifier"
+    },
+    {
+     "partId": "facts",
+     "cap": "humidifier"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "humidifier"
+    },
+    {
+     "partId": "scene",
+     "cap": "humidifier"
+    },
+    {
+     "partId": "humidifier",
+     "cap": "humidifier"
+    }
+   ]
+  },
+  "automation": {
+   "deviceId": 9107,
+   "type": "automation",
+   "role": null,
+   "name": "Sample routine",
+   "state": "on",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "action",
+    "state": "ready"
+   },
+   "look": {
+    "icon": "workflow",
+    "tone": "info",
+    "background": "plain",
+    "animation": "none"
+   },
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "event-stream",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "last-run",
+     "icon": "clock",
+     "text": {
+      "en": "2 h ago",
+      "it": "2 h fa"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "Enabled",
+    "it": "Attiva"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "automation",
+     "icon": "workflow",
+     "status": {
+      "en": "Enabled · Ran 2 h ago",
+      "it": "Attiva · Eseguita 2 h fa"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "automation.run",
+        "label": {
+         "en": "Run now",
+         "it": "Esegui ora"
+        },
+        "icon": "play",
+        "call": {
+         "cap": "automation-control",
+         "method": "trigger",
+         "args": {}
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "toggle",
+       "id": "automation.enabled",
+       "label": {
+        "en": "Enabled",
+        "it": "Attiva"
+       },
+       "on": true,
+       "turnOn": {
+        "id": "automation.enable",
+        "label": {
+         "en": "Enable",
+         "it": "Attiva"
+        },
+        "icon": "play",
+        "call": {
+         "cap": "automation-control",
+         "method": "enable",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "automation.disable",
+        "label": {
+         "en": "Disable",
+         "it": "Disattiva"
+        },
+        "icon": "square",
+        "call": {
+         "cap": "automation-control",
+         "method": "disable",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "automation-control"
+    },
+    {
+     "partId": "facts",
+     "cap": "automation-control"
+    },
+    {
+     "partId": "automation",
+     "cap": "automation-control"
+    }
+   ]
+  },
+  "failedAutomation": {
+   "deviceId": 9112,
+   "type": "automation",
+   "role": null,
+   "name": "Sample evening routine",
+   "state": "alert",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "action",
+    "state": "failed"
+   },
+   "look": {
+    "icon": "triangle-alert",
+    "tone": "danger",
+    "background": "alert-wash",
+    "animation": "none"
+   },
+   "background": {
+    "kind": "state",
+    "token": "alert-wash",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "event-stream",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "last-run",
+     "icon": "clock",
+     "text": {
+      "en": "2 h ago",
+      "it": "2 h fa"
+     },
+     "tone": "danger"
+    }
+   ],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "Failed",
+    "it": "In errore"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "automation",
+     "icon": "workflow",
+     "status": {
+      "en": "Failed · Ran 2 h ago · The lamp did not answer",
+      "it": "In errore · Eseguita 2 h fa · The lamp did not answer"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "automation.run",
+        "label": {
+         "en": "Run now",
+         "it": "Esegui ora"
+        },
+        "icon": "play",
+        "call": {
+         "cap": "automation-control",
+         "method": "trigger",
+         "args": {}
+        },
+        "emphasis": "primary",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "toggle",
+       "id": "automation.enabled",
+       "label": {
+        "en": "Enabled",
+        "it": "Attiva"
+       },
+       "on": true,
+       "turnOn": {
+        "id": "automation.enable",
+        "label": {
+         "en": "Enable",
+         "it": "Attiva"
+        },
+        "icon": "play",
+        "call": {
+         "cap": "automation-control",
+         "method": "enable",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": null
+       },
+       "turnOff": {
+        "id": "automation.disable",
+        "label": {
+         "en": "Disable",
+         "it": "Disattiva"
+        },
+        "icon": "square",
+        "call": {
+         "cap": "automation-control",
+         "method": "disable",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "automation-control"
+    },
+    {
+     "partId": "facts",
+     "cap": "automation-control"
+    },
+    {
+     "partId": "automation",
+     "cap": "automation-control"
+    }
+   ]
+  },
+  "button": {
+   "deviceId": 9108,
+   "type": "button",
+   "role": null,
+   "name": "Sample button",
+   "state": "idle",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "action",
+    "state": "ready"
+   },
+   "look": {
+    "icon": "pointer",
+    "tone": "info",
+    "background": "plain",
+    "animation": "none"
+   },
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "button",
+    "mode": null,
+    "level": null
+   },
+   "facts": [],
+   "sideTiles": {
+    "left": [],
+    "right": []
+   },
+   "title": {
+    "en": "Ready",
+    "it": "Pronto"
+   },
+   "badges": [],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "button",
+     "icon": "pointer",
+     "status": null,
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "button.press",
+        "label": {
+         "en": "Press",
+         "it": "Premi"
+        },
+        "icon": "pointer",
+        "call": {
+         "cap": "button",
+         "method": "press",
+         "args": {}
+        },
+        "emphasis": "primary",
+        "confirm": "press"
+       }
+      }
+     ]
+    }
+   ],
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "state",
+     "cap": "button"
+    },
+    {
+     "partId": "button",
+     "cap": "button"
+    }
+   ]
+  },
+  "sensor": {
+   "deviceId": 9109,
+   "type": "sensor",
+   "role": null,
+   "name": "Sample sensor",
+   "state": "on",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "sensor-measurement",
+    "state": "normal"
+   },
+   "look": {
+    "icon": "gauge",
+    "tone": "info",
+    "background": "plain",
+    "animation": "none"
+   },
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "sensor-sparkline",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "battery",
+     "icon": "battery",
+     "text": {
+      "en": "Battery 82%",
+      "it": "Batteria 82%"
+     },
+     "tone": "success"
+    },
+    {
+     "id": "temperature",
+     "icon": "thermometer",
+     "text": {
+      "en": "19.5°",
+      "it": "19.5°"
+     },
+     "tone": "muted"
+    },
+    {
+     "id": "humidity",
+     "icon": "droplets",
+     "text": {
+      "en": "48%",
+      "it": "48%"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "battery",
+      "label": {
+       "en": "Battery",
+       "it": "Batteria"
+      },
+      "value": {
+       "en": "82%",
+       "it": "82%"
+      },
+      "tone": "success"
+     }
+    ],
+    "right": [
+     {
+      "id": "temperature",
+      "label": {
+       "en": "Temperature",
+       "it": "Temperatura"
+      },
+      "value": {
+       "en": "19.5°",
+       "it": "19.5°"
+      }
+     },
+     {
+      "id": "humidity",
+      "label": {
+       "en": "Humidity",
+       "it": "Umidità"
+      },
+      "value": {
+       "en": "48%",
+       "it": "48%"
+      }
+     }
+    ]
+   },
+   "title": {
+    "en": "19.5°",
+    "it": "19.5°"
+   },
+   "badges": [
+    {
+     "id": "battery",
+     "icon": "battery",
+     "tone": "success",
+     "value": 82,
+     "label": {
+      "en": "Battery 82%",
+      "it": "Batteria 82%"
+     }
+    }
+   ],
+   "remote": null,
+   "historyLabel": {
+    "en": "History",
+    "it": "Storico"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [],
+   "measurements": [
+    {
+     "quantity": "temperature",
+     "reading": {
+      "value": 19.5,
+      "quantity": "temperature"
+     },
+     "icon": "thermometer",
+     "value": {
+      "en": "19.5",
+      "it": "19.5"
+     },
+     "unit": "°C",
+     "band": "mild",
+     "level": null,
+     "word": {
+      "en": "Normal",
+      "it": "Normale"
+     },
+     "tone": "muted",
+     "since": 1800000000000,
+     "sinceKind": "updated",
+     "historyKey": "cap:temperature-sensor.temperature"
+    },
+    {
+     "quantity": "humidity",
+     "reading": {
+      "value": 48,
+      "quantity": "humidity"
+     },
+     "icon": "droplets",
+     "value": {
+      "en": "48",
+      "it": "48"
+     },
+     "unit": "%",
+     "band": null,
+     "level": 0.48,
+     "word": {
+      "en": "Normal",
+      "it": "Normale"
+     },
+     "tone": "info",
+     "since": 1800000000000,
+     "sinceKind": "updated",
+     "historyKey": "cap:humidity-sensor.humidity"
+    }
+   ],
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "facts",
+     "cap": "battery"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "battery"
+    },
+    {
+     "partId": "battery",
+     "cap": "battery"
+    },
+    {
+     "partId": "state",
+     "cap": "temperature-sensor"
+    },
+    {
+     "partId": "facts",
+     "cap": "temperature-sensor"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "temperature-sensor"
+    },
+    {
+     "partId": "state",
+     "cap": "humidity-sensor"
+    },
+    {
+     "partId": "facts",
+     "cap": "humidity-sensor"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "humidity-sensor"
+    }
+   ]
+  }
+ },
+ "recorded": {
+  "9101": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.power",
+    "kind": "gauge",
+    "unit": "W",
+    "displayName": "power",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.energy",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "energy",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.voltage",
+    "kind": "gauge",
+    "unit": "V",
+    "displayName": "voltage",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.current",
+    "kind": "gauge",
+    "unit": "A",
+    "displayName": "current",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.apparentPower",
+    "kind": "gauge",
+    "unit": "VA",
+    "displayName": "apparentPower",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.powerFactor",
+    "kind": "gauge",
+    "unit": "ratio",
+    "displayName": "powerFactor",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "derived:energy.kwh",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "kWh used",
+    "source": "derived",
+    "values": null
+   }
+  ],
+  "9102": [
+   {
+    "key": "cap:water-heater.away",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "away",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:water-heater.currentTemp",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "currentTemp",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:water-heater.targetTemp",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "targetTemp",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9103": [
+   {
+    "key": "cap:cover.position",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "position",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.charging",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "charging",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.chargeState",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "chargeState",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.level",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "level",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.voltage",
+    "kind": "gauge",
+    "unit": "V",
+    "displayName": "voltage",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.temperatureC",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "temperatureC",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9104": [
+   {
+    "key": "cap:vacuum-control.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:vacuum-control.batteryLevel",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "batteryLevel",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9105": [
+   {
+    "key": "cap:humidifier.currentHumidity",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "currentHumidity",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:humidifier.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9107": [],
+  "9108": [],
+  "9109": [
+   {
+    "key": "cap:temperature-sensor.temperature",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "temperature",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:humidity-sensor.humidity",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "humidity",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.charging",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "charging",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.chargeState",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "chargeState",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.level",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "level",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.voltage",
+    "kind": "gauge",
+    "unit": "V",
+    "displayName": "voltage",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.temperatureC",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "temperatureC",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9110": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9111": [
+   {
+    "key": "cap:cover.position",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "position",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.charging",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "charging",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.chargeState",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "chargeState",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.level",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "level",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.voltage",
+    "kind": "gauge",
+    "unit": "V",
+    "displayName": "voltage",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.temperatureC",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "temperatureC",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9112": [],
+  "9120": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.power",
+    "kind": "gauge",
+    "unit": "W",
+    "displayName": "power",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.energy",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "energy",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.voltage",
+    "kind": "gauge",
+    "unit": "V",
+    "displayName": "voltage",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.current",
+    "kind": "gauge",
+    "unit": "A",
+    "displayName": "current",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.apparentPower",
+    "kind": "gauge",
+    "unit": "VA",
+    "displayName": "apparentPower",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.powerFactor",
+    "kind": "gauge",
+    "unit": "ratio",
+    "displayName": "powerFactor",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "derived:energy.kwh",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "kWh used",
+    "source": "derived",
+    "values": null
+   }
+  ],
+  "9121": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.power",
+    "kind": "gauge",
+    "unit": "W",
+    "displayName": "power",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.energy",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "energy",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.voltage",
+    "kind": "gauge",
+    "unit": "V",
+    "displayName": "voltage",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.current",
+    "kind": "gauge",
+    "unit": "A",
+    "displayName": "current",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.apparentPower",
+    "kind": "gauge",
+    "unit": "VA",
+    "displayName": "apparentPower",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.powerFactor",
+    "kind": "gauge",
+    "unit": "ratio",
+    "displayName": "powerFactor",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "derived:energy.kwh",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "kWh used",
+    "source": "derived",
+    "values": null
+   }
+  ],
+  "9122": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.power",
+    "kind": "gauge",
+    "unit": "W",
+    "displayName": "power",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.energy",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "energy",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.voltage",
+    "kind": "gauge",
+    "unit": "V",
+    "displayName": "voltage",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.current",
+    "kind": "gauge",
+    "unit": "A",
+    "displayName": "current",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.apparentPower",
+    "kind": "gauge",
+    "unit": "VA",
+    "displayName": "apparentPower",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.powerFactor",
+    "kind": "gauge",
+    "unit": "ratio",
+    "displayName": "powerFactor",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "derived:energy.kwh",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "kWh used",
+    "source": "derived",
+    "values": null
+   }
+  ],
+  "9123": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.power",
+    "kind": "gauge",
+    "unit": "W",
+    "displayName": "power",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.energy",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "energy",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.voltage",
+    "kind": "gauge",
+    "unit": "V",
+    "displayName": "voltage",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.current",
+    "kind": "gauge",
+    "unit": "A",
+    "displayName": "current",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.apparentPower",
+    "kind": "gauge",
+    "unit": "VA",
+    "displayName": "apparentPower",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.powerFactor",
+    "kind": "gauge",
+    "unit": "ratio",
+    "displayName": "powerFactor",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "derived:energy.kwh",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "kWh used",
+    "source": "derived",
+    "values": null
+   }
+  ],
+  "9124": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.power",
+    "kind": "gauge",
+    "unit": "W",
+    "displayName": "power",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.energy",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "energy",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.voltage",
+    "kind": "gauge",
+    "unit": "V",
+    "displayName": "voltage",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.current",
+    "kind": "gauge",
+    "unit": "A",
+    "displayName": "current",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.apparentPower",
+    "kind": "gauge",
+    "unit": "VA",
+    "displayName": "apparentPower",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:power-meter.powerFactor",
+    "kind": "gauge",
+    "unit": "ratio",
+    "displayName": "powerFactor",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "derived:energy.kwh",
+    "kind": "counter",
+    "unit": "kWh",
+    "displayName": "kWh used",
+    "source": "derived",
+    "values": null
+   }
+  ],
+  "9130": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:brightness.level",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "level",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9131": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:brightness.level",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "level",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9132": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:brightness.level",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "level",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9133": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:brightness.level",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "level",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9134": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:brightness.level",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "level",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9136": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:brightness.level",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "level",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9140": [
+   {
+    "key": "cap:lock-control.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.charging",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "charging",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.chargeState",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "chargeState",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.level",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "level",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.voltage",
+    "kind": "gauge",
+    "unit": "V",
+    "displayName": "voltage",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.temperatureC",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "temperatureC",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9141": [
+   {
+    "key": "cap:lock-control.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.charging",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "charging",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.chargeState",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "chargeState",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.level",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "level",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.voltage",
+    "kind": "gauge",
+    "unit": "V",
+    "displayName": "voltage",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.temperatureC",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "temperatureC",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9142": [
+   {
+    "key": "cap:lock-control.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.charging",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "charging",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.chargeState",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "chargeState",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.level",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "level",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.voltage",
+    "kind": "gauge",
+    "unit": "V",
+    "displayName": "voltage",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.temperatureC",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "temperatureC",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9143": [
+   {
+    "key": "cap:lock-control.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.charging",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "charging",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.chargeState",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "chargeState",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.level",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "level",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.voltage",
+    "kind": "gauge",
+    "unit": "V",
+    "displayName": "voltage",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.temperatureC",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "temperatureC",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9144": [
+   {
+    "key": "cap:lock-control.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.charging",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "charging",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.chargeState",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "chargeState",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.level",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "level",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.voltage",
+    "kind": "gauge",
+    "unit": "V",
+    "displayName": "voltage",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.temperatureC",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "temperatureC",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9145": [
+   {
+    "key": "cap:lock-control.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.charging",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "charging",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.chargeState",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "chargeState",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.level",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "level",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.voltage",
+    "kind": "gauge",
+    "unit": "V",
+    "displayName": "voltage",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.temperatureC",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "temperatureC",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9146": [
+   {
+    "key": "cap:lock-control.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.charging",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "charging",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.chargeState",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "chargeState",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.level",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "level",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.voltage",
+    "kind": "gauge",
+    "unit": "V",
+    "displayName": "voltage",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.temperatureC",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "temperatureC",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9147": [
+   {
+    "key": "cap:lock-control.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.charging",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "charging",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.chargeState",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "chargeState",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.level",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "level",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.voltage",
+    "kind": "gauge",
+    "unit": "V",
+    "displayName": "voltage",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.temperatureC",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "temperatureC",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9150": [],
+  "9151": [],
+  "9152": [],
+  "9153": [],
+  "9154": [],
+  "9155": [],
+  "9156": [],
+  "9157": [],
+  "9160": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:fan-control.speed",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "speed",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:fan-control.oscillating",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "oscillating",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:temperature-sensor.temperature",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "temperature",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:humidity-sensor.humidity",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "humidity",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9161": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:fan-control.speed",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "speed",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:fan-control.oscillating",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "oscillating",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:temperature-sensor.temperature",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "temperature",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:humidity-sensor.humidity",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "humidity",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9162": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:fan-control.speed",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "speed",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:fan-control.oscillating",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "oscillating",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:temperature-sensor.temperature",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "temperature",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:humidity-sensor.humidity",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "humidity",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9163": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:fan-control.speed",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "speed",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:fan-control.oscillating",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "oscillating",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:temperature-sensor.temperature",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "temperature",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:humidity-sensor.humidity",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "humidity",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9164": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:fan-control.speed",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "speed",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:fan-control.oscillating",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "oscillating",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:temperature-sensor.temperature",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "temperature",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:humidity-sensor.humidity",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "humidity",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9170": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9171": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9172": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9173": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9174": [
+   {
+    "key": "cap:switch.on",
+    "kind": "boolean",
+    "unit": null,
+    "displayName": "on",
+    "source": "cap",
+    "values": null
+   }
+  ]
  }
 }

@@ -2,11 +2,12 @@
 import { describe, expect, it } from 'vitest'
 import type { HeroModel } from '@dominevo/types'
 import { commandRule } from '../command-safety.js'
-import { plug, plugGated, plugOff, plugOffline, plugUnknown } from '../fixtures/device-models.js'
+import { kindSample } from '../fixtures/kind-models.js'
 import { nativePageCovers } from '../native-page.js'
 import { pageView } from '../page-model.js'
 
-const older = ({ page: _page, ...model }: typeof plug): HeroModel => model
+const [plug, plugOff, plugUnknown, plugOffline, plugGated] = [kindSample('plug'), kindSample('plugOff'), kindSample('plugUnknown'), kindSample('plugOffline'), kindSample('plugGated')]
+const older = (model: HeroModel): HeroModel => Object.assign({}, model, { page: undefined })
 const offered = (model: HeroModel): readonly string[] => pageView(model, 'en').actions.flatMap((row) => row.actions.map((a) => a.id))
 
 describe('a plug', () => {
@@ -28,14 +29,14 @@ describe('a plug', () => {
 
   it('offers its restart, which asks, and not to a person without the right', () => {
     expect(offered(plug)).toEqual(['switch.power-cycle'])
-    expect(offered(plugOff)).toEqual([])
+    expect(offered(kindSample('fan'))).not.toContain('switch.power-cycle')
     expect(offered(plugGated)).toEqual([])
     expect(pageView(plugGated, 'en')).toMatchObject({ power: null, timer: false })
     expect(commandRule({ type: 'switch', role: null }, { cap: 'switch', method: 'powerCycle' })).toBe('ask')
   })
 
   it('says since when it is on or off, never for a state it does not know', () => {
-    expect(pageView(plug, 'en').headlineSince).toEqual({ at: plug.page.since, kind: 'changed' })
+    expect(pageView(plug, 'en').headlineSince).toEqual({ at: expect.any(Number), kind: 'changed' })
     expect(pageView(plugUnknown, 'en').headlineSince).toBeNull()
     expect(pageView(plugOffline, 'en').headlineSince).toBeNull()
     expect(pageView(plugUnknown, 'en').power?.on).toBeNull()

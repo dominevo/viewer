@@ -1,5 +1,5 @@
 // i18n-ok-file: invented devices for the screenshots and the specs of the device page; never shown to an operator
-/** Hero models as the hub sends them, one per kind the page draws, with invented names and values. */
+/** Small hero models for the specs of the kinds that need no page part; every other kind, and every screenshot, has the hub's own (`kind-models.ts`). */
 import type { HeroAction, HeroControl, HeroModel, HeroRow, HeroText } from '@dominevo/types'
 
 export const tx = (en: string, it: string = en): HeroText => ({ en, it })
@@ -79,26 +79,6 @@ export const heater = modelOf(9101, 'switch', 'Study heater', ['heater', 'heat']
   rows: [row('run-for', 'timer', [asControl(act('timed-run.run', tx('Run'), 'timer', 'timed-run', 'runFor'))])],
   powerSupply: supply(true),
 })
-
-/** The page parts a newer hub sends; the published types do not declare them yet. */
-type WithPage = HeroModel & { readonly page: { readonly since?: number; readonly powerCycle: HeroAction | null } }
-
-const POWER_CYCLE = act('switch.power-cycle', tx('Restart', 'Riavvia'), 'rotate-cw', 'switch', 'powerCycle', { confirm: 'press' })
-
-export const plug: WithPage = {
-  ...modelOf(9120, 'switch', 'Sample plug', ['plug', 'primary'], 'on', tx('On', 'Accesa'), {
-    ownPower: switchPower(true),
-    timedRun: heater.timedRun,
-    consumption: heater.consumption,
-    rows: heater.rows,
-  }),
-  page: { since: Date.now() - 25 * 60_000, powerCycle: POWER_CYCLE },
-}
-export const plugOff: WithPage = { ...plug, deviceId: 9121, state: 'off', title: tx('Off', 'Spenta'), look: { ...plug.look, tone: 'muted' }, ownPower: switchPower(false), consumption: null, page: { ...plug.page, powerCycle: null } }
-export const plugUnknown: WithPage = { ...plugOff, deviceId: 9122, state: 'unknown', title: tx('—'), ownPower: switchPower(null), page: { powerCycle: POWER_CYCLE } }
-export const plugOffline: WithPage = { ...plug, deviceId: 9123, state: 'offline', title: tx('Offline', 'Non raggiungibile'), look: { ...plug.look, tone: 'muted' } }
-/** The person may look and not act. */
-export const plugGated: WithPage = { ...plug, deviceId: 9124, gated: ['own-power', 'timed-run', 'run-for', 'page.powerCycle'] }
 
 export const waterHeater = modelOf(9102, 'water-heater', 'Sample boiler', ['droplets', 'heat'], 'on', tx('48°'), {
   facts: [{ id: 'climate', icon: null, text: tx('Heating to 55°', 'Riscalda fino a 55°'), tone: 'heat' }],
@@ -205,5 +185,5 @@ export const sensor = modelOf(9109, 'sensor', 'Sample sensor', ['thermometer', '
 
 export const unknownHeater: HeroModel = { ...heater, deviceId: 9110, name: 'Silent heater', state: 'unknown', title: tx('—'), look: { ...heater.look, tone: 'muted' }, ownPower: switchPower(null), consumption: null, timedRun: null, rows: [], powerSupply: supply(null) }
 
-export const SAMPLE_MODELS = { heater, waterHeater, cover, garage, vacuum, humidifier, heatPump, automation, failedAutomation, button, sensor, unknownHeater, plug, plugOff, plugUnknown, plugOffline, plugGated } as const satisfies Readonly<Record<string, HeroModel>>
+export const SAMPLE_MODELS = { heater, waterHeater, cover, garage, vacuum, humidifier, heatPump, automation, failedAutomation, button, sensor, unknownHeater } as const satisfies Readonly<Record<string, HeroModel>>
 export type SampleModel = keyof typeof SAMPLE_MODELS

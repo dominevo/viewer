@@ -1,7 +1,8 @@
 // i18n-ok-file: invented devices for the screenshots and the specs of the device page; never shown to an operator
 /**
- * The kinds a newer hub describes with a page part, in the states each one has: what the hub's own builder writes for
- * invented devices (`scripts/generate-device-page-samples.mjs`), with its times moved to the present.
+ * What the hub's own builder writes for invented devices (`scripts/generate-device-page-samples.mjs`), with its times moved
+ * to the present: the kinds a newer hub describes with a page part, in the states each one has, and the kinds the page drew
+ * before. With them, what the hub records of each device: its charts are drawn from nothing else.
  */
 import type { HeroModel } from '@dominevo/types'
 
@@ -21,12 +22,21 @@ function toPresent(value: unknown, shift: number): unknown {
 export type KindSample = keyof typeof recorded.samples
 const isSample = (name: string): name is KindSample => name in recorded.samples
 
-function read(name: KindSample): HeroModel {
-  const model = parseHeroModel(toPresent(recorded.samples[name], Date.now() - recorded.now))
+function read(name: string, raw: unknown): HeroModel {
+  const model = parseHeroModel(toPresent(raw, Date.now() - recorded.now))
   if (model === null) throw new Error(`${name}: the app cannot read this model`)
   return model
 }
 
 export const KIND_SAMPLE_NAMES: readonly KindSample[] = Object.keys(recorded.samples).filter(isSample)
-export const kindSample = (name: KindSample): HeroModel => read(name)
-export const kindSamples = (): ReadonlyMap<string, HeroModel> => new Map(KIND_SAMPLE_NAMES.map((name) => [name, read(name)]))
+export const kindSample = (name: KindSample): HeroModel => read(name, recorded.samples[name])
+export const kindSamples = (): ReadonlyMap<string, HeroModel> => new Map(KIND_SAMPLE_NAMES.map((name) => [name, kindSample(name)]))
+
+/** The kinds that need no page part; the specs of those build their own cases in `device-models.ts`. */
+export const earlierSamples = (): ReadonlyMap<string, HeroModel> => new Map(Object.entries(recorded.earlier).map(([name, raw]) => [name, read(name, raw)]))
+
+/** `deviceHistory.listSeries` for one of these devices, as the hub answers it. */
+export function recordedSeries(deviceId: number): readonly Readonly<Record<string, unknown>>[] {
+  const series: Readonly<Record<string, readonly Readonly<Record<string, unknown>>[]>> = recorded.recorded
+  return series[String(deviceId)] ?? []
+}

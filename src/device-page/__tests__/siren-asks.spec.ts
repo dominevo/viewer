@@ -16,7 +16,8 @@ import { DeviceDetailBody } from '../../screens/DeviceDetailBody.js'
 import { hubCalls } from '../../testing/hub-stub.js'
 import { mountScreen } from '../../testing/mount.js'
 import { commandRule } from '../command-safety.js'
-import { act as heroAct, plug, tx } from '../fixtures/device-models.js'
+import { act as heroAct, tx } from '../fixtures/device-models.js'
+import { kindSample } from '../fixtures/kind-models.js'
 
 vi.mock('../../connection/ConnectionProvider.js', async () => (await import('../../testing/connection-stub.js')).connectionStubModule())
 
@@ -77,7 +78,7 @@ const page = (kind: Kind): void =>
       ...hub(false),
       'deviceManager.listAll': [{ id: ID, name: NAME, online: true, features: ['switch', 'timed-run'], ...kind }],
       'heroLayout.getHeroModel': {
-        ...plug,
+        ...kindSample('plug'),
         deviceId: ID,
         name: NAME,
         ...kind,

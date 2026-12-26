@@ -13,16 +13,16 @@ import { meQueryKey, toSessionUser } from '../../data/use-me.js'
 import { DeviceDetailBody } from '../../screens/DeviceDetailBody.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING } from '../../theme/tokens.js'
-import { SAMPLE_MODELS } from './device-models.js'
-import { kindSamples } from './kind-models.js'
+import { heatPump } from './device-models.js'
+import { earlierSamples, kindSamples } from './kind-models.js'
 import { seedDevicePage } from './seed-device-page.js'
 
 const noop = (): void => undefined
 
-const SAMPLES: ReadonlyMap<string, HeroModel> = new Map([...Object.entries(SAMPLE_MODELS), ...kindSamples()])
+const SAMPLES: ReadonlyMap<string, HeroModel> = new Map([...earlierSamples(), ['heatPump', heatPump], ...kindSamples()])
 
 export interface DevicePageShotScreenProps {
-  /** A name of `SAMPLE_MODELS` or `KIND_SAMPLE_NAMES`; any other name draws the page before the hub has answered. */
+  /** A name of the generated samples, or `heatPump`; any other name draws the page before the hub has answered. */
   readonly sample: string
   readonly width: number | null
   readonly admin: boolean

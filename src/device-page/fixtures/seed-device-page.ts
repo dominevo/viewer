@@ -13,7 +13,8 @@ import { parseOperations } from '../history/operation-parse.js'
 import { parseRuns } from '../history/run-model.js'
 import type { ConsumableDetail } from '../use-consumables.js'
 import { samplePast, sampleRuns } from './past-operations.js'
-import { sampleHistory, sampleSeries } from './past-values.js'
+import { recordedSeries } from './kind-models.js'
+import { rawSeries, sampleHistory } from './past-values.js'
 
 const DAY = 86_400_000
 
@@ -37,8 +38,9 @@ export function seedDevicePage(client: QueryClient, model: HeroModel, now: numbe
   }
   client.setQueryData([...DEVICE_PAST_ROOT, 'operations', id], { pages: [parseOperations(samplePast(now))], pageParams: [null] })
   client.setQueryData([...DEVICE_PAST_ROOT, 'runs', id], { pages: [parseRuns(sampleRuns(now))], pageParams: [null] })
-  for (const language of ['it-IT', 'en-GB', 'en-US']) client.setQueryData([...DEVICE_PAST_ROOT, 'series', id, language], parseSeries(sampleSeries(now), language, language === 'it-IT' ? 'Energia' : 'Energy'))
-  for (const series of parseSeries(sampleSeries(now), 'en', 'Energy') ?? []) {
+  const recorded = recordedSeries(id).map(({ key, kind, ...more }) => rawSeries(String(key), String(kind), { ...more, firstTs: now - 60 * DAY, lastTs: now }))
+  for (const language of ['it-IT', 'en-GB', 'en-US']) client.setQueryData([...DEVICE_PAST_ROOT, 'series', id, language], parseSeries(recorded, language, language === 'it-IT' ? 'Energia' : 'Energy'))
+  for (const series of parseSeries(recorded, 'en', 'Energy') ?? []) {
     for (const period of ['day', 'week', 'month', 'custom'] as const) {
       const window = windowOf(period, now, lastDays(now, 3))
       for (const w of [window, windowBefore(window)]) client.setQueryData(readKey(id, series, w), parseHistory(sampleHistory(series.key, w.from, w.to), series.scope))

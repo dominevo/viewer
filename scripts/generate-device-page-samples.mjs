@@ -17,6 +17,7 @@ const load = (file) => import(pathToFileURL(path.resolve(server, 'packages/types
 const { buildHeroModel } = await load('device/hero/build-hero-model.ts')
 const { resolveHeroModel } = await load('device/hero/hero-resolve.ts')
 const { frameworkCatalogLookup } = await load('node.ts')
+const CAPS = new Map(Object.values(await load('index.ts')).filter((c) => typeof c?.name === 'string' && typeof c.methods === 'object').map((c) => [c.name, c]))
 
 const now = 1_800_000_000_000
 const ago = now - 40 * 60_000
@@ -29,8 +30,16 @@ function sample(deviceId, type, name, { role = null, caps, features = [], slices
     remoteCommands: null,
     switchOptions: { supportsPowerCycle: cycles, supportsSetState: true },
   })
+  recorded.set(deviceId, recordedBy(caps))
   return resolveHeroModel(draft, frameworkCatalogLookup)
 }
+
+/** What the hub records for a device with these caps: the fields its capabilities declare, and the energy it works out from a power. */
+function recordedBy(caps) {
+  const declared = caps.flatMap((cap) => Object.entries(CAPS.get(cap)?.history?.fields ?? {}).map(([field, { kind, unit = null, values = null }]) => ({ key: `cap:${cap}.${field}`, kind, unit, displayName: field, source: 'cap', values })))
+  return declared.some((s) => s.key === 'cap:power-meter.power') ? [...declared, { key: 'derived:energy.kwh', kind: 'counter', unit: 'kWh', displayName: 'kWh used', source: 'derived', values: null }] : declared
+}
+const recorded = new Map()
 
 const timer = { activeUntil: null, requestedBy: null, quickRun: { duration: 30, unit: 'min' }, lastFetchedAt: now }
 const power = (on) => ({ on, lastChangedAt: ago })
@@ -85,17 +94,22 @@ const siren = (deviceId, active, more = {}) =>
     ...more,
   })
 
+const METER = { power: 412.6, voltage: 231.4, current: 1.86, powerFactor: 0.957, energy: 42.18, lastFetchedAt: now }
 const plug = (deviceId, on, more = {}) =>
-  sample(deviceId, 'switch', 'Sample metered plug', {
+  sample(deviceId, 'switch', 'Sample plug', {
     role: 'outlet',
     caps: ['switch', 'timed-run', 'power-meter'],
-    slices: { switch: power(on), 'timed-run': timer, 'power-meter': { power: 412.6, voltage: 231.4, current: 1.86, powerFactor: 0.957, energy: 42.18, lastFetchedAt: now } },
+    slices: on === null ? { 'timed-run': timer } : { switch: power(on), 'timed-run': timer, 'power-meter': on ? METER : { ...METER, power: 0, current: 0, powerFactor: null } },
     cycles: true,
     ...more,
   })
 
 const samples = {
-  meteredPlug: plug(9125, true),
+  plug: plug(9120, true),
+  plugOff: plug(9121, false),
+  plugUnknown: plug(9122, null),
+  plugOffline: plug(9123, true, { online: false }),
+  plugGated: plug(9124, true, READ_ONLY),
   lamp: light(9130, true, CORAL),
   lampWhite: light(9136, true, WHITE),
   lampOff: light(9131, false, CORAL),
@@ -130,5 +144,37 @@ const samples = {
   sirenSwitch: sample(9174, 'siren', 'Sample siren on a switch', { caps: ['switch', 'timed-run'], slices: { switch: power(false), 'timed-run': timer } }),
 }
 
+// The kinds the page drew before a hub sent its page parts.
+const lastRun = (lastError) => ({ enabled: true, isRunning: false, lastTriggeredAt: now - 2 * 3_600_000, lastError, lastChangedAt: ago })
+const garageOrBlind = (deviceId, role, name, state, position) =>
+  sample(deviceId, 'cover', name, {
+    role,
+    caps: ['cover', 'battery'],
+    features: ['cover-positionable', ...(role === null ? ['cover-tilt'] : [])],
+    slices: { cover: { state, position, tiltPosition: role === null ? 35 : null, lastChangedAt: ago }, battery: { level: 82, charging: 'none', sleeping: false, lastUpdated: ago } },
+  })
+const earlier = {
+  heater: sample(9101, 'switch', 'Study heater', { role: 'switch-heater', caps: ['switch', 'timed-run', 'power-meter'], slices: { switch: power(true), 'timed-run': timer, 'power-meter': { ...METER, power: 1180, current: 5.1 } } }),
+  unknownHeater: sample(9110, 'switch', 'Silent heater', { role: 'switch-heater', caps: ['switch'], slices: {} }),
+  waterHeater: sample(9102, 'water-heater', 'Sample boiler', {
+    caps: ['water-heater', 'consumables'],
+    slices: {
+      'water-heater': { currentTemp: 48, targetTemp: 55, operationMode: 'eco', availableModes: ['eco', 'comfort', 'boost'], away: false, minTemp: 30, maxTemp: 70, lastActiveMode: 'eco', lastChangedAt: ago },
+      consumables: { items: [{ key: 'anode', label: 'Anode', level: 8, status: 'replace', kind: 'wear', lastResetAt: null, resettable: true }, { key: 'filter', label: 'Filter', level: 64, status: 'ok', kind: 'wear', lastResetAt: null, resettable: true }], lastChangedAt: ago },
+    },
+  }),
+  cover: garageOrBlind(9103, null, 'Sample blind', 'open', 60),
+  garage: garageOrBlind(9111, 'cover-garage', 'Sample garage', 'closed', 0),
+  vacuum: sample(9104, 'vacuum', 'Sample robot', { caps: ['vacuum-control'], slices: { 'vacuum-control': { state: 'cleaning', batteryLevel: 71, fanSpeed: 'standard', availableFanSpeeds: ['quiet', 'standard', 'strong', 'max', 'custom_mode'], progress: 45, errorCode: null, errorLabel: null, lastChangedAt: ago } } }),
+  humidifier: sample(9105, 'humidifier', 'Sample humidifier', { caps: ['humidifier'], slices: { humidifier: { on: true, currentHumidity: 48, targetHumidity: 55, mode: 'auto', availableModes: ['auto', 'sleep', 'boost'], action: 'humidifying', minHumidity: 30, maxHumidity: 80, lastChangedAt: ago } } }),
+  automation: sample(9107, 'automation', 'Sample routine', { caps: ['automation-control'], slices: { 'automation-control': lastRun(null) } }),
+  failedAutomation: sample(9112, 'automation', 'Sample evening routine', { caps: ['automation-control'], slices: { 'automation-control': lastRun('The lamp did not answer') } }),
+  button: sample(9108, 'button', 'Sample button', { caps: ['button'], slices: { button: { lastPressedAt: null } } }),
+  sensor: sample(9109, 'sensor', 'Sample sensor', {
+    caps: ['temperature-sensor', 'humidity-sensor', 'battery'],
+    slices: { 'temperature-sensor': { temperature: 19.5, unit: '°C', lastFetchedAt: now }, 'humidity-sensor': { humidity: 48, lastFetchedAt: now }, battery: { level: 82, charging: 'none', sleeping: false, lastUpdated: ago } },
+  }),
+}
+
 const out = path.join(path.dirname(fileURLToPath(import.meta.url)), '../src/device-page/fixtures/hub-models.generated.json')
-writeFileSync(out, `${JSON.stringify({ now, samples }, null, 1)}\n`)
+writeFileSync(out, `${JSON.stringify({ now, samples, earlier, recorded: Object.fromEntries(recorded) }, null, 1)}\n`)
