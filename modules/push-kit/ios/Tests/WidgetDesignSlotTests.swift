@@ -54,9 +54,104 @@ final class WidgetDesignSlotTests: XCTestCase {
     XCTAssertEqual(WidgetDesignSlot.resolve(read: nil, pickedId: "x", family: .small), .noAppGroup)
   }
 
-  func testTheSlotsOwnPickWinsOverTheOneAWidgetWasPlacedWith() {
-    XCTAssertEqual(WidgetDesignSlot.pickedId(slot: "new", placed: "old"), "new")
-    XCTAssertEqual(WidgetDesignSlot.pickedId(slot: nil, placed: "old"), "old")
-    XCTAssertNil(WidgetDesignSlot.pickedId(slot: nil, placed: nil))
+  func testAWatchDesignIsNeverDrawnOnThePhone() {
+    // Its pick stays in the configuration even when the phone's list leaves it out.
+    XCTAssertEqual(WidgetDesignSlot.resolve(read: read(), pickedId: "watch-round", family: .accessoryCircular), .otherSlot)
+  }
+
+  // MARK: The picks of one widget
+
+  private func drawn(_ picks: WidgetDesignPicks, _ family: WidgetSizeClass) -> String? {
+    guard case .picked(let design) = WidgetDesignSlot.resolve(read: read(), picks: picks, family: family) else { return nil }
+    return design.id
+  }
+
+  func testTheFamilysOwnPickWinsOverTheOneAWidgetWasPlacedWith() {
+    XCTAssertEqual(drawn(WidgetDesignPicks(placed: "home-all", small: "home-small"), .small), "home-small")
+    XCTAssertEqual(drawn(WidgetDesignPicks(placed: "home-all"), .small), "home-all", "a widget placed before the lists")
+  }
+
+  func testAResizedWidgetKeepsItsDesignWhenTheDesignOffersTheNewSize() {
+    let picks = WidgetDesignPicks(placed: nil, small: "home-all")
+    for family in [WidgetSizeClass.small, .medium, .large] { XCTAssertEqual(drawn(picks, family), "home-all", "\(family)") }
+    XCTAssertEqual(drawn(WidgetDesignPicks(placed: nil, large: "home-all"), .small), "home-all")
+    // The one it was placed with does not offer the size: the search goes on.
+    XCTAssertEqual(drawn(WidgetDesignPicks(placed: "home-small", large: "home-all"), .medium), "home-all")
+    // Both offer it: the one it was placed with.
+    XCTAssertEqual(drawn(WidgetDesignPicks(placed: "home-all", large: "home-small"), .small), "home-all")
+  }
+
+  func testAResizedWidgetWhoseDesignDoesNotOfferTheNewSizeAsksForOne() {
+    let pick = WidgetDesignSlot.resolve(read: read(), picks: WidgetDesignPicks(placed: nil, small: "home-small"), family: .large)
+    XCTAssertEqual(pick, .otherSlot)
+    XCTAssertFalse(pick.asksToCreate, "the words are Choose a widget")
+    XCTAssertEqual(WidgetDesignSlot.resolve(read: read(), picks: WidgetDesignPicks(placed: nil), family: .large), .notPicked)
+  }
+
+  func testADeletedPickAsksForAnotherAndNeverBringsTheOldOneBack() {
+    let replaced = WidgetDesignPicks(placed: "home-all", small: "deleted")
+    XCTAssertEqual(WidgetDesignSlot.resolve(read: read(), picks: replaced, family: .small), .gone)
+    XCTAssertEqual(WidgetDesignSlot.resolve(read: read(), picks: WidgetDesignPicks(placed: "deleted"), family: .small), .gone)
+    // A pick deleted in another family's list is only skipped.
+    XCTAssertEqual(drawn(WidgetDesignPicks(placed: "deleted", small: "home-all"), .medium), "home-all")
+  }
+
+  func testEachPickIsTheOneOfItsFamily() {
+    let picks = WidgetDesignPicks(
+      placed: "p", small: "s", medium: "m", large: "l", circular: "c", rectangular: "r", inline: "i", corner: "o")
+    let own = [WidgetSizeClass.small, .medium, .large, .accessoryCircular, .accessoryRectangular, .accessoryInline, .accessoryCorner]
+      .map { picks.own($0) }
+    XCTAssertEqual(own, ["s", "m", "l", "c", "r", "i", "o"])
+  }
+}
+
+/// The two intents are compiled only by the extensions. These read their source: every family has one parameter, whose list, editor row
+/// and pick are of that same family.
+final class WidgetDesignIntentTests: XCTestCase {
+  private let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+
+  private func source(_ path: String) throws -> String {
+    try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+  }
+
+  private func check(_ path: String, query: String, families: [(parameter: String, slot: WidgetSizeClass, widgetFamily: String)]) throws {
+    let text = try source(path)
+    for (parameter, slot, widgetFamily) in families {
+      let list = "Design\(parameter.capitalized)Query"
+      XCTAssertTrue(text.contains("@Parameter(title: \"Design\", query: \(query)\(list)()) var \(parameter): "), "\(path) \(parameter) list")
+      XCTAssertTrue(
+        text.contains("struct \(query)\(list): \(query)DesignSlotQuery {\n  static let slot = WidgetSizeClass.\(slot.rawValue)\n}"),
+        "\(path) \(parameter) slot")
+      XCTAssertTrue(text.contains("Case(.\(widgetFamily)) { Summary { \\.$\(parameter) } }"), "\(path) \(parameter) editor")
+      XCTAssertTrue(text.contains("\(parameter): \(parameter)?.id"), "\(path) \(parameter) pick")
+    }
+    let lists = text.components(separatedBy: "@Parameter(title: \"Design\", query: ").count - 1
+    XCTAssertEqual(lists, families.count, "no list without a family")
+    // What a widget already placed holds: the parameter keeps its name and its type.
+    XCTAssertTrue(text.contains("@Parameter(title: \"Design\") var design: \(query)DesignEntity?"))
+    XCTAssertTrue(text.contains("placed: design?.id"))
+    XCTAssertTrue(text.contains("picks: configuration.picks, family: sizeClass"))
+    // A deleted design stays named by the configuration; left out, the system would empty the parameter.
+    XCTAssertTrue(text.contains("?? \(query)DesignEntity(missing: id)"))
+  }
+
+  func testThePhonesIntentMapsEachFamilyToItsOwnList() throws {
+    try check(
+      "Widgets/DominevoDesignWidget.swift", query: "",
+      families: [
+        ("small", .small, "systemSmall"), ("medium", .medium, "systemMedium"), ("large", .large, "systemLarge"),
+        ("circular", .accessoryCircular, "accessoryCircular"), ("rectangular", .accessoryRectangular, "accessoryRectangular"),
+        ("inline", .accessoryInline, "accessoryInline"),
+      ])
+    XCTAssertFalse(try source("Widgets/DominevoDesignWidget.swift").contains("func recommendations()"), "it offers every design, of any size")
+  }
+
+  func testTheWatchsIntentMapsEachFamilyToItsOwnList() throws {
+    try check(
+      "WatchWidgets/DesignComplication.swift", query: "Watch",
+      families: [
+        ("circular", .accessoryCircular, "accessoryCircular"), ("rectangular", .accessoryRectangular, "accessoryRectangular"),
+        ("inline", .accessoryInline, "accessoryInline"), ("corner", .accessoryCorner, "accessoryCorner"),
+      ])
   }
 }

@@ -85,6 +85,16 @@ final class WatchDesignListTests: XCTestCase {
     XCTAssertEqual(chosen.id, "circle")
   }
 
+  func testAReplacedPickThatWasDeletedNeverBringsBackAnotherDesign() {
+    let designs = [design("circle", [.accessoryCircular])]
+    let deleted = WidgetDesignPicks(placed: "circle", circular: "deleted")
+    XCTAssertEqual(WatchDesignList.resolve(read: read(designs), picks: deleted, family: .accessoryCircular), .gone)
+    guard case .picked(let placed) = WatchDesignList.resolve(
+      read: read(designs), picks: WidgetDesignPicks(placed: "circle"), family: .accessoryCircular)
+    else { return XCTFail("a complication placed before the lists keeps drawing") }
+    XCTAssertEqual(placed.id, "circle")
+  }
+
   func testAMissingPickAsksToPickAgainAndNoDesignsAsksToCreate() {
     let designs = [design("circle", [.accessoryCircular])]
     let gone = WatchDesignList.resolve(read: read(designs), pickedId: "deleted", family: .accessoryCircular)

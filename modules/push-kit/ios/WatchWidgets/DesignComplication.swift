@@ -26,6 +26,13 @@ struct WatchDesignEntity: AppEntity {
     id = design.id
     name = design.name
   }
+
+  /// A design the list no longer holds. Left out, the system would empty the parameter, and a deleted pick could not be told from
+  /// one never made: the pick stays, and the widget asks for another.
+  init(missing id: String) {
+    self.id = id
+    name = WidgetText.pickDesign()
+  }
 }
 
 enum WatchDesigns {
@@ -38,7 +45,8 @@ enum WatchDesigns {
 struct WatchDesignQuery: EntityQuery {
   /// A configured design keeps its pick whether or not the list still holds it (the entry then asks to pick again).
   func entities(for identifiers: [String]) async throws -> [WatchDesignEntity] {
-    WatchDesigns.all().filter { identifiers.contains($0.id) }.map(WatchDesignEntity.init)
+    let designs = WatchDesigns.all()
+    return identifiers.map { id in designs.first { $0.id == id }.map(WatchDesignEntity.init) ?? WatchDesignEntity(missing: id) }
   }
 
   /// Every synced design: no editor shows this list, each slot has its own (`WatchDesignSlotQuery`).
@@ -101,16 +109,10 @@ struct WatchDesignIntent: WidgetConfigurationIntent {
 
   init() {}
 
-  func pickedId(for slot: WidgetSizeClass) -> String? {
-    let own: WatchDesignEntity?
-    switch slot {
-    case .accessoryCircular: own = circular
-    case .accessoryRectangular: own = rectangular
-    case .accessoryInline: own = inline
-    case .accessoryCorner: own = corner
-    default: own = nil
-    }
-    return WidgetDesignSlot.pickedId(slot: own?.id, placed: design?.id)
+  /// Every pick the configuration holds, by the family whose list it was made in.
+  var picks: WidgetDesignPicks {
+    WidgetDesignPicks(
+      placed: design?.id, circular: circular?.id, rectangular: rectangular?.id, inline: inline?.id, corner: corner?.id)
   }
 }
 
@@ -153,7 +155,7 @@ struct DesignComplicationProvider: AppIntentTimelineProvider {
   func timeline(for configuration: WatchDesignIntent, in context: Context) async -> Timeline<DesignComplicationEntry> {
     let now = Date()
     let sizeClass = DesignComplicationSize.sizeClass(context.family)
-    let pick = WatchDesignList.resolve(read: WatchDesigns.read(), pickedId: configuration.pickedId(for: sizeClass), family: sizeClass)
+    let pick = WatchDesignList.resolve(read: WatchDesigns.read(), picks: configuration.picks, family: sizeClass)
     var entry = DesignComplicationEntry(date: now, design: nil, data: WidgetData(), sizeClass: sizeClass, asksToCreate: pick.asksToCreate)
     if case .picked(let design) = pick {
       entry = DesignComplicationEntry(

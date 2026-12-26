@@ -52,6 +52,12 @@ public enum WatchDesignList {
     return pick
   }
 
+  /// The pick made in the family's own list, else the one the complication was placed with. A complication is never resized, so the
+  /// other families' picks are not looked at.
+  public static func resolve(read: WidgetDesignRead?, picks: WidgetDesignPicks, family: WidgetSizeClass) -> WidgetDesignPick {
+    resolve(read: read, pickedId: picks.own(family) ?? picks.placed, family: family)
+  }
+
   /// The tap of a design on a face, mirroring the phone's `WidgetDeepLink.url(for:)`: a complication carries one URL and
   /// cannot run anything, so open-device, open-camera-live (the watch has no camera route, only the device page) and
   /// primary-action (where the confirm of a guarded one lives) open the device in the watch app; open-app opens the home.

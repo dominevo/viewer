@@ -25,6 +25,13 @@ struct DesignEntity: AppEntity {
     id = design.id
     name = design.name
   }
+
+  /// A design the list no longer holds. Left out, the system would empty the parameter, and a deleted pick could not be told from
+  /// one never made: the pick stays, and the widget asks for another.
+  init(missing id: String) {
+    self.id = id
+    name = WidgetText.pickDesign()
+  }
 }
 
 enum DesignList {
@@ -45,7 +52,8 @@ enum DesignList {
 struct DesignQuery: EntityQuery {
   /// A configured design keeps its pick whether or not the list still holds it (the entry then asks to pick again).
   func entities(for identifiers: [String]) async throws -> [DesignEntity] {
-    DesignList.current(trace: "picker lookup").filter { identifiers.contains($0.id) }.map(DesignEntity.init)
+    let designs = DesignList.current(trace: "picker lookup")
+    return identifiers.map { id in designs.first { $0.id == id }.map(DesignEntity.init) ?? DesignEntity(missing: id) }
   }
 
   func suggestedEntities() async throws -> [DesignEntity] {
@@ -118,18 +126,11 @@ struct DesignWidgetIntent: WidgetConfigurationIntent {
 
   init() {}
 
-  func pickedId(for slot: WidgetSizeClass) -> String? {
-    let own: DesignEntity?
-    switch slot {
-    case .small: own = small
-    case .medium: own = medium
-    case .large: own = large
-    case .accessoryCircular: own = circular
-    case .accessoryRectangular: own = rectangular
-    case .accessoryInline: own = inline
-    default: own = nil
-    }
-    return WidgetDesignSlot.pickedId(slot: own?.id, placed: design?.id)
+  /// Every pick the configuration holds, by the family whose list it was made in.
+  var picks: WidgetDesignPicks {
+    WidgetDesignPicks(
+      placed: design?.id, small: small?.id, medium: medium?.id, large: large?.id, circular: circular?.id,
+      rectangular: rectangular?.id, inline: inline?.id)
   }
 }
 
@@ -273,21 +274,13 @@ struct DesignProvider: AppIntentTimelineProvider {
   func timeline(for configuration: DesignWidgetIntent, in context: Context) async -> Timeline<DesignEntry> {
     let sizeClass = DesignTimeline.sizeClass(context.family)
     let pick = WidgetDesignSlot.resolve(
-      read: WidgetDesignStore.appGroup()?.read(), pickedId: configuration.pickedId(for: sizeClass), family: sizeClass)
+      read: WidgetDesignStore.appGroup()?.read(), picks: configuration.picks, family: sizeClass)
     guard case .picked(let design) = pick else {
       DesignHub.log.warning("design widget placeholder", ["reason": pick.reason])
       DesignHub.log.flush()
       return DesignTimeline.empty(sizeClass, asksToCreate: pick.asksToCreate)
     }
     return await DesignTimeline.build(design, offsetKey: DesignCalendar.offsetKey(design.id), family: context.family)
-  }
-
-  func recommendations() -> [AppIntentRecommendation<DesignWidgetIntent>] {
-    DesignList.current(trace: "recommendations").map { design in
-      let intent = DesignWidgetIntent()
-      intent.design = DesignEntity(design)
-      return AppIntentRecommendation(intent: intent, description: Text(design.name))
-    }
   }
 }
 
