@@ -8,7 +8,8 @@ import Foundation
 ///
 /// They are derived on the phone from the tile the hub sent (`secondary[]` and `primary`), exactly as the watch derives its
 /// extras: the design document never names a device or an action. A command is only ever run after it is checked again
-/// against a tile read at tap time (`offers`), and the hub re-checks the caller's rights on `run`.
+/// against a tile read at tap time (`offers`), and the hub re-checks the caller's rights on `run`. A command that asks first
+/// (`WidgetAsk`) carries its question and opens the device's page instead of running.
 public enum WidgetTileControls {
   /// A command the tile offers, with the value it sends. `value` is nil for an action with no value.
   public struct Offer: Equatable {
@@ -42,8 +43,9 @@ public enum WidgetTileControls {
   }
 
   private static func command(_ tile: WatchTile, _ action: String, _ operand: WidgetOperand, guarded: Bool? = nil) -> WidgetCommand {
-    WidgetCommand(
-      ref: ref(tile), action: action, operand: operand, guarded: guarded ?? tile.guarded, choiceFrom: tile.choiceFrom)
+    WidgetAsk.marked(
+      WidgetCommand(
+        ref: ref(tile), action: action, operand: operand, guarded: guarded ?? tile.guarded, choiceFrom: tile.choiceFrom), on: tile)
   }
 
   private static func ref(_ tile: WatchTile) -> WidgetCommandRef {
@@ -105,11 +107,11 @@ public enum WidgetTileControls {
   /// True when the tile, as read now, still offers this command.
   public static func offers(tile: WatchTile, command: WidgetCommand) -> Bool { offer(tile: tile, command: command) != nil }
 
-  /// The command checked against the tile: nil when it is no longer offered (a different device, a guard that changed, a mode
+  /// The command checked against the tile: nil when it is no longer offered (a different device, a guard or a question that changed, a mode
   /// that left, a value out of range, a step with nothing to start from). A relative `step` is resolved here, against the
   /// value the tile reports now.
   public static func offer(tile: WatchTile, command: WidgetCommand) -> Offer? {
-    guard command.ref == ref(tile) else { return nil }
+    guard command.ref == ref(tile), command.confirm == WidgetAsk.word(command.action, command.operand, on: tile) else { return nil }
     if let primary = tile.primary, tile.runnable, command.operand == .none {
       let guarded = tile.guarded || primary.needsConfirm
       if tile.isPrimaryPair(command.action) { return command.guarded == guarded ? Offer(value: nil) : nil }

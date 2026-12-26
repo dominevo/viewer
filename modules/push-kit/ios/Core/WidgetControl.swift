@@ -190,45 +190,36 @@ public enum DrawControl: Equatable, Sendable {
 }
 
 extension WidgetControlButton {
-  /// The same button with its command stamped for the hub it was read from.
-  public func stamped(slot: String?) -> WidgetControlButton {
-    WidgetControlButton(id: id, icon: icon, label: label, command: command?.stamped(slot: slot), selected: selected, selectedBind: selectedBind,
+  /// The same button with its command changed.
+  public func mapCommand(_ change: (WidgetCommand) -> WidgetCommand) -> WidgetControlButton {
+    WidgetControlButton(id: id, icon: icon, label: label, command: command.map(change), selected: selected, selectedBind: selectedBind,
       enabledBind: enabledBind)
   }
-}
 
-extension WidgetControlButton {
+  /// The same button with its command stamped for the hub it was read from.
+  public func stamped(slot: String?) -> WidgetControlButton { mapCommand { $0.stamped(slot: slot) } }
+
   /// The same button with its command drawn from a tile that stands in for `choiceFrom` (planning#1420).
-  public func choosing(_ choiceFrom: Int?) -> WidgetControlButton {
-    WidgetControlButton(id: id, icon: icon, label: label, command: command?.choosing(choiceFrom), selected: selected, selectedBind: selectedBind,
-      enabledBind: enabledBind)
-  }
+  public func choosing(_ choiceFrom: Int?) -> WidgetControlButton { mapCommand { $0.choosing(choiceFrom) } }
 }
 
 extension WidgetControl {
-  /// The same control with every command drawn from a tile that stands in for `choiceFrom` (planning#1420).
-  public func choosing(_ choiceFrom: Int?) -> WidgetControl {
+  /// The same control with every command changed.
+  public func mapCommands(_ change: (WidgetCommand) -> WidgetCommand) -> WidgetControl {
     switch self {
-    case .buttons(let buttons): return .buttons(buttons.map { $0.choosing(choiceFrom) })
+    case .buttons(let buttons): return .buttons(buttons.map { $0.mapCommand(change) })
     case .stepper(let minus, let value, let plus, let valueBind):
-      return .stepper(minus: minus.choosing(choiceFrom), value: value, plus: plus.choosing(choiceFrom), valueBind: valueBind)
+      return .stepper(minus: minus.mapCommand(change), value: value, plus: plus.mapCommand(change), valueBind: valueBind)
     case .chips(let chips, let selected, let selectedBind):
-      return .chips(chips.map { $0.choosing(choiceFrom) }, selected: selected, selectedBind: selectedBind)
+      return .chips(chips.map { $0.mapCommand(change) }, selected: selected, selectedBind: selectedBind)
     case .slider(let valueBind, let min, let max, let step, let buttonStep, let unit, let command):
-      return .slider(valueBind: valueBind, min: min, max: max, step: step, buttonStep: buttonStep, unit: unit, command: command.choosing(choiceFrom))
+      return .slider(valueBind: valueBind, min: min, max: max, step: step, buttonStep: buttonStep, unit: unit, command: change(command))
     }
   }
 
+  /// The same control with every command drawn from a tile that stands in for `choiceFrom` (planning#1420).
+  public func choosing(_ choiceFrom: Int?) -> WidgetControl { mapCommands { $0.choosing(choiceFrom) } }
+
   /// The same control with every command stamped for the hub it was read from (a command runs only under that slot).
-  public func stamped(slot: String?) -> WidgetControl {
-    switch self {
-    case .buttons(let buttons): return .buttons(buttons.map { $0.stamped(slot: slot) })
-    case .stepper(let minus, let value, let plus, let valueBind):
-      return .stepper(minus: minus.stamped(slot: slot), value: value, plus: plus.stamped(slot: slot), valueBind: valueBind)
-    case .chips(let chips, let selected, let selectedBind):
-      return .chips(chips.map { $0.stamped(slot: slot) }, selected: selected, selectedBind: selectedBind)
-    case .slider(let valueBind, let min, let max, let step, let buttonStep, let unit, let command):
-      return .slider(valueBind: valueBind, min: min, max: max, step: step, buttonStep: buttonStep, unit: unit, command: command.stamped(slot: slot))
-    }
-  }
+  public func stamped(slot: String?) -> WidgetControl { mapCommands { $0.stamped(slot: slot) } }
 }

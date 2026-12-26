@@ -65,8 +65,9 @@ enum LevelData {
   /// confirmation, the input and the client-side run are the action's own, so a direction that asks first still asks.
   static func command(_ primary: WatchTileAction, _ tile: WatchTile, slot: String?) -> (action: WidgetAction, command: WidgetCommand)? {
     guard !tile.primaryGated, case .device(let id) = tile.ref else { return nil }
-    if primary.confirm != nil || primary.needsInput || primary.local {
-      let confirm = primary.confirm.flatMap(confirmWord)
+    let ask = WidgetAsk.word(primary.id, .none, on: tile)
+    if primary.confirm != nil || ask != nil || primary.needsInput || primary.local {
+      let confirm = primary.confirm.map(confirmWord) ?? ask
       return (.deviceOpen, WidgetCommand(ref: .device(id), action: openAction, slot: slot, confirm: confirm, choiceFrom: tile.choiceFrom))
     }
     return (.deviceRun, WidgetCommand(ref: .device(id), action: primary.id, guarded: tile.guarded, slot: slot, choiceFrom: tile.choiceFrom))
@@ -130,8 +131,12 @@ enum LevelData {
     data.values = device.values.mapValues { $0.choosing(from) }
     data.records["tile"] = tileRecord(device)
     // The design names no container: every command it carries takes the choice of the tile it is drawn with (planning#1420).
-    data.records["commands"] = device.commands.mapValues { .command($0.stamped(slot: device.slot).choosing(from)) }
-    data.records["controls"] = device.controls.mapValues { .controls([$0.stamped(slot: device.slot).choosing(from)]) }
+    // Nor does it know the tile's state or, from an older hub, that a command asks: the tile says it (`WidgetAsk`).
+    func own(_ command: WidgetCommand) -> WidgetCommand {
+      WidgetAsk.marked(command.stamped(slot: device.slot).choosing(from), on: device.tile)
+    }
+    data.records["commands"] = device.commands.mapValues { .command(own($0)) }
+    data.records["controls"] = device.controls.mapValues { .controls([$0.mapCommands(own)]) }
     return data
   }
 }
