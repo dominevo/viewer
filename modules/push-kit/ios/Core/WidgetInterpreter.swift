@@ -411,6 +411,8 @@ public indirect enum WidgetDraw: Equatable, Sendable {
   case ringRow(ring: WidgetDraw, name: WidgetDraw?, value: WidgetDraw, range: String)
   /// A plain value as the whole of a round face, with what stands under it.
   case faceValue(center: WidgetDraw, foot: DrawFaceFoot)
+  /// The same content said at several lengths, longest first: the first that fits the width is drawn, the last when none does.
+  case fitting([WidgetDraw])
   /// A series of at least two points; fewer is the dash notice, never a flat line at zero.
   case sparkline(DrawSparkline, ink: DrawInk, size: WidgetSize)
   /// A camera picture; nil draws the camera's placeholder, never a stale one.

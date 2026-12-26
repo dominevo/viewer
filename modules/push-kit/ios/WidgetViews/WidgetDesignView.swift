@@ -364,6 +364,9 @@ struct WidgetDrawView: View {
     case .ringRow(let ring, let name, let value, let range): return ringRow(ring: ring, name: name, value: value, range: range)
     case .faceRows(let low, let center, let high): return faceRows(low: low, center: center, high: high)
     case .faceValue(let center, let foot): return faceValue(center: center, foot: foot)
+    case .fitting(let choices):
+      let inner = choices.map(node)
+      return AnyView(ViewThatFits(in: .horizontal) { ForEach(inner.indices, id: \.self) { inner[$0] } })
     case .sparkline(let spark, let ink, let size):
       return AnyView(sparkline(spark, ink: ink, size: size).widgetAccentable(ink.isAccent))
     case .image(let data): return picture(data)

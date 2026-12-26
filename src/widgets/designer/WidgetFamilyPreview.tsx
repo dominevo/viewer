@@ -9,7 +9,7 @@ import { RADIUS, SPACING, THEME, TYPOGRAPHY } from '../../theme/tokens.js'
 import { isRoundFamily, type WidgetFamily, type WidgetPlace } from './create-flow.js'
 import { CORNER_RADIUS, CORNER_SIDE, CornerPreview } from './preview-corner.js'
 import { previewShows, previewText, type PreviewContent } from './preview-content.js'
-import { FaceRows, FaceValue, RingFace, RingRow, TrendMark, isFaceRows, isFaceValue, isRingRow, isTrendMark, ringLook } from './preview-faces.js'
+import { FaceRows, FaceValue, RingFace, RingRow, TrendMark, isFaceRows, isFaceValue, isRingRow, isTrendMark, ringLook, wideTree } from './preview-faces.js'
 import { BAR_HEIGHT, HOME_MARGIN, ICON_SIZE, TEXT_SIZE } from './preview-metrics.js'
 import { childrenOf, inkOf, isNode, paintOf, sizeOf, spaceOf, str, type NodeProps, type PreviewLook } from './preview-paint.js'
 import { PreviewRing, PreviewSpark, PreviewStrip } from './preview-shapes.js'
@@ -208,7 +208,7 @@ export function WidgetFamilyPreview({ place, family, content, look = 'colour', t
       accessibilityLabel={t(`v2.widgets.family.${family}`)}
       style={[styles.base, size, (round || family === 'accessoryInline') && styles.middle, surface]}
     >
-      {tree === undefined ? null : corner ? <CornerPreview content={content} paint={paint} /> : <PreviewNode node={tree} content={content} paint={paint} round={round} wide={family === 'accessoryRectangular'} room={room} />}
+      {tree === undefined ? null : corner ? <CornerPreview content={content} paint={paint} /> : <PreviewNode node={family === 'accessoryRectangular' ? wideTree(tree, content, room.width) : tree} content={content} paint={paint} round={round} wide={family === 'accessoryRectangular'} room={room} />}
     </View>
   )
 }

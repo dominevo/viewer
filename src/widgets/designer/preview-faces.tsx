@@ -9,8 +9,8 @@ import { CatalogIcon } from '../../components/CatalogIcon.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { TYPOGRAPHY, type ColorTokens } from '../../theme/tokens.js'
 import { NO_READING, previewText, type PreviewContent } from './preview-content.js'
-import { GAUGE_FACE, ICON_SIZE, LEGIBLE_POINTS, RING_BESIDE, SPACE_SIZE, TEXT_SIZE, faceEnds, fittedPoints, ringGapShare, rowLabelShare, trendLabelShare } from './preview-metrics.js'
-import { arcColors, bandsOf, childrenOf, str, type NodeProps, type Paint } from './preview-paint.js'
+import { GAUGE_FACE, ICON_SIZE, LEGIBLE_POINTS, RING_BESIDE, SPACE_SIZE, TEXT_SIZE, ems, faceEnds, fittedPoints, ringGapShare, rowLabelShare, trendLabelShare } from './preview-metrics.js'
+import { arcColors, bandsOf, childrenOf, sizeOf, str, type NodeProps, type Paint } from './preview-paint.js'
 import { FULL_SWEEP, PreviewRing, PreviewSpark } from './preview-shapes.js'
 import { firstOfKind, hasBindEnding, unitsOfTrees, type TreeNode } from './widget-variant-trees.js'
 
@@ -133,6 +133,30 @@ export function RingFace({ node, content, paint, room }: NodeProps): React.JSX.E
       )}
     </PreviewRing>
   )
+}
+
+/** The width of a line of words in sizes of its text, and what `ems` measures above the proportional figures of a value. */
+const LETTER = 0.56
+const PROPORTIONAL = 0.88
+
+const VALUE_GAP: TreeNode = { kind: 'spacer' }
+
+/** Three rows with the name at the right of the value where both fit (`WidgetInterpreter.namedRows`); any other tree as it is. */
+function namedRows(node: TreeNode, content: PreviewContent, width: number): TreeNode {
+  const rows = childrenOf(node)
+  const at = rows.findIndex((row) => row.kind === 'value' || str(row.bind).endsWith('.number'))
+  const value = rows[at]
+  if (node.kind !== 'column' || value === undefined || !(hasBindEnding(node, '.min') || hasBindEnding(node, '.minText')) || hasBindEnding(node, 'design.name')) return node
+  const number = previewText(content, value.kind === 'value' ? `${str(value.bind)}.text` : str(value.bind))
+  const needed = ems(number) * PROPORTIONAL * TEXT_SIZE[sizeOf(value)] + SPACE_SIZE.m * 2 + content.title.length * LETTER * TEXT_SIZE.s
+  if (needed > width) return node
+  const named: TreeNode = { kind: 'row', align: 'center', space: 'm', children: [value, VALUE_GAP, { kind: 'text', bind: 'design.name', size: 's', ink: 'muted' }] }
+  return { ...node, children: rows.map((row, index) => (index === at ? named : row)) }
+}
+
+/** The tree a rectangular face draws, where it depends on the room there is. */
+export function wideTree(node: TreeNode, content: PreviewContent, width: number): TreeNode {
+  return namedRows(node, content, width)
 }
 
 type RingLook = Pick<React.ComponentProps<typeof PreviewRing>, 'scale' | 'sweep' | 'marker' | 'bands'>

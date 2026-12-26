@@ -77,7 +77,23 @@ extension WidgetInterpreter {
     if axis == .row, parts.count == 2, let row = ringRow(parts[0], beside: parts[1]) { return row }
     if let changed = trendRow(drawn, from: tree) { return changed }
     if let marked = markedChart(drawn) { return marked }
+    if let named = namedRows(drawn, from: tree) { return named }
     return drawn
+  }
+
+  /// The minimum, the value and the maximum fill the height and have no row for the name: it stands at the right of the value,
+  /// and is left out where both do not fit.
+  private func namedRows(_ drawn: WidgetDraw, from tree: WidgetNode) -> WidgetDraw? {
+    guard case .stack(.column, let space, let align, let box, let rows) = drawn, !design.name.isEmpty,
+      tree.parts.contains(where: { $0.textBind?.hasSuffix(".min") == true || $0.textBind?.hasSuffix(".minText") == true }),
+      !tree.parts.contains(where: { $0.textBind == "design.name" }), rows.count <= 3,
+      let at = rows.firstIndex(where: { if case .text = $0 { return true } else { return false } })
+    else { return nil }
+    let value = rows[at]
+    let named = WidgetDraw.stack(
+      axis: .row, space: .m, align: .center, box: DrawBox(),
+      children: [value, .spacer, .text(design.name, size: .s, weight: .regular, ink: .muted, lines: 1, shrink: false)])
+    return .stack(axis: .column, space: space, align: align, box: box, children: rows.enumerated().map { $0.offset == at ? .fitting([named, value]) : $0.element })
   }
 
   /// A chart with its extremes marked holds two numbers: it takes the height the face has under the name.

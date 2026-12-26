@@ -177,8 +177,9 @@ describe('WidgetFamilyPreview draws the design', () => {
 
   it('three rows: minimum, value, maximum, with the units the design asks for', () => {
     const stack: WidgetDraft = { ...stationGauge(), variant: 'stack' }
-    expect(text(stack, 'accessoryRectangular')).toBe('512.5°C20')
-    expect(text({ ...stack, showUnit: false, showRangeUnit: true }, 'accessoryRectangular')).toBe('5°C12.520°C')
+    expect(text(stack, 'accessoryRectangular')).toBe('512.5°CTemperature20')
+    expect(text({ ...stack, showUnit: false, showRangeUnit: true }, 'accessoryRectangular')).toBe('5°C12.5Temperature20°C')
+    expect(text({ ...stack, name: 'Temperature on the north balcony' }, 'accessoryRectangular'), 'a name with no room is left out').toBe('512.5°C20')
   })
 
   it('three rows on a round face grow with it, and both ends of a face share one size', () => {
