@@ -183,7 +183,8 @@ public enum WidgetFormatter {
 
   /// A change of the value over a window, signed (`+0.8 °C`, `-1.5 °C`, `0 °C`): a difference converts by the unit's scale
   /// alone, never its offset (a 1 °C step is 1.8 °F, not 33.8). A quantity without a table is shown as the hub sent it.
-  public static func change(_ delta: Double, like value: WidgetValue, format: WidgetFormat, locale: Locale = .current) -> String {
+  /// `bare` leaves the unit out, for a change beside a value that has it.
+  public static func change(_ delta: Double, like value: WidgetValue, format: WidgetFormat, bare: Bool = false, locale: Locale = .current) -> String {
     let unit = unit(value, format: format)
     let shown = unit.flatMap { unit in
       WidgetUnits.convert(delta, quantity: value.quantity, to: unit).flatMap { moved in
@@ -192,7 +193,7 @@ public enum WidgetFormatter {
     } ?? delta
     let digits = number(shown, precision: format.precision ?? value.display?.precision, locale: locale)
     let signed = shown > 0 && digits != dash && !digits.hasPrefix("-") ? "+\(digits)" : digits
-    return joined(signed, unit: unit)
+    return bare ? signed : joined(signed, unit: unit)
   }
 }
 

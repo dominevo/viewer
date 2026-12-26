@@ -31,10 +31,20 @@ extension WidgetInterpreter {
     if case .stack(_, _, _, _, let nodes) = tree, Self.isPlainValue(nodes),
       case .stack(.column, _, _, _, let rows) = drawn, let number = rows.first, case .text = number
     {
-      guard rows.count > 1, case .text(let unit, _, _, _, _, _) = rows[1] else { return .faceValue(center: number, unit: "") }
-      return .faceValue(center: number, unit: unit)
+      return .faceValue(center: number, foot: foot(of: nodes[0].textBind ?? "", unit: rows.dropFirst().first))
     }
     return drawn
+  }
+
+  /// What stands under a plain value: the trend of a design that shows one elsewhere, else the unit the design writes.
+  private func foot(of bind: String, unit: WidgetDraw?) -> DrawFaceFoot {
+    let key = String(bind.prefix { $0 != "." })
+    if let source = design.source(key), let value = data.values[key], let trend = value.trend, design.binds("\(key).trendIcon") {
+      let change = WidgetFormatter.change(abs(trend.delta), like: value, format: source.format, bare: true, locale: locale)
+      return .trend(icon: Self.trendIcon(trend), change: change.trimmingCharacters(in: ["+"]), ink: .role(accentRole))
+    }
+    if case .text(let unit, _, _, _, _, _)? = unit, !unit.isEmpty { return .unit(unit) }
+    return .nothing
   }
 
   /// `<key>.number`, alone or followed by `<key>.unit`.
@@ -48,7 +58,30 @@ extension WidgetInterpreter {
   private func wide(_ drawn: WidgetDraw, from tree: WidgetNode) -> WidgetDraw {
     guard case .stack(let axis, _, _, _, let parts) = drawn else { return drawn }
     if axis == .row, parts.count == 2, let row = ringRow(parts[0], beside: parts[1]) { return row }
+    if let changed = trendRow(drawn, from: tree) { return changed }
     return drawn
+  }
+
+  /// A value beside its trend's arrow takes the change after it, both in the design's colour.
+  private func trendRow(_ drawn: WidgetDraw, from tree: WidgetNode) -> WidgetDraw? {
+    guard case .stack(let axis, let space, let align, let box, let rows) = drawn, let bind = tree.parts.compactMap(\.iconBind).first(where: { $0.hasSuffix(".trendIcon") }),
+      !tree.parts.contains(where: { $0.textBind?.hasSuffix(".trend") == true })
+    else { return nil }
+    let key = String(bind.prefix { $0 != "." })
+    guard let source = design.source(key), let value = data.values[key], let trend = value.trend else { return nil }
+    let change = WidgetFormatter.change(trend.delta, like: value, format: source.format, bare: true, locale: locale)
+    let accent = DrawInk.role(accentRole)
+    return .stack(
+      axis: axis, space: space, align: align, box: box,
+      children: rows.map { row in
+        guard case .stack(.row, let gap, let place, let inner, let parts) = row, parts.count == 2, case .text = parts[0] else { return row }
+        return .stack(
+          axis: .row, space: gap, align: place, box: inner,
+          children: [
+            parts[0], .icon(key: Self.trendIcon(trend), size: .s, ink: accent),
+            .text(change, size: .s, weight: .semibold, ink: accent, lines: 1, shrink: false),
+          ])
+      })
   }
 
   /// An open arc with at least one end, beside its name and value.
@@ -80,9 +113,20 @@ extension WidgetNode {
     }
   }
 
+  /// What an icon node reads; nil for any other node.
+  var iconBind: String? {
+    if case .icon(_, let bind, _, _) = self { return bind }
+    return nil
+  }
+
   /// What a text node reads; nil for any other node.
   var textBind: String? {
     if case .text(_, let bind, _) = self { return bind }
     return nil
   }
+}
+
+extension WidgetDesign {
+  /// Whether any of its trees draws an icon that reads `bind`.
+  func binds(_ bind: String) -> Bool { sizes.values.contains { $0.parts.contains { $0.iconBind == bind } } }
 }

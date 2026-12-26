@@ -39,7 +39,10 @@ final class WidgetGaugeEndsTests: XCTestCase {
     let children = binds.map { #"{"kind":"text","bind":"\#($0)","size":"s"}"# }.joined(separator: ",")
     let design = try design(unit: unit, tree: #"{"kind":"column","children":[\#(children)]}"#)
     let draw = WidgetInterpreter(design: design, data: WidgetData(values: values), locale: Locale(identifier: "en_US"), languages: ["en"]).draw(.accessoryCircular)
-    if case .faceValue(.text(let number, _, _, _, _, _), let unit) = draw { return unit.isEmpty ? [number] : [number, unit] }
+    if case .faceValue(.text(let number, _, _, _, _, _), let foot) = draw {
+      if case .unit(let unit) = foot { return [number, unit] }
+      return [number]
+    }
     guard case .stack(_, _, _, _, let drawn) = draw else { return [] }
     return drawn.compactMap { if case .text(let text, _, _, _, _, _) = $0 { return text } else { return nil } }
   }
@@ -130,8 +133,8 @@ final class WidgetGaugeEndsTests: XCTestCase {
     }
     let number = #"{"kind":"text","bind":"main.number","size":"l"}"#
     let unit = #"{"kind":"text","bind":"main.unit","size":"xs","ink":"muted"}"#
-    guard case .faceValue(.text("12.5", _, _, _, _, _), "°C") = try draw("\(number),\(unit)") else { return XCTFail("value and unit") }
-    guard case .faceValue(.text("12.5", _, _, _, _, _), "") = try draw(number) else { return XCTFail("value alone") }
+    guard case .faceValue(.text("12.5", _, _, _, _, _), .unit("°C")) = try draw("\(number),\(unit)") else { return XCTFail("value and unit") }
+    guard case .faceValue(.text("12.5", _, _, _, _, _), .nothing) = try draw(number) else { return XCTFail("value alone") }
     guard case .stack = try draw("\(unit),\(number)") else { return XCTFail("another order is a column") }
     guard case .stack = try draw("\(number),\(unit)", family: "accessoryRectangular", size: .accessoryRectangular) else { return XCTFail("a wide face") }
   }

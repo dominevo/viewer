@@ -58,8 +58,10 @@ const row = (children: readonly TreeNode[], extra: Props = {}): TreeNode => ({ k
 const SPACER: TreeNode = { kind: 'spacer' }
 const card: Props = { pad: 'm', space: 'xs' }
 
-const trendIcon: TreeNode = { kind: 'icon', bind: 'main.trendIcon', size: 's', inkBind: 'main.trendInk', showIf: 'main.hasTrend' }
-const trendText: TreeNode = { kind: 'text', bind: 'main.trend', size: 'xs', inkBind: 'main.trendInk', showIf: 'main.hasTrend' }
+const trendIcon: TreeNode = { kind: 'icon', bind: 'main.trendIcon', size: 's' }
+const trendText: TreeNode = { kind: 'text', bind: 'main.trend', size: 'xs', inkBind: 'main.trendInk' }
+/** What is drawn only when the hub answered a trend: only a container can be dropped. */
+const trending = (children: readonly TreeNode[]): TreeNode => row(children, { space: 'xs', align: 'center', showIf: 'main.hasTrend' })
 
 type End = 'min' | 'max'
 
@@ -117,11 +119,11 @@ function valueNumber({ units, icon: picked }: TreeOptions): Trees {
 
 function valueTrend(options: TreeOptions): Trees {
   const { units } = options
-  const change = row([trendIcon, trendText], { space: 'xs', align: 'center' })
+  const change = trending([trendIcon, trendText])
   return {
     ...valueNumber(options),
     ...valueCards(options.icon, [value('main', 'xl', units), change], [value('main', 'xxl', units), change]),
-    accessoryRectangular: column([name(), row([value('main', 'm', units), trendIcon], { space: 'xs', align: 'center' })]),
+    accessoryRectangular: column([name(), row([value('main', 'm', units), trending([trendIcon])], { space: 'xs', align: 'center' })]),
   }
 }
 

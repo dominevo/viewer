@@ -9,7 +9,7 @@ import { RADIUS, SPACING, THEME, TYPOGRAPHY } from '../../theme/tokens.js'
 import { isRoundFamily, type WidgetFamily, type WidgetPlace } from './create-flow.js'
 import { CORNER_RADIUS, CORNER_SIDE, CornerPreview } from './preview-corner.js'
 import { previewShows, previewText, type PreviewContent } from './preview-content.js'
-import { FaceRows, FaceValue, RingFace, RingRow, isFaceRows, isFaceValue, isRingRow, ringLook } from './preview-faces.js'
+import { FaceRows, FaceValue, RingFace, RingRow, TrendMark, isFaceRows, isFaceValue, isRingRow, isTrendMark, ringLook } from './preview-faces.js'
 import { BAR_HEIGHT, HOME_MARGIN, ICON_SIZE, TEXT_SIZE } from './preview-metrics.js'
 import { childrenOf, inkOf, isNode, paintOf, sizeOf, spaceOf, str, type NodeProps, type PreviewLook } from './preview-paint.js'
 import { PreviewRing, PreviewSpark, PreviewStrip } from './preview-shapes.js'
@@ -143,11 +143,12 @@ function PreviewNode(props: NodeProps): React.JSX.Element | null {
   if (round && isFaceRows(node)) return <FaceRows {...props} />
   if (round && isFaceValue(node)) return <FaceValue {...props} />
   if (props.wide === true && isRingRow(node, content)) return <RingRow {...props} />
+  if (isTrendMark(node)) return <TrendMark {...props} />
   const nested = children.map((child, index) => <PreviewNode key={index} {...inner} node={child} />)
   switch (node.kind) {
     case 'column': {
       // A chart, a bar or a spacer inside takes the whole width; a column beside something hugs what it holds.
-      return <View style={[styles.column, node.align === 'center' && styles.centred, (round || centred) && styles.middled, children.some(isSpacer) && styles.tall, box]}>{nested}</View>
+      return <View style={[styles.column, node.align === 'center' && styles.centred, (round || centred || props.wide === true) && styles.middled, children.some(isSpacer) && styles.tall, box]}>{nested}</View>
     }
     case 'row':
       return <View style={[styles.row, node.align === 'center' && styles.rowCentred, children.some((child) => childrenOf(child).some(isSpacer)) && styles.filling, box]}>{nested}</View>

@@ -201,6 +201,14 @@ public struct DrawArcStretch: Equatable, Sendable {
   public let to: Double
 }
 
+/// What stands under a value that is the whole of a round face.
+public enum DrawFaceFoot: Equatable, Sendable {
+  case nothing
+  case unit(String)
+  /// Where the value is going and by how much, without a sign: the arrow says it.
+  case trend(icon: String, change: String, ink: DrawInk)
+}
+
 /// The ends of a gauge without their decimals; an end with no answer is empty.
 public struct DrawWholeEnds: Equatable, Sendable {
   public let low: String
@@ -238,6 +246,8 @@ public enum GaugeFace {
   /// A plain value with its unit: the number a little above the middle, the unit under it.
   public static let valueRise = 0.07
   public static let unitDrop = 0.25
+  /// The arrow of a trend, in sizes of the change beside it.
+  public static let arrow = 1.2
   /// The most an arc beside its value takes of a rectangular face, in points.
   public static let ringBeside = 52.0
   /// The space on each side of a marker set apart on a coloured arc, in widths of its line.
@@ -299,6 +309,11 @@ public enum GaugeFace {
   /// An end with no answer keeps the room of the other.
   private static func pairEms(_ low: String, _ high: String) -> Double {
     low.isEmpty || high.isEmpty ? 2 * max(ems(low), ems(high)) : ems(low) + ems(high)
+  }
+
+  /// The size of a trend's arrow and change under a value, as a share of the face.
+  public static func trendLabel(_ change: String) -> Double {
+    min(rowLabel, rowWidth / (arrow + ems(change)))
   }
 
   /// The ONE size of the two outer rows: the largest that fits the longer of them.
@@ -373,8 +388,8 @@ public indirect enum WidgetDraw: Equatable, Sendable {
   /// An arc beside its name and value, as the whole of a rectangular face: the arc writes its own ends, `range` stands beside
   /// it only when they would be too small to read (`GaugeFace.legible`).
   case ringRow(ring: WidgetDraw, name: WidgetDraw?, value: WidgetDraw, range: String)
-  /// A plain value as the whole of a round face, its unit under it (empty: none).
-  case faceValue(center: WidgetDraw, unit: String)
+  /// A plain value as the whole of a round face, with what stands under it.
+  case faceValue(center: WidgetDraw, foot: DrawFaceFoot)
   /// A series of at least two points; fewer is the dash notice, never a flat line at zero.
   case sparkline(DrawSparkline, ink: DrawInk, size: WidgetSize)
   /// A camera picture; nil draws the camera's placeholder, never a stale one.
@@ -580,7 +595,7 @@ public struct WidgetInterpreter {
     // The trend exists only when the hub answered one: `hasTrend` guards the row that draws it.
     case "hasTrend": return .flag(value.trend != nil)
     case "trend": return value.trend.map { .text(trendText($0, source, value)) }
-    case "trendIcon": return value.trend.map { .text($0.delta > 0 ? "trending-up" : $0.delta < 0 ? "trending-down" : "move-right") }
+    case "trendIcon": return value.trend.map { .text(Self.trendIcon($0)) }
     case "trendInk": return value.trend.map { .ink($0.delta > 0 ? .success : $0.delta < 0 ? .danger : .muted) }
     default: return nil
     }
@@ -624,6 +639,10 @@ public struct WidgetInterpreter {
   private func trendText(_ trend: WidgetValueTrend, _ source: WidgetSource, _ value: WidgetValue) -> String {
     let change = WidgetFormatter.change(trend.delta, like: value, format: source.format, locale: locale)
     return NativeText.text("widget.trend.\(trend.window.textKey)", ["delta": change], preferredLanguages: languages)
+  }
+
+  static func trendIcon(_ trend: WidgetValueTrend) -> String {
+    trend.delta > 0 ? "trending-up" : trend.delta < 0 ? "trending-down" : "move-right"
   }
 
   private func iconKey(_ asked: String?) -> String {
@@ -710,6 +729,9 @@ public struct WidgetInterpreter {
     switch node {
     case .tagged(_, let inner): return shown(inner, item: item)
     case .stack(_, _, _, let boxed, _), .grid(_, _, let boxed, _), .list(_, _, _, _, _, _, let boxed, _, _, _): box = boxed
+    // A trend the hub did not answer is not drawn: without it the arrow would be the neutral icon and the change a dash.
+    case .icon(_, let bind?, _, _), .text(_, let bind?, _):
+      return !(bind.hasSuffix(".trendIcon") || bind.hasSuffix(".trend")) || field(bind, item: item) != nil
     default: return true
     }
     guard let gate = box.showIf else { return true }

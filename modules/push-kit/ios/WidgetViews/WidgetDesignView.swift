@@ -352,7 +352,7 @@ struct WidgetDrawView: View {
       return gauge(fraction: fraction, look: look, size: size, ink: ink, center: center)
     case .ringRow(let ring, let name, let value, let range): return ringRow(ring: ring, name: name, value: value, range: range)
     case .faceRows(let low, let center, let high): return faceRows(low: low, center: center, high: high)
-    case .faceValue(let center, let unit): return faceValue(center: center, unit: unit)
+    case .faceValue(let center, let foot): return faceValue(center: center, foot: foot)
     case .sparkline(let spark, let ink, let size):
       return AnyView(sparkline(spark, ink: ink, size: size).widgetAccentable(ink.isAccent))
     case .image(let data): return picture(data)
@@ -645,19 +645,35 @@ struct WidgetDrawView: View {
       })
   }
 
-  /// A plain value on a round face: the number as large as the face allows, the unit under it.
-  private func faceValue(center: WidgetDraw, unit: String) -> AnyView {
+  /// A plain value on a round face: the number as large as the face allows, its unit or its trend under it.
+  private func faceValue(center: WidgetDraw, foot: DrawFaceFoot) -> AnyView {
     AnyView(
       GeometryReader { proxy in
         let side = min(proxy.size.width, proxy.size.height)
         ZStack {
           faceCenter(center, points: side * CGFloat(GaugeFace.rowNumber), width: side * 0.9)
-            .offset(y: unit.isEmpty ? 0 : -side * CGFloat(GaugeFace.valueRise))
-          faceLabel(unit, points: side * CGFloat(GaugeFace.rowLabels(unit, ""))).offset(y: side * CGFloat(GaugeFace.unitDrop))
+            .offset(y: foot == .nothing ? 0 : -side * CGFloat(GaugeFace.valueRise))
+          faceFoot(foot, side: side).offset(y: side * CGFloat(GaugeFace.unitDrop))
         }
         .frame(width: side, height: side)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
       })
+  }
+
+  @ViewBuilder private func faceFoot(_ foot: DrawFaceFoot, side: CGFloat) -> some View {
+    switch foot {
+    case .nothing: EmptyView()
+    case .unit(let unit): faceLabel(unit, points: side * CGFloat(GaugeFace.rowLabels(unit, "")))
+    case .trend(let icon, let change, let ink):
+      // A change too long to be read leaves its place to the arrow.
+      let asked = side * CGFloat(GaugeFace.trendLabel(change))
+      let fits = asked >= CGFloat(GaugeFace.legible)
+      let points = fits ? asked : side * CGFloat(GaugeFace.rowLabel)
+      HStack(spacing: points * 0.15) {
+        CatalogIconView(key: icon, side: points * CGFloat(GaugeFace.arrow)).foregroundStyle(color(ink)).widgetAccentable()
+        if fits { faceLabel(change, points: points, paint: color(ink)) }
+      }
+    }
   }
 
   @ViewBuilder private func faceCenter(_ center: WidgetDraw?, points: CGFloat, width: CGFloat) -> some View {

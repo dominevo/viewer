@@ -5,13 +5,14 @@
 import React from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 
+import { CatalogIcon } from '../../components/CatalogIcon.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { TYPOGRAPHY, type ColorTokens } from '../../theme/tokens.js'
 import { NO_READING, previewText, type PreviewContent } from './preview-content.js'
-import { GAUGE_FACE, RING_BESIDE, SPACE_SIZE, TEXT_SIZE, faceEnds, fittedPoints, ringGapShare, rowLabelShare } from './preview-metrics.js'
+import { GAUGE_FACE, ICON_SIZE, LEGIBLE_POINTS, RING_BESIDE, SPACE_SIZE, TEXT_SIZE, faceEnds, fittedPoints, ringGapShare, rowLabelShare, trendLabelShare } from './preview-metrics.js'
 import { arcColors, bandsOf, childrenOf, str, type NodeProps, type Paint } from './preview-paint.js'
 import { FULL_SWEEP, PreviewRing } from './preview-shapes.js'
-import type { TreeNode } from './widget-variant-trees.js'
+import { hasBindEnding, type TreeNode } from './widget-variant-trees.js'
 
 /** An end written on a round face. One with no answer keeps the place of the other (`place`), so that one does not move. */
 export function FaceLabel({ text, place = '', color, fontSize }: { readonly text: string; readonly place?: string; readonly color: string; readonly fontSize: number }): React.JSX.Element {
@@ -53,17 +54,51 @@ export function isFaceValue(node: TreeNode): boolean {
   return node.kind === 'column' && binds[0]?.endsWith('.number') === true && (binds.length === 1 || (binds.length === 2 && binds[1]?.endsWith('.unit') === true))
 }
 
-/** A plain value as the whole of a round face, its unit under it. */
+/** The preview has no history: an arrow both ways and the window it looks back over stand for the change. */
+const TREND_ICON = 'arrow-up-down'
+
+/** The trend under a round face's value (`DrawFaceFoot.trend`): a change too long to be read leaves its place to the arrow. */
+function FaceTrend({ change, side, color }: { readonly change: string; readonly side: number; readonly color: string }): React.JSX.Element {
+  const asked = side * trendLabelShare(change)
+  const fits = asked >= LEGIBLE_POINTS
+  const points = fits ? asked : side * GAUGE_FACE.rowLabel
+  return (
+    <View style={[styles.mark, { gap: points * 0.15 }]} testID="widget-preview-trend">
+      <CatalogIcon iconKey={TREND_ICON} size={points * GAUGE_FACE.arrow} color={color} />
+      {fits ? <FaceLabel text={change} color={color} fontSize={points} /> : null}
+    </View>
+  )
+}
+
+/** Whether a node is the arrow of a trend with no change beside it: the rectangular face adds it (`WidgetInterpreter.trendRow`). */
+export function isTrendMark(node: TreeNode): boolean {
+  const [only, ...others] = childrenOf(node)
+  return node.kind === 'row' && others.length === 0 && str(only?.bind).endsWith('.trendIcon')
+}
+
+export function TrendMark({ content, paint }: NodeProps): React.JSX.Element {
+  return (
+    <View style={[styles.mark, { gap: SPACE_SIZE.xs }]} testID="widget-preview-trend">
+      <CatalogIcon iconKey={TREND_ICON} size={ICON_SIZE.s} color={paint.accent} />
+      <Text numberOfLines={1} style={[styles.strong, { color: paint.accent, fontSize: TEXT_SIZE.s }]}>{content.trendWindow}</Text>
+    </View>
+  )
+}
+
+/** A plain value as the whole of a round face, its unit or its trend under it. */
 export function FaceValue({ node, content, paint, room }: NodeProps): React.JSX.Element {
   const side = Math.min(room.width, room.height)
   const [number, unitNode] = childrenOf(node)
   const unit = unitNode === undefined ? '' : previewText(content, str(unitNode.bind))
   const fontSize = side * rowLabelShare(unit, '')
   const height = fontSize * 1.2
+  const trend = hasBindEnding(content.trees, '.trendIcon')
   return (
     <View style={[styles.faceRows, { width: side, height: side }]} testID="widget-preview-value">
-      <FaceNumber text={previewText(content, str(number?.bind))} points={side * GAUGE_FACE.rowNumber} width={side * 0.9} color={paint.text} lift={unit === '' ? 0 : side * GAUGE_FACE.valueRise} />
-      {unit === '' ? null : <View style={[styles.faceRow, { top: side * (0.5 + GAUGE_FACE.unitDrop) - height / 2, height }]}><FaceLabel text={unit} color={paint.muted} fontSize={fontSize} /></View>}
+      <FaceNumber text={previewText(content, str(number?.bind))} points={side * GAUGE_FACE.rowNumber} width={side * 0.9} color={paint.text} lift={unit === '' && !trend ? 0 : side * GAUGE_FACE.valueRise} />
+      {trend ? (
+        <View style={[styles.faceRow, { top: side * (0.5 + GAUGE_FACE.unitDrop - 0.15), height: side * 0.3, justifyContent: 'center' }]}><FaceTrend change={content.trendWindow} side={side} color={paint.accent} /></View>
+      ) : unit === '' ? null : <View style={[styles.faceRow, { top: side * (0.5 + GAUGE_FACE.unitDrop) - height / 2, height }]}><FaceLabel text={unit} color={paint.muted} fontSize={fontSize} /></View>}
     </View>
   )
 }
@@ -143,6 +178,7 @@ const styles = StyleSheet.create({
   faceRows: { alignItems: 'center', justifyContent: 'center' },
   faceRow: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   faceLabel: { textAlign: 'center', fontWeight: TYPOGRAPHY.weight.medium },
+  mark: { flexDirection: 'row', alignItems: 'center' },
   strong: { fontWeight: TYPOGRAPHY.weight.bold },
   beside: { flexDirection: 'row', alignItems: 'center', gap: SPACE_SIZE.s },
   besideText: { flexShrink: 1, minWidth: 0 },

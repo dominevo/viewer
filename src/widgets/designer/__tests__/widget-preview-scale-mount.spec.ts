@@ -137,6 +137,13 @@ describe('WidgetFamilyPreview draws the design', () => {
     expect(drawn('20.6', '21.4')).toBe('9.5')
   })
 
+  it('a trend is an arrow and the change under a round value, and beside a rectangular one', () => {
+    const trend: WidgetDraft = { ...newDraft('w1', 'watch', 'value'), name: 'Garden', bindings: stationGauge().bindings, variant: 'trend' }
+    expect(text(trend, 'accessoryCircular')).toBe('12.53h')
+    expect(text(trend, 'accessoryRectangular')).toBe('Garden12.5°C3h')
+    expect(text({ ...trend, variant: 'number' }, 'accessoryCircular')).toBe('12.5°C')
+  })
+
   it('the corner of a watch face: the value, with its curved gauge and ends or a curved label', () => {
     expect(text(stationGauge(), 'accessoryCorner')).toBe('12.5°520')
     expect(text({ ...stationGauge(), variant: 'stack' }, 'accessoryCorner')).toBe('12.5°520')

@@ -165,7 +165,7 @@ struct WidgetRenderDesignerTests {
     try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
     for (label, look, scheme) in [("dark", Look.colour, ColorScheme.dark), ("light", .colour, .light), ("tinted", .night, .dark)] {
       var rows: [(String, [AnyView])] = []
-      for name in ["home-ring", "home-ring-coloured", "home-ring-today", "home-list", "home-list-two", "home-list-grid", "home-bar", "home-zones", "home-stack", "home-stack-range-unit", "home-stack-icon", "home-value", "home-value-icon", "home-value-today", "home-extremes"] {
+      for name in ["home-ring", "home-ring-coloured", "home-ring-today", "home-list", "home-list-two", "home-list-grid", "home-bar", "home-zones", "home-stack", "home-stack-range-unit", "home-stack-icon", "home-value", "home-value-icon", "home-value-today", "home-trend", "home-extremes"] {
         guard FileManager.default.fileExists(atPath: designs.appendingPathComponent("\(name).json").path) else { continue }
         var cells: [AnyView] = []
         for (size, width) in [(WidgetSizeClass.small, 155.0), (.medium, 329.0)] {
