@@ -28,7 +28,8 @@ let package = Package(
     .target(
       name: "WatchContentHost", dependencies: ["WidgetViews", "WatchCore", "PushKitCore"], path: ".",
       sources: [
-        "Watch/WatchContentView.swift", "Watch/WatchAlarmView.swift", "Watch/WatchReviewView.swift", "WatchUI/CatalogGlyph.swift", "WatchUI/WatchPalette.swift",
+        "Watch/WatchContentView.swift", "Watch/WatchAlarmView.swift", "Watch/WatchActionsView.swift",
+        "Watch/WatchReviewView.swift", "WatchUI/CatalogGlyph.swift", "WatchUI/WatchPalette.swift",
       ]),
     .testTarget(
       name: "WidgetRenderTests",

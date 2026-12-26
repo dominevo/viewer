@@ -6661,8 +6661,10 @@
         "openDevice": "Apri dispositivo",
         "openNotification": "Apri notifica",
         "otherActionsOnPhone": "Le altre azioni sono sul telefono",
+        "device": "Dispositivo",
+        "notification": "Notifica",
+        "actionUsed": "Questo pulsante è già stato usato. Controlla nell'app.",
         "showFullText": "Mostra tutto il testo",
-        "actions": "Azioni",
         "loading": "Carico",
         "connecting": "Connessione",
         "missed": "Persa: {{event}}"

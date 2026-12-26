@@ -26,11 +26,12 @@ final class LongLookController: WKUserNotificationHostingController<LongLookHost
     let previous = buttons
     let buttons = setButtons(snapshot, missed: missed)
     if buttons.replaces(previous) { stage.startOver() }
-    let send = WatchAlarmSend.sender(userInfo: snapshot.userInfo)
+    let rule = WatchAlarmSend.sender(userInfo: snapshot.userInfo)
+    let send = WatchAlarmSend.sender(userInfo: snapshot.userInfo, rule: rule, delivered: snapshot.requestId)
     let (model, actions, alarm) = (stage.shown.model, stage.shown.actions, stage.shown.alarm)
     Task { @MainActor in
-      alarm.load(buttons.alarm, key: buttons.key, missed: missed, send: send)
-      actions.load(buttons.durations, userInfo: snapshot.userInfo, delivered: snapshot.requestId)
+      alarm.load(buttons.alarm, key: buttons.key, missed: missed, send: rule)
+      actions.load(buttons.body, key: buttons.key, send: send)
       // The long look is interactive, so a tap never opens the app by itself: the choice is recorded against this
       // notification, then the system's default action opens the app, whose delegate takes the choice once.
       model.onOpen = { [weak self] link in
@@ -45,14 +46,14 @@ final class LongLookController: WKUserNotificationHostingController<LongLookHost
   /// Set once per delivery and not touched again: what the person opens in the body never changes the system's list.
   private func setButtons(_ snapshot: LongLookSnapshot, missed: Bool) -> WatchLongLookButtons {
     let found = notificationActions
+    let hub = WatchAlarmSend.hub(of: snapshot.userInfo)
+    // One that asks for the unlock leaves the system's list only if the watch is proven unlocked now, and is proven again at
+    // the tap. One proof for the whole notification: it is waited for.
+    lazy var isUnlocked = WatchLock.isProvenSilently()
     let next = WatchLongLookButtons.plan(
-      given: found.map(\.identifier), previous: buttons, request: snapshot.requestId, userInfo: snapshot.userInfo, missed: missed
-    ) {
-      // One that asks for the unlock leaves the system's list only if the watch is proven unlocked now, and is proven again
-      // at the tap.
-      AlarmButtons.onWatch(
-        userInfo: snapshot.userInfo, hub: WatchAlarmSend.hub(of: snapshot.userInfo), unlocked: WatchLock.isProvenSilently)
-    }
+      given: found.map(\.identifier), previous: buttons, request: snapshot.requestId, userInfo: snapshot.userInfo, missed: missed,
+      alarm: { AlarmButtons.onWatch(userInfo: snapshot.userInfo, hub: hub, unlocked: { isUnlocked }) },
+      rules: { WatchNotificationOpen.rules(userInfo: snapshot.userInfo, hub: hub, unlocked: { isUnlocked }) })
     if next.all == found.map(\.identifier) { given = found }
     buttons = next
     if next.shown != found.map(\.identifier) { notificationActions = given.filter { next.shown.contains($0.identifier) } }

@@ -197,7 +197,7 @@ public struct AlarmButtons: Equatable {
 
   /// Outcomes that prove the hub was not asked. `openApp` is not an answer to a rule button: the executor found another
   /// button's open under the same identifiers and ran nothing.
-  static func neverLeft(_ outcome: ActionOutcome) -> Bool {
+  public static func neverLeft(_ outcome: ActionOutcome) -> Bool {
     switch outcome {
     case .openApp, .ignored, .failed(ActionExecutor.notSentReason), .failed("no-credentials"): return true
     case .completed, .failed: return false
@@ -206,7 +206,7 @@ public struct AlarmButtons: Equatable {
 
   /// What the executor's outcome (`ActionOutcome`, whose reasons are `HubRefusal.logReason`) means to a person. Only the
   /// hub's 200 is `sent`.
-  static func phase(for outcome: ActionOutcome) -> Phase {
+  public static func phase(for outcome: ActionOutcome) -> Phase {
     switch outcome {
     case .completed: return .sent
     case .failed("no-credentials"): return .failed(.notAllowed)

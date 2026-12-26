@@ -105,9 +105,14 @@ final class WatchAlarmHandOverTests: XCTestCase {
     XCTAssertNil(unkeyed.hubId(namedBy: publicAddress, slot: nil))
   }
 
-  func testOnlyAnAlarmNotificationCarriesTheAddressAndItOpensNothingElse() throws {
-    let snooze = try PushPayload.parse(userInfo: ["bdy": "x", "act": [["t": "RULE", "c": "a", "title": "Open the gate"]]]) { _ in Data() }
-    XCTAssertNil(NotificationHub.userInfoValue(for: snooze, openedBy: slot) { _ in self.publicAddress })
+  func testANotificationWithARulesButtonCarriesTheAddressAndItOpensNothingElse() throws {
+    func written(_ button: [String: Any]) throws -> String? {
+      let payload = try PushPayload.parse(userInfo: ["n": "dlv_AbCdEfGhIjKlMnOpQrStUv", "bdy": "x", "act": [button]]) { _ in Data() }
+      XCTAssertEqual(payload.actions.count, 1)
+      return NotificationHub.userInfoValue(for: payload, openedBy: slot) { _ in self.publicAddress }
+    }
+    XCTAssertEqual(try written(["t": "RULE", "c": "a", "title": "Open the gate"]), publicAddress, "any rule's, not the alarm's alone (planning#1635)")
+    XCTAssertNil(try written(["type": "NAVIGATE", "value": "https://hub.example.test/x", "title": "Look"]))
     let info = try delivered("triggered", openedBy: slot, endpoint: publicAddress)
     XCTAssertNil(PushActionAccess(userInfo: info))
     XCTAssertEqual(NotificationHub.address(in: [PushKitUserInfo.hub: "a", PushKitUserInfo.slotHub: "b"]), "a")
@@ -149,8 +154,12 @@ final class WatchAlarmHandOverTests: XCTestCase {
   }
 
   func testTheProofsAreAskedAsTheyShould() throws {
-    try assertSays("Watch/LongLookController.swift", "unlocked: WatchLock.isProvenSilently)", "the silent proof")
-    try assertSays("Watch/NotificationPage.swift", "unlocked: { WatchLock.canProve })", "only where a proof can be given")
+    try assertSays("Watch/LongLookController.swift", "lazy var isUnlocked = WatchLock.isProvenSilently()", "one silent proof for the whole notification")
+    for buttons in ["AlarmButtons.onWatch(", "WatchNotificationOpen.rules("] {
+      try assertSays("Watch/LongLookController.swift", "\(buttons)userInfo: snapshot.userInfo, hub: hub, unlocked: { isUnlocked })", "it is asked")
+      try assertSays("Watch/NotificationPage.swift", "\(buttons)userInfo: userInfo, hub: hub, unlocked: { WatchLock.canProve })", "only where a proof can be given")
+    }
+    try assertSays("Watch/NotificationPage.swift", "proves: WatchLock.canProve)", "nor any other button that needs one")
     let lock = try source("Watch/WatchLock.swift")
     XCTAssertTrue(lock.contains("policy = LAPolicy.deviceOwnerAuthenticationWithWristDetection"))
     XCTAssertTrue(lock.contains("static var canProve: Bool { LAContext().canEvaluatePolicy(policy, error: nil) }"))
@@ -162,13 +171,15 @@ final class WatchAlarmHandOverTests: XCTestCase {
   func testBothSurfacesHoldTheNotificationOpenAndDrawEachButtonOnce() throws {
     for host in ["Watch/LongLookView.swift", "Watch/NotificationPage.swift"] {
       try assertSays(host, "WatchAlarm(prove: WatchLock.prove, announce: WatchAlarmSend.announce)", "proof and voice")
+      try assertSays(host, "WatchActions(prove: WatchLock.prove, announce: WatchAlarmSend.announce)", "proof and voice")
+      try assertSays(host, "WatchActionsSection(actions: actions, opens: model.opens", "one view for the buttons")
     }
     for host in ["Watch/LongLookView.swift", "Watch/NotificationPage.swift"] {
-      try assertSays(host, "actions.closes(liveUp: model.liveUp || alarm.isBusy)", "it does not close over a command")
+      try assertSays(host, "actions.closes(held: model.liveUp || alarm.isBusy)", "it does not close over a command")
     }
-    try assertSays("Watch/NotificationPage.swift", "confirming: actions.confirming != nil || alarm.isBusy)", "it does not close over a command")
-    try assertSays("Watch/NotificationPage.swift", "drawn: buttons?.inside ?? [])", "not drawn twice")
-    try assertSays("Watch/NotificationActions.swift", "hasAccess: PushActionAccess(userInfo: userInfo) != nil, drawn: drawn)", "not drawn twice")
+    try assertSays("Watch/NotificationPage.swift", "confirming: actions.isAsking || alarm.isBusy)", "it does not close over a command")
+    try assertSays("Watch/NotificationPage.swift", "drawn: buttons?.inside ?? [],", "not drawn twice")
+    try assertSays("Watch/WatchActionsView.swift", "WatchAlarmConfirmView(record: button, current: nil,", "where the alarm stands is not its matter")
     try assertSays("Watch/WatchAlarmView.swift", "WatchAlarmConfirmView(record: record, current: alarm.current,", "no stale state in the question")
     try assertSays("Watch/WatchAlarmView.swift", "buttons: buttons, missed: alarm.missed,", "no stale state in the buttons")
   }
@@ -178,6 +189,10 @@ final class WatchAlarmHandOverTests: XCTestCase {
     try assertSays(send, "WatchRuleAction.sender(hub: hub(of: userInfo))", "the notification's hub")
     try assertSays(send, "authorized(hub: .hub(hub), plane: WatchRuleAction.plane, once: true)", "once")
     try assertSays(send, "if case .unreachable(let met) = result { failure = met }", "what became of it")
+    try assertSays(send, "WatchNotificationRuns.sender(rule: rule)", "a rule's button takes the same way")
+    for host in ["Watch/LongLookController.swift", "Watch/NotificationPage.swift"] {
+      try assertSays(host, "let rule = WatchAlarmSend.sender(userInfo:", "one way for the alarm's and the rule's")
+    }
     try assertSays("Watch/WatchHub.swift", "if once, !failure.neverLeft { return .unreachable(failure) }", "once")
   }
 
@@ -185,6 +200,12 @@ final class WatchAlarmHandOverTests: XCTestCase {
     try assertSays("Watch/LongLookController.swift", "if buttons.replaces(previous) { stage.startOver() }", "text and buttons of the same one")
     try assertSays("Watch/LongLookController.swift", "(stage.shown.model, stage.shown.actions, stage.shown.alarm)", "all of one set")
     try assertSays("Watch/LongLookView.swift", "    shown = LongLookSet()\n", "a new set")
+  }
+
+  func testTheNotificationsButtonsComeAfterTheMediaAndWhatComesLateAfterThem() throws {
+    let view = try source("Watch/LongLookView.swift")
+    let order = try ["      NotificationBody(model", "WatchActionsSection(", "LongLookRows(model"].map { try XCTUnwrap(view.range(of: $0)).lowerBound }
+    XCTAssertEqual(order, order.sorted())
   }
 
   func testTheButtonsStandUnderTheTextAndAboveTheMedia() throws {

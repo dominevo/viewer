@@ -6661,8 +6661,10 @@
         "openDevice": "Open device",
         "openNotification": "Open notification",
         "otherActionsOnPhone": "Other actions are on the phone",
+        "device": "Device",
+        "notification": "Notification",
+        "actionUsed": "This button was already used. Check in the app.",
         "showFullText": "Shows the full text",
-        "actions": "Actions",
         "loading": "Loading",
         "connecting": "Connecting",
         "missed": "Missed: {{event}}"

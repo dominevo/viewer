@@ -180,7 +180,7 @@ final class WatchContentTests: XCTestCase {
     for path in ["Watch/LongLookView.swift", "Watch/NotificationPage.swift"] {
       let host = try source(path)
       let drawn = try XCTUnwrap(host.range(of: "NotificationBody(model: model"))
-      let buttons = try XCTUnwrap(host.range(of: "NotificationOpenButtons(model: model"))
+      let buttons = try XCTUnwrap(host.range(of: "WatchActionsSection(actions: actions"))
       XCTAssertLessThan(drawn.lowerBound, buttons.lowerBound, path)
     }
   }

@@ -30,8 +30,8 @@ struct WatchAlarmSection: View {
   }
 }
 
-/// The colours of a full-width or tiled alarm button, all from the shared palette.
-private enum AlarmInk {
+/// The colours of a full-width or tiled button of a notification, all from the shared palette.
+enum AlarmInk {
   static let fill = WatchPalette.color(WatchPalette.palette.surfaceHover)
   static let destructiveFill = WatchPalette.color(WatchPalette.palette.danger.mixed(over: WatchPalette.palette.background, amount: 0.42))
   static let destructive = WatchPalette.color(WatchPalette.palette.danger.mixed(over: WatchPalette.palette.foreground, amount: 0.3))
@@ -50,7 +50,7 @@ struct WatchAlarmView: View {
 
   private static let gap: CGFloat = 6
   /// From here on half the width is too little for the name of a mode, and the modes stand one under the other.
-  private static let oneColumnFrom = DynamicTypeSize.xxLarge
+  static let oneColumnFrom = DynamicTypeSize.xxLarge
   private let corner = RoundedRectangle(cornerRadius: 14, style: .continuous)
 
   var body: some View {
@@ -220,7 +220,7 @@ struct WatchAlarmView: View {
 }
 
 /// The press feedback alone: a disabled button is not dimmed by the system, the view decides that.
-private struct AlarmPressStyle: ButtonStyle {
+struct AlarmPressStyle: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View { configuration.label.opacity(configuration.isPressed ? 0.6 : 1) }
 }
 
