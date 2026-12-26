@@ -87,6 +87,18 @@ describe('what the screenshots showed', () => {
   })
 })
 
+describe('what the hub sends for these pages', () => {
+  it('a siren has its own icon, and alarms while it sounds', () => {
+    expect(view(siren)).toMatchObject({ icon: 'siren', tone: 'muted' })
+    expect(view(sirenSounding)).toMatchObject({ icon: 'siren', tone: 'danger', lit: true })
+  })
+
+  it('a bolt that opens shows the open padlock, one that closes the closed one', () => {
+    expect(view(lockMoving).icon).toBe('lock-open')
+    expect(view(sample('lockClosing')).icon).toBe('lock')
+  })
+})
+
 describe('a lock', () => {
   it('asks before anything that opens, and locks at once', () => {
     for (const method of ['unlock', 'open', 'something-new']) expect(commandRule({ type: 'lock', role: null }, { cap: 'lock-control', method }), method).toBe('ask')
@@ -110,6 +122,10 @@ describe('a lock', () => {
     expect(actionIds(lockSaysOpen)).toEqual(['lock.lock', 'lock.open'])
     expect(view(lockSaysOpen)).toMatchObject({ note: 'v2.devicePage.lock.closeDoorFirst' })
     expect([...view(lockSaysOpen).held]).toEqual(['lock.lock'])
+    for (const name of ['lockJammedOpenDoor', 'lockUnknownOpenDoor'] as const) {
+      expect(view(sample(name)), name).toMatchObject({ note: 'v2.devicePage.lock.closeDoorFirst' })
+      expect([...view(sample(name)).held], name).toEqual(['lock.lock'])
+    }
     for (const model of [lock, lockedOpenDoor, lockMoving, lockUnknown, lockJammed, lockGated]) expect(view(model).note).toBeNull()
     expect(view(lockOpenDoor).values).toContainEqual({ key: 'door', label: { text: 'Sample contact' }, value: 'devices.open', at: null })
     expect(view(lockUnknown).values).toContainEqual({ key: 'door', label: { text: 'Sample contact' }, value: null, at: null })

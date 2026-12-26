@@ -17,6 +17,16 @@ describe('the pages an event reads again', () => {
     expect(pagesOf(event(20, 'switch', { active: true, lastFetchedAt: 5 }))).toEqual([20])
   })
 
+  it('a page opened again reads the event that brings the old content back', () => {
+    let held: readonly HeroModel[] = [siren]
+    const pagesOf = createHeroPagesOf(() => held)
+    expect(pagesOf(event(20, 'siren', { active: false }))).toEqual([20])
+    held = []
+    expect(pagesOf(event(20, 'siren', { active: true }))).toEqual([])
+    held = [siren]
+    expect(pagesOf(event(20, 'siren', { active: false }))).toEqual([20])
+  })
+
   it('an event that says less than its content is a change', () => {
     const pagesOf = createHeroPagesOf(() => [siren])
     expect(pagesOf(event(20, 'siren'))).toEqual([20])

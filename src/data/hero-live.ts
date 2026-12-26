@@ -19,21 +19,34 @@ function contentOf(slice: unknown): string | null {
   return JSON.stringify(slice, (key, value: unknown) => (key === READ_AT ? undefined : value))
 }
 
+/** The contact a lock's page also follows. */
+function doorOf(model: HeroModel): readonly number[] {
+  const id = statedLock(model)?.door?.deviceId
+  return typeof id === 'number' ? [id] : []
+}
+
 export type HeroPagesOf = (event: unknown) => readonly number[]
 
-/** `models` answers the models held now. One instance per connection: it remembers the last content of each open slice. */
+/**
+ * `models` answers the models held now. One instance per connection: it remembers the last content of each slice a held
+ * page follows, and forgets it with the page. Kept longer, a page opened later would skip the event that brings an old
+ * content back.
+ */
 export function createHeroPagesOf(models: () => readonly HeroModel[]): HeroPagesOf {
-  let last: ReadonlyMap<string, string> = new Map()
+  let last: ReadonlyMap<number, ReadonlyMap<string, string>> = new Map()
   return (event) => {
+    const held = models()
+    const followed = new Set(held.flatMap((m) => [m.deviceId, ...doorOf(m)]))
+    last = new Map([...last].filter(([id]) => followed.has(id)))
     const deviceId = readEventField(event, 'deviceId')
-    if (typeof deviceId !== 'number') return []
-    const pages = [...new Set(models().filter((m) => m.deviceId === deviceId || statedLock(m)?.door?.deviceId === deviceId).map((m) => m.deviceId))]
-    if (pages.length === 0) return []
+    if (typeof deviceId !== 'number' || !followed.has(deviceId)) return []
+    const pages = [...new Set(held.filter((m) => m.deviceId === deviceId || doorOf(m).includes(deviceId)).map((m) => m.deviceId))]
     const content = contentOf(readEventField(event, 'slice'))
     if (content === null) return pages
-    const slot = `${deviceId}:${String(readEventField(event, 'capName'))}`
-    if (last.get(slot) === content) return []
-    last = new Map([...last, [slot, content]])
+    const capName = String(readEventField(event, 'capName'))
+    const slices = last.get(deviceId) ?? new Map<string, string>()
+    if (slices.get(capName) === content) return []
+    last = new Map([...last, [deviceId, new Map([...slices, [capName, content]])]])
     return pages
   }
 }

@@ -5639,6 +5639,545 @@
     }
    ]
   },
+  "lockJammedOpenDoor": {
+   "deviceId": 9148,
+   "type": "lock",
+   "role": null,
+   "name": "Sample lock",
+   "state": "alert",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "lock",
+    "state": "jammed"
+   },
+   "look": {
+    "icon": "triangle-alert",
+    "tone": "danger",
+    "background": "alert-wash",
+    "animation": "none"
+   },
+   "background": {
+    "kind": "state",
+    "token": "alert-wash",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "lock",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "battery",
+     "icon": "battery",
+     "text": {
+      "en": "Battery 64%",
+      "it": "Batteria 64%"
+     },
+     "tone": "success"
+    },
+    {
+     "id": "since",
+     "icon": "clock",
+     "text": {
+      "en": "40 min ago",
+      "it": "40 min fa"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "lock.state",
+      "label": {
+       "en": "Door",
+       "it": "Porta"
+      },
+      "value": {
+       "en": "Jammed",
+       "it": "Inceppata"
+      }
+     },
+     {
+      "id": "since",
+      "label": {
+       "en": "Since",
+       "it": "Da"
+      },
+      "value": {
+       "en": "40 min ago",
+       "it": "40 min fa"
+      }
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "Jammed",
+    "it": "Inceppata"
+   },
+   "badges": [
+    {
+     "id": "battery",
+     "icon": "battery",
+     "tone": "success",
+     "value": 64,
+     "label": {
+      "en": "Battery 64%",
+      "it": "Batteria 64%"
+     },
+     "volts": 5.62
+    }
+   ],
+   "remote": null,
+   "historyLabel": {
+    "en": "Access",
+    "it": "Accessi"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "lock",
+     "placement": "scene",
+     "icon": "lock-open",
+     "status": {
+      "en": "Jammed · 40 min ago",
+      "it": "Inceppata · 40 min fa"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "lock.unlock",
+        "label": {
+         "en": "Unlock",
+         "it": "Apri"
+        },
+        "icon": "lock-open",
+        "call": {
+         "cap": "lock-control",
+         "method": "unlock",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": "unlock"
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "lock.lock",
+        "label": {
+         "en": "Lock",
+         "it": "Chiudi"
+        },
+        "icon": "lock",
+        "call": {
+         "cap": "lock-control",
+         "method": "lock",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      }
+     ]
+    }
+   ],
+   "page": {
+    "lock": {
+     "door": {
+      "deviceId": 9149,
+      "name": "Sample contact",
+      "open": true
+     },
+     "doorOpen": true,
+     "latch": null
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "facts",
+     "cap": "battery"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "battery"
+    },
+    {
+     "partId": "battery",
+     "cap": "battery"
+    },
+    {
+     "partId": "state",
+     "cap": "lock-control"
+    },
+    {
+     "partId": "facts",
+     "cap": "lock-control"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "lock-control"
+    },
+    {
+     "partId": "lock",
+     "cap": "lock-control"
+    }
+   ]
+  },
+  "lockUnknownOpenDoor": {
+   "deviceId": 9149,
+   "type": "lock",
+   "role": null,
+   "name": "Sample lock",
+   "state": "unknown",
+   "stateAssumed": false,
+   "look": {
+    "icon": "lock",
+    "tone": "muted",
+    "background": "plain",
+    "animation": "none"
+   },
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "none"
+   },
+   "scene": {
+    "id": "lock",
+    "mode": null,
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "battery",
+     "icon": "battery",
+     "text": {
+      "en": "Battery 64%",
+      "it": "Batteria 64%"
+     },
+     "tone": "success"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "battery",
+      "label": {
+       "en": "Battery",
+       "it": "Batteria"
+      },
+      "value": {
+       "en": "64%",
+       "it": "64%"
+      },
+      "tone": "success"
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "—",
+    "it": "—"
+   },
+   "badges": [
+    {
+     "id": "battery",
+     "icon": "battery",
+     "tone": "success",
+     "value": 64,
+     "label": {
+      "en": "Battery 64%",
+      "it": "Batteria 64%"
+     },
+     "volts": 5.62
+    }
+   ],
+   "remote": null,
+   "historyLabel": {
+    "en": "Access",
+    "it": "Accessi"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "lock",
+     "placement": "scene",
+     "icon": "lock-open",
+     "status": {
+      "en": "—",
+      "it": "—"
+     },
+     "controls": [
+      {
+       "kind": "action",
+       "action": {
+        "id": "lock.lock",
+        "label": {
+         "en": "Lock",
+         "it": "Chiudi"
+        },
+        "icon": "lock",
+        "call": {
+         "cap": "lock-control",
+         "method": "lock",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": null
+       }
+      },
+      {
+       "kind": "action",
+       "action": {
+        "id": "lock.unlock",
+        "label": {
+         "en": "Unlock",
+         "it": "Apri"
+        },
+        "icon": "lock-open",
+        "call": {
+         "cap": "lock-control",
+         "method": "unlock",
+         "args": {}
+        },
+        "emphasis": "normal",
+        "confirm": "unlock"
+       }
+      }
+     ]
+    }
+   ],
+   "page": {
+    "lock": {
+     "door": {
+      "deviceId": 9149,
+      "name": "Sample contact",
+      "open": true
+     },
+     "doorOpen": true,
+     "latch": {
+      "id": "lock.open",
+      "label": {
+       "en": "Open latch",
+       "it": "Apri il chiavistello"
+      },
+      "icon": "door-open",
+      "call": {
+       "cap": "lock-control",
+       "method": "open",
+       "args": {}
+      },
+      "emphasis": "normal",
+      "confirm": "press"
+     }
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "facts",
+     "cap": "battery"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "battery"
+    },
+    {
+     "partId": "battery",
+     "cap": "battery"
+    },
+    {
+     "partId": "state",
+     "cap": "lock-control"
+    },
+    {
+     "partId": "lock",
+     "cap": "lock-control"
+    }
+   ]
+  },
+  "lockClosing": {
+   "deviceId": 9150,
+   "type": "lock",
+   "role": null,
+   "name": "Sample lock",
+   "state": "running",
+   "stateAssumed": false,
+   "tileState": {
+    "kind": "lock",
+    "state": "moving"
+   },
+   "look": {
+    "icon": "lock",
+    "tone": "primary",
+    "background": "plain",
+    "animation": "pulse"
+   },
+   "background": {
+    "kind": "state",
+    "token": "plain",
+    "animation": "pulse"
+   },
+   "scene": {
+    "id": "lock",
+    "mode": "closed",
+    "level": null
+   },
+   "facts": [
+    {
+     "id": "battery",
+     "icon": "battery",
+     "text": {
+      "en": "Battery 64%",
+      "it": "Batteria 64%"
+     },
+     "tone": "success"
+    },
+    {
+     "id": "since",
+     "icon": "clock",
+     "text": {
+      "en": "40 min ago",
+      "it": "40 min fa"
+     },
+     "tone": "muted"
+    }
+   ],
+   "sideTiles": {
+    "left": [
+     {
+      "id": "lock.state",
+      "label": {
+       "en": "Door",
+       "it": "Porta"
+      },
+      "value": {
+       "en": "Locking",
+       "it": "In chiusura"
+      }
+     },
+     {
+      "id": "since",
+      "label": {
+       "en": "Since",
+       "it": "Da"
+      },
+      "value": {
+       "en": "40 min ago",
+       "it": "40 min fa"
+      }
+     }
+    ],
+    "right": []
+   },
+   "title": {
+    "en": "Locking",
+    "it": "In chiusura"
+   },
+   "badges": [
+    {
+     "id": "battery",
+     "icon": "battery",
+     "tone": "success",
+     "value": 64,
+     "label": {
+      "en": "Battery 64%",
+      "it": "Batteria 64%"
+     },
+     "volts": 5.62
+    }
+   ],
+   "remote": null,
+   "historyLabel": {
+    "en": "Access",
+    "it": "Accessi"
+   },
+   "consumables": null,
+   "consumption": null,
+   "ownPower": null,
+   "timedRun": null,
+   "powerSupply": null,
+   "rows": [
+    {
+     "id": "lock",
+     "placement": "scene",
+     "icon": "lock",
+     "status": {
+      "en": "Locking · 40 min ago",
+      "it": "In chiusura · 40 min fa"
+     },
+     "controls": []
+    }
+   ],
+   "page": {
+    "lock": {
+     "door": null,
+     "doorOpen": false,
+     "latch": {
+      "id": "lock.open",
+      "label": {
+       "en": "Open latch",
+       "it": "Apri il chiavistello"
+      },
+      "icon": "door-open",
+      "call": {
+       "cap": "lock-control",
+       "method": "open",
+       "args": {}
+      },
+      "emphasis": "normal",
+      "confirm": "press"
+     }
+    }
+   },
+   "gated": [],
+   "provenance": [
+    {
+     "partId": "facts",
+     "cap": "battery"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "battery"
+    },
+    {
+     "partId": "battery",
+     "cap": "battery"
+    },
+    {
+     "partId": "state",
+     "cap": "lock-control"
+    },
+    {
+     "partId": "facts",
+     "cap": "lock-control"
+    },
+    {
+     "partId": "side-tiles",
+     "cap": "lock-control"
+    },
+    {
+     "partId": "scene",
+     "cap": "lock-control"
+    },
+    {
+     "partId": "lock",
+     "cap": "lock-control"
+    }
+   ]
+  },
   "lockMoving": {
    "deviceId": 9143,
    "type": "lock",
@@ -5651,7 +6190,7 @@
     "state": "moving"
    },
    "look": {
-    "icon": "lock",
+    "icon": "lock-open",
     "tone": "primary",
     "background": "plain",
     "animation": "pulse"
@@ -6360,7 +6899,7 @@
    },
    "title": {
     "en": "21.46",
-    "it": "21.46"
+    "it": "21,46"
    },
    "badges": [],
    "remote": null,
@@ -7157,7 +7696,7 @@
      "icon": "thermometer",
      "text": {
       "en": "23.4°",
-      "it": "23.4°"
+      "it": "23,4°"
      },
      "tone": "muted"
     },
@@ -7193,8 +7732,8 @@
        "it": "Modalità"
       },
       "value": {
-       "en": "natural",
-       "it": "natural"
+       "en": "Natural",
+       "it": "Natural"
       }
      },
      {
@@ -7205,14 +7744,14 @@
       },
       "value": {
        "en": "23.4°",
-       "it": "23.4°"
+       "it": "23,4°"
       }
      }
     ]
    },
    "title": {
     "en": "23.4°",
-    "it": "23.4°"
+    "it": "23,4°"
    },
    "badges": [],
    "remote": null,
@@ -7308,8 +7847,8 @@
      "id": "fan",
      "icon": "fan",
      "status": {
-      "en": "Speed 40% · natural",
-      "it": "Velocità 40% · natural"
+      "en": "Speed 40% · Natural",
+      "it": "Velocità 40% · Natural"
      },
      "controls": [
       {
@@ -7457,7 +7996,7 @@
      "icon": "thermometer",
      "value": {
       "en": "23.4",
-      "it": "23.4"
+      "it": "23,4"
      },
      "unit": "°C",
      "band": "mild",
@@ -7707,7 +8246,7 @@
      "icon": "thermometer",
      "text": {
       "en": "23.4°",
-      "it": "23.4°"
+      "it": "23,4°"
      },
      "tone": "muted"
     },
@@ -7743,8 +8282,8 @@
        "it": "Modalità"
       },
       "value": {
-       "en": "natural",
-       "it": "natural"
+       "en": "Natural",
+       "it": "Natural"
       }
      },
      {
@@ -7755,14 +8294,14 @@
       },
       "value": {
        "en": "23.4°",
-       "it": "23.4°"
+       "it": "23,4°"
       }
      }
     ]
    },
    "title": {
     "en": "23.4°",
-    "it": "23.4°"
+    "it": "23,4°"
    },
    "badges": [],
    "remote": null,
@@ -7858,8 +8397,8 @@
      "id": "fan",
      "icon": "fan",
      "status": {
-      "en": "Speed 40% · natural",
-      "it": "Velocità 40% · natural"
+      "en": "Speed 40% · Natural",
+      "it": "Velocità 40% · Natural"
      },
      "controls": [
       {
@@ -8007,7 +8546,7 @@
      "icon": "thermometer",
      "value": {
       "en": "23.4",
-      "it": "23.4"
+      "it": "23,4"
      },
      "unit": "°C",
      "band": "mild",
@@ -8174,7 +8713,7 @@
      "icon": "thermometer",
      "text": {
       "en": "23.4°",
-      "it": "23.4°"
+      "it": "23,4°"
      },
      "tone": "muted"
     },
@@ -8210,8 +8749,8 @@
        "it": "Modalità"
       },
       "value": {
-       "en": "natural",
-       "it": "natural"
+       "en": "Natural",
+       "it": "Natural"
       }
      },
      {
@@ -8222,14 +8761,14 @@
       },
       "value": {
        "en": "23.4°",
-       "it": "23.4°"
+       "it": "23,4°"
       }
      }
     ]
    },
    "title": {
     "en": "23.4°",
-    "it": "23.4°"
+    "it": "23,4°"
    },
    "badges": [],
    "remote": null,
@@ -8325,8 +8864,8 @@
      "id": "fan",
      "icon": "fan",
      "status": {
-      "en": "Speed 40% · natural",
-      "it": "Velocità 40% · natural"
+      "en": "Speed 40% · Natural",
+      "it": "Velocità 40% · Natural"
      },
      "controls": [
       {
@@ -8474,7 +9013,7 @@
      "icon": "thermometer",
      "value": {
       "en": "23.4",
-      "it": "23.4"
+      "it": "23,4"
      },
      "unit": "°C",
      "band": "mild",
@@ -8715,7 +9254,7 @@
      "icon": "thermometer",
      "text": {
       "en": "23.4°",
-      "it": "23.4°"
+      "it": "23,4°"
      },
      "tone": "muted"
     },
@@ -8740,7 +9279,7 @@
       },
       "value": {
        "en": "23.4°",
-       "it": "23.4°"
+       "it": "23,4°"
       }
      },
      {
@@ -8758,7 +9297,7 @@
    },
    "title": {
     "en": "23.4°",
-    "it": "23.4°"
+    "it": "23,4°"
    },
    "badges": [],
    "remote": null,
@@ -8983,7 +9522,7 @@
      "icon": "thermometer",
      "value": {
       "en": "23.4",
-      "it": "23.4"
+      "it": "23,4"
      },
      "unit": "°C",
      "band": "mild",
@@ -9137,7 +9676,7 @@
      "icon": "thermometer",
      "text": {
       "en": "23.4°",
-      "it": "23.4°"
+      "it": "23,4°"
      },
      "tone": "muted"
     },
@@ -9173,8 +9712,8 @@
        "it": "Modalità"
       },
       "value": {
-       "en": "natural",
-       "it": "natural"
+       "en": "Natural",
+       "it": "Natural"
       }
      },
      {
@@ -9185,14 +9724,14 @@
       },
       "value": {
        "en": "23.4°",
-       "it": "23.4°"
+       "it": "23,4°"
       }
      }
     ]
    },
    "title": {
     "en": "23.4°",
-    "it": "23.4°"
+    "it": "23,4°"
    },
    "badges": [],
    "remote": null,
@@ -9288,8 +9827,8 @@
      "id": "fan",
      "icon": "fan",
      "status": {
-      "en": "Speed 40% · natural",
-      "it": "Velocità 40% · natural"
+      "en": "Speed 40% · Natural",
+      "it": "Velocità 40% · Natural"
      },
      "controls": [
       {
@@ -9437,7 +9976,7 @@
      "icon": "thermometer",
      "value": {
       "en": "23.4",
-      "it": "23.4"
+      "it": "23,4"
      },
      "unit": "°C",
      "band": "mild",
@@ -9659,7 +10198,7 @@
    "state": "off",
    "stateAssumed": false,
    "look": {
-    "icon": "power",
+    "icon": "siren",
     "tone": "muted",
     "background": "plain",
     "animation": "none"
@@ -9815,15 +10354,15 @@
    "state": "on",
    "stateAssumed": false,
    "look": {
-    "icon": "power",
-    "tone": "success",
-    "background": "plain",
-    "animation": "none"
+    "icon": "siren",
+    "tone": "danger",
+    "background": "alert-wash",
+    "animation": "pulse"
    },
    "background": {
     "kind": "state",
-    "token": "plain",
-    "animation": "none"
+    "token": "alert-wash",
+    "animation": "pulse"
    },
    "scene": {
     "id": "siren",
@@ -9971,7 +10510,7 @@
    "state": "unknown",
    "stateAssumed": false,
    "look": {
-    "icon": "power",
+    "icon": "siren",
     "tone": "muted",
     "background": "plain",
     "animation": "none"
@@ -10126,7 +10665,7 @@
    "state": "off",
    "stateAssumed": false,
    "look": {
-    "icon": "power",
+    "icon": "siren",
     "tone": "muted",
     "background": "plain",
     "animation": "none"
@@ -10285,7 +10824,7 @@
    "state": "off",
    "stateAssumed": false,
    "look": {
-    "icon": "power",
+    "icon": "siren",
     "tone": "muted",
     "background": "plain",
     "animation": "none"
@@ -12410,7 +12949,7 @@
      "icon": "thermometer",
      "text": {
       "en": "19.5°",
-      "it": "19.5°"
+      "it": "19,5°"
      },
      "tone": "muted"
     },
@@ -12448,7 +12987,7 @@
       },
       "value": {
        "en": "19.5°",
-       "it": "19.5°"
+       "it": "19,5°"
       }
      },
      {
@@ -12466,7 +13005,7 @@
    },
    "title": {
     "en": "19.5°",
-    "it": "19.5°"
+    "it": "19,5°"
    },
    "badges": [
     {
@@ -12501,7 +13040,7 @@
      "icon": "thermometer",
      "value": {
       "en": "19.5",
-      "it": "19.5"
+      "it": "19,5"
      },
      "unit": "°C",
      "band": "mild",
@@ -13669,6 +14208,106 @@
    }
   ],
   "9147": [
+   {
+    "key": "cap:lock-control.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.charging",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "charging",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.chargeState",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "chargeState",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.level",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "level",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.voltage",
+    "kind": "gauge",
+    "unit": "V",
+    "displayName": "voltage",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.temperatureC",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "temperatureC",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9148": [
+   {
+    "key": "cap:lock-control.state",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "state",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.charging",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "charging",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.chargeState",
+    "kind": "enum",
+    "unit": null,
+    "displayName": "chargeState",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.level",
+    "kind": "gauge",
+    "unit": "%",
+    "displayName": "level",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.voltage",
+    "kind": "gauge",
+    "unit": "V",
+    "displayName": "voltage",
+    "source": "cap",
+    "values": null
+   },
+   {
+    "key": "cap:battery.temperatureC",
+    "kind": "gauge",
+    "unit": "°C",
+    "displayName": "temperatureC",
+    "source": "cap",
+    "values": null
+   }
+  ],
+  "9149": [
    {
     "key": "cap:lock-control.state",
     "kind": "enum",

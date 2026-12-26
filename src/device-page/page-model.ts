@@ -329,10 +329,10 @@ function doorValue(model: HeroModel, word: PageWords): readonly ValueRow[] {
   return door === null ? [] : [{ key: 'door', label: { text: door.name }, value: door.open === null ? null : word(door.open ? 'devices.open' : 'devices.closed'), at: null }]
 }
 
-/** An unlocked bolt that may be thrown waits for its door; one that is thrown already waits for nothing. */
+/** A bolt offered in any state (open, jammed, not reported) waits for its door; one that is thrown already is not offered. */
 function waitsForDoor(model: HeroModel, rows: readonly HeroRow[]): boolean {
   const lockable = rows.some((row) => row.controls.some((c) => c.kind === 'action' && c.action.id === LOCK_ID))
-  return partKind(model) === 'lock' && model.state === 'standby' && lockable && statedLock(model)?.doorOpen === true
+  return partKind(model) === 'lock' && lockable && statedLock(model)?.doorOpen === true
 }
 
 /** The value of a setting in large words, a dash when it is empty; `null` = this is no setting, or it cannot be reached. */
