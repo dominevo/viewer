@@ -8,14 +8,13 @@ import { fileURLToPath } from 'node:url'
  * renews, because the boot JWT is read once.
  */
 
-// Resolved from this spec, not from cwd: the page lives next to `__tests__`, and a
-// cwd-relative path silently pointed at a file that no longer exists (it moved
-// from `src/pages/` to `embed/src/pages/`).
+// Resolved from this spec, not from cwd: a cwd-relative path silently pointed at a
+// file that no longer exists.
 const read = (rel: string): string =>
   readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8')
 
-describe('EmbedPlayerPage setToken surface', () => {
-  const src = read('../EmbedPlayerPage.tsx')
+describe('the player page setToken surface', () => {
+  const src = read('../../embed/use-page-camera.ts')
 
   it('advertises the setToken capability', () => {
     expect(src).toContain("'setToken'")

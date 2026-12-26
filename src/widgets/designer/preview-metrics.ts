@@ -11,7 +11,7 @@ export type PreviewSize = keyof typeof TEXT_SIZE
 export type PreviewSpace = keyof typeof SPACE_SIZE
 
 /** A ring that fills a round face, as shares of the face's side. */
-export const GAUGE_FACE = { line: 0.09, number: 0.38, label: 0.17, labels: 0.52, labelCenter: 0.85, gap: 0.05, wideGap: 0.16, rowNumber: 0.44, rowLabel: 0.19, rowWidth: 0.56, rowOffset: 0.32, valueRise: 0.07, unitDrop: 0.25, arrow: 1.2, chartWidth: 0.56, chartHeight: 0.18, chartDrop: 0.28, chartLine: 0.035, icon: 0.22, iconRise: 0.2, iconNumber: 0.32, iconDrop: 0.11 } as const
+export const GAUGE_FACE = { line: 0.09, number: 0.38, numberRise: 0.04, label: 0.24, labels: 0.69, labelCenter: 0.775, gap: 0.06, wideGap: 0.2, rowNumber: 0.44, rowLabel: 0.19, rowWidth: 0.56, rowOffset: 0.32, valueRise: 0.07, unitDrop: 0.25, arrow: 1.2, chartWidth: 0.56, chartHeight: 0.18, chartDrop: 0.28, chartLine: 0.035, icon: 0.22, iconRise: 0.2, iconNumber: 0.32, iconDrop: 0.11 } as const
 
 /** The width of a label in ems: figures are one width, a point or a sign less. */
 export function ems(text: string): number {
@@ -29,6 +29,21 @@ export const RING_BESIDE = 52
 /** The smallest label, in points, that can be read on a face (`GaugeFace.legible`). */
 export const LEGIBLE_POINTS = 6
 
+/** The same for an arc beside its value, where smaller ends are a text of their own (`GaugeFace.legibleBeside`). */
+export const LEGIBLE_BESIDE_POINTS = 8
+
+/** An end this large keeps its decimals (`GaugeFace.comfortable`). */
+export const COMFORTABLE_POINTS = 10
+
+/** How much larger, in points, whole ends must be drawn to take the place of exact ones (`GaugeFace.wholeGain`). */
+export const WHOLE_GAIN = 1
+
+/** The most rounding may move an end that can be read as it is, as a share of the range (`GaugeFace.wholeShift`). */
+export const WHOLE_SHIFT = 0.1
+
+/** The swept angle of the open arc that is a whole round face, in degrees (`GaugeFace.sweep`). */
+export const FACE_SWEEP = 235
+
 /** The size of the ends in points on a face `side` wide, or `null` when it could not be read (`GaugeFace.ringLabelPoints`). */
 export function ringLabelPoints(low: string, high: string, side: number): number | null {
   const points = side * ringLabelShare(low, high)
@@ -40,29 +55,43 @@ export interface GaugeEnds {
   readonly low: string | null
   readonly high: string | null
   readonly whole: { readonly low: string; readonly high: string } | null
+  readonly isWholeClose: boolean
 }
 
-/** The ends a face `side` wide writes (`GaugeFace.ends`): as they are, else without their decimals, else none. */
-export function faceEnds(ends: GaugeEnds, side: number): { readonly low: string; readonly high: string; readonly points: number } | null {
-  for (const pair of [{ low: ends.low ?? '', high: ends.high ?? '' }, ends.whole]) {
-    if (pair === null || (pair.low === '' && pair.high === '')) continue
-    const points = ringLabelPoints(pair.low, pair.high, side)
-    if (points !== null) return { ...pair, points }
+/** The ends of a gauge as a face writes them, and their one size in points (`DrawFaceEnds`). */
+export interface FaceEnds {
+  readonly low: string
+  readonly high: string
+  readonly points: number
+}
+
+/**
+ * The ends a face `side` wide writes (`GaugeFace.ends`): without their decimals when that makes small ones clearly larger and
+ * keeps them close to the range, or when the exact ones cannot be read; none when they come out under `smallest`.
+ */
+export function faceEnds(ends: GaugeEnds, side: number, smallest: number = LEGIBLE_POINTS): FaceEnds | null {
+  const written = (low: string, high: string): FaceEnds | null => {
+    const points = low === '' && high === '' ? null : ringLabelPoints(low, high, side)
+    return points === null ? null : { low, high, points }
   }
-  return null
+  const exact = written(ends.low ?? '', ends.high ?? '')
+  const whole = ends.whole === null ? null : written(ends.whole.low, ends.whole.high)
+  const isRounded = whole !== null && (exact === null || (ends.isWholeClose && exact.points < COMFORTABLE_POINTS && whole.points >= exact.points + WHOLE_GAIN))
+  const chosen = isRounded ? whole : exact
+  return chosen !== null && chosen.points >= smallest ? chosen : null
 }
 
-/** The space on each side of a marker set apart on a coloured arc, in widths of its line (`GaugeFace.markerGap`). */
+/** The space on each side of a marker set apart on an arc, coloured all along or filled up to it, in widths of its line (`GaugeFace.markerGap`). */
 export const MARKER_GAP = 0.45
 
-/** A drawn stretch of a wholly coloured arc: `from`...`to` of the sweep (0...1), in the colour of its band. */
+/** A drawn stretch of an arc that is cut open around its marker: `from`...`to` of the sweep (0...1), in the colour of its band. */
 export interface ArcStretch {
   readonly band: number
   readonly from: number
   readonly to: number
 }
 
-/** The bands of a coloured arc with the room of its marker left out (`GaugeFace.stretches`); `reach` is half of that room. */
+/** The bands of an arc with the room of its marker left out (`GaugeFace.stretches`); `reach` is half of that room. */
 export function arcStretches(bands: readonly { readonly from: number; readonly to: number }[], marker: number | null, reach: number): readonly ArcStretch[] {
   return bands.flatMap((band, index) => {
     if (marker === null) return [{ band: index, from: band.from, to: band.to }]
@@ -81,7 +110,7 @@ export function trendLabelShare(change: string): number {
 /** The most an end of the corner's curved gauge may take, in ems (`GaugeFace.cornerEnd`). */
 export const CORNER_END = 2.7
 
-/** The ends at the two extremities of the corner's gauge (`GaugeFace.cornerEnds`), by the same rule. */
+/** The ends at the two extremities of the corner's gauge (`GaugeFace.cornerEnds`): as they are where they fit, else whole, else none. */
 export function cornerEnds(ends: GaugeEnds): { readonly low: string; readonly high: string } | null {
   for (const pair of [{ low: ends.low ?? '', high: ends.high ?? '' }, ends.whole]) {
     if (pair !== null && (pair.low !== '' || pair.high !== '') && Math.max(ems(pair.low), ems(pair.high)) <= CORNER_END) return pair
@@ -117,9 +146,14 @@ export const HOME_MARGIN = 18
 export const BAR_HEIGHT = 6
 
 /** What is left of an ink when the system paints the whole widget in one hue. */
-export const INK_LEVEL = { foreground: 1, muted: 0.62, track: 0.28 } as const
+export const INK_LEVEL = { foreground: 1, muted: 0.62, track: 0.28, faceTrack: 0.72, faceShade: 0.6 } as const
 
 /** The bands of a zones gauge in one hue, dimmest first. */
 export function zoneLevel(index: number, count: number): number {
   return count > 1 ? 0.35 + (0.55 * index) / (count - 1) : 1
+}
+
+/** The bands of the arc that is a whole round face, in one hue (`DrawInk.faceZoneLevel`). */
+export function faceZoneLevel(index: number, count: number): number {
+  return count > 1 ? INK_LEVEL.faceShade + ((1 - INK_LEVEL.faceShade) * index) / (count - 1) : 1
 }

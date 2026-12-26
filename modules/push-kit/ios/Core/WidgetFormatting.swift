@@ -174,11 +174,17 @@ public enum WidgetFormatter {
     return number(shown, precision: format.precision ?? value.display?.precision, trimmed: true, locale: locale)
   }
 
-  /// A gauge end rounded to a whole number (half away from zero), never "-0".
-  static func wholeEnd(_ base: Double, like value: WidgetValue, format: WidgetFormat, locale: Locale = .current) -> String {
-    let shown = unit(value, format: format).flatMap { WidgetUnits.convert(base, quantity: value.quantity, to: $0) } ?? base
-    let rounded = shown.rounded()
-    return number(rounded == 0 ? 0 : rounded, precision: 0, locale: locale)
+  /// The ends of a gauge as whole numbers: the nearest ones (half away from zero), never "-0". The value has no part in it:
+  /// the ends stand still while the range does.
+  static func wholeRange(low: Double?, high: Double?, like value: WidgetValue, format: WidgetFormat, locale: Locale = .current) -> DrawWholeRange {
+    let unit = unit(value, format: format)
+    func shown(_ base: Double) -> Double { unit.flatMap { WidgetUnits.convert(base, quantity: value.quantity, to: $0) } ?? base }
+    func whole(_ end: Double?) -> String {
+      guard let rounded = end?.rounded() else { return "" }
+      return number(rounded == 0 ? 0 : rounded, precision: 0, locale: locale)
+    }
+    let low = low.map(shown), high = high.map(shown)
+    return DrawWholeRange(ends: DrawWholeEnds(low: whole(low), high: whole(high)), isClose: GaugeFace.staysClose(low: low, high: high))
   }
 
   /// A change of the value over a window, signed (`+0.8 °C`, `-1.5 °C`, `0 °C`): a difference converts by the unit's scale

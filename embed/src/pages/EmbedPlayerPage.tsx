@@ -16,11 +16,13 @@
  *   IN  (set before load / web handshake): window.__DOMINEVO_EMBED__ = { serverUrl, token, deviceId, target, muted }
  *   OUT (every state change): emitHost({ type:'state', state, message? }) — RN postMessage or parent.postMessage
  *   IN  (once mounted):     window.__dominevoEmbed = { setMuted(b), setTarget(t), …, setMic(on) }
+ *
+ * The page may also be loaded WITHOUT a camera, take one later and give it back (planning#1368): the messages are in
+ * `src/live/page-camera.ts`, what must not outlive a camera in `embed/player-attachment.ts`.
  */
 import { useEffect, useMemo, useRef, useState} from 'react'
 import { createClipOfferIntent, opensInRecorded } from './clip-offer-intent'
 import { useStallWatchdog } from '../embed/use-stall-watchdog'
-import { z } from 'zod'
 import {
   SystemProvider,
   trpc,
@@ -33,17 +35,12 @@ import {
   type PlayerWebrtcTarget,
   type WebrtcTarget,
 } from '@dominevo/ui-library'
-import { createSystem, type System } from '@dominevo/sdk'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import {
   embedTargetSchema,
-  parseSetDeviceCommand,
   type EmbedTarget,
-  type SetDeviceCommand,
 } from '../embed/set-device-command'
 import {
-  gridHighlightSchema,
-  tileOverlaySchema,
   type GridHighlightConfig,
   type TileOverlayConfig,
 } from '../embed/embed-grid-config'
@@ -59,15 +56,16 @@ import { useOverlayPlayback } from '../playback/use-overlay-playback'
 import { DEFAULT_OVERLAY_SIZE, overlayScale, scaleVarStyle } from '../embed/overlay-size'
 import { PaletteBridge } from '../embed/PaletteBridge'
 import { useTileHighlight } from '../embed/use-tile-highlight'
-import { COMMAND_MUTATION_DEFAULTS } from '../../../src/app/mutation-defaults'
 import { THEME } from '../../../src/theme/tokens'
 import {
   emitHost,
   onHostCommand,
   setLogDeviceTag,
   useEmbedConfig,
-  type ConfigResult,
 } from '../embed/host-bridge'
+import { parsePlayerPageConfig } from '../embed/player-config'
+import type { PlayerAttachment } from '../embed/player-attachment'
+import { PAGE_CAPABILITIES, usePageCamera } from '../embed/use-page-camera'
 import { useExclusiveIntercom } from '../embed/use-exclusive-intercom'
 import { RecordedTrackSession } from '../playback/recorded-track-session'
 import { createRecordedCommandRouter } from '../playback/recorded-command-router'
@@ -83,42 +81,6 @@ import {
 import { useAutoReceiverDiagnostics } from '../embed/use-auto-receiver-diagnostics.js'
 import { useHostBox } from '../embed/use-host-box.js'
 import { createLiveOpenReporter } from '../embed/live-open-reporter'
-
-// ── Injected-config contract (validated at the boundary) ───────────────────
-
-// WebRTC target the native app wants to view (`adaptive` | `profile`) —
-// shared with the in-place camera-swap command so both entry points validate
-// one contract. See set-device-command.ts.
-
-const embedConfigSchema = z.object({
-  serverUrl: z.string().min(1),
-  token: z.string().min(1),
-  deviceId: z.number().int().nonnegative(),
-  target: embedTargetSchema,
-  muted: z.boolean(),
-  /** Show the live client-side stats overlay (host-toggleable via setStats). */
-  stats: z.boolean().optional(),
-  /** Per-camera highlight config (rendered IN the embed — a native border over
-   *  the WebView is occluded by the video's compositing layer on iOS). */
-  highlight: gridHighlightSchema.optional(),
-  /** The indicators placed on the picture (same schema as a wall tile's). */
-  overlay: tileOverlaySchema.optional(),
-  /** Last-known snapshot data URL — cold-start poster only (before the first
-   *  frame). The live stream + retained frame take over once playing. */
-  snapshot: z.string().optional(),
-  /** Deep-link "go to this moment" (epoch ms): enter recorded playback at this
-   *  instant the moment the control channel opens — no host round-trip. The
-   *  host clears it from the config once settled, so a reload never re-seeks. */
-  initialSeekMs: z.number().positive().optional(),
-  /** A CLIP to open on, instead of live. Same contract as `initialSeekMs`:
-   *  read AT LOAD only, and it means the page never dials the live edge —
-   *  which is what lets a sleeping battery camera play a file (D575). */
-  initialClipId: z.string().min(1).optional(),
-  initialClipProvider: z.string().min(1).optional(),
-  initialClipProfile: z.string().min(1).optional(),
-})
-
-type EmbedConfig = z.infer<typeof embedConfigSchema>
 
 // ── Outbound state contract (page → WebView) ───────────────────────────────
 
@@ -142,23 +104,6 @@ interface EmbedStateMessage {
   readonly caps?: readonly string[]
 }
 
-/**
- * The capabilities this page advertises. Names are matched literally by the
- * host — never renamed, only added to, because an older host looking for a
- * string that has moved would fall back forever without saying why.
- */
-const PAGE_CAPABILITIES: readonly string[] = [
-  /** `setDevice` swaps the camera on the booted page. */
-  'setDevice',
-  /** ...and accepts the instant to open at, so the swap is flash-free. */
-  'setDevice.atMs',
-  /**
-   * Host pushes a renewed access token (D812). The host renews; the page
-   * never holds a refresh token — two refreshers would race the rotation.
-   */
-  'setToken',
-]
-
 declare global {
   interface Window {
     __DOMINEVO_EMBED__?: unknown
@@ -174,6 +119,10 @@ declare global {
        * (avoids a reconnect flicker when the host re-asserts on mount).
        */
       setToken: (token: unknown) => void
+      /** Put the page on a camera, in place of the one it is on, if any. Untrusted input. */
+      takeCamera: (raw: unknown) => void
+      /** Take the camera away; the page waits. Untrusted input. */
+      giveBackCamera: (raw: unknown) => void
     }
     __dominevoEmbed?: {
       setMuted: (muted: boolean) => void
@@ -237,12 +186,12 @@ declare global {
 }
 
 /** Post a state transition to the host (RN WebView or browser iframe). */
-function postState(state: EmbedReportState, message?: string): void {
+function postState(post: (msg: unknown) => void, state: EmbedReportState, message?: string): void {
   const payload: EmbedStateMessage =
     message !== undefined
       ? { type: 'state', state, message, caps: PAGE_CAPABILITIES }
       : { type: 'state', state, caps: PAGE_CAPABILITIES }
-  emitHost(payload)
+  post(payload)
 }
 
 /**
@@ -323,22 +272,6 @@ function targetKey(target: EmbedTarget): string {
   return target.kind === 'adaptive' ? 'embed:adaptive' : `embed:profile:${target.profile}`
 }
 
-// ── Config parser ─────────────────────────────────────────────────────────────
-
-/** Parse the injected/handshake config into a host-bridge ConfigResult. */
-function parseEmbedConfig(raw: unknown): ConfigResult<EmbedConfig> {
-  const parsed = embedConfigSchema.safeParse(raw)
-  if (!parsed.success) {
-    return {
-      ok: false,
-      error: parsed.error.issues
-        .map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`)
-        .join('; '),
-    }
-  }
-  return { ok: true, config: parsed.data }
-}
-
 // ── Error state ──────────────────────────────────────────────────────────────
 
 function EmbedError({ message }: { message: string }) {
@@ -346,7 +279,7 @@ function EmbedError({ message }: { message: string }) {
   // the player will never reach `connecting`, so without this the WebView
   // would hang on its own spinner forever.
   useEffect(() => {
-    postState('error', message)
+    postState(emitHost, 'error', message)
   }, [message])
   return (
     <div
@@ -372,7 +305,8 @@ function EmbedError({ message }: { message: string }) {
 // ── Player (inside the System/tRPC providers) ────────────────────────────────
 
 interface EmbedPlayerProps {
-  readonly system: System
+  /** The camera's stay on this page. An in-place swap (`setDevice`) happens inside it. */
+  readonly attachment: PlayerAttachment
   readonly deviceId: number
   readonly initialTarget: EmbedTarget
   readonly initialMuted: boolean
@@ -393,7 +327,7 @@ interface EmbedPlayerProps {
 }
 
 function EmbedPlayer({
-  system,
+  attachment,
   deviceId,
   initialTarget,
   initialMuted,
@@ -407,6 +341,9 @@ function EmbedPlayer({
   initialClipProfile,
   probeAuthToken,
 }: EmbedPlayerProps) {
+  const { system } = attachment
+  // Shadows the page's own `emitHost` on purpose: nothing in here may speak past the end of the attachment.
+  const emitHost = attachment.post
   const [target, setTarget] = useState<EmbedTarget>(initialTarget)
   // Stamp the camera onto every outgoing log message (→ tags.deviceId on the hub).
   useEffect(() => setLogDeviceTag(deviceId), [deviceId])
@@ -450,7 +387,7 @@ function EmbedPlayer({
   const [playerState, setPlayerState] = useState<PlayerConnectionState>('idle')
   // Host pushes the real WebView pixel frame (WKWebView innerHeight is stale on
   // rotation); fall back to the window until the first fit() arrives.
-  const { box, fit: fitBox } = useHostBox()
+  const { box, fit: fitBox } = useHostBox(attachment.box)
 
   const highlightType = useTileHighlight(system, deviceId, highlight)
 
@@ -763,8 +700,10 @@ function EmbedPlayer({
     () => () => {
       gestureWatch.dispose()
       recordedSessionRef.current?.dispose()
+      // After an in-place swap the last press still gets its summary line, as it always has.
+      if (attachment.isReleased()) stepWatchRef.current.dispose()
     },
-    [gestureWatch],
+    [gestureWatch, attachment],
   )
 
   // Expose the WebView → page control surface once mounted. `setTarget`
@@ -1217,9 +1156,9 @@ function EmbedPlayer({
         posterUrl={snapshot}
         onStateChange={(s) => {
           setPlayerState(s)
-          postState(toReportState(s))
+          postState(emitHost, toReportState(s))
         }}
-        onError={(message) => postState('error', message)}
+        onError={(message) => postState(emitHost, 'error', message)}
         // Every auto-retry attempt (and the exhaustion edge) ships to the hub
         // log pipeline tagged with this camera (`setLogDeviceTag`) — a retry
         // loop nobody can see is how a camera stays dark while looking busy.
@@ -1236,6 +1175,7 @@ function EmbedPlayer({
         // builds a fresh connection + channel — replace the session with it.
         onPeerConnection={(pc) => {
           peerConnectionRef.current = pc
+          attachment.holdPeer(pc)
           liveOpen.peer(pc)
           diagnosePeerConnection(pc)
         }}
@@ -1463,129 +1403,64 @@ function EmbedPlayer({
 
 // ── Page entry ───────────────────────────────────────────────────────────────
 
+/** The surface of a page without a camera: what the player's own is before its first frame. */
+function WaitingSurface() {
+  return (
+    <div
+      data-testid="player-waiting"
+      style={{ position: 'fixed', inset: 0, background: THEME.dark.mediaBlack }}
+    />
+  )
+}
+
 export function EmbedPlayerPage() {
   // Config IN: native resolves synchronously from the injected global; web does
   // the `embed-ready`→`embed-config` handshake (null while in flight).
-  const configResult = useEmbedConfig('player', () => window.__DOMINEVO_EMBED__, parseEmbedConfig)
+  const configResult = useEmbedConfig(
+    'player',
+    () => window.__DOMINEVO_EMBED__,
+    parsePlayerPageConfig,
+  )
+  const { spoken, attachment, swap, authToken } = usePageCamera(configResult)
 
-  // In-place camera swap (`setDevice`): the host changes the camera on this
-  // ALREADY-BOOTED page instead of loading a fresh one — the SDK system
-  // (WebSocket), query client and TURN cache survive; only the player
-  // component remounts (via `key`), which recreates the video element so the
-  // previous camera's last frame can never linger across the swap.
-  const [swap, setSwap] = useState<SetDeviceCommand | null>(null)
-  // Live access token — boot config, then every host `setToken` push (D812).
-  // Kept on the PAGE so a camera swap never reverts to the expired boot JWT.
-  const [authToken, setAuthToken] = useState<string | null>(null)
-  const systemRef = useRef<System | null>(null)
-  const authTokenRef = useRef<string | null>(null)
-  authTokenRef.current = authToken
-
-  const applyToken = (raw: unknown): void => {
-    if (typeof raw !== 'string' || raw.length === 0) return
-    if (authTokenRef.current === raw) return
-    const system = systemRef.current
-    if (system === null) return
-    system.setToken(raw)
-    // WS connectionParams are sent once at handshake — without reconnect the
-    // socket keeps the expired access token and dies at the 2 h mark.
-    system.reconnect()
-    setAuthToken(raw)
+  if (!spoken) {
+    // Web handshake in flight — render nothing (the host shows its own loader).
+    // Native is non-null on first render (sync global), so this never shows there.
+    if (configResult === null) return null
+    if (!configResult.ok) {
+      return <EmbedError message={configResult.error} />
+    }
   }
+  if (attachment === null) return <WaitingSurface />
 
-  useEffect(() => {
-    const applyDevice = (raw: unknown): void => {
-      const cmd = parseSetDeviceCommand(raw)
-      if (cmd) setSwap(cmd)
-    }
-    window.__dominevoEmbedPage = { setDevice: applyDevice, setToken: applyToken }
-    // Web (iframe) path: the same commands arrive as `embed-command`
-    // messages. Dormant on native (commands are injected JS there).
-    const offWeb = onHostCommand((command) => {
-      if (command.kind === 'setDevice') {
-        applyDevice(command.value)
-        return
-      }
-      if (command.kind === 'setToken') {
-        applyToken(command.value)
-      }
-    })
-    return () => {
-      if (window.__dominevoEmbedPage) delete window.__dominevoEmbedPage
-      offWeb()
-    }
-  }, [])
-
-  // Build the SDK + a dedicated React-Query client from the resolved token.
-  // Torn down on unmount so the WebSocket doesn't leak when the WebView
-  // navigates away.
-  const built = useMemo(() => {
-    if (configResult === null || !configResult.ok) return null
-    const system = createSystem({
-      serverUrl: configResult.config.serverUrl,
-      token: configResult.config.token,
-    })
-    const queryClient = new QueryClient({
-      defaultOptions: {
-        queries: { retry: false, refetchOnWindowFocus: false },
-        mutations: COMMAND_MUTATION_DEFAULTS,
-      },
-    })
-    return { system, queryClient }
-  }, [configResult])
-
-  useEffect(() => {
-    if (!built) {
-      systemRef.current = null
-      return
-    }
-    systemRef.current = built.system
-    if (configResult !== null && configResult.ok) {
-      setAuthToken(configResult.config.token)
-    }
-    return () => {
-      built.system.close()
-      systemRef.current = null
-    }
-  }, [built, configResult])
-
-  // Web handshake in flight — render nothing (the host shows its own loader).
-  // Native is non-null on first render (sync global), so this never shows there.
-  if (configResult === null) return null
-  if (!configResult.ok) {
-    return <EmbedError message={configResult.error} />
-  }
-  if (!built) {
-    return <EmbedError message="Failed to initialise the embed player" />
-  }
-
-  // Effective per-camera view: the boot config until a swap arrives, then the
-  // swap's values (falling back to the boot config where the swap is silent).
-  const effectiveDeviceId = swap?.deviceId ?? configResult.config.deviceId
-  const effectiveTarget = swap?.target ?? configResult.config.target
-  const effectiveMuted = swap?.muted ?? configResult.config.muted
-  const effectiveStats = swap?.stats ?? configResult.config.stats ?? false
-  const effectiveSnapshot = swap !== null ? swap.snapshot : configResult.config.snapshot
-  const liveToken = authToken ?? configResult.config.token
+  // Effective per-camera view: the attachment's config until a swap arrives, then the
+  // swap's values (falling back to that config where the swap is silent).
+  const { config, system, queryClient } = attachment
+  const effectiveDeviceId = swap?.deviceId ?? config.deviceId
+  const effectiveTarget = swap?.target ?? config.target
+  const effectiveMuted = swap?.muted ?? config.muted
+  const effectiveStats = swap?.stats ?? config.stats ?? false
+  const effectiveSnapshot = swap !== null ? swap.snapshot : config.snapshot
+  const liveToken = authToken ?? config.token
 
   return (
-    <SystemProvider system={built.system}>
-      <QueryClientProvider client={built.queryClient}>
-        <trpc.Provider client={built.system.trpcClient} queryClient={built.queryClient}>
-          <PaletteBridge system={built.system} />
+    <SystemProvider system={system}>
+      <QueryClientProvider client={queryClient}>
+        <trpc.Provider client={system.trpcClient} queryClient={queryClient}>
+          <PaletteBridge system={system} />
           <EmbedPlayer
             // The swap contract: a deviceId change REMOUNTS the player (fresh
             // video element — no stale frame) while everything above this line
             // (system/WS, query client) is reused.
-            key={effectiveDeviceId}
-            system={built.system}
+            key={`${attachment.key}:${effectiveDeviceId}`}
+            attachment={attachment}
             probeAuthToken={liveToken}
             deviceId={effectiveDeviceId}
             initialTarget={effectiveTarget}
             initialMuted={effectiveMuted}
             initialStats={effectiveStats}
-            initialHighlight={configResult.config.highlight}
-            initialOverlay={configResult.config.overlay}
+            initialHighlight={config.highlight}
+            initialOverlay={config.overlay}
             initialSnapshot={effectiveSnapshot}
             // The instant comes from the BOOT CONFIG before any swap, and from
             // the SWAP COMMAND after one — never from the boot config once a
@@ -1602,7 +1477,7 @@ export function EmbedPlayerPage() {
             // still the defect; an argued one is the feature. `swap.atMs` is
             // absent for a swap that means "just show me this camera", and then
             // the new camera opens live exactly as before.
-            initialSeekMs={swap === null ? configResult.config.initialSeekMs : swap.atMs}
+            initialSeekMs={swap === null ? config.initialSeekMs : swap.atMs}
           />
         </trpc.Provider>
       </QueryClientProvider>
