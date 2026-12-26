@@ -153,6 +153,9 @@ import { createJogSeekScope, jogTargetBy } from '../recording/jog-level.js'
 import { useJogLevelStore } from '../store/jog-level-store.js'
 import { inPipReturnWindow } from '../live/pip-return-clock.js'
 import { useSystemPip } from '../live/use-system-pip.js'
+import { withTimelineHand } from '../live/timeline-hand.js'
+import { useTimelineMeasure } from '../live/use-timeline-measure.js'
+import { useConnection } from '../connection/ConnectionProvider.js'
 import { shouldShowOverlayPlayPause } from './camera-detail/overlay-play-pause.js'
 import {
   BACK_SWIPE_POINTERS,
@@ -745,20 +748,48 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   const [jogSeekScope] = useState(createJogSeekScope)
   const lastEmbedStateRef = useRef<string | null>(null)
 
+  const connection = useConnection()
+  const cameraPower = cameraKnown ? (hasBattery ? 'battery' : 'mains') : undefined
+  // One `live:timeline` line per gesture (`live/timeline-gesture.ts`). It lives here and not in the player because going
+  // live replaces the player. The sink names the gesture to the page right before the command that belongs to it.
+  const timelineMeasure = useTimelineMeasure(
+    { deviceId, target: liveTarget, power: cameraPower, getRoute: () => connection.controller.getRoute() },
+    liveRef,
+  )
+  const namePlayerGesture = useCallback(
+    (what: 'still' | 'play'): void => {
+      const id = timelineMeasure.sent(what, liveRef.current !== null)
+      if (id !== null) liveRef.current?.measureGesture(id)
+    },
+    [timelineMeasure],
+  )
+  const onPlayerStatus = useCallback(
+    (status: PlayerStatus): void => {
+      timelineMeasure.playerState(status.state)
+      setPlayerStatus(status)
+    },
+    [setPlayerStatus, timelineMeasure],
+  )
+
   const sink = useMemo<PlaybackControlSink>(
     () => ({
       scrubStart: (dragId) => {
+        namePlayerGesture('still')
         liveRef.current?.scrubStart(dragId)
       },
       scrubTo: (epochMs, hint) =>
         liveRef.current?.scrubTo(epochMs, hint?.mode, hint?.velocityPxPerS),
-      scrubCommit: (epochMs, dragId) => liveRef.current?.scrubCommit(epochMs, dragId),
+      scrubCommit: (epochMs, dragId) => {
+        namePlayerGesture('play')
+        liveRef.current?.scrubCommit(epochMs, dragId)
+      },
       seek: (epochMs) => {
         sinkSeekCountRef.current += 1
         noteStepCommand(stepDeviceRef.current, 'machine→liveRef.seek', {
           epochMs,
           hasPlayer: liveRef.current != null,
         })
+        namePlayerGesture('play')
         // A seek that IS a ±jog press carries the press's id to the page.
         liveRef.current?.seek(epochMs, jogSeekScope.current())
       },
@@ -772,7 +803,9 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
         // (GO_LIVE is dispatched before this sink runs). Driving the peer —
         // inject goLive, remount LiveView — would wake the firmware. Play
         // is the only wake (2026-08-23).
-        if (!shouldDialLiveOnGoLive(liveHeldRef.current)) {
+        const dials = shouldDialLiveOnGoLive(liveHeldRef.current)
+        timelineMeasure.sent('live', dials && liveRef.current !== null)
+        if (!dials) {
           pendingInitialSeek.current = null
           setEmbedInitialSeek(undefined)
           setRecPaused(false)
@@ -790,7 +823,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
         setEmbedInitialSeek(undefined)
       },
     }),
-    [jogSeekScope],
+    [jogSeekScope, namePlayerGesture, timelineMeasure],
   )
   const playback = usePlaybackMachine(sink, undefined, VIEWER_PLAYBACK_TELEMETRY)
 
@@ -1651,7 +1684,12 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
     goLive: goLiveForPip,
     startPip: startSystemPip,
   })
-  const onStartSystemPip = systemPip.request
+  const pressSystemPip = systemPip.request
+  const onStartSystemPip = useCallback((): void => {
+    // Before the go-live the request makes by itself, which is not the viewer's.
+    timelineMeasure.end('pip')
+    pressSystemPip()
+  }, [pressSystemPip, timelineMeasure])
 
   // ── The camera swapped IN PLACE (D483) ─────────────────────────────────────
   //
@@ -2998,7 +3036,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
                 key={liveReloadKey}
                 ref={liveRef}
                 deviceId={deviceId}
-                power={cameraKnown ? (hasBattery ? 'battery' : 'mains') : undefined}
+                power={cameraPower}
                 muted={muted}
                 target={liveTarget}
                 highlight={activeEmbedHighlight}
@@ -3007,7 +3045,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
                 initialSeekMs={embedInitialSeek}
                 initialClip={embedInitialClip}
                 onPlaybackState={onEmbedPlaybackState}
-                onPlayerState={setPlayerStatus}
+                onPlayerState={onPlayerStatus}
                 onPosition={onPlayerPosition}
                 onPresented={onPlayerPresented}
                 onLiveCaptureError={onLiveCaptureError}
@@ -3021,6 +3059,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
                 // pointer may already have moved.
                 onClipIncomplete={clipStage.reportIncomplete}
                 onPeerReconnect={onPeerReconnect}
+                timelineMeasure={timelineMeasure}
               />
             )}
             <PlaybackOverlayDriver
@@ -3313,11 +3352,11 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   // reports as four new bailouts in the file with the most bailouts in the repo.
   const wallPlayback = fanOutPlaybackToWall({
     primary: {
-      onSeek,
-      onScrubBegin: playback.beginScrub,
+      onSeek: (epochMs, source) => timelineMeasure.tap(source, () => onSeek(epochMs, source)),
+      onScrubBegin: (source) => timelineMeasure.drag(source, () => playback.beginScrub(source)),
       onScrubMove: playback.moveScrub,
-      onScrubCommit,
-      onGoLive: leaveClipToLive,
+      onScrubCommit: (epochMs, source) => timelineMeasure.release(() => onScrubCommit(epochMs, source)),
+      onGoLive: () => timelineMeasure.goLive(leaveClipToLive),
       onTogglePlayPause: onToggleEffectivePause,
       onSelectRate,
     },
@@ -3344,7 +3383,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
     (resumeAtMs: number | null): void => {
       closeClipStage()
       if (resumeAtMs === null) return
-      wallPlayback.onSeek(resumeAtMs, 'timeline')
+      withTimelineHand({ by: 'app', atMs: Date.now() }, () => wallPlayback.onSeek(resumeAtMs, 'timeline'))
     },
     [closeClipStage, wallPlayback],
   )

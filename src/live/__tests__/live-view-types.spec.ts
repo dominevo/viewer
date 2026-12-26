@@ -23,6 +23,10 @@ describe('LiveViewHandle contract', () => {
     expect(LIVE_VIEW_HANDLE_METHODS).toContain('retry')
   })
 
+  it('declares the name of a timeline gesture', () => {
+    expect(LIVE_VIEW_HANDLE_METHODS).toContain('measureGesture')
+  })
+
   it('declares live capture start/stop — the host bar records the decoded view', () => {
     expect(LIVE_VIEW_HANDLE_METHODS).toContain('startLiveCapture')
     expect(LIVE_VIEW_HANDLE_METHODS).toContain('stopLiveCapture')

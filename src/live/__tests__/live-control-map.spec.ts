@@ -75,6 +75,15 @@ describe('playbackCommandToScript', () => {
   })
 })
 
+describe('the name of a timeline gesture (planning#1368)', () => {
+  it('travels as a string, and `null` closes it', () => {
+    expect(playbackCommandToScript({ kind: 'measureGesture', id: 'g"1' })).toContain('measureGesture("g\\"1")')
+    expect(playbackCommandToScript({ kind: 'measureGesture', id: null })).toContain('measureGesture(null)')
+    expect(playbackCommandToMessage({ kind: 'measureGesture', id: 'g1' })).toEqual({ kind: 'measureGesture', id: 'g1' })
+    expect(playbackCommandToMessage({ kind: 'measureGesture', id: null })).toEqual({ kind: 'measureGesture', id: null })
+  })
+})
+
 describe('step id (planning#1295)', () => {
   it('rides the script and the message when present, and only then', () => {
     expect(playbackCommandToScript({ kind: 'stepFrame', dir: 1, stepId: 'p-1' })).toContain('stepFrame(1,"p-1")')

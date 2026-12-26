@@ -108,12 +108,13 @@ interface PlayerCall {
 
 const EMBED_CALL = /^try\{window\.__dominevoEmbed\.(\w+)\((.*)\)\}catch\(e\)\{\}; true;$/
 
+/** The transport commands; the name of the gesture that travels ahead of them is `timeline-measure-mount.spec.ts`. */
 function playerCallsSince(from: number): readonly PlayerCall[] {
   return injectedWebViewScripts()
     .slice(from)
     .flatMap((script) => {
       const match = EMBED_CALL.exec(script)
-      if (match === null) return []
+      if (match === null || match[1] === 'measureGesture') return []
       const args: unknown = JSON.parse(`[${match[2]}]`)
       return [{ method: match[1], args: Array.isArray(args) ? args : [] }]
     })
