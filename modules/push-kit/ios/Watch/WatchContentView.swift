@@ -41,6 +41,8 @@ struct WatchBodyText: View {
 struct WatchContentView: View {
   let draw: WidgetDraw
   @ObservedObject var pages: NotificationPages
+  /// The notification's text is hidden because it only repeats this content: then no row is cut.
+  var repeats = false
   @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
@@ -48,7 +50,7 @@ struct WatchContentView: View {
     ScaledBlock(scale: scale) {
       WidgetDrawView(
         draw: WatchContent.edgeToEdge(draw), pageBook: pages.book, turnPage: { pages.turn($0, by: $1) },
-        leastLines: WatchContent.textLines
+        leastLines: WatchContent.textLines(repeats: repeats)
       )
       .fixedSize(horizontal: false, vertical: true)
       .scaleEffect(scale, anchor: .topLeading)

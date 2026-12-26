@@ -73,8 +73,10 @@ public enum WatchContent {
     return .stack(axis: axis, space: space, align: align, box: box, children: children)
   }
 
-  /// The most lines a one-line text of the tree may take: a name wraps rather than vanish on so narrow a screen.
-  public static let textLines = 2
+  /// The fewest lines a text of the tree may take before it is cut: a name wraps rather than vanish on so narrow a screen. Nil
+  /// is no limit, over the tree's own too: when the notification's text only `repeats` the content it is not shown, so what a
+  /// row cut would be nowhere (planning#1607). The hub measured the rows at the phone's width.
+  public static func textLines(repeats: Bool) -> Int? { repeats ? nil : 2 }
 
   /// The engine's point sizes are the phone's; this brings them to the watch's own (a 14 pt name to about 12.6).
   public static let baseScale: Double = 0.9

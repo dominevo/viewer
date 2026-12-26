@@ -233,8 +233,9 @@ struct WidgetDrawView: View {
   /// The page each paged list is on, and what an arrow of its pager does. Only the notification's area has paged lists.
   var pageBook = ListPageBook()
   var turnPage: ((DrawPages, Int) -> Void)?
-  /// The fewest lines a text may take before it is cut, whatever its node says: a narrow host raises it (the watch).
-  var leastLines = 1
+  /// The fewest lines a text may take before it is cut, whatever its node says: a narrow host raises it (the watch). Nil cuts
+  /// no text, whatever its node says.
+  var leastLines: Int? = 1
   @Environment(\.colorScheme) private var colorScheme
   @Environment(\.displayScale) private var displayScale
 
@@ -281,7 +282,7 @@ struct WidgetDrawView: View {
       if axis == .row {
         let line = HStack(alignment: vertical(align), spacing: spacing) { ForEach(inner.indices, id: \.self) { inner[$0] } }
         return boxed(
-          leastLines > 1 ? wrappingRow(children, inner, line: line, align: align, spacing: spacing) : AnyView(line),
+          leastLines != 1 ? wrappingRow(children, inner, line: line, align: align, spacing: spacing) : AnyView(line),
           box, stretched: Alignment(horizontal: .leading, vertical: align == .center ? .center : .top))
       }
       return boxed(
@@ -299,7 +300,7 @@ struct WidgetDrawView: View {
     case .text(let value, let size, let weight, let ink, let lines, let shrink):
       return AnyView(
         Text(value).font(.system(size: WidgetScale.text(size), weight: WidgetScale.weight(weight)))
-          .foregroundStyle(color(ink)).lineLimit(max(lines, leastLines)).minimumScaleFactor(shrink ? 0.5 : 1))
+          .foregroundStyle(color(ink)).lineLimit(leastLines.map { max(lines, $0) }).minimumScaleFactor(shrink ? 0.5 : 1))
     case .timer(let date, _, let size, let weight, let ink):
       return AnyView(
         Text(date, style: .timer).font(.system(size: WidgetScale.text(size), weight: WidgetScale.weight(weight)).monospacedDigit())

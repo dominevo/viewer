@@ -99,7 +99,9 @@ struct NotificationBody: View {
         pane
         if model.tiles.showsStrip { LongLookStrip(model: model) }
       }
-      if let draw = content.draw { WatchContentView(draw: draw, pages: content.pages).padding(.top, 4) }
+      if let draw = content.draw {
+        WatchContentView(draw: draw, pages: content.pages, repeats: model.bodyRepeats).padding(.top, 4)
+      }
     }
   }
 

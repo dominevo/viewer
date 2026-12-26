@@ -21,8 +21,8 @@ private func draw(_ name: String, rename: String? = nil) throws -> WidgetDraw {
 }
 
 @MainActor
-private func height(_ draw: WidgetDraw, pages: NotificationPages, width: CGFloat, type: DynamicTypeSize = .large) -> CGFloat {
-  let view = WatchContentView(draw: draw, pages: pages).environment(\.dynamicTypeSize, type).environment(\.colorScheme, .dark)
+private func height(_ draw: WidgetDraw, pages: NotificationPages, width: CGFloat, type: DynamicTypeSize = .large, repeats: Bool = false) -> CGFloat {
+  let view = WatchContentView(draw: draw, pages: pages, repeats: repeats).environment(\.dynamicTypeSize, type).environment(\.colorScheme, .dark)
   return NSHostingController(rootView: view).sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height
 }
 
@@ -31,6 +31,23 @@ private func row(_ name: String, _ note: String) -> WidgetDraw {
   func text(_ value: String, _ size: WidgetSize) -> WidgetDraw { .text(value, size: size, weight: .regular, ink: .foreground, lines: 1, shrink: false) }
   let slot = DrawSlot(width: 0, grow: true, align: .start, size: .m)
   return .stack(axis: .row, space: .m, align: .center, box: DrawBox(), children: [.slot(slot, text(name, .m)), text(note, .s)])
+}
+
+/// A row as an app lists it: a title over a detail, and a word on the right. `lines` is what the hub allows both.
+private func entry(_ title: String, _ detail: String, lines: Int) -> WidgetDraw {
+  func text(_ value: String, _ size: WidgetSize, _ ink: DrawInk, _ lines: Int) -> WidgetDraw {
+    .text(value, size: size, weight: .regular, ink: ink, lines: lines, shrink: false)
+  }
+  let words = WidgetDraw.stack(
+    axis: .column, space: .xs, align: .start, box: DrawBox(), children: [text(title, .m, .foreground, lines), text(detail, .s, .muted, lines)])
+  let slot = DrawSlot(width: 0, grow: true, align: .start, size: .m)
+  return .stack(axis: .row, space: .m, align: .center, box: DrawBox(), children: [.slot(slot, words), text("10:00", .s, .muted, 1)])
+}
+
+/// `count` characters of words, its last one told apart.
+private func words(_ count: Int, _ last: String = "end") -> String {
+  let filler = String(repeating: "watering the plants on the balcony ", count: count / 30 + 1)
+  return String(filler.prefix(count - last.count - 1)) + " " + last
 }
 
 private func firstPaged(_ draw: WidgetDraw) -> DrawPages? {
@@ -51,6 +68,47 @@ struct WidgetRenderWatchContentTests {
     let endless = height(
       try draw("alarm-refused", rename: String(repeating: "Contatto del secondo sensore ", count: 6)), pages: NotificationPages(), width: width)
     #expect(endless == long, "two lines at most")
+  }
+
+  /// planning#1607: the text is hidden, so what a row cut would be nowhere. The hub's own limit is for the phone's width.
+  @Test("a row is whole when the notification's text is hidden, whatever the hub's limit", arguments: widths, [1, 2, 4])
+  func wholeRows(width: CGFloat, lines: Int) {
+    for row in [("Dentist", words(130)), (words(120), "Room 2"), (words(120), words(130)), (words(300), "Room 2")] {
+      func high(_ lines: Int, repeats: Bool) -> CGFloat {
+        height(entry(row.0, row.1, lines: lines), pages: NotificationPages(), width: width, repeats: repeats)
+      }
+      let whole = high(100, repeats: false)
+      #expect(high(lines, repeats: true) == whole, "\(row)")
+      #expect(high(1, repeats: false) < whole, "else the row is too short to tell")
+      #expect(high(1, repeats: false) == high(2, repeats: false), "two lines where the text is shown")
+    }
+  }
+
+  @Test("a title of 120 characters needs more than the hub's four lines on the narrowest watch")
+  func longTitle() {
+    let cut = height(entry(words(120), "Room 2", lines: 4), pages: NotificationPages(), width: 168)
+    #expect(height(entry(words(120), "Room 2", lines: 4), pages: NotificationPages(), width: 168, repeats: true) > cut + 8)
+  }
+
+  @Test("the rows render to a PNG", .enabled(if: ProcessInfo.processInfo.environment["WIDGET_RENDER_OUT"] != nil))
+  func pictures() throws {
+    guard let path = ProcessInfo.processInfo.environment["WIDGET_RENDER_OUT"] else { return }
+    let list = WidgetDraw.stack(
+      axis: .column, space: .m, align: .start, box: DrawBox(),
+      children: [
+        entry("Dentist", words(130), lines: 1), .divider(axis: .column), entry(words(120), "Room 2", lines: 4), .divider(axis: .column),
+        entry("Team meeting", "Room 1", lines: 1),
+      ])
+    let view = HStack(alignment: .top, spacing: 16) {
+      ForEach(widths, id: \.self) { width in
+        ForEach([false, true], id: \.self) { repeats in
+          WatchContentView(draw: list, pages: NotificationPages(), repeats: repeats).frame(width: width).padding(8).background(Color.black)
+        }
+      }
+    }
+    try writePNG(
+      view.padding(16).background(Color.gray).environment(\.colorScheme, .dark),
+      to: URL(fileURLWithPath: path).appendingPathComponent("watch-rows.png"))
   }
 
   @Test("a row whose name and word fit on one line stays on one line")

@@ -111,6 +111,9 @@ final class WatchContentTests: XCTestCase {
       }
     }
     XCTAssertTrue(try source("Watch/LongLookView.swift").contains("repeats: model.bodyRepeats"))
+    XCTAssertTrue(try source("Watch/LongLookView.swift").contains("pages: content.pages, repeats: model.bodyRepeats)"), "and no row is cut")
+    XCTAssertNil(WatchContent.textLines(repeats: true))
+    XCTAssertEqual(WatchContent.textLines(repeats: false), 2)
     XCTAssertTrue(try source("Watch/LongLookModel.swift").contains("bodyRepeats = ContentHandOver.bodyRepeats(fromUserInfo: snapshot.userInfo)"))
   }
 
