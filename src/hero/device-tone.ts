@@ -21,12 +21,20 @@ export function tileTone(tile: Pick<DeviceTile, 'tone' | 'state' | 'lit'>): Devi
   return deviceTone(tile.tone, tile.lit ?? tile.state === 'on')
 }
 
-/** The states of a hero row that read as lit: its model carries no `lit` of its own. */
+/** The states of a device that read as lit, where the hub's own `lit` is not read. */
 const LIT_ROW_STATES: readonly HeroRowModel['state'][] = ['on', 'running', 'alert']
 
 /** Whether a hero row in this state is drawn lit. */
 export function rowLit(state: HeroRowModel['state']): boolean {
   return LIT_ROW_STATES.includes(state)
+}
+
+/**
+ * Whether a device is drawn lit (planning#1639). A climate device follows the hub, which knows a thermostat that waits
+ * from one that works; one that does not say, and every other kind, follow the state.
+ */
+export function modelLit(model: Pick<HeroRowModel, 'type' | 'state' | 'lit'>): boolean {
+  return (model.type === 'climate' ? model.lit : undefined) ?? rowLit(model.state)
 }
 
 /** The tone of a hero row, or of a fact on it, which is read by the state of its row. */

@@ -8,7 +8,7 @@
  */
 import type { HeroAction, HeroControl, HeroMeasurement, HeroModel, HeroOscillationAxis, HeroRow, HeroText } from '@dominevo/types'
 import { isNotReported } from '@dominevo/types/client'
-import { deviceTone, rowLit, type DeviceTone } from '../hero/device-tone.js'
+import { deviceTone, modelLit, type DeviceTone } from '../hero/device-tone.js'
 import { heroText, type HeroLocale } from '../hero/hero-view.js'
 import { levelText, optionLabel, withUnit } from './adjust-model.js'
 import { commandRule } from './command-safety.js'
@@ -373,7 +373,7 @@ export function pageView(model: HeroModel, locale: HeroLocale, word: PageWords =
   const adjustments = adjustmentsOf(rows, power, locale)
   const swatches = swatchesOf(model)
   const axes = axesOf(model)
-  const lit = on === undefined ? rowLit(model.state) : on === true
+  const lit = on === undefined || model.type === 'climate' ? modelLit(model) : on === true
   return {
     headline,
     headlineSince: headlineSinceOf(model, lead),
