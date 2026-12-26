@@ -365,6 +365,16 @@ final class SlotCachesTests: XCTestCase {
     XCTAssertEqual(outcome, "not-written")
     XCTAssertEqual(mediaFiles(), [])
   }
+
+  func testNoTestClearsTheCachesOfTheRealContainer() throws {
+    let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+    for file in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) where file.pathExtension == "swift" {
+      for line in try String(contentsOf: file, encoding: .utf8).split(separator: "\n")
+      where line.contains("RegistrationStore" + "(config:") || line.contains("RegistrationStore" + ".clearAll(") {
+        XCTAssertTrue(line.contains("cacheDirectory:"), "\(file.lastPathComponent): \(line)")
+      }
+    }
+  }
 }
 
 /// The slot stamp is all the purge reads of the picker's file; the entries are not its business.

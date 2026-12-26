@@ -24,7 +24,7 @@ final class PushKeySlotTests: XCTestCase {
   }
 
   private func pem(_ store: InMemorySecretStore, _ slot: PushSlot, previous: Bool = false) throws -> String {
-    let registration = RegistrationStore(config: config, store: store, slot: slot)
+    let registration = RegistrationStore(config: config, store: store, slot: slot, cacheDirectory: TestCaches.directory)
     return try XCTUnwrap(previous ? registration.previousPrivateKeyPem() : registration.privateKeyPem())
   }
 
@@ -99,17 +99,17 @@ final class PushKeySlotTests: XCTestCase {
     let store = InMemorySecretStore()
     let keyA = try commit(store, hubA)
     let keyB = try commit(store, hubB)
-    try RegistrationStore(config: config, store: store, slot: hubA).write(
+    try RegistrationStore(config: config, store: store, slot: hubA, cacheDirectory: TestCaches.directory).write(
       Registration(apiEndpoint: "https://a.example", accessToken: "token-a"))
-    try RegistrationStore(config: config, store: store, slot: hubB).write(
+    try RegistrationStore(config: config, store: store, slot: hubB, cacheDirectory: TestCaches.directory).write(
       Registration(apiEndpoint: "https://b.example", accessToken: "token-b"))
 
     let (_, slotB) = try open(store, try seal("{}", for: try pem(store, hubB)), f: keyB)
-    let registrationB = RegistrationStore(config: config, store: store, slot: slotB)
+    let registrationB = RegistrationStore(config: config, store: store, slot: slotB, cacheDirectory: TestCaches.directory)
     XCTAssertEqual(try registrationB.apiEndpoint(), "https://b.example")
     XCTAssertEqual(try registrationB.accessToken(), "token-b")
     let (_, slotA) = try open(store, try seal("{}", for: try pem(store, hubA)), f: keyA)
-    XCTAssertEqual(try RegistrationStore(config: config, store: store, slot: slotA).accessToken(), "token-a")
+    XCTAssertEqual(try RegistrationStore(config: config, store: store, slot: slotA, cacheDirectory: TestCaches.directory).accessToken(), "token-a")
 
     // A wrong `f` cannot lend one server's token to another's push: the key that opens it decides.
     let (_, misnamed) = try open(store, try seal("{}", for: try pem(store, hubA)), f: keyB)
@@ -120,7 +120,7 @@ final class PushKeySlotTests: XCTestCase {
     let store = InMemorySecretStore()
     let legacyKey = try commit(store, .legacy)
     try commit(store, hubA)
-    try RegistrationStore(config: config, store: store).write(
+    try RegistrationStore(config: config, store: store, cacheDirectory: TestCaches.directory).write(
       Registration(apiEndpoint: "https://old.example", accessToken: "token-old"))
     let sealed = try seal("from an old hub", for: try pem(store, .legacy))
     for f in [nil, "not-a-known-fingerprint"] as [String?] {
@@ -131,7 +131,7 @@ final class PushKeySlotTests: XCTestCase {
     XCTAssertEqual(try PushKeyPair(config: config, store: store).currentFingerprint(), legacyKey)
     // The legacy items keep the names an earlier build wrote.
     XCTAssertNotNil(store.items[config.privateKeyService])
-    XCTAssertEqual(try RegistrationStore(config: config, store: store).accessToken(), "token-old")
+    XCTAssertEqual(try RegistrationStore(config: config, store: store, cacheDirectory: TestCaches.directory).accessToken(), "token-old")
   }
 
   func testAPushWithoutTheFingerprintFromAnotherSlotOpensThroughTheFallback() throws {
@@ -148,15 +148,15 @@ final class PushKeySlotTests: XCTestCase {
     let keyA = try commit(store, hubA)
     let keyB = try commit(store, hubB)
     let legacy = try commit(store, .legacy)
-    try RegistrationStore(config: config, store: store, slot: hubB).write(
+    try RegistrationStore(config: config, store: store, slot: hubB, cacheDirectory: TestCaches.directory).write(
       Registration(apiEndpoint: "https://b.example", accessToken: "token-b"))
     let sealedToA = try seal("to A", for: try pem(store, hubA))
 
-    try RegistrationStore(config: config, store: store, slot: hubA).clear()
+    try RegistrationStore(config: config, store: store, slot: hubA, cacheDirectory: TestCaches.directory).clear()
 
     XCTAssertThrowsError(try open(store, sealedToA, f: keyA)) { XCTAssertEqual($0 as? EnvelopeError, .keyUnwrapFailed) }
     XCTAssertEqual(try open(store, try seal("to B", for: try pem(store, hubB)), f: keyB).1, hubB)
-    XCTAssertEqual(try RegistrationStore(config: config, store: store, slot: hubB).accessToken(), "token-b")
+    XCTAssertEqual(try RegistrationStore(config: config, store: store, slot: hubB, cacheDirectory: TestCaches.directory).accessToken(), "token-b")
     XCTAssertEqual(try PushKeyPair(config: config, store: store).currentFingerprint(), legacy)
     let index = PushKeyIndex(config: config, store: store)
     XCTAssertNil(index.slot(forFingerprint: keyA))
@@ -167,8 +167,8 @@ final class PushKeySlotTests: XCTestCase {
     let store = InMemorySecretStore()
     try commit(store, hubA)
     try commit(store, .legacy)
-    try RegistrationStore(config: config, store: store, slot: hubA).write(Registration(apiEndpoint: "https://a", accessToken: "t"))
-    try RegistrationStore.clearAll(config: config, store: store)
+    try RegistrationStore(config: config, store: store, slot: hubA, cacheDirectory: TestCaches.directory).write(Registration(apiEndpoint: "https://a", accessToken: "t"))
+    try RegistrationStore.clearAll(config: config, store: store, cacheDirectory: TestCaches.directory)
     XCTAssertTrue(try PushKeyResolver(config: config, store: store).candidates(fingerprint: nil).isEmpty)
     XCTAssertTrue(store.items.isEmpty)
   }
@@ -179,7 +179,7 @@ final class PushKeySlotTests: XCTestCase {
     _ = try PushKeyPair(config: config, store: store, slot: hubB).ensure()
     XCTAssertNil(try PushKeyPair(config: config, store: store, slot: hubB).currentFingerprint())
     XCTAssertNotNil(try PushKeyPair(config: config, store: store, slot: hubA).currentFingerprint())
-    try RegistrationStore.clearAll(config: config, store: store)
+    try RegistrationStore.clearAll(config: config, store: store, cacheDirectory: TestCaches.directory)
     XCTAssertTrue(store.items.isEmpty, "a staged-only slot is found and cleared")
   }
 }

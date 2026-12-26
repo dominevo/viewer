@@ -18,7 +18,7 @@ enum LiveSeal {
   }
 
   static func seal(_ object: [String: Any], store: InMemorySecretStore, slot: PushSlot) throws -> String {
-    let pem = try XCTUnwrap(RegistrationStore(config: config, store: store, slot: slot).privateKeyPem())
+    let pem = try XCTUnwrap(RegistrationStore(config: config, store: store, slot: slot, cacheDirectory: TestCaches.directory).privateKeyPem())
     let publicKey = try XCTUnwrap(SecKeyCopyPublicKey(try RSAPrivateKey.secKey(fromPEM: pem)))
     let aes = SymmetricKey(size: .bits256)
     let nonce = AES.GCM.Nonce()

@@ -183,7 +183,7 @@ final class PushKeyPairTests: XCTestCase {
     try pair.commit(fingerprint: first.fingerprint)
     try pair.commit(fingerprint: try pair.ensure(rotate: true).fingerprint)
     _ = try pair.ensure(rotate: true)
-    try RegistrationStore(config: config, store: store).clear()
+    try RegistrationStore(config: config, store: store, cacheDirectory: TestCaches.directory).clear()
     XCTAssertTrue(store.items.isEmpty)
   }
 
@@ -192,7 +192,7 @@ final class PushKeyPairTests: XCTestCase {
     let pair = PushKeyPair(config: config, store: store)
     let key = try pair.ensure()
     try pair.commit(fingerprint: key.fingerprint)
-    let registrations = RegistrationStore(config: config, store: store)
+    let registrations = RegistrationStore(config: config, store: store, cacheDirectory: TestCaches.directory)
     try registrations.write(Registration(apiEndpoint: nil, accessToken: nil))
     XCTAssertEqual(try registrations.previousPrivateKeyPem(), nil)
     XCTAssertNotNil(store.items[config.privateKeyService])
@@ -255,7 +255,7 @@ final class FallbackEnvelopeDecryptorTests: XCTestCase {
     let pair = PushKeyPair(config: config, store: store)
     try pair.commit(fingerprint: try pair.ensure().fingerprint)
     try pair.commit(fingerprint: try pair.ensure(rotate: true).fingerprint)
-    let registrations = RegistrationStore(config: config, store: store)
+    let registrations = RegistrationStore(config: config, store: store, cacheDirectory: TestCaches.directory)
     XCTAssertNotNil(try registrations.privateKeyPem())
     XCTAssertNotNil(try registrations.previousPrivateKeyPem())
     XCTAssertNotEqual(try registrations.privateKeyPem(), try registrations.previousPrivateKeyPem())

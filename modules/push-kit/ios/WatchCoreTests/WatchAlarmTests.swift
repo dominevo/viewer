@@ -161,11 +161,13 @@ final class WatchAlarmTests: XCTestCase {
     func settle() async { for _ in 0..<20 { await Task.yield() } }
     func proven(_ value: WatchProof) async {
       await settle()
+      guard !proofs.isEmpty else { return XCTFail("no proof of the unlock was asked for") }
       proofs.removeFirst().resume(returning: value)
       await settle()
     }
     func answer(_ outcome: ActionOutcome) async {
       await settle()
+      guard !answers.isEmpty else { return XCTFail("nothing was sent, so there is nothing to answer") }
       answers.removeFirst().resume(returning: outcome)
       await settle()
     }

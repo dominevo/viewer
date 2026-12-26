@@ -26,7 +26,7 @@ final class ExtensionCredentialTests: XCTestCase {
   private func registration(_ store: InMemorySecretStore, expiresAt: Double? = 1_800_000_000_000 + 3_600_000)
     -> RegistrationStore
   {
-    let registration = RegistrationStore(config: config, store: store, slot: .hub(key: "a"))
+    let registration = RegistrationStore(config: config, store: store, slot: .hub(key: "a"), cacheDirectory: TestCaches.directory)
     try? registration.write(Registration(apiEndpoint: "https://hub.example", accessToken: "tok", expiresAt: expiresAt))
     return registration
   }
@@ -75,7 +75,7 @@ final class ExtensionCredentialTests: XCTestCase {
   func testRevokedAndExpiredDropTheCredentialButNotTheKeys() async throws {
     for reason in ["revoked", "expired"] {
       let store = InMemorySecretStore()
-      let keyed = RegistrationStore(config: config, store: store, slot: .hub(key: "a"))
+      let keyed = RegistrationStore(config: config, store: store, slot: .hub(key: "a"), cacheDirectory: TestCaches.directory)
       try store.write(Data("PEM".utf8), service: PushSlot.hub(key: "a").scoped(config.privateKeyService))
       let (outcome, _) = await fetch(store, status: 401, reason: reason)
       XCTAssertEqual(outcome, .failed("credential-\(reason)"))
@@ -90,14 +90,14 @@ final class ExtensionCredentialTests: XCTestCase {
     let rotated = InMemorySecretStore()
     let (rotatedOutcome, _) = await fetch(rotated, status: 401, reason: "rotated")
     XCTAssertEqual(rotatedOutcome, .failed("credential-rotated"))
-    let slot = RegistrationStore(config: config, store: rotated, slot: .hub(key: "a"))
+    let slot = RegistrationStore(config: config, store: rotated, slot: .hub(key: "a"), cacheDirectory: TestCaches.directory)
     XCTAssertEqual(try slot.accessToken(), "tok", "the token stays: it is still marked as an extension credential")
     XCTAssertLessThan(try XCTUnwrap(slot.credentialExpiresAt()), now)
 
     let scoped = InMemorySecretStore()
     let (scopeOutcome, _) = await fetch(scoped, status: 401, reason: "scope")
     XCTAssertEqual(scopeOutcome, .failed("credential-scope"))
-    let untouched = RegistrationStore(config: config, store: scoped, slot: .hub(key: "a"))
+    let untouched = RegistrationStore(config: config, store: scoped, slot: .hub(key: "a"), cacheDirectory: TestCaches.directory)
     XCTAssertEqual(try untouched.accessToken(), "tok")
     XCTAssertEqual(try untouched.credentialExpiresAt(), Date(timeIntervalSince1970: 1_800_003_600))
   }
@@ -106,7 +106,7 @@ final class ExtensionCredentialTests: XCTestCase {
     let store = InMemorySecretStore()
     let (outcome, _) = await fetch(store, status: 429, reason: nil)
     XCTAssertEqual(outcome, .failed("rate-limited"))
-    XCTAssertEqual(try RegistrationStore(config: config, store: store, slot: .hub(key: "a")).accessToken(), "tok")
+    XCTAssertEqual(try RegistrationStore(config: config, store: store, slot: .hub(key: "a"), cacheDirectory: TestCaches.directory).accessToken(), "tok")
   }
 
   func testARefusalNeverDeletesACredentialTheAppJustReplaced() async throws {
@@ -142,7 +142,7 @@ final class ExtensionCredentialTests: XCTestCase {
   func testRevokedLeavesAMarkerExpiredDoesNot() async throws {
     let revoked = InMemorySecretStore()
     _ = await fetch(revoked, status: 401, reason: "revoked")
-    let revokedSlot = RegistrationStore(config: config, store: revoked, slot: .hub(key: "a"))
+    let revokedSlot = RegistrationStore(config: config, store: revoked, slot: .hub(key: "a"), cacheDirectory: TestCaches.directory)
     XCTAssertTrue(try revokedSlot.isCredentialRevoked())
     XCTAssertNil(try revokedSlot.accessToken())
     XCTAssertNil(try revokedSlot.credentialExpiresAt())
@@ -150,13 +150,13 @@ final class ExtensionCredentialTests: XCTestCase {
 
     let expired = InMemorySecretStore()
     _ = await fetch(expired, status: 401, reason: "expired")
-    XCTAssertFalse(try RegistrationStore(config: config, store: expired, slot: .hub(key: "a")).isCredentialRevoked())
+    XCTAssertFalse(try RegistrationStore(config: config, store: expired, slot: .hub(key: "a"), cacheDirectory: TestCaches.directory).isCredentialRevoked())
   }
 
   func testAFreshWriteOrAClearRemovesTheRevokedMarker() async throws {
     let store = InMemorySecretStore()
     _ = await fetch(store, status: 401, reason: "revoked")
-    let slot = RegistrationStore(config: config, store: store, slot: .hub(key: "a"))
+    let slot = RegistrationStore(config: config, store: store, slot: .hub(key: "a"), cacheDirectory: TestCaches.directory)
     try slot.write(Registration(apiEndpoint: "https://hub.example", accessToken: "new", expiresAt: 1_900_000_000_000))
     XCTAssertFalse(try slot.isCredentialRevoked())
     _ = await fetch(store, status: 401, reason: "revoked")

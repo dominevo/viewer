@@ -131,10 +131,18 @@ final class WatchActionsTests: XCTestCase {
 
   func testWhatIsAskedAboutFirst() {
     func asks(_ button: [String: Any]) -> Bool { WatchNotificationOpen.isConfirmed(records([button])[0].action) }
-    for icon in ["open", "unlock"] { XCTAssertTrue(asks(rule("a", icon: icon)), icon) }
+    XCTAssertTrue(asks(rule("a")), "no icon: an automation's button, or an older phone build")
+    XCTAssertTrue(asks(rule("a", icon: "an-icon-of-tomorrow")))
+    for icon in Set(ActionIcons.ruleSymbols.keys).subtracting(WatchNotificationOpen.harmlessIcons) { XCTAssertTrue(asks(rule("a", icon: icon)), icon) }
+    for icon in ["open", "close", "lock", "unlock", "arm", "disarm", "alert"] { XCTAssertTrue(asks(rule("a", icon: icon)), icon) }
+    XCTAssertTrue(asks(["id": "b", "type": "BACKGROUND_CALL", "title": "B", "value": "POST::https://hub.example.test/x"]))
     XCTAssertTrue(asks(rule("a", locked: true)))
-    XCTAssertTrue(asks(rule("a", destructive: true)))
-    for icon in ["light", "close", "lock", "view", nil] { XCTAssertFalse(asks(rule("a", icon: icon)), icon ?? "none") }
+    XCTAssertTrue(asks(rule("a", icon: "light", locked: true)))
+    XCTAssertTrue(asks(rule("a", icon: "light", destructive: true)))
+    for icon in ["light", "view", "play", "acknowledge", "dismiss", "silence", "snooze", "camera"] {
+      XCTAssertFalse(asks(rule("a", icon: icon)), icon)
+      XCTAssertNotNil(ActionIcons.ruleSymbols[icon], "a name of the hub's vocabulary")
+    }
     XCTAssertFalse(asks(mute("m", 30)))
   }
 
@@ -154,11 +162,13 @@ final class WatchActionsTests: XCTestCase {
     func settle() async { for _ in 0..<20 { await Task.yield() } }
     func proven(_ value: WatchProof) async {
       await settle()
+      guard !proofs.isEmpty else { return XCTFail("no proof of the unlock was asked for") }
       proofs.removeFirst().resume(returning: value)
       await settle()
     }
     func answer(_ outcome: ActionOutcome) async {
       await settle()
+      guard !answers.isEmpty else { return XCTFail("nothing was sent, so there is nothing to answer") }
       answers.removeFirst().resume(returning: outcome)
       await settle()
     }
@@ -231,9 +241,10 @@ final class WatchActionsTests: XCTestCase {
     XCTAssertEqual(stage.said, [WatchAlarmText.locked()])
   }
 
-  func testAnUnlockedGateIsConfirmedAndNeedsNoProof() async {
-    let stage = stage([rule("gate", icon: "open")])
+  func testAButtonThatSaysNothingOfItselfIsConfirmedAndNeedsNoProof() async {
+    let stage = stage([rule("gate")])
     stage.actions.tap("gate")
+    XCTAssertEqual(stage.actions.confirming?.identifier, "gate")
     stage.actions.cancel()
     XCTAssertNil(stage.actions.confirming)
     stage.actions.tap("gate")

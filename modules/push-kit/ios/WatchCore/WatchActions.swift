@@ -22,11 +22,19 @@ extension WatchNotificationOpen {
     return own.filter { !$0.action.authenticationRequired || open }
   }
 
-  /// Asked about first: what the sender marked destructive or locked, and whatever its icon says opens or unlocks something.
-  /// On the wrist these are drawn among harmless buttons, where a scroll can end on one.
+  /// Asked about first: every button a person defined, because nothing says which of them moves a door, a gate or a lock. Only
+  /// one whose icon says that it does no such thing goes at one tap. No icon, or one this build does not know, says nothing: an
+  /// automation's button has none, nor has any in a notification that an older phone build prepared. What the sender marked
+  /// destructive or locked is asked about whatever its icon and type.
   public static func isConfirmed(_ action: ActionModel) -> Bool {
-    action.destructive || action.authenticationRequired || (action.type == .rule && ["open", "unlock"].contains(action.icon))
+    if action.destructive || action.authenticationRequired { return true }
+    // A link of its own (`backgroundCall`) says as little of what it does as a rule's code.
+    guard action.type == .rule || action.type == .backgroundCall else { return false }
+    return !(action.icon.map(harmlessIcons.contains) ?? false)
   }
+
+  /// Of the hub's button icon vocabulary, those of a button that moves, locks and arms nothing.
+  static let harmlessIcons: Set<String> = ["acknowledge", "dismiss", "silence", "snooze", "view", "play", "camera", "light"]
 
   /// The catalog key of a button: its own icon, else what it does.
   public static func glyph(of action: ActionModel) -> String {
