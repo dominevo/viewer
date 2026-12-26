@@ -51,6 +51,11 @@ describe('the anchored menu card', () => {
     expect(px(body.borderTopLeftRadius)).toBe(MENU.radius)
   })
 
+  it('is as tall as its rows: the scroll inside it never grows to the tallest the card may be', () => {
+    const scroll = mountMenu({ fit: true }).querySelector('[data-testid="anchored-menu-body"]')?.firstElementChild as HTMLElement
+    expect(getComputedStyle(scroll).flexGrow).toBe('0')
+  })
+
   it('a menu sized to its entries has bounds, never a width of its own', () => {
     const card = getComputedStyle(mountMenu({ fit: true }))
     expect(card.width).not.toMatch(/px/)

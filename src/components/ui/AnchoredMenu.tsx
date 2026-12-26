@@ -201,6 +201,7 @@ export function AnchoredMenu({
         >
           <KeyboardAwareScrollView
             bounces={false}
+            style={styles.scroll}
             contentContainerStyle={styles.content}
             keyboardShouldPersistTaps="handled"
             nestedScrollEnabled
@@ -220,6 +221,9 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   menuBody: { flexShrink: 1, borderRadius: MENU.radius, overflow: 'hidden' },
+  // A scroll view grows by default: under a card that only has a `maxHeight` the native layout then stretches it to that
+  // height, and a menu of four rows reached the bottom of the screen. The browser does not, so only a phone showed it.
+  scroll: { flexGrow: 0 },
   content: { padding: MENU.inset },
   lane: { position: 'absolute', left: DROPDOWN_GUTTER, right: DROPDOWN_GUTTER, zIndex: 40 },
   highlight: { position: 'absolute' },
