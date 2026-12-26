@@ -4,6 +4,8 @@
 import { act } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parsePageCameraReport, PAGE_CAP_WAITING, WAITING_PAGE_CONFIG } from '../../../../src/live/page-camera'
+import { PIP_MODE_WATCH_SCRIPT } from '../../../../src/live/pip-request'
+import { RETIRED_HUB_LINGER_MS } from '../../embed/use-page-camera'
 import { StepWatch } from '../../playback/step-watch'
 import { answers, hubs } from './fake-hub'
 import {
@@ -37,6 +39,15 @@ afterEach(removeBrowser)
 
 const take = (request: string, deviceId: number, more: object = {}): void =>
   host.takeCamera({ request, config: config(deviceId, more) })
+
+function openMicrophone(): FakeTrack {
+  const mic = new FakeTrack('audio')
+  vi.stubGlobal('navigator', Object.assign(Object.create(navigator), {
+    mediaDevices: { getUserMedia: async () => new FakeStream([mic]) },
+  }))
+  answers.set('intercom.startSession', () => ({ sessionId: 'talk', sdpOffer: 'v=0' }))
+  return mic
+}
 
 /** Nothing of a camera is running: what is asked, listened to, drawn or timed. */
 async function expectIdle(libraryPolls = 0): Promise<void> {
@@ -143,6 +154,8 @@ describe('giving it back', () => {
     answers.set('webrtcSession.handleOffer', () => new Promise((resolve) => (answer = resolve)))
     await openPage(config(A))
     act(() => window.__dominevoEmbed?.playRecorded(A, 1_700_000_000_000, 'low'))
+    await settle(1000)
+    expect(hubs[0]?.sent.at(-1)?.path).toBe('webrtcSession.handleOffer')
     said.length = 0
     host.giveBackCamera('r1')
     await act(async () => answer({ sessionId: 'late', sdpAnswer: 'v=0' }))
@@ -187,11 +200,7 @@ describe('giving it back', () => {
   })
 
   it('with the microphone open: it is closed, and the hub is told', async () => {
-    const mic = new FakeTrack('audio')
-    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), {
-      mediaDevices: { getUserMedia: async () => new FakeStream([mic]) },
-    }))
-    answers.set('intercom.startSession', () => ({ sessionId: 'talk', sdpOffer: 'v=0' }))
+    const mic = openMicrophone()
     await openPage(config(A))
     await playing()
     act(() => window.__dominevoEmbed?.setMic(true))
@@ -200,7 +209,7 @@ describe('giving it back', () => {
     host.giveBackCamera('r1')
     expect(mic.readyState).toBe('ended')
     await settle()
-    expect(hubs[0]?.calls).toContainEqual({
+    expect(hubs[0]?.sent).toContainEqual({
       path: 'intercom.stopSession',
       input: expect.objectContaining({ deviceId: A, sessionId: 'talk' }),
     })
@@ -221,6 +230,21 @@ describe('giving it back', () => {
     expect(video.isConnected).toBe(false)
   })
 
+  it('in picture in picture: the late word that the window closed is not heard on the next camera', async () => {
+    await openPage(config(A))
+    await playing()
+    const video = videoElement()
+    Object.assign(video, { webkitPresentationMode: 'inline', webkitSetPresentationMode: () => undefined })
+    window.eval(PIP_MODE_WATCH_SCRIPT)
+    const changed = (): boolean => video.dispatchEvent(new Event('webkitpresentationmodechanged'))
+    const heard = (): number => said.filter((m) => m.type === 'pipmode').length
+    changed()
+    expect(heard()).toBe(1)
+    take('r1', B)
+    changed()
+    expect(heard()).toBe(1)
+  })
+
   it('takes the camera off the log context', async () => {
     await openPage(config(A))
     host.giveBackCamera('r1')
@@ -228,6 +252,10 @@ describe('giving it back', () => {
     const { emitHost } = await import('../../embed/host-bridge')
     emitHost({ type: 'log', scope: 's', msg: 'm' })
     expect(said).toEqual([{ type: 'log', scope: 's', msg: 'm' }])
+    take('r2', B)
+    said.length = 0
+    emitHost({ type: 'log', scope: 's', msg: 'm' })
+    expect(said).toEqual([{ type: 'log', scope: 's', msg: 'm', data: { deviceId: B } }])
   })
 })
 
@@ -259,17 +287,72 @@ describe('A, none, B', () => {
     expect(said.filter((m) => m.type === 'log' && Reflect.get(Object(m.data), 'deviceId') === A)).toEqual([])
   })
 
-  it('the hub connection is kept, with the newest token', async () => {
+  it('the same hub and token: the connection is kept', async () => {
     await openPage(config(A))
     host.giveBackCamera('r1')
-    host.takeCamera({ request: 'r2', config: config(B, { token: 'renewed' }) })
-    expect(hubs.map((hub) => [hub.tokens, hub.closed])).toEqual([[[TOKEN, 'renewed'], false]])
+    take('r2', B)
+    await settle(RETIRED_HUB_LINGER_MS)
+    expect(hubs.map((hub) => [hub.tokens, hub.closed])).toEqual([[[TOKEN], false]])
   })
 
-  it('another hub gets its own connection, and the old one closes', async () => {
+  it('a token renewed while it waits warms a new connection, and the next camera uses it', async () => {
     await openPage(config(A))
-    host.takeCamera({ request: 'r1', config: config(B, { serverUrl: `${HUB}:4443` }) })
-    expect(hubs.map((hub) => [hub.serverUrl, hub.closed])).toEqual([[HUB, true], [`${HUB}:4443`, false]])
+    host.giveBackCamera('r1')
+    act(() => window.__dominevoEmbedPage?.setToken('renewed'))
+    take('r2', B, { token: 'renewed' })
+    await settle(RETIRED_HUB_LINGER_MS)
+    expect(hubs.map((hub) => [hub.tokens, hub.closed])).toEqual([[[TOKEN], true], [['renewed'], false]])
+  })
+
+  describe.each([
+    ['a renewed token', { token: 'renewed' }],
+    ['another hub', { serverUrl: `${HUB}:4443` }],
+  ])('straight from A to B with %s', (_name, more) => {
+    const sessionsClosed = (): unknown[] =>
+      (hubs[0]?.sent ?? []).filter((call) => call.path === 'webrtcSession.closeSession').map((call) => call.input)
+
+    it('the hub is told A is over, and B does not wait for that', async () => {
+      await openPage(config(A))
+      await playing()
+      take('r1', B, more)
+      expect(hubs).toHaveLength(2)
+      expect(host.cameras()).toEqual([['r1', B]])
+      await settle()
+      expect(hubs[1]?.calls.some((call) => call.path === 'webrtcSession.handleOffer')).toBe(true)
+      expect(sessionsClosed()).toEqual([expect.objectContaining({ deviceId: A, sessionId: `session-${A}` })])
+      expect(hubs[0]?.closed).toBe(false)
+      await settle(RETIRED_HUB_LINGER_MS)
+      expect(hubs.map((hub) => hub.closed)).toEqual([true, false])
+    })
+
+    it('with the microphone open, the hub is told that too', async () => {
+      openMicrophone()
+      await openPage(config(A))
+      await playing()
+      act(() => window.__dominevoEmbed?.setMic(true))
+      await settle()
+      take('r1', B, more)
+      await settle()
+      expect(hubs[0]?.sent).toContainEqual({
+        path: 'intercom.stopSession',
+        input: expect.objectContaining({ deviceId: A, sessionId: 'talk' }),
+      })
+    })
+
+    it('a third camera at once: it stands, and A is still ended', async () => {
+      await openPage(config(A))
+      await playing()
+      act(() => {
+        window.__dominevoEmbedPage?.takeCamera({ request: 'r1', config: config(B, more) })
+        window.__dominevoEmbedPage?.takeCamera({ request: 'r2', config: config(9, { ...more, token: 'newest' }) })
+      })
+      expect(host.cameras()).toEqual([['r1', B], ['r2', 9]])
+      await settle()
+      expect(sessionsClosed()).toHaveLength(1)
+      await settle(RETIRED_HUB_LINGER_MS)
+      expect(hubs.map((hub) => hub.closed)).toEqual([true, true, false])
+      expect(FakePeer.all.filter((peer) => !peer.closed)).toHaveLength(1)
+    })
   })
 
   it('A again is a new opening, not the old one resumed', async () => {

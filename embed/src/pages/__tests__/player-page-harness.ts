@@ -117,7 +117,12 @@ export function config(deviceId: number, more: object = {}): object {
   return { serverUrl: HUB, token: TOKEN, deviceId, target: { kind: 'adaptive' }, muted: true, stats: false, ...more }
 }
 
-export const settle = (ms = 0): Promise<void> => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+/** Long enough for a chain of questions to the hub, each answered in a later task; then `ms` more. */
+export const settle = (ms = 0): Promise<void> =>
+  act(async () => {
+    for (let task = 0; task < 20; task++) await vi.advanceTimersByTimeAsync(1)
+    await vi.advanceTimersByTimeAsync(ms)
+  })
 
 export function videoElement(): HTMLVideoElement {
   const video = document.querySelector('video')

@@ -3,7 +3,12 @@ import { MutationObserver, onlineManager } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '../query-client.js'
 
-const EMBED_CLIENTS = ['pages/EmbedGridPage.tsx', 'embed/use-page-camera.ts'] as const
+/** Where the embed pages build their query clients, and how many each has: the player page's is in its hook. */
+const EMBED_CLIENTS = [
+  ['pages/EmbedGridPage.tsx', 1],
+  ['embed/use-page-camera.ts', 1],
+  ['pages/EmbedPlayerPage.tsx', 0],
+] as const
 
 describe('a command given while offline is never run later', () => {
   afterEach(() => onlineManager.setOnline(true))
@@ -29,10 +34,10 @@ describe('a command given while offline is never run later', () => {
     client.unmount()
   })
 
-  it.each(EMBED_CLIENTS)('%s builds its client with the same rule', (file) => {
+  it.each(EMBED_CLIENTS)('%s builds its %i client(s) with the same rule', (file, count) => {
     const source = readFileSync(new URL(`../../../embed/src/${file}`, import.meta.url), 'utf8')
     const clients = source.split('new QueryClient(').slice(1)
-    expect(clients.length).toBeGreaterThan(0)
+    expect(clients).toHaveLength(count)
     for (const body of clients) expect(body.slice(0, 300)).toContain('mutations: COMMAND_MUTATION_DEFAULTS')
   })
 })

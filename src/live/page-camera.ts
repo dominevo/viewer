@@ -11,6 +11,17 @@
  * host has asked, whatever arrives before the answer to its NEWEST request belongs to what was there before, also when
  * it is about the same camera; an answer to an older request is late and says nothing about now.
  *
+ * ## What stays, and what the host must do
+ *
+ * A waiting page keeps its hub connection and the access token, so that the next camera starts on an open socket.
+ * Giving the camera back is therefore not a sign-out: on logout, or when the server is removed, the host UNLOADS the
+ * page.
+ *
+ * The page answers for its own messages only. A script the host injects posts past the border above: what such a script
+ * says late is the host's to drop, by ending its own pending request when it gives the camera back. That leaves the
+ * answer of `PIP_REQUEST_SCRIPT` where it comes from a promise; the page silences what the old camera's video itself
+ * says about picture in picture.
+ *
  * ## Older pages
  *
  * A page that can wait says so with the `waiting` capability, on its `state` messages and on `pageCamera`. Loaded with

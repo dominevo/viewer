@@ -17,7 +17,6 @@ import {
   emitHost,
   onEmbeddingHostCommand,
   onHostCommand,
-  setLogDeviceTag,
   type ConfigResult,
 } from './host-bridge'
 import { createPlayerAttachment, type PlayerAttachment } from './player-attachment'
@@ -42,6 +41,13 @@ export const PAGE_CAPABILITIES: readonly string[] = [
   /** The page can wait without a camera, take one and give it back. */
   PAGE_CAP_WAITING,
 ]
+
+/**
+ * How long a hub connection stays after another took its place. What the old camera asked last — end its session, stop
+ * its microphone — may still be waiting to leave, and closing would drop it. The client itself gives up on a command
+ * it could not send for this long, so there is nothing to wait for beyond it.
+ */
+export const RETIRED_HUB_LINGER_MS = 5_000
 
 function buildAttachment(
   input: Pick<PlayerAttachment, 'key' | 'config' | 'box'> & { readonly system: System | null },
@@ -110,11 +116,28 @@ export function usePageCamera(configResult: ConfigResult<PlayerPageConfig> | nul
   const waitsFromBoot =
     taken === undefined && configResult !== null && configResult.ok && 'waiting' in configResult.config
 
+  const retiredRef = useRef(new Map<System, number>())
+  const retire = (system: System): void => {
+    const timer = window.setTimeout(() => {
+      retiredRef.current.delete(system)
+      system.close()
+    }, RETIRED_HUB_LINGER_MS)
+    retiredRef.current.set(system, timer)
+  }
+
   const applyToken = (raw: unknown): void => {
     if (typeof raw !== 'string' || raw.length === 0) return
     if (authTokenRef.current === raw) return
     const system = systemRef.current
     if (system === null) return
+    authTokenRef.current = raw
+    if (attachmentRef.current === null) {
+      // Nobody uses the connection, and the last camera's farewells may still be in it.
+      systemRef.current = createSystem({ serverUrl: system.serverUrl, token: raw })
+      retire(system)
+      setAuthToken(raw)
+      return
+    }
     system.setToken(raw)
     // WS connectionParams are sent once at handshake — without reconnect the
     // socket keeps the expired access token and dies at the 2 h mark.
@@ -160,17 +183,20 @@ export function usePageCamera(configResult: ConfigResult<PlayerPageConfig> | nul
       if (!cmd.ok) return answer(request, null, cmd.error)
       const { config, box } = cmd.config
       const previous = systemRef.current
-      const sameHub = previous !== null && previous.serverUrl === config.serverUrl.replace(/\/+$/, '')
-      if (sameHub) applyToken(config.token)
+      // A renewed token needs a new handshake anyway, so it takes a new connection: this camera starts on it at once,
+      // while the old one lets go of the last camera.
+      const kept =
+        previous !== null &&
+        previous.serverUrl === config.serverUrl.replace(/\/+$/, '') &&
+        authTokenRef.current === config.token
       const next = buildAttachment({
         key: `taken-${++takes}`,
         config,
         ...(box === undefined ? {} : { box }),
-        system: sameHub ? previous : null,
+        system: kept ? previous : null,
       })
-      if (!sameHub) previous?.close()
+      if (!kept && previous !== null) retire(previous)
       systemRef.current = next.system
-      setLogDeviceTag(config.deviceId)
       // Before the player exists, so that nothing it says can arrive ahead of the answer.
       answer(request, config.deviceId)
       flushSync(() => {
@@ -219,6 +245,12 @@ export function usePageCamera(configResult: ConfigResult<PlayerPageConfig> | nul
     () => () => {
       systemRef.current?.close()
       systemRef.current = null
+      const retired = retiredRef.current
+      retired.forEach((timer, system) => {
+        window.clearTimeout(timer)
+        system.close()
+      })
+      retired.clear()
     },
     [],
   )
