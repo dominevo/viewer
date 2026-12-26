@@ -327,6 +327,11 @@ public enum WatchRunRefusal: String, Equatable {
   case phoneLocked = "phone-locked"
   case stale
   case invalidValue = "invalid-value"
+  /// An arm that armed nothing (planning#1622): its mode is outside its schedule, somebody changed the alarm meanwhile,
+  /// or a device is open. An older hub says `unavailable` for all three.
+  case outsideSchedule = "outside-schedule"
+  case changedMeanwhile = "changed-meanwhile"
+  case openDevices = "open-devices"
   case unavailable
 }
 
@@ -1004,6 +1009,9 @@ public enum WatchRowText {
       case .stale: return t("watch.tiles.stale")
       case .invalidValue: return t("watch.tiles.invalidValue")
       case .phoneLocked: return t("watch.tiles.phoneLocked")
+      case .outsideSchedule: return t("watch.tiles.outsideSchedule")
+      case .changedMeanwhile: return t("watch.tiles.changedMeanwhile")
+      case .openDevices: return t("watch.tiles.openDevices")
       case .unavailable: return t("watch.tiles.didNotRespond")
       }
     case .confirmQuestion(let action, let device): return t("watch.tiles.confirmQuestion", ["action": action, "device": device])

@@ -178,7 +178,7 @@ final class WatchDetailModel: ObservableObject {
   private func afterRun(_ outcome: WatchRunOutcome) {
     switch outcome {
     case .done(_, let pending): if pending { rereadUntilChanged() } else { load() }
-    case .refused(.stale), .refused(.notLinked): load()
+    case .refused(.stale), .refused(.changedMeanwhile), .refused(.notLinked): load()
     case .refused, .unavailable, .unpaired: break
     }
   }

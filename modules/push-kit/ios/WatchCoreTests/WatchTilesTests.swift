@@ -260,6 +260,29 @@ final class WatchTilesTests: XCTestCase {
     XCTAssertEqual(WatchRowText.look(of: lamp, phase: board.phase(of: lamp.id), preferredLanguages: ["it"]).line, "Non consentito")
   }
 
+  /// planning#1622: the hub says why an arm armed nothing. A reason this build does not know keeps the general text.
+  func testAnArmThatArmedNothingSaysWhy() throws {
+    let alarm = try tile()
+    for (reason, en, it) in [
+      ("outside-schedule", "Not armed: out of hours", "Non inserito: fuori orario"),
+      ("changed-meanwhile", "Not armed: the alarm changed", "Non inserito: già cambiato"),
+      ("open-devices", "Not armed: sensor open", "Non inserito: varco aperto"),
+      ("a-reason-of-a-newer-hub", "Did not respond", "Non ha risposto"),
+    ] {
+      let outcome = run("{\"status\":\"refused\",\"reason\":\"\(reason)\"}")
+      guard case .refused(let refusal) = outcome else { return XCTFail("\(reason): expected a refusal, got \(outcome)") }
+      for (language, line) in [("en", en), ("it", it)] {
+        let look = WatchRowText.look(of: alarm, phase: .failed(.refused(refusal)), preferredLanguages: [language])
+        XCTAssertEqual(look.line, line)
+        XCTAssertEqual(look.pill, .retry)
+      }
+      let changed = reason == "changed-meanwhile"
+      XCTAssertEqual(
+        WatchHomeSettle.action(for: alarm, outcome: outcome), changed ? .rereadDevice(12) : .none,
+        "\(reason): only a row that shows an old state is read again")
+    }
+  }
+
   func testAGuardedTapSendsNothingUntilConfirmed() throws {
     var board = WatchRowBoard()
     let door = try tile()
