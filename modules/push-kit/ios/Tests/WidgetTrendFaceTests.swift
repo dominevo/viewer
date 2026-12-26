@@ -51,7 +51,7 @@ final class WidgetTrendFaceTests: XCTestCase {
         guard case .stack(_, _, _, _, let rows) = draw(design, .accessoryRectangular, delta), case .stack(_, _, _, _, let parts)? = rows.last else { return [] }
         return parts.map { part in
           switch part {
-          case .text(let text, _, _, _, _, _): return text
+          case .text(let text, _, _, _, _, _, _): return text
           case .icon(let key, _, _): return key
           default: return "?"
           }

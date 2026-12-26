@@ -37,7 +37,7 @@ final class NotificationContentTests: XCTestCase {
     switch draw {
     case .stack(_, _, _, _, let children), .grid(_, _, _, let children): return children.flatMap(shown)
     case .slot(_, let inner): return shown(inner)
-    case .text(let value, _, _, _, _, _): return [value]
+    case .text(let value, _, _, _, _, _, _): return [value]
     default: return []
     }
   }
@@ -281,7 +281,7 @@ final class NotificationContentTests: XCTestCase {
     switch draw {
     case .stack(_, _, _, _, let children), .grid(_, _, _, let children): return children.flatMap(draws)
     case .slot(_, let inner): return draws(inner)
-    case .text(let value, _, _, _, _, _): return [value]
+    case .text(let value, _, _, _, _, _, _): return [value]
     case .divider(let axis): return ["--\(axis == .row ? "v" : "h")"]
     default: return []
     }

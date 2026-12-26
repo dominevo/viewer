@@ -37,6 +37,12 @@ public enum WatchDesignList {
     designs.filter { fits($0, family: family) }
   }
 
+  /// The gallery's ready-made suggestions. They are never told the slot they are shown for, so a watch whose editor can pick the
+  /// design (`editable`) gets none: the editor's list is of one slot. An older watch has nothing else to pick from.
+  public static func recommended(_ designs: [WidgetDesign], editable: Bool) -> [WidgetDesign] {
+    editable ? [] : designs.filter { $0.place == .watch }
+  }
+
   /// What a complication of `family` draws. With nothing picked it suggests the first design that fits the family; a
   /// pick that is gone, or that does not offer the family, is the pick-again state (never another design drawn instead).
   public static func resolve(read: WidgetDesignRead?, pickedId: String?, family: WidgetSizeClass) -> WidgetDesignPick {

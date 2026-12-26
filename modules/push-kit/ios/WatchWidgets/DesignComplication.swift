@@ -41,18 +41,77 @@ struct WatchDesignQuery: EntityQuery {
     WatchDesigns.all().filter { identifiers.contains($0.id) }.map(WatchDesignEntity.init)
   }
 
-  /// The family being edited is not known here, so every synced design is offered; the timeline draws the pick only in a
-  /// family it offers, and an unpicked complication takes the first design that fits its family.
+  /// Every synced design: no editor shows this list, each slot has its own (`WatchDesignSlotQuery`).
   func suggestedEntities() async throws -> [WatchDesignEntity] { WatchDesigns.all().map(WatchDesignEntity.init) }
+}
+
+/// The designs of one slot of a face. A query is never told the family being edited, so each family has its own parameter with
+/// its own query, and the editor shows the one of the slot it edits (`parameterSummary`).
+protocol WatchDesignSlotQuery: EntityQuery where Entity == WatchDesignEntity {
+  static var slot: WidgetSizeClass { get }
+}
+
+extension WatchDesignSlotQuery {
+  func entities(for identifiers: [String]) async throws -> [WatchDesignEntity] {
+    try await WatchDesignQuery().entities(for: identifiers)
+  }
+
+  func suggestedEntities() async throws -> [WatchDesignEntity] {
+    WatchDesignList.fitting(WatchDesigns.all(), family: Self.slot).map(WatchDesignEntity.init)
+  }
+}
+
+struct WatchDesignCircularQuery: WatchDesignSlotQuery {
+  static let slot = WidgetSizeClass.accessoryCircular
+}
+
+struct WatchDesignRectangularQuery: WatchDesignSlotQuery {
+  static let slot = WidgetSizeClass.accessoryRectangular
+}
+
+struct WatchDesignInlineQuery: WatchDesignSlotQuery {
+  static let slot = WidgetSizeClass.accessoryInline
+}
+
+struct WatchDesignCornerQuery: WatchDesignSlotQuery {
+  static let slot = WidgetSizeClass.accessoryCorner
 }
 
 struct WatchDesignIntent: WidgetConfigurationIntent {
   static let title: LocalizedStringResource = "Widget design"
   static let description = IntentDescription("A widget you designed in the app.")
 
+  /// The pick of the gallery's suggestions, and of a complication placed before each slot had its own list: it keeps drawing
+  /// until another is chosen.
   @Parameter(title: "Design") var design: WatchDesignEntity?
+  @Parameter(title: "Design", query: WatchDesignCircularQuery()) var circular: WatchDesignEntity?
+  @Parameter(title: "Design", query: WatchDesignRectangularQuery()) var rectangular: WatchDesignEntity?
+  @Parameter(title: "Design", query: WatchDesignInlineQuery()) var inline: WatchDesignEntity?
+  @Parameter(title: "Design", query: WatchDesignCornerQuery()) var corner: WatchDesignEntity?
+
+  static var parameterSummary: some ParameterSummary {
+    Switch(.widgetFamily) {
+      Case(.accessoryCircular) { Summary { \.$circular } }
+      Case(.accessoryRectangular) { Summary { \.$rectangular } }
+      Case(.accessoryInline) { Summary { \.$inline } }
+      Case(.accessoryCorner) { Summary { \.$corner } }
+      DefaultCase { Summary { \.$design } }
+    }
+  }
 
   init() {}
+
+  func pickedId(for slot: WidgetSizeClass) -> String? {
+    let own: WatchDesignEntity?
+    switch slot {
+    case .accessoryCircular: own = circular
+    case .accessoryRectangular: own = rectangular
+    case .accessoryInline: own = inline
+    case .accessoryCorner: own = corner
+    default: own = nil
+    }
+    return WidgetDesignSlot.pickedId(slot: own?.id, placed: design?.id)
+  }
 }
 
 // MARK: Timeline
@@ -94,7 +153,7 @@ struct DesignComplicationProvider: AppIntentTimelineProvider {
   func timeline(for configuration: WatchDesignIntent, in context: Context) async -> Timeline<DesignComplicationEntry> {
     let now = Date()
     let sizeClass = DesignComplicationSize.sizeClass(context.family)
-    let pick = WatchDesignList.resolve(read: WatchDesigns.read(), pickedId: configuration.design?.id, family: sizeClass)
+    let pick = WatchDesignList.resolve(read: WatchDesigns.read(), pickedId: configuration.pickedId(for: sizeClass), family: sizeClass)
     var entry = DesignComplicationEntry(date: now, design: nil, data: WidgetData(), sizeClass: sizeClass, asksToCreate: pick.asksToCreate)
     if case .picked(let design) = pick {
       entry = DesignComplicationEntry(
@@ -103,13 +162,20 @@ struct DesignComplicationProvider: AppIntentTimelineProvider {
     return Timeline(entries: [entry], policy: .after(now.addingTimeInterval(Self.refreshInterval)))
   }
 
-  /// One gallery suggestion per synced design (watchOS asks for them; the family is not known here either).
+  /// The gallery asks without naming a family. From watchOS 26 an empty answer lets the person pick in the face's editor, whose
+  /// list is of one slot; before it the suggestions are the only way to pick, one per synced design.
   func recommendations() -> [AppIntentRecommendation<WatchDesignIntent>] {
-    WatchDesigns.all().map { design in
+    WatchDesignList.recommended(WatchDesigns.all(), editable: Self.editorPicks).map { design in
       let intent = WatchDesignIntent()
       intent.design = WatchDesignEntity(design)
       return AppIntentRecommendation(intent: intent, description: Text(design.name))
     }
+  }
+
+  /// Whether the watch's own editor configures a widget.
+  private static var editorPicks: Bool {
+    if #available(watchOS 26, *) { return true }
+    return false
   }
 
   /// The value sources, camera pictures and tile collections of the design, through the watch's own credential. No

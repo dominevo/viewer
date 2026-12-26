@@ -66,7 +66,7 @@ final class LevelOscillationTests: XCTestCase {
   }
 
   private func texts(_ draw: WidgetDraw) -> [String] {
-    nodes(draw).compactMap { if case .text(let text, _, _, _, _, _) = $0 { return text } else { return nil } }
+    nodes(draw).compactMap { if case .text(let text, _, _, _, _, _, _) = $0 { return text } else { return nil } }
   }
 
   private func controls(_ draw: WidgetDraw) -> [DrawControl] {

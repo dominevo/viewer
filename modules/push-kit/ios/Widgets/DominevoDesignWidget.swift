@@ -53,13 +53,84 @@ struct DesignQuery: EntityQuery {
   }
 }
 
+/// The designs of one slot. A query is never told the family being edited, so each family has its own parameter with its own
+/// query, and the editor shows the one of the widget it edits (`parameterSummary`).
+protocol DesignSlotQuery: EntityQuery where Entity == DesignEntity {
+  static var slot: WidgetSizeClass { get }
+}
+
+extension DesignSlotQuery {
+  func entities(for identifiers: [String]) async throws -> [DesignEntity] { try await DesignQuery().entities(for: identifiers) }
+
+  func suggestedEntities() async throws -> [DesignEntity] {
+    WidgetDesignSlot.offered(DesignList.current(trace: "picker"), family: Self.slot).map(DesignEntity.init)
+  }
+}
+
+struct DesignSmallQuery: DesignSlotQuery {
+  static let slot = WidgetSizeClass.small
+}
+
+struct DesignMediumQuery: DesignSlotQuery {
+  static let slot = WidgetSizeClass.medium
+}
+
+struct DesignLargeQuery: DesignSlotQuery {
+  static let slot = WidgetSizeClass.large
+}
+
+struct DesignCircularQuery: DesignSlotQuery {
+  static let slot = WidgetSizeClass.accessoryCircular
+}
+
+struct DesignRectangularQuery: DesignSlotQuery {
+  static let slot = WidgetSizeClass.accessoryRectangular
+}
+
+struct DesignInlineQuery: DesignSlotQuery {
+  static let slot = WidgetSizeClass.accessoryInline
+}
+
 struct DesignWidgetIntent: WidgetConfigurationIntent {
   static let title: LocalizedStringResource = "Widget design"
   static let description = IntentDescription("A widget you designed in the app.")
 
+  /// The pick of a widget placed before each slot had its own list: it keeps drawing until another is chosen.
   @Parameter(title: "Design") var design: DesignEntity?
+  @Parameter(title: "Design", query: DesignSmallQuery()) var small: DesignEntity?
+  @Parameter(title: "Design", query: DesignMediumQuery()) var medium: DesignEntity?
+  @Parameter(title: "Design", query: DesignLargeQuery()) var large: DesignEntity?
+  @Parameter(title: "Design", query: DesignCircularQuery()) var circular: DesignEntity?
+  @Parameter(title: "Design", query: DesignRectangularQuery()) var rectangular: DesignEntity?
+  @Parameter(title: "Design", query: DesignInlineQuery()) var inline: DesignEntity?
+
+  static var parameterSummary: some ParameterSummary {
+    Switch(.widgetFamily) {
+      Case(.systemSmall) { Summary { \.$small } }
+      Case(.systemMedium) { Summary { \.$medium } }
+      Case(.systemLarge) { Summary { \.$large } }
+      Case(.accessoryCircular) { Summary { \.$circular } }
+      Case(.accessoryRectangular) { Summary { \.$rectangular } }
+      Case(.accessoryInline) { Summary { \.$inline } }
+      DefaultCase { Summary { \.$design } }
+    }
+  }
 
   init() {}
+
+  func pickedId(for slot: WidgetSizeClass) -> String? {
+    let own: DesignEntity?
+    switch slot {
+    case .small: own = small
+    case .medium: own = medium
+    case .large: own = large
+    case .accessoryCircular: own = circular
+    case .accessoryRectangular: own = rectangular
+    case .accessoryInline: own = inline
+    default: own = nil
+    }
+    return WidgetDesignSlot.pickedId(slot: own?.id, placed: design?.id)
+  }
 }
 
 // MARK: Timeline
@@ -201,7 +272,8 @@ struct DesignProvider: AppIntentTimelineProvider {
 
   func timeline(for configuration: DesignWidgetIntent, in context: Context) async -> Timeline<DesignEntry> {
     let sizeClass = DesignTimeline.sizeClass(context.family)
-    let pick = WidgetDesignPick.resolve(read: WidgetDesignStore.appGroup()?.read(), pickedId: configuration.design?.id)
+    let pick = WidgetDesignSlot.resolve(
+      read: WidgetDesignStore.appGroup()?.read(), pickedId: configuration.pickedId(for: sizeClass), family: sizeClass)
     guard case .picked(let design) = pick else {
       DesignHub.log.warning("design widget placeholder", ["reason": pick.reason])
       DesignHub.log.flush()

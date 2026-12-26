@@ -234,7 +234,7 @@ struct WidgetRenderPagesTests {
   func aSectionWithoutAList() throws {
     func texts(_ draw: WidgetDraw) -> [String] {
       switch draw {
-      case .text(let text, _, _, _, _, _): return [text]
+      case .text(let text, _, _, _, _, _, _): return [text]
       case .slot(_, let child): return texts(child)
       case .stack(_, _, _, _, let children): return children.flatMap(texts)
       default: return []

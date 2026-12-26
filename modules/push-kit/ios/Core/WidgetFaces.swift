@@ -23,8 +23,8 @@ extension WidgetInterpreter {
     }
     // The three rows alone on a round face are the whole of it too.
     if case .stack(.column, _, _, _, let rows) = drawn, rows.count == 3,
-      case .text(let low, _, _, .muted, _, _) = rows[0], case .text(_, _, _, let ink, _, _) = rows[1], ink != .muted,
-      case .text(let high, _, _, .muted, _, _) = rows[2]
+      case .text(let low, _, _, .muted, _, _, _) = rows[0], case .text(_, _, _, let ink, _, _, _) = rows[1], ink != .muted,
+      case .text(let high, _, _, .muted, _, _, _) = rows[2]
     {
       return .faceRows(low: low, center: rows[1], high: high, spoken: spokenRows(tree))
     }
@@ -48,7 +48,7 @@ extension WidgetInterpreter {
 
   /// A full ring has no row for a unit, and "%" is part of the number it fills: the number takes it when the design shows units.
   private func percent(_ center: WidgetDraw?, from tree: WidgetNode) -> WidgetDraw? {
-    guard case .text(let number, let size, let weight, let ink, let lines, let shrink)? = center,
+    guard case .text(let number, let size, let weight, let ink, let lines, let shrink, _)? = center,
       let bind = tree.parts.compactMap(\.textBind).first(where: { $0.hasSuffix(".number") })
     else { return center }
     let key = String(bind.prefix { $0 != "." })
@@ -66,7 +66,7 @@ extension WidgetInterpreter {
       return .trend(icon: Self.trendIcon(trend), change: change.trimmingCharacters(in: ["+"]), ink: .role(accentRole), spoken: trendText(trend, source, value))
     }
     if let points = data.values[key]?.series, points.count >= 2, design.charts(key) { return .line(points, ink: .role(accentRole)) }
-    if case .text(let unit, _, _, _, _, _)? = unit, !unit.isEmpty { return .unit(unit) }
+    if case .text(let unit, _, _, _, _, _, _)? = unit, !unit.isEmpty { return .unit(unit) }
     return .nothing
   }
 
@@ -174,7 +174,7 @@ extension WidgetInterpreter {
     guard let value = texts.last, texts.count <= 2 else { return nil }
     var range = "\(look.low ?? WidgetFormatter.dash) – \(look.high ?? WidgetFormatter.dash)"
     // The range row as the design writes it (its unit), when both ends have an answer.
-    if case .stack(_, _, _, _, let parts)? = rows.last, case .text(let written, _, _, _, _, _)? = parts.first { range = written }
+    if case .stack(_, _, _, _, let parts)? = rows.last, case .text(let written, _, _, _, _, _, _)? = parts.first { range = written }
     return .ringRow(
       ring: .gauge(fraction: fraction, look: look.filling(), size: token, ink: ink, center: center),
       name: texts.count == 2 ? texts[0] : nil, value: value, range: range)

@@ -113,4 +113,11 @@ final class WatchDesignListTests: XCTestCase {
     XCTAssertFalse(WatchDesignList.centred(.accessoryRectangular))
     XCTAssertFalse(WatchDesignList.centred(.accessoryInline))
   }
+
+  func testTheGalleryLeavesThePickToTheEditorWhereTheWatchHasOne() {
+    // The gallery is never told the slot; the editor's list is of one slot.
+    let designs = [design("circle", [.accessoryCircular]), design("lock", [.accessoryCircular], place: .lock)]
+    XCTAssertEqual(WatchDesignList.recommended(designs, editable: true), [])
+    XCTAssertEqual(WatchDesignList.recommended(designs, editable: false).map(\.id), ["circle"])
+  }
 }
