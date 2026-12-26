@@ -31,6 +31,18 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.233',
+    date: '2026-12-26',
+    notes: {
+      en: [
+        'Live video: your hub now records how long each opening takes, so we can make it faster.',
+      ],
+      it: [
+        'Video dal vivo: il tuo hub registra quanto dura ogni apertura, per poterla rendere più veloce.',
+      ],
+    },
+  },
+  {
     version: '0.1.232',
     date: '2026-12-26',
     notes: {

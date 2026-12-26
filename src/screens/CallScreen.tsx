@@ -147,7 +147,11 @@ export function CallScreen({ deviceId, callId }: CallScreenProps): React.JSX.Ele
     <View style={[styles.root, { backgroundColor: colors.background, paddingBottom: insets.bottom }]}>
       <ScreenHeader title={name} subtitle={status} onBack={() => close('back', true)} />
       <View style={styles.stage}>
-        <LiveView deviceId={deviceId} muted={false} />
+        <LiveView
+          deviceId={deviceId}
+          power={camera === null ? undefined : camera.features.includes(FEATURE.battery) ? 'battery' : 'mains'}
+          muted={false}
+        />
       </View>
       <View style={styles.actions}>
         {hasTwoWayAudio ? (

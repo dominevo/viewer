@@ -60,4 +60,13 @@ describe('update announcements', () => {
     expect(src).toContain('public/native-release.json')
     expect(src).toContain('"public/native-release.json"]')
   })
+  it('a native release commits the player page built from its own sources, like an OTA', () => {
+    for (const name of ['release-native.js', 'release-ota.js']) {
+      const src = read(`../../../scripts/${name}`)
+      const order = ['"--package-lock-only"', '["run", "sync:embed"]', '"assets/embed/dominevo-embed.html"', '"commit"', '"push"']
+      const at = order.map((step) => src.indexOf(step))
+      expect(at.every((index, i) => index > (at[i - 1] ?? -1)), `${name}: ${at.join(', ')}`).toBe(true)
+      expect(src).toContain('"public/embed"')
+    }
+  })
 })

@@ -183,6 +183,7 @@ import { captureFileExtension } from '../live/live-capture-protocol.js'
 import { formatSelectionDuration } from '../recording/export-selection.js'
 import type { LiveCaptureFlow } from '../recording/record-control.js'
 import { useStreamZoom } from '../live/use-stream-zoom.js'
+import { dropLiveOpen, noteLiveOpen } from '../live/live-open-intent.js'
 import { DOUBLE_TAP_MAX_DELAY_MS, DOUBLE_TAP_MAX_DISTANCE } from '../live/zoom-touch-sequence.js'
 import { zoomBoxHeight, type ZoomBoxParams } from './camera-detail/zoom-box.js'
 import { useDeviceCapNames } from '../data/use-device-cap-names.js'
@@ -198,6 +199,7 @@ import {
   shouldMountLiveView,
   shouldDialLiveOnGoLive,
   type LiveStreamGateInput,
+  isBatteryHold,
 } from '../live/battery-stream-gate.js'
 import { useStreamAspect } from '../live/stream-aspect.js'
 import { useEventKindLabels } from '../data/use-event-kind-labels.js'
@@ -623,6 +625,12 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   const paused = resolveLivePaused(streamGate)
   // The sink is memoized on `[]`, so goLive reads the hold through a ref —
   // remounting the live peer here is the sleeping-camera wake.
+  // Known to be asleep and nobody pressed play: the press that opened this screen ends on the poster. An unanswered
+  // status is not that: an awake camera still dials for it a moment later.
+  const answeredByPoster = isBatteryHold(streamGate) && gateSleeping === true
+  useEffect(() => {
+    if (answeredByPoster) dropLiveOpen(deviceId)
+  }, [answeredByPoster, deviceId])
   const liveHeldRef = useRef(paused)
   liveHeldRef.current = paused
   // LIVE connection lifecycle from the embed player, REASON included.
@@ -658,6 +666,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   // only dependency and refuses to optimize the WHOLE component over the
   // mismatch — 900 lines of screen, for one handler).
   const onTogglePause = (): void => {
+    if (liveHeldRef.current) noteLiveOpen(deviceId, 'play')
     setPauseChoice((prev) =>
       !resolveLivePaused({
         operatorChoice: prev,
@@ -758,6 +767,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
       // stale position reports can't bounce the timeline back). `goLive()` on the
       // stale embed is a best-effort fast-path if it supports it.
       goLive: () => {
+        dropLiveOpen(stepDeviceRef.current)
         // A held battery camera: the machine still snaps the timeline home
         // (GO_LIVE is dispatched before this sink runs). Driving the peer —
         // inject goLive, remount LiveView — would wake the firmware. Play
@@ -827,6 +837,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
           // Nobody to speak to — the ordinary case on a held camera. Carry the
           // clip into the mount instead of dropping it: the gate reads this
           // and brings the page up straight into the file.
+          dropLiveOpen(stepDeviceRef.current)
           setEmbedInitialClip({ clipId, provider, ...(profile === undefined ? {} : { profile }) })
           return false
         }
@@ -1003,6 +1014,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   const seedRecordedEntryIfUnmounted = (epoch: number): void => {
     if (!paused) return
     if (liveRef.current != null) return
+    dropLiveOpen(deviceId)
     pendingInitialSeek.current = epoch
     setEmbedInitialSeek(epoch)
   }
@@ -1527,6 +1539,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   const onSwitchCamera = useCallback(
     (id: number) => {
       if (id === deviceId) return
+      noteLiveOpen(id, 'switch')
       const instant = viewedInstant(selectActiveEpoch(playback.state))
       log.info('theater', 'switch camera', {
         tags: { deviceId: id },
@@ -1565,6 +1578,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
    */
   const onShelfOpenPlayback = useCallback(
     (id: number): void => {
+      noteLiveOpen(id, 'overlay')
       openOnDemandPlayer({
         deviceId: id,
         atMs: resolveReelInstant(selectActiveEpoch(playback.state)),
@@ -2401,6 +2415,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
     playbackStateRef.current = playback.state
   }, [playback.state])
   const onSwipeToOverlay = useCallback((): void => {
+    noteLiveOpen(deviceId, 'overlay')
     openOnDemandPlayer({
       deviceId,
       atMs: resolveReelInstant(selectActiveEpoch(playbackStateRef.current)),
@@ -2983,6 +2998,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
                 key={liveReloadKey}
                 ref={liveRef}
                 deviceId={deviceId}
+                power={cameraKnown ? (hasBattery ? 'battery' : 'mains') : undefined}
                 muted={muted}
                 target={liveTarget}
                 highlight={activeEmbedHighlight}

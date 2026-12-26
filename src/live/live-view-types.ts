@@ -16,6 +16,7 @@ import type {
 } from '../recording/recording-messages.js'
 import type { StyleProp, ViewStyle } from 'react-native'
 import type { FrameSnapshot } from './frame-snapshot-protocol.js'
+import type { CameraPower } from './live-open.js'
 import type { WebrtcTarget } from './signaling-types.js'
 import type { PipStartResult } from './pip-request.js'
 import type { GridHighlightEmbedConfig } from '../grid-embed/embed-config.js'
@@ -48,6 +49,8 @@ export interface LiveViewProps {
   /** Optional animated transform applied to the inner video (pinch-to-zoom).
    *  Owned by the parent (reanimated shared values). */
   readonly videoStyle?: StyleProp<ViewStyle>
+  /** How the camera is powered, when the screen knows; only the `live:open` line reads it. */
+  readonly power?: CameraPower
   /** Show the WebView player's in-embed client-side stats overlay (option A).
    *  Ignored by the native player (it uses the getStats handle + overlay). */
   readonly showStats?: boolean

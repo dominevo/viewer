@@ -31,6 +31,8 @@ import { noteStepCommand, noteStepPlayerCommand } from '../lib/step-trace.js'
 import { controlsReadyAnswer } from './mute-inject.js'
 import { createEmbedChannel, registerEmbedChannel } from './embed-channel.js'
 import { useEmbedIframe } from './use-embed-iframe.js'
+import { coerceLiveOpenReport } from './live-open-report.js'
+import { useLiveOpen } from './use-live-open.js'
 import { useScreenWakeLock } from './use-screen-wake-lock.js'
 import { playbackCommandToMessage } from './live-control-map.js'
 import type { PipStartResult } from './pip-request.js'
@@ -59,6 +61,7 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
     overlayBridge,
     onOverlayPress,
     initialSeekMs,
+    power,
     onPlaybackState,
     onPlayerState,
     onPosition,
@@ -98,6 +101,15 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
   const serverUrl = useLiveHubUrl()
   // The same connection `useLiveHubUrl` reads: the hub this surface loads from.
   const connection = useConnection()
+  // One `live:open` line per opening, from the press to the first drawn picture.
+  const liveOpen = useLiveOpen({
+    deviceId,
+    state,
+    target,
+    recorded: initialSeekMs !== undefined,
+    power,
+    getRoute: () => connection.controller.getRoute(),
+  })
 
   const buildConfig = useCallback(
     () =>
@@ -184,6 +196,11 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
       }
       return
     }
+    const opened = coerceLiveOpenReport(data)
+    if (opened !== null) {
+      liveOpen.pageReported(opened)
+      return
+    }
     const msg = coercePlayerHostMessage(data)
     if (msg) {
       if (msg.type === 'state') {
@@ -246,7 +263,7 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
       // player is left exactly as it is.
       onClipIncomplete?.(rec)
     }
-  }, [onPosition, onPresented, onPlaybackState, onServedProfile, onOverlayPress, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter])
+  }, [onPosition, onPresented, onPlaybackState, onServedProfile, onOverlayPress, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter, liveOpen])
 
   const { iframeRef, src, postCommand: postCommandRaw, reload } = useEmbedIframe({
     serverUrl,
@@ -309,7 +326,10 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
     state,
     connection,
     reason: status.reason,
-    rebuild: rebuildSurface,
+    rebuild: () => {
+      liveOpen.pageRetried()
+      rebuildSurface()
+    },
   })
   // What the OPERATOR sees. A failure in its first fast retry is presented as
   // connecting: it is about to be retried in two seconds and most of them come
@@ -427,6 +447,8 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
       <iframe
         ref={iframeRef}
         src={src}
+        // An iframe says `load` for an error page too.
+        onLoad={() => liveOpen.pageLoaded('unsure')}
         title={t('v2.embedFrame.camera', { id: deviceId })}
         allow="microphone; autoplay; fullscreen"
         style={{ width: '100%', height: '100%', border: 'none', background: colors.mediaBlack }}

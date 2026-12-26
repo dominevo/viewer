@@ -94,6 +94,8 @@ import { controlsReadyAnswer, muteInjectScript } from './mute-inject.js'
 import { hapticAlert } from '../lib/haptics.js'
 import { playHighlightSoundOnHost } from './highlight-sound-host.js'
 import { useAudioClaim } from './use-audio-claim.js'
+import { parseLiveOpenReport } from './live-open-report.js'
+import { useLiveOpen } from './use-live-open.js'
 
 /**
  * Recorded-playback modes in which the embed's picture makes no sound. `error` is not one: the embed also sends it
@@ -214,6 +216,7 @@ export const LiveViewWebView = forwardRef<LiveViewHandle, LiveViewProps>(functio
     deviceId,
     target = DEFAULT_TARGET,
     muted = true,
+    power,
     videoStyle,
     showStats = false,
     highlight,
@@ -261,12 +264,18 @@ export const LiveViewWebView = forwardRef<LiveViewHandle, LiveViewProps>(functio
   // WebView (the embed shows its own subtle chip) — so the host overlay must NOT
   // re-cover it with opaque black. The full overlay is for the cold start only.
   const [hasPlayed, setHasPlayed] = useState(false)
-  // Cold-start phase timestamps (host side): mount → WebView loaded → embed
-  // playing. Complements the in-embed [WebRTC timing] bridge — together they
-  // attribute a slow start to WebView boot vs signaling/ICE vs decode.
+  // One `live:open` line per opening, from the press to the first drawn picture.
+  // Before the swap effect below, so a switch has begun when the page is told.
+  const liveOpen = useLiveOpen({
+    deviceId,
+    state,
+    target,
+    recorded: initialSeekMs !== undefined || initialClip !== undefined,
+    power,
+    getRoute: () => connection.controller.getRoute(),
+  })
   const mountTsRef = useRef(Date.now())
-  // The player's death certificate — the counterpart of the cold-start line
-  // above, and the one thing the log did NOT say.
+  // The player's death certificate — the one thing the log did NOT say.
   //
   // System PiP is anchored to THIS WKWebView: unmounting the player releases
   // the web view and, with it, the window. A PiP report can therefore only be
@@ -294,7 +303,6 @@ export const LiveViewWebView = forwardRef<LiveViewHandle, LiveViewProps>(functio
    */
   const shownDeviceRef = useRef(deviceId)
 
-  const bootLoggedRef = useRef(false)
   // The mute the embed is handed when it announces its control surface.
   const mutedRef = useRef(muted)
   mutedRef.current = muted
@@ -638,7 +646,10 @@ go();})(); true;`
     state,
     connection,
     reason: status.reason,
-    rebuild: rebuildSurface,
+    rebuild: () => {
+      liveOpen.pageRetried()
+      rebuildSurface()
+    },
   })
   // What the OPERATOR sees. A failure in its first fast retry is presented as
   // connecting: it is about to be retried in two seconds and most of them come
@@ -1040,6 +1051,11 @@ go();})(); true;`
       playHighlightSoundOnHost(sound.deviceId, sound.tone, sound.volume)
       return
     }
+    const opened = parseLiveOpenReport(raw)
+    if (opened !== null) {
+      liveOpen.pageReported(opened)
+      return
+    }
     const msg = parseEmbedMessage(raw)
     if (msg) {
       // What the PAGE says it can do. Latched from every state report (they all
@@ -1056,18 +1072,10 @@ go();})(); true;`
           : { state: msg.state },
       )
       if (msg.state === 'playing') {
-        if (!bootLoggedRef.current) {
-          bootLoggedRef.current = true
-          // Once per mount: total wall time from host mount to first 'playing'.
-          log.info('live:cold-start', 'mount→playing', {
-            totalMs: Date.now() - mountTsRef.current,
-            deviceId,
-          })
-          // The end of the thing the operator is complaining about. Recorded
-          // once per launch (the timeline ignores repeats), and it emits the
-          // whole chain on one line so a launch is readable without stitching.
-          markBoot('firstFrame', { deviceId })
-        }
+        // The end of the thing the operator is complaining about. Recorded
+        // once per launch (the timeline ignores repeats), and it emits the
+        // whole chain on one line so a launch is readable without stitching.
+        markBoot('firstFrame', { deviceId })
         setHasPlayed(true)
       }
       return
@@ -1135,7 +1143,7 @@ go();})(); true;`
         onPlaybackState?.(mode)
       }
     }
-  }, [onPosition, onPresented, onPlaybackState, onScrubDrawn, onOverlayPress, onServedProfile, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter, pipForeground])
+  }, [onPosition, onPresented, onPlaybackState, onScrubDrawn, onOverlayPress, onServedProfile, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter, pipForeground, liveOpen])
 
   const handleLoadError = useCallback((): void => {
     // Covers DNS/connection failures and HTTP errors (incl. TLS rejections,
@@ -1143,6 +1151,7 @@ go();})(); true;`
     // This is the failure the in-embed retry loop can NEVER recover from — its
     // script never ran — so it is the reason the host keeps a loop of its own.
     log.warn('live', 'webview load error', { deviceId })
+    liveOpen.pageLoadFailed()
     pipForeground.resetMode()
     // The page never rendered, so the next attempt should not be the same
     // source: a WebView that cannot read the bundled file (the Mac) gets the
@@ -1150,7 +1159,7 @@ go();})(); true;`
     // where the local asset loads.
     reportLoadFailure()
     setStatus({ state: 'error', reason: t('v2.live.errorPageLoad') })
-  }, [deviceId, t, reportLoadFailure, pipForeground])
+  }, [deviceId, t, reportLoadFailure, pipForeground, liveOpen])
 
 
   // Cover lifecycle. `coverActive` is the OLD overlay condition verbatim (so the
@@ -1210,14 +1219,13 @@ go();})(); true;`
         originWhitelist={['*']}
         injectedJavaScriptBeforeContentLoaded={injectedBefore}
         onMessage={handleMessage}
-        onLoadStart={() => pipForeground.resetMode()}
+        onLoadStart={() => {
+          liveOpen.pageStarted()
+          pipForeground.resetMode()
+        }}
         onLoadEnd={() => {
-          // WebView document load done (bundle fetched+parsed) — phase 1 of the
-          // cold start. mount→loadEnd ≈ WebView boot + embed bundle cost.
-          log.info('live:cold-start', 'mount→webviewLoadEnd', {
-            loadEndMs: Date.now() - mountTsRef.current,
-            deviceId,
-          })
+          // WebView document load done (bundle fetched+parsed).
+          liveOpen.pageLoaded('sure')
           markBoot('embedLoaded', { deviceId, via: 'player' })
           // Push the current RN-measured frame so the embed sizes its box (the
           // embed fills + object-contains itself; no DOM video-lifting hack).

@@ -81,6 +81,7 @@ import {
 } from '../playback/playback-profile.js'
 import { useAutoReceiverDiagnostics } from '../embed/use-auto-receiver-diagnostics.js'
 import { useHostBox } from '../embed/use-host-box.js'
+import { createLiveOpenReporter } from '../embed/live-open-reporter'
 
 // ── Injected-config contract (validated at the boundary) ───────────────────
 
@@ -559,6 +560,11 @@ function EmbedPlayer({
     },
   })
   const liveProfileRef = useRef<'high' | 'mid' | 'low'>('low')
+  // How far this opening got, for the host's one `live:open` line. The player remounts per camera, and so does this.
+  const [liveOpen] = useState(() =>
+    createLiveOpenReporter({ deviceId, post: emitHost, pageNow: () => performance.now() }),
+  )
+  useEffect(() => liveOpen.ready(), [liveOpen])
   // What the player did around each one-frame press (planning#1295): the host's
   // press id, the wire traffic and the first answers, then anything that moves
   // the pointer in the seconds after. Silent outside that window.
@@ -1208,6 +1214,7 @@ function EmbedPlayer({
         // builds a fresh connection + channel — replace the session with it.
         onPeerConnection={(pc) => {
           peerConnectionRef.current = pc
+          liveOpen.peer(pc)
           diagnosePeerConnection(pc)
         }}
         onControlChannel={(channel) => {
@@ -1273,6 +1280,7 @@ function EmbedPlayer({
             onClipIncomplete: (report) => emitHost({ type: 'clipIncomplete', ...report }),
             onLiveProfile: (profile) => {
               liveProfileRef.current = profile
+              liveOpen.servedProfile(profile)
               setServedProfile(profile)
               emitAdaptiveLine()
             },
@@ -1375,6 +1383,7 @@ function EmbedPlayer({
         }}
         onVideoElement={(el) => {
           videoElRef.current = el
+          if (el !== null) liveOpen.video(el)
           setVideoEl(el)
         }}
       />
