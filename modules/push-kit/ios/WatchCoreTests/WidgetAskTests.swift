@@ -107,6 +107,33 @@ final class WidgetAskTests: XCTestCase {
     XCTAssertEqual(try chips(other).map { effect($0.command) }, [.deviceRun, .deviceRun, .deviceRun])
   }
 
+  // MARK: a motorised door
+
+  /// A hub before its train 26 sends a door unguarded and with no question; a later one marks it as it marks a garage.
+  func testAMotorisedDoorAsksLikeAGarageWhetherOrNotTheHubMarksIt() throws {
+    try assertAsks(try wire(role: "door", guarded: false), "door, not marked")
+    try assertAsks(try wire(role: "door", guarded: true, confirm: "garage-close"), "door, marked")
+    let old = WidgetCommand(ref: .device(5), action: "setPosition", operand: .number(100))
+    XCTAssertFalse(WidgetTileControls.offers(tile: try wire(role: "door", guarded: false), command: old))
+    // The word is a cover's role: a contact sensor on a door is no motor.
+    let contact = try wire(kind: "sensor-binary", role: "door", guarded: false, primary: "turnOn", secondary: "")
+    XCTAssertEqual(effect(WidgetTileControls.primary(contact)), .deviceRun)
+  }
+
+  func testADesignOfADoorAsksWhetherOrNotTheHubMarksIt() throws {
+    let found = drawn(try cover("door", guarded: false))
+    XCTAssertEqual(found.map(\.action), [.deviceOpen, .deviceRun, .deviceOpen])
+    XCTAssertEqual(drawn(try cover("door", guarded: false), .tap).map(\.action), [.deviceOpen])
+  }
+
+  func testATapOnAWholeWidgetNeverMovesADoorAndStillStopsIt() throws {
+    let design = WidgetDesign(
+      id: "d", name: "D", families: [.small], sources: [WidgetSource(deviceId: 5)], sizes: [.small: .spacer], tap: .primaryAction)
+    XCTAssertEqual(WidgetTapPlan.resolve(design: design, tile: try wire(role: "door", guarded: false, primary: "open")), .open)
+    XCTAssertEqual(WidgetTapPlan.resolve(design: design, tile: try wire(role: "door", guarded: false, primary: "stop")), .run(deviceId: 5))
+    XCTAssertEqual(WidgetTapPlan.resolve(design: design, tile: try wire(role: "blind", guarded: false, primary: "open")), .run(deviceId: 5))
+  }
+
   // MARK: the designs the hub draws
 
   private func cover(_ role: String, guarded: Bool, primary: String = "close", confirm: String? = nil, commands: [String: WidgetCommand]? = nil) throws -> LevelDevice {

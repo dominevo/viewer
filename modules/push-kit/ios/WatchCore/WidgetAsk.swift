@@ -29,9 +29,10 @@ enum WidgetAsk {
     return command.asking(word(command.action, command.operand, on: tile))
   }
 
-  /// A cover that lets somebody in. The hub guards two covers only, a garage door and a gate; one whose primary asks is one too.
+  /// A cover that lets somebody in: the covers the hub guards (a garage door, a gate), one whose primary asks, and a motorised
+  /// door by its role, which a hub may not mark yet.
   private static func isWayIn(_ tile: WatchTile) -> Bool {
-    tile.kind == "cover" && (tile.guarded || tile.primary?.needsConfirm == true)
+    tile.kind == "cover" && (tile.guarded || tile.role == "door" || tile.primary?.needsConfirm == true)
   }
 
   /// Stop never asks. Any other movement does; only a full opening or closing has a word.
