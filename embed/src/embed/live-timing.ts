@@ -206,6 +206,7 @@ export interface WatchedPeer {
   readonly iceConnectionState: string
   readonly connectionState: string
   addEventListener(type: 'iceconnectionstatechange' | 'connectionstatechange', listener: () => void): void
+  removeEventListener(type: 'iceconnectionstatechange' | 'connectionstatechange', listener: () => void): void
   getStats(): Promise<{ forEach(cb: (entry: StatsEntry) => void): void }>
 }
 
@@ -213,15 +214,19 @@ const watchedPeers = new WeakSet<object>()
 
 /**
  * Report ICE reaching connected (with the pair), ICE going down, and the peer reaching `connected` (DTLS done, which
- * ICE alone does not say). A peer is watched once, however often it is handed in.
+ * ICE alone does not say). A peer is watched once, however often it is handed in, and its statistics are read once.
+ * Returns the way to stop watching.
  */
-export function watchPeer(pc: WatchedPeer, reporter: LiveTimingReporter): void {
-  if (watchedPeers.has(pc)) return
+export function watchPeer(pc: WatchedPeer, reporter: LiveTimingReporter): () => void {
+  if (watchedPeers.has(pc)) return () => undefined
   watchedPeers.add(pc)
   let iceFailed = false
+  let statsRead = false
   const onState = (): void => {
     const state = pc.iceConnectionState
     if (state === 'connected' || state === 'completed') {
+      if (statsRead) return
+      statsRead = true
       void pc.getStats().then(
         (report) => reporter.iceConnected({ ...selectedPair(report) }),
         () => reporter.iceConnected({ pair: 'unknown' }),
@@ -241,6 +246,10 @@ export function watchPeer(pc: WatchedPeer, reporter: LiveTimingReporter): void {
   pc.addEventListener('connectionstatechange', onConnectionState)
   onState()
   onConnectionState()
+  return () => {
+    pc.removeEventListener('iceconnectionstatechange', onState)
+    pc.removeEventListener('connectionstatechange', onConnectionState)
+  }
 }
 
 /** The part of a video element the first picture is read from. */
@@ -249,6 +258,7 @@ export interface WatchedVideo {
   readonly videoHeight: number
   requestVideoFrameCallback?: (cb: () => void) => number
   addEventListener(type: 'playing' | 'resize', listener: () => void): void
+  removeEventListener(type: 'playing' | 'resize', listener: () => void): void
 }
 
 const watchedVideos = new WeakSet<object>()
@@ -261,7 +271,10 @@ export function watchFirstFrame(video: WatchedVideo, reporter: LiveTimingReporte
   if (watchedVideos.has(video)) return
   watchedVideos.add(video)
   const report = (): void => {
-    if (video.videoWidth > 0) reporter.firstFrame({ width: video.videoWidth, height: video.videoHeight })
+    if (video.videoWidth <= 0) return
+    video.removeEventListener('playing', report)
+    video.removeEventListener('resize', report)
+    reporter.firstFrame({ width: video.videoWidth, height: video.videoHeight })
   }
   if (typeof video.requestVideoFrameCallback === 'function') {
     video.requestVideoFrameCallback(report)

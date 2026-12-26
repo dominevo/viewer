@@ -7,6 +7,7 @@ import {
   liveOpenLine,
   openFailed,
   pageLoaded,
+  pageLoadFailed,
   pageReported,
   pageRetried,
   pageStarted,
@@ -38,7 +39,7 @@ describe('an ordinary opening', () => {
     const start = TAP + 200
     let o = pageStarted(tapped())
     o = pageReported(o, ready(400), start + 410)
-    o = pageLoaded(o, TAP + 700)
+    o = pageLoaded(o, TAP + 700, 'sure')
     o = pageReported(o, connected(900), start + 910)
     o = pageReported(o, path(910), start + 920)
     expect(hasPicture(o)).toBe(false)
@@ -69,7 +70,7 @@ describe('an ordinary opening', () => {
 
   it('does not change what it was given', () => {
     const o = Object.freeze(tapped())
-    pageReported(pageRetried(pageLoaded(o, TAP + 1)), drawn(1), TAP + 2)
+    pageReported(pageRetried(pageLoaded(o, TAP + 1, 'sure')), drawn(1), TAP + 2)
     expect(o).toEqual(tapped())
   })
 })
@@ -121,12 +122,48 @@ describe('how an opening ends without a picture', () => {
 
 describe('a rebuilt page', () => {
   it('keeps the press, counts the retry and forgets what the old document measured', () => {
-    let o = pageReported(pageLoaded(tapped(), TAP + 600), connected(500), TAP + 700)
+    let o = pageReported(pageLoaded(tapped(), TAP + 600, 'sure'), connected(500), TAP + 700)
     o = pageRetried(o)
     expect(o).toMatchObject({ retries: 1, pageLoadedMs: null, connectedMs: null, pageStartMs: null })
+    o = pageReported(o, ready(0), TAP + 5_000)
     // The new document's clock restarts: 300 ms into it is not 300 ms into the old one.
     o = pageReported(o, drawn(300), TAP + 5_300)
     expect(liveOpenLine(o, 'closed', CONTEXT, TAP + 9_000)).toMatchObject({ outcome: 'playing', drawnMs: 5_300, retries: 1 })
+  })
+})
+
+describe('the document a retry replaced', () => {
+  it('cannot place, connect or end the opening of the new one', () => {
+    let o = pageReported(tapped(), ready(100), TAP + 200)
+    o = pageRetried(o)
+    // Still talking: 15 s into the OLD page.
+    o = pageReported(o, connected(15_000), TAP + 15_200)
+    o = pageReported(o, path(15_000), TAP + 15_200)
+    o = pageReported(o, drawn(15_010), TAP + 15_210)
+    expect(hasPicture(o)).toBe(false)
+    o = pageReported(o, ready(200), TAP + 15_600)
+    expect(o).toMatchObject({ connectedMs: null, ice: { local: null } })
+    o = pageReported(o, drawn(1_600), TAP + 17_000)
+    expect(liveOpenLine(o, 'closed', CONTEXT, TAP + 17_000).drawnMs).toBe(17_000)
+  })
+
+  it('a page that says ready again starts afresh, even when the host saw no reload', () => {
+    let o = pageReported(tapped(), ready(9_000), TAP + 9_100)
+    o = pageReported(o, connected(9_500), TAP + 9_600)
+    o = pageReported(o, ready(100), TAP + 12_000)
+    expect(o).toMatchObject({ connectedMs: null, pageStartMs: TAP + 11_900 })
+  })
+})
+
+describe('a load that brought no page', () => {
+  it('is null when the surface said it failed, and until the page speaks when the surface cannot tell', () => {
+    const shown = (o: LiveOpening): number | null => liveOpenLine(o, 'closed', CONTEXT, TAP + 900).pageLoadedMs
+    expect(shown(pageLoaded(pageLoadFailed(tapped()), TAP + 500, 'sure'))).toBeNull()
+    const unsure = pageLoaded(tapped(), TAP + 500, 'unsure')
+    expect(shown(unsure)).toBeNull()
+    expect(shown(pageReported(unsure, ready(10), TAP + 600))).toBe(500)
+    expect(shown(playingWithoutReport(unsure))).toBe(500)
+    expect(shown(pageLoaded(pageStarted(pageLoadFailed(tapped())), TAP + 800, 'sure'))).toBe(800)
   })
 })
 

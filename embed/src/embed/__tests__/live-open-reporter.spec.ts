@@ -32,6 +32,7 @@ function fakePeer(ip = '203.0.113.9') {
       return connection
     },
     addEventListener: (_type, listener) => void listeners.push(listener),
+    removeEventListener: (_type, listener) => void listeners.splice(listeners.indexOf(listener), 1),
     getStats: () => {
       statsCalls += 1
       return Promise.resolve({ forEach: (cb) => entries.forEach((entry) => cb(entry)) })
@@ -57,6 +58,7 @@ function frameVideo() {
       return 1
     },
     addEventListener: () => undefined,
+    removeEventListener: () => undefined,
   }
   return { video, present: () => present?.() }
 }
@@ -99,8 +101,13 @@ describe('createLiveOpenReporter', () => {
     await first.connect()
     reporter.peer(second.peer)
     await second.connect()
+    // `connected` then `completed`: one read of the statistics.
+    await second.connect()
+    expect(second.stats()).toBe(1)
     expect(posts.filter((p) => p.step === 'connected')).toHaveLength(2)
     present()
+    expect(first.listeners).toHaveLength(0)
+    expect(second.listeners).toHaveLength(0)
     reporter.peer(late.peer)
     await late.connect()
     expect(late.listeners).toHaveLength(0)
@@ -118,12 +125,13 @@ describe('createLiveOpenReporter', () => {
       },
       videoHeight: 1,
       addEventListener: (type, listener) => void heard.set(type, listener),
+      removeEventListener: (type) => void heard.delete(type),
     })
     heard.get('playing')?.()
     expect(posts).toEqual([])
     width = 640
     heard.get('resize')?.()
-    heard.get('playing')?.()
+    expect(heard.size).toBe(0)
     expect(posts).toEqual([{ type: 'liveOpen', step: 'drawn', deviceId: 7, pageMs: 0, signal: 'playing', served: null }])
   })
 })

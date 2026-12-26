@@ -26,6 +26,7 @@ import { useRouter } from 'expo-router'
 import { useViewportSize } from '../hooks/use-viewport-size.js'
 import { useScreenMinSide } from '../hooks/use-responsive.js'
 import { resolveSeekRoute } from './ondemand-player.js'
+import { noteLiveOpen } from './live-open-intent.js'
 import { openOnDemandPlayer } from '../store/ondemand-player-store.js'
 import { eventMomentSeekMs } from '@dominevo/ui-library/playback'
 
@@ -42,6 +43,7 @@ export function useSeekToMoment(): SeekToMoment {
       // disagree about the instant by a fraction of a millisecond. Land on
       // the event itself — the operator wants the moment, not a lead-in.
       const atMs = eventMomentSeekMs(epochMs)
+      noteLiveOpen(deviceId, 'moment')
       const route = resolveSeekRoute(
         { width, height, screenMinSide, isWeb: Platform.OS === 'web' },
         { deviceId, atMs },

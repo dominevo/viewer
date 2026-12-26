@@ -447,7 +447,8 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
       <iframe
         ref={iframeRef}
         src={src}
-        onLoad={liveOpen.pageLoaded}
+        // An iframe says `load` for an error page too.
+        onLoad={() => liveOpen.pageLoaded('unsure')}
         title={t('v2.embedFrame.camera', { id: deviceId })}
         allow="microphone; autoplay; fullscreen"
         style={{ width: '100%', height: '100%', border: 'none', background: colors.mediaBlack }}

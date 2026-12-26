@@ -2,8 +2,12 @@
  * live-open-intent — the press that asked for a camera, kept until its player mounts (planning#1652).
  *
  * The press and the player are screens apart, so the time of the press waits here. The newest press wins; the player
- * TAKES it, so one press is measured once. A press whose player never mounted (a sleeping camera held on its poster, a
- * link behind a login) goes stale and is not charged to a later open.
+ * TAKES it, so one press is measured once.
+ *
+ * A press can be answered without a player: a sleeping camera is held on its poster, a notification names the camera
+ * already on screen. Whoever mounts a player for a LATER reason (go live, a seek or a clip on a held camera) drops the
+ * waiting press first, or it would be charged for the time in between. What nobody drops, a link behind a login say,
+ * goes stale after `LIVE_OPEN_INTENT_TTL_MS`.
  */
 
 export type LiveOpenOrigin =
@@ -13,6 +17,10 @@ export type LiveOpenOrigin =
   | 'play'
   /** Another camera, from inside the camera screen. */
   | 'switch'
+  /** "Go to this moment" on an event. */
+  | 'moment'
+  /** The camera screen, from the floating player, or the floating player, from the camera screen. */
+  | 'overlay'
   | 'notification'
   | 'link'
 
@@ -37,6 +45,11 @@ export function takeLiveOpen(deviceId: number, nowMs: number = Date.now()): Live
   const intent = pending
   pending = null
   return nowMs - intent.atMs <= LIVE_OPEN_INTENT_TTL_MS ? intent : null
+}
+
+/** The press that asked for this camera was answered without a player, or is no longer why one opens. */
+export function dropLiveOpen(deviceId: number): void {
+  if (pending?.deviceId === deviceId) pending = null
 }
 
 /** The camera an in-app path opens: `/camera/<id>`, or a landing whose target is a camera. */

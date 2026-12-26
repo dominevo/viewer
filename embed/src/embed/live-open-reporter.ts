@@ -29,6 +29,7 @@ export interface LiveOpenReporter {
 export function createLiveOpenReporter(deps: LiveOpenReporterDeps): LiveOpenReporter {
   let drawn = false
   let served: LiveProfile | null = null
+  let watching: ReadonlyArray<() => void> = []
   const report = (body: LiveTimingBody, signal: 'frame' | 'playing'): boolean => {
     if (drawn) return false
     const base = { type: LIVE_OPEN_MESSAGE, deviceId: deps.deviceId, pageMs: body.at } as const
@@ -37,6 +38,8 @@ export function createLiveOpenReporter(deps: LiveOpenReporterDeps): LiveOpenRepo
       deps.post({ ...base, step: 'path', ice: icePathOf(body.detail.localType, body.detail.remoteType, body.detail.protocol) })
     } else if (body.step === 'first-frame') {
       drawn = true
+      watching.forEach((stop) => stop())
+      watching = []
       deps.post({ ...base, step: 'drawn', signal, served })
     } else return false
     return true
@@ -50,7 +53,7 @@ export function createLiveOpenReporter(deps: LiveOpenReporterDeps): LiveOpenRepo
     },
     ready: () => deps.post({ type: LIVE_OPEN_MESSAGE, step: 'ready', deviceId: deps.deviceId, pageMs: deps.pageNow() }),
     peer: (pc) => {
-      if (!drawn) watchPeer(pc, timing('frame'))
+      if (!drawn) watching = [...watching, watchPeer(pc, timing('frame'))]
     },
     video: (el) => {
       if (!drawn) watchFirstFrame(el, timing(typeof el.requestVideoFrameCallback === 'function' ? 'frame' : 'playing'))

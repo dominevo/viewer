@@ -24,6 +24,7 @@ vi.mock('../../connection/ConnectionProvider.js', async () =>
 interface SurfaceProps {
   readonly onLoadStart?: () => void
   readonly onLoadEnd?: () => void
+  readonly onHttpError?: () => void
   readonly onMessage?: (event: { nativeEvent: { data: string } }) => void
 }
 /** The mounted WebView's props: the shared stub does not surface the document's load. */
@@ -59,6 +60,8 @@ interface Host {
   readonly say: (message: object) => void
   readonly loadStart: () => void
   readonly loaded: () => void
+  /** What a switch does here: the app keeps the page and tells it; the browser's navigation mounts another player. */
+  readonly remountsOnSwitch: boolean
 }
 
 function frame(): HTMLIFrameElement {
@@ -74,6 +77,7 @@ const HOSTS: readonly Host[] = [
     say: (message) => act(() => webView().onMessage?.({ nativeEvent: { data: JSON.stringify(message) } })),
     loadStart: () => act(() => webView().onLoadStart?.()),
     loaded: () => act(() => webView().onLoadEnd?.()),
+    remountsOnSwitch: false,
   },
   {
     name: 'browser',
@@ -87,17 +91,18 @@ const HOSTS: readonly Host[] = [
       }),
     loadStart: () => undefined,
     loaded: () => act(() => void fireEvent.load(frame())),
+    remountsOnSwitch: true,
   },
 ]
 
-/** Gives the mounted player another camera in place, the way the camera screen does. */
+/** Gives the screen another camera, the way each host really gets one. */
 let swap: (props: LiveViewProps) => void = () => undefined
 function Switchable({ host, first }: { readonly host: Host; readonly first: LiveViewProps }): React.ReactElement {
   const [props, setProps] = React.useState(first)
   React.useEffect(() => {
     swap = setProps
   }, [])
-  return host.element(props)
+  return React.cloneElement(host.element(props), host.remountsOnSwitch ? { key: props.deviceId } : {})
 }
 
 const report = (step: string, pageMs: number, more: object = {}, deviceId = 7): object => ({
@@ -198,6 +203,15 @@ describe.each(HOSTS)('the $name host', (host) => {
     at(3_000)
     cleanup()
     expect(lines()).toMatchObject([{ outcome: 'closed', totalMs: 3_000, drawnMs: null, connectedMs: null }])
+  })
+
+  it('a load that brought no page is no page loaded', () => {
+    open()
+    at(600)
+    if (host.name === 'app') act(() => webView().onHttpError?.())
+    host.loaded()
+    cleanup()
+    expect(lines()).toMatchObject([{ pageLoadedMs: null }])
   })
 
   it('left after an error is a failure', () => {

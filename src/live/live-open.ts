@@ -9,7 +9,8 @@
  * The page reports durations since its own navigation (`pageMs`), the host reads its own clock when a report arrives.
  * `arrival - pageMs` is the page's start on the host's clock plus the time the message spent waiting, and that wait is
  * never negative, so the SMALLEST value seen is the closest one. A report held up by a busy app thread is therefore
- * placed where it happened, not where it was read. A new document restarts `pageMs`, so it forgets the estimate.
+ * placed where it happened, not where it was read. A new document restarts `pageMs`, so its `ready`, the first thing
+ * it says, drops the estimate and everything the previous one measured.
  *
  * ## What the numbers mean
  *
@@ -32,6 +33,8 @@ export type LiveOpenOutcome =
   | 'backgrounded'
 
 export type LiveOpenPath = 'home' | 'away' | 'mesh'
+/** Whether the surface can tell a loaded page from an error page. */
+export type PageLoad = 'sure' | 'unsure'
 export type CameraPower = 'mains' | 'battery'
 
 export interface LiveOpening {
@@ -42,6 +45,8 @@ export interface LiveOpening {
   readonly view: 'live' | 'recorded'
   readonly hostMountedMs: number | null
   readonly pageLoadedMs: number | null
+  /** `sure`: the surface knows a page loaded. `unsure`: it says the same for an error page. */
+  readonly pageLoad: PageLoad | 'failed' | null
   readonly connectedMs: number | null
   readonly drawnMs: number | null
   /** What said the picture was there. `state`: only the player's `playing` state, from a page that cannot say more. */
@@ -52,6 +57,8 @@ export interface LiveOpening {
   readonly failed: boolean
   /** The page said it reports the drawn picture. */
   readonly pageReports: boolean
+  /** The page was rebuilt and the new document has not said `ready`: what still arrives is the old one's. */
+  readonly awaitingReady: boolean
   /** The page's start on this clock, as close as the reports so far allow. */
   readonly pageStartMs: number | null
 }
@@ -89,14 +96,20 @@ export interface LiveOpenLine {
 
 const NO_ICE: IcePath = { local: null, remote: null, protocol: null }
 
-/** What one document measured; gone when another document takes its place. */
-const NO_DOCUMENT = {
-  pageLoadedMs: null,
+/** What one page session reported; gone when another says `ready`. */
+const NO_REPORT = {
   connectedMs: null,
   ice: NO_ICE,
   served: null,
-  pageReports: false,
   pageStartMs: null,
+} as const
+
+/** What one document measured; gone when another document takes its place. */
+const NO_DOCUMENT = {
+  ...NO_REPORT,
+  pageLoadedMs: null,
+  pageLoad: null,
+  pageReports: false,
 } as const
 
 function clockOf(intent: LiveOpenIntent | null): LiveOpenClock {
@@ -123,6 +136,7 @@ export function beginLiveOpen(input: {
     drawnBy: null,
     retries: 0,
     failed: false,
+    awaitingReady: false,
     ...NO_DOCUMENT,
   }
 }
@@ -132,13 +146,19 @@ export function pageStarted(opening: LiveOpening): LiveOpening {
   return { ...opening, ...NO_DOCUMENT }
 }
 
-export function pageLoaded(opening: LiveOpening, nowMs: number): LiveOpening {
-  return { ...opening, pageLoadedMs: nowMs - opening.startMs }
+/** The surface finished loading. It says so after a failure too, which is not a page. */
+export function pageLoaded(opening: LiveOpening, nowMs: number, pageLoad: PageLoad): LiveOpening {
+  if (opening.pageLoad === 'failed') return opening
+  return { ...opening, pageLoadedMs: nowMs - opening.startMs, pageLoad }
+}
+
+export function pageLoadFailed(opening: LiveOpening): LiveOpening {
+  return { ...opening, pageLoadedMs: null, pageLoad: 'failed' }
 }
 
 /** The host rebuilt the page. Still the same opening: the viewer is still waiting for the same picture. */
 export function pageRetried(opening: LiveOpening): LiveOpening {
-  return { ...pageStarted(opening), retries: opening.retries + 1 }
+  return { ...pageStarted(opening), awaitingReady: true, retries: opening.retries + 1 }
 }
 
 export function openFailed(opening: LiveOpening): LiveOpening {
@@ -148,12 +168,14 @@ export function openFailed(opening: LiveOpening): LiveOpening {
 /** Fold a page report in. One about another camera (a late message across a switch) changes nothing. */
 export function pageReported(opening: LiveOpening, report: LiveOpenReport, nowMs: number): LiveOpening {
   if (report.deviceId !== opening.deviceId) return opening
+  if (report.step === 'ready') {
+    return { ...opening, ...NO_REPORT, pageReports: true, awaitingReady: false, pageStartMs: nowMs - report.pageMs }
+  }
+  if (opening.awaitingReady) return opening
   const pageStartMs = Math.min(opening.pageStartMs ?? Number.POSITIVE_INFINITY, nowMs - report.pageMs)
   const next: LiveOpening = { ...opening, pageReports: true, pageStartMs }
   const atMs = Math.max(0, Math.round(pageStartMs + report.pageMs - opening.startMs))
   switch (report.step) {
-    case 'ready':
-      return next
     case 'connected':
       return { ...next, connectedMs: atMs }
     case 'path':
@@ -188,7 +210,7 @@ export function liveOpenLine(
     clock: opening.clock,
     view: opening.view,
     hostMountedMs: opening.hostMountedMs,
-    pageLoadedMs: opening.pageLoadedMs,
+    pageLoadedMs: opening.pageLoad === 'sure' || opening.pageReports || hasPicture(opening) ? opening.pageLoadedMs : null,
     connectedMs: opening.connectedMs,
     drawnMs: opening.drawnMs,
     totalMs: opening.drawnMs ?? nowMs - opening.startMs,

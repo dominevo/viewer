@@ -5,6 +5,7 @@ import {
   cameraOfPath,
   LIVE_OPEN_INTENT_TTL_MS,
   noteLiveOpen,
+  dropLiveOpen,
   noteLiveOpenFromPath,
   takeLiveOpen,
 } from '../live-open-intent.js'
@@ -27,6 +28,15 @@ describe('takeLiveOpen', () => {
     noteLiveOpen(7, 'list', 0)
     expect(takeLiveOpen(7, LIVE_OPEN_INTENT_TTL_MS + 1)).toBeNull()
   })
+})
+
+it('a press the screen answered without a player is dropped, only for that camera', () => {
+  noteLiveOpen(7, 'list')
+  dropLiveOpen(8)
+  expect(takeLiveOpen(7)?.origin).toBe('list')
+  noteLiveOpen(7, 'list')
+  dropLiveOpen(7)
+  expect(takeLiveOpen(7)).toBeNull()
 })
 
 describe('cameraOfPath', () => {

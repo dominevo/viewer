@@ -138,6 +138,7 @@ describe('watchPeer', () => {
       iceConnectionState: state,
       connectionState: connection,
       addEventListener: (t: string, l: () => void) => void (listeners[t] = l),
+      removeEventListener: (t: string) => void delete listeners[t],
       getStats: async () => ({ forEach: (cb: (e: never) => void) => entries.forEach((e) => cb(e as never)) }),
       fire(s: string) {
         ;(peer as { iceConnectionState: string }).iceConnectionState = s
@@ -223,6 +224,7 @@ describe('watchFirstFrame', () => {
         return 1
       },
       addEventListener: () => undefined,
+      removeEventListener: () => undefined,
     }
     watchFirstFrame(video, reporter)
     expect(bodies).toHaveLength(0)
@@ -237,6 +239,7 @@ describe('watchFirstFrame', () => {
       videoWidth: 0,
       videoHeight: 0,
       addEventListener: (t: string, l: () => void) => void (listeners[t] = l),
+      removeEventListener: (t: string) => void delete listeners[t],
     } as unknown as WatchedVideo
     watchFirstFrame(video, reporter)
     listeners.playing?.()

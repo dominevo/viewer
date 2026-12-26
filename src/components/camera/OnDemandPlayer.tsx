@@ -83,6 +83,7 @@ import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanima
 import { router } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { useCameras, FEATURE } from '../../data/use-cameras.js'
+import { dropLiveOpen, noteLiveOpen } from '../../live/live-open-intent.js'
 import { onDemandTitle } from '../../live/ondemand-title.js'
 import { LiveView, type LiveViewHandle } from '../../live/LiveView.js'
 import { useRouteChannel } from '../../connection/use-route-channel.js'
@@ -233,6 +234,7 @@ export function OnDemandPlayer({
   // it — PiP's entire contract is that it pictures the LIVE edge, never the
   // playhead — and two spellings of a remount is two remounts to keep in step.
   const goLiveNow = useCallback((): void => {
+    dropLiveOpen(request.deviceId)
     liveRef.current?.goLive()
     setSeedSeekMs(undefined)
     setReloadKey((k) => k + 1)
@@ -241,7 +243,7 @@ export function OnDemandPlayer({
     setLoading(false)
     setPaused(false)
     setRate(1)
-  }, [])
+  }, [request.deviceId])
 
   const sink = useMemo<PlaybackControlSink>(
     () => ({
@@ -413,6 +415,7 @@ export function OnDemandPlayer({
    * second close here would be a second authority over the same rule.
    */
   const onOpenCamera = useCallback(() => {
+    noteLiveOpen(request.deviceId, 'overlay')
     router.push(`/camera/${request.deviceId}`)
   }, [request.deviceId])
 

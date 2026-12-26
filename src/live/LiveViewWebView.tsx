@@ -1151,6 +1151,7 @@ go();})(); true;`
     // This is the failure the in-embed retry loop can NEVER recover from — its
     // script never ran — so it is the reason the host keeps a loop of its own.
     log.warn('live', 'webview load error', { deviceId })
+    liveOpen.pageLoadFailed()
     pipForeground.resetMode()
     // The page never rendered, so the next attempt should not be the same
     // source: a WebView that cannot read the bundled file (the Mac) gets the
@@ -1158,7 +1159,7 @@ go();})(); true;`
     // where the local asset loads.
     reportLoadFailure()
     setStatus({ state: 'error', reason: t('v2.live.errorPageLoad') })
-  }, [deviceId, t, reportLoadFailure, pipForeground])
+  }, [deviceId, t, reportLoadFailure, pipForeground, liveOpen])
 
 
   // Cover lifecycle. `coverActive` is the OLD overlay condition verbatim (so the
@@ -1224,7 +1225,7 @@ go();})(); true;`
         }}
         onLoadEnd={() => {
           // WebView document load done (bundle fetched+parsed).
-          liveOpen.pageLoaded()
+          liveOpen.pageLoaded('sure')
           markBoot('embedLoaded', { deviceId, via: 'player' })
           // Push the current RN-measured frame so the embed sizes its box (the
           // embed fills + object-contains itself; no DOM video-lifting hack).

@@ -20,6 +20,7 @@ import {
   liveOpenLine,
   openFailed,
   pageLoaded,
+  pageLoadFailed,
   pageReported,
   pageRetried,
   pageStarted,
@@ -27,6 +28,7 @@ import {
   type CameraPower,
   type LiveOpenContext,
   type LiveOpening,
+  type PageLoad,
 } from './live-open.js'
 import type { PlayerConnectionState } from './live-view-types.js'
 import type { WebrtcTarget } from './signaling-types.js'
@@ -47,7 +49,9 @@ export interface LiveOpenInput {
 export interface LiveOpenMarks {
   /** A document started loading in the player's surface. */
   readonly pageStarted: () => void
-  readonly pageLoaded: () => void
+  /** The surface finished loading; `unsure` when it cannot tell a page from an error page. */
+  readonly pageLoaded: (pageLoad: PageLoad) => void
+  readonly pageLoadFailed: () => void
   /** The host is rebuilding the page to recover. */
   readonly pageRetried: () => void
   readonly pageReported: (report: LiveOpenReport) => void
@@ -113,7 +117,8 @@ export function useLiveOpen(input: LiveOpenInput): LiveOpenMarks {
   return useMemo(
     () => ({
       pageStarted: () => update(pageStarted),
-      pageLoaded: () => update((opening) => pageLoaded(opening, Date.now())),
+      pageLoaded: (pageLoad) => update((opening) => pageLoaded(opening, Date.now(), pageLoad)),
+      pageLoadFailed: () => update(pageLoadFailed),
       pageRetried: () => update(pageRetried),
       pageReported: (report) => update((opening) => pageReported(opening, report, Date.now())),
     }),
