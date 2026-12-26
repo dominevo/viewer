@@ -217,7 +217,7 @@ public enum GridLayoutDraw {
       let span = placement.cell.span
       let draw = LevelInterpreter.draw(
         device.labelled(placement.cell.label), cell: placement.level, width: plan.grid.cellWidth(span: span),
-        height: plan.grid.cellHeight(placement.level), locale: locale, languages: languages)
+        height: plan.grid.cellHeight(placement.level), rowStyle: .wide, locale: locale, languages: languages)
       return LevelGridCell(cell: placement.level, span: span, draw: draw, origin: placement.origin)
     }
     return (cells, dropped)

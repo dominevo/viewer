@@ -113,6 +113,19 @@ struct WidgetRenderGridPresetTests {
           .environment(\.colorScheme, scheme)
         try writePNG(view, to: directory.appendingPathComponent("\(grid.name)-\(tag).png"))
       }
+      // The shortest rows a phone gives: the 375 pt phone, and a wide cell with nothing but its header.
+      let short = mixedGrids + titled + ["", "Ground floor"].map { title in
+        Mixed(
+          name: "large-extended-strips\(title.isEmpty ? "" : "-title")", family: .large, density: .extended,
+          cells: [(0, 2, "light", "Porch"), (2, 2, "climate", "Bedroom"), (4, 1, "plug", "The plug behind the kitchen table"), (5, 1, "lock", nil)], title: title)
+      }
+      for grid in short {
+        let frame = grid.family == .medium ? LevelFrame.phone375.medium : LevelFrame.phone375.large
+        let view = try render(grid, size: grid.family.size, frame: frame).view
+          .background(palette.surface.swiftUI).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+          .environment(\.colorScheme, scheme)
+        try writePNG(view, to: directory.appendingPathComponent("\(grid.name)-375-\(tag).png"))
+      }
     }
   }
 }
