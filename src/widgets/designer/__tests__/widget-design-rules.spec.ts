@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { DeviceType, TILE_KINDS } from '@dominevo/types/client'
 import { TILE_GUARDED_COVER_ROLES, tileGuarded } from '@dominevo/types'
-import { FAMILIES_OF_PLACE, typesFor, WIDGET_TYPES, type WidgetFamily, type WidgetPlace } from '../create-flow.js'
+import type { WidgetFamily, WidgetPlace } from '../create-flow.js'
 
 import { PALETTE_ROLES } from '../../../theme/palette-roles.js'
 import {
@@ -34,21 +34,6 @@ function drawnRows(place: WidgetPlace, family: WidgetFamily): number {
 describe('the rows tree of a list widget', () => {
   it('binds as many values as the widest tree draws', () => {
     expect(MULTI_MAX_ROWS).toBe(drawnRows('home', 'medium'))
-  })
-})
-
-describe('typesFor', () => {
-  it('offers a camera picture only on the home screen', () => {
-    expect(typesFor('home')).toContain('camera')
-    expect(typesFor('lock')).not.toContain('camera')
-    expect(typesFor('watch')).not.toContain('camera')
-  })
-
-  it('offers every other type in every place, and every place has formats', () => {
-    for (const place of ['home', 'lock', 'watch'] as const) {
-      expect(typesFor(place).filter((t) => t !== 'camera'), place).toEqual(WIDGET_TYPES.filter((t) => t !== 'camera'))
-      expect(FAMILIES_OF_PLACE[place].length).toBeGreaterThan(0)
-    }
   })
 })
 

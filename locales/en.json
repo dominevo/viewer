@@ -4867,18 +4867,15 @@
           "final": "Widget"
         },
         "where": {
-          "lead": "Where will this widget live?",
+          "lead": "Where will this widget live? Pick the place and the shape.",
           "home": {
-            "title": "Home Screen",
-            "detail": "Small and medium widgets on the Home Screen"
+            "title": "Home Screen"
           },
           "lock": {
-            "title": "Lock Screen",
-            "detail": "Circular, rectangular and inline widgets"
+            "title": "Lock Screen"
           },
           "watch": {
-            "title": "Watch",
-            "detail": "Complications on the watch face"
+            "title": "Watch"
           }
         },
         "what": {
@@ -4997,8 +4994,16 @@
           "label": "Today's minimum and maximum",
           "hint": "The lowest and highest since midnight, on the server's clock.",
           "section": "Today",
-          "under": "The lowest and highest since midnight, on the server’s clock, in small under the value. Round formats do not show them.",
+          "under": "The lowest and highest since midnight, on the server’s clock, in small under the value.",
           "nothing": "Today’s lowest and highest are not available now."
+        },
+        "slot": {
+          "small": "A square: one value, a gauge or a chart",
+          "medium": "As tall as the small one, twice as wide",
+          "accessoryCircular": "A small circle: a number or a dial",
+          "accessoryRectangular": "A wide box with room for three lines",
+          "accessoryInline": "One line of text",
+          "accessoryCorner": "A number in a corner of the face, with a curved gauge"
         }
       },
       "example": {
@@ -5075,17 +5080,18 @@
         "decimals": "Decimals",
         "tap": "When tapped",
         "showUnit": "Show the unit",
-        "showRangeUnit": "Show the unit on the range",
-        "showRangeUnitHint": "Round faces have no room for it.",
+        "showUnitHint": "Off: only the number, without °C or %.",
+        "showUnitHintRange": "Off: only the numbers, without °C or %, on the range too.",
+        "showUnitNoRoom": "There is no room for the unit in this shape and style.",
         "title": "Title (optional)",
         "titlePlaceholder": "Shown where the size has room for it"
       },
       "family": {
         "small": "Small",
         "medium": "Medium",
-        "accessoryCircular": "Circular",
-        "accessoryRectangular": "Rectangular",
-        "accessoryInline": "Inline",
+        "accessoryCircular": "Round",
+        "accessoryRectangular": "Rectangle",
+        "accessoryInline": "Line",
         "accessoryCorner": "Corner"
       },
       "color": {
@@ -5131,7 +5137,10 @@
         "notReady": "Not sent: the link to the watch is not ready. Try again in a moment.",
         "failed": "Not delivered. Last try {{when}}.",
         "sendAgain": "Send again"
-      }
+      },
+      "duplicate": "Duplicate for another place or shape",
+      "duplicateNote": "Makes a copy and asks where it goes. This widget stays as it is.",
+      "duplicateNoteSeveral": "This widget is used in the shapes shown above, and a change applies to all of them. To make one for a single shape, duplicate it."
     },
     "appRules": {
       "ownDevices": "My phones and tablets only",

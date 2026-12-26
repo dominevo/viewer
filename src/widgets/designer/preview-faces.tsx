@@ -12,7 +12,7 @@ import { NO_READING, previewText, type PreviewContent } from './preview-content.
 import { GAUGE_FACE, ICON_SIZE, LEGIBLE_POINTS, RING_BESIDE, SPACE_SIZE, TEXT_SIZE, ems, faceEnds, fittedPoints, ringGapShare, rowLabelShare, trendLabelShare, type PreviewSize } from './preview-metrics.js'
 import { arcColors, bandsOf, childrenOf, sizeOf, str, type NodeProps, type Paint } from './preview-paint.js'
 import { FULL_SWEEP, PreviewRing, PreviewSpark } from './preview-shapes.js'
-import { firstOfKind, hasBindEnding, unitsOfTrees, type TreeNode } from './widget-variant-trees.js'
+import { hasBindEnding, roundFootOf, unitsOfTrees, type TreeNode } from './widget-variant-trees.js'
 
 /** An end written on a round face. One with no answer keeps the place of the other (`place`), so that one does not move. */
 export function FaceLabel({ text, place = '', color, fontSize }: { readonly text: string; readonly place?: string; readonly color: string; readonly fontSize: number }): React.JSX.Element {
@@ -92,9 +92,9 @@ export function FaceValue({ node, content, paint, room }: NodeProps): React.JSX.
   const unit = unitNode === undefined ? '' : previewText(content, str(unitNode.bind))
   const fontSize = side * rowLabelShare(unit, '')
   const height = fontSize * 1.2
-  const trend = hasBindEnding(content.trees, '.trendIcon')
-  const chart = firstOfKind(content.trees, 'sparkline')
-  const line = chart !== null && chart.style !== 'extremes'
+  const added = roundFootOf(content.trees)
+  const trend = added === 'trend'
+  const line = added === 'line'
   const foot = trend || line || unit !== ''
   return (
     <View style={[styles.faceRows, { width: side, height: side }]} testID="widget-preview-value">

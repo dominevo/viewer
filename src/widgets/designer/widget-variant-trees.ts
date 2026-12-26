@@ -4,7 +4,7 @@
  * (value number, gauge arc, control state, camera picture), plus the new ones. A round face (circular, corner) and the
  * inline line cannot draw rows, a bar or a chart: they draw the simple variant of the type. Pure.
  */
-import { FAMILIES_OF_PLACE, isRoundFamily, type WidgetFamily, type WidgetPlace, type WidgetType, type WidgetVariant } from './create-flow.js'
+import { formatsOf, isRoundFamily, type WidgetFamily, type WidgetPlace, type WidgetType, type WidgetVariant } from './create-flow.js'
 import type { PaletteRoleId } from '../../theme/palette-roles.js'
 
 export interface TreeNode {
@@ -137,7 +137,8 @@ function valueNumber({ units, icon: picked, today }: TreeOptions): Trees {
 
 function valueTrend(options: TreeOptions): Trees {
   const { units } = options
-  const change = trending([trendIcon, trendText])
+  // The change is written with its unit on the Home Screen: a design without units keeps the arrow alone.
+  const change = trending(units.value ? [trendIcon, trendText] : [trendIcon])
   return {
     ...valueNumber(options),
     ...valueCards(options.icon, [value('main', 'xl', units), change], [value('main', 'xxl', units), change]),
@@ -306,7 +307,7 @@ export function variantTrees(place: WidgetPlace, type: WidgetType, variant: Widg
   const trees = baseTrees(type, variant, options)
   const roundTree = type === 'list' ? listFirstOnly(options.keys) : trees.accessoryCircular
   const result: Trees = {}
-  for (const family of FAMILIES_OF_PLACE[place]) {
+  for (const family of formatsOf(place)) {
     const tree = isRoundFamily(family) ? roundTree : trees[family]
     if (tree !== undefined) result[family] = tree
   }
@@ -345,6 +346,13 @@ export function firstOfKind(node: unknown, kind: string): Readonly<Record<string
     if (found !== null) return found
   }
   return null
+}
+
+/** What a round face adds under a plain number, read from the design's other trees (`WidgetInterpreter.foot`); a chart of extremes adds nothing. */
+export function roundFootOf(trees: Trees): 'trend' | 'line' | null {
+  if (hasBindEnding(trees, '.trendIcon')) return 'trend'
+  const chart = firstOfKind(trees, 'sparkline')
+  return chart !== null && chart.style !== 'extremes' ? 'line' : null
 }
 
 /** Whether a node anywhere in a tree is drawn behind the flag `showIf`. */

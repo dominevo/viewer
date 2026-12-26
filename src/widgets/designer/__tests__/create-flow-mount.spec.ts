@@ -16,7 +16,7 @@ import { newDraft, type DraftBinding, type WidgetDraft } from '../widget-draft.j
 import type { TodayAnswer } from '../today-ends.js'
 import type { PreviewContent } from '../preview-content.js'
 import type { SaveResult } from '../widget-save.js'
-import { EMPTY_SEARCH, OUTDOOR, STATION, STATION_ID, OUTDOOR_ID, deviceEnd, stationGauge, titledList, todayGauge } from '../fixtures/designer-fixtures.js'
+import { EMPTY_SEARCH, OUTDOOR, STATION, STATION_ID, OUTDOOR_ID, deviceEnd, slotGauge, slotValue, stationGauge, titledList, todayGauge } from '../fixtures/designer-fixtures.js'
 import { CreateFlow } from '../create/CreateFlow.js'
 import type { PickedValue } from '../../../components/device-value-picker/device-value-picker-model.js'
 import { useUnsavedChangesGuard } from '../../../hooks/unsaved-changes-guard.js'
@@ -75,7 +75,17 @@ const mount = (initial: WidgetDraft, existing: boolean, onSave: (draft: WidgetDr
 
 const typeName = (name: string): void => void fireEvent.change(screen.getByTestId('widget-name'), { target: { value: name } })
 
-/** Reaches the page that holds the gauge's ends. */
+const switchOf = (id: string): HTMLElement => {
+  const host = screen.getByTestId(id)
+  return host.getAttribute('role') === 'switch' ? host : within(host).getByRole('switch')
+}
+const toggle = (id: string): void => void fireEvent.click(switchOf(id))
+const isOn = (id: string): boolean => {
+  const found = switchOf(id)
+  return found.getAttribute('aria-checked') === 'true' || (found instanceof HTMLInputElement && found.checked)
+}
+
+/** Reaches the page that holds the value, its unit and the gauge's ends. */
 const openRange = (): void => void fireEvent.click(screen.getByTestId('widget-value-and-range'))
 
 const bound = { ...newDraft('w1'), bindings: [{ key: 'main', deviceId: 7 }] }
@@ -84,7 +94,7 @@ describe('CreateFlow steps', () => {
   it('starts on Where, advances on a tap and steps back', () => {
     mount(newDraft('w1'), false)
     expect(screen.getByTestId('create-step-where')).toBeTruthy()
-    fireEvent.click(screen.getByTestId('create-place-lock'))
+    fireEvent.click(screen.getByTestId('create-slot-lock-accessoryRectangular'))
     expect(screen.getByTestId('create-step-what')).toBeTruthy()
     expect(screen.queryByTestId('create-type-camera')).toBeNull()
     fireEvent.click(screen.getByTestId('create-back'))
@@ -206,9 +216,9 @@ describe('CreateFlow errors', () => {
 })
 
 describe('CreateFlow value page', () => {
-  const upToValue = (type: string): void => {
-    mount(newDraft('w1'), false)
-    fireEvent.click(screen.getByTestId('create-place-watch'))
+  const upToValue = (type: string, onSave?: (draft: WidgetDraft) => SaveResult): void => {
+    mount(newDraft('w1'), false, onSave)
+    fireEvent.click(screen.getByTestId('create-slot-watch-accessoryCircular'))
     fireEvent.click(screen.getByTestId(`create-type-${type}`))
     fireEvent.click(screen.getByTestId('dvp-add'))
     sheet.next = TEMPERATURE
@@ -226,10 +236,37 @@ describe('CreateFlow value page', () => {
     expect(screen.queryByTestId('widget-range-min')).toBeNull()
   })
 
-  it('goes straight on for a type with one value', () => {
+  it("goes straight on for a device's state, which has no unit to ask about", () => {
     hub.items = [STATION]
-    upToValue('value')
+    upToValue('control')
     expect(screen.getByTestId('create-step-final')).toBeTruthy()
+  })
+
+  it('stays with the value, its unit off right under it, and saves the one slot with the choice', () => {
+    hub.items = [STATION]
+    const onSave = vi.fn<(draft: WidgetDraft) => SaveResult>(() => 'saved')
+    upToValue('value', onSave)
+    expect(screen.getByTestId('create-step-value')).toBeTruthy()
+    expect(isOn('widget-show-unit')).toBe(false)
+    toggle('widget-show-unit')
+    fireEvent.click(screen.getByTestId('create-continue'))
+    expect(screen.queryByTestId('widget-show-unit')).toBeNull()
+    fireEvent.click(screen.getByTestId('widget-save-bar-save'))
+    expect(onSave.mock.lastCall?.[0]).toMatchObject({ place: 'watch', families: ['accessoryCircular'], showUnit: true, showRangeUnit: true })
+  })
+
+  it('asks nothing about the unit of a value that has none', () => {
+    hub.items = [STATION]
+    mount({ ...slotValue('watch', 'accessoryCircular'), bindings: [{ key: 'main', deviceId: STATION_ID, cap: 'weather-station', path: 'uvIndex' }] }, true)
+    openRange()
+    expect(screen.queryByTestId('widget-show-unit')).toBeNull()
+  })
+
+  it('says where there is no place for a unit', () => {
+    hub.items = [STATION]
+    mount(slotGauge('watch', 'accessoryCircular'), true)
+    openRange()
+    expect(screen.getByText('There is no room for the unit in this shape and style.')).toBeTruthy()
   })
 
   it('reaches the value, the ends and the zones of a stored gauge from its last page', () => {
@@ -298,6 +335,7 @@ describe('CreateFlow units', () => {
       fireEvent.click(screen.getByTestId('create-back'))
       fireEvent.click(screen.getByTestId('dvp-add'))
       fireEvent.click(screen.getByTestId('pick-value'))
+      fireEvent.click(screen.getByTestId('create-continue'))
       fireEvent.click(screen.getByTestId('widget-save-bar-save'))
       cleanup()
       return onSave.mock.lastCall?.[0].unit ?? null
@@ -347,6 +385,7 @@ describe('CreateFlow fills in what nobody typed', () => {
     const pick = (next: PickedValue): void => {
       fireEvent.click(screen.getByTestId('create-back'))
       repick(next)
+      fireEvent.click(screen.getByTestId('create-continue'))
     }
     pick(TEMPERATURE)
     pick({ deviceId: OUTDOOR_ID, cap: 'numeric-sensor', path: 'value' })
@@ -354,22 +393,28 @@ describe('CreateFlow fills in what nobody typed', () => {
     expect(onSave.mock.lastCall?.[0].name).toBe('Balcony thermometer')
   })
 
-  it('hides the units the switches turn off, the ends only for a gauge', () => {
+  it('has one switch for the unit of the value and of the range, and leaves a stored widget as it is until it is touched', () => {
     hub.items = [STATION]
     const onSave = vi.fn<(draft: WidgetDraft) => SaveResult>(() => 'saved')
-    mount(stationGauge(), true, onSave)
-    const toggle = (id: string): void => {
-      const host = screen.getByTestId(id)
-      fireEvent.click(host.getAttribute('role') === 'switch' ? host : within(host).getByRole('switch'))
+    const saved = (change: () => void): WidgetDraft | undefined => {
+      cleanup()
+      mount(stationGauge(), true, onSave)
+      typeName('Other')
+      openRange()
+      expect(isOn('widget-show-unit')).toBe(true)
+      change()
+      fireEvent.click(screen.getByTestId('create-continue'))
+      fireEvent.click(screen.getByTestId('widget-save-bar-save'))
+      return onSave.mock.lastCall?.[0]
     }
-    toggle('widget-show-unit')
-    toggle('widget-show-range-unit')
-    fireEvent.click(screen.getByTestId('widget-save-bar-save'))
-    expect(onSave.mock.lastCall?.[0]).toMatchObject({ showUnit: false, showRangeUnit: true })
-    cleanup()
-    mount({ ...stationGauge(), type: 'value', variant: 'number' }, true)
-    expect(screen.getByTestId('widget-show-unit')).toBeTruthy()
-    expect(screen.queryByTestId('widget-show-range-unit')).toBeNull()
+    expect(saved(() => undefined)).toMatchObject({ showUnit: true, showRangeUnit: false })
+    expect(saved(() => toggle('widget-show-unit'))).toMatchObject({ showUnit: false, showRangeUnit: false })
+    expect(
+      saved(() => {
+        toggle('widget-show-unit')
+        toggle('widget-show-unit')
+      }),
+    ).toMatchObject({ showUnit: true, showRangeUnit: true })
   })
 })
 
@@ -452,5 +497,79 @@ describe('the title', () => {
     fireEvent.change(screen.getByTestId('widget-title'), { target: { value: 'Outside' } })
     fireEvent.click(within(screen.getByTestId('widget-save-bar')).getByText('Save'))
     expect(onSave.mock.calls[0]?.[0].title).toBe('Outside')
+  })
+})
+
+describe('the slot of a stored widget', () => {
+  it('is not asked again: back from its first question leaves, after asking when there are edits', async () => {
+    const onClose = vi.fn()
+    mount(stationGauge(), true, vi.fn(), vi.fn(), onClose)
+    const backToWhat = (): void => {
+      fireEvent.click(screen.getByTestId('create-back'))
+      fireEvent.click(screen.getByTestId('create-back'))
+      expect(screen.getByTestId('create-step-what')).toBeTruthy()
+    }
+    typeName('Other')
+    backToWhat()
+    confirm.mockResolvedValueOnce(false)
+    fireEvent.click(screen.getByTestId('create-back'))
+    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1))
+    expect(screen.queryByTestId('create-step-where')).toBeNull()
+    expect(onClose).not.toHaveBeenCalled()
+    confirm.mockResolvedValueOnce(true)
+    fireEvent.click(screen.getByTestId('create-back'))
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+  })
+
+  it('offers the styles of its formats: no bar on a round face, every one for a widget saved with several', async () => {
+    const open = async (draft: WidgetDraft): Promise<void> => {
+      cleanup()
+      mount(draft, true)
+      fireEvent.click(screen.getByText('Style'))
+      // The menu opens once its row was measured; "Three rows" is in both lists.
+      await screen.findByText('Three rows')
+    }
+    await open(slotGauge('watch', 'accessoryCircular'))
+    expect(screen.queryByText('Bar')).toBeNull()
+    await open(stationGauge())
+    expect(screen.getByText('Bar')).toBeTruthy()
+  })
+})
+
+describe('a copy', () => {
+  const copy = (initial: WidgetDraft, onSave: (draft: WidgetDraft) => SaveResult, onClose: () => void) =>
+    render(React.createElement(ThemeProvider, null, React.createElement(CreateFlow, { initial, existing: false, copy: true, onSave, onDelete: vi.fn(), onClose })))
+
+  it('asks for its slot, then is ready to save there', () => {
+    hub.items = [STATION]
+    const onSave = vi.fn<(draft: WidgetDraft) => SaveResult>(() => 'saved')
+    copy(stationGauge(), onSave, vi.fn())
+    fireEvent.click(screen.getByTestId('create-slot-home-small'))
+    expect(screen.getByTestId('create-step-final')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('widget-save-bar-save'))
+    expect(onSave.mock.lastCall?.[0]).toMatchObject({ place: 'home', families: ['small'], type: 'gauge', bindings: stationGauge().bindings })
+  })
+
+  it('goes through the questions again when its type does not fit, and Discard drops it', () => {
+    const onClose = vi.fn()
+    copy(titledList(), vi.fn(), onClose)
+    fireEvent.click(screen.getByTestId('create-slot-watch-accessoryCircular'))
+    expect(screen.getByTestId('create-step-what')).toBeTruthy()
+    expect(screen.queryByTestId('create-type-list')).toBeNull()
+    cleanup()
+    copy(stationGauge(), vi.fn(), onClose)
+    fireEvent.click(screen.getByTestId('create-slot-watch-accessoryCircular'))
+    fireEvent.click(screen.getByTestId('widget-save-bar-discard'))
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('is started from a stored widget with nothing left to save', () => {
+    const onDuplicate = vi.fn()
+    render(React.createElement(ThemeProvider, null, React.createElement(CreateFlow, { initial: stationGauge(), existing: true, onSave: vi.fn(), onDelete: vi.fn(), onClose: vi.fn(), onDuplicate })))
+    fireEvent.click(screen.getByTestId('widget-duplicate'))
+    expect(onDuplicate).toHaveBeenCalledTimes(1)
+    typeName('Other')
+    fireEvent.click(screen.getByTestId('widget-duplicate'))
+    expect(onDuplicate).toHaveBeenCalledTimes(1)
   })
 })

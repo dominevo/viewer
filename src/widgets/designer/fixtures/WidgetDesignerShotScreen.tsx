@@ -20,10 +20,10 @@ import { newDraft, type WidgetDraft } from '../widget-draft.js'
 import { todayReadings } from '../today-ends.js'
 import { useTodayExtremes } from '../use-today-extremes.js'
 import { describePicked, type PickedDescription } from '../../../components/device-value-picker/device-value-picker-model.js'
-import { STATION, STATION_ID, deviceEnd, stationGauge, titledList, todayGauge } from './designer-fixtures.js'
+import { STATION, STATION_ID, deviceEnd, everyFormat, slotGauge, slotValue, stationGauge, titledList, todayGauge } from './designer-fixtures.js'
 import { fixtureConnection } from './fixture-hub.js'
 
-export const DESIGNER_SHOT_VIEWS = ['new', 'devices', 'fixed', 'errors', 'zones', 'stack', 'home', 'home-stack', 'lock', 'end-fixed', 'end-device', 'picker', 'watch-sync', 'today', 'today-ends', 'title', 'title-grid', 'title-home'] as const
+export const DESIGNER_SHOT_VIEWS = ['new', 'devices', 'fixed', 'errors', 'zones', 'stack', 'home', 'home-stack', 'lock', 'end-fixed', 'end-device', 'picker', 'watch-sync', 'today', 'today-ends', 'title', 'title-grid', 'title-home', 'round', 'round-unit', 'corner', 'rectangle', 'line', 'small', 'medium', 'lock-round', 'lock-rectangle', 'copy'] as const
 export type DesignerShotView = (typeof DESIGNER_SHOT_VIEWS)[number]
 
 const noop = (): void => undefined
@@ -39,13 +39,13 @@ function draftFor(view: DesignerShotView): WidgetDraft {
     case 'zones':
       return { ...station, variant: 'zones', zones: [fixed('10'), deviceEnd(99, 'numeric-sensor', 'value')] }
     case 'home':
-      return { ...station, place: 'home' }
+      return everyFormat(station, 'home')
     case 'stack':
       return { ...station, variant: 'stack' }
     case 'home-stack':
-      return { ...station, place: 'home', variant: 'stack' }
+      return { ...everyFormat(station, 'home'), variant: 'stack' }
     case 'lock':
-      return { ...station, place: 'lock' }
+      return everyFormat(station, 'lock')
     case 'today':
       return todayGauge()
     case 'title':
@@ -53,7 +53,26 @@ function draftFor(view: DesignerShotView): WidgetDraft {
     case 'title-grid':
       return { ...titledList(), variant: 'grid' }
     case 'title-home':
-      return { ...titledList(), place: 'home' }
+      return everyFormat(titledList(), 'home')
+    case 'round':
+    case 'copy':
+      return slotGauge('watch', 'accessoryCircular')
+    case 'round-unit':
+      return slotValue('watch', 'accessoryCircular', 'number', true)
+    case 'corner':
+      return slotGauge('watch', 'accessoryCorner')
+    case 'rectangle':
+      return slotGauge('watch', 'accessoryRectangular')
+    case 'line':
+      return slotValue('watch', 'accessoryInline')
+    case 'small':
+      return slotGauge('home', 'small')
+    case 'medium':
+      return slotValue('home', 'medium', 'area')
+    case 'lock-round':
+      return slotGauge('lock', 'accessoryCircular')
+    case 'lock-rectangle':
+      return slotGauge('lock', 'accessoryRectangular')
     default:
       return station
   }
@@ -72,7 +91,7 @@ function TodayEndsPage(): React.JSX.Element {
   const describe = (): PickedDescription => describePicked({ deviceId: STATION_ID, cap: 'weather-station', path: 'temperature' }, STATION, new Set())
   return (
     <KitScreenScroll contentContainerStyle={styles.states}>
-      <ValueStep draft={draft} update={(patch) => setDraft((d) => ({ ...d, ...patch }))} errors={{}} mainOption={STATION.values[0]} shownUnit="°C" describe={describe} today={today} onPicked={noop} onContinue={noop} />
+      <ValueStep draft={draft} update={(patch) => setDraft((d) => ({ ...d, ...patch }))} errors={{}} mainOption={STATION.values[0]} shownUnit="°C" hasUnit describe={describe} today={today} onPicked={noop} onContinue={noop} />
     </KitScreenScroll>
   )
 }
@@ -95,8 +114,9 @@ function Content({ view }: { readonly view: DesignerShotView }): React.JSX.Eleme
   if (view === 'picker') return <DeviceValueSheet kind="value" multiple={false} requires={RANGE_END_REQUIRES} title="Minimum" value={[]} onChange={noop} onClose={noop} />
   if (view === 'today-ends') return <TodayEndsPage />
   if (view === 'watch-sync') return <WatchSyncStates />
-  const existing = view !== 'new'
-  return <CreateFlow initial={existing ? draftFor(view) : newDraft('w1')} existing={existing} onSave={() => 'saved'} onDelete={noop} onClose={noop} />
+  const copy = view === 'copy'
+  const existing = view !== 'new' && !copy
+  return <CreateFlow initial={view === 'new' ? newDraft('w1') : draftFor(view)} existing={existing} copy={copy} onSave={() => 'saved'} onDelete={noop} onClose={noop} {...(existing ? { onDuplicate: noop } : {})} />
 }
 
 /** The real create flow, range sheet and device picker over a fixture hub. Opened only through `app/dev/widget-designer.tsx`. */

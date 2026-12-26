@@ -12,7 +12,7 @@ import { ThemeProvider } from '../../../theme/theme-provider.js'
 import { THEME, withAlpha } from '../../../theme/tokens.js'
 import '../../../app/i18n.js'
 import type { WidgetFamily } from '../create-flow.js'
-import { stationGauge, titledList } from '../fixtures/designer-fixtures.js'
+import { everyFormat, stationGauge, titledList } from '../fixtures/designer-fixtures.js'
 import { INK_LEVEL } from '../preview-metrics.js'
 import { newDraft, type WidgetDraft } from '../widget-draft.js'
 import { buildPreviewContent } from '../preview-content.js'
@@ -153,14 +153,14 @@ describe('WidgetFamilyPreview draws the design', () => {
   })
 
   it('a trend is an arrow and the change under a round value, and beside a rectangular one', () => {
-    const trend: WidgetDraft = { ...newDraft('w1', 'watch', 'value'), name: 'Garden', bindings: stationGauge().bindings, variant: 'trend' }
+    const trend: WidgetDraft = { ...everyFormat(newDraft('w1', 'watch', 'value')), showUnit: true, name: 'Garden', bindings: stationGauge().bindings, variant: 'trend' }
     expect(text(trend, 'accessoryCircular')).toBe('12.53h')
     expect(text(trend, 'accessoryRectangular')).toBe('Garden12.5°C3h')
     expect(text({ ...trend, variant: 'number' }, 'accessoryCircular')).toBe('12.5°C')
   })
 
   it('a chart is a small line under a round value, without the unit; the extremes keep the unit', () => {
-    const line: WidgetDraft = { ...newDraft('w1', 'watch', 'line'), name: 'Garden', bindings: stationGauge().bindings }
+    const line: WidgetDraft = { ...everyFormat(newDraft('w1', 'watch', 'line')), showUnit: true, name: 'Garden', bindings: stationGauge().bindings }
     for (const variant of ['line', 'area', 'bars'] as const) expect(text({ ...line, variant }, 'accessoryCircular'), variant).toBe('12.5')
     expect(text({ ...line, variant: 'extremes' }, 'accessoryCircular')).toBe('12.5°C')
   })
@@ -168,7 +168,7 @@ describe('WidgetFamilyPreview draws the design', () => {
   it('the corner of a watch face: the value, with its curved gauge and ends or a curved label', () => {
     expect(text(stationGauge(), 'accessoryCorner')).toBe('12.5°520')
     expect(text({ ...stationGauge(), variant: 'stack' }, 'accessoryCorner')).toBe('12.5°520')
-    const value: WidgetDraft = { ...newDraft('w1', 'watch', 'value'), name: 'Garden', bindings: stationGauge().bindings }
+    const value: WidgetDraft = { ...everyFormat(newDraft('w1', 'watch', 'value')), showUnit: true, name: 'Garden', bindings: stationGauge().bindings }
     expect(text(value, 'accessoryCorner')).toBe('12.5°Garden')
     station.set('7 weather-station temperature', '1018 hPa')
     expect(text(value, 'accessoryCorner')).toBe('1018hPa · Garden')

@@ -184,6 +184,11 @@ function PreviewNode(props: NodeProps): React.JSX.Element | null {
   }
 }
 
+/** What a screen reader says of a preview: its name and its values, always with their unit, drawn or not. */
+function spokenOf(content: PreviewContent): readonly string[] {
+  return [content.title, ...(content.type === 'camera' ? [] : [...content.values.keys()].map((key) => [previewText(content, `${key}.label`), previewText(content, `${key}.text`)].filter((word) => word !== '').join(' ')))]
+}
+
 /**
  * WidgetFamilyPreview — one format of a design as the device draws it: the design's own tree, read the way
  * `WidgetDesignView.swift` reads it, at the size the device gives the format. The Watch and the lock screen are always
@@ -205,7 +210,9 @@ export function WidgetFamilyPreview({ place, family, content, look = 'colour', t
   return (
     <View
       testID={testID}
-      accessibilityLabel={t(`v2.widgets.family.${family}`)}
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={[t(`v2.widgets.family.${family}`), ...spokenOf(content)].join(', ')}
       style={[styles.base, size, (round || family === 'accessoryInline') && styles.middle, surface]}
     >
       {tree === undefined ? null : corner ? <CornerPreview content={content} paint={paint} /> : <PreviewNode node={family === 'accessoryRectangular' ? wideTree(tree, content, room.width) : tree} content={content} paint={paint} round={round} wide={family === 'accessoryRectangular'} room={room} />}
