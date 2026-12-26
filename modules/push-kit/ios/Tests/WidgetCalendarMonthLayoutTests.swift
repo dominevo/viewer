@@ -69,7 +69,7 @@ private func box(_ draw: WidgetDraw) -> DrawBox? {
 private func daysOf(_ row: WidgetDraw) -> [WidgetDraw] { children(row).last.map(children) ?? [] }
 
 private func slot(_ draw: WidgetDraw) -> (DrawSlot, String)? {
-  if case .slot(let slot, .text(let value, _, _, _, _, _)) = draw { return (slot, value) }
+  if case .slot(let slot, .text(let value, _, _, _, _, _, _)) = draw { return (slot, value) }
   return nil
 }
 
@@ -159,7 +159,7 @@ struct WidgetCalendarMonthLayoutTests {
     let crowded = ["Meeting", "Dentist", "Trip", "Lunch", "Call"].map { event($0, day: 20) }
     let draw = month(events: crowded + [event("Meeting", day: 12), event("Trip", day: 26)])
     let titles = nodes(draw).compactMap { node -> (WidgetSize, WidgetWeight, Bool)? in
-      guard case .slot(_, .text(let value, let size, let weight, _, _, let shrink)) = node, !value.isEmpty,
+      guard case .slot(_, .text(let value, let size, let weight, _, _, let shrink, _)) = node, !value.isEmpty,
         ["Meeting", "Dentist", "Trip", "Lunch", "Call"].contains(value)
       else { return nil }
       return (size, weight, shrink)
@@ -167,7 +167,7 @@ struct WidgetCalendarMonthLayoutTests {
     #expect(titles.count >= 4)
     #expect(titles.allSatisfy { $0.0 == .xxs && $0.1 == .medium && !$0.2 }, "titles must share one size, with an ellipsis and no scaling")
     let overflow = nodes(draw).compactMap { node -> WidgetSize? in
-      if case .text(let value, let size, .semibold, _, _, _) = node, value.hasPrefix("+") { return size }
+      if case .text(let value, let size, .semibold, _, _, _, _) = node, value.hasPrefix("+") { return size }
       return nil
     }
     #expect(overflow == [.xxs], "the +N mark is drawn once, at the title size, in a heavier weight")

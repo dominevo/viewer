@@ -47,7 +47,7 @@ private func flatten(_ draw: WidgetDraw) -> [WidgetDraw] {
 }
 
 private func texts(_ draw: WidgetDraw) -> [String] {
-  flatten(draw).compactMap { if case .text(let value, _, _, _, _, _) = $0 { return value } else { return nil } }
+  flatten(draw).compactMap { if case .text(let value, _, _, _, _, _, _) = $0 { return value } else { return nil } }
 }
 
 @Suite("Widget variants: the model")
@@ -155,7 +155,7 @@ struct WidgetVariantInterpreterTests {
   @Test("min and max read the range ends in the display unit; an end that cannot be read is empty")
   func rangeEndsAsText() throws {
     let tree = #"{"kind":"row","children":[{"kind":"text","bind":"main.min"},{"kind":"text","bind":"main.max"}]}"#
-    #expect(try draw(tree).compactMap { if case .text(let t, _, _, _, _, _) = $0 { return t } else { return nil } } == ["14", "23"])
+    #expect(try draw(tree).compactMap { if case .text(let t, _, _, _, _, _, _) = $0 { return t } else { return nil } } == ["14", "23"])
     let open = #"[{"key":"main","kind":"device","range":{"min":{"kind":"source","key":"gone"},"max":{"kind":"fixed","value":23}}}]"#
     let found = interpreter(try decode(document(sources: open, tree: tree)), reading()).draw(.small)
     #expect(texts(found) == ["", "23"])

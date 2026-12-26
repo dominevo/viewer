@@ -47,14 +47,14 @@ final class LevelLookTests: XCTestCase {
       guard case .button(_, _, let face) = node, case .stack(_, _, _, let box, _) = face else { return nil }
       let inner = nodes(face)
       let icon = inner.lazy.compactMap { item -> String? in if case .icon(let key, _, _) = item { return key } else { return nil } }.first
-      let texts = inner.compactMap { item -> String? in if case .text(let text, _, _, _, _, _) = item { return text } else { return nil } }
+      let texts = inner.compactMap { item -> String? in if case .text(let text, _, _, _, _, _, _) = item { return text } else { return nil } }
       return (box, icon, texts)
     }
   }
 
   private func lines(of name: String, in draw: WidgetDraw) -> Int? {
     nodes(draw).lazy.compactMap { node -> Int? in
-      if case .text(name, _, _, _, let lines, _) = node { return lines } else { return nil }
+      if case .text(name, _, _, _, let lines, _, _) = node { return lines } else { return nil }
     }.first
   }
 
@@ -84,7 +84,7 @@ final class LevelLookTests: XCTestCase {
     XCTAssertEqual(found.compactMap(\.box.accessibility), ["Open", "Stop", "Close"])
     XCTAssertTrue(found.allSatisfy { $0.box.width == LevelRowCell.buttonWidth })
     guard case .stack(_, _, _, _, let levels) = drawn, case .stack(.row, _, _, _, let foot)? = levels.last else { return XCTFail("a foot row") }
-    let texts = nodes(foot[0]).compactMap { node -> String? in if case .text(let text, _, _, _, _, _) = node { return text } else { return nil } }
+    let texts = nodes(foot[0]).compactMap { node -> String? in if case .text(let text, _, _, _, _, _, _) = node { return text } else { return nil } }
     XCTAssertEqual(texts, ["Open"])
   }
 
@@ -98,7 +98,7 @@ final class LevelLookTests: XCTestCase {
   func testARowWithNoButtonKeepsItsValueBesideTheState() throws {
     let sensor = try device("sensor", lit: false)
     let texts = nodes(draw(sensor, .row)).compactMap { node -> String? in
-      if case .text(let text, _, _, _, _, _) = node { return text } else { return nil }
+      if case .text(let text, _, _, _, _, _, _) = node { return text } else { return nil }
     }
     XCTAssertTrue(texts.contains("Normal · 21.4°"), "\(texts)")
   }
@@ -114,7 +114,7 @@ final class LevelLookTests: XCTestCase {
     let cover = try device("cover", lit: true)
     func lines(_ height: Double) -> [Int] {
       nodes(LevelInterpreter.draw(cover, cell: .row, width: 153, height: height, locale: Locale(identifier: "en"), languages: ["en"]))
-        .compactMap { node -> Int? in if case .text(_, .title, _, _, let lines, _) = node { return lines } else { return nil } }
+        .compactMap { node -> Int? in if case .text(_, .title, _, _, let lines, _, _) = node { return lines } else { return nil } }
     }
     XCTAssertEqual(lines(60), [1], "the compact Medium of a narrow phone")
     XCTAssertEqual(lines(65), [2])

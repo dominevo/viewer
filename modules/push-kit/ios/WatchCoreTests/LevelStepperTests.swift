@@ -81,7 +81,7 @@ final class LevelStepperTests: XCTestCase {
   }
 
   private func text(_ draw: WidgetDraw) -> [String] {
-    nodes(draw).compactMap { if case .text(let text, _, _, _, _, _) = $0 { return text } else { return nil } }
+    nodes(draw).compactMap { if case .text(let text, _, _, _, _, _, _) = $0 { return text } else { return nil } }
   }
 
   private func boxes(_ draw: WidgetDraw) -> [DrawBox] {
@@ -126,7 +126,7 @@ final class LevelStepperTests: XCTestCase {
         switch child {
         case .button(_, _, let face):
           return nodes(face).compactMap { if case .icon(let key, _, _) = $0 { return key } else { return nil } }.first ?? "?"
-        case .text(let text, _, _, _, _, _): return text
+        case .text(let text, _, _, _, _, _, _): return text
         default: return "_"
         }
       }

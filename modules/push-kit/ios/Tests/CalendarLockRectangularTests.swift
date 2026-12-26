@@ -34,7 +34,7 @@ private func words(_ draw: WidgetDraw) -> [String] {
     default: return [draw]
     }
   }
-  return flat(draw).compactMap { if case .text(let value, _, _, _, _, _) = $0 { return value } else { return nil } }
+  return flat(draw).compactMap { if case .text(let value, _, _, _, _, _, _) = $0 { return value } else { return nil } }
 }
 
 private func lock(_ events: [CalendarEventItem], languages: [String] = ["en"]) -> (WidgetDraw, WidgetData) {

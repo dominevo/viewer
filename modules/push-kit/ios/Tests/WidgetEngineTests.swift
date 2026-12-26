@@ -56,7 +56,7 @@ private func flatten(_ draw: WidgetDraw) -> [WidgetDraw] {
 
 private func texts(_ draw: WidgetDraw) -> [String] {
   flatten(draw).compactMap { node in
-    if case .text(let value, _, _, _, _, _) = node { return value }
+    if case .text(let value, _, _, _, _, _, _) = node { return value }
     return nil
   }
 }
@@ -287,7 +287,7 @@ struct WidgetSourceTests {
     let draw = interpreter(design, data).draw(.large)
     #expect(texts(draw).contains("Dentist"))
     // The mono palette: the event takes the design's accent, not its calendar's colour.
-    #expect(!flatten(draw).contains { if case .text(_, _, _, .hex, _, _) = $0 { return true } else { return false } })
+    #expect(!flatten(draw).contains { if case .text(_, _, _, .hex, _, _, _) = $0 { return true } else { return false } })
     #expect(texts(draw).contains { Int($0) != nil && (1...53).contains(Int($0)!) })
   }
 

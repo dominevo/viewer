@@ -13,7 +13,7 @@ final class WidgetFullRingFaceTests: XCTestCase {
     let design = try JSONDecoder.widget().decode(WidgetDesign.self, from: Data(json.utf8))
     let value = WidgetValue(value: number.map { .number($0) }, quantity: nil, display: WidgetValueDisplay(unit: unit, precision: 0))
     let draw = WidgetInterpreter(design: design, data: WidgetData(values: ["main": value]), locale: Locale(identifier: "en_US"), languages: ["en"]).draw(.accessoryCircular)
-    guard case .gauge(_, let look, _, _, .text(let text, _, _, _, _, _)?) = draw, look.fills else { throw NotARing() }
+    guard case .gauge(_, let look, _, _, .text(let text, _, _, _, _, _, _)?) = draw, look.fills else { throw NotARing() }
     return (look.icon, text)
   }
 

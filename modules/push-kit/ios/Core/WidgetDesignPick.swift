@@ -31,6 +31,8 @@ public enum WidgetDesignPick: Equatable, Sendable {
   case notPicked
   /// The chosen design is no longer in the list.
   case gone
+  /// The chosen design is made for another slot than the one it was put in.
+  case otherSlot
 
   public var reason: String {
     switch self {
@@ -41,6 +43,7 @@ public enum WidgetDesignPick: Equatable, Sendable {
     case .noDesigns: return "no-designs"
     case .notPicked: return "not-picked"
     case .gone: return "design-gone"
+    case .otherSlot: return "other-slot"
     }
   }
 
@@ -48,7 +51,7 @@ public enum WidgetDesignPick: Equatable, Sendable {
   public var asksToCreate: Bool {
     switch self {
     case .noAppGroup, .noFile, .unreadable, .noDesigns: return true
-    case .picked, .notPicked, .gone: return false
+    case .picked, .notPicked, .gone, .otherSlot: return false
     }
   }
 
