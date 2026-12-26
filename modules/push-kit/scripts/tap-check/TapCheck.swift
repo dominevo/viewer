@@ -102,6 +102,34 @@ final class TapCheck: XCTestCase {
     }
   }
 
+  /// The grid reads its list again every ten seconds, so one lands under a finger held for eleven.
+  func testAListUnderAFingerKeepsItsButton() {
+    open("controls")
+    sleep(4)
+    let from = "BEGIN held over a list"
+    mark(from)
+    point(middle(of: "Device 00") ?? .zero).press(forDuration: 11)
+    sleep(1)
+    XCTAssertTrue(since(from).prefix { !$0.hasPrefix("touch ended") }.contains("listed the devices"), "no list under the finger")
+    XCTAssertEqual(presses(since: from).count, 2, "\(since(from))")
+  }
+
+  /// "Turn on" became "Turn off" under the finger: neither runs.
+  func testAButtonThatChangesItsActionUnderAFingerRunsNothing() {
+    open("controls")
+    sleep(4)
+    let from = "BEGIN held over a change"
+    mark(from)
+    send("turn-on", "")
+    point(middle(of: "Device 00") ?? .zero).press(forDuration: 11)
+    sleep(1)
+    XCTAssertTrue(since(from).contains("listed the devices"), "no list under the finger")
+    XCTAssertEqual(presses(since: from), [])
+    // The next finger runs what the button says now.
+    taps("Device 00", presses: 2)
+    XCTAssertTrue(presses(since: "BEGIN tap Device 00").contains { $0.contains("switch.off") })
+  }
+
   func testAlarmButton() {
     open("alarm")
     scrolls(over: ["Disarm", "Exclude Window 1", "Arm anyway"], kind: "AlarmButtonsView")
@@ -235,13 +263,9 @@ final class TapCheck: XCTestCase {
   private func tap(at place: CGPoint?, name: String, presses count: Int? = 1) {
     guard let place else { return XCTFail("nothing to tap: \(name)") }
     settle()
-    for _ in 0..<2 {
-      mark("BEGIN tap \(name)")
-      point(place).tap()
-      sleep(1)
-      // The grid makes new cells of every list it reads, so a finger that is down at that moment has lost its button.
-      guard presses(since: "BEGIN tap \(name)").isEmpty, since("BEGIN tap \(name)").contains("listed the devices") else { break }
-    }
+    mark("BEGIN tap \(name)")
+    point(place).tap()
+    sleep(1)
     shot("tap \(name)")
     if let count { XCTAssertEqual(presses(since: "BEGIN tap \(name)").count, count, "tap \(name): \(since("BEGIN tap \(name)"))") }
   }

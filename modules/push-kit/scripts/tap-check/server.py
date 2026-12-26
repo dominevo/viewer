@@ -6,6 +6,8 @@ here = os.path.dirname(os.path.abspath(__file__))
 certs, device = sys.argv[1], sys.argv[2]
 kit = os.path.join(here, '..', '..', 'ios')
 events = []
+# What the devices are now: a test turns them on behind the notification's back.
+devices = {'on': False}
 
 
 def png(w, h):
@@ -31,12 +33,14 @@ def review(path, labels):
 
 
 def controls():
+    value, action, words = ('on', 'switch.off', 'Turn off') if devices['on'] else ('off', 'switch.on', 'Turn on')
     return {'deviceId': 7, 'listedAt': time.time() * 1000, 'items': [
-        {'kind': 'device', 'deviceId': 60 + i, 'name': f'Device {i:02}', 'family': 'switch', 'ik': 'power', 'state': {'known': True, 'value': 'off'},
-         'control': {'kind': 'toggle', 'actionId': 'switch.on', 'label': 'Turn on'}, 'confirm': False, 'guarded': False} for i in range(16)]}
+        {'kind': 'device', 'deviceId': 60 + i, 'name': f'Device {i:02}', 'family': 'switch', 'ik': 'power', 'state': {'known': True, 'value': value},
+         'control': {'kind': 'toggle', 'actionId': action, 'label': words}, 'confirm': False, 'guarded': False} for i in range(16)]}
 
 
 def push(scenario):
+    devices['on'] = False
     ref = 'dlv_' + (scenario + 'x' * 22)[:22]
     info = {'aps': {'alert': {'title': 'Tap check', 'body': scenario}, 'category': 'tapcheck-media'}, 'pushKitDelivery': {'deviceId': 7}, 'nid': ref}
     rule = lambda id, title, alarm, red=False: {'id': id, 'type': 'RULE', 'title': title, 'rule': id, 'destructive': red, 'alarm': alarm}
@@ -86,6 +90,7 @@ class Hub(BaseHTTPRequestHandler):
         body = self.rfile.read(int(self.headers.get('Content-Length', 0))).decode(errors='replace')
         if self.path.startswith('/push/'):
             push(self.path[6:])
+        elif self.path == '/turn-on': devices['on'] = True
         elif self.path == '/probe': events.append(body)
         elif self.path == '/mark':
             events.append('mark ' + body)

@@ -193,6 +193,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         picks?.pick(slot: self?.pushSlot ?? .legacy, camera: camera, device: device)
       })
     controls.onChange = { [weak self] in self?.refreshSize() }
+    controlsRow.onTouchedCellChange = { [weak self] in self?.tapGuard.dropTouches() }
     reviewCanvas.translatesAutoresizingMaskIntoConstraints = false
     reviewCanvas.isHidden = true
     reviewCanvasHeight = reviewCanvas.heightAnchor.constraint(equalToConstant: 0)
